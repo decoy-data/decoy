@@ -7,7 +7,8 @@
 #              lock_version.sh for the dev lock, ci/ci-tools.in for the tools lock,
 #              pyproject.toml and packaging_tools/release_inputs.toml for the release locks)
 #   --release  write only the release locks
-# Inputs: pyproject [dev,otel], and the engine git ref (locked to its commit) and ruff pin that
+# Inputs: pyproject [dev,otel] for the dev lock and [all,otel] plus the spaCy range of the bundled
+# NER model for the release locks, and the engine git ref (locked to its commit) and ruff pin that
 # scripts/dev/lock_version.sh owns. Profile: CPython 3.10 on x86_64 Linux, with hashes.
 # Stale means a re-resolve that prefers the current pins (pip-compile style) changes
 # the file. pyproject.toml is never edited here.
@@ -47,12 +48,19 @@ compile_tools() {  # same contract as compile; --no-build refuses any sdist-only
 # The bundled CPython minor is the `python` pin in release_inputs.toml, the one place it is written.
 py_minor() { awk -F'"' '/^python[[:space:]]*=/ { split($2, v, "."); print v[1] "." v[2]; exit }' "$INPUTS"; }
 
+# The spaCy range the bundled NER model was built for, the one `spacy_range` in release_inputs.toml.
+# The release locks pin it so a spaCy the model cannot load never passes the lock.
+spacy_range() { awk -F'"' '/^spacy_range[[:space:]]*=/ { print $2; exit }' "$INPUTS"; }
+
 compile_release() {  # $1 uv python-platform, $2 output file, rest: extra uv flags
-  local plat=$1 out=$2 minor; shift 2
+  local plat=$1 out=$2 minor spacy; shift 2
   minor=$(py_minor)
   [ -n "$minor" ] || fail "no python pin in $INPUTS" "restore the python = \"x.y.z\" line"
-  printf 'decoy-engine @ %s\n' "$ENGINE_SPEC" |
-    uv pip compile -q pyproject.toml - --python-version "$minor" --python-platform "$plat" \
+  spacy=$(spacy_range)
+  [ -n "$spacy" ] || fail "no spacy_range in $INPUTS" "restore the spacy_range line of [ner_model]"
+  printf 'decoy-engine @ %s\nspacy%s\n' "$ENGINE_SPEC" "$spacy" |
+    uv pip compile -q pyproject.toml - --extra all --extra otel \
+      --python-version "$minor" --python-platform "$plat" \
       --generate-hashes --no-build --no-emit-package decoy-engine \
       --custom-compile-command "scripts/dev/lock.sh (--python-platform $plat --python-version $minor)" \
       "$@" -o "$out"

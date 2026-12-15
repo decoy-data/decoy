@@ -22,8 +22,9 @@ from packaging_tools import build_bundle, candidate, make_version_document, sign
 from packaging_tools.release_expectations import PriorChannel, document_policy
 from packaging_tools.verified_install import StepFailed
 from tests.conftest import ReleasePins, public_pem
-from tests.unit.release._set_fixture import read_tar
+from tests.unit.release._set_fixture import read_tar, sbom_document, target_dependency
 from tests.unit.release._sign_fixture import Run, build_run, git, private_pem, signset
+from tests.unit.release._stage_fixture import LIBOTHER, LIBWIDGET, WIDGET_WHEEL, write_dist_info
 
 from decoy.distribution import key_rotation, release_identity
 from decoy.distribution import version_document as vd
@@ -358,3 +359,52 @@ def test_an_untyped_error_text_never_becomes_the_public_code(
         run.sign()
     assert err.value.code == "release_tool_failed" and str(err.value) == "release_tool_failed"
     assert err.value.__cause__ is None and err.value.__suppress_context__
+
+
+def _widget_stages(
+    run: Run, monkeypatch: pytest.MonkeyPatch, components, *, notice: bool
+) -> list[Path]:
+    """Three new stages that each install the platform wheel ``widget``, under fixture review data."""
+    from packaging_tools import stage_licences as sl
+    from tests.unit.release._stage_fixture import widget_licences, widget_wheel
+
+    wheel_dir = run.work / "widget-pool"
+    wheel_dir.mkdir()
+    sha = widget_wheel(wheel_dir)
+    monkeypatch.setattr(sl, "LICENCES_TOML", widget_licences(run.work, sha, components))
+
+    def install(target: str):
+        def mutate(stage: Path) -> None:
+            site = stage / "python/lib/python3.12/site-packages"
+            write_dist_info(site, "widget", "1.0")
+            if notice:
+                (site / "widget-1.0.dist-info" / "NOTICE").write_text("widget notice\n")
+            document = sbom_document(run.version, (target_dependency(target), ("widget", "1.0")))
+            sbom = json.dumps(document).encode("utf-8")
+            (stage / build_bundle.SBOM_NAME).write_bytes(sbom)
+            run.sboms[target] = sbom
+
+        return mutate
+
+    return [
+        run.make_stage(t, mutate=install(t), pool_wheels=(wheel_dir / WIDGET_WHEEL,))
+        for t in ("linux-x86_64", "linux-aarch64", "macos-arm64")
+    ]
+
+
+def test_a_cleared_platform_wheel_row_is_signed_by_the_set(
+    run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run.sign(stage_tars=_widget_stages(run, monkeypatch, [LIBWIDGET], notice=True))
+
+
+@pytest.mark.parametrize(
+    ("components", "notice"),
+    [([LIBWIDGET], False), ([LIBWIDGET, LIBOTHER], True), (None, True)],
+    ids=["notice-missing", "missing-tuple", "no-row"],
+)
+def test_an_uncleared_platform_wheel_is_refused_before_the_key(
+    run: Run, monkeypatch: pytest.MonkeyPatch, components, notice: bool
+) -> None:
+    tars = _widget_stages(run, monkeypatch, components, notice=notice)
+    _clean_refusal(run, "bundle_legal_file_missing", stage_tars=tars)

@@ -65,5 +65,8 @@ tested (the Linux path by the unit suite and the end-to-end smoke).
    wrong-version refusal, mirroring the sh/Python tests).
 4. Re-add `windows-x86_64` to `SUPPORTED_TARGETS` and have `Resolve-Target` return it for
    AMD64 again.
+5. Add a `runtime-windows-x86_64.lock` compiled with the same `--extra all --extra otel` flags
+   and the spaCy range as the other release locks (`scripts/dev/lock.sh`, `compile_release`), so
+   the Windows bundle carries the same packages and the NER model.
 
-Until all four hold, Windows stays off the advertised matrix.
+Until all five hold, Windows stays off the advertised matrix.

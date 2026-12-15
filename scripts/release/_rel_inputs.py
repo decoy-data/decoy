@@ -48,10 +48,27 @@ NATIVE_DIST = "decoy-engine-native"
 
 
 @dataclass(frozen=True)
+class NerModel:
+    """The NER model wheel the bundle carries: a pinned release asset checked by hash."""
+
+    name: str
+    version: str
+    tag: str
+    asset: str
+    sha256: str
+    spacy_range: str
+
+    @property
+    def pin(self) -> str:
+        return f"{self.name}=={self.version}"
+
+
+@dataclass(frozen=True)
 class ReleaseInputs:
     native_tag: str
     native_version: str
     python: str
+    ner_model: NerModel
 
 
 @dataclass(frozen=True)
@@ -101,7 +118,20 @@ class AssetSource(Protocol):
 
 def read_inputs(path: Path = RELEASE_INPUTS) -> ReleaseInputs:
     data = tomllib.loads(path.read_text(encoding="utf-8"))
-    return ReleaseInputs(data["native_tag"], data["native_version"], data["python"])
+    model = data["ner_model"]
+    return ReleaseInputs(
+        data["native_tag"],
+        data["native_version"],
+        data["python"],
+        NerModel(
+            model["name"],
+            model["version"],
+            model["tag"],
+            model["asset"],
+            model["sha256"],
+            model["spacy_range"],
+        ),
+    )
 
 
 def _fresh_dir(dest: Path, *, private: bool = False) -> Path:
@@ -261,7 +291,7 @@ def _env_for(
             ["--version"],
             ["-I", "-B", "-m", "decoy.distribution.selfcheck", "--json"],
             ["-I", "-B", "-m", "decoy", "--version"],
-            ["-I", "-c", _PLATFORM_PROBE],
+            ["-I", "-B", "-c", _PLATFORM_PROBE],
         )
         return build_bundle.child_env(bin_dir) if ok else None
     if _same_file(head, sys.executable):
@@ -348,6 +378,35 @@ def fetch_native_wheel(
         if hashlib.sha256(data).hexdigest() != listing[name]:
             raise StepFailed("native_sums_mismatch")
         out = dest / name
+        out.write_bytes(data)
+        return out
+
+
+def _is_ner_model_wheel(path: Path, model: NerModel) -> bool:
+    try:
+        name, version, _, _ = parse_wheel_filename(path.name)
+    except InvalidWheelFilename:
+        return False
+    return name == canonicalize_name(model.name) and version == Version(model.version)
+
+
+def fetch_ner_model(source: AssetSource, *, inputs: ReleaseInputs, dest: Path) -> Path:
+    """The NER model wheel from its pinned release asset, checked against the pinned hash."""
+    model = inputs.ner_model
+    if not _is_ner_model_wheel(Path(model.asset), model):
+        raise StepFailed("ner_model_mismatch")
+    dest = _fresh_dir(dest)
+    with tempfile.TemporaryDirectory() as tmp:
+        fetched = Path(tmp) / model.asset
+        try:
+            source.fetch(release_identity.NER_MODEL_REPO, model.tag, model.asset, fetched)
+        except FileNotFoundError:
+            raise StepFailed("ner_model_missing") from None
+        # Hash and write the same bytes, so the file cannot change between the check and the copy.
+        data = fetched.read_bytes()
+        if hashlib.sha256(data).hexdigest() != model.sha256:
+            raise StepFailed("ner_model_mismatch")
+        out = dest / model.asset
         out.write_bytes(data)
         return out
 
@@ -483,31 +542,44 @@ def build_wheels(*, sources: Sequence[Path], dest: Path) -> list[Path]:
 # ---------------------------------------------------------------- the stage
 
 
-def stage(
-    *,
-    version: str,
-    target: str,
-    python_src: Path,
-    wheels: Sequence[Path],
-    out_dir: Path,
-    inputs: ReleaseInputs,
-) -> Path:
-    """Assemble the stage with the pinned interpreter and prove the companion loads in it."""
-    # _run_tool takes absolute executables only, so every path is made absolute once, here.
-    python_src, out_dir = python_src.resolve(), out_dir.resolve()
-    bundled = python_src / "bin" / "python3"
-    ran = _run_tool([str(bundled), "--version"], bundled_python=bundled)
+def _check_interpreter(python: Path, target: str, inputs: ReleaseInputs) -> None:
+    """The interpreter extracted into the stage is the pinned version and belongs to ``target``: a
+    wrong-platform stage would install and then fail. `assemble_stage` runs this before the install."""
+    ran = _run_tool([str(python), "--version"], bundled_python=python)
     if ran.returncode != 0:
         raise StepFailed("release_tool_failed")
     if ran.stdout.strip() != f"Python {inputs.python}":
         raise StepFailed("interpreter_version_mismatch")
-    # The interpreter must belong to the target: a wrong-platform stage would install and then fail.
-    probe = _run_tool([str(bundled), "-I", "-c", _PLATFORM_PROBE], bundled_python=bundled)
+    # -B: the stage must not gain a bytecode cache.
+    probe = _run_tool([str(python), "-I", "-B", "-c", _PLATFORM_PROBE], bundled_python=python)
     if probe.returncode != 0:
         raise StepFailed("release_tool_failed")
     expected = TARGET_TAGS[target].interpreter if target in SUPPORTED_TARGETS else None
     if expected is None or not re.fullmatch(expected, probe.stdout.strip()):
         raise StepFailed("interpreter_target_mismatch")
+
+
+def stage(
+    *,
+    version: str,
+    target: str,
+    python_archive: Path,
+    wheels: Sequence[Path],
+    out_dir: Path,
+    inputs: ReleaseInputs,
+) -> Path:
+    """Assemble the stage from the pinned interpreter archive (`assemble_stage` hashes it against
+    the pin and extracts it itself), then prove the interpreter and the companion in the stage."""
+    # _run_tool takes absolute executables only, so every path is made absolute once, here.
+    python_archive, out_dir = python_archive.resolve(), out_dir.resolve()
+    # The model is a required input: exactly one wheel of it, with the pinned bytes.
+    model_wheels = [w for w in wheels if _is_ner_model_wheel(w, inputs.ner_model)]
+    if not model_wheels:
+        raise StepFailed("ner_model_missing")
+    if len(model_wheels) != 1 or (
+        hashlib.sha256(model_wheels[0].read_bytes()).hexdigest() != inputs.ner_model.sha256
+    ):
+        raise StepFailed("ner_model_mismatch")
     # Only the wheels a producer returned are installable: the install sees a copy of exactly these.
     with tempfile.TemporaryDirectory() as pool:
         for wheel in wheels:
@@ -515,17 +587,13 @@ def stage(
         staged = build_bundle.assemble_stage(
             version=version,
             target=target,
-            python_src=python_src,
+            python_archive=python_archive,
+            check_interpreter=lambda python: _check_interpreter(python, target, inputs),
             wheels_dir=Path(pool),
             out_dir=out_dir,
             native_version=inputs.native_version,
+            ner_model=inputs.ner_model.pin,
         )
-    # The SBOM describes this stage: its pin list and the tool output live outside the stage.
-    with tempfile.TemporaryDirectory(prefix="decoy-stage-sbom-") as tmp:
-        work = Path(tmp)
-        pins = work / "pins.txt"
-        pins.write_text(build_bundle.stage_pins(staged, root=ROOT), encoding="utf-8")
-        build_bundle.add_sbom(staged, make_sbom(pins, version, work))
     inside = staged / "python" / "bin" / "python3"
     # -B: the manifest is already written, so the check must not add a __pycache__ to the stage.
     check = _run_tool(
@@ -534,6 +602,12 @@ def stage(
     )
     if check.returncode != 0:
         raise StepFailed("native_abi_mismatch")
+    # The SBOM describes this stage: its pin list and the tool output live outside the stage.
+    with tempfile.TemporaryDirectory(prefix="decoy-stage-sbom-") as tmp:
+        work = Path(tmp)
+        pins = work / "pins.txt"
+        pins.write_text(build_bundle.stage_pins(staged, root=ROOT), encoding="utf-8")
+        build_bundle.add_sbom(staged, make_sbom(pins, version, work))
     return staged
 
 

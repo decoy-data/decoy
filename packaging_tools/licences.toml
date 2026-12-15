@@ -1,0 +1,1888 @@
+# The release licence allowlist: one row per third-party distribution and exact version that the
+# three runtime locks (packaging_tools/locks) install, plus the NER model of [ner_model] in
+# release_inputs.toml, then the wheel and runtime review records below.
+#
+# One rule decides every package row and every component: it needs no decision when every SPDX
+# token of its `spdx` is in `stage_licences.NO_DECISION` (permissive licences). Any other token needs
+# `decision = "<id>"`, and the `[[decision]]` row of that id must list the exact tuple (package,
+# version, component, spdx) in `approves`. A permissive row that names a decision is refused, and a
+# decision tuple that no row uses is a sentry failure. The decision rows are the owner's calls; an
+# agent never adds one the owner did not give. A row with a non-permissive licence and no decision
+# refuses the build until the owner decides.
+#
+# Package fields: name, version, spdx (from the wheel metadata), decision (when needed), notice
+# (what the bundle must keep or point to) and source (LGPL row only).
+# A repin of a row needs a fresh review: change the version here only after reading the new wheel.
+# Reviewed 2026-12-14 against the PyPI metadata of each pinned version (License-Expression, License,
+# classifiers); the wheel licence files stay in each package dist-info.
+#
+# STATUS: BUNDLE-COPYLEFT-3 (owner, 2026-12-14) covers the DuckDB bison parser skeleton, certifi and
+# tqdm. BUNDLE-COPYLEFT-4 is PENDING: the botocore and setuptools wheel rows cite it and no
+# [[decision]] row exists, so the build refuses until the owner decides.
+
+[[decision]]
+id = "BUNDLE-LICENCES"
+by = "owner"
+date = "2026-12-14"
+covers = "python-stdnum 2.2 (LGPL-2.1-or-later), approved for that version only"
+approves = [
+  { package = "python-stdnum", version = "2.2", component = "python-stdnum", spdx = "LGPL-2.1-or-later" },
+]
+
+[[decision]]
+id = "BUNDLE-LICENCES-2"
+by = "owner"
+date = "2026-12-14"
+covers = "GCC runtime parts and libquadmath in numpy, scipy and scikit-learn, as the wheel rows list them"
+approves = [
+  { package = "numpy", version = "2.5.5", component = "libgfortran", spdx = "GPL-3.0-or-later WITH GCC-exception-3.1" },
+  { package = "scikit-learn", version = "1.7.2", component = "libgomp", spdx = "GPL-3.0-or-later WITH GCC-exception-3.1" },
+  { package = "scipy", version = "1.18.1", component = "libgcc_s", spdx = "GPL-3.0-or-later WITH GCC-exception-3.1" },
+  { package = "scipy", version = "1.18.1", component = "libgfortran", spdx = "GPL-3.0-or-later WITH GCC-exception-3.1" },
+  { package = "scipy", version = "1.18.1", component = "libquadmath", spdx = "LGPL-2.1-or-later" },
+]
+
+[[decision]]
+id = "BUNDLE-EIGEN-MPL"
+by = "owner"
+date = "2026-12-14"
+covers = "Eigen (MPL-2.0) in lightgbm 4.6.0"
+approves = [
+  { package = "lightgbm", version = "4.6.0", component = "eigen", spdx = "MPL-2.0" },
+]
+
+[[decision]]
+id = "BUNDLE-COPYLEFT-3"
+by = "owner"
+date = "2026-12-14"
+covers = "DuckDB 1.5.6 bison parser skeleton, and the certifi and tqdm packages (MPL-2.0)"
+approves = [
+  { package = "certifi", version = "2026.11.20", component = "certifi", spdx = "MPL-2.0" },
+  { package = "duckdb", version = "1.5.6", component = "bison-parser-skeleton", spdx = "GPL-2.0-or-later WITH Bison-exception-2.2" },
+  { package = "tqdm", version = "4.70.1", component = "tqdm", spdx = "MPL-2.0 AND MIT" },
+]
+
+[[package]]
+name = "absl-py"
+version = "2.5.1"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "annotated-doc"
+version = "0.0.7"
+spdx = "MIT"
+
+[[package]]
+name = "annotated-types"
+version = "0.8.0"
+spdx = "MIT"
+
+[[package]]
+name = "anyio"
+version = "4.16.0"
+spdx = "MIT"
+
+[[package]]
+name = "attrs"
+version = "23.2.0"
+spdx = "MIT"
+
+[[package]]
+name = "blis"
+version = "1.3.4"
+spdx = "BSD-3-Clause"
+
+[[package]]
+name = "boto3"
+version = "1.44.23"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "botocore"
+version = "1.44.23"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "catalogue"
+version = "2.0.10"
+spdx = "MIT"
+
+[[package]]
+name = "certifi"
+version = "2026.11.20"
+spdx = "MPL-2.0"
+decision = "BUNDLE-COPYLEFT-3"
+notice = "MPL-2.0: the licence file stays in dist-info; source is https://github.com/certifi/python-certifi"
+
+[[package]]
+name = "cffi"
+version = "2.1.1"
+spdx = "MIT-0"
+
+[[package]]
+name = "charset-normalizer"
+version = "3.5.3"
+spdx = "MIT"
+
+[[package]]
+name = "click"
+version = "8.5.1"
+spdx = "BSD-3-Clause"
+
+[[package]]
+name = "cloudpathlib"
+version = "0.26.0"
+spdx = "MIT"
+
+[[package]]
+name = "cloudpickle"
+version = "3.1.3"
+spdx = "BSD-3-Clause"
+
+[[package]]
+name = "confection"
+version = "1.3.4"
+spdx = "MIT"
+
+[[package]]
+name = "cryptography"
+version = "50.0.2"
+spdx = "Apache-2.0 OR BSD-3-Clause"
+
+[[package]]
+name = "cymem"
+version = "2.0.16"
+spdx = "MIT"
+
+[[package]]
+name = "deprecated"
+version = "3.0.1"
+spdx = "MIT"
+
+[[package]]
+name = "dm-tree"
+version = "0.1.10"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "dp-accounting"
+version = "0.6.0"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "duckdb"
+version = "1.5.6"
+spdx = "MIT"
+
+[[package]]
+name = "faker"
+version = "40.54.0"
+spdx = "MIT"
+
+[[package]]
+name = "google-api-core"
+version = "2.46.1"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "google-auth"
+version = "2.63.5"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "google-cloud-core"
+version = "2.9.1"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "google-cloud-storage"
+version = "3.18.1"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "google-crc32c"
+version = "1.9.1"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "google-resumable-media"
+version = "2.11.0"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "googleapis-common-protos"
+version = "1.76.0"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "h11"
+version = "0.16.0"
+spdx = "MIT"
+
+[[package]]
+name = "h3"
+version = "4.5.1"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "httpcore2"
+version = "2.18.1"
+spdx = "BSD-3-Clause"
+
+[[package]]
+name = "httpx2"
+version = "2.18.1"
+spdx = "BSD-3-Clause"
+
+[[package]]
+name = "idna"
+version = "3.22"
+spdx = "BSD-3-Clause"
+
+[[package]]
+name = "jinja2"
+version = "3.1.6"
+spdx = "BSD-3-Clause"
+
+[[package]]
+name = "jmespath"
+version = "1.1.0"
+spdx = "MIT"
+
+[[package]]
+name = "joblib"
+version = "1.6.0"
+spdx = "BSD-3-Clause"
+
+[[package]]
+name = "joserfc"
+version = "1.8.0"
+spdx = "BSD-3-Clause"
+
+[[package]]
+name = "lark"
+version = "1.3.1"
+spdx = "MIT"
+
+[[package]]
+name = "lightgbm"
+version = "4.6.0"
+spdx = "MIT"
+
+[[package]]
+name = "markdown-it-py"
+version = "4.3.0"
+spdx = "MIT"
+
+[[package]]
+name = "markupsafe"
+version = "3.0.4"
+spdx = "BSD-3-Clause"
+
+[[package]]
+name = "mdurl"
+version = "0.1.2"
+spdx = "MIT"
+
+[[package]]
+name = "mimesis"
+version = "19.1.0"
+spdx = "MIT"
+
+[[package]]
+name = "mpmath"
+version = "1.4.1"
+spdx = "BSD-3-Clause"
+
+[[package]]
+name = "murmurhash"
+version = "1.0.16"
+spdx = "MIT"
+
+[[package]]
+name = "numexpr"
+version = "2.14.2"
+spdx = "MIT"
+
+[[package]]
+name = "numpy"
+version = "2.5.5"
+spdx = "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0"
+
+[[package]]
+name = "opendp"
+version = "0.15.1"
+spdx = "MIT"
+
+[[package]]
+name = "opentelemetry-api"
+version = "1.45.2"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "opentelemetry-exporter-otlp-proto-common"
+version = "1.45.2"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "opentelemetry-proto"
+version = "1.45.2"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "opentelemetry-sdk"
+version = "1.45.2"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "opentelemetry-semantic-conventions"
+version = "0.66b2"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "packaging"
+version = "26.4"
+spdx = "Apache-2.0 OR BSD-2-Clause"
+
+[[package]]
+name = "pandas"
+version = "2.3.3"
+spdx = "BSD-3-Clause"
+
+[[package]]
+name = "polars"
+version = "1.44.2"
+spdx = "MIT"
+
+[[package]]
+name = "polars-runtime-32"
+version = "1.44.2"
+spdx = "MIT"
+
+[[package]]
+name = "preshed"
+version = "3.0.16"
+spdx = "MIT"
+
+[[package]]
+name = "proto-plus"
+version = "1.29.0"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "protobuf"
+version = "7.37.0"
+spdx = "BSD-3-Clause"
+
+[[package]]
+name = "psutil"
+version = "7.2.2"
+spdx = "BSD-3-Clause"
+
+[[package]]
+name = "pyarrow"
+version = "26.0.1"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "pyasn1"
+version = "0.6.5"
+spdx = "BSD-2-Clause"
+
+[[package]]
+name = "pyasn1-modules"
+version = "0.4.2"
+spdx = "BSD-2-Clause"
+
+[[package]]
+name = "pycparser"
+version = "3.12"
+spdx = "BSD-3-Clause"
+
+[[package]]
+name = "pydantic"
+version = "2.14.4"
+spdx = "MIT"
+
+[[package]]
+name = "pydantic-core"
+version = "2.50.5"
+spdx = "MIT"
+
+[[package]]
+name = "pygments"
+version = "2.21.0"
+spdx = "BSD-2-Clause"
+
+[[package]]
+name = "pynacl"
+version = "1.6.2"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "python-dateutil"
+version = "2.9.0.post0"
+spdx = "Apache-2.0 OR BSD-3-Clause"
+
+[[package]]
+name = "python-stdnum"
+version = "2.2"
+spdx = "LGPL-2.1-or-later"
+notice = "LGPL-2.1-or-later: the licence text stays in dist-info and the bundle NOTICE names the upstream source https://github.com/arthurdejong/python-stdnum. Not modified by Decoy."
+decision = "BUNDLE-LICENCES"
+source = "https://github.com/arthurdejong/python-stdnum"
+
+[[package]]
+name = "pytz"
+version = "2026.6"
+spdx = "MIT"
+
+[[package]]
+name = "pyyaml"
+version = "6.0.4"
+spdx = "MIT"
+
+[[package]]
+name = "requests"
+version = "2.34.2"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "rfc8785"
+version = "0.1.4"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "rich"
+version = "15.0.0"
+spdx = "MIT"
+
+[[package]]
+name = "s3transfer"
+version = "0.19.3"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "scikit-learn"
+version = "1.7.2"
+spdx = "BSD-3-Clause"
+
+[[package]]
+name = "scipy"
+version = "1.18.1"
+spdx = "BSD-3-Clause"
+
+[[package]]
+name = "setuptools"
+version = "84.2.1"
+spdx = "MIT"
+
+[[package]]
+name = "shellingham"
+version = "1.5.4"
+spdx = "ISC"
+
+[[package]]
+name = "simpleeval"
+version = "1.0.8"
+spdx = "MIT"
+
+[[package]]
+name = "six"
+version = "1.17.0"
+spdx = "MIT"
+
+[[package]]
+name = "smart-open"
+version = "10.0.4"
+spdx = "MIT"
+
+[[package]]
+name = "spacy"
+version = "3.8.21"
+spdx = "MIT"
+
+[[package]]
+name = "spacy-legacy"
+version = "3.0.12"
+spdx = "MIT"
+
+[[package]]
+name = "spacy-loggers"
+version = "1.0.5"
+spdx = "MIT"
+
+[[package]]
+name = "srsly"
+version = "2.5.6"
+spdx = "MIT"
+
+[[package]]
+name = "thinc"
+version = "10.0.0"
+spdx = "MIT"
+
+[[package]]
+name = "threadpoolctl"
+version = "3.8.0"
+spdx = "BSD-3-Clause"
+
+[[package]]
+name = "tqdm"
+version = "4.70.1"
+spdx = "MPL-2.0 AND MIT"
+decision = "BUNDLE-COPYLEFT-3"
+notice = "MPL-2.0 AND MIT: the licence files stay in dist-info; source is https://github.com/tqdm/tqdm"
+
+[[package]]
+name = "truststore"
+version = "0.10.5"
+spdx = "MIT"
+
+[[package]]
+name = "typer"
+version = "0.26.8"
+spdx = "MIT"
+
+[[package]]
+name = "typing-extensions"
+version = "4.16.0"
+spdx = "PSF-2.0"
+
+[[package]]
+name = "typing-inspection"
+version = "0.4.5"
+spdx = "MIT"
+
+[[package]]
+name = "tzdata"
+version = "2026.6"
+spdx = "Apache-2.0"
+
+[[package]]
+name = "urllib3"
+version = "2.8.0"
+spdx = "MIT"
+
+[[package]]
+name = "wasabi"
+version = "1.1.3"
+spdx = "MIT"
+
+[[package]]
+name = "weasel"
+version = "1.1.0"
+spdx = "MIT"
+
+[[package]]
+name = "wrapt"
+version = "2.5.2"
+spdx = "BSD-2-Clause"
+
+[[package]]
+name = "en-core-web-sm"
+version = "3.8.0"
+spdx = "MIT"
+
+# The wheel inventory: a review record with drift checks, not a detector. Each `[[wheel]]` row is a
+# human review of the exact bytes of one platform wheel (any wheel whose platform tag is not `any`),
+# keyed by filename and sha256. No file can show static linking, so the machine checks only that the
+# record still matches the wheel (`packaging_tools/stage_licences.py`, `check_wheel_inventory`).
+# Fields:
+#   review      {by, date, upstream = [https URLs of the build recipes read]}. Written by the
+#               reviewer after reading the upstream builds. A row without it, or no row, refuses the
+#               build. A reviewer agent wrote the reviews dated 2026-12-14 (owner decision of that
+#               date). Codex checks them afterwards.
+#   components  bundled third-party code the reviewer found: name, spdx, decision (only when the
+#               licence needs one, see the top of this file), text ("wheel:<path in the wheel>" or
+#               "staged:<path under packaging_tools/staged_licences>"), and covers (the evidence
+#               items it accounts for, see below)
+# Evidence is what the wheel shows about itself: "file:<RECORD path>" for each native file that is
+# not a tagged extension module, and "sbom:<name>" for each embedded SBOM component whose licence is
+# absent or not permissive. A pure wheel shows "vendored:<name>" and "notice:<path>" instead (see
+# `stage_licences.pure_evidence`). `python -c "from packaging_tools.stage_licences import worksheet"`
+# prints it. Each item must be in exactly one `covers` list, and a claim the wheel no longer shows is
+# stale. A static library inside another file has `covers = []`; the review record names it. The
+# evidence below is incomplete until a reviewer adds what the worksheet shows (own libraries,
+# statically linked code).
+# A component passes under the one rule at the top of this file. The tuple a decision lists is
+# (wheel distribution name, wheel version, component name, spdx).
+# A repin changes the filename and the hash, so it needs a fresh row and a fresh review.
+# The Decoy native companion wheel is exempt by name: it is built and signed by this project.
+
+[[wheel]]
+filename = "blis-1.3.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl"
+sha256 = "56438ff1007744c954e1badc6534752068cfc6dfca1ff65989ae06359a98b7b3"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/cython-blis/tree/release-v1.3.4", "https://raw.githubusercontent.com/explosion/cython-blis/release-v1.3.4/setup.py", "https://raw.githubusercontent.com/explosion/cython-blis/release-v1.3.4/.gitmodules"] }
+components = [
+  { name = "BLIS", spdx = "BSD-3-Clause", text = "wheel:blis-1.3.4.dist-info/licenses/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "cffi-2.1.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+sha256 = "c1453022f490d2459a11819d83ad1d586e9ff65a12ac3e705ffebd46d3685dcf"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://raw.githubusercontent.com/python-cffi/cffi/v2.1.1/setup.py", "https://github.com/python-cffi/cffi/blob/v2.1.1/.github/workflows/ci.yaml"] }
+components = [
+  { name = "libffi", spdx = "MIT", text = "staged:components/libffi-3.4.6/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "charset_normalizer-3.5.3-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl"
+sha256 = "e5e4785d8a0adeadfbdf75f4efc357911842674651cbafd7e97f69b11ec3cbc6"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/jawah/charset_normalizer/tree/3.5.3", "https://raw.githubusercontent.com/jawah/charset_normalizer/3.5.3/pyproject.toml"] }
+components = []
+
+[[wheel]]
+filename = "cryptography-50.0.2-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+sha256 = "630ebfea3bf689d075f82316324ff7433dc447fe6bc1bfc76524b74b4a9567d2"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pyca/cryptography/tree/50.0.2", "https://raw.githubusercontent.com/pyca/cryptography/50.0.2/Cargo.lock", "https://raw.githubusercontent.com/pyca/cryptography/50.0.2/Cargo.toml", "https://github.com/rust-lang/rust/tree/1.98.1", "https://raw.githubusercontent.com/rust-lang/rust/1.98.1/library/Cargo.lock"] }
+components = [
+  { name = "openssl", spdx = "Apache-2.0", text = "wheel:cryptography-50.0.2.dist-info/licenses/LICENSE.APACHE", covers = ["sbom:openssl"] },
+  { name = "self_cell", spdx = "Apache-2.0", text = "staged:components/cryptography-rust-crates-50.0.2/LICENSE-THIRD-PARTY.txt", covers = ["sbom:self_cell"] },
+  { name = "target-lexicon", spdx = "Apache-2.0 WITH LLVM-exception", text = "staged:components/cryptography-rust-crates-50.0.2/LICENSE-THIRD-PARTY.txt", covers = ["sbom:target-lexicon"] },
+  { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-3-Clause AND Unicode-3.0", text = "staged:components/cryptography-rust-crates-50.0.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "rust-std", spdx = "MIT AND Apache-2.0 WITH LLVM-exception", text = "staged:components/rust-std-1.98.1/LICENSE-RUST-STD.txt", covers = [] },
+]
+
+[[wheel]]
+filename = "cymem-2.0.16-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+sha256 = "1213ff078e81b67972708097c55a2a7849ce4d046fe253671fe56d193c90eb8a"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/cymem/tree/release-v2.0.16", "https://raw.githubusercontent.com/explosion/cymem/release-v2.0.16/setup.py"] }
+components = []
+
+[[wheel]]
+filename = "dm_tree-0.1.10-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl"
+sha256 = "012c2b376e88d3685c73a4b5c23be41fe933e14e380dcd90172971690b0e02d2"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://raw.githubusercontent.com/google-deepmind/tree/0.1.10/tree/CMakeLists.txt", "https://raw.githubusercontent.com/google-deepmind/tree/0.1.10/setup.py"] }
+components = [
+  { name = "abseil-cpp", spdx = "Apache-2.0", text = "staged:components/abseil-cpp-20260107.1/LICENSE", covers = [] },
+  { name = "pybind11", spdx = "BSD-3-Clause", text = "staged:components/pybind11-3.0.1/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "duckdb-1.5.6-cp312-cp312-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl"
+sha256 = "bc9619ed7d4ffa117b5155d84b44794366bb6635178d78ed5e13a6024845c757"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/duckdb/duckdb-python/tree/v1.5.6", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.6/pyproject.toml", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.6/cmake/duckdb_loader.cmake", "https://github.com/duckdb/duckdb/tree/v1.5.6/third_party", "https://github.com/duckdb/duckdb/tree/v1.5.6/extension", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.6/third_party/libpg_query/src_backend_parser_gram.cpp", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.6/third_party/libpg_query/src_backend_parser_scan.cpp", "https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt", "https://raw.githubusercontent.com/westes/flex/v2.6.4/COPYING", "https://raw.githubusercontent.com/martinus/robin-hood-hashing/3.11.5/LICENSE", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.6/src/include/duckdb/storage/compression/alp/algorithm/LICENSE"] }
+components = [
+  { name = "duckdb", spdx = "MIT", text = "wheel:duckdb-1.5.6.dist-info/licenses/LICENSE", covers = [] },
+  { name = "brotli", spdx = "MIT", text = "staged:components/duckdb-brotli-1.5.6/LICENSE", covers = [] },
+  { name = "concurrentqueue", spdx = "BSD-2-Clause", text = "staged:components/duckdb-concurrentqueue-1.5.6/LICENSE", covers = [] },
+  { name = "fast_float", spdx = "MIT", text = "staged:components/duckdb-fast-float-1.5.6/LICENSE", covers = [] },
+  { name = "fastpforlib", spdx = "Apache-2.0", text = "staged:components/duckdb-fastpforlib-1.5.6/LICENSE", covers = [] },
+  { name = "fmt", spdx = "MIT", text = "staged:components/duckdb-fmt-1.5.6/LICENSE", covers = [] },
+  { name = "fsst", spdx = "MIT", text = "staged:components/duckdb-fsst-1.5.6/LICENSE", covers = [] },
+  { name = "httplib", spdx = "MIT", text = "staged:components/duckdb-httplib-1.5.6/LICENSE", covers = [] },
+  { name = "hyperloglog", spdx = "MIT", text = "staged:components/duckdb-hyperloglog-1.5.6/LICENSE", covers = [] },
+  { name = "jaro_winkler", spdx = "MIT", text = "staged:components/duckdb-jaro-winkler-1.5.6/LICENSE", covers = [] },
+  { name = "jemalloc", spdx = "BSD-2-Clause", text = "staged:components/duckdb-jemalloc-1.5.6/LICENSE", covers = [] },
+  { name = "libpg_query", spdx = "BSD-3-Clause", text = "staged:components/duckdb-libpg-query-1.5.6/LICENSE", covers = [] },
+  { name = "lz4", spdx = "BSD-2-Clause", text = "staged:components/duckdb-lz4-1.5.6/LICENSE", covers = [] },
+  { name = "mbedtls", spdx = "Apache-2.0", text = "staged:components/duckdb-mbedtls-1.5.6/LICENSE", covers = [] },
+  { name = "miniz", spdx = "MIT", text = "staged:components/duckdb-miniz-1.5.6/LICENSE", covers = [] },
+  { name = "parquet-format", spdx = "Apache-2.0", text = "staged:components/duckdb-parquet-1.5.6/LICENSE", covers = [] },
+  { name = "pcg", spdx = "MIT", text = "staged:components/duckdb-pcg-1.5.6/LICENSE", covers = [] },
+  { name = "pdqsort", spdx = "Zlib", text = "staged:components/duckdb-pdqsort-1.5.6/LICENSE", covers = [] },
+  { name = "re2", spdx = "BSD-3-Clause", text = "staged:components/duckdb-re2-1.5.6/LICENSE", covers = [] },
+  { name = "ska_sort", spdx = "BSL-1.0", text = "staged:components/duckdb-ska-sort-1.5.6/LICENSE", covers = [] },
+  { name = "skiplist", spdx = "MIT", text = "staged:components/duckdb-skiplist-1.5.6/LICENSE", covers = [] },
+  { name = "snappy", spdx = "BSD-3-Clause", text = "staged:components/duckdb-snappy-1.5.6/LICENSE", covers = [] },
+  { name = "tdigest", spdx = "Apache-2.0", text = "staged:components/duckdb-tdigest-1.5.6/LICENSE", covers = [] },
+  { name = "thrift", spdx = "Apache-2.0", text = "staged:components/apache-2.0-standard/LICENSE", covers = [] },
+  { name = "utf8proc", spdx = "MIT AND Unicode-DFS-2015", text = "staged:components/duckdb-utf8proc-1.5.6/LICENSE", covers = [] },
+  { name = "vergesort", spdx = "MIT", text = "staged:components/duckdb-vergesort-1.5.6/LICENSE", covers = [] },
+  { name = "yyjson", spdx = "MIT", text = "staged:components/duckdb-yyjson-1.5.6/LICENSE", covers = [] },
+  { name = "zstd", spdx = "BSD-3-Clause", text = "staged:components/duckdb-zstd-1.5.6/LICENSE", covers = [] },
+  { name = "icu", spdx = "Unicode-DFS-2016", text = "staged:components/duckdb-icu-1.5.6/LICENSE", covers = [] },
+  { name = "bison-parser-skeleton", spdx = "GPL-2.0-or-later WITH Bison-exception-2.2", decision = "BUNDLE-COPYLEFT-3", text = "staged:components/duckdb-bison-skeleton-1.5.6/COPYING", covers = [] },
+  { name = "nanoarrow-and-adbc-headers", spdx = "Apache-2.0", text = "staged:components/duckdb-nanoarrow-adbc-1.5.6/LICENSE", covers = [] },
+  { name = "inline-mit-code (ALP, merge sort tree, robin-hood hash)", spdx = "MIT", text = "staged:components/duckdb-inline-mit-1.5.6/LICENSE", covers = [] },
+  { name = "pybind11", spdx = "BSD-3-Clause", text = "staged:components/pybind11-3.0.1/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "google_crc32c-1.9.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+sha256 = "b2372ace4ce7947677e4fed33d779f6453f8f924ba55091ece544048c026a02d"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/googleapis/python-crc32c/tree/v1.9.1", "https://github.com/google/crc32c/tree/1.1.0"] }
+components = [
+  { name = "libcrc32c", spdx = "BSD-3-Clause", text = "staged:components/libcrc32c-1.1.0/LICENSE", covers = ["file:google_crc32c.libs/libcrc32c-7ebc40c5.so.1.1.0"] },
+]
+
+[[wheel]]
+filename = "h3-4.5.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl"
+sha256 = "e28c6a89de48c8048be789c92d860402f6636de6fd50af0da5710f4fe79ea53e"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/uber/h3-py/tree/v4.5.1", "https://raw.githubusercontent.com/uber/h3-py/v4.5.1/pyproject.toml"] }
+components = [
+  { name = "h3", spdx = "Apache-2.0", text = "wheel:h3-4.5.1.dist-info/licenses/LICENSE", covers = ["file:lib64/libh3.a"] },
+]
+
+[[wheel]]
+filename = "lightgbm-4.6.0-py3-none-manylinux_2_28_x86_64.whl"
+sha256 = "cb19b5afea55b5b61cbb2131095f50538bd608a00655f23ad5d25ae3e3bf1c8d"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/microsoft/LightGBM/tree/v4.6.0", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/CMakeLists.txt", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/.gitmodules", "https://github.com/microsoft/LightGBM/tree/v4.6.0/external_libs", "https://github.com/microsoft/LightGBM/tree/v4.6.0/include/LightGBM/utils", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/cmake/IntegratedOpenCL.cmake", "https://raw.githubusercontent.com/KhronosGroup/OpenCL-ICD-Loader/98ca71fb9f8484f1cd1999f55224bf9e8d18693b/LICENSE", "https://raw.githubusercontent.com/KhronosGroup/OpenCL-Headers/1b2a1850f410aaaaeaa56cead5a179b5aea4918e/LICENSE", "https://raw.githubusercontent.com/boostorg/boost/boost-1.74.0/LICENSE_1_0.txt", "https://raw.githubusercontent.com/boostorg/compute/36350b7de849300bd3d72a05d8bf890ca405a014/LICENSE_1_0.txt"] }
+components = [
+  { name = "LightGBM", spdx = "MIT", text = "wheel:lightgbm-4.6.0.dist-info/licenses/LICENSE", covers = ["file:lightgbm/lib/lib_lightgbm.so"] },
+  { name = "eigen", spdx = "MPL-2.0", decision = "BUNDLE-EIGEN-MPL", text = "staged:components/eigen-3147391d/COPYING.MPL2", covers = [] },
+  { name = "fmt", spdx = "MIT", text = "staged:components/fmt-8303d14/LICENSE", covers = [] },
+  { name = "fast_double_parser", spdx = "Apache-2.0", text = "staged:components/fast-double-parser-252029d/LICENSE", covers = [] },
+  { name = "json11", spdx = "MIT", text = "staged:components/json11-lightgbm-4.6.0/LICENSE", covers = [] },
+  { name = "yamc", spdx = "MIT", text = "staged:components/yamc-lightgbm-4.6.0/LICENSE", covers = [] },
+  { name = "OpenCL-ICD-Loader", spdx = "Apache-2.0", text = "staged:components/lightgbm-opencl-boost-4.6.0/LICENSE", covers = [] },
+  { name = "OpenCL-Headers", spdx = "Apache-2.0", text = "staged:components/lightgbm-opencl-boost-4.6.0/LICENSE", covers = [] },
+  { name = "Boost (filesystem, system; Boost.Compute headers)", spdx = "BSL-1.0", text = "staged:components/lightgbm-opencl-boost-4.6.0/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "markupsafe-3.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl"
+sha256 = "8e124f974786f831d6043728e38296969d3579db8896fe004682f5758e613581"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pallets/markupsafe/tree/3.0.4", "https://raw.githubusercontent.com/pallets/markupsafe/3.0.4/setup.py"] }
+components = []
+
+[[wheel]]
+filename = "murmurhash-1.0.16-cp312-cp312-manylinux1_x86_64.manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_5_x86_64.whl"
+sha256 = "e043f2f67dde4d357459bedccf6222d61d50198adb4abf7a381cb086e91888b5"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/murmurhash/tree/release-v1.0.16", "https://github.com/explosion/murmurhash/tree/release-v1.0.16/murmurhash/include/murmurhash"] }
+components = [
+  { name = "MurmurHash2-3", spdx = "LicenseRef-Public-Domain", text = "staged:components/murmurhash3-public-domain/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "numexpr-2.14.2-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+sha256 = "d6a5d8fc7016bf6f6e1808b011510aa7c3bd75ec1407f7650874ec591db59f5e"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pydata/numexpr/tree/v2.14.2", "https://raw.githubusercontent.com/pydata/numexpr/v2.14.2/setup.py"] }
+components = [
+  { name = "py-cpuinfo", spdx = "MIT", text = "wheel:numexpr-2.14.2.dist-info/licenses/LICENSES/cpuinfo.txt", covers = [] },
+]
+
+[[wheel]]
+filename = "numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+sha256 = "704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/numpy/numpy/tree/v2.5.5", "https://raw.githubusercontent.com/numpy/numpy/v2.5.5/LICENSE.txt", "https://raw.githubusercontent.com/numpy/numpy/v2.5.5/pyproject.toml", "https://raw.githubusercontent.com/numpy/numpy/v2.5.5/meson.build"] }
+components = [
+  { name = "NumPy", spdx = "BSD-3-Clause", text = "wheel:numpy-2.5.5.dist-info/licenses/LICENSE.txt", covers = ["file:numpy/_core/lib/libnpymath.a", "file:numpy/random/lib/libnpyrandom.a"] },
+  { name = "OpenBLAS", spdx = "BSD-3-Clause", text = "wheel:numpy-2.5.5.dist-info/licenses/LICENSE.txt", covers = ["file:numpy.libs/libscipy_openblas64_-4b78795a.so"] },
+  { name = "LAPACK", spdx = "BSD-3-Clause-Open-MPI", text = "wheel:numpy-2.5.5.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "libgfortran", spdx = "GPL-3.0-or-later WITH GCC-exception-3.1", decision = "BUNDLE-LICENCES-2", text = "wheel:numpy-2.5.5.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "libdivide", spdx = "Zlib", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/_core/include/numpy/libdivide/LICENSE.txt", covers = [] },
+  { name = "pythoncapi-compat", spdx = "0BSD", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/_core/src/common/pythoncapi-compat/COPYING", covers = [] },
+  { name = "highway", spdx = "Apache-2.0", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/_core/src/highway/LICENSE", covers = [] },
+  { name = "dragon4", spdx = "MIT", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/_core/src/multiarray/dragon4_LICENSE.txt", covers = [] },
+  { name = "x86-simd-sort", spdx = "BSD-3-Clause", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/_core/src/npysort/x86-simd-sort/LICENSE.md", covers = [] },
+  { name = "svml", spdx = "BSD-3-Clause", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/_core/src/umath/svml/LICENSE", covers = [] },
+  { name = "pocketfft", spdx = "BSD-3-Clause", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/fft/pocketfft/LICENSE.md", covers = [] },
+  { name = "lapack-lite", spdx = "BSD-3-Clause-Open-MPI", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/linalg/lapack_lite/LICENSE.txt", covers = [] },
+  { name = "numpy-random", spdx = "BSD-3-Clause", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/random/LICENSE.md", covers = [] },
+  { name = "mt19937", spdx = "MIT", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/random/src/mt19937/LICENSE.md", covers = [] },
+  { name = "pcg64", spdx = "MIT", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/random/src/pcg64/LICENSE.md", covers = [] },
+  { name = "philox", spdx = "BSD-3-Clause", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/random/src/philox/LICENSE.md", covers = [] },
+  { name = "sfc64", spdx = "MIT", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/random/src/sfc64/LICENSE.md", covers = [] },
+  { name = "splitmix64", spdx = "CC0-1.0", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/random/src/splitmix64/LICENSE.md", covers = [] },
+]
+
+[[wheel]]
+filename = "opendp-0.15.1-cp310-abi3-manylinux_2_28_x86_64.whl"
+sha256 = "5fcce9157b80c79be490bb24aff0c5557bb06fc90974d403c1c4c6cf7fadb737"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/opendp/opendp/tree/v0.15.1", "https://raw.githubusercontent.com/opendp/opendp/v0.15.1/rust/Cargo.toml", "https://github.com/opendp/opendp/blob/v0.15.1/.github/workflows/release.yml", "https://github.com/pola-rs/polars/tree/py-1.36.1", "https://crates.io/crates/openssl-src/300.3.1+3.3.1", "https://github.com/rust-lang/rust/tree/1.96.0", "https://github.com/rust-lang/rust/tree/1.95.0", "https://raw.githubusercontent.com/rust-lang/rust/1.96.0/library/Cargo.lock", "https://raw.githubusercontent.com/rust-lang/rust/1.95.0/library/Cargo.lock"] }
+components = [
+  { name = "opendp", spdx = "MIT", text = "wheel:opendp-0.15.1.dist-info/licenses/LICENSE", covers = [] },
+  { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Zlib AND BSL-1.0 AND Unicode-3.0 AND Unlicense AND 0BSD AND CC0-1.0 AND MIT-0", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "openssl", spdx = "Apache-2.0", text = "staged:components/openssl-3/LICENSE", covers = [] },
+  { name = "zstd", spdx = "BSD-3-Clause", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "lz4", spdx = "BSD-2-Clause", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "ring", spdx = "Apache-2.0 AND ISC", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "rust-std", spdx = "MIT AND Apache-2.0 WITH LLVM-exception", text = "staged:components/rust-std-1.96.0/LICENSE-RUST-STD.txt", covers = [] },
+  { name = "polars-arrow and polars-parquet (arrow2, parquet2 code)", spdx = "Apache-2.0", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+]
+
+[[wheel]]
+filename = "pandas-2.3.3-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl"
+sha256 = "b3d11d2fda7eb164ef27ffc14b4fcab16a80e1ce67e9f57e19ec0afaf715ba89"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pandas-dev/pandas/tree/v2.3.3", "https://github.com/pandas-dev/pandas/tree/v2.3.3/LICENSES", "https://github.com/pandas-dev/pandas/tree/v2.3.3/pandas/_libs/include/pandas/vendored", "https://raw.githubusercontent.com/pandas-dev/pandas/v2.3.3/meson.build"] }
+components = [
+  { name = "ujson", spdx = "BSD-3-Clause", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "klib", spdx = "MIT", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "musl", spdx = "MIT", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "numpy-datetime", spdx = "BSD-3-Clause", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "python-stdlib-code", spdx = "PSF-2.0", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "dateutil", spdx = "BSD-3-Clause", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "packaging", spdx = "Apache-2.0", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "pyperclip", spdx = "BSD-3-Clause", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "xarray", spdx = "Apache-2.0", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "scipy-code", spdx = "BSD-3-Clause", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "sas7bdat", spdx = "MIT", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "pyupgrade", spdx = "MIT", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "bottleneck", spdx = "BSD-2-Clause", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "haven", spdx = "MIT", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "polars_runtime_32-1.44.2-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
+sha256 = "a1bafb441e99199a62c63bf1bbdc0ea09ee9776dbac2bf31452b5000fb1df2f7"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pola-rs/polars/tree/py-1.44.2", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/Cargo.lock", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/py-polars/runtime/polars-runtime-32/Cargo.toml", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/crates/polars-arrow/LICENSE", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/crates/polars-parquet/LICENSE", "https://github.com/rust-lang/rust/tree/1.100.0", "https://raw.githubusercontent.com/rust-lang/rust/1.100.0/library/Cargo.lock"] }
+components = [
+  { name = "polars", spdx = "MIT", text = "wheel:polars_runtime_32-1.44.2.dist-info/licenses/LICENSE", covers = [] },
+  { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Zlib AND BSL-1.0 AND Unicode-3.0 AND Unlicense AND 0BSD AND CC0-1.0 AND MIT-0", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "tikv-jemalloc", spdx = "BSD-2-Clause", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "zstd", spdx = "BSD-3-Clause", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "lz4", spdx = "BSD-2-Clause", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "aws-lc", spdx = "Apache-2.0 AND ISC AND MIT AND BSD-3-Clause", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "ring", spdx = "Apache-2.0 AND ISC", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "webpki-roots", spdx = "CDLA-Permissive-2.0", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "rust-std", spdx = "MIT AND Apache-2.0 WITH LLVM-exception", text = "staged:components/rust-std-1.100.0/LICENSE-RUST-STD.txt", covers = [] },
+  { name = "polars-arrow and polars-parquet (arrow2, parquet2, arrow-rs 57.0 code)", spdx = "Apache-2.0", text = "staged:components/polars-arrow-parquet-py-1.44.2/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "preshed-3.0.16-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+sha256 = "5a2f92dd621c80cf800308740a7d40d8c8d4f366929d713ea0d15b613edc1e6c"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/preshed/tree/release-v3.0.16", "https://raw.githubusercontent.com/explosion/preshed/release-v3.0.16/setup.py"] }
+components = []
+
+[[wheel]]
+filename = "protobuf-7.37.0-cp310-abi3-manylinux2014_x86_64.whl"
+sha256 = "b711b8fea9ed92527a2239b1fc22b6f70a05ef1d58ff602d4698e35f10b271c7"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/protocolbuffers/protobuf/tree/v37.0/python", "https://github.com/protocolbuffers/protobuf/tree/v37.0/third_party", "https://raw.githubusercontent.com/protocolbuffers/protobuf/v37.0/MODULE.bazel"] }
+components = [
+  { name = "protobuf-upb", spdx = "BSD-3-Clause", text = "wheel:protobuf-7.37.0.dist-info/LICENSE", covers = [] },
+  { name = "utf8_range", spdx = "MIT", text = "staged:components/utf8-range-37.0/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "psutil-7.2.2-cp36-abi3-manylinux2010_x86_64.manylinux_2_12_x86_64.manylinux_2_28_x86_64.whl"
+sha256 = "076a2d2f923fd4821644f5ba89f059523da90dc9014e85f8e45a5774ca5bc6f9"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/giampaolo/psutil/tree/v7.2.2", "https://raw.githubusercontent.com/giampaolo/psutil/v7.2.2/setup.py"] }
+components = []
+
+[[wheel]]
+filename = "pyarrow-26.0.1-cp312-cp312-manylinux_2_28_x86_64.whl"
+sha256 = "c718bf97a92a6dea97fd1062c3b9f9e2e83cb9cc926e752289fa4ffff41738f9"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/apache/arrow/tree/apache-arrow-26.0.1", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/scripts/python_wheel_xlinux_build.sh", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/vcpkg/vcpkg.json", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/docker/python-wheel-manylinux.dockerfile", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/LICENSE.txt", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/cpp/thirdparty/versions.txt", "https://raw.githubusercontent.com/apache/arrow-nanoarrow/apache-arrow-nanoarrow-0.9.0/LICENSE.txt", "https://raw.githubusercontent.com/dvidelabs/flatcc/master/LICENSE"] }
+components = [
+  { name = "apache-arrow", spdx = "Apache-2.0", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = ["file:pyarrow/libarrow.so.2600", "file:pyarrow/libarrow_acero.so.2600", "file:pyarrow/libarrow_compute.so.2600", "file:pyarrow/libarrow_dataset.so.2600", "file:pyarrow/libarrow_flight.so.2600", "file:pyarrow/libarrow_python.so", "file:pyarrow/libarrow_python.so.2600", "file:pyarrow/libarrow_python.so.2600.1.0", "file:pyarrow/libarrow_python_flight.so", "file:pyarrow/libarrow_python_flight.so.2600", "file:pyarrow/libarrow_python_flight.so.2600.1.0", "file:pyarrow/libarrow_python_parquet_encryption.so", "file:pyarrow/libarrow_python_parquet_encryption.so.2600", "file:pyarrow/libarrow_python_parquet_encryption.so.2600.1.0", "file:pyarrow/libarrow_s3.so.2600", "file:pyarrow/libarrow_substrait.so.2600", "file:pyarrow/libparquet.so.2600"] },
+  { name = "arrow-vendored-sources", spdx = "MIT AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND Apache-2.0", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "brotli", spdx = "MIT", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "lz4", spdx = "BSD-2-Clause", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "zstd", spdx = "BSD-3-Clause", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "snappy", spdx = "BSD-3-Clause", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "zlib", spdx = "Zlib", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "rapidjson", spdx = "MIT", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "flatbuffers", spdx = "Apache-2.0", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "thrift", spdx = "Apache-2.0", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "orc", spdx = "Apache-2.0", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "grpc", spdx = "Apache-2.0", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "protobuf", spdx = "BSD-3-Clause", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "re2", spdx = "BSD-3-Clause", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "c-ares", spdx = "MIT", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "jemalloc", spdx = "BSD-2-Clause", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "bzip2", spdx = "bzip2-1.0.6", text = "staged:components/bzip2/LICENSE", covers = [] },
+  { name = "abseil-cpp", spdx = "Apache-2.0", text = "staged:components/abseil-cpp-20260107.1/LICENSE", covers = [] },
+  { name = "aws-sdk-cpp", spdx = "Apache-2.0", text = "staged:components/aws-sdk-cpp/LICENSE", covers = [] },
+  { name = "aws-crt-libs", spdx = "Apache-2.0", text = "staged:components/aws-crt-libs-c-common/LICENSE", covers = [] },
+  { name = "s2n-tls", spdx = "Apache-2.0", text = "staged:components/s2n-tls/LICENSE", covers = [] },
+  { name = "google-cloud-cpp", spdx = "Apache-2.0", text = "staged:components/google-cloud-cpp/LICENSE", covers = [] },
+  { name = "nlohmann-json", spdx = "MIT", text = "staged:components/nlohmann-json/LICENSE", covers = [] },
+  { name = "crc32c", spdx = "BSD-3-Clause", text = "staged:components/libcrc32c-1.1.0/LICENSE", covers = [] },
+  { name = "azure-sdk-for-cpp", spdx = "MIT", text = "staged:components/azure-sdk-for-cpp/LICENSE", covers = [] },
+  { name = "libxml2", spdx = "MIT", text = "staged:components/libxml2/LICENSE", covers = [] },
+  { name = "curl", spdx = "curl", text = "staged:components/curl/COPYING", covers = [] },
+  { name = "opentelemetry-cpp", spdx = "Apache-2.0", text = "staged:components/opentelemetry-cpp/LICENSE", covers = [] },
+  { name = "simdjson", spdx = "Apache-2.0", text = "staged:components/simdjson/LICENSE", covers = [] },
+  { name = "uriparser", spdx = "BSD-3-Clause", text = "staged:components/uriparser/LICENSE", covers = [] },
+  { name = "utf8proc", spdx = "MIT AND Unicode-DFS-2015", text = "staged:components/utf8proc/LICENSE", covers = [] },
+  { name = "xsimd", spdx = "BSD-3-Clause", text = "staged:components/xsimd/LICENSE", covers = [] },
+  { name = "mimalloc", spdx = "MIT", text = "staged:components/mimalloc/LICENSE", covers = [] },
+  { name = "openssl", spdx = "Apache-2.0", text = "staged:components/openssl-3/LICENSE", covers = [] },
+  { name = "nanoarrow", spdx = "Apache-2.0", text = "staged:components/nanoarrow-0.9.0/LICENSE.txt", covers = [] },
+  { name = "flatcc", spdx = "Apache-2.0", text = "staged:components/flatcc/LICENSE", covers = [] },
+  { name = "utf8_range", spdx = "MIT", text = "staged:components/utf8-range-37.0/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "pydantic_core-2.50.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+sha256 = "470bbc2495367f60d3ca849a8039e4c164701d10637e7743f4427d92651bdb6d"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pydantic/pydantic/tree/v2.14.4/pydantic-core", "https://raw.githubusercontent.com/pydantic/pydantic/v2.14.4/pydantic-core/Cargo.lock", "https://raw.githubusercontent.com/pydantic/pydantic/v2.14.4/pydantic-core/Cargo.toml", "https://github.com/rust-lang/rust/tree/1.100.0", "https://raw.githubusercontent.com/rust-lang/rust/1.100.0/library/Cargo.lock"] }
+components = [
+  { name = "r-efi", spdx = "MIT", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = ["sbom:r-efi"] },
+  { name = "target-lexicon", spdx = "Apache-2.0 WITH LLVM-exception", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = ["sbom:target-lexicon"] },
+  { name = "wasi", spdx = "Apache-2.0", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = ["sbom:wasi"] },
+  { name = "wit-bindgen-rt", spdx = "Apache-2.0", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = ["sbom:wit-bindgen-rt"] },
+  { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-2-Clause AND Unicode-3.0 AND Unicode-DFS-2016 AND Unlicense AND Zlib", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "rust-std", spdx = "MIT AND Apache-2.0 WITH LLVM-exception", text = "staged:components/rust-std-1.100.0/LICENSE-RUST-STD.txt", covers = [] },
+]
+
+[[wheel]]
+filename = "pynacl-1.6.2-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+sha256 = "22de65bb9010a725b0dac248f353bb072969c94fa8d6b1f34b87d7953cf7bbe4"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pyca/pynacl/tree/1.6.2", "https://raw.githubusercontent.com/pyca/pynacl/1.6.2/setup.py", "https://github.com/jedisct1/libsodium/tree/1.0.20"] }
+components = [
+  { name = "libsodium", spdx = "ISC", text = "wheel:pynacl-1.6.2.dist-info/licenses/licenses/LICENSE.libsodium.txt", covers = [] },
+]
+
+[[wheel]]
+filename = "pyyaml-6.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl"
+sha256 = "93bfb2459195406a518e2f487a9bbf01df240175f31e06f5a252ac6734c7bbf0"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/yaml/pyyaml/blob/6.0.4/.github/workflows/ci.yaml", "https://raw.githubusercontent.com/yaml/pyyaml/6.0.4/setup.py", "https://github.com/yaml/libyaml/tree/0.2.6"] }
+components = [
+  { name = "libyaml", spdx = "MIT", text = "staged:components/libyaml-0.2.6/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "scikit_learn-1.7.2-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+sha256 = "e5bf3d930aee75a65478df91ac1225ff89cd28e9ac7bd1196853a9229b6adb0b"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/scikit-learn/scikit-learn/tree/1.7.2", "https://github.com/scikit-learn/scikit-learn/tree/1.7.2/sklearn/svm/src", "https://github.com/scikit-learn/scikit-learn/tree/1.7.2/sklearn/externals", "https://raw.githubusercontent.com/scikit-learn/scikit-learn/1.7.2/COPYING"] }
+components = [
+  { name = "libgomp", spdx = "GPL-3.0-or-later WITH GCC-exception-3.1", decision = "BUNDLE-LICENCES-2", text = "wheel:scikit_learn-1.7.2.dist-info/licenses/COPYING", covers = ["file:scikit_learn.libs/libgomp-a34b3233.so.1.0.0"] },
+  { name = "liblinear", spdx = "BSD-3-Clause", text = "staged:components/liblinear-sklearn-1.7.2/LICENSE", covers = [] },
+  { name = "libsvm", spdx = "BSD-3-Clause", text = "staged:components/libsvm-sklearn-1.7.2/LICENSE", covers = [] },
+  { name = "MurmurHash3", spdx = "LicenseRef-Public-Domain", text = "staged:components/murmurhash3-public-domain/LICENSE", covers = [] },
+  { name = "array-api-compat", spdx = "MIT", text = "staged:components/array-api-compat-sklearn-1.7.2/LICENSE", covers = [] },
+  { name = "array-api-extra", spdx = "MIT", text = "staged:components/array-api-extra-sklearn-1.7.2/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "scipy-1.18.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+sha256 = "f55fa87b6c612ecd6b058f167c53231b1d14e412efe361d3d6e38b3631c73218"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/scipy/scipy/tree/v1.18.1", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/LICENSES_bundled.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/tools/wheels/LICENSE_linux.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/tools/wheels/LICENSE_osx.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/meson.build", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/sparse/linalg/_dsolve/SuperLU/License.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/io/_fast_matrix_market/src/pystreambuf.h"] }
+components = [
+  { name = "OpenBLAS", spdx = "BSD-3-Clause", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = ["file:scipy.libs/libscipy_openblas-5f890258.so"] },
+  { name = "LAPACK", spdx = "BSD-3-Clause-Open-MPI", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = [] },
+  { name = "libgfortran", spdx = "GPL-3.0-or-later WITH GCC-exception-3.1", decision = "BUNDLE-LICENCES-2", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = ["file:scipy.libs/libgfortran-040039e1-0352e75f.so.5.0.0", "file:scipy.libs/libgfortran-83c28eba.so.5.0.0", "sbom:libgfortran"] },
+  { name = "libquadmath", spdx = "LGPL-2.1-or-later", decision = "BUNDLE-LICENCES-2", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = ["file:scipy.libs/libquadmath-2284e583.so.0.0.0", "file:scipy.libs/libquadmath-96973f99-934c22de.so.0.0.0", "sbom:libquadmath"] },
+  { name = "scipy", spdx = "BSD-3-Clause", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = ["sbom:scipy"] },
+  { name = "fast_matrix_market", spdx = "BSD-2-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-fast_matrix_market.txt", covers = [] },
+  { name = "fast_float", spdx = "MIT", text = "staged:components/scipy-bundled-1.18.1/LICENSE-fast_float.txt", covers = [] },
+  { name = "ryu", spdx = "BSL-1.0", text = "staged:components/scipy-bundled-1.18.1/LICENSE-ryu.txt", covers = [] },
+  { name = "L-BFGS-B", spdx = "BSD-3-Clause", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = [] },
+  { name = "SuperLU", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-superlu.txt", covers = [] },
+  { name = "ARPACK", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-arpack.txt", covers = [] },
+  { name = "Qhull", spdx = "Qhull", text = "staged:components/scipy-bundled-1.18.1/LICENSE-qhull.txt", covers = [] },
+  { name = "xsf", spdx = "BSD-3-Clause AND MIT AND BSD-3-Clause-LBNL AND Apache-2.0 WITH LLVM-exception", text = "staged:components/scipy-bundled-1.18.1/LICENSE-xsf.txt", covers = [] },
+  { name = "ducc0", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-ducc0.txt", covers = [] },
+  { name = "uarray", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-uarray.txt", covers = [] },
+  { name = "pybind11", spdx = "BSD-3-Clause", text = "staged:components/pybind11-3.0.1/LICENSE", covers = [] },
+  { name = "HiGHS", spdx = "MIT", text = "staged:components/scipy-bundled-1.18.1/LICENSE-highs.txt", covers = [] },
+  { name = "Boost-math", spdx = "BSL-1.0", text = "staged:components/scipy-bundled-1.18.1/LICENSE-boost-math.txt", covers = [] },
+  { name = "biasedurn", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-biasedurn.txt", covers = [] },
+  { name = "UNU.RAN", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-unuran.txt", covers = [] },
+  { name = "prima", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-prima.txt", covers = [] },
+  { name = "pystreambuf", spdx = "BSD-3-Clause-LBNL", text = "staged:components/scipy-bundled-1.18.1/LICENSE-pystreambuf.txt", covers = [] },
+  { name = "LAPJVsp", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-lapjvsp.txt", covers = [] },
+  { name = "numpy-logfactorial", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-numpy-logfactorial.txt", covers = [] },
+  { name = "cobyqa", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-cobyqa.txt", covers = [] },
+  { name = "array-api-compat", spdx = "MIT", text = "staged:components/scipy-bundled-1.18.1/LICENSE-array-api-compat.txt", covers = [] },
+  { name = "array-api-extra", spdx = "MIT", text = "staged:components/scipy-bundled-1.18.1/LICENSE-array-api-extra.txt", covers = [] },
+  { name = "packaging.version", spdx = "BSD-2-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-packaging-version.txt", covers = [] },
+  { name = "Chebfun", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-chebfun.txt", covers = [] },
+  { name = "getLebedevSphere", spdx = "BSD-2-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-lebedev.txt", covers = [] },
+]
+
+[[wheel]]
+filename = "spacy-3.8.21-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl"
+sha256 = "1720289889ed892d007f77112a64e63f1e1ab2d200a5bf4192651290cab13837"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/spaCy/tree/release-v3.8.21", "https://raw.githubusercontent.com/explosion/spaCy/release-v3.8.21/setup.py", "https://raw.githubusercontent.com/explosion/spaCy/release-v3.8.21/licenses/3rd_party_licenses.txt", "https://raw.githubusercontent.com/vi3k6i5/flashtext/master/LICENSE"] }
+components = [
+  { name = "FlashText (phrasematcher)", spdx = "MIT", text = "staged:components/flashtext-spacy-3.8.21/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "srsly-2.5.6-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+sha256 = "8f5537aae73b22399b00eab00c03e62a4001343fae94bef2753f30e50ba48b43"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/srsly/tree/release-v2.5.6", "https://raw.githubusercontent.com/explosion/srsly/release-v2.5.6/setup.py", "https://github.com/explosion/srsly/tree/release-v2.5.6/srsly/ujson", "https://github.com/explosion/srsly/tree/release-v2.5.6/srsly/msgpack"] }
+components = [
+  { name = "ujson", spdx = "BSD-3-Clause", text = "staged:components/ujson-srsly-2.5.6/LICENSE", covers = [] },
+  { name = "msgpack", spdx = "Apache-2.0", text = "staged:components/apache-2.0-standard/LICENSE", covers = [] },
+  { name = "ruamel.yaml", spdx = "MIT", text = "staged:components/ruamel-yaml-srsly-2.5.6/LICENSE", covers = [] },
+  { name = "cloudpickle", spdx = "BSD-3-Clause", text = "staged:components/cloudpickle-srsly-2.5.6/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "thinc-10.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+sha256 = "144853378e9b9f2f2d4f948193fbd41f25edd986d31f16559ea95a5ac2b525d2"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/thinc/tree/v10.0.0", "https://raw.githubusercontent.com/explosion/thinc/v10.0.0/setup.py"] }
+components = [
+  { name = "MurmurHash3 (inline in sparselinear and numpy_ops)", spdx = "LicenseRef-Public-Domain", text = "staged:components/murmurhash3-public-domain/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "wrapt-2.5.2-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl"
+sha256 = "092472b7b1494deef40dac5e9f6295013a9d51b112b5fbc4350f64dc2574e46a"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/GrahamDumpleton/wrapt/tree/2.5.2", "https://raw.githubusercontent.com/GrahamDumpleton/wrapt/2.5.2/setup.py"] }
+components = []
+
+[[wheel]]
+filename = "blis-1.3.4-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+sha256 = "a11bf00b2eef142fe5092885d392771036a9d43f576043062586e77e1574b6ee"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/cython-blis/tree/release-v1.3.4", "https://raw.githubusercontent.com/explosion/cython-blis/release-v1.3.4/setup.py", "https://raw.githubusercontent.com/explosion/cython-blis/release-v1.3.4/.gitmodules"] }
+components = [
+  { name = "BLIS", spdx = "BSD-3-Clause", text = "wheel:blis-1.3.4.dist-info/licenses/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "cffi-2.1.1-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl"
+sha256 = "68e62fe11f30d5ca8289242866f0a5291402d8529ca2178ab8afc5c9694ae890"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://raw.githubusercontent.com/python-cffi/cffi/v2.1.1/setup.py", "https://github.com/python-cffi/cffi/blob/v2.1.1/.github/workflows/ci.yaml"] }
+components = [
+  { name = "libffi", spdx = "MIT", text = "staged:components/libffi-3.4.6/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "charset_normalizer-3.5.3-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+sha256 = "70f65dd0c2ed79ea2d9776096e9c7d25e398c2c03eb31877753598d201d91784"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/jawah/charset_normalizer/tree/3.5.3", "https://raw.githubusercontent.com/jawah/charset_normalizer/3.5.3/pyproject.toml"] }
+components = []
+
+[[wheel]]
+filename = "cryptography-50.0.2-cp311-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl"
+sha256 = "79def8d059362e7831389ed3be0ecdf58a89386e1271e35dd9f5af84e81bffd0"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pyca/cryptography/tree/50.0.2", "https://raw.githubusercontent.com/pyca/cryptography/50.0.2/Cargo.lock", "https://raw.githubusercontent.com/pyca/cryptography/50.0.2/Cargo.toml", "https://github.com/rust-lang/rust/tree/1.98.1", "https://raw.githubusercontent.com/rust-lang/rust/1.98.1/library/Cargo.lock"] }
+components = [
+  { name = "openssl", spdx = "Apache-2.0", text = "wheel:cryptography-50.0.2.dist-info/licenses/LICENSE.APACHE", covers = ["sbom:openssl"] },
+  { name = "self_cell", spdx = "Apache-2.0", text = "staged:components/cryptography-rust-crates-50.0.2/LICENSE-THIRD-PARTY.txt", covers = ["sbom:self_cell"] },
+  { name = "target-lexicon", spdx = "Apache-2.0 WITH LLVM-exception", text = "staged:components/cryptography-rust-crates-50.0.2/LICENSE-THIRD-PARTY.txt", covers = ["sbom:target-lexicon"] },
+  { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-3-Clause AND Unicode-3.0", text = "staged:components/cryptography-rust-crates-50.0.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "rust-std", spdx = "MIT AND Apache-2.0 WITH LLVM-exception", text = "staged:components/rust-std-1.98.1/LICENSE-RUST-STD.txt", covers = [] },
+]
+
+[[wheel]]
+filename = "cymem-2.0.16-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl"
+sha256 = "417e9dcbd1366f7b03dc670451a501a875a35c8ef9407997d611035c6e5bc46a"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/cymem/tree/release-v2.0.16", "https://raw.githubusercontent.com/explosion/cymem/release-v2.0.16/setup.py"] }
+components = []
+
+[[wheel]]
+filename = "dm_tree-0.1.10-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl"
+sha256 = "b442a0c1e9d0960e0314a2e4af81fd328a87921b6d6db6dc41bfa420536884d6"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://raw.githubusercontent.com/google-deepmind/tree/0.1.10/tree/CMakeLists.txt", "https://raw.githubusercontent.com/google-deepmind/tree/0.1.10/setup.py"] }
+components = [
+  { name = "abseil-cpp", spdx = "Apache-2.0", text = "staged:components/abseil-cpp-20260107.1/LICENSE", covers = [] },
+  { name = "pybind11", spdx = "BSD-3-Clause", text = "staged:components/pybind11-3.0.1/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "duckdb-1.5.6-cp312-cp312-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl"
+sha256 = "ce89a1025a5317ebe9c520876c48032b5247ac574865486648b1a004f6009875"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/duckdb/duckdb-python/tree/v1.5.6", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.6/pyproject.toml", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.6/cmake/duckdb_loader.cmake", "https://github.com/duckdb/duckdb/tree/v1.5.6/third_party", "https://github.com/duckdb/duckdb/tree/v1.5.6/extension", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.6/third_party/libpg_query/src_backend_parser_gram.cpp", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.6/third_party/libpg_query/src_backend_parser_scan.cpp", "https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt", "https://raw.githubusercontent.com/westes/flex/v2.6.4/COPYING", "https://raw.githubusercontent.com/martinus/robin-hood-hashing/3.11.5/LICENSE", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.6/src/include/duckdb/storage/compression/alp/algorithm/LICENSE"] }
+components = [
+  { name = "duckdb", spdx = "MIT", text = "wheel:duckdb-1.5.6.dist-info/licenses/LICENSE", covers = [] },
+  { name = "brotli", spdx = "MIT", text = "staged:components/duckdb-brotli-1.5.6/LICENSE", covers = [] },
+  { name = "concurrentqueue", spdx = "BSD-2-Clause", text = "staged:components/duckdb-concurrentqueue-1.5.6/LICENSE", covers = [] },
+  { name = "fast_float", spdx = "MIT", text = "staged:components/duckdb-fast-float-1.5.6/LICENSE", covers = [] },
+  { name = "fastpforlib", spdx = "Apache-2.0", text = "staged:components/duckdb-fastpforlib-1.5.6/LICENSE", covers = [] },
+  { name = "fmt", spdx = "MIT", text = "staged:components/duckdb-fmt-1.5.6/LICENSE", covers = [] },
+  { name = "fsst", spdx = "MIT", text = "staged:components/duckdb-fsst-1.5.6/LICENSE", covers = [] },
+  { name = "httplib", spdx = "MIT", text = "staged:components/duckdb-httplib-1.5.6/LICENSE", covers = [] },
+  { name = "hyperloglog", spdx = "MIT", text = "staged:components/duckdb-hyperloglog-1.5.6/LICENSE", covers = [] },
+  { name = "jaro_winkler", spdx = "MIT", text = "staged:components/duckdb-jaro-winkler-1.5.6/LICENSE", covers = [] },
+  { name = "jemalloc", spdx = "BSD-2-Clause", text = "staged:components/duckdb-jemalloc-1.5.6/LICENSE", covers = [] },
+  { name = "libpg_query", spdx = "BSD-3-Clause", text = "staged:components/duckdb-libpg-query-1.5.6/LICENSE", covers = [] },
+  { name = "lz4", spdx = "BSD-2-Clause", text = "staged:components/duckdb-lz4-1.5.6/LICENSE", covers = [] },
+  { name = "mbedtls", spdx = "Apache-2.0", text = "staged:components/duckdb-mbedtls-1.5.6/LICENSE", covers = [] },
+  { name = "miniz", spdx = "MIT", text = "staged:components/duckdb-miniz-1.5.6/LICENSE", covers = [] },
+  { name = "parquet-format", spdx = "Apache-2.0", text = "staged:components/duckdb-parquet-1.5.6/LICENSE", covers = [] },
+  { name = "pcg", spdx = "MIT", text = "staged:components/duckdb-pcg-1.5.6/LICENSE", covers = [] },
+  { name = "pdqsort", spdx = "Zlib", text = "staged:components/duckdb-pdqsort-1.5.6/LICENSE", covers = [] },
+  { name = "re2", spdx = "BSD-3-Clause", text = "staged:components/duckdb-re2-1.5.6/LICENSE", covers = [] },
+  { name = "ska_sort", spdx = "BSL-1.0", text = "staged:components/duckdb-ska-sort-1.5.6/LICENSE", covers = [] },
+  { name = "skiplist", spdx = "MIT", text = "staged:components/duckdb-skiplist-1.5.6/LICENSE", covers = [] },
+  { name = "snappy", spdx = "BSD-3-Clause", text = "staged:components/duckdb-snappy-1.5.6/LICENSE", covers = [] },
+  { name = "tdigest", spdx = "Apache-2.0", text = "staged:components/duckdb-tdigest-1.5.6/LICENSE", covers = [] },
+  { name = "thrift", spdx = "Apache-2.0", text = "staged:components/apache-2.0-standard/LICENSE", covers = [] },
+  { name = "utf8proc", spdx = "MIT AND Unicode-DFS-2015", text = "staged:components/duckdb-utf8proc-1.5.6/LICENSE", covers = [] },
+  { name = "vergesort", spdx = "MIT", text = "staged:components/duckdb-vergesort-1.5.6/LICENSE", covers = [] },
+  { name = "yyjson", spdx = "MIT", text = "staged:components/duckdb-yyjson-1.5.6/LICENSE", covers = [] },
+  { name = "zstd", spdx = "BSD-3-Clause", text = "staged:components/duckdb-zstd-1.5.6/LICENSE", covers = [] },
+  { name = "icu", spdx = "Unicode-DFS-2016", text = "staged:components/duckdb-icu-1.5.6/LICENSE", covers = [] },
+  { name = "bison-parser-skeleton", spdx = "GPL-2.0-or-later WITH Bison-exception-2.2", decision = "BUNDLE-COPYLEFT-3", text = "staged:components/duckdb-bison-skeleton-1.5.6/COPYING", covers = [] },
+  { name = "nanoarrow-and-adbc-headers", spdx = "Apache-2.0", text = "staged:components/duckdb-nanoarrow-adbc-1.5.6/LICENSE", covers = [] },
+  { name = "inline-mit-code (ALP, merge sort tree, robin-hood hash)", spdx = "MIT", text = "staged:components/duckdb-inline-mit-1.5.6/LICENSE", covers = [] },
+  { name = "pybind11", spdx = "BSD-3-Clause", text = "staged:components/pybind11-3.0.1/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "google_crc32c-1.9.1-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl"
+sha256 = "9d97071f0e4d2b148a17c090a64c613ea28b89bd29332c7c4a2233423f1ae3d2"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/googleapis/python-crc32c/tree/v1.9.1", "https://github.com/google/crc32c/tree/1.1.0"] }
+components = [
+  { name = "libcrc32c", spdx = "BSD-3-Clause", text = "staged:components/libcrc32c-1.1.0/LICENSE", covers = ["file:google_crc32c.libs/libcrc32c-f753397d.so.1.1.0"] },
+]
+
+[[wheel]]
+filename = "h3-4.5.1-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+sha256 = "166ad618b9594f8fd07a249a82a42fd0487b9dce1889bc6aaf11a77a1394cb0f"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/uber/h3-py/tree/v4.5.1", "https://raw.githubusercontent.com/uber/h3-py/v4.5.1/pyproject.toml"] }
+components = [
+  { name = "h3", spdx = "Apache-2.0", text = "wheel:h3-4.5.1.dist-info/licenses/LICENSE", covers = ["file:lib64/libh3.a"] },
+]
+
+[[wheel]]
+filename = "lightgbm-4.6.0-py3-none-manylinux2014_aarch64.whl"
+sha256 = "4d68712bbd2b57a0b14390cbf9376c1d5ed773fa2e71e099cac588703b590336"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/microsoft/LightGBM/tree/v4.6.0", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/CMakeLists.txt", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/.gitmodules", "https://github.com/microsoft/LightGBM/tree/v4.6.0/external_libs", "https://github.com/microsoft/LightGBM/tree/v4.6.0/include/LightGBM/utils", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/cmake/IntegratedOpenCL.cmake", "https://raw.githubusercontent.com/KhronosGroup/OpenCL-ICD-Loader/98ca71fb9f8484f1cd1999f55224bf9e8d18693b/LICENSE", "https://raw.githubusercontent.com/KhronosGroup/OpenCL-Headers/1b2a1850f410aaaaeaa56cead5a179b5aea4918e/LICENSE", "https://raw.githubusercontent.com/boostorg/boost/boost-1.74.0/LICENSE_1_0.txt", "https://raw.githubusercontent.com/boostorg/compute/36350b7de849300bd3d72a05d8bf890ca405a014/LICENSE_1_0.txt"] }
+components = [
+  { name = "LightGBM", spdx = "MIT", text = "wheel:lightgbm-4.6.0.dist-info/licenses/LICENSE", covers = ["file:lightgbm/lib/lib_lightgbm.so"] },
+  { name = "eigen", spdx = "MPL-2.0", decision = "BUNDLE-EIGEN-MPL", text = "staged:components/eigen-3147391d/COPYING.MPL2", covers = [] },
+  { name = "fmt", spdx = "MIT", text = "staged:components/fmt-8303d14/LICENSE", covers = [] },
+  { name = "fast_double_parser", spdx = "Apache-2.0", text = "staged:components/fast-double-parser-252029d/LICENSE", covers = [] },
+  { name = "json11", spdx = "MIT", text = "staged:components/json11-lightgbm-4.6.0/LICENSE", covers = [] },
+  { name = "yamc", spdx = "MIT", text = "staged:components/yamc-lightgbm-4.6.0/LICENSE", covers = [] },
+  { name = "OpenCL-ICD-Loader", spdx = "Apache-2.0", text = "staged:components/lightgbm-opencl-boost-4.6.0/LICENSE", covers = [] },
+  { name = "OpenCL-Headers", spdx = "Apache-2.0", text = "staged:components/lightgbm-opencl-boost-4.6.0/LICENSE", covers = [] },
+  { name = "Boost (filesystem, system; Boost.Compute headers)", spdx = "BSL-1.0", text = "staged:components/lightgbm-opencl-boost-4.6.0/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "markupsafe-3.0.4-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+sha256 = "6a45c3d514f2436064db00d7fc8778d888f0236ebfed649b53d13a59e69ad51b"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pallets/markupsafe/tree/3.0.4", "https://raw.githubusercontent.com/pallets/markupsafe/3.0.4/setup.py"] }
+components = []
+
+[[wheel]]
+filename = "murmurhash-1.0.16-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl"
+sha256 = "839396294a7dd9387f4ff541d5bb9347b399c5d373d592b13424113bc23ca215"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/murmurhash/tree/release-v1.0.16", "https://github.com/explosion/murmurhash/tree/release-v1.0.16/murmurhash/include/murmurhash"] }
+components = [
+  { name = "MurmurHash2-3", spdx = "LicenseRef-Public-Domain", text = "staged:components/murmurhash3-public-domain/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "numexpr-2.14.2-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
+sha256 = "327be9ee62251c173236dc620147ff2d0e732a32f5bad918d78a10082f502f63"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pydata/numexpr/tree/v2.14.2", "https://raw.githubusercontent.com/pydata/numexpr/v2.14.2/setup.py"] }
+components = [
+  { name = "py-cpuinfo", spdx = "MIT", text = "wheel:numexpr-2.14.2.dist-info/licenses/LICENSES/cpuinfo.txt", covers = [] },
+]
+
+[[wheel]]
+filename = "numpy-2.5.5-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
+sha256 = "a0750f2156d53446caca85663d0b65d67214e1664b9050454a731ea1418d176a"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/numpy/numpy/tree/v2.5.5", "https://raw.githubusercontent.com/numpy/numpy/v2.5.5/LICENSE.txt", "https://raw.githubusercontent.com/numpy/numpy/v2.5.5/pyproject.toml", "https://raw.githubusercontent.com/numpy/numpy/v2.5.5/meson.build"] }
+components = [
+  { name = "NumPy", spdx = "BSD-3-Clause", text = "wheel:numpy-2.5.5.dist-info/licenses/LICENSE.txt", covers = ["file:numpy/_core/lib/libnpymath.a", "file:numpy/random/lib/libnpyrandom.a"] },
+  { name = "OpenBLAS", spdx = "BSD-3-Clause", text = "wheel:numpy-2.5.5.dist-info/licenses/LICENSE.txt", covers = ["file:numpy.libs/libscipy_openblas64_-1b7162d6.so"] },
+  { name = "LAPACK", spdx = "BSD-3-Clause-Open-MPI", text = "wheel:numpy-2.5.5.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "libgfortran", spdx = "GPL-3.0-or-later WITH GCC-exception-3.1", decision = "BUNDLE-LICENCES-2", text = "wheel:numpy-2.5.5.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "libdivide", spdx = "Zlib", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/_core/include/numpy/libdivide/LICENSE.txt", covers = [] },
+  { name = "pythoncapi-compat", spdx = "0BSD", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/_core/src/common/pythoncapi-compat/COPYING", covers = [] },
+  { name = "highway", spdx = "Apache-2.0", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/_core/src/highway/LICENSE", covers = [] },
+  { name = "dragon4", spdx = "MIT", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/_core/src/multiarray/dragon4_LICENSE.txt", covers = [] },
+  { name = "x86-simd-sort", spdx = "BSD-3-Clause", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/_core/src/npysort/x86-simd-sort/LICENSE.md", covers = [] },
+  { name = "svml", spdx = "BSD-3-Clause", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/_core/src/umath/svml/LICENSE", covers = [] },
+  { name = "pocketfft", spdx = "BSD-3-Clause", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/fft/pocketfft/LICENSE.md", covers = [] },
+  { name = "lapack-lite", spdx = "BSD-3-Clause-Open-MPI", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/linalg/lapack_lite/LICENSE.txt", covers = [] },
+  { name = "numpy-random", spdx = "BSD-3-Clause", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/random/LICENSE.md", covers = [] },
+  { name = "mt19937", spdx = "MIT", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/random/src/mt19937/LICENSE.md", covers = [] },
+  { name = "pcg64", spdx = "MIT", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/random/src/pcg64/LICENSE.md", covers = [] },
+  { name = "philox", spdx = "BSD-3-Clause", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/random/src/philox/LICENSE.md", covers = [] },
+  { name = "sfc64", spdx = "MIT", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/random/src/sfc64/LICENSE.md", covers = [] },
+  { name = "splitmix64", spdx = "CC0-1.0", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/random/src/splitmix64/LICENSE.md", covers = [] },
+]
+
+[[wheel]]
+filename = "opendp-0.15.1-py3-none-manylinux_2_28_aarch64.whl"
+sha256 = "d0e3df48a6641dabd8b32c652be8c2b035debdb735b36bd08bbe36d75cc6bba5"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/opendp/opendp/tree/v0.15.1", "https://raw.githubusercontent.com/opendp/opendp/v0.15.1/rust/Cargo.toml", "https://github.com/opendp/opendp/blob/v0.15.1/.github/workflows/release.yml", "https://github.com/pola-rs/polars/tree/py-1.36.1", "https://crates.io/crates/openssl-src/300.3.1+3.3.1", "https://github.com/rust-lang/rust/tree/1.96.0", "https://github.com/rust-lang/rust/tree/1.95.0", "https://raw.githubusercontent.com/rust-lang/rust/1.96.0/library/Cargo.lock", "https://raw.githubusercontent.com/rust-lang/rust/1.95.0/library/Cargo.lock"] }
+components = [
+  { name = "opendp", spdx = "MIT", text = "wheel:opendp-0.15.1.dist-info/licenses/LICENSE", covers = ["file:opendp/lib/libopendp.so"] },
+  { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Zlib AND BSL-1.0 AND Unicode-3.0 AND Unlicense AND 0BSD AND CC0-1.0 AND MIT-0", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "openssl", spdx = "Apache-2.0", text = "staged:components/openssl-3/LICENSE", covers = [] },
+  { name = "zstd", spdx = "BSD-3-Clause", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "lz4", spdx = "BSD-2-Clause", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "ring", spdx = "Apache-2.0 AND ISC", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "rust-std", spdx = "MIT AND Apache-2.0 WITH LLVM-exception", text = "staged:components/rust-std-1.96.0/LICENSE-RUST-STD.txt", covers = [] },
+  { name = "polars-arrow and polars-parquet (arrow2, parquet2 code)", spdx = "Apache-2.0", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+]
+
+[[wheel]]
+filename = "pandas-2.3.3-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl"
+sha256 = "ecaf1e12bdc03c86ad4a7ea848d66c685cb6851d807a26aa245ca3d2017a1908"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pandas-dev/pandas/tree/v2.3.3", "https://github.com/pandas-dev/pandas/tree/v2.3.3/LICENSES", "https://github.com/pandas-dev/pandas/tree/v2.3.3/pandas/_libs/include/pandas/vendored", "https://raw.githubusercontent.com/pandas-dev/pandas/v2.3.3/meson.build"] }
+components = [
+  { name = "ujson", spdx = "BSD-3-Clause", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "klib", spdx = "MIT", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "musl", spdx = "MIT", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "numpy-datetime", spdx = "BSD-3-Clause", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "python-stdlib-code", spdx = "PSF-2.0", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "dateutil", spdx = "BSD-3-Clause", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "packaging", spdx = "Apache-2.0", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "pyperclip", spdx = "BSD-3-Clause", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "xarray", spdx = "Apache-2.0", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "scipy-code", spdx = "BSD-3-Clause", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "sas7bdat", spdx = "MIT", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "pyupgrade", spdx = "MIT", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "bottleneck", spdx = "BSD-2-Clause", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "haven", spdx = "MIT", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "polars_runtime_32-1.44.2-cp310-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl"
+sha256 = "bbf9b45040291dc1c6c588c837019c33557bde25ec536562a9cca9e1f6dfcc45"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pola-rs/polars/tree/py-1.44.2", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/Cargo.lock", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/py-polars/runtime/polars-runtime-32/Cargo.toml", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/crates/polars-arrow/LICENSE", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/crates/polars-parquet/LICENSE", "https://github.com/rust-lang/rust/tree/1.100.0", "https://raw.githubusercontent.com/rust-lang/rust/1.100.0/library/Cargo.lock"] }
+components = [
+  { name = "polars", spdx = "MIT", text = "wheel:polars_runtime_32-1.44.2.dist-info/licenses/LICENSE", covers = [] },
+  { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Zlib AND BSL-1.0 AND Unicode-3.0 AND Unlicense AND 0BSD AND CC0-1.0 AND MIT-0", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "tikv-jemalloc", spdx = "BSD-2-Clause", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "zstd", spdx = "BSD-3-Clause", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "lz4", spdx = "BSD-2-Clause", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "aws-lc", spdx = "Apache-2.0 AND ISC AND MIT AND BSD-3-Clause", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "ring", spdx = "Apache-2.0 AND ISC", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "webpki-roots", spdx = "CDLA-Permissive-2.0", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "rust-std", spdx = "MIT AND Apache-2.0 WITH LLVM-exception", text = "staged:components/rust-std-1.100.0/LICENSE-RUST-STD.txt", covers = [] },
+  { name = "polars-arrow and polars-parquet (arrow2, parquet2, arrow-rs 57.0 code)", spdx = "Apache-2.0", text = "staged:components/polars-arrow-parquet-py-1.44.2/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "preshed-3.0.16-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl"
+sha256 = "603cb59dfc034867904cd8c0ddf97b94c5526a93b4b222b11103cc8d2e5a06ae"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/preshed/tree/release-v3.0.16", "https://raw.githubusercontent.com/explosion/preshed/release-v3.0.16/setup.py"] }
+components = []
+
+[[wheel]]
+filename = "protobuf-7.37.0-cp310-abi3-manylinux2014_aarch64.whl"
+sha256 = "368db08a4a6eacc7e49aef867bda17fb7c41cf1e96acab55dd199647717a5a9c"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/protocolbuffers/protobuf/tree/v37.0/python", "https://github.com/protocolbuffers/protobuf/tree/v37.0/third_party", "https://raw.githubusercontent.com/protocolbuffers/protobuf/v37.0/MODULE.bazel"] }
+components = [
+  { name = "protobuf-upb", spdx = "BSD-3-Clause", text = "wheel:protobuf-7.37.0.dist-info/LICENSE", covers = [] },
+  { name = "utf8_range", spdx = "MIT", text = "staged:components/utf8-range-37.0/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "psutil-7.2.2-cp36-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+sha256 = "b0726cecd84f9474419d67252add4ac0cd9811b04d61123054b9fb6f57df6e9e"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/giampaolo/psutil/tree/v7.2.2", "https://raw.githubusercontent.com/giampaolo/psutil/v7.2.2/setup.py"] }
+components = []
+
+[[wheel]]
+filename = "pyarrow-26.0.1-cp312-cp312-manylinux_2_28_aarch64.whl"
+sha256 = "6c18167774fb599d42444b7ac558a893d49e750fb14232b538955e6f0d1d51ea"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/apache/arrow/tree/apache-arrow-26.0.1", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/scripts/python_wheel_xlinux_build.sh", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/vcpkg/vcpkg.json", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/docker/python-wheel-manylinux.dockerfile", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/LICENSE.txt", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/cpp/thirdparty/versions.txt", "https://raw.githubusercontent.com/apache/arrow-nanoarrow/apache-arrow-nanoarrow-0.9.0/LICENSE.txt", "https://raw.githubusercontent.com/dvidelabs/flatcc/master/LICENSE"] }
+components = [
+  { name = "apache-arrow", spdx = "Apache-2.0", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = ["file:pyarrow/libarrow.so.2600", "file:pyarrow/libarrow_acero.so.2600", "file:pyarrow/libarrow_compute.so.2600", "file:pyarrow/libarrow_dataset.so.2600", "file:pyarrow/libarrow_flight.so.2600", "file:pyarrow/libarrow_python.so", "file:pyarrow/libarrow_python.so.2600", "file:pyarrow/libarrow_python.so.2600.1.0", "file:pyarrow/libarrow_python_flight.so", "file:pyarrow/libarrow_python_flight.so.2600", "file:pyarrow/libarrow_python_flight.so.2600.1.0", "file:pyarrow/libarrow_python_parquet_encryption.so", "file:pyarrow/libarrow_python_parquet_encryption.so.2600", "file:pyarrow/libarrow_python_parquet_encryption.so.2600.1.0", "file:pyarrow/libarrow_s3.so.2600", "file:pyarrow/libarrow_substrait.so.2600", "file:pyarrow/libparquet.so.2600"] },
+  { name = "arrow-vendored-sources", spdx = "MIT AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND Apache-2.0", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "brotli", spdx = "MIT", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "lz4", spdx = "BSD-2-Clause", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "zstd", spdx = "BSD-3-Clause", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "snappy", spdx = "BSD-3-Clause", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "zlib", spdx = "Zlib", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "rapidjson", spdx = "MIT", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "flatbuffers", spdx = "Apache-2.0", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "thrift", spdx = "Apache-2.0", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "orc", spdx = "Apache-2.0", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "grpc", spdx = "Apache-2.0", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "protobuf", spdx = "BSD-3-Clause", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "re2", spdx = "BSD-3-Clause", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "c-ares", spdx = "MIT", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "bzip2", spdx = "bzip2-1.0.6", text = "staged:components/bzip2/LICENSE", covers = [] },
+  { name = "abseil-cpp", spdx = "Apache-2.0", text = "staged:components/abseil-cpp-20260107.1/LICENSE", covers = [] },
+  { name = "aws-sdk-cpp", spdx = "Apache-2.0", text = "staged:components/aws-sdk-cpp/LICENSE", covers = [] },
+  { name = "aws-crt-libs", spdx = "Apache-2.0", text = "staged:components/aws-crt-libs-c-common/LICENSE", covers = [] },
+  { name = "s2n-tls", spdx = "Apache-2.0", text = "staged:components/s2n-tls/LICENSE", covers = [] },
+  { name = "google-cloud-cpp", spdx = "Apache-2.0", text = "staged:components/google-cloud-cpp/LICENSE", covers = [] },
+  { name = "nlohmann-json", spdx = "MIT", text = "staged:components/nlohmann-json/LICENSE", covers = [] },
+  { name = "crc32c", spdx = "BSD-3-Clause", text = "staged:components/libcrc32c-1.1.0/LICENSE", covers = [] },
+  { name = "azure-sdk-for-cpp", spdx = "MIT", text = "staged:components/azure-sdk-for-cpp/LICENSE", covers = [] },
+  { name = "libxml2", spdx = "MIT", text = "staged:components/libxml2/LICENSE", covers = [] },
+  { name = "curl", spdx = "curl", text = "staged:components/curl/COPYING", covers = [] },
+  { name = "opentelemetry-cpp", spdx = "Apache-2.0", text = "staged:components/opentelemetry-cpp/LICENSE", covers = [] },
+  { name = "simdjson", spdx = "Apache-2.0", text = "staged:components/simdjson/LICENSE", covers = [] },
+  { name = "uriparser", spdx = "BSD-3-Clause", text = "staged:components/uriparser/LICENSE", covers = [] },
+  { name = "utf8proc", spdx = "MIT AND Unicode-DFS-2015", text = "staged:components/utf8proc/LICENSE", covers = [] },
+  { name = "xsimd", spdx = "BSD-3-Clause", text = "staged:components/xsimd/LICENSE", covers = [] },
+  { name = "mimalloc", spdx = "MIT", text = "staged:components/mimalloc/LICENSE", covers = [] },
+  { name = "openssl", spdx = "Apache-2.0", text = "staged:components/openssl-3/LICENSE", covers = [] },
+  { name = "nanoarrow", spdx = "Apache-2.0", text = "staged:components/nanoarrow-0.9.0/LICENSE.txt", covers = [] },
+  { name = "flatcc", spdx = "Apache-2.0", text = "staged:components/flatcc/LICENSE", covers = [] },
+  { name = "utf8_range", spdx = "MIT", text = "staged:components/utf8-range-37.0/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "pydantic_core-2.50.5-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl"
+sha256 = "07a62d44515d674d750cfd86b7ce1dd93111be870f378d7c27b37aeb78d0cb4a"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pydantic/pydantic/tree/v2.14.4/pydantic-core", "https://raw.githubusercontent.com/pydantic/pydantic/v2.14.4/pydantic-core/Cargo.lock", "https://raw.githubusercontent.com/pydantic/pydantic/v2.14.4/pydantic-core/Cargo.toml", "https://github.com/rust-lang/rust/tree/1.100.0", "https://raw.githubusercontent.com/rust-lang/rust/1.100.0/library/Cargo.lock"] }
+components = [
+  { name = "r-efi", spdx = "MIT", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = ["sbom:r-efi"] },
+  { name = "target-lexicon", spdx = "Apache-2.0 WITH LLVM-exception", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = ["sbom:target-lexicon"] },
+  { name = "wasi", spdx = "Apache-2.0", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = ["sbom:wasi"] },
+  { name = "wit-bindgen-rt", spdx = "Apache-2.0", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = ["sbom:wit-bindgen-rt"] },
+  { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-2-Clause AND Unicode-3.0 AND Unicode-DFS-2016 AND Unlicense AND Zlib", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "rust-std", spdx = "MIT AND Apache-2.0 WITH LLVM-exception", text = "staged:components/rust-std-1.100.0/LICENSE-RUST-STD.txt", covers = [] },
+]
+
+[[wheel]]
+filename = "pynacl-1.6.2-cp38-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl"
+sha256 = "8845c0631c0be43abdd865511c41eab235e0be69c81dc66a50911594198679b0"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pyca/pynacl/tree/1.6.2", "https://raw.githubusercontent.com/pyca/pynacl/1.6.2/setup.py", "https://github.com/jedisct1/libsodium/tree/1.0.20"] }
+components = [
+  { name = "libsodium", spdx = "ISC", text = "wheel:pynacl-1.6.2.dist-info/licenses/licenses/LICENSE.libsodium.txt", covers = [] },
+]
+
+[[wheel]]
+filename = "pyyaml-6.0.4-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+sha256 = "45e37dd647db9d67b757444c74060c064ace5fdaa08f42bf4fda3812275d423e"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/yaml/pyyaml/blob/6.0.4/.github/workflows/ci.yaml", "https://raw.githubusercontent.com/yaml/pyyaml/6.0.4/setup.py", "https://github.com/yaml/libyaml/tree/0.2.6"] }
+components = [
+  { name = "libyaml", spdx = "MIT", text = "staged:components/libyaml-0.2.6/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "scikit_learn-1.7.2-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
+sha256 = "b4d6e9deed1a47aca9fe2f267ab8e8fe82ee20b4526b2c0cd9e135cea10feb44"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/scikit-learn/scikit-learn/tree/1.7.2", "https://github.com/scikit-learn/scikit-learn/tree/1.7.2/sklearn/svm/src", "https://github.com/scikit-learn/scikit-learn/tree/1.7.2/sklearn/externals", "https://raw.githubusercontent.com/scikit-learn/scikit-learn/1.7.2/COPYING"] }
+components = [
+  { name = "libgomp", spdx = "GPL-3.0-or-later WITH GCC-exception-3.1", decision = "BUNDLE-LICENCES-2", text = "wheel:scikit_learn-1.7.2.dist-info/licenses/COPYING", covers = ["file:scikit_learn.libs/libgomp-947d5fa1.so.1.0.0"] },
+  { name = "liblinear", spdx = "BSD-3-Clause", text = "staged:components/liblinear-sklearn-1.7.2/LICENSE", covers = [] },
+  { name = "libsvm", spdx = "BSD-3-Clause", text = "staged:components/libsvm-sklearn-1.7.2/LICENSE", covers = [] },
+  { name = "MurmurHash3", spdx = "LicenseRef-Public-Domain", text = "staged:components/murmurhash3-public-domain/LICENSE", covers = [] },
+  { name = "array-api-compat", spdx = "MIT", text = "staged:components/array-api-compat-sklearn-1.7.2/LICENSE", covers = [] },
+  { name = "array-api-extra", spdx = "MIT", text = "staged:components/array-api-extra-sklearn-1.7.2/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "scipy-1.18.1-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
+sha256 = "3c085faa2cfa879c5141df483f836f4d691045a078224a670fa570fa01612d89"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/scipy/scipy/tree/v1.18.1", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/LICENSES_bundled.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/tools/wheels/LICENSE_linux.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/tools/wheels/LICENSE_osx.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/meson.build", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/sparse/linalg/_dsolve/SuperLU/License.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/io/_fast_matrix_market/src/pystreambuf.h"] }
+components = [
+  { name = "OpenBLAS", spdx = "BSD-3-Clause", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = ["file:scipy.libs/libscipy_openblas-b7e2810b.so"] },
+  { name = "LAPACK", spdx = "BSD-3-Clause-Open-MPI", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = [] },
+  { name = "libgfortran", spdx = "GPL-3.0-or-later WITH GCC-exception-3.1", decision = "BUNDLE-LICENCES-2", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = ["file:scipy.libs/libgfortran-daac5196-038a5e3c.so.5.0.0", "file:scipy.libs/libgfortran-e1b7dfc8.so.5.0.0", "sbom:libgfortran"] },
+  { name = "scipy", spdx = "BSD-3-Clause", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = ["sbom:scipy"] },
+  { name = "fast_matrix_market", spdx = "BSD-2-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-fast_matrix_market.txt", covers = [] },
+  { name = "fast_float", spdx = "MIT", text = "staged:components/scipy-bundled-1.18.1/LICENSE-fast_float.txt", covers = [] },
+  { name = "ryu", spdx = "BSL-1.0", text = "staged:components/scipy-bundled-1.18.1/LICENSE-ryu.txt", covers = [] },
+  { name = "L-BFGS-B", spdx = "BSD-3-Clause", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = [] },
+  { name = "SuperLU", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-superlu.txt", covers = [] },
+  { name = "ARPACK", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-arpack.txt", covers = [] },
+  { name = "Qhull", spdx = "Qhull", text = "staged:components/scipy-bundled-1.18.1/LICENSE-qhull.txt", covers = [] },
+  { name = "xsf", spdx = "BSD-3-Clause AND MIT AND BSD-3-Clause-LBNL AND Apache-2.0 WITH LLVM-exception", text = "staged:components/scipy-bundled-1.18.1/LICENSE-xsf.txt", covers = [] },
+  { name = "ducc0", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-ducc0.txt", covers = [] },
+  { name = "uarray", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-uarray.txt", covers = [] },
+  { name = "pybind11", spdx = "BSD-3-Clause", text = "staged:components/pybind11-3.0.1/LICENSE", covers = [] },
+  { name = "HiGHS", spdx = "MIT", text = "staged:components/scipy-bundled-1.18.1/LICENSE-highs.txt", covers = [] },
+  { name = "Boost-math", spdx = "BSL-1.0", text = "staged:components/scipy-bundled-1.18.1/LICENSE-boost-math.txt", covers = [] },
+  { name = "biasedurn", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-biasedurn.txt", covers = [] },
+  { name = "UNU.RAN", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-unuran.txt", covers = [] },
+  { name = "prima", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-prima.txt", covers = [] },
+  { name = "pystreambuf", spdx = "BSD-3-Clause-LBNL", text = "staged:components/scipy-bundled-1.18.1/LICENSE-pystreambuf.txt", covers = [] },
+  { name = "LAPJVsp", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-lapjvsp.txt", covers = [] },
+  { name = "numpy-logfactorial", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-numpy-logfactorial.txt", covers = [] },
+  { name = "cobyqa", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-cobyqa.txt", covers = [] },
+  { name = "array-api-compat", spdx = "MIT", text = "staged:components/scipy-bundled-1.18.1/LICENSE-array-api-compat.txt", covers = [] },
+  { name = "array-api-extra", spdx = "MIT", text = "staged:components/scipy-bundled-1.18.1/LICENSE-array-api-extra.txt", covers = [] },
+  { name = "packaging.version", spdx = "BSD-2-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-packaging-version.txt", covers = [] },
+  { name = "Chebfun", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-chebfun.txt", covers = [] },
+  { name = "getLebedevSphere", spdx = "BSD-2-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-lebedev.txt", covers = [] },
+]
+
+[[wheel]]
+filename = "spacy-3.8.21-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl"
+sha256 = "29820c3f85068eb26a0781655113a62814eebdc6a7933f47e205e51b2009dc6b"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/spaCy/tree/release-v3.8.21", "https://raw.githubusercontent.com/explosion/spaCy/release-v3.8.21/setup.py", "https://raw.githubusercontent.com/explosion/spaCy/release-v3.8.21/licenses/3rd_party_licenses.txt", "https://raw.githubusercontent.com/vi3k6i5/flashtext/master/LICENSE"] }
+components = [
+  { name = "FlashText (phrasematcher)", spdx = "MIT", text = "staged:components/flashtext-spacy-3.8.21/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "srsly-2.5.6-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl"
+sha256 = "1ead0bb80c2849226b896a814b68274536b730df9a53a5bac766e8092b7dcb05"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/srsly/tree/release-v2.5.6", "https://raw.githubusercontent.com/explosion/srsly/release-v2.5.6/setup.py", "https://github.com/explosion/srsly/tree/release-v2.5.6/srsly/ujson", "https://github.com/explosion/srsly/tree/release-v2.5.6/srsly/msgpack"] }
+components = [
+  { name = "ujson", spdx = "BSD-3-Clause", text = "staged:components/ujson-srsly-2.5.6/LICENSE", covers = [] },
+  { name = "msgpack", spdx = "Apache-2.0", text = "staged:components/apache-2.0-standard/LICENSE", covers = [] },
+  { name = "ruamel.yaml", spdx = "MIT", text = "staged:components/ruamel-yaml-srsly-2.5.6/LICENSE", covers = [] },
+  { name = "cloudpickle", spdx = "BSD-3-Clause", text = "staged:components/cloudpickle-srsly-2.5.6/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "thinc-10.0.0-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
+sha256 = "2fb5a41ea1515a075d6e5cdedfdefcf5339bcd447e489dec345bf18e2999d86a"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/thinc/tree/v10.0.0", "https://raw.githubusercontent.com/explosion/thinc/v10.0.0/setup.py"] }
+components = [
+  { name = "MurmurHash3 (inline in sparselinear and numpy_ops)", spdx = "LicenseRef-Public-Domain", text = "staged:components/murmurhash3-public-domain/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "wrapt-2.5.2-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+sha256 = "d108bd98ab2c5ccbf55cf2154e0a73341df930030df2e01ee35d71a44a99d3ad"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/GrahamDumpleton/wrapt/tree/2.5.2", "https://raw.githubusercontent.com/GrahamDumpleton/wrapt/2.5.2/setup.py"] }
+components = []
+
+[[wheel]]
+filename = "blis-1.3.4-cp312-cp312-macosx_11_0_arm64.whl"
+sha256 = "64021c3cd4b4ee4f80de607750cecc978cd3aa52cf2bc60ceec4c678dd8767ff"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/cython-blis/tree/release-v1.3.4", "https://raw.githubusercontent.com/explosion/cython-blis/release-v1.3.4/setup.py", "https://raw.githubusercontent.com/explosion/cython-blis/release-v1.3.4/.gitmodules"] }
+components = [
+  { name = "BLIS", spdx = "BSD-3-Clause", text = "wheel:blis-1.3.4.dist-info/licenses/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "cffi-2.1.1-cp312-cp312-macosx_11_0_arm64.whl"
+sha256 = "f81b3b8f3d4e343550fa4baa0e479bba9f2d29ce9c2e9b51d1ce1718d7442fcf"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://raw.githubusercontent.com/python-cffi/cffi/v2.1.1/setup.py", "https://github.com/python-cffi/cffi/blob/v2.1.1/.github/workflows/ci.yaml"] }
+components = [
+  { name = "libffi", spdx = "MIT", text = "staged:components/libffi-3.4.6/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "charset_normalizer-3.5.3-cp312-cp312-macosx_10_13_universal2.whl"
+sha256 = "92bf85ecec3ad6374ae50d870bd1deb34de12bc1158b5fd09036d4c435c6f58c"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/jawah/charset_normalizer/tree/3.5.3", "https://raw.githubusercontent.com/jawah/charset_normalizer/3.5.3/pyproject.toml"] }
+components = []
+
+[[wheel]]
+filename = "cryptography-50.0.2-cp311-abi3-macosx_11_0_arm64.whl"
+sha256 = "fa8f5efb344d6908a1ce62f4a24e2e5780f825d6f53f5f50ec5ffacac72936cb"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pyca/cryptography/tree/50.0.2", "https://raw.githubusercontent.com/pyca/cryptography/50.0.2/Cargo.lock", "https://raw.githubusercontent.com/pyca/cryptography/50.0.2/Cargo.toml", "https://github.com/rust-lang/rust/tree/1.98.1", "https://raw.githubusercontent.com/rust-lang/rust/1.98.1/library/Cargo.lock"] }
+components = [
+  { name = "openssl", spdx = "Apache-2.0", text = "wheel:cryptography-50.0.2.dist-info/licenses/LICENSE.APACHE", covers = ["sbom:openssl"] },
+  { name = "self_cell", spdx = "Apache-2.0", text = "staged:components/cryptography-rust-crates-50.0.2/LICENSE-THIRD-PARTY.txt", covers = ["sbom:self_cell"] },
+  { name = "target-lexicon", spdx = "Apache-2.0 WITH LLVM-exception", text = "staged:components/cryptography-rust-crates-50.0.2/LICENSE-THIRD-PARTY.txt", covers = ["sbom:target-lexicon"] },
+  { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-3-Clause AND Unicode-3.0", text = "staged:components/cryptography-rust-crates-50.0.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "rust-std", spdx = "MIT AND Apache-2.0 WITH LLVM-exception", text = "staged:components/rust-std-1.98.1/LICENSE-RUST-STD.txt", covers = [] },
+]
+
+[[wheel]]
+filename = "cymem-2.0.16-cp312-cp312-macosx_11_0_arm64.whl"
+sha256 = "e6387124e0d80bf5e6edbe55d01a56e311c191c63178f9d0dfddc4ce2dc9d31f"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/cymem/tree/release-v2.0.16", "https://raw.githubusercontent.com/explosion/cymem/release-v2.0.16/setup.py"] }
+components = []
+
+[[wheel]]
+filename = "dm_tree-0.1.10-cp312-cp312-macosx_10_13_universal2.whl"
+sha256 = "94af18e4fd22ce69eccae89eeed8ed498b6b4cc4957f4ed10b4160e59f620e1d"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://raw.githubusercontent.com/google-deepmind/tree/0.1.10/tree/CMakeLists.txt", "https://raw.githubusercontent.com/google-deepmind/tree/0.1.10/setup.py"] }
+components = [
+  { name = "abseil-cpp", spdx = "Apache-2.0", text = "staged:components/abseil-cpp-20260107.1/LICENSE", covers = [] },
+  { name = "pybind11", spdx = "BSD-3-Clause", text = "staged:components/pybind11-3.0.1/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "duckdb-1.5.6-cp312-cp312-macosx_11_0_arm64.whl"
+sha256 = "dcccce20965e6986cd083fdf192c461685ad0b93cd1ccd0b2a8207f1185f078b"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/duckdb/duckdb-python/tree/v1.5.6", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.6/pyproject.toml", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.6/cmake/duckdb_loader.cmake", "https://github.com/duckdb/duckdb/tree/v1.5.6/third_party", "https://github.com/duckdb/duckdb/tree/v1.5.6/extension", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.6/third_party/libpg_query/src_backend_parser_gram.cpp", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.6/third_party/libpg_query/src_backend_parser_scan.cpp", "https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt", "https://raw.githubusercontent.com/westes/flex/v2.6.4/COPYING", "https://raw.githubusercontent.com/martinus/robin-hood-hashing/3.11.5/LICENSE", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.6/src/include/duckdb/storage/compression/alp/algorithm/LICENSE"] }
+components = [
+  { name = "duckdb", spdx = "MIT", text = "wheel:duckdb-1.5.6.dist-info/licenses/LICENSE", covers = [] },
+  { name = "brotli", spdx = "MIT", text = "staged:components/duckdb-brotli-1.5.6/LICENSE", covers = [] },
+  { name = "concurrentqueue", spdx = "BSD-2-Clause", text = "staged:components/duckdb-concurrentqueue-1.5.6/LICENSE", covers = [] },
+  { name = "fast_float", spdx = "MIT", text = "staged:components/duckdb-fast-float-1.5.6/LICENSE", covers = [] },
+  { name = "fastpforlib", spdx = "Apache-2.0", text = "staged:components/duckdb-fastpforlib-1.5.6/LICENSE", covers = [] },
+  { name = "fmt", spdx = "MIT", text = "staged:components/duckdb-fmt-1.5.6/LICENSE", covers = [] },
+  { name = "fsst", spdx = "MIT", text = "staged:components/duckdb-fsst-1.5.6/LICENSE", covers = [] },
+  { name = "httplib", spdx = "MIT", text = "staged:components/duckdb-httplib-1.5.6/LICENSE", covers = [] },
+  { name = "hyperloglog", spdx = "MIT", text = "staged:components/duckdb-hyperloglog-1.5.6/LICENSE", covers = [] },
+  { name = "jaro_winkler", spdx = "MIT", text = "staged:components/duckdb-jaro-winkler-1.5.6/LICENSE", covers = [] },
+  { name = "libpg_query", spdx = "BSD-3-Clause", text = "staged:components/duckdb-libpg-query-1.5.6/LICENSE", covers = [] },
+  { name = "lz4", spdx = "BSD-2-Clause", text = "staged:components/duckdb-lz4-1.5.6/LICENSE", covers = [] },
+  { name = "mbedtls", spdx = "Apache-2.0", text = "staged:components/duckdb-mbedtls-1.5.6/LICENSE", covers = [] },
+  { name = "miniz", spdx = "MIT", text = "staged:components/duckdb-miniz-1.5.6/LICENSE", covers = [] },
+  { name = "parquet-format", spdx = "Apache-2.0", text = "staged:components/duckdb-parquet-1.5.6/LICENSE", covers = [] },
+  { name = "pcg", spdx = "MIT", text = "staged:components/duckdb-pcg-1.5.6/LICENSE", covers = [] },
+  { name = "pdqsort", spdx = "Zlib", text = "staged:components/duckdb-pdqsort-1.5.6/LICENSE", covers = [] },
+  { name = "re2", spdx = "BSD-3-Clause", text = "staged:components/duckdb-re2-1.5.6/LICENSE", covers = [] },
+  { name = "ska_sort", spdx = "BSL-1.0", text = "staged:components/duckdb-ska-sort-1.5.6/LICENSE", covers = [] },
+  { name = "skiplist", spdx = "MIT", text = "staged:components/duckdb-skiplist-1.5.6/LICENSE", covers = [] },
+  { name = "snappy", spdx = "BSD-3-Clause", text = "staged:components/duckdb-snappy-1.5.6/LICENSE", covers = [] },
+  { name = "tdigest", spdx = "Apache-2.0", text = "staged:components/duckdb-tdigest-1.5.6/LICENSE", covers = [] },
+  { name = "thrift", spdx = "Apache-2.0", text = "staged:components/apache-2.0-standard/LICENSE", covers = [] },
+  { name = "utf8proc", spdx = "MIT AND Unicode-DFS-2015", text = "staged:components/duckdb-utf8proc-1.5.6/LICENSE", covers = [] },
+  { name = "vergesort", spdx = "MIT", text = "staged:components/duckdb-vergesort-1.5.6/LICENSE", covers = [] },
+  { name = "yyjson", spdx = "MIT", text = "staged:components/duckdb-yyjson-1.5.6/LICENSE", covers = [] },
+  { name = "zstd", spdx = "BSD-3-Clause", text = "staged:components/duckdb-zstd-1.5.6/LICENSE", covers = [] },
+  { name = "icu", spdx = "Unicode-DFS-2016", text = "staged:components/duckdb-icu-1.5.6/LICENSE", covers = [] },
+  { name = "bison-parser-skeleton", spdx = "GPL-2.0-or-later WITH Bison-exception-2.2", decision = "BUNDLE-COPYLEFT-3", text = "staged:components/duckdb-bison-skeleton-1.5.6/COPYING", covers = [] },
+  { name = "nanoarrow-and-adbc-headers", spdx = "Apache-2.0", text = "staged:components/duckdb-nanoarrow-adbc-1.5.6/LICENSE", covers = [] },
+  { name = "inline-mit-code (ALP, merge sort tree, robin-hood hash)", spdx = "MIT", text = "staged:components/duckdb-inline-mit-1.5.6/LICENSE", covers = [] },
+  { name = "pybind11", spdx = "BSD-3-Clause", text = "staged:components/pybind11-3.0.1/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "google_crc32c-1.9.1-cp312-cp312-macosx_12_0_arm64.whl"
+sha256 = "cbd73c88f95df2c78e8ed9189c70c32d9fd4660906268767ebd0937a0e4dfc6b"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/googleapis/python-crc32c/tree/v1.9.1", "https://github.com/google/crc32c/tree/1.1.0"] }
+components = [
+  { name = "libcrc32c", spdx = "BSD-3-Clause", text = "staged:components/libcrc32c-1.1.0/LICENSE", covers = ["file:google_crc32c/.dylibs/libcrc32c.1.1.0.dylib"] },
+]
+
+[[wheel]]
+filename = "h3-4.5.1-cp312-cp312-macosx_11_0_arm64.whl"
+sha256 = "142a25eccd0ed411792a929d9c381aa270d81a50cbcf3c26fa65d8f3547e50df"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/uber/h3-py/tree/v4.5.1", "https://raw.githubusercontent.com/uber/h3-py/v4.5.1/pyproject.toml"] }
+components = [
+  { name = "h3", spdx = "Apache-2.0", text = "wheel:h3-4.5.1.dist-info/licenses/LICENSE", covers = ["file:lib/libh3.a"] },
+]
+
+[[wheel]]
+filename = "lightgbm-4.6.0-py3-none-macosx_12_0_arm64.whl"
+sha256 = "2dafd98d4e02b844ceb0b61450a660681076b1ea6c7adb8c566dfd66832aafad"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/microsoft/LightGBM/tree/v4.6.0", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/CMakeLists.txt", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/.gitmodules", "https://github.com/microsoft/LightGBM/tree/v4.6.0/external_libs", "https://github.com/microsoft/LightGBM/tree/v4.6.0/include/LightGBM/utils", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/cmake/IntegratedOpenCL.cmake", "https://raw.githubusercontent.com/KhronosGroup/OpenCL-ICD-Loader/98ca71fb9f8484f1cd1999f55224bf9e8d18693b/LICENSE", "https://raw.githubusercontent.com/KhronosGroup/OpenCL-Headers/1b2a1850f410aaaaeaa56cead5a179b5aea4918e/LICENSE", "https://raw.githubusercontent.com/boostorg/boost/boost-1.74.0/LICENSE_1_0.txt", "https://raw.githubusercontent.com/boostorg/compute/36350b7de849300bd3d72a05d8bf890ca405a014/LICENSE_1_0.txt"] }
+components = [
+  { name = "LightGBM", spdx = "MIT", text = "wheel:lightgbm-4.6.0.dist-info/licenses/LICENSE", covers = ["file:lightgbm/lib/lib_lightgbm.dylib"] },
+  { name = "eigen", spdx = "MPL-2.0", decision = "BUNDLE-EIGEN-MPL", text = "staged:components/eigen-3147391d/COPYING.MPL2", covers = [] },
+  { name = "fmt", spdx = "MIT", text = "staged:components/fmt-8303d14/LICENSE", covers = [] },
+  { name = "fast_double_parser", spdx = "Apache-2.0", text = "staged:components/fast-double-parser-252029d/LICENSE", covers = [] },
+  { name = "json11", spdx = "MIT", text = "staged:components/json11-lightgbm-4.6.0/LICENSE", covers = [] },
+  { name = "yamc", spdx = "MIT", text = "staged:components/yamc-lightgbm-4.6.0/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "markupsafe-3.0.4-cp312-cp312-macosx_11_0_arm64.whl"
+sha256 = "0930db9bdc62d22944e10b066448bb65dc9abe9112880c7cab8da54db4284d5f"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pallets/markupsafe/tree/3.0.4", "https://raw.githubusercontent.com/pallets/markupsafe/3.0.4/setup.py"] }
+components = []
+
+[[wheel]]
+filename = "murmurhash-1.0.16-cp312-cp312-macosx_11_0_arm64.whl"
+sha256 = "14be1d88e9cad035117a689413a9f2503fc44b92894174d0bc5da850938aa433"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/murmurhash/tree/release-v1.0.16", "https://github.com/explosion/murmurhash/tree/release-v1.0.16/murmurhash/include/murmurhash"] }
+components = [
+  { name = "MurmurHash2-3", spdx = "LicenseRef-Public-Domain", text = "staged:components/murmurhash3-public-domain/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "numexpr-2.14.2-cp312-cp312-macosx_11_0_arm64.whl"
+sha256 = "790da022539fe7c37dc893acf530a91c2ca6964d7ba11f464131383729d058f3"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pydata/numexpr/tree/v2.14.2", "https://raw.githubusercontent.com/pydata/numexpr/v2.14.2/setup.py"] }
+components = [
+  { name = "py-cpuinfo", spdx = "MIT", text = "wheel:numexpr-2.14.2.dist-info/licenses/LICENSES/cpuinfo.txt", covers = [] },
+]
+
+[[wheel]]
+filename = "numpy-2.5.5-cp312-cp312-macosx_11_0_arm64.whl"
+sha256 = "b96e9ee49ccbdb5676359f852a4497f7a9c5df6c377d8877f5330d6fd3ff42e4"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/numpy/numpy/tree/v2.5.5", "https://raw.githubusercontent.com/numpy/numpy/v2.5.5/LICENSE.txt", "https://raw.githubusercontent.com/numpy/numpy/v2.5.5/pyproject.toml", "https://raw.githubusercontent.com/numpy/numpy/v2.5.5/meson.build"] }
+components = [
+  { name = "NumPy", spdx = "BSD-3-Clause", text = "wheel:numpy-2.5.5.dist-info/licenses/LICENSE.txt", covers = ["file:numpy/_core/lib/libnpymath.a", "file:numpy/random/lib/libnpyrandom.a"] },
+  { name = "OpenBLAS", spdx = "BSD-3-Clause", text = "wheel:numpy-2.5.5.dist-info/licenses/LICENSE.txt", covers = ["file:numpy/.dylibs/libscipy_openblas64_.dylib"] },
+  { name = "LAPACK", spdx = "BSD-3-Clause-Open-MPI", text = "wheel:numpy-2.5.5.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "libgfortran", spdx = "GPL-3.0-or-later WITH GCC-exception-3.1", decision = "BUNDLE-LICENCES-2", text = "wheel:numpy-2.5.5.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "libdivide", spdx = "Zlib", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/_core/include/numpy/libdivide/LICENSE.txt", covers = [] },
+  { name = "pythoncapi-compat", spdx = "0BSD", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/_core/src/common/pythoncapi-compat/COPYING", covers = [] },
+  { name = "highway", spdx = "Apache-2.0", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/_core/src/highway/LICENSE", covers = [] },
+  { name = "dragon4", spdx = "MIT", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/_core/src/multiarray/dragon4_LICENSE.txt", covers = [] },
+  { name = "x86-simd-sort", spdx = "BSD-3-Clause", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/_core/src/npysort/x86-simd-sort/LICENSE.md", covers = [] },
+  { name = "svml", spdx = "BSD-3-Clause", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/_core/src/umath/svml/LICENSE", covers = [] },
+  { name = "pocketfft", spdx = "BSD-3-Clause", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/fft/pocketfft/LICENSE.md", covers = [] },
+  { name = "lapack-lite", spdx = "BSD-3-Clause-Open-MPI", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/linalg/lapack_lite/LICENSE.txt", covers = [] },
+  { name = "numpy-random", spdx = "BSD-3-Clause", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/random/LICENSE.md", covers = [] },
+  { name = "mt19937", spdx = "MIT", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/random/src/mt19937/LICENSE.md", covers = [] },
+  { name = "pcg64", spdx = "MIT", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/random/src/pcg64/LICENSE.md", covers = [] },
+  { name = "philox", spdx = "BSD-3-Clause", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/random/src/philox/LICENSE.md", covers = [] },
+  { name = "sfc64", spdx = "MIT", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/random/src/sfc64/LICENSE.md", covers = [] },
+  { name = "splitmix64", spdx = "CC0-1.0", text = "wheel:numpy-2.5.5.dist-info/licenses/numpy/random/src/splitmix64/LICENSE.md", covers = [] },
+]
+
+[[wheel]]
+filename = "opendp-0.15.1-cp310-abi3-macosx_11_0_arm64.whl"
+sha256 = "48c4038b2d946c83db0b6cf5b9f2a9331b2c09e7172a2fb00d51734563a52dd1"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/opendp/opendp/tree/v0.15.1", "https://raw.githubusercontent.com/opendp/opendp/v0.15.1/rust/Cargo.toml", "https://github.com/opendp/opendp/blob/v0.15.1/.github/workflows/release.yml", "https://github.com/pola-rs/polars/tree/py-1.36.1", "https://crates.io/crates/openssl-src/300.3.1+3.3.1", "https://github.com/rust-lang/rust/tree/1.96.0", "https://github.com/rust-lang/rust/tree/1.95.0", "https://raw.githubusercontent.com/rust-lang/rust/1.96.0/library/Cargo.lock", "https://raw.githubusercontent.com/rust-lang/rust/1.95.0/library/Cargo.lock"] }
+components = [
+  { name = "opendp", spdx = "MIT", text = "wheel:opendp-0.15.1.dist-info/licenses/LICENSE", covers = [] },
+  { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Zlib AND BSL-1.0 AND Unicode-3.0 AND Unlicense AND 0BSD AND CC0-1.0 AND MIT-0", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "openssl", spdx = "Apache-2.0", text = "staged:components/openssl-3/LICENSE", covers = [] },
+  { name = "zstd", spdx = "BSD-3-Clause", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "lz4", spdx = "BSD-2-Clause", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "ring", spdx = "Apache-2.0 AND ISC", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "rust-std", spdx = "MIT AND Apache-2.0 WITH LLVM-exception", text = "staged:components/rust-std-1.95.0/LICENSE-RUST-STD.txt", covers = [] },
+  { name = "polars-arrow and polars-parquet (arrow2, parquet2 code)", spdx = "Apache-2.0", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+]
+
+[[wheel]]
+filename = "pandas-2.3.3-cp312-cp312-macosx_11_0_arm64.whl"
+sha256 = "3fd2f887589c7aa868e02632612ba39acb0b8948faf5cc58f0850e165bd46f35"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pandas-dev/pandas/tree/v2.3.3", "https://github.com/pandas-dev/pandas/tree/v2.3.3/LICENSES", "https://github.com/pandas-dev/pandas/tree/v2.3.3/pandas/_libs/include/pandas/vendored", "https://raw.githubusercontent.com/pandas-dev/pandas/v2.3.3/meson.build"] }
+components = [
+  { name = "ujson", spdx = "BSD-3-Clause", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "klib", spdx = "MIT", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "musl", spdx = "MIT", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "numpy-datetime", spdx = "BSD-3-Clause", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "python-stdlib-code", spdx = "PSF-2.0", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "dateutil", spdx = "BSD-3-Clause", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "packaging", spdx = "Apache-2.0", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "pyperclip", spdx = "BSD-3-Clause", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "xarray", spdx = "Apache-2.0", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "scipy-code", spdx = "BSD-3-Clause", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "sas7bdat", spdx = "MIT", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "pyupgrade", spdx = "MIT", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "bottleneck", spdx = "BSD-2-Clause", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+  { name = "haven", spdx = "MIT", text = "wheel:pandas-2.3.3.dist-info/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "polars_runtime_32-1.44.2-cp310-abi3-macosx_11_0_arm64.whl"
+sha256 = "e0fd43720c8222ae39919c8ff891636d53b352706087120e62f83544dd3ff782"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pola-rs/polars/tree/py-1.44.2", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/Cargo.lock", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/py-polars/runtime/polars-runtime-32/Cargo.toml", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/crates/polars-arrow/LICENSE", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/crates/polars-parquet/LICENSE", "https://github.com/rust-lang/rust/tree/1.100.0", "https://raw.githubusercontent.com/rust-lang/rust/1.100.0/library/Cargo.lock"] }
+components = [
+  { name = "polars", spdx = "MIT", text = "wheel:polars_runtime_32-1.44.2.dist-info/licenses/LICENSE", covers = [] },
+  { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Zlib AND BSL-1.0 AND Unicode-3.0 AND Unlicense AND 0BSD AND CC0-1.0 AND MIT-0", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "tikv-jemalloc", spdx = "BSD-2-Clause", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "zstd", spdx = "BSD-3-Clause", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "lz4", spdx = "BSD-2-Clause", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "aws-lc", spdx = "Apache-2.0 AND ISC AND MIT AND BSD-3-Clause", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "ring", spdx = "Apache-2.0 AND ISC", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "webpki-roots", spdx = "CDLA-Permissive-2.0", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "rust-std", spdx = "MIT AND Apache-2.0 WITH LLVM-exception", text = "staged:components/rust-std-1.100.0/LICENSE-RUST-STD.txt", covers = [] },
+  { name = "polars-arrow and polars-parquet (arrow2, parquet2, arrow-rs 57.0 code)", spdx = "Apache-2.0", text = "staged:components/polars-arrow-parquet-py-1.44.2/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "preshed-3.0.16-cp312-cp312-macosx_11_0_arm64.whl"
+sha256 = "ad62ecf0e019ba45a459a0dd9a7d921bd713bcccdc31275dac3d5d8b37e4540e"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/preshed/tree/release-v3.0.16", "https://raw.githubusercontent.com/explosion/preshed/release-v3.0.16/setup.py"] }
+components = []
+
+[[wheel]]
+filename = "protobuf-7.37.0-cp310-abi3-macosx_10_9_universal2.whl"
+sha256 = "707d3e47a92fa0756dba406fef964afd19b43983dbeb95fda408c9915b78cd18"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/protocolbuffers/protobuf/tree/v37.0/python", "https://github.com/protocolbuffers/protobuf/tree/v37.0/third_party", "https://raw.githubusercontent.com/protocolbuffers/protobuf/v37.0/MODULE.bazel"] }
+components = [
+  { name = "protobuf-upb", spdx = "BSD-3-Clause", text = "wheel:protobuf-7.37.0.dist-info/LICENSE", covers = [] },
+  { name = "utf8_range", spdx = "MIT", text = "staged:components/utf8-range-37.0/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "psutil-7.2.2-cp36-abi3-macosx_11_0_arm64.whl"
+sha256 = "1a7b04c10f32cc88ab39cbf606e117fd74721c831c98a27dc04578deb0c16979"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/giampaolo/psutil/tree/v7.2.2", "https://raw.githubusercontent.com/giampaolo/psutil/v7.2.2/setup.py"] }
+components = []
+
+[[wheel]]
+filename = "pyarrow-26.0.1-cp312-cp312-macosx_12_0_arm64.whl"
+sha256 = "217497a51fd41abb74502ba2f4900872e0944c226945c02ee8a1cb4f81df3392"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/apache/arrow/tree/apache-arrow-26.0.1", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/scripts/python_wheel_xlinux_build.sh", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/vcpkg/vcpkg.json", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/docker/python-wheel-manylinux.dockerfile", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/LICENSE.txt", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/cpp/thirdparty/versions.txt", "https://raw.githubusercontent.com/apache/arrow-nanoarrow/apache-arrow-nanoarrow-0.9.0/LICENSE.txt", "https://raw.githubusercontent.com/dvidelabs/flatcc/master/LICENSE"] }
+components = [
+  { name = "apache-arrow", spdx = "Apache-2.0", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = ["file:pyarrow/libarrow.2600.dylib", "file:pyarrow/libarrow_acero.2600.dylib", "file:pyarrow/libarrow_compute.2600.dylib", "file:pyarrow/libarrow_dataset.2600.dylib", "file:pyarrow/libarrow_flight.2600.dylib", "file:pyarrow/libarrow_python.2600.1.0.dylib", "file:pyarrow/libarrow_python.2600.dylib", "file:pyarrow/libarrow_python.dylib", "file:pyarrow/libarrow_python_flight.2600.1.0.dylib", "file:pyarrow/libarrow_python_flight.2600.dylib", "file:pyarrow/libarrow_python_flight.dylib", "file:pyarrow/libarrow_python_parquet_encryption.2600.1.0.dylib", "file:pyarrow/libarrow_python_parquet_encryption.2600.dylib", "file:pyarrow/libarrow_python_parquet_encryption.dylib", "file:pyarrow/libarrow_s3.2600.dylib", "file:pyarrow/libarrow_substrait.2600.dylib", "file:pyarrow/libparquet.2600.dylib"] },
+  { name = "arrow-vendored-sources", spdx = "MIT AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND Apache-2.0", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "brotli", spdx = "MIT", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "lz4", spdx = "BSD-2-Clause", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "zstd", spdx = "BSD-3-Clause", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "snappy", spdx = "BSD-3-Clause", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "zlib", spdx = "Zlib", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "rapidjson", spdx = "MIT", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "flatbuffers", spdx = "Apache-2.0", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "thrift", spdx = "Apache-2.0", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "orc", spdx = "Apache-2.0", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "grpc", spdx = "Apache-2.0", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "protobuf", spdx = "BSD-3-Clause", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "re2", spdx = "BSD-3-Clause", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "c-ares", spdx = "MIT", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
+  { name = "bzip2", spdx = "bzip2-1.0.6", text = "staged:components/bzip2/LICENSE", covers = [] },
+  { name = "abseil-cpp", spdx = "Apache-2.0", text = "staged:components/abseil-cpp-20260107.1/LICENSE", covers = [] },
+  { name = "aws-sdk-cpp", spdx = "Apache-2.0", text = "staged:components/aws-sdk-cpp/LICENSE", covers = [] },
+  { name = "aws-crt-libs", spdx = "Apache-2.0", text = "staged:components/aws-crt-libs-c-common/LICENSE", covers = [] },
+  { name = "s2n-tls", spdx = "Apache-2.0", text = "staged:components/s2n-tls/LICENSE", covers = [] },
+  { name = "google-cloud-cpp", spdx = "Apache-2.0", text = "staged:components/google-cloud-cpp/LICENSE", covers = [] },
+  { name = "nlohmann-json", spdx = "MIT", text = "staged:components/nlohmann-json/LICENSE", covers = [] },
+  { name = "crc32c", spdx = "BSD-3-Clause", text = "staged:components/libcrc32c-1.1.0/LICENSE", covers = [] },
+  { name = "azure-sdk-for-cpp", spdx = "MIT", text = "staged:components/azure-sdk-for-cpp/LICENSE", covers = [] },
+  { name = "libxml2", spdx = "MIT", text = "staged:components/libxml2/LICENSE", covers = [] },
+  { name = "curl", spdx = "curl", text = "staged:components/curl/COPYING", covers = [] },
+  { name = "opentelemetry-cpp", spdx = "Apache-2.0", text = "staged:components/opentelemetry-cpp/LICENSE", covers = [] },
+  { name = "simdjson", spdx = "Apache-2.0", text = "staged:components/simdjson/LICENSE", covers = [] },
+  { name = "uriparser", spdx = "BSD-3-Clause", text = "staged:components/uriparser/LICENSE", covers = [] },
+  { name = "utf8proc", spdx = "MIT AND Unicode-DFS-2015", text = "staged:components/utf8proc/LICENSE", covers = [] },
+  { name = "xsimd", spdx = "BSD-3-Clause", text = "staged:components/xsimd/LICENSE", covers = [] },
+  { name = "mimalloc", spdx = "MIT", text = "staged:components/mimalloc/LICENSE", covers = [] },
+  { name = "openssl", spdx = "Apache-2.0", text = "staged:components/openssl-3/LICENSE", covers = [] },
+  { name = "nanoarrow", spdx = "Apache-2.0", text = "staged:components/nanoarrow-0.9.0/LICENSE.txt", covers = [] },
+  { name = "flatcc", spdx = "Apache-2.0", text = "staged:components/flatcc/LICENSE", covers = [] },
+  { name = "utf8_range", spdx = "MIT", text = "staged:components/utf8-range-37.0/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "pydantic_core-2.50.5-cp312-cp312-macosx_11_0_arm64.whl"
+sha256 = "a9bcf23628860d5a90cacdc188ee3b7d0547a38eb985214f03e7002a6ca0e558"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pydantic/pydantic/tree/v2.14.4/pydantic-core", "https://raw.githubusercontent.com/pydantic/pydantic/v2.14.4/pydantic-core/Cargo.lock", "https://raw.githubusercontent.com/pydantic/pydantic/v2.14.4/pydantic-core/Cargo.toml", "https://github.com/rust-lang/rust/tree/1.100.0", "https://raw.githubusercontent.com/rust-lang/rust/1.100.0/library/Cargo.lock"] }
+components = [
+  { name = "r-efi", spdx = "MIT", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = ["sbom:r-efi"] },
+  { name = "target-lexicon", spdx = "Apache-2.0 WITH LLVM-exception", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = ["sbom:target-lexicon"] },
+  { name = "wasi", spdx = "Apache-2.0", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = ["sbom:wasi"] },
+  { name = "wit-bindgen-rt", spdx = "Apache-2.0", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = ["sbom:wit-bindgen-rt"] },
+  { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-2-Clause AND Unicode-3.0 AND Unicode-DFS-2016 AND Unlicense AND Zlib", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "rust-std", spdx = "MIT AND Apache-2.0 WITH LLVM-exception", text = "staged:components/rust-std-1.100.0/LICENSE-RUST-STD.txt", covers = [] },
+]
+
+[[wheel]]
+filename = "pynacl-1.6.2-cp38-abi3-macosx_10_10_universal2.whl"
+sha256 = "c949ea47e4206af7c8f604b8278093b674f7c79ed0d4719cc836902bf4517465"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pyca/pynacl/tree/1.6.2", "https://raw.githubusercontent.com/pyca/pynacl/1.6.2/setup.py", "https://github.com/jedisct1/libsodium/tree/1.0.20"] }
+components = [
+  { name = "libsodium", spdx = "ISC", text = "wheel:pynacl-1.6.2.dist-info/licenses/licenses/LICENSE.libsodium.txt", covers = [] },
+]
+
+[[wheel]]
+filename = "pyyaml-6.0.4-cp312-cp312-macosx_11_0_arm64.whl"
+sha256 = "4d30c2f186612bd2f9f07c08a4c96721af59cfc8da3ec7cb27dfa2834e8bb019"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/yaml/pyyaml/blob/6.0.4/.github/workflows/ci.yaml", "https://raw.githubusercontent.com/yaml/pyyaml/6.0.4/setup.py", "https://github.com/yaml/libyaml/tree/0.2.6"] }
+components = [
+  { name = "libyaml", spdx = "MIT", text = "staged:components/libyaml-0.2.6/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "scikit_learn-1.7.2-cp312-cp312-macosx_12_0_arm64.whl"
+sha256 = "acbc0f5fd2edd3432a22c69bed78e837c70cf896cd7993d71d51ba6708507476"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/scikit-learn/scikit-learn/tree/1.7.2", "https://github.com/scikit-learn/scikit-learn/tree/1.7.2/sklearn/svm/src", "https://github.com/scikit-learn/scikit-learn/tree/1.7.2/sklearn/externals", "https://raw.githubusercontent.com/scikit-learn/scikit-learn/1.7.2/COPYING"] }
+components = [
+  { name = "libomp", spdx = "Apache-2.0 WITH LLVM-exception", text = "wheel:scikit_learn-1.7.2.dist-info/licenses/COPYING", covers = ["file:sklearn/.dylibs/libomp.dylib"] },
+  { name = "liblinear", spdx = "BSD-3-Clause", text = "staged:components/liblinear-sklearn-1.7.2/LICENSE", covers = [] },
+  { name = "libsvm", spdx = "BSD-3-Clause", text = "staged:components/libsvm-sklearn-1.7.2/LICENSE", covers = [] },
+  { name = "MurmurHash3", spdx = "LicenseRef-Public-Domain", text = "staged:components/murmurhash3-public-domain/LICENSE", covers = [] },
+  { name = "array-api-compat", spdx = "MIT", text = "staged:components/array-api-compat-sklearn-1.7.2/LICENSE", covers = [] },
+  { name = "array-api-extra", spdx = "MIT", text = "staged:components/array-api-extra-sklearn-1.7.2/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "scipy-1.18.1-cp312-cp312-macosx_12_0_arm64.whl"
+sha256 = "e708533e8b2ae2497d65346538a7dcc92814410b25b81432eac66de0f2af8265"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/scipy/scipy/tree/v1.18.1", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/LICENSES_bundled.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/tools/wheels/LICENSE_linux.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/tools/wheels/LICENSE_osx.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/meson.build", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/sparse/linalg/_dsolve/SuperLU/License.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/io/_fast_matrix_market/src/pystreambuf.h"] }
+components = [
+  { name = "OpenBLAS", spdx = "BSD-3-Clause", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = ["file:scipy/.dylibs/libscipy_openblas.dylib"] },
+  { name = "LAPACK", spdx = "BSD-3-Clause-Open-MPI", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = [] },
+  { name = "libgfortran", spdx = "GPL-3.0-or-later WITH GCC-exception-3.1", decision = "BUNDLE-LICENCES-2", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = ["file:scipy/.dylibs/libgfortran.5.dylib"] },
+  { name = "libquadmath", spdx = "LGPL-2.1-or-later", decision = "BUNDLE-LICENCES-2", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = ["file:scipy/.dylibs/libquadmath.0.dylib"] },
+  { name = "libgcc_s", spdx = "GPL-3.0-or-later WITH GCC-exception-3.1", decision = "BUNDLE-LICENCES-2", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = ["file:scipy/.dylibs/libgcc_s.1.1.dylib"] },
+  { name = "scipy", spdx = "BSD-3-Clause", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = [] },
+  { name = "fast_matrix_market", spdx = "BSD-2-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-fast_matrix_market.txt", covers = [] },
+  { name = "fast_float", spdx = "MIT", text = "staged:components/scipy-bundled-1.18.1/LICENSE-fast_float.txt", covers = [] },
+  { name = "ryu", spdx = "BSL-1.0", text = "staged:components/scipy-bundled-1.18.1/LICENSE-ryu.txt", covers = [] },
+  { name = "L-BFGS-B", spdx = "BSD-3-Clause", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = [] },
+  { name = "SuperLU", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-superlu.txt", covers = [] },
+  { name = "ARPACK", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-arpack.txt", covers = [] },
+  { name = "Qhull", spdx = "Qhull", text = "staged:components/scipy-bundled-1.18.1/LICENSE-qhull.txt", covers = [] },
+  { name = "xsf", spdx = "BSD-3-Clause AND MIT AND BSD-3-Clause-LBNL AND Apache-2.0 WITH LLVM-exception", text = "staged:components/scipy-bundled-1.18.1/LICENSE-xsf.txt", covers = [] },
+  { name = "ducc0", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-ducc0.txt", covers = [] },
+  { name = "uarray", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-uarray.txt", covers = [] },
+  { name = "pybind11", spdx = "BSD-3-Clause", text = "staged:components/pybind11-3.0.1/LICENSE", covers = [] },
+  { name = "HiGHS", spdx = "MIT", text = "staged:components/scipy-bundled-1.18.1/LICENSE-highs.txt", covers = [] },
+  { name = "Boost-math", spdx = "BSL-1.0", text = "staged:components/scipy-bundled-1.18.1/LICENSE-boost-math.txt", covers = [] },
+  { name = "biasedurn", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-biasedurn.txt", covers = [] },
+  { name = "UNU.RAN", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-unuran.txt", covers = [] },
+  { name = "prima", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-prima.txt", covers = [] },
+  { name = "pystreambuf", spdx = "BSD-3-Clause-LBNL", text = "staged:components/scipy-bundled-1.18.1/LICENSE-pystreambuf.txt", covers = [] },
+  { name = "LAPJVsp", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-lapjvsp.txt", covers = [] },
+  { name = "numpy-logfactorial", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-numpy-logfactorial.txt", covers = [] },
+  { name = "cobyqa", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-cobyqa.txt", covers = [] },
+  { name = "array-api-compat", spdx = "MIT", text = "staged:components/scipy-bundled-1.18.1/LICENSE-array-api-compat.txt", covers = [] },
+  { name = "array-api-extra", spdx = "MIT", text = "staged:components/scipy-bundled-1.18.1/LICENSE-array-api-extra.txt", covers = [] },
+  { name = "packaging.version", spdx = "BSD-2-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-packaging-version.txt", covers = [] },
+  { name = "Chebfun", spdx = "BSD-3-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-chebfun.txt", covers = [] },
+  { name = "getLebedevSphere", spdx = "BSD-2-Clause", text = "staged:components/scipy-bundled-1.18.1/LICENSE-lebedev.txt", covers = [] },
+]
+
+[[wheel]]
+filename = "spacy-3.8.21-cp312-cp312-macosx_11_0_arm64.whl"
+sha256 = "11e568d2d6bd293ae05ae9539922a730e3ba5a59e136cf68e0b71c55062de3c4"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/spaCy/tree/release-v3.8.21", "https://raw.githubusercontent.com/explosion/spaCy/release-v3.8.21/setup.py", "https://raw.githubusercontent.com/explosion/spaCy/release-v3.8.21/licenses/3rd_party_licenses.txt", "https://raw.githubusercontent.com/vi3k6i5/flashtext/master/LICENSE"] }
+components = [
+  { name = "FlashText (phrasematcher)", spdx = "MIT", text = "staged:components/flashtext-spacy-3.8.21/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "srsly-2.5.6-cp312-cp312-macosx_11_0_arm64.whl"
+sha256 = "f83c773e94bed633463b966b720c1f998c23959d41f34f95059ea81f9aff3b1d"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/srsly/tree/release-v2.5.6", "https://raw.githubusercontent.com/explosion/srsly/release-v2.5.6/setup.py", "https://github.com/explosion/srsly/tree/release-v2.5.6/srsly/ujson", "https://github.com/explosion/srsly/tree/release-v2.5.6/srsly/msgpack"] }
+components = [
+  { name = "ujson", spdx = "BSD-3-Clause", text = "staged:components/ujson-srsly-2.5.6/LICENSE", covers = [] },
+  { name = "msgpack", spdx = "Apache-2.0", text = "staged:components/apache-2.0-standard/LICENSE", covers = [] },
+  { name = "ruamel.yaml", spdx = "MIT", text = "staged:components/ruamel-yaml-srsly-2.5.6/LICENSE", covers = [] },
+  { name = "cloudpickle", spdx = "BSD-3-Clause", text = "staged:components/cloudpickle-srsly-2.5.6/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "thinc-10.0.0-cp312-cp312-macosx_11_0_arm64.whl"
+sha256 = "eb15f97529d3c50303f5c58bf87a85fe59d20e892b1303616ee0a3b93aa5db0a"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/thinc/tree/v10.0.0", "https://raw.githubusercontent.com/explosion/thinc/v10.0.0/setup.py"] }
+components = [
+  { name = "MurmurHash3 (inline in sparselinear and numpy_ops)", spdx = "LicenseRef-Public-Domain", text = "staged:components/murmurhash3-public-domain/LICENSE", covers = [] },
+]
+
+[[wheel]]
+filename = "wrapt-2.5.2-cp312-cp312-macosx_11_0_arm64.whl"
+sha256 = "e57d79e3338b3cecee1dd80d6ef8f945f8ea7b92f0d8d5591f840ffa0afc14dc"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/GrahamDumpleton/wrapt/tree/2.5.2", "https://raw.githubusercontent.com/GrahamDumpleton/wrapt/2.5.2/setup.py"] }
+components = []
+
+# Pure wheels (tag `any`) have a row only when `pure_evidence` finds something: a vendored
+# distribution whose declared licence needs a decision ("vendored:<dist-info name>"), or a NOTICE or
+# nested licence text that names a copyleft licence ("notice:<path>"). The two rows below cite
+# BUNDLE-COPYLEFT-4, which has no [[decision]] row yet. Until the owner adds it, the gate refuses
+# a stage that installs these wheels. An agent never adds that row.
+
+[[wheel]]
+filename = "botocore-1.44.23-py3-none-any.whl"
+sha256 = "881ae605df66fd9e45da8c8147ca20807a553bdf253da7432321db5c51b4bac8"
+review = { by = "claude-licence-reviewer-agent", date = "2026-12-15", upstream = ["https://github.com/boto/botocore/blob/1.44.23/NOTICE", "https://github.com/boto/botocore/blob/1.44.23/botocore/cacert.pem"] }
+components = [
+  { name = "botocore/cacert.pem", spdx = "MPL-2.0", decision = "BUNDLE-COPYLEFT-4", text = "wheel:botocore-1.44.23.dist-info/NOTICE", covers = ["notice:botocore-1.44.23.dist-info/NOTICE"] },
+]
+
+[[wheel]]
+filename = "setuptools-84.2.1-py3-none-any.whl"
+sha256 = "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2"
+review = { by = "claude-licence-reviewer-agent", date = "2026-12-15", upstream = ["https://github.com/pypa/setuptools/tree/v84.2.1/setuptools/_vendor", "https://github.com/pypa/setuptools/blob/v84.2.1/setuptools/config/_validate_pyproject/NOTICE"] }
+components = [
+  { name = "autocommand", spdx = "LGPL-3.0-or-later", decision = "BUNDLE-COPYLEFT-4", text = "wheel:setuptools/_vendor/autocommand-2.2.2.dist-info/LICENSE", covers = ["vendored:autocommand-2.2.2"] },
+  { name = "validate-pyproject", spdx = "MPL-2.0", decision = "BUNDLE-COPYLEFT-4", text = "wheel:setuptools/config/_validate_pyproject/NOTICE", covers = ["notice:setuptools/config/NOTICE", "notice:setuptools/config/_validate_pyproject/NOTICE"] },
+]
+
+# The bundled interpreter: one `[[runtime]]` row per target, keyed by the sha256 of the pinned
+# python-build-standalone archive (the `python-<target>` entry of `[[binary_tool]]` in
+# ci/install-policy.toml). It is a review record like a `[[wheel]]` row, for an artifact that is not a
+# wheel: `review` is the reviewer's, `components` are the third-party libraries python-build-standalone
+# 20261124 builds into the interpreter, each with its staged text. A pinned archive with no complete
+# row refuses the stage (`check_runtime_record`). Berkeley DB (Sleepycat) is linked into the `_dbm`
+# module only; the stage removes `lib-dynload/_dbm*.so`, so it has no row here. Every target lists
+# the same components: a notice for a library a target does not link is harmless, a missing one is not.
+
+[[runtime]]
+target = "linux-x86_64"
+sha256 = "6774c7f49ee21c1723f7ac91961a5bf9f3ee3ae6e4d82ff58bd358958b546461"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["python-build-standalone 20261124 LICENSE.* files"] }
+components = [
+  { name = "bzip2", spdx = "bzip2-1.0.6", text = "staged:components/cpython-standalone-bzip2-1.0.8/LICENSE", covers = [] },
+  { name = "cpython", spdx = "PSF-2.0", text = "staged:components/cpython-standalone-cpython-3.12.16/LICENSE", covers = [] },
+  { name = "expat", spdx = "MIT", text = "staged:components/cpython-standalone-expat-2.11.0/LICENSE", covers = [] },
+  { name = "libedit", spdx = "BSD-3-Clause", text = "staged:components/cpython-standalone-libedit-20260512-3.1/LICENSE", covers = [] },
+  { name = "libffi", spdx = "MIT", text = "staged:components/cpython-standalone-libffi-3.8.1/LICENSE", covers = [] },
+  { name = "liblzma", spdx = "0BSD", text = "staged:components/cpython-standalone-liblzma-5.8.4/LICENSE", covers = [] },
+  { name = "libuuid", spdx = "BSD-3-Clause", text = "staged:components/cpython-standalone-libuuid-1.0.3/LICENSE", covers = [] },
+  { name = "mpdecimal", spdx = "BSD-2-Clause", text = "staged:components/cpython-standalone-mpdecimal-4.0.0/LICENSE", covers = [] },
+  { name = "ncurses", spdx = "X11", text = "staged:components/cpython-standalone-ncurses-6.5/LICENSE", covers = [] },
+  { name = "openssl", spdx = "Apache-2.0", text = "staged:components/cpython-standalone-openssl-3-3.5.9/LICENSE", covers = [] },
+  { name = "sqlite", spdx = "LicenseRef-Public-Domain", text = "staged:components/cpython-standalone-sqlite-3.54.1/LICENSE", covers = [] },
+  { name = "zlib", spdx = "Zlib", text = "staged:components/cpython-standalone-zlib-1.4/LICENSE", covers = [] },
+]
+
+[[runtime]]
+target = "linux-aarch64"
+sha256 = "2e6b3576f96d5b8861e4c265ea6db3d19eb24027bbd6c22f044544989444b20b"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["python-build-standalone 20261124 LICENSE.* files"] }
+components = [
+  { name = "bzip2", spdx = "bzip2-1.0.6", text = "staged:components/cpython-standalone-bzip2-1.0.8/LICENSE", covers = [] },
+  { name = "cpython", spdx = "PSF-2.0", text = "staged:components/cpython-standalone-cpython-3.12.16/LICENSE", covers = [] },
+  { name = "expat", spdx = "MIT", text = "staged:components/cpython-standalone-expat-2.11.0/LICENSE", covers = [] },
+  { name = "libedit", spdx = "BSD-3-Clause", text = "staged:components/cpython-standalone-libedit-20260512-3.1/LICENSE", covers = [] },
+  { name = "libffi", spdx = "MIT", text = "staged:components/cpython-standalone-libffi-3.8.1/LICENSE", covers = [] },
+  { name = "liblzma", spdx = "0BSD", text = "staged:components/cpython-standalone-liblzma-5.8.4/LICENSE", covers = [] },
+  { name = "libuuid", spdx = "BSD-3-Clause", text = "staged:components/cpython-standalone-libuuid-1.0.3/LICENSE", covers = [] },
+  { name = "mpdecimal", spdx = "BSD-2-Clause", text = "staged:components/cpython-standalone-mpdecimal-4.0.0/LICENSE", covers = [] },
+  { name = "ncurses", spdx = "X11", text = "staged:components/cpython-standalone-ncurses-6.5/LICENSE", covers = [] },
+  { name = "openssl", spdx = "Apache-2.0", text = "staged:components/cpython-standalone-openssl-3-3.5.9/LICENSE", covers = [] },
+  { name = "sqlite", spdx = "LicenseRef-Public-Domain", text = "staged:components/cpython-standalone-sqlite-3.54.1/LICENSE", covers = [] },
+  { name = "zlib", spdx = "Zlib", text = "staged:components/cpython-standalone-zlib-1.4/LICENSE", covers = [] },
+]
+
+[[runtime]]
+target = "macos-arm64"
+sha256 = "431b99a9c2cdd37ad9b06e425be0e520d2dbce0552abe454257abef592fe3634"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["python-build-standalone 20261124 LICENSE.* files"] }
+components = [
+  { name = "bzip2", spdx = "bzip2-1.0.6", text = "staged:components/cpython-standalone-bzip2-1.0.8/LICENSE", covers = [] },
+  { name = "cpython", spdx = "PSF-2.0", text = "staged:components/cpython-standalone-cpython-3.12.16/LICENSE", covers = [] },
+  { name = "expat", spdx = "MIT", text = "staged:components/cpython-standalone-expat-2.11.0/LICENSE", covers = [] },
+  { name = "libedit", spdx = "BSD-3-Clause", text = "staged:components/cpython-standalone-libedit-20260512-3.1/LICENSE", covers = [] },
+  { name = "libffi", spdx = "MIT", text = "staged:components/cpython-standalone-libffi-3.8.1/LICENSE", covers = [] },
+  { name = "liblzma", spdx = "0BSD", text = "staged:components/cpython-standalone-liblzma-5.8.4/LICENSE", covers = [] },
+  { name = "libuuid", spdx = "BSD-3-Clause", text = "staged:components/cpython-standalone-libuuid-1.0.3/LICENSE", covers = [] },
+  { name = "mpdecimal", spdx = "BSD-2-Clause", text = "staged:components/cpython-standalone-mpdecimal-4.0.0/LICENSE", covers = [] },
+  { name = "ncurses", spdx = "X11", text = "staged:components/cpython-standalone-ncurses-6.5/LICENSE", covers = [] },
+  { name = "openssl", spdx = "Apache-2.0", text = "staged:components/cpython-standalone-openssl-3-3.5.9/LICENSE", covers = [] },
+  { name = "sqlite", spdx = "LicenseRef-Public-Domain", text = "staged:components/cpython-standalone-sqlite-3.54.1/LICENSE", covers = [] },
+  { name = "zlib", spdx = "Zlib", text = "staged:components/cpython-standalone-zlib-1.4/LICENSE", covers = [] },
+]

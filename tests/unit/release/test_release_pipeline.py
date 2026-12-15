@@ -20,12 +20,34 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from packaging_tools import build_bundle
+from packaging_tools import stage_licences as sl
 from packaging_tools._verified_install import StepFailed
 from packaging_tools.sign_release import sign_bytes
-from tests.unit.release._stage_fixture import ROOT, install_spy, load_rel_inputs, make_interpreter
+from tests.unit.release._stage_fixture import (
+    MODEL_ASSET,
+    MODEL_BYTES,
+    MODEL_PIN,
+    ROOT,
+    install_spy,
+    load_rel_inputs,
+    make_interpreter,
+    make_interpreter_archive,
+    model_wheel,
+    ner_model,
+    pin_archive,
+    wheel_bytes,
+)
 
 from decoy.distribution import release_identity
 from decoy.distribution.targets import SUPPORTED_TARGETS
+
+
+@pytest.fixture(autouse=True)
+def _no_wheel_notice_check(monkeypatch):
+    """These tests fake the wheels (not real zips) and the install, so there is nothing to compare.
+    `test_stage_licences.py` covers the check itself."""
+    monkeypatch.setattr(sl, "check_stage_carries_wheel_notices", lambda stage, wheels: None)
+
 
 REAL_RUN = subprocess.run
 TAG = "native-v0.1.0"
@@ -49,7 +71,7 @@ def rel():
 
 @pytest.fixture
 def inputs(rel):
-    return rel.ReleaseInputs(*INPUTS_ARGS)
+    return rel.ReleaseInputs(*INPUTS_ARGS, ner_model(rel))
 
 
 def _pem(key: Ed25519PrivateKey) -> str:
@@ -406,12 +428,14 @@ def _stage(
     # The SBOM tool needs uv and the network; `test_stage_sbom.py` runs the real call path.
     monkeypatch.setattr(rel, "make_sbom", lambda pins, version, work: b"{}")
     ctl = tmp_path / "ctl"
-    py = make_interpreter(tmp_path / "py", ctl, version, platform)
+    py = make_interpreter_archive(tmp_path, ctl, version, platform)
+    pin_archive(monkeypatch, py)
     (ctl / "exit").write_text(f"{exit_code}\n", encoding="utf-8")
 
     def run() -> Path:
         return rel.stage(
-            version="1.0.0", target=target, python_src=py, wheels=list(wheels),
+            version="1.0.0", target=target, python_archive=py,
+            wheels=[model_wheel(tmp_path / "models"), *wheels],
             out_dir=tmp_path / "out", inputs=inputs,
         )  # fmt: skip
 
@@ -425,6 +449,8 @@ def test_stage_install_is_offline_and_pinned(rel, inputs, tmp_path, monkeypatch)
     py = str(stage / "python" / "bin" / "python3")
     assert call["argv"][:7] == [py, "-I", "-m", "pip", "install", "--isolated", "--no-index"]
     assert "decoy-engine-native==0.1.0" in call["argv"]
+    assert "decoy-cli[all,otel]==1.0.0" in call["argv"]
+    assert MODEL_PIN in call["argv"]
     assert call["env"]["PIP_CONFIG_FILE"] == os.devnull
 
 
@@ -473,7 +499,7 @@ def test_companion_abi_check(rel, inputs, tmp_path, monkeypatch):
     run, seen, _, ctl = _stage(rel, inputs, tmp_path / "a", monkeypatch)
     stage = run()
     py = str(stage / "python" / "bin" / "python3")
-    selfcheck = [c for c in seen if "-B" in c["argv"]]
+    selfcheck = [c for c in seen if "decoy.distribution.selfcheck" in c["argv"]]
     assert [c["argv"] for c in selfcheck] == [
         [py, "-I", "-B", "-m", "decoy.distribution.selfcheck", "--json"]
     ]
@@ -527,7 +553,7 @@ def test_run_tool_policy(rel, inputs, tmp_path, monkeypatch):
             str(tmp_path),
         ],
         [str(bundled), "--version"],
-        [str(bundled), "-I", "-c", "import sysconfig; print(sysconfig.get_platform())"],
+        [str(bundled), "-I", "-B", "-c", "import sysconfig; print(sysconfig.get_platform())"],
         selfcheck,
         [git, "-C", str(dest), "init", "-q"],
         [git, "-C", str(dest), "fetch", "-q", "--depth", "1", url, sha],
@@ -595,7 +621,8 @@ def test_relative_paths_are_made_absolute(rel, inputs, tmp_path, monkeypatch):
     _stage(rel, inputs, tmp_path / "s", monkeypatch)
     monkeypatch.chdir(tmp_path / "s")
     staged = rel.stage(
-        version="1.0.0", target="linux-x86_64", python_src=Path("py"), wheels=[],
+        version="1.0.0", target="linux-x86_64", python_archive=Path("cpython.tar.gz"),
+        wheels=[model_wheel(tmp_path / "s" / "models")],
         out_dir=Path("rel-out"), inputs=inputs,
     )  # fmt: skip
     assert staged == tmp_path / "s" / "rel-out" / "decoy-1.0.0-linux-x86_64"
@@ -632,16 +659,18 @@ def test_stage_installs_only_the_listed_wheels(rel, inputs, tmp_path, monkeypatc
     ]
     listed[0].parent.mkdir()
     for path in [*listed, tmp_path / "pool" / "c-1-py3-none-any.whl"]:
-        path.write_bytes(b"w")
+        path.write_bytes(wheel_bytes(path.name.split("-")[0], "1"))
     run, _, installs, _ = _stage(rel, inputs, tmp_path / "s", monkeypatch, wheels=listed)
     run()
-    assert [c["links"] for c in installs] == [["a-1-py3-none-any.whl", "b-1-py3-none-any.whl"]]
+    assert [c["links"] for c in installs] == [
+        ["a-1-py3-none-any.whl", "b-1-py3-none-any.whl", MODEL_ASSET]
+    ]
 
 
 def test_interpreter_for_another_target_is_refused(rel, inputs, tmp_path, monkeypatch):
     run, _, installs, _ = _stage(rel, inputs, tmp_path, monkeypatch, target="linux-aarch64")
     _refused("interpreter_target_mismatch", run)
-    assert installs == [] and not (tmp_path / "out").exists()
+    assert installs == [] and not list((tmp_path / "out").glob("decoy-*"))
 
 
 # What `sysconfig.get_platform()` prints for an interpreter of each supported target.
@@ -682,3 +711,76 @@ def test_unknown_target_is_refused(rel, inputs, tmp_path, monkeypatch):
     run, _, installs, _ = _stage(rel, inputs, tmp_path, monkeypatch, target="windows-x86_64")
     _refused("interpreter_target_mismatch", run)
     assert installs == []
+
+
+# ---------------------------------------------------------------- the NER model input
+
+
+def _model_source(tmp_path: Path, data: bytes = MODEL_BYTES, name: str = MODEL_ASSET) -> FakeSource:
+    root = tmp_path / "models-release"
+    root.mkdir(exist_ok=True)
+    (root / name).write_bytes(data)
+    return FakeSource(root)
+
+
+def test_fetch_ner_model_writes_the_checked_bytes(rel, inputs, tmp_path):
+    source = _model_source(tmp_path)
+    got = rel.fetch_ner_model(source, inputs=inputs, dest=tmp_path / "dest")
+    assert got == tmp_path / "dest" / MODEL_ASSET
+    assert got.read_bytes() == MODEL_BYTES
+    # One fixed repo and the pinned tag: nothing else is asked for.
+    assert source.calls == [(release_identity.NER_MODEL_REPO, inputs.ner_model.tag, MODEL_ASSET)]
+
+
+def test_fetch_ner_model_refuses_a_wrong_hash(rel, inputs, tmp_path):
+    source = _model_source(tmp_path, data=MODEL_BYTES + b"x")
+    _refused("ner_model_mismatch", rel.fetch_ner_model, source, inputs=inputs, dest=tmp_path / "d")
+    assert list((tmp_path / "d").iterdir()) == []
+
+
+def test_fetch_ner_model_refuses_a_missing_asset(rel, inputs, tmp_path):
+    source = FakeSource(tmp_path / "empty")
+    _refused("ner_model_missing", rel.fetch_ner_model, source, inputs=inputs, dest=tmp_path / "d")
+    assert list((tmp_path / "d").iterdir()) == []
+
+
+def test_fetch_ner_model_refuses_a_wrong_name(rel, inputs, tmp_path):
+    other = rel.NerModel(
+        "en_core_web_md", "3.8.0", "t", "en_core_web_md-3.8.0.tar.gz",
+        inputs.ner_model.sha256, inputs.ner_model.spacy_range,
+    )  # fmt: skip
+    wrong = rel.ReleaseInputs(inputs.native_tag, inputs.native_version, inputs.python, other)
+    source = _model_source(tmp_path)
+    _refused("ner_model_mismatch", rel.fetch_ner_model, source, inputs=wrong, dest=tmp_path / "d")
+    assert source.calls == []
+
+
+def test_stage_refuses_a_missing_model_wheel(rel, inputs, tmp_path, monkeypatch):
+    _, _, installs, _ = _stage(rel, inputs, tmp_path, monkeypatch)
+    with pytest.raises(StepFailed) as err:
+        rel.stage(
+            version="1.0.0", target="linux-x86_64", python_archive=tmp_path / "cpython.tar.gz", wheels=[],
+            out_dir=tmp_path / "out2", inputs=inputs,
+        )  # fmt: skip
+    assert err.value.code == "ner_model_missing"
+    assert installs == []
+
+
+def test_stage_refuses_a_model_wheel_with_other_bytes(rel, inputs, tmp_path, monkeypatch):
+    _stage(rel, inputs, tmp_path, monkeypatch)
+    forged = tmp_path / "forged" / MODEL_ASSET
+    forged.parent.mkdir()
+    forged.write_bytes(b"not the pinned bytes")
+    with pytest.raises(StepFailed) as err:
+        rel.stage(
+            version="1.0.0", target="linux-x86_64", python_archive=tmp_path / "cpython.tar.gz", wheels=[forged],
+            out_dir=tmp_path / "out2", inputs=inputs,
+        )  # fmt: skip
+    assert err.value.code == "ner_model_mismatch"
+
+
+def test_the_committed_model_pin_is_read(rel):
+    model = rel.read_inputs().ner_model
+    assert model.pin == "en_core_web_sm==3.8.0"
+    assert model.asset == "en_core_web_sm-3.8.0-py3-none-any.whl"
+    assert model.sha256 == "1932429db727d4bff3deed6b34cfc05df17794f4a52eeb26cf8928f7c1a0fb85"

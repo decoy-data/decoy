@@ -46,7 +46,12 @@ IDENTITY_MODULE = "src/decoy/distribution/release_identity.py"
 OLD_ORG = "louis" + "keep"
 
 REPOS = frozenset(
-    {release_identity.CLI_REPO, release_identity.ENGINE_REPO, release_identity.WEB_REPO}
+    {
+        release_identity.CLI_REPO,
+        release_identity.ENGINE_REPO,
+        release_identity.WEB_REPO,
+        release_identity.NER_MODEL_REPO,
+    }
 )
 # Host case-insensitive, an optional trailing dot, and `/` (URL) or `:` (scp-style git) before the
 # owner. Owner and repo compare exactly against REPOS.
@@ -77,6 +82,7 @@ IDENTITY_NAMES = frozenset(
         "CLI_REPO",
         "ENGINE_REPO",
         "WEB_REPO",
+        "NER_MODEL_REPO",
         "SITE_ORIGIN",
         "SIGNING_PRINCIPAL",
         "ARTIFACT_BASE",
@@ -415,8 +421,13 @@ def test_the_install_notice_sits_directly_above_the_install_command():
 def test_documents_made_by_sign_set_name_only_identity_repos(tmp_path, release_pins, monkeypatch):
     """The generated `version.json` and `candidate.json` pass the repo check, and the same text
     with another artifact base is found."""
+    from packaging_tools import stage_licences
     from tests.unit.release._sign_fixture import build_run
+    from tests.unit.release._stage_fixture import licences_with_fixture_dependencies
 
+    monkeypatch.setattr(
+        stage_licences, "LICENCES_TOML", licences_with_fixture_dependencies(tmp_path)
+    )
     run = build_run(tmp_path, release_pins, monkeypatch)
     out = run.sign()
     texts = {

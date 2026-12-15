@@ -64,7 +64,7 @@ decoy info
 ```
 
 Supported targets are `linux-x86_64`, `linux-aarch64` and `macos-arm64`. Windows and Intel Macs are
-not supported at launch. The install takes about 600 MB. The installer checks the checksum and the
+not supported at launch. The disk space needed is in [Install size](docs/install.md#install-size). The installer checks the checksum and the
 Ed25519 signature of the bundle before it changes anything. Upgrade and rollback use
 `decoy upgrade`. [docs/install.md](docs/install.md) has the offline install, uninstall and
 upgrade steps.
@@ -74,10 +74,12 @@ then add the dev extra: `python -m pip install -e './decoy[dev]'`. A source inst
 companion, so a default `decoy run` refuses with `native_required_absent`. Add `--no-native` to
 run on the Python path.
 
-The source package has optional extras: `cloud` (S3 and GCS SDKs), `ner` (spaCy detection for
-`text_mask` and `text_redact`; install it with `decoy models install ner`, which also installs the
-pinned model) and `otel` (trace export). If a pipeline needs an extra that is missing, `decoy`
-stops and prints the exact install line.
+The signed bundle from the website includes every optional package: `cloud` (S3 and GCS SDKs),
+`ner` (spaCy detection for `text_mask` and `text_redact`, with the pinned model), `geo` (H3 cells
+for lat/lng generalization), `mimesis` and `otel` (trace export). The source package has the same
+extras, opt-in by name; install NER there with `decoy models install ner`, which also installs the
+pinned model. A pipeline that needs `ner` or `geo` without it installed stops and prints the
+exact install line. Without `mimesis`, `person_name`, `person_first_name`, `person_last_name`, `person_full_name` and `person_email` use Faker.
 
 ## First run
 

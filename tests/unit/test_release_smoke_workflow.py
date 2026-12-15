@@ -261,6 +261,17 @@ def test_native_smoke_pipeline_uses_every_native_strategy() -> None:
     }
 
 
+# The steps that prove the bundled extras (tests/unit/release/test_smoke_extras.py) need a real
+# installed slot. Here they are no-ops, so these tests stay about the steps they name.
+EXTRA_STEPS = ("models", "ner", "geo", "imports", "date_shift", "mimesis", "slot_verify")
+
+
+@pytest.fixture(autouse=True)
+def _extra_steps_pass(monkeypatch) -> None:
+    for step in EXTRA_STEPS:
+        monkeypatch.setattr(smoke._Candidate, step, lambda self: None)
+
+
 def test_windows_and_foreign_targets_are_usage_errors(candidate_set, capsys) -> None:
     argv = candidate_set.argv[:-1]
     assert smoke.main([*argv, "windows-x86_64"]) == 2

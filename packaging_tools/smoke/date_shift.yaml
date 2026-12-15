@@ -1,0 +1,29 @@
+# Release smoke pipeline: a keyed date shift of exactly one day, so the output is fixed.
+version: 2
+
+global_settings:
+  seed: 7
+
+sources:
+  events:
+    type: file
+    format: csv
+    has_header: true
+    path: ./input.csv
+
+tables:
+  - name: events
+    columns:
+      - name: day
+        strategy: date_shift
+        namespace: smoke_days
+        provider_config:
+          min_days: 1
+          max_days: 1
+          date_format: "%Y-%m-%d"
+
+targets:
+  events:
+    type: file
+    format: csv
+    path: ./masked.csv

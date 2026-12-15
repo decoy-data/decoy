@@ -29,7 +29,7 @@ from packaging_tools.verified_install import StepFailed
 from tests.conftest import ReleasePins
 from tests.unit.release._rel_loader import load_rel
 from tests.unit.release._set_fixture import PIN_DIR, TARGETS, sbom_document, target_dependency
-from tests.unit.release._stage_fixture import write_dist_info
+from tests.unit.release._stage_fixture import write_dist_info, write_receipt
 
 from decoy.distribution import manifest as manifest_mod
 from decoy.distribution import release_identity
@@ -142,6 +142,7 @@ class Run:
         mutate: Callable[[Path], None] | None = None,
         main_pin: bytes | None = None,
         backup_pin: bytes | None = None,
+        pool_wheels: tuple[Path, ...] = (),
     ) -> Path:
         """One packed stage: the pin files (the committed ones unless a cell passes others), the
         legal files of the checkout, one dependency, and an SBOM that lists exactly that
@@ -171,6 +172,7 @@ class Run:
         self.sboms[target] = sbom
         if mutate is not None:
             mutate(stage)
+        write_receipt(stage, target, pool_wheels)
         manifest = manifest_mod.compute_manifest(stage, version=self.version, target=target)
         (stage / manifest_mod.MANIFEST_NAME).write_bytes(canonical_bytes(manifest))
         self.manifests[target] = canonical_bytes(manifest)

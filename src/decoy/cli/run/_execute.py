@@ -8,7 +8,11 @@ from typing import TYPE_CHECKING, Any
 from decoy import _native_gate, _resources
 from decoy._safe_messages import name_text
 from decoy.cli import gen
-from decoy.cli.extras import check_cloud_endpoints, check_cloud_endpoints_supported
+from decoy.cli.extras import (
+    check_cloud_endpoints,
+    check_cloud_endpoints_supported,
+    check_geo_extra,
+)
 from decoy.cli.io import (
     DuckDBSourceError,
     check_target_formats,
@@ -223,6 +227,7 @@ def check_before_read(
     each source header is read once.
     """
     _require_local_io_endpoints(config_dict)
+    check_geo_extra(config_dict)
     if chunked:
         _check_chunked_tables(config_dict)
     else:

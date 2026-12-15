@@ -67,51 +67,63 @@ python -m packaging_tools.sign_release keygen --out release-key.pem --pub releas
 The native wheel matrix is already green and durable-signed by the engine repo's
 `native-companion-release.yml` (tag-triggered). Consume those wheels; do not rebuild them.
 
-1. Populate a wheels dir with the three matched wheels (`decoy-cli`, `decoy-engine`,
-   `decoy-engine-native` for the target) **and their full dependency closure**:
+The release path is a set of functions in `scripts/release/_rel_inputs.py`. There is no command
+line or workflow entry point that calls them yet. `build_bundle` has no `--sign` flag and cannot
+sign a bundle: `finish_bundle` signs only a stage that carries `sbom.cdx.json`, and only
+`_rel_inputs.stage` adds it. The one supported way to a signed bundle is `_rel_inputs.stage`, then
+`finish_bundle`.
 
-   ```sh
-   pip download --dest wheels --find-links <signed-wheels> \
-       decoy-cli==<ver> decoy-engine decoy-engine-native
-   ```
+**What the licence check is.** `packaging_tools/licences.toml` holds a review record for each
+platform wheel, and for each pure wheel that shows vendored copyleft code or a copyleft NOTICE
+(`stage_licences.pure_evidence`): a human read the upstream build recipes for the exact bytes (filename and sha256)
+and listed the bundled code. It is a review record with drift checks, not a detector, because no
+file can show static linking. The machine checks that the row exists, carries a `review`, matches
+the sha256, claims each native file and each unlicensed SBOM component the wheel shows, and that
+the stage keeps every wheel's licence files and SBOMs byte for byte. `stage_licences.worksheet`
+prints the evidence for a reviewer.
 
-2. Fetch the pinned standalone CPython for the target (python-build-standalone; `uv python
-   install <ver>` fetches exactly this).
+**The approval rule.** A component or package passes when every SPDX token of its licence is in
+`stage_licences.NO_DECISION` (permissive). Any other licence needs `decision = "<id>"`, and the
+`[[decision]]` row of that id lists the exact (package, version, component, spdx) the owner approved.
+An agent never adds a decision the owner did not give. A row that needs a decision and has none
+refuses the build.
 
-3. Assemble + sign each per-target bundle:
+**The receipt.** `assemble_stage` takes the pinned CPython archive (`python_archive`), hashes it
+against the pin, extracts it itself, drops Tcl/Tk, `_dbm` and (after the install) pip with
+`ensurepip`, and runs `licence_receipt.licence_gate` once. The gate writes `LICENCE_REVIEW.json` at the
+stage root: the runtime pin, the filename and sha256 of each installed wheel, a digest of
+`licences.toml` and `staged_licences/`, and `payload_sha256`, one digest of every file of the staged
+tree (paths and bytes, licence texts included). `finish_bundle` with a key and `sign_set` call
+`check_review_receipt`, which recomputes every one of those from the checkout and from the stage's own
+files, and refuses an empty wheel list, a wheel list that is not the installed set, a payload that
+changed after the gate (even when the manifest was regenerated), and a payload that holds a `*.whl`
+file or an `ensurepip` folder. `sign_set` checks before it loads the key.
 
-   ```sh
-   DECOY_RELEASE_KEY_FILE=release-key.pem \
-   python -m packaging_tools.build_bundle \
-       --version <ver> --target linux-x86_64 \
-       --python <standalone-cpython-dir> --wheels wheels --out dist --sign
-   ```
+The functions run in this order, and each one checks what it fetched:
 
-   Produces `dist/decoy-<ver>-<target>.tar.gz` + `.sha256` + `.sig`. The archive is
-   reproducible (sorted entries, fixed mtime/uid/gid, normalized shebangs, no bytecode).
+1. `_rel_inputs.download_closure`: the locked third-party wheels for the target, into a fresh
+   directory, with an exact-set check against the lock.
+2. `_rel_inputs.fetch_native_wheel`: the signed native companion wheel.
+3. `_rel_inputs.fetch_ner_model`: the NER model wheel named by `[ner_model]` in
+   `packaging_tools/release_inputs.toml`.
+4. `_rel_inputs.fetch_engine_source`: the engine source at the commit `requirements-dev.lock` pins.
+5. `_rel_inputs.build_wheels`: the CLI and engine wheels, built from their pinned sources.
+6. `_rel_inputs.stage`: takes those wheels, assembles the stage with `build_bundle.assemble_stage`
+   (the wheel inventory check runs here), adds the SBOM and runs the native self-check.
 
-   `build_bundle.build_bundle` is two steps: `assemble_stage` builds the unsigned stage directory,
-   and `finish_bundle` signs and packs it, reading the version and target from the stage's own
-   `manifest.json`. The release path runs them in different jobs, with the stage carried between
-   them by `_rel_inputs.pack_stage` and `open_stage` (`scripts/release/_rel_inputs.py`).
-
-4. Assemble + sign the version document:
-
-   ```sh
-   DECOY_RELEASE_KEY_FILE=release-key.pem \
-   python -m packaging_tools.make_version_document \
-       --version <ver> --min-supported <floor> \
-       --dist dist --base-url <artifact base, no version> \
-       --out version.json --sign
-   ```
-
-5. Publish the bundles, their sidecars, and `version.json`(`.sig`) to the download host.
+Only the output of `stage` is a releasable stage. It is carried to the signing job by
+`_rel_inputs.pack_stage` and `open_stage`. That job signs it with `build_bundle.finish_bundle`
+(sorted entries, fixed mtime/uid/gid, normalized shebangs, no bytecode), and
+`scripts/release/_rel_signset.py` turns the three targets into one signed set. For the hosted
+document, `_rel_signset` calls `make_version_document.release_document_bytes()` over the signed
+bundles and signs those bytes. `python -m packaging_tools.make_version_document` is the same
+document for the acceptance smoke.
 
 ## Acceptance smoke
 
 ```sh
 python -m packaging_tools.smoke_install \
-    --python <standalone-cpython-dir> --wheels <wheels-with-closure>
+    --python-archive <pinned-cpython.tar.gz> --wheels <wheels-with-closure-and-ner-model>
 ```
 
 Builds a real signed bundle, serves it locally (bound to 127.0.0.1, loopback only), and asserts:

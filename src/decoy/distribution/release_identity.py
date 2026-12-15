@@ -18,6 +18,8 @@ from urllib.parse import urlsplit
 CLI_REPO = "decoy-data/decoy"
 ENGINE_REPO = "decoy-data/decoy-engine"
 WEB_REPO = "decoy-data/decoy-web"
+# The one third-party repo a release input comes from: the NER model wheel (a release asset).
+NER_MODEL_REPO = "explosion/spacy-models"
 SITE_ORIGIN = "https://trydecoy.com"
 # The SSHSIG signer identity: the `-I` name in `allowed_signers` and in `ssh-keygen -Y verify`.
 SIGNING_PRINCIPAL = "decoy-release@trydecoy.com"

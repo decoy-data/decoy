@@ -13,3 +13,13 @@ native_version = "0.1.0"
 
 # The bundled CPython (python-build-standalone), one patch version for all three targets.
 python = "3.12.16"
+
+# The NER model the bundle carries. Must equal the engine's NER_MODEL_WHEELS entry for
+# DEFAULT_NER_MODEL (a sentry checks it). A GitHub release asset of explosion/spacy-models.
+[ner_model]
+name = "en_core_web_sm"
+version = "3.8.0"
+tag = "en_core_web_sm-3.8.0"
+asset = "en_core_web_sm-3.8.0-py3-none-any.whl"
+sha256 = "1932429db727d4bff3deed6b34cfc05df17794f4a52eeb26cf8928f7c1a0fb85"
+spacy_range = ">=3.8.0,<3.9.0"

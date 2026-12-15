@@ -1,7 +1,7 @@
 """Fail-closed guard for decoy-cli's optional extras.
 
 CLI install DX (2026-09-25): `pip install decoy-cli` stays lean by default;
-cloud connectors and NER are opt-in (see pyproject.toml). The classifier's
+cloud connectors, NER, geo, mimesis and tracing are opt-in (see pyproject.toml). The classifier's
 packages are base dependencies of the engine (SCAN-ML M2), so there is no
 `ml` extra. NER installs through `decoy models install ner`, which also
 installs the pinned model wheel. A pipeline that exercises one of these paths without
@@ -9,12 +9,6 @@ the extra installed should fail with the exact install line, not a raw
 ImportError/ModuleNotFoundError -- generalizes the DE-02 keyprovider probe
 in run.py (see _MaskSecretUsageError) into one reusable translator any
 command's exception-handling boundary can call.
-
-`vault` is a separate, pyproject-only compatibility alias:
-`cryptography` is a base engine dependency (Task 5.2, FF1 needs its AES-256
-backend unconditionally), so `_MODULE_TO_EXTRA` has no vault entry --
-cryptography can never fail to import for lack of the extra, and a real
-import failure there is always a defect, never a missing-extra fix.
 """
 
 from __future__ import annotations
@@ -38,6 +32,7 @@ _MODULE_TO_EXTRA: dict[str, str] = {
     "google.cloud": "cloud",
     "spacy": "ner",
     "opentelemetry": "otel",
+    "h3": "geo",
 }
 
 # An extra whose fix is a decoy command rather than a pip line.
@@ -189,6 +184,28 @@ def check_cloud_endpoints(config_dict: dict) -> None:
                     module,
                     why=f"the {endpoint['type']} {endpoint_kind} connector this pipeline uses",
                 )
+
+
+def check_geo_extra(config_dict: dict) -> None:
+    """Probe for h3 when a column generalizes lat/lng cells, before the engine runs.
+
+    The engine's `_require_h3` turns a failed import into a plain `ImportError` with no module
+    name, which the run boundary cannot map to an extra. Probing here keeps the missing-module
+    identity, so the hint names `pip install decoy-cli[geo]`. Only `type: lat_lng` needs h3;
+    every other geo mode runs on the base install.
+    """
+    tables = config_dict.get("tables") or []
+    if not isinstance(tables, list):
+        return
+    for table in tables:
+        columns = table.get("columns") if isinstance(table, dict) else None
+        for column in columns if isinstance(columns, list) else ():
+            if not isinstance(column, dict) or column.get("strategy") != "geo_generalize":
+                continue
+            config = column.get("provider_config")
+            if isinstance(config, dict) and config.get("type") == "lat_lng":
+                require_extra("h3", why="lat/lng generalization")
+                return
 
 
 def translate_ner_unavailable(exc: Exception) -> MissingExtraError | None:
