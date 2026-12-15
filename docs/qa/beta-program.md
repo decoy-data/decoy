@@ -149,8 +149,16 @@ P3's notes become the draft of a "Running Decoy in CI" guide. After triage they 
 
 There are two matrices, because generate has no file source. Parameters come from
 `docs/cli-reference.md` (the `run` options). The matrices and their constraints go in
-`docs/qa/matrix.toml`, and `scripts/qa/matrix.py` writes the run list. (Both built by slice
+`docs/qa/matrix.toml`, and `scripts/qa/matrix/plan.py` writes the run list. (Both built by slice
 S1a.)
+
+`python -m scripts.qa.matrix.plan --name mask --out RUNS.json` writes a run list. `python -m
+scripts.qa.matrix.runner --run-list RUNS.json --pass ID --run-root DIR --findings-root DIR --bundle
+DIR --corpus-root DIR [--tier T] [--cells N]` runs it (slice S4). A cell id is the matrix name and the
+three-digit position in the run list, such as `mask-007`. The runner keeps the exact run list in the
+pass folder and refuses a different one for the same pass. Each violation of I1 to I7 is filed as a
+`bug` finding whose repro is `python -m scripts.qa.matrix.runner --replay CASE_ID`; a timeout is a
+`stall` event and no finding.
 
 Mask matrix:
 

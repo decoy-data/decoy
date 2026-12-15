@@ -591,3 +591,156 @@ tier = "S"
 format = "duckdb"
 shapes = ["single", "malformed"]
 marker_columns = ["people.name", "people.email", "people.note"]
+
+# Combined fixtures for the L4 matrix: a foreign key chain and a free-text column in one item, in
+# every source format and size tier (QA-BETA S4). `scripts/qa/matrix/cells.py` picks from these.
+
+[[items]]
+id = "parent-child-text-csv-s"
+origin = "generated"
+license = "generated"
+sha256 = ""
+tier = "S"
+format = "csv"
+shapes = ["parent_child_text"]
+marker_columns = ["parents.name", "parents.email", "children.memo", "children.body"]
+
+[[items]]
+id = "parent-child-text-tsv-s"
+origin = "generated"
+license = "generated"
+sha256 = ""
+tier = "S"
+format = "tsv"
+shapes = ["parent_child_text"]
+marker_columns = ["parents.name", "parents.email", "children.memo", "children.body"]
+
+[[items]]
+id = "parent-child-text-parquet-s"
+origin = "generated"
+license = "generated"
+sha256 = ""
+tier = "S"
+format = "parquet"
+shapes = ["parent_child_text"]
+marker_columns = ["parents.name", "parents.email", "children.memo", "children.body"]
+
+[[items]]
+id = "parent-child-text-fixed-width-s"
+origin = "generated"
+license = "generated"
+sha256 = ""
+tier = "S"
+format = "fixed-width"
+shapes = ["parent_child_text"]
+marker_columns = ["parents.name", "parents.email", "children.memo", "children.body"]
+
+[[items]]
+id = "parent-child-text-duckdb-s"
+origin = "generated"
+license = "generated"
+sha256 = ""
+tier = "S"
+format = "duckdb"
+shapes = ["parent_child_text"]
+marker_columns = ["parents.name", "parents.email", "children.memo", "children.body"]
+
+[[items]]
+id = "parent-child-text-csv-m"
+origin = "generated"
+license = "generated"
+sha256 = ""
+tier = "M"
+format = "csv"
+shapes = ["parent_child_text"]
+marker_columns = ["parents.name", "parents.email", "children.memo", "children.body"]
+
+[[items]]
+id = "parent-child-text-tsv-m"
+origin = "generated"
+license = "generated"
+sha256 = ""
+tier = "M"
+format = "tsv"
+shapes = ["parent_child_text"]
+marker_columns = ["parents.name", "parents.email", "children.memo", "children.body"]
+
+[[items]]
+id = "parent-child-text-parquet-m"
+origin = "generated"
+license = "generated"
+sha256 = ""
+tier = "M"
+format = "parquet"
+shapes = ["parent_child_text"]
+marker_columns = ["parents.name", "parents.email", "children.memo", "children.body"]
+
+[[items]]
+id = "parent-child-text-fixed-width-m"
+origin = "generated"
+license = "generated"
+sha256 = ""
+tier = "M"
+format = "fixed-width"
+shapes = ["parent_child_text"]
+marker_columns = ["parents.name", "parents.email", "children.memo", "children.body"]
+
+[[items]]
+id = "parent-child-text-duckdb-m"
+origin = "generated"
+license = "generated"
+sha256 = ""
+tier = "M"
+format = "duckdb"
+shapes = ["parent_child_text"]
+marker_columns = ["parents.name", "parents.email", "children.memo", "children.body"]
+
+[[items]]
+id = "parent-child-text-csv-l"
+origin = "generated"
+license = "generated"
+sha256 = ""
+tier = "L"
+format = "csv"
+shapes = ["parent_child_text"]
+marker_columns = ["parents.name", "parents.email", "children.memo", "children.body"]
+
+[[items]]
+id = "parent-child-text-tsv-l"
+origin = "generated"
+license = "generated"
+sha256 = ""
+tier = "L"
+format = "tsv"
+shapes = ["parent_child_text"]
+marker_columns = ["parents.name", "parents.email", "children.memo", "children.body"]
+
+[[items]]
+id = "parent-child-text-parquet-l"
+origin = "generated"
+license = "generated"
+sha256 = ""
+tier = "L"
+format = "parquet"
+shapes = ["parent_child_text"]
+marker_columns = ["parents.name", "parents.email", "children.memo", "children.body"]
+
+[[items]]
+id = "parent-child-text-fixed-width-l"
+origin = "generated"
+license = "generated"
+sha256 = ""
+tier = "L"
+format = "fixed-width"
+shapes = ["parent_child_text"]
+marker_columns = ["parents.name", "parents.email", "children.memo", "children.body"]
+
+[[items]]
+id = "parent-child-text-duckdb-l"
+origin = "generated"
+license = "generated"
+sha256 = ""
+tier = "L"
+format = "duckdb"
+shapes = ["parent_child_text"]
+marker_columns = ["parents.name", "parents.email", "children.memo", "children.body"]

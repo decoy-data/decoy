@@ -10,7 +10,7 @@ import random
 from pathlib import Path
 
 import pytest
-from scripts.qa import matrix as mx
+from scripts.qa.matrix import plan as mx
 
 ROOT = Path(__file__).resolve().parents[3]
 MATRICES = {m.name: m for m in mx.load(ROOT / "docs/qa/matrix.toml")}

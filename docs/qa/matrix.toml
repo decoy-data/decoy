@@ -1,5 +1,5 @@
 # QA-BETA L4 settings matrices (schema_version 1). Plan section 5.4:
-# docs/plans/2026-11-20-qa-beta-program.md. `scripts/qa/matrix.py` turns this file into the run
+# docs/plans/2026-11-20-qa-beta-program.md. `scripts/qa/matrix/plan.py` turns this file into the run
 # list: every pair of parameter values appears in at least one run, except pairs that a refusal
 # removes. Parameters come from the run options in docs/cli-reference.md lines 105 to 129.
 #
