@@ -93,10 +93,12 @@ def yaml_columns(text: str) -> dict[tuple[str, str], tuple[dict[str, Any], str]]
     return out
 
 
-def hashed_namespace(kind: str, entry: Any) -> str | None:
+def hashed_namespace(kind: str, entry: dict[str, Any] | str) -> str | None:
     """The `hash` namespace of one column entry from `decoy_columns` or `yaml_columns`."""
-    if kind == "yaml":
+    if isinstance(entry, dict):
+        assert kind == "yaml"
         return entry["namespace"] if entry["strategy"] == "hash" else None
+    assert kind == "decoy"
     found = re.match(r"hash in (?:'([^']*)'|(\S+))", entry.partition(" : ")[2])
     return (found[1] or found[2]) if found else None
 
