@@ -10,12 +10,38 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, cast
 
-from decoy._safe_messages import atomic_write_text, joined, joined_semicolon, label_of, name_text
+from decoy._safe_messages import (
+    FallbackText,
+    atomic_write_text,
+    engine_text_or,
+    fallback_text,
+    joined,
+    joined_semicolon,
+    label_of,
+    name_text,
+)
 from decoy._safe_slots import count_slot, path_slot
 
 if TYPE_CHECKING:
     from decoy._atomic import AtomicWriteError
     from decoy._safe_messages import SafeText
+
+
+# Messages that print before the command needs the engine. Each has a fixed sentence for an
+# install where the engine cannot load, so the refusal keeps its exit code and its hint.
+_SET_TWICE_FIXED = fallback_text(
+    "--mask-secret was passed but the YAML already sets "
+    "global_settings.mask_secret_ref. Set the masking secret in "
+    "exactly one place."
+)
+_UNKNOWN_TABLE_FIXED = fallback_text(
+    "the table named by --table is not a mask table in this config."
+)
+_NEEDS_TABLE_FIXED = fallback_text(
+    "this config does not have exactly one mask table; pass --table to pick the one "
+    "this file belongs to."
+)
+_NEEDS_TABLE_HINT = fallback_text("decoy unmask pipeline.yaml masked.csv --table <name>")
 
 
 def _typed(text: object) -> SafeText:
@@ -56,16 +82,19 @@ def output_write_failed(exc: AtomicWriteError) -> SafeText:
 # --- decoy tokenize ----------------------------------------------------------------------------
 
 
-def mask_secret_set_twice() -> SafeText:
-    from decoy_engine.safe_output import SafeText
+def mask_secret_set_twice() -> SafeText | FallbackText:
+    def build() -> SafeText:
+        from decoy_engine.safe_output import SafeText
 
-    return _typed(
-        SafeText.const(
-            "--mask-secret was passed but the YAML already sets "
-            "global_settings.mask_secret_ref. Set the masking secret in "
-            "exactly one place."
+        return _typed(
+            SafeText.const(
+                "--mask-secret was passed but the YAML already sets "
+                "global_settings.mask_secret_ref. Set the masking secret in "
+                "exactly one place."
+            )
         )
-    )
+
+    return engine_text_or(build, _SET_TWICE_FIXED)
 
 
 def tokenize_no_column() -> SafeText:
@@ -299,34 +328,39 @@ def _mask_tables(tables: Sequence[str]) -> SafeText:
     return _names(tables) if tables else _typed(SafeText.const("none"))
 
 
-def unmask_unknown_table(table: str, tables: Sequence[str]) -> SafeText:
-    from decoy_engine.safe_output import SafeText
+def unmask_unknown_table(table: str, tables: Sequence[str]) -> SafeText | FallbackText:
+    def build() -> SafeText:
+        from decoy_engine.safe_output import SafeText
 
-    return _typed(
-        SafeText.literal_template(
-            "table '{table}' is not a mask table in this config (mask tables: {tables}).",
-            texts={"table": name_text(table), "tables": _mask_tables(tables)},
+        return _typed(
+            SafeText.literal_template(
+                "table '{table}' is not a mask table in this config (mask tables: {tables}).",
+                texts={"table": name_text(table), "tables": _mask_tables(tables)},
+            )
         )
-    )
+
+    return engine_text_or(build, _UNKNOWN_TABLE_FIXED)
 
 
-def unmask_needs_table(tables: Sequence[str]) -> SafeText:
-    from decoy_engine.safe_output import SafeText
+def unmask_needs_table(tables: Sequence[str]) -> SafeText | FallbackText:
+    def build() -> SafeText:
+        from decoy_engine.safe_output import SafeText
 
-    return _typed(
-        SafeText.literal_template(
-            "config has {count} mask tables; pass --table to pick "
-            "the one this file belongs to ({tables}).",
-            texts={"tables": _mask_tables(tables)},
-            counts={"count": count_slot(len(tables))},
+        return _typed(
+            SafeText.literal_template(
+                "config has {count} mask tables; pass --table to pick "
+                "the one this file belongs to ({tables}).",
+                texts={"tables": _mask_tables(tables)},
+                counts={"count": count_slot(len(tables))},
+            )
         )
-    )
+
+    return engine_text_or(build, _NEEDS_TABLE_FIXED)
 
 
-def unmask_needs_table_hint() -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    return _typed(SafeText.const("decoy unmask pipeline.yaml masked.csv --table <name>"))
+def unmask_needs_table_hint() -> FallbackText:
+    """Fixed text: it needs no engine."""
+    return _NEEDS_TABLE_HINT
 
 
 def unmask_unreadable(exc: BaseException) -> SafeText:

@@ -77,6 +77,27 @@ def test_a_mask_secret_given_twice_keeps_its_usage_error_without_the_engine(
     assert "FIRST" not in result.stdout and "SECOND" not in result.stdout
 
 
+@pytest.mark.parametrize("break_with", BREAKS)
+@pytest.mark.parametrize("table", [None, "missing"], ids=["no-table-given", "unknown-table"])
+def test_unmask_table_selection_keeps_its_input_error_without_the_engine(
+    tmp_path: Path, break_with: str, table: str | None
+) -> None:
+    (tmp_path / "pipeline.yaml").write_text("tables: []\n", encoding="utf-8")
+    (tmp_path / "masked.csv").write_text("a\n1\n", encoding="utf-8")
+    args = ["unmask", str(tmp_path / "pipeline.yaml"), str(tmp_path / "masked.csv")]
+    if table is not None:
+        args += ["--table", table]
+    result = _decoy(tmp_path, break_with, *args)
+    assert result.returncode == 1, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["command"] == "unmask"
+    assert payload["status"] == "error"
+    assert "internal_error" not in result.stdout
+    assert "--table" in payload["error"]
+    if table is None:
+        assert payload["hint"] == "decoy unmask pipeline.yaml masked.csv --table <name>"
+
+
 _RECORD = """
 import sys
 
