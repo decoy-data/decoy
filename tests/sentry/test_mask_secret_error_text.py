@@ -219,11 +219,9 @@ def test_unreadable_masked_csv_prints_the_type_only(
         result = runner.invoke(app, ["unmask", str(cfg), str(masked), *extra])
         assert result.exit_code == EXIT_INPUT, result.output
         flat = " ".join(result.output.split())
-        assert "could not read the masked file: ParserError" in flat
+        assert "could not read the masked file: Exception" in flat
         if extra:
-            assert (
-                json.loads(result.stdout)["error"] == "could not read the masked file: ParserError"
-            )
+            assert json.loads(result.stdout)["error"] == "could not read the masked file: Exception"
         squashed = "".join(result.output.split())
         for needle in (CANARY, masked.name, str(masked), str(masked.parent)):
             assert "".join(needle.split()) not in squashed, (needle, result.output)

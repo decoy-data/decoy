@@ -3,6 +3,7 @@
 Other packages import these names, never `decoy.cli.reports._vault`.
 """
 
+from decoy.cli.reports import _vault_text as vault_text
 from decoy.cli.reports._refusal import (
     is_vault_code,
     vault_failure_text,
@@ -18,4 +19,5 @@ __all__ = [
     "vault_failure_text",
     "vault_hint",
     "vault_kept_text",
+    "vault_text",
 ]
