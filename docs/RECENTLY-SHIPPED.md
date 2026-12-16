@@ -44,27 +44,19 @@ Merges that had no entry yet. No row closed in this pass.
 - CLI #641 (2026-12-14): Repin to decoy-engine 0.28.16.
 - CLI #643 (2026-12-13): Language errors (`fmt`, `convert`, `check`) carry only checked text, so a config value cannot reach their messages (F31).
 - Engine #1078 (2026-12-13): Two legacy reason codes get final names, `route.dispatcher_off` and a new `safe_output` code, and the old names stay as tombstones (PRE-FREEZE E1).
-- Engine #985 (2026-12-10): Native runs use all usable CPUs by default, with at least 16,384 non-null rows per batch range (NATIVE-THREADS S1b).
+- Engine #985 (2026-12-10): Native runs use all usable CPUs by default, with at least 16,384 non-null rows per batch range (NATIVE-THREADS-DEFAULT S1b).
 - Engine #1027 (2026-12-09): Positional faker draws come from a keyed row-number PRF, so a native run gives the same output at any thread count and chunk size (NATIVE-THREADS-DEFAULT S2c and S2d).
 - CLI #559 (2026-12-08): Repin to decoy-engine 0.28.13.
 - CLI #566 (2026-12-08): Record: how far `decoy run` streams and what it costs, measured from 1M to 16M rows (RUN-STREAM M1b).
 - CLI #561 (2026-12-08): `decoy run --chunked` runs the same pipeline call as a plain run in strict stream mode, and the engine refuses before reading a row if it cannot stream the job (RUN-STREAM S2a).
 - CLI #562 (2026-12-08): `decoy explain chunked` and the `--chunked` help describe the strict stream, and a new check guards the one-pipeline rule (RUN-STREAM S2b).
 - Engine #1024 (2026-12-08): Engine release 0.28.13.
-- Engine #1022 (2026-12-08): `strict_checks` is a public entry that turns on the strict text checks, so the CLI can use it in its own tests (F31).
 - Engine #1025 (2026-12-08): A safe failure renderer, `render_failure`, builds failure text from the registry and never quotes the exception (F31 AE1b3).
 - CLI #565 (2026-12-08): Test: the chunked leak test matches leaked cells as whole tokens, which fixes a red main.
 - Engine #1007 (2026-12-07): The last test-only re-exports leave the native dispatch module (24zk PROP-SHIMS), which closes that row.
 - CLI #551 (2026-12-07): Roadmap: closes 24zk PROP-SHIMS and DATE-SHIFT-TYPED.
-- Engine #991 (2026-12-07): Scratch space gets `ScratchDir` and `ScratchScope` protocols, so DuckDB and the Arrow writers take any scratch directory (row 58, F25).
 - CLI #553 (2026-12-07): Roadmap: closes BUCKET-TOPCODE-NATIVE.
-- Engine #1015 (2026-12-07): Engine release 0.28.12.
-- Engine #1005 (2026-12-07): Reason summaries and error labels come from closed text sources (F31 AE1b2).
 - CLI #552 (2026-12-07): Roadmap: closes GEN-PER-COLUMN and RATCHET-GROWTH.
-- Engine #1009 (2026-12-07): Test: native wheel builds in the text-splice helpers run one at a time, which fixes a red native-companion check.
-- Engine #998 (2026-12-07): A Python reference for the positional PRF is added (NATIVE-THREADS-DEFAULT S2a).
-- Engine #1011 (2026-12-07): Public listings of mask strategies, checksum schemes and validators, so the CLI stops importing private registries (RATCHET-BURNDOWN BD-E4).
-- Engine #1014 (2026-12-07): Test: the `c_hr_selfref` golden is re-recorded after the Faker pooling change, which fixes the red nightly test flight.
 - Engine #996 (2026-12-06): Test: two tests expect mixed routing for a table with one Python-only column, which turns the native-companion job green.
 
 ## 2026-12-15
