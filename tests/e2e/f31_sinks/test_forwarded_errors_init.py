@@ -154,8 +154,7 @@ def test_run_all_refusal_shows_a_label_for_an_untyped_layout_error(work: Path) -
 
 def test_generate_scaffold_fit_failure_shows_a_label(work: Path) -> None:
     """Mutation: print `failure.message` of the fit error."""
-    from decoy.cli.gen import FitSourceError
-    from decoy.cli.gen._fit import csv_changed_text
+    from decoy.cli.gen import FitSourceError, csv_changed_text
 
     boom = FitSourceError(csv_changed_text())
     boom.args = (f"the CSV broke {CANARY}",)  # the sink reads the typed text, never `args`
@@ -186,8 +185,7 @@ def test_generate_scaffold_fit_and_resource_failures_show_their_typed_text(work:
     Mutation: print only the class name of `FitSourceError` or `ResourceError`.
     """
     from decoy._resources import ResourceError
-    from decoy.cli.gen import FitSourceError
-    from decoy.cli.gen._fit import csv_changed_text
+    from decoy.cli.gen import FitSourceError, csv_changed_text
 
     cases = [
         (FitSourceError(csv_changed_text()), "the CSV changed while it was being read"),

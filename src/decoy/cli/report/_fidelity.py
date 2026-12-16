@@ -91,23 +91,32 @@ def _config_parse_text(pipeline_config: str, exc: Exception, raw: object) -> Saf
     )
 
 
-def _read_failure_text(path: Path, exc: Exception) -> SafeText:
+def _read_failure_text(path: Path, exc: Exception, *, is_source: bool) -> SafeText:
     """`could not read <path>: <label>.` The path goes through the path rule; one it refuses gives
-    a fixed line with no path. The label is the exception's class, never its text."""
+    a fixed line that names the operand (source or output) instead. The label is the exception's
+    class, never its text."""
     from decoy_engine.safe_output import SafeText
 
     shown = path_text(path)
-    if shown is None:
+    label = label_of(exc)
+    if shown is not None:
         return cast(
             "SafeText",
             SafeText.literal_template(
-                "could not read the file: {label}.", texts={"label": label_of(exc)}
+                "could not read {path}: {label}.", texts={"path": shown, "label": label}
+            ),
+        )
+    if is_source:
+        return cast(
+            "SafeText",
+            SafeText.literal_template(
+                "could not read the source CSV: {label}.", texts={"label": label}
             ),
         )
     return cast(
         "SafeText",
         SafeText.literal_template(
-            "could not read {path}: {label}.", texts={"path": shown, "label": label_of(exc)}
+            "could not read the output CSV: {label}.", texts={"label": label}
         ),
     )
 
@@ -352,12 +361,12 @@ def _fidelity(
         _emit_error(own_text(exc), code=exc.code)
         raise typer.Exit(code=EXIT_INPUT)
     except Exception as exc:
-        _emit_error(_read_failure_text(source, exc))
+        _emit_error(_read_failure_text(source, exc, is_source=True))
         raise typer.Exit(code=EXIT_INPUT)
     try:
         out_df = read_report_source(output, {}, config_dir)
     except Exception as exc:
-        _emit_error(_read_failure_text(output, exc))
+        _emit_error(_read_failure_text(output, exc, is_source=False))
         raise typer.Exit(code=EXIT_INPUT)
 
     report = compute_quality_report(

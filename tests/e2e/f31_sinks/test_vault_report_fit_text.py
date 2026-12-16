@@ -280,20 +280,33 @@ def test_fidelity_read_failures_show_the_class_and_a_shown_path(
     assert CANARY not in _streams(human) + _streams(js)
 
 
-def test_fidelity_read_failure_of_a_refused_path_has_no_path(tmp_path, monkeypatch) -> None:
+@pytest.mark.parametrize("which", ["source", "output"])
+def test_fidelity_read_failure_of_a_refused_path_names_the_operand(
+    tmp_path, monkeypatch, which
+) -> None:
+    """Both operands have a refused (bracketed) path and the same exception class: the line must
+    still say which one failed, in the message and the JSON error, in both modes."""
     src = _csv(tmp_path / "s[x].csv")
-    out = _csv(tmp_path / "o.csv")
+    out = _csv(tmp_path / "o[y].csv")
     import decoy.cli.report._fidelity as fidelity
 
-    def read(*_a, **_k):
-        raise ValueError(f"cell {CANARY}")
+    real = fidelity.read_report_source
+    target = src if which == "source" else out
+
+    def read(path, *a, **k):
+        if Path(path) == target:
+            raise ValueError(f"cell {CANARY}")
+        return real(path, *a, **k)
 
     monkeypatch.setattr(fidelity, "read_report_source", read)
+    want = f"could not read the {which} CSV: ValueError."
     for strict in (False, True):
         with strict_checks() if strict else _nothing():
-            result = runner.invoke(app, ["report", "fidelity", str(src), str(out), "--json"])
-        assert _json_error(result)["error"] == "could not read the file: ValueError."
-        assert CANARY not in _streams(result)
+            human, js = _both(["report", "fidelity", str(src), str(out)])
+        assert human.exit_code == js.exit_code == EXIT_INPUT
+        assert _json_error(js)["error"] == want
+        assert _error_line(human) == f"error: {want}"
+        assert CANARY not in _streams(human) + _streams(js)
 
 
 def _nothing():
