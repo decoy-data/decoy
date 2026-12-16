@@ -8,6 +8,8 @@ never a codec message or a traceback.
 from __future__ import annotations
 
 import json
+import os
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -180,24 +182,29 @@ def test_ci_check_reports_a_non_utf8_pipeline_with_its_own_rule(tmp_path: Path) 
     assert "yaml.not_utf8" in validation_codes()
 
 
-def test_an_unreadable_config_exits_3_with_a_json_object(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """An `OSError` on the config read is the environment failing: exit 3, the type name only."""
+@pytest.mark.skipif(
+    sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+    reason="mode 000 does not block reads on Windows or for root",
+)
+def test_an_unreadable_config_exits_3_with_a_json_object(tmp_path: Path) -> None:
+    """An `OSError` on the config read is the environment failing: exit 3, the type name only.
+
+    The file is really unreadable (mode 000). A global `Path.read_bytes` patch would stay active
+    while scipy or opendp first import, leaving opendp half-registered for later tests.
+    """
     cfg = _config(tmp_path, b"version: 2\n")
-
-    def _denied(self: Path) -> bytes:
-        raise PermissionError(13, "SECRET-SYSTEM-TEXT", str(self))
-
-    monkeypatch.setattr(Path, "read_bytes", _denied)
-
-    result = _run(["validate", "compile", cfg], "--json")
+    Path(cfg).chmod(0o000)
+    try:
+        result = _run(["validate", "compile", cfg], "--json")
+    finally:
+        Path(cfg).chmod(0o600)
 
     assert result.exit_code == 3, _everything(result)
     payload = json.loads(result.stdout)
     assert payload["status"] == "error"
     assert payload["error"] == "could not read the config file: PermissionError."
-    assert "SECRET-SYSTEM-TEXT" not in _everything(result)
+    assert "Permission denied" not in _everything(result)
+    assert str(cfg) not in _everything(result)
 
 
 # -- VAR-TOKEN-REFUSE: a `${...}` token is refused by every command --------------------------
