@@ -44,7 +44,7 @@ _PAR1 = b"PAR1"
 _DETOKENIZE_PARQUET_SHA256 = "af79fcce22552ef79447e2ef4ba35bb6fd3cba32bb4eef2f3e3bd3f524b1e980"
 # Regenerated: CSV writer moved to pyarrow (CSV-WRITE-FAST), from `decoy demo` on the slice head.
 # Engine 0.28.14 (NATIVE-THREADS-DEFAULT S2d) changed the positional faker draws of the demo.
-_DEMO_MASKED_SHA256 = "c62c7033e3a5e61357d2d5bc15a329c1e987741504e7bbb49b80362ead4a8723"
+_DEMO_MASKED_SHA256 = "100c64220abae9ffafd8b5a4a9640b5825da6dd58733b8c9252fa5628c312e54"
 _CSV_HEADER = b'"id","name","age"'
 
 
@@ -369,7 +369,7 @@ def test_demo_writer_uses_the_rule(tmp_path: Path) -> None:
     result = runner.invoke(app, ["demo", "--dir", str(tmp_path / "demo")])
     assert result.exit_code == 0, result.output
     masked = (tmp_path / "demo" / "customers_masked.csv").read_bytes()
-    # Pinned on the CSV-WRITE-FAST head; the bundled demo output must not change after this.
+    # Pinned on the CSV-WRITE-FAST head, moved once for engine 0.28.17 (keyed faker with the demo secret).
     assert hashlib.sha256(masked).hexdigest() == _DEMO_MASKED_SHA256
 
 

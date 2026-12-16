@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 import typer
 
 from decoy import _mask_secret
+from decoy._atomic import WriteMode, write_atomic
 from decoy._safe_messages import failure_text, legacy_text, message_of
 from decoy.cli._sources import (
     csv_file_source,
@@ -92,17 +93,14 @@ def _write_sample_csv(path: Path) -> None:
 
 # The demo data is synthetic, so one fixed secret is fine. Masking stays deterministic: the faker
 # rules are keyed, and the key comes through the same `mask_secret_ref` path `decoy run` uses.
+_DEMO_SECRET_NAME = "demo.secret"
 _DEMO_SECRET = "d3c010d3105ec2e7d474f0a5147e71c5ec2e7d3c010d3105ec2e7d474f0a5ab0"
 
 
-def _write_demo_secret(path: Path) -> None:
-    """The demo's owner-only secret file (the mode `decoy run` requires of a `file:` secret)."""
-    import os
-
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        handle.write(_DEMO_SECRET)
-    path.chmod(0o600)
+def _write_demo_secret(out_dir: Path) -> Path:
+    """The demo's owner-only secret file, written by the one atomic writer (owner-only mode)."""
+    write_atomic(out_dir, _DEMO_SECRET_NAME, _DEMO_SECRET.encode("ascii"), WriteMode.REPLACE)
+    return out_dir / _DEMO_SECRET_NAME
 
 
 def _build_pipeline_yaml(
@@ -197,8 +195,7 @@ def _run_single_demo(state: OutputState, out_dir: Path) -> int:
 
     if state.mode is OutputMode.default:
         state.console.print(accent("[3/3]"), "Running V2 masking pipeline...")
-    secret_file = out_dir / "demo.secret"
-    _write_demo_secret(secret_file)
+    secret_file = _write_demo_secret(out_dir)
     pipeline_yaml.write_text(_build_pipeline_yaml(sample_csv, masked_csv, secret_file))
     _run_v2_mask(pipeline_yaml)
 
