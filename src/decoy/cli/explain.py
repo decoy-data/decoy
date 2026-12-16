@@ -145,9 +145,8 @@ _TOPICS: dict[str, _Topic] = {
             "  decoy list templates\n"
             "  decoy show template minimal --yaml > pipeline.yaml\n"
             "  decoy validate config pipeline.yaml\n"
-            "  export DECOY_MASK_SECRET=$(openssl rand -hex 32)\n"
+            "  export DECOY_MASK_SECRET=$(openssl rand -hex 32)  # faker rules need a mask secret\n"
             "  decoy run pipeline.yaml\n\n"
-            "A mask pipeline with faker rules needs a mask secret (see `decoy explain keys`).\n\n"
             "Two kinds of table:\n"
             "  mask      sources + tables with columns + targets (V2 PipelineConfig shape).\n"
             "  generate  tables with generate_columns + targets.\n\n"
@@ -168,8 +167,7 @@ _TOPICS: dict[str, _Topic] = {
             "a CLI flag, not a YAML field -- PipelineConfig forbids unknown top-level keys.\n"
             "For portable keyed MASKING, set `global_settings.mask_secret_ref` instead --\n"
             "see `decoy explain keys`.\n"
-            "Treat saved scan JSON, reference files, and real input/output files as\n"
-            "sensitive artifacts."
+            "Treat saved scan JSON, reference files, and real input/output files as sensitive artifacts."
         ),
         see_also=("decoy explain pipeline", "decoy list templates", "decoy validate config --help"),
     ),
