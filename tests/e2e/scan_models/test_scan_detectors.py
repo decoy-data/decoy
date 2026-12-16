@@ -191,6 +191,29 @@ def test_a_model_that_cannot_load_refuses_before_a_table_is_read(people: Path) -
     assert doc["hint"] == expected
 
 
+@pytest.mark.parametrize("switch", [True, False], ids=["strict", "plain"])
+def test_an_unavailable_ner_model_refuses_with_its_install_hint(
+    people: Path, monkeypatch: pytest.MonkeyPatch, switch: bool
+) -> None:
+    from decoy_engine import ModelStatus, ModelUnavailableError
+
+    from decoy.cli.models import hint
+
+    if not switch:
+        monkeypatch.delenv("DECOY_TEST_STRICT_PLAIN_TEXT")
+    refused = ModelUnavailableError("ner_unavailable", cause="import")
+    with mock.patch("decoy_engine.load_detectors", side_effect=refused):
+        result = _scan(people, "--detectors", "regex,ner", "--json")
+
+    assert result.exit_code == 1, result.output
+    doc = json.loads(result.stdout)
+    assert doc["code"] == refused.reason
+    expected = hint(
+        ModelStatus("ner", "en_core_web_sm", False, None, None, refused.reason, "import")
+    )
+    assert doc["hint"] == expected and expected.startswith("run `")
+
+
 def test_a_disabled_classifier_names_its_reason_and_hint(
     people: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

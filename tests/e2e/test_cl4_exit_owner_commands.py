@@ -11,6 +11,7 @@ import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from decoy._safe_messages import legacy_text
 from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_FINDINGS, EXIT_INPUT, EXIT_RUNTIME
 
 runner = CliRunner()
@@ -88,7 +89,7 @@ def test_fit_exits_through_the_owner_for_a_source_error(tmp_path: Path) -> None:
     with mock.patch("decoy.cli.fit._command.exit_code_for", return_value=EXIT_RUNTIME, create=True):
         with mock.patch(
             "decoy.cli.fit._command.fit_exact_snapshot",
-            side_effect=FitSourceError("x", code="fit_x"),
+            side_effect=FitSourceError(legacy_text("x"), code="fit_x"),
         ):
             result = runner.invoke(app, ["fit", str(good)])
 

@@ -22,6 +22,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from decoy._safe_messages import legacy_text
 from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_INPUT, EXIT_OK, EXIT_RUNTIME, EXIT_WARNINGS
 from decoy.cli.gate import (
     ERROR_TEXT_CAP,
@@ -537,7 +538,7 @@ def test_gate_refusal_removes_the_staging_dir(
     monkeypatch.setattr(
         "decoy.cli.gate._layers._run_preflight_layer",
         lambda *a, **k: (
-            [GateFinding("preflight", "error", "synthetic_preflight", "x", None)],
+            [GateFinding("preflight", "error", "synthetic_preflight", legacy_text("x"), None)],
             False,
         ),
     )

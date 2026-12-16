@@ -23,6 +23,7 @@ from decoy._config_file import (
     load_pipeline,
     read_decoy_text,
 )
+from decoy._safe_messages import legacy_text
 from decoy.cli.gate import GateFinding, run_config_gate
 from decoy.cli.io import LayoutError, find_project, other_member_file
 from decoy.cli.lang._shared import Problem, publish_text, refuse, refuse_read
@@ -173,9 +174,17 @@ def _gate_problem(finding: GateFinding) -> Problem:
     """A gate finding as a problem. A loader finding already leads with its line; an engine
     finding gets the line of its construct when the file knows it."""
     if is_loader_code(finding.code):
-        return Problem(finding.code, finding.text, finding.hint)
+        return Problem(
+            finding.code,
+            legacy_text(finding.text),
+            None if finding.hint_text is None else legacy_text(finding.hint_text),
+        )
     place = ConfigProblem(finding.code, finding.text, finding.position)
-    return Problem(finding.code, place.text, finding.hint)
+    return Problem(
+        finding.code,
+        legacy_text(place.text),
+        None if finding.hint_text is None else legacy_text(finding.hint_text),
+    )
 
 
 def _to_decoy(pipeline: PipelineFile) -> tuple[str | None, list[Problem]]:
@@ -189,4 +198,4 @@ def _to_decoy(pipeline: PipelineFile) -> tuple[str | None, list[Problem]]:
         refusal = exc
     # Built after the handler closes, so the refusal carries no `__context__`.
     diagnostic = refusal.diagnostic
-    return None, [Problem(diagnostic.code, diagnostic.message)]
+    return None, [Problem(diagnostic.code, legacy_text(diagnostic.message))]

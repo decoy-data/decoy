@@ -310,6 +310,7 @@ timeout = 300
 markers = [
     "serial: needs the whole host or reads shared host or checkout state (a wall-clock bound, a memory or CPU measurement, a snapshot of the checkout or the real home). scripts/dev/gates.sh and CI run these in a second plain pass, after the parallel pass; plain pytest runs them in line.",
     "companion_requirement: the test exercises the COMPANION-REQUIRED check, so the autouse waiver in tests/conftest.py is off for it.",
+    "plain_sink_text: the test pins the bytes a plain str gets at an error sink, so the autouse DECOY_TEST_STRICT_PLAIN_TEXT switch in tests/conftest.py is removed for it.",
 ]
 
 # ── Ruff lint + format baseline ─────────────────────────────────────────────

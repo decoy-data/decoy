@@ -23,7 +23,7 @@ from decoy._atomic import AtomicWriteError, describe, destination_entry
 from decoy._config_file import ConfigFileError, load_config_mapping
 from decoy._display import Loc
 from decoy._private_file import PrivateFileError
-from decoy._safe_messages import message_of
+from decoy._safe_messages import legacy_text, message_of
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io import _pointer
 from decoy.cli.io._cloud import cloud_root_issues, has_cloud_targets
@@ -752,7 +752,9 @@ class ReportTarget:
             if self.implicit:
                 self.warning = REPORT_NOT_WRITTEN.warning()
             else:
-                self.error = f"could not write {display_path(str(self.path))}: {describe(exc)}"
+                self.error = legacy_text(
+                    f"could not write {display_path(str(self.path))}: {describe(exc)}"
+                )
 
 
 def report_dest(kind: str, file: Path, ref: PipelineRef | None, typed: Path | None) -> ReportTarget:

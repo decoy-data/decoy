@@ -6,6 +6,7 @@ from pathlib import Path
 
 import typer
 
+from decoy._safe_messages import legacy_text
 from decoy.cli.evidence import (
     ManifestError,
     verify_manifest,
@@ -140,8 +141,10 @@ def _verify(
     emit_error(
         state,
         "report verify",
-        f"integrity check failed: fingerprint mismatch, {len(issues)} fingerprint(s) changed"
-        f" in {display_file_name(evidence_file)}",
+        legacy_text(
+            f"integrity check failed: fingerprint mismatch, {len(issues)} fingerprint(s) changed"
+            f" in {display_file_name(evidence_file)}"
+        ),
     )
     for issue in issues:
         state.err_console.print(" ", hint("-"), issue)

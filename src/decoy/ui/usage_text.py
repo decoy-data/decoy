@@ -22,6 +22,7 @@ from decoy._safe_messages import (
     engine_text_or,
     fallback_of,
     joined,
+    legacy_text,
     message_of,
     store_builder,
     token_text,
@@ -35,8 +36,8 @@ USAGE_CODE = "cli.usage"
 _MAX_WORDS = 40
 _MAX_SUGGESTIONS = 3
 # Shown when the engine cannot build typed text. Plain strings: no engine is needed to write them.
-_FIXED_MESSAGE = "Invalid command line."
-_FIXED_HINT = "see --help for this command"
+_FIXED_MESSAGE = legacy_text("Invalid command line.")
+_FIXED_HINT = legacy_text("see --help for this command")
 
 
 def safe_text_class() -> "type[SafeText]":

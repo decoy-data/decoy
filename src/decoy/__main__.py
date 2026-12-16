@@ -19,7 +19,7 @@ from typer.core import TyperCommand, TyperGroup
 
 from decoy import __version__
 from decoy._env_flags import safe_env_flag
-from decoy._safe_messages import message_of
+from decoy._safe_messages import legacy_text, message_of
 from decoy.cli.ci import ci_app
 from decoy.cli.cockpit import DOCTOR_EPILOG, doctor
 from decoy.cli.demo import DEMO_EPILOG
@@ -399,8 +399,8 @@ def _is_closed_pipe(exc: Exception) -> bool:
     return isinstance(exc, OSError) and exc.errno == errno.EPIPE
 
 
-_VERBOSE_HINT = "rerun with --verbose for the full traceback."
-_VERBOSE_NOTE = "(--verbose: traceback below; diagnostic output may contain row data)"
+_VERBOSE_HINT = legacy_text("rerun with --verbose for the full traceback.")
+_VERBOSE_NOTE = legacy_text("(--verbose: traceback below; diagnostic output may contain row data)")
 
 
 def _debug_on() -> bool:
@@ -434,14 +434,16 @@ def _report_crash(name: str, *, command: str, json_: bool, verbose: bool, debug:
     message = f"internal error ({name})"
     if json_ and not json_stdout_claimed():
         with contextlib.suppress(Exception):
-            emit_crash_document(command, message, code="internal_error")
+            emit_crash_document(command, legacy_text(message), code="internal_error")
     with contextlib.suppress(Exception):
         _settle("stdout")
     if debug:
         return  # the caller re-raises; the process boundary prints the traceback
     with contextlib.suppress(Exception):
         emit_crash_text(
-            message, hint=_VERBOSE_HINT, traceback_note=_VERBOSE_NOTE if verbose else None
+            legacy_text(message),
+            hint=_VERBOSE_HINT,
+            traceback_note=_VERBOSE_NOTE if verbose else None,
         )
     with contextlib.suppress(Exception):
         _settle("stderr")

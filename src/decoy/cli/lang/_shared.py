@@ -22,6 +22,7 @@ from decoy._atomic import (
     write_local_target,
 )
 from decoy._config_file import ConfigFileError, config_refusal
+from decoy._safe_messages import checked_or_legacy_str, legacy_text
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.ui.output import JsonValue, OutputMode, OutputState, emit_error
 
@@ -36,6 +37,9 @@ class Problem:
     code: str
     message: str
     hint: str | None = None
+
+    # The adapters below mint the plain text they produce. Text already checked passes through,
+    # so a new plain `Problem(...)` is a sink miss under the strict switch.
 
     def as_json(self) -> dict[str, JsonValue]:
         out: dict[str, JsonValue] = {"code": self.code, "message": self.message}
@@ -54,7 +58,9 @@ def lang_problems(failure: "LangError") -> list[Problem]:
     """A compile or format failure as problems, in source order."""
     return [
         Problem(
-            d.code, _placed(d.message, d.span and d.span.line, d.span and d.span.column), d.hint
+            d.code,
+            legacy_text(_placed(d.message, d.span and d.span.line, d.span and d.span.column)),
+            None if d.hint is None else legacy_text(d.hint),
         )
         for d in failure.diagnostics
     ]
@@ -62,7 +68,10 @@ def lang_problems(failure: "LangError") -> list[Problem]:
 
 def config_problems(failure: ConfigFileError) -> list[Problem]:
     """A loader refusal as problems; `ConfigProblem.text` leads with the place when it has one."""
-    return [Problem(p.code, p.text, p.hint) for p in failure.problems]
+    return [
+        Problem(p.code, legacy_text(p.text), None if p.hint is None else legacy_text(p.hint))
+        for p in failure.problems
+    ]
 
 
 def refuse(
@@ -72,6 +81,10 @@ def refuse(
 
     `--json` writes one error object for the first problem with all of them under `problems`;
     the other modes print one `error:` line each."""
+    for p in problems:  # every problem reaches a sink, the later ones through `context`
+        checked_or_legacy_str(p.message, site="refuse_problem")
+        if p.hint is not None:
+            checked_or_legacy_str(p.hint, site="refuse_problem")
     first = problems[0]
     if state.mode is OutputMode.json:
         emit_error(
@@ -116,6 +129,6 @@ def publish_text(state: OutputState, command: str, path: Path, text: str) -> Non
     except OSError as exc:
         failure = f"could not write the file: {type(exc).__name__}"
     if failure is not None:
-        hint = "the old file is kept." if existed else "no file was written."
-        emit_error(state, command, f"file not written: {failure}", hint=hint)
+        hint = legacy_text("the old file is kept." if existed else "no file was written.")
+        emit_error(state, command, legacy_text(f"file not written: {failure}"), hint=hint)
         raise typer.Exit(code=EXIT_RUNTIME)

@@ -5,7 +5,7 @@
   "__main__.py::_root::b2f1d2b2f3a5": {
    "reason": "legacy raw typer.echo(err=True) line recorded when this shape joined the ratchet; converts to emit_error and leaves this baseline, never joins it"
   },
-  "cli/ci.py::_refuse::9a71c75e8320": {
+  "cli/ci.py::_refuse::9c9b2919e345": {
    "reason": "legacy raw typer.echo(err=True) line recorded when this shape joined the ratchet; converts to emit_error and leaves this baseline, never joins it"
   },
   "cli/ci.py::check::05437ff1a7a8": {
@@ -71,7 +71,7 @@
   "cli/preflight/_render.py::_emit_preflight_result::13b936a5128f": {
    "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
   },
-  "cli/preflight/_render.py::_emit_preflight_result::48e0f1638b82": {
+  "cli/preflight/_render.py::_emit_preflight_result::6c0f825ad862": {
    "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
   },
   "cli/project/_common.py::refuse::4e7f9cb4f1f8": {
@@ -143,10 +143,10 @@
   "cli/validate.py::_emit_gate::13b936a5128f": {
    "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
   },
-  "cli/validate.py::_emit_gate::c09578025c7d": {
+  "cli/validate.py::_emit_gate::a7cbc89a087a": {
    "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
   },
-  "cli/validate.py::_emit_result::6125f9b88cff": {
+  "cli/validate.py::_emit_result::81f07bbf860c": {
    "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
   }
  },
@@ -162,7 +162,6 @@
   "cli/report/_show.py::_show::533228a372c4": "cli/report.py::_show::533228a372c4",
   "cli/report/_verify.py::_verify::2168d2d9d1cc": "cli/report.py::_verify::2168d2d9d1cc",
   "cli/report/_verify.py::_verify::6e8ed47c2d96": "cli/report.py::_verify::6e8ed47c2d96",
-  "cli/preflight/_render.py::_emit_preflight_result::13b936a5128f": "cli/preflight.py::_emit_preflight_result::13b936a5128f",
-  "cli/preflight/_render.py::_emit_preflight_result::48e0f1638b82": "cli/preflight.py::_emit_preflight_result::48e0f1638b82"
+  "cli/preflight/_render.py::_emit_preflight_result::13b936a5128f": "cli/preflight.py::_emit_preflight_result::13b936a5128f"
  }
 }
