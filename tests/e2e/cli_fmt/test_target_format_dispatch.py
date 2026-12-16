@@ -44,6 +44,9 @@ _PAR1 = b"PAR1"
 _DETOKENIZE_PARQUET_SHA256 = "af79fcce22552ef79447e2ef4ba35bb6fd3cba32bb4eef2f3e3bd3f524b1e980"
 # Regenerated: CSV writer moved to pyarrow (CSV-WRITE-FAST), from `decoy demo` on the slice head.
 # Engine 0.28.14 (NATIVE-THREADS-DEFAULT S2d) changed the positional faker draws of the demo.
+# A fixed test secret, written into the demo folder before the run. The demo makes its own random
+# one when the file is absent, so the byte pin needs this to be reproducible.
+_DEMO_PIN_SECRET = "d3c010d3105ec2e7d474f0a5147e71c5ec2e7d3c010d3105ec2e7d474f0a5ab0"
 _DEMO_MASKED_SHA256 = "100c64220abae9ffafd8b5a4a9640b5825da6dd58733b8c9252fa5628c312e54"
 _CSV_HEADER = b'"id","name","age"'
 
@@ -366,7 +369,12 @@ def test_demo_writer_uses_the_rule(tmp_path: Path) -> None:
     sink.deliver_outputs(config, outputs)
     assert (tmp_path / "x.dat").read_bytes().startswith(_PAR1)
 
-    result = runner.invoke(app, ["demo", "--dir", str(tmp_path / "demo")])
+    demo_dir = tmp_path / "demo"
+    demo_dir.mkdir()
+    secret = demo_dir / "demo.secret"
+    secret.write_text(_DEMO_PIN_SECRET, encoding="ascii")
+    secret.chmod(0o600)
+    result = runner.invoke(app, ["demo", "--dir", str(demo_dir)])
     assert result.exit_code == 0, result.output
     masked = (tmp_path / "demo" / "customers_masked.csv").read_bytes()
     # Pinned on the CSV-WRITE-FAST head, moved once for engine 0.28.17 (keyed faker with the demo secret).

@@ -144,22 +144,35 @@ def test_demo_masked_pipeline_yaml_is_v2_shape(tmp_path: Path):
 
 
 def test_demo_keyed_faker_rules_run_with_a_demo_secret_that_is_never_printed(tmp_path: Path):
-    """The faker rules are keyed (deterministic): the demo supplies the secret through
+    """The faker rules are keyed (deterministic): the demo makes a secret, supplies it through
     `mask_secret_ref`, keeps the file owner-only, and never prints its value."""
-    from decoy.cli.demo import _DEMO_SECRET
-
+    out = tmp_path / "one"
     outputs = []
-    for name in ("one", "two"):
-        out = tmp_path / name
+    for _ in range(2):  # a rerun in the same folder reuses the secret
         result = runner.invoke(app, ["demo", "--dir", str(out), "--json"])
         assert result.exit_code == 0, result.output
-        assert _DEMO_SECRET not in result.output
+        secret = (out / "demo.secret").read_text(encoding="ascii")
+        assert secret not in result.output
         outputs.append((out / "customers_masked.csv").read_text(encoding="utf-8"))
-    assert outputs[0] != (tmp_path / "one" / "customers.csv").read_text(encoding="utf-8")
+    assert outputs[0] != (out / "customers.csv").read_text(encoding="utf-8")
     assert outputs[0] == outputs[1]  # deterministic: same secret, same output
-    secret = tmp_path / "one" / "demo.secret"
     if os.name != "nt":
-        assert (secret.stat().st_mode & 0o077) == 0
+        assert ((out / "demo.secret").stat().st_mode & 0o077) == 0
+
+
+def test_demo_secret_is_random_per_folder_and_flagged_in_the_pipeline(tmp_path: Path):
+    """No fixed secret ships in the source: two folders get two different secrets, and the
+    demo pipeline.yaml says the secret is for the demo only."""
+    secrets_seen = []
+    for name in ("a", "b"):
+        out = tmp_path / name
+        assert runner.invoke(app, ["demo", "--dir", str(out), "--json"]).exit_code == 0
+        secrets_seen.append((out / "demo.secret").read_text(encoding="ascii"))
+        head = (out / "pipeline.yaml").read_text(encoding="utf-8").splitlines()[0]
+        assert head.startswith("# demo-only secret;")
+        assert "decoy explain keys" in head
+    assert secrets_seen[0] != secrets_seen[1]
+    assert all(len(s) == 64 for s in secrets_seen)
 
 
 def test_demo_with_relative_out_dir_does_not_double_resolve(tmp_path: Path):

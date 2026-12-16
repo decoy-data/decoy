@@ -8,6 +8,7 @@ re-introduce.
 
 from __future__ import annotations
 
+import secrets
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -91,21 +92,24 @@ def _write_sample_csv(path: Path) -> None:
     path.write_text("\n".join(",".join(r) for r in rows) + "\n", encoding="utf-8")
 
 
-# The demo data is synthetic, so one fixed secret is fine. Masking stays deterministic: the faker
-# rules are keyed, and the key comes through the same `mask_secret_ref` path `decoy run` uses.
+# Faker rules are keyed, so the demo needs a mask secret. Each demo folder makes its own random one
+# the first time and reuses it after, so reruns in one folder stay byte-identical and no secret
+# sits in the source. The key reaches the run through the same `mask_secret_ref` path `decoy run` uses.
 _DEMO_SECRET_NAME = "demo.secret"
-_DEMO_SECRET = "d3c010d3105ec2e7d474f0a5147e71c5ec2e7d3c010d3105ec2e7d474f0a5ab0"
+_DEMO_YAML_HEADER = "# demo-only secret; for real data make your own, see `decoy explain keys`\n"
 
 
 def _write_demo_secret(out_dir: Path) -> Path:
-    """The demo's owner-only secret file, written by the one atomic writer (owner-only mode)."""
-    write_atomic(out_dir, _DEMO_SECRET_NAME, _DEMO_SECRET.encode("ascii"), WriteMode.REPLACE)
-    return out_dir / _DEMO_SECRET_NAME
+    """The demo's owner-only secret file: made once per folder by the one atomic writer."""
+    path = out_dir / _DEMO_SECRET_NAME
+    if not path.exists():
+        write_atomic(
+            out_dir, _DEMO_SECRET_NAME, secrets.token_hex(32).encode("ascii"), WriteMode.REPLACE
+        )
+    return path
 
 
-def _build_pipeline_yaml(
-    input_path: Path, output_path: Path, secret_path: Path | None = None
-) -> str:
+def _build_pipeline_yaml(input_path: Path, output_path: Path, secret_path: Path) -> str:
     """V2 PipelineConfig shape per decoy-engine `decoy_engine.config._pipeline`.
 
     Provider names come from the engine's default registry. customer_id
@@ -151,9 +155,8 @@ def _build_pipeline_yaml(
             },
         },
     }
-    if secret_path is not None:
-        cfg["global_settings"]["mask_secret_ref"] = f"file:{secret_path}"
-    return _yaml.safe_dump(cfg, default_flow_style=False, sort_keys=False)
+    cfg["global_settings"]["mask_secret_ref"] = f"file:{secret_path}"
+    return _DEMO_YAML_HEADER + _yaml.safe_dump(cfg, default_flow_style=False, sort_keys=False)
 
 
 def _run_single_demo(state: OutputState, out_dir: Path) -> int:
