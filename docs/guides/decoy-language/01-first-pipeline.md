@@ -7,7 +7,6 @@ decoy 1
 
 pipeline people_export {
   seed 42
-  secret ref("env:DECOY_MASK_SECRET")
 
   mask people from csv("people.csv", header: true) to csv("out/people.csv") {
     email : faker(person_email)
@@ -22,9 +21,6 @@ Reading it top to bottom:
 - `decoy 1` is the language version. It is always the first line.
 - `pipeline people_export { }` holds everything. The name is optional.
 - `seed 42` makes a run repeatable: the same seed and input give the same output.
-- `secret ref("env:DECOY_MASK_SECRET")` names where the mask secret comes from. `faker` masks by
-  value, so a run without a secret stops with `keyed_strategy_requires_secret`. Make one with
-  `export DECOY_MASK_SECRET=$(openssl rand -hex 32)`. See `decoy explain keys`.
 - `mask people from ... to ...` reads one table, masks it and writes it. `people` is the table's
   name in the pipeline.
 - Inside, each line is a rule: a column, a colon, and what to do with it. `keep` leaves columns

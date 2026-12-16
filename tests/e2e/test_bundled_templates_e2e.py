@@ -19,10 +19,11 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
+from decoy import _mask_secret_guidance
 from decoy.__main__ import app
 from decoy.templates import get_template, list_templates
 from tests.generate_industry_templates import GENERATE_INDUSTRY_TEMPLATES
-from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_REF
+from tests.keyed_secret import TEST_MASK_SECRET_REF
 
 runner = CliRunner()
 
@@ -78,11 +79,10 @@ _MASK_TEMPLATES = tuple(
     for t in list_templates()
     if any(table.get("columns") for table in yaml.safe_load(get_template(t.name).body)["tables"])
 )
-# Keyed templates that do not set their own reference take a mask secret the way a user does
-# (`--mask-secret`); `minimal` declares `mask_secret_ref: env:DECOY_MASK_SECRET` itself.
-# test_keyed_secret_guidance.py pins the keyed set against the engine's own classifier.
+# Keyed templates take a mask secret the way a user does (`--mask-secret`); `minimal` redacts
+# and runs with none. test_keyed_secret_guidance.py pins this set against the engine's own
+# classifier.
 _KEYED = frozenset({"hipaa", "pci", "gdpr"})
-_DECLARED_ENV = "DECOY_MASK_SECRET"
 
 
 def _run_args(name: str, config_path: Path) -> list[str]:
@@ -126,10 +126,7 @@ class TestEveryTemplateValidatesAndRuns:
         ]
 
     @pytest.mark.parametrize("name", _MASK_TEMPLATES)
-    def test_mask_template_validate_then_run(
-        self, name: str, tmp_path: Path, mask_secret: str, monkeypatch: pytest.MonkeyPatch
-    ):
-        monkeypatch.setenv(_DECLARED_ENV, TEST_MASK_SECRET)
+    def test_mask_template_validate_then_run(self, name: str, tmp_path: Path, mask_secret: str):
         config_path, out_path, _cfg = _materialize(name, tmp_path)
 
         validate = runner.invoke(app, ["validate", "config", str(config_path)])
@@ -145,22 +142,44 @@ class TestEveryTemplateValidatesAndRuns:
         assert _MASK_TEMPLATES == ("minimal", "hipaa", "pci", "gdpr")
 
     @pytest.mark.parametrize("name", _MASK_TEMPLATES)
-    def test_every_mask_template_refuses_with_a_code_when_no_secret_is_set(
+    def test_every_template_run_with_no_secret_matches_its_keyed_class(
         self, name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ):
-        """The guard for engine defaults: a template that runs with no secret would mask by seed.
+        """An unkeyed template runs bare; a keyed one refuses with a code before it writes.
 
-        Every masking template uses a keyed strategy. With no secret anywhere the run stops
-        before it reads data, with a coded refusal, not a crash and not output.
+        `DECOY_MASK_SECRET` is unset and no `--mask-secret` is given, the way a first run goes.
         """
-        monkeypatch.delenv(_DECLARED_ENV, raising=False)
-        config_path, out_path, _cfg = _materialize(name, tmp_path)
+        monkeypatch.delenv("DECOY_MASK_SECRET", raising=False)
+        config_path, out_path, cfg = _materialize(name, tmp_path)
         run = runner.invoke(app, ["run", str(config_path)])
-        assert run.exit_code != 0, f"{name}: ran with no mask secret:\n{run.output}"
-        assert any(
-            code in run.output for code in ("keyed_strategy_requires_secret", "missing_mask_secret")
-        ), f"{name}: refused without a code:\n{run.output}"
-        assert not out_path.exists(), f"{name}: wrote output with no mask secret"
+        if _mask_secret_guidance.config_is_keyed(cfg):
+            assert run.exit_code != 0, f"{name}: ran with no mask secret:\n{run.output}"
+            assert "keyed_strategy_requires_secret" in run.output, run.output
+            assert "missing_mask_secret" not in run.output, run.output
+            assert not out_path.exists(), f"{name}: wrote output with no mask secret"
+        else:
+            assert run.exit_code == 0, f"{name}: needs no secret but failed:\n{run.output}"
+            assert out_path.exists(), f"{name}: wrote no output"
+
+    def test_no_template_names_a_secret_reference(self):
+        """T-A: a reference in a template would fail a bare first run, so none may carry one."""
+        for template in list_templates():
+            body = get_template(template.name)
+            settings = yaml.safe_load(body.body).get("global_settings") or {}
+            assert "mask_secret_ref" not in settings, template.name
+            code_lines = [
+                line.strip()
+                for line in body.decoy_body.splitlines()
+                if not line.lstrip().startswith("#")
+            ]
+            assert not any(line.startswith("secret ref(") for line in code_lines), template.name
+
+    def test_minimal_is_unkeyed_and_only_redacts_or_passes_through(self):
+        """T-B: the classifier says minimal needs no secret, and its strategies show why."""
+        cfg = yaml.safe_load(get_template("minimal").body)
+        assert not _mask_secret_guidance.config_is_keyed(cfg)
+        strategies = {c["strategy"] for t in cfg["tables"] for c in t["columns"]}
+        assert strategies <= {"redact", "passthrough"}
 
     def test_generate_template_validate_then_run(self, tmp_path: Path):
         cfg = yaml.safe_load(get_template("generate").body)

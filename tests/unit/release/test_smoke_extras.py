@@ -48,7 +48,6 @@ class Slot(se.ExtraChecks):
         self.answers = answers
         self.slot_calls: list[tuple[str, ...]] = []
         self.runs: list[tuple[str, ...]] = []
-        self.envs: list[dict[str, str] | None] = []
         (root / "slot" / "python" / "bin").mkdir(parents=True)
 
     def bundle_python(self) -> Path:
@@ -74,8 +73,7 @@ class Slot(se.ExtraChecks):
             return self.answers.get("binding", _done(0, "True\n"))
         return self.answers.get("imports", _done(0))
 
-    def _decoy(self, *args: str, cwd=None, extra_env=None):
-        self.envs.append(extra_env)
+    def _decoy(self, *args: str, cwd=None):
         self.runs.append(args)
         if args[0] == "models":
             return self.answers.get("models", _done(0, json.dumps(_MODELS)))
@@ -160,7 +158,7 @@ def test_pipeline_steps_fail_on_a_wrong_output(tmp_path, step, output, code):
 
 def test_a_run_that_writes_no_output_fails(tmp_path):
     slot = _slot(tmp_path)
-    slot._decoy = lambda *a, cwd=None, extra_env=None: _done(1, "{}")
+    slot._decoy = lambda *a, cwd=None: _done(1, "{}")
     with pytest.raises(StepFailed) as err:
         slot.ner()
     assert err.value.code == "smoke_ner_failed"

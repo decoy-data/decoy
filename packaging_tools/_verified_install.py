@@ -12,14 +12,11 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import os
-import secrets
 import shutil
 import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
-
-import yaml
 
 from decoy.distribution import manifest as manifest_mod
 from decoy.distribution import targets as targets_mod
@@ -35,19 +32,6 @@ def bundle_env(**extra: str) -> dict:
     env.pop("PYTHONHOME", None)
     env.update(extra)
     return env
-
-
-def pipeline_secret_env(pipeline_text: str) -> dict[str, str]:
-    """`{NAME: fresh secret}` when the pipeline declares `mask_secret_ref: env:NAME`, else `{}`.
-
-    A smoke strips every inherited `DECOY_*` variable, so a template that names its secret by
-    environment variable would otherwise refuse to run. The value is random per call and is
-    never printed or written anywhere but the child's env."""
-    settings = (yaml.safe_load(pipeline_text) or {}).get("global_settings") or {}
-    ref = settings.get("mask_secret_ref")
-    if isinstance(ref, str) and ref.startswith("env:") and len(ref) > len("env:"):
-        return {ref[len("env:") :]: secrets.token_hex(32)}
-    return {}
 
 
 class StepFailed(Exception):
@@ -210,14 +194,12 @@ class VerifiedInstall:
             raise StepFailed("smoke_install_failed")
         return path
 
-    def _decoy(
-        self, *args: str, cwd: Path | None = None, extra_env: dict[str, str] | None = None
-    ) -> subprocess.CompletedProcess:
+    def _decoy(self, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
         launcher = self.launcher()
         return subprocess.run(
             [str(launcher), *args],
             cwd=cwd or self.root,
-            env=self._env(**(extra_env or {})),
+            env=self._env(),
             capture_output=True,
             text=True,
         )

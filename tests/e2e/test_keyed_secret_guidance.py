@@ -188,23 +188,17 @@ def test_keyed_templates_say_a_secret_is_required_and_unkeyed_do_not() -> None:
         body = get_template(template.name).body
         if _engine_says_keyed(body):
             keyed.append(template.name)
+            assert "a mask secret is REQUIRED" in body, template.name
+            assert "--mask-secret env:DECOY_MASK_SECRET" in body, template.name
+            assert "mask_secret_ref" in body and "file:" in body, template.name
             assert "openssl rand -hex 32" in body, template.name
             assert "decoy explain keys" in body, template.name
-            assert "mask_secret_ref" in body and "file:" in body, template.name
-            if yaml.safe_load(body).get("global_settings", {}).get("mask_secret_ref"):
-                # Declares the reference itself: the header must not offer the flag as well.
-                assert "--mask-secret" not in body, template.name
-            else:
-                assert "a mask secret is REQUIRED" in body, template.name
-                assert "--mask-secret env:DECOY_MASK_SECRET" in body, template.name
         else:
             assert "REQUIRED" not in body, template.name
-    assert sorted(keyed) == ["gdpr", "hipaa", "minimal", "pci"]
+    assert sorted(keyed) == ["gdpr", "hipaa", "pci"]
 
 
-@pytest.mark.parametrize(
-    ("preset", "keyed"), [("pci", True), ("minimal", True), ("generate", False)]
-)
+@pytest.mark.parametrize(("preset", "keyed"), [("pci", True), ("minimal", False)])
 def test_init_preset_next_steps_name_the_secret_only_when_keyed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preset: str, keyed: bool
 ) -> None:
@@ -213,9 +207,7 @@ def test_init_preset_next_steps_name_the_secret_only_when_keyed(
         app, ["init", "--preset", preset, "-y", "-o", "pipeline.yaml"], input="\n\n"
     )
     assert result.exit_code == 0, result.output
-    # `minimal` sets its own reference, so it must not be told to add the flag the CLI refuses.
-    flag = keyed and preset != "minimal"
-    assert ("--mask-secret env:DECOY_MASK_SECRET" in result.output) is flag, result.output
+    assert ("--mask-secret env:DECOY_MASK_SECRET" in result.output) is keyed, result.output
     assert ("decoy explain keys" in result.output) is keyed, result.output
 
 

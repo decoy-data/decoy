@@ -6,19 +6,15 @@
 #   decoy validate config pipeline.yaml && decoy run pipeline.yaml
 #
 # Run `decoy explain pipeline` for the V2 pipeline shape.
-# Provider names come from the engine's default registry (see
-# `decoy_engine.providers.get_default_registry`).
+#
+# This template redacts names and email, so it runs with no secret. For fake
+# values use faker with a mask secret: see examples/mask_example.yaml and
+# `decoy explain keys`.
 
 version: 2
 
 global_settings:
   seed: 42
-  # This file reads its mask secret from the DECOY_MASK_SECRET variable. With the variable
-  # unset `decoy run` stops before it reads any data. Make a >=32-byte secret once:
-  #   export DECOY_MASK_SECRET=$(openssl rand -hex 32)
-  # or point global_settings.mask_secret_ref at "file:/PATH". See `decoy explain keys`.
-  # The value is a REFERENCE, never the raw secret.
-  mask_secret_ref: "env:DECOY_MASK_SECRET"
 
 sources:
   people:
@@ -31,14 +27,11 @@ tables:
   - name: people
     columns:
       - name: first_name
-        strategy: faker
-        provider: person_first_name
+        strategy: redact
       - name: last_name
-        strategy: faker
-        provider: person_last_name
+        strategy: redact
       - name: email
-        strategy: faker
-        provider: person_email
+        strategy: redact
       # ssn redacted (deterministic synthetic_ssn requires cardinality_mode
       # tuning; redact ships as the safe out-of-the-box default and the
       # operator can swap providers per their data).

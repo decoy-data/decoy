@@ -62,13 +62,6 @@ INIT_HINT = (
     "global_settings.mask_secret_ref. See `decoy explain keys`."
 )
 
-# For a preset that sets `mask_secret_ref` itself: the CLI refuses `--mask-secret` on top of it.
-INIT_HINT_DECLARED = (
-    "this pipeline uses keyed strategies, so `decoy run` needs a mask secret: it reads "
-    "DECOY_MASK_SECRET (set global_settings.mask_secret_ref to a file:/PATH to change that). "
-    "See `decoy explain keys`."
-)
-
 _RUN_OPTIONS = "--no-native --mask-secret env:DECOY_MASK_SECRET"
 _PLAIN_FILE = re.compile(r"[A-Za-z0-9._/][A-Za-z0-9._/-]*")
 FILE_PLACEHOLDER = "<your-file>"
@@ -141,22 +134,14 @@ def preset_with_filename(body: str, kind: str, filename: str) -> str:
     return body.replace(known, f"#   {run_command(filename)}\n", 1)
 
 
-# The comment block of a bundled file that declares the reference (the `minimal` template and the
-# mask example). Their faker and hash columns are keyed, and a declared reference is always read
-# first, so the run needs the variable set.
+# The comment block of the bundled example that declares the reference. On the current engine pin
+# its faker rules draw from the seed, but its `hash` column is keyed and a declared reference is
+# always read first, so the run needs the variable set.
 YAML_COMMENT_DECLARED = (
     "# This file reads its mask secret from the DECOY_MASK_SECRET variable. With the variable\n"
     "# unset `decoy run` stops before it reads any data. Make a >=32-byte secret once:\n"
     "#   export DECOY_MASK_SECRET=$(openssl rand -hex 32)\n"
     '# or point global_settings.mask_secret_ref at "file:/PATH". See `decoy explain keys`.\n'
-)
-
-# The `.decoy` twin of the block above, for a bundled `.decoy` file that declares its reference.
-DECOY_COMMENT_DECLARED = (
-    "# This file reads its mask secret from the DECOY_MASK_SECRET variable. With the variable\n"
-    "# unset `decoy run` stops before it reads any data. Make a >=32-byte secret once:\n"
-    "#   export DECOY_MASK_SECRET=$(openssl rand -hex 32)\n"
-    '# or point the `secret ref(...)` line at "file:/PATH". See `decoy explain keys`.\n'
 )
 
 # Every other secret refusal: fixed text by registered code. The engine's own message is never
@@ -299,11 +284,6 @@ def is_keyed_secret_refusal(exc: BaseException) -> bool:
     from decoy_engine.keyprovider import MaskSecretError
 
     return isinstance(exc, MaskSecretError) and getattr(exc, "code", None) == CODE
-
-
-def config_declares_secret(config: dict) -> bool:
-    """True when the pipeline sets its own mask secret reference."""
-    return bool((config.get("global_settings") or {}).get("mask_secret_ref"))
 
 
 def config_is_keyed(config: dict) -> bool:

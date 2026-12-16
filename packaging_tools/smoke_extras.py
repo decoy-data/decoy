@@ -13,13 +13,12 @@ import io
 import json
 import os
 import shutil
-import subprocess
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from packaging_tools._verified_install import StepFailed, pipeline_secret_env
+from packaging_tools._verified_install import StepFailed
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -218,18 +217,6 @@ class ExtraChecks:
         if run.returncode != 0 or "OK: bundle manifest verified" not in run.stdout:
             raise StepFailed("smoke_slot_dirty")
 
-    def _run_pipeline(self, pipeline: Path, *flags: str) -> subprocess.CompletedProcess:
-        """The one way a smoke step runs a pipeline file with `decoy run`, from the file's folder.
-        A pipeline that names its mask secret by environment variable gets a fresh one, in this
-        child's env only (`pipeline_secret_env`)."""
-        return self._decoy(
-            "run",
-            pipeline.name,
-            *flags,
-            cwd=pipeline.parent,
-            extra_env=pipeline_secret_env(pipeline.read_text(encoding="utf-8")),
-        )
-
     def _pipeline(
         self,
         name: str,
@@ -246,10 +233,10 @@ class ExtraChecks:
         work = self._workdir(f"{name}-{attempt}")
         shutil.copyfile(SMOKE_DIR / f"{name}.yaml", work / f"{name}.yaml")
         (work / "input.csv").write_text(text, encoding="utf-8")
-        args = ["--json", *extra]
+        args = ["run", f"{name}.yaml", "--json", *extra]
         if keyed:
             args += ["--mask-secret", f"file:{self._test_secret()}"]
-        run = self._run_pipeline(work / f"{name}.yaml", *args)
+        run = self._decoy(*args, cwd=work)
         written = run_outputs(run.stdout, work) if run.returncode == 0 else None
         if written is None or len(written) != 1:
             raise StepFailed(code)

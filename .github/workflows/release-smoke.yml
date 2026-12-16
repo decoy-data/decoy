@@ -116,6 +116,5 @@ jobs:
           # Run outputs land in out/<pipeline>/<run id>/, and LATEST names the newest run.
           cd smoke_run
           # A pip wheel has no native companion until PIP-NATIVE-EXTRA, and a default run refuses without one.
-          export DECOY_MASK_SECRET=$(python -c 'import secrets;print(secrets.token_hex(32))')
           ../.smoke/bin/decoy run --no-native pipeline.yaml
           test -s "out/pipeline/$(cat out/pipeline/LATEST)/output.csv"

@@ -106,7 +106,6 @@ decoy 1
 
 pipeline {
   seed 7
-  secret ref("env:DECOY_MASK_SECRET")
 
   mask signups from csv("signups.csv", header: true) to csv("out/signups.csv") {
     where status != 'TEST' and age >= 18
