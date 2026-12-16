@@ -12,6 +12,7 @@ single-table demo runs end-to-end and produces customers_masked.csv,
 from __future__ import annotations
 
 import json as _json
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -140,6 +141,25 @@ def test_demo_masked_pipeline_yaml_is_v2_shape(tmp_path: Path):
     assert "targets" in cfg
     # Per-table kind: demo's single table is mask-kind.
     assert all(t.get("columns") for t in cfg["tables"])
+
+
+def test_demo_keyed_faker_rules_run_with_a_demo_secret_that_is_never_printed(tmp_path: Path):
+    """The faker rules are keyed (deterministic): the demo supplies the secret through
+    `mask_secret_ref`, keeps the file owner-only, and never prints its value."""
+    from decoy.cli.demo import _DEMO_SECRET
+
+    outputs = []
+    for name in ("one", "two"):
+        out = tmp_path / name
+        result = runner.invoke(app, ["demo", "--dir", str(out), "--json"])
+        assert result.exit_code == 0, result.output
+        assert _DEMO_SECRET not in result.output
+        outputs.append((out / "customers_masked.csv").read_text(encoding="utf-8"))
+    assert outputs[0] != (tmp_path / "one" / "customers.csv").read_text(encoding="utf-8")
+    assert outputs[0] == outputs[1]  # deterministic: same secret, same output
+    secret = tmp_path / "one" / "demo.secret"
+    if os.name != "nt":
+        assert (secret.stat().st_mode & 0o077) == 0
 
 
 def test_demo_with_relative_out_dir_does_not_double_resolve(tmp_path: Path):

@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 import typer
 
+from decoy import _mask_secret
 from decoy._safe_messages import failure_text, legacy_text, message_of
 from decoy.cli._sources import (
     csv_file_source,
@@ -89,7 +90,24 @@ def _write_sample_csv(path: Path) -> None:
     path.write_text("\n".join(",".join(r) for r in rows) + "\n", encoding="utf-8")
 
 
-def _build_pipeline_yaml(input_path: Path, output_path: Path) -> str:
+# The demo data is synthetic, so one fixed secret is fine. Masking stays deterministic: the faker
+# rules are keyed, and the key comes through the same `mask_secret_ref` path `decoy run` uses.
+_DEMO_SECRET = "d3c010d3105ec2e7d474f0a5147e71c5ec2e7d3c010d3105ec2e7d474f0a5ab0"
+
+
+def _write_demo_secret(path: Path) -> None:
+    """The demo's owner-only secret file (the mode `decoy run` requires of a `file:` secret)."""
+    import os
+
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(_DEMO_SECRET)
+    path.chmod(0o600)
+
+
+def _build_pipeline_yaml(
+    input_path: Path, output_path: Path, secret_path: Path | None = None
+) -> str:
     """V2 PipelineConfig shape per decoy-engine `decoy_engine.config._pipeline`.
 
     Provider names come from the engine's default registry. customer_id
@@ -135,6 +153,8 @@ def _build_pipeline_yaml(input_path: Path, output_path: Path) -> str:
             },
         },
     }
+    if secret_path is not None:
+        cfg["global_settings"]["mask_secret_ref"] = f"file:{secret_path}"
     return _yaml.safe_dump(cfg, default_flow_style=False, sort_keys=False)
 
 
@@ -177,7 +197,9 @@ def _run_single_demo(state: OutputState, out_dir: Path) -> int:
 
     if state.mode is OutputMode.default:
         state.console.print(accent("[3/3]"), "Running V2 masking pipeline...")
-    pipeline_yaml.write_text(_build_pipeline_yaml(sample_csv, masked_csv))
+    secret_file = out_dir / "demo.secret"
+    _write_demo_secret(secret_file)
+    pipeline_yaml.write_text(_build_pipeline_yaml(sample_csv, masked_csv, secret_file))
     _run_v2_mask(pipeline_yaml)
 
     pii_columns = sum(1 for f in scanned["fields"] if f["pii_candidate"])
@@ -275,13 +297,15 @@ def _run_v2_mask(pipeline_yaml: Path) -> None:
 
     sources = _load_sources_from_config(config_dict, pipeline_yaml.parent)
     adapter = select_execution_adapter()
-    result = adapter.run(
-        plan,
-        sources,
-        registry=get_default_registry(),
-        relationship_graph=graph,
-        namespace_registry=ns_registry,
-    )
+    with _mask_secret.admitted_key_provider(config_dict) as key_provider:
+        result = adapter.run(
+            plan,
+            sources,
+            registry=get_default_registry(),
+            relationship_graph=graph,
+            namespace_registry=ns_registry,
+            key_provider=key_provider,
+        )
     layout = RunLayout.fixed(pipeline_yaml.parent)
     sink = DeliverySink.open(
         layout, config_dict, quiet_hooks(lambda item: None), mint_invocation_id()
