@@ -242,6 +242,12 @@ def report_scaffold(
         "from",
         code_style(", ".join(str(Locator(str(s))) for s in sources)),
     )
+    if scaffold.link_candidate_count > 0:
+        state.console.print(
+            f"{scaffold.link_candidate_count} shared key group(s) "
+            f"({scaffold.suggestion_counts['shared_key']} columns) set to hash, "
+            "one namespace per group. Check their # REVIEW: lines."
+        )
     if scaffold.kind == "decoy":
         state.console.print(
             hint("Next:"),

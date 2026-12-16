@@ -508,6 +508,11 @@ Use this inside a project (`decoy project new DIR`) to get a working pipeline yo
 end to end, then edit the rules to match your data. The wizard is the only interactive
 prompt in the CLI -- every other command is one-shot.
 
+A key-named column found in two or more csv or parquet files is set to `hash` in one
+namespace per group, for the files where it is stored as text or as a whole number (one
+shape per group). A float or timezone-naive timestamp copy of that key gets no `hash` and a
+note says why; the other copies can still form a group. Check each `# REVIEW:` line.
+
 **Usage**:
 
 ```console
