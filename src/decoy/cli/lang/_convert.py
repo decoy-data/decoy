@@ -198,4 +198,4 @@ def _to_decoy(pipeline: PipelineFile) -> tuple[str | None, list[Problem]]:
         refusal = exc
     # Built after the handler closes, so the refusal carries no `__context__`.
     diagnostic = refusal.diagnostic
-    return None, [Problem(diagnostic.code, checked(diagnostic.text, site="lang.convert"))]
+    return None, [Problem(diagnostic.code, checked(diagnostic.text, site="cli.lang_convert"))]
