@@ -614,7 +614,11 @@ else
   # Fetch + verify the signed version document.
   VDOC="$WORK/version.json"
   fetch "$DECOY_VERSION_URL" "$VDOC" || die "could not fetch version document: $DECOY_VERSION_URL"
-  fetch "$DECOY_VERSION_URL.$SIDEXT" "$WORK/vdoc.$SIDEXT" || die "could not fetch version-document signature"
+  # The raw Ed25519 `.sig` is always fetched: first_install re-checks it through key_rotation, so
+  # the shell verifier and the Python record read the same signed document on every route.
+  VDOC_SIG="$WORK/vdoc.sig"
+  fetch "$DECOY_VERSION_URL.sig" "$VDOC_SIG" || die "could not fetch version-document signature"
+  [ "$SIDEXT" = sig ] || fetch "$DECOY_VERSION_URL.$SIDEXT" "$WORK/vdoc.$SIDEXT" || die "could not fetch version-document signature"
   verify_file "$VDOC" "$WORK/vdoc" || die "version-document signature INVALID -- refusing (possible tampering)"
   info "version document signature verified"
 
@@ -793,7 +797,7 @@ DEST="$VERSIONS/$VERSION"
 if "$PYBIN" -I -B -m decoy.distribution.first_install --probe >/dev/null 2>&1; then
   if [ "$REPLACE" = 1 ]; then set -- --replace; else set --; fi
   DECOY_HOME="$DECOY_HOME" DECOY_BIN_DIR="$DECOY_BIN_DIR" \
-    "$PYBIN" -I -B -m decoy.distribution.first_install "$@" "$BUNDLE_ROOT" "$VERSION" ${FRESHNESS_DOC:+"$FRESHNESS_DOC" "$FRESHNESS_DOC.sig"} \
+    "$PYBIN" -I -B -m decoy.distribution.first_install "$@" "$BUNDLE_ROOT" "$VERSION" ${FRESHNESS_DOC:+"$FRESHNESS_DOC" "$VDOC_SIG"} \
     || die "could not install $VERSION (existing runtime, concurrent install, or placement failure) -- nothing was replaced"
 else
   [ "$REPLACE" = 0 ] || die "this bundle's installer cannot replace an existing install; use a newer --version"

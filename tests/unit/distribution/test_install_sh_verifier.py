@@ -415,6 +415,8 @@ def _case(tmp_path: Path, rel, kind: str, which: str, case: str) -> Path:
     data.write_bytes(rel.files[idx].read_bytes())
     sidecar = Path(f"{data}.{ext}")
     shutil.copy(f"{rel.files[idx]}.{ext}", sidecar)
+    if which == "vdoc" and kind == "sshsig":
+        shutil.copy(f"{rel.files[0]}.sig", f"{data}.sig")  # first_install always gets the raw .sig too
     if case == "missing":
         sidecar.unlink()
     elif case == "other_key":
@@ -463,6 +465,18 @@ def test_at_x1_negative_matrix(tmp_path, matrix_release, kind, which, case):
 
 
 # ----------------------------------------------------------------- static choke point
+@needs_openssl_route
+@needs_sshsig_route
+@needs_ssh_keygen
+def test_at_x1b_the_raw_version_document_signature_is_required_on_the_sshsig_route(tmp_path, matrix_release):
+    script, env, _ = _force("sshsig", tmp_path, matrix_release)
+    data = _case(tmp_path, matrix_release, "sshsig", "vdoc", "none")
+    Path(f"{data}.sig").unlink()
+    env["DECOY_VERSION_URL"] = f"file://{data}"
+    r = _run(script, env)
+    assert r.returncode == 1 and "could not fetch version-document signature" in r.stderr
+
+
 def _code(text: str) -> list[str]:
     return [line for line in text.splitlines() if not line.lstrip().startswith("#")]
 

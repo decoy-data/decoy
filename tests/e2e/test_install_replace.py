@@ -52,6 +52,14 @@ pytestmark = [
     pytest.mark.skipif(sys.platform.startswith("win"), reason="install.sh is POSIX-only"),
 ]
 
+# Every absolute path install.sh hands to first_install must be a file install.sh wrote: a missing one
+# is logged as `MISSING <path>` at call time, before the installer's workdir is removed.
+_LOG_PATH_ARGS = (
+    'case " $* " in *" decoy.distribution.first_install "*)\n'
+    '  for a in "$@"; do case "$a" in /*) [ -e "$a" ] || echo "MISSING $a" >> "$DECOY_HOME/../fi_paths.log";;\n'
+    '    esac; done; echo "$*" >> "$DECOY_HOME/../fi_calls.log";;\nesac\n'
+)
+
 # A bundle from before the signature argument: its first_install takes `<bundle> <version> [doc]`
 # and answers anything else with the usage error (exit 2), as the old helper did. It logs its call.
 _OLD_HELPER = """\
@@ -112,6 +120,7 @@ class Channel:
             "#!/bin/sh\n"
             'case " $* " in *" decoy.distribution.selfcheck "*) exit 0 ;; esac\n'
             + (_OLD_HELPER if self.old_helper else "")
+            + _LOG_PATH_ARGS
             + 'if [ "$3" = "-c" ]; then "'
             + sys.executable
             + '" -I -B -c "$4" "$5"; rc=$?; echo $rc >> "$DECOY_HOME/../verdict_rc.log"; exit $rc; fi\n'
@@ -185,7 +194,13 @@ class Channel:
         return (self.home / trust_state.TRUST_STATE_FILE).read_bytes()
 
     def install(
-        self, shell_pin: str, *args: str, main_pin: Path | None = None, stub_curl: bool = False
+        self,
+        shell_pin: str,
+        *args: str,
+        main_pin: Path | None = None,
+        stub_curl: bool = False,
+        script: Path = INSTALL_SH,
+        path_dirs: tuple[Path, ...] = (),
     ) -> Run:
         """Run install.sh with ``shell_pin`` (a PEM) as its pinned key. ``main_pin`` is the key the
         bundle's Python pins; it defaults to the shell's. ``stub_curl`` replaces the downloader with
@@ -213,8 +228,10 @@ class Channel:
             (stub / "curl").write_text(f'#!/bin/sh\necho called >> "{log}"\nexit 1\n')
             (stub / "curl").chmod(0o755)
             env["PATH"] = f"{stub}{os.pathsep}{env['PATH']}"
+        if path_dirs:
+            env["PATH"] = os.pathsep.join([*map(str, path_dirs), env["PATH"]])
         done = subprocess.run(
-            ["sh", str(INSTALL_SH), *args], env=env, capture_output=True, text=True, check=False
+            ["sh", str(script), *args], env=env, capture_output=True, text=True, check=False
         )
         calls = len(log.read_text().splitlines()) if log.exists() else 0
         return Run(done.returncode, done.stderr, calls)
@@ -544,3 +561,15 @@ def test_rotation_data_in_a_nested_extra_field_does_not_block_the_old_call(ch: C
 
     assert run.returncode == 0, run.stderr
     assert (ch.tmp / "old_helper.log").exists()
+
+
+def test_every_path_install_hands_first_install_is_a_file_install_wrote(ch: Channel) -> None:
+    ch.existing_home()
+    ch.publish(ch.pins.k1)
+
+    run = ch.install(public_pem(ch.pins.k1), "--replace")
+
+    assert run.returncode == 0, run.stderr
+    assert not (ch.tmp / "fi_paths.log").exists(), (ch.tmp / "fi_paths.log").read_text()
+    calls = (ch.tmp / "fi_calls.log").read_text()
+    assert "version.json" in calls and "vdoc.sig" in calls
