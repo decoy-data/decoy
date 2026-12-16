@@ -154,7 +154,7 @@ def test_every_source_item_has_a_row() -> None:
 
 def test_the_evidence_literal_in_the_map_is_the_one_the_writer_emits() -> None:
     writer = (ROOT / "src" / "decoy" / "cli" / "evidence.py").read_text(encoding="utf-8")
-    assert '_SCHEMA_VERSION = "cli-local-1"' in writer
+    assert '_SCHEMA_VERSION = "cli-evidence/v1"' in writer
 
 
 def test_the_json_row_is_backed_by_a_snapshot_with_every_json_command() -> None:

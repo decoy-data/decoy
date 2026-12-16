@@ -27,7 +27,7 @@
       "row_counts": {
         "t1": 4
       },
-      "schema_version": "cli-local-1",
+      "schema_version": "cli-evidence/v1",
       "strategies": [
         {
           "column": "id",

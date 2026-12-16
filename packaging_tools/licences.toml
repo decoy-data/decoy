@@ -560,6 +560,11 @@ version = "2026.6"
 spdx = "Apache-2.0"
 
 [[package]]
+name = "unicodedata2"
+version = "17.0.1"
+spdx = "Apache-2.0"
+
+[[package]]
 name = "urllib3"
 version = "2.8.0"
 spdx = "MIT"

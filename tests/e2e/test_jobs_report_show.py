@@ -180,7 +180,7 @@ def test_report_show_includes_key_fields(tmp_path: Path) -> None:
     result = runner.invoke(app, ["report", "show", str(evidence_path)], catch_exceptions=False)
     assert result.exit_code == 0
     output = result.output
-    assert "cli-local-1" in output or "sha256:" in output or "pipeline" in output.lower()
+    assert "cli-evidence/v1" in output or "sha256:" in output or "pipeline" in output.lower()
 
 
 # ---------------------------------------------------------------------------

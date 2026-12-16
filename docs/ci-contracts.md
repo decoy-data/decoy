@@ -29,7 +29,7 @@ typed model and drift-tested byte for byte); a runnable example is
 | `pipelines` | 1-32 `{id, path}`; repo-relative regular files; no absolute, `..`, NUL, symlink escape, or duplicate resolved paths |
 | `checks.validation` | `{enabled=true, mode=full\|config, pipelines=<all>, fail_on_warning=true}` |
 | `checks.drift` | 0-32 `{id, baseline, current, blocking=true}` saved scan JSON pairs |
-| `checks.evidence` | 0-32 `{id, manifest}` `cli-local-1` evidence manifests |
+| `checks.evidence` | 0-32 `{id, manifest}` `cli-evidence/v1` evidence manifests (`cli-local-1` still read) |
 | `checks.regression_suites` | 0-16 `{id, suite}`; **any entry is refused** until a public F12 runner exists (`ci.regression_runner_unavailable`) |
 | `staged_scan` | `{enabled=false, patterns[], limits}`; enabled needs 1-32 patterns |
 | pattern | `{id, literal, paths[1+], exclude_paths[]}`; literal is 4-128 UTF-8 bytes, no control characters; globs are repo-root relative using `*`, `**`, `?` only |
@@ -96,7 +96,7 @@ refuses the manifest in every command, and `report diff` reads each side's outpu
 manifest's own project. Every
 reader (`ci check` and the `decoy report` commands) parses the file through one strict reader
 with the schema the writer checks its own output against: the top level must be a JSON object,
-`schema_version` exactly `cli-local-1`, `path_base` absent or `"project"`, `pipeline_path`,
+`schema_version` `cli-evidence/v1` or the older `cli-local-1`, `path_base` absent or `"project"`, `pipeline_path`,
 `pipeline_fingerprint` and `manifest_hash` non-empty strings, both fingerprint groups objects
 of entries with a non-empty `path` and a string or null `fingerprint`, and the other known
 fields of their exact recorded type (`true` is not an integer and `"12"` is not a number, for

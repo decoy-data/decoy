@@ -154,10 +154,10 @@ def test_build_manifest_required_fields(tmp_path: Path):
 
 
 def test_build_manifest_producer_and_schema_version(tmp_path: Path):
-    """producer is 'decoy-cli'; schema_version is namespaced 'cli-local-1'."""
+    """producer is 'decoy-cli'; schema_version is namespaced 'cli-evidence/v1'."""
     manifest, _, _, _ = _build_test_manifest(tmp_path)
     assert manifest["producer"] == "decoy-cli"
-    assert manifest["schema_version"] == "cli-local-1"
+    assert manifest["schema_version"] == "cli-evidence/v1"
 
 
 def test_build_manifest_fingerprints_are_sha256_prefixed(tmp_path: Path):

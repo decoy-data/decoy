@@ -170,7 +170,7 @@ def ci_manifest(
 
 
 def make_evidence(repo: Path, rel: str = "build/evidence.json") -> Path:
-    """Produce a REAL cli-local-1 evidence manifest by running the pipeline."""
+    """Produce a REAL cli-evidence/v1 evidence manifest by running the pipeline."""
     (repo / Path(rel).parent).mkdir(parents=True, exist_ok=True)
     proc = run_decoy(
         [

@@ -307,7 +307,7 @@ def test_manifest_records_format_and_layout(tmp_path: Path) -> None:
     config = _csv_config(tmp_path, targets)
     manifest = _run_evidence(config, tmp_path / "ev.json")
     entries = manifest["output_fingerprints"]
-    assert manifest["schema_version"] == "cli-local-1"
+    assert manifest["schema_version"] == "cli-evidence/v1"
     assert {k: v.get("format") for k, v in entries.items()} == {
         "a": "csv",
         "b": "parquet",
