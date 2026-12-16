@@ -15,7 +15,7 @@ The row has two parts.
 - Part A. Synthea in the test suite. A small, realistic multi-table set (linked keys, dates, nulls, messy text) drives end-to-end tests of masking and generation through the real CLI (`decoy run`, and `decoy init` and `decoy scan` where they help).
 - Part B. CLI prod-sim. A CI-style harness runs many `decoy run` jobs at once, with mixed sizes (about 1k, 10k and 100k rows), on the Dell test node. It runs nightly or on demand, never per PR.
 
-When (decided 2026-12-16): the row is worked after the V1 build is done (build-done date 2027-01-01) and before full QA ends (QA pass 2027-01-02 to 2027-01-15). Both parts land in that window. Part A lands first, early in the QA window, so QA runs with it. After that, part B is a standing pre-release check for every 1.x release.
+When (decided 2026-12-16): the row is worked after the V1 build is done (build-done date 2027-01-01) and before full QA ends (QA pass 2027-01-02 to 2027-01-15). Both parts land in that window. Part A lands first, early in the QA window, so QA runs with it. B2 alone also waits on engine M3, CLI M5 and the CLI engine pin bump (5.4.1). After that, part B is a standing pre-release check for every 1.x release.
 
 Risk: R1 for every slice. The row adds tests and test tooling and changes no product code. Part A checks leaks and joins, so each part A slice gets the hot-lane `/code-review` level (masking and FK). A slice that finds it needs a `src/` change stops; the fix is its own row.
 
@@ -29,7 +29,7 @@ When the last slice is done:
 - G4. Two mask runs with the same input and the same mask secret give byte-identical data files. A run with another secret changes every keyed column.
 - G5. Generation from the subset's schema keeps the table set, the column names and types, and the FK shape: every generated child key exists in its generated parent. Two runs with the same master key give byte-identical files.
 - G6. One prod-sim command runs a fixed job list on the Dell, serial first and then N jobs at once. Per job it reports the exit code against the expected one, whether the concurrent output equals the serial output, the wall time and the peak RSS. It fails when any check fails.
-- G7. In prod-sim, a job that does not fit its memory limit ends with a coded refusal that names the estimate, the budget and the limit (MEMLIMIT-REFUSE), never a kernel kill. Until MEMLIMIT-REFUSE merges, that cell is reported as a known gap with the row id, not as a pass.
+- G7. In prod-sim, each memory cell is a linked job that `auto` routes to `sequential`, run in a `systemd-run` scope with a known `MemoryMax`. It exits 0. Its stderr carries the M5 notice line, and the line's host limit equals the scope's `memory.max`. This is the merged engine contract (`E:docs/plans/2026-12-14-memlimit-csv-once.md:26` and `:38`): a linked auto sequential job whose fit is unproven runs, and with a known host limit it sends one value-free notice before masking starts. Prod-sim has no refusal cell (section 5.4.1 says why).
 - G8. In prod-sim, concurrent jobs do not share a run folder, a run id, a temp file or a library record. `decoy library fsck` passes after every burst, and no job leaves files in its temp folder.
 - G9. Prod-sim runs nightly on the Dell and on demand, and is a row of the release-readiness template for 1.x releases.
 
@@ -52,8 +52,8 @@ Searched 2026-12-16: the CLI repo, the engine repo and its local branches, the p
 | A small subset that keeps every FK | A dependency-closed prefix: take a fixed set of root rows, then a child row only when each of its non-null parents is in. This is the usual subsetting method (Jailer, `pg_sample`, and Decoy's own `decoy subset`). | Port the closure from `P:scripts/prod-sim/prodsim_data/expand.py` (its "partial replica" path) and the table registry from `P:.../registry.py`. |
 | Leak checks over every output | The QA invariant I1 (cell rules per strategy) and the needles sweep (`scripts/qa/sweep.py`, salted refusal set, whole-token match). | Reused as they are. |
 | Join, repeat, row and schema checks | QA invariants I2 (`i2_foreign_keys.check_fk`), I3 (`i3_repeat.compare` with `PROMISES`), I4, I5, I6. | Reused as they are. |
-| Running one `decoy` process under watch | `scripts/bench/_supervise.py`: own process group, monotonic timing, 100 ms RSS sampling of the whole tree, group kill on timeout, `classify` and `capacity_code`. | Every prod-sim job. |
-| A memory limit per job | cgroup v2 `memory.max`, set with `systemd-run --user --scope -p MemoryMax=<bytes>` (systemd.resource-control(5)). | B2 cells. B0 checks that the Dell's WSL user manager can create such a scope. |
+| Running one `decoy` process under watch | `scripts/bench/_supervise.py`: own process group, monotonic timing, 100 ms RSS sampling of the whole tree, group kill on timeout, `classify` and `capacity_code`. | Every prod-sim job. B0 renames the module to the public `scripts/bench/supervise.py` (5.7). |
+| A memory limit per job | cgroup v2 `memory.max`, set with `systemd-run --user --scope -p MemoryMax=<bytes>` (systemd.resource-control(5)). The engine reads the limit it is under through `kill_ceiling()`, which calls `detect_effective_memory_bytes` (`E:docs/plans/2026-12-14-memlimit-csv-once.md`, section 2.1). | B2 cells. B0 checks that the Dell's WSL user manager can create such a scope. |
 | Running on the Dell without spilling | `~/bin/vm-run cli` with `VMRUN_LINUX=1` skips the Mac. `~/.config/decoy/gcp-off` exists (since 2026-12-01), so no GCP VM is in the pool. | Nightly placement (B3), plus the harness's own host check (5.4). |
 
 Custom code that remains: one Synthea subset module (ported), the e2e tests, one prod-sim runner with a job table, and one cron wrapper. Nothing found runs many CLI jobs at once and compares each with its own serial run.
@@ -71,7 +71,7 @@ Custom code that remains: one Synthea subset module (ported), the e2e tests, one
 
 ### 4.2 Tests and tiers
 
-- CLI e2e tests are in `tests/e2e/` (about 160 entries). They run the CLI in a subprocess with `tests/child_env.py` and the test secret from `tests/keyed_secret.py`. `tests/run_outputs.py` finds a run's files through `out/<name>/<run-id>/` and `LATEST`.
+- CLI e2e tests are in `tests/e2e/` (143 entries, counted 2026-12-16 with `ls tests/e2e | wc -l`). They run the CLI in a subprocess with `tests/child_env.py` and the test secret from `tests/keyed_secret.py`. `tests/run_outputs.py` finds a run's files through `out/<name>/<run-id>/` and `LATEST`.
 - The F31 canary harness (`tests/e2e/f31_canary/_harness.py`) plants markers and searches every surface of one command, with home and config folders inside the observed root.
 - Tests import the QA tooling by path: `tests/e2e/qa/conftest.py` adds the repo root to `sys.path`, and the `tests/unit/qa/` tests import `scripts.qa`.
 - Pytest markers: `serial`, `companion_requirement`, `plain_sink_text` (`pyproject.toml:310`). Opt-in node suites use an environment switch: `DECOY_QA_NODE_E2E=1` (`tests/e2e/qa/_node.py`) and `DECOY_RUN_STREAM_PERF`. Hypothesis is a dev dependency.
@@ -84,12 +84,15 @@ Custom code that remains: one Synthea subset module (ported), the e2e tests, one
 - Run folder: `<project>/out/<name>/<run-id>/`. A run id is `<UTC start to microseconds>Z-<8 hex>`, plus 4 more hex per clash (`src/decoy/cli/io/_run_id.py`).
 - `out/<name>/LATEST` is swapped under a lock with a 30 s wait (`src/decoy/cli/io/_pointer.py:38`).
 - Library records are on by default. The library lock is SQLite `BEGIN IMMEDIATE` on `library/index.sqlite` (`src/decoy/cli/library/_index.py`). A store failure warns and never fails the run, so prod-sim must count records itself. `decoy library fsck` exists (`_fsck.py`).
-- MEMLIMIT-REFUSE (`docs/roadmap/groups/run.md:29`) is NOT STARTED. Today the 10M standard job under an 8 GB limit is killed by the kernel with no message.
+- MEMLIMIT-REFUSE (`docs/roadmap/groups/run.md:29`; the row still says NOT STARTED). The engine plan is merged: `E:docs/plans/2026-12-14-memlimit-csv-once.md`. Slice state on 2026-12-16: M1 merged (engine #1093, 2026-12-15); M2 is engine #1105, open and in its gate; M3 is being built; M4 and the CLI slice M5 are not started. M5 needs M3 and an engine pin bump in the CLI (`:171`).
+- The contract that prod-sim checks (engine plan `:26`, `:38`, `:255` to `:256`, `:288`, `:322`): a linked job that `auto` routes to `sequential` is refused only when a strict lower bound on its memory is over the host or cgroup limit. Otherwise it runs. When the host limit is known, it first sends the notice `fk_sequential_fit_unverified` with the counts `lower_bound_bytes`, `budget_bytes` and `host_limit_bytes`. M5 prints it on stderr as "Memory fit not proven: lower bound {n} bytes, budget {n} bytes, host limit {n} bytes. The run continues." It prints in non-TTY runs and `--quiet` hides it. A forced `execution_mode` gets no check and no notice. The audit job d1 (10M rows, 8 GB) is not refused: its floor is about 2.52 GB, so it gets the notice and the kernel may still kill it (`:38`, `:288`).
 
 ### 4.4 Nodes
 
 - Dell 5820 WSL2 (`dell-wsl`, hostname `dell-5820-dev`): 26 threads, about 43 GB, vm-run slots 0 to 5, three T3 lanes. User systemd units run there (the gate runners), so `systemd-run --user` should work. B0 confirms it.
-- `~/bin/vm-run`: `VMRUN_TIMEOUT_MIN` default 90, stall guard 15 min, exit 124 on stall or timeout.
+- `~/bin/vm-run`: usage `vm-run <repo> <worktree-dir> <command...>` (`~/bin/vm-run:4`). The second argument is a worktree path; vm-run makes the run label from it (`LABEL=w<md5 of path>-<pid>-<time>`). `VMRUN_TIMEOUT_MIN` default 90, stall guard 15 min, exit 124 on stall or timeout.
+- Native companion on the Dell: the vm-run and T3 venvs (`venv-engine*`, `venv-cli*`) have no native companion, so native tests skip there. `/home/louis/decoy/venv-native-lock` is lock-faithful with the companion (built 2026-11-23, node directory). It is an engine venv; B0 builds the CLI equivalent (5.4).
+- The result JSON of `decoy run` carries `route` and `native` (`applicable`, `state` of `pandas`, `native` or `unified_slice`) (`src/decoy/cli/run/_result.py:219` to `:226`, `:293` to `:295`). `decoy info --json` reports `native_companion` (`src/decoy/cli/info.py:60`).
 
 ## 5. Design
 
@@ -101,11 +104,21 @@ New module `C:scripts/qa/corpus/synthea.py`, standard library only, next to `fet
 fetch.py (sha256 checked)  ->  python -I -m scripts.qa.corpus.synthea subset --tier T --out DIR
     registry: tables, primary keys, FKs with nullability (ported from P:registry.py, checked against apr2020 headers)
     roots: patients ordered by sha256(salt + Id); take the first K
-    closure: a child row is kept only when every non-null FK parent is kept
-    caps: per tier, at most E encounters per patient (latest first); encounter children follow
-    side tables (organizations, providers, payers): kept only when referenced
+    pass 1, down: keep the encounters of each kept patient (at most E per patient, latest first, per tier),
+                  then every clinical row whose PATIENT and non-null ENCOUNTER are kept
+    pass 2, up: for every kept row, add each non-null FK parent that is not kept yet
+                (organizations, providers, payers); repeat until a pass adds nothing
     output: one CSV per table + subset.toml (tier, source sha256, rows and sha256 per file)
 ```
+
+The closure is a downward pass from the roots, then an upward parent pass. A0 checks four properties on every tier it builds and in its Hypothesis tests:
+
+- Every root is kept.
+- Every capped child of a kept root is kept: each of the first E encounters of a kept patient, and each clinical row that hangs from a kept patient and a kept encounter.
+- Every kept parent is referenced by a kept row, or is a root.
+- Every non-null FK of every kept row points to a kept row.
+
+The builder exits non-zero and writes nothing when a property fails.
 
 Tables: `patients`, `encounters`, `conditions`, `medications`, `observations`, `procedures`, `immunizations`, `allergies`, `organizations`, `providers`, and `payers` if the apr2020 headers have it. A0 reads the headers and fails closed when a registry column is missing. Claims tables come in only if the apr2020 bundle has them; nothing depends on them.
 
@@ -145,7 +158,8 @@ Mask pipeline `tests/fixtures/synthea_small/mask.yaml`, with documented strategi
 | `patients.Id` and every FK to it | keyed `hash` | the join must survive |
 | `encounters.Id` and every FK to it | keyed `hash` | a second FK level |
 | `patients.FIRST`, `LAST`, `MAIDEN` | `faker` | realistic names, with nulls |
-| `patients.SSN`, `DRIVERS`, `PASSPORT` | `fpe` or `redact` | formatted identifiers, with nulls |
+| `patients.SSN`, `DRIVERS` | keyed `fpe` | formatted identifiers, with nulls |
+| `patients.PASSPORT` | `redact` | the one strategy that does not use the secret |
 | `patients.BIRTHDATE`, `DEATHDATE` | `date_shift` | a mostly-null date |
 | `patients.ADDRESS`, `CITY`, `ZIP` | `faker` | address fields |
 | `encounters.START`, `STOP` | `date_shift` | datetimes |
@@ -156,14 +170,16 @@ Checks, each through an existing invariant:
 1. I6: exit 0 and the result JSON reports success.
 2. I2: `check_fk` for each registry FK, on input and output. Orphans after equal orphans before (zero for a closed subset). Null keys stay null.
 3. I1: `check_cells` per column with its strategy's rule. Name columns use the marker rule (4.1).
-4. Needles: the refusal set holds every source cell of every replaced column. The sweep reads the data files, stdout, stderr, the `--json` result and the library record payloads. Exit 1 (nothing found) passes. Exit 2 (read nothing) fails.
+4. Needles, with the refusal-set rule. The refusal set is every distinct non-null source value of every replaced column (every column that is not `passthrough`), minus any value that also appears in a column the config keeps (a `passthrough` column or a column the config does not name). The test records both counts: values taken from replaced columns, and values dropped because a kept column holds them. It fails when the set is empty. The sweep reads the data files, stdout, stderr, the `--json` result and the library record payloads. Exit 1 (nothing found) passes. Exit 0 (a finding) and exit 2 (read nothing) fail. Part B and AT-9 use the same rule.
 5. I3: a second run in a fresh project with the same secret. Data files compared by sha256; the result JSON with the `VOLATILE` members removed. Promise `rerun-same-mask-secret` (`docs/cli-reference.md:108`).
-6. A third run with another secret: each keyed column differs in at least one non-null cell, which proves the secret is used.
+6. A third run with another secret. The keyed columns are: `patients.Id` and every FK to it (`encounters.PATIENT` and the `PATIENT` column of `conditions`, `medications`, `observations`, `procedures`, `immunizations`, `allergies`); `encounters.Id` and every FK to it (the `ENCOUNTER` column of the same six tables); `patients.FIRST`, `LAST`, `MAIDEN`, `SSN`, `DRIVERS`, `BIRTHDATE`, `DEATHDATE`, `ADDRESS`, `CITY`, `ZIP`; `encounters.START`, `STOP`. Each must be deterministic (check 5 compares it column by column) and must depend on the secret: under the other secret it differs in at least one non-null cell. `patients.PASSPORT` (`redact`) is the only replaced column left out. A test asserts that this list equals the set of replaced columns in `mask.yaml` minus `redact` ones, so a column added later cannot be missed. A strategy that is deterministic but ignores the secret is a product finding with its own row, not a test exception (masking is deterministic for every strategy, owner 2026-12-11).
 7. I4 and I5: row counts equal; columns and types equal.
 
 Generation (`-m generate` with `--master-key`): I5 schema equal to the subset's, I4 `check_generate` counts, FK shape (every generated child key is in its generated parent; a parent with no child is allowed) and I3 `generate-same-master-key` byte equality.
 
 Init and scan (best effort, the 2026-12-10 rule): `decoy scan` over the fixture flags at least the name, SSN, address and birth date columns of `patients`. That is a floor, so a new detection is not a failure. `decoy init` over the fixture writes a `.decoy` that compiles, and its `decoy run` exits 0 and passes the needle check.
+
+Native route. On CI and in the Dell vm-run venvs the companion is absent, so these tests take the Python route there. One opt-in run covers the native route: with `DECOY_QA_NODE_E2E=1` (the switch of `tests/e2e/qa/_node.py`; without it these assertions skip), the same tests run on the Dell under the native CLI venv of 5.4, and each mask and generate run must also report `native.state` equal to `native` in its result JSON. A2 adds the switch; AT-11 records the run.
 
 Size: about 1,500 input rows and at most 3 runs per test. Every test is in the normal parallel pass; none is `serial`.
 
@@ -172,27 +188,41 @@ Size: about 1,500 input rows and at most 3 runs per test. Every test is in the n
 New package `C:scripts/qa/prodsim/`, not shipped in the wheel, under the CODEMAP "QA tooling" row:
 
 ```
-python -I -m scripts.qa.prodsim.run --jobs docs/qa/prodsim/jobs.toml --corpus-root ~/decoy-qa-corpus --work DIR --concurrency N
-  0. host check: hostname dell-5820-dev, cgroup v2, ~/.config/decoy/gcp-off present; else exit 2
+python -I -m scripts.qa.prodsim.run --jobs docs/qa/prodsim/jobs.toml --corpus-root ~/decoy-qa-corpus --work DIR --concurrency N --native-venv PATH
+  0. host check: hostname dell-5820-dev, cgroup v2, ~/.config/decoy/gcp-off present,
+     the native venv's `decoy info --json` reports a working native_companion; else exit 2
   1. build tiers s, m, l with synthea.py (cached by tier and source sha256)
-  2. serial pass: each job once, alone, under _supervise.supervise -> reference digests
+  2. serial pass: each job once, alone, under scripts.bench.supervise -> reference digests
   3. burst pass: every job again, N at a time, order shuffled with a recorded seed
-  4. judge each job: I6 exit, I3 compare with its serial run, wall time, peak RSS
+  4. judge each job: I6 exit, route and native fields, I3 compare with its serial run, wall time, peak RSS
   5. judge the burst: the isolation checks below
   6. write results.json (value-free); exit 0 only when every check passed
 ```
 
-`docs/qa/prodsim/jobs.toml` holds about 16 jobs: mask and generate at `s`, `m` and `l`, CSV and Parquet output, most in their own project and four in one shared project with the same pipeline name. Each job names its expected exit and, for B2 cells, its memory limit.
+`docs/qa/prodsim/jobs.toml` holds about 16 jobs: mask and generate at `s`, `m` and `l`, CSV and Parquet output, most in their own project and four in one shared project with the same pipeline name. Each job names its expected exit, its expected route (`native` by default, or `python`), and for B2 cells its memory limit. At least one `m` or `l` job is marked `uses_scratch = true` (a chunked job that spills to its temp folder). `_judge.py` refuses a job table that has no such job, or a job whose arguments hold `--no-native`.
+
+Native route (the 1.x gate must test what users run). Jobs run under a CLI venv on the Dell that has the native companion, built in B0 the way `venv-native-lock` was (lock-faithful, plus the companion wheel). The harness runs `decoy` from that venv with the vm-run snapshot's `src/` first on `PYTHONPATH`, so the CLI code under test is the candidate's. The host check also confirms that the venv's engine version equals the CLI's engine pin. If B0 finds the `PYTHONPATH` method does not load the snapshot's CLI, B0 stops and reports. `_judge.py` reads `route` and `native` from each job's result JSON. A job that did not run native (`native.state` is not `native`) fails, unless its row in the job table says `python`.
 
 Isolation checks after the burst:
 
 - Every run id is distinct, and each run folder holds only its own job's files.
 - In the shared project, `LATEST` names one of the clean runs, and that run's files are complete.
 - `decoy library fsck` exits 0 in each project, and the library holds one evidence record and one run-result record per job.
-- Each job has its own `TMPDIR` under the work folder. After the burst each is empty. A file left behind names its job.
-- The needle sweep reads every job's stdout and stderr.
+- Each job has its own `TMPDIR` under the work folder, created with mode 0700, and the harness checks the mode before the job starts. After the burst each is empty. A file left behind names its job.
+- A job marked `uses_scratch` must have written to its `TMPDIR`: the harness samples the folder while the job runs (with the RSS sample) and records the peak file count. A peak of zero fails the job, so the empty-after check cannot pass on a job that never used scratch.
+- The needle sweep reads every job's stdout and stderr, with the refusal-set rule of 5.3 check 4 built per tier.
 
-Results are value-free: job id, tier, mode, exit, expected exit, digest match, wall seconds, peak RSS bytes, reason code, known gap. No cell value, data path or source text. The Dell keeps the last 30 nights under `~/decoy/prodsim/`.
+Results are value-free: job id, tier, mode, exit, expected exit, route, native state, digest match, wall seconds, peak RSS bytes, peak scratch file count, reason code, and for B2 cells the notice host limit and the scope's `memory.max`. No cell value, data path or source text. The Dell keeps the last 30 nights under `~/decoy/prodsim/`.
+
+#### 5.4.1 Memory cells (B2)
+
+The contract comes from the merged engine plan `E:docs/plans/2026-12-14-memlimit-csv-once.md` (lines 26, 38, 255 to 256, 288, 322), not from the CLI roadmap row text.
+
+- A B2 cell is a linked mask job at tier `m` or `l` whose config leaves `execution_mode` at `auto`, which routes it to `sequential`. The result JSON's route must say sequential; else the cell fails as misconfigured.
+- It runs as `systemd-run --user --scope -p MemoryMax=<bytes> -- decoy run ...`, with `MemoryMax` at twice the job's serial peak RSS. The harness reads the scope's `memory.max` from its cgroup (`systemctl --user show -p ControlGroup` on the scope unit, then the `memory.max` file).
+- Pass: exit 0; stderr holds exactly one M5 line, "Memory fit not proven: lower bound {n} bytes, budget {n} bytes, host limit {n} bytes. The run continues."; the host limit in that line equals the scope's `memory.max`; the output digest equals the serial digest. No B2 job passes `--quiet` or forces an `execution_mode`, because either one removes the notice by contract. `_judge.py` refuses a job table that does.
+- No refusal cell. A refusal needs a strict lower bound over the limit. The engine's M3 tests (engine AT-4, the 104-byte floor fixture in `test_resident_fit_decision.py`) and M4 tests cover it with exact byte counts. A prod-sim refusal cell would need a `MemoryMax` under a floor of a few MB for these tiers, and it would test only that same comparison.
+- A SIGKILL or exit 137 is a contract failure only for a job that the contract says to refuse, and prod-sim has none. In a B2 cell a kill means the limit was set too tight: the run fails with the cause `setup: memory limit too tight`, which is never counted as a pass and never filed as a product defect.
 
 ### 5.5 How this differs from platform prodsim (B-11)
 
@@ -208,16 +238,17 @@ B-11 stays with Platform V1. This row ports two modules from the platform toolki
 
 ### 5.6 Nightly and release use
 
-`~/bin/prodsim-nightly` runs from the devbox cron at 02:00 CST (08:00 UTC): `VMRUN_LINUX=1 VMRUN_TIMEOUT_MIN=120 vm-run cli <main worktree> '$PY -I -m scripts.qa.prodsim.run ...'`. The harness's own host check refuses any node but the Dell. On failure it posts one plain Slack line through `slack-notify.sh`. `node-watch` shows the slot as `prodsim`. `prodsim-nightly --now` is the on-demand form. A vault runbook holds both commands.
+`~/bin/prodsim-nightly` runs from the devbox cron at 02:00 CST (08:00 UTC): `VMRUN_LINUX=1 VMRUN_TIMEOUT_MIN=120 vm-run cli <path of a clean main worktree> '$PY -I -m scripts.qa.prodsim.run ...'`. The second argument is a worktree path; vm-run makes the run label from it (4.4). The harness's own host check refuses any node but the Dell. On failure it posts one plain Slack line through `slack-notify.sh`. `node-watch` shows the slot as `prodsim`. `prodsim-nightly --now` is the on-demand form. The vault note `10_Projects/decoy/OWNER-COMMAND-cli-prodsim.md` holds both commands.
 
-For 1.x, the release-readiness template gets one row: prod-sim on the candidate SHA, exit 0, evidence the `results.json` path.
+For 1.x, the release-readiness template gets one row in gate `G4` (QA on the frozen heads, `docs/release/gates.md:22`): prod-sim on the candidate SHA, exit 0, B2 cells included, evidence the `results.json` path.
 
 ### 5.7 Design notes
 
 - New structure: one subset module and one harness package. Each fact has one home: the table registry and tier table in `synthea.py`, the job list in `jobs.toml`, the checks in the existing invariants. The harness adds no second leak, FK or repeat check.
-- Pattern followed: dependency-closed prefix subsetting (platform `expand.py`, Jailer, `pg_sample`); supervised child runs (`scripts/bench/_supervise.py`); the opt-in node suite (`DECOY_QA_NODE_E2E`).
+- Pattern followed: dependency-closed prefix subsetting (platform `expand.py`, Jailer, `pg_sample`); supervised child runs (`scripts/bench/supervise.py`, renamed in B0); the opt-in node suite (`DECOY_QA_NODE_E2E`).
 - Consumers: `synthea.py` is called by A1 (one derivation of tier `t`) and by B0 on every run. It merges in A0 before B0, which this plan names as its later consumer.
-- Imports: `scripts/qa/prodsim/` imports `scripts.bench._supervise` and `scripts.qa.invariants`, both test tooling. It imports no private product module (the rule of both CODEMAP rows). It runs `decoy` only as a subprocess.
+- Public seam: B0 renames `scripts/bench/_supervise.py` to `scripts/bench/supervise.py`, so `supervise`, `classify` and `capacity_code` have a public name. B0 updates every importer in the same PR (`scripts/bench/publish.py`, `scripts/bench/_attempt.py`, `tests/unit/bench/test_supervise.py`, `test_publish.py`, `test_attempt.py`, and the CODEMAP entry), with no alias module left behind (pre-GA hard delete). Prod-sim never imports a private `_` module.
+- Imports: `scripts/qa/prodsim/` imports `scripts.bench.supervise` and `scripts.qa.invariants`, both test tooling. It imports no private product module (the rule of both CODEMAP rows). It runs `decoy` only as a subprocess.
 - Rejected: a pytest marker for prod-sim inside `tests/`. A burst of 16 jobs is a node run of many minutes, not a test, and it would leave T1 anyway.
 - Rejected: replicas with remapped keys to reach larger sizes. No huge runs; the sample is big enough.
 
@@ -227,16 +258,16 @@ Order: part A first (A0 to A4), early in the QA window (2027-01-02 on). Part B n
 
 | Slice | Repo | Touches | Tests | Risk | After |
 |---|---|---|---|---|---|
-| A0 | CLI | New `scripts/qa/corpus/synthea.py`: the registry (ported from `P:scripts/prod-sim/prodsim_data/registry.py`, trimmed to these tables and checked against the apr2020 headers), the seeded root order, the closure and caps (ported from the partial path of `P:.../expand.py`), the tier table of 5.1, the staged write, a `subset` subcommand. Add the module to the CODEMAP "QA tooling" row. About 300 lines. | New `tests/unit/qa/test_synthea_subset.py` on tiny hand-made bundles (the `P:tests/prodsim/test_datasets.py` pattern, no real data). Hypothesis property: for any small generated bundle, every kept child's non-null parents are kept, and the same input gives the same bytes. Cases: a null FK keeps its row; a missing registry column exits non-zero and writes nothing; a wrong source sha256 is refused. Mutation: keep children without the parent check; the property goes red. About 200 lines. | R1 | V1 build done (decided 2026-12-16) |
+| A0 | CLI | New `scripts/qa/corpus/synthea.py`: the registry (ported from `P:scripts/prod-sim/prodsim_data/registry.py`, trimmed to these tables and checked against the apr2020 headers), the seeded root order, the closure and caps (ported from the partial path of `P:.../expand.py`), the tier table of 5.1, the staged write, a `subset` subcommand. Add the module to the CODEMAP "QA tooling" row. About 300 lines. | New `tests/unit/qa/test_synthea_subset.py` on tiny hand-made bundles (the `P:tests/prodsim/test_datasets.py` pattern, no real data). Hypothesis properties for any small generated bundle: the four closure properties of 5.1, and the same input gives the same bytes. Cases: a null FK keeps its row; a missing registry column exits non-zero and writes nothing; a wrong source sha256 is refused. Mutations: skip the upward pass (the FK property goes red); drop one root (the root property goes red); keep a parent nothing references (the referenced property goes red). About 200 lines. | R1 | V1 build done (decided 2026-12-16) |
 | A1 | CLI | D-1 (a): `tests/fixtures/synthea_small/` with the tier `t` CSVs (about 1,500 rows, about 300 KB), `LICENSE`, `NOTICE`, `subset.toml`; one line in the CLI `NOTICE`; one sentence at `docs/qa/beta-program.md:125`. D-1 (b) instead: a session fixture in `tests/e2e/synthea/conftest.py` that fetches and derives, and no data files. About 120 lines either way. | New `tests/e2e/synthea/test_fixture_digest.py`: each file's sha256 equals `subset.toml` (walks the toml, not a fixed list), and `LICENSE` and `NOTICE` exist. One re-derivation of tier `t` from the pinned zip on the Dell, diffed with the committed files, recorded in the PR. | R1 | A0; D-1 |
-| A2 | CLI | `tests/e2e/synthea/conftest.py`, `tests/fixtures/synthea_small/mask.yaml`, `tests/e2e/synthea/test_mask_synthea.py`: mask checks 1 to 7 of 5.3. About 400 lines. | The file. Fail-before, recorded in the PR: `patients.Id` on `faker` instead of keyed `hash` turns the I2 check red; `SSN` on passthrough turns the needle check red. | R1 | A1 |
+| A2 | CLI | `tests/e2e/synthea/conftest.py`, `tests/fixtures/synthea_small/mask.yaml`, `tests/e2e/synthea/test_mask_synthea.py`: mask checks 1 to 7 of 5.3, the keyed-column list of check 6, the refusal-set rule of check 4, and the opt-in native assertion (`DECOY_QA_NODE_E2E`). About 450 lines. | The file. Fail-before, recorded in the PR: `patients.Id` on `faker` instead of keyed `hash` turns the I2 check red; `SSN` on passthrough turns the needle check red; a refusal set forced empty turns check 4 red. One opt-in native run on the Dell (AT-11). | R1 | A1 |
 | A3 | CLI | `tests/e2e/synthea/test_generate_synthea.py` and `tests/fixtures/synthea_small/generate.yaml`: the generation checks of 5.3. About 250 lines. | The file. Fail-before: drop one FK from the generate config; the FK shape check goes red. | R1 | A1 |
 | A4 | CLI | `tests/e2e/synthea/test_init_scan_synthea.py`: the scan floor and the init round trip of 5.3. About 200 lines. | The file. | R1 | A1 |
-| B0 | CLI | New `scripts/qa/prodsim/run.py` and `_judge.py`: host check, tier build through `synthea.py`, serial pass, burst pass, per-job judging with `_supervise` and the invariants, `results.json`. Add the package to the CODEMAP "QA tooling" row. Run `systemd-run --user --scope -p MemoryMax=1G true` on the Dell and record the output in the PR. About 400 lines. | New `tests/unit/qa/prodsim/test_run.py` with a stub `decoy` script: a job whose burst output differs from its serial output fails; a wrong exit fails; a job past its timeout is killed with its children and reported; the host check refuses another hostname; `results.json` holds no value from the stub's input. Mutation: compare the burst digest with itself; the differing-output test goes red. About 250 lines. | R1 | A0 |
-| B1 | CLI | `docs/qa/prodsim/jobs.toml` (the job list of 5.4) and the isolation checks: distinct run ids, own files per run folder, `LATEST` valid, `library fsck`, one record pair per job, each `TMPDIR` empty, needle sweep on stdout and stderr. About 350 lines. | Extend `test_run.py`: two stub jobs that write one run folder fail; a stub that leaves a temp file fails and names its job; a stub library with a missing record fails. First real run on the Dell with all tiers, recorded in the PR (`results.json` and the vm-run log). | R1 | B0 |
-| B2 | CLI | Memory cells: a job with `memory_max` runs under `systemd-run --user --scope -p MemoryMax=`. Pass is exit 0, or the MEMLIMIT-REFUSE reason with estimate, budget and limit in the JSON envelope. A signal kill or exit 137 fails. Until MEMLIMIT-REFUSE merges, these cells report `known-gap MEMLIMIT-REFUSE` and do not fail the run. About 200 lines. | Extend `test_run.py`: a stub killed by SIGKILL fails; a stub refusal without the three figures fails; a stub refusal with them passes. | R1 | B1. The real check needs MEMLIMIT-REFUSE merged |
-| B3 | `~/bin`, vault | New `~/bin/prodsim-nightly` (edit a copy, then move it in), the cron line, the `node-watch` label, Slack on failure, and the vault runbook `10_Projects/decoy/runbooks/cli-prodsim.md` with the nightly and on-demand commands. About 120 lines. | New `~/bin/tests/test_prodsim_nightly.py` with a stub `vm-run`: the command sets `VMRUN_LINUX=1`; a non-zero exit posts one Slack line; exit 0 posts none. One real nightly checked the next morning. | R1 | B1; D-3 |
-| B4 | CLI | One row in `docs/release/release-readiness.md` (prod-sim on the candidate SHA, evidence `results.json`); update `scripts/release/readiness_check.py` and its tests if they pin the row set; roadmap row to CLOSED with its shipped entry. About 60 lines. | T0: the readiness checker's own tests. | R1 | B2, B3 |
+| B0 | CLI | Rename `scripts/bench/_supervise.py` to the public `supervise.py` and update its importers (5.7). New `scripts/qa/prodsim/run.py` and `_judge.py`: host check (including the native companion), tier build through `synthea.py`, serial pass, burst pass, per-job judging with `supervise` and the invariants, the route and native check, `results.json`. Build the native CLI venv on the Dell and record `decoy info --json` from it in the PR. Add the package to the CODEMAP "QA tooling" row. Run `systemd-run --user --scope -p MemoryMax=1G true` on the Dell and record the output in the PR. About 450 lines. | New `tests/unit/qa/prodsim/test_run.py` with a stub `decoy` script: a job whose burst output differs from its serial output fails; a wrong exit fails; a stub result with `native.state` `pandas` fails unless the job is marked `python`; a job table with `--no-native` is refused; a job past its timeout is killed with its children and reported; the host check refuses another hostname and a venv without the companion; `results.json` holds no value from the stub's input. Existing `tests/unit/bench/` tests pass after the rename. Mutation: compare the burst digest with itself; the differing-output test goes red. About 300 lines. | R1 | A0 |
+| B1 | CLI | `docs/qa/prodsim/jobs.toml` (the job list of 5.4, with at least one `uses_scratch` job at `m` or `l`) and the isolation checks: distinct run ids, own files per run folder, `LATEST` valid, `library fsck`, one record pair per job, each `TMPDIR` mode 0700 and empty, the scratch peak, needle sweep on stdout and stderr. About 380 lines. | Extend `test_run.py`: two stub jobs that write one run folder fail; a stub that leaves a temp file fails and names its job; a `uses_scratch` stub that writes no temp file fails; a job table with no `uses_scratch` job is refused; a `TMPDIR` with mode 0755 fails; a stub library with a missing record fails. First real run on the Dell with all tiers, recorded in the PR (`results.json` and the vm-run log). | R1 | B0 |
+| B2 | CLI | Memory cells of 5.4.1: linked `auto` sequential jobs under `systemd-run --user --scope -p MemoryMax=`, the M5 notice check, the host limit equal to the scope's `memory.max`, and the job-table refusals (`--quiet`, a forced `execution_mode`). No refusal cell. About 200 lines. | Extend `test_run.py`: a stub with exit 0 and no notice line fails; a stub whose notice host limit differs from `memory.max` fails; a stub with two notice lines fails; a stub with exit 0, one notice and the matching limit passes; a stub killed by SIGKILL fails with the `setup: memory limit too tight` cause; a B2 row with `--quiet` is refused. | R1 | B1; engine M3 merged; CLI M5 merged; the CLI engine pin bump that brings M3 |
+| B3 | `~/bin`, vault | New `~/bin/prodsim-nightly` (edit a copy, then move it in), the cron line, the `node-watch` label, Slack on failure, and the vault note `10_Projects/decoy/OWNER-COMMAND-cli-prodsim.md` with the nightly and on-demand commands. About 120 lines. | New `~/bin/tests/test_prodsim_nightly.py` with a stub `vm-run`: the command sets `VMRUN_LINUX=1`; a non-zero exit posts one Slack line; exit 0 posts none. These tests run on the Dell or the Mac, never on the devbox: the builder copies the script and its test into an untracked, not ignored folder of a CLI worktree and runs `vm-run cli <worktree path> '$PY -m pytest <that folder>'`. One real nightly checked the next morning. | R1 | B1; D-3 |
+| B4 | CLI | One row in `docs/release/release-readiness.md`, gate column `G4` (prod-sim on the candidate SHA with B2 cells, evidence `results.json`); update `scripts/release/readiness_check.py` and its tests if they pin the row set; roadmap row to CLOSED with its shipped entry. About 60 lines. | T0: the readiness checker's own tests. | R1 | B2, B3 |
 
 Expected size: about 2,750 code lines over 10 PRs, plus about 300 KB of fixture CSV under D-1 (a). New product names: none. New repo paths: `scripts/qa/corpus/synthea.py`, `scripts/qa/prodsim/`, `docs/qa/prodsim/jobs.toml`, `tests/e2e/synthea/`, `tests/unit/qa/prodsim/`, `tests/fixtures/synthea_small/` (D-1 a). No file under `src/` changes. A slice that needs more stops and reports.
 
@@ -252,10 +283,12 @@ Builder briefs carry the commit rule (Conventional Commits subject, no body unle
 | AT-4 | A3 generation with the same master key on the Mac and the Dell. | Byte-equal files. Every generated child key is in its parent. |
 | AT-5 | Change one byte of one committed fixture file and run the digest test. | Red. |
 | AT-6 | B1 first real run on the Dell, concurrency 8. | Every exit as expected, every burst digest equal to its serial digest, `library fsck` exits 0, every `TMPDIR` empty. |
-| AT-7 | B2 after MEMLIMIT-REFUSE merges: an `l` mask job with `memory_max` far under its need. | A coded refusal with estimate, budget and limit. No signal kill. |
+| AT-7 | B2 after engine M3, CLI M5 and the CLI engine pin bump: an `l` linked mask job, `auto` routed to `sequential`, under a scope with `MemoryMax` at twice its serial peak. | Exit 0. Exactly one M5 line on stderr, and its host limit equals the scope's `memory.max`. Output digest equal to the serial digest. |
 | AT-8 | `prodsim.run` started on the Mac (through `vm-run` without `VMRUN_LINUX`). | Exit 2 before any job starts. |
-| AT-9 | The AT-6 `results.json` through the needle sweep with the tier `l` refusal set. | Exit 1 (nothing found). |
+| AT-9 | The AT-6 `results.json` through the needle sweep with the tier `l` refusal set, built by the rule of 5.3 check 4. | Both counts recorded, the set is not empty, exit 1 (nothing found). |
 | AT-10 | B3 over three nights. | Three `results.json` files, one Slack line per failed night, none on a pass. |
+| AT-11 | The A2 and A3 tests with `DECOY_QA_NODE_E2E=1` on the Dell under the native CLI venv. | Green, and every mask and generate result reports `native.state` `native`. |
+| AT-12 | AT-6 again, reading `results.json`. | Every job reports `native.state` `native` except rows marked `python`; the `uses_scratch` job has a scratch peak above zero. |
 
 ## 8. Open decisions
 
@@ -265,6 +298,8 @@ D-2 is decided (2026-12-16): the row is worked after the V1 build is done (2027-
 |---|---|---|
 | D-1 | How part A's data gets into the tests. (a) Commit the derived tier `t` subset (about 1,500 rows, about 300 KB) under `tests/fixtures/synthea_small/` with the Apache-2.0 `LICENSE` and a `NOTICE`, and change the one line in `beta-program.md` that says nothing from the corpus is committed. (b) Download the pinned zip by sha256 on first use and cache it, which adds network to CI. | (a). Offline and reproducible on every runner, including the Windows lane. The licence allows it with the notices kept. The engine already commits Synthea-derived terms. A digest test stops drift. |
 | D-3 | Where the nightly runs. (a) A devbox cron that calls `vm-run cli` held to the Dell (`VMRUN_LINUX=1`, `gcp-off`), plus the harness's own host check. (b) A cron or systemd timer on the Dell itself. (c) A GitHub scheduled workflow on a new self-hosted CLI runner on the Dell. | (a). It uses vm-run's slot locks, stall guard and node-watch, so prod-sim never competes blind with T3 or builders. (b) skips the slot locks. (c) adds a runner to keep up, and the engine runner pool already spills to GCP when busy. |
+
+Follow-up, outside this row: the engine `NOTICE` does not name Synthea, though `E:tests/fixtures/ner_clinical/clinical_terms.tsv` holds Synthea-derived terms (4.1). It is logged for the engine corrective list as its own small row; this plan does not change the engine.
 
 No census, baseline, allowlist or module-cap growth. The CODEMAP "QA tooling" row gains the new paths in A0 and B0 (`tests/sentry/layout/test_codemap_paths.py` checks them).
 
@@ -279,16 +314,16 @@ No census, baseline, allowlist or module-cap growth. The CODEMAP "QA tooling" ro
 | Synthea e2e tests | `C:tests/e2e/synthea/` | one folder per e2e theme, not the flat `tests/e2e/` | `tests/e2e/qa/` |
 | `test_synthea_subset.py`, `prodsim/test_run.py` | `C:tests/unit/qa/` | QA tooling tests | `tests/unit/qa/test_sweep.py` |
 | `prodsim-nightly`, `test_prodsim_nightly.py` | `~/bin/`, `~/bin/tests/` | not a repo; loop tools, backed up by agent-config | `vm-run`, `node-watch` |
-| `cli-prodsim.md` | vault `10_Projects/decoy/runbooks/` | not a repo; owner commands go in a vault note | the node directory |
+| `OWNER-COMMAND-cli-prodsim.md` | vault `10_Projects/decoy/` | not a repo; owner commands go in a vault note | `OWNER-COMMANDS.md` |
 
 ## 10. Failure modes: class table
 
 | # | Class | Where it can happen here | Closing structure | Guard test | Mutation that turns it red |
 |---|---|---|---|---|---|
 | 1 | value leak | A source value in output, stdout, stderr, the `--json` result, a library record, or `results.json`. | The one needles sweep and I1 over every surface; `results.json` fields fixed in `_judge.py` | A2 check 4; AT-9; B0 stub-input test | write a source cell into `results.json`; the B0 test goes red |
-| 2 | cleanup left behind | Temp files, run folders or cgroup scopes left by a killed job. | Per-job `TMPDIR` checked empty; `_supervise` kills the whole process group; a `--scope` unit ends with its process | B1 temp-file stub; B0 timeout stub | skip the group kill; the timeout test goes red |
+| 2 | cleanup left behind | Temp files, run folders or cgroup scopes left by a killed job. | Per-job `TMPDIR` (mode 0700) checked empty, plus a `uses_scratch` job that must have written there; `supervise` kills the whole process group; a `--scope` unit ends with its process | B1 temp-file and no-scratch stubs; B0 timeout stub | skip the group kill; the timeout test goes red |
 | 3 | state drift | The committed fixture is edited by hand, or a cached tier no longer matches its source. | `subset.toml` digests and the digest test; tier cache keyed by source sha256 and tier | AT-5 | have the digest test read a fixed file list; a file added to the toml goes unchecked, so the test walks the toml |
-| 4 | route | Small inputs take one route; `m` and `l` may take another (chunked, native). | Each job is compared with its own serial run; AT-3 compares two nodes | AT-3, AT-6 | none beyond the digest comparison |
+| 4 | route | Small inputs take one route; `m` and `l` may take another (chunked, sequential). A run on a venv without the companion silently tests the Python route. | Each job is compared with its own serial run; AT-3 compares two nodes; the host check requires the companion; `_judge.py` fails a job whose `native.state` is not `native` unless marked `python` | AT-3, AT-6, AT-11, AT-12; B0 route stub | treat `pandas` as native in `_judge.py`; the B0 route stub goes red |
 | 5 | referential break | Masking breaks a join; generation makes an orphan child. | I2 per registry FK; the A0 closure | A2 check 2; AT-2; A3 FK check | keyed `hash` swapped for `faker` on a key (AT-2) |
 | 6 | untrusted input | Downloaded zip bytes. | `fetch.py` checks sha256 before the rename; `synthea.py` reads members through `zipfile` by registry name, never extracts by archive path, runs under `python -I` | A0 wrong-hash test | skip the hash check; the wrong-hash test goes red |
 | 7 | toctou | Two jobs take the same run id, or race on `LATEST` or the library. | The product's run-id clash rule, `LATEST` lock and SQLite lock; the harness only observes | B1 isolation checks; AT-6 | none in the harness; a product regression turns AT-6 red |
@@ -301,14 +336,14 @@ No census, baseline, allowlist or module-cap growth. The CODEMAP "QA tooling" ro
 ### Exit paths
 
 - `synthea.py subset`: 0 written; non-zero with nothing written on a hash mismatch, a missing registry column or an unreachable tier target.
-- `prodsim.run`: 0 every check passed; 1 a check failed; 2 the host check or setup failed before any job. A job's own end state comes from `classify` (`scripts/bench/_supervise.py:206`).
+- `prodsim.run`: 0 every check passed; 1 a check failed (including a B2 kill, reported with its setup cause); 2 the host check or setup failed before any job. A job's own end state comes from `classify` (`scripts/bench/_supervise.py:206` today; `supervise.py` after B0).
 - The needles sweep keeps its meanings: 1 nothing found, 0 a finding, 2 read nothing (`scripts/qa/sweep.py:5`). Part A treats 0 and 2 as failures.
 - `prodsim-nightly`: the vm-run exit; 124 stall or timeout; 255 transport (`~/bin/vm-run:26`).
 
 ### Routes
 
 - Part A runs whatever route the CLI picks for about 1,500 rows. The repeat promises it checks are listed in `scripts/qa/invariants/i3_repeat.py:15` and documented at `docs/cli-reference.md:107` and `:108`.
-- Part B `m` and `l` may pick other routes. The plan forces none; each job is compared with its own serial run.
+- Part B `m` and `l` may pick other routes. The plan forces none; each job is compared with its own serial run. Every job must report the native route unless its row says `python` (`src/decoy/cli/run/_result.py:219`). B2 cells must report `sequential`.
 
 ### FK shapes
 
@@ -322,7 +357,7 @@ No census, baseline, allowlist or module-cap growth. The CODEMAP "QA tooling" ro
 
 - `subset.toml`: tier, source id, source sha256, and per file the name, rows and sha256.
 - Run id format: `src/decoy/cli/io/_run_id.py:14`. `LATEST` lock wait: `src/decoy/cli/io/_pointer.py:38`. Volatile result members removed before a repeat compare: `scripts/qa/invariants/i3_repeat.py:21`.
-- `results.json`: run seed, concurrency, host, and per job the id, tier, mode, expected exit, exit, digest match, wall seconds, peak RSS bytes, reason code and known gap.
+- `results.json`: run seed, concurrency, host, native venv engine version, and per job the id, tier, mode, expected exit, exit, route, native state, digest match, wall seconds, peak RSS bytes, peak scratch file count, reason code, and for B2 cells the notice host limit and the scope's `memory.max`.
 
 ### Output surfaces
 
@@ -346,20 +381,21 @@ Checked 2026-12-16 in each repo.
 | `~/vscode/decoy-synthea` | A decoy-web site draft (HTML pages), not a Synthea project. | Nothing. | Unrelated. No Java on the devbox, and no need to run Synthea. |
 | `C:scripts/qa/invariants/`, `scripts/qa/sweep.py` | I1 to I7 and the needles sweep. | Every check in parts A and B. | Nothing. |
 | `C:scripts/qa/corpus/fetch.py`, `manifest.toml` | Pinned download with a hash check. | The apr2020 source for both parts. | Nothing. |
-| `C:scripts/bench/_supervise.py` | One supervised child with timing, tree RSS and group kill. | Every prod-sim job (B0). | `_limits.py`: benchmark class checks; prod-sim needs a known node, not a clean benchmark class. |
+| `C:scripts/bench/_supervise.py` | One supervised child with timing, tree RSS and group kill. | Every prod-sim job (B0), after B0 renames it to the public `supervise.py`. | `_limits.py`: benchmark class checks; prod-sim needs a known node, not a clean benchmark class. |
 | `~/bin/vm-run`, `node-watch`, `slack-notify.sh` | Node slots, stall guard, status, Slack. | Nightly placement (B3). | `decoy-vm-t3`: full suites only. |
 
 ## 13. Frozen contracts
 
-None touched. No CLI or engine name, default, output, exit code, reason or stored format changes. Parts A and B read documented outputs only. B4 adds a row to the release-readiness template; if `readiness_check.py` pins the row set, B4 changes it and its tests in the same PR.
+None touched. No CLI or engine name, default, output, exit code, reason or stored format changes. The `_supervise` rename in B0 is inside unshipped bench tooling. Parts A and B read documented outputs only. B4 adds a row to the release-readiness template; if `readiness_check.py` pins the row set, B4 changes it and its tests in the same PR.
 
 ## 14. Pre-mortem
 
 1. The Synthea tests are slow and get marked `serial`, so CI time grows. Guard: tier `t` is about 1,500 rows and each test has a 30 s budget (AT-1). A slow test is split, not marked serial.
 2. The tests flake across nodes because a route or a number format differs. Guard: AT-3 and AT-4 compare two nodes before A2 and A3 merge. A real difference is a product finding with its own fix row.
-3. The needle check fires on a short or common value (`M`, `F`, a ZIP). Guard: the sweep matches whole tokens only, and the refusal set holds only replaced columns, never categorical or passthrough ones.
+3. The needle check fires on a short or common value (`M`, `F`, a ZIP), or passes because its set is empty. Guard: the refusal-set rule of 5.3 check 4. The set is built from replaced-column source values, minus any value that also appears in a column the config keeps; both counts are recorded; an empty set fails. The sweep matches whole tokens only.
 4. Prod-sim spills to GCP or runs on the devbox. Guard: `gcp-off`, `VMRUN_LINUX=1` and the harness's own host check (AT-8).
-5. Prod-sim stays red for weeks because MEMLIMIT-REFUSE has not merged. Guard: B2 reports that cell as a named known gap, which does not fail the run, and it becomes a real check when the row merges.
+5. B2 waits on engine M3, CLI M5 and the pin bump, and they slip. Guard: only B2 waits on them. B0, B1 and B3 run without memory cells, and B4's readiness row needs the B2 cells, so a 1.x release cannot pass `G4` without them.
 6. A nightly holds Dell slots that T3 needs. Guard: it takes vm-run slot locks, starts at 02:00 CST and has a 120-minute cap.
 7. The committed fixture breaks a licence term. Guard: `LICENSE` and `NOTICE` beside the data, the line in the CLI `NOTICE`, and the digest test (A1).
 8. Part A slips past the QA window start because D-1 is not answered. Guard: A0 needs no decision and can start on 2027-01-01; A1 under (b) needs no licence work if the owner picks it.
+9. Prod-sim passes on the Python route while users run native. Guard: the native venv, the companion host check, the route check in `_judge.py`, and AT-11 and AT-12.
