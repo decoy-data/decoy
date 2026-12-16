@@ -210,6 +210,9 @@ jobs:
           .smoke/bin/decoy show template minimal --yaml > smoke_run/pipeline.yaml
           cd smoke_run
           # A pip wheel has no native companion until PIP-NATIVE-EXTRA, and a default run refuses without one.
+          # The minimal template declares mask_secret_ref env:DECOY_MASK_SECRET and refuses to run without it.
+          # Assign, then export, so a failing python call fails the step.
+          DECOY_MASK_SECRET="$(../.smoke/bin/python -c 'import secrets;print(secrets.token_hex(32))')"; export DECOY_MASK_SECRET
           ../.smoke/bin/decoy run --no-native pipeline.yaml
           test -s "out/pipeline/$(cat out/pipeline/LATEST)/output.csv"
 
