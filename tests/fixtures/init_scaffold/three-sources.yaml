@@ -13,7 +13,7 @@
 #   decoy run p.yaml --no-native --mask-secret env:DECOY_MASK_SECRET
 # or set global_settings.mask_secret_ref: "env:DECOY_MASK_SECRET" (or "file:/PATH").
 # See `decoy explain keys`.
-# Keyed columns: "people.id, people.dob, orders.order_id, customers.id".
+# Keyed columns: "people.id, people.email, people.dob, orders.order_id, customers.id".
 
 version: 2
 

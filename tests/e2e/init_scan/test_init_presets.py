@@ -456,14 +456,26 @@ def test_typed_paths_reach_a_decoy_pipeline_exactly(workdir: Path) -> None:
 
 
 @pytest.mark.parametrize("kind_flags", [[], ["--yaml"]])
-@pytest.mark.parametrize(("preset", "hinted"), [("hipaa", True), ("minimal", True), ("generate", False)])
+@pytest.mark.parametrize(
+    ("preset", "hinted"), [("hipaa", True), ("minimal", True), ("generate", False)]
+)
 def test_the_keyed_hint_follows_the_config_not_the_kind(
     preset: str, hinted: bool, kind_flags: list[str]
 ) -> None:
     result = _init("--preset", preset, "-o", "-", *kind_flags)
     assert result.exit_code == 0, result.output
-    assert (_mask_secret_guidance.INIT_HINT in result.stderr) == hinted
-    assert _mask_secret_guidance.INIT_HINT not in result.stdout
+    declared = preset == "minimal"  # sets its own `mask_secret_ref`: the flag would be refused
+    wanted = (
+        _mask_secret_guidance.INIT_HINT_DECLARED if declared else _mask_secret_guidance.INIT_HINT
+    )
+    other = (
+        _mask_secret_guidance.INIT_HINT if declared else _mask_secret_guidance.INIT_HINT_DECLARED
+    )
+    assert (wanted in result.stderr) == hinted
+    assert other not in result.stderr
+    assert wanted not in result.stdout
+    if declared:
+        assert "--mask-secret" not in result.stderr
 
 
 def test_the_wizard_says_the_keyed_hint_for_a_decoy_preset(workdir: Path) -> None:

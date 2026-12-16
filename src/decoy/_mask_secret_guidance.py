@@ -62,6 +62,13 @@ INIT_HINT = (
     "global_settings.mask_secret_ref. See `decoy explain keys`."
 )
 
+# For a preset that sets `mask_secret_ref` itself: the CLI refuses `--mask-secret` on top of it.
+INIT_HINT_DECLARED = (
+    "this pipeline uses keyed strategies, so `decoy run` needs a mask secret: it reads "
+    "DECOY_MASK_SECRET (set global_settings.mask_secret_ref to a file:/PATH to change that). "
+    "See `decoy explain keys`."
+)
+
 _RUN_OPTIONS = "--no-native --mask-secret env:DECOY_MASK_SECRET"
 _PLAIN_FILE = re.compile(r"[A-Za-z0-9._/][A-Za-z0-9._/-]*")
 FILE_PLACEHOLDER = "<your-file>"
@@ -292,6 +299,11 @@ def is_keyed_secret_refusal(exc: BaseException) -> bool:
     from decoy_engine.keyprovider import MaskSecretError
 
     return isinstance(exc, MaskSecretError) and getattr(exc, "code", None) == CODE
+
+
+def config_declares_secret(config: dict) -> bool:
+    """True when the pipeline sets its own mask secret reference."""
+    return bool((config.get("global_settings") or {}).get("mask_secret_ref"))
 
 
 def config_is_keyed(config: dict) -> bool:

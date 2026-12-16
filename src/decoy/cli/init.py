@@ -132,6 +132,7 @@ class _Rendered:
     yaml: str
     text: str
     keyed: bool
+    declared: bool = False  # the config sets `mask_secret_ref` itself
 
 
 def _render_preset(
@@ -155,15 +156,18 @@ def _render_preset(
     body = _render(preset, input_path, output_path)
     config = _print_keyed_hint(state, body, say=False)
     keyed = _mask_secret_guidance.config_is_keyed(config)
+    declared = _mask_secret_guidance.config_declares_secret(config)
     name = filename or f"pipeline.{kind}"
     if kind == "yaml":
-        return _Rendered(body, _mask_secret_guidance.preset_with_filename(body, kind, name), keyed)
+        text = _mask_secret_guidance.preset_with_filename(body, kind, name)
+        return _Rendered(body, text, keyed, declared)
     template = get_template(preset)
     assert template is not None  # `_render` raised for an unknown preset
     if not _paths_changed(template.body, preset, input_path, output_path):
         text = _mask_secret_guidance.preset_with_filename(template.decoy_body, kind, name)
-        return _Rendered(body, text, keyed)
-    return _Rendered(body, _decoy_from_mapping(state, preset, config, keyed, name), keyed)
+        return _Rendered(body, text, keyed, declared)
+    text = _decoy_from_mapping(state, preset, config, keyed, name)
+    return _Rendered(body, text, keyed, declared)
 
 
 def _paths_changed(
@@ -604,7 +608,7 @@ def _init(
     state.console.print()
     state.console.print(success("OK"), "wrote", code(shown), "(preset:", code(chosen) + ")")
     state.console.print(hint("Next:"), code(_mask_secret_guidance.validate_command(next_ref)))
-    _say_keyed(state, rendered.keyed)
+    _say_keyed(state, rendered.keyed, declared=rendered.declared)
 
 
 def _write_yaml(
@@ -691,7 +695,7 @@ def _template_to_stdout(state: OutputState, preset: str | None, kind: ScaffoldKi
     sys.stdout.flush()
     if state.mode is not OutputMode.quiet:
         state.err_console.print(success("OK"), "printed preset", code(chosen))
-        _say_keyed(state, rendered.keyed, to_stderr=True)
+        _say_keyed(state, rendered.keyed, to_stderr=True, declared=rendered.declared)
 
 
 def _generate_snapshot(preset: str | None, source: Path | None) -> bool:
@@ -711,15 +715,25 @@ def _print_keyed_hint(
 
     config = _yaml.safe_load(body)
     if say:
-        _say_keyed(state, _mask_secret_guidance.config_is_keyed(config), to_stderr)
+        keyed = _mask_secret_guidance.config_is_keyed(config)
+        _say_keyed(
+            state, keyed, to_stderr, declared=_mask_secret_guidance.config_declares_secret(config)
+        )
     return config
 
 
-def _say_keyed(state: OutputState, keyed: bool, to_stderr: bool = False) -> None:
+def _say_keyed(
+    state: OutputState, keyed: bool, to_stderr: bool = False, *, declared: bool = False
+) -> None:
     """The one terminal line for a keyed pipeline: it needs a mask secret to run."""
     if keyed:
         console = state.err_console if to_stderr else state.console
-        console.print(hint("Keyed:"), _mask_secret_guidance.INIT_HINT, markup=False)
+        text = (
+            _mask_secret_guidance.INIT_HINT_DECLARED
+            if declared
+            else _mask_secret_guidance.INIT_HINT
+        )
+        console.print(hint("Keyed:"), text, markup=False)
 
 
 INIT_EPILOG = _INIT_EPILOG

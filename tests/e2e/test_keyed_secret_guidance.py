@@ -213,7 +213,9 @@ def test_init_preset_next_steps_name_the_secret_only_when_keyed(
         app, ["init", "--preset", preset, "-y", "-o", "pipeline.yaml"], input="\n\n"
     )
     assert result.exit_code == 0, result.output
-    assert ("--mask-secret env:DECOY_MASK_SECRET" in result.output) is keyed, result.output
+    # `minimal` sets its own reference, so it must not be told to add the flag the CLI refuses.
+    flag = keyed and preset != "minimal"
+    assert ("--mask-secret env:DECOY_MASK_SECRET" in result.output) is flag, result.output
     assert ("decoy explain keys" in result.output) is keyed, result.output
 
 
