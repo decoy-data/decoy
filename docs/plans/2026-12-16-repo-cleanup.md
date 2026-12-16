@@ -110,7 +110,7 @@ branch-prune     (dry run by default; --apply is run by the repo admin)
     class K -> never touched
 ```
 
-Classes, in this order (first match wins):
+Classes, in this order (first match wins): K-named comes before A, so a cited branch never gets A or X even when its PR merged at the exact head (B0 Codex review).
 
 | Class | Rule | Action |
 |---|---|---|
@@ -118,8 +118,8 @@ Classes, in this order (first match wins):
 | K-open | An open PR uses the branch as head or as base (`headRefName` or `baseRefName`). | keep |
 | K-slice | A board slice record with `phase` other than `DONE` has the same `repo` (`engine` or `cli`) and the same `branch`. A branch of the same name in the other repo does not match. | keep |
 | K-worktree | A local worktree of either repo has the branch checked out. | keep (`slice-cleanup` frees it) |
-| A | A same-repo PR (`isCrossRepository` false) merged with `baseRefName` `main` and `headRefOid` equal to the branch head. | delete; restore from `refs/pull/N/head` |
 | K-named | A maintained roadmap or plan cites the whole branch token (source and matching rules below). | keep; reason = the citing file and line |
+| A | A same-repo PR (`isCrossRepository` false) merged with `baseRefName` `main` and `headRefOid` equal to the branch head. | delete; restore from `refs/pull/N/head` |
 | K-recent | Last commit within 7 days. | keep this pass |
 | X | Everything else, landed or not. A branch whose PR merged into a base other than `main` is X with the flag `stranded`; the B2 note lists stranded branches first, because their work may never have reached `main`. | archive, then delete |
 
