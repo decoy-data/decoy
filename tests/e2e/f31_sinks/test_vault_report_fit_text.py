@@ -12,6 +12,7 @@ from typing import Any
 
 import pandas as pd
 import pytest
+from click.testing import Result
 from decoy_engine.safe_output import SafeText, strict_checks
 from typer.testing import CliRunner
 
@@ -76,16 +77,16 @@ def test_fit_usage_error_is_typed_text_and_names_no_operand(tmp_path) -> None:
 # --- AC1h S4: fit, fidelity and verify error text ------------------------------------------------
 
 
-def _both(args: list[str]) -> tuple[Any, Any]:
+def _both(args: list[str]) -> tuple[Result, Result]:
     """The same command in default mode and with `--json`."""
     return runner.invoke(app, args), runner.invoke(app, [*args, "--json"])
 
 
-def _error_line(result: Any) -> str:
+def _error_line(result: Result) -> str:
     return next(line for line in _streams(result).splitlines() if line.startswith("error:"))
 
 
-def _json_error(result: Any) -> dict[str, Any]:
+def _json_error(result: Result) -> dict[str, Any]:
     return json.loads(result.stdout.strip().splitlines()[-1])
 
 
