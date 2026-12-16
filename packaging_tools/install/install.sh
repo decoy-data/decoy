@@ -550,6 +550,18 @@ else
   printf '%s\n' "$PINNED_PUBKEY" > "$PUBKEY"
 fi
 
+b64_decode() {
+  # b64_decode IN OUT -- decode a base64 file without a bare `openssl`. The OpenSSL route uses the
+  # executable that passed the known answer. The SSHSIG route uses the system `base64`
+  # (`-d` on GNU and current macOS, `-D` on older BSD). A wrong decode cannot pass: the caller
+  # checks the exact 44-byte Ed25519 key structure.
+  if [ "$VERIFIER_KIND" = openssl ]; then
+    "$VERIFIER_BIN" base64 -d -A -in "$1" -out "$2" 2>/dev/null
+  else
+    base64 -d < "$1" > "$2" 2>/dev/null || base64 -D < "$1" > "$2" 2>/dev/null
+  fi
+}
+
 pin_fingerprint() {
   # pin_fingerprint PEM_FILE -- print the key id `decoy.distribution.signing.fingerprint` gives:
   # sha256 of the raw 32-byte Ed25519 key. Portable (GNU and BSD/LibreSSL): no `openssl pkey`, no
@@ -558,7 +570,7 @@ pin_fingerprint() {
   # the 44-byte Ed25519 SubjectPublicKeyInfo: a 12-byte fixed prefix, then the key.
   _b64="$WORK/pin.b64"; _der="$WORK/pin.der"; _head="$WORK/pin.head"; _hex="$WORK/pin.hex"; _key="$WORK/pin.key"
   sed -e '/^-----/d' -e 's/[[:space:]]//g' "$1" > "$_b64" || return 1
-  openssl base64 -d -A -in "$_b64" -out "$_der" 2>/dev/null || return 1
+  b64_decode "$_b64" "$_der" || return 1
   _len=$(wc -c < "$_der") || return 1
   _len=$(printf '%s' "$_len" | tr -d ' ') || return 1
   [ "$_len" = 44 ] || return 1

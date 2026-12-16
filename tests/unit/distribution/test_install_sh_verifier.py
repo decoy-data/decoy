@@ -23,6 +23,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from tests.unit.distribution._helpers import (
+    IDENTITY,
     INSTALL_SH,
     NAMESPACE,
     REAL_OPENSSL,
@@ -33,6 +34,7 @@ from tests.unit.distribution._helpers import (
     needs_openssl_route,
     needs_ssh_keygen,
     needs_sshsig_route,
+    profile_isolation,
     run_signer,
     usable_ssh_keygen,
     write_key,
@@ -87,6 +89,7 @@ def _env(tmp_path: Path, *dirs: Path, **extra: str) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith("DECOY_")}
     env.update(
         DECOY_HOME=str(tmp_path / "home"), DECOY_BIN_DIR=str(tmp_path / "bin"),
+        **profile_isolation(tmp_path),
         PATH=os.pathsep.join([*map(str, dirs), env["PATH"]]),
     )
     env.update(extra)
@@ -295,7 +298,7 @@ def test_at_s1_sshsig_route_checks_both_files_with_the_pinned_key(tmp_path):
     for argv, sidecar in zip(real, (None, f"{bundle}.sshsig")):
         flags = dict(zip(argv[3::2], argv[4::2]))
         assert argv[1:3] == ["-Y", "verify"]
-        assert flags["-I"] == "decoy-release@trydecoy.com" and flags["-n"] == NAMESPACE
+        assert flags["-I"] == IDENTITY and flags["-n"] == NAMESPACE
         assert flags["-f"].endswith("/allowed_signers") and "/kat/" not in flags["-f"]
         # the data file and the sidecar base have different names for the downloaded version document
         assert flags["-s"] == sidecar if sidecar else flags["-s"].endswith("/vdoc.sshsig")

@@ -46,18 +46,20 @@ def _sign_both(path: Path, key_file: Path) -> None:
     )
 
 
-def _installer_without_openssl(ch: Channel, key_file: Path) -> tuple[Path, Path]:
+def _installer_without_openssl(
+    ch: Channel, key_file: Path, name: str = "install_pinned.sh"
+) -> tuple[Path, Path]:
     """An install.sh pinned to `key_file`, with no openssl fallback, and a PATH dir holding a LibreSSL stub."""
-    pinned = ch.tmp / "install_pinned.sh"
+    pinned = ch.tmp / name
     args = ("--key", str(key_file), "--in", str(INSTALL_SH), "--out", str(pinned))
     assert run_signer("inject-keys", *args).returncode == 0
     text, n = re.subn(r"(?m)^OPENSSL_FALLBACKS=.*$", 'OPENSSL_FALLBACKS=""', pinned.read_text())
     assert n == 1
     pinned.write_text(text)
     shims = ch.tmp / "shims"
-    shims.mkdir()
-    for name in ("openssl", "openssl3"):
-        stub = shims / name
+    shims.mkdir(exist_ok=True)
+    for tool in ("openssl", "openssl3"):
+        stub = shims / tool
         stub.write_text(
             'case "$1" in version) echo "LibreSSL 3.3.6";; *) echo "unsupported algorithm" >&2; exit 1;; esac\n'
         )
@@ -82,3 +84,39 @@ def test_the_sshsig_route_installs_and_hands_first_install_only_files_it_wrote(c
     assert "openssl" not in run.stderr.split("verifier:")[1].splitlines()[0]
     assert not (ch.tmp / "fi_paths.log").exists(), (ch.tmp / "fi_paths.log").read_text()
     assert (ch.tmp / "fi_calls.log").exists()
+
+
+def _seed_replace(ch: Channel) -> None:
+    ch.existing_home()
+    ch.seed_epoch_two()  # K2 is the main key, K1 is revoked
+    ch.publish(ch.pins.k2, serial=7)
+    tarball = ch.tmp / f"decoy-0.2.0-{HOST}.tar.gz"
+    key_file = write_key(ch.tmp / "release.pem", ch.pins.k2)
+    _sign_both(tarball, key_file)
+    _sign_both(ch.serve / "version.json", key_file)
+
+
+def test_replace_with_existing_trust_state_needs_no_openssl_on_the_sshsig_route(
+    ch: Channel,
+) -> None:
+    _seed_replace(ch)
+    script, shims = _installer_without_openssl(ch, ch.tmp / "release.pem")
+
+    run = ch.install(public_pem(ch.pins.k2), "--replace", script=script, path_dirs=(shims,))
+
+    assert run.returncode == 0, run.stderr
+    assert "verifier: sshsig" in run.stderr
+    assert not (ch.tmp / "fi_paths.log").exists()
+
+
+def test_a_revoked_pin_is_refused_before_download_on_the_sshsig_route(ch: Channel) -> None:
+    _seed_replace(ch)
+    revoked_key = write_key(ch.tmp / "revoked.pem", ch.pins.k1)
+    script, shims = _installer_without_openssl(ch, revoked_key, "install_revoked.sh")
+
+    run = ch.install(
+        public_pem(ch.pins.k1), "--replace", script=script, path_dirs=(shims,), stub_curl=True
+    )
+
+    assert run.returncode != 0 and "this installer is out of date" in run.stderr
+    assert run.curl_calls == 0
