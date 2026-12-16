@@ -29,6 +29,10 @@ def _twin(name: str) -> str:
     return (TWINS / f"{name}.decoy").read_text(encoding="utf-8")
 
 
+# Templates that declare their own secret reference, so their header does not offer the flag.
+_DECLARED = ("minimal",)
+
+
 def _keyed(name: str) -> bool:
     return _mask_secret_guidance.config_is_keyed(yaml.safe_load(get_template(name).body))
 
@@ -82,7 +86,9 @@ def test_decoy_body_is_the_twin_file_read_through_the_package(name: str) -> None
 def test_a_keyed_twin_carries_the_secret_guidance_in_its_header(name: str) -> None:
     """The header says what the YAML twin says, in the `.decoy` spelling, and only when keyed."""
     header, program = split_header(_twin(name))
-    if _keyed(name):
+    if name in _DECLARED:
+        assert header == _mask_secret_guidance.DECOY_COMMENT_DECLARED
+    elif _keyed(name):
         assert header == _mask_secret_guidance.DECOY_COMMENT
     else:
         assert header == ""
@@ -90,7 +96,7 @@ def test_a_keyed_twin_carries_the_secret_guidance_in_its_header(name: str) -> No
 
 
 def test_the_keyed_templates_are_the_ones_the_plan_names() -> None:
-    assert {name for name in _NAMES if _keyed(name)} == {"gdpr", "hipaa", "pci"}
+    assert {name for name in _NAMES if _keyed(name)} == {"gdpr", "hipaa", "minimal", "pci"}
 
 
 @pytest.mark.parametrize("name", _NAMES)

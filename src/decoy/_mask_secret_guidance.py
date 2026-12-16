@@ -134,14 +134,22 @@ def preset_with_filename(body: str, kind: str, filename: str) -> str:
     return body.replace(known, f"#   {run_command(filename)}\n", 1)
 
 
-# The comment block of the bundled example that declares the reference. On the current engine pin
-# its faker rules draw from the seed, but its `hash` column is keyed and a declared reference is
-# always read first, so the run needs the variable set.
+# The comment block of a bundled file that declares the reference (the `minimal` template and the
+# mask example). Their faker and hash columns are keyed, and a declared reference is always read
+# first, so the run needs the variable set.
 YAML_COMMENT_DECLARED = (
     "# This file reads its mask secret from the DECOY_MASK_SECRET variable. With the variable\n"
     "# unset `decoy run` stops before it reads any data. Make a >=32-byte secret once:\n"
     "#   export DECOY_MASK_SECRET=$(openssl rand -hex 32)\n"
     '# or point global_settings.mask_secret_ref at "file:/PATH". See `decoy explain keys`.\n'
+)
+
+# The `.decoy` twin of the block above, for a bundled `.decoy` file that declares its reference.
+DECOY_COMMENT_DECLARED = (
+    "# This file reads its mask secret from the DECOY_MASK_SECRET variable. With the variable\n"
+    "# unset `decoy run` stops before it reads any data. Make a >=32-byte secret once:\n"
+    "#   export DECOY_MASK_SECRET=$(openssl rand -hex 32)\n"
+    '# or point the `secret ref(...)` line at "file:/PATH". See `decoy explain keys`.\n'
 )
 
 # Every other secret refusal: fixed text by registered code. The engine's own message is never

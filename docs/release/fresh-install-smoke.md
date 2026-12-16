@@ -86,6 +86,8 @@ mkdir -p smoke_run
 printf 'first_name,last_name,email,ssn,account_status\nAda,Lovelace,ada@example.com,000-00-0000,active\n' > smoke_run/input.csv
 .smoke/bin/decoy show template minimal --yaml > smoke_run/pipeline.yaml
 cd smoke_run
+# The minimal template masks with faker, which needs a mask secret.
+export DECOY_MASK_SECRET=$(python -c 'import secrets;print(secrets.token_hex(32))')
 ../.smoke/bin/decoy run --no-native pipeline.yaml
 # Run outputs land in out/pipeline/<run id>/, and LATEST names the newest run.
 test -s "out/pipeline/$(cat out/pipeline/LATEST)/output.csv"

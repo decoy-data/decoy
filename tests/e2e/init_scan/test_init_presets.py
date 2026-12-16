@@ -151,6 +151,14 @@ def test_the_decoy_body_compiles_to_the_yaml_config_the_loader_reads(
     assert _config(path) == yaml.safe_load(_template(name).body)
 
 
+def test_minimal_declares_its_secret_and_does_not_offer_the_flag_too() -> None:
+    """`minimal` is keyed (faker) but sets the reference itself: the CLI refuses a flag as well."""
+    template = _template("minimal")
+    assert template.decoy_body.startswith(_mask_secret_guidance.DECOY_COMMENT_DECLARED)
+    assert "mask_secret_ref" in template.body
+    assert "--mask-secret" not in template.decoy_body
+
+
 @pytest.mark.parametrize("name", KEYED)
 def test_a_keyed_decoy_body_carries_the_guidance_and_an_unkeyed_one_does_not(name: str) -> None:
     assert _template(name).decoy_body.startswith(_mask_secret_guidance.DECOY_COMMENT)
@@ -448,7 +456,7 @@ def test_typed_paths_reach_a_decoy_pipeline_exactly(workdir: Path) -> None:
 
 
 @pytest.mark.parametrize("kind_flags", [[], ["--yaml"]])
-@pytest.mark.parametrize(("preset", "hinted"), [("hipaa", True), ("minimal", False)])
+@pytest.mark.parametrize(("preset", "hinted"), [("hipaa", True), ("minimal", True), ("generate", False)])
 def test_the_keyed_hint_follows_the_config_not_the_kind(
     preset: str, hinted: bool, kind_flags: list[str]
 ) -> None:

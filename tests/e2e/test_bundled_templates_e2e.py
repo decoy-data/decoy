@@ -22,7 +22,7 @@ from typer.testing import CliRunner
 from decoy.__main__ import app
 from decoy.templates import get_template, list_templates
 from tests.generate_industry_templates import GENERATE_INDUSTRY_TEMPLATES
-from tests.keyed_secret import TEST_MASK_SECRET_REF
+from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_REF
 
 runner = CliRunner()
 
@@ -72,10 +72,17 @@ _SAMPLE_VALUES: dict[str, list[str]] = {
     "account_status": ["active", "lapsed", "active"],
 }
 
-_MASK_TEMPLATES = ("minimal", "hipaa", "pci", "gdpr")
-# Keyed templates need a mask secret, supplied the way a user does (`--mask-secret`);
-# test_keyed_secret_guidance.py pins this set against the engine's own classifier.
+# Every masking template, read from the registry so a new one is covered without an edit here.
+_MASK_TEMPLATES = tuple(
+    t.name
+    for t in list_templates()
+    if any(table.get("columns") for table in yaml.safe_load(get_template(t.name).body)["tables"])
+)
+# Keyed templates that do not set their own reference take a mask secret the way a user does
+# (`--mask-secret`); `minimal` declares `mask_secret_ref: env:DECOY_MASK_SECRET` itself.
+# test_keyed_secret_guidance.py pins the keyed set against the engine's own classifier.
 _KEYED = frozenset({"hipaa", "pci", "gdpr"})
+_DECLARED_ENV = "DECOY_MASK_SECRET"
 
 
 def _run_args(name: str, config_path: Path) -> list[str]:
@@ -119,7 +126,10 @@ class TestEveryTemplateValidatesAndRuns:
         ]
 
     @pytest.mark.parametrize("name", _MASK_TEMPLATES)
-    def test_mask_template_validate_then_run(self, name: str, tmp_path: Path, mask_secret: str):
+    def test_mask_template_validate_then_run(
+        self, name: str, tmp_path: Path, mask_secret: str, monkeypatch: pytest.MonkeyPatch
+    ):
+        monkeypatch.setenv(_DECLARED_ENV, TEST_MASK_SECRET)
         config_path, out_path, _cfg = _materialize(name, tmp_path)
 
         validate = runner.invoke(app, ["validate", "config", str(config_path)])
@@ -130,6 +140,27 @@ class TestEveryTemplateValidatesAndRuns:
         assert out_path.exists(), f"{name}: no output written"
         out = pd.read_csv(out_path, dtype=str)
         assert len(out) == 3, f"{name}: row count not preserved"
+
+    def test_the_mask_set_is_what_the_registry_says(self):
+        assert _MASK_TEMPLATES == ("minimal", "hipaa", "pci", "gdpr")
+
+    @pytest.mark.parametrize("name", _MASK_TEMPLATES)
+    def test_every_mask_template_refuses_with_a_code_when_no_secret_is_set(
+        self, name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        """The guard for engine defaults: a template that runs with no secret would mask by seed.
+
+        Every masking template uses a keyed strategy. With no secret anywhere the run stops
+        before it reads data, with a coded refusal, not a crash and not output.
+        """
+        monkeypatch.delenv(_DECLARED_ENV, raising=False)
+        config_path, out_path, _cfg = _materialize(name, tmp_path)
+        run = runner.invoke(app, ["run", str(config_path)])
+        assert run.exit_code != 0, f"{name}: ran with no mask secret:\n{run.output}"
+        assert any(
+            code in run.output for code in ("keyed_strategy_requires_secret", "missing_mask_secret")
+        ), f"{name}: refused without a code:\n{run.output}"
+        assert not out_path.exists(), f"{name}: wrote output with no mask secret"
 
     def test_generate_template_validate_then_run(self, tmp_path: Path):
         cfg = yaml.safe_load(get_template("generate").body)

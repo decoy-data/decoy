@@ -192,7 +192,14 @@ def _decoy_from_mapping(
         f"# `decoy show template {preset}` prints the full text.",
     ]
     if keyed:
-        header += ["#", *_mask_secret_guidance.decoy_comment(filename).splitlines()]
+        # A preset that declares its own reference must not be told to also pass `--mask-secret`.
+        declared = bool(config.get("global_settings", {}).get("mask_secret_ref"))
+        block = (
+            _mask_secret_guidance.DECOY_COMMENT_DECLARED
+            if declared
+            else _mask_secret_guidance.decoy_comment(filename)
+        )
+        header += ["#", *block.splitlines()]
     failed: ScaffoldError | None = None
     text = ""
     try:
