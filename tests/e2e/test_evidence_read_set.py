@@ -1,6 +1,6 @@
 """F3: a run writes `cli-evidence/v1`; every reader still reads `cli-local-1` and refuses any other tag.
 
-The committed fixture `tests/fixtures/evidence/cli-local-1/evidence.json` is a manifest written
+The committed fixture `tests/fixtures/evidence/cli-local-1/cli_local_1_manifest.json` is a manifest written
 before the rename. Its three files are recreated byte for byte under the test's working folder
 (paths in the manifest are relative to it), so fingerprint verification runs for real.
 """
@@ -39,7 +39,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (tmp_path / "pipeline.yaml").write_bytes(PIPELINE)
     (tmp_path / "in.csv").write_bytes(INPUT)
     (tmp_path / "out.csv").write_bytes(OUTPUT)
-    (tmp_path / "old.json").write_bytes((FIXTURE / "evidence.json").read_bytes())
+    (tmp_path / "old.json").write_bytes((FIXTURE / "cli_local_1_manifest.json").read_bytes())
     monkeypatch.chdir(tmp_path)
     return tmp_path
 
@@ -88,13 +88,13 @@ def test_f3d_diff_reads_an_old_and_a_new_manifest(project: Path) -> None:
 
 
 def test_f3d_the_fixture_is_a_real_old_manifest() -> None:
-    manifest = json.loads((FIXTURE / "evidence.json").read_text(encoding="utf-8"))
+    manifest = json.loads((FIXTURE / "cli_local_1_manifest.json").read_text(encoding="utf-8"))
     assert manifest["schema_version"] == "cli-local-1"
     assert manifest["manifest_hash"] == compute_manifest_hash(manifest)
 
 
 def test_f3e_an_unknown_tag_is_refused_as_malformed() -> None:
-    manifest = json.loads((FIXTURE / "evidence.json").read_text(encoding="utf-8"))
+    manifest = json.loads((FIXTURE / "cli_local_1_manifest.json").read_text(encoding="utf-8"))
     bad = copy.deepcopy(manifest)
     bad["schema_version"] = "cli-local-2"
     with pytest.raises(ManifestError) as caught:
