@@ -114,10 +114,6 @@
    "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
    "max": 1
   },
-  "src/decoy/cli/reports/_vault.py::vault_command::434181033a3f": {
-   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
-   "max": 2
-  },
   "src/decoy/cli/run/_errors.py::<_CAPACITY_HINT>::be7ad9e1e365": {
    "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
    "max": 1
@@ -137,18 +133,6 @@
   "src/decoy/cli/subset.py::_fail_runtime::92edbce1a68e": {
    "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
    "max": 1
-  },
-  "src/decoy/cli/tokenize.py::detokenize::d378bb3a6d75": {
-   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
-   "max": 11
-  },
-  "src/decoy/cli/tokenize.py::tokenize::8de4f71baac9": {
-   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
-   "max": 10
-  },
-  "src/decoy/cli/unmask.py::unmask::a1ea29d4875c": {
-   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
-   "max": 8
   }
  }
 }
