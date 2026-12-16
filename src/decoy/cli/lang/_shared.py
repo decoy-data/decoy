@@ -77,7 +77,7 @@ def refuse(
 
     `--json` writes one error object for the first problem with all of them under `problems`;
     the other modes print one `error:` line each."""
-    entries: list[dict[str, JsonValue]] = []
+    entries: list[JsonValue] = []
     for p in problems:  # every problem reaches a sink, the later ones through `context`
         entry: dict[str, JsonValue] = {
             "code": p.code,
