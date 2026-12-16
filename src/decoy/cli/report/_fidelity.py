@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, cast
 import typer
 
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
-from decoy._safe_messages import own_text
+from decoy._safe_messages import legacy_text, own_text
 from decoy._safe_slots import path_slot
 from decoy._yaml_errors import sanitize_yaml_error
 from decoy.cli._sources import (
@@ -253,11 +253,11 @@ def _fidelity(
         raise typer.Exit(code=EXIT_INPUT)
 
     if min_grade is not None and min_grade.upper() not in _GRADE_MIN_SCORE:
-        _emit_error(f"--min-grade must be one of A, B, C, D; got {min_grade!r}.")
+        _emit_error(legacy_text(f"--min-grade must be one of A, B, C, D; got {min_grade!r}."))
         raise typer.Exit(code=EXIT_INPUT)
 
     if mode not in ("report", "warn", "fail"):
-        _emit_error(f"--mode must be one of report, warn, fail; got {mode!r}.")
+        _emit_error(legacy_text(f"--mode must be one of report, warn, fail; got {mode!r}."))
         raise typer.Exit(code=EXIT_INPUT)
 
     config_dict: dict[str, Any] = {}
@@ -280,15 +280,15 @@ def _fidelity(
         try:
             policy_config = _yaml.safe_load(policy.read_text(encoding="utf-8")) or {}
         except OSError:
-            _emit_error(f"could not read --policy {policy}.")
+            _emit_error(legacy_text(f"could not read --policy {policy}."))
             raise typer.Exit(code=EXIT_INPUT)
         except Exception as exc:
             # A tag constructor (`!!int x`) raises ValueError, not YAMLError, and its text
             # quotes the scalar. sanitize_yaml_error reads only the error mark.
-            _emit_error(sanitize_yaml_error(exc))
+            _emit_error(legacy_text(sanitize_yaml_error(exc)))
             raise typer.Exit(code=EXIT_INPUT)
         if not isinstance(policy_config, dict):
-            _emit_error(f"--policy {policy} must be a YAML/JSON mapping.")
+            _emit_error(legacy_text(f"--policy {policy} must be a YAML/JSON mapping."))
             raise typer.Exit(code=EXIT_INPUT)
     else:
         thresholds: dict[str, Any] = {}
@@ -308,12 +308,12 @@ def _fidelity(
         _emit_error(own_text(exc), code=exc.code)
         raise typer.Exit(code=EXIT_INPUT)
     except Exception as exc:
-        _emit_error(f"could not read {source}: {type(exc).__name__}.")
+        _emit_error(legacy_text(f"could not read {source}: {type(exc).__name__}."))
         raise typer.Exit(code=EXIT_INPUT)
     try:
         out_df = read_report_source(output, {}, config_dir)
     except Exception as exc:
-        _emit_error(f"could not read {output}: {type(exc).__name__}.")
+        _emit_error(legacy_text(f"could not read {output}: {type(exc).__name__}."))
         raise typer.Exit(code=EXIT_INPUT)
 
     report = compute_quality_report(

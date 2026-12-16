@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, cast
 import typer
 
 from decoy._config_file import ConfigFileError, config_refusal
-from decoy._safe_messages import failure_text, own_text, render
+from decoy._safe_messages import failure_text, legacy_text, own_text, render
 from decoy._safe_slots import path_slot
 from decoy.cli._sources import (
     ReportSourceError,
@@ -291,7 +291,7 @@ def _integrity(
             failure_text(exc),
             hint=None
             if state.mode is OutputMode.json
-            else "rerun with --verbose for the full traceback.",
+            else legacy_text("rerun with --verbose for the full traceback."),
             context=members,
         )
         if state.verbose:

@@ -21,7 +21,7 @@ import typer
 from decoy import _mask_secret, _mask_secret_guidance
 from decoy._atomic import AtomicWriteError, describe
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
-from decoy._safe_messages import coded_failure
+from decoy._safe_messages import coded_failure, legacy_text
 from decoy.cli._sources import read_file
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.extras import refusal_text, secret_refusal_text
@@ -156,7 +156,7 @@ def unmask(
     try:
         _mask_secret.apply_mask_secret(raw, mask_secret)
     except _mask_secret.MaskSecretFlagError as exc:
-        _emit_error(str(exc))
+        _emit_error(legacy_text(str(exc)))
         raise typer.Exit(code=EXIT_INPUT)
 
     if output is not None:
@@ -174,8 +174,10 @@ def unmask(
     if table is not None:
         if table not in mask_tables:
             _emit_error(
-                f"table {table!r} is not a mask table in this config "
-                f"(mask tables: {', '.join(mask_tables) or 'none'})."
+                legacy_text(
+                    f"table {table!r} is not a mask table in this config "
+                    f"(mask tables: {', '.join(mask_tables) or 'none'})."
+                )
             )
             raise typer.Exit(code=EXIT_INPUT)
         target_table = table
@@ -183,9 +185,11 @@ def unmask(
         target_table = mask_tables[0]
     else:
         _emit_error(
-            f"config has {len(mask_tables)} mask tables; pass --table to pick "
-            f"the one this file belongs to ({', '.join(mask_tables) or 'none'}).",
-            hint_text="decoy unmask pipeline.yaml masked.csv --table <name>",
+            legacy_text(
+                f"config has {len(mask_tables)} mask tables; pass --table to pick "
+                f"the one this file belongs to ({', '.join(mask_tables) or 'none'})."
+            ),
+            hint_text=legacy_text("decoy unmask pipeline.yaml masked.csv --table <name>"),
         )
         raise typer.Exit(code=EXIT_INPUT)
 
@@ -213,7 +217,7 @@ def unmask(
         df = read_file(masked, in_format, in_layout, table=target_table)
     except Exception as exc:
         # The type only: a parse error can quote a cell, and the path is not ours to print.
-        _emit_error(f"could not read the masked file: {type(exc).__name__}")
+        _emit_error(legacy_text(f"could not read the masked file: {type(exc).__name__}"))
         raise typer.Exit(code=EXIT_INPUT)
 
     declared = [
@@ -225,9 +229,11 @@ def unmask(
     ]
     if declared and not any(name in df.columns for name in declared):
         _emit_error(
-            "unmask_columns_missing: the input holds none of the configured columns for "
-            "this table; check that the file and --table match the run and that the file "
-            "is in the format the target declares."
+            legacy_text(
+                "unmask_columns_missing: the input holds none of the configured columns for "
+                "this table; check that the file and --table match the run and that the file "
+                "is in the format the target declares."
+            )
         )
         raise typer.Exit(code=EXIT_INPUT)
 
@@ -265,14 +271,14 @@ def unmask(
         raise typer.Exit(code=EXIT_INPUT)
     except Exception as exc:  # runtime failure, not a usage problem
         # The type only: a runtime error's text can quote a source or masked cell.
-        _emit_error(f"unmask failed: {type(exc).__name__}")
+        _emit_error(legacy_text(f"unmask failed: {type(exc).__name__}"))
         raise typer.Exit(code=EXIT_RUNTIME)
 
     out_path = output if output is not None else side_file_default("unmasked", masked)
     try:
         write_private_table(result.outputs[target_table], format_for_path(out_path), out_path)
     except AtomicWriteError as exc:
-        _emit_error(f"could not write the output: {describe(exc)}")
+        _emit_error(legacy_text(f"could not write the output: {describe(exc)}"))
         raise typer.Exit(code=EXIT_RUNTIME)
 
     entries = [

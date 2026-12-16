@@ -13,6 +13,7 @@ from pathlib import Path
 import yaml
 
 from decoy._display import Loc
+from decoy._safe_messages import legacy_text
 from decoy.cli.gate import GateFinding, finding_message
 from tests.ci_support import MANIFEST_NAME, ci_check, ci_manifest, make_repo, parse_stdout, write
 
@@ -59,14 +60,15 @@ def test_a_credential_key_reaches_no_ci_output(tmp_path: Path) -> None:
 
 
 def test_a_finding_with_a_canary_in_its_lookup_path_prints_no_canary() -> None:
-    finding = GateFinding("config", "error", "c", "m", location=Loc.of("targets", URL, "format"))
+    finding = GateFinding(
+        "config", "error", "c", legacy_text("m"), location=Loc.of("targets", URL, "format")
+    )
     shapes = [
         repr(finding),
-        repr(finding.plain()),
         str(finding.location),
         finding.text,
         json.dumps(finding_message(finding)),
-        json.dumps(finding_message(finding.plain(), config_only=True)),
+        json.dumps(finding_message(finding, config_only=True)),
     ]
     assert all(PW not in s for s in shapes)
     assert finding.lookup_text is not None and PW in finding.lookup_text  # held, not printed

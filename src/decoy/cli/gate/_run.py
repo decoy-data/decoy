@@ -12,7 +12,7 @@ from collections.abc import Collection
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from decoy._safe_messages import checked, loc_text, message_of, store_text
+from decoy._safe_messages import checked, is_legacy, legacy_text, loc_text, message_of, store_text
 from decoy._safe_slots import count_slot
 from decoy.cli.exit_codes import EXIT_CAPACITY
 from decoy.cli.gate._layers import (
@@ -139,12 +139,13 @@ class PreRunCheckError(Exception):
 def _summary(count: int, first: GateFinding) -> SafeText | str:
     """The one-line refusal text. Typed when the first finding is typed.
 
-    A finding that still holds a `str` keeps the old string summary; this never turns a `str`
-    into typed text. Both forms read the same.
+    A finding that still holds old text (`LegacyText`, or a plain `str` in production) keeps the
+    old string summary, marked as old text; this never turns it into typed text. Both forms read
+    the same.
     """
-    if type(first.message) is str:
+    if is_legacy(first.message):
         where = f" (at {first.location})" if first.location else ""
-        return (
+        return legacy_text(
             f"{count} error(s) found before the run; first: "
             f"{cap_error_text(first.text)}{where}. "
             "Run `decoy validate CONFIG` for the full report."

@@ -25,7 +25,7 @@ layers =
     cli : _update_check
     ci | _resources
     ui | distribution | notify | telemetry | templates
-    _mask_secret | _mask_secret_guidance | _native_gate | _row_sample | _env_flags
+    _mask_secret | _mask_secret_guidance | _native_gate | _row_sample
     _atomic_batch
     _atomic
     _config_file | _outbound | safe_url
@@ -33,7 +33,7 @@ layers =
     _source_positions | _stability
     _safe_messages
     _safe_slots
-    _display | _text_codes
+    _display | _text_codes | _env_flags
 ignore_imports =
     decoy.ci.adapters -> decoy.cli.evidence
     decoy.ci.adapters -> decoy.cli.exit_codes

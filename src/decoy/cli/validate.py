@@ -213,7 +213,6 @@ def _emit_result(
     fail_on_warning: bool,
 ) -> None:
     """Render the config-layer result of `validate config` to the chosen output mode."""
-    findings = [f.plain() for f in findings]
     errors = [f for f in findings if f.severity == "error"]
     if state.mode is OutputMode.json:
         emit_json(
@@ -246,14 +245,14 @@ def _emit_result(
         # unrecognized tag without markup=False (matches the run.py fix).
         state.err_console.print(
             error("error:"),
-            f"Invalid config: {first_error.code}: {first_error.message}"
+            f"Invalid config: {first_error.code}: {first_error.text}"
             + (f" ({first_error.location})" if first_error.location else ""),
             markup=False,
         )
         state.err_console.print(
             " ",
             hint("hint:"),
-            first_error.hint or "see `decoy validate config --help` for the expected schema.",
+            first_error.hint_text or "see `decoy validate config --help` for the expected schema.",
             markup=False,
         )
         return
@@ -264,7 +263,7 @@ def _emit_result(
             loc_hint = f" ({f.location})" if f.location else ""
             # markup=False: same reason as the error print above; a warning
             # message can quote a user path or other bracketed text.
-            state.err_console.print(warn("warning:"), f.message + loc_hint, markup=False)
+            state.err_console.print(warn("warning:"), f.text + loc_hint, markup=False)
 
     state.console.print(success("OK"), code(config_str))
 
@@ -361,7 +360,6 @@ def _emit_gate(
     Coarser by design than `validate preflight --json`: no structured
     capacity/native_companion blocks, just the flat `messages` list.
     """
-    findings = [f.plain() for f in findings]
     has_error = any(f.severity == "error" for f in findings)
     has_warning = any(f.severity == "warning" for f in findings)
 
@@ -397,12 +395,12 @@ def _emit_gate(
         # it can carry a user path or an install hint like `decoy-cli[ner]`.
         for f in errs:
             loc_hint = f" ({f.location})" if f.location else ""
-            state.err_console.print(error("  fail:"), f.message + loc_hint, markup=False)
-            if f.hint:
-                state.err_console.print("   ", hint("hint:"), f.hint, markup=False)
+            state.err_console.print(error("  fail:"), f.text + loc_hint, markup=False)
+            if f.hint_text:
+                state.err_console.print("   ", hint("hint:"), f.hint_text, markup=False)
         for f in warns:
             loc_hint = f" ({f.location})" if f.location else ""
-            state.err_console.print(warn("  warning:"), f.message + loc_hint, markup=False)
+            state.err_console.print(warn("  warning:"), f.text + loc_hint, markup=False)
 
     if has_error:
         state.err_console.print(

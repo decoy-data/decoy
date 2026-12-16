@@ -27,13 +27,16 @@ MODEL_PIN = f"{MODEL_NAME}=={MODEL_VERSION}"
 
 
 def wheel_bytes(name: str, version: str) -> bytes:
-    """A minimal real wheel (a zip with one METADATA file), so the licence scan can open it."""
+    """A minimal real wheel (a zip with one METADATA file), so the licence scan can open it.
+    The entry date is fixed: `writestr` with a plain name stamps the wall clock (2 s steps), and the
+    licence receipt hashes each wheel, so two builds across a tick would hash differently."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
-        archive.writestr(
+        entry = zipfile.ZipInfo(
             f"{name.replace('-', '_')}-{version}.dist-info/METADATA",
-            f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n",
+            date_time=(1980, 1, 1, 0, 0, 0),
         )
+        archive.writestr(entry, f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n")
     return buffer.getvalue()
 
 

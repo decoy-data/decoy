@@ -43,7 +43,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import yaml
 
-from decoy._safe_messages import built_or_none, label_of, name_text
+from decoy._safe_messages import built_or_none, label_of, legacy_text, name_text
 from decoy._safe_slots import count_slot
 from decoy._source_positions import DecoyPositionIndex, Position, YamlPositionIndex
 from decoy._yaml_errors import sanitize_yaml_error
@@ -465,14 +465,14 @@ def config_refusal(exc: ConfigFileError | OSError) -> dict[str, SafeText | str |
         return {
             "message": typed
             if typed is not None
-            else ConfigProblem(lead.code, exc.message, lead.position).text,
+            else legacy_text(ConfigProblem(lead.code, exc.message, lead.position).text),
             "code": exc.code,
         }
     os_typed = built_or_none(lambda: _os_error_text(exc))
     return {
         "message": os_typed
         if os_typed is not None
-        else f"could not read the config file: {type(exc).__name__}.",
+        else legacy_text(f"could not read the config file: {type(exc).__name__}."),
         "code": None,
     }
 

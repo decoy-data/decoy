@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 import typer
 
-from decoy._safe_messages import failure_text, message_of
+from decoy._safe_messages import failure_text, legacy_text, message_of
 from decoy.cli._sources import (
     csv_file_source,
     read_source,
@@ -364,7 +364,7 @@ def _demo(
                 "demo",
                 _coded_refusal_text(exc),
                 code=exc.code,
-                hint="rerun with --verbose for the full traceback.",
+                hint=legacy_text("rerun with --verbose for the full traceback."),
             )
             if state.verbose:
                 print_traceback(state)

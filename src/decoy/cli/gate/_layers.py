@@ -11,7 +11,7 @@ advisory living in the config layer.
 from __future__ import annotations
 
 from collections.abc import Collection
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
@@ -24,7 +24,14 @@ from decoy._config_file import (
     load_pipeline,
 )
 from decoy._display import Loc, Segment
-from decoy._safe_messages import checked_or_legacy_str, label_of, message_of, render
+from decoy._safe_messages import (
+    LegacyText,
+    checked_or_legacy_str,
+    label_of,
+    legacy_text,
+    message_of,
+    render,
+)
 from decoy._safe_slots import name_slot
 from decoy._source_positions import Position
 from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_INPUT, EXIT_OK, EXIT_WARNINGS
@@ -74,7 +81,7 @@ class GateFinding:
     extra: str | None = None
     # A value-free next step: a `.decoy` compiler suggestion ("did you mean `redact`?") or a
     # plan-refusal fix from `_plan_error_hint`, else None.
-    hint: str | None = None
+    hint: SafeText | LegacyText | str | None = None
     # Where the finding is in the pipeline file, from `PipelineFile.locate` (or the loader's own
     # problem). `None` for a finding with no place; an all-`None` `Position` is a file-level hit.
     position: Position | None = None
@@ -82,7 +89,8 @@ class GateFinding:
     _lookup_path: tuple[Segment, ...] | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
-        # The one constructor of a finding. A source, target, table or column key can be a URL
+        # The one constructor of a finding. The hint is checked here, once, so the `--json`
+        # document and the human report both print a hint that passed. A source, target, table or column key can be a URL
         # with a password, so a location is built from its segments (`Loc.of`, `Loc.parse`) and a
         # plain string is refused. The raw segments stay on `_lookup_path` for the line lookup
         # and are never printed or serialized.
@@ -91,6 +99,8 @@ class GateFinding:
                 raise TypeError("a finding location is built with Loc.of or Loc.parse")
             if self._lookup_path is None:
                 self._lookup_path = self.location.raw
+        if self.hint is not None:
+            self.hint = checked_or_legacy_str(self.hint, site="gate.hint")
 
     @property
     def lookup_text(self) -> str | None:
@@ -102,9 +112,10 @@ class GateFinding:
         """The message as plain text, after the safe-text check. The one reader of `message`."""
         return render(checked_or_legacy_str(self.message, site="gate.message"))
 
-    def plain(self) -> GateFinding:
-        """This finding with its message as plain text, for a reader that handles `str` only."""
-        return replace(self, message=self.text)
+    @property
+    def hint_text(self) -> str | None:
+        """The checked hint as plain text for a sink, or `None` when the finding has none."""
+        return None if self.hint is None else render(self.hint)
 
     @property
     def loader_position(self) -> dict[str, int] | None:
@@ -137,7 +148,7 @@ def finding_message(f: GateFinding, *, config_only: bool = False) -> dict[str, A
         "code": f.code,
         "message": f.text,
         **({} if config_only and f.location is None else {"location": f.location}),
-        **({"hint": f.hint} if f.hint else {}),
+        **({"hint": f.hint_text} if f.hint_text else {}),
         **({"position": f.loader_position} if f.loader_position else {}),
     }
 
@@ -168,12 +179,12 @@ def _plan_error_fields(error: Exception, raw: object) -> tuple[str, SafeText, st
     return code, message, (translated.extra if translated is not None else None)
 
 
-def _plan_error_hint(code: str) -> str | None:
+def _plan_error_hint(code: str) -> LegacyText | None:
     """A value-free next step for a plan-compile refusal a user can fix in the config file."""
     from decoy_engine import reasons
 
     if code == reasons.plan.DATE_SHIFT_REQUIRES_DATE_FORMAT:
-        return (
+        return legacy_text(
             "set provider_config.date_format on the date_shift column to the strptime format "
             'of its dates, for example "%Y-%m-%d".'
         )
@@ -186,7 +197,7 @@ def _loader_finding(problem: ConfigProblem) -> GateFinding:
         "error",
         problem.code,
         problem_text(problem),
-        hint=problem.hint,
+        hint=None if problem.hint is None else legacy_text(problem.hint),
         position=problem.position,
     )
 
