@@ -197,7 +197,7 @@ def _decoy_from_mapping(
     ]
     if keyed:
         # A preset that declares its own reference must not be told to also pass `--mask-secret`.
-        declared = bool(config.get("global_settings", {}).get("mask_secret_ref"))
+        declared = _mask_secret_guidance.config_declares_secret(config)
         block = (
             _mask_secret_guidance.DECOY_COMMENT_DECLARED
             if declared
