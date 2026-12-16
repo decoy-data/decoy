@@ -93,7 +93,7 @@ ls "out/pipeline/$(cat out/pipeline/LATEST)/"
 cd ..
 ```
 
-Inspect `smoke_run/out/pipeline/<LATEST>/output.csv`: the email column should be a faker-generated value, not `ada@example.com`. List the run directory and read the other files it holds.
+Inspect `smoke_run/out/pipeline/<LATEST>/output.csv`: the email column should be the redaction marker, not `ada@example.com`. List the run directory and read the other files it holds.
 
 ## Steps (Windows PowerShell)
 

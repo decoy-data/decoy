@@ -152,9 +152,20 @@ def test_every_source_item_has_a_row() -> None:
     assert [f for f in findings(text) if f.startswith("no row")] == []
 
 
-def test_the_evidence_literal_in_the_map_is_the_one_the_writer_emits() -> None:
-    writer = (ROOT / "src" / "decoy" / "cli" / "evidence.py").read_text(encoding="utf-8")
-    assert '_SCHEMA_VERSION = "cli-evidence/v1"' in writer
+def test_the_evidence_row_names_the_tags_the_engine_registers() -> None:
+    """The engine owns the tags; the map row names its `payload_schema` and each read alias.
+
+    That a written manifest carries `payload_schema` is proved on emitted evidence in
+    `tests/e2e/test_evidence_read_set.py`.
+    """
+    from decoy_engine.records import kind_spec
+
+    spec = kind_spec("evidence")
+    row = next(
+        ln for ln in MAP.read_text(encoding="utf-8").splitlines() if "evidence payload" in ln
+    )
+    for tag in (spec.payload_schema, *spec.read_aliases):
+        assert f"`{tag}`" in row, tag
 
 
 def test_the_json_row_is_backed_by_a_snapshot_with_every_json_command() -> None:

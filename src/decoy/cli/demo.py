@@ -100,13 +100,16 @@ _DEMO_YAML_HEADER = "# demo-only secret; for real data make your own, see `decoy
 
 
 def _write_demo_secret(out_dir: Path) -> Path:
-    """The demo's owner-only secret file: made once per folder by the one atomic writer."""
-    path = out_dir / _DEMO_SECRET_NAME
-    if not path.exists():
-        write_atomic(
-            out_dir, _DEMO_SECRET_NAME, secrets.token_hex(32).encode("ascii"), WriteMode.REPLACE
-        )
-    return path
+    """The demo's owner-only secret file, made once per folder by the one atomic writer.
+
+    `CREATE_ONCE` publishes with a no-clobber move, so two first runs leave one winner and both
+    use it. The return value is ignored on purpose: a file that already exists is the one to use.
+    The run reads it back through `_mask_secret.admitted_key_provider`, the checked reader, which
+    refuses a file that is not a regular owner-only file."""
+    write_atomic(
+        out_dir, _DEMO_SECRET_NAME, secrets.token_hex(32).encode("ascii"), WriteMode.CREATE_ONCE
+    )
+    return out_dir / _DEMO_SECRET_NAME
 
 
 def _build_pipeline_yaml(input_path: Path, output_path: Path, secret_path: Path) -> str:

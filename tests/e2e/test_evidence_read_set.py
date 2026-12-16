@@ -64,7 +64,11 @@ def _current_manifest(tmp_path: Path) -> dict[str, Any]:
 
 def test_f3a_a_run_writes_the_new_tag_and_the_engine_stores_it(project: Path) -> None:
     manifest = _current_manifest(project)
-    assert manifest["schema_version"] == "cli-evidence/v1"
+    from decoy_engine.records import kind_spec
+
+    spec = kind_spec("evidence")
+    assert manifest["schema_version"] == spec.payload_schema == "cli-evidence/v1"
+    assert spec.accepts_tag("cli-local-1") and not spec.accepts_tag("cli-local-2")
     outcome = store_evidence(
         manifest,
         root=project / ".decoy",

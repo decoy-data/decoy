@@ -9,7 +9,7 @@ pipeline people_export {
   seed 42
 
   mask people from csv("people.csv", header: true) to csv("out/people.csv") {
-    email : faker(person_email)
+    email : redact
     ssn   : redact
     keep id, signup_date
   }
@@ -25,6 +25,8 @@ Reading it top to bottom:
   name in the pipeline.
 - Inside, each line is a rule: a column, a colon, and what to do with it. `keep` leaves columns
   as they are. Every column of the file needs a rule or a `keep`.
+- `redact` needs no setup. A rule that makes fake or keyed values (`faker`, `hash`, `fpe`) needs a
+  mask secret: see [page 2](02-masking.md#keyed-rules-need-a-mask-secret).
 
 Layout is free. Spaces and line breaks only separate words, so indentation can never break a file.
 Comments start with `#`.

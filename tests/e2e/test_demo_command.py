@@ -239,3 +239,13 @@ def test_demo_ref_helpers_are_gone():
 
     assert not hasattr(demo_module, "_generate_ref_datasets")
     assert not hasattr(demo_module, "_run_ref_demo")
+
+
+def test_demo_secret_is_created_once_and_an_existing_file_wins(tmp_path: Path):
+    """Two first runs must share one secret: the second finds the first's file and keeps it."""
+    from decoy.cli.demo import _write_demo_secret
+
+    first = _write_demo_secret(tmp_path)
+    kept = first.read_bytes()
+    assert _write_demo_secret(tmp_path) == first
+    assert first.read_bytes() == kept
