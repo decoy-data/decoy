@@ -199,6 +199,91 @@ def test_r14_an_aliased_import_is_refused_even_when_never_called(tmp_path: Path)
     )
 
 
+# ---- F7: `fallback_text` and `FallbackText` (F31 AC1h S1) -------------------------------------
+
+FIXED_IMPORT = "from decoy._safe_messages import FallbackText, fallback_text\n"
+
+
+def scan_files(tmp_path: Path, files: dict[str, str]) -> dict[str, int]:
+    base = tree(tmp_path, files)
+    return scanner.census(base / "src" / "decoy", base)
+
+
+def refused_files(tmp_path: Path, files: dict[str, str]) -> str:
+    with pytest.raises(scanner.HardFailure) as caught:
+        scan_files(tmp_path, files)
+    return str(caught.value)
+
+
+@pytest.mark.parametrize("name", ["fallback_text", "legacy_text"])
+def test_f7_a_mint_re_exported_through_another_module_is_refused(tmp_path: Path, name: str) -> None:
+    files = {
+        "a.py": f"from decoy._safe_messages import {name}\n\nX = 1\n",
+        "b.py": f"from decoy.a import {name}\n\nY = {name}('x')\n",
+    }
+    assert "src/decoy/b.py" in refused_files(tmp_path, files)
+
+
+@pytest.mark.parametrize("name", ["FallbackText", "LegacyText"])
+def test_f7_a_marker_class_re_exported_through_another_module_is_refused(
+    tmp_path: Path, name: str
+) -> None:
+    files = {
+        "a.py": f"from decoy._safe_messages import {name}\n\nX = 1\n",
+        "b.py": f"from decoy.a import {name}\n\ndef f(v: {name}) -> {name}:\n    return v\n",
+    }
+    assert "src/decoy/b.py" in refused_files(tmp_path, files)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "def f(name):\n    return fallback_text(name)\n",
+        "def f(name):\n    return fallback_text(f'a {name}')\n",
+        "def f(b):\n    return fallback_text('a' + b)\n",
+        "def f():\n    return fallback_text(text='x')\n",
+        "def f(a):\n    return fallback_text(*a)\n",
+        "def f():\n    return fallback_text('a', 'b')\n",
+        "def f(c):\n    return fallback_text('a' if c else 'b')\n",
+        "def f():\n    return fallback_text(b'x')\n",
+        "ft = fallback_text\n",
+        "import functools\nP = functools.partial(fallback_text, 'x')\n",
+        "def f(m):\n    return getattr(m, 'fallback_text')('x')\n",
+        "class Sub(FallbackText):\n    pass\n",
+        "def f():\n    return FallbackText('x', _KEY)\n",
+        "def f(v):\n    return str.__new__(FallbackText, v)\n",
+        "from typing import cast\ndef f(v):\n    return cast(FallbackText, v)\n",
+        "from decoy._safe_messages import fallback_text as ft\n",
+        "import decoy._safe_messages as sm\nmake = sm.fallback_text\n",
+    ],
+)
+def test_f7_each_fallback_hard_failure_shape_fails(tmp_path: Path, body: str) -> None:
+    text = refused_files(tmp_path, {"m.py": FIXED_IMPORT + body})
+    assert "src/decoy/m.py" in text and "'x'" not in text
+
+
+def test_f7_a_literal_call_and_an_annotation_pass_and_are_not_counted(tmp_path: Path) -> None:
+    body = (
+        "A = fallback_text('a')\n"
+        "class C:\n    B: FallbackText = fallback_text('b' 'c')\n"
+        "def f(v: FallbackText) -> FallbackText | None:\n    return fallback_text('d')\n"
+    )
+    assert mine(scan_files(tmp_path, {"m.py": FIXED_IMPORT + body})) == []
+
+
+def test_f7_the_marker_module_accepts_only_its_own_fallback_forms(tmp_path: Path) -> None:
+    sibling = REAL_SAFE + "\n\ndef sneaky(value):\n    return FallbackText(value, _KEY)\n"
+    with pytest.raises(scanner.HardFailure) as caught:
+        base = tree(tmp_path / "a", {}, sibling)
+        scanner.census(base / "src" / "decoy", base)
+    assert "_safe_messages.py::sneaky" in str(caught.value)
+    reduce = REAL_SAFE + "\n\ndef again(self):\n    return (fallback_text, (str(self),))\n"
+    with pytest.raises(scanner.HardFailure) as again:
+        base = tree(tmp_path / "b", {}, reduce)
+        scanner.census(base / "src" / "decoy", base)
+    assert "_safe_messages.py::again" in str(again.value)
+
+
 # ---- R16: table B, the boundaries where each sink checks ---------------------------------------
 
 

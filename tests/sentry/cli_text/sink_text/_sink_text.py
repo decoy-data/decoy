@@ -20,6 +20,12 @@ bare parameter of its function; ``LegacyText`` used outside an annotation; a min
 placement. In ``decoy._safe_messages`` only the implementation forms are accepted (the keyed
 constructor in ``legacy_text``, the exact-type comparisons, and the reduction in ``_Marked``);
 the same form in a sibling helper fails.
+
+``fallback_text`` (F31 AC1h S1) mints fixed engine-free text that stays after the legacy text is
+gone, so its sites are not counted. They are held to a literal-only rule instead: the argument is
+one string constant. ``FallbackText`` may appear only in an annotation. For all four names the only
+accepted binding is ``from decoy._safe_messages import <name>`` with no alias; a name that resolves
+to another module (a re-export) or to nothing is a hard failure.
 """
 
 from __future__ import annotations
@@ -38,6 +44,9 @@ SAFE_PATH = "src/decoy/_safe_messages.py"
 SAFE_MODULE = "decoy._safe_messages"
 MINT = f"{SAFE_MODULE}.legacy_text"
 MARKER = f"{SAFE_MODULE}.LegacyText"
+FIXED = f"{SAFE_MODULE}.fallback_text"
+FALLBACK = f"{SAFE_MODULE}.FallbackText"
+NAMES = frozenset({"legacy_text", "LegacyText", "fallback_text", "FallbackText"})
 SKIP_FIELDS = frozenset({"type_params", "type_comment", "kind"})
 DEFS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
@@ -119,7 +128,7 @@ def _compare_operand(ancestors: tuple[ast.AST, ...]) -> bool:
 
 
 def _is_reduction(node: ast.AST, ancestors: tuple[ast.AST, ...]) -> bool:
-    """`return (legacy_text, (str(self),))`, exactly."""
+    """`return (<mint>, (str(self),))`, exactly. The caller binds `node` to its mint and def."""
     pair = ancestors[-1]
     if not (isinstance(pair, ast.Tuple) and len(pair.elts) == 2 and pair.elts[0] is node):
         return False
@@ -144,8 +153,22 @@ def _implementation(ctx: _Ctx, name: str, node: ast.AST) -> bool:
         if qual == "legacy_text" and isinstance(up[-1], ast.Call) and up[-1].func is node:
             args = up[-1].args
             return len(args) == 2 and isinstance(args[1], ast.Name) and args[1].id == "_KEY"
-        names = {"legacy_text", "is_legacy", "checked_or_legacy_str"}
+        names = {"legacy_text", "is_legacy", "checked_or_legacy_str", "checked_fallback"}
         return qual in names and _compare_operand(up)
+    if name == FALLBACK:
+        if qual == "fallback_text" and isinstance(up[-1], ast.Call) and up[-1].func is node:
+            args = up[-1].args
+            return len(args) == 2 and isinstance(args[1], ast.Name) and args[1].id == "_KEY"
+        names = {
+            "fallback_text",
+            "legacy_text",
+            "checked_or_legacy_str",
+            "checked_fallback",
+            "fallback_of",
+        }
+        return qual in names and _compare_operand(up)
+    if name == FIXED:
+        return qual == "FallbackText.__reduce__" and _is_reduction(node, up)
     return qual == "_Marked.__reduce__" and _is_reduction(node, up)
 
 
@@ -161,7 +184,13 @@ class _Scan:
     def run(self, tree: ast.Module) -> None:
         bound = bindings(tree)
         if self.path == SAFE_PATH:
-            bound = {**bound, "legacy_text": MINT, "LegacyText": MARKER}
+            bound = {
+                **bound,
+                "legacy_text": MINT,
+                "LegacyText": MARKER,
+                "fallback_text": FIXED,
+                "FallbackText": FALLBACK,
+            }
         self.visit(tree, _Ctx(bound, (), None, "", frozenset(), None, False, ()))
 
     def visit(self, node: ast.AST, ctx: _Ctx) -> None:
@@ -180,11 +209,9 @@ class _Scan:
     def check(self, node: ast.AST, ctx: _Ctx) -> None:
         if isinstance(node, ast.ImportFrom) and node.module == SAFE_MODULE:
             for alias in node.names:
-                if alias.name == "*" or (
-                    alias.asname and alias.name in {"legacy_text", "LegacyText"}
-                ):
+                if alias.name == "*" or (alias.asname and alias.name in NAMES):
                     self.fail(ctx, "aliased or star import of the marker module")
-        if isinstance(node, ast.Constant) and node.value == "legacy_text":
+        if isinstance(node, ast.Constant) and node.value in {"legacy_text", "fallback_text"}:
             self.fail(ctx, "the mint named by a string")
         if isinstance(node, (ast.Name, ast.Attribute)) and isinstance(node.ctx, ast.Load):
             self.reference(node, ctx)
@@ -207,18 +234,33 @@ class _Scan:
         return inner
 
     def reference(self, node: ast.Name | ast.Attribute, ctx: _Ctx) -> None:
+        last = node.id if isinstance(node, ast.Name) else node.attr
+        if last not in NAMES:
+            return
         name = qualified(node, ctx.bound)
-        if name not in {MINT, MARKER}:
+        if name != f"{SAFE_MODULE}.{last}":
+            self.fail(ctx, "a marker name not imported from the marker module")
             return
         parent = ctx.ancestors[-1]
         if self.path == SAFE_PATH and _implementation(ctx, name, node):
             return
-        if name == MARKER and ctx.annotation:
+        if name in {MARKER, FALLBACK} and ctx.annotation:
             return
-        if name == MINT and isinstance(parent, ast.Call) and parent.func is node:
-            self.mint(parent, ctx)
-            return
+        if isinstance(parent, ast.Call) and parent.func is node:
+            if name == MINT:
+                self.mint(parent, ctx)
+                return
+            if name == FIXED:
+                self.fixed(parent, ctx)
+                return
         self.fail(ctx, "the marker used other than as a direct mint call or an annotation")
+
+    def fixed(self, call: ast.Call, ctx: _Ctx) -> None:
+        """A `fallback_text` site is not counted, but its argument must be one string literal."""
+        arg = call.args[0] if len(call.args) == 1 else None
+        literal = isinstance(arg, ast.Constant) and isinstance(arg.value, str)
+        if not literal or call.keywords:
+            self.fail(ctx, "fallback_text takes exactly one string literal")
 
     def mint(self, call: ast.Call, ctx: _Ctx) -> None:
         arg = call.args[0] if len(call.args) == 1 else None

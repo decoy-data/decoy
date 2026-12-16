@@ -569,3 +569,36 @@ def test_row_94_owns_the_four_site_publishing_items():
         "smoke install",
     ):
         assert needle in row, needle
+
+
+def _roadmap_row(prefix: str) -> list[str]:
+    text = (ROOT / "docs/roadmap/groups/release.md").read_text(encoding="utf-8")
+    line = next(ln for ln in text.splitlines() if ln.startswith(prefix))
+    return [cell.strip() for cell in line.strip().strip("|").split(" | ")]
+
+
+def test_row_94_names_the_launch_docs_steps_as_its_last_item():
+    cells = _roadmap_row("| 94 |")
+    item, after = cells[1], cells[-1]
+    head, sep, fifth = item.partition("(5) ")
+    assert sep, "row 94 has no fifth item"
+    # The four RW-N items stay in front of the fifth one.
+    for n in ("(1) ", "(2) ", "(3) ", "(4) "):
+        assert head.count(n) == 1, n
+    assert "RDOC-D5C" in fifth and "RDOC-D5W" in fifth
+    assert "after the smoke install" in fifth
+    assert "Post-publish check" in fifth
+    assert "https://trydecoy.com/cli/install.sh" in fifth
+    assert "returns 200" in fifth and "verified installer" in fifth
+    assert "RDOC-D5C commit" in fifth
+    assert "RDOC-D5C" not in head and "RDOC-D5W" not in head
+    assert "row 92 through RDOC-P before publication" in after
+    assert "RDOC-D5C and RDOC-D5W follow publication and smoke" in after
+    assert "rows 90 to 93" not in after
+
+
+def test_row_93_after_cell_allows_the_row_92_launch_exception():
+    after = _roadmap_row("| 93 |")[-1]
+    assert "every row above" in after  # still the base rule
+    assert "except the row 92 launch work" in after
+    assert "G0" in after and "RDOC-D5C and RDOC-D5W follow publication" in after

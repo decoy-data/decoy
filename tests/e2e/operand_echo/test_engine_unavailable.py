@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from decoy._safe_messages import SinkMissError, fallback_text
 from decoy.ui.usage_text import TypedBadParameter
 from tests.e2e.operand_echo.conftest import MARK, invoke, one_document
 
@@ -89,12 +90,20 @@ def test_typed_refusal_message_is_real_with_the_engine_and_fixed_without() -> No
     def down() -> object:
         raise ImportError("engine unavailable")
 
-    broken = TypedBadParameter(down, fallback="fixed fallback")
+    broken = TypedBadParameter(down, fallback=fallback_text("fixed fallback"))
     assert broken.message == "fixed fallback"
     # Eager text is not used as text at all: the fallback shows.
-    assert TypedBadParameter(SafeText.const("x"), fallback="fixed fallback").message == (
-        "fixed fallback"
-    )
+    eager = TypedBadParameter(SafeText.const("x"), fallback=fallback_text("fixed fallback"))
+    assert eager.message == "fixed fallback"
+
+
+def test_a_raw_string_fallback_is_refused_on_both_typed_bad_parameter_arms() -> None:
+    from decoy_engine.safe_output import SafeText
+
+    with pytest.raises(SinkMissError):
+        TypedBadParameter(lambda: SafeText.const("x"), fallback="raw")
+    with pytest.raises(SinkMissError):
+        TypedBadParameter(SafeText.const("x"), fallback="raw")
 
 
 def test_parameter_refusal_is_a_typed_bad_parameter() -> None:
