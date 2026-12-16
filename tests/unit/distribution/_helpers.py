@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import glob
 import os
 import re
 import shutil
@@ -130,7 +129,8 @@ def install_constant(name: str) -> str:
 
 def _openssl_fallbacks() -> list[str]:
     m = re.search(r'(?m)^OPENSSL_FALLBACKS="([^"]*)"$', INSTALL_SH.read_text())  # AT-V13 pins the seam
-    return [hit for pat in (m[1].split() if m else []) for hit in sorted(glob.glob(pat))]
+    pats = m[1].split() if m else []  # absolute patterns, so glob from the filesystem root
+    return [str(hit) for pat in pats for hit in sorted(Path("/").glob(pat.lstrip("/")))]
 
 
 def ed25519_openssl(candidates=None) -> str | None:

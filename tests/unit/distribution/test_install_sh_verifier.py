@@ -397,7 +397,7 @@ def _sshsig_namespace(data: Path, key: Ed25519PrivateKey, namespace: str) -> Non
     keyfile = data.parent / "other_ns.key"
     keyfile.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.OpenSSH, serialization.NoEncryption()))
     keyfile.chmod(0o600)
-    with data.open("rb") as stdin, open(f"{data}.sshsig", "wb") as out:
+    with data.open("rb") as stdin, Path(f"{data}.sshsig").open("wb") as out:
         cmd = [REAL_SSH_KEYGEN, "-Y", "sign", "-f", str(keyfile), "-n", namespace]
         assert subprocess.run(cmd, stdin=stdin, stdout=out, check=False).returncode == 0
 
