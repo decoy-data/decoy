@@ -13,12 +13,13 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from packaging_tools._verified_install import StepFailed
+from packaging_tools._verified_install import StepFailed, pipeline_secret_env
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -53,6 +54,8 @@ MIMESIS_PROVIDERS = (
 # SDK and the OTLP protobuf encoder it needs, so a bundle missing either fails here.
 _IMPORTS = "import boto3, google.cloud.storage, decoy.telemetry"
 # The keyed Mimesis run on this input writes exactly the rows in `smoke/mimesis.expected.csv`.
+# Re-recorded for engine 0.28.17 (2026-12-16): a value-keyed `faker` rule now builds its pool
+# without the namespace, so the same secret and input give new names (engine CHANGELOG 0.28.17).
 MIMESIS_HEADER = "name,first,last,full,email"
 MIMESIS_ROWS = "\n".join(f"n{n},f{n},l{n},p{n},e{n}@example.invalid" for n in range(1, 6))
 MIMESIS_INPUT = f"{MIMESIS_HEADER}\n{MIMESIS_ROWS}\n"
@@ -215,6 +218,18 @@ class ExtraChecks:
         if run.returncode != 0 or "OK: bundle manifest verified" not in run.stdout:
             raise StepFailed("smoke_slot_dirty")
 
+    def _run_pipeline(self, pipeline: Path, *flags: str) -> subprocess.CompletedProcess:
+        """The one way a smoke step runs a pipeline file with `decoy run`, from the file's folder.
+        A pipeline that names its mask secret by environment variable gets a fresh one, in this
+        child's env only (`pipeline_secret_env`)."""
+        return self._decoy(
+            "run",
+            pipeline.name,
+            *flags,
+            cwd=pipeline.parent,
+            extra_env=pipeline_secret_env(pipeline.read_text(encoding="utf-8")),
+        )
+
     def _pipeline(
         self,
         name: str,
@@ -231,10 +246,10 @@ class ExtraChecks:
         work = self._workdir(f"{name}-{attempt}")
         shutil.copyfile(SMOKE_DIR / f"{name}.yaml", work / f"{name}.yaml")
         (work / "input.csv").write_text(text, encoding="utf-8")
-        args = ["run", f"{name}.yaml", "--json", *extra]
+        args = ["--json", *extra]
         if keyed:
             args += ["--mask-secret", f"file:{self._test_secret()}"]
-        run = self._decoy(*args, cwd=work)
+        run = self._run_pipeline(work / f"{name}.yaml", *args)
         written = run_outputs(run.stdout, work) if run.returncode == 0 else None
         if written is None or len(written) != 1:
             raise StepFailed(code)

@@ -525,8 +525,8 @@ class _Candidate(VerifiedInstall, ExtraChecks):
         fd = os.open(secret, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(secrets.token_hex(32))
-        run = self._decoy(
-            "run", "native.yaml", "--native", "--json", "--mask-secret", f"file:{secret}", cwd=work
+        run = self._run_pipeline(
+            work / "native.yaml", "--native", "--json", "--mask-secret", f"file:{secret}"
         )
         if run.returncode != 0 or not native_route_ok(run.stdout):
             raise StepFailed("smoke_native_route")
@@ -545,7 +545,7 @@ class _Candidate(VerifiedInstall, ExtraChecks):
         ]
         header = "first_name,last_name,email,ssn,account_status"
         (work / "input.csv").write_text("\n".join([header, *rows]) + "\n", encoding="utf-8")
-        run = self._decoy("run", "pipeline.yaml", "--json", cwd=work)
+        run = self._run_pipeline(work / "pipeline.yaml", "--json")
         if run.returncode != 0 or run_outputs(run.stdout, work) is None:
             raise StepFailed("smoke_template_failed")
 

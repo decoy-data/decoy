@@ -465,7 +465,7 @@ def _done(rc: int, stdout: str) -> subprocess.CompletedProcess:
 def _fake_decoy(seen: list[dict], **bad):
     """Canned answers for the installed `decoy`; ``bad`` swaps one answer for a wrong one."""
 
-    def fake(self, *args, cwd=None):
+    def fake(self, *args, cwd=None, extra_env=None):
         seen.append(self._env())
         if args[0] == "--version":
             return _done(*bad.get("version", (0, f"decoy {VERSION}\n")))
