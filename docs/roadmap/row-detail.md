@@ -199,11 +199,11 @@ Platform branches are out of scope; the platform half of a shared branch name is
 
 | Repo | Branch | Disposition | Owner | Reason |
 |---|---|---|---|---|
-| engine | `claude/sharp-goodall-ikag71` | release | REPO-CLEANUP | superseded A-4 draft (PR #333, closed) |
-| engine | `feat/file-access-policy` | release | REPO-CLEANUP | superseded A-4 work |
-| engine | `feat/file-access-integrated-wip` | release | REPO-CLEANUP | superseded A-4 work |
-| engine | `feat/file-access-sink-coverage` | release | REPO-CLEANUP | superseded A-4 work |
-| engine | `claude/laughing-galileo-h18woa` | release | REPO-CLEANUP | superseded A-4 work |
+| engine | `claude/sharp-goodall-ikag71` | hold | REPO-CLEANUP | superseded A-4 draft (PR #333, closed); per-branch check first, then delete |
+| engine | `feat/file-access-policy` | hold | REPO-CLEANUP | superseded A-4 work; cleanup candidate, check before delete |
+| engine | `feat/file-access-integrated-wip` | hold | REPO-CLEANUP | superseded A-4 work; cleanup candidate, check before delete |
+| engine | `feat/file-access-sink-coverage` | hold | REPO-CLEANUP | superseded A-4 work; cleanup candidate, check before delete |
+| engine | `claude/laughing-galileo-h18woa` | hold | REPO-CLEANUP | superseded A-4 work; cleanup candidate, check before delete |
 | engine | `claude/youthful-ride-0azacx` | hold | REPO-CLEANUP | earlier copy of the native-release workflow (`e780df30`); compare with #353, then retire |
 | engine | `claude/v2-warehouse-sources-and-tokenization-vault` | hold | WAREHOUSE.1, WAREHOUSE.2 | warehouse connectors; high lost-work risk; drop the tokenize and vault halves only when both rows are re-planned (`releases-1x.md` still-to-do item 2) |
 | engine | `fix/faker-40-31-migration` | hold | REPO-CLEANUP | mimesis rebinding regression tests (`e68b66c1`), no merge base; replay by patch after R1 (D-4) |
