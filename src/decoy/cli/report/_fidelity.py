@@ -9,9 +9,9 @@ from typing import TYPE_CHECKING, Any, cast
 import typer
 
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
-from decoy._safe_messages import legacy_text, own_text
+from decoy._safe_messages import label_of, own_text, path_text
 from decoy._safe_slots import path_slot
-from decoy._yaml_errors import sanitize_yaml_error
+from decoy._yaml_errors import typed_yaml_error
 from decoy.cli._sources import (
     ReportSourceError,
     gate_report_source,
@@ -22,6 +22,7 @@ from decoy.cli.gate import config_failure_text
 from decoy.cli.gen import parse_joint_pairs
 from decoy.cli.io import pipeline_option, report_dest, resolve_pipeline
 from decoy.cli.report._shared import _write_out
+from decoy.safe_url import display_path
 from decoy.ui.output import (
     OutputMode,
     emit_error,
@@ -86,6 +87,49 @@ def _config_parse_text(pipeline_config: str, exc: Exception, raw: object) -> Saf
             "could not parse --config {path}: {cause}",
             paths={"path": path_slot(pipeline_config)},
             texts={"cause": config_failure_text(exc, raw)},
+        ),
+    )
+
+
+def _read_failure_text(path: Path, exc: Exception) -> SafeText:
+    """`could not read <path>: <label>.` The path goes through the path rule; one it refuses gives
+    a fixed line with no path. The label is the exception's class, never its text."""
+    from decoy_engine.safe_output import SafeText
+
+    shown = path_text(path)
+    if shown is None:
+        return cast(
+            "SafeText",
+            SafeText.literal_template(
+                "could not read the file: {label}.", texts={"label": label_of(exc)}
+            ),
+        )
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "could not read {path}: {label}.", texts={"path": shown, "label": label_of(exc)}
+        ),
+    )
+
+
+def _policy_text(path: Path, *, unreadable: bool) -> SafeText:
+    """The two `--policy` refusals that name the file: it cannot be read, or it is not a mapping."""
+    from decoy_engine.safe_output import SafeText
+
+    shown = path_text(path)
+    if unreadable:
+        if shown is None:
+            return cast("SafeText", SafeText.const("could not read the --policy file."))
+        return cast(
+            "SafeText",
+            SafeText.literal_template("could not read --policy {path}.", texts={"path": shown}),
+        )
+    if shown is None:
+        return cast("SafeText", SafeText.const("the --policy file must be a YAML/JSON mapping."))
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "--policy {path} must be a YAML/JSON mapping.", texts={"path": shown}
         ),
     )
 
@@ -235,8 +279,8 @@ def _fidelity(
     state = setup_output(json_, quiet, verbose)
     ref = resolve_pipeline(pipeline_config, state, "report fidelity")
     pipeline_path = ref.yaml if ref else None
-    source_str = str(source)
-    output_str = str(output)
+    source_str = display_path(source)
+    output_str = display_path(output)
 
     def _emit_error(message: SafeText | str, *, code: str | None = None) -> None:
         emit_error(
@@ -253,11 +297,11 @@ def _fidelity(
         raise typer.Exit(code=EXIT_INPUT)
 
     if min_grade is not None and min_grade.upper() not in _GRADE_MIN_SCORE:
-        _emit_error(legacy_text(f"--min-grade must be one of A, B, C, D; got {min_grade!r}."))
+        _emit_error(SafeText.const("--min-grade must be one of A, B, C, D."))
         raise typer.Exit(code=EXIT_INPUT)
 
     if mode not in ("report", "warn", "fail"):
-        _emit_error(legacy_text(f"--mode must be one of report, warn, fail; got {mode!r}."))
+        _emit_error(SafeText.const("--mode must be one of report, warn, fail."))
         raise typer.Exit(code=EXIT_INPUT)
 
     config_dict: dict[str, Any] = {}
@@ -280,15 +324,15 @@ def _fidelity(
         try:
             policy_config = _yaml.safe_load(policy.read_text(encoding="utf-8")) or {}
         except OSError:
-            _emit_error(legacy_text(f"could not read --policy {policy}."))
+            _emit_error(_policy_text(policy, unreadable=True))
             raise typer.Exit(code=EXIT_INPUT)
         except Exception as exc:
             # A tag constructor (`!!int x`) raises ValueError, not YAMLError, and its text
             # quotes the scalar. sanitize_yaml_error reads only the error mark.
-            _emit_error(legacy_text(sanitize_yaml_error(exc)))
+            _emit_error(typed_yaml_error(exc))
             raise typer.Exit(code=EXIT_INPUT)
         if not isinstance(policy_config, dict):
-            _emit_error(legacy_text(f"--policy {policy} must be a YAML/JSON mapping."))
+            _emit_error(_policy_text(policy, unreadable=False))
             raise typer.Exit(code=EXIT_INPUT)
     else:
         thresholds: dict[str, Any] = {}
@@ -308,12 +352,12 @@ def _fidelity(
         _emit_error(own_text(exc), code=exc.code)
         raise typer.Exit(code=EXIT_INPUT)
     except Exception as exc:
-        _emit_error(legacy_text(f"could not read {source}: {type(exc).__name__}."))
+        _emit_error(_read_failure_text(source, exc))
         raise typer.Exit(code=EXIT_INPUT)
     try:
         out_df = read_report_source(output, {}, config_dir)
     except Exception as exc:
-        _emit_error(legacy_text(f"could not read {output}: {type(exc).__name__}."))
+        _emit_error(_read_failure_text(output, exc))
         raise typer.Exit(code=EXIT_INPUT)
 
     report = compute_quality_report(

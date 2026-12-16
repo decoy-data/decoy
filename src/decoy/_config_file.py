@@ -46,7 +46,7 @@ import yaml
 from decoy._safe_messages import built_or_none, label_of, legacy_text, name_text
 from decoy._safe_slots import count_slot
 from decoy._source_positions import DecoyPositionIndex, Position, YamlPositionIndex
-from decoy._yaml_errors import sanitize_yaml_error
+from decoy._yaml_errors import parse_failure_text, sanitize_yaml_error
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
@@ -92,25 +92,6 @@ def _fixed_text(code: str) -> SafeText:
         ),
     }
     return cast("SafeText", builders[code]())
-
-
-_PARSE_AT = re.compile(r"could not parse YAML: invalid syntax at line (\d+), column (\d+)")
-
-
-def _parse_failure_text(parse_failure: str) -> SafeText:
-    """The typed form of the engine's one-line YAML parse text, which has two fixed shapes."""
-    from decoy_engine.safe_output import SafeText
-
-    found = _PARSE_AT.fullmatch(parse_failure)
-    if found is None:
-        return cast("SafeText", SafeText.const("could not parse YAML: the file is not valid YAML"))
-    return cast(
-        "SafeText",
-        SafeText.literal_template(
-            "could not parse YAML: invalid syntax at line {line}, column {column}",
-            counts={"line": count_slot(int(found[1])), "column": count_slot(int(found[2]))},
-        ),
-    )
 
 
 def _not_mapping_text(type_name: str) -> SafeText:
@@ -266,7 +247,7 @@ def _parse_yaml_mapping(text: str) -> dict[str, Any]:
         parse_failure = sanitize_yaml_error(exc)
     if parse_failure is not None:
         raise ConfigFileError(
-            "yaml.parse_error", parse_failure, safe=lambda: _parse_failure_text(parse_failure)
+            "yaml.parse_error", parse_failure, safe=lambda: parse_failure_text(parse_failure)
         )
     if raw is None:
         raise ConfigFileError("yaml.empty", EMPTY, safe=lambda: _fixed_text("yaml.empty"))
