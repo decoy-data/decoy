@@ -6,7 +6,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from decoy import _resources
-from decoy._safe_messages import fallback_of, legacy_text, message_of
+from decoy._safe_messages import fallback_of, fallback_text, message_of
 from decoy.ui.usage_text import TypedBadParameter
 
 
@@ -15,7 +15,7 @@ def _refusal(where: str, code: str) -> TypedBadParameter:
     failure = _resources.ResourceError(where, code)
     return TypedBadParameter(
         lambda: message_of(failure),
-        fallback=fallback_of(failure) or legacy_text("a resource setting is not usable."),
+        fallback=fallback_of(failure) or fallback_text("a resource setting is not usable."),
     )
 
 

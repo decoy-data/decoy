@@ -121,6 +121,10 @@ def _make(cls: type) -> BaseException:
         _resources.ResourceError: lambda: _resources.ResourceError("zz", "size"),
         MissingExtraError: lambda: MissingExtraError(MARKER, extra="cloud"),
     }
+    if cls.__name__ == "FitSourceError":  # a plain-string fallback is refused under the switch
+        from decoy_engine.safe_output import SafeText
+
+        return cls(SafeText.const(MARKER), code=MARKER)
     if cls in special:
         return special[cls]()
     for args in ((MARKER,), (MARKER, MARKER)):

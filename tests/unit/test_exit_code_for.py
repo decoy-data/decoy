@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 import typer
+from decoy_engine.safe_output import SafeText
 
 from decoy import _native_gate
 from decoy._config_file import ConfigFileError
@@ -315,7 +316,7 @@ def test_fit_source_error_is_a_usage_type() -> None:
     from decoy.cli.gen._fit import FitSourceError
 
     assert FitSourceError in exit_codes.usage_error_types()
-    assert exit_code_for(FitSourceError("bad", code="fit_x")) == EXIT_INPUT
+    assert exit_code_for(FitSourceError(SafeText.const("bad"), code="fit_x")) == EXIT_INPUT
 
 
 def test_target_table_missing_exits_3() -> None:

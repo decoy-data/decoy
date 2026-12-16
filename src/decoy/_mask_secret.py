@@ -32,7 +32,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, NoReturn
 
-from decoy._safe_messages import SafeMessageError, legacy_text
+from decoy._safe_messages import FallbackText, SafeMessageError, fallback_text
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
@@ -42,13 +42,13 @@ if TYPE_CHECKING:
 # calling it malformed.
 _REF_SCHEMES = frozenset({"env", "file", "vault"})
 
-BOTH_SET = legacy_text(
+BOTH_SET = fallback_text(
     "--mask-secret was passed but the YAML already sets "
     "global_settings.mask_secret_ref. Set the masking "
     "secret in exactly one place: drop --mask-secret, or "
     "remove mask_secret_ref from the config."
 )
-INVALID = legacy_text(
+INVALID = fallback_text(
     "Invalid global_settings.mask_secret_ref or --mask-secret: expected an "
     "'env:NAME' or 'file:/PATH' reference to a >=32-byte secret. It "
     "is a REFERENCE, never the raw secret. "
@@ -68,13 +68,14 @@ class MaskSecretFlagError(SafeMessageError):
 
     def __init__(self, text: str) -> None:
         # Looking the text up is the check: any text but the three is a `KeyError`.
-        super().__init__(_FLAG_BUILDERS[text], fallback=text)
+        builder = _FLAG_BUILDERS[text]
+        super().__init__(builder, fallback=_FIXED_BY_TEXT[text])
 
 
 # The engine's `secret_provider_unknown` refusal text, repeated here because the tier contract
 # keeps this module from importing `_mask_secret_guidance`, which owns it
 # (`SECRET_REMEDIES["secret_provider_unknown"]`); a test pins the two equal.
-UNKNOWN_PROVIDER = legacy_text(
+UNKNOWN_PROVIDER = fallback_text(
     "secret_provider_unknown: the reference names a secret provider this CLI does not "
     "register (it reads env: and file: references). See `decoy explain keys`."
 )
@@ -86,6 +87,9 @@ def _safe_text() -> type[SafeText]:
 
     return SafeText
 
+
+# Each fixed refusal text -> its canonical constant, so an equal plain string stores the minted one.
+_FIXED_BY_TEXT: dict[str, FallbackText] = {c: c for c in (BOTH_SET, INVALID, UNKNOWN_PROVIDER)}
 
 # Each fixed refusal text -> the builder of its typed form. The one table of these texts.
 _FLAG_BUILDERS: dict[str, Callable[[], SafeText]] = {
@@ -108,7 +112,7 @@ _FLAG_BUILDERS: dict[str, Callable[[], SafeText]] = {
 }
 
 
-def mask_secret_ref_problem(raw: object) -> str | None:
+def mask_secret_ref_problem(raw: object) -> FallbackText | None:
     """The one shape rule for a mask secret reference: refusal text, or None when it is well formed.
 
     The engine's own parser decides what a reference is (`secret_providers.parse_ref`, which
