@@ -1,7 +1,7 @@
 # Pinned third-party dependency closure of the certified DP runtime environment.
 #
 # This is not the dev/test lock (see pyproject.toml's `dev`/`lint`/`vault`
-# extras). It is the exact 70-package third-party set that, together with
+# extras). It is the exact 71-package third-party set that, together with
 # decoy-engine 0.28.17 and decoy-cli on CPython 3.10.20 (Linux/x86-64/glibc),
 # reproduces proof-stack fingerprint:
 #

@@ -582,6 +582,7 @@ def test_a_corrupt_or_missing_output_carries_no_refusal_text(tmp_path: Path) -> 
 # scan JSON gained `basis`, `scanned_rows` and `row_count_exact` (PROFILE-SAMPLE-LABELS C1).
 # Re-recorded for INIT-SCAN-SCAFFOLD C3a: init scans through the engine starter, so the table is
 # named after the file and the notes, header and quoting are the new renderer's.
+# Re-recorded for engine 0.28.17 (804bf833): the init YAML digest moved with the engine pin; the scan digest did not.
 # Re-recorded for RDOC-B3: the only change is two header lines (the validate hint and the keyed run
 # line now name the `-o` file and add `--no-native`); the old digest reproduced on fac51cb4 and the
 # text diff is those two lines only.
