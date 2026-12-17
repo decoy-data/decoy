@@ -80,6 +80,18 @@ def test_excluded_codes_keep_their_exit(tmp_path: Path, code: str) -> None:
 
     assert code in CAPACITY_EXCLUSIONS
     assert code not in CAPACITY_REASON_CODES
-    result = _run(tmp_path, ExecutionError(code=code, message="a refusal that is not capacity."))
+    if code == "fk_full_frame_oom_risk_rejected":
+        # Engine 0.28.17 seals this code: only the engine's factory may build the refusal.
+        from decoy_engine import reasons
+        from decoy_engine.execution._errors import UnpricedCapacity, fk_capacity_refusal
+
+        exc: ExecutionError = fk_capacity_refusal(
+            UnpricedCapacity(reasons.runtime.FK_FULL_FRAME_OOM_RISK_REJECTED, "byte_estimate"),
+            sequential_reason=reasons.route.CROSS_TABLE_CYCLE,
+            ooc_code=None,
+        )
+    else:
+        exc = ExecutionError(code=code, message="a refusal that is not capacity.")
+    result = _run(tmp_path, exc)
     assert result.exit_code == EXIT_RUNTIME
     assert json.loads(result.output).get("error_kind") != "capacity"

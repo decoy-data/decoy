@@ -46,7 +46,7 @@ def sample_csv(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def mask_config(tmp_path: Path, sample_csv: Path) -> Path:
+def mask_config(tmp_path: Path, mask_secret: str, sample_csv: Path) -> Path:
     """Minimal V2 PipelineConfig that masks the sample CSV.
 
     customer_id: passthrough (verified unchanged).
@@ -61,7 +61,7 @@ def mask_config(tmp_path: Path, sample_csv: Path) -> Path:
     """
     config = {
         "version": 2,
-        "global_settings": {"seed": 42},
+        "global_settings": {"seed": 42, "mask_secret_ref": mask_secret},
         "sources": {
             "customers": csv_source(sample_csv),
         },

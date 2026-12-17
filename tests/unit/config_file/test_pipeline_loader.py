@@ -30,8 +30,22 @@ from decoy.cli.completers import _config_paths
 from decoy.cli.io._pipelines import looks_like_path
 
 MARKER = "SECRET_MARKER_5d1c"
-TWIN = Path(__file__).resolve().parents[3] / "src" / "decoy" / "templates" / "minimal.decoy"
-PROGRAM = TWIN.read_text(encoding="utf-8")
+# One column per line, so the marker tests below can edit a single rule. It is a fixed text, not
+# the shipped minimal template, which changes with the engine's keyed-faker rules.
+PROGRAM = """decoy 1
+
+pipeline {
+  seed 42
+
+  mask people from csv("./input.csv", header: true) to csv("./output.csv") {
+    first_name : faker(person_first_name)
+    last_name  : faker(person_last_name)
+    email      : faker(person_email)
+    ssn        : redact
+    keep account_status
+  }
+}
+"""
 # The marker rides in a path value: a message may name a strategy or a table, never a value.
 WITH_VALUE = PROGRAM.replace("./input.csv", f"./{MARKER}.csv")
 BAD_STRATEGY = WITH_VALUE.replace("ssn        : redact", "ssn        : redcat")

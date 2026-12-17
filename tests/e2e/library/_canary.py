@@ -34,12 +34,13 @@ def _evidence(project: Path) -> None:
 
     from decoy.__main__ import app
     from tests.e2e.library.test_run_evidence_records import write_pipeline
+    from tests.keyed_secret import secret_env
 
     (project / ".git").mkdir()
     (project / "decoy.yaml").write_text("kind: decoy-project/v1\n", encoding="utf-8")
     yaml_path = write_pipeline(project, cells=(f"{CANARY}@a.example", f"{CANARY}@b.example"))
     result = CliRunner().invoke(
-        app, ["run", str(yaml_path), "--mode", "mask"], env={"DECOY_LIBRARY": ""}
+        app, ["run", str(yaml_path), "--mode", "mask"], env={"DECOY_LIBRARY": "", **secret_env()}
     )
     assert result.exit_code == 0, result.output
 

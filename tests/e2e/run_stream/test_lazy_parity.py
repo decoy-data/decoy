@@ -19,7 +19,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from tests.csv_sources import csv_source, file_source
-from tests.keyed_secret import secret_env, with_mask_secret
+from tests.keyed_secret import TEST_MASK_SECRET_REF, secret_env, with_mask_secret
 
 runner = CliRunner()
 _ROWS = 50
@@ -60,7 +60,7 @@ def _config(tmp: Path, name: str, out: Path) -> Path:
     descriptors = _write_sources(tmp)
     cfg = {
         "version": 2,
-        "global_settings": {"seed": 7},
+        "global_settings": {"seed": 7, "mask_secret_ref": TEST_MASK_SECRET_REF},
         "sources": {"people": descriptors[name]},
         "tables": [
             {
@@ -93,6 +93,8 @@ def _spy_run_pipeline(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
 def test_lazy_run_matches_the_resident_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fmt: str
 ) -> None:
+    for var, value in secret_env().items():
+        monkeypatch.setenv(var, value)
     lazy_out, base_out = tmp_path / f"lazy-{fmt}.csv", tmp_path / f"base-{fmt}.csv"
     seen = _spy_run_pipeline(monkeypatch)
     lazy = runner.invoke(app, ["run", str(_config(tmp_path, fmt, lazy_out))])
