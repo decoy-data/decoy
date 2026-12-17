@@ -17,8 +17,7 @@
 
 version: 2
 
-global_settings:
-  seed: 42
+global_settings: {}
 
 sources:
   people:

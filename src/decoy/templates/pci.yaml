@@ -23,6 +23,8 @@
 
 version: 2
 
+global_settings: {}
+
 sources:
   transactions:
     type: file

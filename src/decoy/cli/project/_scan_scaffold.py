@@ -79,10 +79,6 @@ if TYPE_CHECKING:
 # module (which `decoy run` reaches) does not import the language commands.
 DecoyText = Callable[..., str]
 
-# Engine 0.28.15 writes no seed unless one is passed, and the `.decoy` writer refuses a pipeline
-# with none. The scaffold keeps the seed it always had.
-STARTER_SEED = 42
-
 
 @dataclass(frozen=True)
 class ScanOptions:
@@ -479,7 +475,7 @@ def _starter(
     built = None
     with _Contained() as starting:
         try:
-            built = starter_config(result, targets=targets, seed=STARTER_SEED)
+            built = starter_config(result, targets=targets)
         except PipelineConfigError as exc:
             codes = {str(p.code) for p in exc.problems}
             if str(reasons.config.STARTER_HEADER_SUSPECT) in codes:

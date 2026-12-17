@@ -43,6 +43,8 @@
 
 version: 2
 
+global_settings: {}
+
 sources:
   patients:
     type: file

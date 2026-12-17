@@ -510,7 +510,7 @@ def _program(
 ) -> nodes.Program:
     if config.get("version") != CONFIG_VERSION:
         raise ConvertError(CONVERT_VERSION, "version", version=CONFIG_VERSION)
-    settings = dict(config["global_settings"])
+    settings = dict(config.get("global_settings") or {})
     statements = tuple(
         nodes.Setting(_STATEMENT[key], _value(settings.pop(key), f"global_settings.{key}"), NOWHERE)
         for key in SETTING_SYNTAX
