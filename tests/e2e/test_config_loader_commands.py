@@ -183,11 +183,21 @@ def test_ci_check_reports_a_non_utf8_pipeline_with_its_own_rule(tmp_path: Path) 
 def test_an_unreadable_config_exits_3_with_a_json_object(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """An `OSError` on the config read is the environment failing: exit 3, the type name only."""
+    """An `OSError` on the config read is the environment failing: exit 3, the type name only.
+
+    A real mode 000 file is refused earlier by the layout preflight (`layout.input_unreadable`),
+    so the read error has to be injected. The patch fails only the config path and delegates
+    every other read: a global patch breaks the first scipy or opendp import that happens while
+    it is active and leaves opendp half-registered for later tests.
+    """
     cfg = _config(tmp_path, b"version: 2\n")
+    target = Path(cfg)
+    real_read_bytes = Path.read_bytes
 
     def _denied(self: Path) -> bytes:
-        raise PermissionError(13, "SECRET-SYSTEM-TEXT", str(self))
+        if self == target:
+            raise PermissionError(13, "SECRET-SYSTEM-TEXT", str(self))
+        return real_read_bytes(self)
 
     monkeypatch.setattr(Path, "read_bytes", _denied)
 
