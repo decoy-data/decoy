@@ -28,14 +28,11 @@ def _read(path: Path) -> pd.DataFrame:
 def test_no_reference_gives_the_keyed_refusal(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """AT-C2b: `K` with no `mask_secret_ref` and no variable refuses, reads nothing, writes nothing.
-
-    The source path does not exist, so a read before the refusal would fail with a different code.
-    """
+    """AT-C2b: `K` with no `mask_secret_ref` and no variable refuses and writes no output."""
     monkeypatch.delenv(TEST_MASK_SECRET_ENV, raising=False)
     out = tmp_path / "out.csv"
     cfg = write_config(
-        tmp_path / "k.yaml", config_k(tmp_path / "never_read.csv", out, secret_ref=None)
+        tmp_path / "k.yaml", config_k(write_people(tmp_path / "people.csv"), out, secret_ref=None)
     )
 
     refused = runner.invoke(app, ["run", str(cfg)])

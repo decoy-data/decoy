@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pandas as pd
@@ -48,5 +49,14 @@ def test_init_scaffold_is_keyed_and_has_no_seed(names: Path, kind: str) -> None:
     if kind == "yaml":
         assert "seed" not in yaml.safe_load(text).get("global_settings", {})
 
+    if kind == "decoy":  # the scaffold marks inferred rules `?` until a person reviews them
+        (names / target).write_text(
+            "\n".join(
+                line if line.lstrip().startswith("#") else re.sub(r" \?$", "", line)
+                for line in text.splitlines()
+            )
+            + "\n",
+            encoding="utf-8",
+        )
     checked = runner.invoke(app, ["validate", "config", target])
     assert checked.exit_code == 0, checked.output
