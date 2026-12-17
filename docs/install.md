@@ -16,7 +16,7 @@ dropping to the slow path.
 | --- | --- | --- | --- | --- |
 | **Website download (signed bundle). Recommended.** | Everyone who runs Decoy for real work | Bundled Python 3.12, `decoy-cli`, `decoy-engine`, the platform-matched native companion, and every optional package (cloud, ner with its model, geo, mimesis and otel; see below) | Linux (x86_64 or aarch64, glibc 2.28+) or macOS Apple Silicon, `openssl` 3.0+, `tar`, `mktemp`, `sha256sum` or `shasum`, `curl`, free disk (see [Install size](#install-size)) | [Quick install](#quick-install) |
 | Website download, checked first | Teams that will not pipe a script into a shell | The same bundle as above | The same, plus `ssh-keygen` (OpenSSH 8.1+) | [Check the installer before you run it](#check-the-installer-before-you-run-it) |
-| Offline / air-gapped bundle | Hosts with no network | The same bundle, carried in on four files | The four release files, `openssl` 3.0+, `tar`, `mktemp`, `sha256sum` or `shasum` (no `curl` on the target) | [Offline / air-gapped install](#offline--air-gapped-install) |
+| Offline / air-gapped bundle | Hosts with no network | The same bundle, carried in on five files | The five release files, `openssl` 3.0+ or `ssh-keygen` (OpenSSH 8.1+), `tar`, `mktemp`, `sha256sum` or `shasum` (no `curl` on the target) | [Offline / air-gapped install](#offline--air-gapped-install) |
 | From source | Contributors who read, test or change Decoy | CLI and engine in editable mode. No bundled Python, no native companion unless you build it. Extras are opt-in by name | `git`, Python 3.10 to 3.12 (3.12 recommended, 3.13 and newer do not work), the Rust toolchain for the companion | [Install from source](#install-from-source) |
 
 Public `pip install` is not an install path. The website download methods need the
@@ -125,8 +125,22 @@ Before anything is laid down, the installer:
    or ABI-mismatched.
 
 Only then does it swap the new runtime into place. **A failed checksum or signature is a
-hard refusal, never a warning-and-continue.** Verification uses `openssl` (Ed25519); the
-installer requires it and refuses rather than skip signature verification.
+hard refusal, never a warning-and-continue.** The installer checks signatures with one of
+two system tools and refuses rather than skip verification:
+
+- **OpenSSL 3** (`openssl pkeyutl`, checks the `.sig` file). On Linux this is the
+  prerequisite for 1.0.0: OpenSSL 1.1.1 (RHEL 8, Debian 10) cannot check these signatures.
+  RHEL 8: `dnf install openssl3` from EPEL.
+- **`ssh-keygen`** from OpenSSH 8.1 or newer (checks the `.sshsig` file, same release key).
+  Stock macOS ships it, so a Mac needs no package manager. Linux hosts with OpenSSH 8.1+
+  may install this way too, but only OpenSSL 3 is promised.
+
+Before downloading anything the installer tests each candidate tool on a built-in known
+answer (a good signature must pass and a changed message must fail) and prints the choice,
+for example `verifier: sshsig /usr/bin/ssh-keygen (known answer passed)`. If no tool passes
+it exits **69** with "cannot verify Ed25519 signatures", lists what it tried and prints the
+fix. Exit 69 never means the release was tampered with; a bad signature is still exit 1
+with "signature INVALID".
 
 The signed version document is also checked for shape and status, in both the shell
 installer and `decoy upgrade`: a correctly signed document of any schema other than
@@ -304,17 +318,20 @@ first release is published, so the check cannot pass before then.
 
 ## Offline / air-gapped install
 
-On a connected machine, collect four files from the release: the rendered installer
+On a connected machine, collect five files from the release: the rendered installer
 `install.sh` (it has the release key pinned), the bundle `decoy-<version>-<target>.tar.gz`
-for your target, and the bundle's two sidecars, `decoy-<version>-<target>.tar.gz.sha256` and
-`decoy-<version>-<target>.tar.gz.sig`. The installer is at `https://trydecoy.com/cli/install.sh`.
+for your target, and the bundle's three sidecars, `decoy-<version>-<target>.tar.gz.sha256`,
+`decoy-<version>-<target>.tar.gz.sig` and `decoy-<version>-<target>.tar.gz.sshsig`. The target
+checks one signature: `.sig` when it has OpenSSL 3, `.sshsig` when it uses `ssh-keygen` (a stock
+Mac). You do not know which one before you run it, so carry both. The installer refuses when the
+signature file it selected is missing. The installer is at `https://trydecoy.com/cli/install.sh`.
 The bundle and its sidecars are release assets of `https://github.com/decoy-data/decoy`
 (the release download base the installer uses).
 
 Also collect two files for the installer check: `install.sh.sshsig` from `https://trydecoy.com/cli/`
 and `release_key.allowed_signers` from GitHub. Run the check in "Check the installer before you
 run it" on the connected machine, and go on only when it exits with status 0. These two files
-are for that check only. Do not copy them to the target. Copy the four files together into one
+are for that check only. Do not copy them to the target. Copy the five files together into one
 new, empty directory on the target. From that directory run the command below. Replace `<version>` and
 `<target>` with the real values, for example `0.1.0` and `linux-x86_64`:
 
@@ -345,9 +362,9 @@ export DECOY_BIN_DIR=/absolute/path
 With nothing set, the commands work on the default install in `~/.decoy` and `~/.local/bin`.
 You run the upgrade from a new directory, so a relative path would point somewhere else.
 
-Collect the same four files as for the offline install, for the version you want:
+Collect the same five files as for the offline install, for the version you want:
 the rendered installer `install.sh`, the bundle `decoy-<version>-<target>.tar.gz`, and its
-two sidecars `.sha256` and `.sig`. Copy all four into one new, empty directory on the host.
+three sidecars `.sha256`, `.sig` and `.sshsig`. Copy all five into one new, empty directory on the host.
 Use the installer that was rendered for this release, because it has the release key pinned.
 From that directory run the offline install command with `--replace`. Replace `<version>`
 and `<target>` with the real values, for example `0.2.0` and `linux-x86_64`:

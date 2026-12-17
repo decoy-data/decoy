@@ -245,6 +245,12 @@ def _keyed_builders() -> dict[str, Callable[[], Any]]:
     }
 
 
+def keyed_remedy_text(keyed_remedy: str) -> SafeText:
+    """The typed text of a keyed-secret remedy (`RUN`, `UNMASK`, `REPORT_VAULT`, `TOKENIZE`),
+    for a command that refuses before any engine error exists."""
+    return cast("SafeText", _keyed_builders()[keyed_remedy]())
+
+
 def __getattr__(name: str) -> object:
     """`SECRET_REMEDIES`: the plain text of each coded remedy, built on first use."""
     if name == "SECRET_REMEDIES":
