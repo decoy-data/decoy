@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from rich.text import Text
 
-from decoy import _mask_secret, _native_gate, _resources
+from decoy import _mask_secret, _mask_secret_guidance, _native_gate, _resources
 from decoy._config_file import read_config_bytes
 from decoy._safe_messages import joined, name_text
 from decoy._safe_slots import count_slot
@@ -287,6 +287,10 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
         raise PreRunCheckError.from_findings(ctx.saved_findings)
 
     _guard_mask_secret_ref(ctx.raw)
+    # A keyed config with no reference (and no `--mask-secret`) is refused from the config alone,
+    # before anything below can open a source: the validate gate reads each source header.
+    if isinstance(ctx.raw, dict):
+        _mask_secret_guidance.require_declared_secret(ctx.raw, flag=ctx.mask_secret)
     if ctx.chunked:
         _refuse_chunked_subset(ctx)
         _refuse_chunked_integrity(ctx)

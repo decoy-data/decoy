@@ -45,6 +45,12 @@ def test_init_scaffold_is_keyed_and_has_no_seed(names: Path, kind: str) -> None:
     assert "mask secret is REQUIRED" in text
     assert _mask_secret_guidance.CODE in text
     assert "seed" not in (config.get("global_settings") or {})
+    # Both formats carry the exact reference, so exporting the variable alone is enough.
+    assert config["global_settings"]["mask_secret_ref"] == "env:DECOY_MASK_SECRET"
+    run_lines = [ln for ln in text.splitlines() if ln.startswith("#   decoy run ")]
+    assert run_lines
+    assert not any("--mask-secret" in ln for ln in run_lines)
+    assert "--mask-secret" not in made.output
     assert not any(line.strip().startswith("seed") for line in text.splitlines())
     if kind == "yaml":
         assert "seed" not in yaml.safe_load(text).get("global_settings", {})

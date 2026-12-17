@@ -52,7 +52,8 @@ def test_demo_runs_on_a_fresh_install(
         result = runner.invoke(app, ["demo", "--dir", str(out_dir)])
 
     assert result.exit_code == 0, result.output
-    assert [str(w.message) for w in caught if "seed" in str(w.message).lower()] == []
+    assert [str(w.message) for w in caught] == []
+    assert result.stderr == "" or "warning" not in result.stderr.lower(), result.stderr
     assert "without a seed" not in result.output
     assert (out_dir / "customers_masked.csv").exists()
 
@@ -61,12 +62,14 @@ def test_demo_runs_on_a_fresh_install(
     assert config["global_settings"]["mask_secret_ref"].startswith("file:")
 
     assert len(keys) == 1
-    shown = result.output + "".join(
-        p.read_text(encoding="utf-8")
-        for p in out_dir.iterdir()
-        if p.is_file() and p.name != "demo.secret" and p.suffix in {".csv", ".yaml", ".json"}
-    )
-    assert keys[0] not in shown
+    # Every regular file under the folder is scanned as bytes, except the owner-only key file.
+    needle = keys[0].encode()
+    scanned = [p for p in out_dir.rglob("*") if p.is_file() and p.name != "demo.secret"]
+    assert scanned
+    leaked = [str(p.relative_to(out_dir)) for p in scanned if needle in p.read_bytes()]
+    assert leaked == []
+    assert keys[0] not in result.output
+    assert keys[0] not in result.stderr
 
 
 def test_demo_repeats_with_the_same_secret(tmp_path: Path, fresh_home: Path) -> None:

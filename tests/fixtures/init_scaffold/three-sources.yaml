@@ -7,17 +7,21 @@
 #
 # Run `decoy explain pipeline` for the V2 pipeline shape.
 #
-# Keyed: a mask secret is REQUIRED. Without one `decoy run` refuses with
-# keyed_strategy_requires_secret (there is no seed fallback). Supply a >=32-byte secret:
+# Keyed: a mask secret is REQUIRED. This file reads it from the DECOY_MASK_SECRET
+# variable. With the variable unset `decoy run` refuses with missing_mask_secret before
+# it reads any data; with no reference at all it refuses with keyed_strategy_requires_secret
+# (there is no seed fallback). Make a >=32-byte secret once:
 #   export DECOY_MASK_SECRET=$(openssl rand -hex 32)
-#   decoy run p.yaml --no-native --mask-secret env:DECOY_MASK_SECRET
-# or set global_settings.mask_secret_ref: "env:DECOY_MASK_SECRET" (or "file:/PATH").
-# See `decoy explain keys`.
+#   decoy run p.yaml --no-native
+# To read a file instead, point global_settings.mask_secret_ref at "file:/PATH".
+# `--mask-secret` and a declared reference are refused together: remove the reference
+# first to pass the flag. See `decoy explain keys`.
 # Keyed columns: "people.id, people.email, people.dob, orders.order_id, customers.id".
 
 version: 2
 
-global_settings: {}
+global_settings:
+  mask_secret_ref: env:DECOY_MASK_SECRET
 
 sources:
   people:

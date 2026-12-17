@@ -256,10 +256,7 @@ def _named_for(stdout: str, kind: str, name: str) -> str:
 
     default = f"pipeline.{kind}"
     stdout = stdout.replace(g.validate_command(default), g.validate_command(name))
-    for keyed in (True, False):
-        stdout = stdout.replace(
-            g.run_command(default, keyed=keyed), g.run_command(name, keyed=keyed)
-        )
+    stdout = stdout.replace(g.run_command(default), g.run_command(name))
     return stdout
 
 

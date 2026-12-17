@@ -6,7 +6,9 @@ AT-C9 (every command reads the same config the same way).
 
 from __future__ import annotations
 
+import builtins
 import json
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -28,19 +30,64 @@ def _read(path: Path) -> pd.DataFrame:
 def test_no_reference_gives_the_keyed_refusal(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """AT-C2b: `K` with no `mask_secret_ref` and no variable refuses and writes no output."""
+    """AT-C2b: `K` with no `mask_secret_ref` and no variable refuses, opens no source, writes nothing."""
     monkeypatch.delenv(TEST_MASK_SECRET_ENV, raising=False)
     out = tmp_path / "out.csv"
-    cfg = write_config(
-        tmp_path / "k.yaml", config_k(write_people(tmp_path / "people.csv"), out, secret_ref=None)
-    )
+    src = write_people(tmp_path / "people.csv")
+    cfg = write_config(tmp_path / "k.yaml", config_k(src, out, secret_ref=None))
+
+    opened: list[str] = []
+    watched = {str(src), str(src.resolve())}
+    real_open, real_os_open = builtins.open, os.open
+
+    def spy_open(file, *args, **kwargs):
+        if os.fspath(file) in watched:
+            opened.append(os.fspath(file))
+        return real_open(file, *args, **kwargs)
+
+    def spy_os_open(path, *args, **kwargs):
+        if os.fspath(path) in watched:
+            opened.append(os.fspath(path))
+        return real_os_open(path, *args, **kwargs)
+
+    # The header read is the first source access; record that entry point too, since the engine
+    # can read through a C-level reader that the two patches above do not see.
+    reads: list[str] = []
+    import decoy.cli._sources as sources
+
+    real_prepared = sources.prepared_sources
+
+    def spy_prepared(*args, **kwargs):
+        reads.append("prepared_sources")
+        return real_prepared(*args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", spy_open)
+    monkeypatch.setattr(os, "open", spy_os_open)
+    monkeypatch.setattr(sources, "prepared_sources", spy_prepared)
+    monkeypatch.setattr("decoy.cli.run._execute.prepared_sources", spy_prepared)
 
     refused = runner.invoke(app, ["run", str(cfg)])
 
     assert refused.exit_code != 0
     assert CODE in refused.output, refused.output
     assert "no mask secret was supplied" in " ".join(refused.output.split()), refused.output
+    assert opened == []
+    assert reads == []
     assert not out.exists()
+
+
+def test_mask_secret_flag_counts_as_the_reference(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The early check takes `--mask-secret` into account: the flag alone lets `K` run."""
+    monkeypatch.setenv(TEST_MASK_SECRET_ENV, TEST_MASK_SECRET)
+    out = tmp_path / "out.csv"
+    cfg = write_config(
+        tmp_path / "k.yaml", config_k(write_people(tmp_path / "people.csv"), out, secret_ref=None)
+    )
+    ran = runner.invoke(app, ["run", str(cfg), "--mask-secret", f"env:{TEST_MASK_SECRET_ENV}"])
+    assert ran.exit_code == 0, ran.output
+    assert out.exists()
 
 
 def test_reordered_file_keeps_values(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

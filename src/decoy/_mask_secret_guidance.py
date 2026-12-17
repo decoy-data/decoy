@@ -57,12 +57,13 @@ API = (
 )
 
 INIT_HINT = (
-    "this pipeline uses keyed strategies, so `decoy run` needs a mask secret: "
-    "--mask-secret env:DECOY_MASK_SECRET (or file:/PATH), or "
-    "global_settings.mask_secret_ref. See `decoy explain keys`."
+    "this pipeline uses keyed strategies and declares global_settings.mask_secret_ref, so "
+    "`decoy run` needs the variable it names (DECOY_MASK_SECRET) set to a >=32-byte secret. "
+    "See `decoy explain keys`."
 )
 
-_RUN_OPTIONS = "--no-native --mask-secret env:DECOY_MASK_SECRET"
+SECRET_REF = "env:DECOY_MASK_SECRET"
+_RUN_OPTIONS = "--no-native"
 _PLAIN_FILE = re.compile(r"[A-Za-z0-9._/][A-Za-z0-9._/-]*")
 FILE_PLACEHOLDER = "<your-file>"
 
@@ -82,39 +83,40 @@ def validate_command(filename: str) -> str:
     return f"decoy validate config {file_ref(filename)}"
 
 
-def run_command(filename: str, *, keyed: bool = True) -> str:
+def run_command(filename: str) -> str:
     """The one copyable run line for a scaffold file.
 
     `--no-native` is there for a source install with no companion, where a default run refuses
-    before it reads a row; a managed install can drop it. A keyed file adds the mask secret.
+    before it reads a row; a managed install can drop it. A keyed file declares its secret
+    reference, so the line passes no `--mask-secret` (the CLI refuses the flag and a declared
+    reference together).
     """
-    options = _RUN_OPTIONS if keyed else "--no-native"
-    return f"decoy run {file_ref(filename)} {options}"
+    return f"decoy run {file_ref(filename)} {_RUN_OPTIONS}"
 
 
 def _keyed_comment(filename: str, declare: str) -> str:
     return (
-        "# Keyed: a mask secret is REQUIRED. Without one `decoy run` refuses with\n"
-        f"# {CODE} (there is no seed fallback). Supply a >=32-byte secret:\n"
+        "# Keyed: a mask secret is REQUIRED. This file reads it from the DECOY_MASK_SECRET\n"
+        "# variable. With the variable unset `decoy run` refuses with missing_mask_secret before\n"
+        f"# it reads any data; with no reference at all it refuses with {CODE}\n"
+        "# (there is no seed fallback). Make a >=32-byte secret once:\n"
         "#   export DECOY_MASK_SECRET=$(openssl rand -hex 32)\n"
         f"#   {run_command(filename)}\n"
-        f"# or {declare}\n"
-        "# See `decoy explain keys`.\n"
+        f"# To read a file instead, {declare}\n"
+        "# `--mask-secret` and a declared reference are refused together: remove the reference\n"
+        "# first to pass the flag. See `decoy explain keys`.\n"
     )
 
 
 def yaml_comment(filename: str) -> str:
     """The comment block a keyed YAML scaffold carries, with its run line for `filename`."""
-    return _keyed_comment(
-        filename, 'set global_settings.mask_secret_ref: "env:DECOY_MASK_SECRET" (or "file:/PATH").'
-    )
+    return _keyed_comment(filename, 'point global_settings.mask_secret_ref at "file:/PATH".')
 
 
 def decoy_comment(filename: str) -> str:
     """The same block for a `.decoy` scaffold: the secret is a `secret` line of the pipeline."""
     return _keyed_comment(
-        filename,
-        'add `secret ref("env:DECOY_MASK_SECRET")` (or "file:/PATH") inside the pipeline block.',
+        filename, 'change the `secret ref("env:DECOY_MASK_SECRET")` line to "file:/PATH".'
     )
 
 
@@ -297,3 +299,28 @@ def config_is_keyed(config: dict) -> bool:
     from decoy_engine.secret_providers import secret_requirements_for_config
 
     return bool(secret_requirements_for_config(config))
+
+
+def require_declared_secret(config: dict, *, flag: str | None = None) -> None:
+    """Refuse a keyed config that names no mask secret, from the config alone.
+
+    `flag` is `--mask-secret`: it counts as the reference. This reads no source and no secret: a
+    keyed config with no `mask_secret_ref` can never be admitted, so the run stops before the
+    first source access. A declared reference is checked by the admission. A config the engine's
+    parser rejects is left to the validate gate, so its own diagnostics come first.
+    """
+    from decoy_engine.config import PipelineConfigError, parse_pipeline_config
+    from decoy_engine.keyprovider import KeyedStrategyRequiresSecret
+
+    settings = config.get("global_settings")
+    declared = flag is not None or (
+        isinstance(settings, dict) and settings.get("mask_secret_ref") is not None
+    )
+    if declared:
+        return
+    try:
+        parse_pipeline_config(config)
+    except PipelineConfigError:
+        return
+    if config_is_keyed(config):
+        raise KeyedStrategyRequiresSecret()

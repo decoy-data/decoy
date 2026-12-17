@@ -1,12 +1,17 @@
-# Keyed: a mask secret is REQUIRED. Without one `decoy run` refuses with
-# keyed_strategy_requires_secret (there is no seed fallback). Supply a >=32-byte secret:
+# Keyed: a mask secret is REQUIRED. This file reads it from the DECOY_MASK_SECRET
+# variable. With the variable unset `decoy run` refuses with missing_mask_secret before
+# it reads any data; with no reference at all it refuses with keyed_strategy_requires_secret
+# (there is no seed fallback). Make a >=32-byte secret once:
 #   export DECOY_MASK_SECRET=$(openssl rand -hex 32)
-#   decoy run pipeline.decoy --no-native --mask-secret env:DECOY_MASK_SECRET
-# or add `secret ref("env:DECOY_MASK_SECRET")` (or "file:/PATH") inside the pipeline block.
-# See `decoy explain keys`.
+#   decoy run pipeline.decoy --no-native
+# To read a file instead, change the `secret ref("env:DECOY_MASK_SECRET")` line to "file:/PATH".
+# `--mask-secret` and a declared reference are refused together: remove the reference
+# first to pass the flag. See `decoy explain keys`.
 decoy 1
 
 pipeline {
+  secret ref("env:DECOY_MASK_SECRET")
+
   mask patients from csv("./patients.csv", header: true) to csv("./patients_masked.csv") {
     first_name     : faker(person_first_name)
     last_name      : faker(person_last_name)
