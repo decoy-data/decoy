@@ -24,7 +24,7 @@ class Template:
 # Order is the listing order in `decoy list templates`. Summaries echo into
 # the listing table and the `decoy init` preset prompt.
 _REGISTRY: tuple[tuple[str, str], ...] = (
-    ("minimal", "Bare-bones masking: name / email / SSN. Smallest sensible starting point."),
+    ("minimal", "Bare-bones redaction of name, email and SSN. Runs with no secret."),
     (
         "hipaa",
         "HIPAA Safe Harbor: 18 PHI identifier categories via fpe / date_shift / faker / redact, derived from the engine HIPAA disguise.",

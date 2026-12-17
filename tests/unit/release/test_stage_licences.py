@@ -549,7 +549,7 @@ def _committed() -> list[dict]:
 def test_the_committed_inventory_lists_each_wheel_once_with_a_complete_review(tmp_path):
     rows = _committed()
     names = [r["filename"] for r in rows]
-    assert len(names) == len(set(names)) == 92
+    assert len(names) == len(set(names)) == 95
     assert all(len(r["sha256"]) == 64 for r in rows)
     for row in rows:
         review = row["review"]

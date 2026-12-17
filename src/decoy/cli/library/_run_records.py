@@ -1,6 +1,6 @@
 """Store a `decoy run`'s evidence and run-result records in the library (plan 4.3, 4.16, 4.17; L3a).
 
-The run builds its `cli-local-1` manifest once (`decoy.cli.evidence.build_manifest`) and hands
+The run builds its `cli-evidence/v1` manifest once (`decoy.cli.evidence.build_manifest`) and hands
 that same dict here, so the record payload equals the `--evidence-out` file byte for byte after
 canonicalization (amendment 2026-11-12: built once, stored as built; no path is rewritten here,
 export strips the declared path fields). The envelope carries the run's invocation id, the

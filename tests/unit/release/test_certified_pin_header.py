@@ -1,8 +1,7 @@
-"""Row 24zc: the certified pin file moved exactly four pins, and its header matches the pins."""
+"""The certified pin file keeps the pin grammar, and its header fingerprint matches the pins."""
 
 from __future__ import annotations
 
-import hashlib
 import importlib.util
 import re
 import sys
@@ -14,16 +13,6 @@ from decoy_engine.quality.dp_provenance import compute_lock_fingerprint
 
 ROOT = Path(__file__).resolve().parents[3]
 LIVE = ROOT / "requirements-certified.txt"
-FIXTURE = ROOT / "tests" / "fixtures" / "sbom_runtime" / "requirements-certified-pre-24zc.txt"
-# sha256 of the pre-repin requirements-certified.txt (CLI main 7c580c38).
-FIXTURE_SHA256 = "9c6b137eb9d3512b5020345af83b193a033a9b2713edd558bb6e997c3a83c9e9"
-
-DELTA = {
-    "certifi": ("2026.7.22", "2026.10.18"),
-    "cryptography": ("49.0.0", "50.0.0"),
-    "pyasn1": ("0.6.4", "0.6.5"),
-    "urllib3": ("2.7.0", "2.8.0"),
-}
 
 
 def _load(name: str, path: Path) -> ModuleType:
@@ -55,23 +44,6 @@ def _parse(path: Path) -> dict[str, tuple[str, str]]:
         assert key not in parsed, f"duplicate pin for {key}"
         parsed[key] = (version, req)
     return parsed
-
-
-def test_pin_delta_is_exactly_the_four_named_moves() -> None:
-    digest = hashlib.sha256(FIXTURE.read_bytes()).hexdigest()
-    assert digest == FIXTURE_SHA256, (
-        "this fixture proves row 24zc only: delete it and this test on "
-        "re-certification, never edit it"
-    )
-    before, after = _parse(FIXTURE), _parse(LIVE)
-    assert len(before) == 70
-    assert len(after) == 70
-    assert before.keys() == after.keys()
-    for name in before:
-        if name not in DELTA:
-            assert after[name] == before[name], f"{name}: {before[name][1]} -> {after[name][1]}"
-    moved = {n: (before[n][0], after[n][0]) for n in before if before[n][0] != after[n][0]}
-    assert moved == DELTA
 
 
 def test_grammar_check_refuses_a_conflicting_extra_pin(tmp_path: Path) -> None:

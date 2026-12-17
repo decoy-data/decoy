@@ -61,7 +61,7 @@ def test_a_missing_output_still_records_its_format(tmp_path: Path) -> None:
 def test_the_hash_covers_the_new_keys_and_an_old_manifest_still_verifies(tmp_path: Path) -> None:
     targets = {"a": {"type": "file", "format": "csv", "path": str(tmp_path / "a.csv")}}
     manifest = _build(tmp_path, targets)
-    assert manifest["schema_version"] == "cli-local-1"
+    assert manifest["schema_version"] == "cli-evidence/v1"
     assert manifest["manifest_hash"] == compute_manifest_hash(manifest)
     tampered = {
         **manifest,

@@ -46,7 +46,7 @@ def _make_manifest(
     strategies: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     return {
-        "schema_version": "cli-local-1",
+        "schema_version": "cli-evidence/v1",
         "producer": "decoy-cli",
         "run_id": run_id or str(uuid.uuid4()),
         "run_timestamp": "2026-06-28T10:00:00+00:00",
@@ -127,7 +127,7 @@ def test_render_html_includes_schema_version() -> None:
     """render_html includes the schema version."""
     manifest = _make_manifest()
     html = render_html(manifest)
-    assert "cli-local-1" in html
+    assert "cli-evidence/v1" in html
 
 
 def test_render_html_includes_pipeline_fingerprint_prefix() -> None:

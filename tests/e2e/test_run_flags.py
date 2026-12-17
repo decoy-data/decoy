@@ -42,7 +42,7 @@ runner = CliRunner()
 
 
 @pytest.fixture
-def clean_config(tmp_path: Path) -> Path:
+def clean_config(tmp_path: Path, mask_secret: str) -> Path:
     """A mask config whose output has no post-validation findings.
 
     passthrough/faker/redact -- none of these re-emit a source value, so the
@@ -58,7 +58,7 @@ def clean_config(tmp_path: Path) -> Path:
     ).to_csv(src, index=False)
     cfg = {
         "version": 2,
-        "global_settings": {"seed": 42},
+        "global_settings": {"seed": 42, "mask_secret_ref": mask_secret},
         "sources": {"customers": csv_source(src)},
         "tables": [
             {

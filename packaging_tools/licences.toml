@@ -560,6 +560,11 @@ version = "2026.6"
 spdx = "Apache-2.0"
 
 [[package]]
+name = "unicodedata2"
+version = "17.0.1"
+spdx = "Apache-2.0"
+
+[[package]]
 name = "urllib3"
 version = "2.8.0"
 spdx = "MIT"
@@ -1003,6 +1008,12 @@ components = [
 ]
 
 [[wheel]]
+filename = "unicodedata2-17.0.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+sha256 = "b9cceda1f25498670245c79a6a1b3e2bc310b629693934075c388cc02585a686"
+review = { by = "claude-reviewer-agent", date = "2026-12-16", upstream = ["https://github.com/fonttools/unicodedata2/tree/17.0.1", "https://raw.githubusercontent.com/fonttools/unicodedata2/17.0.1/setup.py", "https://raw.githubusercontent.com/fonttools/unicodedata2/17.0.1/LICENSE"] }
+components = []
+
+[[wheel]]
 filename = "wrapt-2.5.2-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl"
 sha256 = "092472b7b1494deef40dac5e9f6295013a9d51b112b5fbc4350f64dc2574e46a"
 review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/GrahamDumpleton/wrapt/tree/2.5.2", "https://raw.githubusercontent.com/GrahamDumpleton/wrapt/2.5.2/setup.py"] }
@@ -1399,6 +1410,12 @@ components = [
 ]
 
 [[wheel]]
+filename = "unicodedata2-17.0.1-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+sha256 = "88a32dc5372787f9cc0bfaf0a39b38a72e3f703111efa84a550cc228b85f2a30"
+review = { by = "claude-reviewer-agent", date = "2026-12-16", upstream = ["https://github.com/fonttools/unicodedata2/tree/17.0.1", "https://raw.githubusercontent.com/fonttools/unicodedata2/17.0.1/setup.py", "https://raw.githubusercontent.com/fonttools/unicodedata2/17.0.1/LICENSE"] }
+components = []
+
+[[wheel]]
 filename = "wrapt-2.5.2-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
 sha256 = "d108bd98ab2c5ccbf55cf2154e0a73341df930030df2e01ee35d71a44a99d3ad"
 review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/GrahamDumpleton/wrapt/tree/2.5.2", "https://raw.githubusercontent.com/GrahamDumpleton/wrapt/2.5.2/setup.py"] }
@@ -1791,6 +1808,12 @@ review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https
 components = [
   { name = "MurmurHash3 (inline in sparselinear and numpy_ops)", spdx = "LicenseRef-Public-Domain", text = "staged:components/murmurhash3-public-domain/LICENSE", covers = [] },
 ]
+
+[[wheel]]
+filename = "unicodedata2-17.0.1-cp312-cp312-macosx_11_0_arm64.whl"
+sha256 = "cbc1d0a458294ae5af4a7ca560dae976a6a88534fc2c61289f0b8ab25684aeb1"
+review = { by = "claude-reviewer-agent", date = "2026-12-16", upstream = ["https://github.com/fonttools/unicodedata2/tree/17.0.1", "https://raw.githubusercontent.com/fonttools/unicodedata2/17.0.1/setup.py", "https://raw.githubusercontent.com/fonttools/unicodedata2/17.0.1/LICENSE"] }
+components = []
 
 [[wheel]]
 filename = "wrapt-2.5.2-cp312-cp312-macosx_11_0_arm64.whl"

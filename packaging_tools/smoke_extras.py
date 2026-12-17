@@ -53,6 +53,8 @@ MIMESIS_PROVIDERS = (
 # SDK and the OTLP protobuf encoder it needs, so a bundle missing either fails here.
 _IMPORTS = "import boto3, google.cloud.storage, decoy.telemetry"
 # The keyed Mimesis run on this input writes exactly the rows in `smoke/mimesis.expected.csv`.
+# Re-recorded for engine 0.28.17 (2026-12-16): a value-keyed `faker` rule now builds its pool
+# without the namespace, so the same secret and input give new names (engine CHANGELOG 0.28.17).
 MIMESIS_HEADER = "name,first,last,full,email"
 MIMESIS_ROWS = "\n".join(f"n{n},f{n},l{n},p{n},e{n}@example.invalid" for n in range(1, 6))
 MIMESIS_INPUT = f"{MIMESIS_HEADER}\n{MIMESIS_ROWS}\n"

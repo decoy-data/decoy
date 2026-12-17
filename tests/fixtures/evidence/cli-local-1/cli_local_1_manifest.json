@@ -1,0 +1,41 @@
+{
+  "cli_version": "0.0.0",
+  "engine_version": "0.28.16",
+  "input_fingerprints": {
+    "customers": {
+      "fingerprint": "sha256:8c6207455e60a09053acca8d40c723e4711f7fbfb475a63edd5d0371c1841a22",
+      "fingerprint_method": "full",
+      "path": "in.csv",
+      "size_bytes": 30
+    }
+  },
+  "key_label": null,
+  "manifest_hash": "sha256:1e3a203809743e19250af624bf4a81c513e5f1cb88a6689767116fffe01dee3b",
+  "output_fingerprints": {
+    "customers": {
+      "fingerprint": "sha256:28ace3e661437e61f4610c10cd53bdcfc93639686a6363a63c5ca17020eef1db",
+      "fingerprint_method": "full",
+      "format": "csv",
+      "path": "out.csv",
+      "size_bytes": 22
+    }
+  },
+  "pipeline_fingerprint": "sha256:ee571ef6faf673ea1d5bc6d44d08fea5eafe6436a097885ce232ffbf9084b4f4",
+  "pipeline_path": "pipeline.yaml",
+  "producer": "decoy-cli",
+  "row_counts": {
+    "customers": 2
+  },
+  "run_id": "00000000-0000-4000-8000-000000000001",
+  "run_timestamp": "2026-12-01T00:00:00+00:00",
+  "schema_version": "cli-local-1",
+  "strategies": [
+    {
+      "column": "email",
+      "strategy": "faker",
+      "table": "customers"
+    }
+  ],
+  "timings": [],
+  "warnings": []
+}

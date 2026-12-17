@@ -172,6 +172,16 @@ def test_a1_platform_text_contract(tmp_path: Path) -> None:
     assert raw.endswith(b"\n")
 
 
+def test_f3b_dataframe_csv_target_ends_lines_with_lf_on_any_platform(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """pandas reads `os.linesep` for its default line ending, so Windows would write CRLF."""
+    monkeypatch.setattr("os.linesep", "\r\n")
+    out = tmp_path / "out.csv"
+    write_table(pd.DataFrame({"a": [1, 2], "b": ["x", "y"]}), "csv", out)
+    assert out.read_bytes() == b"a,b\n1,x\n2,y\n"
+
+
 def _cells() -> dict[str, list[str]]:
     rows = list(csv.reader(io.StringIO(PAYLOAD.read_bytes().decode("utf-8"), newline="")))
     return {name: [row[i] for row in rows[1:]] for i, name in enumerate(rows[0])}

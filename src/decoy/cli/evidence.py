@@ -16,7 +16,9 @@ UNKEYED SHA-256 check: it catches accidental change, not a tamperer who recomput
 signing is platform R4; same limit as decoy-platform `api/evidence/hashing.py`). The manifest
 never holds row values.
 
-Evidence manifest schema version: "cli-local-1"
+Evidence manifest schema version: the engine's `evidence` record kind owns the tags. A writer
+stamps its `payload_schema` ("cli-evidence/v1"); a reader accepts what `accepts_tag` accepts, which
+adds "cli-local-1", the tag runs wrote before the rename.
 
 Output entry format keys (additive to cli-local-1)
 --------------------------------------------------
@@ -63,7 +65,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from decoy.cli.io import (
@@ -86,7 +88,9 @@ from decoy.safe_url import (
     remote_location,
 )
 
-_SCHEMA_VERSION = "cli-local-1"
+if TYPE_CHECKING:
+    from decoy_engine.records import KindSpec
+
 PATH_BASE_PROJECT = "project"
 
 # Fields stripped before computing manifest_hash. Mirrors the platform's
@@ -255,7 +259,7 @@ def build_manifest(
     The manifest records versions, run metadata, the pipeline fingerprint, per-table input and
     output fingerprints (sha256:<hex> and size), timings, engine quality warnings, the per-column
     strategy summary and a manifest_hash over all of it. Raw row values, secrets, key material
-    and PII samples are NEVER included (the `no_raw_values` test). Schema ``cli-local-1``,
+    and PII samples are NEVER included (the `no_raw_values` test). Schema ``cli-evidence/v1``,
     producer ``"decoy-cli"``. Only the success path calls this; a failed run leaves none.
     """
     pipeline_fingerprint = hash_file(pipeline_path)
@@ -387,7 +391,7 @@ def build_manifest(
         written_at = None if evidence_path is None else _inside(evidence_path, project_root)
         binding = {"path_base": PATH_BASE_PROJECT, "project_manifest": written_at}
     manifest: dict[str, Any] = {
-        "schema_version": _SCHEMA_VERSION,
+        "schema_version": _evidence_kind().payload_schema,
         "producer": "decoy-cli",
         **binding,
         "run_id": run_id if run_id is not None else str(uuid4()),
@@ -465,8 +469,10 @@ def check_manifest(manifest: Any) -> dict[str, Any]:
             "malformed", "evidence manifest is malformed: the top level must be a JSON object."
         )
     _check_fields(manifest, _FIELDS, "")
-    if manifest["schema_version"] != _SCHEMA_VERSION:
-        raise _malformed("schema_version", f"must be {_SCHEMA_VERSION}")
+    kind = _evidence_kind()
+    if not kind.accepts_tag(manifest["schema_version"]):
+        accepted = " or ".join([kind.payload_schema, *sorted(kind.read_aliases)])
+        raise _malformed("schema_version", f"must be {accepted}")
     if manifest.get("path_base", PATH_BASE_PROJECT) != PATH_BASE_PROJECT:
         raise _malformed("path_base", f"must be absent or {PATH_BASE_PROJECT}")
     if "path_base" in manifest and "project_manifest" not in manifest:
@@ -519,11 +525,17 @@ def read_manifest(path: Path, project: Path | None = None) -> dict[str, Any]:
 
 
 @cache
-def evidence_location_fields() -> frozenset[tuple[str, ...]]:
-    """The location fields of a manifest: the pinned engine's evidence `path_fields`."""
+def _evidence_kind() -> KindSpec:
+    """The pinned engine's `evidence` record kind: its tags and its location fields."""
     from decoy_engine.records import kind_spec
 
-    return location_fields(getattr(kind_spec("evidence"), "path_fields", ()), "/payload/")
+    return kind_spec("evidence")
+
+
+@cache
+def evidence_location_fields() -> frozenset[tuple[str, ...]]:
+    """The location fields of a manifest: the pinned engine's evidence `path_fields`."""
+    return location_fields(getattr(_evidence_kind(), "path_fields", ()), "/payload/")
 
 
 def display_manifest(manifest: Mapping[str, Any]) -> DisplayCopy:

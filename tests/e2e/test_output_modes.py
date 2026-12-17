@@ -25,7 +25,7 @@ ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 
 @pytest.fixture
-def good_config(tmp_path: Path) -> Path:
+def good_config(tmp_path: Path, mask_secret: str) -> Path:
     sample = tmp_path / "input.csv"
     pd.DataFrame({"name": ["Alice", "Bob"]}).to_csv(sample, index=False)
 
@@ -33,7 +33,7 @@ def good_config(tmp_path: Path) -> Path:
     # `output:`/`masking_rules:` (rejected by the V2 choke point).
     cfg = {
         "version": 2,
-        "global_settings": {"seed": 42},
+        "global_settings": {"seed": 42, "mask_secret_ref": mask_secret},
         "sources": {
             "people": csv_source(sample),
         },

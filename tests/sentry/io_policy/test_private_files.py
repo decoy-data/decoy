@@ -153,6 +153,7 @@ PRIVATE_CASES: dict[str, str] = {
     "cli/_token_vault.py::LocalTokenVault.__init__::open_private::1": _VAULT,
     "cli/_token_vault.py::LocalTokenVault.__init__::sqlite3.connect::1": _VAULT,
     "_resources.py::write_settings::write_atomic::1": _E2E + "test_setup_settings_file_is_private",
+    "cli/demo.py::_write_demo_secret::write_atomic::1": _E2E + "test_demo_secret_file_is_private",
     "distribution/trust_state.py::_store::write_atomic::1": _UNIT
     + "test_installer_trust_state_is_owner_only_under_umask_zero",
     "cli/io/_layout.py::create_run_folder::create_private_directory::1": _UNIT
@@ -635,10 +636,10 @@ def test_the_live_tree_is_clean(files: dict[str, str]) -> None:
     assert run(files) == []
 
 
-def test_the_census_is_72_watched_sinks(files: dict[str, str]) -> None:
+def test_the_census_is_73_watched_sinks(files: dict[str, str]) -> None:
     sinks = watched(collect(files))
-    assert len(sinks) == 72
-    assert len([s for s in sinks if is_entry(s)]) == 30
+    assert len(sinks) == 73
+    assert len([s for s in sinks if is_entry(s)]) == 31
     counts: dict[str, int] = {}
     for r in ROWS:
         if r.disposition != ENTRY:

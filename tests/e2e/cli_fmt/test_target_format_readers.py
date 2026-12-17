@@ -307,7 +307,7 @@ def test_manifest_records_format_and_layout(tmp_path: Path) -> None:
     config = _csv_config(tmp_path, targets)
     manifest = _run_evidence(config, tmp_path / "ev.json")
     entries = manifest["output_fingerprints"]
-    assert manifest["schema_version"] == "cli-local-1"
+    assert manifest["schema_version"] == "cli-evidence/v1"
     assert {k: v.get("format") for k, v in entries.items()} == {
         "a": "csv",
         "b": "parquet",
@@ -582,10 +582,11 @@ def test_a_corrupt_or_missing_output_carries_no_refusal_text(tmp_path: Path) -> 
 # scan JSON gained `basis`, `scanned_rows` and `row_count_exact` (PROFILE-SAMPLE-LABELS C1).
 # Re-recorded for INIT-SCAN-SCAFFOLD C3a: init scans through the engine starter, so the table is
 # named after the file and the notes, header and quoting are the new renderer's.
+# Re-recorded for engine 0.28.17 (804bf833): the init YAML digest moved with the engine pin; the scan digest did not.
 # Re-recorded for RDOC-B3: the only change is two header lines (the validate hint and the keyed run
 # line now name the `-o` file and add `--no-native`); the old digest reproduced on fac51cb4 and the
 # text diff is those two lines only.
-_INIT_YAML_SHA256 = "df1413ca917fd44a7ca8b35311a0cc72bf96e39f5951cd88a24feb964aafb3a8"
+_INIT_YAML_SHA256 = "804bf8335a33d2e4c77d51ac75a67f87da8399a57834020d4382ea265d2c8de6"
 # The scan digest moved once more when the scan JSON gained `model_hit_count` (SCAN-ML C2b); dropping
 # that one `"model_hit_count": 0, ` member gives the old 04acddad digest back.
 _SCAN_JSON_SHA256 = "2128a039cb3af9f91827db54f809de7058e50b5eb287bea3c32aa6cdd64f343e"

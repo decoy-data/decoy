@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 import pandas as pd
@@ -71,7 +72,6 @@ def test_memory_error_exits_5(tmp_path: Path) -> None:
         "subset_budget_exceeded",
         "dp_budget_exceeded",
         "pool_capacity_pre_flight_unique",
-        "fk_full_frame_oom_risk_rejected",
     ],
 )
 def test_excluded_codes_keep_their_exit(tmp_path: Path, code: str) -> None:
@@ -80,6 +80,64 @@ def test_excluded_codes_keep_their_exit(tmp_path: Path, code: str) -> None:
 
     assert code in CAPACITY_EXCLUSIONS
     assert code not in CAPACITY_REASON_CODES
-    result = _run(tmp_path, ExecutionError(code=code, message="a refusal that is not capacity."))
+    exc = ExecutionError(code=code, message="a refusal that is not capacity.")
+    result = _run(tmp_path, exc)
     assert result.exit_code == EXIT_RUNTIME
     assert json.loads(result.output).get("error_kind") != "capacity"
+
+
+def _cyclic_fk_config(tmp_path: Path) -> Path:
+    """Two tables whose keys reference each other: no bounded route can order them."""
+    n = 40
+    ids = [f"k{i}" for i in range(n)]
+    for name, other in (("a", "b"), ("b", "a")):
+        pd.DataFrame({"id": ids, f"{other}_id": ids}).to_csv(tmp_path / f"{name}.csv", index=False)
+
+    def table(name: str, other: str) -> dict[str, Any]:
+        return {
+            "name": name,
+            "columns": [
+                {"name": "id", "strategy": "redact"},
+                {"name": f"{other}_id", "strategy": "redact"},
+            ],
+        }
+
+    def link(parent: str, child: str, column: str) -> dict[str, Any]:
+        return {
+            "parent": {"table": parent, "columns": ["id"]},
+            "children": [{"table": child, "columns": [column]}],
+            "orphan_policy": "preserve",
+            "namespace": f"ns_{parent}",
+        }
+
+    cfg = {
+        "version": 2,
+        "global_settings": {"seed": 7},
+        "sources": {t: csv_source(tmp_path / f"{t}.csv") for t in ("a", "b")},
+        "tables": [table("a", "b"), table("b", "a")],
+        "relationships": [link("a", "b", "a_id"), link("b", "a", "b_id")],
+        "targets": {
+            t: {"type": "file", "format": "csv", "path": str(tmp_path / f"{t}.out.csv")}
+            for t in ("a", "b")
+        },
+    }
+    p = tmp_path / "cyclic.yaml"
+    p.write_text(yaml.dump(cfg), encoding="utf-8")
+    return p
+
+
+def test_fk_oom_refusal_from_the_engine_keeps_its_exit(tmp_path: Path) -> None:
+    """The engine seals `fk_full_frame_oom_risk_rejected`, so the CLI test reaches it through
+    the public runner: a cyclic FK job under a budget too small to admit full-frame."""
+    from decoy_engine.errors import CAPACITY_EXCLUSIONS, CAPACITY_REASON_CODES
+
+    code = "fk_full_frame_oom_risk_rejected"
+    assert code in CAPACITY_EXCLUSIONS
+    assert code not in CAPACITY_REASON_CODES
+    result = runner.invoke(
+        app, ["run", str(_cyclic_fk_config(tmp_path)), "--max-memory", "1MB", "--json"]
+    )
+    assert result.exit_code == EXIT_RUNTIME, result.output
+    payload = json.loads(result.output)
+    assert payload["reason"]["code"] == code
+    assert payload.get("error_kind") != "capacity"

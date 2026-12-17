@@ -111,6 +111,7 @@ ADMISSION_SITES: dict[str, tuple[str, ...]] = {
     "cli/tokenize.py::tokenize::1": ("tokenize",),
     "cli/unmask.py::unmask::1": ("unmask",),
     "cli/reports/_vault.py::_open::1": ("report_vault",),
+    "cli/demo.py::_run_v2_mask::1": ("test_demo_admits_its_own_owner_only_secret",),
     "api.py::mask::1": (
         "test_api_mask_refuses_an_unsafe_file",
         "test_api_mask_reads_the_checked_descriptor",
@@ -375,9 +376,18 @@ def _live_sources() -> dict[str, str]:
     }
 
 
-def test_the_five_admission_sites_are_found_and_mapped() -> None:
+def test_demo_admits_its_own_owner_only_secret(tmp_path: Path) -> None:
+    """The demo is not given a secret: it writes one, owner-only, and admits it like `run` does."""
+    result = runner.invoke(app, ["demo", "--dir", str(tmp_path / "demo"), "--json"])
+    assert result.exit_code == 0, result.output
+    secret = tmp_path / "demo" / "demo.secret"
+    assert secret.stat().st_mode & 0o077 == 0
+    assert secret.read_text(encoding="ascii") not in result.output
+
+
+def test_the_admission_sites_are_found_and_mapped() -> None:
     found = admission_sites(_live_sources())
-    assert len(found) == 5
+    assert len(found) == 6
     assert admission_findings(found, ADMISSION_SITES, Path(__file__).read_text("utf-8")) == []
 
 
