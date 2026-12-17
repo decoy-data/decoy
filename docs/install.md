@@ -493,12 +493,13 @@ Run a pipeline from this install with the Python path:
 decoy run pipeline.yaml --no-native
 ```
 
-If the pipeline has a keyed strategy (`hash`, `fpe` or `date_shift`) and sets no
-`global_settings.mask_secret_ref` (a scaffold from `decoy init` does not), pass a mask secret:
+If the pipeline has a keyed strategy (`hash`, `fpe` or `date_shift`), the scaffold from
+`decoy init` declares `global_settings.mask_secret_ref: env:DECOY_MASK_SECRET`. Set the variable
+before the run:
 
 ```sh
 export DECOY_MASK_SECRET=$(openssl rand -hex 32)
-decoy run pipeline.yaml --no-native --mask-secret env:DECOY_MASK_SECRET
+decoy run pipeline.yaml --no-native
 ```
 
 If the pipeline already sets `global_settings.mask_secret_ref`, do not pass `--mask-secret`: the

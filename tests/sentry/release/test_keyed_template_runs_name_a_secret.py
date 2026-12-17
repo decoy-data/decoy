@@ -36,10 +36,12 @@ def keyed_templates() -> set[str]:
 
 
 def problem(text: str, keyed: set[str]) -> list[str]:
-    """The keyed templates `text` builds while it runs a pipeline with no `--mask-secret`."""
+    """The keyed templates `text` builds while it runs a pipeline that names no secret: neither
+    `--mask-secret` nor the `DECOY_MASK_SECRET` variable the scaffold declares."""
     names = {m.group(2) for m in re.finditer(r"(show template|--preset)[ =]+([\w-]+)", text)}
     runs = re.search(r"\bdecoy(?:\.exe)?\s+run\b|\"run\"", text) is not None
-    return sorted(names & keyed) if runs and "--mask-secret" not in text else []
+    named = "--mask-secret" in text or "DECOY_MASK_SECRET" in text
+    return sorted(names & keyed) if runs and not named else []
 
 
 def _files() -> list[Path]:
@@ -62,4 +64,5 @@ def test_the_sentry_flags_a_planted_keyed_run() -> None:
     planted = "decoy show template hipaa --yaml > p.yaml\ndecoy run p.yaml\n"
     assert problem(planted, keyed) == ["hipaa"]
     assert problem(planted + "--mask-secret env:X\n", keyed) == []
+    assert problem("export DECOY_MASK_SECRET=x\n" + planted, keyed) == []
     assert problem("decoy show template minimal --yaml\ndecoy run p.yaml\n", keyed) == []

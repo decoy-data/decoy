@@ -18,6 +18,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from tests.e2e.init_scan.conftest import clear_marks, columns_of, hashed_namespace
+from tests.keyed_secret import TEST_MASK_SECRET
 
 pytestmark = [
     pytest.mark.skipif(
@@ -28,6 +29,14 @@ pytestmark = [
 ]
 
 runner = CliRunner()
+
+
+@pytest.fixture(autouse=True)
+def _scaffold_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The scaffold declares `env:DECOY_MASK_SECRET`, so the run reads that variable."""
+    monkeypatch.setenv("DECOY_MASK_SECRET", TEST_MASK_SECRET)
+
+
 KINDS = ("decoy", "yaml")
 LIKELY = "REVIEW: Likely shared key:"
 NOT_HASHABLE = "REVIEW: This looks like a key"
@@ -49,7 +58,7 @@ def _make_clean(path: Path) -> None:
 def _validate_and_run(work: Path, name: str) -> None:
     _make_clean(work / name)
     assert runner.invoke(app, ["validate", "config", name]).exit_code == 0
-    ran = runner.invoke(app, ["run", name, "--mask-secret", "env:DECOY_TEST_MASK_SECRET"])
+    ran = runner.invoke(app, ["run", name])
     assert ran.exit_code == 0, _text(ran)
 
 
@@ -168,6 +177,6 @@ def test_a_float_key_is_not_hashed_and_the_run_succeeds(key_work: Path, kind: st
 
     _make_clean(key_work / f"p.{kind}")
     assert runner.invoke(app, ["validate", "config", f"p.{kind}"]).exit_code == 0
-    ran = runner.invoke(app, ["run", f"p.{kind}", "--mask-secret", "env:DECOY_TEST_MASK_SECRET"])
+    ran = runner.invoke(app, ["run", f"p.{kind}"])
     assert ran.exit_code == 0, _text(ran)
     assert "float_canonicalization_unsupported" not in _text(ran)

@@ -107,7 +107,7 @@ def _argv(surface: str, root: Path, ref: str, written: tuple[Path, Path] | None)
 # surface ids that exercise it through the CLI, or the test functions in this module that exercise
 # it through `decoy.mask()`.
 ADMISSION_SITES: dict[str, tuple[str, ...]] = {
-    "cli/run/_prepare.py::prepare::1": ("run", "run_chunked"),
+    "cli/run/_prepare.py::_admit::1": ("run", "run_chunked"),
     "cli/tokenize.py::tokenize::1": ("tokenize",),
     "cli/unmask.py::unmask::1": ("unmask",),
     "cli/reports/_vault.py::_open::1": ("report_vault",),

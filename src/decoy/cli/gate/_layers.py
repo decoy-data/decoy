@@ -329,6 +329,35 @@ def _subset_finding(layer: str, subset_error: SubsetError, raw: object) -> GateF
     return GateFinding(layer, "error", code, plan_error_text(subset_error, raw), location=where)
 
 
+def validated_or_findings(
+    raw: dict[str, Any],
+) -> tuple[dict[str, Any] | None, list[GateFinding]]:
+    """The schema-validated dump of `raw`, or the config-layer findings that refuse it.
+
+    The one conversion of the engine's schema errors into gate findings; `_run_config_base`
+    and the pre-admission check both go through it. Reads no file."""
+    from decoy_engine import ConfigError, PipelineValidationError
+    from decoy_engine.config import PipelineConfigError
+    from decoy_engine.safe_output import SafeText
+
+    try:
+        return validated_dump(raw), []
+    except PipelineConfigError as exc:
+        return None, schema_findings(exc, raw)
+    except (PipelineValidationError, ConfigError) as exc:
+        return None, [
+            GateFinding(
+                "config",
+                "error",
+                "pipeline.validation_error",
+                _exception_finding_text(
+                    cast("SafeText", SafeText.const("pipeline validation failed")), exc
+                ),
+                location=config_place(getattr(exc, "path", None), raw).location,
+            )
+        ]
+
+
 def _run_config_base(
     raw: dict[str, Any], config_path: Path, placement: OutputPlacement | None = None
 ) -> tuple[dict[str, Any] | None, tuple[str, ...], list[GateFinding]]:
@@ -341,32 +370,13 @@ def _run_config_base(
     Returns `(config, checks_run, findings)`; `config` is None when the layer failed, so the
     caller short-circuits (compile and preflight both need a valid config).
     """
-    from decoy_engine import ConfigError, PipelineValidationError
-    from decoy_engine.config import PipelineConfigError
     from decoy_engine.plan import PlanCompileError
     from decoy_engine.safe_output import SafeText
     from decoy_engine.subset import SubsetError, split_subset_config
 
-    try:
-        validated = validated_dump(raw)
-    except PipelineConfigError as exc:
-        return None, (), schema_findings(exc, raw)
-    except (PipelineValidationError, ConfigError) as exc:
-        return (
-            None,
-            (),
-            [
-                GateFinding(
-                    "config",
-                    "error",
-                    "pipeline.validation_error",
-                    _exception_finding_text(
-                        cast("SafeText", SafeText.const("pipeline validation failed")), exc
-                    ),
-                    location=config_place(getattr(exc, "path", None), raw).location,
-                )
-            ],
-        )
+    validated, schema_refusals = validated_or_findings(raw)
+    if validated is None:
+        return None, (), schema_refusals
 
     try:
         checks_run = run_config_only_checks(raw, base_dir=config_path.parent, validated=validated)

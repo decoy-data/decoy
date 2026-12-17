@@ -299,28 +299,3 @@ def config_is_keyed(config: dict) -> bool:
     from decoy_engine.secret_providers import secret_requirements_for_config
 
     return bool(secret_requirements_for_config(config))
-
-
-def require_declared_secret(config: dict, *, flag: str | None = None) -> None:
-    """Refuse a keyed config that names no mask secret, from the config alone.
-
-    `flag` is `--mask-secret`: it counts as the reference. This reads no source and no secret: a
-    keyed config with no `mask_secret_ref` can never be admitted, so the run stops before the
-    first source access. A declared reference is checked by the admission. A config the engine's
-    parser rejects is left to the validate gate, so its own diagnostics come first.
-    """
-    from decoy_engine.config import PipelineConfigError, parse_pipeline_config
-    from decoy_engine.keyprovider import KeyedStrategyRequiresSecret
-
-    settings = config.get("global_settings")
-    declared = flag is not None or (
-        isinstance(settings, dict) and settings.get("mask_secret_ref") is not None
-    )
-    if declared:
-        return
-    try:
-        parse_pipeline_config(config)
-    except PipelineConfigError:
-        return
-    if config_is_keyed(config):
-        raise KeyedStrategyRequiresSecret()

@@ -198,6 +198,7 @@
    "chains": {
     "run": [
      "src/decoy/cli/run/_prepare.py::prepare",
+     "src/decoy/cli/run/_prepare.py::_stage_and_load",
      "src/decoy/cli/run/_pre_scan.py::run_pre_scan",
      "src/decoy/cli/run/_pre_scan.py::check_pre_scan"
     ],
@@ -214,6 +215,7 @@
    "chains": {
     "run": [
      "src/decoy/cli/run/_prepare.py::prepare",
+     "src/decoy/cli/run/_prepare.py::_stage_and_load",
      "src/decoy/cli/run/_pre_scan.py::run_pre_scan",
      "src/decoy/cli/run/_pre_scan.py::check_pre_scan"
     ],
@@ -230,6 +232,7 @@
    "chains": {
     "run": [
      "src/decoy/cli/run/_prepare.py::prepare",
+     "src/decoy/cli/run/_prepare.py::_stage_and_load",
      "src/decoy/cli/run/_pre_scan.py::run_pre_scan",
      "src/decoy/cli/run/_pre_scan.py::check_pre_scan"
     ],

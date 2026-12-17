@@ -32,6 +32,24 @@ def fresh_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return home
 
 
+def _leaked(out_dir: Path, key: str) -> list[str]:
+    """Every regular file under the folder holding `key`, except the owner-only key file itself."""
+    exempt = out_dir / "demo.secret"
+    scanned = [p for p in out_dir.rglob("*") if p.is_file() and p != exempt]
+    assert scanned
+    return [str(p.relative_to(out_dir)) for p in scanned if key.encode() in p.read_bytes()]
+
+
+def test_leak_scan_exempts_only_the_top_level_key_file(tmp_path: Path) -> None:
+    """A copy of the key file anywhere else, such as `archive/demo.secret`, is a leak."""
+    (tmp_path / "demo.secret").write_text("k1", encoding="utf-8")
+    (tmp_path / "other.csv").write_text("x", encoding="utf-8")
+    assert _leaked(tmp_path, "k1") == []
+    (tmp_path / "archive").mkdir()
+    (tmp_path / "archive" / "demo.secret").write_text("k1", encoding="utf-8")
+    assert _leaked(tmp_path, "k1") == ["archive/demo.secret"]
+
+
 def test_demo_runs_on_a_fresh_install(
     tmp_path: Path, fresh_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -62,12 +80,7 @@ def test_demo_runs_on_a_fresh_install(
     assert config["global_settings"]["mask_secret_ref"].startswith("file:")
 
     assert len(keys) == 1
-    # Every regular file under the folder is scanned as bytes, except the owner-only key file.
-    needle = keys[0].encode()
-    scanned = [p for p in out_dir.rglob("*") if p.is_file() and p.name != "demo.secret"]
-    assert scanned
-    leaked = [str(p.relative_to(out_dir)) for p in scanned if needle in p.read_bytes()]
-    assert leaked == []
+    assert _leaked(out_dir, keys[0]) == []
     assert keys[0] not in result.output
     assert keys[0] not in result.stderr
 
