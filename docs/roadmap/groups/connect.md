@@ -48,7 +48,7 @@ Non-breaking ideas, so 1.x by rule. A candidate becomes a row in the table above
 | X-03 Excel workbooks | Expansion candidates X-01 to X-25 | New format. |
 | X-04 XML with path masking | Expansion candidates X-01 to X-25 | New format. |
 | X-05 Delta Lake and Apache Iceberg tables | Expansion candidates X-01 to X-25 | New formats. |
-| X-06 More databases (MySQL, SQL Server, Snowflake, BigQuery; MongoDB later) | Expansion candidates X-01 to X-25 | New connectors. DuckDB attach work exists on a branch: row WAREHOUSE. |
+| X-06 More databases (MySQL, SQL Server, Snowflake, BigQuery; MongoDB later) | Expansion candidates X-01 to X-25 | New connectors. DuckDB attach work exists on a branch: row WAREHOUSE. Research reference: [warehouse-access.md](../warehouse-access.md). |
 | X-20 Document redaction (PDF, DOCX, email) | Expansion candidates X-01 to X-25 | New formats and extras. |
 | X-21 DICOM medical imaging de-identification | Expansion candidates X-01 to X-25 | New format and extra. |
 | X-22 Text in images and scans (OCR redaction) | Expansion candidates X-01 to X-25 | New extra. Model based, so it states a weaker guarantee of its own. |
