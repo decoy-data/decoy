@@ -25,8 +25,9 @@ import decoy
 from decoy.__main__ import app
 from decoy.cli.io import _targets
 from tests.csv_sources import file_source
+from tests.demo_pin import DEMO_MASKED_SHA256, run_pinned_demo
 from tests.e2e.run_stream._support import empty_streams, fail_after_first_batch
-from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_REF
+from tests.keyed_secret import TEST_MASK_SECRET_REF
 
 pytestmark = pytest.mark.usefixtures("mask_secret")
 
@@ -231,7 +232,7 @@ def test_an_empty_parquet_source_still_writes_a_zero_row_parquet(tmp_path: Path)
 _BASE_SHA: dict[str, str] = {
     "chunked_csv": "b2dc81999fe264b6cf883fbc3e4a3362a72e2466da2bb6a8bae10706dac82ad9",
     "chunked_parquet": "6598ed938a3589040204c80dde026192a2ee8ba2b366863085924461c6983c5b",
-    "demo": "d398e7ec35c67ce5600bd9799020483c040f9431dd14f98535bd2890b3547e49",  # engine 0.28.17 (MVK S1b): faker draws are keyed on the mask key; the demo folder holds a fixed test secret
+    "demo": DEMO_MASKED_SHA256,
     "detokenize": "22bc0317beeb6d82d44f6e003f9441d41e63e9efd59122173a11393b425fc909",
     "mask_api": "b2dc81999fe264b6cf883fbc3e4a3362a72e2466da2bb6a8bae10706dac82ad9",
     "run_csv": "b2dc81999fe264b6cf883fbc3e4a3362a72e2466da2bb6a8bae10706dac82ad9",
@@ -279,15 +280,8 @@ def _success_outputs(tmp_path: Path) -> dict[str, str]:
     cfg = _config(work)
     decoy.mask(config=str(cfg), out=str(work / "api.csv"))
     got["mask_api"] = _sha(work / "api.csv")
-    work = tmp_path / "demo"
-    # The demo makes a random mask secret per folder and keeps one that is already there; seed the
-    # folder with the fixed test secret so its keyed faker output has stable bytes.
-    work.mkdir()
-    (work / "demo.secret").write_text(TEST_MASK_SECRET, encoding="ascii")
-    (work / "demo.secret").chmod(0o600)
-    result = runner.invoke(app, ["demo", "--dir", str(work)])
+    result, got["demo"] = run_pinned_demo(runner, tmp_path / "demo")
     assert result.exit_code == 0, result.output
-    got["demo"] = _sha(work / "customers_masked.csv")
     return got
 
 
