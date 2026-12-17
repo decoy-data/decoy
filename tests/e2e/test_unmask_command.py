@@ -521,7 +521,7 @@ class TestUnmaskConsoleSurfacesReversedUnverified:
         assert list(recovered[pan]) == list(original[pan])
 
     def test_no_secret_unmask_of_the_scaffold_refuses_with_the_registered_code(
-        self, csv_with_pan: Path, tmp_path: Path
+        self, csv_with_pan: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """The job_seed reversal this class used to exercise no longer exists:
         without a secret the scaffold's keyed run is refused before any output."""
@@ -533,9 +533,10 @@ class TestUnmaskConsoleSurfacesReversedUnverified:
             ).exit_code
             == 0
         )
+        monkeypatch.delenv("DECOY_MASK_SECRET", raising=False)
         run_result = runner.invoke(app, ["run", str(out_cfg)])
         assert run_result.exit_code == EXIT_INPUT, run_result.output
-        assert "keyed_strategy_requires_secret" in run_result.output
+        assert "missing_mask_secret" in run_result.output
         assert not list(tmp_path.rglob("accounts.masked.csv"))
 
 

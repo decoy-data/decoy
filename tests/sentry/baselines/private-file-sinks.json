@@ -12,6 +12,6 @@
   }
  },
  "moved_from": {
-  "cli/run/_prepare.py::_stage_and_load::tempfile.mkdtemp::1": "cli/run.py::run::tempfile.mkdtemp::1"
+  "cli/run/_prepare.py::_stage_and_load::tempfile.mkdtemp::1": "cli/run/_prepare.py::prepare::tempfile.mkdtemp::1"
  }
 }

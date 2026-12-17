@@ -115,7 +115,11 @@ def test_g1_validate_human_shows_the_catalog_text(
 
 def test_g1_run_json_summary_and_messages(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _raise_plan_error(monkeypatch)
-    result = runner.invoke(app, ["run", str(_config(tmp_path)), "--json"])
+    result = runner.invoke(
+        app,
+        ["run", str(_config(tmp_path)), "--mask-secret", TEST_MASK_SECRET_REF, "--json"],
+        env=secret_env(),
+    )
     assert result.exit_code == EXIT_INPUT, result.output
     _no_canary(result)
     doc = _json(result)
@@ -131,7 +135,11 @@ def test_g1_run_json_summary_and_messages(tmp_path: Path, monkeypatch: pytest.Mo
 
 def test_g1_run_human_summary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _raise_plan_error(monkeypatch)
-    result = runner.invoke(app, ["run", str(_config(tmp_path))])
+    result = runner.invoke(
+        app,
+        ["run", str(_config(tmp_path)), "--mask-secret", TEST_MASK_SECRET_REF],
+        env=secret_env(),
+    )
     assert result.exit_code == EXIT_INPUT, result.output
     _no_canary(result)
     assert f"first: {SUMMARY} (at {PATH})." in " ".join(result.output.split())

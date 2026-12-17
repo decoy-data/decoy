@@ -11,6 +11,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+from tests.sentry.io_policy._calls import Site, leaf, sites
+
 ROOT = Path(__file__).resolve().parents[3]
 SRC = ROOT / "src" / "decoy"
 PREPARE = SRC / "cli" / "run" / "_prepare.py"
@@ -32,24 +34,30 @@ SOURCE_TOUCHES = {
 PREVIEW_GATE = {("prepare_preview", "check_before_run")}
 
 
-def _called_name(call: ast.Call) -> str | None:
-    func = call.func
-    if isinstance(func, ast.Name):
-        return func.id
-    if isinstance(func, ast.Attribute):
-        return func.attr
-    return None
+def _calls(tree: ast.AST) -> list[tuple[str, str | None, Site]]:
+    """Every call as (top-level function, resolved member name, site), in source order.
+
+    The shared scanner resolves an aliased import to what it stands for, so `_ar(...)` after
+    `from x import acquire_relation as _ar` counts as `acquire_relation`.
+    """
+    found = [
+        (s.scope.split(".")[0], leaf(s.node, s.bound), s)
+        for s in sites(tree)
+        if isinstance(s.node, ast.Call)
+    ]
+    return sorted(found, key=lambda t: (t[2].lineno, t[2].node.col_offset))
+
+
+def _stray(tree: ast.AST) -> set[tuple[str, str | None]]:
+    return {
+        (fn, name)
+        for fn, name, _s in _calls(tree)
+        if fn != "_stage_and_load" and name in SOURCE_TOUCHES
+    }
 
 
 def _functions(tree: ast.Module) -> dict[str, ast.FunctionDef]:
     return {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
-
-
-def _calls(node: ast.AST) -> list[ast.Call]:
-    return sorted(
-        (n for n in ast.walk(node) if isinstance(n, ast.Call)),
-        key=lambda n: (n.lineno, n.col_offset),
-    )
 
 
 def _prepare_tree() -> ast.Module:
@@ -57,18 +65,23 @@ def _prepare_tree() -> ast.Module:
 
 
 def test_source_touches_sit_only_in_stage_and_load() -> None:
-    funcs = _functions(_prepare_tree())
-    stray = {
-        (name, _called_name(c))
-        for name, fn in funcs.items()
-        if name != "_stage_and_load"
-        for c in _calls(fn)
-        if _called_name(c) in SOURCE_TOUCHES
-    }
-    assert stray - PREVIEW_GATE == set()
+    tree = _prepare_tree()
+    assert _stray(tree) - PREVIEW_GATE == set()
     # Not vacuous: every watched call is still made inside `_stage_and_load`.
-    inside = {_called_name(c) for c in _calls(funcs["_stage_and_load"])}
+    inside = {name for fn, name, _s in _calls(tree) if fn == "_stage_and_load"}
     assert SOURCE_TOUCHES <= inside
+
+
+def test_an_aliased_source_call_in_admit_is_caught() -> None:
+    planted = ast.parse(
+        "def _admit(cfg):\n"
+        "    from decoy.cli._duckdb_source import acquire_relation as _ar\n"
+        "    return _ar(cfg)\n"
+        "def _stage_and_load(cfg, admitted):\n"
+        "    from decoy.cli._duckdb_source import acquire_relation\n"
+        "    return acquire_relation(cfg)\n"
+    )
+    assert _stray(planted) == {("_admit", "acquire_relation")}
 
 
 def test_stage_and_load_requires_an_admitted_run() -> None:
@@ -82,15 +95,12 @@ def test_admitted_run_is_built_only_in_admit() -> None:
     builders: set[tuple[str, str]] = set()
     for path in sorted(SRC.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
-        for top in ast.walk(tree):
-            if not isinstance(top, ast.FunctionDef):
-                continue
-            for c in _calls(top):
-                if _called_name(c) == "AdmittedRun":
-                    builders.add((path.relative_to(SRC).as_posix(), top.name))
+        for fn, name, _s in _calls(tree):
+            if name == "AdmittedRun":
+                builders.add((path.relative_to(SRC).as_posix(), fn))
     assert builders == {("cli/run/_prepare.py", "_admit")}
 
 
 def test_prepare_admits_before_it_stages() -> None:
-    names = [_called_name(c) for c in _calls(_functions(_prepare_tree())["prepare"])]
+    names = [name for fn, name, _s in _calls(_prepare_tree()) if fn == "prepare"]
     assert names.index("_admit") < names.index("_stage_and_load")
