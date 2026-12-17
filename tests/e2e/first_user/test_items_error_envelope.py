@@ -271,14 +271,16 @@ def test_fidelity_read_failure_carries_no_input_bytes(files: Path, monkeypatch) 
         assert secret not in result.stdout + result.stderr
 
 
-def test_fit_prints_bracketed_text_verbatim(tmp_path: Path, monkeypatch) -> None:
+def test_fit_withholds_a_bracketed_path(tmp_path: Path, monkeypatch) -> None:
+    # F31 S4: fit withholds the path, so the fixed line prints and the
+    # bracketed name never reaches stderr, with or without markup.
     monkeypatch.chdir(tmp_path)
     (tmp_path / "bad[vault].csv").write_text("", encoding="utf-8")
 
     result = runner.invoke(app, ["fit", "bad[vault].csv"])
 
     assert result.exit_code != 0
-    assert "bad[vault].csv" in result.stderr
+    assert result.stderr == "error: could not read the source file as a CSV.\n"
 
 
 def test_scan_prints_bracketed_text_verbatim(files: Path, monkeypatch) -> None:

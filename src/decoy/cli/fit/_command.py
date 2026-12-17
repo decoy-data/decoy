@@ -4,13 +4,20 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import typer
 
-from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_target
+from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
 from decoy._resources import ResourceError, read_fit_max_rows
-from decoy._safe_messages import failure_text, legacy_text, own_text, render
+from decoy._safe_messages import (
+    atomic_write_text,
+    failure_text,
+    joined,
+    name_text,
+    own_text,
+    render,
+)
 from decoy._safe_slots import count_slot
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.fit._args import (
@@ -23,26 +30,47 @@ from decoy.cli.fit._args import (
 from decoy.cli.gen import (
     FIT_SAMPLE_SEED,
     FitSourceError,
+    csv_changed_text,
     fit_exact_snapshot,
     parse_joint_pairs,
     read_fit_csv,
     strict_csv,
+    unreadable_text,
 )
 from decoy.cli.io import side_file_default
+from decoy.safe_url import display_path
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.theme import code, hint, success, warn
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
 
-_DP_REFUSED_LINE = legacy_text(
-    "DP fit is not available on this install: it runs only on a certified platform and package set."
-)
-_DP_REFUSED_HINT = legacy_text(
-    "run decoy fit without --epsilon for an exact snapshot (add --include-values to "
-    "sample sensitive columns as categories; the file then holds real data). A DP "
-    "release needs a certified install; see decoy explain differential-privacy."
-)
+
+def _dp_refused_line() -> SafeText:
+    """Built when used, so importing the CLI loads no engine."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "DP fit is not available on this install: it runs only on a certified platform and "
+            "package set."
+        ),
+    )
+
+
+def _dp_refused_hint() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "run decoy fit without --epsilon for an exact snapshot (add --include-values to "
+            "sample sensitive columns as categories; the file then holds real data). A DP "
+            "release needs a certified install; see decoy explain differential-privacy."
+        ),
+    )
+
 
 _FIT_EPILOG = """\
 Examples:
@@ -264,7 +292,7 @@ def fit(
     state = setup_output(json_, quiet, verbose)
 
     def _emit_error(
-        message: SafeText | str, *, err_code: str | None = None, hint_text: str | None = None
+        message: SafeText | str, *, err_code: str | None = None, hint_text: SafeText | None = None
     ) -> None:
         emit_error(
             state,
@@ -272,16 +300,16 @@ def fit(
             message,
             code=err_code,
             hint=hint_text,
-            context={"source": str(source)},
+            context={"source": display_path(source)},
         )
 
     def _emit_dp_refused(refusal: Any) -> None:
         # The engine text carries the platform and a package fingerprint: JSON
         # and --verbose keep it, the default human line stays plain.
         if state.mode is OutputMode.json:
-            _emit_error(failure_text(refusal), err_code=refusal.code, hint_text=_DP_REFUSED_HINT)
+            _emit_error(failure_text(refusal), err_code=refusal.code, hint_text=_dp_refused_hint())
         else:
-            emit_error(state, "fit", _DP_REFUSED_LINE, hint=_DP_REFUSED_HINT)
+            emit_error(state, "fit", _dp_refused_line(), hint=_dp_refused_hint())
             if verbose:
                 state.err_console.print(" ", f"{refusal.code}: {render(failure_text(refusal))}")
 
@@ -355,8 +383,9 @@ def fit(
             # Named override: the engine type is a flag validator here, and the owner map's 3
             # for it is right for a snapshot that fails at run time (24ze G-C1 carries it).
             _emit_error(
-                legacy_text(
-                    f"--joint-max-cells must be a whole number from 1 to {MAX_CONTINGENCY_TOP_K}."
+                SafeText.literal_template(
+                    "--joint-max-cells must be a whole number from 1 to {top}.",
+                    counts={"top": count_slot(MAX_CONTINGENCY_TOP_K)},
                 ),
                 err_code=exc.code,
             )
@@ -365,7 +394,7 @@ def fit(
 
     def _unreadable() -> None:
         # No str(exc): a pandas parse error can quote a source cell.
-        _emit_error(legacy_text(f"could not read {source} as a CSV."))
+        _emit_error(unreadable_text(source))
         raise typer.Exit(code=EXIT_INPUT)
 
     # DP mode ingests every cell as its literal CSV lexeme: dtype=str disables
@@ -412,11 +441,9 @@ def fit(
                     counts={"count": count_slot(omitted_column_count)},
                 ),
                 err_code="dp_columns_omitted",
-                hint_text=(
-                    legacy_text(
-                        "declare each with --dp-number/--dp-flag/--dp-text, or pass "
-                        "--dp-allow-omit to release only the declared columns."
-                    )
+                hint_text=SafeText.const(
+                    "declare each with --dp-number/--dp-flag/--dp-text, or pass "
+                    "--dp-allow-omit to release only the declared columns."
                 ),
             )
             raise typer.Exit(code=EXIT_INPUT)
@@ -435,11 +462,12 @@ def fit(
         missing_declared = sorted(set(column_schema) - set(dp_header))
         if missing_declared:
             _emit_error(
-                legacy_text(
-                    f"declared DP column(s) not in the CSV: {', '.join(missing_declared)}."
+                SafeText.literal_template(
+                    "declared DP column(s) not in the CSV: {names}.",
+                    texts={"names": joined([name_text(n) for n in missing_declared])},
                 ),
                 err_code="dp_schema_column_missing",
-                hint_text=legacy_text(
+                hint_text=SafeText.const(
                     "each --dp-number/--dp-flag/--dp-text column must name a column in the source CSV."
                 ),
             )
@@ -500,10 +528,7 @@ def fit(
         # The name checks ran on the header. A file replaced between the two
         # reads would reach the typed frame with names nobody checked.
         if list(df.columns) != dp_header:
-            _emit_error(
-                legacy_text("the CSV changed while it was being read; run the command again."),
-                err_code="dp_source_changed",
-            )
+            _emit_error(csv_changed_text(), err_code="dp_source_changed")
             raise typer.Exit(code=EXIT_INPUT)
 
         typed_df = _build_typed_frame(df, column_schema)
@@ -527,7 +552,11 @@ def fit(
         )
     except AtomicWriteError as exc:
         _emit_error(
-            legacy_text(f"could not write the snapshot: {describe(exc)}"), err_code=exc.code
+            SafeText.literal_template(
+                "could not write the snapshot: {reason}",
+                texts={"reason": atomic_write_text(exc.code, exc.errno)},
+            ),
+            err_code=exc.code,
         )
         raise typer.Exit(code=EXIT_RUNTIME)
 

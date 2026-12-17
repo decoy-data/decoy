@@ -16,11 +16,19 @@ from __future__ import annotations
 
 import errno
 import logging
+import os
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, TypeVar, cast, final, overload
 
 from decoy._env_flags import safe_env_flag
-from decoy._safe_slots import class_label, count_slot, is_decoy_class, name_slot, token_slot
+from decoy._safe_slots import (
+    class_label,
+    count_slot,
+    is_decoy_class,
+    name_slot,
+    path_slot,
+    token_slot,
+)
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText as SafeText
@@ -242,6 +250,23 @@ def name_text(name: str) -> SafeText:
         # display rule working, so it shows as fixed text (the same word `_target_text` uses).
         return cast("SafeText", SafeText.const("<withheld>"))
     return cast("SafeText", SafeText.literal_template("{name}", names={"name": slot}))
+
+
+def path_text(path: str | os.PathLike[str]) -> SafeText | None:
+    """A local path an operand named, as typed text; `None` when the path rule refuses it.
+
+    The refusal (a bracket, a URL with credentials) is the rule working, so it gives `None` in
+    production and under strict checks alike. A caller then writes its own fixed line with no
+    path. The catch covers the one mint only."""
+    from decoy_engine.safe_output import WITHHELD, SafeText
+
+    try:
+        slot = path_slot(path)
+    except TypeError:  # the strict switch raises where production withholds
+        return None
+    if slot is WITHHELD:
+        return None
+    return cast("SafeText", SafeText.literal_template("{where}", paths={"where": slot}))
 
 
 def token_text(token: str) -> SafeText:
