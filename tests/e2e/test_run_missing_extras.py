@@ -30,6 +30,7 @@ from typer.testing import CliRunner
 from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_INPUT
 from tests.csv_sources import csv_source
+from tests.keyed_secret import TEST_MASK_SECRET_REF
 
 runner = CliRunner()
 
@@ -37,7 +38,7 @@ runner = CliRunner()
 def _s3_source_pipeline(tmp_path: Path) -> Path:
     cfg = {
         "version": 2,
-        "global_settings": {"seed": 42},
+        "global_settings": {"seed": 42, "mask_secret_ref": TEST_MASK_SECRET_REF},
         "sources": {
             "accounts": {
                 "type": "s3",
@@ -77,7 +78,7 @@ def _cloud_target_pipeline(tmp_path: Path, target: dict) -> Path:
     src.write_text("ssn\n123456789\n", encoding="utf-8")
     cfg = {
         "version": 2,
-        "global_settings": {"seed": 42},
+        "global_settings": {"seed": 42, "mask_secret_ref": TEST_MASK_SECRET_REF},
         "sources": {
             "accounts": csv_source(src),
         },
@@ -126,7 +127,7 @@ class TestCloudEndpointUnsupportedByRun:
     code alone cannot tell the two apart."""
 
     @pytest.fixture(autouse=True)
-    def engine_calls(self, monkeypatch: pytest.MonkeyPatch):
+    def engine_calls(self, monkeypatch: pytest.MonkeyPatch, mask_secret: str):
         calls: list[str] = []
 
         def _spy(name: str):

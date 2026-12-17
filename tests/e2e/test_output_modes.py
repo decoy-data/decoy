@@ -19,6 +19,7 @@ from typer.testing import CliRunner
 from decoy.__main__ import app
 from decoy.ui.output import _make_console
 from tests.csv_sources import csv_source
+from tests.keyed_secret import TEST_MASK_SECRET_REF
 
 runner = CliRunner()
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
@@ -180,7 +181,7 @@ def _missing_source_config(tmp_path: Path) -> tuple[Path, Path]:
     absent = _long_dir(tmp_path) / "absent.csv"
     cfg = {
         "version": 2,
-        "global_settings": {"seed": 42},
+        "global_settings": {"seed": 42, "mask_secret_ref": TEST_MASK_SECRET_REF},
         "sources": {"customers": csv_source(absent)},
         "tables": [
             {
@@ -209,7 +210,7 @@ def _non_mapping_config(tmp_path: Path) -> Path:
     return cfg
 
 
-def test_run_missing_source_path_is_printed_whole(tmp_path: Path, monkeypatch):
+def test_run_missing_source_path_is_printed_whole(tmp_path: Path, monkeypatch, mask_secret):
     monkeypatch.setenv("COLUMNS", "80")
     path, absent = _missing_source_config(tmp_path)
     result = runner.invoke(app, ["run", str(path)])
@@ -240,7 +241,7 @@ def test_compile_non_mapping_config_error_is_printed_whole(tmp_path: Path, monke
 # JSON contract guards: green on the base by design. Layout work must not touch stdout JSON.
 
 
-def test_run_missing_source_json_envelope_is_unchanged(tmp_path: Path, monkeypatch):
+def test_run_missing_source_json_envelope_is_unchanged(tmp_path: Path, monkeypatch, mask_secret):
     monkeypatch.setenv("COLUMNS", "80")
     path, absent = _missing_source_config(tmp_path)
     result = runner.invoke(app, ["run", str(path), "--json"])
