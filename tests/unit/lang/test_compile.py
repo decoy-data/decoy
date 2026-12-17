@@ -53,6 +53,15 @@ def test_pipeline_name_and_settings() -> None:
     }
 
 
+def test_decoy_file_without_seed_compiles() -> None:
+    """AT-C3: no `seed` is fine and writes no `seed` key; `seed 7` is kept; the code is gone."""
+    from decoy._text_codes import CODES
+
+    assert "seed" not in _config(_BASE.replace("  seed 42\n", ""))["global_settings"]
+    assert _config(_BASE.replace("seed 42", "seed 7"))["global_settings"]["seed"] == 7
+    assert "lang.seed_missing" not in CODES
+
+
 def test_pipeline_name_is_optional() -> None:
     assert "name" not in _config(_BASE.replace("pipeline demo", "pipeline"))
 
@@ -152,7 +161,6 @@ def test_comments_are_ignored() -> None:
     [
         (_BASE.replace("decoy 1", "decoy 2"), "lang.version", 1),
         (_BASE.replace("ssn : redact", "ssn ; redact"), "lang.syntax", 7),
-        (_BASE.replace("  seed 42\n", ""), "lang.seed_missing", 3),
         (_BASE.replace("seed 42", "seed 42\n  seed 43"), "lang.setting_repeated", 5),
         (_with_rule("ssn : redcat"), "lang.unknown_strategy", 7),
         (_with_rule("ssn : redact\n    keep ssn"), "lang.column_repeated", 8),

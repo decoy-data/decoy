@@ -79,10 +79,6 @@ if TYPE_CHECKING:
 # module (which `decoy run` reaches) does not import the language commands.
 DecoyText = Callable[..., str]
 
-# Engine 0.28.15 writes no seed unless one is passed, and the `.decoy` writer refuses a pipeline
-# with none. The scaffold keeps the seed it always had.
-STARTER_SEED = 42
-
 
 @dataclass(frozen=True)
 class ScanOptions:
@@ -306,7 +302,7 @@ def _header(shown: Sequence[Locator], detectors: str, config: dict[str, Any], fi
     text = "\n".join(lines) + "\n"
     keyed = keyed_columns_for_config(config)
     if not keyed:
-        text += f"# Then run `{_mask_secret_guidance.run_command(filename, keyed=False)}`.\n"
+        text += f"# Then run `{_mask_secret_guidance.run_command(filename)}`.\n"
     if keyed:
         keyed_names = ", ".join(f"{k.table}.{k.column}" for k in keyed)
         text += "#\n" + _mask_secret_guidance.yaml_comment(filename)
@@ -383,6 +379,12 @@ def build_scaffold(
         refuse(state, problem[0], code=problem[1], exit_code=problem[2])
     assert starter is not None
     config = starter.config
+    if _mask_secret_guidance.config_is_keyed(config):
+        # One place for both formats: the reference is on the config before either is rendered,
+        # so exporting the variable is all a run needs.
+        config.setdefault("global_settings", {})["mask_secret_ref"] = (
+            _mask_secret_guidance.SECRET_REF
+        )
     for name, entry in config["sources"].items():
         entry["path"] = source_text(shown[name].path, destination)
     members = detector_members(run.core)
@@ -479,7 +481,7 @@ def _starter(
     built = None
     with _Contained() as starting:
         try:
-            built = starter_config(result, targets=targets, seed=STARTER_SEED)
+            built = starter_config(result, targets=targets)
         except PipelineConfigError as exc:
             codes = {str(p.code) for p in exc.problems}
             if str(reasons.config.STARTER_HEADER_SUSPECT) in codes:

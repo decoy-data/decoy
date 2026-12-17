@@ -121,10 +121,10 @@ def test_owner_only_file_secret_works(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "case", ["chunk_incompatible", "missing_source", "cloud_target", "gcs_gate"]
 )
-def test_usage_and_source_refusals_come_before_the_secret_read(
+def test_key_is_admitted_before_any_source_is_read(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reads: list[str], case: str
 ) -> None:
-    """The up-front admission must not reorder refusals the engine used to raise first."""
+    """The key is admitted first, on the effective config, once. The refusal texts are unchanged."""
     monkeypatch.setenv("DECOY_TEST_MASK_SECRET", TEST_MASK_SECRET)
     cfg_path = _pipeline(tmp_path, TEST_MASK_SECRET_REF, vault=False)
     cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
@@ -153,4 +153,5 @@ def test_usage_and_source_refusals_come_before_the_secret_read(
         "gcs_gate": "Cloud delivery does not support type",
     }[case]
     assert expected in " ".join(result.output.split()), result.output
-    assert reads == [], (case, result.output)
+    # A cloud-delivery refusal of the layout check is config-only and stops before the key.
+    assert reads == ([] if case == "gcs_gate" else ["env"]), (case, result.output)

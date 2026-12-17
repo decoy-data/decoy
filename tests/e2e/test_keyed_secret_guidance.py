@@ -189,7 +189,8 @@ def test_keyed_templates_say_a_secret_is_required_and_unkeyed_do_not() -> None:
         if _engine_says_keyed(body):
             keyed.append(template.name)
             assert "a mask secret is REQUIRED" in body, template.name
-            assert "--mask-secret env:DECOY_MASK_SECRET" in body, template.name
+            assert "decoy run" in body and "--no-native" in body, template.name
+            assert "--mask-secret env:" not in body, template.name  # the file declares the ref
             assert "mask_secret_ref" in body and "file:" in body, template.name
             assert "openssl rand -hex 32" in body, template.name
             assert "decoy explain keys" in body, template.name
@@ -207,7 +208,8 @@ def test_init_preset_next_steps_name_the_secret_only_when_keyed(
         app, ["init", "--preset", preset, "-y", "-o", "pipeline.yaml"], input="\n\n"
     )
     assert result.exit_code == 0, result.output
-    assert ("--mask-secret env:DECOY_MASK_SECRET" in result.output) is keyed, result.output
+    assert ("DECOY_MASK_SECRET" in result.output) is keyed, result.output
+    assert "--mask-secret" not in result.output, result.output
     assert ("decoy explain keys" in result.output) is keyed, result.output
 
 
@@ -241,7 +243,8 @@ def test_init_scaffold_of_a_keyed_file_names_the_secret(
 
     assert secret_requirements_for_config(load_pipeline(Path(name), text=body).config), body
     assert "a mask secret is REQUIRED" in body
-    assert "--mask-secret env:DECOY_MASK_SECRET" in result.output, result.output
+    assert "DECOY_MASK_SECRET" in result.output, result.output
+    assert "--mask-secret" not in result.output, result.output
 
     argv = _printed_run_command(body)
     assert argv[0] == "run" and argv[1] == name, argv

@@ -7,17 +7,20 @@
 #
 # Run `decoy explain pipeline` for the V2 pipeline shape.
 #
-# Keyed: a mask secret is REQUIRED. Without one `decoy run` refuses with
-# keyed_strategy_requires_secret (there is no seed fallback). Supply a >=32-byte secret:
+# Keyed: a mask secret is REQUIRED. This file reads it from the DECOY_MASK_SECRET
+# variable. With the variable unset `decoy run` refuses with missing_mask_secret before
+# it reads any data; with no reference at all it refuses with keyed_strategy_requires_secret
+# (there is no seed fallback). Make a >=32-byte secret once:
 #   export DECOY_MASK_SECRET=$(openssl rand -hex 32)
-#   decoy run p.decoy --no-native --mask-secret env:DECOY_MASK_SECRET
-# or add `secret ref("env:DECOY_MASK_SECRET")` (or "file:/PATH") inside the pipeline block.
-# See `decoy explain keys`.
+#   decoy run p.decoy --no-native
+# To read a file instead, change the `secret ref("env:DECOY_MASK_SECRET")` line to "file:/PATH".
+# `--mask-secret` and a declared reference are refused together: remove the reference
+# first to pass the flag. See `decoy explain keys`.
 # Keyed columns: "people.id, people.email, people.dob, orders.order_id, customers.id".
 decoy 1
 
 pipeline {
-  seed 42
+  secret ref("env:DECOY_MASK_SECRET")
 
   mask people from csv("people.csv", header: true) to csv("people.masked.csv") {
     # REVIEW: No PII detector fired, but this column is a likely-unique integer (possible FK key). Hash preserves joinability; replace with passthrough if the column should be kept verbatim, or with faker if a real-shape replacement is preferred.

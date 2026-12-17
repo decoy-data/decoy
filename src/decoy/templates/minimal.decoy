@@ -1,8 +1,6 @@
 decoy 1
 
 pipeline {
-  seed 42
-
   mask people from csv("./input.csv", header: true) to csv("./output.csv") {
     first_name, last_name, email, ssn : redact
     keep account_status

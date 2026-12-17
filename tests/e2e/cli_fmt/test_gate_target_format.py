@@ -19,6 +19,7 @@ from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from decoy.cli.io import _targets
 from tests.ci_support import ci_check, ci_manifest, commit_all, make_repo, parse_stdout, write
 from tests.csv_sources import csv_source
+from tests.keyed_secret import TEST_MASK_SECRET_REF
 
 runner = CliRunner()
 
@@ -28,7 +29,7 @@ def _config(tmp_path: Path, fmt: str, out: str) -> Path:
     src.write_text("email\na@example.invalid\nb@example.invalid\n", encoding="utf-8")
     cfg = {
         "version": 2,
-        "global_settings": {"seed": 42},
+        "global_settings": {"seed": 42, "mask_secret_ref": TEST_MASK_SECRET_REF},
         "sources": {"people": csv_source(src)},
         "tables": [
             {
@@ -77,7 +78,7 @@ def test_matching_config_has_no_such_finding(tmp_path: Path) -> None:
     assert _findings(result.output) == []
 
 
-def test_run_still_refuses_the_same_config(tmp_path: Path) -> None:
+def test_run_still_refuses_the_same_config(tmp_path: Path, mask_secret: str) -> None:
     config = _config(tmp_path, "parquet", "out.csv")
     gate = runner.invoke(app, ["validate", str(config), "--json"])
     run = runner.invoke(app, ["run", str(config)])

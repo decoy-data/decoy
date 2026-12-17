@@ -4,8 +4,9 @@ vault writer, before any row is masked."""
 from __future__ import annotations
 
 import contextlib
+from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from rich.text import Text
 
@@ -19,6 +20,7 @@ from decoy.cli.gate import (
     GateRoute,
     PreRunCheckError,
     check_before_run,
+    check_config_before_admit,
     check_static_before_acquire,
     early_schema_findings,
     layout_findings,
@@ -303,6 +305,66 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
     ctx.native_intent = "require" if ctx.native else "disable" if ctx.no_native else "default"
     _native_gate.require_companion(intent=ctx.native_intent, opt_out="--no-native")
 
+    admitted = _admit(ctx, _scopes)
+    _stage_and_load(ctx, admitted)
+
+
+@dataclass(frozen=True)
+class AdmittedRun:
+    """What `_admit` hands to `_stage_and_load`: the parsed `--duckdb-source` flags and the
+    run's one key provider. Built in `_admit` only, so a source cannot be touched without it."""
+
+    flags: tuple[Any, ...]
+    key_provider: Any
+
+
+def _admit(ctx: RunContext, scopes: contextlib.ExitStack) -> AdmittedRun:
+    """Admit the mask key once, first, on the effective config, before any source is touched.
+
+    The effective config is the config the run will execute: with `--duckdb-source`, the raw
+    config plus a placeholder Parquet source per flagged table. The key refusal therefore wins
+    over a later gate or source refusal. The provider is held by `scopes` for the whole run, so
+    the vault writer and every engine entry share one read of the secret."""
+    flags: tuple[Any, ...] = ()
+    effective = ctx.raw
+    if ctx.duckdb_source:
+        if not isinstance(ctx.raw, dict):
+            raise DuckDBSourceError.needs_mapping_config()
+        if ctx.raw.get("sources") is not None and not isinstance(ctx.raw["sources"], dict):
+            raise DuckDBSourceError.sources_not_mapping()
+        # A malformed `tables:` (not a list, or non-string names) skips the flag's membership
+        # check and lets PipelineConfig validation report the bad shape.
+        raw_tables = ctx.raw.get("tables")
+        tables_wellformed = isinstance(raw_tables, list)
+        declared = {
+            t["name"]
+            for t in (raw_tables if tables_wellformed else [])
+            if isinstance(t, dict) and isinstance(t.get("name"), str)
+        }
+        # The flags are parsed once (a syntax error refuses here) and every table is checked
+        # against `tables:` before the first database access.
+        flags = tuple(parse_flags(ctx.duckdb_source))
+        for flag in flags:
+            if tables_wellformed and flag.table not in declared:
+                raise DuckDBSourceError.table_not_declared()
+        effective = duckdb_probe_raw(ctx.raw, list(flags))
+    key_provider = None
+    if isinstance(effective, dict):
+        validated = check_config_before_admit(effective)
+        # --mask-secret fills the same `global_settings.mask_secret_ref` slot the YAML can set;
+        # one source per run, presence-keyed, never echoed.
+        _mask_secret.apply_mask_secret(validated, ctx.mask_secret, error=_MaskSecretUsageError)
+        # Held on the context so a refusal at admission names the ref, as every other
+        # refusal does (`secret_refusal_text` reads it).
+        ctx.config_dict = validated
+        key_provider = scopes.enter_context(_mask_secret.admitted_key_provider(validated))
+    ctx.key_provider = key_provider
+    return AdmittedRun(flags, key_provider)
+
+
+def _stage_and_load(ctx: RunContext, admitted: AdmittedRun) -> None:
+    """Everything that touches a source: `--duckdb-source` staging, the gate, the pre-scan and
+    the source load. Needs an `AdmittedRun`, so the key is admitted before any of it runs."""
     # DuckDB-in sources: acquire each flagged relation read-only to a
     # temp Parquet and rewrite the in-memory source to that Parquet
     # BEFORE schema validation, so the engine only ever sees a plain
@@ -311,31 +373,10 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
     # (connectors.postgres_snapshot): DuckDB owns the read, masking runs
     # over the staged Parquet unchanged.
     if ctx.duckdb_source:
-        if not isinstance(ctx.raw, dict):
-            raise DuckDBSourceError.needs_mapping_config()
+        _flags = list(admitted.flags)
         _raw_sources = ctx.raw.get("sources")
         if _raw_sources is None:
             _raw_sources = ctx.raw["sources"] = {}
-        elif not isinstance(_raw_sources, dict):
-            raise DuckDBSourceError.sources_not_mapping()
-        # Build the declared-table set defensively: a malformed `tables:`
-        # (not a list, or non-string names) must NOT crash here with a
-        # TypeError. When it is malformed, skip the flag's membership check
-        # and let PipelineConfig validation report the bad shape normally.
-        _raw_tables = ctx.raw.get("tables")
-        _tables_wellformed = isinstance(_raw_tables, list)
-        _declared = {
-            t["name"]
-            for t in (_raw_tables if _tables_wellformed else [])
-            if isinstance(t, dict) and isinstance(t.get("name"), str)
-        }
-        # Everything that can refuse runs before the first database access, the temp dir or
-        # the first acquisition: the flags are parsed once (a syntax error refuses here), every
-        # table is checked against `tables:`, and the placeholder config is validated.
-        _flags = parse_flags(ctx.duckdb_source)
-        for _flag in _flags:
-            if _tables_wellformed and _flag.table not in _declared:
-                raise DuckDBSourceError.table_not_declared()
         # The source-independent gate layers (config, compile) run on the placeholder config
         # first (r13): an invalid config keeps the gate's own error, and no database is opened.
         _probe = check_static_before_acquire(
@@ -384,9 +425,8 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
         skip_subset=ctx.no_subset,
     )
 
-    # --mask-secret fills the same `global_settings.mask_secret_ref` slot the
-    # YAML can set; one source per run, presence-keyed, never echoed (the
-    # flag has no env var, so None means "flag absent").
+    # Stamp the same ref on the gate's config that `_admit` admitted, so the vault writer and the
+    # engine read one ref.
     _mask_secret.apply_mask_secret(ctx.config_dict, ctx.mask_secret, error=_MaskSecretUsageError)
 
     ctx._ev_config_dict = ctx.config_dict
@@ -451,13 +491,11 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
     if ctx.gate_result.warn_message and ctx.state.mode is not OutputMode.quiet:
         ctx.state.err_console.print(warn("warning:"), Text(ctx.gate_result.warn_message))
 
-    # Usage and source refusals come before the secret read, in the order the engine
-    # used when it admitted inside each entry.
     _require_local_io_endpoints(ctx.config_dict)
     ctx._res = _resources.resolve(max_memory=ctx.max_memory, threads=ctx.threads)
     ctx._resources_record = ctx._res.record()
     prepared = check_before_read(ctx.config_dict, ctx.config.parent, chunked=ctx.chunked)
-    run_pre_scan(ctx)  # after every refusal that reads no row, before the source load and the key
+    run_pre_scan(ctx)  # after every refusal that reads no row, before the source load
     if ctx.chunked:
         _note_chunked_key_check_skipped(ctx)
         ctx.sources = _load_chunked_sources(ctx.config_dict, ctx.config.parent, prepared)
@@ -465,9 +503,6 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
         ctx.sources = _load_sources_from_config(
             ctx.config_dict, ctx.config.parent, lazy=True, prepared=prepared
         )
-    # One admission per run: the vault writer and every engine entry get this
-    # provider, so the secret is read once and output and vault share one key.
-    ctx.key_provider = _scopes.enter_context(_mask_secret.admitted_key_provider(ctx.config_dict))
     # None is the engine default; omitting it keeps run_pipeline's call shape for
     # an unkeyed config.
     _key_kwargs = {} if ctx.key_provider is None else {"key_provider": ctx.key_provider}

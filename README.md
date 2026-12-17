@@ -104,7 +104,7 @@ reports keyed columns (`hash`, `fpe` or `date_shift`), set a mask secret first:
 
 ```sh
 export DECOY_MASK_SECRET=$(openssl rand -hex 32)
-decoy run pipeline.yaml --no-native --mask-secret env:DECOY_MASK_SECRET
+decoy run pipeline.yaml --no-native
 ```
 
 For a scaffold without keyed columns, use `decoy run pipeline.yaml --no-native`.
