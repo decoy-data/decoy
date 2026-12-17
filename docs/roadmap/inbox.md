@@ -111,6 +111,7 @@ Carried from the old open-questions list:
   language change, since options pass through. The engine's fixed-width notes already name a COBOL
   copybook import as a separate later step; this is the plain-file form of the same need. Engine
   work, additive; likely Later.
+- 2026-12-17, owner, docs examples review (decoy-web #49, #50): CSV quoting as an option on input and output. A CSV target quotes every text field today (`"C001","REDACTED"`). Idea: a quoting option on `csv(...)` sources and targets (for example all, minimal, none), so a user can read and write unquoted files. The engine has an unused `convert_quoting_mode` helper (`E:src/decoy_engine/internal/fs.py`) with these names. Owner wants it for V1.
 
 ## Freeze candidates (decide before REL-GATE)
 

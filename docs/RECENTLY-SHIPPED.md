@@ -13,8 +13,16 @@ Status: record
 
 ## 2026-12-16 (merge catch-up)
 
-Merges that had no entry yet. No row closed in this pass.
+Merges that had no entry yet, and three row closes.
 
+- CLI #670 (2026-12-16): Typed error text for `tokenize`, `unmask` and `report vault`; no cell value, exception text or refused path reaches the output (F31 AC1h S3).
+- CLI #672 (2026-12-16): The `vault`, `report` and `fit` commands keep a withheld file name or path out of their error text (F31 AC1h S4).
+- CLI #282 (2026-12-16): The installer can verify release signatures with `ssh-keygen` when OpenSSL 3 is absent (MAC-V1a). A stock Mac also needs the published `.sshsig` files.
+- CLI #673 (2026-12-16): Test only. One test no longer patches every file read, which left about 20 later tests in the same worker failing.
+- Engine #1105 (2026-12-16): A linked job refused on its byte estimate now names the estimate, the estimate with the 30% margin, the budget and the host memory limit; when the host limit is unknown, the old message stays (MEMLIMIT-REFUSE M2).
+- Engine #1095 (2026-12-16): One route plan, built before dispatch, feeds the explain block, the `route` progress event and a new `route_plan` quality metric (ROUTE-OUTPUT-AGREE E1).
+- Row 24zo (CI-SELECT-GAP) is closed (2026-12-16): `engine-gate/verdict` is a required status check on engine main.
+- Rows INIT-FK-KEYS and CSV-READ-ONCE are closed in 1.0 (2026-12-16). Their E1b and estimate parts moved to 1.x.
 - CLI #663 (2026-12-16): Roadmap: row 94 names the post-publish docs check as its last step.
 - Engine #1104 (2026-12-16): A linked job with no subset that falls back to the in-memory path reads each CSV once, not twice (CSV-READ-ONCE).
 - Engine #1096 (2026-12-16): Engine release 0.28.17.
