@@ -1,7 +1,7 @@
 """AT-I2: the release identity is defined once, and every checked copy equals it.
 
 `decoy.distribution.release_identity` holds the repos, site origin and artifact base. This sentry
-keeps four things true:
+keeps these things true:
 
 1. Every `github.com/<owner>/<repo>` in the release inputs (the `[project.urls]` table, the
    engine line of `requirements-dev.lock`, both shell installers, the two Python installer
@@ -14,7 +14,9 @@ keeps four things true:
 4. A file named in (1) that does not exist yet is listed in `PENDING` with its owning slice;
    any other missing file fails. When a pending file lands, delete its row.
 
-5. The six docs files in `DOCS_FILES` never spell the old host, the contract doc spells the signing
+5. The signer principal in `install.sh` (`SSH_IDENTITY`) equals `SIGNING_PRINCIPAL`.
+
+6. The six docs files in `DOCS_FILES` never spell the old host, the contract doc spells the signing
    principal and the site origin from `release_identity`, and every `docs/schemas/*.schema.json`
    has an `$id` equal to the repo blob URL of its own path (AT-C7).
 
@@ -222,6 +224,11 @@ def test_installer_default_equals_the_artifact_base():
 def test_default_version_url_is_site_origin_plus_path():
     assert version_document.DEFAULT_URL == release_identity.SITE_ORIGIN + "/cli/version.json"
     assert set(shell_version_urls().values()) == {version_document.DEFAULT_URL}
+
+
+def test_the_shell_signer_principal_equals_the_canonical_one():
+    text = (ROOT / "packaging_tools/install/install.sh").read_text(encoding="utf-8")
+    assert _one(r'^SSH_IDENTITY="([^"]*)"$', text) == release_identity.SIGNING_PRINCIPAL
 
 
 def test_release_identity_is_the_only_definition():
