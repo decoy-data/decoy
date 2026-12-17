@@ -404,9 +404,7 @@ def test_a_key_file_with_a_second_block_is_refused_by_the_generator_and_check_ke
     """The signer line is derived only from a PEM that fills the whole file."""
     before = _signers(release_pins).read_bytes()
     installer = _installer(tmp_path, release_pins.k1)
-    release_pins.main_file.write_text(
-        public_pem(release_pins.k1) + _TRAILING_BLOCK, encoding="utf-8"
-    )
+    release_pins.main_file.write_text(public_pem(release_pins.k1) + _TRAILING_BLOCK, encoding="utf-8")
     assert sign_release.main(["write-allowed-signers"]) == 1
     assert _signers(release_pins).read_bytes() == before
     _fails_on_pair(tmp_path, release_pins, capsys, installer)
@@ -444,9 +442,7 @@ def _copy_checkout(dest: Path) -> Path:
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc")
     shutil.copytree(REPO_ROOT / "src" / "decoy", dest / "src" / "decoy", ignore=ignore)
     shutil.copytree(REPO_ROOT / "packaging_tools", dest / "packaging_tools", ignore=ignore)
-    (dest / "src" / "decoy" / "distribution" / "release_key.allowed_signers").unlink(
-        missing_ok=True
-    )
+    (dest / "src" / "decoy" / "distribution" / "release_key.allowed_signers").unlink(missing_ok=True)
     return dest
 
 
@@ -462,10 +458,7 @@ def test_the_script_of_one_checkout_refuses_the_packages_of_another_on_the_path(
     script = REPO_ROOT / "packaging_tools" / "sign_release.py"
     done = subprocess.run(
         [sys.executable, str(script), "write-allowed-signers"],
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
+        env=env, capture_output=True, text=True, check=False,
     )
     assert done.returncode == 1, done.stderr
     assert not signers.exists()
