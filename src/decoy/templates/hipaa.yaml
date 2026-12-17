@@ -43,9 +43,6 @@
 
 version: 2
 
-global_settings:
-  seed: 42
-
 sources:
   patients:
     type: file

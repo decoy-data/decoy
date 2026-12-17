@@ -131,7 +131,7 @@ def _build_pipeline_yaml(input_path: Path, output_path: Path, secret_path: Path)
 
     cfg = {
         "version": 2,
-        "global_settings": {"seed": 42},
+        "global_settings": {},
         "sources": {
             "customers": csv_file_source(input_path),
         },

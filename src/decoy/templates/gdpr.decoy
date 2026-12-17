@@ -7,8 +7,6 @@
 decoy 1
 
 pipeline {
-  seed 42
-
   mask users from csv("./users.csv", header: true) to csv("./users_masked.csv") {
     full_name              : faker(person_name)
     email                  : faker(person_email)

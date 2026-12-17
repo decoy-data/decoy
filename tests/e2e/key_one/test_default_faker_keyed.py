@@ -1,0 +1,94 @@
+"""KEY-ONE C3: a default `faker` rule is keyed by value and needs a mask secret.
+
+AT-C2b (no reference gives the keyed refusal), AT-C7 (row order does not change values) and
+AT-C9 (every command reads the same config the same way).
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pandas as pd
+import pytest
+from typer.testing import CliRunner
+
+from decoy.__main__ import app
+from decoy._mask_secret_guidance import CODE
+from tests.e2e.key_one._support import config_k, write_config, write_people
+from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_ENV
+
+runner = CliRunner()
+
+
+def _read(path: Path) -> pd.DataFrame:
+    return pd.read_csv(path, dtype=str, keep_default_na=False).set_index("id")
+
+
+def test_no_reference_gives_the_keyed_refusal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AT-C2b: `K` with no `mask_secret_ref` and no variable refuses, reads nothing, writes nothing.
+
+    The source path does not exist, so a read before the refusal would fail with a different code.
+    """
+    monkeypatch.delenv(TEST_MASK_SECRET_ENV, raising=False)
+    out = tmp_path / "out.csv"
+    cfg = write_config(
+        tmp_path / "k.yaml", config_k(tmp_path / "never_read.csv", out, secret_ref=None)
+    )
+
+    refused = runner.invoke(app, ["run", str(cfg)])
+
+    assert refused.exit_code != 0
+    assert CODE in refused.output, refused.output
+    assert "no mask secret was supplied" in " ".join(refused.output.split()), refused.output
+    assert not out.exists()
+
+
+def test_reordered_file_keeps_values(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """AT-C7: the same rows in another order give each `id` the same masked values."""
+    monkeypatch.setenv(TEST_MASK_SECRET_ENV, TEST_MASK_SECRET)
+    frames = {}
+    for label, order in (("in_order", None), ("shuffled", [5, 3, 1, 4, 2])):
+        src = write_people(tmp_path / f"{label}_in.csv", order)
+        out = tmp_path / f"{label}_out.csv"
+        cfg = write_config(tmp_path / f"{label}.yaml", config_k(src, out))
+        ran = runner.invoke(app, ["run", str(cfg)])
+        assert ran.exit_code == 0, ran.output
+        frames[label] = _read(out)
+
+    base = frames["in_order"]
+    assert base.loc["1", "first_name"] == base.loc["3", "first_name"]  # equal inputs, equal fakes
+    for ident in base.index:
+        assert frames["shuffled"].loc[ident, "first_name"] == base.loc[ident, "first_name"]
+        assert frames["shuffled"].loc[ident, "city"] == base.loc[ident, "city"]
+
+
+@pytest.mark.parametrize("explicit", [False, True], ids=["default", "explicit_true_no_namespace"])
+def test_commands_agree_on_the_draw(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, explicit: bool
+) -> None:
+    """AT-C9 (C3 half): four commands accept `K`; the explain hash equals the run's recorded hash."""
+    monkeypatch.setenv(TEST_MASK_SECRET_ENV, TEST_MASK_SECRET)
+    src = write_people(tmp_path / "people.csv")
+    out = tmp_path / "out.csv"
+    extra = {"deterministic": True} if explicit else None
+    cfg = write_config(tmp_path / "k.yaml", config_k(src, out, first_name_extra=extra))
+    result_file = tmp_path / "result.json"
+
+    for args in (["validate", str(cfg)], ["validate", "preflight", str(cfg)]):
+        done = runner.invoke(app, args)
+        assert done.exit_code == 0, (args, done.output)
+
+    explained = runner.invoke(app, ["validate", "compile", str(cfg), "--explain", "--json"])
+    assert explained.exit_code == 0, explained.output
+    doc = json.loads(explained.stdout)
+
+    ran = runner.invoke(app, ["run", str(cfg), "--result", str(result_file)])
+    assert ran.exit_code == 0, ran.output
+    recorded = json.loads(result_file.read_text(encoding="utf-8"))
+
+    columns = {c["name"]: c for t in doc["tables"] for c in t["columns"]}
+    assert columns["first_name"]["deterministic"] is True
+    assert doc["pipeline_config_hash"] == recorded["config"]["semantic_hash"]

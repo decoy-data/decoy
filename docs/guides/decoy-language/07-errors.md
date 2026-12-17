@@ -23,7 +23,6 @@ that is not on this page.
 
 | Code | Means | Fix |
 |---|---|---|
-| `lang.seed_missing` | The pipeline has no seed | Add `seed 42` |
 | `lang.setting_repeated` | A setting is given twice | Keep one |
 | `lang.table_repeated` | Two tables have the same name | Rename one |
 | `lang.block_repeated` | A statement that may appear once appears twice | Keep one |
