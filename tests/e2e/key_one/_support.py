@@ -56,8 +56,8 @@ def config_k(
         ],
         "targets": {"people": {"type": "file", "format": "csv", "path": str(target)}},
     }
-    if secret_ref is not None:
-        cfg["global_settings"] = {"mask_secret_ref": secret_ref}
+    # `global_settings` is a required key; an empty one is valid.
+    cfg["global_settings"] = {"mask_secret_ref": secret_ref} if secret_ref is not None else {}
     return cfg
 
 

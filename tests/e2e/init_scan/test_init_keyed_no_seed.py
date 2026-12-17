@@ -48,5 +48,5 @@ def test_init_scaffold_is_keyed_and_has_no_seed(names: Path, kind: str) -> None:
     if kind == "yaml":
         assert "seed" not in yaml.safe_load(text).get("global_settings", {})
 
-    checked = runner.invoke(app, ["validate", "config", target, "--quiet"])
+    checked = runner.invoke(app, ["validate", "config", target])
     assert checked.exit_code == 0, checked.output

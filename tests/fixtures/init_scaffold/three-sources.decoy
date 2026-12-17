@@ -17,7 +17,6 @@
 decoy 1
 
 pipeline {
-
   mask people from csv("people.csv", header: true) to csv("people.masked.csv") {
     # REVIEW: No PII detector fired, but this column is a likely-unique integer (possible FK key). Hash preserves joinability; replace with passthrough if the column should be kept verbatim, or with faker if a real-shape replacement is preferred.
     id : hash in id ?

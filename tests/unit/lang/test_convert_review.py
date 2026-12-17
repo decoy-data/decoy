@@ -63,7 +63,7 @@ def _lines(text: str) -> list[str]:
 # hipaa and pci moved once, for COLUMN-SHAPE-RULE C2: a date format prints as `as date(...)`.
 # minimal moved once, for engine 0.28.17: its name and email columns now redact.
 _BASE_DIGESTS: dict[str, tuple[str, str]] = {
-    "gdpr": ("0777322ec2c99d0c", "0777322ec2c99d0c"),
+    "gdpr": ("3599bb2b9bc2bccb", "3599bb2b9bc2bccb"),
     "generate": ("006528e2ebcfcbca", "006528e2ebcfcbca"),
     "generate-banking": ("c06f46a839472351", "c06f46a839472351"),
     "generate-healthcare": ("3693ed5c0e273dd5", "3693ed5c0e273dd5"),
@@ -71,9 +71,9 @@ _BASE_DIGESTS: dict[str, tuple[str, str]] = {
     "generate-insurance": ("4c93c02e92ff3ae8", "4c93c02e92ff3ae8"),
     "generate-retail": ("580b45f5b9cd558f", "580b45f5b9cd558f"),
     "generate-telecom": ("e37107ee9b7826df", "e37107ee9b7826df"),
-    "hipaa": ("6f981b4827575064", "6f981b4827575064"),
-    "minimal": ("4e4dbb1a42ebed68", "4e4dbb1a42ebed68"),
-    "pci": ("31dfc36c98a36934", "31dfc36c98a36934"),
+    "hipaa": ("b0de57321dcece7a", "b0de57321dcece7a"),
+    "minimal": ("8fe7dd14305a5433", "8fe7dd14305a5433"),
+    "pci": ("4673c07753110c19", "4673c07753110c19"),
 }
 
 

@@ -41,7 +41,8 @@ def test_demo_runs_on_a_fresh_install(
 
     def capture(n: int) -> str:
         key = real(n)
-        keys.append(key)
+        if n == 32:
+            keys.append(key)
         return key
 
     monkeypatch.setattr("decoy.cli.demo.secrets.token_hex", capture)
