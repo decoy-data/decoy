@@ -11,7 +11,11 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
 from tests.sentry.io_policy._calls import Site, leaf, sites
+
+# The host-resource sentry flags these AST tests (clock, memory); they run serially.
+pytestmark = pytest.mark.serial
 
 ROOT = Path(__file__).resolve().parents[3]
 SRC = ROOT / "src" / "decoy"
