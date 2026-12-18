@@ -31,10 +31,23 @@ They come in this order, each optional.
 | Word | What it does |
 |---|---|
 | `in <namespace>` | Columns in the same namespace turn equal inputs into equal outputs. Use one name across tables for values that must still match. `hash`, `fpe` and `tokenize` need one; the engine checks this when it plans the run. |
-| `deterministic` | For `faker`, `categorical` and `shuffle`: equal inputs give equal outputs. Without it the value depends on the row's position. |
+| `deterministic` | For `categorical` and `shuffle`: equal inputs give equal outputs. Without it the value depends on the row's position. A `faker` rule already does this by default, so the word is only needed to say it out loud. |
 | `positional` | For `faker` only: the value depends on the row's position, not on the input. Use it for a column where equal inputs do not need equal outputs. It takes the place of `deterministic`; the two cannot be written together. It is the same as `deterministic: false` in YAML. |
 | `vaulted` | Records the mapping in the token vault so it can be reversed later. |
 | `when <condition>` | Masks only the rows where the condition holds. |
+
+## By value and by position
+
+A masked column picks its value one of two ways. `decoy run` and `decoy validate compile --explain` name the way for every column that has the choice.
+
+| Draw | Meaning |
+|---|---|
+| by value | Equal source values give equal output, in any row order and in any subset of rows. The mask secret decides the output, so the run needs one. |
+| by position | The output follows the row's place in the file and the seed. A reordered file gives different values. |
+
+A `faker` rule is by value unless it says `positional`. A `faker` rule with no `in <namespace>` word uses the namespace `<table>.<column>`. Two columns agree only when they share a namespace, so write the same `in` name on each column that must match. `categorical` and `shuffle` are by position until they say `deterministic`. A `faker` rule that uses `unique`, `match_source_cardinality` or `scale_source_cardinality`, or sits in a composite group, is by position.
+
+`seed` is optional and defaults to 0. It drives the by-position draws only.
 
 ## Saying what a column holds
 

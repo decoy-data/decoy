@@ -32,7 +32,8 @@ _TOPICS: dict[str, _Topic] = build_topics(lambda: _transforms_body())
 _STRATEGY_NOTES = {
     "faker": (
         "A realistic fake value of a chosen `provider` (person_email, ...). The most common pick; "
-        "equal source values get different fakes unless the column is deterministic."
+        "equal source values get equal fakes under the mask key; `deterministic: false` draws by "
+        "row position instead."
     ),
     "hash": "A deterministic hash: the same input gives the same output. Joins survive.",
     "redact": "Literal text in place of the value, e.g. 'XXX-XX-XXXX'.",

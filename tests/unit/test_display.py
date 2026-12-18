@@ -165,3 +165,14 @@ def test_one_tokenizer_serves_parse_and_the_config_place_walk() -> None:
 
     assert "Loc.tokenize" in inspect.getsource(_place)
     assert not hasattr(_place, "_loc")
+
+
+def test_shown_namespace_shows_a_stamped_name_and_withholds_the_rest() -> None:
+    from decoy._display import shown_namespace
+
+    assert shown_namespace("kind/person_first_name/default/10000/default") == (
+        "kind/person_first_name/default/10000/default"
+    )
+    assert shown_namespace("people.first_name") == "people.first_name"
+    assert shown_namespace("https://u:pw@h/x") == "<withheld>"
+    assert shown_namespace("a b") == "<withheld>"

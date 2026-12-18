@@ -10,15 +10,94 @@ columns and numbers only, never a cell value.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from functools import cache
 from pathlib import Path
 from typing import Any, Protocol
 
 import typer
 from rich.markup import escape
 
+from decoy._display import shown, shown_namespace
 from decoy.ui.output import OutputMode, OutputState, emit_error
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, info, success, warn
+
+DRAW_BY_VALUE = "by value"
+DRAW_BY_POSITION = "by position"
+
+
+@cache
+def _draw_switch_strategies() -> frozenset[str]:
+    """The strategies whose `deterministic` column option picks between the two draws.
+
+    Read from the engine's catalog, so no strategy name is written here."""
+    from decoy_engine import strategy_catalog
+
+    return frozenset(
+        info.name
+        for info in strategy_catalog()
+        if any(option.name == "deterministic" for option in info.options)
+    )
+
+
+def column_draw(column: Mapping[str, Any]) -> str | None:
+    """How a masked column picks its value: `by value` or `by position`.
+
+    `column` is one column of the validated config dump, where the engine has already resolved
+    an omitted `deterministic`. `by value` means equal source values give equal output under the
+    mask key; `by position` means the draw follows the row's place and the seed. A strategy
+    with no such choice (`hash`, `redact`, ...) has no draw and gives None.
+    """
+    if column.get("strategy") not in _draw_switch_strategies():
+        return None
+    keyed = column.get("deterministic") is True or column.get("allow_collisions") is True
+    return DRAW_BY_VALUE if keyed else DRAW_BY_POSITION
+
+
+def draw_members(config: Mapping[str, Any]) -> list[dict[str, str]]:
+    """The run's `draws` member: one record per drawing column of a validated config dump.
+
+    Each record holds `table`, `column` and `draw`, plus the resolved `namespace` when the
+    column has one. Names pass through the display rule, as every other listed name does."""
+    records: list[dict[str, str]] = []
+    for table in config.get("tables") or []:
+        if not isinstance(table, Mapping) or table.get("generate_columns"):
+            continue
+        for col in table.get("columns") or []:
+            draw = column_draw(col) if isinstance(col, Mapping) else None
+            if draw is None:
+                continue
+            record = {
+                "table": shown(str(table.get("name", "?"))),
+                "column": shown(str(col.get("name", "?"))),
+                "draw": draw,
+            }
+            if col.get("namespace"):
+                record["namespace"] = shown_namespace(str(col["namespace"]))
+            records.append(record)
+    return records
+
+
+def draw_fact(members: list[dict[str, str]]) -> str:
+    """The run card's `Draws` value: how many columns draw by value and by position."""
+    by_value = sum(1 for m in members if m["draw"] == DRAW_BY_VALUE)
+    return f"{by_value} {DRAW_BY_VALUE}, {len(members) - by_value} {DRAW_BY_POSITION}"
+
+
+def render_draw_lines(state, members: list[dict[str, str]]) -> None:
+    """One line per drawing column under the run card, so the card names each column's draw."""
+    if not members:
+        return
+    state.console.print()
+    for m in members:
+        # Names come from the config: print them as plain text, never folded.
+        state.console.print(
+            f"  {m['table']}.{m['column']}  {m['draw']}",
+            markup=False,
+            highlight=False,
+            soft_wrap=True,
+        )
+
 
 SEED_IGNORED_MESSAGE = (
     "global_settings.seed is not used for generated tables when a master key is set; "

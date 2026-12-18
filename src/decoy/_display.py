@@ -31,6 +31,19 @@ def shown(text: str) -> str:
     return text if _WORD.match(text) else WITHHELD
 
 
+_NAMESPACE = re.compile(r"[A-Za-z0-9_-]{1,64}(?:[./][A-Za-z0-9_-]{1,64}){0,15}\Z")
+
+
+def shown_namespace(text: str) -> str:
+    """A namespace as the parsed config states it, or `<withheld>`.
+
+    The engine stamps a default namespace such as `kind/person_first_name/default/10000/default`.
+    That is config identity, so word segments joined by `.` or `/` show. Anything else, such as
+    a URL or a value with other characters, is withheld. Call it for the namespace field only,
+    with text taken from the validated config, never from data."""
+    return text if _NAMESPACE.match(text) else WITHHELD
+
+
 def shown_items(items: Sequence[str]) -> str:
     """The words of a list slot, each checked on its own, joined with `, `."""
     return ", ".join(shown(item) for item in items)
