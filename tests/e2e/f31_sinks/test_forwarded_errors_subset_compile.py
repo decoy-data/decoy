@@ -135,3 +135,22 @@ def test_compile_unique_column_refusal_names_its_column_through_the_display_rule
     result = runner.invoke(app, ["validate", "compile", str(path), "--json"])
     assert result.exit_code == 1
     assert "(offending column: tables.t.columns.code)" in json.loads(result.stdout)["error"]
+
+
+def test_subset_runtime_refusal_still_writes_when_the_engine_cannot_load(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Mutation: build the `--verbose` hint with `SafeText.const` and no fallback."""
+    import sys
+
+    from decoy._safe_messages import fallback_text
+    from decoy.cli.subset import _fail_runtime
+    from decoy.ui.output import setup_output
+
+    monkeypatch.setitem(sys.modules, "decoy_engine.safe_output", None)
+    state = setup_output(False, False, False)
+    _fail_runtime(state, "c.yaml", code_="config_unreadable", message=fallback_text("fixed line."))
+    assert capsys.readouterr().err.splitlines() == [
+        "error: [config_unreadable] fixed line.",
+        "  hint: rerun with --verbose for the full traceback.",
+    ]

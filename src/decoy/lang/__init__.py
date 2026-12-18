@@ -25,6 +25,7 @@ from decoy.lang._codes import CODES, NESTING, UNREVIEWED
 from decoy.lang._convert import ConvertError, convert_config
 from decoy.lang._errors import Diagnostic, LangError, SourceMap, Span, diagnostic, render
 from decoy.lang._format import format_text
+from decoy.lang._hints import fixed_hint
 from decoy.lang._lower import lower
 from decoy.lang._parse import parse
 from decoy.lang._validate import validate
@@ -65,7 +66,7 @@ class Lowered:
 
 def _marks(program: Program) -> tuple[Diagnostic, ...]:
     return tuple(
-        diagnostic(UNREVIEWED, s.span, "check the rule, then remove the `?`")
+        diagnostic(UNREVIEWED, s.span, fixed_hint("unreviewed"))
         for table in program.tables
         if isinstance(table, Table)
         for s in table.statements

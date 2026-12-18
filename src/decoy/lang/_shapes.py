@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from decoy_engine import strategy_catalog
 
@@ -36,10 +36,14 @@ from decoy.lang._codes import (
     SHAPE_WRONG_FAMILY,
 )
 from decoy.lang._errors import SourceMap, Span, fail
+from decoy.lang._hints import remove_as_hint, write_shapes_hint
 
 DATE_FORMAT = "date_format"
 INTEGER_FORMAT = "integer/ascii/v1"
 DECIMAL_FORMAT = "decimal/plain/v1"
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
 
 
 @dataclass(frozen=True)
@@ -115,11 +119,8 @@ def _clash(name: str, used: nodes.Call) -> nodes.Option | None:
     return next((option for option in used.options if option.key.text in written), None)
 
 
-def _hint_for(strategy: str) -> str:
-    fits = [SHAPES[other].spelling for other in SHAPES if admits(other, strategy)]
-    if not fits:
-        return "remove `as`"
-    return "write " + " or ".join(f"`{spelling}`" for spelling in fits)
+def _hint_for(strategy: str) -> SafeText:
+    return write_shapes_hint([other for other in SHAPES if admits(other, strategy)])
 
 
 def lower_shape(
@@ -140,7 +141,7 @@ def lower_shape(
     values = _arguments(name, shape.call, shape.span)
     read = strategy_shapes().get(strategy)
     if read is None:
-        raise fail(SHAPE_NOT_READ, shape.span, "remove `as`", strategy=strategy)
+        raise fail(SHAPE_NOT_READ, shape.span, remove_as_hint(), strategy=strategy)
     if not admits(name, strategy):
         raise fail(
             SHAPE_WRONG_FAMILY, shape.span, _hint_for(strategy), strategy=strategy, shape=name

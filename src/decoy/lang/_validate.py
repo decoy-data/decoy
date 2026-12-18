@@ -17,12 +17,7 @@ from decoy_engine.config import PipelineConfigError
 from decoy._source_positions import nearest, segments, span_at
 from decoy.lang._codes import CONFIG
 from decoy.lang._errors import LangError, SourceMap, diagnostic
-
-_WHEN_HINT = (
-    "a condition compares one column with a value (`country == 'US'`) or tests a list "
-    "(`state in ['CA', 'NY']`), joined with `and`, `or`, `not`; inside a condition, true and false "
-    "are written `True` and `False`"
-)
+from decoy.lang._hints import when_hint
 
 
 def validate(config: dict[str, Any], spans: SourceMap) -> None:
@@ -32,7 +27,7 @@ def validate(config: dict[str, Any], spans: SourceMap) -> None:
         problems = []
         for problem in error.problems:
             parts = segments(problem.location) or ()
-            hint = _WHEN_HINT if parts and parts[-1] == "when" else None
+            hint = when_hint() if parts and parts[-1] == "when" else None
             # A location that names no place (a wildcard) still has to land somewhere: the program.
             span = span_at(config, spans, problem.location) or nearest((), spans)
             problems.append(

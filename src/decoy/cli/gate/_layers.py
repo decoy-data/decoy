@@ -28,7 +28,6 @@ from decoy._safe_messages import (
     LegacyText,
     checked_or_legacy_str,
     label_of,
-    legacy_text,
     message_of,
     render,
 )
@@ -179,14 +178,19 @@ def _plan_error_fields(error: Exception, raw: object) -> tuple[str, SafeText, st
     return code, message, (translated.extra if translated is not None else None)
 
 
-def _plan_error_hint(code: str) -> LegacyText | None:
+def _plan_error_hint(code: str) -> SafeText | None:
     """A value-free next step for a plan-compile refusal a user can fix in the config file."""
     from decoy_engine import reasons
 
     if code == reasons.plan.DATE_SHIFT_REQUIRES_DATE_FORMAT:
-        return legacy_text(
-            "set provider_config.date_format on the date_shift column to the strptime format "
-            'of its dates, for example "%Y-%m-%d".'
+        from decoy_engine.safe_output import SafeText
+
+        return cast(
+            "SafeText",
+            SafeText.const(
+                "set provider_config.date_format on the date_shift column to the strptime format "
+                'of its dates, for example "%Y-%m-%d".'
+            ),
         )
     return None
 
@@ -197,7 +201,7 @@ def _loader_finding(problem: ConfigProblem) -> GateFinding:
         "error",
         problem.code,
         problem_text(problem),
-        hint=None if problem.hint is None else legacy_text(problem.hint),
+        hint=problem.hint,
         position=problem.position,
     )
 

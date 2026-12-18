@@ -36,7 +36,13 @@ from typing import TYPE_CHECKING, Any, cast
 import typer
 
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
-from decoy._safe_messages import failure_text, label_of, legacy_text
+from decoy._safe_messages import (
+    FallbackText,
+    engine_text_or,
+    failure_text,
+    fallback_text,
+    label_of,
+)
 from decoy.cli._sources import resolved_source_config
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.gate import config_failure_text
@@ -478,7 +484,7 @@ def _emit_budget_failure(state, config_str: str, failure) -> None:
     )
 
 
-def _fail_usage(state, config_str: str, *, code_: str, message: str | SafeText) -> None:
+def _fail_usage(state, config_str: str, *, code_: str, message: SafeText | FallbackText) -> None:
     emit_error(
         state,
         "subset",
@@ -488,13 +494,22 @@ def _fail_usage(state, config_str: str, *, code_: str, message: str | SafeText) 
     )
 
 
-def _fail_runtime(state, config_str: str, *, code_: str, message: str | SafeText) -> None:
+def _text_rerun_verbose() -> SafeText | FallbackText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast("SafeText", SafeText.const("rerun with --verbose for the full traceback."))
+
+
+_RERUN_VERBOSE_FALLBACK = fallback_text("rerun with --verbose for the full traceback.")
+
+
+def _fail_runtime(state, config_str: str, *, code_: str, message: SafeText | FallbackText) -> None:
     emit_error(
         state,
         "subset",
         message,
         code=code_,
-        hint=legacy_text("rerun with --verbose for the full traceback."),
+        hint=engine_text_or(_text_rerun_verbose, _RERUN_VERBOSE_FALLBACK),
         context={"error_kind": "runtime", "config": config_str},
     )
 

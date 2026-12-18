@@ -39,7 +39,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, TypedDict, cast
 
 import yaml
 
@@ -48,7 +48,6 @@ from decoy._safe_messages import (
     built_or_none,
     fallback_text,
     label_of,
-    legacy_text,
     name_text,
     token_text,
 )
@@ -122,7 +121,7 @@ class ConfigProblem:
     code: str  # yaml.*, lang.* or config.variable_token
     message: str
     position: Position | None = None
-    hint: str | None = None
+    hint: SafeText | None = None
     safe: Callable[[], SafeText] | None = field(default=None, compare=False, repr=False)
     """Builds the message as typed text, for a problem whose text is fixed here. It is called when
     the text is shown, so raising the error never loads the engine. `None` for a message that is
@@ -416,6 +415,15 @@ def _unusable_text() -> SafeText:
 
 
 _UNUSABLE_FALLBACK = fallback_text("the config file could not be used.")
+# The engine-free sentence for an unreadable file names the class of the error and nothing else.
+_UNREADABLE_FALLBACKS: dict[type[OSError], FallbackText] = {
+    FileNotFoundError: fallback_text("could not read the config file: FileNotFoundError."),
+    PermissionError: fallback_text("could not read the config file: PermissionError."),
+    IsADirectoryError: fallback_text("could not read the config file: IsADirectoryError."),
+    NotADirectoryError: fallback_text("could not read the config file: NotADirectoryError."),
+    TimeoutError: fallback_text("could not read the config file: TimeoutError."),
+}
+_UNREADABLE_FALLBACK = fallback_text("could not read the config file: OSError.")
 
 
 def _typed_refusal(exc: ConfigFileError) -> SafeText | None:
@@ -437,7 +445,13 @@ def _typed_refusal(exc: ConfigFileError) -> SafeText | None:
                 counts={"more": count_slot(more)},
             ),
         )
-    place = lead.position
+    return place_text(text, lead.position)
+
+
+def place_text(text: SafeText, place: Position | None) -> SafeText:
+    """`text` led by its line and column when the file knows them."""
+    from decoy_engine.safe_output import SafeText
+
     if place is None or place.line is None:
         return text
     if place.column is None:
@@ -457,6 +471,17 @@ def _typed_refusal(exc: ConfigFileError) -> SafeText | None:
     )
 
 
+def placed_problem_text(problem: ConfigProblem) -> SafeText | FallbackText:
+    """One problem's typed text led by its place, or the fixed engine-free sentence when the
+    engine cannot load. A problem built with no typed text shows one fixed sentence."""
+    typed = built_or_none(
+        lambda: place_text(
+            problem.safe() if problem.safe is not None else _unusable_text(), problem.position
+        )
+    )
+    return typed if typed is not None else _UNUSABLE_FALLBACK
+
+
 def _os_error_text(exc: OSError) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
@@ -468,15 +493,18 @@ def _os_error_text(exc: OSError) -> SafeText:
     )
 
 
-def config_refusal(
-    exc: ConfigFileError | OSError,
-) -> dict[str, SafeText | FallbackText | str | None]:
+class ConfigRefusal(TypedDict):
+    """What a command prints for a failed config load: typed text and the reason code, if any."""
+
+    message: SafeText | FallbackText
+    code: str | None
+
+
+def config_refusal(exc: ConfigFileError | OSError) -> ConfigRefusal:
     """The `message` and `code` a command prints for a failed config load.
 
     A `ConfigFileError` carries its own, led by the first problem's line and column when it has
-    them. The message is typed text, except for a `.decoy` compiler diagnostic, whose text is
-    still a plain `str` until those messages are typed, and for any message when the engine
-    cannot load. An `OSError` (the environment failed, not the config) gets typed text naming
+    them. The message is typed text, or a fixed fallback sentence when the engine cannot load. An `OSError` (the environment failed, not the config) gets typed text naming
     only the exception's label, never the path or the system message, and no code; its exit is
     `exit_code_for(exc)`, 3."""
     if isinstance(exc, ConfigFileError):
@@ -489,7 +517,7 @@ def config_refusal(
     return {
         "message": os_typed
         if os_typed is not None
-        else legacy_text(f"could not read the config file: {type(exc).__name__}."),
+        else _UNREADABLE_FALLBACKS.get(type(exc), _UNREADABLE_FALLBACK),
         "code": None,
     }
 
@@ -498,6 +526,7 @@ __all__ = [
     "PIPELINE_SUFFIXES",
     "ConfigFileError",
     "ConfigProblem",
+    "ConfigRefusal",
     "PipelineFile",
     "config_refusal",
     "decode_config_bytes",
@@ -505,6 +534,8 @@ __all__ = [
     "is_loader_code",
     "load_config_mapping",
     "load_pipeline",
+    "place_text",
+    "placed_problem_text",
     "read_config_bytes",
     "read_config_text",
     "read_decoy_text",

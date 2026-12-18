@@ -24,14 +24,11 @@ from decoy.lang._codes import (
     ORPHANS_MISSING,
 )
 from decoy.lang._errors import Diagnostic, SourceMap, diagnostic
+from decoy.lang._hints import check_table_hint, fixed_hint
 
 CHILD_STRATEGY = "from_parent"
 # A link whose parent link already failed adds no second report.
 _ALREADY_REPORTED = ""
-ORPHAN_HINT = (
-    "add `orphans preserve` (keep the unmatched key), `orphans remap` (mask it anyway), "
-    "`orphans warn` (keep it and report the count) or `orphans fail` (stop the run)"
-)
 
 
 def relationships(
@@ -75,7 +72,7 @@ def relationships(
         before = len(problems)
         if parent not in declared:
             # Fixed words: a table name is the user's identifier, so no hint repeats one.
-            hint = "check the table name against the tables this pipeline declares"
+            hint = check_table_hint()
             problems.append(
                 diagnostic(LINK_UNKNOWN_TABLE, link.parent_table.span, hint, parent=parent)
             )
@@ -95,7 +92,7 @@ def relationships(
                 if key.text not in columns[parent]
             )
         if link.orphans is None:
-            problems.append(diagnostic(ORPHANS_MISSING, link.span, ORPHAN_HINT))
+            problems.append(diagnostic(ORPHANS_MISSING, link.span, fixed_hint("orphans")))
         if len(problems) > before:
             failed.add(id(link))
             continue
@@ -114,7 +111,7 @@ def relationships(
                 diagnostic(
                     LINK_NEEDS_NAMESPACE,
                     link.parent_columns[0].span,
-                    "add `in <namespace>` to that column's rule, or to this link",
+                    fixed_hint("link_namespace"),
                     parent=parent,
                     key=key_names[0],
                 )
