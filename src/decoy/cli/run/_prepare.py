@@ -6,7 +6,7 @@ from __future__ import annotations
 import contextlib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from rich.text import Text
 
@@ -231,7 +231,7 @@ def _guard_mask_secret_ref(raw: object) -> None:
     if _raw_gs is not None and not isinstance(_raw_gs, dict):
         from decoy.cli.extras import secret_slot_problem
 
-        raise _MaskSecretUsageError(secret_slot_problem(raw))
+        raise _MaskSecretUsageError(secret_slot_problem(cast("dict", raw)))
     _raw_ref = _raw_gs.get("mask_secret_ref") if isinstance(_raw_gs, dict) else None
     # The raw pre-check (before Pydantic) shares the one shape rule in `decoy._mask_secret`;
     # its text never echoes the value.

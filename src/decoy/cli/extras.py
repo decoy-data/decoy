@@ -369,7 +369,7 @@ def refusal_guidance(exc: Exception) -> SafeText | str | None:
         found = missing_extra_text(exc)
     else:
         found = fallback_of(exc)
-    if type(found) is SafeText:
+    if isinstance(found, SafeText):
         return cast("SafeText", found.clipped(ERROR_TEXT_CAP))
     return found
 
