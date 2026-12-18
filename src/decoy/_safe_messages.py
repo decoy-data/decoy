@@ -293,20 +293,22 @@ def loc_text(loc: str) -> SafeText:
     a key withheld in its display text is withheld here too."""
     from decoy_engine.safe_output import SafeText
 
-    from decoy._display import Loc
+    from decoy._display import Loc, loc_parts
 
     raw = loc.raw if isinstance(loc, Loc) else (str(loc),)
     out: SafeText | None = None
-    for seg in raw:
-        if isinstance(seg, int):
+    for kind, word in loc_parts(raw):
+        if kind == "index":
             part = cast(
-                "SafeText", SafeText.literal_template("[{n}]", counts={"n": count_slot(seg)})
+                "SafeText", SafeText.literal_template("[{n}]", counts={"n": count_slot(int(word))})
             )
             glue = "{head}{tail}"
-        elif seg == "*":
+        elif kind == "star":
             part, glue = cast("SafeText", SafeText.const("[*]")), "{head}{tail}"
+        elif kind == "namespace":
+            part, glue = token_text(word), "{head}.{tail}"
         else:
-            part, glue = name_text(seg), "{head}.{tail}"
+            part, glue = name_text(word), "{head}.{tail}"
         if out is None:
             out = part
         elif glue == "{head}{tail}":

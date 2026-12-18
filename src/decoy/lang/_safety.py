@@ -176,7 +176,7 @@ def _namespace(
     assert block.name is not None
     declared = config.setdefault("namespaces", {})
     if block.name.text in declared:
-        problems.append(diagnostic(BLOCK_REPEATED_NAMESPACE, block.name.span, name=block.name.text))
+        problems.append(diagnostic(BLOCK_REPEATED_NAMESPACE, block.name.span))
         return
     spans[("namespaces", block.name.text)] = block.span
     declared[block.name.text] = {
