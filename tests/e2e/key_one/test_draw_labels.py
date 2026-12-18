@@ -35,6 +35,12 @@ def _config(source: Path, target: Path) -> dict[str, Any]:
                 "name": "people",
                 "columns": [
                     {"name": "id", "strategy": "passthrough"},
+                    {
+                        "name": "group",
+                        "strategy": "shuffle",
+                        "deterministic": True,
+                        "namespace": "grp",
+                    },
                     {"name": "first_name", "strategy": "faker", "provider": "person_first_name"},
                     {
                         "name": "email",
@@ -63,6 +69,7 @@ def pipeline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     pd.DataFrame(
         {
             "id": [1, 2, 3, 4, 5],
+            "group": ["a", "a", "b", "c", "c"],
             "first_name": ["Ann", "Bob", "Ann", "Cy", "Dee"],
             "email": [f"u{i}@example.com" for i in range(5)],
             "tier": ["a", "b", "a", "b", "c"],
@@ -142,6 +149,7 @@ def test_compile_explain_names_the_draw_of_each_column(pipeline: Path, tmp_path:
     assert columns["email"]["draw"] == "by position"
     assert columns["tier"]["draw"] == "by position"
     assert columns["id"]["draw"] is None
+    assert columns["group"]["draw"] is None
 
     human = runner.invoke(
         app,

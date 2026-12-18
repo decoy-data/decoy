@@ -45,10 +45,12 @@ def column_draw(column: Mapping[str, Any]) -> str | None:
 
     `column` is one column of the validated config dump, where the engine has already resolved
     an omitted `deterministic`. `by value` means equal source values give equal output under the
-    mask key; `by position` means the draw follows the row's place and the seed. A strategy
+    mask key; `by position` means the draw uses position (row ordinal or distinct-value rank). A strategy
     with no such choice (`hash`, `redact`, ...) has no draw and gives None.
     """
-    if column.get("strategy") not in _draw_switch_strategies():
+    strategy = column.get("strategy")
+    # Both shuffle modes permute existing values. Neither selects a replacement by value.
+    if strategy == "shuffle" or strategy not in _draw_switch_strategies():
         return None
     keyed = column.get("deterministic") is True or column.get("allow_collisions") is True
     return DRAW_BY_VALUE if keyed else DRAW_BY_POSITION
