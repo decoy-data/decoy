@@ -257,7 +257,7 @@ def compare_data(
             raw = entry["path"]
             path = None
             if entry.get("fingerprint") is not None:
-                field = f"output_fingerprints.{table}.path"
+                field = ("output_fingerprints", table, "path")
                 path = resolve_manifest_path(manifest, raw, manifest_file=where, field=field)
             if path is not None and manifest_file_available(path):
                 found.append(path)
