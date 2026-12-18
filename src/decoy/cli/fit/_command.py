@@ -507,7 +507,7 @@ def fit(
         except FitSourceError as exc:
             source_error = exc
         if source_error is not None:  # raised outside the except block: no exception context
-            _emit_error(source_error.message, err_code=source_error.code)
+            _emit_error(own_text(source_error), err_code=source_error.code)
             raise typer.Exit(code=exit_code_for(source_error))
         snapshot, rows_used, rows_total = fitted.snapshot, fitted.rows_used, fitted.rows_total
         fit_warnings = [

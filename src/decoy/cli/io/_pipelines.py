@@ -29,6 +29,7 @@ from typing import Any, overload
 import typer
 
 from decoy._config_file import PIPELINE_SUFFIXES
+from decoy._safe_messages import text_of
 from decoy.cli.completers import pipeline_names
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io._layout import (
@@ -406,6 +407,9 @@ def resolve_pipeline(token: str | None, state: OutputState, command: str) -> Pip
     # Emitted and raised here, outside the handler, so the refusal carries no chained context.
     # This is the one emitter of a pipeline-argument refusal; `command` is a literal at each of
     # the 13 call sites (the forwarder entry in `tests/sentry/cli_text/test_json_command_names.py`).
+    # The body is the descriptor's stored text, rendered once for both modes; a bare `LayoutError`
+    # shows its closed class label and keeps its code in the separate member.
+    body = str(text_of(failure))
     if state.mode is OutputMode.json:
         emit_json(
             state,
@@ -414,11 +418,11 @@ def resolve_pipeline(token: str | None, state: OutputState, command: str) -> Pip
                 "status": "error",
                 "config": NOT_SHOWN,
                 "code": failure.code,
-                "error": failure.message,
+                "error": body,
             },
         )
     elif state.mode is not OutputMode.quiet:
-        state.err_console.print(error("error:"), failure.message, markup=False)
+        state.err_console.print(error("error:"), body, markup=False)
     raise typer.Exit(code=EXIT_INPUT)
 
 
