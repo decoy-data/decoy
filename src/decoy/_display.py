@@ -22,6 +22,7 @@ WITHHELD = "<withheld>"
 _WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_-]{0,63}\Z")
 _INDEX = re.compile(r"\[(\d+|\*)\]")
 _STAR = "*"
+_NAMESPACES = "namespaces"
 _TOKEN = re.compile(r"[^.\[]+")
 
 Segment = str | int
@@ -126,7 +127,10 @@ def _display(segments: Iterable[Segment]) -> str:
         elif seg == _STAR:
             out += "[*]"
         else:
-            out += f".{shown(seg)}" if out else shown(seg)
+            # The key right under top-level `namespaces` is a namespace, so it shows as `ns#`
+            # and a hash like every other displayed namespace, never as the text the user wrote.
+            word = shown_namespace(seg) if out == _NAMESPACES else shown(seg)
+            out += f".{word}" if out else word
     return out
 
 

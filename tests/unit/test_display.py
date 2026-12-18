@@ -11,7 +11,7 @@ import json
 
 import pytest
 
-from decoy._display import WITHHELD, Loc, shown, shown_items
+from decoy._display import WITHHELD, Loc, shown, shown_items, shown_namespace
 from decoy._safe_messages import legacy_text
 from decoy.cli.gate import GateFinding
 from decoy.cli.preflight._result import _CheckResult, _PreflightAccumulator
@@ -178,3 +178,28 @@ def test_shown_namespace_is_a_fingerprint_of_the_full_text() -> None:
         assert text not in out
         assert out == shown_namespace(text)
     assert shown_namespace("a") != shown_namespace("ab")
+
+
+NS_KEY = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+
+
+def test_a_namespace_key_shows_as_its_label_and_still_looks_up_by_its_text() -> None:
+    label = shown_namespace(NS_KEY)
+    loc = Loc.of("namespaces", NS_KEY, "declared_by")
+    assert str(loc) == f"namespaces.{label}.declared_by"
+    assert NS_KEY not in str(loc) and label.startswith("ns#")
+    assert loc.lookup_text == f"namespaces.{NS_KEY}.declared_by"
+
+
+def test_parse_shows_a_declared_namespace_key_as_its_label() -> None:
+    config = {"namespaces": {NS_KEY: {"declared_by": 5}}}
+    loc = Loc.parse(f"namespaces.{NS_KEY}.declared_by", config)
+    assert loc is not None and NS_KEY not in str(loc)
+    assert str(loc) == f"namespaces.{shown_namespace(NS_KEY)}.declared_by"
+    assert loc.raw[1] == NS_KEY
+
+
+def test_only_the_key_right_under_top_level_namespaces_is_a_namespace() -> None:
+    assert str(Loc.of("sources", "namespaces", "path")) == "sources.namespaces.path"
+    assert str(Loc.of("sources", "namespaces", "orders")) == "sources.namespaces.orders"
+    assert str(Loc.of("namespaces")) == "namespaces"
