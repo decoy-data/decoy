@@ -54,9 +54,9 @@ def _classifier_exit(exc: Exception) -> int:
 def _bare(cls: type[BaseException]) -> BaseException:
     """An instance built without its constructor: only the type matters for the exit.
 
-    The run classifier reads `.code` and `.message` for a few types, so a stand-in is set on each."""
+    The run classifier and the typed-text helpers read `.code`, `.message` and `.extra` for a few types, so a stand-in is set on each."""
     exc = cls.__new__(cls)
-    for name in ("code", "message"):
+    for name in ("code", "message", "extra"):
         if not hasattr(exc, name):
             setattr(exc, name, "stand_in")
     return exc

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from decoy._atomic import destination_entry
-from decoy._safe_messages import SafeMessageError, legacy_text
+from decoy._safe_messages import FixedMessageError, SafeMessageError, legacy_text
 from decoy._safe_slots import count_slot
 from decoy.cli.run._context import ParameterRefusal
 from decoy.ui.usage_text import safe_text_class
@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
 
 
-class _VaultUsageError(Exception):
+class _VaultUsageError(FixedMessageError):
     """--vault on a config that cannot vault; user error (exits EXIT_INPUT)."""
 
 

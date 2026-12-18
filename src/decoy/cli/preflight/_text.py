@@ -73,14 +73,11 @@ def source_not_found(path: str) -> SafeText:
     )
 
 
-def source_not_regular(path: str) -> SafeText:
+def source_not_regular() -> SafeText:
+    """No path: a folder or device a config names can carry any text in its own name."""
     from decoy_engine.safe_output import SafeText
 
-    return _typed(
-        SafeText.literal_template(
-            "Source path is not a regular file: {path}", paths={"path": path_slot(path)}
-        )
-    )
+    return _typed(SafeText.const("Source path is not a regular file."))
 
 
 def source_unreadable(path: str, exc: BaseException) -> SafeText:

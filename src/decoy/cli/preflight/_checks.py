@@ -64,7 +64,7 @@ def _check_source_files(raw: dict[str, Any], base_dir: Path, acc: _PreflightAccu
         if not src_path.is_file():
             acc.add_fail(
                 name=Loc.of("source", key, "is_file"),
-                message=_text.source_not_regular(src_path_str),
+                message=_text.source_not_regular(),
                 location=Loc.of("sources", key, "path"),
             )
             continue

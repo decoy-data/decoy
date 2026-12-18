@@ -2,10 +2,6 @@
  "sentry_id": "cli-exception-text-copies",
  "created_in": "F31-AC3a",
  "entries": {
-  "_config_file.py::config_refusal::exc.message::dict": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
   "api.py::_build_generation_resolver::f{exc}::raise": {
    "reason": "K2: Hex conversion raises ValueError to mask's Python caller via api.py:643. The exception goes only to a Python library caller.",
    "max": 1
@@ -34,10 +30,6 @@
    "reason": "K1: Capture requires a configured debug path. flush writes through the private local writer.",
    "max": 1
   },
-  "cli/_sources.py::refusal_message::str(exc)::assign": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
   "cli/ci.py::check::traceback::other": {
    "reason": "K1: Deferred trace goes only to the optional DebugSink. The public report uses unexpected_failure_report().",
    "max": 1
@@ -46,32 +38,8 @@
    "reason": "K3: Doctor imports the fixed hard/soft dependency list. Its import note has no pipeline, source row, endpoint or credential argument.",
    "max": 1
   },
-  "cli/demo.py::_demo::str(exc)::assign": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
   "cli/library/_index.py::_is_busy::str(exc)::return": {
    "reason": "K4: The Python 3.10 SQLite fallback returns the boolean result of a substring check. No string leaves the predicate.",
-   "max": 1
-  },
-  "cli/run/_errors.py::_safe_error_text::exc.message::return": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/run/_errors.py::_safe_error_text::str(exc)::return": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/run/_notify.py::_smtp_port::str(exc)::return": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/run/_notify.py::_start_telemetry::str(exc)::raise": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/run/_value_free.py::value_free_error::exc.message::return": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
    "max": 1
   },
   "distribution/installer.py::_exclusive::str(exc)::raise": {

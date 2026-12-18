@@ -222,15 +222,3 @@ def assert_path_ran(run: Run, exit_code: int, code: str | None = None) -> None:
         )
     if code is not None and code.encode() not in run.stdout + run.stderr:
         pytest.fail(f"path did not run: code {code!r} not in the output")
-
-
-def assert_known_leaks(seen: dict[str, set[str]], cell_id: str, tables: dict) -> None:
-    """A known-leak cell: the leaking (surface, kind) pairs are exactly the rows named for it.
-
-    `cell_id` is ``<scenario>/<mode>``; a `deliberate` row binds to the scenario alone."""
-    rows = [r for r in tables["known_leak"] if r["cell"] == cell_id]
-    want: dict[str, set[str]] = {}
-    for r in rows:
-        want.setdefault(r["surface"], set()).add(r["marker"])
-    got = leaks(seen, cell_id.split("/")[0], tables["deliberate"])
-    assert got == want, f"known leaks of {cell_id} changed: observed {got}, rows say {want}"

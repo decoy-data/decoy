@@ -16,7 +16,7 @@ import typer
 
 from decoy import _mask_secret
 from decoy._atomic import WriteMode, write_atomic
-from decoy._safe_messages import failure_text, legacy_text, message_of
+from decoy._safe_messages import failure_text, legacy_text, message_of, render
 from decoy.cli._sources import (
     csv_file_source,
     read_source,
@@ -399,7 +399,7 @@ def _demo(
         _exit_code = exit_code_for(exc)
         # CLI QA fix (2026-06-02, F8): truncate the error message at
         # 500 chars before emitting through --json.
-        error_text = str(exc)
+        error_text = render(failure_text(exc))
         if len(error_text) > 500:
             error_text = error_text[:500] + "..."
         if state.mode is OutputMode.json:

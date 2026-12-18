@@ -14,6 +14,7 @@ from decoy._safe_messages import (
     carries_message,
     checked,
     coded,
+    coded_failure,
     fallback_text,
     label_of,
     legacy_text,
@@ -25,11 +26,12 @@ from decoy.cli import exit_codes as _exit_codes
 from decoy.cli import gen
 from decoy.cli.extras import (
     MissingExtraError,
+    refusal_guidance,
     secret_refusal_text,
     translate_missing_extra,
     translate_ner_unavailable,
 )
-from decoy.cli.gate import ERROR_TEXT_CAP, PreRunCheckError, cap_error_text, capacity_codes
+from decoy.cli.gate import ERROR_TEXT_CAP, PreRunCheckError, capacity_codes
 from decoy.cli.io import OUTPUT_DIR_UNUSABLE, LayoutError, TargetTableMissingError, blocked_run
 from decoy.cli.run import _result
 from decoy.cli.run._context import (
@@ -221,10 +223,11 @@ def _safe_error_text(
 
     `str(exc)` of an arbitrary exception can quote a source cell (pandas, pyarrow, a formula), and
     this text reaches the terminal in every mode, the `--json` document and the first-finding
-    summary. A specific message is kept only when its producer supplies fixed text: the text a
+    summary. A specific message is kept only when its producer supplies typed text: the text a
     CLI class was raised with, a file-write description, the registry summary of an engine
-    error's own code, or the engine's typed text. A CLI class not yet typed still shows `str(exc)`
-    (a layout refusal, the config file error). Everything else reads `run failed (<label>).`.
+    error's own code, or the engine's typed text. The config file error and a missing extra are
+    typed in `refusal_guidance`; a layout error with no stored text shows `<code>: <label>`.
+    Everything else reads `run failed (<label>).`.
     """
     from decoy_engine.safe_output import SafeText
 
@@ -238,17 +241,15 @@ def _safe_error_text(
                 names={"code": token_slot(_plain(capacity_code))},
             )
         )
-    if carries_message(exc):
-        typed = message_of(exc)
-        if typed is not None:
-            # A layout refusal shows `<code>: <message>`; the class keeps the message alone.
-            return _clipped(coded(exc.code, typed) if isinstance(exc, LayoutError) else typed)
+    if carries_message(exc) and (typed := message_of(exc)) is not None:
+        # A layout refusal shows `<code>: <message>`; the class keeps the message alone.
+        return _clipped(coded(exc.code, typed) if isinstance(exc, LayoutError) else typed)
     elif isinstance(exc, AtomicWriteError):
         return _clipped(atomic_write_text(exc.code, exc.errno))
     elif isinstance(exc, LayoutError):
-        return legacy_text(f"{exc.code}: {exc.message}")
-    elif failure.fixed_text:
-        return legacy_text(cap_error_text(str(exc)))
+        return _clipped(coded_failure(exc))
+    elif failure.fixed_text and (guidance := refusal_guidance(exc)) is not None:
+        return guidance
     elif failure.summary is not None:
         return _clipped(failure.summary)
     else:
