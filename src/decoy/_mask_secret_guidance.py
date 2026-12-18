@@ -59,6 +59,7 @@ API = (
 INIT_HINT = (
     "this pipeline uses keyed strategies and declares global_settings.mask_secret_ref, so "
     "`decoy run` needs the variable it names (DECOY_MASK_SECRET) set to a >=32-byte secret. "
+    "The secret decides each value masked by its source value; keep it to repeat a run. "
     "See `decoy explain keys`."
 )
 

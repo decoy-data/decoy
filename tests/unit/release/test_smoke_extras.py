@@ -392,13 +392,13 @@ def test_slot_verify_passes_on_a_clean_slot_and_fails_when_a_cache_file_is_added
 
 
 def test_the_docs_and_help_name_the_five_mimesis_providers_not_a_wildcard():
-    from decoy.cli import explain
+    from decoy.cli.topics import _catalog
 
     root = Path(__file__).resolve().parents[3]
     texts = [
         (root / "docs" / "install.md").read_text(encoding="utf-8"),
         (root / "README.md").read_text(encoding="utf-8"),
-        Path(explain.__file__).read_text(encoding="utf-8"),
+        Path(_catalog.__file__).read_text(encoding="utf-8"),
     ]
     for text in texts:
         assert "person_*" not in text

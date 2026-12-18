@@ -16,6 +16,9 @@ from decoy.ui import checks as check_results
 from decoy.ui.card import render_card
 from decoy.ui.output import OutputMode
 from decoy.ui.summary import (
+    draw_fact,
+    draw_members,
+    render_draw_lines,
     render_execution_route,
     render_fidelity,
     render_generated_fidelity_pointer,
@@ -156,6 +159,8 @@ def finish(ctx: RunContext) -> None:
         {} if withheld_sample or ctx._execution is None else ctx._execution.quality_metrics
     )
     generation = _generation_route(run_metrics)
+    # Names come from the config, so a run that withholds names shows no draw records either.
+    draws = [] if withheld_sample else draw_members(ctx.config_dict)
     checks = _checks(ctx)
     _warnings = warning_records(
         ctx._ev_engine_warnings,
@@ -187,6 +192,8 @@ def finish(ctx: RunContext) -> None:
             payload["notify"] = ctx.notify_results
         if generation is not None:
             payload["generation_route"] = generation
+        if draws:
+            payload["draws"] = draws
         if ctx._native_route is not None:
             payload["native_route"] = {
                 "applicable": ctx._native_route.applicable,
@@ -240,6 +247,8 @@ def finish(ctx: RunContext) -> None:
         facts.append(("Sink", ctx._sink_fact))
     if generation is not None:
         facts.append(("Generation", _generation_fact(generation)))
+    if draws:
+        facts.append(("Draws", draw_fact(draws)))
     if ctx.notify_channels:
         delivered = sum(1 for r in ctx.notify_results if r["delivered"])
         facts.append(("Notify", f"{delivered}/{len(ctx.notify_results)} delivered"))
@@ -265,6 +274,7 @@ def finish(ctx: RunContext) -> None:
             for r in _deliver.shown_tables(ctx)
         ],
     )
+    render_draw_lines(ctx.state, draws)
     # The cleanup record prints once, on stderr, from `execute`'s `finally`.
     render_warnings(ctx.state, [w for w in _warnings if w["code"] != _result.CLEANUP_CODE])
     for line in () if checks is None else check_results.detail_lines(checks):

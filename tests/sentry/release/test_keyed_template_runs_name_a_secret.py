@@ -23,6 +23,7 @@ SCANNED = (
     "scripts",
     "README.md",
     "src/decoy/cli/explain.py",
+    "src/decoy/cli/topics",
 )
 _SUFFIXES = {".md", ".yml", ".yaml", ".py", ".sh", ".ps1"}
 

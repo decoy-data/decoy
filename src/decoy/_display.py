@@ -14,6 +14,7 @@ location takes a `Loc` and refuses a plain `str`. Stdlib only.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Iterable, Mapping, Sequence
 
@@ -29,6 +30,15 @@ Segment = str | int
 def shown(text: str) -> str:
     """`text` when it is a short bare word, else `<withheld>`."""
     return text if _WORD.match(text) else WITHHELD
+
+
+def shown_namespace(text: str) -> str:
+    """A namespace for output: `ns#` and eight hex characters of the SHA-256 of the full text.
+
+    No namespace text reaches output, so neither a namespace the user wrote nor the engine's
+    default (which carries provider settings such as the locale) can leak. Columns that share a
+    namespace show the same value, and the text cannot be read back."""
+    return f"ns#{hashlib.sha256(text.encode('utf-8')).hexdigest()[:8]}"
 
 
 def shown_items(items: Sequence[str]) -> str:
