@@ -6,7 +6,9 @@ JSON) and AT-C8 (`decoy explain keys` states the model and the seed note).
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -92,6 +94,14 @@ def _profile(config: Path, dest: Path) -> Path:
     return dest
 
 
+def _as_shown(namespace: str | None) -> str | None:
+    """What output shows: the engine's own `kind/...` default as it is, a written name as its
+    fingerprint."""
+    if namespace is None or namespace.startswith("kind/"):
+        return namespace
+    return "explicit#" + hashlib.sha256(namespace.encode()).hexdigest()[:8]
+
+
 def _stamped(config: Path) -> dict[str, str | None]:
     """Each drawing column's namespace as the engine's parsed config states it."""
     import yaml
@@ -99,7 +109,7 @@ def _stamped(config: Path) -> dict[str, str | None]:
 
     dump = parse_pipeline_config(yaml.safe_load(config.read_text(encoding="utf-8"))).model_dump()
     return {
-        c["name"]: c["namespace"]
+        c["name"]: _as_shown(c["namespace"])
         for t in dump["tables"]
         for c in t["columns"]
         if c["strategy"] in ("faker", "categorical")
@@ -227,26 +237,52 @@ def _two_faker_config(tmp_path: Path, namespaces: tuple[str | None, str | None])
     return write_config(tmp_path / "p.yaml", cfg)
 
 
-def test_columns_that_share_a_namespace_show_the_same_value(
+def _explain_json(path: Path) -> dict[str, dict[str, Any]]:
+    done = runner.invoke(
+        app, ["validate", "compile", str(path), "--explain", "--json", "--no-profile"]
+    )
+    assert done.exit_code == 0, done.output
+    return {c["name"]: c for t in json.loads(done.stdout)["tables"] for c in t["columns"]}
+
+
+def test_columns_that_share_an_explicit_namespace_show_one_fingerprint(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv(TEST_MASK_SECRET_ENV, TEST_MASK_SECRET)
     path = _two_faker_config(tmp_path, ("shared_ns", "shared_ns"))
     ran = runner.invoke(app, ["run", str(path), "--json"])
     assert ran.exit_code == 0, ran.output
-    shown = {r["column"]: r["namespace"] for r in json.loads(ran.stdout)["draws"]}
-    assert shown == _stamped(path) == {"a": "shared_ns", "b": "shared_ns"}
+    run_ns = {r["column"]: r["namespace"] for r in json.loads(ran.stdout)["draws"]}
+    explain = _explain_json(path)
+    explain_ns = {n: explain[n]["namespace"] for n in ("a", "b")}
+    assert run_ns["a"] == run_ns["b"] == explain_ns["a"] == explain_ns["b"]
+    assert re.fullmatch(r"explicit#[0-9a-f]{8}", run_ns["a"])
+    assert "shared_ns" not in ran.output
 
 
-def test_a_namespace_that_is_not_a_plain_name_is_withheld(
+def test_an_explicit_namespace_never_prints_its_text(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """An identifier-shaped namespace (64 hex characters) is the case a plain-word rule misses."""
     monkeypatch.setenv(TEST_MASK_SECRET_ENV, TEST_MASK_SECRET)
-    secret_like = "https://user:hunter2@host/x"
-    path = _two_faker_config(tmp_path, (secret_like, None))
-    ran = runner.invoke(app, ["run", str(path), "--json"])
-    assert ran.exit_code == 0, ran.output
-    assert "hunter2" not in ran.output
-    shown = {r["column"]: r["namespace"] for r in json.loads(ran.stdout)["draws"]}
-    assert shown["a"] == "<withheld>"
+    canary = "9f2c" * 16
+    path = _two_faker_config(tmp_path, (canary, None))
+    run_json = runner.invoke(app, ["run", str(path), "--json"])
+    assert run_json.exit_code == 0, run_json.output
+    explain_json = runner.invoke(
+        app, ["validate", "compile", str(path), "--explain", "--json", "--no-profile"]
+    )
+    explain_human = runner.invoke(
+        app,
+        ["validate", "compile", str(path), "--explain", "--no-profile"],
+        env={"COLUMNS": "200"},
+    )
+    run_human = runner.invoke(app, ["run", str(path)])
+    for result in (run_json, explain_json, explain_human, run_human):
+        assert result.exit_code == 0, result.output
+        assert canary not in result.output
+    shown = {r["column"]: r["namespace"] for r in json.loads(run_json.stdout)["draws"]}
+    assert re.fullmatch(r"explicit#[0-9a-f]{8}", shown["a"])
+    # The default one the engine wrote still shows as it is.
     assert shown["b"] == _stamped(path)["b"]
+    assert shown["b"].startswith("kind/")

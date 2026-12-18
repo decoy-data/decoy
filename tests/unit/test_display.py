@@ -167,12 +167,17 @@ def test_one_tokenizer_serves_parse_and_the_config_place_walk() -> None:
     assert not hasattr(_place, "_loc")
 
 
-def test_shown_namespace_shows_a_stamped_name_and_withholds_the_rest() -> None:
+def test_shown_namespace_shows_a_generated_name_and_fingerprints_the_rest() -> None:
+    import hashlib
+
     from decoy._display import shown_namespace
 
-    assert shown_namespace("kind/person_first_name/default/10000/default") == (
-        "kind/person_first_name/default/10000/default"
-    )
-    assert shown_namespace("people.first_name") == "people.first_name"
-    assert shown_namespace("https://u:pw@h/x") == "<withheld>"
-    assert shown_namespace("a b") == "<withheld>"
+    stamp = "kind/person_first_name/default/10000/default"
+    assert shown_namespace(stamp, generated=True) == stamp
+    assert shown_namespace("https://u:pw@h/x", generated=True) == "<withheld>"
+    written = "9f2c" * 16
+    out = shown_namespace(written, generated=False)
+    assert out == "explicit#" + hashlib.sha256(written.encode()).hexdigest()[:8]
+    assert written not in out
+    assert out == shown_namespace(written, generated=False)
+    assert out != shown_namespace(written + "x", generated=False)

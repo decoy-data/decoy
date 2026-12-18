@@ -41,7 +41,7 @@ import typer
 
 from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
-from decoy._display import shown, shown_items, shown_namespace
+from decoy._display import shown, shown_items
 from decoy._safe_messages import (
     atomic_write_text,
     checked,
@@ -56,7 +56,7 @@ from decoy.cli import gen
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.io import pipeline_argument, resolve_pipeline
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
-from decoy.ui.summary import column_draw
+from decoy.ui.summary import column_draw, column_namespace
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, success, warn
 
@@ -456,9 +456,7 @@ def _extract_tables_info(raw: dict) -> list[dict]:
                     "cardinality_mode": col.get("cardinality_mode"),
                     "deterministic": col.get("deterministic", False),
                     "draw": column_draw(col),
-                    "namespace": shown_namespace(str(col["namespace"]))
-                    if col.get("namespace")
-                    else None,
+                    "namespace": column_namespace(str(table.get("name", "")), col),
                     "vault": col.get("vault", False),
                     "coherent_with": [shown(str(c)) for c in col.get("coherent_with") or []],
                     "rationale": rationale,

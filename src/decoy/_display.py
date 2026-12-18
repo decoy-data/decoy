@@ -14,6 +14,7 @@ location takes a `Loc` and refuses a plain `str`. Stdlib only.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Iterable, Mapping, Sequence
 
@@ -34,14 +35,17 @@ def shown(text: str) -> str:
 _NAMESPACE = re.compile(r"[A-Za-z0-9_-]{1,64}(?:[./][A-Za-z0-9_-]{1,64}){0,15}\Z")
 
 
-def shown_namespace(text: str) -> str:
-    """A namespace as the parsed config states it, or `<withheld>`.
+def shown_namespace(text: str, *, generated: bool) -> str:
+    """A namespace for output.
 
-    The engine stamps a default namespace such as `kind/person_first_name/default/10000/default`.
-    That is config identity, so word segments joined by `.` or `/` show. Anything else, such as
-    a URL or a value with other characters, is withheld. Call it for the namespace field only,
-    with text taken from the validated config, never from data."""
-    return text if _NAMESPACE.match(text) else WITHHELD
+    `generated` is the engine's own answer that the text is the default it wrote for a column
+    that named none (`kind/<provider>/<locale>/<size>/<digest>`). That text is config identity
+    and shows as it is when it is plain words. A namespace the user wrote could hold a credential,
+    so it never shows: it becomes `explicit#` and eight hex characters of its SHA-256. Columns
+    that share an explicit namespace show the same value, and the text cannot be read back."""
+    if generated:
+        return text if _NAMESPACE.match(text) else WITHHELD
+    return f"explicit#{hashlib.sha256(text.encode('utf-8')).hexdigest()[:8]}"
 
 
 def shown_items(items: Sequence[str]) -> str:
