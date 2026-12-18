@@ -28,11 +28,11 @@ from decoy._safe_messages import (
     SinkMissError,
     checked_or_legacy_str,
     engine_text_or,
+    fallback_text,
     is_legacy,
     legacy_text,
     render,
 )
-from decoy.cli import ci
 from decoy.cli.gate._layers import GateFinding
 from decoy.cli.gate._run import _summary
 from decoy.cli.preflight._result import _PreflightAccumulator
@@ -148,10 +148,6 @@ def test_r2_every_report_sink_refuses_a_plain_str(monkeypatch: pytest.MonkeyPatc
         ),
         lambda: _result.finish_error(ctx, SimpleNamespace(exit_code=1), marked, hint="plain"),
         lambda: _PreflightAccumulator().add_fail("n", "plain"),
-        lambda: emit_crash_text("plain", hint=marked),
-        lambda: emit_crash_text(marked, hint="plain"),
-        lambda: emit_crash_text(marked, hint=marked, traceback_note="plain"),
-        lambda: ci._refuse("plain"),  # type: ignore[arg-type]
     ]
     for call in calls:
         with pytest.raises(SinkMissError):
@@ -188,26 +184,17 @@ def test_r6_a_plain_str_writes_the_bytes_it_always_did(
     capsys, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     emit_error(_state(), "x", "plain", hint="why")
-    emit_crash_text("crash", hint="again")
-    assert capsys.readouterr().err.splitlines() == [
-        "error: plain",
-        "  hint: why",
-        "error: crash",
-        "  hint: again",
-    ]
+    assert capsys.readouterr().err.splitlines() == ["error: plain", "  hint: why"]
     ctx = _ctx(monkeypatch)
     _result.report_error(ctx, {}, "run text", hint="run hint")
     assert capsys.readouterr().err.splitlines() == ["error: run text", "  hint: run hint"]
-    assert ci._refuse("refused").exit_code == 1
-    assert capsys.readouterr().err == "error: refused\n"
     acc = _PreflightAccumulator()
     acc.add_fail("n", "plain check")
     assert acc.to_dicts()[0]["message"] == "plain check"
 
 
-@pytest.mark.plain_sink_text
 def test_r6_the_note_is_written_only_when_it_is_given(capsys) -> None:
-    emit_crash_text("m", hint="h")
+    emit_crash_text(fallback_text("m"), hint=fallback_text("h"))
     assert capsys.readouterr().err == "error: m\n  hint: h\n"
 
 

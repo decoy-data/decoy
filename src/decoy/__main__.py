@@ -19,7 +19,8 @@ from typer.core import TyperCommand, TyperGroup
 
 from decoy import __version__
 from decoy._env_flags import safe_env_flag
-from decoy._safe_messages import fallback_text, legacy_text, message_of
+from decoy._safe_messages import FallbackText, engine_text_or, fallback_text, message_of
+from decoy._safe_slots import token_slot
 from decoy.cli.ci import ci_app
 from decoy.cli.cockpit import DOCTOR_EPILOG, doctor
 from decoy.cli.demo import DEMO_EPILOG
@@ -405,6 +406,24 @@ _VERBOSE_NOTE = fallback_text(
 )
 
 
+_CRASH_FIXED = fallback_text("internal error.")
+
+
+def _crash_text(name: str) -> "SafeText | FallbackText":
+    """`internal error (<ClassName>)` as typed text, or one fixed sentence when the engine is down.
+
+    A crash must still write without the engine, so the build is guarded and never raises."""
+
+    def build() -> "SafeText":
+        from decoy_engine.safe_output import SafeText
+
+        return SafeText.literal_template(
+            "internal error ({name})", names={"name": token_slot(name)}
+        )
+
+    return engine_text_or(build, _CRASH_FIXED)
+
+
 def _debug_on() -> bool:
     # A traceback can hold row data, so an unknown spelling leaves debug off. Cannot raise.
     return safe_env_flag("DECOY_DEBUG", default=False, unknown=False)
@@ -433,17 +452,17 @@ def _report_crash(name: str, *, command: str, json_: bool, verbose: bool, debug:
 
     Call it inside the `except` block (the `--verbose` traceback reads the active exception).
     """
-    message = f"internal error ({name})"
+    message = _crash_text(name)
     if json_ and not json_stdout_claimed():
         with contextlib.suppress(Exception):
-            emit_crash_document(command, legacy_text(message), code="internal_error")
+            emit_crash_document(command, message, code="internal_error")
     with contextlib.suppress(Exception):
         _settle("stdout")
     if debug:
         return  # the caller re-raises; the process boundary prints the traceback
     with contextlib.suppress(Exception):
         emit_crash_text(
-            legacy_text(message),
+            message,
             hint=_VERBOSE_HINT,
             traceback_note=_VERBOSE_NOTE if verbose else None,
         )

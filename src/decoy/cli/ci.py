@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 import typer
 
 from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
-from decoy._safe_messages import LegacyText, checked_or_legacy_str, legacy_text, render
+from decoy._safe_messages import checked, render
 from decoy._version import __version__
 from decoy.ci import reporting
 from decoy.ci.contracts import MANIFEST_UNREADABLE_HINT, NOTE_TEXTS, SafeCiReport
@@ -81,14 +81,16 @@ def _render(report: SafeCiReport, fmt: ReportFormat) -> str:
     return reporting.render_json(report)
 
 
-def _refuse(message: LegacyText | SafeText) -> typer.Exit:
-    shown = render(checked_or_legacy_str(message, site="ci.refuse"))
+def _refuse(message: SafeText) -> typer.Exit:
+    shown = render(checked(message, site="ci.refuse"))
     typer.echo(f"error: {shown}", err=True)
     return typer.Exit(code=EXIT_INPUT)
 
 
 def _safe_target(raw: str, root: Path) -> Path:
     """A regular-file target inside `root`; refuses symlinks, escapes and unresolvable paths."""
+    from decoy_engine.safe_output import SafeText
+
     # Every filesystem touch is inside one handler: a symlink loop (RuntimeError/OSError) or an
     # I/O failure carries the absolute path in its text, which must never reach a stream.
     try:
@@ -103,13 +105,13 @@ def _safe_target(raw: str, root: Path) -> Path:
         final = parent / target.name
         unsafe_final = final.is_symlink() or (final.exists() and not final.is_file())
     except (RuntimeError, OSError, ValueError):
-        raise _refuse(legacy_text("the output path could not be resolved safely")) from None
+        raise _refuse(SafeText.const("the output path could not be resolved safely")) from None
     if not inside:
-        raise _refuse(legacy_text("an output path must be inside the repository"))
+        raise _refuse(SafeText.const("an output path must be inside the repository"))
     if not parent_is_dir:
-        raise _refuse(legacy_text("the output directory does not exist"))
+        raise _refuse(SafeText.const("the output directory does not exist"))
     if unsafe_final:
-        raise _refuse(legacy_text("an output path must be a regular file, not a symlink"))
+        raise _refuse(SafeText.const("an output path must be a regular file, not a symlink"))
     return final
 
 
@@ -171,14 +173,16 @@ def check(
         deferred.append(traceback.format_exc())
     root = loaded.root if loaded else Path.cwd().resolve()
 
+    from decoy_engine.safe_output import SafeText
+
     sink_path: Path | None = None
     if unsafe_debug_log is not None:
         if str(unsafe_debug_log) == "-":
-            raise _refuse(legacy_text("the debug log must be a file, never stdout"))
+            raise _refuse(SafeText.const("the debug log must be a file, never stdout"))
         sink_path = _safe_target(str(unsafe_debug_log), root)
     out_path = None if to_stdout else _safe_target(output, root)
     if sink_path is not None and out_path is not None and sink_path == out_path:
-        raise _refuse(legacy_text("the debug log must not be the report path"))
+        raise _refuse(SafeText.const("the debug log must not be the report path"))
     sink = DebugSink(sink_path)
     for trace in deferred:
         sink.add("manifest-load", trace)

@@ -203,6 +203,18 @@ def checked(value: object, *, site: str, exc: BaseException | None = None) -> Sa
     return record_sink_miss(site, exc)
 
 
+def checked_for_sink(
+    value: object, *, site: str, exc: BaseException | None = None
+) -> SafeText | FallbackText:
+    """Like `checked`, but an exact `FallbackText` passes too, without loading the engine.
+
+    For a sink that must still write when the engine is down (the crash writer): a fixed
+    engine-free sentence is as safe as typed text. Plain `str` and `LegacyText` are sink misses."""
+    if type(value) is FallbackText:
+        return value
+    return checked(value, site=site, exc=exc)
+
+
 def checked_or_legacy_str(
     value: object, *, site: str, exc: BaseException | None = None
 ) -> SafeText | str:

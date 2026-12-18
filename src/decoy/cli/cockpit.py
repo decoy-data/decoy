@@ -120,13 +120,12 @@ def _strategies_inspect(
                 {
                     "command": "show strategy",
                     "status": "error",
-                    "name": name,
-                    "error": f"unknown strategy {name!r}",
+                    "error": "unknown strategy",
                     "known": known,
                 },
             )
         elif state.mode is not OutputMode.quiet:
-            state.err_console.print(error("error:"), f"unknown strategy {name!r}.")
+            state.err_console.print(error("error:"), "unknown strategy.")
             state.err_console.print(
                 " ",
                 hint("hint:"),
@@ -402,13 +401,12 @@ def _providers_inspect(
                 {
                     "command": "show provider",
                     "status": "error",
-                    "name": name,
-                    "error": f"unknown provider {name!r}",
+                    "error": "unknown provider",
                     "known": known,
                 },
             )
         elif state.mode is not OutputMode.quiet:
-            state.err_console.print(error("error:"), f"unknown provider {name!r}.")
+            state.err_console.print(error("error:"), "unknown provider.")
             state.err_console.print(
                 " ",
                 hint("hint:"),

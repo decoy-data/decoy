@@ -109,13 +109,12 @@ def _show(
                 {
                     "command": "show template",
                     "status": "error",
-                    "name": name,
-                    "error": f"unknown template {name!r}",
+                    "error": "unknown template",
                     "did_you_mean": guess[0] if guess else None,
                 },
             )
         elif state.mode is not OutputMode.quiet:
-            state.err_console.print(error("error:"), f"unknown template {name!r}.")
+            state.err_console.print(error("error:"), "unknown template.")
             if guess:
                 state.err_console.print(" ", hint("hint:"), "did you mean", code(guess[0]) + "?")
             else:

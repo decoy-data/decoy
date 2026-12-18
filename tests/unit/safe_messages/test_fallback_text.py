@@ -248,7 +248,7 @@ def test_f4_every_reader_of_a_stored_fallback_works_with_the_engine_blocked(tmp_
     assert lines[3] == "REFUSAL invalid command-line parameter."
     assert "Invalid command line." in lines[4] and "see --help for this command" in lines[4]
     assert lines[-1] == "IMPORTED False"
-    assert "error: internal error (Boom)" in run.stderr
+    assert "error: internal error." in run.stderr
     assert "hint: rerun with --verbose for the full traceback." in run.stderr
     assert "(--verbose: traceback below; diagnostic output may contain row data)" in run.stderr
 

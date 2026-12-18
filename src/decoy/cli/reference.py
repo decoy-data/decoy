@@ -30,7 +30,6 @@ from typing import TYPE_CHECKING, Callable, Optional, cast
 
 import typer
 
-from decoy._safe_messages import legacy_text
 from decoy._safe_slots import token_slot
 from decoy.cli.cockpit import (
     _checksums_list,
@@ -47,7 +46,6 @@ from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.schema import schema as _schema
 from decoy.cli.templates import _list as _templates_list
 from decoy.cli.templates import _show as _templates_show
-from decoy.safe_url import display_path
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint
@@ -338,11 +336,12 @@ def show(
         # schema takes no NAME and uniquely accepts --output. Concrete bools.
         if name is not None:
             state = setup_output(json_, quiet, verbose)
-            # The NAME is the user's own argv, echoed as typed (a legacy plain str until AC1h): no slot
-            # prints brackets, and `a[vault]b` must show verbatim.
-            shown = display_path(name)  # a URL argument must not echo its credentials
-            msg = legacy_text(
-                f"`show schema` takes no NAME (got {shown!r}); use `show schema [--output FILE]`."
+            # The NAME is the user's own argv and can be a secret or a credential URL, so the
+            # refusal is fixed usage text that never echoes it.
+            from decoy_engine.safe_output import SafeText
+
+            msg = _typed(
+                SafeText.const("`show schema` takes no NAME; use `show schema [--output FILE]`.")
             )
             emit_error(state, "show schema", msg)
             raise typer.Exit(code=EXIT_INPUT)
@@ -441,14 +440,13 @@ def _reject_kind(
             {
                 "command": verb,
                 "status": "error",
-                "kind": kind,
-                "error": f"unknown kind {kind!r}",
+                "error": "unknown kind",
                 "valid_kinds": list(valid),
                 "did_you_mean": suggestion,
             },
         )
     else:
-        state.err_console.print(error("error:"), f"unknown kind {kind!r}.")
+        state.err_console.print(error("error:"), "unknown kind.")
         if suggestion is not None:
             state.err_console.print(" ", hint("hint:"), "did you mean", code(suggestion) + "?")
         state.err_console.print(" ", hint("hint:"), f"valid kinds for {verb}:", valid_str + ".")

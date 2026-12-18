@@ -498,7 +498,7 @@ def test_the_boundary_prints_a_traceback_only_behind_the_debug_predicate() -> No
 def test_the_crash_owner_cannot_raise() -> None:
     func = _functions(ast.parse(_MAIN.read_text(encoding="utf-8")))["_report_crash"]
     assert not any(isinstance(n, ast.Raise) for n in ast.walk(func))
-    assert set(_unsuppressed_calls(func)) <= {"json_stdout_claimed"}
+    assert set(_unsuppressed_calls(func)) <= {"json_stdout_claimed", "_crash_text"}
 
 
 # Rich can raise SystemExit (a closed stderr) or fail to build a console (a bad COLUMNS), so the
@@ -509,7 +509,7 @@ _PLAIN_CRASH_CALLS = {
     "emit_crash_document",
     "_settle",
     "emit_crash_text",
-    "legacy_text",
+    "_crash_text",
 }
 
 
