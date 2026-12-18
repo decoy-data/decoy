@@ -17,7 +17,7 @@ and commit, and the SHA-256 of the signed set's `SHA256SUMS`. The readiness inst
 |---|---|---|---|
 | G0 | Build complete (see G0 contents) | Roadmap State column at a named commit | A row or part that G0 requires is open |
 | G1 | D-4 engine release, the last engine release before launch. The tag is cut from the merge SHA of the release prep PR with `scripts/release/cut-release.sh` in the engine repo | Tag, `release_checks.sh` log, SBOM digest, and per corpus read-back kind a real entry with `produced_by_engine_version` equal to the D-4 version and a passing round-trip, read from the peeled D-4 tag's tree | `release_checks.sh` fails; a corpus test is red; a kind has no real D-4 entry or its round-trip fails |
-| G2 | One CLI PR for the D-4 repin, launch version, release public key, changelog and release notes | Launch pin check passes; certified-profile CI is green on the merge head; tag and lock SHAs agree | Missing owner input or a failed check |
+| G2 | One CLI PR for the D-4 repin, launch version, release public key, changelog and release notes | Launch pin check passes; the repinned build's measured bundle row matches the engine literal (see below); tag and lock SHAs agree | Missing owner input or a failed check |
 | G3 | Freeze | T2 at the frozen heads and the reviewed shape and changelog diff; T4 (full suite plus opt-in tests) on the recorded CLI and engine heads, recorded before G5 signing | A changed shape has no matching changelog hunk; a tag-run dependency is not in the tree; the T4 run is missing, red, or was not run on the recorded heads |
 | G4 | V1 QA on the frozen heads | Dated QA records | A V1 finding. It returns to G1 as an engine patch release or to G2 as a CLI fix, with a new identity |
 | G5 | Release candidate, only after the T4 run on the G3 heads is green: the `v1.0.0` tag is pushed at the G3 SHA, the signing workflow builds and signs the set, and `packaging_tools/candidate.py` writes `SHA256SUMS` and `candidate.json` | `SHA256SUMS` digest, `candidate.json`, `check-keys` prints `release keys ok` | The signing Environment or tag protection is missing |
@@ -58,10 +58,11 @@ At G2 these three must be the same commit:
 The G2 evidence records the first two. G5 compares the third.
 
 The repin and the `1.0.0` version go in one pull request because the certified DP fingerprint covers the
-engine version and the CLI version together. CI compares the installed fingerprint with
-`requirements-certified.txt` and asks the engine to admit it. G1 stamps the exact D-4 engine and launch CLI
-versions for both the certified CI install and the qualified Linux x86_64 bundle. G2 verifies the CI
-fingerprint. G6 verifies the bundle separately.
+engine version and the CLI version together. The certified-profile CI job and `requirements-certified.txt`
+are retired; the bundle-row check replaces them. G1 stamps the measured Python 3.12.16 Linux x86_64 bundle
+row in the engine. G2 verifies that the repinned stage's measured row matches the engine literal and records the
+tag and lock identity. G6 requires the installed signed candidate to match that exact row and to complete a
+real DP fit (`decoy fit --epsilon`, GEN-05) with exit 0. G6 also checks the bundle on each platform separately.
 
 ## Freeze list (G3)
 
