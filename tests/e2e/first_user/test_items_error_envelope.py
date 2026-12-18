@@ -301,11 +301,12 @@ def test_scan_prints_bracketed_text_verbatim(files: Path, monkeypatch) -> None:
     assert "decoy-engine[vault]" in result.stderr
 
 
-def test_reference_prints_bracketed_text_verbatim(files: Path) -> None:
+def test_reference_does_not_echo_the_operand(files: Path) -> None:
     result = runner.invoke(app, ["show", "schema", "a[vault]b"])
 
     assert result.exit_code == EXIT_INPUT
-    assert "a[vault]b" in result.stderr
+    assert "a[vault]b" not in result.stdout + result.stderr
+    assert "`show schema` takes no NAME" in result.stderr
 
 
 def test_init_names_an_unsupported_extension_with_fixed_text(files: Path) -> None:

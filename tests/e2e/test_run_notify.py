@@ -314,6 +314,40 @@ def test_run_notify_multiple_channels_all_reported(tmp_path: Path):
     assert kinds == {"webhook", "slack"}
 
 
+_RECIPIENT_LIST = "ops@example.org,person@example.net"
+_RECIPIENT_PARTS = ("ops", "person", "example.org", "example.net")
+
+
+def test_run_notify_email_list_is_fully_redacted_in_json(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("DECOY_NOTIFY_SMTP_HOST", raising=False)
+    cfg = _write_mask_config(tmp_path)
+    result = runner.invoke(app, ["run", str(cfg), "--notify", f"email:{_RECIPIENT_LIST}", "--json"])
+    assert result.exit_code == 0, result.output
+    entry = _json.loads(result.stdout)["notify"][0]
+    assert entry["target_host"] == "(redacted)"
+    for part in _RECIPIENT_PARTS:
+        assert part not in result.stdout
+
+
+def test_run_notify_email_list_is_fully_redacted_in_warning(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("DECOY_NOTIFY_SMTP_HOST", raising=False)
+    cfg = _write_mask_config(tmp_path)
+    result = runner.invoke(app, ["run", str(cfg), "--notify", f"email:{_RECIPIENT_LIST}"])
+    assert result.exit_code == 0, result.output
+    assert "did not deliver" in result.output
+    for part in _RECIPIENT_PARTS:
+        assert part not in result.output
+
+
+def test_run_notify_single_email_keeps_domain_only(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("DECOY_NOTIFY_SMTP_HOST", raising=False)
+    cfg = _write_mask_config(tmp_path)
+    result = runner.invoke(app, ["run", str(cfg), "--notify", "email:ops@example.org", "--json"])
+    assert result.exit_code == 0, result.output
+    assert _json.loads(result.stdout)["notify"][0]["target_host"] == "***@example.org"
+    assert "ops@" not in result.stdout
+
+
 def test_run_notify_human_mode_shows_delivery_summary(tmp_path: Path):
     cfg = _write_mask_config(tmp_path)
     with mock.patch("decoy.notify.send_webhook", return_value=(True, None)):

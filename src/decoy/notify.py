@@ -482,10 +482,20 @@ def _host_only(url: str) -> str:
 
 
 def _redact_email(addr: str) -> str:
-    """Domain only, never the full address."""
-    if "@" in addr:
-        return "***@" + addr.split("@", 1)[1]
+    """Domain only, never the full address.
+
+    The one formatter for every email target (status and SMTP log). It names a
+    domain only when the target is exactly one `local@domain` address; a
+    comma list, an empty part or any malformed input gets a fixed redaction, so
+    no recipient can ride along in the domain part.
+    """
+    local, sep, domain = addr.partition("@")
+    if sep and local and domain and not (set(addr) & _EMAIL_UNSAFE) and "@" not in domain:
+        return "***@" + domain
     return "(redacted)"
+
+
+_EMAIL_UNSAFE = frozenset(",;<>()\"' \t\r\n")
 
 
 __all__ = [

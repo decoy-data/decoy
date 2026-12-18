@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Callable, Optional, cast
 
 import typer
 
-from decoy._safe_messages import legacy_text
+from decoy._safe_messages import fallback_text
 from decoy._safe_slots import token_slot
 from decoy.cli.cockpit import (
     _checksums_list,
@@ -47,10 +47,9 @@ from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.schema import schema as _schema
 from decoy.cli.templates import _list as _templates_list
 from decoy.cli.templates import _show as _templates_show
-from decoy.safe_url import display_path
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.table import make_table
-from decoy.ui.theme import accent, code, error, hint
+from decoy.ui.theme import accent, code, hint
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
@@ -338,12 +337,9 @@ def show(
         # schema takes no NAME and uniquely accepts --output. Concrete bools.
         if name is not None:
             state = setup_output(json_, quiet, verbose)
-            # The NAME is the user's own argv, echoed as typed (a legacy plain str until AC1h): no slot
-            # prints brackets, and `a[vault]b` must show verbatim.
-            shown = display_path(name)  # a URL argument must not echo its credentials
-            msg = legacy_text(
-                f"`show schema` takes no NAME (got {shown!r}); use `show schema [--output FILE]`."
-            )
+            # The NAME is the user's own argv and can be a secret or a credential URL, so the
+            # refusal is fixed usage text that never echoes it.
+            msg = fallback_text("`show schema` takes no NAME; use `show schema [--output FILE]`.")
             emit_error(state, "show schema", msg)
             raise typer.Exit(code=EXIT_INPUT)
         _schema(output=output, json_=json_, quiet=quiet, verbose=verbose)
@@ -396,6 +392,36 @@ def show(
 # ---------------------------------------------------------------------------
 
 
+def _kinds_hint(
+    verb: str, valid: tuple[str, ...], pick: Optional[tuple[str, str, bool]]
+) -> SafeText:
+    """`did you mean decoy <verb> <kind>? valid kinds for <verb>: a, b.` from registry names."""
+    from decoy_engine.safe_output import SafeText
+
+    from decoy._safe_messages import joined, token_text
+
+    kinds = joined([token_text(k) for k in valid])
+    if pick is None:
+        return _typed(
+            SafeText.literal_template(
+                "valid kinds for {verb}: {kinds}.",
+                names={"verb": token_slot(verb)},
+                texts={"kinds": kinds},
+            )
+        )
+    base = SafeText.literal_template(
+        "decoy {verb} {kind}", names={"verb": token_slot(pick[0]), "kind": token_slot(pick[1])}
+    )
+    cmd = SafeText.literal_template("{base} NAME", texts={"base": base}) if pick[2] else base
+    return _typed(
+        SafeText.literal_template(
+            "did you mean {cmd}? valid kinds for {verb}: {kinds}.",
+            names={"verb": token_slot(verb)},
+            texts={"cmd": cmd, "kinds": kinds},
+        )
+    )
+
+
 def _reject_kind(
     kind: str,
     *,
@@ -410,48 +436,36 @@ def _reject_kind(
     Cross-suggests the right verb for a singular/plural slip: `list strategy`
     hints `list strategies`; `show strategies` hints `show strategy NAME`.
     """
+    from decoy_engine.safe_output import SafeText
+
     state = setup_output(json_, quiet, verbose)
 
     # Singular/plural cross-suggest: `list KIND` wants plurals, `show KIND`
     # wants the singular (and shows a NAME placeholder for detail kinds).
-    suggestion: Optional[str] = None
+    # (verb, kind, needs_name): every part comes from the registries or the closed verbs.
+    pick: Optional[tuple[str, str, bool]] = None
     if verb == "list" and _SINGULAR_TO_PLURAL.get(kind) in valid:
         # A singular typed at `list`, e.g. `list strategy` -> `list strategies`.
-        suggestion = f"decoy list {_SINGULAR_TO_PLURAL[kind]}"
+        pick = ("list", _SINGULAR_TO_PLURAL[kind], False)
     elif verb == "show" and _PLURAL_TO_SINGULAR.get(kind) in valid:
         # A plural typed at `show`, e.g. `show strategies` -> `show strategy NAME`.
         singular = _PLURAL_TO_SINGULAR[kind]
-        suggestion = (
-            f"decoy show {singular} NAME" if singular in _SHOW_DETAIL else f"decoy show {singular}"
-        )
+        pick = ("show", singular, singular in _SHOW_DETAIL)
     else:
         close = get_close_matches(kind, valid, n=1, cutoff=0.6)
         if close:
-            singular = close[0]
-            if verb == "show" and singular in _SHOW_DETAIL:
-                suggestion = f"decoy show {singular} NAME"
-            else:
-                suggestion = f"decoy {verb} {singular}"
+            pick = (verb, close[0], verb == "show" and close[0] in _SHOW_DETAIL)
 
-    valid_str = ", ".join(valid)
-
-    if state.mode is OutputMode.json:
-        emit_json(
-            state,
-            {
-                "command": verb,
-                "status": "error",
-                "kind": kind,
-                "error": f"unknown kind {kind!r}",
-                "valid_kinds": list(valid),
-                "did_you_mean": suggestion,
-            },
-        )
-    else:
-        state.err_console.print(error("error:"), f"unknown kind {kind!r}.")
-        if suggestion is not None:
-            state.err_console.print(" ", hint("hint:"), "did you mean", code(suggestion) + "?")
-        state.err_console.print(" ", hint("hint:"), f"valid kinds for {verb}:", valid_str + ".")
+    suggestion = (
+        None if pick is None else f"decoy {pick[0]} {pick[1]}" + (" NAME" if pick[2] else "")
+    )
+    emit_error(
+        state,
+        verb,
+        _typed(SafeText.const("unknown kind")),
+        hint=_kinds_hint(verb, valid, pick),
+        context={"valid_kinds": list(valid), "did_you_mean": suggestion},
+    )
     raise typer.Exit(code=EXIT_INPUT)
 
 

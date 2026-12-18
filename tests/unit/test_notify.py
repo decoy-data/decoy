@@ -508,6 +508,38 @@ def test_send_email_skips_starttls_when_server_does_not_support_it():
     assert sent["message"]["To"] == "ops@example.com"
 
 
+@pytest.mark.parametrize(
+    "target",
+    [
+        "ops@example.org,person@example.net",
+        "ops@example.org, person@example.net",
+        "ops@example.org;person@example.net",
+        "ops@example.org,",
+        ",ops@example.org",
+        "ops@@example.org",
+        "ops@",
+        "@example.org",
+        "no-at-sign",
+        "Ops <ops@example.org>",
+    ],
+)
+def test_dispatch_email_list_or_malformed_target_gets_fixed_redaction(target):
+    results = dispatch(
+        {"kind": "run_completed"}, [NotifyChannel(kind="email", target=target)], smtp=None
+    )
+    assert results[0].target_host == "(redacted)"
+
+
+def test_dispatch_email_list_never_exposes_any_address_part():
+    target = "ops@example.org,person@example.net"
+    results = dispatch(
+        {"kind": "run_completed"}, [NotifyChannel(kind="email", target=target)], smtp=None
+    )
+    host = results[0].target_host
+    for part in ("ops", "person", "example.org", "example.net", "@"):
+        assert part not in host
+
+
 def test_send_email_smtp_failure_is_best_effort():
     class _FakeSmtp:
         def __init__(self, *a, **kw):

@@ -23,7 +23,7 @@ from rich.text import Text
 from rich.traceback import Trace, Traceback
 
 from decoy._env_flags import no_color
-from decoy._safe_messages import FallbackText, LegacyText, checked_or_legacy_str, render
+from decoy._safe_messages import FallbackText, checked_for_sink, checked_or_legacy_str, render
 from decoy.ui.theme import DECOY_THEME, error, hint
 
 if TYPE_CHECKING:
@@ -242,21 +242,22 @@ def is_reason_code(code: object) -> bool:
 _HINT_STYLE = hint
 
 
-def emit_crash_document(command: str, message: str | LegacyText, *, code: str) -> None:
+def emit_crash_document(command: str, message: SafeText | FallbackText, *, code: str) -> None:
     """Write the `--json` failure document for a crash, with no Rich console.
 
     A console can fail to build (a bad `COLUMNS`), and the crash path must not depend on one.
     It is `emit_error` in JSON mode, which reads only the mode, so the one envelope builder, the
     stdout claim and the one write rule all still apply.
     """
-    emit_error(_JsonOnly(), command, message, code=code)
+    shown = checked_for_sink(message, site="ui.emit_crash_document")
+    emit_error(_JsonOnly(), command, shown, code=code)
 
 
 def emit_crash_text(
-    message: str | LegacyText,
+    message: SafeText | FallbackText,
     *,
-    hint: str | FallbackText | LegacyText,
-    traceback_note: str | FallbackText | LegacyText | None = None,
+    hint: SafeText | FallbackText,
+    traceback_note: SafeText | FallbackText | None = None,
 ) -> None:
     """Write a crash's human lines to stderr as plain text, with no Rich.
 
@@ -265,11 +266,9 @@ def emit_crash_text(
     `--verbose`: the note, then the active exception's traceback (call from an `except` block).
     """
     site = "ui.emit_crash_text"
-    shown = render(checked_or_legacy_str(message, site=site))
-    advice = render(checked_or_legacy_str(hint, site=site))
-    note = (
-        None if traceback_note is None else render(checked_or_legacy_str(traceback_note, site=site))
-    )
+    shown = render(checked_for_sink(message, site=site))
+    advice = render(checked_for_sink(hint, site=site))
+    note = None if traceback_note is None else render(checked_for_sink(traceback_note, site=site))
     sys.stderr.write(f"error: {shown}\n  hint: {advice}\n")
     if note is not None:
         sys.stderr.write(f"{note}\n")

@@ -164,6 +164,7 @@ def _implementation(ctx: _Ctx, name: str, node: ast.AST) -> bool:
             "legacy_text",
             "checked_or_legacy_str",
             "checked_fallback",
+            "checked_for_sink",
             "fallback_of",
         }
         return qual in names and _compare_operand(up)
@@ -333,7 +334,8 @@ class Row(NamedTuple):
 TABLE_B = (
     Row(_OUT, "emit_error", ("message", "hint"), "check"),
     Row(_OUT, "emit_crash_text", ("message", "hint", "traceback_note"), "check"),
-    Row(_OUT, "emit_crash_document", ("message",), "emit_error"),
+    Row(_OUT, "emit_crash_document", ("message",), "check"),
+    Row(_OUT, "emit_crash_document", ("shown",), "emit_error"),
     Row(_RES, "report_error", ("text", "hint", "human_line.text"), "check"),
     Row(_RES, "finish_error", ("text", "**kwargs"), "report_error"),
     Row("src/decoy/cli/ci.py", "_refuse", ("message",), "check"),
@@ -353,7 +355,13 @@ TABLE_B = (
     Row(_GATE, "GateFinding.text", ("self.message",), "check"),
     Row(_GATE, "GateFinding.__post_init__", ("self.hint",), "check"),
 )
-CHECKERS = frozenset({"decoy._safe_messages.checked", "decoy._safe_messages.checked_or_legacy_str"})
+CHECKERS = frozenset(
+    {
+        "decoy._safe_messages.checked",
+        "decoy._safe_messages.checked_or_legacy_str",
+        "decoy._safe_messages.checked_for_sink",
+    }
+)
 
 
 def _find(tree: ast.Module, qualname: str) -> ast.AST | None:

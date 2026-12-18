@@ -334,12 +334,24 @@ def test_r16_an_unrelated_checked_method_is_not_the_checker() -> None:
 
 def test_r16_a_delegate_called_on_another_object_is_not_the_delegate() -> None:
     trees = _mutated(
-        "src/decoy/ui/output.py",
-        "emit_error(",
-        "other.emit_error(",
+        "src/decoy/cli/run/_result.py",
+        "    report_error(ctx, document, text, **kwargs)",
+        "    other.report_error(ctx, document, text, **kwargs)",
     )
     problems = scanner.table_b_problems(trees)
-    assert any("emit_crash_document" in p and "does not reach emit_error" in p for p in problems)
+    assert any("finish_error" in p and "does not reach report_error" in p for p in problems)
+
+
+def test_r16_the_crash_document_forwards_the_checked_text() -> None:
+    trees = _mutated(
+        "src/decoy/ui/output.py",
+        "emit_error(_JsonOnly(), command, shown, code=code)",
+        "emit_error(_JsonOnly(), command, message, code=code)",
+    )
+    assert any(
+        "emit_crash_document: shown does not reach emit_error" in p
+        for p in scanner.table_b_problems(trees)
+    )
 
 
 def test_r16_a_problem_checks_its_text() -> None:
