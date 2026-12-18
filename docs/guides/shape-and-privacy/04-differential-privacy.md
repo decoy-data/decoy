@@ -40,8 +40,10 @@ between columns.
 ## Before you start: the certified environment
 
 A DP fit only runs on a software setup that the guarantee was tested against:
-Linux on x86-64, CPython 3.10.20, and an exact set of package versions. On any
-other setup it refuses:
+Linux on x86-64, the CPython the signed bundle ships, and an exact set of
+package versions. Certified DP fits run in the signed bundle on its certified
+platform. You do not build this environment yourself, and a normal
+`pip install decoy-cli` is never certified. On any other setup the fit refuses:
 
 ```text
 error: DP fit is not available on this install: it runs only on a certified platform and package set.
@@ -56,57 +58,16 @@ engine's code and message (`dp_stack_uncertified` or `dp_platform_uncertified`,
 with the platform and a package fingerprint) print under `--verbose`, and
 `--json` carries them as `code` and `message`.
 
-That is exit code 3. A normal `pip install decoy-cli` produces this error,
-because its package set differs from the tested one.
+That is exit code 3.
 
-To build the certified environment, work from a checkout of the `decoy` repo at
-the release you run. The steps match the certified CI job.
+Current state: the CLI now needs Python 3.12. The pinned engine has no
+certified Python 3.12 row yet. Until the next engine release and the bundle-row
+stamp land, `decoy fit --epsilon` refuses with `dp_stack_uncertified` on every
+install, the signed bundle included.
 
-Build the CLI wheel from the checkout:
+Rules for DP fits:
 
-```bash
-git clone https://github.com/decoy-data/decoy.git && cd decoy
-```
-
-```bash
-uv build --wheel
-```
-
-Create a fresh virtual environment with nothing else in it:
-
-```bash
-uv venv --python 3.10.20 dp-env
-```
-
-```bash
-source dp-env/bin/activate
-```
-
-Install the engine from its git tag and the CLI wheel, with no dependencies:
-
-```bash
-uv pip install --no-deps "git+https://github.com/decoy-data/decoy-engine@v0.28.17" dist/*.whl
-```
-
-Install the pinned set from the lock file at the root of the checkout:
-
-```bash
-uv pip install -r requirements-certified.txt
-```
-
-The engine is not on PyPI, so it installs from its git tag (the same form
-`pyproject.toml` and CI use). `--no-deps` keeps the resolver from adding
-packages; the last command installs the full certified set. Use the engine tag
-that the checkout's `pyproject.toml` pins.
-Its header names the exact fingerprint the set produces.
-
-This guide was run from source checkouts instead: `uv pip install --no-deps
-<engine-path> <cli-path>`, then the requirements file. That produced the
-certified fingerprint and a working DP fit.
-
-Rules for this environment:
-
-- Do not install anything else into it. One extra package changes the
+- Do not add packages to the bundle's runtime. One extra package changes the
   fingerprint and the fit refuses again.
 - Only the fit needs it. Generating from a DP snapshot works on an ordinary
   install and gives byte-identical output.

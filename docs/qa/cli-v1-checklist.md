@@ -378,7 +378,7 @@ null shape and the generation catalog. Engine sections 12 and 13 own the generat
 | GEN-02 | `decoy fit data/t1.csv --include-values` | 0 | Values kept; a warning says the file now holds real data | 24f | |
 | GEN-03 | `decoy fit <big file>` on a file larger than `fit.max_rows`, twice; then `decoy fit <big file> --rows 0` | 0, 1 | A seeded sample from the whole file, the same both times; `--rows 0` is refused | 24x | |
 | GEN-04 | `decoy fit data/t1.csv --epsilon 1 --delta 1e-6 --dp-text note --dp-allow-omit` on a default install; `decoy fit --help` | 3, 0 | A plain message and a next step; the help marks DP as gated | 24g | |
-| GEN-05 | **RC** for the release bundle cell. `decoy fit data/t1.csv --epsilon 1 --delta 1e-6 --dp-text note --dp-allow-omit` on the release bundle's certified runtime | 0 | Admitted; the runtime's certifi, cryptography, pyasn1 and urllib3 match `requirements-certified.txt` | 24zc | |
+| GEN-05 | **RC** for the release bundle cell. `decoy fit data/t1.csv --epsilon 1 --delta 1e-6 --dp-text note --dp-allow-omit` on the release bundle's certified runtime | 0 | Admitted; a real DP fit completes on the signed candidate, and the engine admits the bundle row | 24zc | |
 | GEN-06 | `decoy fit data/t1.csv --joint id,amount --joint-max-cells 100`; then `decoy fit data/t1.csv --joint <pair> --joint-max-cells 100` with a pair over the cap | 1, 0 | Refused with `contingency_top_k_kind_unsupported`; a truncated pair warns on stderr and `--json` gains `warnings` | 24w | |
 | GEN-07 | `decoy run gen-basic --mode generate` | 0 | Numeric columns are numeric; `derived` arithmetic on a `sequence` works | 24j | |
 | GEN-08 | `decoy run gen-basic --mode generate` with a `formula` of `round(a/3)` where `a` is a `sequence` | 0 | Numbers, no nulls. If it still yields nulls, the run must not exit 0 with only a warning | 24y | |
@@ -508,7 +508,7 @@ G3, and the RC checks at G6 and G7; QA records them so the CLI pass is complete.
 | Id | Command | Exit | Expected | Rows | Pass/fail |
 |---|---|---|---|---|---|
 | BLD-01 | `scripts/dev/gates.sh` on the release head, Linux with the stored baseline, and on the Mac | none | No new failing test | 5b, 5c | |
-| BLD-02 | CI on the release head | none | `ci.yml` jobs green: ruff, pytest, layers-gate, fresh-install-smoke, ci-template-lint, certified-profile | 5 | |
+| BLD-02 | CI on the release head | none | `ci.yml` jobs green: ruff, pytest, layers-gate, fresh-install-smoke, ci-template-lint, shape-changelog | 5 | |
 | BLD-03 | The file-size, fan-out and import-layer sentries | none | Pass with no new exemption | 7, 46, 53 | |
 | BLD-04 | The duplication guard sentries | none | Pass with shrink-only baselines | 24ze | |
 | BLD-05 | **RC.** The CLI's engine pin and lock | none | Exactly the D-4 engine tag in `pyproject.toml` and the lock; `scripts/dev/lock.sh --check` passes | 18, 76, 77, 93 | |
