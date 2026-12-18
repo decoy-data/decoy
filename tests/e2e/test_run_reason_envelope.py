@@ -14,6 +14,7 @@ from typer.testing import CliRunner
 
 from decoy import _resources
 from decoy.__main__ import app
+from decoy._safe_messages import FixedMessageError, fallback_text
 from decoy.cli import exit_codes
 from decoy.cli.extras import MissingExtraError
 from decoy.cli.run import _errors
@@ -125,8 +126,14 @@ def _make(cls: type) -> BaseException:
         from decoy_engine.safe_output import SafeText
 
         return cls(SafeText.const(MARKER), code=MARKER)
+    if cls.__name__ == "_MaskSecretUsageError":  # takes typed text or one fixed sentence
+        from decoy_engine.safe_output import SafeText
+
+        return cls(SafeText.const(MARKER))
     if cls in special:
         return special[cls]()
+    if issubclass(cls, FixedMessageError):  # takes one fixed sentence, never a plain string
+        return cls(fallback_text("fixed sentence"))
     for args in ((MARKER,), (MARKER, MARKER)):
         try:
             return cls(*args)

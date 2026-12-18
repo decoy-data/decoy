@@ -301,7 +301,7 @@ def test_a_refusal_is_still_shown_as_plain_text_when_the_engine_cannot_load(
     failure = _load_failure(tmp_path, b"")
     monkeypatch.setattr("decoy._config_file._typed_refusal", _no_engine)
     monkeypatch.setattr("decoy._config_file._os_error_text", _no_engine)
-    assert config_refusal(failure)["message"] == "Pipeline YAML is empty."
+    assert config_refusal(failure)["message"] == "the config file could not be used."
     assert config_refusal(FileNotFoundError(CANARY))["message"] == (
         "could not read the config file: FileNotFoundError."
     )

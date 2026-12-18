@@ -64,11 +64,15 @@ def test_demo_exits_with_the_owner_map(tmp_path: Path, name: str, factory, expec
     assert result.exit_code == expected, result.output
 
 
-def test_demo_text_does_not_change(tmp_path: Path) -> None:
+def test_demo_error_names_the_type_not_the_exception_text(tmp_path: Path) -> None:
     with mock.patch("decoy.cli.demo._run_single_demo", side_effect=RuntimeError("boom")):
         result = runner.invoke(app, ["demo", "--dir", str(tmp_path / "out"), "--json"])
 
-    assert json.loads(result.stdout) == {"command": "demo", "status": "error", "error": "boom"}
+    assert json.loads(result.stdout) == {
+        "command": "demo",
+        "status": "error",
+        "error": "RuntimeError",
+    }
 
 
 # AT-12
