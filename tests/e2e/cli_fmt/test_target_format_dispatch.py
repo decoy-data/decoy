@@ -42,7 +42,7 @@ pytestmark = pytest.mark.usefixtures("mask_secret")
 runner = CliRunner()
 
 _PAR1 = b"PAR1"
-_DETOKENIZE_PARQUET_SHA256 = "af79fcce22552ef79447e2ef4ba35bb6fd3cba32bb4eef2f3e3bd3f524b1e980"
+_DETOKENIZE_PARQUET_SHA256 = "681327d69beb732ab4b8cfd24c0ebc1d18c3def01ac7d5d3179fcba078e5aa0f"
 # Regenerated: CSV writer moved to pyarrow (CSV-WRITE-FAST), from `decoy demo` on the slice head.
 # Engine 0.28.14 (NATIVE-THREADS-DEFAULT S2d) changed the positional faker draws of the demo.
 _CSV_HEADER = b'"id","name","age"'

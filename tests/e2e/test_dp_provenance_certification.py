@@ -12,11 +12,10 @@ row and looks it up rather than assuming an answer:
   test exercises in CI and local `pytest` runs on Linux x86-64. On any other
   platform (macOS) the engine refuses first with `dp_platform_uncertified`;
   `tests/dp_env.py` names the code the host earns.
-- Under `.venv-certified` (the pristine runtime-only install pinned by
-  `requirements-certified.txt`), the fingerprint IS certified, so a real fit
-  must complete and emit schema `dps-marginal/v3`. `scripts/cert_smoke.py`
-  covers that arm end to end outside pytest, since `.venv-certified` has no
-  pytest to run this file with.
+- On a certified row (the engine's DP bundle row for the bundled CPython), the fingerprint IS
+  certified, so a real fit must complete and emit schema `dps-marginal/v3`. The DP bundle check
+  covers that arm outside pytest; `requirements-certified.txt` and its smoke were retired
+  2026-12-13.
 
 Either way the assertion is the SAME real call; only the environment differs.
 """

@@ -231,12 +231,12 @@ def test_an_empty_parquet_source_still_writes_a_zero_row_parquet(tmp_path: Path)
 # oracle added and `run_mask_chunked` does not (types and values are unchanged).
 _BASE_SHA: dict[str, str] = {
     "chunked_csv": "b2dc81999fe264b6cf883fbc3e4a3362a72e2466da2bb6a8bae10706dac82ad9",
-    "chunked_parquet": "6598ed938a3589040204c80dde026192a2ee8ba2b366863085924461c6983c5b",
+    "chunked_parquet": "14cb73ee8789b65262c94ef009e3c1875af5f50826fb3a09a495a8bff07715ef",
     "demo": DEMO_MASKED_SHA256,
     "detokenize": "22bc0317beeb6d82d44f6e003f9441d41e63e9efd59122173a11393b425fc909",
     "mask_api": "b2dc81999fe264b6cf883fbc3e4a3362a72e2466da2bb6a8bae10706dac82ad9",
     "run_csv": "b2dc81999fe264b6cf883fbc3e4a3362a72e2466da2bb6a8bae10706dac82ad9",
-    "run_parquet": "fbaa202d72c0db74793d4b068ae984abe3919d95062cc7ca0e7ead23c0f74f1a",
+    "run_parquet": "6d611367d3417191be67df04ab33e8b47dbc9652c1b2c1cd156aef2481d6951e",
     "tokenize": "dfb3919d535b8f5fa556da41116e03a0195fb48a75be8d5928084b82e5a52e00",
     "unmask": "c583b2fcf81abac52ae8a151e38ef00e021073dc1fd9d5c4381b795c0434d99f",
 }

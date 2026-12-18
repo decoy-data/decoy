@@ -11,8 +11,8 @@ Publishing is the release workflow's job.
 The pin list is required; there is no default.
 
 ```bash
-scripts/release/sbom.sh requirements-certified.txt                   # -> ./sbom.cdx.json
-scripts/release/sbom.sh requirements-certified.txt out/sbom.cdx.json
+scripts/release/sbom.sh packaging_tools/locks/runtime-linux-x86_64.lock                   # -> ./sbom.cdx.json
+scripts/release/sbom.sh packaging_tools/locks/runtime-linux-x86_64.lock out/sbom.cdx.json
 ```
 
 Needs `uv` on PATH. **Network:** the first run downloads the tool's wheels from PyPI (and
@@ -33,15 +33,15 @@ rewrites the manifest. The bundle also carries `LICENSE.md` and `NOTICE` at its 
 Two limits. A package copied into the interpreter with no `dist-info` record is not listed. The
 bundled CPython's own standard library is not a component.
 
-## The certified pin list
+## The runtime locks
 
-`requirements-certified.txt` is the only runtime-profile pin list in this repo: the exact
-67-package third-party closure of the certified DP runtime (CPython 3.10), with no dev
-tooling. It is not the bundle's inventory: the bundle installs from its own target lock on
-CPython 3.12 and has a different set of pins and versions. The release set does not use this
-list. `requirements-dev.lock` is the dev profile: the
-script refuses it by the `#    scripts/dev/lock.sh` header that `scripts/dev/lock.sh` writes
-into it, whatever the file is called.
+`packaging_tools/locks/runtime-<target>.lock` is the third-party closure the bundle for that
+target installs on CPython 3.12, with hashes. It is not the bundle's inventory: the bundle adds
+`pip` and the engine wheels, and the release set builds its pin list from the bundle itself.
+`requirements-dev.lock` is the dev profile: the script refuses it by the
+`#    scripts/dev/lock.sh` header that `scripts/dev/lock.sh` writes into it, whatever the file is
+called. The retired certified list (`requirements-certified.txt`) is gone; the DP bundle check
+replaces it.
 
 The root component is always `decoy-cli`, read from the repo root's `pyproject.toml` whichever
 pin list is given (its `[project]` `name` and `version` are required). The engine's own SBOM

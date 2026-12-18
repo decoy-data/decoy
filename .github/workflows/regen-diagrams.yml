@@ -43,7 +43,7 @@ jobs:
       - name: Lock environment (engine commit and CLI come from requirements-dev.lock)
         uses: ./.github/actions/lock-env
         with:
-          python: '3.11'
+          python: '3.12'
 
       - name: Install graphviz (for the dot binary pyreverse uses)
         run: sudo apt-get update && sudo apt-get install -y graphviz
