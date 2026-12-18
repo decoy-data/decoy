@@ -16,7 +16,7 @@ import typer
 
 from decoy import _mask_secret
 from decoy._atomic import WriteMode, write_atomic
-from decoy._safe_messages import failure_text, legacy_text, message_of, render
+from decoy._safe_messages import failure_text, message_of, render
 from decoy.cli._sources import (
     csv_file_source,
     read_source,
@@ -382,6 +382,7 @@ def _demo(
     except Exception as exc:
         # The exit is the one owner map's, the same as `decoy run` gives the exception.
         from decoy_engine import PipelineValidationError
+        from decoy_engine.safe_output import SafeText
 
         if isinstance(exc, (PipelineValidationError, TargetTableMissingError)):
             # A coded refusal (declared source, or a declared table not produced): the one
@@ -391,7 +392,7 @@ def _demo(
                 "demo",
                 _coded_refusal_text(exc),
                 code=exc.code,
-                hint=legacy_text("rerun with --verbose for the full traceback."),
+                hint=SafeText.const("rerun with --verbose for the full traceback."),
             )
             if state.verbose:
                 print_traceback(state)

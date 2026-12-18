@@ -256,7 +256,12 @@ def test_output_argument(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
                 tmp_path,
                 out if success else None,
             )
-            assert f"https://{_HOST}" in text
+            if success:
+                assert f"https://{_HOST}" in text
+            else:
+                # The path rule withholds a URL-shaped target, so the failure names no host.
+                assert "could not write the report: atomic_write_failed" in text
+                assert _HOST not in text
             if mode:
                 doc = json.loads(text)
                 assert doc["status"] == ("ok" if success else "error")
