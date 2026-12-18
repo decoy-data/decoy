@@ -264,3 +264,20 @@ def test_run_and_validate_json_give_the_same_message_entry(tmp_path: Path) -> No
     for entry in ran["messages"]:
         assert "position" in entry, entry
     assert ran["messages"] == validated["messages"][: len(ran["messages"])]
+
+
+def test_convert_keeps_the_gate_order_when_a_schema_error_and_marks_meet(tmp_path: Path) -> None:
+    """Mutation: put the rebuilt `?` marks before the gate's other findings."""
+    path = _write(tmp_path, SCHEMA_AND_MARKS)
+    out = tmp_path / "out.yaml"
+
+    result = runner.invoke(app, ["convert", str(path), "-o", str(out), "--json"], env=ENV)
+
+    assert result.exit_code == 1
+    document = json.loads(result.stdout)
+    codes = [p["code"] for p in document["problems"]]
+    assert codes[0] != "lang.unreviewed"
+    assert document["code"] == codes[0]
+    assert codes[1:].count("lang.unreviewed") == 2 and codes[-2:] == ["lang.unreviewed"] * 2
+    assert document["error"] == document["problems"][0]["message"]
+    assert not out.exists()

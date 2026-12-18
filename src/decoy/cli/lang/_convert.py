@@ -172,13 +172,14 @@ def _to_yaml(file: Path) -> tuple[str | None, list[Problem]]:
     result = run_config_gate(file, text)
     errors = [f for f in result.findings if f.severity == "error"]
     if errors:
-        # The loader's own findings (the `?` marks) are rebuilt from the loader's typed problems.
-        problems = (
+        # The gate's order stays: schema findings first, the `?` marks last. A loader finding is
+        # a mark; it takes the next typed problem the loader built for the marks, in order.
+        marks = iter(
             config_problems(ConfigFileError.from_problems(pipeline.unreviewed))
-            if (pipeline.unreviewed)
+            if pipeline.unreviewed
             else []
         )
-        return None, problems + [_gate_problem(f) for f in errors if not is_loader_code(f.code)]
+        return None, [next(marks) if is_loader_code(f.code) else _gate_problem(f) for f in errors]
     from decoy.lang import emit_yaml
 
     return emit_yaml(pipeline.config), []

@@ -192,7 +192,7 @@ def test_compile_layer_date_format_refusal_carries_its_hint(
     result = run_gate(_config(tmp_path))
     (finding,) = [f for f in result.findings if f.layer == "compile"]
     assert finding.code == "date_shift_requires_date_format"
-    assert finding.hint is not None and "date_format" in finding.hint
+    assert finding.hint is not None and "date_format" in str(finding.hint)
 
 
 # -- target-overwrite advisory lives in the config layer -----------------------
