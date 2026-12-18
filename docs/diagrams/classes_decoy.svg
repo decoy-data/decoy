@@ -2120,9 +2120,9 @@
 <polyline fill="none" stroke="black" points="24831.88,-551.88 25090.12,-551.88"/>
 <text xml:space="preserve" text-anchor="start" x="24958.75" y="-534.58" font-family="Times,serif" font-size="14.00"> </text>
 </g>
-<!-- decoy.cli.evidence.ManifestError -->
+<!-- decoy.cli.manifest._error.ManifestError -->
 <g id="node114" class="node">
-<title>decoy.cli.evidence.ManifestError</title>
+<title>decoy.cli.manifest._error.ManifestError</title>
 <polygon fill="none" stroke="black" points="25108,-535.25 25108,-628.25 25226,-628.25 25226,-535.25 25108,-535.25"/>
 <text xml:space="preserve" text-anchor="start" x="25116" y="-610.95" font-family="Times,serif" font-size="14.00" fill="red">ManifestError</text>
 <polyline fill="none" stroke="black" points="25108,-603 25226,-603"/>
