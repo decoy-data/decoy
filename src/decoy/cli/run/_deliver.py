@@ -105,14 +105,14 @@ def side_files(ctx: RunContext) -> tuple[SideFile, ...]:
 
 
 def _enforced(ctx: RunContext) -> bool:
-    """`--post-validate-enforce` with failed checks: the one expression of that decision."""
+    """`--check-output-enforce` with failed checks: the one expression of that decision."""
     return bool(
-        ctx.post_validate_enforce and (ctx._report_quality_metrics or {}).get("failed_checks")
+        ctx.check_output_enforce and (ctx._report_quality_metrics or {}).get("failed_checks")
     )
 
 
 def blocking_failed(ctx: RunContext) -> bool:
-    """Whether the run exits 4: `--post-validate-enforce` with failed checks, or a delivery the
+    """Whether the run exits 4: `--check-output-enforce` with failed checks, or a delivery the
     sink withheld for the post-scan rule. The one place the decision is made."""
     return _enforced(ctx) or _withheld(ctx)
 
@@ -211,7 +211,7 @@ def _gate_withholds(ctx: RunContext) -> bool:
     """W2: an applicable post-scan with no report, or an enforced failure, delivers nothing.
 
     An enforced failure withholds only in a project run folder. A fixed folder keeps its output
-    and exits with the findings code, as documented for `--post-validate-enforce`. A sample is the
+    and exits with the findings code, as documented for `--check-output-enforce`. A sample is the
     exception: its blocked rows must not stay in scratch, so it withholds too."""
     missing = _report_missing(ctx)
     sink = ctx._sink

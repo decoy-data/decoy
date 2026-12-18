@@ -33,6 +33,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from io import StringIO
 from pathlib import Path
+from typing import Any
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -447,6 +448,29 @@ def init(
         if not done:
             io.discard_tree(folder)  # no partial pass is left behind
     return folder
+
+
+def check_corpus(saved: SavedPass, folder: Path) -> None:
+    """The pass's corpus copies hold exactly the files `init` verified, byte for byte."""
+    manifest = {i.id: i for i in load_manifest(findings.MANIFEST)}
+    for item_id in saved.spec.corpus_items:
+        bad = False
+        try:
+            names = list(saved.corpus[item_id])
+            bad = (
+                corpus_hashes(manifest[item_id], folder / findings.CORPUS_COPY, names)
+                != saved.corpus[item_id]
+            )
+        except (KeyError, ValueError, OSError):
+            bad = True
+        if bad:
+            raise Refused(f"corpus item {item_id} is not what init verified")
+
+
+def check_bundle(run: Callable[..., Any], binary: Path, cli_version: str) -> None:
+    shown = run([str(binary), "--version"], timeout=30)
+    if shown.code != 0 or shown.out.decode("utf-8", "replace").strip() != f"decoy {cli_version}":
+        raise Refused("the bundle is not the CLI version of the pass spec")
 
 
 def read_saved(pass_dir: Path) -> SavedPass:

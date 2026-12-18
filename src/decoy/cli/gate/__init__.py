@@ -27,6 +27,7 @@ from decoy.cli.gate._run import (
     cap_error_text,
     capacity_codes,
     check_before_run,
+    check_config_before_admit,
     check_static_before_acquire,
 )
 from decoy.cli.gate._validated import compile_plan, run_config_only_checks, validated_dump
@@ -40,6 +41,7 @@ __all__ = [
     "cap_error_text",
     "capacity_codes",
     "check_before_run",
+    "check_config_before_admit",
     "check_static_before_acquire",
     "compile_plan",
     "compile_warning_text",

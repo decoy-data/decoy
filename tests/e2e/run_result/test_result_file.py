@@ -313,5 +313,20 @@ def test_early_refusal_does_not_overwrite_a_target(tmp_path: Path) -> None:
 
 def test_refused_with_all(tmp_path: Path) -> None:
     result = runner.invoke(app, ["run", "--all", "--result", str(tmp_path / "x.json")])
-    assert result.exit_code == 1, result.output
+    assert result.exit_code == 2, result.output
     assert "--result" in result.output
+
+
+def test_flag_rule_refusal_writes_no_result(tmp_path: Path) -> None:
+    """A flag conflict is refused before a run exists, so there is no result to write."""
+    cfg = _write(tmp_path)
+    out = tmp_path / "out.json"
+    result = runner.invoke(
+        app, ["run", str(cfg), "--rows", "5", "--chunked", "--json", "--result", str(out)]
+    )
+    assert result.exit_code == 2, result.output
+    payload = json.loads(result.stdout)
+    assert payload["code"] == "usage.rows_flag"
+    assert "result" not in payload
+    assert not out.exists()
+    assert str(cfg) not in result.stdout

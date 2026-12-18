@@ -21,7 +21,7 @@ import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 
 runner = CliRunner()
 
@@ -149,28 +149,28 @@ def test_show_schema_rejects_stray_name():
 
 def test_show_strategy_without_name_is_usage_error():
     result = runner.invoke(app, ["show", "strategy"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "requires a NAME" in result.stderr
 
 
 @pytest.mark.parametrize("kind", ["provider", "template"])
 def test_show_detail_kind_without_name_is_usage_error(kind):
     result = runner.invoke(app, ["show", kind])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "requires a NAME" in result.stderr
 
 
 @pytest.mark.parametrize("kind", ["checksum", "validator"])
 def test_show_list_only_kind_gives_helpful_no_detail_message(kind):
     result = runner.invoke(app, ["show", kind, "luhn"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "no detail view" in result.stderr
     assert "strategy/provider/template/schema" in result.stderr
 
 
 def test_show_checksum_json_no_detail():
     result = runner.invoke(app, ["show", "checksum", "luhn", "--json"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     payload = _json.loads(result.stdout)
     assert payload["status"] == "error"
     assert payload["kind"] == "checksum"
@@ -178,7 +178,7 @@ def test_show_checksum_json_no_detail():
 
 def test_list_unknown_kind_names_valid_kinds():
     result = runner.invoke(app, ["list", "bogus"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     err = result.stderr
     assert "unknown kind" in err
     for kind in ("strategies", "providers", "checksums", "validators", "templates", "disguises"):
@@ -187,21 +187,21 @@ def test_list_unknown_kind_names_valid_kinds():
 
 def test_show_unknown_kind_names_valid_kinds():
     result = runner.invoke(app, ["show", "bogus"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "unknown kind" in result.stderr
 
 
 def test_show_plural_cross_suggests_singular_with_name():
     """`show strategies` should hint the singular `show strategy NAME`."""
     result = runner.invoke(app, ["show", "strategies"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "decoy show strategy NAME" in result.stderr
 
 
 def test_list_singular_cross_suggests_plural():
     """`list strategy` should hint the plural `list strategies`."""
     result = runner.invoke(app, ["list", "strategy"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "decoy list strategies" in result.stderr
 
 
@@ -291,14 +291,14 @@ def test_list_faker_types_human_output_names_a_provider():
 
 def test_list_unknown_kind_lists_the_new_kinds_too():
     result = runner.invoke(app, ["list", "bogus"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "generate-types" in result.stderr
     assert "faker-types" in result.stderr
 
 
 def test_list_singular_generate_type_cross_suggests_plural():
     result = runner.invoke(app, ["list", "generate-type"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "decoy list generate-types" in result.stderr
 
 
@@ -331,7 +331,7 @@ def test_list_codesets_human_output_names_icd10_and_the_lookup_tip():
 
 def test_list_singular_codeset_cross_suggests_plural():
     result = runner.invoke(app, ["list", "codeset"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "decoy list codesets" in result.stderr
 
 

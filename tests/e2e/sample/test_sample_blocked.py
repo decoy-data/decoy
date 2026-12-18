@@ -1,6 +1,6 @@
 """A post-scan block removes the sample folder and exits 4 (SAMPLE SC3: AT-C6b).
 
-Three routes block a run: the engine raises `PostScanBlockedError`, `--post-validate-enforce` has
+Three routes block a run: the engine raises `PostScanBlockedError`, `--check-output-enforce` has
 failed checks, and an applicable report is missing (requested by `post_scan.integrity`, or
 implied by a relationship). Every case runs in both delivery modes: `strict` (the folder lock) and
 `in_place` (a host without the lock, forced here), and in human and `--json` output.
@@ -134,7 +134,7 @@ def test_failed_enforced_checks_exit_4(tmp_path: Path, output: list[str]) -> Non
     root, yml, before = _prepared(tmp_path)
 
     with mock.patch.object(_deliver, "_enforced", _withhold):
-        res = run(yml, "--sample", "5", "--post-validate-enforce", *output)
+        res = run(yml, "--sample", "5", "--check-output-enforce", *output)
 
     _clean(res, root, tmp_path, before)
 
@@ -161,7 +161,7 @@ def test_a_late_report_failure_exits_3_and_keeps_no_folder(
 def test_a_blocked_run_never_calls_the_report_writer(tmp_path: Path, route: str) -> None:
     root, yml = project(tmp_path)
     _post_scan(yml)
-    flags = ["--post-validate-enforce"] if route == "enforced" else []
+    flags = ["--check-output-enforce"] if route == "enforced" else []
     name = "_enforced" if route == "enforced" else "_gate_withholds"
 
     with (
@@ -208,7 +208,7 @@ def test_a_blocked_sample_prints_no_source_value(
     """The blocked run's whole output (stdout and stderr, JSON or human) carries a fixed set of
     value-free fields: no quality summary, check message or other report payload."""
     root, yml, _before = _prepared(tmp_path, integrity=route == "engine")
-    flags = ["--post-validate-enforce"] if route != "engine" else []
+    flags = ["--check-output-enforce"] if route != "engine" else []
 
     if route == "engine":
         patch = mock.patch(
@@ -225,5 +225,5 @@ def test_a_blocked_sample_prints_no_source_value(
     if output and route != "engine":
         assert _body(res)["report"] == {
             "failed_checks": [{"code": "unmasked_value"}],
-            "post_validation_enforce": True,
+            "check_output_enforce": True,
         }

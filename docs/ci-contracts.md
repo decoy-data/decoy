@@ -29,7 +29,7 @@ typed model and drift-tested byte for byte); a runnable example is
 | `pipelines` | 1-32 `{id, path}`; repo-relative regular files; no absolute, `..`, NUL, symlink escape, or duplicate resolved paths |
 | `checks.validation` | `{enabled=true, mode=full\|config, pipelines=<all>, fail_on_warning=true}` |
 | `checks.drift` | 0-32 `{id, baseline, current, blocking=true}` saved scan JSON pairs |
-| `checks.evidence` | 0-32 `{id, manifest}` `cli-local-1` evidence manifests |
+| `checks.evidence` | 0-32 `{id, manifest}` `cli-evidence/v1` evidence manifests (`cli-local-1` still read) |
 | `checks.regression_suites` | 0-16 `{id, suite}`; **any entry is refused** until a public F12 runner exists (`ci.regression_runner_unavailable`) |
 | `staged_scan` | `{enabled=false, patterns[], limits}`; enabled needs 1-32 patterns |
 | pattern | `{id, literal, paths[1+], exclude_paths[]}`; literal is 4-128 UTF-8 bytes, no control characters; globs are repo-root relative using `*`, `**`, `?` only |
@@ -53,14 +53,15 @@ The process exit integer is always one of the existing public constants
 | Exit | Constant | F43 meaning |
 |---:|---|---|
 | 0 | `EXIT_OK` | all selected checks clean, or a genuine no-op |
-| 1 | `EXIT_USAGE` | invalid manifest/input, refused dependency, bounded-scan refusal, validation errors (same as `decoy validate`) |
-| 2 | `EXIT_WARNINGS` | validation warnings with `fail_on_warning: true` |
+| 1 | `EXIT_INPUT` | invalid manifest/input, refused dependency, bounded-scan refusal, validation errors (same as `decoy validate`) |
+| 2 | `EXIT_USAGE` | the command line is wrong (Click rejects it before the command runs); the CI runner passes valid arguments, so a check never reports it |
 | 3 | `EXIT_RUNTIME` | CLI/engine/Git execution failed |
 | 4 | `EXIT_FINDINGS` | evidence mismatch, blocking drift, staged-pattern hit |
 | 5 | `EXIT_CAPACITY` | preflight capacity refusal |
 | 6 | `EXIT_PARTIAL` | reserved: `decoy run` best-effort partial delivery; `decoy ci` never returns it |
+| 7 | `EXIT_WARNINGS` | validation warnings with `fail_on_warning: true` |
 
-Precedence across checks: **5 > 3 > 1 > 6 > 4 > 2 > 0**. Report `status`:
+Precedence across checks: **5 > 3 > 2 > 1 > 6 > 4 > 7 > 0**. Report `status`:
 `ok` | `noop` (only genuinely inapplicable work, e.g. nothing staged) | `findings` |
 `partial` (a selected check did not complete, alongside any completed check, or the staged
 scan could not cover every selected blob) | `refused` (no selected check could run). A
@@ -95,7 +96,7 @@ refuses the manifest in every command, and `report diff` reads each side's outpu
 manifest's own project. Every
 reader (`ci check` and the `decoy report` commands) parses the file through one strict reader
 with the schema the writer checks its own output against: the top level must be a JSON object,
-`schema_version` exactly `cli-local-1`, `path_base` absent or `"project"`, `pipeline_path`,
+`schema_version` `cli-evidence/v1` or the older `cli-local-1`, `path_base` absent or `"project"`, `pipeline_path`,
 `pipeline_fingerprint` and `manifest_hash` non-empty strings, both fingerprint groups objects
 of entries with a non-empty `path` and a string or null `fingerprint`, and the other known
 fields of their exact recorded type (`true` is not an integer and `"12"` is not a number, for

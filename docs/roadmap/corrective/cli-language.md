@@ -32,7 +32,7 @@ Themes (added 2026-12-11; the counts come from keyword matching, so read them as
 - [BV-E1, 2026-12-11] the serializer None-pop block repeats for `reference_date` and `behavior_version`; make it one key list.
 - [CC1, 2026-11-13] the CC1 plan still says a nameless pipeline outside a project is refused (stem-slug chosen; amend plan). Run-level quarantine and --chunked refusals are attributed to the first table. Unicode line/paragraph separators remain valid object-key characters. [bucket: 1.x patch]
 - [CI-L1+CI-X, 2026-11-06] Config-file index overrides not caught: `PIP_CONFIG_FILE`, `UV_CONFIG_FILE`, `uv --config-file`, `pip config set global.index-url` (-3). [bucket: 1.x patch]
-- [CLI #166 SCAN-MULTI S1c.1, 2026-11-10] Plan errata: SCAN-MULTI plan says usage errors exit 2; CLI EXIT_USAGE is 1. Plan Placement table names flat cli/ paths; fix to cli/io and sub-package. [bucket: 1.x patch]
+- [CLI #166 SCAN-MULTI S1c.1, 2026-11-10] Plan errata: SCAN-MULTI plan says usage errors exit 2; CLI EXIT_INPUT is 1. Plan Placement table names flat cli/ paths; fix to cli/io and sub-package. [bucket: 1.x patch]
 - [CLI registry, 2026-11-14] generic refusal namespace; move `layout.report_source_ambiguous` out of `layout.`. [bucket: before 1.0 freeze: Renames a reason namespace; do before CLI 1.0 freeze]
 - [CLI repin, 2026-12-03] 0.28.7: FIT-CODES-TEXT--CLI-REPIN): the CLI passes `native_threads=1` to `run_mask_chunked` to keep the old default. Honoring `--threads` in chunked runs is a separate change.
 - [CLI repin, 2026-12-07] two CLI tests import the engine-private `Disposition`. Use a public name when the engine exports one.
@@ -41,7 +41,7 @@ Themes (added 2026-12-11; the counts come from keyword matching, so read them as
 - [CX-1 input, 2026-11-13] P6 #241 adds `cli/project/_common.py`, one more command-local JSON/default/quiet error renderer. When CX-1 builds `ui/output.py::emit_error`, fold this copy into its shrink-only baseline. P6 also carries corrective backlog items: a marker-surface umask proof, plan/docs still saying `show` names the marker, and P6 placement-table drift. [bucket: 1.x patch]
 - [DECOY-LANG S5, 2026-11-29] Plan text drift: plan "Exit paths" says convert -o uses write_local_target (0600); code uses staged_local_target (umask, keeps mode). Update the plan.
 - [DECOY-LANG S5, 2026-11-29] `_convert.py:44` `_same_file` is the 4th samefile wrapper (_atomic.py:622, cli/io/_layout.py:86/97, cli/evidence.py:562). Fold into one helper.
-- [DECOY-LANG S5, 2026-11-29] `_fmt.py:96` `--check` exits via EXIT_USAGE (value right, name misleading).
+- [DECOY-LANG S5, 2026-11-29] `_fmt.py:96` `--check` exits via EXIT_INPUT (value right, name misleading).
 - [DECOY-LANG S5, 2026-11-29] `_convert.py:117-124` lowers the `.decoy` file twice (gate, then load_pipeline). Reuse the gate's pipeline.
 - [DECOY-LANG S5, 2026-11-29] Not verified: CRLF/BOM input to fmt.
 - [DECOY-LANG S5, 2026-11-29] `convert -o out.yaml` where out.yaml is a symlink to a `.decoy` file replaces the link target with YAML; check the resolved destination's kind. `convert -o /dev/stdout --json` writes the compiled YAML before the JSON object; require a regular-file destination in JSON mode.
@@ -131,7 +131,7 @@ Themes (added 2026-12-11; the counts come from keyword matching, so read them as
 - [NO-ROW, 2026-11-14] `run --all` summary and broken-child records use status "failed" next to decoy-error-v1 "error"; pick one word or document the summary schema. [bucket: either: 1.x if only documented, else 2.0 (renames summary status value)]
 - [NO-ROW, 2026-11-14] `--duckdb-source TABLE=DB` is forwarded to every `--all` child; check what a child that does not declare TABLE does. [bucket: 1.x patch]
 - [NO-ROW, 2026-11-15] plan P3 says `--json` suppresses the check, but only piped `--json` does; amend P3 in RW-C2b or scan argv. [bucket: 1.x patch]
-- [VALIDATE-JSON-SHAPES, 2026-12-11] `decoy validate --json` and `validate config` emit different error shapes. (source: CLI inbox.md) [bucket: 1.0, before the freeze]
+- [VALIDATE-JSON-SHAPES, 2026-12-11, DONE 2026-12-14 in CLI #648] `decoy validate --json` and `validate config` emit different error shapes. (source: CLI inbox.md) [bucket: 1.0, before the freeze]
 - [VALIDATE-SECRET, 2026-12-11] `decoy validate` passes a keyed pipeline with no mask secret, then `run` fails. (source: CLI groups/config.md#VALIDATE-SECRET)
 - [VAR-TOKEN-REFUSE S1, 2026-12-04] (1) a `${x}` inside a YAML `!!set` member is not scanned; walk set members and report the containing field. (2) a literal key spelled like `field[0]` beside a list `field` makes the position lookup point at the list item's line; keep literal key segments or fall back to a file-level position. (3) the token regex is quadratic on a scalar with many `${` and no `}`; find the first `${` once, then one search for `}`. Low priority: implausible in real configs; the refusal is an accident guard, not a boundary.
 - [X0a platform, undated] The gate does not pass --slice, so "new inventories only in the introducing slice" is inactive in gate mode (engine derives it from the diff; align platform). [bucket: 1.x patch]

@@ -21,8 +21,9 @@ from typer.testing import CliRunner
 
 import decoy
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from tests.csv_sources import file_source
+from tests.demo_pin import DEMO_MASKED_SHA256, run_pinned_demo
 from tests.e2e.test_source_format_dispatch import (
     _COLUMNS,
     _LAYOUT,
@@ -44,7 +45,6 @@ _PAR1 = b"PAR1"
 _DETOKENIZE_PARQUET_SHA256 = "af79fcce22552ef79447e2ef4ba35bb6fd3cba32bb4eef2f3e3bd3f524b1e980"
 # Regenerated: CSV writer moved to pyarrow (CSV-WRITE-FAST), from `decoy demo` on the slice head.
 # Engine 0.28.14 (NATIVE-THREADS-DEFAULT S2d) changed the positional faker draws of the demo.
-_DEMO_MASKED_SHA256 = "c62c7033e3a5e61357d2d5bc15a329c1e987741504e7bbb49b80362ead4a8723"
 _CSV_HEADER = b'"id","name","age"'
 
 
@@ -133,7 +133,7 @@ def test_mismatched_suffix_is_refused_before_reading(
 ) -> None:
     config = _write_config(tmp_path, _target("parquet", tmp_path / "out2.csv"))
     result = runner.invoke(app, ["run", str(config)])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert not (tmp_path / "out2.csv").exists()
     flat = " ".join(result.output.split())
     for word in ("people", "parquet", ".csv"):
@@ -142,7 +142,7 @@ def test_mismatched_suffix_is_refused_before_reading(
 
     _refuse_reads(monkeypatch)
     again = runner.invoke(app, ["run", str(config)])
-    assert again.exit_code == EXIT_USAGE, again.output
+    assert again.exit_code == EXIT_INPUT, again.output
 
 
 # (declared format, file name, expected result)
@@ -179,7 +179,7 @@ def test_declared_format_rule(
         _refuse_reads(monkeypatch)
     result = runner.invoke(app, ["run", str(config)])
     if expect == "refused":
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert not out.exists()
         return
     assert result.exit_code == 0, result.output
@@ -238,7 +238,7 @@ def test_chunked_refuses_fixed_width_target_before_any_write(tmp_path: Path) -> 
         },
     )
     result = runner.invoke(app, ["run", str(config), "--chunked"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert not (tmp_path / "a.csv").exists()
     assert not (tmp_path / "b.txt").exists()
 
@@ -251,7 +251,7 @@ def test_chunked_refuses_container_archive_before_any_read(
     config = _csv_config(tmp_path, {"a": _target("csv", out)})
     _refuse_reads(monkeypatch)
     result = runner.invoke(app, ["run", str(config), "--chunked", "--chunk-size", "2"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "--chunked" in result.output
     assert not out.exists()
 
@@ -326,7 +326,7 @@ def test_mask_api_and_tokenize_use_the_rule(
     tok.mkdir()
     cfg = _tokenize_pipeline(tok, _TOKENIZE_COLS, out_name="out.csv", out_format="parquet")
     result = runner.invoke(app, ["tokenize", str(cfg), "--vault", str(tok / "v.db")])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert not (tok / "out.csv").exists()
 
 
@@ -366,11 +366,9 @@ def test_demo_writer_uses_the_rule(tmp_path: Path) -> None:
     sink.deliver_outputs(config, outputs)
     assert (tmp_path / "x.dat").read_bytes().startswith(_PAR1)
 
-    result = runner.invoke(app, ["demo", "--dir", str(tmp_path / "demo")])
+    result, digest = run_pinned_demo(runner, tmp_path / "demo")
     assert result.exit_code == 0, result.output
-    masked = (tmp_path / "demo" / "customers_masked.csv").read_bytes()
-    # Pinned on the CSV-WRITE-FAST head; the bundled demo output must not change after this.
-    assert hashlib.sha256(masked).hexdigest() == _DEMO_MASKED_SHA256
+    assert digest == DEMO_MASKED_SHA256
 
 
 def test_vault_reversal_outputs_follow_the_suffix(tmp_path: Path) -> None:
@@ -523,7 +521,7 @@ def test_uncompressed_formats_refuse_a_compression_suffix(
     )
     _refuse_reads(monkeypatch)
     result = runner.invoke(app, ["run", str(config)])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert not out.exists()
     flat = " ".join(result.output.split())
     assert "compression" in flat
@@ -538,7 +536,7 @@ def test_vault_reversal_outputs_refuse_a_compression_suffix(tmp_path: Path) -> N
     result = runner.invoke(
         app, ["unmask", str(cfg), str(unmask_dir / "masked.csv"), "-o", str(out)]
     )
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert not out.exists()
 
     tok = tmp_path / "tok"
@@ -549,7 +547,7 @@ def test_vault_reversal_outputs_refuse_a_compression_suffix(tmp_path: Path) -> N
     out = tok / "out.parquet.gz"
     args = ["detokenize", str(tcfg), str(tok / "tokenized.csv"), "--vault", str(vault)]
     result = runner.invoke(app, [*args, "-o", str(out)])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert not out.exists()
     assert "compression" in " ".join(result.output.split())
     assert str(tok) not in result.output

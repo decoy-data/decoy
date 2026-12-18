@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 from decoy_engine.safe_output import WITHHELD, strict_checks
 
-from decoy._safe_messages import SinkMissError
+from decoy._safe_messages import SinkMissError, legacy_text
 from decoy.cli.gate._layers import GateFinding
 from decoy.cli.gate._run import _message
 from decoy.cli.preflight._result import _CheckResult
@@ -71,5 +71,8 @@ def test_preflight_check_result_checks_the_message() -> None:
 
 def test_a_plain_str_still_passes_the_legacy_boundaries() -> None:
     with strict_checks():
-        assert _CheckResult(name="n", status="pass", message="fine").to_dict()["message"] == "fine"
-        emit_error(setup_output(True, False, False), "x", "fine")
+        assert (
+            _CheckResult(name="n", status="pass", message=legacy_text("fine")).to_dict()["message"]
+            == "fine"
+        )
+        emit_error(setup_output(True, False, False), "x", legacy_text("fine"))

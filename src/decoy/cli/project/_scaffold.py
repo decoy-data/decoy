@@ -25,7 +25,7 @@ import typer
 
 from decoy._config_file import PIPELINE_SUFFIXES, is_decoy_path
 from decoy._safe_messages import SafeMessageError, text_of
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io import (
     PIPELINE_NAME_INVALID,
     PIPELINES_DIR,
@@ -264,7 +264,7 @@ def target_text(source: Path, file_format: str) -> str:
 def _refuse(state: OutputState, failure: LayoutError | ScaffoldRefused) -> NoReturn:
     """Print a placement refusal (a `layout.*` code or fixed text) and exit 1."""
     emit_error(state, "init", text_of(failure), code=failure.code)
-    raise typer.Exit(code=EXIT_USAGE)
+    raise typer.Exit(code=EXIT_INPUT)
 
 
 def resolve_destination(
@@ -308,7 +308,7 @@ def resolve_destination(
     if destination.is_member and destination.name is None and destination.root is not None:
         if state.mode is not OutputMode.default:
             emit_error(state, "init", _init_text.name_needed())
-            raise typer.Exit(code=EXIT_USAGE)
+            raise typer.Exit(code=EXIT_INPUT)
         try:
             destination = member_placement(
                 destination.root, typer.prompt("Pipeline name").strip(), kind_of(argument)

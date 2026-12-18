@@ -14,15 +14,20 @@ from pathlib import Path
 
 import pytest
 from packaging_tools import build_bundle
+from packaging_tools import stage_licences as sl
 from packaging_tools.verified_install import StepFailed
 from tests.unit.release._set_fixture import sbom_document
 from tests.unit.release._stage_fixture import (
+    MODEL_PIN,
     ROOT,
+    fake_install,
     install_spy,
     load_rel_inputs,
-    make_interpreter,
+    make_interpreter_archive,
+    model_wheel,
+    ner_model,
+    pin_archive,
     write_dist_info,
-    write_installed,
 )
 
 VERSION = "1.0.0"
@@ -39,6 +44,13 @@ cp "$1" "$CTL/pins.seen"
 [ -f "$CTL/no_output" ] && exit 0
 cp "$CTL/sbom.json" "$2"
 """
+
+
+@pytest.fixture(autouse=True)
+def _no_wheel_notice_check(monkeypatch):
+    """These tests fake the wheels (not real zips) and the install, so there is nothing to compare.
+    `test_stage_licences.py` covers the check itself."""
+    monkeypatch.setattr(sl, "check_stage_carries_wheel_notices", lambda stage, wheels: None)
 
 
 def _write_dist(stage: Path, name: str, version: str) -> None:
@@ -186,17 +198,20 @@ class Built:
         monkeypatch.setattr(
             build_bundle,
             "subprocess",
-            install_spy(self.installs, extra_dists=(("NumPy", "2.2.6"), ("pip", "25.0"))),
+            install_spy(self.installs, extra_dists=(("NumPy", "2.5.5"), ("pip", "25.0"))),
         )
-        self.py = make_interpreter(tmp_path / "py", tmp_path / "ctl")
-        self.inputs = self.rel.ReleaseInputs("native-v0.1.0", "0.1.0", "3.12.16")
+        self.py = make_interpreter_archive(tmp_path, tmp_path / "ctl")
+        pin_archive(monkeypatch, self.py)
+        self.inputs = self.rel.ReleaseInputs(
+            "native-v0.1.0", "0.1.0", "3.12.16", ner_model(self.rel)
+        )
 
     def stage(self, out: str = "out") -> Path:
         return self.rel.stage(
             version=VERSION,
             target=TARGET,
-            python_src=self.py,
-            wheels=[],
+            python_archive=self.py,
+            wheels=[model_wheel(self.tmp_path / "models")],
             out_dir=self.tmp_path / out,
             inputs=self.inputs,
         )
@@ -217,7 +232,7 @@ def test_the_stage_carries_the_sbom_and_the_legal_files(built, monkeypatch):
     assert {build_bundle.SBOM_NAME, "LICENSE.md", "NOTICE"} <= listed
     assert build_bundle.stage_tree_clean(stage, version=VERSION, target=TARGET)
     seen = (built.ctl / "pins.seen").read_text()
-    assert seen == "numpy==2.2.6\npip==25.0\n"
+    assert seen == "numpy==2.5.5\n"  # pip is removed after the install
     assert seen == build_bundle.stage_pins(stage, root=built.root)
     calls = sorted(built.ctl.glob("call.*.env"))
     assert len(calls) == 2
@@ -227,8 +242,10 @@ def test_the_stage_carries_the_sbom_and_the_legal_files(built, monkeypatch):
     # Neither the pin list nor the tool output is left inside the stage.
     assert {p.name for p in stage.iterdir()} == {
         "BUNDLE_INFO.json",
+        "LICENCE_REVIEW.json",
         "LICENSE.md",
         "NOTICE",
+        "THIRD_PARTY_LICENSES",
         "decoy",
         "manifest.json",
         "python",
@@ -277,18 +294,17 @@ def test_two_release_builds_give_identical_archive_bytes(built):
 
 @pytest.fixture
 def dev_parts(tmp_path, monkeypatch):
-    monkeypatch.setattr(build_bundle, "_run", lambda cmd, env=None: write_installed(cmd[0]))
+    monkeypatch.setattr(build_bundle, "_run", fake_install)
     wheels = tmp_path / "wheels"
     wheels.mkdir()
-    return {
-        "python_src": make_interpreter(tmp_path / "py", tmp_path / "ctl"),
-        "wheels_dir": wheels,
-    }
+    archive = make_interpreter_archive(tmp_path, tmp_path / "ctl")
+    pin_archive(monkeypatch, archive)
+    return {"python_archive": archive, "wheels_dir": wheels}
 
 
 def test_the_dev_bundle_has_the_legal_files_and_no_sbom(dev_parts, tmp_path):
     made = build_bundle.build_bundle(
-        version=VERSION, target=TARGET, out_dir=tmp_path / "out", **dev_parts
+        version=VERSION, target=TARGET, out_dir=tmp_path / "out", ner_model=MODEL_PIN, **dev_parts
     )
     stage = made["stage"]
     for name in ("LICENSE.md", "NOTICE"):
@@ -310,13 +326,14 @@ def test_a_missing_legal_file_is_a_coded_refusal(dev_parts, tmp_path, monkeypatc
         version=VERSION,
         target=TARGET,
         out_dir=tmp_path / "out",
+        ner_model=MODEL_PIN,
         **dev_parts,
     )
 
 
 def test_add_sbom_rewrites_the_manifest_from_the_stage_itself(dev_parts, tmp_path):
     stage = build_bundle.assemble_stage(
-        version=VERSION, target=TARGET, out_dir=tmp_path / "out", **dev_parts
+        version=VERSION, target=TARGET, out_dir=tmp_path / "out", ner_model=MODEL_PIN, **dev_parts
     )
     build_bundle.add_sbom(stage, b'{"a": 1}')
     assert (stage / build_bundle.SBOM_NAME).read_bytes() == b'{"a": 1}'

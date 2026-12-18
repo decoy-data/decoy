@@ -527,7 +527,7 @@ class DriftCheck(_Strict):
 
 
 class EvidenceCheck(_Strict):
-    """Verify a cli-local-1 evidence manifest with the `report verify` fingerprint check."""
+    """Verify a cli-evidence/v1 (or older cli-local-1) evidence manifest with the `report verify` fingerprint check."""
 
     id: Id
     manifest: RepoPath

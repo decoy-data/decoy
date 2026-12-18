@@ -29,7 +29,7 @@ Examples:
 
     The projects under ~/clients, as JSON.
 
-Exit codes: 0 listed (nothing found is not an error); 2 DIR does not exist. A folder with an
+Exit codes: 0 listed (nothing found is not an error); 1 DIR does not exist. A folder with an
 unusable decoy.yaml is skipped and reported as a warning.
 """
 

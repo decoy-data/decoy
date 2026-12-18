@@ -11,10 +11,12 @@ import sys
 import traceback
 from enum import Enum
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import typer
 
 from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
+from decoy._safe_messages import LegacyText, checked_or_legacy_str, legacy_text, render
 from decoy._version import __version__
 from decoy.ci import reporting
 from decoy.ci.contracts import MANIFEST_UNREADABLE_HINT, NOTE_TEXTS, SafeCiReport
@@ -28,8 +30,12 @@ from decoy.ci.runner import (
     run_checks,
     unexpected_failure_report,
 )
-from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME
+from decoy.safe_url import NOT_SHOWN
 from decoy.ui.output import setup_output
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
 
 ci_app = typer.Typer(
     name="ci",
@@ -55,8 +61,8 @@ Examples:
 
     What the pre-commit hook runs (config-only validation plus the staged scan).
 
-Exit codes: 0 clean; 1 invalid input or validation errors; 2 blocking warnings;
-3 runtime failure; 4 findings; 5 capacity refusal. See docs/ci-contracts.md.
+Exit codes: run `decoy explain exit-codes` for the table; docs/ci-contracts.md has the
+`decoy ci` meanings.
 Decoy never uploads or comments; uploads belong to your CI workflow.
 """
 
@@ -75,9 +81,10 @@ def _render(report: SafeCiReport, fmt: ReportFormat) -> str:
     return reporting.render_json(report)
 
 
-def _refuse(message: str) -> typer.Exit:
-    typer.echo(f"error: {message}", err=True)
-    return typer.Exit(code=EXIT_USAGE)
+def _refuse(message: LegacyText | SafeText) -> typer.Exit:
+    shown = render(checked_or_legacy_str(message, site="ci.refuse"))
+    typer.echo(f"error: {shown}", err=True)
+    return typer.Exit(code=EXIT_INPUT)
 
 
 def _safe_target(raw: str, root: Path) -> Path:
@@ -96,13 +103,13 @@ def _safe_target(raw: str, root: Path) -> Path:
         final = parent / target.name
         unsafe_final = final.is_symlink() or (final.exists() and not final.is_file())
     except (RuntimeError, OSError, ValueError):
-        raise _refuse("the output path could not be resolved safely") from None
+        raise _refuse(legacy_text("the output path could not be resolved safely")) from None
     if not inside:
-        raise _refuse("an output path must be inside the repository")
+        raise _refuse(legacy_text("an output path must be inside the repository"))
     if not parent_is_dir:
-        raise _refuse("the output directory does not exist")
+        raise _refuse(legacy_text("the output directory does not exist"))
     if unsafe_final:
-        raise _refuse("an output path must be a regular file, not a symlink")
+        raise _refuse(legacy_text("an output path must be a regular file, not a symlink"))
     return final
 
 
@@ -167,11 +174,11 @@ def check(
     sink_path: Path | None = None
     if unsafe_debug_log is not None:
         if str(unsafe_debug_log) == "-":
-            raise _refuse("the debug log must be a file, never stdout")
+            raise _refuse(legacy_text("the debug log must be a file, never stdout"))
         sink_path = _safe_target(str(unsafe_debug_log), root)
     out_path = None if to_stdout else _safe_target(output, root)
     if sink_path is not None and out_path is not None and sink_path == out_path:
-        raise _refuse("the debug log must not be the report path")
+        raise _refuse(legacy_text("the debug log must not be the report path"))
     sink = DebugSink(sink_path)
     for trace in deferred:
         sink.add("manifest-load", trace)
@@ -214,7 +221,7 @@ def check(
 
     if not quiet:
         if manifest_unreadable:
-            typer.echo(MANIFEST_UNREADABLE_HINT.format(path=manifest), err=True)
+            typer.echo(MANIFEST_UNREADABLE_HINT.format(path=NOT_SHOWN), err=True)
         machine_on_stdout = to_stdout and format_ in (ReportFormat.json, ReportFormat.sarif)
         if PRECOMMIT_NOTE in report.notes and not machine_on_stdout:
             typer.echo(NOTE_TEXTS[PRECOMMIT_NOTE], err=True)

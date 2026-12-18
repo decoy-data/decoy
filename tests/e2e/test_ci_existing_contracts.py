@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_OK, EXIT_USAGE, EXIT_WARNINGS
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, EXIT_OK, EXIT_WARNINGS
 from tests.ci_support import (
     CLEAN_PIPELINE,
     make_evidence,
@@ -35,7 +35,10 @@ def test_validate_gate_json_shape_is_unchanged(tmp_path: Path) -> None:
     proc = run_decoy(["validate", "pipeline.yaml", "--json"], repo)
     assert proc.returncode == EXIT_OK, proc.stderr
     payload = json.loads(proc.stdout)
-    assert list(payload) == ["command", "status", "config", "messages"]
+    # VJ: `checks_run` joined the document so `validate config` and `validate` print one shape.
+    assert list(payload) == ["command", "status", "config", "messages", "checks_run"]
+    checks_run = payload.pop("checks_run")
+    assert checks_run and all(isinstance(name, str) for name in checks_run)
     assert payload == {
         "command": "validate",
         "status": "ok",
@@ -48,7 +51,7 @@ def test_validate_gate_config_error_keeps_null_location_and_exit(tmp_path: Path)
     repo = _repo(tmp_path)
     write(repo, "bad.yaml", CLEAN_PIPELINE.replace("person_email", "not_a_real_provider"))
     proc = run_decoy(["validate", "bad.yaml", "--json"], repo)
-    assert proc.returncode == EXIT_USAGE
+    assert proc.returncode == EXIT_INPUT
     (msg,) = json.loads(proc.stdout)["messages"]
     assert list(msg) == ["layer", "severity", "code", "message", "location"]
     assert (msg["layer"], msg["severity"], msg["code"]) == ("config", "error", "unknown_provider")

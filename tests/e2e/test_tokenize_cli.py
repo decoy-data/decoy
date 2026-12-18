@@ -25,7 +25,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
@@ -236,7 +236,7 @@ class TestFailClosed:
                 str(tmp_path / "does_not_exist.db"),
             ],
         )
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "vault_not_found" in result.output
         assert not (tmp_path / "tokenized.detokenized.csv").exists()
 
@@ -254,7 +254,7 @@ class TestFailClosed:
             app,
             ["detokenize", str(wrong), str(tmp_path / "tokenized.csv"), "--vault", str(vault)],
         )
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "fail-closed" in result.output
         assert not (tmp_path / "tokenized.detokenized.csv").exists()
 
@@ -267,14 +267,14 @@ class TestFailClosed:
         result = runner.invoke(
             app, ["detokenize", str(cfg), str(tmp_path / "tokenized.csv"), "--vault", str(junk)]
         )
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "vault_not_a_token_vault" in result.output
 
     def test_tokenize_without_tokenize_column_fails_closed(self, tmp_path: Path) -> None:
         cols = [{"name": "id", "strategy": "passthrough"}, {"name": "email", "strategy": "redact"}]
         cfg = _pipeline(tmp_path, cols)
         result = runner.invoke(app, ["tokenize", str(cfg), "--vault", str(tmp_path / "t.db")])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "no column declares" in result.output
 
     def test_tokenize_column_without_namespace_fails_closed(self, tmp_path: Path) -> None:
@@ -284,7 +284,7 @@ class TestFailClosed:
         ]
         cfg = _pipeline(tmp_path, cols)
         result = runner.invoke(app, ["tokenize", str(cfg), "--vault", str(tmp_path / "t.db")])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "namespace" in result.output
 
     def test_tokenize_without_secret_fails_closed(self, tmp_path: Path) -> None:
@@ -294,7 +294,7 @@ class TestFailClosed:
         cfg = _pipeline(tmp_path, _TOKENIZE_COLS, with_secret=False)
         vault = tmp_path / "tokens.db"
         result = runner.invoke(app, ["tokenize", str(cfg), "--vault", str(vault)])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "tokenize_requires_secret" in result.output
         # Fail closed: no vault, no output.
         assert not vault.exists()
@@ -314,7 +314,7 @@ class TestFailClosed:
 
     def test_unresolvable_secret_gives_a_coded_error(self, tmp_path: Path, monkeypatch) -> None:
         """LOW: a shape-valid --mask-secret that cannot resolve (here an unset env
-        var) is a clean coded MaskSecretError at EXIT_USAGE, not the catch-all
+        var) is a clean coded MaskSecretError at EXIT_INPUT, not the catch-all
         'unexpected MaskSecretError' at EXIT_RUNTIME. The message stays value-free
         (the engine names the env var, never the secret) and no empty vault is
         left behind."""
@@ -332,14 +332,14 @@ class TestFailClosed:
                 "env:DECOY_TEST_UNSET_MASK_SECRET",
             ],
         )
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert "missing_mask_secret" in result.output
         assert "unexpected" not in result.output  # not the catch-all
         assert not vault.exists()
 
     def test_weak_secret_gives_a_coded_error(self, tmp_path: Path) -> None:
         """LOW: a resolvable but <32-byte secret is a coded weak_mask_secret at
-        EXIT_USAGE (value-free: a byte count, never the secret), not the
+        EXIT_INPUT (value-free: a byte count, never the secret), not the
         catch-all. The reported length is the only secret-derived fact."""
         weak = tmp_path / "weak.secret"
         weak.write_text("deadbeef", encoding="utf-8")  # 4 bytes decoded, < 32
@@ -350,7 +350,7 @@ class TestFailClosed:
             app,
             ["tokenize", str(cfg), "--vault", str(vault), "--mask-secret", f"file:{weak}"],
         )
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert "weak_mask_secret" in result.output
         assert "unexpected" not in result.output
 
@@ -369,7 +369,7 @@ class TestFailClosed:
         result = runner.invoke(app, ["tokenize", str(cfg), "--vault", str(vault)])
         # Engine 0.23.0 refuses a declared column the source lacks before any run starts,
         # so this is a usage error with the engine code, not a runtime failure.
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert "source_file.declared_column_missing" in result.output
         assert not vault.exists()  # no vault is left behind
 
@@ -417,7 +417,7 @@ class TestFailClosed:
                 "env:DECOY_TEST_UNSET_MASK_SECRET_2",
             ],
         )
-        assert second.exit_code == EXIT_USAGE, second.output
+        assert second.exit_code == EXIT_INPUT, second.output
         assert vault.exists()  # pre-existing vault kept
 
         # The earlier run's mappings are intact: detokenize still reverses its
@@ -495,7 +495,7 @@ class TestFormats:
         bad = tmp_path / "corrupt.parquet"
         bad.write_bytes(b"not a parquet file")
         result = runner.invoke(app, ["detokenize", str(cfg), str(bad), "--vault", str(vault)])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "detokenize_unreadable_target" in result.output
         assert not (tmp_path / "corrupt.detokenized.parquet").exists()
 
@@ -600,7 +600,7 @@ class TestOutputNotClobbered:
         result = runner.invoke(
             app, ["detokenize", str(cfg), str(tmp_path / "tokenized.csv"), "--vault", str(vault)]
         )
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert "detokenize_output_exists" in result.output
         assert existing.read_bytes() == b"precious"
 
@@ -618,7 +618,7 @@ class TestOutputNotClobbered:
         out = tmp_path / "tokenized.detokenized.csv"
         before = out.read_bytes()
         second = runner.invoke(app, ["detokenize", str(cfg), str(tsv_in), "--vault", str(vault)])
-        assert second.exit_code == EXIT_USAGE, second.output
+        assert second.exit_code == EXIT_INPUT, second.output
         assert "detokenize_output_exists" in second.output
         assert out.read_bytes() == before
 
@@ -655,7 +655,7 @@ class TestRequireAllColumns:
         result = runner.invoke(
             app, ["detokenize", str(cfg), str(tmp_path / "partial.csv"), "--vault", str(vault)]
         )
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert "detokenize_column_missing" in result.output
         assert "email2" in result.output
         assert not (tmp_path / "partial.detokenized.csv").exists()

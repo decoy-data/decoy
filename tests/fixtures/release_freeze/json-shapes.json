@@ -688,6 +688,7 @@
   },
   "validate": {
     "paths": {
+      "/checks_run[]": "string",
       "/command": "string",
       "/config": "string",
       "/messages": "[]",

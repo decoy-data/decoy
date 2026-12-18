@@ -6,7 +6,7 @@ names the release (CLI version and commit, engine tag and commit) and holds the 
 `SHA256SUMS`, so a smoke summary and the readiness instance can be tied to exactly these bytes.
 
     python -m packaging_tools.candidate --dist DIR --cli-version 1.0.0 --cli-sha SHA \\
-        --engine-tag v0.28.15 --engine-commit SHA
+        --engine-tag v0.28.17 --engine-commit SHA
 
 `read_candidate` is the one strict reader the smoke and `scripts/release/record_smoke.py` use,
 and the smoke summary's schema and step names live here so both sides read the same ones.
@@ -54,7 +54,23 @@ SUMMARY_SCHEMA = "decoy-release-smoke/v1"
 # secret in it) is gone, so a run that left it can never be recorded as green.
 # The steps `verified_install` runs, in order; the smoke then runs the rest of `SMOKE_STEPS`.
 INSTALL_STEPS = ("candidate", "version_document", "installer_key", "install")
-SMOKE_STEPS = (*INSTALL_STEPS, "bundle_key", "version", "doctor", "native", "template", "cleanup")
+SMOKE_STEPS = (
+    *INSTALL_STEPS,
+    "bundle_key",
+    "version",
+    "doctor",
+    "native",
+    "template",
+    # The bundled extras, then the proof that none of them wrote into the signed slot.
+    "models",
+    "ner",
+    "geo",
+    "imports",
+    "date_shift",
+    "mimesis",
+    "slot_verify",
+    "cleanup",
+)
 # Targets the smoke refuses and the log never takes this cycle, with the reason (5.4, Q5).
 GATED_TARGETS = {
     "windows-x86_64": "Windows is gated off this cycle (decoy.distribution.targets) and "

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, cast
 
+from decoy._safe_messages import LegacyText, legacy_text
+
 if TYPE_CHECKING:
     from decoy_engine.config import PipelineConfigError
     from decoy_engine.safe_output import SafeText
@@ -19,7 +21,7 @@ class _CodedProblem(Protocol):
     def text(self) -> str: ...
 
 
-def problem_text(problem: _CodedProblem) -> SafeText | str:
+def problem_text(problem: _CodedProblem) -> SafeText | LegacyText:
     """The text of one config problem: its code's fixed catalog summary, never the engine's prose.
 
     The engine writes a table, column or source name into the prose of some refusals, so only
@@ -34,7 +36,7 @@ def problem_text(problem: _CodedProblem) -> SafeText | str:
 
     code = str(problem.code)
     if is_checked_text_code(code):
-        return str(problem.text)
+        return legacy_text(str(problem.text))
     namespace, _, rest = code.partition(".")
     summary = safe_reason_summary("config", code) or (
         safe_reason_summary(namespace, rest) if rest else None

@@ -194,7 +194,7 @@ prerequisites that lane steps wait for. "Needs first" is the only place that lis
 | SCAN-DELIMITER flag, CSV-SOURCE-ENCODING, CSV-TARGET-DIALECT (fill) | 1.2 | 1.3, the three together (one plan) | none |
 | SRC-OUT-COMPARE (FB-020) | 1.2 | 1.3, with the post-mask comparison theme | Post-mask comparison edge cases (below); Post-scan gate modes and coverage (init) |
 | FB-051 | 1.2 | 1.4, with row 32 (the whole proof part moves as one unit) | rows 29 (1.1) and 32 |
-| SRC-PREFIX (fill) | 1.2 | 1.4 | row 64 (1.1) |
+| SRC-PREFIX | 1.1 (moved from 1.2, decided 2026-12-14) | 1.2 | row 64 (1.1) |
 | OPTIONAL-TABLES (fill) | 1.2 | 1.4 | PIPE-PARAMS (1.1) |
 | FB-024 | 1.3 | none | Command surface and refusal consistency (CLI) |
 | FB-023 (fill) | 1.3 | none | Command surface and refusal consistency (CLI) |

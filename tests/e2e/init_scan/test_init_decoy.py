@@ -23,6 +23,7 @@ from decoy import _mask_secret_guidance
 from decoy.__main__ import app
 from decoy._config_file import load_pipeline
 from tests.e2e.conftest import FakeModels
+from tests.keyed_secret import TEST_MASK_SECRET
 
 runner = CliRunner()
 MARKER = "MARKER-7f3a"
@@ -63,7 +64,9 @@ def _statements(text: str) -> list[str]:
     out: list[str] = []
     for raw in text.splitlines():
         line = raw.strip()
-        if not line or line.startswith(("#", "}", "mask ", "decoy ", "pipeline", "seed ")):
+        if not line or line.startswith(
+            ("#", "}", "mask ", "decoy ", "pipeline", "seed ", "secret ")
+        ):
             continue
         out.append(line)
     return out
@@ -148,17 +151,21 @@ def test_every_column_statement_ends_with_a_mark_and_has_its_note_above(
     shown = runner.invoke(app, ["validate", "config", "p.decoy", "--json"])
     assert shown.exit_code != 0
     doc = json.loads(shown.stdout)
-    assert doc["status"] == "error" and "has not been reviewed" in doc["error"]
+    assert doc["status"] == "error" and "error" not in doc
+    assert "has not been reviewed" in doc["messages"][0]["message"]
     assert len(doc["messages"]) == review_count  # one finding per mark, and nothing else
 
 
-def test_with_every_mark_removed_the_scaffold_validates_and_runs(two, workdir, mask_secret) -> None:
+def test_with_every_mark_removed_the_scaffold_validates_and_runs(two, workdir, monkeypatch) -> None:
     assert _init(*two, "--has-header", "-o", "p.decoy").exit_code == 0
     cleared = _clear_marks((workdir / "p.decoy").read_text(encoding="utf-8"))
     (workdir / "p.decoy").write_text(cleared, encoding="utf-8")
 
     assert runner.invoke(app, ["validate", "config", "p.decoy"]).exit_code == 0
-    ran = runner.invoke(app, ["run", "p.decoy", "--mask-secret", mask_secret])
+    monkeypatch.setenv(
+        "DECOY_MASK_SECRET", TEST_MASK_SECRET
+    )  # the scaffold declares env:DECOY_MASK_SECRET
+    ran = runner.invoke(app, ["run", "p.decoy"])
 
     assert ran.exit_code == 0, _text(ran)
     written = {p.name for p in workdir.rglob("*.masked.csv")}
@@ -179,7 +186,7 @@ def test_stdout_is_decoy_text_that_passes_the_pre_write_check(people, workdir, m
     assert runner.invoke(app, ["validate", "config", "copy.decoy"]).exit_code == 0
 
 
-def test_source_paths_resolve_from_the_files_folder(two, workdir, mask_secret) -> None:
+def test_source_paths_resolve_from_the_files_folder(two, workdir, monkeypatch) -> None:
     (workdir / "sub").mkdir()
     result = _init(*two, "--has-header", "-o", "sub/p.decoy")
     assert result.exit_code == 0, _text(result)
@@ -188,7 +195,8 @@ def test_source_paths_resolve_from_the_files_folder(two, workdir, mask_secret) -
     text = path.read_text(encoding="utf-8")
     assert 'csv("../people.csv"' in text and 'csv("../orders.csv"' in text
     path.write_text(_clear_marks(text), encoding="utf-8")
-    ran = runner.invoke(app, ["run", "sub/p.decoy", "--mask-secret", mask_secret])
+    monkeypatch.setenv("DECOY_MASK_SECRET", TEST_MASK_SECRET)
+    ran = runner.invoke(app, ["run", "sub/p.decoy"])
     assert ran.exit_code == 0, _text(ran)
 
 
@@ -393,11 +401,15 @@ def test_a_keyed_decoy_scaffold_carries_the_secret_guidance_and_the_hint(cards, 
     for needle in (
         "a mask secret is REQUIRED",
         _mask_secret_guidance.CODE,
-        "--mask-secret env:DECOY_MASK_SECRET",
+        "DECOY_MASK_SECRET",
         "decoy explain keys",
     ):
         assert needle in text, needle
     assert "global_settings" not in text  # the `.decoy` remedy is a `secret` line, not YAML
+    assert 'secret ref("env:DECOY_MASK_SECRET")' in text
+    assert not [
+        ln for ln in text.splitlines() if ln.startswith("#   decoy run ") and "--mask-secret" in ln
+    ]
     assert _mask_secret_guidance.INIT_HINT in " ".join(result.output.split())
 
 

@@ -182,11 +182,32 @@ consumer = "tests/sentry/defects/test_kind_canary.py"
 [[sentry]]
 id = "one-error-emitter"
 baseline = "tests/sentry/baselines/one-error-emitter.json"
+approved_growth = [
+  { key = "__main__.py::_root::b2f1d2b2f3a5", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
+  { key = "cli/ci.py::check::05437ff1a7a8", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
+  { key = "cli/ci.py::check::1af312bc376c", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
+  { key = "cli/ci.py::check::2cf8a25a9d29", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
+  { key = "cli/ci.py::check::3fef7632dfbb", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
+  { key = "cli/ci.py::check::61fbfe08edfd", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
+  { key = "cli/ci.py::check::b4ef47e3d22f", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
+  { key = "cli/ci.py::check::e3f0dc10bccf", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
+  { key = "cli/io/_pipelines.py::resolve_pipeline::50c9234f795e", decision = "owner 2026-11-24 standing: re-home after the F31 AC3b-1 typed-body edit; same site" },
+  { key = "cli/io/_pipelines.py::resolve_pipeline::e4584a260f68", decision = "owner 2026-11-24 standing: re-home after the F31 AC3b-1 typed-body edit (old key fded7ff3cc71); same site" },
+  { key = "cli/ci.py::_refuse::9c9b2919e345", decision = "owner 2026-11-24 standing: re-home after the F31 AC1h S0 sink edit; same site" },
+  { key = "cli/preflight/_render.py::_emit_preflight_result::6c0f825ad862", decision = "owner 2026-11-24 standing: re-home after the F31 AC1h S0 sink edit; same site" },
+  { key = "cli/validate.py::_emit_gate::a7cbc89a087a", decision = "owner 2026-11-24 standing: re-home after the F31 AC1h S0 sink edit; same site" },
+  { key = "cli/validate.py::_emit_result::81f07bbf860c", decision = "owner 2026-11-24 standing: re-home after the F31 AC1h S0 sink edit; same site" },
+]
 kind = "from_scan"
 
 [[sentry]]
 id = "cli-exception-text-copies"
 baseline = "tests/sentry/baselines/cli-exception-text-copies.json"
+kind = "from_scan"
+
+[[sentry]]
+id = "sink-untyped-text"
+baseline = "tests/sentry/baselines/sink-untyped-text.json"
 kind = "from_scan"
 
 [[sentry]]

@@ -33,7 +33,8 @@ CASES = {
         f"    other_id <- {TABLE_MARK[:-1]}x.id orphans preserve\n    keep a\n  }}\n}}",
     ),
     "let": PROGRAM.replace("seed 42", f"seed 42\n  let {LET_MARK} = hash").replace(
-        "ssn        : redact", f"ssn        : {LET_MARK[:-1]}x"
+        "first_name, last_name, email, ssn : redact",
+        f"first_name, last_name, email, ssn : {LET_MARK[:-1]}x",
     ),
 }
 MARKS = {"table": TABLE_MARK, "let": LET_MARK}

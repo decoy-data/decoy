@@ -854,10 +854,6 @@
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
    "count": 1
   },
-  "src/decoy/cli/validate.py::PLR0912": {
-   "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
-   "count": 1
-  },
   "src/decoy/distribution/first_install.py::PTH105": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
    "count": 1

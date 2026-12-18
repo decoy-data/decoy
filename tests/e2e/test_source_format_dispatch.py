@@ -24,7 +24,7 @@ from typer.testing import CliRunner
 import decoy
 from decoy.__main__ import app
 from decoy.api import ConfigValidationError
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.csv_sources import csv_source, file_source
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 
@@ -288,7 +288,7 @@ def test_missing_or_unknown_format_is_usage_error(tmp_path: Path, fmt):
         source["format"] = fmt
     config = _raw_config(tmp_path, source)
     result = runner.invoke(app, ["run", str(config)])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert not (tmp_path / "out.csv").exists()
     with pytest.raises(ConfigValidationError):
         decoy.mask(config=str(config))

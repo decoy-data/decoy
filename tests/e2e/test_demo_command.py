@@ -12,6 +12,7 @@ single-table demo runs end-to-end and produces customers_masked.csv,
 from __future__ import annotations
 
 import json as _json
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -142,6 +143,38 @@ def test_demo_masked_pipeline_yaml_is_v2_shape(tmp_path: Path):
     assert all(t.get("columns") for t in cfg["tables"])
 
 
+def test_demo_keyed_faker_rules_run_with_a_demo_secret_that_is_never_printed(tmp_path: Path):
+    """The faker rules are keyed (deterministic): the demo makes a secret, supplies it through
+    `mask_secret_ref`, keeps the file owner-only, and never prints its value."""
+    out = tmp_path / "one"
+    outputs = []
+    for _ in range(2):  # a rerun in the same folder reuses the secret
+        result = runner.invoke(app, ["demo", "--dir", str(out), "--json"])
+        assert result.exit_code == 0, result.output
+        secret = (out / "demo.secret").read_text(encoding="ascii")
+        assert secret not in result.output
+        outputs.append((out / "customers_masked.csv").read_text(encoding="utf-8"))
+    assert outputs[0] != (out / "customers.csv").read_text(encoding="utf-8")
+    assert outputs[0] == outputs[1]  # deterministic: same secret, same output
+    if os.name != "nt":
+        assert ((out / "demo.secret").stat().st_mode & 0o077) == 0
+
+
+def test_demo_secret_is_random_per_folder_and_flagged_in_the_pipeline(tmp_path: Path):
+    """No fixed secret ships in the source: two folders get two different secrets, and the
+    demo pipeline.yaml says the secret is for the demo only."""
+    secrets_seen = []
+    for name in ("a", "b"):
+        out = tmp_path / name
+        assert runner.invoke(app, ["demo", "--dir", str(out), "--json"]).exit_code == 0
+        secrets_seen.append((out / "demo.secret").read_text(encoding="ascii"))
+        head = (out / "pipeline.yaml").read_text(encoding="utf-8").splitlines()[0]
+        assert head.startswith("# demo-only secret;")
+        assert "decoy explain keys" in head
+    assert secrets_seen[0] != secrets_seen[1]
+    assert all(len(s) == 64 for s in secrets_seen)
+
+
 def test_demo_with_relative_out_dir_does_not_double_resolve(tmp_path: Path):
     """Dennis launch-readiness audit (2026-06-02) BLOCKER regression pin.
 
@@ -206,3 +239,13 @@ def test_demo_ref_helpers_are_gone():
 
     assert not hasattr(demo_module, "_generate_ref_datasets")
     assert not hasattr(demo_module, "_run_ref_demo")
+
+
+def test_demo_secret_is_created_once_and_an_existing_file_wins(tmp_path: Path):
+    """Two first runs must share one secret: the second finds the first's file and keeps it."""
+    from decoy.cli.demo import _write_demo_secret
+
+    first = _write_demo_secret(tmp_path)
+    kept = first.read_bytes()
+    assert _write_demo_secret(tmp_path) == first
+    assert first.read_bytes() == kept

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from decoy._display import Loc
@@ -50,10 +50,6 @@ class _CheckResult:
         """The plain text for a sink, after the safe-text check. The one reader of `message`."""
         return render(self.message)
 
-    def plain(self) -> _CheckResult:
-        """This check with its message as plain text, for a sink that prints a `str`."""
-        return replace(self, message=self.text)
-
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {
             "name": self.name,
@@ -71,7 +67,7 @@ class _CheckResult:
 class _PreflightAccumulator:
     checks: list[_CheckResult] = field(default_factory=list)
     # OOM checker v1 (T7): an INSUFFICIENT capacity verdict must exit
-    # EXIT_CAPACITY, not fold into the generic has_failures -> EXIT_USAGE
+    # EXIT_CAPACITY, not fold into the generic has_failures -> EXIT_INPUT
     # path -- tracked separately from `checks` status so the two exit
     # reasons can never be confused with each other.
     capacity_insufficient: bool = False

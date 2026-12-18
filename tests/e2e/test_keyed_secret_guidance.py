@@ -21,7 +21,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.templates import get_template, list_templates
 from tests.csv_sources import csv_source
 from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_REF, with_mask_secret
@@ -80,7 +80,7 @@ def _assert_actionable(text: str, *, flag: bool) -> None:
 def test_run_refusal_is_usage_and_names_the_cli_remedy(tmp_path: Path, strategy: str) -> None:
     cfg = _keyed_pipeline(tmp_path, strategy=strategy)
     result = runner.invoke(app, ["run", str(cfg)])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     _assert_actionable(result.output, flag=True)
     assert str(tmp_path) not in result.output
     assert not any(date in result.output for date in _SOURCE_DATES)
@@ -96,7 +96,7 @@ def test_run_refusal_json_error_is_the_same_fixed_text(tmp_path: Path) -> None:
         result = runner.invoke(
             app, ["run", str(_keyed_pipeline(tmp_path / sub, strategy=strategy)), "--json"]
         )
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         payload = json.loads(result.stdout)
         assert payload["status"] == "error"
         errors.append(payload["error"])
@@ -119,7 +119,7 @@ def test_run_refusal_chunked_matches_plain(tmp_path: Path, strategy: str) -> Non
         app,
         ["run", str(_keyed_pipeline(tmp_path / "c", strategy=strategy)), "--chunked", "--json"],
     )
-    assert plain.exit_code == chunked.exit_code == EXIT_USAGE, (plain.output, chunked.output)
+    assert plain.exit_code == chunked.exit_code == EXIT_INPUT, (plain.output, chunked.output)
     assert json.loads(plain.stdout)["error"] == json.loads(chunked.stdout)["error"]
     assert CODE in json.loads(chunked.stdout)["error"]
     assert not (tmp_path / "p" / "out.csv").exists()
@@ -133,7 +133,7 @@ def test_unmask_refusal_is_usage_and_names_the_config_key(tmp_path: Path, mask_s
     cfg = _keyed_pipeline(tmp_path)
     assert runner.invoke(app, ["run", str(cfg), "--mask-secret", mask_secret]).exit_code == 0
     result = runner.invoke(app, ["unmask", str(cfg), str(tmp_path / "out.csv")])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     # `decoy unmask` takes --mask-secret too, so its remedy names the flag and the config key.
     _assert_actionable(result.output, flag=True)
     assert "unmask failed" not in result.output
@@ -189,7 +189,8 @@ def test_keyed_templates_say_a_secret_is_required_and_unkeyed_do_not() -> None:
         if _engine_says_keyed(body):
             keyed.append(template.name)
             assert "a mask secret is REQUIRED" in body, template.name
-            assert "--mask-secret env:DECOY_MASK_SECRET" in body, template.name
+            assert "decoy run" in body and "--no-native" in body, template.name
+            assert "--mask-secret env:" not in body, template.name  # the file declares the ref
             assert "mask_secret_ref" in body and "file:" in body, template.name
             assert "openssl rand -hex 32" in body, template.name
             assert "decoy explain keys" in body, template.name
@@ -207,7 +208,8 @@ def test_init_preset_next_steps_name_the_secret_only_when_keyed(
         app, ["init", "--preset", preset, "-y", "-o", "pipeline.yaml"], input="\n\n"
     )
     assert result.exit_code == 0, result.output
-    assert ("--mask-secret env:DECOY_MASK_SECRET" in result.output) is keyed, result.output
+    assert ("DECOY_MASK_SECRET" in result.output) is keyed, result.output
+    assert "--mask-secret" not in result.output, result.output
     assert ("decoy explain keys" in result.output) is keyed, result.output
 
 
@@ -241,7 +243,8 @@ def test_init_scaffold_of_a_keyed_file_names_the_secret(
 
     assert secret_requirements_for_config(load_pipeline(Path(name), text=body).config), body
     assert "a mask secret is REQUIRED" in body
-    assert "--mask-secret env:DECOY_MASK_SECRET" in result.output, result.output
+    assert "DECOY_MASK_SECRET" in result.output, result.output
+    assert "--mask-secret" not in result.output, result.output
 
     argv = _printed_run_command(body)
     assert argv[0] == "run" and argv[1] == name, argv
@@ -334,7 +337,7 @@ def test_unmask_unresolvable_secret_ref_is_usage_not_runtime(
     assert runner.invoke(app, ["run", str(cfg)]).exit_code == 0
     monkeypatch.delenv("DECOY_TEST_MASK_SECRET")
     result = runner.invoke(app, ["unmask", str(cfg), str(tmp_path / "out.csv")])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "missing_mask_secret" in result.output, result.output
     assert "unmask failed" not in result.output
 
@@ -398,7 +401,7 @@ def test_every_route_prints_its_fixed_refusal_text(
         ),
     }[route]
     result = runner.invoke(app, [*argv, "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert json.loads(result.stdout)["error"] == expected
 
 
@@ -415,7 +418,7 @@ def test_unkeyed_date_shift_is_refused_on_every_run_route(tmp_path: Path, route:
         "run --chunked": ["run", str(cfg), "--chunked"],
     }[route]
     result = runner.invoke(app, [*argv, "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert json.loads(result.stdout)["error"] == guidance.RUN
     assert not any(date in result.output for date in _SOURCE_DATES)
     assert not (tmp_path / "out.csv").exists()

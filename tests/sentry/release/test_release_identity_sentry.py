@@ -1,7 +1,7 @@
 """AT-I2: the release identity is defined once, and every checked copy equals it.
 
 `decoy.distribution.release_identity` holds the repos, site origin and artifact base. This sentry
-keeps four things true:
+keeps these things true:
 
 1. Every `github.com/<owner>/<repo>` in the release inputs (the `[project.urls]` table, the
    engine line of `requirements-dev.lock`, both shell installers, the two Python installer
@@ -14,7 +14,9 @@ keeps four things true:
 4. A file named in (1) that does not exist yet is listed in `PENDING` with its owning slice;
    any other missing file fails. When a pending file lands, delete its row.
 
-5. The six docs files in `DOCS_FILES` never spell the old host, the contract doc spells the signing
+5. The signer principal in `install.sh` (`SSH_IDENTITY`) equals `SIGNING_PRINCIPAL`.
+
+6. The six docs files in `DOCS_FILES` never spell the old host, the contract doc spells the signing
    principal and the site origin from `release_identity`, and every `docs/schemas/*.schema.json`
    has an `$id` equal to the repo blob URL of its own path (AT-C7).
 
@@ -46,7 +48,12 @@ IDENTITY_MODULE = "src/decoy/distribution/release_identity.py"
 OLD_ORG = "louis" + "keep"
 
 REPOS = frozenset(
-    {release_identity.CLI_REPO, release_identity.ENGINE_REPO, release_identity.WEB_REPO}
+    {
+        release_identity.CLI_REPO,
+        release_identity.ENGINE_REPO,
+        release_identity.WEB_REPO,
+        release_identity.NER_MODEL_REPO,
+    }
 )
 # Host case-insensitive, an optional trailing dot, and `/` (URL) or `:` (scp-style git) before the
 # owner. Owner and repo compare exactly against REPOS.
@@ -78,6 +85,7 @@ IDENTITY_NAMES = frozenset(
         "CLI_REPO",
         "ENGINE_REPO",
         "WEB_REPO",
+        "NER_MODEL_REPO",
         "SITE_ORIGIN",
         "SIGNING_PRINCIPAL",
         "ARTIFACT_BASE",
@@ -217,6 +225,11 @@ def test_installer_default_equals_the_artifact_base():
 def test_default_version_url_is_site_origin_plus_path():
     assert version_document.DEFAULT_URL == release_identity.SITE_ORIGIN + "/cli/version.json"
     assert set(shell_version_urls().values()) == {version_document.DEFAULT_URL}
+
+
+def test_the_shell_signer_principal_equals_the_canonical_one():
+    text = (ROOT / "packaging_tools/install/install.sh").read_text(encoding="utf-8")
+    assert _one(r'^SSH_IDENTITY="([^"]*)"$', text) == release_identity.SIGNING_PRINCIPAL
 
 
 def test_release_identity_is_the_only_definition():
@@ -416,8 +429,13 @@ def test_the_install_notice_sits_directly_above_the_install_command():
 def test_documents_made_by_sign_set_name_only_identity_repos(tmp_path, release_pins, monkeypatch):
     """The generated `version.json` and `candidate.json` pass the repo check, and the same text
     with another artifact base is found."""
+    from packaging_tools import stage_licences
     from tests.unit.release._sign_fixture import build_run
+    from tests.unit.release._stage_fixture import licences_with_fixture_dependencies
 
+    monkeypatch.setattr(
+        stage_licences, "LICENCES_TOML", licences_with_fixture_dependencies(tmp_path)
+    )
     run = build_run(tmp_path, release_pins, monkeypatch)
     out = run.sign()
     texts = {
@@ -559,3 +577,36 @@ def test_row_94_owns_the_four_site_publishing_items():
         "smoke install",
     ):
         assert needle in row, needle
+
+
+def _roadmap_row(prefix: str) -> list[str]:
+    text = (ROOT / "docs/roadmap/groups/release.md").read_text(encoding="utf-8")
+    line = next(ln for ln in text.splitlines() if ln.startswith(prefix))
+    return [cell.strip() for cell in line.strip().strip("|").split(" | ")]
+
+
+def test_row_94_names_the_launch_docs_steps_as_its_last_item():
+    cells = _roadmap_row("| 94 |")
+    item, after = cells[1], cells[-1]
+    head, sep, fifth = item.partition("(5) ")
+    assert sep, "row 94 has no fifth item"
+    # The four RW-N items stay in front of the fifth one.
+    for n in ("(1) ", "(2) ", "(3) ", "(4) "):
+        assert head.count(n) == 1, n
+    assert "RDOC-D5C" in fifth and "RDOC-D5W" in fifth
+    assert "after the smoke install" in fifth
+    assert "Post-publish check" in fifth
+    assert "https://trydecoy.com/cli/install.sh" in fifth
+    assert "returns 200" in fifth and "verified installer" in fifth
+    assert "RDOC-D5C commit" in fifth
+    assert "RDOC-D5C" not in head and "RDOC-D5W" not in head
+    assert "row 92 through RDOC-P before publication" in after
+    assert "RDOC-D5C and RDOC-D5W follow publication and smoke" in after
+    assert "rows 90 to 93" not in after
+
+
+def test_row_93_after_cell_allows_the_row_92_launch_exception():
+    after = _roadmap_row("| 93 |")[-1]
+    assert "every row above" in after  # still the base rule
+    assert "except the row 92 launch work" in after
+    assert "G0" in after and "RDOC-D5C and RDOC-D5W follow publication" in after

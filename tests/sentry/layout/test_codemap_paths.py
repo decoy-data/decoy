@@ -31,6 +31,7 @@ KINDS = frozenset(
         "`decoy run` internals (phases, error arm, summary, evidence, notifications, vault commit)",
         "`decoy scan` internals (argument resolution, engine call, card and `--json`)",
         "Pre-run check gate shared by `validate`, `ci check` and `run`",
+        "Command-line usage rules (flag pairs that cannot go together)",
         "Source readers and target writers (owner rule 2026-11-06: new ones go here from now on)",
         "Project layout services: project root finder and `.decoy/` setup, pipeline names and claims, run folders, `out/`, the Windows path budget, the `layout.*` descriptors. Everything outside `src/decoy/cli/io/` imports them from the public `decoy.cli.io` package",
         "Exit codes",

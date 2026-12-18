@@ -81,6 +81,32 @@ written. The ones used most:
 | `shuffle` | Reorders the column's values among the rows |
 | `keep a, b` | Leaves columns unchanged |
 
+### Keyed rules need a mask secret
+
+`faker`, `hash`, `fpe`, `date_shift` and `tokenize` key their output with a mask secret. A run with
+none stops before it reads data, with `keyed_strategy_requires_secret`. Make a secret and pass it:
+
+```decoy
+decoy 1
+
+pipeline {
+  seed 7
+
+  mask people from csv("people.csv", header: true) to csv("out/people.csv") {
+    email : faker(person_email)
+    keep id
+  }
+}
+```
+
+```
+export DECOY_MASK_SECRET=$(openssl rand -hex 32)
+decoy run pipeline.decoy --mask-secret env:DECOY_MASK_SECRET
+```
+
+Or name it in the file with `secret ref("env:DECOY_MASK_SECRET")` and run without the flag. Give
+the reference in the file or on the command line, not both. See `decoy explain keys`.
+
 ### Dates such as 9999-12-31
 
 `date_shift` and `bucket_perturb` stop a run with `runtime/date_outside_strategy_range` when a

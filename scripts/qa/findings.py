@@ -1,35 +1,28 @@
 """Finding records: the host-side choke point for a tester's candidate, and the one publisher
 (plan 5.6, 5.7).
 
-The command line (`write`, `publish`) is `scripts/qa/findings_cli.py`; `python -m scripts.qa.findings`
-still reaches it. A tester never runs this module: it submits with `qa-submit`, which checks structure
-only. After the sandbox exits, the launcher passes each candidate to `write` (or `write_workflow`).
-Every write path scans with `ScanInputs.load`: the needles, the refusal set and the agent token.
+The command line is `scripts/qa/findings_cli.py`. A tester never runs this module: it submits with
+`qa-submit`, which checks structure only. The launcher passes each candidate to `write` (or
+`write_workflow`), and every write path scans with `ScanInputs.load`.
 
-Every kind rule lives in one registry, `KINDS`: a record's required, optional and forbidden fields,
-its repro policy and its triage destination. `EVENTS` is the registry of harness events, which are
-not findings and have no kind (`write_event`). The id grammar, the submission types, the file
-suffixes and the size limits come from `submission.py`.
+Every kind rule lives in one registry, `KINDS`: a record's fields, repro policy and triage
+destination. `EVENTS` registers harness events, which are not findings. Id grammar and size
+limits come from `submission.py`.
 
 `write` refuses a record that holds a needle or any scalar from the pass's refusal set, in any
-field or attached artifact, and an id that holds marker text. The structural fields and the tester
-come from the launcher's context file (`--context`, outside the tester's inbox); a candidate that
-sets one is refused. An id must start with the tester's name. Nothing is written on a refusal. A
-bundle (the artifacts and the record) is published under one exclusive per-id claim
-(`io.exclusive_claim`): first a durable manifest of the complete artifact-name set, then the
-artifacts, then the record as the commit marker. Two writers of one id take turns: the second
-finds the record and loses. A retry after a kill must name exactly the manifest's set.
+field or attached artifact, and an id that holds marker text. The launcher's context file fills
+the structural fields and the tester; a candidate that sets one is refused. An id must start with
+the tester's name. Nothing is written on a refusal. A bundle is published under one exclusive
+per-id claim (`io.exclusive_claim`): a manifest of the artifact names, the artifacts, then the
+record as the commit marker. A retry after a kill must name exactly the manifest's set.
 
-A `workflow-candidate` (persona P3) is one `<id>.workflow.yml` and no record. `write_workflow`
-scans it the same way and stores it under `<pass>/workflows/`; it is never triaged.
+A `workflow-candidate` (persona P3) is one `<id>.workflow.yml`, scanned the same way, never triaged.
 
 `publish` is the only QA code that writes under `docs/records` or posts to Slack. It checks every
-stored record with `check_stored` and sweeps the pass record and the Slack text first. A hit stops
-publication, as does a finding with no verdict or a verdict with no finding. The pass record lists
-the findings, a timing table, the coverage of each assigned group and the event counts.
+stored record and sweeps the pass record and the Slack text first; a hit stops it.
 
-Every refusal is a `Refused` with a fixed message that names the field and never the value. It is
-raised outside any handler, so it has no `__cause__` and no `__context__` that could carry text.
+An L4 `bug` has no tester-written repro: the host renders `repro.sh` from the case id, and
+`check_stored` compares it. Every refusal is a `Refused` with a fixed message naming the field.
 """
 
 from __future__ import annotations
@@ -50,29 +43,18 @@ else:
 from scripts.qa import checklist, derived_ids, results, submission
 from scripts.qa.corpus.manifest import load_manifest
 from scripts.qa.io import AlreadyPublished, exclusive_claim, publish_or_same, publish_private_once
+from scripts.qa.matrix import cases
 from scripts.qa.scan import ScanInputs as ScanInputs  # the one scan-input loader (plan 5.6)
 from scripts.qa.scan import with_token as with_token
-from scripts.qa.sweep import (
-    RefusalSet,
-    hits,
-    require_input,
-)
-from scripts.qa.textio import (
-    Refused,
-    decodings,
-    render,
-    strings,
-    unencodable,
-)
+from scripts.qa.sweep import RefusalSet, hits, require_input
+from scripts.qa.textio import Refused, decodings, render, strings, unencodable
 
-# The engine ships no py.typed marker, so mypy cannot type this one import.
+# The engine has no py.typed marker.
 from decoy.distribution.targets import SUPPORTED_TARGETS  # type: ignore[import-untyped]
 
 SCHEMA_VERSION = 1
-# The one descriptor of a record's fields and their types. `KINDS` below says which of them each
-# kind requires, may add or may not hold. The writer and the reader both validate through it, so
-# they cannot drift. Policy for members it does not list: the writer refuses them (a tester may
-# not invent fields), the reader accepts and drops them (a later minor version may add some).
+# The one descriptor of a record's fields and types; `KINDS` says which each kind requires, may add
+# or may not hold. The writer refuses an unlisted member; the reader accepts and drops it.
 FIELDS: dict[str, type] = {
     **dict.fromkeys(
         (
@@ -87,8 +69,7 @@ FIELDS: dict[str, type] = {
     "peak_rss_mib": int,
     "felt_slow": bool,
 }  # fmt: skip
-# Typed fields with a range: (low, high, low is exclusive). A number is metadata, never text, so
-# these skip the refusal-set lookup: a timing can equal a corpus number by chance.
+# Typed fields with a range (low, high, low exclusive); a number skips the refusal-set lookup.
 RANGES: dict[str, tuple[int, int, bool]] = {
     "exit": (0, 255, False),
     "wall_seconds": (0, 86_400, True),
@@ -166,17 +147,13 @@ KINDS: dict[str, FindingKind] = {
         ),
     )
 }
-# Harness and process events are not findings and have no kind. An event record holds the event
-# name, the tester, the lifecycle step and a count, never narrative text.
+# Events are not findings: a name, the tester, a step and a count, no text.
 EVENTS = derived_ids.EVENTS
-# Events an earlier launcher wrote: no longer emitted, but a pass that holds one still publishes.
+# Events an earlier launcher wrote: no longer emitted, but still published.
 READ_ONLY_EVENTS = frozenset({"export-failed", "recovery-blocked"})
 EVENT_FIELDS: dict[str, type] = {"event": str, "tester": str, "step": str, "count": int}
 MAX_EVENT_COUNT = 1_000_000
 
-
-# Each grammar is defined once and the structural registry points at it. The id grammar is the
-# submission descriptor's, so the sandbox and the host cannot disagree.
 ID_PATTERN = submission.ID_PATTERN
 VERSION_PATTERN = r"[0-9]+\.[0-9]+\.[0-9]+(?:(?:a|b|rc)[0-9]+)?(?:[-+.][0-9A-Za-z.-]{1,31})?"
 ID = submission.ID
@@ -186,8 +163,6 @@ PERSONA = re.compile(r"|P[1-9][0-9]?")
 DIGEST = re.compile(r"sha256:[0-9a-f]{2,64}")
 TIERS = frozenset({"V1", "V2-LOG"})
 SIZE_TIERS = frozenset({"S", "M", "L"})
-# The route enumeration (plan 15.2.2). A performance note's route is one of these labels, so a
-# pasted line or a table separator can never reach the pass record's Markdown.
 ROUTES = frozenset(
     ("pandas", "native", "chunked", "out-of-core", "subset-on", "subset-off", "bundle-linux-x86-64")
 )
@@ -200,8 +175,7 @@ def _corpus_ids() -> frozenset[str]:
 
 
 def _groups() -> frozenset[str]:
-    """The closed vocabulary of `group`: the roadmap's group keys, one file each under
-    `docs/roadmap/groups/`."""
+    """The closed vocabulary of `group`: the keys under `docs/roadmap/groups/`."""
     return frozenset(p.stem for p in GROUPS_DIR.glob("*.md"))
 
 
@@ -209,13 +183,9 @@ def _fits(rx: re.Pattern[str]) -> Callable[[str], bool]:
     return lambda value: rx.fullmatch(value) is not None
 
 
-# Harness-filled structural fields: typed metadata like the plan's metric fields. They come from
-# the trusted `HarnessContext`, never from the tester's candidate (a candidate that holds one is
-# refused). Each has a strict grammar or a closed vocabulary, is refused when it does not fit, and
-# then skips the refusal-set lookup, because a version such as `1.0.0` would otherwise collide with
-# a corpus value `0`. The needles scan still runs on every one. `proposed_tier` is the one tester
-# field here: a two-word vocabulary. Free text (`command`, `config`, `expected`, `actual`, `repro`,
-# `coordinate`) and the tester-chosen `id` keep the full lookup.
+# Structural fields come from the trusted `HarnessContext`, never from a candidate (`proposed_tier`
+# is the one tester field). Each has a grammar or closed vocabulary and skips the refusal-set
+# lookup (a version `1.0.0` would collide with a corpus `0`); the needles scan still runs.
 STRUCTURAL: dict[str, Callable[[str], bool]] = {
     "layer": _fits(LAYER),
     "persona": _fits(PERSONA),
@@ -228,25 +198,18 @@ STRUCTURAL: dict[str, Callable[[str], bool]] = {
     "kind": lambda value: value in KINDS,
     "tier": lambda value: value in SIZE_TIERS,
     "route": lambda value: value in ROUTES,
-    "corpus_item": lambda value: value in _corpus_ids(),
+    "corpus_item": lambda value: value in _corpus_ids() or value == cases.NO_INPUT,
     "checklist_group": lambda value: value in checklist.prefixes(),
 }
 CONTEXT_FIELDS = (
     "layer", "persona", "group", "platform", "cli_version", "engine_version", "bundle_digest",
     "corpus_item", "checklist_group",
 )  # fmt: skip
-# `corpus_item` is optional for some kinds, so the launcher sets it only when it has one.
-# `checklist_group` is set for layer L1 only (`checklist_problem`).
 CONTEXT_OPTIONAL = frozenset({"corpus_item", "checklist_group"})
-# The invariants of `scripts/qa/invariants/`, one module each. A finding may cite one as its source.
 INVARIANT_IDS = frozenset(f"I{n}" for n in range(1, 8))
 DOC_REF = re.compile(r"(docs/[A-Za-z0-9_./-]+):([1-9][0-9]*)")
-# The pass folder keeps a read-only copy of the public docs the testers read. A `doc` reference
-# is checked against it, so a line that exists in a checkout but not in the copy is refused.
 DOCS_SNAPSHOT = "docs-snapshot"
-# The triager's vocabulary. A tester never writes a verdict on their own finding.
 TRIAGE = ("confirmed", "not-reproduced", "duplicate", "v1", "v2-log", "docs-only")
-# The verdict file's descriptor. A verdict is written and read through it, as a record is.
 VERDICT_FIELDS: dict[str, type] = {"id": str, "triage": str}
 COORDINATE = re.compile(r"[a-z0-9][a-z0-9/-]{0,63}")
 PASS_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
@@ -408,7 +371,7 @@ def _validate(doc: Mapping[str, object], *, reading: bool, tester: str | None = 
     for name in RANGES:
         if name in doc and not _in_range(name, doc[name]):  # type: ignore[arg-type]
             raise _Invalid(f"{name} is out of range")
-    problem = checklist_problem(doc, reading=reading)
+    problem = checklist_problem(doc, reading=reading) or cases.l4_problem(doc, spec.repro)
     if problem is not None:
         raise _Invalid(problem)
     ident = str(doc["id"])
@@ -462,6 +425,7 @@ def check_record(
     *,
     tester: str | None = None,
     reading: bool = False,
+    case: str | None = None,
 ) -> None:
     """The one per-field guard: `write` runs it before it stores, `check_stored` on each stored
     record (`reading`: an older L1 record may lack `checklist_group`)."""
@@ -473,13 +437,13 @@ def check_record(
             # Structural fields passed their grammar above; only free text gets the scalar lookup.
             # A reference that matches the doc rule is metadata like a version: needles only.
             plain = name in STRUCTURAL or (name in ("doc", "expected") and doc_ref_ok(text, docs))
+            plain = plain or cases.bound_coordinate(record, name, text, case)
             _guard(text, name, needles, None if plain else refusal)
 
 
 def scan_blob(name: str, blob: bytes, needles: Sequence[bytes], refusal: RefusalSet | None) -> None:
     """One submitted file, however it is encoded: needles on the raw bytes, then each reading."""
-    # Needles are matched on the raw bytes, so a non-UTF-8 needle is still found; each text
-    # reading (UTF-8, UTF-16) is then checked for needles and scalars too.
+    # Needles match the raw bytes; each text reading (UTF-8, UTF-16) is checked for both too.
     for text in decodings(blob):
         _guard(text, name, needles, refusal)
     if hits(blob, needles):
@@ -507,8 +471,11 @@ def write(
     expected_id: str | None = None,
     docs: Path | None = None,
     before_commit: Callable[[], None] | None = None,
+    replay_case: str | None = None,
 ) -> Path:
     """Publish `root/<pass>/<id>.toml`, then its `repro.sh` artifact as `<id>.repro.sh`.
+
+    `replay_case` (the host's L4 runner): the coordinate names the case; the host renders the repro.
 
     The record is the tester's `candidate` plus the structural fields from `context`. The kind
     decides whether `repro.sh` is required (`bug`) or not allowed. `needles` should already hold
@@ -523,10 +490,17 @@ def write(
     if set(candidate) & set(CONTEXT_FIELDS):
         raise Refused("the candidate sets a field that only the harness sets")
     record = {**candidate, **context.fields()}
-    check_record(record, needles, refusal, docs, tester=context.tester)
+    check_record(record, needles, refusal, docs, tester=context.tester, case=replay_case)
     if expected_id is not None and record["id"] != expected_id:
         raise Refused("the record id is not the issued id of its file")
     spec = KINDS[str(record["kind"])]
+    host = {}
+    if replay_case is not None or (context.layer == "L4" and spec.repro == "required"):
+        # An L4 repro is only ever the host's fixed template, bound to the record's case.
+        if REPRO in artifacts or context.layer != "L4" or record.get("coordinate") != replay_case:
+            raise Refused("an L4 repro is rendered by the host from the record's own case")
+        host = {REPRO: cases.render_replay(replay_case)}
+    artifacts = {**artifacts, **host}
     if (spec.repro == "required") != (REPRO in artifacts) or set(artifacts) - {REPRO}:
         raise Refused("the artifacts do not match the kind's repro policy")
     ident = str(record["id"])
@@ -537,7 +511,8 @@ def write(
         | {f"{ident}.{name}": len(blob) for name, blob in artifacts.items()},
     )
     for name, blob in artifacts.items():
-        scan_blob(f"artifact {name}", blob, needles, refusal)
+        if name not in host:
+            scan_blob(f"artifact {name}", blob, needles, refusal)
     target = Path(root) / pass_id / f"{ident}.toml"
     prefix = f"{ident}."
     if before_commit is not None:
@@ -594,12 +569,8 @@ def write_workflow(
 def write_event(
     root: Path, pass_id: str, event_id: str, event: str, tester: str, step: str, count: int
 ) -> Path:
-    """A harness or process event as `root/<pass>/events/<event-id>.toml`, create-once.
-
-    An event holds a name from `EVENTS`, the tester, the lifecycle step and a count. Every field
-    has a closed vocabulary or a grammar, so the record can hold no narrative text and needs no
-    scan. The pass record lists event counts; triage never files an event as a product row.
-    """
+    """An event as `root/<pass>/events/<event-id>.toml`, create-once. Every field is closed
+    vocabulary or a grammar, so the record holds no narrative text and needs no scan."""
     doc = {"event": event, "tester": tester, "step": step, "count": count}
     bad = None
     try:
@@ -617,6 +588,20 @@ def write_event(
     target = Path(root) / pass_id / "events" / f"{event_id}.toml"
     publish_private_once(target, _render(doc))
     return target
+
+
+def write_next_event(
+    root: Path, pass_id: str, tester: str, event: str, step: str, count: int = 1
+) -> Path:
+    """`write_event` under the next free id of this tester's `event` records."""
+    for n in range(1, derived_ids.EVENT_COUNTER_MAX + 1):
+        try:
+            return write_event(
+                root, pass_id, derived_ids.event_id(tester, event, n), event, tester, step, count
+            )  # fmt: skip
+        except FileExistsError:
+            continue
+    raise Refused("no free event id is left")
 
 
 def write_triage(root: Path, pass_id: str, finding_id: str, verdict: str) -> Path:
@@ -715,14 +700,20 @@ def check_stored(
     record = read_record(blob.decode("utf-8", "replace"))
     if record["id"] != ident:
         raise ReaderError("a record's id does not match its file name")
-    check_record(record, needles, refusal, docs, reading=True)
+    l4 = record.get("layer") == "L4" and KINDS[str(record["kind"])].repro == "required"
+    check_record(
+        record, needles, refusal, docs, reading=True, case=str(record["coordinate"]) if l4 else None
+    )
     repro = folder / f"{ident}.{REPRO}"
     if (KINDS[str(record["kind"])].repro == "required") != repro.is_file():
         raise Refused("the artifacts do not match the kind's repro policy")
     sizes = {f"{ident}{submission.RECORD_SUFFIX}": len(blob)}
     if repro.is_file():
         sizes[f"{ident}{submission.REPRO_SUFFIX}"] = repro.stat().st_size
-        scan_blob(f"artifact {REPRO}", repro.read_bytes(), needles, refusal)
+        if l4 and repro.read_bytes() != cases.render_replay(str(record["coordinate"])):
+            raise Refused("an L4 repro is not the host's rendering of its case")
+        if not l4:
+            scan_blob(f"artifact {REPRO}", repro.read_bytes(), needles, refusal)
     _check_files(ident, sizes)
     return record
 

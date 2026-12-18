@@ -17,7 +17,7 @@ from unittest import mock
 import pytest
 import yaml
 
-from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME
 from decoy.cli.io import DECOY_DIR
 from tests.e2e.library.test_run_evidence_records import (
     PIPELINE,
@@ -177,7 +177,7 @@ def test_an_output_that_overlaps_the_library_root_is_refused_before_any_write(
     args = _place(project, kind, output)
     with mock.patch("decoy_engine.run_pipeline") as engine:
         result = _run(*args)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert COLLISION in result.output
     assert LIBRARY in result.output
     assert any(label in result.output for label in _expected_labels(kind, relation))
@@ -217,7 +217,7 @@ def test_each_root_source_is_held_for_a_target(
     _place(project, "target", root / "masked.csv")
     with mock.patch("decoy_engine.run_pipeline") as engine:
         result = _run()
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert COLLISION in result.output and LIBRARY in result.output
     engine.assert_not_called()
     assert not root.exists()
@@ -229,7 +229,7 @@ def test_a_relative_library_env_cannot_take_the_result_file(
 ) -> None:
     monkeypatch.setenv("DECOY_LIBRARY", "r.json")
     result = _run("--result", "r.json")
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert COLLISION in result.output
     assert not (project / "r.json").exists()
 
@@ -252,7 +252,7 @@ def test_the_run_folder_files_are_held_off_the_library_root(
     monkeypatch.setenv("DECOY_LIBRARY", str(root))
     with mock.patch("decoy_engine.run_pipeline") as engine:
         result = _run()
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert COLLISION in result.output and LIBRARY in result.output
     assert "the run folder" in result.output or "targets.customers.path" in result.output
     engine.assert_not_called()

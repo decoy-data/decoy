@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any, cast
 import typer
 
 from decoy import _native_gate, _resources
-from decoy._safe_messages import SafeMessageError, label_of, message_of, store_text
+from decoy._safe_messages import SafeMessageError, fallback_text, label_of, message_of
 from decoy.cli.gate import GateFinding
 from decoy.cli.io import (
     DuckDBSourceError,
@@ -30,6 +30,7 @@ from decoy.cli.io import (
 )
 from decoy.ui.output import OutputState
 from decoy.ui.theme import warn
+from decoy.ui.usage_text import TypedBadParameter
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
@@ -80,6 +81,9 @@ class RunRefusal(SafeMessageError):
         return message_of(self) or label_of(self)
 
 
+_PARAMETER_FALLBACK = fallback_text("invalid command-line parameter.")
+
+
 def parameter_fallback_text() -> "SafeText":
     """The one sentence shown for a parameter refusal that carries no text of its own."""
     from decoy_engine.safe_output import SafeText
@@ -87,14 +91,16 @@ def parameter_fallback_text() -> "SafeText":
     return cast("SafeText", SafeText.const("invalid command-line parameter."))
 
 
-class ParameterRefusal(typer.BadParameter):
-    """A `--master-key` or `--key-label` refusal (exit 2). Click prints its message; the run
-    result document carries the same typed text, which names a flag and a rule, never a value."""
+class ParameterRefusal(TypedBadParameter):
+    """A `--master-key` or `--key-label` refusal. Exit 2 when the failed parameter was on argv,
+    exit 1 when it came from `DECOY_MASTER_KEY`. The run result document carries the typed text,
+    which names a flag and a rule, never a value."""
 
-    def __init__(self, text: object) -> None:
-        store_text(self, text)
-        kept = message_of(self)
-        super().__init__(str(kept or parameter_fallback_text()))
+    def __init__(self, text: object, *, param: str) -> None:
+        # `param` names the parameter that failed (`master_key` or `key_label`); `_flow` reads
+        # where that parameter came from to pick the exit (`exit_codes.parameter_exit`).
+        super().__init__(text, fallback=_PARAMETER_FALLBACK)
+        self.failed_param = param
 
 
 class UsageRefusal(RunRefusal):
@@ -156,7 +162,6 @@ class RunContext:
     # The 27 options of `decoy run`, as `run()` receives them.
     pipeline: PipelineRef | None
     all_: bool
-    named: bool  # a pipeline was typed, found or not
     cli: typer.Context
     mode: Mode
     json_: bool
@@ -181,8 +186,8 @@ class RunContext:
     no_native: bool
     explain_plan: bool
     fidelity: bool
-    post_validate: bool
-    post_validate_enforce: bool
+    check_output: bool
+    check_output_enforce: bool
     duckdb_source: list[str]
     no_subset: bool
     otel_endpoint: str
@@ -205,7 +210,7 @@ class RunContext:
     yaml_mode: str = field(init=False)
     resolver: Any = field(init=False)
     # S5 report flags. `post_validation` is on when EITHER post-validate flag
-    # is set (--post-validate-enforce implies --post-validate); it feeds the
+    # is set (--check-output-enforce implies --check-output); it feeds the
     # engine kwarg. `_report_flags` gates the --chunked rejection below. The
     # non-chunked branch stamps `_report_quality_metrics` so the tail can
     # render the requested sections and apply the enforce -> EXIT_FINDINGS map.

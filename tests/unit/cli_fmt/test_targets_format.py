@@ -307,9 +307,11 @@ def test_compare_data_keeps_the_delta_for_a_one_sided_current_entry(
 
 
 def test_every_declared_format_has_a_display_name() -> None:
-    from decoy.cli import tokenize
+    # _format_label falls back to "CSV"; a new target format must get its own name.
+    from decoy.cli.reports._vault_text import _format_label
 
-    assert set(tokenize._FORMAT_NAMES) == set(_targets.TARGET_SUFFIX)
+    labels = {str(_format_label(fmt)) for fmt in _targets.TARGET_SUFFIX}
+    assert len(labels) == len(_targets.TARGET_SUFFIX)
 
 
 def test_a_private_fixed_width_write_is_refused(tmp_path: Path) -> None:

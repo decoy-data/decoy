@@ -84,6 +84,7 @@ class LibraryRoot:
     path: Path
     records: bool
     source: Literal["flag", "env", "project"]
+    given: str = ""  # a typed root as the user wrote it, before `anchor` resolved it
 
 
 def _local(text: str | Path) -> Path:
@@ -111,9 +112,9 @@ def resolve_root(
     """
     env = (os.environ if environ is None else environ).get(ENV_VAR, "")
     if flag is not None:
-        return LibraryRoot(anchor(_local(flag)), True, "flag")
+        return LibraryRoot(anchor(_local(flag)), True, "flag", str(flag))
     if env and env != OFF:
-        return LibraryRoot(anchor(_local(env)), True, "env")
+        return LibraryRoot(anchor(_local(env)), True, "env", env)
     yaml = next((p for p in (pipeline, emit_config, config) if p is not None), None)
     start = anchor(yaml).parent if yaml is not None else None
     root = find_project(start, project).root / DECOY_DIR

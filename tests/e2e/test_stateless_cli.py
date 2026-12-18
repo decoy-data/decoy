@@ -31,7 +31,7 @@ def _snapshot(root: Path) -> set[str]:
 
 
 @pytest.fixture
-def mask_config(tmp_path: Path) -> Path:
+def mask_config(tmp_path: Path, mask_secret: str) -> Path:
     """Minimal V2 mask pipeline writing a masked CSV under tmp_path."""
     src = tmp_path / "input.csv"
     pd.DataFrame(
@@ -43,7 +43,7 @@ def mask_config(tmp_path: Path) -> Path:
 
     config = {
         "version": 2,
-        "global_settings": {"seed": 42},
+        "global_settings": {"seed": 42, "mask_secret_ref": mask_secret},
         "sources": {
             "customers": csv_source(src),
         },

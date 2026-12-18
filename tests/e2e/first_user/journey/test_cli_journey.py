@@ -636,8 +636,9 @@ def test_cj04_scan(journey: Journey) -> None:
 @journey_step("CJ-05")
 def test_cj05_bad_pipeline_refused(journey: Journey) -> None:
     payload = json.loads(checked(journey, "CJ-05").runs[0].out)
-    assert set(payload) == {"command", "status", "config", "messages"}
+    assert set(payload) == {"command", "status", "config", "messages", "checks_run"}
     assert payload["status"] == "error"
+    assert payload["checks_run"] == [], "the config layer failed, so no check ran"
     found = {(m["location"], m["code"]) for m in payload["messages"]}
     assert ("bogus_key", "extra_forbidden") in found
     assert ("global_settings.seed", "int_parsing") in found

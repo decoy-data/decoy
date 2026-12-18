@@ -1136,7 +1136,7 @@ def test_build_bundle_refuses_windows_target(tmp_path, monkeypatch):
             "0.1.0",
             "--target",
             "windows-x86_64",
-            "--python",
+            "--python-archive",
             str(tmp_path / "py"),
             "--wheels",
             str(tmp_path / "wh"),

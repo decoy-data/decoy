@@ -179,6 +179,9 @@ def test_the_public_import_is_allowed() -> None:
 # AT-S4b snapshot.
 LAYOUT_GATE_CODES = frozenset(
     {
+        "layout.input_missing",
+        "layout.input_wrong_kind",
+        "layout.input_unreadable",
         "layout.project_marker_invalid",
         "layout.project_marker_untrusted",
         "layout.project_not_found",

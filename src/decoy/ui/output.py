@@ -15,17 +15,15 @@ from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum
-from typing import TYPE_CHECKING, Any, TypeAlias
+from typing import TYPE_CHECKING, Any, Protocol, TypeAlias
 
-import typer
 from rich.cells import cell_len
 from rich.console import Console, ConsoleOptions, RenderableType, RenderResult
 from rich.text import Text
 from rich.traceback import Trace, Traceback
 
 from decoy._env_flags import no_color
-from decoy._safe_messages import checked_or_legacy_str, render
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy._safe_messages import FallbackText, LegacyText, checked_or_legacy_str, render
 from decoy.ui.theme import DECOY_THEME, error, hint
 
 if TYPE_CHECKING:
@@ -149,26 +147,12 @@ def _widest_frame_header(trace: Trace) -> int:
 
 
 def setup_output(json_: bool, quiet: bool, verbose: bool) -> OutputState:
-    """Validate the flag combo and build the OutputState.
+    """Build the OutputState for the flags a command parsed.
 
-    Call at the top of every command. Conflicting flags exit 1 with the
-    section-9 error shape.
+    Call at the top of every command. `--quiet` with `--verbose` or `--json` never gets here: the
+    flag-rule table (`decoy.cli.usage`) refuses them at parse time with exit 2.
     """
     err_console = _make_console(stderr=True)
-
-    if quiet and verbose:
-        err_console.print(error("error:"), "--verbose and --quiet are mutually exclusive.")
-        err_console.print(
-            " ", hint("hint:"), "pick one -- `-v` for debug logs, `-q` to silence stdout."
-        )
-        raise typer.Exit(code=EXIT_USAGE)
-
-    if json_ and quiet:
-        err_console.print(error("error:"), "--json and --quiet are mutually exclusive.")
-        err_console.print(
-            " ", hint("hint:"), "use `--json` for structured stdout, `--quiet` for none."
-        )
-        raise typer.Exit(code=EXIT_USAGE)
 
     if json_:
         mode = OutputMode.json
@@ -200,14 +184,44 @@ def json_cell(value: object) -> str:
     return str(value)
 
 
-def emit_json(state: OutputState, payload: dict) -> None:
+# Whether this invocation has handed a `--json` document to stdout. Set after the payload
+# serialized and before the first byte is written. From then on bytes may be out, so the crash
+# guard writes its failure document only while this is False.
+_stdout_claimed = False
+
+
+def reset_json_stdout() -> None:
+    global _stdout_claimed
+    _stdout_claimed = False
+
+
+def json_stdout_claimed() -> bool:
+    return _stdout_claimed
+
+
+class _HasMode(Protocol):
+    @property
+    def mode(self) -> OutputMode: ...
+
+
+@dataclass(frozen=True)
+class _JsonOnly:
+    """The only part of an `OutputState` the JSON writer reads. Builds no console."""
+
+    mode: OutputMode = OutputMode.json
+
+
+def emit_json(state: _HasMode, payload: dict) -> None:
     """Write a single JSON object to stdout when in --json mode.
 
     No-op in quiet mode. In default mode this is also a no-op - callers that
     want human output write through `state.console.print(...)` themselves.
     """
     if state.mode is OutputMode.json:
-        sys.stdout.write(_json.dumps(payload, default=json_cell) + "\n")
+        global _stdout_claimed
+        text = _json.dumps(payload, default=json_cell) + "\n"  # raises before stdout is touched
+        _stdout_claimed = True
+        sys.stdout.write(text)
         sys.stdout.flush()
 
 
@@ -228,8 +242,43 @@ def is_reason_code(code: object) -> bool:
 _HINT_STYLE = hint
 
 
+def emit_crash_document(command: str, message: str | LegacyText, *, code: str) -> None:
+    """Write the `--json` failure document for a crash, with no Rich console.
+
+    A console can fail to build (a bad `COLUMNS`), and the crash path must not depend on one.
+    It is `emit_error` in JSON mode, which reads only the mode, so the one envelope builder, the
+    stdout claim and the one write rule all still apply.
+    """
+    emit_error(_JsonOnly(), command, message, code=code)
+
+
+def emit_crash_text(
+    message: str | LegacyText,
+    *,
+    hint: str | FallbackText | LegacyText,
+    traceback_note: str | FallbackText | LegacyText | None = None,
+) -> None:
+    """Write a crash's human lines to stderr as plain text, with no Rich.
+
+    Rich turns a closed stderr into `SystemExit(1)`, which would replace the crash exit code.
+    A write that fails raises `OSError`; the caller drops it. `traceback_note` is given only for
+    `--verbose`: the note, then the active exception's traceback (call from an `except` block).
+    """
+    site = "ui.emit_crash_text"
+    shown = render(checked_or_legacy_str(message, site=site))
+    advice = render(checked_or_legacy_str(hint, site=site))
+    note = (
+        None if traceback_note is None else render(checked_or_legacy_str(traceback_note, site=site))
+    )
+    sys.stderr.write(f"error: {shown}\n  hint: {advice}\n")
+    if note is not None:
+        sys.stderr.write(f"{note}\n")
+        sys.excepthook(*sys.exc_info())
+    sys.stderr.flush()
+
+
 def emit_error(
-    state: OutputState,
+    state: OutputState | _JsonOnly,
     command: str,
     message: str | SafeText,
     *,
@@ -263,6 +312,8 @@ def emit_error(
         payload.update(context or {})
         emit_json(state, payload)
         return
+    if isinstance(state, _JsonOnly):
+        raise ValueError("a JSON-only state cannot write human output")
     # markup=False: the message is engine text, a user path or a bracketed code. Rich would
     # read `[vault]` as a style tag and drop it.
     prefix = f"[{code}] " if code is not None else ""

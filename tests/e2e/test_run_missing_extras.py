@@ -20,6 +20,7 @@ reaches in practice now that the unsupported-endpoint check runs first).
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -27,8 +28,9 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.csv_sources import csv_source
+from tests.keyed_secret import TEST_MASK_SECRET_REF
 
 runner = CliRunner()
 
@@ -36,7 +38,7 @@ runner = CliRunner()
 def _s3_source_pipeline(tmp_path: Path) -> Path:
     cfg = {
         "version": 2,
-        "global_settings": {"seed": 42},
+        "global_settings": {"seed": 42, "mask_secret_ref": TEST_MASK_SECRET_REF},
         "sources": {
             "accounts": {
                 "type": "s3",
@@ -76,7 +78,7 @@ def _cloud_target_pipeline(tmp_path: Path, target: dict) -> Path:
     src.write_text("ssn\n123456789\n", encoding="utf-8")
     cfg = {
         "version": 2,
-        "global_settings": {"seed": 42},
+        "global_settings": {"seed": 42, "mask_secret_ref": TEST_MASK_SECRET_REF},
         "sources": {
             "accounts": csv_source(src),
         },
@@ -121,11 +123,11 @@ class TestCloudEndpointUnsupportedByRun:
 
     Every test here also proves the refusal happens BEFORE the engine runs:
     a typed error raised after `run_pipeline`
-    had already masked the data would still exit EXIT_USAGE, so the exit
+    had already masked the data would still exit EXIT_INPUT, so the exit
     code alone cannot tell the two apart."""
 
     @pytest.fixture(autouse=True)
-    def engine_calls(self, monkeypatch: pytest.MonkeyPatch):
+    def engine_calls(self, monkeypatch: pytest.MonkeyPatch, mask_secret: str):
         calls: list[str] = []
 
         def _spy(name: str):
@@ -143,8 +145,8 @@ class TestCloudEndpointUnsupportedByRun:
     def test_s3_source_fails_closed_not_silently_skipped(self, tmp_path: Path) -> None:
         cfg = _s3_source_pipeline(tmp_path)
         result = runner.invoke(app, ["run", str(cfg)])
-        assert result.exit_code == EXIT_USAGE, (
-            f"expected EXIT_USAGE ({EXIT_USAGE}), got {result.exit_code}. "
+        assert result.exit_code == EXIT_INPUT, (
+            f"expected EXIT_INPUT ({EXIT_INPUT}), got {result.exit_code}. "
             f"A cloud source must never exit 0 with the output silently dropped. "
             f"output={result.output!r}"
         )
@@ -156,8 +158,8 @@ class TestCloudEndpointUnsupportedByRun:
     def test_s3_target_fails_closed_not_silently_skipped(self, tmp_path: Path) -> None:
         cfg = _cloud_target_pipeline(tmp_path, S3_TARGET)
         result = runner.invoke(app, ["run", str(cfg)])
-        assert result.exit_code == EXIT_USAGE, (
-            f"expected EXIT_USAGE ({EXIT_USAGE}), got {result.exit_code}. output={result.output!r}"
+        assert result.exit_code == EXIT_INPUT, (
+            f"expected EXIT_INPUT ({EXIT_INPUT}), got {result.exit_code}. output={result.output!r}"
         )
         collapsed = " ".join(result.output.split())
         assert "cannot run through" in collapsed, result.output
@@ -166,7 +168,7 @@ class TestCloudEndpointUnsupportedByRun:
     def test_gcs_target_is_refused_at_the_gate(self, tmp_path: Path) -> None:
         cfg = _cloud_target_pipeline(tmp_path, GCS_TARGET)
         result = runner.invoke(app, ["run", str(cfg)])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert "Cloud delivery does not support type" in " ".join(result.output.split()), (
             result.output
         )
@@ -175,7 +177,7 @@ class TestCloudEndpointUnsupportedByRun:
     def test_json_mode_reports_the_same_typed_failure(self, tmp_path: Path) -> None:
         cfg = _s3_source_pipeline(tmp_path)
         result = runner.invoke(app, ["run", str(cfg), "--json"])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert '"status": "error"' in result.output, result.output
         assert "cannot run through" in result.output, result.output
         # Never the false-success shape this check exists to prevent.
@@ -188,7 +190,7 @@ class TestCloudEndpointUnsupportedByRun:
         # with a file target to reach that route.
         cfg = _s3_source_pipeline(tmp_path)
         result = runner.invoke(app, ["run", str(cfg), "--chunked"])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         collapsed = " ".join(result.output.split())
         assert "cannot run through" in collapsed, result.output
         assert "s3" in collapsed and "accounts" in collapsed, result.output
@@ -198,7 +200,52 @@ class TestCloudEndpointUnsupportedByRun:
         # The gate prints the message text, not the code.
         cfg = _cloud_target_pipeline(tmp_path, S3_TARGET)
         result = runner.invoke(app, ["run", str(cfg), "--chunked"])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         collapsed = " ".join(result.output.split())
         assert "Cloud delivery does not support --chunked" in collapsed, result.output
         assert "cannot run through" not in collapsed, result.output
+
+
+def _lat_lng_pipeline(tmp_path: Path) -> Path:
+    src = tmp_path / "places.csv"
+    src.write_text("pos\n" + "37.775938728915946,-122.41795063018799\n" * 3, encoding="utf-8")
+    cfg = {
+        "version": 2,
+        "global_settings": {"seed": 42},
+        "sources": {"places": csv_source(src)},
+        "tables": [
+            {
+                "name": "places",
+                "columns": [
+                    {
+                        "name": "pos",
+                        "strategy": "geo_generalize",
+                        "provider_config": {
+                            "type": "lat_lng",
+                            "cascade": ["h3_resolution_9", "suppress"],
+                            "k_threshold": 2,
+                        },
+                    }
+                ],
+            }
+        ],
+        "targets": {"places": {"type": "file", "format": "csv", "path": str(tmp_path / "out.csv")}},
+    }
+    p = tmp_path / "pipeline.yaml"
+    p.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    return p
+
+
+def test_lat_lng_missing_h3_reports_geo_extra(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A lat/lng pipeline on a base pip install names the geo extra, not a bare ImportError.
+
+    Only the h3 import is forced absent. Fails if the run preflight is removed while the
+    `h3` -> `geo` mapping stays: the engine then raises a plain ImportError with no module name."""
+    monkeypatch.setitem(sys.modules, "h3", None)
+    result = runner.invoke(app, ["run", str(_lat_lng_pipeline(tmp_path)), "--json"])
+    assert result.exit_code == EXIT_INPUT, result.output
+    assert '"error_kind": "missing_extra"' in result.output, result.output
+    assert '"extra": "geo"' in result.output, result.output
+    assert "pip install decoy-cli[geo]" in result.output, result.output

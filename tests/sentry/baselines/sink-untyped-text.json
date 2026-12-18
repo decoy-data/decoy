@@ -1,0 +1,114 @@
+{
+ "sentry_id": "sink-untyped-text",
+ "created_in": "F31-AC1h-S0",
+ "entries": {
+  "src/decoy/__main__.py::_report_crash::d5f14cf34d93": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 2
+  },
+  "src/decoy/_config_file.py::config_refusal::775b90e7b404": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 2
+  },
+  "src/decoy/cli/_sources.py::refusal_message::97213f55bfe2": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 1
+  },
+  "src/decoy/cli/ci.py::_safe_target::17cf49e34ec2": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 4
+  },
+  "src/decoy/cli/ci.py::check::91b6b64a1b86": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 2
+  },
+  "src/decoy/cli/demo.py::_demo::6fcf1248be7f": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 1
+  },
+  "src/decoy/cli/gate/_layers.py::_loader_finding::e7c98fdc0884": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 1
+  },
+  "src/decoy/cli/gate/_layers.py::_plan_error_hint::b26ec0fc82de": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 1
+  },
+  "src/decoy/cli/gate/_models.py::model_finding::8edc5a6a0502": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 1
+  },
+  "src/decoy/cli/gate/_problem_text.py::problem_text::ce55aa06a7af": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 1
+  },
+  "src/decoy/cli/gate/_run.py::_summary::e5a419c044f8": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 1
+  },
+  "src/decoy/cli/gen/_preview.py::<RAISE_ROWS_HINT>::706cf1f9c677": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 1
+  },
+  "src/decoy/cli/io/_placement.py::ReportTarget.recording::f6a6d1053c47": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 1
+  },
+  "src/decoy/cli/lang/_convert.py::_gate_problem::da2f5ed6d0a3": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 4
+  },
+  "src/decoy/cli/lang/_shared.py::config_problems::27ec45594be3": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 2
+  },
+  "src/decoy/cli/lang/_shared.py::lang_problems::3ab8e55655a2": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 2
+  },
+  "src/decoy/cli/lang/_shared.py::publish_text::b0f74cb662b3": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 2
+  },
+  "src/decoy/cli/models/_status.py::<_CLASSIFIER_HINTS>::501b3325adae": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 2
+  },
+  "src/decoy/cli/models/_status.py::<_PACK_HINT>::25d77141ebe7": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 1
+  },
+  "src/decoy/cli/models/_status.py::hint::9532af5fb41d": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 1
+  },
+  "src/decoy/cli/reference.py::show::80bbf8e4cb37": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 1
+  },
+  "src/decoy/cli/report/_integrity.py::_integrity::d73f345817a1": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 1
+  },
+  "src/decoy/cli/run/_errors.py::<_CAPACITY_HINT>::be7ad9e1e365": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 1
+  },
+  "src/decoy/cli/run/_errors.py::_capacity_line::f68dd7082e86": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 1
+  },
+  "src/decoy/cli/run/_errors.py::_safe_error_text::e01f8d870645": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 2
+  },
+  "src/decoy/cli/run/_vault.py::<VAULT_COMMIT_FAILED_HINT>::eb92e4661819": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 1
+  },
+  "src/decoy/cli/subset.py::_fail_runtime::92edbce1a68e": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 1
+  }
+ }
+}

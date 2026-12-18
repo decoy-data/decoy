@@ -27,7 +27,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
@@ -66,7 +66,7 @@ class TestNerMissingExtraThroughRealCompile:
         monkeypatch.setattr("decoy_engine.detection.ner.spacy_installed", lambda: False)
         cfg = _ner_pipeline(tmp_path)
         result = runner.invoke(app, ["validate", "config", str(cfg)])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         collapsed = " ".join(result.output.split())
         assert "decoy models install ner" in collapsed, result.output
         # The regression this test exists to catch: before the H1 fix, this
@@ -81,7 +81,7 @@ class TestNerMissingExtraThroughRealCompile:
         monkeypatch.setattr("decoy_engine.detection.ner.spacy_installed", lambda: False)
         cfg = _ner_pipeline(tmp_path)
         result = runner.invoke(app, ["validate", "config", str(cfg), "--json"])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert "decoy models install ner" in result.output, result.output
         assert "decoy-engine[ner]" not in result.output, result.output
 
@@ -96,7 +96,7 @@ class TestNerMissingExtraThroughRealCompile:
         monkeypatch.setattr("decoy_engine.detection.ner.model_installed", lambda model: False)
         cfg = _ner_pipeline(tmp_path)
         result = runner.invoke(app, ["validate", "config", str(cfg)])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         collapsed = " ".join(result.output.split())
         assert "ner_model_not_installed: NER model not installed." in collapsed, result.output
         assert "decoy models install ner" not in collapsed, result.output
@@ -113,7 +113,7 @@ class TestNerMissingExtraThroughPreflight:
         monkeypatch.setattr("decoy_engine.detection.ner.spacy_installed", lambda: False)
         cfg = _ner_pipeline(tmp_path)
         result = runner.invoke(app, ["validate", "preflight", str(cfg)])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         collapsed = " ".join(result.output.split())
         assert "decoy models install ner" in collapsed, result.output
         assert "decoy-engine[ner]" not in collapsed, result.output
@@ -124,7 +124,7 @@ class TestNerMissingExtraThroughPreflight:
         monkeypatch.setattr("decoy_engine.detection.ner.spacy_installed", lambda: False)
         cfg = _ner_pipeline(tmp_path)
         result = runner.invoke(app, ["validate", "preflight", str(cfg), "--json"])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert "decoy models install ner" in result.output, result.output
 
 
@@ -140,7 +140,7 @@ class TestNerMissingExtraThroughCompile:
         monkeypatch.setattr("decoy_engine.detection.ner.spacy_installed", lambda: False)
         cfg = _ner_pipeline(tmp_path)
         result = runner.invoke(app, ["validate", "compile", str(cfg)])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         collapsed = " ".join(result.output.split())
         assert "decoy models install ner" in collapsed, result.output
         assert "[missing_extra]" in collapsed, result.output
@@ -152,7 +152,7 @@ class TestNerMissingExtraThroughCompile:
         monkeypatch.setattr("decoy_engine.detection.ner.spacy_installed", lambda: False)
         cfg = _ner_pipeline(tmp_path)
         result = runner.invoke(app, ["validate", "compile", str(cfg), "--explain"])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         collapsed = " ".join(result.output.split())
         assert "decoy models install ner" in collapsed, result.output
         assert "decoy-engine" not in collapsed, result.output
@@ -165,7 +165,7 @@ class TestNerMissingExtraThroughCompile:
         monkeypatch.setattr("decoy_engine.detection.ner.spacy_installed", lambda: False)
         cfg = _ner_pipeline(tmp_path)
         result = runner.invoke(app, ["validate", "compile", str(cfg), "--json"])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         payload = json.loads(result.output)
         assert payload["status"] == "error"
         assert payload["code"] == "missing_extra"

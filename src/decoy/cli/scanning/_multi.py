@@ -28,7 +28,7 @@ from decoy.cli._sources import (
     scan_prepared_sources,
     scan_refusal_fields,
 )
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from decoy.cli.io import OutputKind, Phrase, RunOutput, resolved_output_collisions
 from decoy.cli.scanning import _detectors, _scan_text
 from decoy.cli.scanning._engine_call import (
@@ -39,6 +39,7 @@ from decoy.cli.scanning._engine_call import (
 )
 from decoy.cli.scanning._layout import _check_layout_columns, _parse_layout
 from decoy.cli.scanning._save import ScanSaveRequest
+from decoy.cli.usage import is_stdout_output
 from decoy.safe_url import Locator
 from decoy.ui.card import render_card
 from decoy.ui.output import (
@@ -628,12 +629,9 @@ def run_scan(
     """The body of `decoy scan SOURCES...`. Exits through `typer.Exit`."""
     given = [str(Locator(str(p))) for p in sources]
     where: dict[str, Any] = {"source": given[0]} if len(given) == 1 else {"sources": given}
-    streamed = out is not None and str(out) == "-"
+    streamed = is_stdout_output(out)
     gate_refusal: tuple[SafeText, str | None] | None = None
     try:
-        if streamed and state.mode is not OutputMode.default:
-            flag = "json" if state.mode is OutputMode.json else "quiet"
-            raise ScanUsageError(*_scan_text.stream_conflict(flag))
         descriptors, paths = resolve_sources(
             sources, fmt=fmt, layout=layout, has_header=has_header, column_names=column_names
         )
@@ -644,7 +642,7 @@ def run_scan(
         prepared = scan_prepared_sources({"sources": descriptors}, base_dir=Path.cwd())
     except (ScanUsageError, _detectors.DetectorsUsageError) as exc:
         _emit_error(state, where, text_of(exc), getattr(exc, "hint_text", None))
-        raise typer.Exit(code=EXIT_USAGE) from None
+        raise typer.Exit(code=EXIT_INPUT) from None
     except scan_gate_refusals() as exc:
         # The engine's coded refusal names a table or key, never a value. Emitted below, after the
         # handler closes, so the exit carries no exception context. The gate opens no data file,
@@ -652,7 +650,7 @@ def run_scan(
         gate_refusal = scan_refusal_fields(exc)
     if gate_refusal is not None:
         _emit_error(state, where, gate_refusal[0], None, gate_refusal[1])
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     out_path: Path | None = out if (out is not None and not streamed) else None
     if out_path is not None:
         # The scan JSON would replace an input; same check `run` and `init` use.
@@ -663,7 +661,7 @@ def run_scan(
         protected = tuple((Phrase.INPUT_FILE, p) for p in inputs)
         if resolved_output_collisions(declared, protected=protected) is not None:
             _emit_error(state, where, _scan_text.output_is_input(), None, "scan.output_is_input")
-            raise typer.Exit(code=EXIT_USAGE)
+            raise typer.Exit(code=EXIT_INPUT)
     # A model that cannot run refuses here, before the first table is read.
     _detectors.preflight(state, where, pre_scan)
     # The detail folder is taken before any read or output write; a refusal exits here.

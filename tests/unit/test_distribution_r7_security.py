@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from tests.unit.distribution._helpers import profile_isolation
 from tests.unit.test_distribution import _pin_placeholder
 from tests.unit.test_distribution_acceptance import (
     _install,
@@ -382,7 +383,12 @@ def test_install_sh_ignores_override_when_key_is_pinned(tmp_path, keypair):
     )
     body = "".join(real_pub.splitlines()[1:-1])
     script = (REPO_ROOT / "packaging_tools/install/install.sh").read_text()
-    injected = script.replace("__DECOY_RELEASE_PUBLIC_KEY__", body)
+    # Both forms are injected: a release with one real key form and one placeholder is refused
+    # before any signature check (MAC-V1a "release keys incomplete").
+    ssh_blob = real_key.public_key().public_bytes(
+        serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH).decode().split()[1]
+    injected = script.replace("__DECOY_RELEASE_PUBLIC_KEY__", body).replace(
+        "__DECOY_RELEASE_SSH_PUBLIC_KEY__", ssh_blob)
     sh = tmp_path / "install_release.sh"
     sh.write_text(injected)
     attacker, attacker_pub = keypair
@@ -397,6 +403,7 @@ def test_install_sh_ignores_override_when_key_is_pinned(tmp_path, keypair):
         DECOY_BIN_DIR=str(tmp_path / "b"),
         DECOY_RELEASE_PUBKEY_FILE=str(pk),
         DECOY_VERSION_URL=f"file://{_publish_doc(tmp_path, attacker, doc)}",
+        **profile_isolation(tmp_path),
     )
     r = subprocess.run(["sh", str(sh)], env=env, capture_output=True, text=True)
     assert r.returncode != 0

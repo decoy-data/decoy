@@ -38,7 +38,7 @@ from tests.sentry._ratchet import load_allowlist
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 
 ROOT = Path(__file__).resolve().parents[3]
 SRC = ROOT / "src" / "decoy"
@@ -463,7 +463,7 @@ JSON_FINDING = "extra_forbidden"
 JSON_FINDING_OVERRIDE = {"validate preflight --json": "schema.field"}
 # Commands that print only the first problem rather than the full list.
 FIRST_ONLY = frozenset({"subset", "subset --json", "run", "run --json", "validate config"})
-# Exit codes that differ from EXIT_USAGE and did before this change (A3 changes text, not codes).
+# Exit codes that differ from EXIT_INPUT and did before this change (A3 changes text, not codes).
 EXIT_OVERRIDE = {"report integrity --config": EXIT_RUNTIME}
 
 _CONFIG_PARAMS = frozenset({"config", "pipeline_config"})
@@ -563,7 +563,7 @@ def test_config_error_output_is_value_free(label: str, tmp_path: Path) -> None:
         assert _EXTRA_YAML in combined, (
             f"`decoy {' '.join(argv)}` dropped a structural name:\n{combined}"
         )
-    expected = EXIT_OVERRIDE.get(label, EXIT_USAGE)
+    expected = EXIT_OVERRIDE.get(label, EXIT_INPUT)
     assert result.exit_code == expected, (
         f"`decoy {' '.join(argv)}` exited {result.exit_code}, expected {expected}:\n{combined}"
     )
@@ -626,7 +626,7 @@ def test_decoy_route_is_value_free_and_matches_its_yaml_twin(label: str, tmp_pat
                 assert _EXTRA_DECOY in out, (
                     f"`decoy {' '.join(argv)}` dropped a structural name:\n{out}"
                 )
-        expected = EXIT_OVERRIDE.get(label, EXIT_USAGE)
+        expected = EXIT_OVERRIDE.get(label, EXIT_INPUT)
         assert d_result.exit_code == expected, (
             f"`decoy {' '.join(d_argv)}` exited {d_result.exit_code}, expected {expected}:\n{d_out}"
         )
@@ -652,7 +652,7 @@ def test_decoy_lowering_error_names_no_value_and_exits_one(label: str, tmp_path:
     cfg = tmp_path / "lowering.decoy"
     cfg.write_text(_LOWERING_PROGRAM, encoding="utf-8")
     argv, result, combined = _invoke(label, cfg, tmp_path)
-    assert result.exit_code == EXIT_USAGE == 1, (
+    assert result.exit_code == EXIT_INPUT == 1, (
         f"`decoy {' '.join(argv)}` exited {result.exit_code}:\n{combined}"
     )
     assert _MARKER not in combined, f"`decoy {' '.join(argv)}` printed a value:\n{combined}"

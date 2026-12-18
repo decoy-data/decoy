@@ -1,6 +1,6 @@
 """Turn `docs/qa/matrix.toml` into the pairwise L4 run list (plan 5.4).
 
-    python -m scripts.qa.matrix [--name mask|generate] [--matrix PATH] [--out PATH]
+    python -m scripts.qa.matrix.plan [--name mask|generate] [--matrix PATH] [--out PATH]
 
 Every pair of parameter values appears in at least one run, except a pair that the refusal
 constraints make impossible. Each such pair is listed with its constraint kinds and doc lines, so
@@ -32,7 +32,7 @@ from scripts.qa.io import publish_private_once
 SCHEMA_VERSION = 1
 KINDS = ("refused", "refused_after_run", "ignored")
 BLOCKING = ("refused", "refused_after_run")
-DEFAULT_MATRIX = Path(__file__).resolve().parents[2] / "docs/qa/matrix.toml"
+DEFAULT_MATRIX = Path(__file__).resolve().parents[3] / "docs/qa/matrix.toml"
 # A docs line when the docs state the rule; the product source line when they do not (a doc gap).
 _DOC = re.compile(r"(docs/cli-reference\.md|src/decoy/[A-Za-z0-9_/]+\.py):[0-9]+")
 Pair = tuple[tuple[str, str], tuple[str, str]]

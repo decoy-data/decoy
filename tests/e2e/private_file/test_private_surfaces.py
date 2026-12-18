@@ -229,6 +229,11 @@ def test_setup_settings_file_is_private(tmp_path: Path, monkeypatch: pytest.Monk
     assert _mode(home / "settings.json") == 0o600
 
 
+def test_demo_secret_file_is_private(tmp_path: Path) -> None:
+    _decoy(tmp_path, "demo", "--dir", str(tmp_path / "demo"))
+    assert _mode(tmp_path / "demo" / "demo.secret") == 0o600
+
+
 def test_fit_and_scan_outputs_are_private(tmp_path: Path) -> None:
     src = tmp_path / "source.csv"
     pd.DataFrame({"amount": [10.5, 22.1, 9.9] * 20, "state": ["CA", "NY", "TX"] * 20}).to_csv(
@@ -251,10 +256,7 @@ def _named_for(stdout: str, kind: str, name: str) -> str:
 
     default = f"pipeline.{kind}"
     stdout = stdout.replace(g.validate_command(default), g.validate_command(name))
-    for keyed in (True, False):
-        stdout = stdout.replace(
-            g.run_command(default, keyed=keyed), g.run_command(name, keyed=keyed)
-        )
+    stdout = stdout.replace(g.run_command(default), g.run_command(name))
     return stdout
 
 

@@ -9,7 +9,7 @@
 #
 # numeric_matches = false (optional, default true): a refusal-set match made only of numbers is
 # not a finding on that surface. The run summary on stdout prints its own row counts, which
-# collide with sequential key values (plan 5.2).
+# collide with sequential key values (plan 5.2). An evidence manifest records the same counts.
 
 schema_version = 1
 
@@ -43,6 +43,7 @@ check = "needles"
 id = "evidence-manifests"
 name = "evidence manifests (--evidence-out)"
 check = "needles"
+numeric_matches = false
 
 [[surface]]
 id = "integrity-reports"

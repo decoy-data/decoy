@@ -24,6 +24,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from decoy.cli import usage
 from decoy.cli.run import _flow
 from decoy.cli.run import run as run_command
 from tests.csv_sources import csv_source
@@ -32,7 +33,7 @@ runner = CliRunner()
 MARKER = "kind: decoy-project/v1\n"
 REAL_RUN = subprocess.run
 # The summary exit code is the first of these that any child produced.
-PRIORITY = (5, 3, 1, 6, 4, 2, 0)
+PRIORITY = (5, 3, 2, 1, 6, 4, 7, 0)
 MASTER_KEY = "ab" * 32
 FAN_OUT = Path(__file__).resolve().parents[3] / "src" / "decoy" / "cli" / "project" / "_run_all.py"
 
@@ -257,7 +258,7 @@ def test_a_failing_middle_pipeline_does_not_stop_the_third(tmp_path, monkeypatch
 
 
 @pytest.mark.parametrize(
-    ("first", "second"), list(itertools.product(range(7), range(7))), ids=lambda c: str(c)
+    ("first", "second"), list(itertools.product(range(8), range(8))), ids=lambda c: str(c)
 )
 def test_the_exit_code_follows_the_priority_order_for_each_pair(
     tmp_path, monkeypatch, first: int, second: int
@@ -267,6 +268,19 @@ def test_the_exit_code_follows_the_priority_order_for_each_pair(
     result = _run_all(root)
     expected = next(code for code in PRIORITY if code in (first, second))
     assert result.exit_code == expected, result.output
+
+
+def test_an_input_failure_outranks_a_warning_only_pipeline(tmp_path, monkeypatch) -> None:
+    """AT-XA1c: one input failure (1) and one warning-only pipeline (7) exit 1, not 7."""
+    root = _fake_project(tmp_path, ["alpha", "beta"])
+    _spy(monkeypatch, {"alpha": (7, _ok("alpha")), "beta": (1, _ok("beta"))})
+    assert _run_all(root).exit_code == 1
+
+
+def test_a_usage_child_outranks_an_input_child(tmp_path, monkeypatch) -> None:
+    root = _fake_project(tmp_path, ["alpha", "beta"])
+    _spy(monkeypatch, {"alpha": (1, _ok("alpha")), "beta": (2, _ok("beta"))})
+    assert _run_all(root).exit_code == 2
 
 
 def test_a_child_exiting_6_keeps_its_code(tmp_path, monkeypatch) -> None:
@@ -301,7 +315,7 @@ def test_ctrl_c_during_the_fan_out_exits_130(tmp_path, monkeypatch) -> None:
     [
         pytest.param(-9, _ok("alpha"), id="killed-by-a-signal"),
         pytest.param(-11, "", id="killed-no-output"),
-        pytest.param(9, _ok("alpha"), id="outside-0-to-6"),
+        pytest.param(8, _ok("alpha"), id="outside-0-to-7"),
         pytest.param(130, _ok("alpha"), id="interrupted-child"),
         pytest.param(0, "{not json", id="broken-json"),
         pytest.param(0, "", id="empty-output"),
@@ -364,7 +378,7 @@ def test_a_flag_that_names_one_file_is_refused_with_all(tmp_path, monkeypatch, f
     root = _fake_project(tmp_path, ["alpha", "beta"])
     spy = _spy(monkeypatch)
     result = _run_all(root, *flag)
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert flag[0] in _flat(result.output)
     assert spy.calls == []
 
@@ -373,7 +387,7 @@ def test_a_name_with_all_is_refused(tmp_path, monkeypatch) -> None:
     root = _fake_project(tmp_path, ["alpha", "beta"])
     spy = _spy(monkeypatch)
     result = runner.invoke(app, ["--project", str(root), "run", "alpha", "--all"])
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert spy.calls == []
     assert _runs(root, "alpha") == []
 
@@ -382,8 +396,8 @@ def test_an_unknown_name_with_all_gets_the_no_pipeline_refusal(tmp_path, monkeyp
     root = _fake_project(tmp_path, ["alpha"])
     spy = _spy(monkeypatch)
     result = runner.invoke(app, ["--project", str(root), "run", "nosuch", "--all"])
-    assert result.exit_code == 1
-    assert "takes no pipeline name" in _flat(result.output)
+    assert result.exit_code == 2
+    assert "[usage.all_takes_no_name]" in _flat(result.output)
     assert "layout.pipeline_unknown" not in result.output
     assert spy.calls == []
 
@@ -392,7 +406,7 @@ def test_a_path_with_all_is_refused(tmp_path, monkeypatch) -> None:
     root = _fake_project(tmp_path, ["alpha"])
     spy = _spy(monkeypatch)
     result = runner.invoke(app, ["run", str(root / "pipelines/alpha/pipeline.yaml"), "--all"])
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert spy.calls == []
 
 
@@ -439,8 +453,8 @@ SAMPLES: dict[str, list[str]] = {
     "--no-native": ["--no-native"],
     "--explain-plan": ["--explain-plan"],
     "--fidelity": ["--fidelity"],
-    "--post-validate": ["--post-validate"],
-    "--post-validate-enforce": ["--post-validate-enforce"],
+    "--check-output": ["--check-output"],
+    "--check-output-enforce": ["--check-output-enforce"],
 }
 _TABLES = (
     _flow.FORWARD_ENUMS,
@@ -449,6 +463,14 @@ _TABLES = (
     _flow.FORWARD_SWITCHES,
 )
 FORWARDED = [flag for table in _TABLES for flag, _field in table]
+
+
+def _field_of(operand: str) -> str:
+    """The `run` parameter a flag-rule operand names: an option spelling, or the argument."""
+    for name, param in inspect.signature(run_command).parameters.items():
+        if operand in (getattr(param.default, "param_decls", None) or ()) or operand == name:
+            return name
+    raise AssertionError(operand)
 
 
 def test_every_forwarded_flag_has_a_sample() -> None:
@@ -470,7 +492,7 @@ def test_each_forwarded_flag_reaches_every_child(tmp_path, monkeypatch, flag: st
 def test_every_run_option_is_forwarded_refused_or_named_as_excluded() -> None:
     """A new `run` option must be classified: a child that silently ignores it is a bug."""
     forwarded = {field for table in _TABLES for _flag, field in table}
-    refused = {field for _flag, field in _flow.REFUSED_WITH_ALL}
+    refused = {_field_of(f) for f in usage.refused_with("run", "--all") if f.startswith("-")}
     excluded = set(_flow.NOT_FORWARDED)
     params = set(inspect.signature(run_command).parameters)
     assert forwarded.isdisjoint(refused) and forwarded.isdisjoint(excluded)
@@ -484,7 +506,9 @@ def test_the_flag_spellings_are_declared_options_of_run() -> None:
         for param in inspect.signature(run_command).parameters.values()
         for decl in (getattr(param.default, "param_decls", None) or ())
     }
-    spelled = {flag for table in (*_TABLES, _flow.REFUSED_WITH_ALL) for flag, _f in table}
+    spelled = {flag for table in _TABLES for flag, _f in table} | {
+        flag for flag in usage.refused_with("run", "--all") if flag.startswith("-")
+    }
     assert spelled <= declared
 
 

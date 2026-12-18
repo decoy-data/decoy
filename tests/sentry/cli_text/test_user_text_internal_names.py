@@ -73,10 +73,14 @@ def _rendered_help_texts() -> list[tuple[str, str]]:
 
 def _usage_texts(tmp_path: Path) -> list[tuple[str, str]]:
     out = []
-    for group, name in (("scan", "nofile.csv"), ("validate", "nofile.yaml")):
-        result = runner.invoke(app, [group, str(tmp_path / name)])
-        assert "Usage:" in result.output, f"decoy {group} printed no usage line"
-        assert f"decoy {group}" in result.output, f"usage does not carry `decoy {group}`"
+    # A missing pipeline file is an input error (exit 1); an unknown flag is the usage error.
+    # The guard writes it now, so the text is the `cli.usage` line, not Click's `Usage:` block.
+    for group, args in (
+        ("scan", ["x", "--no-such-flag"]),
+        ("validate", ["x", "--no-such-flag"]),
+    ):
+        result = runner.invoke(app, [group, *args])
+        assert "[cli.usage]" in result.output, f"decoy {group} printed no usage error"
         out.append((f"usage of decoy {group}", result.output))
     return out
 

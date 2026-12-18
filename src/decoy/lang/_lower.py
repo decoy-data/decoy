@@ -34,7 +34,6 @@ from decoy.lang._codes import (
     OPTION_NOT_IN_OPTIONS,
     OPTION_NOT_IN_SETTINGS,
     OPTION_REPEATED,
-    SEED_MISSING,
     SETTING_REPEATED,
     STRATEGY_ARGUMENTS,
     TABLE_REPEATED,
@@ -122,8 +121,6 @@ def lower(program: nodes.Program) -> tuple[dict[str, Any], SourceMap]:
             problems.append(diagnostic(SETTING_REPEATED, option.key.span, setting=key))
         settings[key] = plain(option.value)
         spans[("global_settings", key)] = option.value.span
-    if "seed" not in settings:
-        problems.append(diagnostic(SEED_MISSING, program.span, "add `seed 42`"))
     config["global_settings"] = settings
     spans[("global_settings",)] = program.span
 

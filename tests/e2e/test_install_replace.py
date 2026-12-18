@@ -30,6 +30,7 @@ from decoy.distribution import manifest as manifest_mod
 from decoy.distribution import version_document as vd
 from tests.conftest import ReleasePins, public_pem
 from tests.unit.distribution._channel import fp, statement_field
+from tests.unit.distribution._helpers import REAL_OPENSSL, needs_openssl_route, profile_isolation
 from tests.unit.test_distribution import _deterministic_targz
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -50,6 +51,14 @@ pytestmark = [
     ),
     pytest.mark.skipif(sys.platform.startswith("win"), reason="install.sh is POSIX-only"),
 ]
+
+# Every absolute path install.sh hands to first_install must be a file install.sh wrote: a missing one
+# is logged as `MISSING <path>` at call time, before the installer's workdir is removed.
+_LOG_PATH_ARGS = (
+    'case " $* " in *" decoy.distribution.first_install "*)\n'
+    '  for a in "$@"; do case "$a" in /*) [ -e "$a" ] || echo "MISSING $a" >> "$DECOY_HOME/../fi_paths.log";;\n'
+    '    esac; done; echo "$*" >> "$DECOY_HOME/../fi_calls.log";;\nesac\n'
+)
 
 # A bundle from before the signature argument: its first_install takes `<bundle> <version> [doc]`
 # and answers anything else with the usage error (exit 2), as the old helper did. It logs its call.
@@ -111,6 +120,7 @@ class Channel:
             "#!/bin/sh\n"
             'case " $* " in *" decoy.distribution.selfcheck "*) exit 0 ;; esac\n'
             + (_OLD_HELPER if self.old_helper else "")
+            + _LOG_PATH_ARGS
             + 'if [ "$3" = "-c" ]; then "'
             + sys.executable
             + '" -I -B -c "$4" "$5"; rc=$?; echo $rc >> "$DECOY_HOME/../verdict_rc.log"; exit $rc; fi\n'
@@ -184,7 +194,14 @@ class Channel:
         return (self.home / trust_state.TRUST_STATE_FILE).read_bytes()
 
     def install(
-        self, shell_pin: str, *args: str, main_pin: Path | None = None, stub_curl: bool = False
+        self,
+        shell_pin: str,
+        *args: str,
+        main_pin: Path | None = None,
+        stub_curl: bool = False,
+        script: Path = INSTALL_SH,
+        path_dirs: tuple[Path, ...] = (),
+        env_extra: dict[str, str] | None = None,
     ) -> Run:
         """Run install.sh with ``shell_pin`` (a PEM) as its pinned key. ``main_pin`` is the key the
         bundle's Python pins; it defaults to the shell's. ``stub_curl`` replaces the downloader with
@@ -202,6 +219,7 @@ class Channel:
             TEST_DECOY_SRC=str(Path(decoy.__file__).resolve().parent.parent),
             TEST_MAIN_PIN=str(python_pin),
             TEST_BACKUP_PIN=str(self.pins.backup_file),
+            **profile_isolation(self.tmp),
         )
         env.pop("DECOY_LOCAL_BUNDLE", None)
         log = self.tmp / "curl.log"
@@ -211,8 +229,11 @@ class Channel:
             (stub / "curl").write_text(f'#!/bin/sh\necho called >> "{log}"\nexit 1\n')
             (stub / "curl").chmod(0o755)
             env["PATH"] = f"{stub}{os.pathsep}{env['PATH']}"
+        env.update(env_extra or {})
+        if path_dirs:
+            env["PATH"] = os.pathsep.join([*map(str, path_dirs), env["PATH"]])
         done = subprocess.run(
-            ["sh", str(INSTALL_SH), *args], env=env, capture_output=True, text=True, check=False
+            ["sh", str(script), *args], env=env, capture_output=True, text=True, check=False
         )
         calls = len(log.read_text().splitlines()) if log.exists() else 0
         return Run(done.returncode, done.stderr, calls)
@@ -542,3 +563,66 @@ def test_rotation_data_in_a_nested_extra_field_does_not_block_the_old_call(ch: C
 
     assert run.returncode == 0, run.stderr
     assert (ch.tmp / "old_helper.log").exists()
+
+
+def test_every_path_install_hands_first_install_is_a_file_install_wrote(ch: Channel) -> None:
+    ch.existing_home()
+    ch.publish(ch.pins.k1)
+
+    run = ch.install(public_pem(ch.pins.k1), "--replace")
+
+    assert run.returncode == 0, run.stderr
+    assert not (ch.tmp / "fi_paths.log").exists(), (ch.tmp / "fi_paths.log").read_text()
+    calls = (ch.tmp / "fi_calls.log").read_text()
+    assert "version.json" in calls and "vdoc.sig" in calls
+
+
+def _broken_bare_openssl(ch: Channel) -> Path:
+    """A PATH dir whose `openssl` always fails, so only an explicitly chosen binary can work."""
+    shims = ch.tmp / "broken_openssl"
+    shims.mkdir()
+    stub = shims / "openssl"
+    stub.write_text("#!/bin/sh\nexit 1\n")
+    stub.chmod(0o755)
+    return shims
+
+
+@needs_openssl_route
+def test_replace_with_existing_trust_state_uses_the_selected_openssl_not_a_bare_one(
+    ch: Channel,
+) -> None:
+    ch.existing_home()
+    ch.seed_epoch_two()
+    ch.publish(ch.pins.k2, serial=7)
+
+    run = ch.install(
+        public_pem(ch.pins.k2),
+        "--replace",
+        path_dirs=(_broken_bare_openssl(ch),),
+        env_extra={"DECOY_OPENSSL": str(REAL_OPENSSL)},
+    )
+
+    assert run.returncode == 0, run.stderr
+    assert "verifier: openssl " + str(REAL_OPENSSL) in run.stderr
+    assert layout.read_current_version(ch.home) == "0.2.0"
+
+
+@needs_openssl_route
+def test_a_revoked_pin_is_refused_before_download_when_only_a_chosen_openssl_works(
+    ch: Channel,
+) -> None:
+    ch.existing_home()
+    ch.seed_epoch_two()  # K1 is revoked
+    ch.publish(ch.pins.k1, serial=7)
+
+    run = ch.install(
+        public_pem(ch.pins.k1),
+        "--replace",
+        stub_curl=True,
+        path_dirs=(_broken_bare_openssl(ch),),
+        env_extra={"DECOY_OPENSSL": str(REAL_OPENSSL)},
+    )
+
+    assert run.returncode != 0 and OUT_OF_DATE in run.stderr
+    assert run.curl_calls == 0
+    assert layout.read_current_version(ch.home) == "0.1.0"

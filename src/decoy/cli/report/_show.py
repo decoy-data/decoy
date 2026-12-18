@@ -7,7 +7,7 @@ from pathlib import Path
 import typer
 
 from decoy.cli import evidence
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io import ReportTarget
 from decoy.cli.report._html import render_html
 from decoy.cli.report._markdown import render_markdown
@@ -47,7 +47,8 @@ See also: decoy report render, decoy report verify.
 def _show(
     evidence_file: Path = typer.Argument(
         ...,
-        exists=False,
+        exists=True,
+        readable=True,
         dir_okay=False,
         help="Path to an evidence manifest JSON (from `decoy run --evidence-out`).",
     ),
@@ -110,7 +111,7 @@ def _show(
                 error("error:"),
                 f"unknown format {format_!r}; use 'html' or 'markdown'.",
             )
-            raise typer.Exit(code=EXIT_USAGE)
+            raise typer.Exit(code=EXIT_INPUT)
         if fmt in ("markdown", "md"):
             content = render_markdown(shown)
         else:

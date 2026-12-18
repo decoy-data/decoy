@@ -130,9 +130,10 @@ def test_scan_output_dash_with_json_is_rejected(sample_csv: Path) -> None:
     result = runner.invoke(
         app, ["scan", str(sample_csv), "--has-header", "--output", "-", "--json"]
     )
-    assert result.exit_code == 1  # EXIT_USAGE: invalid flag combination
+    assert result.exit_code == 2  # EXIT_USAGE: a flag rule, refused before the scan
     payload = _json.loads(result.stdout)
     assert payload["status"] == "error"
+    assert payload["code"] == "usage.scan_stream_json"
     assert payload["command"] == "scan"
     # The raw profile must NOT have streamed: the only stdout is the error envelope.
     assert "fields" not in payload
@@ -141,9 +142,26 @@ def test_scan_output_dash_with_json_is_rejected(sample_csv: Path) -> None:
 
 def test_scan_output_dash_with_quiet_is_rejected(sample_csv: Path) -> None:
     result = runner.invoke(app, ["scan", str(sample_csv), "--has-header", "--output", "-", "-q"])
-    assert result.exit_code == 1  # EXIT_USAGE
+    assert result.exit_code == 2  # EXIT_USAGE
     # Quiet's contract holds: nothing on stdout (the rich profile never streamed).
     assert result.stdout == ""
+
+
+@pytest.mark.parametrize("spelling", ["-", "./-"])
+def test_scan_output_dash_spellings_are_one_stdout_under_json_and_quiet(
+    sample_csv: Path, spelling: str
+) -> None:
+    for flag, code in (
+        ("--json", "usage.scan_stream_json"),
+        ("--quiet", "usage.scan_stream_quiet"),
+    ):
+        argv = ["scan", str(sample_csv), "--has-header", "--output", spelling, flag]
+        result = runner.invoke(app, argv)
+        assert result.exit_code == 2, result.output
+        if flag == "--json":
+            assert _json.loads(result.stdout)["code"] == code  # one document, no profile
+        else:
+            assert result.stdout == ""
 
 
 # ---------------------------------------------------------------------------

@@ -285,7 +285,7 @@ def test_one_blocking_decision(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
             return res
 
         with mock.patch("decoy_engine.run_pipeline", wrapped):
-            return runner.invoke(app, ["run", str(cfg), "--json", "--post-validate", *extra])
+            return runner.invoke(app, ["run", str(cfg), "--json", "--check-output", *extra])
 
     # No folder lock: the run tail, not the batch, moves `LATEST`.
     from decoy import _private_file
@@ -295,7 +295,7 @@ def test_one_blocking_decision(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
         no_lock,
         mock.patch.object(RunLayout, "commit_latest", autospec=True, return_value=()) as moved,
     ):
-        enforced = run(["--post-validate-enforce"])
+        enforced = run(["--check-output-enforce"])
         assert enforced.exit_code == 4
         doc = _read(enforced)["result"]
         assert (doc["status"], doc["exit_code"]) == ("findings", 4)

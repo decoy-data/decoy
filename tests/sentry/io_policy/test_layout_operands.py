@@ -39,7 +39,7 @@ RAW_PATH_SITES = {
     ("cli/io/_layout.py", "pipeline_name_for", "other"),
     ("cli/io/_layout.py", "open", "other"),
     ("cli/io/_layout.py", "place_target", "raw"),
-    ("cli/io/_pipelines.py", "_by_path", "token.raw"),
+    ("cli/io/_pipelines.py", "_operand", "NOT_SHOWN"),
     ("cli/io/_placement.py", "layout_issues", "raw"),
 }
 DESCRIPTORS = {n for n, v in vars(registry).items() if isinstance(v, registry.Descriptor)}

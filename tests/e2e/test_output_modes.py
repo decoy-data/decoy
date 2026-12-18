@@ -19,13 +19,14 @@ from typer.testing import CliRunner
 from decoy.__main__ import app
 from decoy.ui.output import _make_console
 from tests.csv_sources import csv_source
+from tests.keyed_secret import TEST_MASK_SECRET_REF
 
 runner = CliRunner()
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 
 @pytest.fixture
-def good_config(tmp_path: Path) -> Path:
+def good_config(tmp_path: Path, mask_secret: str) -> Path:
     sample = tmp_path / "input.csv"
     pd.DataFrame({"name": ["Alice", "Bob"]}).to_csv(sample, index=False)
 
@@ -33,7 +34,7 @@ def good_config(tmp_path: Path) -> Path:
     # `output:`/`masking_rules:` (rejected by the V2 choke point).
     cfg = {
         "version": 2,
-        "global_settings": {"seed": 42},
+        "global_settings": {"seed": 42, "mask_secret_ref": mask_secret},
         "sources": {
             "people": csv_source(sample),
         },
@@ -69,7 +70,7 @@ def test_validate_json_success_emits_one_object_to_stdout(good_config: Path):
     result = runner.invoke(app, ["validate", "config", str(good_config), "--json"])
     assert result.exit_code == 0
     payload = _json.loads(result.stdout)
-    assert payload["command"] == "validate"
+    assert payload["command"] == "validate config"
     assert payload["status"] == "ok"
     assert payload["config"] == str(good_config)
 
@@ -78,9 +79,10 @@ def test_validate_json_failure_emits_error_object_and_exits_nonzero(bad_config: 
     result = runner.invoke(app, ["validate", "config", str(bad_config), "--json"])
     assert result.exit_code == 1
     payload = _json.loads(result.stdout)
-    assert payload["command"] == "validate"
+    assert payload["command"] == "validate config"
     assert payload["status"] == "error"
-    assert payload["error"]
+    assert "error" not in payload
+    assert payload["messages"]
 
 
 # --quiet ----------------------------------------------------------------
@@ -103,14 +105,17 @@ def test_validate_quiet_failure_still_exits_nonzero_with_empty_stdout(bad_config
 
 def test_verbose_plus_quiet_is_a_user_error(good_config: Path):
     result = runner.invoke(app, ["validate", "config", str(good_config), "--verbose", "--quiet"])
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert "mutually exclusive" in result.stderr
 
 
 def test_json_plus_quiet_is_a_user_error(good_config: Path):
     result = runner.invoke(app, ["validate", "config", str(good_config), "--json", "--quiet"])
-    assert result.exit_code == 1
-    assert "mutually exclusive" in result.stderr
+    assert result.exit_code == 2
+    # `--json` is on, so the refusal is the one error document on stdout.
+    doc = _json.loads(result.stdout)
+    assert doc["code"] == "usage.json_quiet"
+    assert "mutually exclusive" in doc["error"]
 
 
 # Error shape (section 9) -------------------------------------------------
@@ -176,7 +181,7 @@ def _missing_source_config(tmp_path: Path) -> tuple[Path, Path]:
     absent = _long_dir(tmp_path) / "absent.csv"
     cfg = {
         "version": 2,
-        "global_settings": {"seed": 42},
+        "global_settings": {"seed": 42, "mask_secret_ref": TEST_MASK_SECRET_REF},
         "sources": {"customers": csv_source(absent)},
         "tables": [
             {
@@ -205,7 +210,7 @@ def _non_mapping_config(tmp_path: Path) -> Path:
     return cfg
 
 
-def test_run_missing_source_path_is_printed_whole(tmp_path: Path, monkeypatch):
+def test_run_missing_source_path_is_printed_whole(tmp_path: Path, monkeypatch, mask_secret):
     monkeypatch.setenv("COLUMNS", "80")
     path, absent = _missing_source_config(tmp_path)
     result = runner.invoke(app, ["run", str(path)])
@@ -236,7 +241,7 @@ def test_compile_non_mapping_config_error_is_printed_whole(tmp_path: Path, monke
 # JSON contract guards: green on the base by design. Layout work must not touch stdout JSON.
 
 
-def test_run_missing_source_json_envelope_is_unchanged(tmp_path: Path, monkeypatch):
+def test_run_missing_source_json_envelope_is_unchanged(tmp_path: Path, monkeypatch, mask_secret):
     monkeypatch.setenv("COLUMNS", "80")
     path, absent = _missing_source_config(tmp_path)
     result = runner.invoke(app, ["run", str(path), "--json"])

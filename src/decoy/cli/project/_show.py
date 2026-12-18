@@ -5,6 +5,7 @@ from __future__ import annotations
 import typer
 from rich.table import Table
 
+from decoy._safe_messages import text_of
 from decoy.cli.io import (
     PROJECT_NOT_FOUND,
     LayoutError,
@@ -77,7 +78,7 @@ def show_command(
     except LayoutError as exc:
         failure = exc
     if failure is not None:
-        refuse(state, {"command": "project show"}, failure.message, code=failure.code)
+        refuse(state, {"command": "project show"}, str(text_of(failure)), code=failure.code)
     assert project is not None
     if state.mode is OutputMode.json:
         emit_json(

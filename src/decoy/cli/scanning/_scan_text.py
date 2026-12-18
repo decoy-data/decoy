@@ -278,24 +278,6 @@ def layout_unparsable(place: Locator | None) -> SafeText:
     )
 
 
-def stream_conflict(flag: str) -> tuple[SafeText, SafeText]:
-    """`flag` is `json` or `quiet`, the two output modes that own stdout."""
-    from decoy_engine.safe_output import SafeText
-
-    if flag == "json":
-        message = SafeText.const(
-            "--output - (stream the scan to stdout) cannot be combined with --json: "
-            "both own stdout."
-        )
-    else:
-        message = SafeText.const(
-            "--output - (stream the scan to stdout) cannot be combined with --quiet: "
-            "both own stdout."
-        )
-    hint = SafeText.const("save to a file (--output scan.json), or drop the conflicting flag.")
-    return _typed(message), _typed(hint)
-
-
 def save_not_local() -> tuple[SafeText, SafeText]:
     from decoy_engine.safe_output import SafeText
 

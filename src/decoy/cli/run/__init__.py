@@ -108,15 +108,15 @@ Examples:
     A low grade never fails the run. For the fuller post-hoc grade, run
     `decoy report fidelity`.
 
-  decoy run pipeline.yaml --post-validate
+  decoy run pipeline.yaml --check-output
     After the run, run the post-execution validator suite over the masked
     output and show the findings. Warn-only: the run still exits 0.
 
-  decoy run pipeline.yaml --post-validate-enforce
-    Like --post-validate, but exit 4 (findings) when any hard check fails.
+  decoy run pipeline.yaml --check-output-enforce
+    Like --check-output, but exit 4 (findings) when any hard check fails.
     In a project run folder the masked output is withheld after a hard
-    failure; with a fixed output folder it is still written. (--fidelity, --post-validate and
-    --post-validate-enforce are refused with --chunked; --explain-plan is allowed.)
+    failure; with a fixed output folder it is still written. (--fidelity, --check-output and
+    --check-output-enforce are refused with --chunked; --explain-plan is allowed.)
 
 See also: decoy validate compile --explain, decoy report fidelity, decoy validate config, decoy explain chunked, decoy explain vault.
 """
@@ -136,7 +136,7 @@ def run(
         "--all",
         help=(
             "Run every pipeline of the project, one process each, in name order. The exit "
-            "code is the first of 5 > 3 > 1 > 6 > 4 > 2 > 0 that any child produced. Takes no "
+            "code is the first of 5 > 3 > 2 > 1 > 6 > 4 > 7 > 0 that any child produced. Takes no "
             "pipeline name and refuses --evidence-out, --vault, --result and --out-dir."
         ),
     ),
@@ -289,7 +289,8 @@ def run(
             "the same rules as --evidence-out: it may not equal an output, the quarantine "
             "file, --evidence-out or --vault, and may not sit under the project's out/ "
             "folder. An existing file is replaced. A failed write is a warning and does not "
-            "change the exit code. Not accepted with --all."
+            "change the exit code. Not accepted with --all. A flag conflict found from the "
+            "command line alone (exit 2) writes no result: the run never started."
         ),
     ),
     integrity_out: Path = INTEGRITY_OUT_OPTION,
@@ -319,7 +320,7 @@ def run(
         "--native",
         help=(
             "Require that a compiled native kernel actually executed. Refuses "
-            "up front (no run) on --chunked or a generate/mixed config, or on an "
+            "up front (no run) on a generate/mixed config, or on an "
             "absent/broken decoy-engine-native companion. Refuses AFTER the run, "
             "before any output is written, if the job finished without positive "
             "compiled-kernel evidence (e.g. an FK table or a table masked only with "
@@ -330,7 +331,8 @@ def run(
             "native_require_not_a_candidate, native_require_vault_active, "
             "native_require_absent (or another companion status), "
             "native_require_no_evidence. "
-            "Mutually exclusive with --no-native. See: decoy explain native."
+            "Mutually exclusive with --no-native and with --chunked (exit 2; --chunked gives "
+            "native_require_not_a_candidate). See: decoy explain native."
         ),
     ),
     no_native: bool = typer.Option(
@@ -339,7 +341,7 @@ def run(
         help=(
             "Force the legacy pandas adapter, bypassing the unified slice "
             "entirely -- the documented rollback for native-on-when-present. "
-            "Mutually exclusive with --native. See: decoy explain native."
+            "Mutually exclusive with --native (exit 2). See: decoy explain native."
         ),
     ),
     explain_plan: bool = typer.Option(
@@ -365,25 +367,25 @@ def run(
             "off; report-only. Not supported with --chunked."
         ),
     ),
-    post_validate: bool = typer.Option(
+    check_output: bool = typer.Option(
         False,
-        "--post-validate",
+        "--check-output",
         help=(
             "After the run, run the post-execution validator suite over the "
             "masked output and show its results (findings + quality summary), "
             "from the result's quality metrics. Warn-only: findings are "
-            "reported but the run still exits 0. Use --post-validate-enforce to "
+            "reported but the run still exits 0. Use --check-output-enforce to "
             "exit with findings. Default off. Not supported with --chunked."
         ),
     ),
-    post_validate_enforce: bool = typer.Option(
+    check_output_enforce: bool = typer.Option(
         False,
-        "--post-validate-enforce",
+        "--check-output-enforce",
         help=(
-            "Like --post-validate, but exit EXIT_FINDINGS (4) when the "
+            "Like --check-output, but exit EXIT_FINDINGS (4) when the "
             "validator reports any hard-failed check. In a project run folder the "
             "masked output is withheld after a hard failure; with a fixed output "
-            "folder it is still written. Implies --post-validate. Default off. Not supported with "
+            "folder it is still written. Implies --check-output. Default off. Not supported with "
             "--chunked."
         ),
     ),
@@ -421,7 +423,7 @@ def run(
             "write nothing. N is 1 to 1000 rows for the largest table; every other table is "
             "scaled by the same ratio, so parent and child sizes keep their proportions. "
             "Refused with a mask table, --chunked, --chunk-size, --evidence-out, --notify, "
-            "--vault, --fidelity, --explain-plan, --post-validate, --post-validate-enforce, "
+            "--vault, --fidelity, --explain-plan, --check-output, --check-output-enforce, "
             "--native, --duckdb-source and --out-dir."
         ),
     ),
@@ -465,14 +467,13 @@ def run(
     counted on stderr and never stop it. There is no flag to skip the check.
     """
     state = setup_output(json_, quiet, verbose)
-    # `--all` takes no pipeline: its refusal comes before a lookup that could fail first.
+    # `--all` takes no pipeline (a flag rule refuses `--all` with one before this runs).
     ref = None if all_ else resolve_pipeline(config, state, "run")
     _flow.execute(
         RunContext(
             state=state,
             pipeline=ref,
             all_=all_,
-            named=config is not None,
             cli=ctx,
             mode=mode,
             json_=json_,
@@ -497,8 +498,8 @@ def run(
             no_native=no_native,
             explain_plan=explain_plan,
             fidelity=fidelity,
-            post_validate=post_validate,
-            post_validate_enforce=post_validate_enforce,
+            check_output=check_output,
+            check_output_enforce=check_output_enforce,
             duckdb_source=duckdb_source,
             no_subset=no_subset,
             otel_endpoint=otel_endpoint,

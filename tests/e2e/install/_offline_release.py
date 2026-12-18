@@ -1,6 +1,6 @@
 """Shared setup for the install-guide tests that run a signed fixture release offline.
 
-One place builds the four release files the guide tells a user to collect, reads a command out of
+One place builds the five release files the guide tells a user to collect, reads a command out of
 the guide, and runs it in a network namespace with no interface. A change to the offline release
 format is one edit here. Used by `test_install_guide_fixture.py` and `test_offline_upgrade.py`.
 """
@@ -19,7 +19,7 @@ import pytest
 
 import decoy
 from tests.e2e.test_install_replace import HOST, INSTALL_SH, REPO_ROOT, Channel
-from tests.unit.distribution._helpers import write_key
+from tests.unit.distribution._helpers import profile_isolation, run_signer, write_key
 
 GUIDE = REPO_ROOT / "docs" / "install.md"
 STRICT = os.environ.get("AT_V1_STRICT") == "1"
@@ -88,17 +88,26 @@ def render_installer(ch: Channel, out: Path) -> None:
     assert done.returncode == 0, done.stderr
 
 
-def stage_four_files(ch: Channel, version: str, where: Path) -> Path:
-    """The four files the guide lists, for a version `ch.publish` already made, in a new `where`."""
+def stage_release_files(ch: Channel, version: str, where: Path) -> Path:
+    """The five files the guide lists, for a version `ch.publish` already made, in a new `where`."""
     where.mkdir()
     bundle = f"decoy-{version}-{HOST}.tar.gz"
     render_installer(ch, where / "install.sh")
     for name in (bundle, f"{bundle}.sig"):
         shutil.copy(ch.tmp / name, where / name)
+    signed = run_signer(
+        "sshsig",
+        "--in",
+        str(where / bundle),
+        "--out",
+        str(where / f"{bundle}.sshsig"),
+        key_file=ch.tmp / "release_key.pem",
+    )
+    assert signed.returncode == 0, signed.stderr
     digest = hashlib.sha256((where / bundle).read_bytes()).hexdigest()
     (where / f"{bundle}.sha256").write_text(f"{digest}  {bundle}\n")
     assert sorted(p.name for p in where.iterdir()) == sorted(
-        ["install.sh", bundle, f"{bundle}.sig", f"{bundle}.sha256"]
+        ["install.sh", bundle, f"{bundle}.sig", f"{bundle}.sshsig", f"{bundle}.sha256"]
     )
     return where
 
@@ -109,6 +118,8 @@ def install_env(ch: Channel) -> dict[str, str]:
         os.environ,
         DECOY_HOME=str(ch.tmp / "home"),
         DECOY_BIN_DIR=str(ch.tmp / "bin"),
+        **profile_isolation(ch.tmp),
+        DECOY_NO_MODIFY_PATH="1",
         TEST_DECOY_SRC=str(Path(decoy.__file__).resolve().parent.parent),
         TEST_MAIN_PIN=str(ch.pins.main_file),
         TEST_BACKUP_PIN=str(ch.pins.backup_file),

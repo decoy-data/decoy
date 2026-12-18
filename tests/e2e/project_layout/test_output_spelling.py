@@ -23,7 +23,7 @@ from decoy._atomic import (
     staged_local_target,
     write_local_target,
 )
-from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME
 from decoy.cli.io import OutputPlacement, Phrase, resolved_output_collisions, run_outputs
 from tests.e2e.project_layout.test_layout_gate import (
     COLLISION,
@@ -80,7 +80,7 @@ def test_a_vault_that_climbs_to_the_same_file_as_another_output_is_refused(
     if other != "target":
         args += [other, str(kernel)]
     result = runner.invoke(app, args)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert COLLISION in _codes(result.output)
     assert not kernel.exists()
     assert not (tmp_path / "vault.bin").exists()
@@ -124,7 +124,7 @@ def test_a_vault_and_another_output_at_one_symlink_name_are_refused(
     if other != "target":
         args += [other, str(name)]
     result = runner.invoke(app, args)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert COLLISION in _codes(result.output)
     assert name.is_symlink()
     assert pointed.read_bytes() == b"old" if link == "live" else not pointed.exists()

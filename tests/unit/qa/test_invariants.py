@@ -115,10 +115,16 @@ def kind(code: int, err: str = "", out: str = "", **kw) -> str:
     return i6_exit.classify(code, out, err, **kw).kind
 
 
+@pytest.mark.parametrize("err", [CRASH_ERR, CRASH_VERBOSE])
+def test_exit_3_crash_forms_are_findings_even_in_a_fault_cell(err: str) -> None:
+    verdict = i6_exit.classify(exit_codes.EXIT_RUNTIME, "", err, cell="disk", atomic_ok=True)
+    assert (verdict.kind, verdict.finding) == ("crash", True)
+
+
 @pytest.mark.parametrize("err", [CRASH_ERR, CRASH_VERBOSE, "", "Traceback (most recent call last)"])
 def test_exit_1_crash_forms_are_always_findings(err: str) -> None:
     for expect in ("refusal", "success"):
-        verdict = i6_exit.classify(exit_codes.EXIT_USAGE, "", err, expect=expect)
+        verdict = i6_exit.classify(exit_codes.EXIT_INPUT, "", err, expect=expect)
         assert (verdict.kind, verdict.finding) == ("crash", True)
 
 
@@ -133,7 +139,7 @@ def test_exit_0_and_2() -> None:
     assert i6_exit.classify(0, "", "", expect="refusal").finding
     warned = "warning: output target exists\n"
     assert not i6_exit.classify(exit_codes.EXIT_WARNINGS, warned, "", expect="warnings").finding
-    assert i6_exit.classify(2, warned, "", expect="success").finding
+    assert i6_exit.classify(7, warned, "", expect="success").finding
 
 
 @pytest.mark.parametrize(
@@ -142,8 +148,8 @@ def test_exit_0_and_2() -> None:
      ("", "error: warning: x"), ("", "Traceback (most recent call last):\nwarning: x"),
      ("the warning light is on", "")],
 )  # fmt: skip
-def test_exit_2_needs_a_documented_warning_form(out: str, err: str) -> None:
-    verdict = i6_exit.classify(2, out, err, expect="warnings")
+def test_exit_7_needs_a_documented_warning_form(out: str, err: str) -> None:
+    verdict = i6_exit.classify(7, out, err, expect="warnings")
     assert verdict.finding and verdict.reason == "no-warning-form"
 
 
@@ -153,14 +159,49 @@ def test_exit_2_needs_a_documented_warning_form(out: str, err: str) -> None:
      ("", '{"severity": "warning"}'), ("check output_exists: warn", "")],
 )  # fmt: skip
 def test_each_documented_warning_form_passes(out: str, err: str) -> None:
-    assert not i6_exit.classify(2, out, err, expect="warnings").finding
+    assert not i6_exit.classify(7, out, err, expect="warnings").finding
 
 
-def test_exit_2_as_a_usage_error_needs_the_usage_form() -> None:
+def test_exit_2_is_a_usage_error_and_needs_the_usage_form() -> None:
     assert not i6_exit.classify(
         2, "", "Usage: decoy run [OPTIONS]\nError: no", expect="usage"
     ).finding
     assert i6_exit.classify(2, "", "", expect="usage").reason == "no-usage-form"
+    assert i6_exit.classify(2, "", "Usage: decoy run", expect="success").finding
+
+
+def test_exit_2_accepts_the_reason_coded_line_and_the_json_error_document() -> None:
+    line = "error: [usage.chunked_vault] --chunked and --vault are mutually exclusive."
+    assert not i6_exit.classify(2, "", line, expect="usage").finding
+    doc = (
+        '{"command": "run", "status": "error", "code": "usage.chunked_vault",'
+        ' "error": "--chunked and --vault are mutually exclusive."}'
+    )
+    assert not i6_exit.classify(2, doc, "", expect="usage").finding
+    no_code = '{"command": "run", "status": "error", "error": "no"}'
+    assert i6_exit.classify(2, no_code, "error: no", expect="usage").reason == "no-usage-form"
+    assert i6_exit.classify(2, "", line, expect="success").finding
+
+
+def test_exit_2_with_an_expected_code_rejects_any_other_code() -> None:
+    want = "usage.chunked_vault"
+    line = "error: [usage.chunked_vault] --chunked and --vault are mutually exclusive."
+    other = "error: [vault_exists] vault already exists"
+    doc = '{"command": "run", "status": "error", "code": "%s", "error": "no"}'
+    assert not i6_exit.classify(2, "", line, expect="usage", reason_code=want).finding
+    assert not i6_exit.classify(2, doc % want, "", expect="usage", reason_code=want).finding
+    assert i6_exit.classify(2, "", other, expect="usage", reason_code=want).finding
+    assert i6_exit.classify(2, doc % "vault_exists", "", expect="usage", reason_code=want).finding
+    usage = "Usage: decoy run [OPTIONS]"
+    assert i6_exit.classify(2, "", usage, expect="usage", reason_code=want).finding
+
+
+def test_exit_2_json_without_the_schema_members_is_not_a_usage_form() -> None:
+    no_command = '{"status": "error", "code": "usage.chunked_vault", "error": "no"}'
+    no_error = '{"command": "run", "status": "error", "code": "usage.chunked_vault"}'
+    for doc in (no_command, no_error):
+        verdict = i6_exit.classify(2, doc, "", expect="usage", reason_code="usage.chunked_vault")
+        assert verdict.reason == "no-usage-form"
 
 
 @pytest.mark.parametrize("cell", ["readonly", "disk", "quota"])
@@ -209,7 +250,7 @@ def test_exit_4_needs_findings_named_in_the_output() -> None:
 def test_interrupt_unknown_and_signal_exits() -> None:
     assert not i6_exit.classify(130, "", "", expect="interrupted").finding
     assert i6_exit.classify(130, "", "", expect="success").finding
-    for code in (7, 99, -9, 137):
+    for code in (8, 99, -9, 137):
         assert (kind(code), i6_exit.classify(code, "", "").finding) == ("unknown", True)
 
 

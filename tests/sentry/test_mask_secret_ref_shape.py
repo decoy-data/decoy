@@ -27,7 +27,7 @@ from typer.testing import CliRunner
 
 from decoy import _mask_secret_guidance as guidance
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 
 runner = CliRunner()
 
@@ -112,7 +112,7 @@ def test_malformed_ref_is_usage_and_never_echoed(
     result = runner.invoke(app, [*_argv(command, cfg, tmp_path), *extra])
     everything = result.output + repr(result.exception)
     _assert_no_canary(everything)
-    assert result.exit_code == EXIT_USAGE, (
+    assert result.exit_code == EXIT_INPUT, (
         f"{command}/{shape}/{mode}: exit {result.exit_code}\n{result.output}"
     )
     if mode != "verbose":  # --verbose opts into the traceback; it is still canary-free above
@@ -268,7 +268,7 @@ def test_vault_ref_is_refused_without_echo(tmp_path: Path, surface: str) -> None
             [*argv, *extra],
             env={"COLUMNS": "240", "NO_COLOR": "1"},
         )
-        assert result.exit_code == EXIT_USAGE, f"{surface}/{mode}: {result.output}"
+        assert result.exit_code == EXIT_INPUT, f"{surface}/{mode}: {result.output}"
         _assert_no_vault_ref_literal(result.stdout, result.stderr, repr(result.exception))
         if mode == "json":
             if surface == "run":
@@ -396,7 +396,7 @@ def test_an_unknown_scheme_gives_the_one_text_everywhere(tmp_path: Path, surface
     }[surface]
     result = runner.invoke(app, [*argv, "--mask-secret", "nope:x", "--json"])
 
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert json.loads(result.stdout)["error"] == UNKNOWN_PROVIDER
 
 
@@ -416,5 +416,5 @@ def test_a_yaml_ref_with_an_unknown_scheme_gives_the_same_text(
     argv = _argv(surface, cfg, tmp_path)
     result = runner.invoke(app, [*argv, "--json"])
 
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert json.loads(result.stdout)["error"] == UNKNOWN_PROVIDER

@@ -21,7 +21,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy.cli.evidence import ManifestError, build_manifest, compute_manifest_hash, read_manifest
-from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT
 from decoy.cli.library import open_library
 from tests.e2e.library._records import build
 
@@ -232,10 +232,10 @@ def test_evidence_file_argument_is_never_echoed(tmp_path: Path, arg: str) -> Non
     out = str(tmp_path / "never.html")
     for sub in ("show", "verify"):
         for extra in ([], ["--json"]):
-            _run(["report", sub, arg, *extra], EXIT_USAGE, tmp_path)
-    _run(["report", "render", arg, "--format", "html", "--output", out], EXIT_USAGE, tmp_path)
-    _run(["report", "diff", arg, arg], EXIT_USAGE, tmp_path)
-    _run(["report", "diff", arg, arg, "--json"], EXIT_USAGE, tmp_path)
+            _run(["report", sub, arg, *extra], EXIT_INPUT, tmp_path)
+    _run(["report", "render", arg, "--format", "html", "--output", out], EXIT_INPUT, tmp_path)
+    _run(["report", "diff", arg, arg], EXIT_INPUT, tmp_path)
+    _run(["report", "diff", arg, arg, "--json"], EXIT_INPUT, tmp_path)
 
 
 @pytest.mark.serial
@@ -252,7 +252,7 @@ def test_output_argument(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
         for sub, mode in (("show", []), ("render", []), ("render", ["--json"])):
             text = _run(
                 ["report", sub, str(ev), "--output", arg, *mode],
-                0 if success else EXIT_USAGE,
+                0 if success else EXIT_INPUT,
                 tmp_path,
                 out if success else None,
             )
@@ -270,7 +270,7 @@ def test_verify_project_argument(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ev = _written_manifest(tmp_path, True)
     arg = f"https://svc:{_sentinel('project')}@{_HOST}/project"
     for mode in ([], ["--json"]):
-        text = _run(["report", "verify", str(ev), "--project", arg, *mode], EXIT_USAGE, tmp_path)
+        text = _run(["report", "verify", str(ev), "--project", arg, *mode], EXIT_INPUT, tmp_path)
         assert f"https://{_HOST}" in text
 
 
@@ -387,9 +387,9 @@ def _refusal(tmp_path: Path, ev: Path, message: str, project: Path | None = None
     for sub in ("show", "verify"):
         # `report show` has no --project; it finds the marker above the file, as verify does.
         extra = ["--project", str(project)] if project and sub == "verify" else []
-        human = _run(["report", sub, str(ev), *extra], EXIT_USAGE, tmp_path)
+        human = _run(["report", sub, str(ev), *extra], EXIT_INPUT, tmp_path)
         assert message in human
-        doc = json.loads(_run(["report", sub, str(ev), "--json", *extra], EXIT_USAGE, tmp_path))
+        doc = json.loads(_run(["report", sub, str(ev), "--json", *extra], EXIT_INPUT, tmp_path))
         assert doc["error"].startswith(message)
 
 
@@ -501,7 +501,7 @@ def test_verify_refuses_a_missing_project_under_a_carrier_path(tmp_path: Path) -
     ev = _written_manifest(tmp_path, True)
     missing = tmp_path / "https:" / f"svc:{_sentinel('proj')}@h.example" / "nothere"
     for mode in ([], ["--json"]):
-        _run(["report", "verify", str(ev), "--project", str(missing), *mode], EXIT_USAGE, tmp_path)
+        _run(["report", "verify", str(ev), "--project", str(missing), *mode], EXIT_INPUT, tmp_path)
 
 
 # --- A6: verify keeps reading the raw path ---

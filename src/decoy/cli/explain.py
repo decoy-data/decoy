@@ -20,7 +20,7 @@ from rich.panel import Panel
 from rich.text import Text
 
 from decoy.cli import gen
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.ui.output import OutputMode, emit_json, setup_output
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, info
@@ -461,24 +461,25 @@ _TOPICS: dict[str, _Topic] = {
             "`decoy` returns these exit codes. Scripts, Make recipes, and CI\n"
             "pipelines can switch on the integer value.\n\n"
             "  0   Success. The command did what it said. POSIX convention.\n"
-            "  1   Usage error. The caller's request was wrong: config did not\n"
+            "  1   Input error. The caller's request was wrong: config did not\n"
             "      validate, a path did not exist, an incompatible flag\n"
             "      combination was passed, or a `unique` generate column that\n"
             "      the data cannot satisfy (`uniqueness_impossible`), or a generate\n"
             "      `formula` that raised on a row\n"
             "      (`generate_formula_evaluation_failed`; no output is written).\n"
-            "      The fix is in the user's input. Also an internal error that escaped a\n"
-            "      command (`error: internal error (<Type>)`; --verbose prints\n"
-            "      the traceback, DECOY_DEBUG=1 re-raises it; a traceback can\n"
-            "      hold row data).\n"
-            "  2   Warnings. The command ran clean except for advisory\n"
-            "      warnings, and --fail-on-warning was set (the warning-\n"
-            "      blocking CI gate). Without --fail-on-warning the same run\n"
-            "      exits 0.\n"
+            "      The fix is in the user's input. Also a prompt that got no input\n"
+            "      (end of input at a prompt).\n"
+            "  2   Usage. The command line is wrong: an unknown command or flag,\n"
+            "      a missing argument, a bad flag value, flags that cannot go\n"
+            "      together, or a bad `--master-key` or `--key-label` on\n"
+            "      `decoy run`. Click rejects most of these before the command runs.\n"
             "  3   Runtime error. A command caught a run-time failure: the\n"
             "      engine raised an unexpected error, an output write failed,\n"
             "      a transient I/O problem happened. The fix is in the CLI or\n"
-            "      engine, not the user's request.\n"
+            "      engine, not the user's request. Also an internal error that\n"
+            "      escaped a command (`error: internal error (<Type>)`; --verbose\n"
+            "      prints the traceback, DECOY_DEBUG=1 re-raises it; a traceback\n"
+            "      can hold row data).\n"
             "  4   Findings. The CLI ran cleanly but found data issues (e.g.\n"
             "      `decoy report integrity` flagged residual PII or FK\n"
             "      preservation failures), the post-scan gate withheld a\n"
@@ -510,17 +511,18 @@ _TOPICS: dict[str, _Topic] = {
             "      exits 5 as well.\n"
             "  6   Partially delivered. `decoy run` wrote some tables and withheld\n"
             "      the rest. Reserved for best-effort delivery; no run exits 6 yet.\n"
-            "  130 Interrupted. Ctrl-C while a command runs (128 plus SIGINT).\n"
-            "      Ctrl-C at a confirmation prompt exits 1. Not part of the\n"
-            "      `decoy ci` exit-code set.\n\n"
+            "  7   Warnings. The command ran clean except for advisory\n"
+            "      warnings, and --fail-on-warning was set (the warning-\n"
+            "      blocking CI gate). Without --fail-on-warning the same run\n"
+            "      exits 0.\n"
+            "  130 Interrupted. Ctrl-C while a command runs or at a prompt\n"
+            "      (128 plus SIGINT). Not part of the `decoy ci` exit-code set.\n\n"
             "A command that reports several outcomes (`decoy ci check` across\n"
             "checks, `decoy run --all` across pipelines) exits with the first\n"
-            "of 5 > 3 > 1 > 6 > 4 > 2 > 0 that occurred; a child's 6 is kept.\n\n"
-            "Exit 2 also means a command-line usage error that Click rejects before\n"
-            "the command runs, and a bad `--master-key` or `--key-label` on `decoy run`.\n\n"
+            "of 5 > 3 > 2 > 1 > 6 > 4 > 7 > 0 that occurred; a child's 6 is kept.\n\n"
             "Integer values are stable across releases.\n"
-            "The named constants (EXIT_OK / EXIT_USAGE / EXIT_WARNINGS /\n"
-            "EXIT_RUNTIME / EXIT_FINDINGS / EXIT_CAPACITY / EXIT_PARTIAL) and the\n"
+            "The named constants (EXIT_OK / EXIT_INPUT / EXIT_USAGE /\n"
+            "EXIT_RUNTIME / EXIT_FINDINGS / EXIT_CAPACITY / EXIT_PARTIAL / EXIT_WARNINGS) and the\n"
             "order `PRECEDENCE` live in `decoy.cli.exit_codes` for callers that\n"
             "import them in Python."
         ),
@@ -575,28 +577,28 @@ _TOPICS: dict[str, _Topic] = {
     ),
     "extras": _Topic(
         name="extras",
-        summary="Optional install extras (cloud/ner/vault) and what each adds.",
+        summary="Optional install extras (cloud/ner/geo/mimesis/otel) and what each adds.",
         body=(
-            "`pip install decoy-cli` (no extras) gives a working masker + generator against\n"
-            "local CSV/Parquet/DuckDB. A few heavier capabilities are opt-in by name:\n\n"
+            "The signed bundle already includes every extra below, with the en_core_web_sm\n"
+            "model. The install lines are for pip and source installs, where `decoy-cli`\n"
+            "alone gives a masker + generator for local CSV/Parquet/DuckDB:\n\n"
             "  cloud   The S3 / GCS SDK dependencies (boto3, google-cloud-storage).\n"
             "          pip install decoy-cli[cloud]\n"
             "  ner     spaCy-based PII autodetect for text_mask / text_redact and the\n"
             "          ner detector. Installs spaCy and the pinned model wheel:\n"
             "          decoy models install ner   (offline: --from <wheel dir>)\n"
             "          `decoy models list` shows what can run here.\n"
-            "  vault   Compatibility alias only; installs nothing extra.\n"
-            "          pip install decoy-cli[vault]\n"
-            "  all     Every extra above.\n"
-            "          pip install decoy-cli[all]\n\n"
-            "You don't have to plan ahead: run a pipeline that needs one of these without it\n"
-            "installed and decoy fails closed with the exact install line, not a raw traceback.\n\n"
-            "decoy run does not read from or write to S3/GCS yet: cloud installs the SDK\n"
-            "dependencies, but the CLI's execution path only reads/writes local files. A\n"
-            "config pointing a source or target at S3/GCS fails closed with a clear error\n"
-            "instead of silently dropping the job's output. vault's reversible-token\n"
-            "support has no CLI wiring today; the extra is kept only so an existing\n"
-            "pip install decoy-cli[vault] still resolves.\n\n"
+            "  geo     H3 cells for geo_generalize with type: lat_lng.\n"
+            "  mimesis Mimesis for five providers: person_name, person_first_name,\n"
+            "          person_last_name, person_full_name and person_email.\n"
+            "          person_phone and person_dob stay on Faker.\n"
+            "  otel    OpenTelemetry trace export for decoy run --otel-endpoint.\n"
+            "  all     cloud, ner, geo and mimesis. otel stays separate for pip installs.\n"
+            "          Each installs with: pip install decoy-cli[<name>]\n\n"
+            "You don't have to plan ahead: a pipeline that needs ner or geo without it installed\n"
+            "fails closed with the install line. Without mimesis those five providers use Faker.\n\n"
+            "decoy run does not read or write S3/GCS yet: cloud installs the SDK dependencies\n"
+            "only. A config that points a source or target at S3/GCS fails closed with an error.\n\n"
             "For an isolated install that never collides with your other Python environments:\n\n"
             "  uv tool install decoy-cli\n"
             "  pipx install decoy-cli"
@@ -773,7 +775,7 @@ def explain(
                     "list every topic with",
                     code("decoy explain") + ".",
                 )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     if state.mode is OutputMode.json:
         emit_json(

@@ -17,7 +17,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy.cli.evidence import build_manifest, compute_manifest_hash
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io import LayoutError
 from decoy.safe_url import DisplayCopy, display_copy
 from tests.e2e.cli_fmt.test_target_format_readers import _diff, _manifest, _write_manifest
@@ -58,8 +58,8 @@ def test_report_diff_never_echoes_a_credential_bearing_url(tmp_path: Path, paire
     strict_human = runner.invoke(app, ["report", "diff", *args, "--require-data"])
     assert soft_json.exit_code == 0, soft_json.output
     assert soft_human.exit_code == 0, soft_human.output
-    assert strict_json.exit_code == EXIT_USAGE, strict_json.output
-    assert strict_human.exit_code == EXIT_USAGE, strict_human.output
+    assert strict_json.exit_code == EXIT_INPUT, strict_json.output
+    assert strict_human.exit_code == EXIT_INPUT, strict_human.output
     payload = json.loads(soft_json.stdout)
     assert payload["data_level"] == "skipped"
     assert payload["missing_files"], "the skipped entry is still named"

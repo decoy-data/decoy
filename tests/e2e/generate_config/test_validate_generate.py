@@ -21,7 +21,7 @@ import yaml
 from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 
 runner = CliRunner()
 _WIDE = {"COLUMNS": "10000"}
@@ -110,7 +110,7 @@ def test_at_c1_config_refusal_names_the_option(
     tmp_path: Path, columns: list[dict[str, Any]], code: str, where: str, numeric: bool
 ) -> None:
     result, messages = _validate(tmp_path, columns)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     location = f"tables[0].generate_columns{where}"
     hits = [m for m in _errors(messages) if (m["code"], m.get("location")) == (code, location)]
     assert hits, {(m["code"], m.get("location")) for m in _errors(messages)}
@@ -145,7 +145,7 @@ def test_at_c1_plan_refusal_names_table_column_and_option(
     tmp_path: Path, columns: list[dict[str, Any]], code: str, column: str, key: str
 ) -> None:
     result, messages = _validate(tmp_path, columns)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     hits = [m for m in _errors(messages) if m["code"] == code]
     assert hits, [m["code"] for m in _errors(messages)]
     text = hits[0]["message"]
@@ -159,7 +159,7 @@ def test_at_c1_human_output_names_the_location(tmp_path: Path) -> None:
     result = runner.invoke(
         app, ["validate", str(_config(tmp_path, [_cat(weigths=[_CANARY])]))], env=_WIDE
     )
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     text = " ".join(result.output.split())
     assert "Generate column option is not known for this column type." in text
     assert "tables[0].generate_columns[0].weigths" in text
@@ -216,7 +216,7 @@ def test_at_c2_validate_refuses_with_the_code(
     tmp_path: Path, columns: list[dict[str, Any]], code: str, names: dict[str, Any]
 ) -> None:
     result, messages = _validate(tmp_path, columns)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     hits = [m for m in _errors(messages) if m["code"] == code]
     assert hits, [m["code"] for m in _errors(messages)]
     _names(hits[0]["message"], hits[0].get("location"), names)
@@ -230,7 +230,7 @@ def test_at_c2_run_stops_at_the_gate(
     config = _config(tmp_path, columns)
     result = runner.invoke(app, ["run", str(config), "--json"], env=_WIDE)
     assert "Traceback" not in result.output
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert code in result.stdout
     assert not (tmp_path / "out" / "people.csv").exists()
     if "where" in names:

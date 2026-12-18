@@ -12,7 +12,7 @@ from collections.abc import Collection
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from decoy._safe_messages import checked, loc_text, message_of, store_text
+from decoy._safe_messages import checked, is_legacy, legacy_text, loc_text, message_of, store_text
 from decoy._safe_slots import count_slot
 from decoy.cli.exit_codes import EXIT_CAPACITY
 from decoy.cli.gate._layers import (
@@ -23,6 +23,7 @@ from decoy.cli.gate._layers import (
     gate_exit_code,
     run_gate_on_config,
     run_static_gate,
+    validated_or_findings,
 )
 
 if TYPE_CHECKING:
@@ -139,12 +140,13 @@ class PreRunCheckError(Exception):
 def _summary(count: int, first: GateFinding) -> SafeText | str:
     """The one-line refusal text. Typed when the first finding is typed.
 
-    A finding that still holds a `str` keeps the old string summary; this never turns a `str`
-    into typed text. Both forms read the same.
+    A finding that still holds old text (`LegacyText`, or a plain `str` in production) keeps the
+    old string summary, marked as old text; this never turns it into typed text. Both forms read
+    the same.
     """
-    if type(first.message) is str:
+    if is_legacy(first.message):
         where = f" (at {first.location})" if first.location else ""
-        return (
+        return legacy_text(
             f"{count} error(s) found before the run; first: "
             f"{cap_error_text(first.text)}{where}. "
             "Run `decoy validate CONFIG` for the full report."
@@ -204,6 +206,20 @@ def check_before_run(
     if result.config is None:  # a passing gate always carries its config; kept under -O
         raise RuntimeError("pre-run gate passed without a parsed config")
     return result.config
+
+
+def check_config_before_admit(raw: dict[str, Any]) -> dict[str, Any]:
+    """The schema-validated config of `raw`, refused as the gate refuses it, before the key is
+    admitted.
+
+    Only the schema runs. The config layer's other checks read files (a generate snapshot), so
+    they stay with `check_before_run`, after admission. Reads no source and no footer.
+
+    Raises `PreRunCheckError` for a schema fault and returns the validated dump otherwise."""
+    validated, findings = validated_or_findings(raw)
+    if validated is None:
+        raise PreRunCheckError.from_findings(findings)
+    return validated
 
 
 def check_static_before_acquire(

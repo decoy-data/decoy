@@ -23,7 +23,7 @@ from typer.testing import CliRunner
 
 from decoy import _atomic
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from decoy.cli.io import _delivery
 from tests.csv_sources import csv_source
 from tests.e2e.run_stream._support import empty_streams
@@ -123,7 +123,7 @@ def test_a_gate_refusal_has_no_output_dir(tmp_path: Path) -> None:
     root = _project(tmp_path)
     cfg = _pipeline(root, "../../x.csv")
     result = runner.invoke(app, ["run", str(cfg), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "output_dir" not in _json(result)
 
 
@@ -437,7 +437,7 @@ def test_an_invalid_out_dir_refuses_before_a_source_read(
     monkeypatch.setattr(_execute, "read_source", unexpected)
     monkeypatch.setattr(_execute, "lazy_sources", unexpected)
     result = runner.invoke(app, ["run", str(cfg), "--out-dir", str(build)])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "--out-dir" in result.output
     assert str(build) not in result.output
 

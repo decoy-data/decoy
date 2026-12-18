@@ -1,5 +1,5 @@
 """The success tail of `decoy run`: JSON payload, summary card, report sections and the
-`--post-validate-enforce` exit."""
+`--check-output-enforce` exit."""
 
 from pathlib import Path
 from typing import Any
@@ -145,7 +145,7 @@ def _generation_fact(block: dict) -> str:
 
 
 def finish(ctx: RunContext) -> None:
-    """Render the success result and apply the `--post-validate-enforce` exit mapping."""
+    """Render the success result and apply the `--check-output-enforce` exit mapping."""
     # The exit integer is the document's (`_blocking_failed` decides findings, 4); it applies
     # AFTER the requested sections render and the outputs and evidence are already written.
     document = _result.build(ctx, blocking_failed=_blocking_failed(ctx))
@@ -203,7 +203,7 @@ def finish(ctx: RunContext) -> None:
                 report["failed_checks"] = _qm.get("failed_checks")
                 if not withheld_sample:
                     report["quality_summary"] = _qm.get("quality_summary")
-                report["post_validation_enforce"] = ctx.post_validate_enforce
+                report["check_output_enforce"] = ctx.check_output_enforce
             payload["report"] = report
         _result.finish(ctx, document, payload)
         return
@@ -280,7 +280,7 @@ def finish(ctx: RunContext) -> None:
         codes = ", ".join(c["code"] for c in _qm["failed_checks"])
         ctx.state.console.print(f"Post-validation: failed checks: {codes or 'none'}", markup=False)
     elif ctx.post_validation:
-        render_post_validation(ctx.state, _qm, enforce=ctx.post_validate_enforce)
+        render_post_validation(ctx.state, _qm, enforce=ctx.check_output_enforce)
 
     _result.finish(ctx, document)
 

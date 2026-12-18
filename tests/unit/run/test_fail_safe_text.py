@@ -204,7 +204,7 @@ def test_f11_the_parameter_fallback_sentence_is_one_text() -> None:
     from decoy.cli.run._context import ParameterRefusal, parameter_fallback_text
 
     assert str(parameter_fallback_text()) == "invalid command-line parameter."
-    assert ParameterRefusal(CANARY).message == "invalid command-line parameter."
+    assert ParameterRefusal(CANARY, param="master_key").message == "invalid command-line parameter."
 
 
 def test_f12_a_layout_refusal_shows_its_code_and_message_once(tmp_path: Path) -> None:
@@ -213,5 +213,5 @@ def test_f12_a_layout_refusal_shows_its_code_and_message_once(tmp_path: Path) ->
     exc = PIPELINE_NAME_INVALID.error(name=f"s3://user:{CANARY}@host/key")
     expected = f"{exc.code}: {exc.message}"
     assert expected.count(exc.code) == 1
-    assert "<withheld>" in expected
+    assert "not a valid pipeline name" in expected
     _both(tmp_path, exc, expected)

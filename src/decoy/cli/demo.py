@@ -8,12 +8,15 @@ re-introduce.
 
 from __future__ import annotations
 
+import secrets
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import typer
 
-from decoy._safe_messages import failure_text, message_of
+from decoy import _mask_secret
+from decoy._atomic import WriteMode, write_atomic
+from decoy._safe_messages import failure_text, legacy_text, message_of
 from decoy.cli._sources import (
     csv_file_source,
     read_source,
@@ -89,7 +92,27 @@ def _write_sample_csv(path: Path) -> None:
     path.write_text("\n".join(",".join(r) for r in rows) + "\n", encoding="utf-8")
 
 
-def _build_pipeline_yaml(input_path: Path, output_path: Path) -> str:
+# Faker rules are keyed, so the demo needs a mask secret. Each demo folder makes its own random one
+# the first time and reuses it after, so reruns in one folder stay byte-identical and no secret
+# sits in the source. The key reaches the run through the same `mask_secret_ref` path `decoy run` uses.
+_DEMO_SECRET_NAME = "demo.secret"
+_DEMO_YAML_HEADER = "# demo-only secret; for real data make your own, see `decoy explain keys`\n"
+
+
+def _write_demo_secret(out_dir: Path) -> Path:
+    """The demo's owner-only secret file, made once per folder by the one atomic writer.
+
+    `CREATE_ONCE` publishes with a no-clobber move, so two first runs leave one winner and both
+    use it. The return value is ignored on purpose: a file that already exists is the one to use.
+    The run reads it back through `_mask_secret.admitted_key_provider`, the checked reader, which
+    refuses a file that is not a regular owner-only file."""
+    write_atomic(
+        out_dir, _DEMO_SECRET_NAME, secrets.token_hex(32).encode("ascii"), WriteMode.CREATE_ONCE
+    )
+    return out_dir / _DEMO_SECRET_NAME
+
+
+def _build_pipeline_yaml(input_path: Path, output_path: Path, secret_path: Path) -> str:
     """V2 PipelineConfig shape per decoy-engine `decoy_engine.config._pipeline`.
 
     Provider names come from the engine's default registry. customer_id
@@ -108,7 +131,7 @@ def _build_pipeline_yaml(input_path: Path, output_path: Path) -> str:
 
     cfg = {
         "version": 2,
-        "global_settings": {"seed": 42},
+        "global_settings": {},
         "sources": {
             "customers": csv_file_source(input_path),
         },
@@ -135,7 +158,8 @@ def _build_pipeline_yaml(input_path: Path, output_path: Path) -> str:
             },
         },
     }
-    return _yaml.safe_dump(cfg, default_flow_style=False, sort_keys=False)
+    cfg["global_settings"]["mask_secret_ref"] = f"file:{secret_path}"
+    return _DEMO_YAML_HEADER + _yaml.safe_dump(cfg, default_flow_style=False, sort_keys=False)
 
 
 def _run_single_demo(state: OutputState, out_dir: Path) -> int:
@@ -177,7 +201,8 @@ def _run_single_demo(state: OutputState, out_dir: Path) -> int:
 
     if state.mode is OutputMode.default:
         state.console.print(accent("[3/3]"), "Running V2 masking pipeline...")
-    pipeline_yaml.write_text(_build_pipeline_yaml(sample_csv, masked_csv))
+    secret_file = _write_demo_secret(out_dir)
+    pipeline_yaml.write_text(_build_pipeline_yaml(sample_csv, masked_csv, secret_file))
     _run_v2_mask(pipeline_yaml)
 
     pii_columns = sum(1 for f in scanned["fields"] if f["pii_candidate"])
@@ -275,13 +300,15 @@ def _run_v2_mask(pipeline_yaml: Path) -> None:
 
     sources = _load_sources_from_config(config_dict, pipeline_yaml.parent)
     adapter = select_execution_adapter()
-    result = adapter.run(
-        plan,
-        sources,
-        registry=get_default_registry(),
-        relationship_graph=graph,
-        namespace_registry=ns_registry,
-    )
+    with _mask_secret.admitted_key_provider(config_dict) as key_provider:
+        result = adapter.run(
+            plan,
+            sources,
+            registry=get_default_registry(),
+            relationship_graph=graph,
+            namespace_registry=ns_registry,
+            key_provider=key_provider,
+        )
     layout = RunLayout.fixed(pipeline_yaml.parent)
     sink = DeliverySink.open(
         layout, config_dict, quiet_hooks(lambda item: None), mint_invocation_id()
@@ -364,7 +391,7 @@ def _demo(
                 "demo",
                 _coded_refusal_text(exc),
                 code=exc.code,
-                hint="rerun with --verbose for the full traceback.",
+                hint=legacy_text("rerun with --verbose for the full traceback."),
             )
             if state.verbose:
                 print_traceback(state)

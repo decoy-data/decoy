@@ -20,13 +20,12 @@ Theme: a security review asks where the keys are, who can read them, and what pr
 | 72 F33 | [trust](../groups/trust.md) | C1a and C1b (CLI verification) and the release slice that repins the certified stack. No engine route writes a signed bundle yet, so a signing producer is still missing. Plan the producer before the release calls its evidence signed | 3, plus the producer (not sized) |
 | 30 SCAN-LIB and 32 DRIFT | [scan](../groups/scan.md) | moved with DRIFT-LIGHT, which needs row 32; row 32 needs row 30 | about 4 |
 | DRIFT-LIGHT | [scan](../groups/scan.md) | local inputs first; cloud inputs wait for row 87 (1.8) | not sized |
-| SRC-PREFIX | [connect](../groups/connect.md) | a folder, glob or cloud prefix of part files as one table; moved from the pool (decided 2026-12-11); plan it with the WAREHOUSE.1 multi-part reader; prerequisites and fallback are in the [placement table](section-5.md#corrective-themes-placed-elsewhere) | not sized |
 | SRC-OUT-COMPARE | [trust](../groups/trust.md) | a command that compares a source with its masked output and reports changed, unchanged and leaked cells; moved from "no release" (decided 2026-12-11), because this is the proof minor. Prerequisites and fallback are in the [placement table](section-5.md#corrective-themes-placed-elsewhere) | not sized |
 | FB-051 multi-table drift baseline in CI | [scan](../groups/scan.md), candidate in [feature-backlog.md](../feature-backlog.md) | the CI drift check accepts a multi-table baseline through a `table:` key; (decided 2026-12-11); prerequisites and fallback are in the [placement table](section-5.md#corrective-themes-placed-elsewhere) | about 1 |
 | CSV-SOURCE-ENCODING, SCAN-DELIMITER (the flag), CSV-TARGET-DIALECT | [connect](../groups/connect.md), [scan](../groups/scan.md) | one plan for the three: `encoding` on CSV sources, `--delimiter` and `--encoding` on scan and init, `header` and `delimiter` on CSV targets; moved from "1.x" (decided 2026-12-11); the warning, prerequisites and fallback are in the [placement table](section-5.md#corrective-themes-placed-elsewhere) | not sized |
 | OPTIONAL-TABLES | [config](../groups/config.md) | a table or column marked `optional` is skipped with a coded note when a client's source lacks it; beside CLIENT-KEYS for the multi-client refresh scenario; moved from the pool (decided 2026-12-11); prerequisites and fallback are in the [placement table](section-5.md#corrective-themes-placed-elsewhere) | not sized |
 
-Moved out on 2026-12-11: PIPE-PARAMS to 1.1.
+Moved out on 2026-12-11: PIPE-PARAMS to 1.1. Moved out on 2026-12-14: SRC-PREFIX to 1.1.
 
 Moved in on 2026-12-10: 83 from 1.7, 72 from 1.10, and 30 and 32 from 1.8. 79b stays. The rest of
 the old 1.2 theme (generate completeness and identifiers) moved back to 1.6. If 1.2 does not fit, the
@@ -102,7 +101,7 @@ databases. It does not write to them (decided 2026-12-10).
 | 64b CLI-DB-SRC | [connect](../groups/connect.md) | not started; includes a Postgres CI lane (moved from 1.1, decided 2026-12-10) | about 5 |
 | DB-NEXT | [connect](../groups/connect.md) (candidate X-06) | one more database as a source, MySQL or SQL Server; the choice is made at the plan | not sized |
 | SNOWFLAKE | [connect](../groups/connect.md) (candidate X-06) | Snowflake as a source | not sized |
-| WAREHOUSE.1 | [connect](../groups/connect.md) | fresh plan for DuckDB attach and multi-part Parquet; it may be the route for DB-NEXT | not sized |
+| WAREHOUSE.1 | [connect](../groups/connect.md) | fresh plan for DuckDB attach; the multi-part Parquet reader is SRC-PREFIX in 1.1 (decided 2026-12-14); it may be the route for DB-NEXT | not sized |
 | WAREHOUSE.3 | platform docs | merge the DuckDB plans as docs (input to WAREHOUSE.1) | 0 (docs) |
 | Digest pins for custom providers | no row yet | opt-in: a pipeline lists each provider file with a SHA-256 digest, and a run refuses a file that does not match (finding E8) | not sized |
 

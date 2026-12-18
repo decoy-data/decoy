@@ -111,7 +111,7 @@ def test_every_path_has_one_document(name: str, tmp_path: Path) -> None:
         assert doc["delivery"]["vault"] == "not_used"
         assert doc["failure"]["reason"] is None
     if name == "x5":
-        assert "must be valid hex" in result.stderr
+        assert result.stderr == ""
         assert payload["error"].startswith("--master-key must be valid hex")
     if name == "x8":
         assert doc["failure"]["category"] == "runtime"
@@ -127,7 +127,8 @@ def test_every_path_has_one_document(name: str, tmp_path: Path) -> None:
 # terminal text is not changed.
 # On the lock route (where x8 runs) the evidence failure comes out of the delivery stage: the
 # envelope's `error` member carries it and stderr stays empty, as for kind R since C2a.
-JSON_STDERR = {"x5": "must be valid hex"}
+# A parameter refusal on argv is the run result alone now; Click no longer prints its own text.
+JSON_STDERR: dict[str, str] = {}
 
 
 @pytest.mark.parametrize("name", ["x3", "x4", "x5", "x6", "x8", "x10", "x11"])
@@ -185,6 +186,9 @@ def test_human_mode_text_is_unchanged(tmp_path: Path) -> None:
     preview = runner.invoke(app, ["run", cfg, "--rows", "5"])
     assert preview.exit_code == 1
     assert preview.stderr.strip().startswith("error: --rows previews generate tables only")
+    conflict = runner.invoke(app, ["run", cfg, "--rows", "5", "--chunked"])
+    assert conflict.exit_code == 2
+    assert conflict.stderr.strip().startswith("error: [usage.rows_flag]")
     argv, patcher, _ = _case("x8", tmp_path)
     failed = _invoke([a for a in argv if a != "--json"], patcher)
     assert failed.exit_code == 3
@@ -199,20 +203,43 @@ def test_post_try_crash_is_a_named_limit(tmp_path: Path, monkeypatch) -> None:
     argv = ["run", cfg, "--json", "--evidence-out", str(tmp_path / "e.json")]
     with boom:
         result = runner.invoke(app, argv)
-    assert result.exit_code == 1
+    assert result.exit_code == 3
     assert "internal error (OSError)" in result.stderr
-    assert result.stdout == ""
+    document = json.loads(result.stdout)
+    assert document["status"] == "error"
+    assert document["command"] == "run"
+    assert document["code"] == "internal_error"
+    assert set(document) <= {"command", "status", "error", "code", "hint"}
     assert "zz_marker_exc" not in result.output
+
+
+def test_crash_after_a_document_never_writes_a_second_one(tmp_path: Path, monkeypatch) -> None:
+    from decoy.ui import output
+
+    monkeypatch.delenv("DECOY_DEBUG", raising=False)
+
+    def write_then_crash(state, payload):
+        output.emit_json(state, payload)
+        raise RuntimeError("zz_marker_late")
+
+    with mock.patch("decoy.cli.schema.emit_json", write_then_crash):
+        result = runner.invoke(app, ["--no-update-check", "schema", "--json"])
+    assert result.exit_code == 3
+    assert json.loads(result.stdout)["status"] == "ok"
+    assert "internal error (RuntimeError)" in result.stderr
 
 
 def test_no_document_limits(tmp_path: Path) -> None:
     cfg = str(_write(tmp_path))
     parse = runner.invoke(app, ["run", cfg, "--json", "--no-such-flag"])
+    # A tokenizer failure has no run result, but `--json` before the bad token still gets the
+    # one usage error object.
     assert parse.exit_code == 2
-    assert parse.stdout == ""
+    assert json.loads(parse.stdout)["code"] == "cli.usage"
+    assert "result" not in parse.stdout
 
     conflict = runner.invoke(app, ["run", cfg, "--json", "--quiet"])
-    assert conflict.exit_code == 1
+    assert conflict.exit_code == 2
     assert "result" not in conflict.stdout
 
     guard = mock.patch("decoy.distribution.runtime_guard.enforce", return_value="zz_refused")
@@ -302,3 +329,52 @@ def test_integrity_write_failure_has_one_document(tmp_path: Path) -> None:
     assert payload["result_status"] == {"document": "built", "file": "not_requested", "code": None}
     assert "error:" in result.stderr
     assert "zz_marker_code" not in json.dumps(doc)
+
+
+def test_a_bad_master_key_from_the_environment_is_input_not_usage(tmp_path: Path) -> None:
+    """V1-A: the same refusal exits 1 when the value came from `DECOY_MASTER_KEY`, and 2 on argv."""
+    cfg = str(_write(tmp_path))
+    env = runner.invoke(
+        app,
+        ["run", cfg, "--json", "--key-label", "k"],
+        env={"DECOY_MASTER_KEY": "zz"},
+    )
+    assert env.exit_code == 1, env.output
+    payload = json.loads(env.stdout)
+    assert payload["result"]["exit_code"] == 1
+    assert payload["result"]["failure"]["category"] == "usage"
+    assert payload["error"].startswith("--master-key must be valid hex")
+    assert "zz" not in json.dumps(payload["result"])
+    argv = runner.invoke(
+        app,
+        ["run", cfg, "--json", "--master-key", "zz", "--key-label", "k"],
+        env={"DECOY_MASTER_KEY": ""},
+    )
+    assert argv.exit_code == 2, argv.output
+    document = json.loads(argv.stdout)["result"]
+    assert document["exit_code"] == 2
+    assert document["failure"]["category"] == "parameter"
+
+
+def test_an_explicit_flag_wins_over_the_environment_for_the_exit(tmp_path: Path) -> None:
+    cfg = str(_write(tmp_path))
+    result = runner.invoke(
+        app,
+        ["run", cfg, "--json", "--master-key", "zz", "--key-label", "k"],
+        env={"DECOY_MASTER_KEY": "also-bad"},
+    )
+    assert result.exit_code == 2, result.output
+
+
+def test_an_encoder_failure_still_leaves_one_failure_document(monkeypatch) -> None:
+    # json.dumps raises before any byte is written, so the guard's document is the only one.
+    monkeypatch.delenv("DECOY_DEBUG", raising=False)
+    from decoy_engine import PipelineConfig
+
+    with mock.patch.object(PipelineConfig, "model_json_schema", return_value={(1, 2): 0}):
+        result = runner.invoke(app, ["--no-update-check", "schema", "--json"])
+    assert result.exit_code == 3
+    document = json.loads(result.stdout)
+    assert document["status"] == "error"
+    assert document["code"] == "internal_error"
+    assert "internal error (TypeError)" in result.stderr

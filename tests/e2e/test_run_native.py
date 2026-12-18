@@ -50,7 +50,7 @@ from decoy_engine import NativeCompanionStatus
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_USAGE
 from tests.csv_sources import csv_source
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 
@@ -242,7 +242,7 @@ def test_default_run_absent_companion_refuses_with_install_hint(
 ):
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(app, ["run", str(config)])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "decoy explain native" in result.output
     assert not (tmp_path / "out.csv").exists()
 
@@ -261,7 +261,7 @@ def test_default_run_with_broken_companion_refuses(tmp_path: Path, monkeypatch: 
     _patch_status(monkeypatch, _status("kat-corrupt", present=True, ok=False, abi_actual=_ABI))
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(app, ["run", str(config), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert _json.loads(result.stdout)["code"] == "native_required_kat_corrupt"
     assert "SECRET_PATH_SENTINEL" not in result.output
     assert not (tmp_path / "out.csv").exists()
@@ -298,7 +298,7 @@ def test_native_run_refuses_every_broken_reason(
     _patch_status(monkeypatch, _status(reason, present=True, ok=False, abi_actual=_ABI))
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(app, ["run", str(config), "--native", "--json"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     payload = _json.loads(result.stdout)
     jsonschema = pytest.importorskip("jsonschema")
     from tests.e2e.first_user.test_items_error_envelope import SCHEMA
@@ -319,7 +319,7 @@ def test_broken_companion_refuses_even_a_job_that_would_not_use_native(
     _patch_status(monkeypatch, _status("kat-corrupt", present=True, ok=False, abi_actual=_ABI))
     config = _non_hash_parquet_config(tmp_path)
     refused = runner.invoke(app, ["run", str(config), "--json"])
-    assert refused.exit_code == EXIT_USAGE, refused.output
+    assert refused.exit_code == EXIT_INPUT, refused.output
     assert _json.loads(refused.stdout)["code"] == "native_required_kat_corrupt"
     assert not (tmp_path / "out.csv").exists()
     result = runner.invoke(app, ["run", str(config), "--no-native"])
@@ -400,7 +400,7 @@ def test_no_native_downgrades_broken_companion_to_warned_fallback(
 def test_native_require_refuses_absent_companion(tmp_path: Path, force_absent_companion: None):
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(app, ["run", str(config), "--native"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "absent" in result.output
     assert not (tmp_path / "out.csv").exists()
 
@@ -409,7 +409,7 @@ def test_native_require_refuses_broken_companion(tmp_path: Path, monkeypatch: py
     _patch_status(monkeypatch, _status("abi-mismatch", present=True, ok=False, abi_actual="v1"))
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(app, ["run", str(config), "--native"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "abi-mismatch" in result.output
     assert not (tmp_path / "out.csv").exists()
 
@@ -445,7 +445,7 @@ def test_native_require_refuses_a_live_vault_writer(tmp_path: Path):
     result = runner.invoke(
         app, ["run", str(config_path), "--native", "--vault", str(vault_path), "--json"]
     )
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     payload = _json.loads(result.stdout)
     assert payload["code"] == "native_require_vault_active"
     assert not (tmp_path / "out.csv").exists()
@@ -474,7 +474,7 @@ def test_native_on_generate_only_rejected_before_dispatch(
     monkeypatch.setattr("decoy_engine.run_pipeline", _boom)
     config = _generate_only_config(tmp_path)
     result = runner.invoke(app, ["run", str(config), "--native"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert not (tmp_path / "gen.csv").exists()
 
 
@@ -492,7 +492,7 @@ def test_native_require_fails_closed_on_runtime_ineligible_candidate(
     _patch_status(monkeypatch, _status("present-ok", present=True, ok=True, abi_actual=_ABI))
     config = _csv_hash_config(tmp_path)
     result = runner.invoke(app, ["run", str(config), "--native"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert not (tmp_path / "out.csv").exists()
 
 
@@ -780,7 +780,7 @@ def test_run_passes_report_keywords_with_requested_values(
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(
         app,
-        ["run", str(config), "--explain-plan", "--fidelity", "--post-validate-enforce"],
+        ["run", str(config), "--explain-plan", "--fidelity", "--check-output-enforce"],
     )
     assert result.exit_code in (0, 4), result.output
     assert seen["explain_plan"] is True

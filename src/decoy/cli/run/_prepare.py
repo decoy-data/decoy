@@ -4,14 +4,15 @@ vault writer, before any row is masked."""
 from __future__ import annotations
 
 import contextlib
+from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from rich.text import Text
 
 from decoy import _mask_secret, _native_gate, _resources
 from decoy._config_file import read_config_bytes
-from decoy._safe_messages import joined, name_text, token_text
+from decoy._safe_messages import joined, name_text
 from decoy._safe_slots import count_slot
 from decoy.cli import gen
 from decoy.cli.gate import (
@@ -19,6 +20,7 @@ from decoy.cli.gate import (
     GateRoute,
     PreRunCheckError,
     check_before_run,
+    check_config_before_admit,
     check_static_before_acquire,
     early_schema_findings,
     layout_findings,
@@ -38,7 +40,6 @@ from decoy.cli.io import (
 from decoy.cli.run._context import RunContext, UsageRefusal, output_placement
 from decoy.cli.run._execute import (
     _ChunkedGenerateError,
-    _ChunkedReportFlagError,
     _load_chunked_sources,
     _load_sources_from_config,
     _note_chunked_key_check_skipped,
@@ -49,8 +50,6 @@ from decoy.cli.run._execute import (
 )
 from decoy.cli.run._pre_scan import run_pre_scan
 from decoy.cli.run._vault import (
-    _CHUNKED_VAULT_MESSAGE,
-    _ChunkedVaultError,
     _VaultUsageError,
     refuse_existing_vault,
 )
@@ -62,7 +61,7 @@ if TYPE_CHECKING:
 
 
 class _MaskSecretUsageError(Exception):
-    """--mask-secret AND YAML mask_secret_ref both set; user error (exits EXIT_USAGE)."""
+    """--mask-secret AND YAML mask_secret_ref both set; user error (exits EXIT_INPUT)."""
 
 
 def _load_raw_config(
@@ -140,31 +139,13 @@ def _refuse_fidelity_without_mask(raw_cfg: dict) -> None:
 
 
 def refuse_preview(ctx: RunContext) -> None:
-    """Exit 1 before any engine call when `--rows` cannot run: a bad size, a flag that writes
-    or reports, or a mask table. Names flags only."""
+    """Exit 1 before any engine call when `--rows` cannot run: a bad size or a mask table.
+
+    A flag that writes or reports is refused earlier, by the flag-rule table. Names tables only."""
     from decoy_engine.safe_output import SafeText
 
     assert ctx.rows is not None
-    flags = [
-        token_text(name)
-        for name, given in (
-            ("--chunked", ctx.chunked),
-            ("--chunk-size", ctx.chunk_size is not None),
-            ("--evidence-out", ctx.evidence_out is not None),
-            ("--integrity-out", ctx.integrity_out is not None),
-            ("--notify", bool(ctx.notify)),
-            ("--vault", ctx.vault is not None),
-            ("--fidelity", ctx.fidelity),
-            ("--explain-plan", ctx.explain_plan),
-            ("--post-validate", ctx.post_validate),
-            ("--post-validate-enforce", ctx.post_validate_enforce),
-            ("--native", ctx.native),
-            ("--duckdb-source", bool(ctx.duckdb_source)),
-            ("--out-dir", ctx.out_dir is not None),
-        )
-        if given
-    ]
-    text = gen.refusal(ctx.rows, flags, _has_kind(ctx.raw_cfg, "columns"))
+    text = gen.refusal(ctx.rows, _has_kind(ctx.raw_cfg, "columns"))
     if text is not None:
         raise UsageRefusal(text)
     if quarantine_enabled(ctx.raw_cfg):
@@ -176,28 +157,16 @@ def refuse_preview(ctx: RunContext) -> None:
         )
 
 
-_SAMPLE_REFUSED = (
-    ("--rows", lambda c: c.rows is not None),
-    ("--chunked", lambda c: c.chunked),
-    ("--chunk-size", lambda c: c.chunk_size is not None),
-    ("--vault", lambda c: c.vault is not None),
-    ("--evidence-out", lambda c: c.evidence_out is not None),
-    ("--integrity-out", lambda c: c.integrity_out is not None),
-    ("--notify", lambda c: bool(c.notify)),
-    ("--duckdb-source", lambda c: bool(c.duckdb_source)),
-    ("--out-dir", lambda c: c.out_dir is not None),
-)
-
-
 def refuse_sample(ctx: RunContext) -> None:
     """Exit 1 before any engine call when `--sample` cannot run: a size outside the engine's
-    range, a flag that writes elsewhere, `--sample-root` without `--sample` or beside a
-    `subset:` block, or a generated parent of a masked child. Names flags and tables only."""
+    range, `--sample-root` beside a `subset:` block, or a generated parent of a masked child.
+
+    A flag that writes elsewhere, and `--sample-root` without `--sample`, are refused earlier by
+    the flag-rule table. Names flags and tables only."""
     from decoy_engine.safe_output import SafeText
     from decoy_engine.subset import SAMPLE_ROWS_MAX, SAMPLE_ROWS_MIN, sample_refusal_edge
 
-    if ctx.sample is None:
-        raise UsageRefusal(SafeText.const("--sample-root needs --sample."))
+    assert ctx.sample is not None
     if not SAMPLE_ROWS_MIN <= ctx.sample <= SAMPLE_ROWS_MAX:
         raise UsageRefusal(
             SafeText.literal_template(
@@ -205,13 +174,6 @@ def refuse_sample(ctx: RunContext) -> None:
                 counts={"low": count_slot(SAMPLE_ROWS_MIN), "high": count_slot(SAMPLE_ROWS_MAX)},
             )
         )
-    for flag, given in _SAMPLE_REFUSED:
-        if given(ctx):
-            raise UsageRefusal(
-                SafeText.literal_template(
-                    "--sample cannot run with {flag}.", texts={"flag": token_text(flag)}
-                )
-            )
     raw = ctx.raw_cfg
     if ctx.sample_root is not None and not ctx.no_subset and (raw or {}).get("subset") is not None:
         raise UsageRefusal(
@@ -337,16 +299,72 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
     if ctx.vault is not None and not ctx.chunked:
         refuse_existing_vault(ctx.vault)
 
-    # The flag conflict and the companion requirement come before anything that reads rows
-    # (DuckDB staging, pre-scan, source load), so a refused run touches no data.
-    if ctx.native and ctx.no_native:
-        raise _native_gate.NativeGateError(
-            "--native and --no-native are mutually exclusive.",
-            code="native_flag_conflict",
-        )
+    # The companion requirement comes before anything that reads rows (DuckDB staging, pre-scan,
+    # source load), so a refused run touches no data. `--native` with `--no-native` never gets
+    # here: the flag-rule table refuses it at parse time.
     ctx.native_intent = "require" if ctx.native else "disable" if ctx.no_native else "default"
     _native_gate.require_companion(intent=ctx.native_intent, opt_out="--no-native")
 
+    admitted = _admit(ctx, _scopes)
+    _stage_and_load(ctx, admitted)
+
+
+@dataclass(frozen=True)
+class AdmittedRun:
+    """What `_admit` hands to `_stage_and_load`: the parsed `--duckdb-source` flags and the
+    run's one key provider. Built in `_admit` only, so a source cannot be touched without it."""
+
+    flags: tuple[Any, ...]
+    key_provider: Any
+
+
+def _admit(ctx: RunContext, scopes: contextlib.ExitStack) -> AdmittedRun:
+    """Admit the mask key once, first, on the effective config, before any source is touched.
+
+    The effective config is the config the run will execute: with `--duckdb-source`, the raw
+    config plus a placeholder Parquet source per flagged table. The key refusal therefore wins
+    over a later gate or source refusal. The provider is held by `scopes` for the whole run, so
+    the vault writer and every engine entry share one read of the secret."""
+    flags: tuple[Any, ...] = ()
+    effective = ctx.raw
+    if ctx.duckdb_source:
+        if not isinstance(ctx.raw, dict):
+            raise DuckDBSourceError.needs_mapping_config()
+        if ctx.raw.get("sources") is not None and not isinstance(ctx.raw["sources"], dict):
+            raise DuckDBSourceError.sources_not_mapping()
+        # A malformed `tables:` (not a list, or non-string names) skips the flag's membership
+        # check and lets PipelineConfig validation report the bad shape.
+        raw_tables = ctx.raw.get("tables")
+        tables_wellformed = isinstance(raw_tables, list)
+        declared = {
+            t["name"]
+            for t in (raw_tables if tables_wellformed else [])
+            if isinstance(t, dict) and isinstance(t.get("name"), str)
+        }
+        # The flags are parsed once (a syntax error refuses here) and every table is checked
+        # against `tables:` before the first database access.
+        flags = tuple(parse_flags(ctx.duckdb_source))
+        for flag in flags:
+            if tables_wellformed and flag.table not in declared:
+                raise DuckDBSourceError.table_not_declared()
+        effective = duckdb_probe_raw(ctx.raw, list(flags))
+    key_provider = None
+    if isinstance(effective, dict):
+        validated = check_config_before_admit(effective)
+        # --mask-secret fills the same `global_settings.mask_secret_ref` slot the YAML can set;
+        # one source per run, presence-keyed, never echoed.
+        _mask_secret.apply_mask_secret(validated, ctx.mask_secret, error=_MaskSecretUsageError)
+        # Held on the context so a refusal at admission names the ref, as every other
+        # refusal does (`secret_refusal_text` reads it).
+        ctx.config_dict = validated
+        key_provider = scopes.enter_context(_mask_secret.admitted_key_provider(validated))
+    ctx.key_provider = key_provider
+    return AdmittedRun(flags, key_provider)
+
+
+def _stage_and_load(ctx: RunContext, admitted: AdmittedRun) -> None:
+    """Everything that touches a source: `--duckdb-source` staging, the gate, the pre-scan and
+    the source load. Needs an `AdmittedRun`, so the key is admitted before any of it runs."""
     # DuckDB-in sources: acquire each flagged relation read-only to a
     # temp Parquet and rewrite the in-memory source to that Parquet
     # BEFORE schema validation, so the engine only ever sees a plain
@@ -355,33 +373,10 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
     # (connectors.postgres_snapshot): DuckDB owns the read, masking runs
     # over the staged Parquet unchanged.
     if ctx.duckdb_source:
-        if ctx.evidence_out is not None:
-            raise DuckDBSourceError.with_evidence_out()
-        if not isinstance(ctx.raw, dict):
-            raise DuckDBSourceError.needs_mapping_config()
+        _flags = list(admitted.flags)
         _raw_sources = ctx.raw.get("sources")
         if _raw_sources is None:
             _raw_sources = ctx.raw["sources"] = {}
-        elif not isinstance(_raw_sources, dict):
-            raise DuckDBSourceError.sources_not_mapping()
-        # Build the declared-table set defensively: a malformed `tables:`
-        # (not a list, or non-string names) must NOT crash here with a
-        # TypeError. When it is malformed, skip the flag's membership check
-        # and let PipelineConfig validation report the bad shape normally.
-        _raw_tables = ctx.raw.get("tables")
-        _tables_wellformed = isinstance(_raw_tables, list)
-        _declared = {
-            t["name"]
-            for t in (_raw_tables if _tables_wellformed else [])
-            if isinstance(t, dict) and isinstance(t.get("name"), str)
-        }
-        # Everything that can refuse runs before the first database access, the temp dir or
-        # the first acquisition: the flags are parsed once (a syntax error refuses here), every
-        # table is checked against `tables:`, and the placeholder config is validated.
-        _flags = parse_flags(ctx.duckdb_source)
-        for _flag in _flags:
-            if _tables_wellformed and _flag.table not in _declared:
-                raise DuckDBSourceError.table_not_declared()
         # The source-independent gate layers (config, compile) run on the placeholder config
         # first (r13): an invalid config keeps the gate's own error, and no database is opened.
         _probe = check_static_before_acquire(
@@ -430,9 +425,8 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
         skip_subset=ctx.no_subset,
     )
 
-    # --mask-secret fills the same `global_settings.mask_secret_ref` slot the
-    # YAML can set; one source per run, presence-keyed, never echoed (the
-    # flag has no env var, so None means "flag absent").
+    # Stamp the same ref on the gate's config that `_admit` admitted, so the vault writer and the
+    # engine read one ref.
     _mask_secret.apply_mask_secret(ctx.config_dict, ctx.mask_secret, error=_MaskSecretUsageError)
 
     ctx._ev_config_dict = ctx.config_dict
@@ -450,26 +444,6 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
             "this config includes generate tables (generate_columns:). "
             "Run without --chunked to execute a mixed or generate pipeline."
         )
-
-    # A streamed run never holds the masked output, so the two reports that read it are refused.
-    if ctx.chunked:
-        _requested = [
-            name
-            for name, on in (
-                ("--fidelity", ctx.fidelity),
-                ("--post-validate", ctx.post_validate),
-                ("--post-validate-enforce", ctx.post_validate_enforce),
-            )
-            if on
-        ]
-        if _requested:
-            raise _ChunkedReportFlagError(
-                f"--chunked cannot be combined with {', '.join(_requested)}: "
-                "these reports read the whole masked output, which a streamed run "
-                "does not keep. Run without --chunked to use them."
-            )
-    if ctx.chunked and ctx.vault is not None:
-        raise _ChunkedVaultError(_CHUNKED_VAULT_MESSAGE)
 
     # A cheap, no-secret-access check: whether --vault was passed
     # AND at least one column declares it. Computed before
@@ -517,13 +491,11 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
     if ctx.gate_result.warn_message and ctx.state.mode is not OutputMode.quiet:
         ctx.state.err_console.print(warn("warning:"), Text(ctx.gate_result.warn_message))
 
-    # Usage and source refusals come before the secret read, in the order the engine
-    # used when it admitted inside each entry.
     _require_local_io_endpoints(ctx.config_dict)
     ctx._res = _resources.resolve(max_memory=ctx.max_memory, threads=ctx.threads)
     ctx._resources_record = ctx._res.record()
     prepared = check_before_read(ctx.config_dict, ctx.config.parent, chunked=ctx.chunked)
-    run_pre_scan(ctx)  # after every refusal that reads no row, before the source load and the key
+    run_pre_scan(ctx)  # after every refusal that reads no row, before the source load
     if ctx.chunked:
         _note_chunked_key_check_skipped(ctx)
         ctx.sources = _load_chunked_sources(ctx.config_dict, ctx.config.parent, prepared)
@@ -531,9 +503,6 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
         ctx.sources = _load_sources_from_config(
             ctx.config_dict, ctx.config.parent, lazy=True, prepared=prepared
         )
-    # One admission per run: the vault writer and every engine entry get this
-    # provider, so the secret is read once and output and vault share one key.
-    ctx.key_provider = _scopes.enter_context(_mask_secret.admitted_key_provider(ctx.config_dict))
     # None is the engine default; omitting it keeps run_pipeline's call shape for
     # an unkeyed config.
     _key_kwargs = {} if ctx.key_provider is None else {"key_provider": ctx.key_provider}

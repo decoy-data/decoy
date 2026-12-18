@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 import typer
 
+from decoy._safe_messages import path_text
+from decoy._safe_slots import count_slot
 from decoy.cli.evidence import (
     ManifestError,
     verify_manifest,
 )
-from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT
 from decoy.cli.report._shared import _load_manifest
 from decoy.safe_url import display_file_name, display_path
 from decoy.ui.output import (
@@ -20,6 +23,9 @@ from decoy.ui.output import (
     setup_output,
 )
 from decoy.ui.theme import error, hint, success
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 _VERIFY_EPILOG = """\
 Examples:
@@ -53,10 +59,35 @@ See also: decoy report show, decoy run --evidence-out.
 """
 
 
+def _mismatch_text(changed: int, evidence_file: Path) -> SafeText:
+    """The mismatch line: the count as a slot, the file by its display name through the path rule
+    (a name the rule refuses gives the line without it)."""
+    from decoy_engine.safe_output import SafeText
+
+    shown = path_text(display_file_name(evidence_file))
+    if shown is None:
+        return cast(
+            "SafeText",
+            SafeText.literal_template(
+                "integrity check failed: fingerprint mismatch, {n} fingerprint(s) changed",
+                counts={"n": count_slot(changed)},
+            ),
+        )
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "integrity check failed: fingerprint mismatch, {n} fingerprint(s) changed in {file}",
+            texts={"file": shown},
+            counts={"n": count_slot(changed)},
+        ),
+    )
+
+
 def _verify(
     evidence_file: Path = typer.Argument(
         ...,
-        exists=False,  # checked via _load_manifest for a cleaner error
+        exists=True,
+        readable=True,
         dir_okay=False,
         help="Path to a local evidence manifest JSON.",
     ),
@@ -107,7 +138,7 @@ def _verify(
             emit_json(state, {"command": "report verify", "status": "error", "error": refusal})
         else:
             state.err_console.print(error("error:"), refusal)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     if state.mode is OutputMode.json:
         emit_json(
@@ -139,8 +170,7 @@ def _verify(
     emit_error(
         state,
         "report verify",
-        f"integrity check failed: fingerprint mismatch, {len(issues)} fingerprint(s) changed"
-        f" in {display_file_name(evidence_file)}",
+        _mismatch_text(len(issues), evidence_file),
     )
     for issue in issues:
         state.err_console.print(" ", hint("-"), issue)

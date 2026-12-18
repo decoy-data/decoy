@@ -19,6 +19,10 @@ ALLOWED: set[tuple[str, str]] = {
     ("_validate.py", "decoy._source_positions"),
     ("_codes.py", "decoy._text_codes"),
     ("_errors.py", "decoy._display"),
+    # F31-LANG-BOUNDARY 2026-12-13: typed message class and loc/name/token text rules.
+    ("_errors.py", "decoy._safe_messages"),
+    # F31-LANG-BOUNDARY 2026-12-13: the count slot for typed messages.
+    ("_errors.py", "decoy._safe_slots"),
     ("_convert.py", "decoy._display"),
 }
 

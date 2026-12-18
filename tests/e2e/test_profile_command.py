@@ -6,7 +6,7 @@ Covers:
   - PII candidates are framed as SUGGESTIONS (never authoritative auto-classification).
   - No raw cell values appear in the output.
   - --json structure is well-defined.
-  - Exit codes: 0 on success, EXIT_USAGE on bad input.
+  - Exit codes: 0 on success, EXIT_INPUT on bad input.
 
 HONESTY rules enforced here:
   1. Output must contain "suggestion" or "candidate" when PII is surfaced.

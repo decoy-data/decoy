@@ -40,7 +40,7 @@ def _same(lazy: Any, base: Any) -> None:
 
 
 @pytest.mark.parametrize(
-    "flag", ["--explain-plan", "--fidelity", "--post-validate", "--post-validate-enforce"]
+    "flag", ["--explain-plan", "--fidelity", "--check-output", "--check-output-enforce"]
 )
 def test_report_flag_parity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flag: str) -> None:
     lazy, base, _ = run_both(

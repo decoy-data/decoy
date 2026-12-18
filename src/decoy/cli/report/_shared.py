@@ -12,7 +12,7 @@ from decoy.cli.evidence import (
     ManifestError,
     read_manifest,
 )
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io import ReportTarget
 from decoy.ui.output import (
     OutputMode,
@@ -36,7 +36,7 @@ def _write_out(state: OutputState, target: ReportTarget, text: str) -> Path | No
 def _load_manifest(
     path: Path, state: OutputState, command: str, project: Path | None = None
 ) -> dict[str, Any]:
-    """Read a manifest through the shared strict reader. Exit with EXIT_USAGE on a refusal."""
+    """Read a manifest through the shared strict reader. Exit with EXIT_INPUT on a refusal."""
     try:
         return read_manifest(path, project)
     except ManifestError as exc:
@@ -48,4 +48,4 @@ def _load_manifest(
         if missing:
             how = code("decoy run pipeline.yaml --evidence-out evidence.json")
             state.err_console.print(" ", hint("hint:"), "produce an evidence file with", how)
-    raise typer.Exit(code=EXIT_USAGE)
+    raise typer.Exit(code=EXIT_INPUT)

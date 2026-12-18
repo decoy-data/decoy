@@ -225,7 +225,7 @@ class TestMixedConfigSuccess:
 
 
 class TestChunkedGenerateGuard:
-    """--chunked combined with a generate-table config must exit with EXIT_USAGE."""
+    """--chunked combined with a generate-table config must exit with EXIT_INPUT."""
 
     def test_chunked_plus_generate_only_exits_usage(self, tmp_path):
         """Pure-generate config + --chunked must exit 1 with a clear message."""

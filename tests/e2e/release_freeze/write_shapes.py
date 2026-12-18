@@ -86,7 +86,7 @@ _BAD_DECOY = """decoy 1
 
 pipeline {
   mask patients from csv("patients.csv", header: true) to csv("out/patients.csv") {
-    ssn : redact
+    ssn : redcat
   }
 }
 """

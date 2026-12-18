@@ -18,7 +18,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy._safe_messages import SinkMissError, message_of
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.library import (
     LibraryError,
     TargetError,
@@ -100,7 +100,7 @@ def test_prune_reports_a_bad_policy_by_field_and_withholds_the_planted_key(
     open_library(root).put(envelope(0))
     (root / "library.yaml").write_text(f'retention:\n  logs: {{"{CANARY}": 1}}\n', encoding="utf-8")
     result = runner.invoke(app, ["library", "prune", "--library", str(root)])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert CANARY not in result.output
     assert "[library_policy_invalid] library_policy_invalid fields=retention.logs" in result.output
 
@@ -147,7 +147,7 @@ def test_models_install_refuses_a_bad_model_name_without_echoing_it() -> None:
     result = runner.invoke(
         app, ["models", "install", "ner", "--model", f"{CANARY};x", "--yes", "--json"]
     )
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert CANARY not in result.output
     doc = json.loads(result.stdout)
     assert doc["error"] == "--model must be a plain package name (lowercase letters, digits, _)."

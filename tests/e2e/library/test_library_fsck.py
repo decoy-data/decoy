@@ -41,19 +41,32 @@ def _fsck(*args: str) -> object:
 
 
 def test_path_prints_the_root_and_where_it_came_from(root: Path, tmp_path: Path) -> None:
+    root.mkdir()
     result = runner.invoke(app, ["library", "path"])
     assert result.exit_code == EXIT_OK, result.output
     assert str(root.resolve()) in result.output and "project" in result.output
     other = tmp_path / "elsewhere"
+    other.mkdir()  # a root that is not on disk is not echoed (the operand rule)
     result = runner.invoke(app, ["library", "path", "--library", str(other)])
     assert str(other.resolve()) in result.output and "--library" in result.output
-    assert not other.exists()  # `path` creates nothing
+
+
+@pytest.mark.parametrize("command", ["path", "fsck"])
+def test_a_fresh_project_prints_its_default_root_though_it_is_missing(
+    command: str, root: Path
+) -> None:
+    assert not root.exists()
+    result = runner.invoke(app, ["library", command])
+    assert result.exit_code == EXIT_OK, result.output
+    assert str(root.resolve()) in result.output
+    assert "not shown" not in result.output
 
 
 def test_path_prints_a_long_root_on_one_line(tmp_path: Path) -> None:
     # Rich wraps at the terminal width (80 under CliRunner); a long root, such as a macOS
     # temp folder, must still print whole so it can be copied or read by a script.
     other = tmp_path / ("deep-folder-" * 8) / "library"
+    other.mkdir(parents=True)  # a root that is not on disk is not echoed (the operand rule)
     result = runner.invoke(app, ["library", "path", "--library", str(other)])
     assert result.exit_code == EXIT_OK, result.output
     assert f"root: {other.resolve()}\n" in result.output
@@ -152,3 +165,13 @@ def test_registering_the_group_keeps_the_engine_out_of_startup() -> None:
     )
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert done.stdout.split() == ["False", "True"]  # non-vacuous: first use loads it
+
+
+def test_fsck_prints_a_root_with_brackets_as_is(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("DECOY_LIBRARY", raising=False)
+    lib = tmp_path / "review-[blue]"
+    lib.mkdir()
+    result = runner.invoke(app, ["library", "fsck", "--library", str(lib)])
+    assert "review-[blue]" in result.output.replace("\n", "")

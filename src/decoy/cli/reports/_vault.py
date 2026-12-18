@@ -14,9 +14,10 @@ import typer
 
 from decoy import _mask_secret
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
-from decoy.cli.exit_codes import EXIT_USAGE, exit_code_for
+from decoy.cli.exit_codes import EXIT_INPUT, exit_code_for
 from decoy.cli.io import pipeline_option, resolve_pipeline
 from decoy.cli.reports._refusal import vault_failure_text, vault_hint
+from decoy.safe_url import display_path
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, setup_output
 from decoy.ui.theme import code, hint, success
 
@@ -105,7 +106,12 @@ def vault_command(
         message: SafeText | str, *, hint_text: SafeText | None = None, code: str | None = None
     ) -> None:
         emit_error(
-            state, "report vault", message, code=code, hint=hint_text, context={"vault": str(vault)}
+            state,
+            "report vault",
+            message,
+            code=code,
+            hint=hint_text,
+            context={"vault": display_path(vault)},
         )
 
     try:
@@ -116,8 +122,8 @@ def vault_command(
     try:
         _mask_secret.apply_mask_secret(raw, mask_secret)
     except _mask_secret.MaskSecretFlagError as exc:
-        _emit_error(str(exc))
-        raise typer.Exit(code=EXIT_USAGE)
+        _emit_error(exc.shown)
+        raise typer.Exit(code=EXIT_INPUT)
 
     from decoy_engine import VaultError
     from decoy_engine.keyprovider import MaskSecretError
@@ -129,11 +135,11 @@ def vault_command(
         opened = _open(raw, vault)
     except _NoSecretError:
         # A vault is always keyed; there is no seed fallback to open it with.
-        _emit_error(_mask_secret_guidance.REPORT_VAULT)
-        raise typer.Exit(code=EXIT_USAGE)
+        _emit_error(_mask_secret_guidance.keyed_remedy_text(_mask_secret_guidance.REPORT_VAULT))
+        raise typer.Exit(code=EXIT_INPUT)
     except MaskSecretError as exc:
         _emit_error(secret_refusal_text(exc, _mask_secret_guidance.REPORT_VAULT, raw))
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     except VaultError as refusal:
         _emit_error(
             vault_failure_text(refusal), hint_text=vault_hint(refusal.code), code=refusal.code

@@ -11,7 +11,8 @@ import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_FINDINGS, EXIT_RUNTIME, EXIT_USAGE
+from decoy._safe_messages import legacy_text
+from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_FINDINGS, EXIT_INPUT, EXIT_RUNTIME
 
 runner = CliRunner()
 
@@ -45,8 +46,8 @@ DEMO_EXITS = [
     ("capacity", _capacity, EXIT_CAPACITY),
     ("memory error", MemoryError, EXIT_CAPACITY),
     ("post-scan block", _post_scan, EXIT_FINDINGS),
-    ("config file error", _config_file_error, EXIT_USAGE),
-    ("pipeline validation", _pipeline_validation, EXIT_USAGE),
+    ("config file error", _config_file_error, EXIT_INPUT),
+    ("pipeline validation", _pipeline_validation, EXIT_INPUT),
     # Unchanged at 3.
     ("runtime error", lambda: RuntimeError("boom"), EXIT_RUNTIME),
     ("os error", lambda: OSError("disk"), EXIT_RUNTIME),
@@ -77,7 +78,7 @@ def test_fit_with_an_unreadable_csv_exits_1(tmp_path: Path) -> None:
 
     result = runner.invoke(app, ["fit", str(bad)])
 
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
 
 
 def test_fit_exits_through_the_owner_for_a_source_error(tmp_path: Path) -> None:
@@ -88,7 +89,7 @@ def test_fit_exits_through_the_owner_for_a_source_error(tmp_path: Path) -> None:
     with mock.patch("decoy.cli.fit._command.exit_code_for", return_value=EXIT_RUNTIME, create=True):
         with mock.patch(
             "decoy.cli.fit._command.fit_exact_snapshot",
-            side_effect=FitSourceError("x", code="fit_x"),
+            side_effect=FitSourceError(legacy_text("x"), code="fit_x"),
         ):
             result = runner.invoke(app, ["fit", str(good)])
 
@@ -99,6 +100,6 @@ def test_fit_joint_max_cells_validation_stays_1(tmp_path: Path) -> None:
     good = tmp_path / "good.csv"
     good.write_text("a,b\n1,2\n", encoding="utf-8")
 
-    result = runner.invoke(app, ["fit", str(good), "--joint-max-cells", "0"])
+    result = runner.invoke(app, ["fit", str(good), "--joint", "a,b", "--joint-max-cells", "0"])
 
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output

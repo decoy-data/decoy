@@ -91,7 +91,7 @@ EXPORT_DESTINATION_UNSAFE = "export_destination_unsafe"
 EXPORT_NOT_CLOSED = "export_not_closed"
 
 # Codes that describe what the user typed; every other code is the library's own state. The
-# commands exit `EXIT_USAGE` for these and `EXIT_RUNTIME` for the rest (`_cli.LibraryCommand`).
+# commands exit `EXIT_INPUT` for these and `EXIT_RUNTIME` for the rest (`_cli.LibraryCommand`).
 USAGE_CODES = frozenset(
     {
         REF_NAME_INVALID,
@@ -189,16 +189,6 @@ def since_invalid() -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return _typed(SafeText.const("--since takes a date (YYYY-MM-DD) or an ISO time"))
-
-
-def ref_with_filters() -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    return _typed(
-        SafeText.const(
-            "--ref exports what the ref reaches; it cannot be combined with --kind or --since"
-        )
-    )
 
 
 def nothing_to_export() -> SafeText:

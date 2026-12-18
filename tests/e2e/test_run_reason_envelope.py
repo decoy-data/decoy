@@ -121,6 +121,10 @@ def _make(cls: type) -> BaseException:
         _resources.ResourceError: lambda: _resources.ResourceError("zz", "size"),
         MissingExtraError: lambda: MissingExtraError(MARKER, extra="cloud"),
     }
+    if cls.__name__ == "FitSourceError":  # a plain-string fallback is refused under the switch
+        from decoy_engine.safe_output import SafeText
+
+        return cls(SafeText.const(MARKER), code=MARKER)
     if cls in special:
         return special[cls]()
     for args in ((MARKER,), (MARKER, MARKER)):
@@ -170,7 +174,6 @@ def test_required_refusals_are_cli_owned() -> None:
     names = {t.__name__ for t in _errors._cli_refusal_types()}
     assert {
         "_VaultUsageError",
-        "_ChunkedVaultError",
         "_VaultWriteError",
         "OutDirUsageError",
         "PreRunCheckError",
@@ -208,8 +211,6 @@ def test_usage_types_single_source(tmp_path: Path) -> None:
         _execute._ChunkedQuarantineError,
         TargetFormatError,
         LayoutError,
-        _execute._ChunkedReportFlagError,
-        _vault._ChunkedVaultError,
         _vault._VaultUsageError,
         _prepare._MaskSecretUsageError,
         _notify._OtelSettingsUsageError,

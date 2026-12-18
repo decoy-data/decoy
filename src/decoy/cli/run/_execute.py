@@ -8,7 +8,11 @@ from typing import TYPE_CHECKING, Any
 from decoy import _native_gate, _resources
 from decoy._safe_messages import name_text
 from decoy.cli import gen
-from decoy.cli.extras import check_cloud_endpoints, check_cloud_endpoints_supported
+from decoy.cli.extras import (
+    check_cloud_endpoints,
+    check_cloud_endpoints_supported,
+    check_geo_extra,
+)
 from decoy.cli.io import (
     DuckDBSourceError,
     check_target_formats,
@@ -40,11 +44,11 @@ if TYPE_CHECKING:
 
 
 class _ChunkedGenerateError(Exception):
-    """--chunked with a generate-table config; user error (exits EXIT_USAGE)."""
+    """--chunked with a generate-table config; user error (exits EXIT_INPUT)."""
 
 
 class _ChunkedQuarantineError(Exception):
-    """--chunked with quarantine enabled; user error (exits EXIT_USAGE).
+    """--chunked with quarantine enabled; user error (exits EXIT_INPUT).
 
     A streamed run keeps no output resident, so the rows quarantine would hold are never
     written there. Refused before any source is read rather than run without the quarantine
@@ -53,19 +57,11 @@ class _ChunkedQuarantineError(Exception):
 
 
 class _ChunkedIntegrityError(Exception):
-    """--chunked with post-scan integrity requested; user error (exits EXIT_USAGE).
+    """--chunked with post-scan integrity requested; user error (exits EXIT_INPUT).
 
     The chunked path never runs the relationship key check, so a config that asks for it is
     refused before any source is read rather than run unchecked.
     """
-
-
-class _ChunkedReportFlagError(Exception):
-    """--chunked combined with --fidelity or --post-validate[-enforce]; user error (exits
-    EXIT_USAGE).
-
-    Those reports read the whole masked output, which a streamed run never holds. Reject the
-    combination loudly rather than silently dropping the requested report (plan P2-3)."""
 
 
 _CHUNKED_INTEGRITY_MESSAGE = (
@@ -231,6 +227,7 @@ def check_before_read(
     each source header is read once.
     """
     _require_local_io_endpoints(config_dict)
+    check_geo_extra(config_dict)
     if chunked:
         _check_chunked_tables(config_dict)
     else:
@@ -365,7 +362,7 @@ def execute(ctx: RunContext) -> None:
         "explain_plan": ctx.explain_plan,
         "fidelity_report": ctx.fidelity,
         "post_validation": ctx.post_validation,
-        "post_validation_enforce": ctx.post_validate_enforce,
+        "post_validation_enforce": ctx.check_output_enforce,
     }
     ctx._post_scan_file = report_file(ctx.integrity_out, layout, ctx.config_dict, ctx.config)
     with ExitStack():

@@ -10,7 +10,7 @@ import random
 from pathlib import Path
 
 import pytest
-from scripts.qa import matrix as mx
+from scripts.qa.matrix import plan as mx
 
 ROOT = Path(__file__).resolve().parents[3]
 MATRICES = {m.name: m for m in mx.load(ROOT / "docs/qa/matrix.toml")}
@@ -178,7 +178,7 @@ def test_every_planned_refusal_example_is_a_constraint() -> None:
         "mask-chunked-vault",
         "mask-chunked-subset",
         "mask-chunked-fixed-width",
-        "mask-chunked-post-validate",
+        "mask-chunked-check-output",
         "mask-duckdb-evidence",
         "mask-keyed-needs-secret",
         "mask-vault-flag-needs-vault-column",
@@ -291,9 +291,13 @@ def test_standalone_kinds_reach_the_json() -> None:
 
 
 def test_chunked_refuses_the_vault_flag_not_the_vault_column() -> None:
-    """The product gate reads the live flag (`ctx.vault`), so the vault-column mix runs chunked."""
-    gate = (ROOT / "src/decoy/cli/run/_prepare.py").read_text(encoding="utf-8")
-    assert "if ctx.chunked and ctx.vault is not None:" in gate
+    """The flag table refuses the `--vault` flag with `--chunked`, so the vault-column mix runs chunked."""
+    from decoy.cli.usage._flag_rules import FLAG_RULES
+
+    assert any(
+        r.path == "run" and r.kind == "exclusive" and set(r.flags) == {"--chunked", "--vault"}
+        for r in FLAG_RULES
+    )
     mask = MATRICES["mask"]
     vault_mix = "redact with vault column"
     pair = {"chunked": "--chunked", "strategy_mix": vault_mix}

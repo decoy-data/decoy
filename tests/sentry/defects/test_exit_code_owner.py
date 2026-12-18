@@ -54,27 +54,27 @@ _SEEDS = {
     "isinstance chain": (
         "def f(exc):\n"
         "    if isinstance(exc, ValueError):\n"
-        "        return EXIT_USAGE\n"
+        "        return EXIT_INPUT\n"
         "    return EXIT_RUNTIME\n"
     ),
     "conditional": (
         "def f(exc):\n"
-        "    return EXIT_USAGE if isinstance(exc, (KeyError, ValueError)) else EXIT_RUNTIME\n"
+        "    return EXIT_INPUT if isinstance(exc, (KeyError, ValueError)) else EXIT_RUNTIME\n"
     ),
     "handler reads its exception": (
         "def f():\n"
         "    try:\n"
         "        g()\n"
         "    except OSError as caught:\n"
-        "        code = EXIT_RUNTIME if caught.errno == 2 else EXIT_USAGE\n"
+        "        code = EXIT_RUNTIME if caught.errno == 2 else EXIT_INPUT\n"
     ),
-    "dict of types": "def f():\n    return {ValueError: EXIT_USAGE, OSError: EXIT_RUNTIME}\n",
-    "dict of tuples": "def f():\n    return {(KeyError, ValueError): EXIT_USAGE}\n",
+    "dict of types": "def f():\n    return {ValueError: EXIT_INPUT, OSError: EXIT_RUNTIME}\n",
+    "dict of tuples": "def f():\n    return {(KeyError, ValueError): EXIT_INPUT}\n",
     "attribute names": (
         "import decoy.cli.exit_codes as ec\n"
         "def f(exc):\n"
         "    if isinstance(exc, ValueError):\n"
-        "        return ec.EXIT_USAGE\n"
+        "        return ec.EXIT_INPUT\n"
     ),
 }
 
@@ -89,7 +89,7 @@ def test_a_method_is_keyed_by_its_qualified_name() -> None:
         "class C:\n"
         "    def m(self, exc):\n"
         "        if isinstance(exc, ValueError):\n"
-        "            return EXIT_USAGE\n"
+        "            return EXIT_INPUT\n"
     )
     assert sites.sites_in_source(source, "x.py") == {"x.py::C.m"}
 
@@ -98,13 +98,13 @@ def test_ordinary_exits_are_not_sites() -> None:
     source = (
         "def f(raw):\n"
         "    if not isinstance(raw, dict):\n"
-        "        raise typer.Exit(code=EXIT_USAGE)\n"
+        "        raise typer.Exit(code=EXIT_INPUT)\n"
         "    try:\n"
         "        g()\n"
         "    except OSError:\n"
         "        raise typer.Exit(code=EXIT_RUNTIME)\n"
         "    except ValueError:\n"
-        "        raise typer.Exit(code=EXIT_USAGE)\n"
-        "    return {'a': EXIT_USAGE}\n"
+        "        raise typer.Exit(code=EXIT_INPUT)\n"
+        "    return {'a': EXIT_INPUT}\n"
     )
     assert sites.sites_in_source(source, "x.py") == set()

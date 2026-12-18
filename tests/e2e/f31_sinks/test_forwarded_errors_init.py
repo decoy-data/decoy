@@ -107,16 +107,13 @@ def test_init_starter_failure_shows_a_label(work: Path) -> None:
 
 
 def test_init_scan_flag_refusal_names_its_flags_from_a_closed_table(work: Path) -> None:
-    """Mutation: join the operands the user typed instead of the flag table."""
+    """Mutation: name the value the user typed instead of the flag table's operand."""
     result = runner.invoke(
         app, ["init", "--preset", "minimal", "--column-names", CANARY, "--layout", CANARY]
     )
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     _clean(result)
-    assert (
-        "--column-names, --layout only apply when init scans data files; drop them or --preset."
-        in result.stderr
-    )
+    assert "--preset and --column-names are mutually exclusive." in result.stderr
 
 
 def test_init_output_that_is_an_input_has_its_fixed_text(work: Path) -> None:
@@ -157,10 +154,9 @@ def test_run_all_refusal_shows_a_label_for_an_untyped_layout_error(work: Path) -
 
 def test_generate_scaffold_fit_failure_shows_a_label(work: Path) -> None:
     """Mutation: print `failure.message` of the fit error."""
-    from decoy.cli.gen import FitSourceError
-    from decoy.cli.gen._fit import _changed_text
+    from decoy.cli.gen import FitSourceError, csv_changed_text
 
-    boom = FitSourceError(_changed_text())
+    boom = FitSourceError(csv_changed_text())
     boom.args = (f"the CSV broke {CANARY}",)  # the sink reads the typed text, never `args`
     with mock.patch("decoy.cli.gen._scaffold.fit_exact_snapshot", side_effect=boom):
         as_json, human = _both(["init", "people.csv", "--preset", "generate", "-o", "g.yaml"])
@@ -189,11 +185,10 @@ def test_generate_scaffold_fit_and_resource_failures_show_their_typed_text(work:
     Mutation: print only the class name of `FitSourceError` or `ResourceError`.
     """
     from decoy._resources import ResourceError
-    from decoy.cli.gen import FitSourceError
-    from decoy.cli.gen._fit import _changed_text
+    from decoy.cli.gen import FitSourceError, csv_changed_text
 
     cases = [
-        (FitSourceError(_changed_text()), "the CSV changed while it was being read"),
+        (FitSourceError(csv_changed_text()), "the CSV changed while it was being read"),
         (ResourceError("--max-memory", "size"), "--max-memory must be a size such as 8GiB"),
     ]
     for boom, expected in cases:

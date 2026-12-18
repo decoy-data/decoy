@@ -9,6 +9,9 @@ import pytest
 
 from decoy.ui.output import emit_error, setup_output
 
+# These tests pin the bytes of a plain str at the sink, as production writes them.
+pytestmark = pytest.mark.plain_sink_text
+
 SCHEMA = json.loads(
     (
         Path(__file__).resolve().parents[2] / "docs" / "schemas" / "decoy-error-v1.schema.json"

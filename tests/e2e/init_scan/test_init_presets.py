@@ -136,7 +136,7 @@ def test_yaml_is_a_usage_error_outside_show_template(kind: str) -> None:
     name = {"strategy": ["fpe"], "provider": ["person_name"], "schema": []}[kind]
     result = runner.invoke(app, ["show", kind, *name, "--yaml"])
     assert result.exit_code == EXIT_USAGE
-    assert "show template" in result.output + result.stderr
+    assert "usage.show_yaml_template" in result.output + result.stderr
 
 
 # --- the bodies ---------------------------------------------------------------------------------

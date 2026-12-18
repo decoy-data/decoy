@@ -437,7 +437,7 @@ def test_a_layout_url_credential_never_prints(people, extra) -> None:
         "--layout",
         f"https://user:{MARKER}@host/layout.yaml",
         "-o",
-        "-",
+        "out.yaml",
         *extra,
     )
     assert result.exit_code == 1

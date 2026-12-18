@@ -20,8 +20,8 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy._display import Loc
-from decoy._safe_messages import render
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy._safe_messages import legacy_text, render
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.extras import install_line, plan_compile_error_fields
 from decoy.cli.gate import GateFinding, GateResult, PreRunCheckError
 from tests.csv_sources import csv_source
@@ -89,7 +89,7 @@ def test_g1_validate_json_shows_the_catalog_text(
 ) -> None:
     _raise_plan_error(monkeypatch)
     result = runner.invoke(app, ["validate", str(_config(tmp_path)), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     _no_canary(result)
     hits = [m for m in _json(result)["messages"] if m["layer"] == "compile"]
     assert hits == [
@@ -108,15 +108,19 @@ def test_g1_validate_human_shows_the_catalog_text(
 ) -> None:
     _raise_plan_error(monkeypatch)
     result = runner.invoke(app, ["validate", str(_config(tmp_path))])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     _no_canary(result)
     assert f"fail: {SUMMARY} ({PATH})" in " ".join(result.output.split())
 
 
 def test_g1_run_json_summary_and_messages(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _raise_plan_error(monkeypatch)
-    result = runner.invoke(app, ["run", str(_config(tmp_path)), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    result = runner.invoke(
+        app,
+        ["run", str(_config(tmp_path)), "--mask-secret", TEST_MASK_SECRET_REF, "--json"],
+        env=secret_env(),
+    )
+    assert result.exit_code == EXIT_INPUT, result.output
     _no_canary(result)
     doc = _json(result)
     assert doc["error"] == (
@@ -131,8 +135,12 @@ def test_g1_run_json_summary_and_messages(tmp_path: Path, monkeypatch: pytest.Mo
 
 def test_g1_run_human_summary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _raise_plan_error(monkeypatch)
-    result = runner.invoke(app, ["run", str(_config(tmp_path))])
-    assert result.exit_code == EXIT_USAGE, result.output
+    result = runner.invoke(
+        app,
+        ["run", str(_config(tmp_path)), "--mask-secret", TEST_MASK_SECRET_REF],
+        env=secret_env(),
+    )
+    assert result.exit_code == EXIT_INPUT, result.output
     _no_canary(result)
     assert f"first: {SUMMARY} (at {PATH})." in " ".join(result.output.split())
 
@@ -152,12 +160,12 @@ def test_g2_preflight_json_and_human(tmp_path: Path, monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(decoy_engine, "run_config_only_checks", boom)
     config = _config(tmp_path)
     as_json = runner.invoke(app, ["validate", "preflight", str(config), "--json"])
-    assert as_json.exit_code == EXIT_USAGE, as_json.output
+    assert as_json.exit_code == EXIT_INPUT, as_json.output
     _no_canary(as_json)
     row = next(c for c in _json(as_json)["checks"] if c["name"] == f"config.{CODE}")
     assert row["message"] == SUMMARY
     human = runner.invoke(app, ["validate", "preflight", str(config)])
-    assert human.exit_code == EXIT_USAGE, human.output
+    assert human.exit_code == EXIT_INPUT, human.output
     _no_canary(human)
     assert f"fail: {SUMMARY}" in " ".join(human.output.split())
 
@@ -197,7 +205,7 @@ def test_g4_a_subset_error_in_the_gate_shows_no_message(
 
     monkeypatch.setattr(engine_subset, "split_subset_config", boom)
     result = runner.invoke(app, ["validate", str(_config(tmp_path)), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     _no_canary(result)
     row = _json(result)["messages"][0]
     assert row["code"] == "subset_unknown_edge"
@@ -212,7 +220,7 @@ def test_g5_compile_command_shows_the_catalog_text(
 ) -> None:
     _raise_plan_error(monkeypatch)
     result = runner.invoke(app, ["validate", "compile", str(_config(tmp_path)), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     _no_canary(result)
     doc = _json(result)
     assert doc["code"] == CODE
@@ -237,7 +245,7 @@ def test_g5_unmask_shows_the_catalog_text(tmp_path: Path, monkeypatch: pytest.Mo
         env=secret_env(),
     )
     _no_canary(result)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert f"{CODE}: {SUMMARY}" in " ".join(result.output.split())
 
 
@@ -254,7 +262,7 @@ def test_g5_subset_shows_the_catalog_text(tmp_path: Path, monkeypatch: pytest.Mo
     monkeypatch.setattr(engine_subset, "subset_inputs_from_config", boom)
     config = _sample_subset_config(tmp_path)
     result = runner.invoke(app, ["subset", str(config), "--dry-run", "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     _no_canary(result)
     assert SUMMARY in _json(result)["error"]
 
@@ -292,7 +300,7 @@ def test_g8_an_unexpected_compile_error_shows_its_label_only(
 
     monkeypatch.setattr(engine_plan, "compile_plan", boom)
     result = runner.invoke(app, ["validate", str(_config(tmp_path)), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     _no_canary(result)
     rows = [m for m in _json(result)["messages"] if m["layer"] == "compile"]
     assert [(m["code"], m["message"]) for m in rows] == [
@@ -313,7 +321,7 @@ def _no_sources(tmp_path: Path) -> Path:
 
 def test_g9_validate_compile_schema_failure_at_the_root_json(tmp_path: Path) -> None:
     result = runner.invoke(app, ["validate", "compile", str(_no_sources(tmp_path)), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     doc = _json(result)
     assert set(doc) == {"command", "status", "error"}  # no top-level `code`
     assert "(root): " in doc["error"]
@@ -322,7 +330,7 @@ def test_g9_validate_compile_schema_failure_at_the_root_json(tmp_path: Path) -> 
 
 def test_g9_validate_compile_schema_failure_at_the_root_human(tmp_path: Path) -> None:
     result = runner.invoke(app, ["validate", "compile", str(_no_sources(tmp_path))])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "(root): " in result.output
     assert "None" not in result.output
 
@@ -361,7 +369,7 @@ def test_g6_validate_compile_else_arm_shows_no_exception_text(
     result = runner.invoke(
         app, ["validate", "compile", str(_config(tmp_path)), "--output", str(out), *flags]
     )
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     _no_canary(result)
     assert not out.exists()
     if shown is not None:
@@ -392,7 +400,7 @@ def test_k3_a_typed_first_finding_builds_a_typed_summary() -> None:
 def test_k3_a_str_first_finding_keeps_the_old_summary() -> None:
     from decoy._safe_messages import message_of
 
-    finding = GateFinding("config", "error", "some_code", "bad field")
+    finding = GateFinding("config", "error", "some_code", legacy_text("bad field"))
     exc = PreRunCheckError.from_result(GateResult([finding], frozenset({"config"}), False))
     assert str(exc).startswith("1 error(s) found before the run; first: bad field.")
     assert message_of(exc) is None
@@ -442,7 +450,7 @@ def test_r4_a_join_group_value_is_not_in_the_error_path(
 ) -> None:
     config = _join_group_config(tmp_path)
     result = runner.invoke(app, [*words, str(config), *flags], env=secret_env())
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert _JOIN_GROUP.lower() not in result.output.lower()
     assert "fpe_join_group_namespace_mismatch" in result.output or not flags
 
@@ -475,7 +483,7 @@ def _dotted_config(tmp_path: Path, names: list[str]) -> Path:
 )
 def test_r4_a_dotted_column_name_is_never_misnamed(tmp_path: Path, names: list[str]) -> None:
     result = runner.invoke(app, ["validate", str(_dotted_config(tmp_path, names)), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     _no_canary(result)
     hit = [m for m in _json(result)["messages"] if m["code"] == "generate_faker_type_unknown"]
     assert hit, result.output

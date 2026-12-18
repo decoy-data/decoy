@@ -510,7 +510,7 @@ def _program(
 ) -> nodes.Program:
     if config.get("version") != CONFIG_VERSION:
         raise ConvertError(CONVERT_VERSION, "version", version=CONFIG_VERSION)
-    settings = dict(config["global_settings"])
+    settings = dict(config.get("global_settings") or {})
     statements = tuple(
         nodes.Setting(_STATEMENT[key], _value(settings.pop(key), f"global_settings.{key}"), NOWHERE)
         for key in SETTING_SYNTAX
@@ -569,6 +569,32 @@ def _normalized(config: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+# Column keys the engine fills in when it validates a keyed `faker` column.
+_ENGINE_FILLED = ("namespace", "deterministic")
+
+
+def _drop_engine_defaults(source: dict[str, Any], config: dict[str, Any]) -> None:
+    """Remove a column key that validation filled in and the input never wrote.
+
+    The engine gives a keyed `faker` column a derived `namespace` and `deterministic: true` when
+    it validates the config, and both count as set in the dump. Printing them would put values in
+    the program that the author did not write; the engine derives the same values again when the
+    program is read, and the round-trip check below proves it.
+    """
+    written = {
+        (table.get("name"), column.get("name"), key)
+        for table in config.get("tables", [])
+        for column in table.get("columns", [])
+        for key in _ENGINE_FILLED
+        if key in column
+    }
+    for table in source.get("tables", []):
+        for column in table.get("columns", []):
+            for key in _ENGINE_FILLED:
+                if (table.get("name"), column.get("name"), key) not in written:
+                    column.pop(key, None)
+
+
 def _validated(config: dict[str, Any]) -> Any:
     try:
         return parse_pipeline_config(copy.deepcopy(config))
@@ -618,6 +644,7 @@ def convert_config(
     # The engine's own account of what the config sets: its types, not the file's (a seed
     # written as text is a number here), and nothing that was left unset or null.
     source = _validated(config).model_dump(exclude_unset=True, exclude_none=True, by_alias=True)
+    _drop_engine_defaults(source, config)
     review = review or {}
     _check_review(source, review)  # the dump `_program` reads, so null keys cannot hide a link
     try:
@@ -631,7 +658,7 @@ def convert_config(
         )
     except LangError as error:
         # A diagnostic names words, strategies, tables and columns, never a value.
-        reason = error.diagnostics[0].message
+        reason = error.diagnostics[0].text
         failure = ConvertError(CONVERT_LANGUAGE, "", reason=reason)
     except ConvertError:
         raise

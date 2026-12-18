@@ -135,6 +135,7 @@ def canary_table_reasons(text: str) -> dict[str, str]:
 READERS: dict[str, FromFile | FromScan | FromLimits] = {
     "one-error-emitter": FromScan("tests/sentry/cli_text/_error_sites.py"),
     "cli-exception-text-copies": FromScan("tests/sentry/cli_text/_exc_copies.py"),
+    "sink-untyped-text": FromScan("tests/sentry/cli_text/sink_text/_sink_text.py"),
     "env-reads": FromScan("tests/sentry/io_policy/_env_read_sites.py"),
     "json-stdout-writes": FromScan("tests/sentry/cli_text/_stdout_sites.py"),
     "private-file-sinks": FromFile("tests/sentry/io_policy/file_sinks.toml", sink_row_reasons),
@@ -174,5 +175,9 @@ NOT_A_LIST_CONSTS: dict[tuple[str, str], str] = {
     ("tests/sentry/run/test_one_sink_choke_point.py", "ALLOWED"): (
         "the three sites that are the sink choke points themselves, a closed contract "
         "pinned at three entries by the sentry, not a bypass list"
+    ),
+    ("tests/sentry/release/test_install_profile_writes.py", "ALLOWED_TARGETS"): (
+        "the only redirect targets the installer's PATH code may write (its temp file, "
+        "/dev/null, stderr), a closed contract pinned at three entries, not a bypass list"
     ),
 }

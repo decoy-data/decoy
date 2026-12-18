@@ -92,7 +92,7 @@ def calls(tmp_path_factory, monkeypatch):
             # A child that resolves its pin pair in the LIVE checkout (as it did on CI, where the
             # editable install won the import). The smoke must not depend on such a probe.
             return subprocess.CompletedProcess(argv, 0, "\n".join(map(str, seen.pins)) + "\n", "")
-        if "packaging_tools.build_bundle" in argv:
+        if "packaging_tools.smoke_stage" in argv:
             raise subprocess.CalledProcessError(1, argv)
         if "packaging_tools.make_version_document" in argv:
             return subprocess.CompletedProcess(argv, 0)
@@ -114,7 +114,7 @@ def _smoke(python: Path | str, wheels: Path | str, temp: Path | str, monkeypatch
     Path(temp).mkdir(exist_ok=True)
     monkeypatch.setattr(tempfile, "tempdir", str(temp))
     with pytest.raises(subprocess.CalledProcessError):
-        smoke.main(["--python", str(python), "--wheels", str(wheels)])
+        smoke.main(["--python-archive", str(python), "--wheels", str(wheels)])
 
 
 def test_a_failed_first_bundle_build_leaves_the_checkout_and_the_callers_wheels_alone(
@@ -139,11 +139,11 @@ def test_work_flag_is_gone_and_a_temp_dir_inside_the_checkout_or_wheels_is_refus
     before = _caller_wheels(wheels)
 
     with pytest.raises(SystemExit):  # argparse: unrecognized argument
-        smoke.main(["--python", "py", "--wheels", str(wheels), "--work", str(tmp_path)])
+        smoke.main(["--python-archive", "py", "--wheels", str(wheels), "--work", str(tmp_path)])
     for inside in (smoke.REPO_ROOT / "tmp-smoke-probe", wheels / "tmp", tmp_path / "py" / "tmp"):
         monkeypatch.setattr(tempfile, "tempdir", str(inside))
         with pytest.raises(SystemExit, match="TMPDIR"):
-            smoke.main(["--python", str(tmp_path / "py"), "--wheels", str(wheels)])
+            smoke.main(["--python-archive", str(tmp_path / "py"), "--wheels", str(wheels)])
     assert not (smoke.REPO_ROOT / "tmp-smoke-probe").exists()
     assert not list(wheels.glob("decoy-smoke-*"))
     assert {item.name: item.read_bytes() for item in wheels.iterdir()} == before
@@ -162,8 +162,8 @@ def test_relative_paths_become_absolute_before_any_child_process_sees_them(
     for argv, kwargs in calls.runs:
         if argv[0] == "uv":
             assert Path(argv[argv.index("-o") + 1]).is_absolute()
-        if "packaging_tools.build_bundle" in argv:
-            for flag in ("--python", "--wheels", "--out"):
+        if "packaging_tools.smoke_stage" in argv:
+            for flag in ("--python-archive", "--wheels", "--out"):
                 assert Path(argv[argv.index(flag) + 1]).is_absolute(), flag
         if kwargs.get("cwd") is not None:
             assert Path(kwargs["cwd"]).is_absolute()
@@ -338,7 +338,7 @@ def test_a_working_tree_notice_that_differs_from_the_index_does_not_reach_the_bu
     git = _git_repo(repo)
     (repo / "packaging_tools").mkdir()
     (repo / "packaging_tools" / "__init__.py").write_text("")
-    (repo / "packaging_tools" / "build_bundle.py").write_text(
+    (repo / "packaging_tools" / "smoke_stage.py").write_text(
         "import sys\n"
         "from pathlib import Path\n"
         "out = Path(sys.argv[sys.argv.index('--out') + 1])\n"
@@ -365,7 +365,7 @@ def test_the_live_checkout_is_named_only_where_the_allowlist_says():
     allowed = (
         "REPO_ROOT = ",
         '"-C", str(REPO_ROOT)',
-        "(REPO_ROOT, python_src, caller_wheels)",
+        "(REPO_ROOT, python_archive, caller_wheels)",
         "NATIVE_PIPELINE = REPO_ROOT",
     )
     lines = Path(smoke.__file__).read_text(encoding="utf-8").splitlines()

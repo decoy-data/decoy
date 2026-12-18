@@ -33,7 +33,7 @@ from typer.testing import CliRunner
 from decoy import _mask_secret
 from decoy.__main__ import app
 from decoy._mask_secret_guidance import SECRET_REMEDIES
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 
 pytest.importorskip("cryptography")
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="the mode check is POSIX only")
@@ -107,10 +107,11 @@ def _argv(surface: str, root: Path, ref: str, written: tuple[Path, Path] | None)
 # surface ids that exercise it through the CLI, or the test functions in this module that exercise
 # it through `decoy.mask()`.
 ADMISSION_SITES: dict[str, tuple[str, ...]] = {
-    "cli/run/_prepare.py::prepare::1": ("run", "run_chunked"),
+    "cli/run/_prepare.py::_admit::1": ("run", "run_chunked"),
     "cli/tokenize.py::tokenize::1": ("tokenize",),
     "cli/unmask.py::unmask::1": ("unmask",),
     "cli/reports/_vault.py::_open::1": ("report_vault",),
+    "cli/demo.py::_run_v2_mask::1": ("test_demo_admits_its_own_owner_only_secret",),
     "api.py::mask::1": (
         "test_api_mask_refuses_an_unsafe_file",
         "test_api_mask_reads_the_checked_descriptor",
@@ -179,7 +180,7 @@ def _no_output(root: Path) -> None:
 
 
 def _assert_refused(result, root: Path) -> None:
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert " ".join(UNSAFE_TEXT.split()) in " ".join(result.output.split())
     assert "Traceback" not in result.output
     _no_output(root)
@@ -197,7 +198,7 @@ def test_unsafe_mode_is_refused_with_no_output(
     argv = _argv(surface, root, f"{scheme}:{key}", written)
     _assert_refused(runner.invoke(app, argv), root)
     result = runner.invoke(app, [*argv, "--json"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert json.loads(result.stdout)["error"] == UNSAFE_TEXT
     _no_output(root)
 
@@ -375,9 +376,18 @@ def _live_sources() -> dict[str, str]:
     }
 
 
-def test_the_five_admission_sites_are_found_and_mapped() -> None:
+def test_demo_admits_its_own_owner_only_secret(tmp_path: Path) -> None:
+    """The demo is not given a secret: it writes one, owner-only, and admits it like `run` does."""
+    result = runner.invoke(app, ["demo", "--dir", str(tmp_path / "demo"), "--json"])
+    assert result.exit_code == 0, result.output
+    secret = tmp_path / "demo" / "demo.secret"
+    assert secret.stat().st_mode & 0o077 == 0
+    assert secret.read_text(encoding="ascii") not in result.output
+
+
+def test_the_admission_sites_are_found_and_mapped() -> None:
     found = admission_sites(_live_sources())
-    assert len(found) == 5
+    assert len(found) == 6
     assert admission_findings(found, ADMISSION_SITES, Path(__file__).read_text("utf-8")) == []
 
 
@@ -440,7 +450,7 @@ _SEEDED_ADMIT = (
 # (exit 1, constant text). On b9fd22db `report vault` already did; `unmask` reached its engine
 # entry first and printed `unmask failed: AttributeError` (exit 3). The guard keeps the CLI's
 # own file check from parsing the list (last round's crash in `_file_ref_locator`).
-_LIST_SETTINGS_EXIT = {"unmask": EXIT_USAGE, "report_vault": EXIT_USAGE}
+_LIST_SETTINGS_EXIT = {"unmask": EXIT_INPUT, "report_vault": EXIT_INPUT}
 
 
 @pytest.mark.parametrize("surface", ["unmask", "report_vault"])

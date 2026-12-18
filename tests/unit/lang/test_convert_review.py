@@ -61,8 +61,10 @@ def _lines(text: str) -> list[str]:
 # sha256 prefixes of `convert_config` on each bundled template and on its twin, taken on the C5a
 # base (before `review` existed). A change to the merge rule or the layout changes a byte.
 # hipaa and pci moved once, for COLUMN-SHAPE-RULE C2: a date format prints as `as date(...)`.
+# gdpr, hipaa and pci moved once more, for KEY-ONE C3: each now prints its `secret ref(...)` line.
+# minimal moved once, for engine 0.28.17: its name and email columns now redact.
 _BASE_DIGESTS: dict[str, tuple[str, str]] = {
-    "gdpr": ("0777322ec2c99d0c", "0777322ec2c99d0c"),
+    "gdpr": ("162fc4f81b7c1eec", "162fc4f81b7c1eec"),
     "generate": ("006528e2ebcfcbca", "006528e2ebcfcbca"),
     "generate-banking": ("c06f46a839472351", "c06f46a839472351"),
     "generate-healthcare": ("3693ed5c0e273dd5", "3693ed5c0e273dd5"),
@@ -70,9 +72,9 @@ _BASE_DIGESTS: dict[str, tuple[str, str]] = {
     "generate-insurance": ("4c93c02e92ff3ae8", "4c93c02e92ff3ae8"),
     "generate-retail": ("580b45f5b9cd558f", "580b45f5b9cd558f"),
     "generate-telecom": ("e37107ee9b7826df", "e37107ee9b7826df"),
-    "hipaa": ("6f981b4827575064", "6f981b4827575064"),
-    "minimal": ("14ff5205efdf3ad0", "14ff5205efdf3ad0"),
-    "pci": ("31dfc36c98a36934", "31dfc36c98a36934"),
+    "hipaa": ("4690975d77a2947a", "4690975d77a2947a"),
+    "minimal": ("8fe7dd14305a5433", "8fe7dd14305a5433"),
+    "pci": ("d9b4a850c35e7d69", "d9b4a850c35e7d69"),
 }
 
 

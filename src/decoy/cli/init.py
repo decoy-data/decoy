@@ -31,7 +31,7 @@ from decoy._atomic_batch import LocalTarget
 from decoy._safe_messages import text_of
 from decoy.cli._sources import csv_file_source
 from decoy.cli.completers import init_presets
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from decoy.cli.io import explicit_project, run_reference, shown_path
 from decoy.cli.lang import decoy_scaffold
 from decoy.cli.project import (
@@ -69,6 +69,7 @@ from decoy.cli.scanning import (
     NER_MODEL_OPTION,
     is_fixed_width_path,
 )
+from decoy.cli.usage import NameOrFilesRefusal
 from decoy.templates import get_template
 from decoy.templates import template_names as _template_names
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, setup_output
@@ -335,7 +336,7 @@ def _init(
         help=(
             "Write the pipeline here instead of pipelines/NAME/pipeline.decoy, in or outside "
             "a project. The name picks the kind: .decoy, .yaml or .yml. Use `-` to write to "
-            "stdout."
+            "stdout (not with --json: exit 2)."
         ),
         show_default=False,
     ),
@@ -347,7 +348,7 @@ def _init(
     preset: str = typer.Option(
         None,
         "--preset",
-        help="Skip the preset prompt and use this template directly.",
+        help="Skip the preset prompt and use this template directly. Not with a scan flag (exit 2).",
         autocompletion=init_presets,
     ),
     has_header: bool | None = typer.Option(
@@ -356,7 +357,9 @@ def _init(
         help="Required for every CSV: does row 1 hold the column names? (as `decoy scan`)",
     ),
     column_names: str | None = typer.Option(
-        None, "--column-names", help="Comma-separated names for one headerless CSV."
+        None,
+        "--column-names",
+        help="Comma-separated names for one headerless CSV (needs --no-header: exit 2).",
     ),
     fmt: InputFormat | None = typer.Option(
         None, "--format", help="Input format: delimited, parquet or fixed-width (one file)."
@@ -390,6 +393,11 @@ def _init(
     Use this inside a project (`decoy project new DIR`) to get a working pipeline you can run
     end to end, then edit the rules to match your data. The wizard is the only interactive
     prompt in the CLI -- every other command is one-shot.
+
+    A key-named column found in two or more csv or parquet files is set to `hash` in one
+    namespace per group, for the files where it is stored as text or as a whole number (one
+    shape per group). A float or timezone-naive timestamp copy of that key gets no `hash` and a
+    note says why; the other copies can still form a group. Check each `# REVIEW:` line.
     """
     state = setup_output(json_, quiet, verbose)
     given = list(tokens or [])
@@ -401,9 +409,9 @@ def _init(
         has_header, column_names, fmt.value if fmt else None, layout, rows, detectors, ner_model
     )
     scanned = classify_tokens(state, given, source, preset, options)  # before placement
-    kind, kind_refusal = scaffold_kind(out, yaml_)  # decided once, before any read
     if len(given) > 1 and (source is not None or not all(Path(t).is_file() for t in given)):
-        raise typer.BadParameter("Give one NAME, or only data files; not both.")
+        raise NameOrFilesRefusal()
+    kind, kind_refusal = scaffold_kind(out, yaml_)  # decided once, before any read
     # Placement is settled before anything is read, asked or written. Several files, an explicit
     # --format or a fixed-width suffix make the tokens inputs, never names; the name comes from file 1.
     many = len(given) > 1 or scanned
@@ -484,7 +492,7 @@ def _init(
             ),
             context={"preset": preset, "did_you_mean": guess[0] if guess else None},
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     if destination.is_stdout:
         _template_to_stdout(state, preset, kind)
@@ -643,7 +651,7 @@ def _supported_format(state: OutputState, source: Path) -> str:
         unsupported = text_of(exc)
     if unsupported is not None:
         emit_error(state, "init", unsupported)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     return file_format
 
 
@@ -661,18 +669,15 @@ def _refuse_overwrite(state: OutputState, out: Path) -> NoReturn:
     """`--json` and `--quiet` cannot ask before overwriting: refuse and name the flag."""
     message, hint_text = init_text.already_exists(out)
     emit_error(state, "init", message, hint=hint_text)
-    raise typer.Exit(code=EXIT_USAGE)
+    raise typer.Exit(code=EXIT_INPUT)
 
 
 def _template_to_stdout(state: OutputState, preset: str | None, kind: ScaffoldKind) -> None:
     """`-o -` with a template: the text alone on stdout, every other line on stderr.
 
-    No wizard: its prompts would land on stdout beside the text. `--json` also wants stdout,
-    so the two are refused.
+    No wizard: its prompts would land on stdout beside the text. `--json` also wants stdout;
+    the flag table refuses that pair from argv before this runs.
     """
-    if state.mode is OutputMode.json:
-        emit_error(state, "init", init_text.stdout_with_json())
-        raise typer.Exit(code=EXIT_USAGE)
     chosen = preset or "minimal"
     rendered = _render_preset(state, chosen, None, None, kind)
     sys.stdout.write(rendered.text)

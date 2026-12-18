@@ -136,15 +136,28 @@ def check_sheet(
     return {k: (e["state"], e.get("finding_id", "")) for k, e in entries.items()}
 
 
-def render(entries: Mapping[str, tuple[str, str]], scope: Scope) -> bytes:
-    """The stored sheet: fresh TOML from checked fields only, so candidate comments never stay."""
-    lines = [f"schema_version = {SCHEMA_VERSION}"]
-    lines += [f"{k} = {json.dumps(v)}" for k, v in scope.stamps().items()]
-    lines.append("[results]")
+def _entry_lines(entries: Mapping[str, tuple[str, str]]) -> list[str]:
+    """The `[results]` table: the one renderer of an entry, shared by a stored sheet and by a
+    sheet the host builds itself (`candidate`)."""
+    lines = ["[results]"]
     for key in sorted(entries):
         state, link = entries[key]
         body = f'state = "{state}"' + (f", finding_id = {json.dumps(link)}" if link else "")
         lines.append(f"{json.dumps(key)} = {{ {body} }}")
+    return lines
+
+
+def candidate(entries: Mapping[str, tuple[str, str]]) -> bytes:
+    """A sheet as a tester hands it in: the version and the entries, no stamps."""
+    lines = [f"schema_version = {SCHEMA_VERSION}", *_entry_lines(entries)]
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+def render(entries: Mapping[str, tuple[str, str]], scope: Scope) -> bytes:
+    """The stored sheet: fresh TOML from checked fields only, so candidate comments never stay."""
+    lines = [f"schema_version = {SCHEMA_VERSION}"]
+    lines += [f"{k} = {json.dumps(v)}" for k, v in scope.stamps().items()]
+    lines += _entry_lines(entries)
     return ("\n".join(lines) + "\n").encode("utf-8")
 
 

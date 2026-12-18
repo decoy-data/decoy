@@ -13,7 +13,7 @@ _FIT_BASE_NAMES = frozenset(
         "AtomicWriteError",
         "Any",
         "EXIT_RUNTIME",
-        "EXIT_USAGE",
+        "EXIT_INPUT",
         "FIT_EPILOG",
         "FIT_SAMPLE_SEED",
         "FitSourceError",

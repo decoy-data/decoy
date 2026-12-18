@@ -8,6 +8,8 @@ from typing import NoReturn
 import typer
 from rich.text import Text
 
+from decoy._safe_messages import message_of
+from decoy.cli.exit_codes import parameter_is_input
 from decoy.cli.io import (
     INTEGRITY_WRITE_FAILED,
     LayoutError,
@@ -32,9 +34,11 @@ from decoy.cli.run import (
 from decoy.cli.run._context import (
     DeliveryRefusal,
     IntegrityWriteRefusal,
+    ParameterRefusal,
     RunContext,
     RunRefusal,
     UsageRefusal,
+    parameter_fallback_text,
     sample_discarded,
 )
 from decoy.cli.run._notify import (
@@ -79,18 +83,11 @@ FORWARD_SWITCHES = (  # sent when on
     ("--no-native", "no_native"),
     ("--explain-plan", "explain_plan"),
     ("--fidelity", "fidelity"),
-    ("--post-validate", "post_validate"),
-    ("--post-validate-enforce", "post_validate_enforce"),
+    ("--check-output", "check_output"),
+    ("--check-output-enforce", "check_output_enforce"),
 )
-# Each names one file, so `--all` would write it once per pipeline: refused with exit 1.
-REFUSED_WITH_ALL = (
-    ("--evidence-out", "evidence_out"),
-    ("--integrity-out", "integrity_out"),
-    ("--vault", "vault"),
-    ("--result", "result"),
-    ("--out-dir", "out_dir"),
-    ("--sample-root", "sample_root"),  # names one table of one pipeline
-)
+# Options `--all` refuses (each names one file) are rows of `decoy.cli.usage.FLAG_RULES`, so no
+# table here lists them; the census test reads them back through `usage.refused_with`.
 # Handled apart from forwarding: `ctx`, `config` and `all_` pick the pipelines; the child always
 # gets `--json`, so `json_` and `quiet` (mutually exclusive with it) are not passed; the master
 # key goes by environment, never argv.
@@ -111,20 +108,32 @@ def _child_flags(ctx: RunContext) -> list[str]:
     return flags + [flag for flag, field in FORWARD_SWITCHES if getattr(ctx, field)]
 
 
+def _refuse_bad_argv_key(ctx: RunContext) -> None:
+    """Check `--master-key` and `--key-label` once, with the single-pipeline rule, before any child.
+
+    A key given on argv that fails is a wrong command line: the refusal reaches the usage boundary
+    (one error, exit 2) and no child starts, so nothing is generated and no empty
+    `DECOY_MASTER_KEY` is forwarded. A key from the environment is left to each child, which
+    classifies it as the environment's fault.
+    """
+    try:
+        _build_resolver(ctx.master_key, ctx.key_label, None, ctx.state)
+    except ParameterRefusal as exc:
+        if not parameter_is_input(ctx.cli.get_parameter_source(exc.failed_param)):
+            raise
+
+
 def _fan_out(ctx: RunContext) -> NoReturn:
     """Run every pipeline of the project in its own child for `--all`, then exit.
 
     Outside the envelope: the parent binds no pipeline, and each child writes its own document.
     """
-    refused = [flag for flag, field in REFUSED_WITH_ALL if getattr(ctx, field) is not None]
-    if not refused and not ctx.named:
-        _note_leftover_scratch(ctx)
+    _note_leftover_scratch(ctx)
+    _refuse_bad_argv_key(ctx)
     key = {"DECOY_MASTER_KEY": ctx.master_key} if ctx.master_key is not None else {}
     run_all(
         ctx.state,
         ctx.cli,
-        named=ctx.named,
-        refused=refused,
         flags=_child_flags(ctx),
         env=key,
     )
@@ -194,16 +203,27 @@ def _phases(ctx: RunContext) -> None:
     if ctx.rows is not None:
         _prepare.refuse_preview(ctx)
 
+    from_environment_text = None
+    argv_refusal: ParameterRefusal | None = None
     try:
         ctx.resolver = _build_resolver(ctx.master_key, ctx.key_label, ctx.raw_cfg, ctx.state)
-    except typer.BadParameter as exc:
-        # Click prints its own message and exits 2; the envelope carries the same 2.
-        _errors.bad_parameter(ctx, exc)
-        raise
+    except ParameterRefusal as exc:
+        # The parameter that failed decides: a bad `DECOY_MASTER_KEY` is the environment's fault
+        # (exit 1, raised after this block so it carries no `__context__`); a bad or missing flag
+        # on argv is a wrong command line (exit 2, the run result is the one document written).
+        if parameter_is_input(ctx.cli.get_parameter_source(exc.failed_param)):
+            from_environment_text = message_of(exc) or parameter_fallback_text()
+        else:
+            argv_refusal = exc
+    # Acted on outside the `except` block, so the exit carries no `__context__`.
+    if argv_refusal is not None:
+        _errors.bad_parameter(ctx, argv_refusal)
+    if from_environment_text is not None:
+        raise UsageRefusal(from_environment_text)
     if ctx.fidelity and ctx.raw_cfg is not None and not _has_kind(ctx.raw_cfg, "columns"):
         _refuse_fidelity_without_mask(ctx.raw_cfg)
 
-    ctx.post_validation = ctx.post_validate or ctx.post_validate_enforce
+    ctx.post_validation = ctx.check_output or ctx.check_output_enforce
     ctx._report_flags = ctx.explain_plan or ctx.fidelity or ctx.post_validation
 
     finished = False

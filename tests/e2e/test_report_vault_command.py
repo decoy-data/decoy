@@ -16,7 +16,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.csv_sources import csv_source
 from tests.keyed_secret import TEST_MASK_SECRET_BYTES, TEST_MASK_SECRET_REF
 
@@ -150,7 +150,7 @@ class TestVaultInfoErrors:
         right_result = runner.invoke(app, ["report", "vault", str(vault), "--config", str(cfg)])
         assert right_result.exit_code == 0, right_result.output
         result = runner.invoke(app, ["report", "vault", str(vault), "--config", str(wrong)])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert "vault_key_mismatch" in result.output
         assert "Traceback" not in result.output
         _assert_no_secret_bytes(result.output)
@@ -164,7 +164,7 @@ class TestVaultInfoErrors:
         result = runner.invoke(
             app, ["report", "vault", str(vault), "--config", str(wrong), "--json"]
         )
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         payload = json.loads(result.output.strip())
         assert payload["command"] == "report vault"
         assert payload["status"] == "error"
@@ -191,7 +191,7 @@ class TestVaultInfoErrors:
         no_secret = _variant(cfg, tmp_path, "no_secret.yaml", mask_secret_ref=None)
         args = ["report", "vault", str(vault), "--config", str(no_secret)]
         result = runner.invoke(app, args + (["--json"] if json_mode else []))
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert CODE == "keyed_strategy_requires_secret"
         if json_mode:
             payload = json.loads(result.output.strip())
@@ -218,7 +218,7 @@ class TestVaultInfoErrors:
         result = runner.invoke(
             app, ["report", "vault", str(vault), "--config", str(path), "--json"]
         )
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert json.loads(result.output.strip())["error"] == REPORT_VAULT
 
     def test_a_raw_secret_pasted_as_the_ref_is_refused_without_echo(
@@ -232,7 +232,7 @@ class TestVaultInfoErrors:
             result = runner.invoke(
                 app, ["report", "vault", str(vault), "--config", str(pasted), *extra]
             )
-            assert result.exit_code == EXIT_USAGE, result.output
+            assert result.exit_code == EXIT_INPUT, result.output
             assert "Traceback" not in result.output
             _assert_no_secret_bytes(result.output)
 
@@ -256,7 +256,7 @@ class TestVaultInfoInstallLine:
         cfg, vault = vault_setup
         monkeypatch.setattr("decoy_engine.vault.open_vault", _raise)
         result = runner.invoke(app, ["report", "vault", str(vault), "--config", str(cfg)])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         flat = " ".join(result.output.split())
         assert "vault_crypto_not_installed" in flat, flat
         assert "decoy-engine[vault]" in flat, flat

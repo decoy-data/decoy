@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 import typer
 
 from decoy._safe_messages import label_of, message_of
-from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from decoy.cli.io import PipelineRef, pipeline_option, resolve_pipeline
 from decoy.cli.library._cli import LibraryCommand, library_option, start
 from decoy.safe_url import display_copy, display_safe, location_fields
@@ -285,6 +285,6 @@ def ref_command(
     if caught is not None:
         cmd.fail_library(caught)
     if current is None:
-        cmd.fail(refusal_text.no_ref_set(), EXIT_USAGE)
+        cmd.fail(refusal_text.no_ref_set(), EXIT_INPUT)
     _say(state, current)
     raise typer.Exit(code=EXIT_OK)

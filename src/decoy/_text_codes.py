@@ -55,7 +55,6 @@ CODES: dict[str, str] = {
     "lang.positional_after_option": "A plain value follows a `key: value`",
     "lang.reference_not_allowed": "A `table.column` was given where the statement takes none",
     "lang.sample_rows": "A row count is not a whole number",
-    "lang.seed_missing": "The pipeline has no seed",
     "lang.setting_repeated": "A setting is given twice",
     "lang.shape_not_read": "An `as` clause is on a strategy that does not read the value",
     "lang.shape_unknown": "The word after `as` is not a shape, or a shape has the wrong arguments",

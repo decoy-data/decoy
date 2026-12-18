@@ -16,7 +16,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from tests.csv_sources import csv_source
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 
@@ -85,7 +85,7 @@ def _codes(output: str) -> list[str]:
 def test_integrity_requested_is_refused_and_writes_nothing(tmp_path: Path) -> None:
     cfg = _pipeline(tmp_path, relationships=True, integrity=True)
     result = runner.invoke(app, ["run", str(cfg), "--chunked"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert _REFUSAL in " ".join(result.output.split())
     assert list((tmp_path / "outdir").iterdir()) == []
 
@@ -111,7 +111,7 @@ def test_refusal_comes_before_any_source_is_opened(tmp_path: Path) -> None:
     cfg = _pipeline(tmp_path, relationships=True, integrity=True)
     (tmp_path / "parent.csv").unlink()
     result = runner.invoke(app, ["run", str(cfg), "--chunked"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert _REFUSAL in " ".join(result.output.split())
     assert "not found" not in result.output.lower()
 
@@ -125,7 +125,7 @@ def test_refusal_comes_before_duckdb_staging(tmp_path: Path) -> None:
     result = runner.invoke(
         app, ["run", str(cfg), "--chunked", "--duckdb-source", f"parent={missing}"]
     )
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert _REFUSAL in " ".join(result.output.split())
 
 
@@ -144,7 +144,7 @@ def test_null_sources_refuses_before_duckdb_staging(
     db = tmp_path / "no-such.duckdb"
     flags = ["--duckdb-source", f"parent={db}", "--duckdb-source", f"child={db}"]
     result = runner.invoke(app, ["run", str(cfg), "--chunked", *flags])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert _REFUSAL in " ".join(result.output.split())
     assert "staged" not in result.output
 

@@ -120,8 +120,9 @@ def test_t4_uncovered_column_warns_and_writes(tmp_path: Path) -> None:
     assert check["status"] == "warned" and check["codes"] == ["uncovered_pii"]
 
 
-# C1-T5: B5, uncovered under fail stops before the load, the key and any write.
-def test_t5_fail_stops_before_load_key_and_write(tmp_path: Path) -> None:
+# C1-T5: B5, uncovered under fail stops before the load and any write. KEY-ONE C3 admits the key
+# first, so each of the two runs admits once.
+def test_t5_fail_stops_before_load_and_write(tmp_path: Path) -> None:
     cfg = write_pipeline(tmp_path, pre_scan=FAIL, email="passthrough", ssn="passthrough")
     with (
         mock.patch("decoy.cli.run._prepare._load_sources_from_config") as load,
@@ -129,7 +130,8 @@ def test_t5_fail_stops_before_load_key_and_write(tmp_path: Path) -> None:
     ):
         human = runner.invoke(app, ["run", str(cfg)])
         asjson = _run(cfg)
-    assert load.call_count == 0 and admitted.call_count == 0
+    assert load.call_count == 0
+    assert admitted.call_count == 2
     assert human.exit_code == 4, human.output
     assert _lines(human.output, WARN_LINE) == 1 and _lines(human.output, SSN_LINE) == 1
     assert not (tmp_path / "masked").exists()

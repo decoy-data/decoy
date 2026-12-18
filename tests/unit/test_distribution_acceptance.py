@@ -21,6 +21,7 @@ from pathlib import Path
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from tests.unit.distribution._helpers import REAL_OPENSSL, profile_isolation
 from tests.unit.test_distribution import (
     REPO_ROOT,
     _file_download,
@@ -30,7 +31,7 @@ from tests.unit.test_distribution import (
 )
 from typer.testing import CliRunner
 
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from decoy.distribution import installer, layout, runtime_guard, selfcheck, signing
 from decoy.distribution import version_document as vd
 from decoy.distribution.errors import TrustCode, UnknownFormat
@@ -125,8 +126,10 @@ def test_installer_installs_unyanked_pin_when_another_version_is_yanked(tmp_path
 
 
 # --------------------------------------------- yank + schema: online shell bootstrap
+# These tests run the installer with a dev key file, which only the OpenSSL route reads, so the gate
+# asks for an openssl that passes an Ed25519 known answer (LibreSSL 3.3 on stock macOS does not).
 needs_shell_tools = pytest.mark.skipif(
-    not (shutil.which("openssl") and shutil.which("curl")), reason="needs openssl + curl"
+    not (REAL_OPENSSL and shutil.which("curl")), reason="needs an Ed25519-capable openssl + curl"
 )
 
 
@@ -140,6 +143,7 @@ def _run_install_sh(tmp_path: Path, pub: str, version_json: Path, *args: str):
         DECOY_BIN_DIR=str(tmp_path / "sh_bin"),
         DECOY_RELEASE_PUBKEY_FILE=str(pub_pem),
         DECOY_VERSION_URL=f"file://{version_json}",
+        **profile_isolation(tmp_path),
     )
     env.pop("DECOY_LOCAL_BUNDLE", None)
     r = subprocess.run(["sh", str(INSTALL_SH), *args], env=env, capture_output=True, text=True)
@@ -379,7 +383,7 @@ def test_pip_dev_install_keeps_import_contract_and_is_never_guarded(monkeypatch)
 
 def test_upgrade_stays_runnable_on_a_broken_managed_runtime(monkeypatch, tmp_path):
     """`decoy upgrade` is the repair path, so the guard must not block it. With the
-    placeholder key it then hard-refuses itself (EXIT_USAGE) -- distinct from the guard's
+    placeholder key it then hard-refuses itself (EXIT_INPUT) -- distinct from the guard's
     EXIT_RUNTIME, proving the command body was reached."""
     monkeypatch.setattr(layout, "managed_home", lambda: tmp_path)
     monkeypatch.delenv("DECOY_RELEASE_PUBKEY_FILE", raising=False)
@@ -387,7 +391,7 @@ def test_upgrade_stays_runnable_on_a_broken_managed_runtime(monkeypatch, tmp_pat
     _fake_probe(monkeypatch, _Status(False, False, "absent"))
     assert runtime_guard.enforce("upgrade") is None
     res = _invoke("upgrade", "--check")
-    assert res.exit_code == EXIT_USAGE
+    assert res.exit_code == EXIT_INPUT
     assert "no pinned release key" in res.output
     assert "native companion check FAILED" not in res.output
 
@@ -409,7 +413,7 @@ def test_placeholder_key_hard_refuses_upgrade_before_any_network(monkeypatch, tm
     for argv in (["upgrade"], ["upgrade", "--version", "0.1.0"], ["upgrade", "--force"]):
         _fake_probe(monkeypatch, _Status(True, True, "present-ok"))
         res = _invoke(*argv)
-        assert res.exit_code == EXIT_USAGE, argv
+        assert res.exit_code == EXIT_INPUT, argv
     assert (
         "PINNED_PUBKEY=" in INSTALL_SH.read_text()
         and "__DECOY_RELEASE_PUBLIC_KEY__" in INSTALL_SH.read_text()
@@ -540,7 +544,7 @@ def test_placeholder_key_refuses_through_root_callback_with_update_check_enabled
     )
     _fake_probe(monkeypatch, _Status(True, True, "present-ok"))
     res = _invoke_with_update_check("upgrade")
-    assert res.exit_code == EXIT_USAGE
+    assert res.exit_code == EXIT_INPUT
     assert "no pinned release key" in res.output
     assert touched == []
 

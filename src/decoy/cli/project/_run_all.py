@@ -6,10 +6,11 @@ logger and memory limits never carry from one pipeline to the next and each chil
 keeps its single-run meaning. `--project` goes to each child so it places outputs exactly as
 this process resolved the project. The run goes on after a failure.
 
-The summary exit code is the first of `exit_codes.PRECEDENCE` (5, 3, 1, 6, 4, 2, 0, the order
-`decoy ci check` uses across checks) that any child produced: refused for capacity, failed to
-finish, refused for usage, partly delivered, then finished with findings or warnings. A child that
-exits 6 keeps it. A child that exits outside 0 to 6 (130 included), is killed by a signal (a
+The summary exit code is the first of `exit_codes.PRECEDENCE` (5, 3, 2, 1, 6, 4, 7, 0, the
+order `decoy ci check` uses across checks) that any child produced: refused for capacity, failed
+to finish, wrong command line, refused for input, partly delivered, then finished with findings
+or warnings. A child that
+exits 6 keeps it. A child that exits outside 0 to 7 (130 included), is killed by a signal (a
 negative code), or prints `--json` output that is not one object counts as 3, so a crashed
 pipeline never reads as clean. Ctrl-C at this process is not caught: it stops the fan-out, starts
 no further child and exits 130.
@@ -32,7 +33,7 @@ import typer
 from rich.table import Table
 
 from decoy._safe_messages import text_of
-from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, PRECEDENCE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME, PRECEDENCE
 from decoy.cli.io import (
     PROJECT_NOT_FOUND,
     LayoutError,
@@ -47,6 +48,7 @@ from decoy.cli.io import (
 )
 from decoy.cli.project import _init_text
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
+from decoy.ui.usage_text import TypedBadParameter, safe_text_class
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
@@ -62,7 +64,7 @@ def _fail(
     hint: SafeText | None = None,
 ) -> NoReturn:
     emit_error(state, "run", message, code=code, hint=hint)
-    raise typer.Exit(code=EXIT_USAGE)
+    raise typer.Exit(code=EXIT_INPUT)
 
 
 def _project_or_fail(state: OutputState, ctx: typer.Context) -> tuple[Project, list[PipelineEntry]]:
@@ -101,9 +103,11 @@ def only_pipeline(state: OutputState, ctx: typer.Context) -> PipelineRef:
     if failure is not None:
         _fail(state, text_of(failure), code=failure.code)
     if project.implicit:
-        raise typer.BadParameter(
-            "Missing argument 'CONFIG'. Name a pipeline or give its path, or run inside a "
-            "project (see --project DIR) that has exactly one pipeline.",
+        raise TypedBadParameter(
+            lambda: safe_text_class().const(
+                "Missing argument 'CONFIG'. Name a pipeline or give its path, or run inside a "
+                "project (see --project DIR) that has exactly one pipeline."
+            ),
             ctx=ctx,
             param_hint="'CONFIG'",
         )
@@ -199,21 +203,14 @@ def run_all(
     state: OutputState,
     ctx: typer.Context,
     *,
-    named: bool,
-    refused: Sequence[str],
     flags: Sequence[str],
     env: Mapping[str, str],
 ) -> NoReturn:
     """Run every pipeline of the selected project and exit with the summary code.
 
-    `named` is true when the user also gave a pipeline; `refused` lists the flags given that
-    each name one file; `flags` and `env` are what each child gets besides the fixed command.
+    `flags` and `env` are what each child gets besides the fixed command. A pipeline name or a
+    flag that names one file is refused earlier, by the flag-rule table.
     """
-    if named:
-        _fail(state, _init_text.all_takes_no_name())
-    if refused:
-        message, hint = _init_text.all_refuses_flags(refused)
-        _fail(state, message, hint=hint)
     project, entries = _project_or_fail(state, ctx)
     if not entries:
         message, hint = _init_text.no_pipelines(project.root)

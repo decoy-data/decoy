@@ -8,7 +8,7 @@ from pathlib import Path
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 
 ROOT = Path(__file__).resolve().parents[3]
 CSV = ROOT / "tests/fixtures/qa_first_user/patients.csv"
@@ -23,7 +23,7 @@ def test_tokenize_refuses_a_cyclic_alias_config_with_a_usage_error(tmp_path) -> 
     cfg = tmp_path / "cycle.yaml"
     cfg.write_text("version: 2\ntables: &tables [*tables]\n", encoding="utf-8")
     result = runner.invoke(app, ["tokenize", str(cfg), "--vault", str(tmp_path / "t.db"), "--json"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert not isinstance(result.exception, RecursionError)
     assert json.loads(result.stdout)["status"] == "error"
 
@@ -46,7 +46,7 @@ def test_fit_undeclared_columns_are_counted_not_named(tmp_path) -> None:
     src.write_text("f31@example.test,42\nsecond@example.test,43\n", encoding="utf-8")
     base = ["fit", str(src), "--epsilon", "1", "--delta", "1e-6", "--dp-text", "email", "--json"]
     refused = runner.invoke(app, base)
-    assert refused.exit_code == EXIT_USAGE
+    assert refused.exit_code == EXIT_INPUT
     assert json.loads(refused.stdout)["code"] == "dp_columns_omitted"
     assert "f31@example.test" not in _all(refused)
     allowed = runner.invoke(app, [*base, "--dp-allow-omit"])
@@ -56,7 +56,7 @@ def test_fit_undeclared_columns_are_counted_not_named(tmp_path) -> None:
 
 def test_joint_operand_is_never_echoed() -> None:
     fit = runner.invoke(app, ["fit", str(CSV), "--joint", "visit_date=1974-03-12", "--json"])
-    assert fit.exit_code == EXIT_USAGE
+    assert fit.exit_code == EXIT_INPUT
     body = json.loads(fit.stdout)
     assert body["code"] == "dp_usage_joint_spec_invalid"
     assert body["error"] == "--joint expects 'colA,colB'."
@@ -64,7 +64,7 @@ def test_joint_operand_is_never_echoed() -> None:
         app,
         ["report", "fidelity", str(CSV), str(CSV), "--joint", "visit_date=1974-03-12", "--json"],
     )
-    assert fid.exit_code == EXIT_USAGE
+    assert fid.exit_code == EXIT_INPUT
     assert "1974-03-12" not in _all(fit) + _all(fid)
 
 

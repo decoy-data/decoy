@@ -7,10 +7,12 @@ from decoy.cli.gen._fit import (
     FIT_SAMPLE_SEED,
     ExactFit,
     FitSourceError,
+    csv_changed_text,
     fit_exact_snapshot,
     parse_joint_pairs,
     read_fit_csv,
     strict_csv,
+    unreadable_text,
 )
 from decoy.cli.gen._preview import (
     RAISE_ROWS_HINT,
@@ -32,6 +34,7 @@ __all__ = [
     "ExactFit",
     "FitSourceError",
     "common_options",
+    "csv_changed_text",
     "fit_exact_snapshot",
     "generation_body",
     "generation_info",
@@ -44,4 +47,5 @@ __all__ = [
     "scale_row_counts",
     "strict_csv",
     "type_entries",
+    "unreadable_text",
 ]

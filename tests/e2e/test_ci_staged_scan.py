@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, EXIT_OK, EXIT_RUNTIME
 from tests.ci_support import (
     MANIFEST_NAME,
     ci_check,
@@ -185,7 +185,7 @@ def test_symlink_in_scope_is_refused_not_followed(tmp_path: Path) -> None:
     os.symlink("../elsewhere.txt", repo / "fixtures" / "link.txt")
     git(repo, "add", "fixtures/link.txt")
     proc, report = _scan(repo)
-    assert proc.returncode == EXIT_USAGE, proc.stderr
+    assert proc.returncode == EXIT_INPUT, proc.stderr
     assert report["status"] == "partial"
     assert _check(report)["reason_code"] == "ci.staged_unsupported_entry"
 
@@ -198,7 +198,7 @@ def test_submodule_in_scope_is_refused(tmp_path: Path) -> None:
     sha = git(sub, "rev-parse", "HEAD").stdout.decode().strip()
     git(repo, "update-index", "--add", "--cacheinfo", f"160000,{sha},fixtures/vendored")
     proc, report = _scan(repo)
-    assert proc.returncode == EXIT_USAGE, proc.stderr
+    assert proc.returncode == EXIT_INPUT, proc.stderr
     assert report["status"] == "partial"
     assert _check(report)["reason_code"] == "ci.staged_unsupported_entry"
 
@@ -216,7 +216,7 @@ def test_unmerged_index_is_refused(tmp_path: Path) -> None:
     merge = git(repo, "merge", "other", check=False)
     assert merge.returncode != 0
     proc, report = _scan(repo)
-    assert proc.returncode == EXIT_USAGE, proc.stderr
+    assert proc.returncode == EXIT_INPUT, proc.stderr
     assert report["status"] == "partial"
     assert _check(report)["reason_code"] == "ci.staged_unmerged"
 
@@ -261,7 +261,7 @@ def test_per_file_and_total_byte_caps_are_partial_not_clean(tmp_path: Path) -> N
     write(repo, "fixtures/big.txt", b"a" * (1024 * 1024 + 1))
     git(repo, "add", "fixtures")
     proc, report = _scan(repo)
-    assert proc.returncode == EXIT_USAGE, proc.stderr
+    assert proc.returncode == EXIT_INPUT, proc.stderr
     assert (report["status"], _check(report)["reason_code"]) == ("partial", "ci.staged_scan_limit")
     git(repo, "reset", "-q")
     (repo / "fixtures" / "big.txt").unlink()
@@ -269,7 +269,7 @@ def test_per_file_and_total_byte_caps_are_partial_not_clean(tmp_path: Path) -> N
         write(repo, f"fixtures/m{i}.txt", b"b" * 1_000_000)
     git(repo, "add", "fixtures")
     proc, report = _scan(repo)
-    assert proc.returncode == EXIT_USAGE, proc.stderr
+    assert proc.returncode == EXIT_INPUT, proc.stderr
     assert _check(report)["reason_code"] == "ci.staged_scan_limit"
 
 
@@ -279,7 +279,7 @@ def test_hits_in_the_scanned_subset_are_still_reported_when_a_limit_trips(tmp_pa
     write(repo, "fixtures/z_big.txt", b"a" * (1024 * 1024 + 1))
     git(repo, "add", "fixtures")
     proc, report = _scan(repo)
-    assert proc.returncode == EXIT_USAGE  # incompleteness outranks the findings exit
+    assert proc.returncode == EXIT_INPUT  # incompleteness outranks the findings exit
     assert report["status"] == "partial"
     assert _paths(report) == ["fixtures/a_hit.txt"]
 
@@ -297,7 +297,7 @@ def test_manifest_may_lower_the_file_cap(tmp_path: Path) -> None:
         write(repo, f"fixtures/f{i}.txt", "clean\n")
     git(repo, "add", "fixtures")
     proc, report = _scan(repo)
-    assert proc.returncode == EXIT_USAGE, proc.stderr
+    assert proc.returncode == EXIT_INPUT, proc.stderr
     assert _check(report)["reason_code"] == "ci.staged_scan_limit"
 
 
@@ -310,7 +310,7 @@ def test_finding_group_cap(tmp_path: Path) -> None:
         write(repo, f"fixtures/f{i}.txt", f"{LITERAL}1\n")
     git(repo, "add", "fixtures")
     proc, report = _scan(repo)
-    assert proc.returncode == EXIT_USAGE, proc.stderr
+    assert proc.returncode == EXIT_INPUT, proc.stderr
     assert report["status"] == "partial"
     assert len(report["findings"]) == 3
     assert _check(report)["reason_code"] == "ci.staged_scan_limit"
@@ -478,7 +478,7 @@ def test_type_changes_are_scanned_or_refused_never_skipped(tmp_path: Path) -> No
     os.symlink("../elsewhere.txt", repo / "fixtures" / "regular.txt")
     git(repo, "add", "fixtures/regular.txt")
     proc, report = _scan(repo)
-    assert proc.returncode == EXIT_USAGE, proc.stderr
+    assert proc.returncode == EXIT_INPUT, proc.stderr
     assert _check(report)["reason_code"] == "ci.staged_unsupported_entry"
     git(repo, "reset", "-q", "--hard")
     # symlink -> regular file holding the literal: the new regular post-image IS scanned
@@ -496,7 +496,7 @@ def test_a_hit_in_a_path_that_cannot_be_reported_still_blocks(tmp_path: Path) ->
     write(repo, "fixtures/back\\slash.txt", f"{LITERAL}1\n")  # a backslash is legal in a Git path
     git(repo, "add", "fixtures")
     proc, report = _scan(repo)
-    assert proc.returncode == EXIT_USAGE, proc.stderr
+    assert proc.returncode == EXIT_INPUT, proc.stderr
     assert report["status"] == "partial"
     assert _check(report)["reason_code"] == "ci.staged_unsupported_entry"
     assert report["findings"] == []

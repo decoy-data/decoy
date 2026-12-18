@@ -24,7 +24,7 @@ import typer
 from decoy import _mask_secret_guidance
 from decoy._safe_messages import text_of
 from decoy.cli._sources import scan_gate_refusals, scan_prepared_sources, scan_refusal_fields
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from decoy.cli.io import is_uri
 from decoy.cli.project import _init_text
 from decoy.cli.project._columns import (
@@ -38,7 +38,6 @@ from decoy.cli.project._init_errors import (
     HEADER_SUSPECT_CODE,
     OUTPUT_EXISTS,
     REMOTE_SOURCE,
-    SCAN_FLAG_WITH_PRESET,
     SCAN_FLAG_WITHOUT_SOURCE,
     SOURCE_EMPTY,
     ScaffoldError,
@@ -79,10 +78,6 @@ if TYPE_CHECKING:
 # Builds the `.decoy` text: `decoy.cli.lang.decoy_scaffold`, handed in by `cli/init.py` so this
 # module (which `decoy run` reaches) does not import the language commands.
 DecoyText = Callable[..., str]
-
-# Engine 0.28.15 writes no seed unless one is passed, and the `.decoy` writer refuses a pipeline
-# with none. The scaffold keeps the seed it always had.
-STARTER_SEED = 42
 
 
 @dataclass(frozen=True)
@@ -157,7 +152,7 @@ def refuse(
     *,
     code: str | None = None,
     hint: SafeText | None = None,
-    exit_code: int = EXIT_USAGE,
+    exit_code: int = EXIT_INPUT,
 ) -> NoReturn:
     """Print a fixed-text refusal and exit. Nothing here is built from a cell value."""
     emit_error(state, "init", message, code=code, hint=hint)
@@ -187,8 +182,6 @@ def check_destination(
     An early, cheap refusal before the scan; the writer runs the same guard again. Returns the
     outputs whose overwrite is confirmed, for the writer.
     """
-    if destination.is_stdout and state.mode is OutputMode.json:
-        refuse(state, _init_text.stdout_with_json())
     out = destination.yaml
     if out is None:
         return frozenset()
@@ -245,6 +238,12 @@ def report_scaffold(
         "from",
         code_style(", ".join(str(Locator(str(s))) for s in sources)),
     )
+    if scaffold.link_candidate_count > 0:
+        state.console.print(
+            f"{scaffold.link_candidate_count} shared key group(s) "
+            f"({scaffold.suggestion_counts['shared_key']} columns) set to hash, "
+            "one namespace per group. Check their # REVIEW: lines."
+        )
     if scaffold.kind == "decoy":
         state.console.print(
             hint("Next:"),
@@ -265,14 +264,13 @@ def classify_tokens(
 ) -> bool:
     """True when the positional tokens are data files to scan, never a pipeline name.
 
-    One rule: a scan flag or a fixed-width suffix says "scan". With a preset a scan flag is
-    refused; with nothing to scan it is refused too, before placement can prompt or write.
+    One rule: a scan flag or a fixed-width suffix says "scan". With nothing to scan a scan flag
+    is refused, before placement can prompt or write.
     """
     if source is not None and not source.strip():  # an unset shell variable is not "absent"
         refuse(state, _init_text.source_empty(), code=SOURCE_EMPTY)
     flags = o.given_flags()
-    if flags and preset is not None:
-        refuse(state, _init_text.flags_with_preset(flags), code=SCAN_FLAG_WITH_PRESET)
+    # A scan flag beside `--preset` never gets here: the flag table refuses it from argv.
     if flags and preset is None and source is None and not given:
         refuse(state, _init_text.flags_without_source(flags), code=SCAN_FLAG_WITHOUT_SOURCE)
     suffix = any(is_fixed_width_path(Path(t)) for t in given)
@@ -304,7 +302,7 @@ def _header(shown: Sequence[Locator], detectors: str, config: dict[str, Any], fi
     text = "\n".join(lines) + "\n"
     keyed = keyed_columns_for_config(config)
     if not keyed:
-        text += f"# Then run `{_mask_secret_guidance.run_command(filename, keyed=False)}`.\n"
+        text += f"# Then run `{_mask_secret_guidance.run_command(filename)}`.\n"
     if keyed:
         keyed_names = ", ".join(f"{k.table}.{k.column}" for k in keyed)
         text += "#\n" + _mask_secret_guidance.yaml_comment(filename)
@@ -381,6 +379,12 @@ def build_scaffold(
         refuse(state, problem[0], code=problem[1], exit_code=problem[2])
     assert starter is not None
     config = starter.config
+    if _mask_secret_guidance.config_is_keyed(config):
+        # One place for both formats: the reference is on the config before either is rendered,
+        # so exporting the variable is all a run needs.
+        config.setdefault("global_settings", {})["mask_secret_ref"] = (
+            _mask_secret_guidance.SECRET_REF
+        )
     for name, entry in config["sources"].items():
         entry["path"] = source_text(shown[name].path, destination)
     members = detector_members(run.core)
@@ -477,14 +481,14 @@ def _starter(
     built = None
     with _Contained() as starting:
         try:
-            built = starter_config(result, targets=targets, seed=STARTER_SEED)
+            built = starter_config(result, targets=targets)
         except PipelineConfigError as exc:
             codes = {str(p.code) for p in exc.problems}
             if str(reasons.config.STARTER_HEADER_SUSPECT) in codes:
-                problem = (_init_text.header_suspect(), HEADER_SUSPECT_CODE, EXIT_USAGE)
+                problem = (_init_text.header_suspect(), HEADER_SUSPECT_CODE, EXIT_INPUT)
             else:
                 message, code = scan_refusal_fields(exc)
-                problem = (message, code, EXIT_USAGE)
+                problem = (message, code, EXIT_INPUT)
     if starting.error is not None:
         problem = (_init_text.starter_failed(starting.error), None, EXIT_RUNTIME)
     return built, problem

@@ -182,14 +182,14 @@ class TestLiveSurface:
         expected |= {("decoy.api", n): EXPERIMENTAL for n in EXPERIMENTAL_NAMES}
         expected[("decoy", "__version__")] = FROZEN
         names = decoy.cli.exit_codes.__all__
-        assert len(names) == 9
+        assert len(names) == 10
         expected |= {("decoy.cli.exit_codes", n): FROZEN for n in names}
         assert tiers == expected
 
-    def test_the_surface_has_26_exports_and_18_objects(self) -> None:
+    def test_the_surface_has_27_exports_and_19_objects(self) -> None:
         exports, _ = live()
-        assert len(exports) == 26
-        assert len({_census.tier_key(e.name, e.obj) for e in exports}) == 18
+        assert len(exports) == 27
+        assert len({_census.tier_key(e.name, e.obj) for e in exports}) == 19
 
     def test_a_lazy_name_is_the_api_object(self) -> None:
         for name in decoy._LAZY_API:

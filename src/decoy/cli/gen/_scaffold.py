@@ -22,7 +22,7 @@ from decoy import _atomic
 from decoy._atomic_batch import LocalTarget
 from decoy._config_file import load_pipeline
 from decoy._resources import ResourceError, read_fit_max_rows
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.gen import _scaffold_text as _text
 from decoy.cli.gen._fit import FitSourceError, fit_exact_snapshot
 from decoy.cli.io import side_file_name
@@ -178,7 +178,7 @@ def _validate_pair(config_text: str, staged_snapshot: Path) -> list[str]:
 def _fail(state: OutputState, text: str | SafeText, hint_text: SafeText | None = None) -> NoReturn:
     """Print a usage error in the active mode and exit 1. Files and column names only."""
     emit_error(state, "init", text, hint=hint_text or None)
-    raise typer.Exit(code=EXIT_USAGE)
+    raise typer.Exit(code=EXIT_INPUT)
 
 
 def _new_folders(folder: Path) -> list[Path]:

@@ -113,7 +113,7 @@ def test_an_early_refusal_still_leaves_the_protected_files_alone(tmp_path: Path,
         "--json",
     )
 
-    assert res.exit_code == 1, res.output
+    assert res.exit_code == 2, res.output
     _unchanged(found)
 
 

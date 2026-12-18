@@ -13,7 +13,7 @@ import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_USAGE
 from tests.command_tree import json_leaf_commands
 
 SCHEMA_PATH = (
@@ -41,7 +41,6 @@ BAD_INPUT: dict[str, list[str]] = {
     "show": ["show", "nonsense"],
     "subset": ["subset", BAD_YAML],
     "scan": ["scan", BAD_CSV],
-    "validate config": ["validate", "config", BAD_YAML],
     "validate compile": ["validate", "compile", BAD_YAML],
     "project new": ["project", "new", GOOD_CSV],
     "project show": ["project", "show"],
@@ -81,6 +80,9 @@ EXEMPT: dict[str, str] = {
     "demo": "its only inputs are range-checked by the parser",
     "validate preflight": "reports a failed check as status fail, a result not an error",
     "validate": "reports config errors in its frozen validation-result document, not the envelope",
+    "validate config": (
+        "reports config errors in its frozen validation-result document, not the envelope"
+    ),
 }
 
 
@@ -127,7 +129,7 @@ INIT_FAILURES: dict[str, list[str]] = {
 # The text each row must hit. Without `-o` the project check would pre-empt the intended refusal.
 INIT_FAILURE_TEXT = {
     "unknown preset": "unknown preset",
-    "preset to stdout under json": "-o - prints the pipeline on stdout",
+    "preset to stdout under json": "--output and --json are mutually exclusive.",
     "missing input": "does not exist",
     "overwrite refused": "already exists",
     "scaffold overwrite refused": "is one of the input files",
@@ -147,12 +149,20 @@ def test_init_json_failure_is_one_schema_valid_error_object(files: Path, name: s
     jsonschema = pytest.importorskip("jsonschema")
     result = runner.invoke(app, [*INIT_FAILURES[name], "--json"])
 
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == (EXIT_USAGE if name in INIT_USAGE_ROWS else EXIT_INPUT), (
+        result.output
+    )
     lines = result.stdout.strip().splitlines()
     assert len(lines) == 1, result.stdout
     payload = json.loads(lines[0])
     jsonschema.validate(payload, SCHEMA)
     assert payload["command"] == "init"
+    if name in INIT_USAGE_ROWS:
+        assert payload["code"] == "usage.init_stdout_json"
+
+
+# The one init failure that is a usage error (exit 2, from the FLAG_RULES table).
+INIT_USAGE_ROWS = {"preset to stdout under json"}
 
 
 # Default mode asks before it overwrites, so only the two refusals that never prompt run there.
@@ -170,7 +180,7 @@ def test_init_failure_reaches_stderr_in_every_human_mode(
 ) -> None:
     result = runner.invoke(app, [*INIT_FAILURES[name], *([flag] if flag else [])])
 
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert result.stdout == ""
     assert "error: " in result.stderr
 
@@ -179,7 +189,7 @@ def test_setup_and_upgrade_failures_survive_quiet(files: Path) -> None:
     for argv in (["setup"], ["upgrade"]):
         result = runner.invoke(app, [*argv, "--quiet"])
 
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert result.stdout == ""
         assert "error: " in result.stderr
 
@@ -257,18 +267,20 @@ def test_fidelity_read_failure_carries_no_input_bytes(files: Path, monkeypatch) 
     for extra in ([], ["--json"], ["--quiet"]):
         result = runner.invoke(app, ["report", "fidelity", GOOD_CSV, GOOD_CSV, *extra])
 
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert secret not in result.stdout + result.stderr
 
 
-def test_fit_prints_bracketed_text_verbatim(tmp_path: Path, monkeypatch) -> None:
+def test_fit_withholds_a_bracketed_path(tmp_path: Path, monkeypatch) -> None:
+    # F31 S4: fit withholds the path, so the fixed line prints and the
+    # bracketed name never reaches stderr, with or without markup.
     monkeypatch.chdir(tmp_path)
     (tmp_path / "bad[vault].csv").write_text("", encoding="utf-8")
 
     result = runner.invoke(app, ["fit", "bad[vault].csv"])
 
     assert result.exit_code != 0
-    assert "bad[vault].csv" in result.stderr
+    assert result.stderr == "error: could not read the source file as a CSV.\n"
 
 
 def test_scan_prints_bracketed_text_verbatim(files: Path, monkeypatch) -> None:
@@ -285,14 +297,14 @@ def test_scan_prints_bracketed_text_verbatim(files: Path, monkeypatch) -> None:
 
     result = runner.invoke(app, ["scan", GOOD_CSV, GOOD_CSV])
 
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "decoy-engine[vault]" in result.stderr
 
 
 def test_reference_prints_bracketed_text_verbatim(files: Path) -> None:
     result = runner.invoke(app, ["show", "schema", "a[vault]b"])
 
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "a[vault]b" in result.stderr
 
 
@@ -301,7 +313,7 @@ def test_init_names_an_unsupported_extension_with_fixed_text(files: Path) -> Non
 
     result = runner.invoke(app, ["init", "data.xlsx", "--json"])
 
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert json.loads(result.stdout)["error"] == (
         "unsupported file extension .xlsx; expected .csv, .tsv, or .parquet"
     )
@@ -311,5 +323,5 @@ def test_scan_errors_print_one_hint_under_quiet(files: Path) -> None:
     for name in ("scan show", "scan diff"):
         result = runner.invoke(app, [*QUIET_CASES[name], "--quiet"])
 
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert result.stderr.count("hint: ") == 1, result.stderr

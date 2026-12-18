@@ -8,9 +8,10 @@ from pathlib import Path
 import typer
 
 from decoy._config_file import ConfigFileError, is_decoy_path, read_decoy_text
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.lang._shared import lang_problems, publish_text, refuse, refuse_read
 from decoy.ui.output import OutputMode, OutputState, emit_json, setup_output
+from decoy.ui.usage_text import TypedBadParameter, safe_text_class
 
 FMT_EPILOG = """\
 Examples:
@@ -24,7 +25,14 @@ Examples:
 
 
 def fmt_command(
-    file: Path = typer.Argument(..., help="The .decoy file to format.", show_default=False),
+    file: Path = typer.Argument(
+        ...,
+        exists=True,
+        dir_okay=False,
+        readable=True,
+        help="The .decoy file to format.",
+        show_default=False,
+    ),
     write: bool = typer.Option(False, "--write", "-w", help="Replace the file with the result."),
     check: bool = typer.Option(
         False, "--check", help="Exit 1 when the file would change. Writes nothing."
@@ -43,10 +51,8 @@ def fmt_command(
     and column and never quotes the file.
     """
     state = setup_output(json_, quiet, verbose)
-    if write and check:
-        raise typer.BadParameter("--write and --check cannot be used together.")
     if not is_decoy_path(file):
-        raise typer.BadParameter("fmt takes a .decoy file.")
+        raise TypedBadParameter(lambda: safe_text_class().const("fmt takes a .decoy file."))
 
     text, formatted = _read_and_format(state, file)
     changed = formatted != text
@@ -70,7 +76,7 @@ def fmt_command(
         else:
             state.console.print(_verdict(changed, write), str(file), markup=False)
     if needs_format:
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
 
 def _read_and_format(state: OutputState, file: Path) -> tuple[str, str]:

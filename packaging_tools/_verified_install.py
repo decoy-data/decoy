@@ -168,6 +168,9 @@ class VerifiedInstall:
             DECOY_BIN_DIR=str(self.root / "bin"),
             HOME=str(self.root / "user"),
             DECOY_NO_UPDATE_CHECK="1",
+            # The launcher already runs `-I -B`; this keeps a descendant interpreter from writing
+            # bytecode into the signed slot, which the final manifest check would then refuse.
+            PYTHONDONTWRITEBYTECODE="1",
             **extra,
         )
         return env
@@ -201,11 +204,20 @@ class VerifiedInstall:
             text=True,
         )
 
-    def _bundle_python(self, code: str) -> str | None:
-        python = self.bundle_python()
-        run = subprocess.run(
-            [str(python), "-I", "-c", code], env=self._env(), capture_output=True, text=True
+    def _slot_run(self, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
+        """The one call that runs the installed slot's interpreter. Isolated mode and no bytecode
+        come first (`-I -B`, before `-c` or `-m`), so no smoke step can dirty the slot the last
+        step verifies. The caller's fixtures and outputs stay outside the slot."""
+        return subprocess.run(
+            [str(self.bundle_python()), "-I", "-B", *args],
+            cwd=cwd or self.root,
+            env=self._env(),
+            capture_output=True,
+            text=True,
         )
+
+    def _bundle_python(self, code: str) -> str | None:
+        run = self._slot_run("-c", code)
         return run.stdout if run.returncode == 0 else None
 
 

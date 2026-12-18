@@ -26,7 +26,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
@@ -182,7 +182,7 @@ class TestMaskSecretKeyedOutput:
     def test_no_secret_keyed_run_refuses_with_the_registered_code(self, tmp_path: Path) -> None:
         cfg = _mask_pipeline(tmp_path)
         result = runner.invoke(app, ["run", str(cfg), "--json"])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         from decoy_engine import reasons
 
         code = reasons.runtime.KEYED_STRATEGY_REQUIRES_SECRET
@@ -306,8 +306,8 @@ class TestMaskSecretUsageErrors:
             ["run", str(cfg), "--mask-secret", "env:DECOY_MASK_SECRET"],
             env={"DECOY_MASK_SECRET": _SECRET_A},
         )
-        assert result.exit_code == EXIT_USAGE, (
-            f"expected EXIT_USAGE ({EXIT_USAGE}), got {result.exit_code}. output={result.output!r}"
+        assert result.exit_code == EXIT_INPUT, (
+            f"expected EXIT_INPUT ({EXIT_INPUT}), got {result.exit_code}. output={result.output!r}"
         )
         assert "mask_secret_ref" in result.output
 
@@ -317,8 +317,8 @@ class TestMaskSecretUsageErrors:
         the truthiness fail-open."""
         cfg = _mask_pipeline(tmp_path)
         result = runner.invoke(app, ["run", str(cfg), "--mask-secret", ""])
-        assert result.exit_code == EXIT_USAGE, (
-            f"expected EXIT_USAGE ({EXIT_USAGE}), got {result.exit_code}. output={result.output!r}"
+        assert result.exit_code == EXIT_INPUT, (
+            f"expected EXIT_INPUT ({EXIT_INPUT}), got {result.exit_code}. output={result.output!r}"
         )
         # The masked output must NOT have been written as an unkeyed run.
         assert not (tmp_path / "out.csv").exists(), "empty --mask-secret must not produce output"
@@ -333,8 +333,8 @@ class TestMaskSecretUsageErrors:
         off PRESENCE and reject the empty ref before any masking."""
         cfg = _mask_pipeline(tmp_path, mask_secret_ref="")  # empty YAML ref, no flag
         result = runner.invoke(app, ["run", str(cfg)])
-        assert result.exit_code == EXIT_USAGE, (
-            f"empty YAML mask_secret_ref must be refused with EXIT_USAGE ({EXIT_USAGE}); "
+        assert result.exit_code == EXIT_INPUT, (
+            f"empty YAML mask_secret_ref must be refused with EXIT_INPUT ({EXIT_INPUT}); "
             f"got {result.exit_code}. output={result.output!r}"
         )
         assert not (tmp_path / "out.csv").exists(), (
@@ -346,8 +346,8 @@ class TestMaskSecretUsageErrors:
         the value) is a usage error before the engine ever sees it."""
         cfg = _mask_pipeline(tmp_path)
         result = runner.invoke(app, ["run", str(cfg), "--mask-secret", "not-a-ref-shape"])
-        assert result.exit_code == EXIT_USAGE, (
-            f"expected EXIT_USAGE ({EXIT_USAGE}), got {result.exit_code}. output={result.output!r}"
+        assert result.exit_code == EXIT_INPUT, (
+            f"expected EXIT_INPUT ({EXIT_INPUT}), got {result.exit_code}. output={result.output!r}"
         )
 
     def test_malformed_ref_does_not_disclose_secret_value(self, tmp_path: Path) -> None:
@@ -358,8 +358,8 @@ class TestMaskSecretUsageErrors:
         cfg = _mask_pipeline(tmp_path)
 
         result = runner.invoke(app, ["run", str(cfg), "--mask-secret", raw_secret])
-        assert result.exit_code == EXIT_USAGE, (
-            f"expected EXIT_USAGE ({EXIT_USAGE}), got {result.exit_code}. output={result.output!r}"
+        assert result.exit_code == EXIT_INPUT, (
+            f"expected EXIT_INPUT ({EXIT_INPUT}), got {result.exit_code}. output={result.output!r}"
         )
         assert raw_secret not in result.output, (
             "the raw --mask-secret value must never appear in CLI output"
@@ -371,7 +371,7 @@ class TestMaskSecretUsageErrors:
         result_json = runner.invoke(
             app, ["run", str(cfg_json), "--mask-secret", raw_secret, "--json"]
         )
-        assert result_json.exit_code == EXIT_USAGE
+        assert result_json.exit_code == EXIT_INPUT
         assert raw_secret not in result_json.output, (
             "the raw --mask-secret value must never appear in the --json payload"
         )
@@ -386,8 +386,8 @@ class TestMaskSecretUsageErrors:
             ["run", str(cfg), "--mask-secret", "env:DECOY_MASK_SECRET_DOES_NOT_EXIST"],
             env={},
         )
-        assert result.exit_code == EXIT_USAGE, (
-            f"expected EXIT_USAGE ({EXIT_USAGE}), got {result.exit_code}. output={result.output!r}"
+        assert result.exit_code == EXIT_INPUT, (
+            f"expected EXIT_INPUT ({EXIT_INPUT}), got {result.exit_code}. output={result.output!r}"
         )
 
     def test_unreadable_file_ref_exits_usage(self, tmp_path: Path) -> None:
@@ -397,8 +397,8 @@ class TestMaskSecretUsageErrors:
             app,
             ["run", str(cfg), "--mask-secret", f"file:{missing_path}"],
         )
-        assert result.exit_code == EXIT_USAGE, (
-            f"expected EXIT_USAGE ({EXIT_USAGE}), got {result.exit_code}. output={result.output!r}"
+        assert result.exit_code == EXIT_INPUT, (
+            f"expected EXIT_INPUT ({EXIT_INPUT}), got {result.exit_code}. output={result.output!r}"
         )
 
     def test_json_mode_reports_usage_error(self, tmp_path: Path) -> None:
@@ -414,7 +414,7 @@ class TestMaskSecretUsageErrors:
             ],
             env={},
         )
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         payload = json.loads(result.output)
         assert payload["status"] == "error"
 
@@ -433,8 +433,8 @@ class TestMaskSecretWrongTypeYaml:
 
     @staticmethod
     def _assert_refused_and_redacted(result, marker: str, out_csv: Path) -> None:
-        assert result.exit_code == EXIT_USAGE, (
-            f"wrong-type mask_secret_ref must be EXIT_USAGE ({EXIT_USAGE}); "
+        assert result.exit_code == EXIT_INPUT, (
+            f"wrong-type mask_secret_ref must be EXIT_INPUT ({EXIT_INPUT}); "
             f"got {result.exit_code}. output={result.output!r}"
         )
         assert marker not in result.output, (
@@ -450,7 +450,7 @@ class TestMaskSecretWrongTypeYaml:
     def test_list_ref_json_refused_and_redacted(self, tmp_path: Path) -> None:
         cfg = _mask_pipeline(tmp_path, mask_secret_ref=[_SECRET_MARKER])
         result = runner.invoke(app, ["run", str(cfg), "--json"])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert _SECRET_MARKER not in result.output, "secret marker leaked into --json output"
         payload = json.loads(result.output)
         assert payload["status"] == "error"
@@ -475,8 +475,8 @@ class TestMaskSecretWrongTypeYaml:
         secret_int = 1234567890123456789
         cfg = _mask_pipeline(tmp_path, mask_secret_ref=secret_int)
         result = runner.invoke(app, ["run", str(cfg)])
-        assert result.exit_code == EXIT_USAGE, (
-            f"expected EXIT_USAGE ({EXIT_USAGE}), got {result.exit_code}. output={result.output!r}"
+        assert result.exit_code == EXIT_INPUT, (
+            f"expected EXIT_INPUT ({EXIT_INPUT}), got {result.exit_code}. output={result.output!r}"
         )
         assert str(secret_int) not in result.output, "the int secret value leaked into output"
         assert not (tmp_path / "out.csv").exists()
@@ -485,7 +485,7 @@ class TestMaskSecretWrongTypeYaml:
         secret_int = 1234567890123456789
         cfg = _mask_pipeline(tmp_path, mask_secret_ref=secret_int)
         result = runner.invoke(app, ["run", str(cfg), "--chunked", "--chunk-size", "17"])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert str(secret_int) not in result.output
         assert not (tmp_path / "out.csv").exists()
 
@@ -498,7 +498,7 @@ class TestMaskSecretWrongTypeYaml:
         (`if _raw_gs is not None and not isinstance(_raw_gs, dict)`) rejects
         this shape with a redacted `_MaskSecretUsageError` before
         `PipelineConfig.model_validate` ever sees it -- so this must exit
-        EXIT_USAGE(1), NOT EXIT_RUNTIME(3), and the secret must never appear
+        EXIT_INPUT(1), NOT EXIT_RUNTIME(3), and the secret must never appear
         in `result.output` (stdout+stderr combined, which CliRunner captures)."""
         src = tmp_path / "accounts.csv"
         pd.DataFrame({"ssn": [f"{i:09d}" for i in range(5)]}).to_csv(src, index=False)
@@ -533,8 +533,8 @@ class TestMaskSecretWrongTypeYaml:
         cfg.write_text(yaml.safe_dump(raw_cfg), encoding="utf-8")
 
         result = runner.invoke(app, ["run", str(cfg)])
-        assert result.exit_code == EXIT_USAGE, (
-            f"non-dict global_settings must be EXIT_USAGE ({EXIT_USAGE}), not "
+        assert result.exit_code == EXIT_INPUT, (
+            f"non-dict global_settings must be EXIT_INPUT ({EXIT_INPUT}), not "
             f"EXIT_RUNTIME; got {result.exit_code}. output={result.output!r}"
         )
         assert _SECRET_MARKER not in result.output, (
@@ -598,7 +598,7 @@ class TestMaskSecretYamlWorkflow:
             app, ["run", str(cfg_with_env), "--json"], env={"DECOY_MASK_SECRET": _SECRET_A}
         )
         r_noenv = runner.invoke(app, ["run", str(cfg_no_env), "--json"], env={})
-        assert r_env.exit_code == r_noenv.exit_code == EXIT_USAGE, (r_env.output, r_noenv.output)
+        assert r_env.exit_code == r_noenv.exit_code == EXIT_INPUT, (r_env.output, r_noenv.output)
         assert json.loads(r_env.stdout)["error"] == json.loads(r_noenv.stdout)["error"]
         assert "keyed_strategy_requires_secret" in json.loads(r_env.stdout)["error"]
         assert _SECRET_A not in r_env.output

@@ -12,7 +12,7 @@ from tests.e2e.test_run_error_arms import _config
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy._safe_messages import SinkMissError, message_of
+from decoy._safe_messages import SinkMissError, legacy_text, message_of
 from decoy.cli.gate import PreRunCheckError
 from decoy.cli.gate._layers import GateFinding
 from decoy.cli.io import OUTPUT_DIR_UNUSABLE, TargetTableMissingError
@@ -136,7 +136,9 @@ def test_k3_each_class_shows_its_typed_text_in_both_modes(
 
 
 def test_k3_a_gate_refusal_with_a_str_finding_reads_as_before(tmp_path: Path) -> None:
-    exc = PreRunCheckError.from_findings([GateFinding("config", "error", "some_code", "bad field")])
+    exc = PreRunCheckError.from_findings(
+        [GateFinding("config", "error", "some_code", legacy_text("bad field"))]
+    )
     result = _run(tmp_path, exc, "--json")
     assert _error(result) == (
         "1 error(s) found before the run; first: bad field. "
@@ -148,12 +150,6 @@ def test_k3_a_gate_refusal_with_a_str_finding_reads_as_before(tmp_path: Path) ->
     ("flags", "shown"),
     [
         (["--rows", "5000"], "--rows must be a whole number from 1 to 1000."),
-        (
-            ["--rows", "5", "--chunked", "--vault", "v.bin"],
-            "--rows previews generate tables and writes nothing, so it cannot be combined with "
-            "--chunked, --vault.",
-        ),
-        (["--sample-root", "x"], "--sample-root needs --sample."),
         (["--notify", "bogus"], "--notify expects 'kind:target' (kind in webhook, slack, email)."),
         (["--notify", "carrier:x"], "--notify kind must be one of webhook, slack, email."),
         (["--notify", "slack:"], "--notify slack: target is empty."),
@@ -248,7 +244,7 @@ def test_k1_a_layout_slot_that_is_not_a_plain_name_or_path_shows_withheld() -> N
 
     url = f"https://user:{CANARY}@host.example/x"
     assert CANARY not in PIPELINE_NAME_INVALID.error(name=url).message
-    assert "<withheld>" in PIPELINE_NAME_INVALID.error(name=url).message
+    assert "not a valid pipeline name" in PIPELINE_NAME_INVALID.error(name=url).message
     assert CANARY not in PROJECT_ROOT_REFUSED.error(path=url).message
 
 

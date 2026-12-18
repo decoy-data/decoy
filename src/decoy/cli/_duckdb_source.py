@@ -39,12 +39,8 @@ _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\Z")
 class DuckDBSourceError(SafeMessageError):
     """A `--duckdb-source` the operator can fix: a malformed flag value, a
     missing database file, an unknown relation, or an unreadable database.
-    `decoy run` maps it to EXIT_USAGE and never prints a traceback. The text is typed and holds
+    `decoy run` maps it to EXIT_INPUT and never prints a traceback. The text is typed and holds
     no part of the flag value."""
-
-    @classmethod
-    def with_evidence_out(cls) -> DuckDBSourceError:
-        return cls(_text_with_evidence_out())
 
     @classmethod
     def needs_mapping_config(cls) -> DuckDBSourceError:
@@ -230,19 +226,6 @@ def _text_read_failed(error: BaseException) -> SafeText:
         SafeText.literal_template(
             "--duckdb-source: failed reading the relation from the database ({label})",
             texts={"label": label_of(error)},
-        ),
-    )
-
-
-def _text_with_evidence_out() -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    return cast(
-        "SafeText",
-        SafeText.const(
-            "--duckdb-source is not supported with --evidence-out yet "
-            "(the manifest's input fingerprint for a transient snapshot "
-            "is unspecified); run them separately."
         ),
     )
 

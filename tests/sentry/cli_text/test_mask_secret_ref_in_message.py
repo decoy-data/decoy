@@ -22,7 +22,7 @@ from typer.testing import CliRunner
 from decoy import _mask_secret
 from decoy import _mask_secret_guidance as guidance
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 
 runner = CliRunner()
 
@@ -79,7 +79,7 @@ def test_weak_secret_refusal_names_the_ref_and_not_the_value(
     (tmp_path / "out.csv").write_text("email\nx\n", encoding="utf-8")
     argv = [*_argv(surface, cfg, tmp_path), "--mask-secret", SHORT_REF]
     result = runner.invoke(app, [*argv, *(["--json"] if mode == "json" else [])])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     text = json.loads(result.stdout)["error"] if mode == "json" else result.output
     flat = " ".join(text.split())
     assert flat.startswith("weak_mask_secret:") or "weak_mask_secret:" in flat, result.output
@@ -92,7 +92,7 @@ def test_weak_secret_refusal_names_a_yaml_ref_too(
 ) -> None:
     monkeypatch.setenv("QA_SHORT", SHORT_VALUE)
     result = runner.invoke(app, ["run", str(_cfg(tmp_path, SHORT_REF)), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert SHORT_REF in json.loads(result.stdout)["error"]
     assert SHORT_VALUE not in result.output
 
@@ -104,7 +104,7 @@ def test_weak_secret_in_a_file_does_not_print_the_path(tmp_path: Path, mode: str
     key.chmod(0o600)
     argv = [*_argv("run", _cfg(tmp_path / "p"), tmp_path), "--mask-secret", f"file:{key}"]
     result = runner.invoke(app, [*argv, *(["--json"] if mode == "json" else [])])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "weak_mask_secret:" in result.output
     assert "Reference:" not in result.output
     assert "canary-path-7f3e" not in result.output
@@ -127,10 +127,10 @@ def test_an_unregistered_scheme_flag_prints_secret_provider_unknown(
     cfg = _cfg(tmp_path, tokenize=surface == "tokenize")
     argv = [*_argv(surface, cfg, tmp_path), "--mask-secret", ref]
     text = runner.invoke(app, argv)
-    assert text.exit_code == EXIT_USAGE, text.output
+    assert text.exit_code == EXIT_INPUT, text.output
     assert " ".join(UNKNOWN_PROVIDER.split()) in " ".join(text.output.split())
     as_json = runner.invoke(app, [*argv, "--json"])
-    assert as_json.exit_code == EXIT_USAGE, as_json.output
+    assert as_json.exit_code == EXIT_INPUT, as_json.output
     assert json.loads(as_json.stdout)["error"] == UNKNOWN_PROVIDER
     for out in (text.output, as_json.output):
         assert "qa/secret" not in out and "ftp:x" not in out
@@ -139,7 +139,7 @@ def test_an_unregistered_scheme_flag_prints_secret_provider_unknown(
 
 def test_an_unregistered_scheme_in_yaml_prints_secret_provider_unknown(tmp_path: Path) -> None:
     result = runner.invoke(app, ["run", str(_cfg(tmp_path, "vault://qa/secret")), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert json.loads(result.stdout)["error"] == UNKNOWN_PROVIDER
 
 

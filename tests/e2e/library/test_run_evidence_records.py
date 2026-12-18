@@ -22,6 +22,7 @@ from decoy.cli.exit_codes import EXIT_OK
 from decoy.cli.io import DECOY_DIR
 from decoy.cli.library import open_library
 from tests.csv_sources import csv_source
+from tests.keyed_secret import TEST_MASK_SECRET_REF, secret_env
 
 runner = CliRunner()
 PIPELINE = "pipelines/customers.yaml"
@@ -37,7 +38,7 @@ def write_pipeline(root: Path, rel: str = PIPELINE, cells: tuple[str, ...] = ("a
     ).to_csv(src, index=False)
     config = {
         "version": 2,
-        "global_settings": {"seed": 42},
+        "global_settings": {"seed": 42, "mask_secret_ref": TEST_MASK_SECRET_REF},
         "sources": {"customers": csv_source(src)},
         "tables": [
             {
@@ -66,6 +67,8 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.chdir(root)
     monkeypatch.delenv("DECOY_LIBRARY", raising=False)
     monkeypatch.delenv("DECOY_PROJECT", raising=False)
+    for name, value in secret_env().items():
+        monkeypatch.setenv(name, value)
     return root
 
 
@@ -119,6 +122,8 @@ def test_the_record_payload_equals_the_evidence_out_file(
     write_pipeline(root)
     monkeypatch.chdir(root)
     monkeypatch.delenv("DECOY_LIBRARY", raising=False)
+    for name, value in secret_env().items():
+        monkeypatch.setenv(name, value)
     result = _run("--evidence-out", "ev.json")
     assert result.exit_code == EXIT_OK, result.output
     library_root = root / DECOY_DIR if marker else root / "pipelines" / DECOY_DIR

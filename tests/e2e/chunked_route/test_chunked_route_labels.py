@@ -86,13 +86,13 @@ def test_chunked_label_is_mixed_for_one_native_and_one_no_kernel_table(tmp_path:
 
 
 def test_native_with_chunked_says_the_chunked_text(tmp_path: Path):
-    """AT-C11: the refusal keeps its code and exit; the old 'could never' text is gone."""
+    """AT-C11: the refusal keeps its code; the flag table makes it exit 2 with the table text."""
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(app, ["run", str(config), "--native", "--chunked", "--json"])
     assert result.exit_code == EXIT_USAGE
     payload = _json.loads(result.stdout)
     assert payload["code"] == "native_require_not_a_candidate"
-    assert "--native is not supported with --chunked" in payload["error"]
+    assert "--native and --chunked are mutually exclusive." in payload["error"]
     assert "could never show" not in payload["error"]
     assert not (tmp_path / "out.csv").exists()
 

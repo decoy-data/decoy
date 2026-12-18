@@ -21,7 +21,7 @@ from tests.e2e.project_layout.test_layout_gate import (
 )
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 
 UNKNOWN = "target_table_unknown"
 
@@ -53,7 +53,7 @@ def test_run_and_validate_refuse_an_unknown_target_key_at_its_own_location(
 ) -> None:
     root = _project(tmp_path)
     result = runner.invoke(app, [command, str(_typo_config(root)), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert UNKNOWN in _codes(result.output)
     assert "targets.custmers" in _locations(result.output)
     assert "targets.custmers.format" not in _locations(result.output)
@@ -77,7 +77,7 @@ def test_unknown_target_key_refuses_before_a_duckdb_relation_is_acquired(
     db = str(tmp_path / "missing.duckdb")
     args = ["run", str(_typo_config(root)), "--json", "--duckdb-source", f"a={db}"]
     result = runner.invoke(app, args)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert UNKNOWN in _codes(result.output)
     assert seen == []
 
@@ -90,7 +90,7 @@ def test_compile_refuses_an_unknown_target_key_before_writing_its_plan(
     plan = tmp_path / "plan.yaml"
     args = ["validate", "compile", str(_typo_config(root)), "--output", str(plan)]
     result = runner.invoke(app, [*args, "--json"] if json_mode else args)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert UNKNOWN in result.output
     assert "targets.custmers" in result.output
     assert not plan.exists()

@@ -30,7 +30,7 @@ pipeline nightly_export {
 
 Rules that hold everywhere:
 
-- First line `decoy 1`. One `pipeline { }` block; its name is optional. `seed <number>` is required.
+- First line `decoy 1`. One `pipeline { }` block; its name is optional.
 - Layout is free: spaces and line breaks only separate words. Blocks use braces. Comments start with `#`.
 - Every column of a masked table needs a rule or a `keep`. Columns left out are an error at run time.
 - A call is `name(plain values, key: value, ...)`. Options use the engine's own names.

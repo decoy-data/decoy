@@ -15,7 +15,7 @@ import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_USAGE
 from tests.chunked_fixtures import (
     FAKER_NO_POOL_COLUMNS,
     FAKER_POOL_COLUMNS,
@@ -51,7 +51,7 @@ class TestRunChunked:
     def test_unsafe_strategy_exits_usage(self, tmp_path: Path) -> None:
         cfg = csv_pipeline(tmp_path, [{"name": "ssn", "strategy": "shuffle"}])
         result = runner.invoke(app, ["run", str(cfg), "--chunked"])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "strategy_not_chunk_safe: Strategy not chunk safe." in result.output
 
     def test_chunk_size_must_be_positive(self, tmp_path: Path) -> None:
@@ -100,14 +100,12 @@ class TestRunChunked:
         ]
         cfg = csv_pipeline(tmp_path, columns)
         result = runner.invoke(app, ["run", str(cfg), "--chunked", "--chunk-size", "33"])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert "categorical_nondeterministic_not_chunk_safe" in result.output
         assert not (tmp_path / "out.csv").exists()
 
 
-_CHUNKED_VAULT_REFUSAL = (
-    "chunked runs cannot write a token vault; rerun without --chunked or without --vault"
-)
+_CHUNKED_VAULT_REFUSAL = "--chunked and --vault are mutually exclusive."
 
 
 @pytest.mark.parametrize("mode", ["text", "json"])
@@ -115,8 +113,8 @@ def test_chunked_with_vault_is_refused_before_any_output(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str
 ) -> None:
     """The engine (B-6) refuses a chunked entry with a vault writer: a chunked stream
-    publishes output before the vault it re-identifies by exists. The CLI says so first,
-    before admission, the vault writer or any engine entry runs."""
+    publishes output before the vault it re-identifies by exists. The flag-rule table says so
+    first (exit 2), before admission, the vault writer or any engine entry runs."""
     import decoy_engine
     import decoy_engine.secret_providers
 
@@ -147,6 +145,8 @@ def test_chunked_with_vault_is_refused_before_any_output(
     if mode == "json":
         import json
 
-        assert json.loads(result.stdout)["error"] == _CHUNKED_VAULT_REFUSAL
+        document = json.loads(result.stdout)
+        assert document["error"] == _CHUNKED_VAULT_REFUSAL
+        assert document["code"] == "usage.chunked_vault"
     else:
         assert _CHUNKED_VAULT_REFUSAL in " ".join(result.output.split())
