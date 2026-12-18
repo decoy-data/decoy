@@ -49,7 +49,7 @@ A rule is `columns : strategy(...)` followed by optional words, in this order:
 
 | Word | Meaning |
 |---|---|
-| `in <namespace>` | Columns in one namespace mask equal inputs to equal outputs. `hash`, `fpe` and `tokenize` need one (the engine checks this when it plans the run). |
+| `in <namespace>` | Columns in one namespace mask equal inputs to equal outputs. `hash`, `fpe` and `tokenize` need one (the engine checks this when it plans the run). Output shows a namespace as `ns#` and 8 hex characters of its SHA-256, never as written. |
 | `deterministic` | For `categorical` and plain `faker`, equal inputs give equal outputs. Plain `faker` does this by default. For `shuffle`, repeat a namespace-scoped permutation. |
 | `positional` | For `faker`: the value depends on the row's position (`deterministic: false`). Not with `deterministic`. |
 | `vaulted` | Record the mapping in the token vault so it can be reversed. |

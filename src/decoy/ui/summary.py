@@ -56,17 +56,12 @@ def column_draw(column: Mapping[str, Any]) -> str | None:
     return DRAW_BY_VALUE if keyed else DRAW_BY_POSITION
 
 
-def column_namespace(table: str, column: Mapping[str, Any]) -> str | None:
-    """The column's namespace as output may show it, or None when it has none.
-
-    The engine decides whether the text is its own default (`is_own_scope_default`), so a
-    namespace the user wrote is never printed."""
-    from decoy_engine.contracts.value_keyed import is_own_scope_default
-
+def column_namespace(column: Mapping[str, Any]) -> str | None:
+    """The column's namespace as output may show it (a fingerprint), or None when it has none."""
     namespace = column.get("namespace")
     if not namespace:
         return None
-    return shown_namespace(str(namespace), generated=is_own_scope_default(table, column))
+    return shown_namespace(str(namespace))
 
 
 def draw_members(config: Mapping[str, Any]) -> list[dict[str, str]]:
@@ -87,7 +82,7 @@ def draw_members(config: Mapping[str, Any]) -> list[dict[str, str]]:
                 "column": shown(str(col.get("name", "?"))),
                 "draw": draw,
             }
-            namespace = column_namespace(str(table.get("name", "")), col)
+            namespace = column_namespace(col)
             if namespace is not None:
                 record["namespace"] = namespace
             records.append(record)

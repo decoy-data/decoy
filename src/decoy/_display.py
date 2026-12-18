@@ -32,20 +32,13 @@ def shown(text: str) -> str:
     return text if _WORD.match(text) else WITHHELD
 
 
-_NAMESPACE = re.compile(r"[A-Za-z0-9_-]{1,64}(?:[./][A-Za-z0-9_-]{1,64}){0,15}\Z")
+def shown_namespace(text: str) -> str:
+    """A namespace for output: `ns#` and eight hex characters of the SHA-256 of the full text.
 
-
-def shown_namespace(text: str, *, generated: bool) -> str:
-    """A namespace for output.
-
-    `generated` is the engine's own answer that the text is the default it wrote for a column
-    that named none (`kind/<provider>/<locale>/<size>/<digest>`). That text is config identity
-    and shows as it is when it is plain words. A namespace the user wrote could hold a credential,
-    so it never shows: it becomes `explicit#` and eight hex characters of its SHA-256. Columns
-    that share an explicit namespace show the same value, and the text cannot be read back."""
-    if generated:
-        return text if _NAMESPACE.match(text) else WITHHELD
-    return f"explicit#{hashlib.sha256(text.encode('utf-8')).hexdigest()[:8]}"
+    No namespace text reaches output, so neither a namespace the user wrote nor the engine's
+    default (which carries provider settings such as the locale) can leak. Columns that share a
+    namespace show the same value, and the text cannot be read back."""
+    return f"ns#{hashlib.sha256(text.encode('utf-8')).hexdigest()[:8]}"
 
 
 def shown_items(items: Sequence[str]) -> str:

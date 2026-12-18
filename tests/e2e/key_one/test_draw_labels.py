@@ -95,11 +95,10 @@ def _profile(config: Path, dest: Path) -> Path:
 
 
 def _as_shown(namespace: str | None) -> str | None:
-    """What output shows: the engine's own `kind/...` default as it is, a written name as its
-    fingerprint."""
-    if namespace is None or namespace.startswith("kind/"):
-        return namespace
-    return "explicit#" + hashlib.sha256(namespace.encode()).hexdigest()[:8]
+    """What output shows: `ns#` and eight hex characters of the SHA-256 of the full text."""
+    if namespace is None:
+        return None
+    return "ns#" + hashlib.sha256(namespace.encode()).hexdigest()[:8]
 
 
 def _stamped(config: Path) -> dict[str, str | None]:
@@ -216,16 +215,24 @@ def test_explain_keys_states_the_model() -> None:
     assert "drives only `by position` draws" in body
 
 
-def _two_faker_config(tmp_path: Path, namespaces: tuple[str | None, str | None]) -> Path:
+SHAPE = re.compile(r"ns#[0-9a-f]{8}")
+CANARY_LETTER = "a" + "9f2c" * 15 + "bcd"  # 64 hex characters, starts with a letter
+
+
+def _two_faker_config(
+    tmp_path: Path, namespaces: tuple[str | None, str | None], locale: str | None = None
+) -> Path:
     source = tmp_path / "people.csv"
     pd.DataFrame({"id": [1, 2], "a": ["Ann", "Bob"], "b": ["Cy", "Dee"]}).to_csv(
         source, index=False
     )
-    cols = [{"name": "id", "strategy": "passthrough"}]
+    cols: list[dict[str, Any]] = [{"name": "id", "strategy": "passthrough"}]
     for name, ns in zip(("a", "b"), namespaces):
         col: dict[str, Any] = {"name": name, "strategy": "faker", "provider": "person_first_name"}
         if ns is not None:
             col["namespace"] = ns
+        if locale is not None:
+            col["provider_config"] = {"locale": locale}
         cols.append(col)
     cfg = {
         "version": 2,
@@ -245,44 +252,88 @@ def _explain_json(path: Path) -> dict[str, dict[str, Any]]:
     return {c["name"]: c for t in json.loads(done.stdout)["tables"] for c in t["columns"]}
 
 
-def test_columns_that_share_an_explicit_namespace_show_one_fingerprint(
+def _run_ns(path: Path) -> dict[str, str | None]:
+    ran = runner.invoke(app, ["run", str(path), "--json"])
+    assert ran.exit_code == 0, ran.output
+    return {r["column"]: r.get("namespace") for r in json.loads(ran.stdout)["draws"]}
+
+
+def test_every_shown_namespace_has_the_fingerprint_shape(pipeline: Path, tmp_path: Path) -> None:
+    """By construction: a namespace on any branch is `ns#` and 8 hex characters, or null."""
+    shown = _run_ns(pipeline)
+    profile = _profile(pipeline, tmp_path / "profile.json")
+    done = runner.invoke(
+        app,
+        ["validate", "compile", str(pipeline), "--explain", "--json", "--profile", str(profile)],
+    )
+    assert done.exit_code == 0, done.output
+    explained = [c for t in json.loads(done.stdout)["tables"] for c in t["columns"]]
+    values = [*shown.values(), *(c["namespace"] for c in explained)]
+    assert any(ns is not None for ns in values)
+    for ns in values:
+        assert ns is None or SHAPE.fullmatch(ns), ns
+    # A default column too: its engine-written `kind/...` text is fingerprinted as well.
+    for ns in _run_ns(_two_faker_config(tmp_path, (None, None))).values():
+        assert ns is not None and SHAPE.fullmatch(ns), ns
+
+
+def test_columns_that_share_a_namespace_show_one_fingerprint(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv(TEST_MASK_SECRET_ENV, TEST_MASK_SECRET)
     path = _two_faker_config(tmp_path, ("shared_ns", "shared_ns"))
-    ran = runner.invoke(app, ["run", str(path), "--json"])
-    assert ran.exit_code == 0, ran.output
-    run_ns = {r["column"]: r["namespace"] for r in json.loads(ran.stdout)["draws"]}
+    run_ns = _run_ns(path)
     explain = _explain_json(path)
     explain_ns = {n: explain[n]["namespace"] for n in ("a", "b")}
     assert run_ns["a"] == run_ns["b"] == explain_ns["a"] == explain_ns["b"]
-    assert re.fullmatch(r"explicit#[0-9a-f]{8}", run_ns["a"])
-    assert "shared_ns" not in ran.output
+    assert SHAPE.fullmatch(run_ns["a"] or "")
 
 
-def test_an_explicit_namespace_never_prints_its_text(
+def test_two_default_columns_of_one_kind_show_one_fingerprint(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """An identifier-shaped namespace (64 hex characters) is the case a plain-word rule misses."""
     monkeypatch.setenv(TEST_MASK_SECRET_ENV, TEST_MASK_SECRET)
-    canary = "9f2c" * 16
-    path = _two_faker_config(tmp_path, (canary, None))
-    run_json = runner.invoke(app, ["run", str(path), "--json"])
-    assert run_json.exit_code == 0, run_json.output
-    explain_json = runner.invoke(
-        app, ["validate", "compile", str(path), "--explain", "--json", "--no-profile"]
-    )
-    explain_human = runner.invoke(
-        app,
-        ["validate", "compile", str(path), "--explain", "--no-profile"],
-        env={"COLUMNS": "200"},
-    )
-    run_human = runner.invoke(app, ["run", str(path)])
-    for result in (run_json, explain_json, explain_human, run_human):
+    run_ns = _run_ns(_two_faker_config(tmp_path, (None, None)))
+    assert run_ns["a"] == run_ns["b"]
+
+
+def test_different_namespaces_show_different_fingerprints(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(TEST_MASK_SECRET_ENV, TEST_MASK_SECRET)
+    run_ns = _run_ns(_two_faker_config(tmp_path, ("one_ns", "two_ns")))
+    assert run_ns["a"] != run_ns["b"]
+
+
+def _all_outputs(path: Path) -> list[Any]:
+    return [
+        runner.invoke(app, ["run", str(path), "--json"]),
+        runner.invoke(app, ["run", str(path)]),
+        runner.invoke(
+            app, ["validate", "compile", str(path), "--explain", "--json", "--no-profile"]
+        ),
+        runner.invoke(
+            app,
+            ["validate", "compile", str(path), "--explain", "--no-profile"],
+            env={"COLUMNS": "200"},
+        ),
+    ]
+
+
+def test_a_namespace_never_prints_its_text(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A letter-leading 64-hex namespace is the case a plain-word rule misses."""
+    monkeypatch.setenv(TEST_MASK_SECRET_ENV, TEST_MASK_SECRET)
+    path = _two_faker_config(tmp_path, (CANARY_LETTER, None))
+    for result in _all_outputs(path):
         assert result.exit_code == 0, result.output
-        assert canary not in result.output
-    shown = {r["column"]: r["namespace"] for r in json.loads(run_json.stdout)["draws"]}
-    assert re.fullmatch(r"explicit#[0-9a-f]{8}", shown["a"])
-    # The default one the engine wrote still shows as it is.
-    assert shown["b"] == _stamped(path)["b"]
-    assert shown["b"].startswith("kind/")
+        assert CANARY_LETTER not in result.output
+
+
+def test_a_locale_in_the_default_namespace_never_prints(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The engine stamps the locale into a default namespace; the stamp must not print it."""
+    monkeypatch.setenv(TEST_MASK_SECRET_ENV, TEST_MASK_SECRET)
+    path = _two_faker_config(tmp_path, (None, None), locale=CANARY_LETTER)
+    for result in _all_outputs(path):
+        assert CANARY_LETTER not in result.output

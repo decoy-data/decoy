@@ -456,7 +456,7 @@ def _extract_tables_info(raw: dict) -> list[dict]:
                     "cardinality_mode": col.get("cardinality_mode"),
                     "deterministic": col.get("deterministic", False),
                     "draw": column_draw(col),
-                    "namespace": column_namespace(str(table.get("name", "")), col),
+                    "namespace": column_namespace(col),
                     "vault": col.get("vault", False),
                     "coherent_with": [shown(str(c)) for c in col.get("coherent_with") or []],
                     "rationale": rationale,
