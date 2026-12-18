@@ -174,7 +174,7 @@ def test_a_failed_link_is_reported_once_not_again_by_the_links_below_it() -> Non
 
 def test_missing_orphans_hint_lists_the_four_policies() -> None:
     hint = _errors(_PIPELINE.replace("orders.order_id orphans fail", "orders.order_id"))[0].hint
-    assert all(word in hint for word in ("preserve", "remap", "warn", "fail"))
+    assert all(word in str(hint) for word in ("preserve", "remap", "warn", "fail"))
 
 
 def test_compiled_links_keep_the_join_when_the_engine_runs_them(

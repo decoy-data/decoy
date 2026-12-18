@@ -354,12 +354,13 @@ def test_r16_the_crash_document_forwards_the_checked_text() -> None:
     )
 
 
-def test_r16_refuse_checks_every_problem() -> None:
+def test_r16_a_problem_checks_its_text() -> None:
     trees = _mutated(
         "src/decoy/cli/lang/_shared.py",
-        'checked_or_legacy_str(p.message, site="refuse_problem")',
-        "p.message",
+        'checked_or_legacy_str(self.text, site="cli.lang.Problem")',
+        "self.text",
     )
     assert any(
-        "refuse: p.message does not reach check" in p for p in scanner.table_b_problems(trees)
+        "Problem.__post_init__: self.text does not reach check" in p
+        for p in scanner.table_b_problems(trees)
     )

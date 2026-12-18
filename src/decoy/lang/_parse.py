@@ -28,7 +28,8 @@ from decoy.lang._codes import (
 )
 from decoy.lang._errors import LangError, Span, fail
 from decoy.lang._expressions import expression_text, generator_call
-from decoy.lang._grammar import DISPLAY, GRAMMAR, KEYWORD_TERMINALS
+from decoy.lang._grammar import GRAMMAR, KEYWORD_TERMINALS
+from decoy.lang._hints import expected_hint, fixed_hint
 from decoy.lang._tokens import number_of, span_of, unquote
 
 SUPPORTED_VERSIONS = ("1",)
@@ -92,8 +93,6 @@ def _syntax_error(error: UnexpectedInput, text: str) -> Exception:
         expected = set(error.accepts or error.expected)
     elif isinstance(error, UnexpectedCharacters):
         expected = set(error.allowed or ())
-    shown = sorted({DISPLAY.get(name, name) for name in expected})
-    hint = f"expected {_one_of(shown)}" if shown else None
     # A language word where a column name was meant: either the word itself is refused where a
     # name fits, or it was read as a statement and the name's punctuation is refused after it.
     keyword = None
@@ -103,10 +102,7 @@ def _syntax_error(error: UnexpectedInput, text: str) -> Exception:
             keyword = error.token
         elif error.token.type in ("COLON", "COMMA", "EQUAL") and before is not None:
             keyword = before if before.type in KEYWORD_TERMINALS else None
-    if keyword is not None:
-        word = str(keyword)
-        quoted = f"`{word}` is a word of the language; for a column of that name write '{word}'"
-        hint = f"{hint}. {quoted}" if hint else quoted
+    hint = expected_hint(sorted(expected), None if keyword is None else str(keyword))
     return fail(SYNTAX_UNEXPECTED, span, hint, found=found)
 
 
@@ -128,12 +124,6 @@ def _found(token: Token) -> str:
     if token.type in _KIND_NOUN:
         return _KIND_NOUN[token.type]
     return f"`{token}`"
-
-
-def _one_of(items: list[str]) -> str:
-    if len(items) == 1:
-        return items[0]
-    return "one of: " + ", ".join(items)
 
 
 def _name(tree: Tree[Any]) -> nodes.Name:
@@ -184,7 +174,7 @@ def _call(tree: Tree[Any]) -> nodes.Call:
                 raise fail(OPTION_REPEATED, key.span, key=key.text)
             options.append(nodes.Option(_name(argument.children[0]), _value(argument.children[1])))
         elif options:
-            raise fail(POSITIONAL_AFTER_OPTION, span_of(argument), "put plain values first")
+            raise fail(POSITIONAL_AFTER_OPTION, span_of(argument), fixed_hint("positional_first"))
         else:
             positional.append(_value(argument))
     return nodes.Call(
@@ -343,9 +333,7 @@ def _gen_column(statement: Tree[Any]) -> nodes.GenColumn:
         if only_a_call:
             raise
     if only_a_call and call is None:
-        raise fail(
-            GENERATOR_ARGUMENT_OPTIONS, span_of(body), "write one call: `id = sequence(start: 1)`"
-        )
+        raise fail(GENERATOR_ARGUMENT_OPTIONS, span_of(body), fixed_hint("one_call"))
     expression = None if only_a_call else nodes.Expression(expression_text(body), span_of(body))
     return nodes.GenColumn(_name(statement.children[0]), call, expression, span_of(statement))
 
@@ -401,9 +389,7 @@ def _subset(tree: Tree[Any]) -> nodes.Subset:
         elif statement.data == "budget":
             block = _block(statement)
             if block.positional or block.refs:
-                raise fail(
-                    BLOCK_ARGUMENTS_BUDGET, block.span, "write `budget(max_total_rows: 1_000_000)`"
-                )
+                raise fail(BLOCK_ARGUMENTS_BUDGET, block.span, fixed_hint("budget"))
             if budget:
                 raise fail(BLOCK_REPEATED, block.span, kind="budget")
             budget.extend(block.options)
@@ -461,7 +447,7 @@ def _pairs(pairs: list[Tree[Any]]) -> list[nodes.Option]:
 def _program(tree: Tree[Any]) -> nodes.Program:
     _, version_token, pipeline = tree.children
     if str(version_token) not in SUPPORTED_VERSIONS:
-        raise fail(VERSION, span_of(version_token), "this compiler reads `decoy 1`")
+        raise fail(VERSION, span_of(version_token), fixed_hint("version"))
     _, name, *items = pipeline.children
     settings: list[nodes.Setting] = []
     lets: list[nodes.Let] = []

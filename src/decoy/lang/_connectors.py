@@ -22,6 +22,7 @@ from decoy.lang._codes import (
     UNKNOWN_CONNECTOR,
 )
 from decoy.lang._errors import SourceMap, fail
+from decoy.lang._hints import connectors_hint, fixed_hint
 
 
 @dataclass(frozen=True)
@@ -55,7 +56,7 @@ def lower_connector(
         raise fail(
             UNKNOWN_CONNECTOR,
             call.name.span,
-            "use one of: " + ", ".join(sorted(CONNECTORS)),
+            connectors_hint(sorted(CONNECTORS)),
             connector=call.name.text,
             role=role,
         )
@@ -97,7 +98,7 @@ def lower_connector(
         raise fail(
             CONNECTOR_OPTION_REQUIRED,
             call.span,
-            "the file either starts with a row of column names or it does not",
+            fixed_hint("header"),
             connector=call.name.text,
             written=written,
         )
@@ -105,8 +106,6 @@ def lower_connector(
         located = str(out[connector.positional[-1]])
         suffix = next((s for s in FORMATS if located.lower().endswith(s)), None)
         if suffix is None:
-            raise fail(
-                FORMAT_UNKNOWN, call.span, "add `format: csv` or `format: parquet`", role=role
-            )
+            raise fail(FORMAT_UNKNOWN, call.span, fixed_hint("format"), role=role)
         out["format"] = FORMATS[suffix]
     return out

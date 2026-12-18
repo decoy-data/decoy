@@ -140,7 +140,7 @@ def test_generate_errors(old: str, new: str, code: str, line: int) -> None:
 
 def test_unknown_generator_suggests_the_nearest_name() -> None:
     problem = _errors(_PIPELINE.replace("sequence(1)", "sequnce(start: 1)"))[0]
-    assert problem.hint == "did you mean `sequence`?"
+    assert str(problem.hint) == "did you mean `sequence`?"
 
 
 @pytest.mark.parametrize(

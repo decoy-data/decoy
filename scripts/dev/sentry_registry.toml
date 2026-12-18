@@ -208,9 +208,6 @@ kind = "from_scan"
 [[sentry]]
 id = "sink-untyped-text"
 baseline = "tests/sentry/baselines/sink-untyped-text.json"
-approved_growth = [
-  { key = "src/decoy/_config_file.py::config_refusal::37373705fdf8", decision = "owner 2026-12-18 standing: re-home after the F31 AC3b-3 typed-text edit; same site, count 2 to 1" },
-]
 kind = "from_scan"
 
 [[sentry]]

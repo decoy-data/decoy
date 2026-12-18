@@ -46,7 +46,7 @@ class Diagnostic:
     code: str  # public, `lang.*`
     message: str
     span: Span | None = None
-    hint: str | None = None
+    hint: SafeText | None = None
     # The engine's own code when the engine refused the compiled pipeline (`lang.config`); the
     # message never carries the engine's prose.
     engine_code: str | None = None
@@ -58,6 +58,8 @@ class Diagnostic:
     def __post_init__(self) -> None:
         text = checked(self.text, site="lang.Diagnostic")
         object.__setattr__(self, "text", text)
+        if self.hint is not None:  # a hint that is not exact `SafeText` is a sink miss too
+            object.__setattr__(self, "hint", checked(self.hint, site="lang.Diagnostic.hint"))
         object.__setattr__(self, "message", str(text))
 
 
@@ -127,7 +129,7 @@ def _message(code: Code, fields: Mapping[str, object]) -> SafeText:
 
 
 def diagnostic(
-    code: Code, span: Span | None = None, hint: str | None = None, **fields: object
+    code: Code, span: Span | None = None, hint: SafeText | None = None, **fields: object
 ) -> Diagnostic:
     """The one place a `Diagnostic` is built. `fields` fill the `{name}` slots of the message."""
     text = _message(code, fields)
@@ -135,7 +137,7 @@ def diagnostic(
 
 
 def fail(
-    code: Code, span: Span | None = None, hint: str | None = None, **fields: object
+    code: Code, span: Span | None = None, hint: SafeText | None = None, **fields: object
 ) -> LangError:
     return LangError([diagnostic(code, span, hint, **fields)])
 

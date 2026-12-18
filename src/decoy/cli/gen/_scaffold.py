@@ -13,7 +13,7 @@ import re
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn, cast
 
 import typer
 import yaml
@@ -37,7 +37,7 @@ from decoy.ui.theme import code, hint, success
 
 if TYPE_CHECKING:
     from decoy._atomic import AtomicWriteError
-    from decoy._safe_messages import SafeText
+    from decoy._safe_messages import FallbackText, SafeText
 
 _STDOUT = "-"
 _NAME_OK = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -175,7 +175,9 @@ def _validate_pair(config_text: str, staged_snapshot: Path) -> list[str]:
     return opt_in
 
 
-def _fail(state: OutputState, text: str | SafeText, hint_text: SafeText | None = None) -> NoReturn:
+def _fail(
+    state: OutputState, text: SafeText | FallbackText, hint_text: SafeText | None = None
+) -> NoReturn:
     """Print a usage error in the active mode and exit 1. Files and column names only."""
     emit_error(state, "init", text, hint=hint_text or None)
     raise typer.Exit(code=EXIT_INPUT)
@@ -218,7 +220,8 @@ def scaffold_generate(
     except (FitSourceError, ResourceError) as exc:
         failure = exc
     if failure is not None:  # raised outside the except block: no exception context
-        _fail(state, failure.shown)
+        # Both error types fall back to a `FallbackText` literal when the engine cannot load.
+        _fail(state, cast("SafeText | FallbackText", failure.shown))
     snapshot_bytes = json.dumps(fitted.snapshot, indent=1).encode("utf-8")
 
     made = _new_folders(layout.config.parent)

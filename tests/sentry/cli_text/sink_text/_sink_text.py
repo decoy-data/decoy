@@ -346,7 +346,12 @@ TABLE_B = (
         Row(_PRE, f"_PreflightAccumulator.{name}", ("message",), "_CheckResult")
         for name in ("add_pass", "add_warn", "add_fail")
     ),
-    Row("src/decoy/cli/lang/_shared.py", "refuse", ("p.message", "p.hint"), "check"),
+    Row(
+        "src/decoy/cli/lang/_shared.py",
+        "Problem.__post_init__",
+        ("self.text", "self.hint"),
+        "check",
+    ),
     Row(_GATE, "GateFinding.text", ("self.message",), "check"),
     Row(_GATE, "GateFinding.__post_init__", ("self.hint",), "check"),
 )

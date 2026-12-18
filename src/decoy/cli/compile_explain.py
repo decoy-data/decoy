@@ -43,6 +43,7 @@ from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
 from decoy._display import shown, shown_items
 from decoy._safe_messages import (
+    FallbackText,
     atomic_write_text,
     checked,
     failure_text,
@@ -343,7 +344,7 @@ def compile(
 def _simple_error(
     state,
     config: Path,
-    msg: str | SafeText,
+    msg: SafeText | FallbackText,
     *,
     code: str | None = None,
     location: str | None = None,

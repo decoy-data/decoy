@@ -120,7 +120,7 @@ def test_a_lowering_error_is_one_problem_per_diagnostic(tmp_path: Path) -> None:
 def test_a_lowering_hint_reaches_the_problem_and_both_outputs(tmp_path: Path) -> None:
     path = _decoy(tmp_path, BAD_STRATEGY)
 
-    assert _refusal(path).problems[0].hint == "did you mean `redact`?"
+    assert str(_refusal(path).problems[0].hint) == "did you mean `redact`?"
     text = runner.invoke(app, ["validate", "config", str(path)], env={"COLUMNS": "10000"})
     assert "hint: did you mean `redact`?" in text.output
     as_json = runner.invoke(
