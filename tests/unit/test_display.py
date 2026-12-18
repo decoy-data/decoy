@@ -204,3 +204,49 @@ def test_only_the_key_right_under_top_level_namespaces_is_a_namespace() -> None:
     assert str(Loc.of("sources", "namespaces", "path")) == "sources.namespaces.path"
     assert str(Loc.of("sources", "namespaces", "orders")) == "sources.namespaces.orders"
     assert str(Loc.of("namespaces")) == "namespaces"
+
+
+def test_a_list_wildcard_stays_a_wildcard() -> None:
+    loc = Loc.parse("tables[0].columns[*].name", {"tables": [{"columns": [{"name": "a"}]}]})
+    assert loc is not None and str(loc) == "tables[0].columns[*].name"
+
+
+def test_two_keys_that_fit_end_the_path_at_the_namespaces_root() -> None:
+    config = {"namespaces": {"a": {}, "a.b": {}}}
+    loc = Loc.parse("namespaces.a.b.declared_by", config)
+    assert loc is not None and str(loc) == "namespaces"
+
+
+def test_the_root_is_read_from_the_config_root_not_from_any_depth() -> None:
+    config = {"namespaces": {"namespaces.tenant": {"declared_by": 5}}}
+    loc = Loc.parse("namespaces.namespaces.tenant.declared_by", config)
+    assert loc is not None
+    assert str(loc) == f"namespaces.{shown_namespace('namespaces.tenant')}.declared_by"
+
+
+def test_an_integer_key_under_a_mapping_is_a_key_not_an_index() -> None:
+    loc = Loc.parse("sources[123456789].path", {"sources": {123456789: {"path": "x"}}})
+    assert loc is not None and str(loc) == f"sources.{WITHHELD}.path"
+    assert "123456789" not in str(loc)
+
+
+def test_an_integer_namespace_key_shows_as_its_label() -> None:
+    loc = Loc.parse("namespaces[123456789].declared_by", {"namespaces": {123456789: {}}})
+    assert loc is not None and "123456789" not in str(loc)
+    assert str(loc) == f"namespaces.{shown_namespace('123456789')}.declared_by"
+
+
+def test_a_star_text_key_under_namespaces_is_a_namespace() -> None:
+    assert str(Loc.of("namespaces", "*")) == f"namespaces.{shown_namespace('*')}"
+
+
+def test_locate_text_of_a_parsed_key_still_names_the_key() -> None:
+    loc = Loc.parse("sources.a.path", {"sources": {"a": {"path": "x"}}})
+    assert loc is not None and loc.lookup_text == "sources.a.path"
+
+
+def test_a_dotted_star_is_the_wildcard_unless_the_mapping_holds_that_key() -> None:
+    loc = Loc.parse("tables.*.columns.*.name", {"tables": [{"columns": [{"name": "a"}]}]})
+    assert loc is not None and str(loc) == "tables[*].columns[*].name"
+    keyed = Loc.parse("sources.*.path", {"sources": {"*": {"path": "x"}}})
+    assert keyed is not None and str(keyed) == f"sources.{WITHHELD}.path"
