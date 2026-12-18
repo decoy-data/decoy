@@ -102,7 +102,7 @@ expect = "exit 2, code native_require_not_a_candidate, before any run"
 id = "mask-keyed-needs-secret"
 kind = "refused"
 when = { mask_secret = "absent", strategy_mix = ["hash only", "fpe and date_shift", "faker and categorical", "redact with vault column", "passthrough mixed in"] }
-doc = "src/decoy/cli/explain.py:210"
+doc = "src/decoy/cli/topics/_catalog.py:210"
 cites = ["keyed_strategy_requires_secret"]
 expect = "exit 1, code keyed_strategy_requires_secret, before any data is read"
 

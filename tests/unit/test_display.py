@@ -165,3 +165,16 @@ def test_one_tokenizer_serves_parse_and_the_config_place_walk() -> None:
 
     assert "Loc.tokenize" in inspect.getsource(_place)
     assert not hasattr(_place, "_loc")
+
+
+def test_shown_namespace_is_a_fingerprint_of_the_full_text() -> None:
+    import hashlib
+
+    from decoy._display import shown_namespace
+
+    for text in ("kind/person_first_name/default/10000/default", "9f2c" * 16, "https://u:pw@h/x"):
+        out = shown_namespace(text)
+        assert out == "ns#" + hashlib.sha256(text.encode()).hexdigest()[:8]
+        assert text not in out
+        assert out == shown_namespace(text)
+    assert shown_namespace("a") != shown_namespace("ab")

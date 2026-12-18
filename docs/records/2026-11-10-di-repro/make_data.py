@@ -24,12 +24,14 @@ def c1(out):
     r = random.Random(5)
     rows = []
     for _ in range(2000):
-        rows.append([
-            round(r.gauss(50, 10), 2),
-            round(r.gauss(50, 10), 2),
-            r.choices("ABCD", weights=[4, 3, 2, 1])[0],
-            r.choices("WXYZ", weights=[4, 3, 2, 1])[0],
-        ])
+        rows.append(
+            [
+                round(r.gauss(50, 10), 2),
+                round(r.gauss(50, 10), 2),
+                r.choices("ABCD", weights=[4, 3, 2, 1])[0],
+                r.choices("WXYZ", weights=[4, 3, 2, 1])[0],
+            ]
+        )
     write(out / "c1.csv", ["a", "b", "cat1", "cat2"], rows)
 
 
@@ -50,9 +52,14 @@ def types(out):
         day = dt.date(year, month, r.randint(1, 28))
         bit = r.randint(0, 1)
         zipc = f"{r.randint(0, 99999):05d}"
-        rows.append([null10, null90, age, skew, bimodal, outlier, price, day.isoformat(), bit, zipc])
-    write(out / "types.csv",
-          ["null10", "null90", "age", "skew", "bimodal", "outlier", "price", "day", "bit", "zip"], rows)
+        rows.append(
+            [null10, null90, age, skew, bimodal, outlier, price, day.isoformat(), bit, zipc]
+        )
+    write(
+        out / "types.csv",
+        ["null10", "null90", "age", "skew", "bimodal", "outlier", "price", "day", "bit", "zip"],
+        rows,
+    )
 
 
 def cond(out):

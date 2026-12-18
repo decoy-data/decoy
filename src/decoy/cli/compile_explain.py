@@ -56,6 +56,7 @@ from decoy.cli import gen
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.io import pipeline_argument, resolve_pipeline
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
+from decoy.ui.summary import column_draw, column_namespace
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, success, warn
 
@@ -423,6 +424,7 @@ def _extract_tables_info(raw: dict) -> list[dict]:
 
     Returns a list of table dicts, each with name and columns list.
     Each column has: name, strategy, provider, cardinality_mode, deterministic,
+    draw (`by value`, `by position`, or None for a strategy with no draw), namespace,
     vault, rationale.
 
     The rationale distinguishes columns that have an explicit strategy declared
@@ -453,6 +455,8 @@ def _extract_tables_info(raw: dict) -> list[dict]:
                     "provider": col.get("provider"),
                     "cardinality_mode": col.get("cardinality_mode"),
                     "deterministic": col.get("deterministic", False),
+                    "draw": column_draw(col),
+                    "namespace": column_namespace(col),
                     "vault": col.get("vault", False),
                     "coherent_with": [shown(str(c)) for c in col.get("coherent_with") or []],
                     "rationale": rationale,
@@ -508,6 +512,12 @@ def _render_explain(state, tables_info: list[dict], plan, generation: dict | Non
                 col["rationale"],
             )
         state.console.print(table)
+        # A line per column, not a table column: the table is already tight at 80 columns.
+        for col in table_info["columns"]:
+            if col["draw"]:
+                state.console.print(
+                    f"  {col['name']}  {col['draw']}", markup=False, highlight=False, soft_wrap=True
+                )
         state.console.print()
 
     if generation is not None:
