@@ -18,6 +18,7 @@ import errno
 import logging
 import os
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar, cast, final, overload
 
 from decoy._env_flags import safe_env_flag
@@ -267,6 +268,17 @@ def path_text(path: str | os.PathLike[str]) -> SafeText | None:
     if slot is WITHHELD:
         return None
     return cast("SafeText", SafeText.literal_template("{where}", paths={"where": slot}))
+
+
+def file_name_text(path: str | os.PathLike[str]) -> SafeText | None:
+    """The base name of a file operand as typed text; `None` when the operand is not a local path.
+
+    The whole operand goes through the path rule first. A spelling the rule refuses (a `//host/...`
+    share, a URL, a bracket) shows no name at all: a base name cut from it is a bare token the
+    rule never saw. The one check behind every renderer that names a manifest or report file."""
+    if path_text(path) is None:
+        return None
+    return path_text(Path(os.fspath(path)).name)
 
 
 def token_text(token: str) -> SafeText:

@@ -122,10 +122,11 @@ def _diff(
                 manifest_file_b=evidence_file_b,
             )
         )
-    except RuntimeError as _dep_err:
+    except RuntimeError:
         # pandas (or a parquet reader) is not installed. Treat the data level
-        # as unavailable rather than failing the whole comparison.
-        data_dep_error = str(_dep_err)
+        # as unavailable rather than failing the whole comparison. The error text is not
+        # shown: one fixed diagnosis serves the strict error and the skipped-comparison note.
+        data_dep_error = "data-level comparison is unavailable."
 
     missing_files: list[str] = list(data_result["missing_files"]) if data_result else []
     refused = _refusal_text(data_result["refusals"]) if data_result else None

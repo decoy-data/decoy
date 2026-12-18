@@ -271,7 +271,9 @@ def test_verify_project_argument(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     arg = f"https://svc:{_sentinel('project')}@{_HOST}/project"
     for mode in ([], ["--json"]):
         text = _run(["report", "verify", str(ev), "--project", arg, *mode], EXIT_INPUT, tmp_path)
-        assert f"https://{_HOST}" in text
+        # A URL-shaped argument has no typed display, so the refusal names the flag only.
+        assert "cannot use --project" in text
+        assert _HOST not in text
 
 
 @pytest.mark.serial
@@ -401,13 +403,13 @@ def _refusal(tmp_path: Path, ev: Path, message: str, project: Path | None = None
             "output_fingerprints",
             f"https://svc:{_sentinel('r26')}@h.example/x",
             "not an object",
-            f"evidence manifest is malformed: `output_fingerprints.{_SHOWN}` must be an object.",
+            "evidence manifest is malformed: `output_fingerprints.<withheld>` must be an object.",
         ),
         (
             "row_counts",
             f"//svc:{_sentinel('r38')}@h.example/t",
             "many",
-            "evidence manifest is malformed: `row_counts.//h.example` must be an integer.",
+            "evidence manifest is malformed: `row_counts.<withheld>` must be an integer.",
         ),
     ],
     ids=["row26", "row38"],
@@ -427,7 +429,7 @@ def test_row_40_unparsable_file_at_a_url_shaped_path(tmp_path: Path) -> None:
     bad = tmp_path / "https:" / "h" / "hook" / _sentinel("r40")
     bad.parent.mkdir(parents=True)
     bad.write_text("{not json", encoding="utf-8")
-    _refusal(tmp_path, bad, "could not parse (remote location) as JSON: ")
+    _refusal(tmp_path, bad, "could not parse the manifest as JSON")
 
 
 @pytest.mark.serial
@@ -493,7 +495,8 @@ def test_rows_53_54_62_project_refusals_name_no_carrier(tmp_path: Path, row: str
     assert marker not in caught.value.message
     if row == "62":
         assert "`pipeline_path`" in caught.value.message
-    _refusal(tmp_path, ev, start, project)
+    # The plain message names a remote file as "(remote location)"; the printed text has no location.
+    _refusal(tmp_path, ev, start.replace("(remote location)", "the manifest"), project)
 
 
 @pytest.mark.serial
