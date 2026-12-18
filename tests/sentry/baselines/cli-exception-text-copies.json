@@ -7,31 +7,31 @@
    "max": 1
   },
   "api.py::_build_generation_resolver::f{exc}::raise": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
+   "reason": "K2: Hex conversion raises ValueError to mask's Python caller via api.py:643. The exception goes only to a Python library caller.",
    "max": 1
   },
   "api.py::_load_config_dict::exc.message::raise": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
+   "reason": "K2: A loader refusal becomes ConfigValidationError in mask's path at api.py:553. The CLI calls the shared loader directly.",
    "max": 1
   },
   "api.py::mask::str(exc)::assign": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
+   "reason": "K2: The parse error becomes ConfigValidationError at :597 in the public Python mask API. The CLI run command has its own execution route.",
    "max": 1
   },
   "ci/_git.py::run_git::f{exc}::raise": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
+   "reason": "K3: Popen failed to start the fixed git executable in the local working directory, before communicating input or reading git output.",
    "max": 1
   },
   "ci/adapters.py::drift_outcome::f{exc}::other": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
+   "reason": "K1: The repr goes to DebugSink.add only. The public finding gets ci.drift_unreadable.",
    "max": 1
   },
   "ci/adapters.py::evidence_outcome::exc.message::other": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
+   "reason": "K1: DebugSink.add takes the message. The public finding gets ci.input_missing or ci.evidence_unreadable.",
    "max": 1
   },
   "ci/debug.py::DebugSink.add_exception::traceback::other": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
+   "reason": "K1: Capture requires a configured debug path. flush writes through the private local writer.",
    "max": 1
   },
   "cli/_sources.py::refusal_message::str(exc)::assign": {
@@ -39,39 +39,19 @@
    "max": 1
   },
   "cli/ci.py::check::traceback::other": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
+   "reason": "K1: Deferred trace goes only to the optional DebugSink. The public report uses unexpected_failure_report().",
    "max": 1
   },
   "cli/cockpit.py::_check_importable::f{exc}::return": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
+   "reason": "K3: Doctor imports the fixed hard/soft dependency list. Its import note has no pipeline, source row, endpoint or credential argument.",
    "max": 1
   },
   "cli/demo.py::_demo::str(exc)::assign": {
    "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
    "max": 1
   },
-  "cli/evidence.py::_find_manifest_project::exc.message::raise": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/evidence.py::read_manifest::exc.msg::assign": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
   "cli/library/_index.py::_is_busy::str(exc)::return": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/report/_diff.py::_diff::str(exc)::assign": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/report/_shared.py::_load_manifest::exc.message::assign": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/report/_verify.py::_verify::exc.message::assign": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
+   "reason": "K4: The Python 3.10 SQLite fallback returns the boolean result of a substring check. No string leaves the predicate.",
    "max": 1
   },
   "cli/run/_errors.py::_safe_error_text::exc.message::return": {
@@ -95,31 +75,31 @@
    "max": 1
   },
   "distribution/installer.py::_exclusive::str(exc)::raise": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
+   "reason": "K3: lock.py raises InstallBusyError with BUSY_MESSAGE when the installation lock is held.",
    "max": 1
   },
   "distribution/installer.py::_promote_staged::f{exc}::raise": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
+   "reason": "K3: Local os.replace of the staged bundle and version slot has only filesystem operands. No download URL feeds this error.",
    "max": 1
   },
   "distribution/installer.py::check_document_freshness::f{exc}::raise": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
+   "reason": "K3: version_document.check_fresh checks the release document's timestamp and clock. Its variable diagnostic names a parsed public expiry.",
    "max": 1
   },
   "distribution/installer.py::install_version::f{exc}::raise": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
+   "reason": "K3: parse_document checks signature-verified release metadata and JSON/schema shape. No pipeline or credential-bearing download error enters this catch.",
    "max": 1
   },
   "distribution/manifest.py::verify_manifest._on_walk_error::str(exc)::assign": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
+   "reason": "K3: os.walk of the runtime tree supplies the OS diagnostic only when filename is absent. The result describes bundle verification.",
    "max": 1
   },
   "distribution/selfcheck.py::check_native_present::str(exc)::return": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
+   "reason": "K3: Two copies under one key: the fixed decoy_engine import and the no-argument native_companion_status probe. Neither opens a pipeline or accepts user values.",
    "max": 2
   },
   "distribution/verify_extracted.py::verify_extracted::f{exc}::return": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
+   "reason": "K3: json.loads parses the extracted runtime manifest. The returned install problem concerns bundle bytes, not user input files.",
    "max": 1
   }
  }

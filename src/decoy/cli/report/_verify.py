@@ -11,6 +11,7 @@ from decoy._safe_messages import path_text
 from decoy._safe_slots import count_slot
 from decoy.cli.evidence import (
     ManifestError,
+    manifest_refusal,
     verify_manifest,
 )
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT
@@ -132,7 +133,7 @@ def _verify(
     try:
         issues = verify_manifest(manifest, manifest_file=evidence_file, project=project)
     except ManifestError as exc:
-        refusal, issues = exc.message, []
+        refusal, issues = manifest_refusal(exc), []
     if refusal is not None:
         if state.mode is OutputMode.json:
             emit_json(state, {"command": "report verify", "status": "error", "error": refusal})

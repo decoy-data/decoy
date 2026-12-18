@@ -10,6 +10,7 @@ import typer
 from decoy._atomic import WriteMode, write_local_target
 from decoy.cli.evidence import (
     ManifestError,
+    manifest_refusal,
     read_manifest,
 )
 from decoy.cli.exit_codes import EXIT_INPUT
@@ -40,7 +41,7 @@ def _load_manifest(
     try:
         return read_manifest(path, project)
     except ManifestError as exc:
-        msg, missing = exc.message, exc.kind == "missing"
+        msg, missing = manifest_refusal(exc), exc.kind == "missing"
     if state.mode is OutputMode.json:
         emit_json(state, {"command": command, "status": "error", "error": msg})
     else:
