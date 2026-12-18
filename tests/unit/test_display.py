@@ -113,8 +113,9 @@ def test_a_list_slot_checks_each_element() -> None:
 def test_the_convert_error_text_and_diagnostic_show_the_checked_path() -> None:
     from decoy.lang._codes import CONVERT_NAMESPACE
 
-    err = ConvertError(CONVERT_NAMESPACE, f"namespaces.{shown(DOTTED)}")
+    err = ConvertError(CONVERT_NAMESPACE, Loc.of("namespaces", DOTTED))
     assert PW not in str(err) and PW not in err.diagnostic.message
+    assert shown_namespace(DOTTED) in err.diagnostic.message
     assert err.diagnostic.code == "lang.not_convertible"
 
 

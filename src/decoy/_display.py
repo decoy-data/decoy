@@ -119,17 +119,26 @@ class Loc(str):
         return out
 
 
+def is_namespace_key(segments: Sequence[Segment], index: int) -> bool:
+    """True when segment `index` is the key right under top-level `namespaces`.
+
+    The one rule for which location segment is a namespace; `_display` and the typed-text
+    renderer `loc_text` both ask it, so neither can show the key's text."""
+    return index == 1 and segments[0] == _NAMESPACES and isinstance(segments[1], str)
+
+
 def _display(segments: Iterable[Segment]) -> str:
+    raw = tuple(segments)
     out = ""
-    for seg in segments:
+    for index, seg in enumerate(raw):
         if isinstance(seg, int):
             out += f"[{seg}]"
         elif seg == _STAR:
             out += "[*]"
         else:
-            # The key right under top-level `namespaces` is a namespace, so it shows as `ns#`
-            # and a hash like every other displayed namespace, never as the text the user wrote.
-            word = shown_namespace(seg) if out == _NAMESPACES else shown(seg)
+            # A namespace key shows as `ns#` and a hash, like every other displayed namespace,
+            # never as the text the user wrote.
+            word = shown_namespace(seg) if is_namespace_key(raw, index) else shown(seg)
             out += f".{word}" if out else word
     return out
 

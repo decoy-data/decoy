@@ -23,7 +23,7 @@ from typing import Any
 from decoy_engine import parse_pipeline_config
 from decoy_engine.config import PipelineConfigError
 
-from decoy._display import shown
+from decoy._display import Loc, shown
 from decoy.lang import _ast as nodes
 from decoy.lang._codes import (
     CONVERT_DIFFERS,
@@ -433,7 +433,7 @@ def _blocks(config: dict[str, Any]) -> tuple[nodes.Block, ...]:
     for name, entry in config.get("namespaces", {}).items():
         declared = [item.split(".", 1) for item in entry.get("declared_by", [])]
         if not declared or any(len(parts) != 2 for parts in declared):
-            raise ConvertError(CONVERT_NAMESPACE, f"namespaces.{shown(str(name))}")
+            raise ConvertError(CONVERT_NAMESPACE, Loc.of("namespaces", str(name)))
         refs = tuple(nodes.Ref(_name(table), _name(column), NOWHERE) for table, column in declared)
         blocks.append(nodes.Block("namespace", _name(name), (), refs, (), NOWHERE))
     return tuple(blocks)

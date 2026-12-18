@@ -10,6 +10,7 @@ import yaml
 from decoy_engine import parse_pipeline_config
 from tests.unit.lang._twins import TWINS, program_of
 
+from decoy._display import shown_namespace
 from decoy.lang import ConvertError, compile_text, convert_config
 from decoy.lang._codes import CONVERT_INVALID
 from decoy.lang._convert import typed
@@ -356,7 +357,7 @@ def _broken(change) -> dict:
         ),
         (
             lambda c: c.update(namespaces={"ids": {"declared_by": []}}),
-            "namespaces.ids",
+            f"namespaces.{shown_namespace('ids')}",
             "declared for",
         ),
         (

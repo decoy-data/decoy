@@ -79,3 +79,21 @@ def test_the_error_still_points_at_the_line_of_the_namespace_key(tmp_path: Path)
         assert KEY not in str(finding.location)
         position = pipeline.locate(finding.lookup_text)
         assert position is not None and position.line == expected
+
+
+@pytest.mark.parametrize("as_json", [True, False])
+def test_a_namespace_key_in_a_convert_error_shows_as_its_label(
+    tmp_path: Path, as_json: bool
+) -> None:
+    config = _config(tmp_path)
+    doc = yaml.safe_load(config.read_text(encoding="utf-8"))
+    doc["namespaces"] = {KEY: {"declared_by": []}}
+    config.write_text(yaml.dump(doc), encoding="utf-8")
+    result = runner.invoke(
+        app,
+        ["convert", str(config)]
+        + (["--json", "--output", str(tmp_path / "o.decoy")] if as_json else []),
+    )
+    assert result.exit_code != 0, result.output
+    assert KEY not in result.output
+    assert f"namespaces.{shown_namespace(KEY)}" in result.output, result.output
