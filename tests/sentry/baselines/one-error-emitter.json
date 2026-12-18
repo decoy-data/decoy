@@ -62,10 +62,10 @@
   "cli/explain.py::explain::7fdedaff759b": {
    "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
   },
-  "cli/io/_pipelines.py::resolve_pipeline::d2d43a478bc6": {
+  "cli/io/_pipelines.py::resolve_pipeline::50c9234f795e": {
    "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
   },
-  "cli/io/_pipelines.py::resolve_pipeline::fded7ff3cc71": {
+  "cli/io/_pipelines.py::resolve_pipeline::e4584a260f68": {
    "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
   },
   "cli/preflight/_render.py::_emit_preflight_result::13b936a5128f": {
