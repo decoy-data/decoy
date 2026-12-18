@@ -68,7 +68,7 @@ BLOCK_REPEATED = Code(
 )
 BLOCK_REPEATED_NAMESPACE = Code(
     "lang.block_repeated",
-    lambda t, s: t.literal_template("namespace `{name}` is declared twice", texts=s),
+    lambda t, s: t.const("this namespace is declared twice"),
 )
 BLOCK_REPEATED_LINK = Code(
     "lang.block_repeated", lambda t, s: t.const("this link already has a direction")
