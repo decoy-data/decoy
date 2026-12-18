@@ -342,6 +342,18 @@ def test_r16_a_delegate_called_on_another_object_is_not_the_delegate() -> None:
     assert any("finish_error" in p and "does not reach report_error" in p for p in problems)
 
 
+def test_r16_the_crash_document_forwards_the_checked_text() -> None:
+    trees = _mutated(
+        "src/decoy/ui/output.py",
+        "emit_error(_JsonOnly(), command, shown, code=code)",
+        "emit_error(_JsonOnly(), command, message, code=code)",
+    )
+    assert any(
+        "emit_crash_document: shown does not reach emit_error" in p
+        for p in scanner.table_b_problems(trees)
+    )
+
+
 def test_r16_refuse_checks_every_problem() -> None:
     trees = _mutated(
         "src/decoy/cli/lang/_shared.py",

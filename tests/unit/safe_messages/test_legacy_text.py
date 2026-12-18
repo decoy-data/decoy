@@ -33,6 +33,7 @@ from decoy._safe_messages import (
     legacy_text,
     render,
 )
+from decoy.cli import ci
 from decoy.cli.gate._layers import GateFinding
 from decoy.cli.gate._run import _summary
 from decoy.cli.preflight._result import _PreflightAccumulator
@@ -148,6 +149,14 @@ def test_r2_every_report_sink_refuses_a_plain_str(monkeypatch: pytest.MonkeyPatc
         ),
         lambda: _result.finish_error(ctx, SimpleNamespace(exit_code=1), marked, hint="plain"),
         lambda: _PreflightAccumulator().add_fail("n", "plain"),
+        lambda: emit_crash_text("plain", hint=fallback_text("h")),  # type: ignore[arg-type]
+        lambda: emit_crash_text(fallback_text("m"), hint="plain"),  # type: ignore[arg-type]
+        lambda: emit_crash_text(
+            fallback_text("m"),
+            hint=fallback_text("h"),
+            traceback_note="plain",  # type: ignore[arg-type]
+        ),
+        lambda: ci._refuse("plain"),  # type: ignore[arg-type]
     ]
     for call in calls:
         with pytest.raises(SinkMissError):

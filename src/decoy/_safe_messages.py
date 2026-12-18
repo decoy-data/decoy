@@ -209,9 +209,13 @@ def checked_for_sink(
     """Like `checked`, but an exact `FallbackText` passes too, without loading the engine.
 
     For a sink that must still write when the engine is down (the crash writer): a fixed
-    engine-free sentence is as safe as typed text. Plain `str` and `LegacyText` are sink misses."""
-    if type(value) is FallbackText:
+    engine-free sentence is as safe as typed text. Plain `str` and `LegacyText` are sink misses;
+    with the test switch on, an exact plain `str` is a `SinkMissError`, as at `checked_or_legacy_str`."""
+    kind = type(value)
+    if kind is FallbackText:
         return value
+    if kind is str and _strict_plain_text():
+        raise SinkMissError(site)
     return checked(value, site=site, exc=exc)
 
 

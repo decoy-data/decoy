@@ -335,6 +335,7 @@ TABLE_B = (
     Row(_OUT, "emit_error", ("message", "hint"), "check"),
     Row(_OUT, "emit_crash_text", ("message", "hint", "traceback_note"), "check"),
     Row(_OUT, "emit_crash_document", ("message",), "check"),
+    Row(_OUT, "emit_crash_document", ("shown",), "emit_error"),
     Row(_RES, "report_error", ("text", "hint", "human_line.text"), "check"),
     Row(_RES, "finish_error", ("text", "**kwargs"), "report_error"),
     Row("src/decoy/cli/ci.py", "_refuse", ("message",), "check"),

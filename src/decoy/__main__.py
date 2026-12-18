@@ -452,7 +452,9 @@ def _report_crash(name: str, *, command: str, json_: bool, verbose: bool, debug:
 
     Call it inside the `except` block (the `--verbose` traceback reads the active exception).
     """
-    message = _crash_text(name)
+    message: SafeText | FallbackText = _CRASH_FIXED
+    with contextlib.suppress(Exception):
+        message = _crash_text(name)
     if json_ and not json_stdout_claimed():
         with contextlib.suppress(Exception):
             emit_crash_document(command, message, code="internal_error")

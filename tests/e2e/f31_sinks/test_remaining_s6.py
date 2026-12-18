@@ -68,7 +68,7 @@ def test_a_refused_operand_is_in_no_stream_and_no_json_member(argv: list[str]) -
 
 def test_the_usage_text_is_fixed_and_the_suggestions_come_from_the_registry() -> None:
     kind = runner.invoke(app, ["list", "strategy"])
-    assert "unknown kind." in kind.stderr
+    assert "unknown kind" in kind.stderr
     assert "decoy list strategies" in kind.stderr
     schema = runner.invoke(app, ["show", "schema", SECRET])
     assert "`show schema` takes no NAME; use `show schema [--output FILE]`." in schema.stderr
@@ -120,6 +120,7 @@ def test_ci_symlink_target_refusal(tmp_path: Path, capsys: pytest.CaptureFixture
     )
 
 
+@pytest.mark.plain_sink_text
 def test_ci_refuse_writes_a_fixed_label_for_plain_text(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -203,6 +204,7 @@ def test_a_crash_with_the_engine_import_failing_writes_fixed_text(tmp_path: Path
     assert done.stderr == f"error: internal error.\n{_HINT}"
 
 
+@pytest.mark.plain_sink_text
 def test_the_crash_writer_replaces_plain_text_with_a_fixed_label(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -214,3 +216,41 @@ def test_the_crash_writer_replaces_plain_text_with_a_fixed_label(
     err = capsys.readouterr().err
     assert "plain" not in err
     assert err.count("Operation failed.") == 2
+
+
+# ---- two input refusals stay input refusals when the engine cannot load ------------------------
+
+_NO_ENGINE = (
+    "import sys\n"
+    'sys.modules["decoy_engine"] = None\n'
+    "from decoy.__main__ import app\n"
+    "sys.exit(app())\n"
+)
+
+
+def _no_engine(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    env = child_env({k: v for k, v in os.environ.items() if k != "DECOY_DEBUG"})
+    return subprocess.run(
+        [sys.executable, "-c", _NO_ENGINE, "--no-update-check", *args],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=tmp_path,
+        check=False,
+    )
+
+
+def test_ci_check_with_a_missing_manifest_still_reports_without_the_engine(
+    tmp_path: Path,
+) -> None:
+    done = _no_engine(tmp_path, "ci", "check", "absent.yaml")
+    assert done.returncode == EXIT_INPUT, done.stderr
+    assert "ci.manifest_unreadable" in done.stdout
+
+
+def test_show_schema_with_a_name_is_an_input_refusal_without_the_engine(tmp_path: Path) -> None:
+    done = _no_engine(tmp_path, "show", "schema", SECRET, "--json")
+    assert done.returncode == EXIT_INPUT, done.stderr
+    document = json.loads(done.stdout)
+    assert document["error"].startswith("`show schema` takes no NAME")
+    assert CANARY not in done.stdout + done.stderr

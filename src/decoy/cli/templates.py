@@ -17,11 +17,12 @@ from difflib import get_close_matches
 
 import typer
 
+from decoy._safe_slots import token_slot
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.templates import get_template, list_templates, template_names
-from decoy.ui.output import OutputMode, emit_json, setup_output
+from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.table import make_table
-from decoy.ui.theme import accent, code, error, hint
+from decoy.ui.theme import accent, code, hint
 
 
 def _list(
@@ -103,27 +104,22 @@ def _show(
     template = get_template(name)
     if template is None:
         guess = get_close_matches(name, template_names(), n=1, cutoff=0.5)
-        if state.mode is OutputMode.json:
-            emit_json(
+        if state.mode is not OutputMode.quiet:
+            from decoy_engine.safe_output import SafeText
+
+            emit_error(
                 state,
-                {
-                    "command": "show template",
-                    "status": "error",
-                    "error": "unknown template",
-                    "did_you_mean": guess[0] if guess else None,
-                },
+                "show template",
+                SafeText.const("unknown template"),
+                hint=(
+                    SafeText.literal_template(
+                        "did you mean {name}?", names={"name": token_slot(guess[0])}
+                    )
+                    if guess
+                    else SafeText.const("list every template with decoy list templates.")
+                ),
+                context={"did_you_mean": guess[0] if guess else None},
             )
-        elif state.mode is not OutputMode.quiet:
-            state.err_console.print(error("error:"), "unknown template.")
-            if guess:
-                state.err_console.print(" ", hint("hint:"), "did you mean", code(guess[0]) + "?")
-            else:
-                state.err_console.print(
-                    " ",
-                    hint("hint:"),
-                    "list every template with",
-                    code("decoy list templates") + ".",
-                )
         raise typer.Exit(code=EXIT_INPUT)
 
     body = template.body if yaml_ else template.decoy_body
