@@ -13,12 +13,9 @@ rule sentences is closed: a rule not in `_rules` shows the generic one.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from decoy._display import Loc
-from decoy._safe_messages import coded, loc_text, path_text, token_text
-from decoy.safe_url import display_file_name
+from decoy._safe_messages import coded, file_name_text, name_text, path_text, token_text
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
@@ -59,6 +56,22 @@ def known_rules() -> frozenset[str]:
     return frozenset(_rules())
 
 
+def _field_text(parts: tuple[str, ...]) -> SafeText:
+    """The field as dotted typed text. Every segment, the table key included, goes through the
+    bare-name rule on its own, so a key such as `*` or `[0]` shows `<withheld>`, never as syntax."""
+    from decoy_engine.safe_output import SafeText
+
+    out = name_text(parts[0])
+    for part in parts[1:]:
+        out = cast(
+            "SafeText",
+            SafeText.literal_template(
+                "{head}.{tail}", texts={"head": out, "tail": name_text(part)}
+            ),
+        )
+    return out
+
+
 def malformed(parts: tuple[str, ...], rule: str) -> SafeText:
     """`evidence manifest is malformed: `<field>` <rule>.`; `rule` is one of `known_rules`."""
     from decoy_engine.safe_output import SafeText
@@ -70,7 +83,7 @@ def malformed(parts: tuple[str, ...], rule: str) -> SafeText:
         "SafeText",
         SafeText.literal_template(
             "evidence manifest is malformed: `{field}` {rule}.",
-            texts={"field": loc_text(Loc.of(*parts)), "rule": sentence},
+            texts={"field": _field_text(parts), "rule": sentence},
         ),
     )
 
@@ -92,23 +105,16 @@ def outside_project(parts: tuple[str, ...]) -> SafeText:
         SafeText.literal_template(
             "evidence manifest is malformed: `{field}` must name a file inside the project, "
             'written with "/".',
-            texts={"field": loc_text(Loc.of(*parts))},
+            texts={"field": _field_text(parts)},
         ),
     )
-
-
-def _file_text(path: str) -> SafeText | None:
-    """The file name as typed text when its whole spelling is a local path, else None."""
-    named = Path(path)
-    shown = display_file_name(named)
-    return path_text(shown) if shown == named.name else None
 
 
 def _head(manifest: str | None) -> SafeText:
     """The manifest as the subject of a sentence: its file name, else `the manifest`."""
     from decoy_engine.safe_output import SafeText
 
-    where = None if manifest is None else _file_text(manifest)
+    where = None if manifest is None else file_name_text(manifest)
     if where is None:
         return cast("SafeText", SafeText.const("the manifest"))
     return cast("SafeText", SafeText.literal_template("{where}", texts={"where": where}))
@@ -150,7 +156,7 @@ def unparsable(path: str) -> SafeText:
     """`could not parse <file> as JSON: <fixed reason>`; no file shown for a URL-shaped path."""
     from decoy_engine.safe_output import SafeText
 
-    where = _file_text(path)
+    where = file_name_text(path)
     if where is None:
         return cast("SafeText", SafeText.const("could not parse the manifest as JSON"))
     return cast(

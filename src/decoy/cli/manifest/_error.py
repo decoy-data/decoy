@@ -47,12 +47,18 @@ def manifest_refusal(exc: ManifestError) -> str:
     return render(kept if kept is not None else _FALLBACK)
 
 
+def _segments(field: tuple[str, ...] | str) -> tuple[str, ...]:
+    """A legacy string field is one untrusted segment, never a sequence of characters."""
+    return (field,) if isinstance(field, str) else field
+
+
 def malformed_error(
-    parts: tuple[str, ...], rule: str, typed_rule: str | None = None
+    parts: tuple[str, ...] | str, rule: str, typed_rule: str | None = None
 ) -> ManifestError:
     """`parts` are the field's segments: the group, then a table key and a leaf when it has them.
 
     `typed_rule` names the closed sentence the typed text uses when `rule` carries variable words."""
+    parts = _segments(parts)
     field = ".".join(display_text(part) for part in parts)
     return ManifestError(
         "malformed",
@@ -61,7 +67,8 @@ def malformed_error(
     )
 
 
-def outside_project_error(field: tuple[str, ...]) -> ManifestError:
+def outside_project_error(field: tuple[str, ...] | str) -> ManifestError:
+    field = _segments(field)
     shown = ".".join(display_text(part) for part in field)
     return ManifestError(
         "path_outside_project",

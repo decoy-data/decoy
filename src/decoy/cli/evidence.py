@@ -657,7 +657,7 @@ def resolve_manifest_path(
     *,
     manifest_file: Path | None,
     project: Path | None = None,
-    field: tuple[str, ...] = ("path",),
+    field: tuple[str, ...] | str = ("path",),
 ) -> Path:
     """The one way a stored manifest path becomes a file path (sentry G-ONE-MANIFEST-PATH).
 
@@ -668,7 +668,8 @@ def resolve_manifest_path(
     recorded as such) is read as recorded. Every other path is parsed by
     `decoy.cli.io.contained_path`, the one rule for stored relative paths: "/" only, no drive or
     UNC anchor, and it must stay inside the root (no climb above it, no symlink out).
-    Otherwise `ManifestError` names `field`, not the path.
+    Otherwise `ManifestError` names `field` (a tuple of segments; a plain string is one segment),
+    not the path.
     """
     root = _manifest_root(manifest, manifest_file, project)
     if root is None or posixpath.isabs(raw) or os.path.isabs(raw):

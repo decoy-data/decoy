@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, cast
 
 import typer
 
-from decoy._safe_messages import path_text
+from decoy._safe_messages import file_name_text
 from decoy._safe_slots import count_slot
 from decoy.cli.evidence import (
     ManifestError,
@@ -65,7 +65,7 @@ def _mismatch_text(changed: int, evidence_file: Path) -> SafeText:
     (a name the rule refuses gives the line without it)."""
     from decoy_engine.safe_output import SafeText
 
-    shown = path_text(display_file_name(evidence_file))
+    shown = file_name_text(evidence_file)
     if shown is None:
         return cast(
             "SafeText",

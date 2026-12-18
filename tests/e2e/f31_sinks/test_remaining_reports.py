@@ -74,6 +74,15 @@ def _manifest(d: Path, project: bool = False) -> Path:
 # --- read_manifest: the decoder's message is replaced by a fixed reason ------------------------
 
 
+def _parse_text(path: Path) -> str:
+    """The parse refusal for `path`: its name when the whole path passes the path rule, else none."""
+    from decoy._safe_messages import path_text
+
+    if path_text(str(path)) is None:
+        return "could not parse the manifest as JSON"
+    return f"could not parse {path.name} as JSON: not valid JSON"
+
+
 def _decoder_error(monkeypatch: pytest.MonkeyPatch) -> None:
     def boom(*_a: object, **_k: object) -> NoReturn:
         raise json.JSONDecodeError(CANARY, "doc", 0)
@@ -93,7 +102,7 @@ def test_unparsable_manifest_refusal_has_a_fixed_reason(
         read_manifest(file)
     assert CANARY not in caught.value.message
     assert CANARY not in manifest_refusal(caught.value)
-    assert manifest_refusal(caught.value) == "could not parse evidence.json as JSON: not valid JSON"
+    assert manifest_refusal(caught.value) == _parse_text(file)
     as_json, human = _both(["report", "show", str(file)])
     assert as_json.exit_code == human.exit_code == EXIT_INPUT
     _clean(as_json, human)
@@ -107,7 +116,7 @@ def test_really_invalid_json_gets_the_same_fixed_reason(tmp_path: Path) -> None:
     bad.write_text("{not json", encoding="utf-8")
     with pytest.raises(ManifestError) as caught:
         read_manifest(bad)
-    assert manifest_refusal(caught.value) == "could not parse bad.json as JSON: not valid JSON"
+    assert manifest_refusal(caught.value) == _parse_text(bad)
     assert caught.value.kind == "unreadable"
 
 
@@ -118,6 +127,85 @@ def test_url_shaped_file_shows_no_location(tmp_path: Path) -> None:
     with pytest.raises(ManifestError) as caught:
         read_manifest(bad)
     assert manifest_refusal(caught.value) == "could not parse the manifest as JSON"
+
+
+# --- the whole operand is checked before its base name is shown ---------------------------------
+
+
+def test_share_shaped_manifest_path_shows_no_file_name(tmp_path: Path) -> None:
+    """Mutation: take the base name before the whole operand goes through the path rule."""
+    name = "F31_CANARY_NAME"
+    real = tmp_path / name
+    real.write_text("{", encoding="utf-8")
+    operand = "/" + str(real)  # a leading `//` reads as a share, yet reaches the real file
+    with pytest.raises(ManifestError) as caught:
+        read_manifest(Path(operand))
+    assert manifest_refusal(caught.value) == "could not parse the manifest as JSON"
+    as_json, human = _both(["report", "show", operand])
+    assert as_json.exit_code == human.exit_code == EXIT_INPUT
+    for r in (as_json, human):
+        assert name not in r.stdout + r.stderr
+    assert json.loads(as_json.stdout)["error"] == "could not parse the manifest as JSON"
+
+
+def test_verify_mismatch_line_shows_no_name_for_a_share_shaped_path(tmp_path: Path) -> None:
+    """Mutation: print the base name of the evidence file without the whole-operand check."""
+    name = "zqsharenameqz.json"
+    src = _manifest(tmp_path / "a")
+    moved = tmp_path / name
+    moved.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+    (tmp_path / "a" / "in.csv").write_text("id\n9\n", encoding="utf-8")  # drift
+    operand = "/" + str(moved)
+    human = runner.invoke(app, ["report", "verify", operand])
+    assert human.exit_code == 4  # EXIT_FINDINGS: the drift is found
+    assert "fingerprint" in human.stdout + human.stderr
+    assert name not in human.stdout + human.stderr, human.stderr
+
+
+# --- a table key is a name, never schema syntax -------------------------------------------------
+
+
+def test_star_table_key_is_withheld_in_a_malformed_field(tmp_path: Path) -> None:
+    """Mutation: render the field through `loc_text`, which reads `*` as a wildcard."""
+    base = json.loads(_manifest(tmp_path / "a").read_text(encoding="utf-8"))
+    base["row_counts"]["*"] = "many"
+    with pytest.raises(ManifestError) as caught:
+        evidence.check_manifest(base)
+    assert manifest_refusal(caught.value) == (
+        "evidence manifest is malformed: `row_counts.<withheld>` must be an integer."
+    )
+
+
+def test_star_table_key_is_withheld_in_an_outside_project_refusal(tmp_path: Path) -> None:
+    """The same key through `resolve_manifest_path`, the other field-naming refusal."""
+    file = _manifest(tmp_path / "p", project=True)
+    manifest = json.loads(file.read_text(encoding="utf-8"))
+    with pytest.raises(ManifestError) as caught:
+        evidence.resolve_manifest_path(
+            manifest, "../x", manifest_file=file, field=("input_fingerprints", "*", "path")
+        )
+    assert manifest_refusal(caught.value) == (
+        "evidence manifest is malformed: `input_fingerprints.<withheld>.path` must name a file "
+        'inside the project, written with "/".'
+    )
+
+
+# --- the exported resolver keeps accepting its old string argument -------------------------------
+
+
+def test_legacy_string_field_is_one_segment_not_a_run_of_characters(tmp_path: Path) -> None:
+    """Mutation: join a string `field` character by character."""
+    file = _manifest(tmp_path / "p", project=True)
+    manifest = json.loads(file.read_text(encoding="utf-8"))
+    for legacy, shown in (("pipeline_path", "pipeline_path"), ("a.b", "<withheld>")):
+        with pytest.raises(ManifestError) as caught:
+            evidence.resolve_manifest_path(manifest, "../x", manifest_file=file, field=legacy)
+        want = (
+            f"evidence manifest is malformed: `{shown}` must name a file inside the project, "
+            'written with "/".'
+        )
+        assert manifest_refusal(caught.value) == want
+        assert caught.value.kind == "path_outside_project"
 
 
 # --- implicit project discovery ----------------------------------------------------------------
