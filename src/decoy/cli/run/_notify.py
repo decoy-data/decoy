@@ -5,8 +5,8 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING
 
-from decoy._env_flags import env_int
-from decoy._safe_messages import SinkMissError, message_of
+from decoy._env_flags import env_int, whole_number_problem
+from decoy._safe_messages import SafeMessageError, SinkMissError, message_of
 from decoy.cli.extras import MissingExtraError, translate_missing_extra
 from decoy.cli.run._context import RunContext, UsageRefusal
 from decoy.ui.output import OutputMode
@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 _DEFAULT_SMTP_PORT = 587
 
 
-class _OtelSettingsUsageError(Exception):
+class _OtelSettingsUsageError(SafeMessageError):
     """A refused --otel-endpoint / DECOY_OTEL_* setting; user error (exits EXIT_INPUT)."""
 
 
@@ -33,7 +33,11 @@ def _start_telemetry(flag_endpoint: str | None, state):
         # An empty flag is refused, not read as "unset": falling through would export
         # to DECOY_OTEL_ENDPOINT while the operator believed the flag chose the target.
         if not flag_endpoint.strip():
-            raise _OtelSettingsUsageError("--otel-endpoint is empty; give an OTLP/HTTP traces URL")
+            from decoy_engine.safe_output import SafeText
+
+            raise _OtelSettingsUsageError(
+                SafeText.const("--otel-endpoint is empty; give an OTLP/HTTP traces URL")
+            )
         endpoint = flag_endpoint
     else:
         endpoint = os.environ.get("DECOY_OTEL_ENDPOINT")
@@ -47,10 +51,16 @@ def _start_telemetry(flag_endpoint: str | None, state):
         if flag_endpoint is not None:
             # Own wording: the shared extras message says "this pipeline needs", but
             # here the trigger was the flag, not the pipeline.
+            from decoy_engine.safe_output import SafeText
+
             raise MissingExtraError(
                 "--otel-endpoint needs the otel extra, which is not installed. "
                 "Add it with:  pip install decoy-cli[otel]",
                 extra="otel",
+                text=SafeText.const(
+                    "[missing_extra] --otel-endpoint needs the otel extra, which is not "
+                    "installed. Add it with:  pip install decoy-cli[otel]"
+                ),
             ) from None
         if state.mode is not OutputMode.quiet:
             state.err_console.print(
@@ -60,6 +70,7 @@ def _start_telemetry(flag_endpoint: str | None, state):
                 markup=False,
             )
         return None
+    refusal = None
     try:
         return telemetry.configure(
             endpoint,
@@ -67,8 +78,10 @@ def _start_telemetry(flag_endpoint: str | None, state):
             endpoint_setting="--otel-endpoint" if flag_endpoint else "DECOY_OTEL_ENDPOINT",
         )
     except telemetry.OtelSettingsError as exc:
-        # The message names the setting only; drop the chain so no value rides along.
-        raise _OtelSettingsUsageError(str(exc)) from None
+        # The typed refusal names the setting only. Raised below, outside the handler, so no
+        # chain carries the value.
+        refusal = telemetry.settings_text(exc)
+    raise _OtelSettingsUsageError(refusal)
 
 
 def _begin_trace(otel):
@@ -130,8 +143,8 @@ def _smtp_port() -> tuple[int, str | None]:
     value-free message for the email channel. A bad port never stops the other channels."""
     try:
         return env_int("DECOY_NOTIFY_SMTP_PORT", _DEFAULT_SMTP_PORT), None
-    except ValueError as exc:
-        return _DEFAULT_SMTP_PORT, str(exc)
+    except ValueError:
+        return _DEFAULT_SMTP_PORT, whole_number_problem("DECOY_NOTIFY_SMTP_PORT")
 
 
 def _dispatch_run_notifications(

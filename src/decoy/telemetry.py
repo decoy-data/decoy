@@ -30,6 +30,7 @@ import time
 from collections.abc import Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, cast
 
 import requests
 from opentelemetry.context import Context
@@ -47,7 +48,11 @@ from opentelemetry.trace import StatusCode, set_span_in_context
 from requests.adapters import HTTPAdapter
 
 from decoy import _outbound
+from decoy._safe_slots import count_slot
 from decoy._version import __version__ as _cli_version
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
 
 FLUSH_BUDGET_MS = 2000
 HEADERS_SETTING = "DECOY_OTEL_HEADERS"
@@ -56,7 +61,76 @@ _PRINTABLE = re.compile(r"[\x20-\x7e]+")
 
 
 class OtelSettingsError(ValueError):
-    """A refused telemetry setting. The message names the setting, never its value."""
+    """A refused telemetry setting. The message names the setting, never its value.
+
+    `kind` is the closed rule that refused it, `setting` the setting it names and `index` the
+    1-based header entry, so `settings_text` can print the refusal as typed text without
+    reading the message. An error built with none of them has no typed form."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        kind: str | None = None,
+        setting: str | None = None,
+        index: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.kind = kind
+        self.setting = setting
+        self.index = index
+
+
+def settings_text(exc: OtelSettingsError) -> SafeText:
+    """The typed refusal of a telemetry setting, in the words the message has.
+
+    A setting name outside the three Decoy owns, or an error with no `kind`, gets one fixed
+    sentence that names them: the message of such an error is never read."""
+    from decoy_engine.safe_output import SafeText
+
+    settings = {
+        "--otel-endpoint": SafeText.const("--otel-endpoint"),
+        "DECOY_OTEL_ENDPOINT": SafeText.const("DECOY_OTEL_ENDPOINT"),
+    }
+    name = settings.get(exc.setting or "")
+    index = exc.index
+    text: SafeText | None = None
+    if exc.kind == "headers_entry" and type(index) is int:
+        text = SafeText.literal_template(
+            "DECOY_OTEL_HEADERS: entry {index} is not a name=value pair",
+            counts={"index": count_slot(index)},
+        )
+    elif exc.kind == "headers_repeat" and type(index) is int:
+        text = SafeText.literal_template(
+            "DECOY_OTEL_HEADERS: entry {index} repeats a header name",
+            counts={"index": count_slot(index)},
+        )
+    elif name is not None and exc.kind == "not_url":
+        text = SafeText.literal_template("{setting}: not a URL", texts={"setting": name})
+    elif name is not None and exc.kind == "scheme_host":
+        text = SafeText.literal_template(
+            "{setting}: must be an http:// or https:// URL with a host", texts={"setting": name}
+        )
+    elif name is not None and exc.kind == "credentials":
+        text = SafeText.literal_template(
+            "{setting}: must not carry credentials; use DECOY_OTEL_HEADERS",
+            texts={"setting": name},
+        )
+    elif name is not None and exc.kind == "query":
+        text = SafeText.literal_template(
+            "{setting}: must not carry a query string or fragment", texts={"setting": name}
+        )
+    elif name is not None and exc.kind == "cleartext_headers":
+        text = SafeText.literal_template(
+            "DECOY_OTEL_HEADERS needs an https:// {setting} (http only for a loopback host)",
+            texts={"setting": name},
+        )
+    if text is None:
+        text = SafeText.const(
+            "a telemetry setting is not valid; check --otel-endpoint, DECOY_OTEL_ENDPOINT "
+            "and DECOY_OTEL_HEADERS."
+        )
+    return cast("SafeText", text)
 
 
 def parse_otel_headers(raw: str | None) -> dict[str, str]:
@@ -69,20 +143,29 @@ def parse_otel_headers(raw: str | None) -> dict[str, str]:
         name, sep, value = entry.partition("=")
         name, value = name.strip(), value.strip()
         if not (sep and _TOKEN.fullmatch(name) and _PRINTABLE.fullmatch(value)):
-            raise OtelSettingsError(f"{HEADERS_SETTING}: entry {index} is not a name=value pair")
+            raise OtelSettingsError(
+                f"{HEADERS_SETTING}: entry {index} is not a name=value pair",
+                kind="headers_entry",
+                index=index,
+            )
         if name.lower() in (n.lower() for n in headers):
-            raise OtelSettingsError(f"{HEADERS_SETTING}: entry {index} repeats a header name")
+            raise OtelSettingsError(
+                f"{HEADERS_SETTING}: entry {index} repeats a header name",
+                kind="headers_repeat",
+                index=index,
+            )
         headers[name] = value
     return headers
 
 
 def validate_endpoint(endpoint: str, *, has_headers: bool, setting: str) -> None:
     """Refuse a collector URL the `otel` outbound purpose refuses (see `decoy._outbound`)."""
-    problem = _outbound.otel_endpoint_problem(
-        endpoint, has_headers=has_headers, setting=setting, headers_setting=HEADERS_SETTING
-    )
-    if problem is not None:
-        raise OtelSettingsError(problem)
+    fault = _outbound.otel_endpoint_fault(endpoint, has_headers=has_headers)
+    if fault is not None:
+        problem = _outbound.otel_endpoint_problem(
+            endpoint, has_headers=has_headers, setting=setting, headers_setting=HEADERS_SETTING
+        )
+        raise OtelSettingsError(str(problem), kind=fault, setting=setting)
 
 
 class _DecoySpanExporter(SpanExporter):

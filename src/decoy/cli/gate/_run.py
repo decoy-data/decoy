@@ -12,7 +12,15 @@ from collections.abc import Collection
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from decoy._safe_messages import checked, is_legacy, legacy_text, loc_text, message_of, store_text
+from decoy._safe_messages import (
+    checked,
+    is_legacy,
+    legacy_text,
+    loc_text,
+    message_of,
+    store_builder,
+    store_text,
+)
 from decoy._safe_slots import count_slot
 from decoy.cli.exit_codes import EXIT_CAPACITY
 from decoy.cli.gate._layers import (
@@ -70,6 +78,10 @@ class PreRunCheckError(Exception):
     ) -> None:
         if isinstance(summary, str):
             super().__init__(summary)
+            # Old text a gate finding still holds: kept as the fixed sentence the run prints
+            # when there is no typed text, never read back from the exception.
+            if type(summary) is not str:
+                store_builder(self, lambda: None, summary)
         else:
             # Typed text: the run sink reads it back with `message_of`; `str(exc)` reads the same.
             store_text(self, summary, site="gate.refusal")

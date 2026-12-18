@@ -12,7 +12,7 @@ from rich.text import Text
 
 from decoy import _mask_secret, _native_gate, _resources
 from decoy._config_file import read_config_bytes
-from decoy._safe_messages import joined, name_text
+from decoy._safe_messages import SafeMessageError, fallback_text, joined, name_text
 from decoy._safe_slots import count_slot
 from decoy.cli import gen
 from decoy.cli.gate import (
@@ -60,8 +60,19 @@ if TYPE_CHECKING:
     pass
 
 
-class _MaskSecretUsageError(Exception):
-    """--mask-secret AND YAML mask_secret_ref both set; user error (exits EXIT_INPUT)."""
+class _MaskSecretUsageError(SafeMessageError):
+    """A refused mask secret setting (`--mask-secret` with `mask_secret_ref`, or a bad reference);
+    user error (exits EXIT_INPUT).
+
+    Takes typed text, or one of the fixed sentences of `decoy._mask_secret`, which is kept as the
+    fallback the run prints when there is no typed text."""
+
+    def __init__(self, problem: object) -> None:
+        if isinstance(problem, str):
+            # `fallback` checks that it is one of the CLI's fixed sentences.
+            super().__init__(lambda: None, fallback=problem)
+        else:
+            super().__init__(problem, site="mask_secret.usage")
 
 
 def _load_raw_config(
@@ -218,11 +229,9 @@ def _guard_mask_secret_ref(raw: object) -> None:
     # global_settings here, with a redacted message, before
     # model_validate ever sees the raw structure.
     if _raw_gs is not None and not isinstance(_raw_gs, dict):
-        raise _MaskSecretUsageError(
-            "global_settings must be a mapping (a YAML block of "
-            f"key: value pairs), not a {type(_raw_gs).__name__}. "
-            "See: decoy explain keys."
-        )
+        from decoy.cli.extras import secret_slot_problem
+
+        raise _MaskSecretUsageError(secret_slot_problem(raw))
     _raw_ref = _raw_gs.get("mask_secret_ref") if isinstance(_raw_gs, dict) else None
     # The raw pre-check (before Pydantic) shares the one shape rule in `decoy._mask_secret`;
     # its text never echoes the value.
@@ -440,9 +449,11 @@ def _stage_and_load(ctx: RunContext, admitted: AdmittedRun) -> None:
     # message instead of silently skipping those tables.
     if ctx.chunked and ctx.any_generate:
         raise _ChunkedGenerateError(
-            "--chunked is only supported for mask-only configs; "
-            "this config includes generate tables (generate_columns:). "
-            "Run without --chunked to execute a mixed or generate pipeline."
+            fallback_text(
+                "--chunked is only supported for mask-only configs; "
+                "this config includes generate tables (generate_columns:). "
+                "Run without --chunked to execute a mixed or generate pipeline."
+            )
         )
 
     # A cheap, no-secret-access check: whether --vault was passed
@@ -458,9 +469,11 @@ def _stage_and_load(ctx: RunContext, admitted: AdmittedRun) -> None:
         vault_columns_declared = bool(iter_vault_columns(ctx.config_dict))
         if not vault_columns_declared:
             raise _VaultUsageError(
-                "--vault was passed but no column declares vault: true "
-                "in this config. Add `vault: true` to the columns whose "
-                "source values the vault should record."
+                fallback_text(
+                    "--vault was passed but no column declares vault: true "
+                    "in this config. Add `vault: true` to the columns whose "
+                    "source values the vault should record."
+                )
             )
 
     # Phase 3.1: resolve --native/--no-native intent and run the

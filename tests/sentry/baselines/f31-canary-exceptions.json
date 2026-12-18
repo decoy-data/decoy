@@ -37,12 +37,6 @@
   },
   "no_data::schema": {
    "reason": "prints reference text only: smoke run and marker check come in AC4c"
-  },
-  "known_leak::validate-preflight-unreadable/human::stderr::CFG": {
-   "reason": "the preflight source check shows the source path as the config spells it (a path slot, AC1d P2), and this cell names its folder with the marker; AC3b decides whether such a path counts as a leak"
-  },
-  "known_leak::validate-preflight-unreadable/json::stdout.json:checks[].message::CFG": {
-   "reason": "the preflight source check shows the source path as the config spells it (a path slot, AC1d P2), and this cell names its folder with the marker; AC3b decides whether such a path counts as a leak"
   }
  }
 }

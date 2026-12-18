@@ -16,6 +16,7 @@ Failure text names the file, the function and the rule. It never prints source t
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -79,6 +80,63 @@ def test_the_extra_bucket_is_empty_and_never_baselined() -> None:
     assert [(c.file, c.func, c.form) for c in extra] == []
     assert all(not k.startswith("extra::") for k in recorded())
     assert {c.bucket for c in scan_tree(scanner.SRC) if c.key in recorded()} <= {"audit"}
+
+
+# ---- X8: every kept copy names a K reason and no copy reaches a terminal --------------------------
+
+# AC3b: the 18 copies that stay are each a K1 to K4 case. The pin only falls from here.
+KEPT_KEYS, KEPT_COPIES = 17, 18
+K_REASON = re.compile(r"K[1-4]: \S.{14,}")
+
+
+def entry_problems(entries: dict[str, dict]) -> list[str]:
+    """One line per entry without an exact K1 to K4 token and an explanation, or on a terminal sink."""
+    out = []
+    for key in sorted(entries):
+        if not K_REASON.fullmatch(entries[key].get("reason", "")):
+            out.append(f"{key}: reason must start with K1, K2, K3 or K4 and explain the case")
+        if key.endswith("::terminal"):
+            out.append(f"{key}: a copy that reaches a terminal sink may not be baselined")
+    return out
+
+
+def test_every_live_entry_names_a_k_reason_and_none_reaches_a_terminal() -> None:
+    assert entry_problems(_ratchet.load_allowlist(SENTRY_ID)) == []
+
+
+def test_the_final_census_is_at_most_17_keys_and_18_copies() -> None:
+    live = audit_live()
+    assert len(live) <= KEPT_KEYS and sum(live.values()) <= KEPT_COPIES
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "legacy copy of exception text recorded when the F31 copy ratchet landed",
+        "K10: the producer takes no dataset or pipeline config value at all",
+        "K5: the producer takes no dataset or pipeline config value at all",
+        "K3:",
+        "K3: short",
+        "the producer takes no dataset value. K3",
+    ],
+)
+def test_a_legacy_or_unknown_reason_is_refused(reason: str) -> None:
+    problems = entry_problems({"cli/a.py::f::str(exc)::raise": {"reason": reason, "max": 1}})
+    assert len(problems) == 1 and "reason must start with" in problems[0]
+
+
+def test_a_terminal_sink_is_refused_even_with_a_k_reason() -> None:
+    good = "K3: the producer takes no dataset or pipeline config value at all"
+    problems = entry_problems({"cli/a.py::f::str(exc)::terminal": {"reason": good, "max": 1}})
+    assert problems == [
+        "cli/a.py::f::str(exc)::terminal: a copy that reaches a terminal sink may not be baselined"
+    ]
+
+
+def test_an_exact_k_reason_off_a_terminal_passes() -> None:
+    for token in ("K1", "K2", "K3", "K4"):
+        reason = f"{token}: the producer takes no dataset or pipeline config value at all"
+        assert entry_problems({"cli/a.py::f::str(exc)::raise": {"reason": reason}}) == []
 
 
 # ---- X6: seeds inside an existing key, on a scratch source tree ---------------------------------

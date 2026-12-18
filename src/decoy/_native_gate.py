@@ -46,10 +46,13 @@ design decision to hide.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, cast
+
+from decoy._safe_messages import store_text, token_text
 
 if TYPE_CHECKING:
     from decoy_engine import ExecutionResult, NativeCompanionStatus
+    from decoy_engine.safe_output import SafeText
 
 NativeIntent = Literal["default", "require", "disable"]
 
@@ -72,16 +75,106 @@ class NativeGateError(Exception):
     classify it as a usage-level refusal, not a runtime crash.
     """
 
-    def __init__(self, message: str, *, code: str) -> None:
+    def __init__(self, text: SafeText, *, code: str) -> None:
         self.code = code
-        super().__init__(message)
+        super().__init__(str(text))
+        store_text(self, text, site="NativeGateError")
 
 
-CHUNKED_NATIVE_REFUSAL = (
-    "--native is not supported with --chunked: the chunked route does not verify "
-    "compiled-kernel evidence before it publishes. Drop --native; the route label shows "
-    "whether a compiled kernel ran."
-)
+def _const_text(which: str) -> SafeText:
+    """The fixed sentences of the gate, as typed text. Every sentence is a literal here."""
+    from decoy_engine.safe_output import SafeText
+
+    texts = {
+        "chunked": SafeText.const(
+            "--native is not supported with --chunked: the chunked route does not verify "
+            "compiled-kernel evidence before it publishes. Drop --native; the route label shows "
+            "whether a compiled kernel ran."
+        ),
+        "generate": SafeText.const(
+            "--native applies only to a mask-only run: this invocation includes a "
+            "generate table, which never routes through the unified slice, so it could "
+            "never show compiled-kernel evidence. Drop --native, or drop the generate "
+            "table."
+        ),
+        "vault": SafeText.const(
+            "--native cannot be satisfied together with --vault: the "
+            "unified slice always declines a job with a live vault writer, "
+            "so this run could never show compiled-kernel evidence. Drop "
+            "--native, or drop --vault."
+        ),
+        "absent_hint": SafeText.const("see `decoy explain native` for current install status"),
+        "reinstall_hint": SafeText.const(
+            "reinstall a decoy-engine-native companion matching this engine's ABI, "
+            "or force the legacy pandas adapter (--no-native on the CLI, "
+            "native=False for decoy.mask())"
+        ),
+        "not_installed": SafeText.const("it is not installed. Install Decoy"),
+    }
+    return texts[which]
+
+
+def _opt_out_text(opt_out: str) -> SafeText:
+    """The caller's spelling of the opt-out: one of the two the callers use, else by the token rule."""
+    from decoy_engine.safe_output import SafeText
+
+    if opt_out == "--no-native":
+        return cast("SafeText", SafeText.const("--no-native"))
+    if opt_out == "native=False":
+        return cast("SafeText", SafeText.const("native=False"))
+    return token_text(opt_out)
+
+
+def _required_text(*, present: bool, token: str, opt_out: str) -> SafeText:
+    """The refusal of a default run that has no healthy companion."""
+    from decoy_engine.safe_output import SafeText
+
+    problem = (
+        SafeText.literal_template(
+            "the installed one is not usable ({token}). Reinstall Decoy",
+            texts={"token": token_text(token)},
+        )
+        if present
+        else _const_text("not_installed")
+    )
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "decoy needs the decoy-engine-native companion, and {problem} from the signed "
+            "bundle, which includes it (see `decoy explain native`), or rerun with "
+            "{opt_out} to run on the Python path.",
+            texts={"problem": problem, "opt_out": _opt_out_text(opt_out)},
+        ),
+    )
+
+
+def _probe_text(reason: str) -> SafeText:
+    """`--native` with a companion that is not healthy: the engine's reason and what to do."""
+    from decoy_engine.safe_output import SafeText
+
+    hint = _const_text("absent_hint" if reason == "absent" else "reinstall_hint")
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "--native requires a healthy decoy-engine-native companion, but "
+            "the probe reports '{reason}' ({hint}).",
+            texts={"reason": token_text(reason), "hint": hint},
+        ),
+    )
+
+
+def _no_evidence_text(label: str) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "--native required a compiled kernel to execute, but this run finished "
+            "via '{label}' with no positive compiled-kernel evidence; no output "
+            "was written.",
+            texts={"label": token_text(label)},
+        ),
+    )
 
 
 @dataclass(frozen=True)
@@ -139,20 +232,6 @@ def sanitize_abi(value: Any) -> str | None:
     return "".join(ch for ch in truncated if ch.isprintable())
 
 
-def _remediation(reason: str) -> str:
-    if reason == "absent":
-        # No `native` extra and no published direct-install artifact exist
-        # yet (see the plan's packaging section + `decoy explain native`) --
-        # point at the topic for current status rather than naming an
-        # install command that would fail today.
-        return "see `decoy explain native` for current install status"
-    return (
-        "reinstall a decoy-engine-native companion matching this engine's ABI, "
-        "or force the legacy pandas adapter (--no-native on the CLI, "
-        "native=False for decoy.mask())"
-    )
-
-
 def is_unified_slice_candidate(*, chunked: bool, any_generate: bool) -> bool:
     """The COARSE, pre-run candidate check: non-chunked and mask-only.
 
@@ -199,14 +278,8 @@ def require_companion(
     if status.ok:
         return
     token = _code_token(status.reason)
-    if status.present:
-        problem = f"the installed one is not usable ({token}). Reinstall Decoy"
-    else:
-        problem = "it is not installed. Install Decoy"
     raise NativeGateError(
-        f"decoy needs the decoy-engine-native companion, and {problem} from the signed "
-        "bundle, which includes it (see `decoy explain native`), or rerun with "
-        f"{opt_out} to run on the Python path.",
+        _required_text(present=status.present, token=token, opt_out=opt_out),
         code=f"native_required_{token}",
     )
 
@@ -234,31 +307,18 @@ def pre_execution_gate(
     if intent == "require":
         if not candidate:
             if chunked and not any_generate:
-                raise NativeGateError(CHUNKED_NATIVE_REFUSAL, code="native_require_not_a_candidate")
-            raise NativeGateError(
-                "--native applies only to a mask-only run: this invocation includes a "
-                "generate table, which never routes through the unified slice, so it could "
-                "never show compiled-kernel evidence. Drop --native, or drop the generate "
-                "table.",
-                code="native_require_not_a_candidate",
-            )
+                raise NativeGateError(_const_text("chunked"), code="native_require_not_a_candidate")
+            raise NativeGateError(_const_text("generate"), code="native_require_not_a_candidate")
         if vault_active:
             # Admission always declines a job with a live vault writer
             # (`resident_contract_admission`), regardless of companion
             # health -- a Stage 0-style refusal, not a companion check.
-            raise NativeGateError(
-                "--native cannot be satisfied together with --vault: the "
-                "unified slice always declines a job with a live vault writer, "
-                "so this run could never show compiled-kernel evidence. Drop "
-                "--native, or drop --vault.",
-                code="native_require_vault_active",
-            )
+            raise NativeGateError(_const_text("vault"), code="native_require_vault_active")
         if status is None:
             status = _probe_status()
         if not status.ok:
             raise NativeGateError(
-                "--native requires a healthy decoy-engine-native companion, but "
-                f"the probe reports {status.reason!r} ({_remediation(status.reason)}).",
+                _probe_text(status.reason),
                 code=f"native_require_{_code_token(status.reason)}",
             )
         return PreGateResult(unified_slice_enabled=True)
@@ -421,12 +481,7 @@ def post_run_verify(*, intent: NativeIntent, route: RouteClassification) -> None
         return
     if route.state == "native":
         return
-    raise NativeGateError(
-        "--native required a compiled kernel to execute, but this run finished "
-        f"via {route.label!r} with no positive compiled-kernel evidence; no output "
-        "was written.",
-        code="native_require_no_evidence",
-    )
+    raise NativeGateError(_no_evidence_text(route.label), code="native_require_no_evidence")
 
 
 def run_pipeline_kwargs(gate_result: PreGateResult) -> dict[str, bool]:

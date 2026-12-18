@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from decoy import _native_gate, _resources
-from decoy._safe_messages import name_text
+from decoy._safe_messages import FixedMessageError, fallback_text, name_text
 from decoy.cli import gen
 from decoy.cli.extras import (
     check_cloud_endpoints,
@@ -43,11 +43,11 @@ if TYPE_CHECKING:
     from decoy.cli.io import PreparedDeclaredSources
 
 
-class _ChunkedGenerateError(Exception):
+class _ChunkedGenerateError(FixedMessageError):
     """--chunked with a generate-table config; user error (exits EXIT_INPUT)."""
 
 
-class _ChunkedQuarantineError(Exception):
+class _ChunkedQuarantineError(FixedMessageError):
     """--chunked with quarantine enabled; user error (exits EXIT_INPUT).
 
     A streamed run keeps no output resident, so the rows quarantine would hold are never
@@ -56,7 +56,7 @@ class _ChunkedQuarantineError(Exception):
     """
 
 
-class _ChunkedIntegrityError(Exception):
+class _ChunkedIntegrityError(FixedMessageError):
     """--chunked with post-scan integrity requested; user error (exits EXIT_INPUT).
 
     The chunked path never runs the relationship key check, so a config that asks for it is
@@ -64,7 +64,7 @@ class _ChunkedIntegrityError(Exception):
     """
 
 
-_CHUNKED_INTEGRITY_MESSAGE = (
+_CHUNKED_INTEGRITY_MESSAGE = fallback_text(
     "--chunked does not support post-scan integrity (post_scan.integrity is true). "
     "Run without --chunked, or turn post_scan.integrity off."
 )
@@ -161,8 +161,10 @@ def _check_chunked_tables(config_dict: dict) -> None:
     _refuse_chunked_integrity_requested(config_dict)
     if quarantine_enabled(config_dict):
         raise _ChunkedQuarantineError(
-            "--chunked does not support quarantine (quarantine.enabled is true). "
-            "Run without --chunked, or turn quarantine off."
+            fallback_text(
+                "--chunked does not support quarantine (quarantine.enabled is true). "
+                "Run without --chunked, or turn quarantine off."
+            )
         )
     check_target_formats(config_dict, chunked=True)
     from decoy_engine import get_default_registry

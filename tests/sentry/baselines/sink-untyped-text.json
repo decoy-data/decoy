@@ -6,11 +6,7 @@
    "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
    "max": 2
   },
-  "src/decoy/_config_file.py::config_refusal::775b90e7b404": {
-   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
-   "max": 2
-  },
-  "src/decoy/cli/_sources.py::refusal_message::97213f55bfe2": {
+  "src/decoy/_config_file.py::config_refusal::37373705fdf8": {
    "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
    "max": 1
   },
@@ -22,7 +18,7 @@
    "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
    "max": 2
   },
-  "src/decoy/cli/demo.py::_demo::6fcf1248be7f": {
+  "src/decoy/cli/demo.py::_demo::b5743b74a506": {
    "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
    "max": 1
   },
@@ -97,10 +93,6 @@
   "src/decoy/cli/run/_errors.py::_capacity_line::f68dd7082e86": {
    "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
    "max": 1
-  },
-  "src/decoy/cli/run/_errors.py::_safe_error_text::e01f8d870645": {
-   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
-   "max": 2
   },
   "src/decoy/cli/run/_vault.py::<VAULT_COMMIT_FAILED_HINT>::eb92e4661819": {
    "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",

@@ -142,19 +142,6 @@ def test_json_members_join_every_occurrence() -> None:
     assert h.observe(run) == {"stdout.json:messages[].message": {"CELL", "CFG"}}
 
 
-def test_an_unexpected_cell_before_a_known_cfg_message_goes_red() -> None:
-    tables = {
-        "deliberate": [],
-        "known_leak": [
-            {"cell": "c/json", "surface": "stdout.json:messages[].message", "marker": "CFG"}
-        ],
-    }
-    doc = {"messages": [{"message": f"first {CELL}"}, {"message": f"last {CFG}"}]}
-    run = h.Run([], 0, json.dumps(doc).encode(), b"", Path("/nonexistent"), {})
-    with pytest.raises(AssertionError):
-        h.assert_known_leaks(h.observe(run), "c/json", tables)
-
-
 def test_the_key_the_jobs_use_is_found_in_both_forms() -> None:
     from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_BYTES
 
@@ -163,31 +150,14 @@ def test_the_key_the_jobs_use_is_found_in_both_forms() -> None:
     assert h.found_kinds(SECRET.encode().hex().encode()) == {"SECRET"}  # valid short key material
 
 
-def test_h4_path_proof_fails_with_pytest_fail_even_in_a_known_leak_cell(tmp_path: Path) -> None:
+def test_h4_path_proof_fails_with_pytest_fail(tmp_path: Path) -> None:
     run = _stub(tmp_path, CELL, "stdout")
     with pytest.raises(pytest.fail.Exception):
         h.assert_path_ran(run, 1)
     with pytest.raises(pytest.fail.Exception):
         h.assert_path_ran(run, 0, "no_such_code")
     h.assert_path_ran(run, 0)
-    # The known-leak check calls the same proof first and the failure is not an AssertionError.
     assert not issubclass(pytest.fail.Exception, AssertionError)
-
-
-def test_h5_a_known_leak_cell_tracks_its_surfaces_exactly() -> None:
-    tables = {
-        "deliberate": [],
-        "known_leak": [{"cell": "c/human", "surface": "stdout", "marker": "CELL"}],
-    }
-    h.assert_known_leaks({"stdout": {"CELL"}}, "c/human", tables)
-    with pytest.raises(AssertionError):  # one surface more
-        h.assert_known_leaks({"stdout": {"CELL"}, "stderr": {"CELL"}}, "c/human", tables)
-    with pytest.raises(AssertionError):  # one surface fewer: the leak closed
-        h.assert_known_leaks({}, "c/human", tables)
-    with pytest.raises(AssertionError):  # the same surface, another kind
-        h.assert_known_leaks({"stdout": {"PW"}}, "c/human", tables)
-    with pytest.raises(AssertionError):  # the same surface, one kind more
-        h.assert_known_leaks({"stdout": {"CELL", "PW"}}, "c/human", tables)
 
 
 @pytest.mark.parametrize("var", ["HOME", "DECOY_HOME", "XDG_CONFIG_HOME"])
@@ -203,7 +173,7 @@ def test_h6_the_child_variables_point_inside_the_root(tmp_path: Path) -> None:
         assert Path(env[var]).is_relative_to(root)
 
 
-def test_the_four_tables_make_one_key_each() -> None:
+def test_the_two_tables_make_one_key_each() -> None:
     text = textwrap.dedent(
         """
         [[deliberate]]
@@ -215,22 +185,11 @@ def test_the_four_tables_make_one_key_each() -> None:
         [[no_data]]
         command = "info"
         reason = "r2"
-        [[pending]]
-        command = "ci check"
-        reason = "r3"
-        [[known_leak]]
-        cell = "c/human"
-        surface = "stderr"
-        marker = "CFG"
-        closes = "AC1x"
-        reason = "r4"
         """
     )
     assert h.table_reasons(text) == {
         "deliberate::scan::scan-cells::p::CELL": "r1",
         "no_data::info": "r2",
-        "pending::ci check": "r3",
-        "known_leak::c/human::stderr::CFG": "r4",
     }
 
 
@@ -240,6 +199,15 @@ REG = "scripts/dev/sentry_registry.toml"
 BASE = "tests/sentry/baselines/f31-canary-exceptions.json"
 TOML = "tests/e2e/f31_canary/tables.toml"
 REASON = "reviewed on 2026-12-09, tracked for removal"
+
+
+RETIRED_PREFIXES = ("known_leak::", "pending::")
+
+
+def test_h7_the_baseline_holds_no_key_of_a_retired_table() -> None:
+    """A retired key would let a closed hole be accepted again with only a baseline edit."""
+    doc = json.loads((ROOT / BASE).read_text(encoding="utf-8"))
+    assert [k for k in doc["entries"] if k.startswith(RETIRED_PREFIXES)] == []
 
 
 def test_h7_tables_equal_the_registered_baseline() -> None:
@@ -298,6 +266,7 @@ def scratch(tmp_path: Path) -> Path:
         "no_data::schema",
         "deliberate::scan::scan-cells::p::CELL",
         "known_leak::c/human::stdout::CFG",
+        "pending::ci check",
     ],
 )
 def test_h7_a_new_row_fails_the_ratchet(scratch: Path, new_key: str) -> None:
@@ -307,18 +276,6 @@ def test_h7_a_new_row_fails_the_ratchet(scratch: Path, new_key: str) -> None:
     res = _ratchet(scratch)
     assert res.returncode == 1, res.stdout + res.stderr
     assert new_key in res.stdout + res.stderr
-
-
-def test_h7_a_known_leak_cannot_change_its_marker_kind(scratch: Path) -> None:
-    """The kind is part of the key, so CFG to CELL is a new key and the ratchet refuses it."""
-    old, new = "known_leak::c/human::stderr::CFG", "known_leak::c/human::stderr::CELL"
-    (scratch / BASE).write_text(_entries(["no_data::info", old]), encoding="utf-8")
-    _git(scratch, "add", "-A")
-    _git(scratch, "commit", "-q", "-m", "second base")
-    (scratch / BASE).write_text(_entries(["no_data::info", new]), encoding="utf-8")
-    res = _ratchet(scratch)
-    assert res.returncode == 1, res.stdout + res.stderr
-    assert new in res.stdout + res.stderr
 
 
 def test_h7_a_deleted_row_passes_the_ratchet(scratch: Path) -> None:

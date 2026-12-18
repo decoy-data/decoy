@@ -1,8 +1,7 @@
 """Run one cell in one mode and check it: shared by the data and the other-command test files.
 
 A cell proves its path ran (exit code and code of its row), then asserts that no marker is on a
-surface its command may not show. A cell with a ``known_leak`` row asserts the marker on exactly
-the surfaces the rows name, so it fails when a leak closes or moves.
+surface its command may not show; only a ``deliberate`` row permits one.
 """
 
 from __future__ import annotations
@@ -78,11 +77,7 @@ def execute(cell: Cell, mode: str, tmp_path: Path, monkeypatch: pytest.MonkeyPat
     if scenario.listener:
         _assert_one_delivery_per_target(httpd.requests, run.stderr)  # type: ignore[attr-defined]
     seen = h.observe(run)
-    cell_id = f"{cell.id}/{mode}"
-    if any(r["cell"] == cell_id for r in TABLES["known_leak"]):
-        h.assert_known_leaks(seen, cell_id, TABLES)
-    else:
-        h.assert_no_marker(seen, cell.id, TABLES["deliberate"])
+    h.assert_no_marker(seen, cell.id, TABLES["deliberate"])
 
 
 def _assert_one_delivery_per_target(requests: list[tuple[str, bytes]], stderr: bytes) -> None:

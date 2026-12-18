@@ -236,8 +236,8 @@ def test_config_refusal_has_two_keys_and_names_the_count(tmp_path: Path) -> None
 
     assert set(refusal) == {"message", "code"}
     assert refusal["code"] == "lang.unknown_strategy"
-    assert refusal["message"].startswith("line 10, column ")
-    assert "(2 more;" in refusal["message"]
+    assert str(refusal["message"]).startswith("line 10, column ")
+    assert "(2 more;" in str(refusal["message"])
 
 
 def test_config_refusal_for_yaml_has_no_line_prefix(tmp_path: Path) -> None:

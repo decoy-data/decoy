@@ -17,6 +17,7 @@ import re
 from typing import TYPE_CHECKING, cast
 
 from decoy import _mask_secret_guidance
+from decoy._safe_messages import SafeMessageError, message_of, store_text
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
@@ -53,9 +54,47 @@ class MissingExtraError(Exception):
     parsing the message text.
     """
 
-    def __init__(self, message: str, *, extra: str) -> None:
+    def __init__(self, message: str, *, extra: str, text: SafeText | None = None) -> None:
         self.extra = extra
         super().__init__(f"[missing_extra] {message}")
+        if text is not None:
+            store_text(self, text, site="MissingExtraError")
+
+
+def missing_extra_text(exc: MissingExtraError) -> SafeText:
+    """The typed refusal for a missing extra: the text it was raised with, else one closed line
+    per registered extra, with the command that installs it. Never `str(exc)`."""
+    from decoy_engine.safe_output import SafeText
+
+    kept = message_of(exc)
+    if kept is not None:
+        return kept
+    lines = {
+        "cloud": SafeText.const(
+            "[missing_extra] this pipeline needs an optional capability that isn't installed. "
+            "Add it with:  pip install decoy-cli[cloud]"
+        ),
+        "geo": SafeText.const(
+            "[missing_extra] this pipeline needs an optional capability that isn't installed. "
+            "Add it with:  pip install decoy-cli[geo]"
+        ),
+        "otel": SafeText.const(
+            "[missing_extra] this pipeline needs an optional capability that isn't installed. "
+            "Add it with:  pip install decoy-cli[otel]"
+        ),
+        "ner": SafeText.literal_template(
+            "[missing_extra] {line}", texts={"line": ner_missing_text()}
+        ),
+    }
+    line = lines.get(exc.extra)
+    if line is not None:
+        return line
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "[missing_extra] this pipeline needs an optional capability that isn't installed."
+        ),
+    )
 
 
 def _match_extra(module_name: str) -> str | None:
@@ -125,7 +164,7 @@ CLOUD_KEY_FIELD: dict[str, str] = {t: field for t, (_, field) in _CLOUD_ENDPOINT
 CLOUD_ENDPOINT_TYPES: frozenset[str] = frozenset(_CLOUD_ENDPOINT_MODULE)
 
 
-class UnsupportedCloudEndpointError(Exception):
+class UnsupportedCloudEndpointError(SafeMessageError):
     """Experimental: neither `decoy run` nor `decoy.mask()` can read from or write to
     S3/GCS yet: the local I/O helpers both entry points share
     (`_load_sources_from_config` /
@@ -155,12 +194,31 @@ def check_cloud_endpoints_supported(config_dict: dict) -> None:
             endpoint_type = endpoint.get("type") if isinstance(endpoint, dict) else None
             if endpoint_type in _CLOUD_ENDPOINT_MODULE:
                 raise UnsupportedCloudEndpointError(
-                    f"the {endpoint_type} {endpoint_kind} '{table_name}' cannot run through "
-                    "`decoy run` or `decoy.mask()` yet: cloud sources/targets are not wired "
-                    "into the CLI's execution path, only local files are. Installing [cloud] "
-                    "adds the SDK dependency but not I/O support for either; tracked as a "
-                    "known gap."
+                    _unsupported_endpoint_text(endpoint_type, endpoint_kind, str(table_name))
                 )
+
+
+def _unsupported_endpoint_text(endpoint_type: str, endpoint_kind: str, table: str) -> SafeText:
+    """The refusal of a cloud endpoint, naming its type, side and table by the name rule."""
+    from decoy_engine.safe_output import SafeText
+
+    from decoy._safe_messages import name_text
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "the {type} {kind} '{table}' cannot run through "
+            "`decoy run` or `decoy.mask()` yet: cloud sources/targets are not wired "
+            "into the CLI's execution path, only local files are. Installing [cloud] "
+            "adds the SDK dependency but not I/O support for either; tracked as a "
+            "known gap.",
+            texts={
+                "type": name_text(endpoint_type),
+                "kind": name_text(endpoint_kind),
+                "table": name_text(table),
+            },
+        ),
+    )
 
 
 def check_cloud_endpoints(config_dict: dict) -> None:
@@ -289,6 +347,31 @@ def refusal_text(exc: Exception, config: object) -> SafeText:
     if isinstance(exc, PlanCompileError):
         return coded(*plan_compile_error_fields(exc, config))
     return coded_failure(exc)
+
+
+def refusal_guidance(exc: Exception) -> SafeText | str | None:
+    """The producer's own text for a CLI refusal that holds no typed text, else `None`.
+
+    The config file error prints its first problem and a missing extra prints the command that
+    installs it. Any other class prints the one fixed sentence it was raised with
+    (`fallback_of`). A class with none shows its label, so a plain message a producer wrote
+    cannot carry a value to the terminal. Clipped like every run error line."""
+    from decoy_engine.safe_output import SafeText
+
+    from decoy._config_file import ConfigFileError, config_refusal
+    from decoy._safe_messages import fallback_of
+    from decoy.cli.gate import ERROR_TEXT_CAP
+
+    found: SafeText | str | None
+    if isinstance(exc, ConfigFileError):
+        found = config_refusal(exc)["message"]
+    elif isinstance(exc, MissingExtraError):
+        found = missing_extra_text(exc)
+    else:
+        found = fallback_of(exc)
+    if type(found) is SafeText:
+        return cast("SafeText", found.clipped(ERROR_TEXT_CAP))
+    return found
 
 
 def translate_missing_extra(exc: ImportError) -> MissingExtraError | None:

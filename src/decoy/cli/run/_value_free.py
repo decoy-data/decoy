@@ -32,8 +32,8 @@ def value_free_error(exc: Exception) -> Exception | None:
     """A value-free replacement for a failure that can quote a source cell, or None.
 
     Two kinds qualify. An engine error with the code `chunked_passthrough_value_unrepresentable`
-    chains the cell-quoting library error as its cause: it is rebuilt with its own message and no
-    cause. A read failure the engine leaves uncoded (a csv decode or parse error, a corrupt
+    chains the cell-quoting library error as its cause: it is rebuilt with the fixed words below
+    and no cause, because its own message can quote the cell too. A read failure the engine leaves uncoded (a csv decode or parse error, a corrupt
     gzip or xz member, a Parquet decoder error) is replaced by that same code with fixed words.
 
     A decoder failure is an `OSError` (or a subclass such as `gzip.BadGzipFile`) with no errno,
@@ -53,7 +53,7 @@ def value_free_error(exc: Exception) -> Exception | None:
     if is_out_of_memory(exc):
         return None
     if isinstance(exc, ExecutionError):
-        return ExecutionError(code=code, message=exc.message) if exc.code == code else None
+        return ExecutionError(code=code, message=_UNREADABLE_MESSAGE) if exc.code == code else None
     if getattr(exc, "code", None) is not None:
         return None
     read_types: tuple[type[Exception], ...] = (

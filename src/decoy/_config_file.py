@@ -43,7 +43,15 @@ from typing import TYPE_CHECKING, Any, cast
 
 import yaml
 
-from decoy._safe_messages import built_or_none, label_of, legacy_text, name_text
+from decoy._safe_messages import (
+    FallbackText,
+    built_or_none,
+    fallback_text,
+    label_of,
+    legacy_text,
+    name_text,
+    token_text,
+)
 from decoy._safe_slots import count_slot
 from decoy._source_positions import DecoyPositionIndex, Position, YamlPositionIndex
 from decoy._yaml_errors import parse_failure_text, sanitize_yaml_error
@@ -284,7 +292,27 @@ def _problem(diagnostic: Any) -> ConfigProblem:
         place = Position(span.line, span.column, span.end_line, span.end_column)
     engine = getattr(diagnostic, "engine_code", None)
     message = f"{diagnostic.message} [{engine}]" if engine else diagnostic.message
-    return ConfigProblem(diagnostic.code, message, place, diagnostic.hint)
+    return ConfigProblem(
+        diagnostic.code,
+        message,
+        place,
+        diagnostic.hint,
+        safe=lambda: _diagnostic_text(diagnostic.text, engine),
+    )
+
+
+def _diagnostic_text(text: SafeText, engine: str | None) -> SafeText:
+    """The compiler's typed diagnostic, with the engine's code after it when the engine refused."""
+    from decoy_engine.safe_output import SafeText
+
+    if not engine:
+        return text
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "{text} [{code}]", texts={"text": text, "code": token_text(engine)}
+        ),
+    )
 
 
 def _load_decoy(text: str) -> PipelineFile:
@@ -381,15 +409,24 @@ def load_config_mapping(path: Path) -> dict[str, Any]:
     return pipeline.config
 
 
+def _unusable_text() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast("SafeText", SafeText.const("the config file could not be used."))
+
+
+_UNUSABLE_FALLBACK = fallback_text("the config file could not be used.")
+
+
 def _typed_refusal(exc: ConfigFileError) -> SafeText | None:
-    """`ConfigProblem.text` of the first problem, plus the count of the rest, as typed text.
-    `None` when the first problem's message is still plain text."""
+    """The first problem's typed text with its place, plus the count of the rest.
+
+    A problem with no typed text gets one fixed sentence in its place."""
     from decoy_engine.safe_output import SafeText
 
     lead = exc.problems[0]
-    if lead.safe is None:
-        return None
-    text = lead.safe()
+    # A problem built with no typed text shows a fixed sentence, never its plain message.
+    text = lead.safe() if lead.safe is not None else _unusable_text()
     more = len(exc.problems) - 1
     if more:
         text = cast(
@@ -431,7 +468,9 @@ def _os_error_text(exc: OSError) -> SafeText:
     )
 
 
-def config_refusal(exc: ConfigFileError | OSError) -> dict[str, SafeText | str | None]:
+def config_refusal(
+    exc: ConfigFileError | OSError,
+) -> dict[str, SafeText | FallbackText | str | None]:
     """The `message` and `code` a command prints for a failed config load.
 
     A `ConfigFileError` carries its own, led by the first problem's line and column when it has
@@ -441,12 +480,9 @@ def config_refusal(exc: ConfigFileError | OSError) -> dict[str, SafeText | str |
     only the exception's label, never the path or the system message, and no code; its exit is
     `exit_code_for(exc)`, 3."""
     if isinstance(exc, ConfigFileError):
-        lead = exc.problems[0]
         typed = built_or_none(lambda: _typed_refusal(exc))
         return {
-            "message": typed
-            if typed is not None
-            else legacy_text(ConfigProblem(lead.code, exc.message, lead.position).text),
+            "message": typed if typed is not None else _UNUSABLE_FALLBACK,
             "code": exc.code,
         }
     os_typed = built_or_none(lambda: _os_error_text(exc))

@@ -554,3 +554,14 @@ class SafeMessageError(Exception):
         if _BUILDER in self.__dict__:
             return str(self.shown)
         return super().__str__()
+
+
+class FixedMessageError(SafeMessageError):
+    """A CLI error raised with one fixed sentence (`fallback_text`, a literal) and no typed form.
+
+    The run prints that sentence for it; nothing reads it back from `args`."""
+
+    def __init__(self, sentence: FallbackText) -> None:
+        if type(sentence) is str:
+            raise TypeError("build the sentence with fallback_text")
+        super().__init__(lambda: None, fallback=sentence)
