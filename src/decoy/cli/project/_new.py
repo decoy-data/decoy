@@ -9,6 +9,7 @@ from pathlib import Path
 import typer
 
 from decoy._atomic import AtomicWriteError
+from decoy._safe_messages import text_of
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from decoy.cli.io import (
     PIPELINES_DIR,
@@ -120,7 +121,7 @@ def new_command(
         problem = exc
     # Refused outside the handlers so the refusal carries no chained context or OS text.
     if failure is not None:
-        refuse(state, {"command": "project new"}, failure.message, code=failure.code)
+        refuse(state, {"command": "project new"}, str(text_of(failure)), code=failure.code)
     if write_code is not None:
         refuse(
             state,
