@@ -191,10 +191,14 @@ def test_init_preset_prompt_never_prints_a_rejected_answer(work: Path) -> None:
 
 def test_setup_retry_prints_fixed_words_only(work: Path) -> None:
     # Every prompt gets a bad answer first, then the empty answer that takes the default.
+    prompts = 3
     answers: list[str] = []
-    for _ in range(8):
+    for _ in range(prompts):
         answers += [MARKER, ""]
     scripted = _ScriptedRunner(answers)
     result = scripted.invoke(app, ["setup"], catch_exceptions=False)
     _clean(result)
-    assert scripted.script.asked
+    assert result.exit_code == 0, result.output
+    # One retry per prompt: each bad answer is followed by the empty one, so none are left over.
+    assert len(scripted.script.asked) == 2 * prompts
+    assert not scripted.script.answers

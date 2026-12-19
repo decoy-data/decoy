@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-import click
 import pytest
 import typer
 from typer.testing import CliRunner
 
 from decoy import operands
+from decoy._safe_messages import fallback_text
 from decoy.ui import prompt
+from decoy.ui.usage_text import TypedBadParameter
 
 runner = CliRunner()
 
@@ -32,10 +33,15 @@ def test_the_raw_answer_is_recorded_before_the_check_runs() -> None:
     assert seen == [True]
 
 
-def test_a_rejected_answer_prints_fixed_words_and_asks_again() -> None:
+def _typed(message: str) -> TypedBadParameter:
+    return TypedBadParameter(None, fallback=fallback_text("a value is not usable."))
+
+
+@pytest.mark.parametrize("make", [typer.BadParameter, _typed], ids=["typer", "typed"])
+def test_a_rejected_answer_prints_fixed_words_and_asks_again(make) -> None:
     def check(value: str) -> str:
         if value == "bad-F31MARKER":
-            raise click.BadParameter(f"{value} is wrong")
+            raise make(f"{value} is wrong")
         return value
 
     app = typer.Typer()

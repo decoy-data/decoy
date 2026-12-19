@@ -11,7 +11,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TypeVar
 
-import click
 import typer
 
 from decoy import operands
@@ -32,7 +31,7 @@ def ask(
 ) -> str | T:
     """Ask for one line. Returns the answer, or `check(answer)` when a check is given.
 
-    A check that raises `ValueError` or `click.BadParameter` rejects the answer. The rejection
+    A check that raises `ValueError` or `typer.BadParameter` rejects the answer. The rejection
     text is dropped: it prints `RETRY_LINE` on stderr and the question comes back.
     """
     while True:
@@ -42,5 +41,5 @@ def ask(
             return str(raw)
         try:
             return check(str(raw))
-        except (ValueError, click.BadParameter):
+        except (ValueError, typer.BadParameter):
             emit_error(setup_output(False, False, False), "prompt", _RETRY)
