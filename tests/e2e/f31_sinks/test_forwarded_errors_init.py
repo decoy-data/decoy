@@ -94,7 +94,7 @@ def test_scan_show_field_operand_goes_through_the_display_rule(work: Path) -> No
     result = runner.invoke(app, ["scan", "show", "scan.json", f"https://u:{CANARY}@h/x"])
     assert result.exit_code == 1
     _clean(result)
-    assert "Field <withheld> not in scan." in result.stderr
+    assert "Field not in scan." in result.stderr
 
 
 def test_init_starter_failure_shows_a_label(work: Path) -> None:

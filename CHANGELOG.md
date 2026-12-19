@@ -113,6 +113,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Fixed
 
+- **`decoy init --preset` and `decoy scan show` no longer echo the rejected operand (F31 AUDIT).** **Breaking for `--json`:** the `preset` member of an unknown-preset error and the `field` member of a field-not-in-scan error are gone, and the message says `unknown preset.` and `Field not in scan.` with no word from the command line, because a failed lookup does not make a typed word a safe name (a short API key looks like one). A suggestion from the bundled presets or the saved scan still shows. `emit_error` now checks every context member: typed text is rendered, a plain string goes through the display rule, so a URL credential in a member no longer reaches `--json`.
+
 - **Notify status no longer shows a second email address (F31 NOTIFY).** With a comma list after `email:`, only the first address was hidden; the rest reached `target_host` in run JSON and the stderr warning. Now only one clean address shows its domain (`***@example.org`); a list or malformed target shows `(redacted)`.
 
 - **`decoy run --json --post-validate` no longer exits 1 with `internal error (TypeError)` on a date column.** The report block held raw date, timestamp and decimal cell values, which the JSON encoder refused; every `--json` writer now spells them with one shared encoder (the `str()` form, so a timestamp keeps its space and offset and a decimal keeps its trailing zeros).

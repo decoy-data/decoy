@@ -500,12 +500,11 @@ def remote_not_local(code: str) -> SafeText:
     )
 
 
-def field_not_in_scan(field: str) -> SafeText:
+def field_not_in_scan() -> SafeText:
+    """Fixed wording. The rejected word is not a name the scan knows, so it is never shown."""
     from decoy_engine.safe_output import SafeText
 
-    return _typed(
-        SafeText.literal_template("Field {field} not in scan.", texts={"field": name_text(field)})
-    )
+    return _typed(SafeText.const("Field not in scan."))
 
 
 def did_you_mean(name: str) -> SafeText:

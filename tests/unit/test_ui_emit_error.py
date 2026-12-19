@@ -127,3 +127,27 @@ def test_an_omitted_hint_adds_no_member_for_safe_text(capsys, mode: str) -> None
     emit_error(_state(mode), "fit", SafeText.const("words."))
     out, err = capsys.readouterr()
     assert "hint" not in out + err
+
+
+def test_json_error_context_never_carries_an_untyped_credential_url(capsys) -> None:
+    """A plain-str member goes through the display rule; the password never reaches stdout."""
+    emit_error(
+        _state("json"),
+        "fit",
+        _t("bad input"),
+        context={
+            "source": "https://u:F31PASSWORD@example.invalid/x",
+            "nested": {"urls": ["https://u:F31PASSWORD@example.invalid/y"]},
+            "count": 3,
+        },
+    )
+
+    out = capsys.readouterr().out
+    assert "F31PASSWORD" not in out
+    assert json.loads(out)["count"] == 3
+
+
+def test_json_error_context_renders_typed_text(capsys) -> None:
+    emit_error(_state("json"), "fit", _t("bad input"), context={"why": _t("fixed words")})
+
+    assert json.loads(capsys.readouterr().out)["why"] == "fixed words"

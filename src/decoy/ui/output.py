@@ -22,8 +22,10 @@ from rich.console import Console, ConsoleOptions, RenderableType, RenderResult
 from rich.text import Text
 from rich.traceback import Trace, Traceback
 
+from decoy._display import Loc
 from decoy._env_flags import no_color
 from decoy._safe_messages import FallbackText, checked_for_sink, render
+from decoy.safe_url import display_text
 from decoy.ui.theme import DECOY_THEME, error, hint
 
 if TYPE_CHECKING:
@@ -276,6 +278,31 @@ def emit_crash_text(
     sys.stderr.flush()
 
 
+def _checked_member(value: JsonValue) -> JsonValue:
+    """One context member as it may reach `--json`.
+
+    Typed text (`SafeText`, `FallbackText`) is rendered. A plain `str` is untyped: it is shown
+    through the display rule, so a URL or path span with a credential never survives, and the
+    text of a rejected operand is never promoted to a trusted name. A caller must not pass a
+    rejected operand as a member at all; this check is the net for the one that does.
+    Numbers, booleans and `None` carry no text and pass; lists and objects are checked leaf by
+    leaf, keys included.
+    """
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    if isinstance(value, Mapping):
+        return {display_text(str(k)): _checked_member(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_checked_member(item) for item in value]
+    if isinstance(value, Loc):
+        return str(value)  # already display text, built segment by segment
+    if isinstance(value, Enum):
+        return _checked_member(value.value)
+    if isinstance(value, str):
+        return display_text(str.__str__(value))
+    return render(checked_for_sink(value, site="ui.emit_error"))
+
+
 def emit_error(
     state: OutputState | _JsonOnly,
     command: str,
@@ -299,16 +326,18 @@ def emit_error(
     shadowed = _FIXED_MEMBERS.intersection(context or ())
     if shadowed:
         raise ValueError(f"context may not reuse the fixed members {sorted(shadowed)}")
-    # Both the message and the hint pass the one check before either is written, in every mode.
+    # The message, the hint and every context member pass the one check before anything is
+    # written, in every mode.
     shown = render(checked_for_sink(message, site="ui.emit_error"))
     advice = None if hint is None else render(checked_for_sink(hint, site="ui.emit_error"))
+    members = {key: _checked_member(value) for key, value in (context or {}).items()}
     if state.mode is OutputMode.json:
         payload: dict[str, JsonValue] = {"command": command, "status": "error", "error": shown}
         if code is not None:
             payload["code"] = code
         if advice is not None:
             payload["hint"] = advice
-        payload.update(context or {})
+        payload.update(members)
         emit_json(state, payload)
         return
     if isinstance(state, _JsonOnly):

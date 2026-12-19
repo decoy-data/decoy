@@ -494,7 +494,7 @@ def _show(
         emit_error(
             state,
             "scan show",
-            _scan_text.field_not_in_scan(field),
+            _scan_text.field_not_in_scan(),
             hint=(
                 _scan_text.did_you_mean(suggestion[0])
                 if suggestion
@@ -502,7 +502,6 @@ def _show(
             ),
             context={
                 "scan": str(loc),
-                "field": field,
                 "suggestion": suggestion[0] if suggestion else None,
             },
         )

@@ -138,9 +138,8 @@ def test_init_unknown_preset_goes_through_the_display_rule(tmp_path: Path, monke
     monkeypatch.chdir(tmp_path)
     as_json, human = _both(["init", "--preset", f"https://u:{CANARY}@h/x", "-o", "o.yaml"])
     assert as_json.exit_code == human.exit_code == 1
-    # The JSON `context` member still echoes the operand; the typed line must not.
-    assert json.loads(as_json.stdout)["error"] == "unknown preset <withheld>."
-    assert CANARY not in human.stderr
+    assert json.loads(as_json.stdout)["error"] == "unknown preset."
+    _clean(as_json, human)
 
 
 def test_init_unsupported_extension_names_the_suffix_as_a_path(tmp_path: Path, monkeypatch) -> None:

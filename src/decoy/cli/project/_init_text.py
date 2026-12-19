@@ -322,13 +322,12 @@ def unsupported_extension(suffix: str) -> SafeText:
     )
 
 
-def unknown_preset(preset: str) -> SafeText:
-    """`preset` is the word the user typed, shown through the display rule."""
+def unknown_preset() -> SafeText:
+    """Fixed wording. A failed lookup establishes no trusted name, so the rejected word is not
+    shown, whatever it looks like. A suggestion comes from `did_you_mean_preset`."""
     from decoy_engine.safe_output import SafeText
 
-    return _typed(
-        SafeText.literal_template("unknown preset {preset}.", texts={"preset": name_text(preset)})
-    )
+    return _typed(SafeText.const("unknown preset."))
 
 
 def did_you_mean_preset(guess: str) -> SafeText:

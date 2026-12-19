@@ -213,7 +213,7 @@ def _render(preset: str, input_path: str | None, output_path: str | None) -> str
     """
     template = get_template(preset)
     if template is None:
-        raise PresetTemplateError(init_text.unknown_preset(preset))
+        raise PresetTemplateError(init_text.unknown_preset())
     body = template.body
     if preset in _PATHED_PRESETS and input_path and output_path:
         body = _replace_yaml_path(body, "sources", input_path)
@@ -486,11 +486,11 @@ def _init(
         emit_error(
             state,
             "init",
-            init_text.unknown_preset(preset),
+            init_text.unknown_preset(),
             hint=(
                 init_text.did_you_mean_preset(guess[0]) if guess else init_text.list_presets_hint()
             ),
-            context={"preset": preset, "did_you_mean": guess[0] if guess else None},
+            context={"did_you_mean": guess[0] if guess else None},
         )
         raise typer.Exit(code=EXIT_INPUT)
 
@@ -556,7 +556,7 @@ def _init(
             emit_error(
                 state,
                 "init",
-                init_text.unknown_preset(chosen),
+                init_text.unknown_preset(),
                 hint=init_text.pick_preset_hint(_template_names()),
             )
             chosen = typer.prompt("Preset", default="minimal").strip().lower()
