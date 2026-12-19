@@ -2,7 +2,6 @@
   "exit_code": 1,
   "json": {
     "command": "run",
-    "config": "pipelines/orders/pipeline.yaml",
     "error": "the s3 target 't1' cannot run through `decoy run` or `decoy.mask()` yet: cloud sources/targets are not wired into the CLI's execution path, only local files are. Installing [cloud] adds the SDK dependency but not I/O support for either; tracked as a known gap.",
     "hint": "rerun with --verbose for the full traceback.",
     "mode": "mask",

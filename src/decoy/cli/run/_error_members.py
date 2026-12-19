@@ -10,6 +10,7 @@ text where it came from: the origin is the producer, and the rule is the slot's.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from functools import cache
 from typing import TYPE_CHECKING, Any
@@ -20,6 +21,8 @@ from decoy.ui.output import ErrorContext, closed_context, error_context
 if TYPE_CHECKING:
     from decoy.cli.run._context import RunContext
 
+_VERSION_KEYS = frozenset({"registry_version", "schema_version"})
+_VERSION = re.compile(r"\d{1,6}(\.\d{1,6}){0,3}")
 _PATH_KEYS = frozenset({"path", "output_dir", "report", "report_path"})
 # Fields whose value may be a closed-vocabulary word. The key name alone never grants trust: the
 # value must also be in the closed set for the field (`_closed_words`), else it takes the name rule.
@@ -64,6 +67,8 @@ def typed(value: object, *, key: str = "") -> object:
     if isinstance(value, str):
         if key in _PATH_KEYS:
             return path_text(value)
+        if key in _VERSION_KEYS and _VERSION.fullmatch(value):
+            return token_text(value)
         if key in _TOKEN_KEYS and value in _closed_words():
             return token_text(value)
         return name_text(value)

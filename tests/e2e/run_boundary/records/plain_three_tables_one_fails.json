@@ -2,7 +2,6 @@
   "exit_code": 3,
   "json": {
     "command": "run",
-    "config": "pipelines/orders/pipeline.yaml",
     "error": "chunked_passthrough_value_unrepresentable: Chunked passthrough value unrepresentable.",
     "hint": "rerun with --verbose for the full traceback.",
     "mode": "mask",

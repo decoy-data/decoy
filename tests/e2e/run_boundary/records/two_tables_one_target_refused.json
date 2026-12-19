@@ -2,7 +2,6 @@
   "exit_code": 1,
   "json": {
     "command": "run",
-    "config": "pipelines/orders/pipeline.yaml",
     "error": "2 error(s) found before the run; first: Two or more targets write to one destination. Give each table its own target. (at targets.t1.path). Run `decoy validate CONFIG` for the full report.",
     "error_kind": "validation",
     "messages": [
