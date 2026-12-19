@@ -19,14 +19,9 @@ from __future__ import annotations
 import os
 import re
 import stat
-import sys
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 from scripts.qa import checklist, findings, io, passes, results, submission, textio
 from scripts.qa.matrix import cases

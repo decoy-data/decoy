@@ -241,11 +241,7 @@ def test_a_malformed_matrix_file_is_refused(text: str) -> None:
 def test_no_expected_pass_run_matches_a_refusal_rule() -> None:
     """Walk the printed run list against the rules read straight from the TOML, not the classes."""
     import json
-
-    try:
-        import tomllib
-    except ModuleNotFoundError:  # Python 3.10
-        import tomli as tomllib
+    import tomllib
 
     raw = tomllib.loads((ROOT / "docs/qa/matrix.toml").read_text(encoding="utf-8"))
     for block in raw["matrix"]:

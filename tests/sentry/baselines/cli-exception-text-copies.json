@@ -38,10 +38,6 @@
    "reason": "K3: Doctor imports the fixed hard/soft dependency list. Its import note has no pipeline, source row, endpoint or credential argument.",
    "max": 1
   },
-  "cli/library/_index.py::_is_busy::str(exc)::return": {
-   "reason": "K4: The Python 3.10 SQLite fallback returns the boolean result of a substring check. No string leaves the predicate.",
-   "max": 1
-  },
   "distribution/installer.py::_exclusive::str(exc)::raise": {
    "reason": "K3: lock.py raises InstallBusyError with BUSY_MESSAGE when the installation lock is held.",
    "max": 1
