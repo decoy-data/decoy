@@ -225,7 +225,8 @@ def test_c1_3_chunked_when_over_large_string_equals_the_whole_frame_run(
     assert [(d["column"], d["code"]) for d in evidence["decline_records"]] == [
         ("c", "when_predicate_not_native")
     ]
-    assert route["applicable"] is False
+    # `applicable` is the engine route view's: true once the run recorded a backend (python here).
+    assert route["applicable"] is True
     assert chunked.read_bytes() == whole.read_bytes()
     # The `when:` really selected: rows where keep is B keep their source value.
     rows = pd.read_csv(whole, dtype=str, keep_default_na=False)

@@ -48,12 +48,14 @@ def _literals(node: ast.AST) -> list[str]:
     """String constants in `node`, not descending into f-strings (their parts are prose).
 
     `ReasonRecord.for_reason(("family", code))` names a registry entry by its family and code.
-    The family word (`"route"`) is a lookup key, not a code, and the code half is the registry's
-    own, so the call is skipped (engine 0.28.18 builds one in the sequential-fit warning)."""
+    The family word (`"route"`) is a lookup key, not a code, so a tuple argument of the call is
+    skipped (engine 0.28.18 builds one in the sequential-fit warning). The rest of the call is
+    still read: another argument can carry a real literal code."""
     if isinstance(node, ast.JoinedStr):
         return []
     if isinstance(node, ast.Call) and _call_name(node) == "for_reason":
-        return []
+        parts = [*node.args, *(kw.value for kw in node.keywords)]
+        return [s for part in parts if not isinstance(part, ast.Tuple) for s in _literals(part)]
     if isinstance(node, ast.Constant):
         return [node.value] if isinstance(node.value, str) else []
     return [s for child in ast.iter_child_nodes(node) for s in _literals(child)]
