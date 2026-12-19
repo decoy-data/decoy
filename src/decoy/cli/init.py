@@ -72,6 +72,7 @@ from decoy.cli.scanning import (
 from decoy.cli.usage import NameOrFilesRefusal
 from decoy.templates import get_template
 from decoy.templates import template_names as _template_names
+from decoy.ui import prompt
 from decoy.ui.output import (
     OutputMode,
     OutputState,
@@ -550,14 +551,7 @@ def _init(
 
     if preset is None:
         choices = " | ".join(_template_names())
-        chosen = (
-            typer.prompt(
-                f"Preset ({choices})",
-                default="minimal",
-            )
-            .strip()
-            .lower()
-        )
+        chosen = prompt.ask(f"Preset ({choices})", default="minimal").strip().lower()
         while chosen not in _template_names():
             emit_error(
                 state,
@@ -565,7 +559,7 @@ def _init(
                 init_text.unknown_preset(),
                 hint=init_text.pick_preset_hint(_template_names()),
             )
-            chosen = typer.prompt("Preset", default="minimal").strip().lower()
+            chosen = prompt.ask("Preset", default="minimal").strip().lower()
     else:
         chosen = preset
 
@@ -574,10 +568,10 @@ def _init(
             # Defaults are the template's own paths, so Enter writes what --quiet writes.
             body = _render(chosen, None, None)
             template_in = _template_path(body, "sources")
-            typed_in = typer.prompt(
+            typed_in = prompt.ask(
                 "Input CSV path", default=str(input_file) if input_file else template_in
             )
-            output_path = typer.prompt(
+            output_path = prompt.ask(
                 "Output CSV path", default=given_out or _template_path(body, "targets")
             )
             # Raw strings first: a URL (and any credential in it) must not reach a Path or the YAML.

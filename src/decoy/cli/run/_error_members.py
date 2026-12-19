@@ -11,16 +11,43 @@ text where it came from: the origin is the producer, and the rule is the slot's.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from functools import cache
 from typing import Any
 
 from decoy._safe_messages import name_text, path_text, token_text
 from decoy.ui.output import ErrorContext, closed_context
 
 _PATH_KEYS = frozenset({"path", "output_dir", "report", "report_path"})
-# Closed vocabularies: the engine's reason fields, the check names and the layer words.
+# Fields whose value may be a closed-vocabulary word. The key name alone never grants trust: the
+# value must also be in the closed set for the field (`_closed_words`), else it takes the name rule.
 _TOKEN_KEYS = frozenset(
     {"code", "namespace", "family", "layer", "severity", "status", "category", "kind", "check"}
 )
+# Words the CLI itself writes for these fields (gate layers, severities, check and run states).
+_FIXED_WORDS = frozenset(
+    {
+        "config", "compile", "preflight", "capacity", "schema", "layout", "run", "validation",
+        "error", "warning", "info", "ok", "pass", "fail", "skipped", "failed", "mask", "generate",
+        "missing_extra", "post_scan_blocked", "runtime", "usage",
+    }
+)  # fmt: skip
+
+
+@cache
+def _closed_words() -> frozenset[str]:
+    """Every word a closed field may carry: the validation codes, the engine reason registry's
+    codes, namespaces and families, and the CLI's own fixed words."""
+    from decoy_engine import reasons
+
+    from decoy.ci.rule_codes import validation_codes
+
+    words = set(validation_codes()) | set(_FIXED_WORDS)
+    for entry in reasons.manifest()["entries"]:
+        for field in ("code", "namespace", "family", "category", "severity", "kind"):
+            value = entry.get(field)
+            if isinstance(value, str):
+                words.add(value)
+    return frozenset(words)
 
 
 def typed(value: object, *, key: str = "") -> object:
@@ -36,7 +63,7 @@ def typed(value: object, *, key: str = "") -> object:
     if isinstance(value, str):
         if key in _PATH_KEYS:
             return path_text(value)
-        if key in _TOKEN_KEYS:
+        if key in _TOKEN_KEYS and value in _closed_words():
             return token_text(value)
         return name_text(value)
     if isinstance(value, Mapping):

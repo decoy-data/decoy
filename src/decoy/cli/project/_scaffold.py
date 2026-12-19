@@ -42,6 +42,7 @@ from decoy.cli.io import (
 )
 from decoy.cli.project import _init_text
 from decoy.cli.project._init_errors import OUTPUT_KIND, OUTPUT_KIND_CONFLICT
+from decoy.ui import prompt
 from decoy.ui.output import OutputMode, OutputState, emit_error
 
 if TYPE_CHECKING:
@@ -311,7 +312,7 @@ def resolve_destination(
             raise typer.Exit(code=EXIT_INPUT)
         try:
             destination = member_placement(
-                destination.root, typer.prompt("Pipeline name").strip(), kind_of(argument)
+                destination.root, prompt.ask("Pipeline name").strip(), kind_of(argument)
             )
         except LayoutError as exc:
             refusal = exc
