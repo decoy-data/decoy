@@ -60,3 +60,30 @@ def test_scan_show_unknown_field_shows_no_operand(work: Path, operand: str) -> N
     payload = json.loads(as_json.stdout)
     assert payload["error"] == "Field not in scan."
     assert "field" not in payload
+
+
+LOCATORS = [f"host=db.internal user=ci password={PASSWORD}", BARE]
+
+
+@pytest.mark.parametrize("operand", LOCATORS)
+@pytest.mark.parametrize("sub", [["show", "{o}", "email"], ["fields", "{o}"]])
+def test_scan_missing_locator_shows_no_operand(work: Path, operand: str, sub: list[str]) -> None:
+    argv = ["scan", *[a.replace("{o}", operand) for a in sub]]
+    as_json = runner.invoke(app, [*argv, "--json"])
+    human = runner.invoke(app, argv)
+    assert as_json.exit_code == human.exit_code == 1
+    _no_marker(as_json, human)
+    assert "file not found" in human.stderr
+    assert "scan" not in json.loads(as_json.stdout)
+
+
+@pytest.mark.parametrize("operand", [BARE, f"x y {PASSWORD}"])
+def test_scan_show_unknown_table_shows_no_operand(work: Path, operand: str) -> None:
+    runner.invoke(app, ["scan", "people.csv", "--has-header", "--output", "scan.json"])
+    as_json = runner.invoke(
+        app, ["scan", "show", "scan.json", "email", "--table", operand, "--json"]
+    )
+    human = runner.invoke(app, ["scan", "show", "scan.json", "email", "--table", operand])
+    assert as_json.exit_code == human.exit_code == 1
+    _no_marker(as_json, human)
+    assert "has no such table; it holds: people" in human.stderr

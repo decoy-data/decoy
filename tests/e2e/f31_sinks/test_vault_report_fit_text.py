@@ -152,11 +152,11 @@ def test_fit_dp_changed_source_and_missing_columns_are_typed(tmp_path, monkeypat
     src = _csv(tmp_path / "s.csv")
     human, js = _both(["fit", str(src), *_dp_args("--dp-text", "a", "--dp-text", "a.b")])
     assert human.exit_code == js.exit_code == EXIT_INPUT
-    # a name the display rule refuses is withheld, a bare name shows
-    assert _json_error(js)["error"] == "declared DP column(s) not in the CSV: <withheld>."
+    # the rejected names are never echoed
+    assert _json_error(js)["error"] == "declared DP column(s) not in the CSV."
     assert _json_error(js)["code"] == "dp_schema_column_missing"
     human, js = _both(["fit", str(src), *_dp_args("--dp-text", "a", "--dp-text", "zed")])
-    assert _json_error(js)["error"] == "declared DP column(s) not in the CSV: zed."
+    assert _json_error(js)["error"] == "declared DP column(s) not in the CSV."
     assert _json_error(js)["hint"].startswith("each --dp-number/--dp-flag/--dp-text column")
 
     import decoy.cli.fit._command as command

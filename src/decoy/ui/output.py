@@ -25,7 +25,7 @@ from rich.traceback import Trace, Traceback
 from decoy._display import Loc
 from decoy._env_flags import no_color
 from decoy._safe_messages import FallbackText, checked_for_sink, render
-from decoy.safe_url import display_text
+from decoy.safe_url import LEAF_UNHANDLED, display_copy
 from decoy.ui.theme import DECOY_THEME, error, hint
 
 if TYPE_CHECKING:
@@ -278,28 +278,22 @@ def emit_crash_text(
     sys.stderr.flush()
 
 
-def _checked_member(value: JsonValue) -> JsonValue:
-    """One context member as it may reach `--json`.
+def _typed_leaf(value: object) -> object:
+    """The error sink's rule for a context value that `display_copy` does not decide itself.
 
-    Typed text (`SafeText`, `FallbackText`) is rendered. A plain `str` is untyped: it is shown
-    through the display rule, so a URL or path span with a credential never survives, and the
-    text of a rejected operand is never promoted to a trusted name. A caller must not pass a
-    rejected operand as a member at all; this check is the net for the one that does.
-    Numbers, booleans and `None` carry no text and pass; lists and objects are checked leaf by
-    leaf, keys included.
+    Typed text (`SafeText`, `FallbackText`) is rendered. A `Loc` is already display text, built
+    segment by segment. An enum is its value. Numbers, booleans, `None`, plain strings, lists and
+    objects fall through to `display_copy`: a plain `str` is untyped, so a URL or path span with
+    a credential never survives and the text of a rejected operand is never promoted to a trusted
+    name. A caller must not pass a rejected operand as a member at all; this is the net for the
+    one that does.
     """
-    if value is None or isinstance(value, (bool, int, float)):
-        return value
-    if isinstance(value, Mapping):
-        return {display_text(str(k)): _checked_member(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_checked_member(item) for item in value]
     if isinstance(value, Loc):
-        return str(value)  # already display text, built segment by segment
+        return str(value)
     if isinstance(value, Enum):
-        return _checked_member(value.value)
-    if isinstance(value, str):
-        return display_text(str.__str__(value))
+        return display_copy(value.value, leaf=_typed_leaf)
+    if value is None or isinstance(value, (bool, int, float, str, Mapping, list, tuple)):
+        return LEAF_UNHANDLED
     return render(checked_for_sink(value, site="ui.emit_error"))
 
 
@@ -323,14 +317,16 @@ def emit_error(
     """
     if code is not None and not is_reason_code(code):
         raise ValueError("error code must match [a-z][a-z0-9_.]*")
-    shadowed = _FIXED_MEMBERS.intersection(context or ())
-    if shadowed:
-        raise ValueError(f"context may not reuse the fixed members {sorted(shadowed)}")
     # The message, the hint and every context member pass the one check before anything is
     # written, in every mode.
     shown = render(checked_for_sink(message, site="ui.emit_error"))
     advice = None if hint is None else render(checked_for_sink(hint, site="ui.emit_error"))
-    members = {key: _checked_member(value) for key, value in (context or {}).items()}
+    # The whole context, top-level keys included, takes the one display traversal; two keys that
+    # display alike stay apart. The fixed-member check runs on the keys as they will be written.
+    members: dict[str, JsonValue] = display_copy(dict(context or {}), leaf=_typed_leaf)
+    shadowed = _FIXED_MEMBERS.intersection(members)
+    if shadowed:
+        raise ValueError(f"context may not reuse the fixed members {sorted(shadowed)}")
     if state.mode is OutputMode.json:
         payload: dict[str, JsonValue] = {"command": command, "status": "error", "error": shown}
         if code is not None:

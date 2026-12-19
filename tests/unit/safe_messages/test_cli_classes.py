@@ -296,7 +296,7 @@ def test_k1_scan_set_table_names_go_through_the_display_rule() -> None:
     scan = {"tables": [{"name": "a"}, {"name": f"s3://u:{CANARY}@h/k"}]}
     with pytest.raises(ScanSetFormatError) as caught:
         select_table(scan, "other")
-    assert str(caught.value) == "the scan has no table 'other'; it holds: a, <withheld>"
+    assert str(caught.value) == "the scan has no such table; it holds: a, <withheld>"
 
 
 def test_k1_duckdb_source_error_never_echoes_the_flag_value() -> None:

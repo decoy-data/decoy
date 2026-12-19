@@ -60,7 +60,7 @@ from decoy.cli.scanning import (
 )
 from decoy.cli.scanning._diff_render import render_diff_tables
 from decoy.cli.scanning._help import DIFF_EPILOG, FIELDS_EPILOG, SHOW_EPILOG
-from decoy.safe_url import Locator
+from decoy.safe_url import Locator, echoable_operand
 from decoy.ui.card import render_card
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, setup_output
 from decoy.ui.table import make_table
@@ -159,13 +159,16 @@ def _emit_load_error(state: OutputState, scan: Locator, exc: Exception, command_
     malformed JSON. Each gets a tailored hint per CLI_UX_GUIDE section 9
     (cause line + verb-sentence hint).
     """
-    raw_data = _looks_like_raw_data(scan)
+    missing = isinstance(exc, FileNotFoundError)
+    # A missing file names nothing local, so the locator is not echoed anywhere: the operand may
+    # be a connection string or a bare token, and `echoable_operand` would refuse it anyway.
+    raw_data = not missing and _looks_like_raw_data(scan)
     scan_cmd: SafeText | None = None
-    if raw_data:
+    if missing:
+        message = _scan_text.load_not_found()
+    elif raw_data:
         message = _scan_text.looks_like_raw_data(scan)
         scan_cmd = _scan_text.scan_it_first(scan)
-    elif isinstance(exc, FileNotFoundError):
-        message = _scan_text.load_not_found(scan)
     elif isinstance(exc, _json.JSONDecodeError):
         message = _scan_text.load_bad_json(scan)  # the decoder's own wording is not copied
     elif isinstance(exc, ScanSetFormatError):
@@ -174,12 +177,15 @@ def _emit_load_error(state: OutputState, scan: Locator, exc: Exception, command_
         # An OSError text can quote file content; name the type only.
         message = _scan_text.load_failed(scan, exc)
 
+    context: dict[str, str] = {}
+    if not missing:
+        context["scan"] = "-" if scan.is_stdin else echoable_operand(scan.raw)
     emit_error(
         state,
         command_name,
         message,
         hint=scan_cmd if scan_cmd is not None else _scan_text.pass_scan_json(),
-        context={"scan": str(scan)},
+        context=context,
     )
 
 

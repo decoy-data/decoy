@@ -442,14 +442,12 @@ def pass_scan_json() -> SafeText:
     return _typed(SafeText.const("pass the JSON file produced by decoy scan --output scan.json"))
 
 
-def load_not_found(place: Locator) -> SafeText:
+def load_not_found() -> SafeText:
+    """The refusal of a scan that is not there. It names no file: a missing operand is never
+    shown, since it may be a connection string or a bare token."""
     from decoy_engine.safe_output import SafeText
 
-    return _typed(
-        SafeText.literal_template(
-            "could not open {file}: file not found.", texts={"file": place_text(place)}
-        )
-    )
+    return _typed(SafeText.const("could not open the scan: file not found."))
 
 
 def load_bad_json(place: Locator) -> SafeText:

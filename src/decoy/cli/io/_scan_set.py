@@ -126,7 +126,7 @@ def select_table(scan_set: dict[str, Any], table: str | None) -> dict[str, Any]:
     for t in tables:
         if t["name"] == table:
             return dict(t)
-    raise ScanSetFormatError(_text.no_such_table(table, names))
+    raise ScanSetFormatError(_text.no_such_table(names))
 
 
 def _from_core(data: dict[str, Any]) -> dict[str, Any]:

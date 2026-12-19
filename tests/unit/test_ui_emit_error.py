@@ -151,3 +151,28 @@ def test_json_error_context_renders_typed_text(capsys) -> None:
     emit_error(_state("json"), "fit", _t("bad input"), context={"why": _t("fixed words")})
 
     assert json.loads(capsys.readouterr().out)["why"] == "fixed words"
+
+
+def test_json_error_context_keeps_colliding_keys_apart_at_every_depth(capsys) -> None:
+    """Two keys that display alike both survive, top level and nested, and no password does."""
+    emit_error(
+        _state("json"),
+        "fit",
+        _t("bad input"),
+        context={
+            "https://a:F31PASSWORD@h/x": 1,
+            "https://b:F31PASSWORD@h/y": 2,
+            "nested": {"https://a:F31PASSWORD@h/x": 3, "https://b:F31PASSWORD@h/y": 4},
+        },
+    )
+
+    out = capsys.readouterr().out
+    assert "F31PASSWORD" not in out
+    doc = json.loads(out)
+    assert (doc["https://h"], doc["https://h (2)"]) == (1, 2)
+    assert doc["nested"] == {"https://h": 3, "https://h (2)": 4}
+
+
+def test_a_displayed_key_may_not_shadow_a_fixed_member(capsys) -> None:
+    with pytest.raises(ValueError, match="fixed members"):
+        emit_error(_state("json"), "fit", _t("bad input"), context={"error": "x"})
