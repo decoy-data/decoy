@@ -21,7 +21,6 @@ from decoy.ui.output import ErrorContext, closed_context, error_context
 if TYPE_CHECKING:
     from decoy.cli.run._context import RunContext
 
-_VERSION_KEYS = frozenset({"registry_version", "schema_version"})
 _VERSION = re.compile(r"\d{1,6}(\.\d{1,6}){0,3}")
 _PATH_KEYS = frozenset({"path", "output_dir", "report", "report_path"})
 # Fields whose value may be a closed-vocabulary word. The key name alone never grants trust: the
@@ -70,7 +69,7 @@ def typed(value: object, *, key: str = "") -> object:
     if isinstance(value, str):
         if key in _PATH_KEYS:
             return path_text(value)
-        if key in _VERSION_KEYS and _VERSION.fullmatch(value):
+        if (key == "version" or key.endswith("_version")) and _VERSION.fullmatch(value):
             return token_text(value)
         if key in _TOKEN_KEYS and value in _closed_words():
             return token_text(value)
