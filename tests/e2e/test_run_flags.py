@@ -147,6 +147,9 @@ def test_explain_plan_human_renders_execution_route(clean_config: Path):
     assert "Execution route" in result.stdout
     assert "Route:" in result.stdout
     assert "Reason:" in result.stdout
+    # A route or reason the renderer could not read prints as `?`.
+    assert "Route: ?" not in result.stdout
+    assert "Reason: ?" not in result.stdout
     # It points per-column seekers at the pre-run compile path.
     assert "validate compile --explain" in result.stdout
     # It is NOT the per-column masking rationale `compile --explain` renders:

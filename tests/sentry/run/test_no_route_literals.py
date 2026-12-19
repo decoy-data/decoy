@@ -36,32 +36,37 @@ def _docstring_ids(tree: ast.AST) -> set[int]:
     return ids
 
 
+def _str(node: ast.AST | None) -> list[ast.Constant]:
+    return [node] if isinstance(node, ast.Constant) and isinstance(node.value, str) else []
+
+
+def _holds_a_label(names: list[str]) -> bool:
+    return any(word in name.lower() for name in names for word in ("label", "state", "route"))
+
+
+def _constants_reaching_a_label(node: ast.AST) -> list[ast.Constant]:
+    if isinstance(node, ast.JoinedStr):
+        return [c for part in node.values for c in _str(part)]
+    if isinstance(node, ast.Return):
+        return _str(node.value)
+    if isinstance(node, ast.Dict):
+        return [c for value in node.values for c in _str(value)]
+    if isinstance(node, ast.Assign):
+        names = [t.id for t in node.targets if isinstance(t, ast.Name)]
+        return _str(node.value) if _holds_a_label(names) else []
+    if isinstance(node, ast.AnnAssign):
+        named = isinstance(node.target, ast.Name) and _holds_a_label([node.target.id])
+        return _str(node.value) if named else []
+    if isinstance(node, ast.keyword):
+        return _str(node.value) if node.arg and _holds_a_label([node.arg]) else []
+    return []
+
+
 def _flows_to_a_label(tree: ast.AST) -> list[ast.Constant]:
     """String constants a route word can reach a label or state through: an f-string part, a
-    `return` value, a dict value, or the value assigned to a name that holds a label or state."""
-    found: list[ast.Constant] = []
-
-    def add(node: ast.AST | None) -> None:
-        if isinstance(node, ast.Constant) and isinstance(node.value, str):
-            found.append(node)
-
-    for node in ast.walk(tree):
-        if isinstance(node, ast.JoinedStr):
-            for part in node.values:
-                add(part)
-        elif isinstance(node, ast.Return):
-            add(node.value)
-        elif isinstance(node, ast.Dict):
-            for value in node.values:
-                add(value)
-        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
-            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            names = [t.id for t in targets if isinstance(t, ast.Name)]
-            if any(word in name.lower() for name in names for word in ("label", "state", "route")):
-                add(node.value)
-        elif isinstance(node, ast.keyword) and node.arg in ("label", "state", "route"):
-            add(node.value)
-    return found
+    `return` value, a dict value, or the value assigned to a name or keyword that holds a label,
+    state or route."""
+    return [c for node in ast.walk(tree) for c in _constants_reaching_a_label(node)]
 
 
 def _execution_mode_reads(tree: ast.AST, skip: set[int]) -> list[ast.Constant]:
