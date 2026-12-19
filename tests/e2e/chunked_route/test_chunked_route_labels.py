@@ -81,9 +81,10 @@ def test_chunked_label_is_native_with_a_companion(tmp_path: Path):
 
 
 @_requires_real_companion
-def test_chunked_label_is_mixed_for_one_native_and_one_no_kernel_table(tmp_path: Path):
+def test_chunked_label_is_native_for_a_compiled_table_beside_an_arrow_text_table(tmp_path: Path):
+    # Engine 0.28.18: compiled plus Arrow `text_redact` reads `native`; `mixed` needs a Python table.
     payload = _chunked_labels(tmp_path, native=True, no_kernel=True)
-    assert payload["native_route"]["label"] == "chunked (mixed)"
+    assert payload["native_route"]["label"] == "chunked (native)"
 
 
 def test_native_with_chunked_says_the_chunked_text(tmp_path: Path):

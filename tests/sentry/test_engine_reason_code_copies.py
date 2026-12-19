@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from tests.sentry._docstrings import docstring_ids
 from tests.sentry._ratchet import load_allowlist
 
 _ROOT = Path(__file__).resolve().parents[2]
@@ -54,22 +55,12 @@ def engine_codes() -> frozenset[str]:
     return frozenset(s.code for s in specs() if "_" in s.code or "." in s.code)
 
 
-def _docstring_ids(tree: ast.AST) -> set[int]:
-    ids: set[int] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-            first = node.body[0] if node.body else None
-            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
-                ids.add(id(first.value))
-    return ids
-
-
 def scan(src: Path, codes: frozenset[str]) -> Counter[tuple[str, str]]:
     """Count (path relative to `src`, code) for every string constant equal to an engine code."""
     found: Counter[tuple[str, str]] = Counter()
     for path in sorted(src.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
-        skip = _docstring_ids(tree)
+        skip = docstring_ids(tree)
         for node in ast.walk(tree):
             if (
                 isinstance(node, ast.Constant)

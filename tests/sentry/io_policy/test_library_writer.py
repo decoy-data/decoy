@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from tests.sentry._docstrings import docstring_ids
 from tests.sentry._ratchet import load_allowlist
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -56,16 +57,6 @@ LITERAL_ALLOWLIST: tuple[AllowedLiteral, ...] = tuple(
     AllowedLiteral(file, e["sites"], e["reason"])
     for file, e in load_allowlist("library-writer-allow").items()
 )
-
-
-def _docstring_ids(tree: ast.AST) -> set[int]:
-    ids: set[int] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-            first = node.body[0] if node.body else None
-            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
-                ids.add(id(first.value))
-    return ids
 
 
 def _private_library_import(node: ast.AST) -> bool:
@@ -174,7 +165,7 @@ def _folder_name_uses(tree: ast.AST) -> list[int]:
 
 
 def _decoy_literals(tree: ast.AST) -> list[int]:
-    skip = _docstring_ids(tree)
+    skip = docstring_ids(tree)
     return [
         node.lineno
         for node in ast.walk(tree)

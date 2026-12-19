@@ -22,6 +22,7 @@ import re
 from pathlib import Path
 
 import pytest
+from tests.sentry._docstrings import docstring_ids
 
 import decoy.cli.io as public
 from decoy.ci.rule_codes import _CLI_GATE_CODES
@@ -36,22 +37,12 @@ _CODE = re.compile(r"(?:layout|report)\.[a-z]+(?:_[a-z]+)+")
 _SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Module)
 
 
-def _docstrings(tree: ast.AST) -> set[int]:
-    found: set[int] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, _SCOPES) and node.body:
-            first = node.body[0]
-            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
-                found.add(id(first.value))
-    return found
-
-
 def literal_findings(source: str, rel: str) -> list[str]:
     """`file:line` of each string literal that carries a `layout.<code>` or `report.<code>` token."""
     if rel == REGISTRY_FILE:
         return []
     tree = ast.parse(source)
-    docs = _docstrings(tree)
+    docs = docstring_ids(tree)
     return [
         f"{rel}:{node.lineno} {match.group(0)}"
         for node in ast.walk(tree)

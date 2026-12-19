@@ -193,11 +193,11 @@ class RouteClassification:
     Every field is read from `decoy_engine.route_summary` (ROA E1/E2, engine #1095 and #1102);
     the CLI keeps no route or backend words of its own. `label` is the engine's
     `<route> (<backend>)` text, or `None` when the run recorded no route. `applicable` is True
-    when the run recorded a backend. `state` is `native`, `arrow`, `python`, `mixed` or `None`.
+    when the run recorded a backend. `state` is the engine's `native_state` word, or `None`.
     """
 
     applicable: bool
-    state: Literal["native", "arrow", "python", "mixed"] | None
+    state: str | None
     label: str | None
     compiled_kernel_ran: bool = False
     planned_route: str | None = None
@@ -373,7 +373,7 @@ def classify_route(quality_metrics: dict[str, Any] | None) -> RouteClassificatio
     summary = route_summary(quality_metrics or {})
     return RouteClassification(
         applicable=summary.native_applicable is True,
-        state=summary.native_state,  # type: ignore[arg-type]
+        state=summary.native_state,
         label=summary.label,
         compiled_kernel_ran=summary.compiled_kernel_ran,
         planned_route=summary.planned_route,

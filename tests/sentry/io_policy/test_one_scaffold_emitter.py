@@ -17,6 +17,7 @@ import ast
 from pathlib import Path
 
 import pytest
+from tests.sentry._docstrings import docstring_ids
 from tests.sentry.io_policy._calls import call_sites
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -31,23 +32,13 @@ def _is_emit(module: str, member: str) -> bool:
     return member == "emit_yaml" and module.split(".")[0] == "decoy"
 
 
-def _docstrings(tree: ast.AST) -> set[int]:
-    found: set[int] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-            first = node.body[0] if node.body else None
-            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
-                found.add(id(first.value))
-    return found
-
-
 def findings(source: str) -> list[str]:
     """What a module outside the owner may not hold, as `line N: what`."""
     out = [
         f"line {line}: yaml dump call" for line, _s in call_sites(source, qualified_match=_is_emit)
     ]
     tree = ast.parse(source)
-    skip = _docstrings(tree)
+    skip = docstring_ids(tree)
     for node in ast.walk(tree):
         if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
             continue

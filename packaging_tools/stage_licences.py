@@ -95,6 +95,7 @@ NO_DECISION = PERMISSIVE | frozenset(
         "CDLA-Permissive-2.0",  # webpki-roots (polars)
         "LLVM-exception",  # the exception of "Apache-2.0 WITH LLVM-exception"
         "LicenseRef-Public-Domain",  # MurmurHash, SQLite
+        "PostgreSQL",  # PostgreSQL parser code (duckdb libpg_query)
         "Qhull",  # Qhull (scipy)
         "Unicode-DFS-2015",  # utf8proc (duckdb, pyarrow)
         "X11",  # ncurses (CPython runtime)

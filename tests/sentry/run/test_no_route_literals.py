@@ -14,26 +14,28 @@ Named limit: a word assembled from parts at run time is invisible.
 from __future__ import annotations
 
 import ast
+import typing
 from pathlib import Path
+
+import pytest
+from decoy_engine.run_result import NativeRoute
+from tests.sentry._docstrings import docstring_ids
 
 ROOT = Path(__file__).resolve().parents[3]
 SRC = ROOT / "src" / "decoy"
 FILES = ("_native_gate.py", "api.py")
 PACKAGES = ("cli/run",)
-WORDS = frozenset(
-    {"full_frame", "sequential", "out_of_core", "chunked", "compiled", "pandas", "unified_slice"}
+# The state words come from the engine's public run-result schema, so a new state is caught
+# without an edit here. The route words are the engine's route vocabulary; the last three are
+# older backend words the engine still reads.
+STATES = frozenset(
+    arg
+    for part in typing.get_args(typing.get_type_hints(NativeRoute)["state"])
+    for arg in typing.get_args(part)
 )
+ROUTES = frozenset({"full_frame", "sequential", "out_of_core", "chunked"})
+WORDS = STATES | ROUTES | {"compiled", "pandas", "unified_slice"}
 KEY = "execution_mode"
-
-
-def _docstring_ids(tree: ast.AST) -> set[int]:
-    ids: set[int] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-            body = node.body
-            if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
-                ids.add(id(body[0].value))
-    return ids
 
 
 def _str(node: ast.AST | None) -> list[ast.Constant]:
@@ -83,7 +85,7 @@ def _execution_mode_reads(tree: ast.AST, skip: set[int]) -> list[ast.Constant]:
 
 def violations(source: str, rel: str) -> list[str]:
     tree = ast.parse(source)
-    skip = _docstring_ids(tree)
+    skip = docstring_ids(tree)
     found = [
         f"{rel}:{node.lineno}: route word {node.value!r} built in the CLI"
         for node in _flows_to_a_label(tree)
@@ -119,6 +121,17 @@ def test_cli_builds_no_route_label() -> None:
         rel = path.relative_to(SRC).as_posix()
         out.extend(violations(path.read_text(encoding="utf-8"), rel))
     assert out == []
+
+
+def test_the_vocabulary_holds_every_current_state_and_route() -> None:
+    assert {"native", "arrow", "python", "mixed"} <= STATES
+    assert STATES | ROUTES <= WORDS
+
+
+@pytest.mark.parametrize("word", sorted(STATES | ROUTES))
+def test_each_current_state_and_route_is_caught(word: str) -> None:
+    assert violations(f'def f():\n    return "{word}"\n', "x.py")
+    assert violations(f'state = "{word}"\n', "x.py")
 
 
 def test_seeded_route_word_is_caught() -> None:

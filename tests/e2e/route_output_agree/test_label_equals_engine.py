@@ -176,7 +176,6 @@ class Shape:
     build: Callable[[Path], Path]
     flags: tuple[str, ...] = ()
     engine_kwargs: dict = field(default_factory=dict)
-    byte_estimate_off: bool = False
     route: str | None = ""
     planned: str | None = None
     transitions: tuple[tuple[str, str, str], ...] = ()
@@ -192,7 +191,9 @@ SHAPES = {
         _three_tables, engine_kwargs={"auto_chunk_threshold_rows": 1}, route="chunked"
     ),
     "sequential": Shape(
-        lambda p: _write(p, _fk_config(p, faker=True)), byte_estimate_off=True, route="sequential"
+        lambda p: _write(p, _fk_config(p, faker=True)),
+        engine_kwargs={"execution_mode": "sequential"},
+        route="sequential",
     ),
     "out_of_core": Shape(lambda p: _write(p, _fk_config(p, faker=False)), route="out_of_core"),
     "out_of_core_stream": Shape(
@@ -235,10 +236,6 @@ def _capture(monkeypatch: pytest.MonkeyPatch, shape: Shape) -> list[dict]:
         return result
 
     monkeypatch.setattr(decoy_engine, "run_pipeline", spy)
-    if shape.byte_estimate_off:
-        from decoy_engine.execution import _pipeline_routing
-
-        monkeypatch.setattr(_pipeline_routing, "USE_BYTE_ESTIMATE_ROUTING", False)
     return seen
 
 

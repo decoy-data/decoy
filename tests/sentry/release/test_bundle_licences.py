@@ -52,6 +52,7 @@ NO_DECISION = PERMISSIVE | {
     "CDLA-Permissive-2.0",  # webpki-roots (polars)
     "LLVM-exception",
     "LicenseRef-Public-Domain",  # MurmurHash, SQLite
+    "PostgreSQL",  # PostgreSQL parser code (duckdb libpg_query)
     "Qhull",  # Qhull (scipy)
     "Unicode-DFS-2015",  # utf8proc (duckdb, pyarrow): permissive
     "X11",  # ncurses (CPython runtime)

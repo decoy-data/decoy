@@ -669,20 +669,23 @@ components = [
 [[wheel]]
 filename = "duckdb-1.5.4-cp312-cp312-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl"
 sha256 = "0cda263d8c20addb8d4f95464787cbe0af1144f7ab7e21db3709fb826ee01725"
-review = { by = "claude-reviewer-agent", date = "2026-12-19", upstream = ["https://github.com/duckdb/duckdb-python/tree/v1.5.4", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.4/pyproject.toml", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.4/cmake/duckdb_loader.cmake", "https://github.com/duckdb/duckdb/tree/v1.5.4/third_party", "https://github.com/duckdb/duckdb/tree/v1.5.4/extension", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/libpg_query/src_backend_parser_gram.cpp", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/libpg_query/src_backend_parser_scan.cpp", "https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt", "https://raw.githubusercontent.com/westes/flex/v2.6.4/COPYING", "https://raw.githubusercontent.com/martinus/robin-hood-hashing/3.11.5/LICENSE", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/src/include/duckdb/storage/compression/alp/algorithm/LICENSE"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-19", upstream = ["https://github.com/duckdb/duckdb-python/tree/v1.5.4", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.4/pyproject.toml", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.4/cmake/duckdb_loader.cmake", "https://github.com/duckdb/duckdb/tree/v1.5.4/third_party", "https://github.com/duckdb/duckdb/tree/v1.5.4/third_party/hyperloglog", "https://github.com/duckdb/duckdb/blob/v1.5.4/third_party/concurrentqueue/lightweightsemaphore.h", "https://github.com/duckdb/duckdb/blob/v1.5.4/third_party/tdigest/NOTICES", "https://www.postgresql.org/about/licence/", "https://github.com/duckdb/duckdb/tree/v1.5.4/extension", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/libpg_query/src_backend_parser_gram.cpp", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/libpg_query/src_backend_parser_scan.cpp", "https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt", "https://raw.githubusercontent.com/westes/flex/v2.6.4/COPYING", "https://raw.githubusercontent.com/martinus/robin-hood-hashing/3.11.5/LICENSE", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/src/include/duckdb/storage/compression/alp/algorithm/LICENSE"] }
 components = [
   { name = "duckdb", spdx = "MIT", text = "wheel:duckdb-1.5.4.dist-info/licenses/LICENSE", covers = [] },
   { name = "brotli", spdx = "MIT", text = "staged:components/duckdb-brotli-1.5.4/LICENSE", covers = [] },
   { name = "concurrentqueue", spdx = "BSD-2-Clause", text = "staged:components/duckdb-concurrentqueue-1.5.4/LICENSE", covers = [] },
+  { name = "lightweightsemaphore", spdx = "Zlib", text = "staged:components/duckdb-lightweightsemaphore-1.5.4/LICENSE", covers = [] },
   { name = "fast_float", spdx = "MIT", text = "staged:components/duckdb-fast-float-1.5.4/LICENSE", covers = [] },
   { name = "fastpforlib", spdx = "Apache-2.0", text = "staged:components/duckdb-fastpforlib-1.5.4/LICENSE", covers = [] },
   { name = "fmt", spdx = "MIT", text = "staged:components/duckdb-fmt-1.5.4/LICENSE", covers = [] },
   { name = "fsst", spdx = "MIT", text = "staged:components/duckdb-fsst-1.5.4/LICENSE", covers = [] },
   { name = "httplib", spdx = "MIT", text = "staged:components/duckdb-httplib-1.5.4/LICENSE", covers = [] },
   { name = "hyperloglog", spdx = "MIT", text = "staged:components/duckdb-hyperloglog-1.5.4/LICENSE", covers = [] },
+  { name = "redis-hyperloglog-and-sds", spdx = "BSD-3-Clause", text = "staged:components/duckdb-redis-hll-sds-1.5.4/LICENSE", covers = [] },
   { name = "jaro_winkler", spdx = "MIT", text = "staged:components/duckdb-jaro-winkler-1.5.4/LICENSE", covers = [] },
   { name = "jemalloc", spdx = "BSD-2-Clause", text = "staged:components/duckdb-jemalloc-1.5.4/LICENSE", covers = [] },
   { name = "libpg_query", spdx = "BSD-3-Clause", text = "staged:components/duckdb-libpg-query-1.5.4/LICENSE", covers = [] },
+  { name = "postgresql-parser-code", spdx = "PostgreSQL", text = "staged:components/duckdb-postgresql-parser-1.5.4/LICENSE", covers = [] },
   { name = "lz4", spdx = "BSD-2-Clause", text = "staged:components/duckdb-lz4-1.5.4/LICENSE", covers = [] },
   { name = "mbedtls", spdx = "Apache-2.0", text = "staged:components/duckdb-mbedtls-1.5.4/LICENSE", covers = [] },
   { name = "miniz", spdx = "MIT", text = "staged:components/duckdb-miniz-1.5.4/LICENSE", covers = [] },
@@ -1073,20 +1076,23 @@ components = [
 [[wheel]]
 filename = "duckdb-1.5.4-cp312-cp312-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl"
 sha256 = "8f935ef210ab00bc94bb1e3052697adaa36bb0ce7bdfeda8b0f34e2ff1643870"
-review = { by = "claude-reviewer-agent", date = "2026-12-19", upstream = ["https://github.com/duckdb/duckdb-python/tree/v1.5.4", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.4/pyproject.toml", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.4/cmake/duckdb_loader.cmake", "https://github.com/duckdb/duckdb/tree/v1.5.4/third_party", "https://github.com/duckdb/duckdb/tree/v1.5.4/extension", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/libpg_query/src_backend_parser_gram.cpp", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/libpg_query/src_backend_parser_scan.cpp", "https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt", "https://raw.githubusercontent.com/westes/flex/v2.6.4/COPYING", "https://raw.githubusercontent.com/martinus/robin-hood-hashing/3.11.5/LICENSE", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/src/include/duckdb/storage/compression/alp/algorithm/LICENSE"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-19", upstream = ["https://github.com/duckdb/duckdb-python/tree/v1.5.4", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.4/pyproject.toml", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.4/cmake/duckdb_loader.cmake", "https://github.com/duckdb/duckdb/tree/v1.5.4/third_party", "https://github.com/duckdb/duckdb/tree/v1.5.4/third_party/hyperloglog", "https://github.com/duckdb/duckdb/blob/v1.5.4/third_party/concurrentqueue/lightweightsemaphore.h", "https://github.com/duckdb/duckdb/blob/v1.5.4/third_party/tdigest/NOTICES", "https://www.postgresql.org/about/licence/", "https://github.com/duckdb/duckdb/tree/v1.5.4/extension", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/libpg_query/src_backend_parser_gram.cpp", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/libpg_query/src_backend_parser_scan.cpp", "https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt", "https://raw.githubusercontent.com/westes/flex/v2.6.4/COPYING", "https://raw.githubusercontent.com/martinus/robin-hood-hashing/3.11.5/LICENSE", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/src/include/duckdb/storage/compression/alp/algorithm/LICENSE"] }
 components = [
   { name = "duckdb", spdx = "MIT", text = "wheel:duckdb-1.5.4.dist-info/licenses/LICENSE", covers = [] },
   { name = "brotli", spdx = "MIT", text = "staged:components/duckdb-brotli-1.5.4/LICENSE", covers = [] },
   { name = "concurrentqueue", spdx = "BSD-2-Clause", text = "staged:components/duckdb-concurrentqueue-1.5.4/LICENSE", covers = [] },
+  { name = "lightweightsemaphore", spdx = "Zlib", text = "staged:components/duckdb-lightweightsemaphore-1.5.4/LICENSE", covers = [] },
   { name = "fast_float", spdx = "MIT", text = "staged:components/duckdb-fast-float-1.5.4/LICENSE", covers = [] },
   { name = "fastpforlib", spdx = "Apache-2.0", text = "staged:components/duckdb-fastpforlib-1.5.4/LICENSE", covers = [] },
   { name = "fmt", spdx = "MIT", text = "staged:components/duckdb-fmt-1.5.4/LICENSE", covers = [] },
   { name = "fsst", spdx = "MIT", text = "staged:components/duckdb-fsst-1.5.4/LICENSE", covers = [] },
   { name = "httplib", spdx = "MIT", text = "staged:components/duckdb-httplib-1.5.4/LICENSE", covers = [] },
   { name = "hyperloglog", spdx = "MIT", text = "staged:components/duckdb-hyperloglog-1.5.4/LICENSE", covers = [] },
+  { name = "redis-hyperloglog-and-sds", spdx = "BSD-3-Clause", text = "staged:components/duckdb-redis-hll-sds-1.5.4/LICENSE", covers = [] },
   { name = "jaro_winkler", spdx = "MIT", text = "staged:components/duckdb-jaro-winkler-1.5.4/LICENSE", covers = [] },
   { name = "jemalloc", spdx = "BSD-2-Clause", text = "staged:components/duckdb-jemalloc-1.5.4/LICENSE", covers = [] },
   { name = "libpg_query", spdx = "BSD-3-Clause", text = "staged:components/duckdb-libpg-query-1.5.4/LICENSE", covers = [] },
+  { name = "postgresql-parser-code", spdx = "PostgreSQL", text = "staged:components/duckdb-postgresql-parser-1.5.4/LICENSE", covers = [] },
   { name = "lz4", spdx = "BSD-2-Clause", text = "staged:components/duckdb-lz4-1.5.4/LICENSE", covers = [] },
   { name = "mbedtls", spdx = "Apache-2.0", text = "staged:components/duckdb-mbedtls-1.5.4/LICENSE", covers = [] },
   { name = "miniz", spdx = "MIT", text = "staged:components/duckdb-miniz-1.5.4/LICENSE", covers = [] },
@@ -1475,19 +1481,22 @@ components = [
 [[wheel]]
 filename = "duckdb-1.5.4-cp312-cp312-macosx_11_0_arm64.whl"
 sha256 = "ff96d2a342b200e1ec6f1f19986c77f4ac16a49b6112f71c5b763989203a9d60"
-review = { by = "claude-reviewer-agent", date = "2026-12-19", upstream = ["https://github.com/duckdb/duckdb-python/tree/v1.5.4", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.4/pyproject.toml", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.4/cmake/duckdb_loader.cmake", "https://github.com/duckdb/duckdb/tree/v1.5.4/third_party", "https://github.com/duckdb/duckdb/tree/v1.5.4/extension", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/libpg_query/src_backend_parser_gram.cpp", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/libpg_query/src_backend_parser_scan.cpp", "https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt", "https://raw.githubusercontent.com/westes/flex/v2.6.4/COPYING", "https://raw.githubusercontent.com/martinus/robin-hood-hashing/3.11.5/LICENSE", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/src/include/duckdb/storage/compression/alp/algorithm/LICENSE"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-19", upstream = ["https://github.com/duckdb/duckdb-python/tree/v1.5.4", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.4/pyproject.toml", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.4/cmake/duckdb_loader.cmake", "https://github.com/duckdb/duckdb/tree/v1.5.4/third_party", "https://github.com/duckdb/duckdb/tree/v1.5.4/third_party/hyperloglog", "https://github.com/duckdb/duckdb/blob/v1.5.4/third_party/concurrentqueue/lightweightsemaphore.h", "https://github.com/duckdb/duckdb/blob/v1.5.4/third_party/tdigest/NOTICES", "https://www.postgresql.org/about/licence/", "https://github.com/duckdb/duckdb/tree/v1.5.4/extension", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/libpg_query/src_backend_parser_gram.cpp", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/libpg_query/src_backend_parser_scan.cpp", "https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt", "https://raw.githubusercontent.com/westes/flex/v2.6.4/COPYING", "https://raw.githubusercontent.com/martinus/robin-hood-hashing/3.11.5/LICENSE", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/src/include/duckdb/storage/compression/alp/algorithm/LICENSE"] }
 components = [
   { name = "duckdb", spdx = "MIT", text = "wheel:duckdb-1.5.4.dist-info/licenses/LICENSE", covers = [] },
   { name = "brotli", spdx = "MIT", text = "staged:components/duckdb-brotli-1.5.4/LICENSE", covers = [] },
   { name = "concurrentqueue", spdx = "BSD-2-Clause", text = "staged:components/duckdb-concurrentqueue-1.5.4/LICENSE", covers = [] },
+  { name = "lightweightsemaphore", spdx = "Zlib", text = "staged:components/duckdb-lightweightsemaphore-1.5.4/LICENSE", covers = [] },
   { name = "fast_float", spdx = "MIT", text = "staged:components/duckdb-fast-float-1.5.4/LICENSE", covers = [] },
   { name = "fastpforlib", spdx = "Apache-2.0", text = "staged:components/duckdb-fastpforlib-1.5.4/LICENSE", covers = [] },
   { name = "fmt", spdx = "MIT", text = "staged:components/duckdb-fmt-1.5.4/LICENSE", covers = [] },
   { name = "fsst", spdx = "MIT", text = "staged:components/duckdb-fsst-1.5.4/LICENSE", covers = [] },
   { name = "httplib", spdx = "MIT", text = "staged:components/duckdb-httplib-1.5.4/LICENSE", covers = [] },
   { name = "hyperloglog", spdx = "MIT", text = "staged:components/duckdb-hyperloglog-1.5.4/LICENSE", covers = [] },
+  { name = "redis-hyperloglog-and-sds", spdx = "BSD-3-Clause", text = "staged:components/duckdb-redis-hll-sds-1.5.4/LICENSE", covers = [] },
   { name = "jaro_winkler", spdx = "MIT", text = "staged:components/duckdb-jaro-winkler-1.5.4/LICENSE", covers = [] },
   { name = "libpg_query", spdx = "BSD-3-Clause", text = "staged:components/duckdb-libpg-query-1.5.4/LICENSE", covers = [] },
+  { name = "postgresql-parser-code", spdx = "PostgreSQL", text = "staged:components/duckdb-postgresql-parser-1.5.4/LICENSE", covers = [] },
   { name = "lz4", spdx = "BSD-2-Clause", text = "staged:components/duckdb-lz4-1.5.4/LICENSE", covers = [] },
   { name = "mbedtls", spdx = "Apache-2.0", text = "staged:components/duckdb-mbedtls-1.5.4/LICENSE", covers = [] },
   { name = "miniz", spdx = "MIT", text = "staged:components/duckdb-miniz-1.5.4/LICENSE", covers = [] },
