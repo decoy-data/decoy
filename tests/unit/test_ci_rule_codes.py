@@ -58,10 +58,10 @@ def _literals(node: ast.AST) -> list[str]:
     if isinstance(node, ast.Call) and _call_name(node) == "for_reason":
         bound = _bound_reason(node)
         return [] if bound is None else _reason_argument_literals(bound, bound)
-    if isinstance(node, ast.Call) and _call_name(node) == "get" and node.args:
-        # `mapping.get("outcome")` names a member to look up, not a code; its default can be one.
-        rest = [*node.args[1:], *(kw.value for kw in node.keywords)]
-        return [s for part in [node.func, *rest] for s in _literals(part)]
+    if isinstance(node, ast.IfExp):
+        # The test only picks a branch (`env.get("outcome") == "oom_killed"`); the value is
+        # one of the two branches, so only they can carry a code.
+        return [*_literals(node.body), *_literals(node.orelse)]
     if isinstance(node, ast.Constant):
         return [node.value] if isinstance(node.value, str) else []
     return [s for child in ast.iter_child_nodes(node) for s in _literals(child)]
@@ -309,10 +309,10 @@ def test_the_engine_code_set_is_not_vacuous() -> None:
     [
         # The family word is a lookup key; the code element is a real code and is kept.
         ('ReasonRecord.for_reason(("route", "some_code"))', ["some_code"]),
-        # A code held in a conditional expression is read as before.
+        # Both branches of a conditional are read; the selector in its test is not.
         (
-            'ReasonRecord.for_reason(A if outcome == "oom_killed" else B)',
-            ["oom_killed"],
+            'ReasonRecord.for_reason("a" if outcome == "oom_killed" else "b")',
+            ["a", "b"],
         ),
         # `reason=` binds the same parameter as the first positional argument.
         ('ReasonRecord.for_reason(reason=("route", "some_code"))', ["some_code"]),
@@ -335,7 +335,10 @@ def test_the_scanner_skips_only_the_family_of_a_reason_pair(
         'ReasonRecord.for_reason(reason=("route", "some_code"))',
         'outer(reason=ReasonRecord.for_reason(reason=("route", "some_code")))',
         'ReasonRecord.for_reason(("route", "some_code"), phase="fit", context={"errors": 1})',
-        'ReasonRecord.for_reason(A if env.get("outcome") == "some_code" else B)',
+        'ReasonRecord.for_reason("some_code" if env.get("outcome") == "oom" else B)',
+        'ReasonRecord.for_reason(A if env.get("outcome") == "oom" else "some_code")',
+        # A lookup default is a value: an unset ContextVar returns it.
+        'emit(code=current_reason.get("some_code"))',
     ],
 )
 def test_the_full_scanner_reads_every_reason_spelling_the_same_way(source: str) -> None:
