@@ -366,7 +366,7 @@ def build_scaffold(
         gate_refusal = scan_refusal_fields(exc)
     if gate_refusal is not None:
         refuse(state, gate_refusal[0], code=gate_refusal[1])
-    preflight(state, {}, pre_scan, command="init")
+    preflight(state, pre_scan, command="init")
 
     with _Contained() as scanning:
         run = scan_descriptors(prepared, rows=rows, strategy="head", pre_scan=pre_scan)

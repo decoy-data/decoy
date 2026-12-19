@@ -12,7 +12,7 @@ from decoy_engine import ModelStatus, classifier_status, ner_status
 from decoy_engine.detection.ner import DEFAULT_NER_MODEL
 from decoy_engine.safe_output import SafeText
 
-from decoy._safe_messages import name_text, render
+from decoy._safe_messages import render
 from decoy.cli.extras import install_line
 
 _CLASSIFIER_HINTS = {
@@ -47,12 +47,8 @@ def hint(status: ModelStatus) -> SafeText | None:
     model = status.model_id or DEFAULT_NER_MODEL
     if model == DEFAULT_NER_MODEL:
         return _NER_HINT
-    return cast(
-        "SafeText",
-        SafeText.literal_template(
-            "run `decoy models install ner --model {model}`.", texts={"model": name_text(model)}
-        ),
-    )
+    # A non-default model is named by the user, so the hint shows a placeholder, never the name.
+    return cast("SafeText", SafeText.const("run `decoy models install ner --model NAME`."))
 
 
 def row(status: ModelStatus) -> dict[str, Any]:

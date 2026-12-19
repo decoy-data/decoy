@@ -63,7 +63,7 @@ def test_scan_usage_error_prints_its_typed_text_and_hint(work: Path) -> None:
     """Mutation: let `ScanUsageError` keep a plain str (the canary is then planted below)."""
     result = runner.invoke(app, ["scan", "people.csv"])
     assert result.exit_code == 1
-    assert "people.csv: say whether the first row is a header." in result.stderr
+    assert "the source file: say whether the first row is a header." in result.stderr
     assert "pass --has-header (row 1 holds the column names)" in result.stderr
 
 
@@ -85,7 +85,7 @@ def test_scan_bad_json_file_names_no_decoder_text(work: Path) -> None:
     result = runner.invoke(app, ["scan", "fields", "bad.json"])
     assert result.exit_code == 1
     _clean(result)
-    assert "could not parse bad.json as JSON." in result.stderr
+    assert "could not parse the scan file as JSON." in result.stderr
 
 
 def test_scan_show_field_operand_goes_through_the_display_rule(work: Path) -> None:

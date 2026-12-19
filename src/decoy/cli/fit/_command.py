@@ -36,7 +36,6 @@ from decoy.cli.gen import (
     unreadable_text,
 )
 from decoy.cli.io import side_file_default
-from decoy.safe_url import display_path
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.theme import code, hint, success, warn
 
@@ -301,7 +300,6 @@ def fit(
             message,
             code=err_code,
             hint=hint_text,
-            context={"source": display_path(source)},
         )
 
     def _emit_dp_refused(refusal: Any) -> None:

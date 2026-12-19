@@ -249,7 +249,7 @@ def _check_header_flags(
         if len(paths) != 1 or len(csv_files) != 1:
             raise ScanUsageError(_scan_text.names_one_csv(spelling.api))
     if csv_files and has_header is None:
-        raise ScanUsageError(*_scan_text.header_unsaid(csv_files[0], spelling.api))
+        raise ScanUsageError(*_scan_text.header_unsaid(spelling.api))
     if csv_files and has_header is False and names is None:
         raise ScanUsageError(*_scan_text.no_header_needs_names(spelling.api))
 
@@ -257,9 +257,9 @@ def _check_header_flags(
 def _check_files(paths: Sequence[Locator]) -> None:
     for p in paths:
         if p.path.is_dir():
-            raise ScanUsageError(_scan_text.is_directory(p))
+            raise ScanUsageError(_scan_text.is_directory())
         if not p.path.exists():
-            raise ScanUsageError(_scan_text.file_not_found(p))
+            raise ScanUsageError(_scan_text.file_not_found())
 
 
 def resolve_sources(
@@ -286,7 +286,7 @@ def resolve_sources(
     for p in locs:
         name = table_name_from_path(p.path)
         if name in shown:
-            raise ScanUsageError(*_scan_text.table_collision(shown[name], p, name))
+            raise ScanUsageError(*_scan_text.table_collision())
         shown[name] = p
     kinds = [_kind(p, fmt) for p in locs]
     names = _split_names(column_names, spelling) if column_names is not None else None
@@ -318,7 +318,7 @@ def _layout_columns(layout: Locator | list[dict] | None, spelling: ScanSpelling)
     if layout is None:
         raise ScanUsageError(*_scan_text.layout_required(spelling.api))
     if isinstance(layout, Locator) and not layout.path.exists():
-        raise ScanUsageError(_scan_text.layout_not_found(layout))
+        raise ScanUsageError(_scan_text.layout_not_found())
     columns: list[dict] | None = None
     try:
         if isinstance(layout, Locator):
@@ -330,9 +330,7 @@ def _layout_columns(layout: Locator | list[dict] | None, spelling: ScanSpelling)
     # Raised outside the handler with fixed text: the parser's message quotes the rejected
     # layout literal, and the error must not chain to it.
     if columns is None:
-        raise ScanUsageError(
-            _scan_text.layout_unparsable(layout if isinstance(layout, Locator) else None)
-        )
+        raise ScanUsageError(_scan_text.layout_unparsable(isinstance(layout, Locator)))
     return columns
 
 
@@ -343,12 +341,11 @@ def _layout_columns(layout: Locator | list[dict] | None, spelling: ScanSpelling)
 
 def _emit_error(
     state: OutputState,
-    where: dict[str, Any],
     message: SafeText,
     hint_text: SafeText | None,
     code: str | None = None,
 ) -> None:
-    emit_error(state, "scan", message, code=code, hint=hint_text, context=where)
+    emit_error(state, "scan", message, code=code, hint=hint_text)
 
 
 def _failure_message(exc: Exception) -> SafeText:
@@ -627,8 +624,6 @@ def run_scan(
     saving: ScanSaveRequest | None = None,
 ) -> None:
     """The body of `decoy scan SOURCES...`. Exits through `typer.Exit`."""
-    given = [str(Locator(str(p))) for p in sources]
-    where: dict[str, Any] = {"source": given[0]} if len(given) == 1 else {"sources": given}
     streamed = is_stdout_output(out)
     gate_refusal: tuple[SafeText, str | None] | None = None
     try:
@@ -641,7 +636,7 @@ def run_scan(
         check_scan_options(rows, strategy)
         prepared = scan_prepared_sources({"sources": descriptors}, base_dir=Path.cwd())
     except (ScanUsageError, _detectors.DetectorsUsageError) as exc:
-        _emit_error(state, where, text_of(exc), getattr(exc, "hint_text", None))
+        _emit_error(state, text_of(exc), getattr(exc, "hint_text", None))
         raise typer.Exit(code=EXIT_INPUT) from None
     except scan_gate_refusals() as exc:
         # The engine's coded refusal names a table or key, never a value. Emitted below, after the
@@ -649,7 +644,7 @@ def run_scan(
         # so this is a usage-class refusal (exit 1) and not a scan failure (exit 3).
         gate_refusal = scan_refusal_fields(exc)
     if gate_refusal is not None:
-        _emit_error(state, where, gate_refusal[0], None, gate_refusal[1])
+        _emit_error(state, gate_refusal[0], None, gate_refusal[1])
         raise typer.Exit(code=EXIT_INPUT)
     out_path: Path | None = out if (out is not None and not streamed) else None
     if out_path is not None:
@@ -660,12 +655,12 @@ def run_scan(
         inputs = [*sources, *([layout] if layout is not None else [])]
         protected = tuple((Phrase.INPUT_FILE, p) for p in inputs)
         if resolved_output_collisions(declared, protected=protected) is not None:
-            _emit_error(state, where, _scan_text.output_is_input(), None, "scan.output_is_input")
+            _emit_error(state, _scan_text.output_is_input(), None, "scan.output_is_input")
             raise typer.Exit(code=EXIT_INPUT)
     # A model that cannot run refuses here, before the first table is read.
-    _detectors.preflight(state, where, pre_scan)
+    _detectors.preflight(state, pre_scan)
     # The detail folder is taken before any read or output write; a refusal exits here.
-    save_plan = saving.open(state, where) if saving else None
+    save_plan = saving.open(state) if saving else None
 
     try:
         with (
@@ -690,10 +685,10 @@ def run_scan(
     if failure is not None:
         if save_plan:
             save_plan.discard()
-        _emit_error(state, where, failure[0], None, failure[1])
+        _emit_error(state, failure[0], None, failure[1])
         raise typer.Exit(code=EXIT_RUNTIME)
 
-    outcome = save_plan.persist(state, where, core, run.result) if save_plan else None
+    outcome = save_plan.persist(state, core, run.result) if save_plan else None
     if streamed:
         emit_json_document(state, core, indent=None)
         if outcome:

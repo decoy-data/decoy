@@ -137,16 +137,43 @@ def label_of(exc: BaseException) -> SafeText:
     return safe_error_label(exc)
 
 
+def engine_summary(exc: BaseException) -> SafeText | None:
+    """The registry summary of the specific reason `exc` carries, else `None`.
+
+    The one decision about engine text on its way to a sink. Only the catalog summary of the
+    error's own registered code passes. The text an engine error was raised with, a cause chain
+    and a rendered exception stay out: a value of type `SafeText` is not proof that no operand
+    rode in with it. A caller with no summary writes its own fixed words for the operation.
+    """
+    from decoy_engine import reason_adapter, reasons
+    from decoy_engine.safe_output import safe_reason_summary
+
+    record = reason_adapter.reason_from_exception(exc)
+    generic = (
+        reasons.decoy.UNEXPECTED_ERROR,
+        reasons.decoy.UNREGISTERED_REASON,
+        reasons.config.UNTAGGED,
+    )
+    if any(record.namespace == r.namespace and str(record.code) == str(r) for r in generic):
+        return None
+    summary = safe_reason_summary(record.namespace, record.code)
+    return cast("SafeText | None", summary)
+
+
 def failure_text(exc: BaseException) -> SafeText:
     """The outbound text for an exception caught at a command boundary.
 
-    An engine error shows its own typed text or catalog summary (`render_failure`); any other
-    class shows its closed label. Never `str(exc)`, `args` or `.message`.
+    An engine error shows the registry summary of its own code (`engine_summary`); any other
+    class, and an engine error with no summary, shows its closed label. Never `str(exc)`,
+    `args`, `.message` or the text the engine raised it with.
     """
     from decoy_engine import DecoyError
-    from decoy_engine.safe_output import render_failure
 
-    return render_failure(exc) if isinstance(exc, DecoyError) else label_of(exc)
+    if isinstance(exc, DecoyError):
+        summary = engine_summary(exc)
+        if summary is not None:
+            return summary
+    return label_of(exc)
 
 
 def own_text(exc: BaseException) -> SafeText:
@@ -191,6 +218,14 @@ def record_sink_miss(site: str, exc: BaseException | None = None) -> SafeText:
         ):
             pass  # the hook must not take a command down; fall to the fixed text
     return cast("SafeText", SafeText.const("Operation failed."))
+
+
+def reject_untyped(site: str) -> None:
+    """Handle an untyped field at a sink: strict checks (either switch) raise `SinkMissError`;
+    production logs one value-free warning and the caller shows a fixed placeholder."""
+    if _strict_plain_text():
+        raise SinkMissError(site)
+    record_sink_miss(site)
 
 
 def checked(value: object, *, site: str, exc: BaseException | None = None) -> SafeText:

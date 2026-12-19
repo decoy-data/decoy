@@ -7,11 +7,10 @@ from pathlib import Path
 import typer
 
 from decoy.cli import evidence
-from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io import ReportTarget
 from decoy.cli.report._html import render_html
 from decoy.cli.report._markdown import render_markdown
-from decoy.cli.report._shared import _load_manifest, _write_out
+from decoy.cli.report._shared import _load_manifest, _write_out, refuse_format
 from decoy.safe_url import display_path
 from decoy.ui.evidence_card import render_manifest_card
 from decoy.ui.output import (
@@ -19,7 +18,7 @@ from decoy.ui.output import (
     emit_json,
     setup_output,
 )
-from decoy.ui.theme import code, error, success
+from decoy.ui.theme import code, success
 
 _SHOW_EPILOG = """\
 Examples:
@@ -107,11 +106,7 @@ def _show(
     if out is not None:
         fmt = (format_ or "html").lower().strip()
         if fmt not in ("html", "markdown", "md"):
-            state.err_console.print(
-                error("error:"),
-                f"unknown format {format_!r}; use 'html' or 'markdown'.",
-            )
-            raise typer.Exit(code=EXIT_INPUT)
+            refuse_format(state, "report show")
         if fmt in ("markdown", "md"):
             content = render_markdown(shown)
         else:

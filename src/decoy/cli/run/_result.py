@@ -40,7 +40,16 @@ from decoy.cli.run._context import (
     output_placement,
     shown_published,
 )
-from decoy.ui.output import OutputMode, emit_error, emit_json
+from decoy.cli.run._error_members import typed_members
+from decoy.ui.output import (
+    ErrorContext,
+    OutputMode,
+    VerifiedResult,
+    emit_error,
+    emit_json,
+    error_context,
+    verified_result,
+)
 from decoy.ui.theme import warn
 
 if TYPE_CHECKING:
@@ -54,6 +63,15 @@ CLEANUP_CODE = "delivery_cleanup_incomplete"
 def cleanup_noted(ctx: RunContext) -> bool:
     """Whether a delivery cleanup left something behind (the warning is on the context)."""
     return any(w["code"] == CLEANUP_CODE for w in ctx._cli_warnings)
+
+
+def _with_cleanup(ctx: RunContext, context: ErrorContext | None) -> ErrorContext:
+    """`context` with the cleanup `warnings` member added when a cleanup was left."""
+    merged = error_context()
+    if context is not None:
+        merged.update(context)
+    merged.update(typed_members(cleanup_member(ctx)))
+    return merged
 
 
 def cleanup_member(ctx: RunContext) -> dict:
@@ -494,11 +512,17 @@ def _write_file(ctx: RunContext, document: Document) -> Document:
 
 
 def members(document: Document) -> dict:
-    """The `--json` members the document adds to an envelope: `result` (when built) and
+    """The `--json` members the document adds to a success envelope: `result` (when built) and
     `result_status`."""
     added: dict = {} if document.payload is None else {"result": document.payload}
     added["result_status"] = document.status
     return added
+
+
+def error_members(document: Document) -> VerifiedResult:
+    """The same members for a failure, audited against the operands of this invocation before
+    anything is written. The one producer of a `VerifiedResult`."""
+    return verified_result(document.payload, document.status)
 
 
 def emit(ctx: RunContext, document: Document, payload: dict | None) -> None:
@@ -544,7 +568,7 @@ def report_error(
     *,
     code: str | None = None,
     hint: SafeText | FallbackText | None = None,
-    context: dict | None = None,
+    context: ErrorContext | None = None,
     human: bool = True,
     human_line: HumanLine | None = None,
     stderr_line: bool = False,
@@ -584,7 +608,8 @@ def report_error(
             text,
             code=code,
             hint=hint,
-            context={**(context or {}), **cleanup_member(ctx), **members(document)},
+            context=_with_cleanup(ctx, context),
+            result=error_members(document),
         )
     elif human:
         emit_error(ctx.state, "run", shown_text, code=shown_code, hint=hint)

@@ -23,7 +23,7 @@ from contextlib import contextmanager
 from enum import Enum
 from pathlib import Path
 
-__all__ = ["Source", "active", "matches", "operand_scope", "record"]
+__all__ = ["Owned", "Source", "active", "matches", "operand_scope", "owned", "record"]
 
 
 class Source(str, Enum):
@@ -59,6 +59,39 @@ def _forms_of(raw: str) -> set[str]:
     return {_fold(form) for form in out if form}
 
 
+class Owned(str):
+    """A word a registry or a validated reader returned, as opposed to one the user typed.
+
+    It is built only by `owned`, which the owner of the lookup calls with the entry it selected.
+    A name, token or path slot unwraps it and skips the operand comparison: the same word typed
+    by the user and found in a registry is shown once, because the registry supplied it.
+    """
+
+    __slots__ = ()
+
+    def __new__(cls, value: str, key: object = None) -> Owned:
+        if key is not _OWNER_KEY:
+            raise TypeError("build an owned word with operands.owned")
+        return super().__new__(cls, value)
+
+    def __reduce__(self) -> tuple[object, tuple[str]]:
+        return (str, (str(self),))
+
+
+_OWNER_KEY = object()
+
+
+def owned(entry: str) -> Owned:
+    """Mark `entry`, a member the owning registry or validated reader returned, as source-owned.
+
+    The caller passes the selected entry itself, never the user's candidate: ranking and lookup
+    stay with the registry, and a caller cannot supply its own domain built from the command line.
+    """
+    if type(entry) is not str and not isinstance(entry, Owned):
+        raise TypeError("owned takes the entry a registry returned")
+    return Owned(str(entry), _OWNER_KEY)
+
+
 def active() -> bool:
     """Whether a scope is open."""
     return _forms.get() is not None
@@ -85,7 +118,11 @@ def record(value: object, source: Source) -> None:
 
 
 def matches(text: str) -> bool:
-    """Whether `text` is the same word as an operand of this invocation, in any recorded spelling."""
+    """Whether `text` is the same word as an operand of this invocation, in any recorded spelling.
+
+    A source-owned word (`owned`) never matches: its registry supplied it."""
+    if isinstance(text, Owned):
+        return False
     forms = _forms.get()
     if not forms or not isinstance(text, str) or not text:
         return False

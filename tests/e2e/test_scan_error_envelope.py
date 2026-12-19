@@ -40,22 +40,22 @@ def _doc(argv: list[str]) -> dict:
 def test_a_raw_data_file_gives_the_scan_it_first_hint(scans: Path) -> None:
     doc = _doc(["scan", "show", "raw.csv", "email"])
 
-    assert list(doc) == ["command", "status", "error", "hint", "scan"]
-    assert doc["hint"] == "scan it first: decoy scan raw.csv --has-header --output scan.json"
+    assert list(doc) == ["command", "status", "error", "hint"]
+    assert doc["hint"] == "scan it first: decoy scan SOURCE --has-header --output scan.json"
     assert doc["command"] == "scan show"
 
 
 def test_a_bad_json_scan_gives_the_pass_the_file_hint(scans: Path) -> None:
     doc = _doc(["scan", "diff", "bad.json", "scan.json"])
 
-    assert list(doc) == ["command", "status", "error", "hint", "scan"]
+    assert list(doc) == ["command", "status", "error", "hint"]
     assert doc["hint"] == "pass the JSON file produced by decoy scan --output scan.json"
 
 
 def test_a_missing_field_with_a_close_name_suggests_it(scans: Path) -> None:
     doc = _doc(["scan", "show", "scan.json", "emial"])
 
-    assert list(doc) == ["command", "status", "error", "hint", "scan", "suggestion"]
+    assert list(doc) == ["command", "status", "error", "hint", "suggestion"]
     assert doc["suggestion"] == "email"
     assert doc["hint"] == "did you mean email"
 
@@ -63,9 +63,9 @@ def test_a_missing_field_with_a_close_name_suggests_it(scans: Path) -> None:
 def test_a_missing_field_with_no_close_name_lists_the_fields(scans: Path) -> None:
     doc = _doc(["scan", "show", "scan.json", "zzzzzz"])
 
-    assert list(doc) == ["command", "status", "error", "hint", "scan", "suggestion"]
+    assert list(doc) == ["command", "status", "error", "hint", "suggestion"]
     assert doc["suggestion"] is None
-    assert doc["hint"] == "list all fields with decoy scan fields scan.json"
+    assert doc["hint"] == "list all fields with decoy scan fields SCAN"
 
 
 def test_two_stdin_scans_have_no_scan_member(scans: Path) -> None:

@@ -133,15 +133,17 @@ def test_ci_refuse_writes_a_fixed_label_for_plain_text(
 # ---- the report target keeps typed text; a refused path is left out ------------------------------
 
 
-def test_a_report_target_error_is_typed_and_names_a_plain_path(tmp_path: Path) -> None:
+def test_a_report_target_error_is_typed_and_never_names_the_path(tmp_path: Path) -> None:
     from decoy_engine.safe_output import SafeText
 
     target = ReportTarget(tmp_path / "r.json", False)
     with target.recording():
         raise AtomicWriteError("atomic_write_failed", errno.ENOSPC)
     assert type(target.error) is SafeText
-    assert str(target.error).startswith("could not write ")
-    assert str(target.error).endswith(": atomic_write_failed (No space left on device)")
+    assert str(target.error) == (
+        "could not write the report: atomic_write_failed (No space left on device)"
+    )
+    assert "r.json" not in str(target.error)
 
 
 def test_a_report_target_error_leaves_out_a_url_path() -> None:

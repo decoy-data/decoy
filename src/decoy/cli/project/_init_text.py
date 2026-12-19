@@ -156,10 +156,10 @@ def output_kind_conflict() -> SafeText:
     return _typed(SafeText.const("--yaml writes YAML, but the -o file name ends in .decoy."))
 
 
-def source_missing(path: str | Path) -> SafeText:
+def source_missing() -> SafeText:
     from decoy_engine.safe_output import SafeText
 
-    return _typed(SafeText.literal_template("{file} does not exist.", texts={"file": _path(path)}))
+    return _typed(SafeText.const("the source file does not exist."))
 
 
 def source_given_twice() -> SafeText:
@@ -271,20 +271,20 @@ def decoy_wrong_marks() -> SafeText:
 # --- `decoy run` with no argument and `run --all` ----------------------------------------------
 
 
-def no_pipelines(root: Path) -> tuple[SafeText, SafeText]:
+def no_pipelines() -> tuple[SafeText, SafeText]:
     from decoy_engine.safe_output import SafeText
 
-    message = SafeText.literal_template("No pipelines in {root}.", texts={"root": _path(root)})
+    message = SafeText.const("No pipelines in the project.")
     hint = SafeText.const("Make one with `decoy init <name>`.")
     return _typed(message), _typed(hint)
 
 
-def several_pipelines(root: Path, names: Sequence[str]) -> tuple[SafeText, SafeText]:
+def several_pipelines(names: Sequence[str]) -> tuple[SafeText, SafeText]:
     from decoy_engine.safe_output import SafeText
 
     message = SafeText.literal_template(
-        "{root} has {count} pipelines: {names}.",
-        texts={"root": _path(root), "names": joined([name_text(n) for n in names])},
+        "The project has {count} pipelines: {names}.",
+        texts={"names": joined([name_text(n) for n in names])},
         counts={"count": count_slot(len(names))},
     )
     hint = SafeText.const("name one, or run them all with `decoy run --all`.")
@@ -302,16 +302,11 @@ def pipelines_failed(failed: int, total: int) -> SafeText:
     )
 
 
-def unsupported_extension(suffix: str) -> SafeText:
-    """`suffix` is the file's own suffix, shown through the path rule."""
+def unsupported_extension() -> SafeText:
+    """Fixed wording: the suffix the user typed is not shown."""
     from decoy_engine.safe_output import SafeText
 
-    return _typed(
-        SafeText.literal_template(
-            "unsupported file extension {suffix}; expected .csv, .tsv, or .parquet",
-            texts={"suffix": _path(suffix)},
-        )
-    )
+    return _typed(SafeText.const("unsupported file extension; expected .csv, .tsv, or .parquet"))
 
 
 def unknown_preset() -> SafeText:

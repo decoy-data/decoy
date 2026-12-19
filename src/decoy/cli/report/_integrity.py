@@ -152,7 +152,6 @@ def _integrity(
     config_path = ref.yaml if ref else None
     masked_str = str(masked)
     source_str = str(source)
-    members = {"masked": masked_str, "source": source_str}
 
     try:
         from decoy_engine.verification.postmask import run_post_mask
@@ -172,14 +171,12 @@ def _integrity(
             try:
                 raw, config_sha = read_report_config(config_path)
             except (ConfigFileError, OSError) as exc:
-                emit_error(state, "report integrity", context=members, **config_refusal(exc))
+                emit_error(state, "report integrity", **config_refusal(exc))
                 raise typer.Exit(code=exit_code_for(exc))
             try:
                 config_dict = parse_pipeline_config(raw).model_dump()
             except (ConfigError, PipelineConfigError, PipelineValidationError) as exc:
-                emit_error(
-                    state, "report integrity", config_failure_text(exc, raw), context=members
-                )
+                emit_error(state, "report integrity", config_failure_text(exc, raw))
                 raise typer.Exit(
                     code=EXIT_RUNTIME
                 )  # as before: a config the schema refuses exits 3
@@ -208,9 +205,9 @@ def _integrity(
         try:
             gated = gate_report_source(config_dict, source_dir, source, table_name)
         except ReportSourceError as exc:
-            emit_error(state, "report integrity", own_text(exc), code=exc.code, context=members)
+            emit_error(state, "report integrity", own_text(exc), code=exc.code)
             raise typer.Exit(code=EXIT_INPUT)
-        detectors = report_detectors(state, config_dict, members)  # before either CSV is read
+        detectors = report_detectors(state, config_dict)  # before either CSV is read
         source_df = read_report_source(source, config_dict, source_dir, gated)
         masked_df = read_report_source(masked, {}, Path.cwd())
 
@@ -281,7 +278,7 @@ def _integrity(
         raise
     except FileNotFoundError as exc:
         # The label only: the system text of a missing file names its path.
-        emit_error(state, "report integrity", failure_text(exc), context=members)
+        emit_error(state, "report integrity", failure_text(exc))
         raise typer.Exit(code=EXIT_INPUT)
     except Exception as exc:
         # The closed label, never the exception text: a read error can quote a cell.
@@ -292,7 +289,6 @@ def _integrity(
             hint=None
             if state.mode is OutputMode.json
             else fallback_text("rerun with --verbose for the full traceback."),
-            context=members,
         )
         if state.verbose:
             print_traceback(state)

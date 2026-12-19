@@ -328,9 +328,7 @@ def bare_report_config() -> dict[str, Any]:
     }
 
 
-def report_detectors(
-    state: OutputState, config: Mapping[str, Any], context: Mapping[str, str]
-) -> Any:
+def report_detectors(state: OutputState, config: Mapping[str, Any]) -> Any:
     """The config's post-scan detector set for `report integrity`, loaded before either CSV is
     read; None (regex only, today's report) when it asks for no model. A model that cannot run
     exits 1 with its reason code and the fix."""
@@ -359,7 +357,6 @@ def report_detectors(
             text,
             code=refused.reason,
             hint=hint(refused),
-            context=context,
         )
         raise typer.Exit(code=EXIT_INPUT)
     return detectors

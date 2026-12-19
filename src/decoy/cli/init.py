@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 import typer
 import yaml
 
-from decoy import _mask_secret_guidance
+from decoy import _mask_secret_guidance, operands
 from decoy._atomic import ATOMIC_TARGET_EXISTS, AtomicWriteError
 from decoy._atomic_batch import LocalTarget
 from decoy._safe_messages import text_of
@@ -72,7 +72,14 @@ from decoy.cli.scanning import (
 from decoy.cli.usage import NameOrFilesRefusal
 from decoy.templates import get_template
 from decoy.templates import template_names as _template_names
-from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, setup_output
+from decoy.ui.output import (
+    OutputMode,
+    OutputState,
+    emit_error,
+    emit_json,
+    error_context,
+    setup_output,
+)
 from decoy.ui.theme import accent, code, hint, success
 
 if TYPE_CHECKING:
@@ -304,7 +311,7 @@ def _scaffold_source(input_file: Path) -> dict[str, Any]:
     path = str(input_file)
     kind = SOURCE_SUFFIXES.get(suffix)
     if kind is None:
-        raise UnsupportedSourceError(init_text.unsupported_extension(suffix))
+        raise UnsupportedSourceError(init_text.unsupported_extension())
     file_format, delimiter = kind
     if file_format == "parquet":
         return {"type": "file", "format": "parquet", "path": path}
@@ -490,7 +497,7 @@ def _init(
             hint=(
                 init_text.did_you_mean_preset(guess[0]) if guess else init_text.list_presets_hint()
             ),
-            context={"did_you_mean": guess[0] if guess else None},
+            context=error_context(did_you_mean=operands.owned(guess[0]) if guess else None),
         )
         raise typer.Exit(code=EXIT_INPUT)
 

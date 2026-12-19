@@ -102,7 +102,7 @@ def split_argument(token: str | None, source: Path | None) -> Argument:
     of becoming a pipeline called `missing.csv`.
     """
     if source is not None and not source.is_file():
-        raise ScaffoldRefused(_init_text.source_missing(source))
+        raise ScaffoldRefused(_init_text.source_missing())
     if token is None:
         return Argument(None, source)
     is_data = token.lower().endswith(DATA_SUFFIXES)
@@ -112,7 +112,7 @@ def split_argument(token: str | None, source: Path | None) -> Argument:
             raise ScaffoldRefused(_init_text.source_given_twice())
         return Argument(None, Path(token))
     if is_data:
-        raise ScaffoldRefused(_init_text.source_missing(token))
+        raise ScaffoldRefused(_init_text.source_missing())
     return Argument(token, source)
 
 

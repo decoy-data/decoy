@@ -127,7 +127,7 @@ def test_scan_fields_csv_input_emits_scan_first_hint(tmp_path: Path):
     assert result.exit_code == 1
     # Error messages land on stderr; Click 8.2 stopped mixing into stdout.
     # `result.output` includes both streams.
-    assert "patients.csv" in result.output
+    assert "patients.csv" not in result.output
     assert "raw data" in result.output
     # The hint includes the literal scan command the user should run.
     assert "decoy scan" in result.output
@@ -213,7 +213,7 @@ def test_scan_show_unknown_field_json_emits_error_envelope(scan_file: Path):
     payload = _json.loads(result.stdout)
     assert payload["command"] == "scan show"
     assert payload["status"] == "error"
-    assert payload["field"] == "wat"
+    assert "field" not in payload and "wat" not in result.stdout
 
 
 def test_scan_show_csv_input_emits_scan_first_hint(tmp_path: Path):
@@ -223,6 +223,6 @@ def test_scan_show_csv_input_emits_scan_first_hint(tmp_path: Path):
     result = runner.invoke(app, ["scan", "show", str(csv), "first_name"])
     assert result.exit_code == 1
     # Error messages land on stderr; use combined output.
-    assert "patients.csv" in result.output
+    assert "patients.csv" not in result.output
     assert "raw data" in result.output
     assert "decoy scan" in result.output

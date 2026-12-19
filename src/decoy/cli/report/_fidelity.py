@@ -22,7 +22,6 @@ from decoy.cli.gate import config_failure_text
 from decoy.cli.gen import parse_joint_pairs
 from decoy.cli.io import pipeline_option, report_dest, resolve_pipeline
 from decoy.cli.report._shared import _write_out
-from decoy.safe_url import display_path
 from decoy.ui.output import (
     OutputMode,
     emit_error,
@@ -288,8 +287,6 @@ def _fidelity(
     state = setup_output(json_, quiet, verbose)
     ref = resolve_pipeline(pipeline_config, state, "report fidelity")
     pipeline_path = ref.yaml if ref else None
-    source_str = display_path(source)
-    output_str = display_path(output)
 
     def _emit_error(message: SafeText | FallbackText, *, code: str | None = None) -> None:
         emit_error(
@@ -297,7 +294,6 @@ def _fidelity(
             "report fidelity",
             message,
             code=code,
-            context={"source": source_str, "output": output_str},
         )
 
     joint_pairs = parse_joint_pairs(joint)

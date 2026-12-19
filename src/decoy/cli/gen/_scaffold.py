@@ -203,7 +203,7 @@ def scaffold_generate(
         if _CONTROL.search(str(path)):
             _fail(state, *_text.control_character(csv=is_csv))
     if not csv.is_file():
-        _fail(state, init_text.source_missing(csv))
+        _fail(state, init_text.source_missing())
     layout = layout_for(csv, out)
     # Both outputs, before the fit: the snapshot name comes from the CSV, so it can hit an input.
     guard_init_outputs(state, [layout.snapshot, layout.config], inputs)

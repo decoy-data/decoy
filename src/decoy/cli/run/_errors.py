@@ -16,10 +16,12 @@ from decoy._safe_messages import (
     checked,
     coded,
     coded_failure,
+    engine_summary,
     fallback_text,
     label_of,
     message_of,
     store_text,
+    token_text,
 )
 from decoy._safe_slots import token_slot
 from decoy.cli import exit_codes as _exit_codes
@@ -42,12 +44,19 @@ from decoy.cli.run._context import (
     RunRefusal,
     parameter_fallback_text,
 )
+from decoy.cli.run._error_members import typed, typed_members
 from decoy.cli.run._notify import _dispatch_run_notifications
 from decoy.cli.run._pre_scan import pre_scan_member
 from decoy.cli.run._value_free import is_out_of_memory, value_free_error
 from decoy.cli.run._vault import VAULT_COMMIT_FAILED_HINT, _VaultWriteError
 from decoy.ui import checks as check_results
-from decoy.ui.output import OutputMode, is_reason_code, print_traceback
+from decoy.ui.output import (
+    ErrorContext,
+    OutputMode,
+    error_context,
+    is_reason_code,
+    print_traceback,
+)
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
@@ -188,18 +197,17 @@ def _clipped(text: SafeText) -> SafeText:
 
 
 def _engine_text(exc: Exception) -> SafeText | None:
-    """The engine's typed text for an engine error that has more than its label, else `None`.
+    """The registry summary of an engine error's own code, else `None`.
 
-    That is a declared `SafeText` or a coded cause. The renderer never reads `str(exc)`.
+    The decision is `engine_summary`; this keeps the family check, so a class outside the
+    engine's families never gets a summary. The renderer never reads `str(exc)`.
     """
     from decoy_engine import DecoyError
-    from decoy_engine.safe_output import render_failure, safe_error_label
 
     try:
         if not (isinstance(exc, DecoyError) or _engine_family(type(exc))):
             return None
-        rendered = render_failure(exc)
-        return None if rendered == safe_error_label(exc) else rendered
+        return engine_summary(exc)
     except (AttributeError, ImportError, LookupError, RuntimeError, TypeError, ValueError):
         return None  # the text is a nicety; the label row below always works
 
@@ -445,32 +453,32 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     if not is_reason_code(code):
         code = None
 
-    context: dict[str, Any] = {"config": ctx.config_str, "mode": ctx.yaml_mode}
+    context = error_context(mode=token_text(ctx.yaml_mode))
     failed_checks = _failed_checks(ctx, engine_exc)
     if ctx.state.mode is OutputMode.json:
         # Only what the publication ledger holds: files a writer finished, and their folder.
         if ctx.layout is not None:
             ctx.layout.abandon()
-        context.update(ctx.published_members())
-        context.update(blocked)
+        context.update(typed_members(ctx.published_members()))
+        context.update(typed_members(blocked))
         if ctx._pre_scan is not None:
-            context["pre_scan"] = pre_scan_member(ctx._pre_scan)
+            context["pre_scan"] = typed(pre_scan_member(ctx._pre_scan))
         if isinstance(exc, PreRunCheckError):
             context.update(exc.context_members())
         elif is_capacity:
-            context["error_kind"] = "capacity"
+            context["error_kind"] = token_text("capacity")
         elif isinstance(exc, _native_gate.NativeGateError):
-            context["error_kind"] = "native"
+            context["error_kind"] = token_text("native")
         elif isinstance(exc, MissingExtraError):
             # A machine-detectable field, not just the `[missing_extra]`-prefixed message text.
-            context["error_kind"] = "missing_extra"
-            context["extra"] = exc.extra
+            context["error_kind"] = token_text("missing_extra")
+            context["extra"] = token_text(exc.extra)
         if failed_checks is not None:
-            context["validation"] = failed_checks
+            context["validation"] = typed(failed_checks)
         if record is not None:
-            context["reason"] = record.to_payload()
+            context["reason"] = typed(record.to_payload())
         if ctx.notify_channels:
-            context["notify"] = ctx.notify_results
+            context["notify"] = typed(ctx.notify_results)
     # The terminal reads `error: capacity: <text>`; the JSON `error` has no label. A refusal or a
     # blocked run keeps its plain `error: <text>` line: its code is a machine member.
     human_line: _result.HumanLine | None = None
@@ -507,10 +515,12 @@ def _early(ctx: RunContext) -> bool:
     return ctx._collector is None
 
 
-def _inside_run(ctx: RunContext) -> dict[str, Any]:
+def _inside_run(ctx: RunContext) -> ErrorContext:
     """The legacy members of a run that ends after the engine phase began, outside the error
     arm: the same base as `fail`, with the files the run had already published."""
-    return {"config": ctx.config_str, "mode": ctx.yaml_mode, **ctx.published_members()}
+    members = error_context(mode=token_text(ctx.yaml_mode))
+    members.update(typed_members(ctx.published_members()))
+    return members
 
 
 def refused(ctx: RunContext, refusal: RunRefusal) -> NoReturn:
@@ -539,7 +549,6 @@ def refused(ctx: RunContext, refusal: RunRefusal) -> NoReturn:
         document,
         refusal.text,
         code=refusal.code,
-        context={"config": ctx.config_str},
         human=not silent,
     )
     raise AssertionError("a refusal has a non-zero exit code")  # pragma: no cover
@@ -556,7 +565,6 @@ def bad_parameter(ctx: RunContext, exc: typer.BadParameter) -> NoReturn:
         ctx,
         document,
         message_of(exc) or _typed(parameter_fallback_text()),
-        context={"config": ctx.config_str},
     )
     raise AssertionError("a refused parameter has a non-zero exit code")  # pragma: no cover
 
@@ -571,9 +579,9 @@ def interrupted(ctx: RunContext) -> None:
     document = _result.build(
         ctx, category="cancelled", reason=record, error_class="KeyboardInterrupt", early=early
     )
-    context: dict[str, Any] = {"config": ctx.config_str}
+    context = error_context()
     if record is not None:
-        context["reason"] = record.to_payload()
+        context["reason"] = typed(record.to_payload())
     _result.report_error(
         ctx, document, _typed(SafeText.const("interrupted")), context=context, human=False
     )

@@ -148,7 +148,7 @@ def test_init_unsupported_extension_names_the_suffix_as_a_path(tmp_path: Path, m
     result = runner.invoke(app, ["init", "data.xlsx", "--json"])
     assert result.exit_code == 1
     assert json.loads(result.stdout)["error"] == (
-        "unsupported file extension .xlsx; expected .csv, .tsv, or .parquet"
+        "unsupported file extension; expected .csv, .tsv, or .parquet"
     )
 
 

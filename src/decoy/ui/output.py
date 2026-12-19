@@ -22,10 +22,11 @@ from rich.console import Console, ConsoleOptions, RenderableType, RenderResult
 from rich.text import Text
 from rich.traceback import Trace, Traceback
 
-from decoy._display import Loc
+from decoy import operands
+from decoy._display import Loc, shown
 from decoy._env_flags import no_color
-from decoy._safe_messages import FallbackText, checked_for_sink, render
-from decoy.safe_url import LEAF_UNHANDLED, display_copy
+from decoy._safe_messages import FallbackText, checked_for_sink, reject_untyped, render
+from decoy.safe_url import ENTRY_WITHHELD, LEAF_UNHANDLED, display_copy, display_text
 from decoy.ui.theme import DECOY_THEME, error, hint
 
 if TYPE_CHECKING:
@@ -278,22 +279,135 @@ def emit_crash_text(
     sys.stderr.flush()
 
 
+_CONTEXT_KEY = object()
+_CONTEXT_SITE = "ui.emit_error.context"
+_WITHHELD_FIELD = "<withheld>"
+# A key of an error object is a bare identifier. The grammar is only the second condition: the
+# first is that the key came from a literal (`error_context`).
+_KEY_RULE = re.compile(r"[a-z][a-z0-9_]*")
+
+
+class ErrorContext(dict[str, Any]):
+    """The per-command members of an error object, with literal keys.
+
+    Built only by `error_context`, whose keyword names are source literals; a sentry rejects a
+    spread of anything but another `ErrorContext`. A plain `dict` carries no key provenance, so
+    every key of it is a sink miss. A copy (`copy`, `deepcopy`, `pickle`) is a plain `dict`.
+    """
+
+    __slots__ = ()
+
+    def __init__(self, members: Mapping[str, Any], key: object = None) -> None:
+        if key is not _CONTEXT_KEY:
+            raise TypeError("build an ErrorContext with error_context")
+        super().__init__(members)
+
+    def __reduce__(self) -> tuple[Any, tuple[dict[str, Any]]]:
+        return (dict, (dict(self),))
+
+
+class VerifiedResult(dict[str, Any]):
+    """The `result` and `result_status` members of a run failure, already audited.
+
+    Built only by `verified_result`, whose sole caller is the run-result builder
+    (`decoy.cli.run._result.members`): it audits the built document before it is published and
+    again here before any byte is written. The type is the whole contract: a mapping that was not
+    built there is not accepted for `emit_error(result=...)`.
+    """
+
+    __slots__ = ()
+
+    def __init__(self, members: Mapping[str, Any], key: object = None) -> None:
+        if key is not _CONTEXT_KEY:
+            raise TypeError("build a VerifiedResult with verified_result")
+        super().__init__(members)
+
+    def __reduce__(self) -> tuple[Any, tuple[dict[str, Any]]]:
+        return (dict, (dict(self),))
+
+
+def verified_result(payload: Mapping[str, Any] | None, status: Mapping[str, Any]) -> VerifiedResult:
+    """The audited members of a run result document. Only the run-result builder calls this."""
+    members: dict[str, Any] = {} if payload is None else {"result": _audited(payload)}
+    members["result_status"] = _audited(status)
+    return VerifiedResult(members, _CONTEXT_KEY)
+
+
+def _audited(value: object) -> Any:
+    """`value` with every string equal to an operand of this invocation replaced by a fixed word.
+
+    The comparison is the operand record's, so a name, stem, resolved path or spelling variant of
+    a typed argument (a result file named after an option) never reaches the document.
+    """
+    if isinstance(value, str):
+        return _WITHHELD_FIELD if operands.matches(value) or _names_operand(value) else value
+    if isinstance(value, Mapping):
+        return {k: _audited(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_audited(v) for v in value]
+    return value
+
+
+def _names_operand(text: str) -> bool:
+    """Whether a path-shaped string ends in a name that is an operand (`out/<operand>`)."""
+    if "/" not in text and "\\" not in text:
+        return False
+    tail = text.replace("\\", "/").rsplit("/", 1)[-1]
+    return operands.matches(tail)
+
+
+def closed_context(members: Mapping[str, Any]) -> ErrorContext:
+    """An `ErrorContext` from a mapping whose keys a closed schema defines.
+
+    For members built by the run envelope's own producers, never from the command line: a key
+    that is not a bare identifier is dropped. The caller types every value.
+    """
+    return ErrorContext(
+        {k: v for k, v in members.items() if isinstance(k, str) and _KEY_RULE.fullmatch(k)},
+        _CONTEXT_KEY,
+    )
+
+
+def error_context(**members: Any) -> ErrorContext:
+    """Members for `emit_error(context=...)`. Each keyword is a literal field name.
+
+    Values are typed: numbers, booleans and `None`, typed text, closed enum members, source-owned
+    words (`operands.owned`), and lists or `error_context` mappings of those. Plain text is a sink
+    miss. Spread only another `error_context` result (`**other`).
+    """
+    return ErrorContext(members, _CONTEXT_KEY)
+
+
+def _context_key(mapping: Mapping[Any, Any], raw: object) -> object:
+    """The final check of one key: it must come from `error_context` and be a bare identifier."""
+    if (
+        isinstance(mapping, ErrorContext)
+        and isinstance(raw, str)
+        and _KEY_RULE.fullmatch(raw) is not None
+    ):
+        return raw
+    reject_untyped(_CONTEXT_SITE)  # strict checks raise; production leaves the entry out
+    return ENTRY_WITHHELD
+
+
 def _typed_leaf(value: object) -> object:
     """The error sink's rule for a context value that `display_copy` does not decide itself.
 
-    Typed text (`SafeText`, `FallbackText`) is rendered. A `Loc` is already display text, built
-    segment by segment. An enum is its value. Numbers, booleans, `None`, plain strings, lists and
-    objects fall through to `display_copy`: a plain `str` is untyped, so a URL or path span with
-    a credential never survives and the text of a rejected operand is never promoted to a trusted
-    name. A caller must not pass a rejected operand as a member at all; this is the net for the
-    one that does.
+    Typed text (`SafeText`, `FallbackText`) is rendered. An enum is its value. Numbers, booleans,
+    `None`, lists and mappings fall through to `display_copy`. A source-owned word shows by the
+    display rule. Any other string, a `Loc` and a display copy are untyped: a rejected operand
+    can look like any of them, so each is a sink miss (`SinkMissError` under strict checks, a
+    fixed placeholder in production). The origin of flattened text is never inferred.
     """
-    if isinstance(value, Loc):
-        return str(value)
     if isinstance(value, Enum):
-        return display_copy(value.value, leaf=_typed_leaf)
-    if value is None or isinstance(value, (bool, int, float, str, Mapping, list, tuple)):
+        return display_copy(value.value, leaf=_typed_leaf, key=_context_key)
+    if value is None or isinstance(value, (bool, int, float, Mapping, list, tuple)):
         return LEAF_UNHANDLED
+    if isinstance(value, operands.Owned):
+        return display_text(str(value)) if shown(str(value)) == str(value) else _WITHHELD_FIELD
+    if isinstance(value, (str, Loc)):
+        reject_untyped(_CONTEXT_SITE)
+        return _WITHHELD_FIELD
     return render(checked_for_sink(value, site="ui.emit_error"))
 
 
@@ -304,7 +418,8 @@ def emit_error(
     *,
     code: str | None = None,
     hint: SafeText | FallbackText | None = None,
-    context: Mapping[str, JsonValue] | None = None,
+    context: ErrorContext | None = None,
+    result: VerifiedResult | None = None,
 ) -> None:
     """Report a failure in the active mode. The one place a command's error is built.
 
@@ -323,7 +438,15 @@ def emit_error(
     advice = None if hint is None else render(checked_for_sink(hint, site="ui.emit_error"))
     # The whole context, top-level keys included, takes the one display traversal; two keys that
     # display alike stay apart. The fixed-member check runs on the keys as they will be written.
-    members: dict[str, JsonValue] = display_copy(dict(context or {}), leaf=_typed_leaf)
+    members: dict[str, JsonValue] = display_copy(
+        context if context is not None else ErrorContext({}, _CONTEXT_KEY),
+        leaf=_typed_leaf,
+        key=_context_key,
+    )
+    if result is not None:
+        if not isinstance(result, VerifiedResult):
+            raise TypeError("result takes the members built by verified_result")
+        members.update(display_copy(dict(result)))
     shadowed = _FIXED_MEMBERS.intersection(members)
     if shadowed:
         raise ValueError(f"context may not reuse the fixed members {sorted(shadowed)}")

@@ -17,6 +17,7 @@ from decoy._safe_messages import (
     loc_text,
     message_of,
     store_text,
+    token_text,
 )
 from decoy._safe_slots import count_slot
 from decoy.cli.exit_codes import EXIT_CAPACITY
@@ -24,12 +25,13 @@ from decoy.cli.gate._layers import (
     GateFinding,
     GateResult,
     GateRoute,
-    finding_message,
+    finding_context,
     gate_exit_code,
     run_gate_on_config,
     run_static_gate,
     validated_or_findings,
 )
+from decoy.ui.output import ErrorContext, error_context
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
@@ -71,7 +73,7 @@ class PreRunCheckError(Exception):
         error_kind: str,
         code: str | None,
         extra: str | None,
-        messages: list[dict[str, Any]],
+        messages: list[ErrorContext],
     ) -> None:
         # The run sink reads the typed text back with `message_of`; `str(exc)` reads the same.
         store_text(self, summary, site="gate.refusal")
@@ -126,15 +128,15 @@ class PreRunCheckError(Exception):
             messages=[_message(f) for f in result.findings],
         )
 
-    def context_members(self) -> dict[str, Any]:
+    def context_members(self) -> ErrorContext:
         """The members a refusal adds to a command's `--json` error object, beside the code.
 
         The code is not among them: `emit_error` owns it as a fixed member, and a caller passes
         `self.code` as `code=`.
         """
-        members: dict[str, Any] = {"error_kind": self.error_kind}
+        members = error_context(error_kind=token_text(self.error_kind))
         if self.extra is not None:
-            members["extra"] = self.extra
+            members["extra"] = token_text(self.extra)
         members["messages"] = self.messages
         return members
 
@@ -161,9 +163,9 @@ def _summary(count: int, first: GateFinding) -> SafeText:
     )
 
 
-def _message(f: GateFinding) -> dict[str, Any]:
-    """One `messages[]` entry: the shared `finding_message` shape, message capped."""
-    return {**finding_message(f), "message": cap_error_text(f.text)}
+def _message(f: GateFinding) -> ErrorContext:
+    """One `messages[]` entry: the shared `finding_message` shape, typed, message capped."""
+    return finding_context(f, cap=ERROR_TEXT_CAP)
 
 
 def check_before_run(

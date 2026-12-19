@@ -201,7 +201,7 @@ def test_detokenize_unknown_table(tmp_path: Path) -> None:
             "nope",
         ],
         EXIT_INPUT,
-        "table 'nope' has no tokenize column in this config (tokenize tables: people).",
+        "the table given with --table has no tokenize column in this config (tokenize tables: people).",
     )
 
 
@@ -321,7 +321,7 @@ def test_unmask_unknown_table_and_needs_table(tmp_path: Path) -> None:
     _check(
         ["unmask", str(cfg), masked, "--table", "nope"],
         EXIT_INPUT,
-        "table 'nope' is not a mask table in this config (mask tables: accounts).",
+        "the table given with --table is not a mask table in this config (mask tables: accounts).",
     )
     raw = yaml.safe_load(cfg.read_text())
     raw["tables"] = []

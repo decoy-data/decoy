@@ -42,12 +42,20 @@ from decoy._safe_messages import (
     failure_text,
     fallback_text,
     label_of,
+    token_text,
 )
 from decoy.cli._sources import resolved_source_config
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.gate import config_failure_text
 from decoy.cli.io import pipeline_argument, prepared_sources, resolve_pipeline
-from decoy.ui.output import OutputMode, emit_error, emit_json, print_traceback, setup_output
+from decoy.ui.output import (
+    OutputMode,
+    emit_error,
+    emit_json,
+    error_context,
+    print_traceback,
+    setup_output,
+)
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, success, warn
 
@@ -155,11 +163,11 @@ def subset(
     try:
         raw = load_config_mapping(config_path)
     except ConfigFileError as exc:
-        _fail_usage(state, config_str, code_=exc.code, message=config_refusal(exc)["message"])
+        _fail_usage(state, code_=exc.code, message=config_refusal(exc)["message"])
         raise typer.Exit(code=exit_code_for(exc))
     except OSError as exc:
         message = config_refusal(exc)["message"]
-        _fail_runtime(state, config_str, code_="config_unreadable", message=message)
+        _fail_runtime(state, code_="config_unreadable", message=message)
         raise typer.Exit(code=exit_code_for(exc))
 
     from decoy_engine import __version__ as engine_version
@@ -172,7 +180,6 @@ def subset(
         first = exc.problems[0] if exc.problems else None
         _fail_usage(
             state,
-            config_str,
             code_=first.code if first else "validation_error",
             message=config_failure_text(exc, raw) if first else failure_text(exc),
         )
@@ -181,7 +188,6 @@ def subset(
     if validated.subset is None:
         _fail_usage(
             state,
-            config_str,
             code_="subset_config_missing",
             message=_text_no_subset_block(),
         )
@@ -195,9 +201,7 @@ def subset(
     try:
         prepared_sources(config_dict, base_dir=config_path.parent)
     except PipelineValidationError as exc:
-        _fail_usage(
-            state, config_str, code_=exc.code or "validation_error", message=failure_text(exc)
-        )
+        _fail_usage(state, code_=exc.code or "validation_error", message=failure_text(exc))
         raise typer.Exit(code=EXIT_INPUT)
 
     from decoy_engine.plan import PlanCompileError, job_seed_for_config
@@ -217,13 +221,13 @@ def subset(
         )
         job_seed = job_seed_for_config(config_dict)
     except SubsetConfigError as exc:
-        _fail_usage(state, config_str, code_=exc.code, message=failure_text(exc))
+        _fail_usage(state, code_=exc.code, message=failure_text(exc))
         raise typer.Exit(code=EXIT_INPUT)
     except PlanCompileError as exc:
         from decoy.cli.extras import plan_compile_error_fields
 
         err_code, typed = plan_compile_error_fields(exc, config_dict)
-        _fail_usage(state, config_str, code_=err_code, message=typed)
+        _fail_usage(state, code_=err_code, message=typed)
         raise typer.Exit(code=EXIT_INPUT)
 
     try:
@@ -257,18 +261,17 @@ def subset(
         _emit_budget_failure(state, config_str, exc)
         raise typer.Exit(code=EXIT_INPUT)
     except SubsetConfigError as exc:
-        _fail_usage(state, config_str, code_=exc.code, message=failure_text(exc))
+        _fail_usage(state, code_=exc.code, message=failure_text(exc))
         raise typer.Exit(code=EXIT_INPUT)
     except SubsetInternalError as exc:
         # An engine-side invariant violation, not a user input problem.
-        _fail_runtime(state, config_str, code_=exc.code, message=failure_text(exc))
+        _fail_runtime(state, code_=exc.code, message=failure_text(exc))
         raise typer.Exit(code=EXIT_RUNTIME)
     except typer.Exit:
         raise
     except Exception as exc:
         _fail_runtime(
             state,
-            config_str,
             code_="subset_unexpected_failure",
             message=_text_unexpected(exc),
         )
@@ -484,13 +487,13 @@ def _emit_budget_failure(state, config_str: str, failure) -> None:
     )
 
 
-def _fail_usage(state, config_str: str, *, code_: str, message: SafeText | FallbackText) -> None:
+def _fail_usage(state, *, code_: str, message: SafeText | FallbackText) -> None:
     emit_error(
         state,
         "subset",
         message,
         code=code_,
-        context={"error_kind": "usage", "config": config_str},
+        context=error_context(error_kind=token_text("usage")),
     )
 
 
@@ -503,14 +506,14 @@ def _text_rerun_verbose() -> SafeText | FallbackText:
 _RERUN_VERBOSE_FALLBACK = fallback_text("rerun with --verbose for the full traceback.")
 
 
-def _fail_runtime(state, config_str: str, *, code_: str, message: SafeText | FallbackText) -> None:
+def _fail_runtime(state, *, code_: str, message: SafeText | FallbackText) -> None:
     emit_error(
         state,
         "subset",
         message,
         code=code_,
         hint=engine_text_or(_text_rerun_verbose, _RERUN_VERBOSE_FALLBACK),
-        context={"error_kind": "runtime", "config": config_str},
+        context=error_context(error_kind=token_text("runtime")),
     )
 
 

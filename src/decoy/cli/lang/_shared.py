@@ -30,10 +30,11 @@ from decoy._safe_messages import (
     fallback_text,
     label_of,
     render,
+    token_text,
 )
 from decoy._source_positions import Position
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
-from decoy.ui.output import JsonValue, OutputMode, OutputState, emit_error
+from decoy.ui.output import ErrorContext, OutputMode, OutputState, emit_error, error_context
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
@@ -86,14 +87,13 @@ def refuse(
 
     `--json` writes one error object for the first problem with all of them under `problems`;
     the other modes print one `error:` line each."""
-    entries: list[JsonValue] = []
+    entries: list[ErrorContext] = []
     for p in problems:  # every problem reaches a sink, the later ones through `context`
-        entry: dict[str, JsonValue] = {"code": p.code, "message": render(p.text)}
-        if p.hint is not None:
-            hint = render(p.hint)
-            if hint:
-                entry["hint"] = hint
-        entries.append(entry)
+        code = token_text(p.code)
+        if p.hint is not None and render(p.hint):
+            entries.append(error_context(code=code, message=p.text, hint=p.hint))
+        else:
+            entries.append(error_context(code=code, message=p.text))
     first = problems[0]
     if state.mode is OutputMode.json:
         emit_error(
@@ -102,7 +102,7 @@ def refuse(
             first.text,
             code=first.code,
             hint=first.hint,
-            context={"problems": entries},
+            context=error_context(problems=entries),
         )
     else:
         for p in problems:

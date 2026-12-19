@@ -88,7 +88,7 @@ def test_csv_without_a_header_flag_is_a_usage_error_before_any_read(
     src = _csv(tmp_path / "x.csv", "x")
     result = runner.invoke(app, ["scan", str(src)])
     assert result.exit_code == 1
-    assert "x.csv" in result.output
+    assert "x.csv" not in result.output
     assert "--has-header" in result.output and "--no-header" in result.output
     assert spy_engine == []
 
@@ -163,7 +163,7 @@ def test_two_files_with_one_stem_are_refused_before_any_read(
     one, two = _csv(tmp_path / "a" / "x.csv", "1"), _csv(tmp_path / "b" / "x.csv", "2")
     result = runner.invoke(app, ["scan", str(one), str(two), "--has-header"])
     assert result.exit_code == 1
-    assert "both become the table x." in result.output
+    assert "two source files both become the same table." in result.output
     assert spy_engine == []
 
 
@@ -330,7 +330,7 @@ def test_a_bad_layout_never_echoes_the_rejected_value(
     args = ["scan", str(data), "--layout", str(layout)] + (["--json"] if as_json else [])
     result = runner.invoke(app, args)
     assert result.exit_code != 0
-    assert "Could not parse layout file" in result.output
+    assert "Could not parse the layout file" in result.output
     assert "ZQCANARY" not in result.output
 
 
