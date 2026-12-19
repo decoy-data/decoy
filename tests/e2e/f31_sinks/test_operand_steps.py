@@ -7,7 +7,6 @@ production mode, so a refusal that names the spelling the user typed fails here.
 from __future__ import annotations
 
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -168,7 +167,7 @@ def test_init_preset_prompt_never_prints_a_rejected_answer(work: Path, monkeypat
     script = _script(monkeypatch, [MARKER, "minimal", "", ""])
     result = runner.invoke(app, ["init", "--output", "out.yaml"], catch_exceptions=False)
     _clean(result)
-    assert "not recognised" not in result.stdout or True
+    assert "error:" in result.stderr  # the unknown preset is refused in fixed words
     assert len(script.asked) >= 2
 
 
@@ -182,4 +181,3 @@ def test_setup_retry_prints_fixed_words_only(work: Path, monkeypatch) -> None:
     result = runner.invoke(app, ["setup"], catch_exceptions=False)
     _clean(result)
     assert script.asked
-    assert os.environ.get("HOME")
