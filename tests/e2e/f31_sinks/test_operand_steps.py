@@ -11,8 +11,8 @@ import json
 import sys
 from pathlib import Path
 
-import click
 import pytest
+import typer.testing
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
@@ -172,13 +172,13 @@ class _ScriptedRunner(CliRunner):
     @contextlib.contextmanager
     def isolation(self, *args, **kwargs):
         with super().isolation(*args, **kwargs) as streams:
-            old = click.termui.visible_prompt_func
-            click.termui.visible_prompt_func = self.script
+            old = typer.testing.termui.visible_prompt_func
+            typer.testing.termui.visible_prompt_func = self.script
             sys.stdin.isatty = lambda: True  # type: ignore[method-assign]
             try:
                 yield streams
             finally:
-                click.termui.visible_prompt_func = old
+                typer.testing.termui.visible_prompt_func = old
 
 
 def test_init_preset_prompt_never_prints_a_rejected_answer(work: Path) -> None:

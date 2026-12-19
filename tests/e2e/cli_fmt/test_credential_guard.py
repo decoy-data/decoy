@@ -548,7 +548,7 @@ def test_a6_verify_reads_raw_where_display_differs(tmp_path: Path, name: str) ->
     err = human.stderr if human.stderr_bytes is not None else human.output
     first = err.splitlines()[0]
     assert first == (
-        "error: integrity check failed: fingerprint mismatch, 1 fingerprint(s) changed in ev.json"
+        "error: integrity check failed: fingerprint mismatch, 1 fingerprint(s) changed"
     )
 
 

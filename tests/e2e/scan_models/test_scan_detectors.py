@@ -232,7 +232,7 @@ def test_report_integrity_refuses_an_unavailable_ner_model_with_the_install_hint
         mock.patch("decoy.cli.io._integrity_report._load", return_value=(None, refused)),
         pytest.raises(typer.Exit) as raised,
     ):
-        report_detectors(setup_output(json_, False, False), config, {})
+        report_detectors(setup_output(json_, False, False), config)
     assert raised.value.exit_code == 1
     out, err = capsys.readouterr()
     if json_:
