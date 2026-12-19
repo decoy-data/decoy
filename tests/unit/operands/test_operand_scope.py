@@ -87,3 +87,39 @@ def test_entry_point_records_command_line_operands(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(operands, "record", spy)
     CliRunner().invoke(app, ["explain", "F31MARKERTWO"])
     assert captured and all(captured)
+
+
+def test_a_name_token_or_path_slot_withholds_an_operand_match(tmp_path: Path) -> None:
+    from decoy_engine.safe_output import WITHHELD
+
+    from decoy._safe_slots import name_slot, path_slot, token_slot
+
+    target = tmp_path / "secretname.csv"
+    with operands.operand_scope():
+        operands.record("secretname", operands.Source.COMMAND_LINE)
+        operands.record(target, operands.Source.COMMAND_LINE)
+        assert name_slot("secretname") is WITHHELD
+        assert token_slot("SecretName") is WITHHELD
+        assert path_slot(target) is WITHHELD
+        assert path_slot(str(target)) is WITHHELD
+        assert name_slot("othername") is not WITHHELD
+        assert path_slot(tmp_path / "other.csv") is not WITHHELD
+
+
+def test_an_owned_word_shows_although_the_user_typed_it_too() -> None:
+    from decoy_engine.safe_output import WITHHELD
+
+    from decoy._safe_slots import name_slot
+
+    with operands.operand_scope():
+        operands.record("orders", operands.Source.COMMAND_LINE)
+        assert name_slot("orders") is WITHHELD
+        assert name_slot(operands.owned("orders")) is not WITHHELD
+
+
+def test_outside_a_scope_the_slots_do_not_withhold() -> None:
+    from decoy_engine.safe_output import WITHHELD
+
+    from decoy._safe_slots import name_slot
+
+    assert name_slot("orders") is not WITHHELD

@@ -16,6 +16,7 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
+from decoy import operands
 from decoy._config_file import (
     ConfigFileError,
     ConfigProblem,
@@ -501,8 +502,8 @@ def _run_compile_layer(
                         "(column: tables.{table}.columns.{column}). Run `decoy validate compile CONFIG "
                         "--profile <profile.json>` to check it.",
                         names={
-                            "table": name_slot(unique_column[0]),
-                            "column": name_slot(unique_column[1]),
+                            "table": name_slot(operands.owned(unique_column[0])),
+                            "column": name_slot(operands.owned(unique_column[1])),
                         },
                     ),
                 ),

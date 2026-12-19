@@ -20,6 +20,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar, cast, final, overload
 
+from decoy import operands
 from decoy._env_flags import safe_env_flag
 from decoy._safe_slots import (
     class_label,
@@ -349,7 +350,9 @@ def loc_text(loc: str) -> SafeText:
         elif kind == "namespace":
             part, glue = token_text(word), "{head}.{tail}"
         else:
-            part, glue = name_text(word), "{head}.{tail}"
+            # A `Loc` is built by the CLI from schema keys and the names of the validated config,
+            # never from an operand, so its words are source-owned.
+            part, glue = name_text(operands.owned(word)), "{head}.{tail}"
         if out is None:
             out = part
         elif glue == "{head}{tail}":
