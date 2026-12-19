@@ -399,8 +399,8 @@ def execute(ctx: RunContext) -> None:
             ctx.config_dict, result.outputs, () if target is None else target.rows_written()
         )
         ctx._execution = result
-        # `--chunked` never printed this notice: its Route line already says `chunked stream
-        # (pandas)` when no kernel ran, and the docs promise that.
+        # `--chunked` never printed this notice: its Route line already names the backend that
+        # ran (`chunked (python)` when no kernel ran), and the docs promise that.
         notice = (
             None if ctx.chunked else _native_gate.fallback_notice(result, intent=ctx.native_intent)
         )
@@ -410,11 +410,7 @@ def execute(ctx: RunContext) -> None:
             )
         ctx._subset_metrics = result.quality_metrics.get("subset")
         ctx._post_scan = run_report(ctx.config_dict, result.quality_metrics)
-        ctx._native_route = _native_gate.classify_route(
-            chunked=ctx.chunked,
-            any_generate=ctx.any_generate,
-            quality_metrics=result.quality_metrics,
-        )
+        ctx._native_route = _native_gate.classify_route(result.quality_metrics)
         # Stage 2 (approach 2): assert --native's compiled-kernel
         # evidence BEFORE the first write on this path. A no-op for
         # default/--no-native intent.

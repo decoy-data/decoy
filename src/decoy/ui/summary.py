@@ -369,8 +369,8 @@ def render_execution_route(state, execution_plan: dict | None) -> None:
     """Render the EXECUTION ROUTE decision (--explain-plan).
 
     `execution_plan` is `quality_metrics["execution_plan"]` =
-    `{mode, reason, rejections}`: which run lane the engine chose (sequential /
-    full_frame / out_of_core) and why. This is deliberately NOT the per-column
+    `{route, route_reason, lane, chunk_class, rejections, ...}`: which route the engine chose
+    (sequential / full_frame / out_of_core), why, and the lane and chunk class when set. This is deliberately NOT the per-column
     masking rationale `validate compile --explain` renders pre-run (plan P1-1) --
     a different payload, so a small dedicated renderer rather than reusing
     compile_explain's column table. `rejections` maps each lane the engine
@@ -383,8 +383,12 @@ def render_execution_route(state, execution_plan: dict | None) -> None:
         # that produced no decision). Say so rather than render an empty table.
         state.console.print(hint("  "), "no execution-route decision was recorded for this run.")
         return
-    state.console.print("  Mode:", code(str(execution_plan.get("mode", "?"))))
-    state.console.print("  Reason:", str(execution_plan.get("reason", "?")))
+    state.console.print("  Route:", code(str(execution_plan.get("route", "?"))))
+    state.console.print("  Reason:", str(execution_plan.get("route_reason", "?")))
+    if execution_plan.get("lane"):
+        state.console.print("  Lane:", str(execution_plan["lane"]))
+    if execution_plan.get("chunk_class"):
+        state.console.print("  Chunk class:", str(execution_plan["chunk_class"]))
     rejections = execution_plan.get("rejections") or {}
     if rejections:
         tbl = make_table("Lane declined", "Why")

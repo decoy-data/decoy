@@ -127,177 +127,119 @@ def test_candidate_requires_non_chunked_and_mask_only():
 # ---------------------------------------------------------------------------
 
 
-_KERNEL = "rust_companion"
+# Disposition of the cases that stood here before ROA C1 (engine #1095, #1102). The CLI no
+# longer holds route rules, so a case that tested a rule is deleted and its rule is tested in
+# the engine; a case that tested the CLI's reading is rewritten below.
+#   chunked_without_evidence, reads_executed_backends_not_admission, mixed_reads_every_table,
+#   one_mixed_table, arrow_plus_python_table, leaves_empty_input_tables_out,
+#   reads_the_single_table_and_mixed_route_blocks:
+#     deleted, rule moved to engine tests/unit/execution/pipeline/test_route_label.py
+#     (`test_the_label_is_route_and_executed_backend`) and
+#     tests/unit/execution/run_stream/test_route_summary_native.py.
+#   generate_only_reports_execution_mode, generate_only_without_execution_metrics_is_neutral,
+#   non_full_frame_mask_only_reports_execution_mode:
+#     deleted, rule moved to engine test_route_label.py (`none-sequential`, `none-full-frame`).
+#   full_frame_without_activation_is_pandas_legacy,
+#   activation_with_no_compiled_kernel_is_unified_slice_state,
+#   activation_with_compiled_kernel_is_native:
+#     rewritten as the reader cases below (new words, `python` / `arrow` / `native`).
+
+_NATIVE = "rust_companion"
 _ARROW = "arrow_python"
-_ORACLE = "pandas_oracle"
+_PYTHON = "pandas_oracle"
 
 
-def _table(*backends: str, reason: str | None = None) -> dict:
-    """One table's `chunked_route` block: a column per executed backend, as the engine writes it."""
+def _columns(*backends: str) -> list[dict]:
+    return [
+        {"column": f"c{i}", "strategy": "x", "planned_backend": b, "executed_backend": b}
+        for i, b in enumerate(backends)
+    ]
+
+
+def _full_frame(*backends: str) -> dict:
     return {
-        "native_admitted": _KERNEL in backends,
-        "reroute_reason": reason,
-        "columns": [
-            {"column": f"c{i}", "planned_backend": b, "executed_backend": b}
-            for i, b in enumerate(backends)
+        "execution": {"execution_mode": "full_frame", "route_reason": "single_table"},
+        "unified_slice_activation": {
+            "nodes": {f"n{i}": c for i, c in enumerate(_columns(*backends))}
+        },
+    }
+
+
+def _chunked(*backends: str) -> dict:
+    return {
+        "execution": {"execution_mode": "full_frame", "route_reason": "single_table"},
+        "auto_chunk": {"lane": "dispatcher", "lane_reason": None},
+        "chunked_route": {"table": "t", "native_admitted": True, "columns": _columns(*backends)},
+    }
+
+
+def test_classify_route_reads_the_engine_summary():
+    from decoy_engine import route_summary
+
+    for metrics in (
+        _full_frame(_NATIVE),
+        _full_frame(_ARROW),
+        _chunked(_NATIVE, _PYTHON),
+        _chunked(_PYTHON),
+    ):
+        summary = route_summary(metrics)
+        route = classify_route(metrics)
+        assert route.label == summary.label
+        assert route.state == summary.native_state
+        assert route.applicable is (summary.native_applicable is True)
+        assert route.compiled_kernel_ran is summary.compiled_kernel_ran
+
+
+@pytest.mark.parametrize(
+    ("metrics", "label", "state", "kernel"),
+    [
+        (_full_frame(_NATIVE), "full_frame (native)", "native", True),
+        (_full_frame(_ARROW), "full_frame (arrow)", "arrow", False),
+        (_chunked(_PYTHON), "chunked (python)", "python", False),
+        (_chunked(_NATIVE, _PYTHON), "chunked (mixed)", "mixed", True),
+    ],
+)
+def test_classify_route_reports_the_four_states(metrics, label, state, kernel):
+    route = classify_route(metrics)
+    assert (route.label, route.state, route.applicable, route.compiled_kernel_ran) == (
+        label,
+        state,
+        True,
+        kernel,
+    )
+
+
+def test_classify_route_without_a_backend_is_not_applicable():
+    route = classify_route({"execution": {"execution_mode": "full_frame", "route_reason": "x"}})
+    assert route.applicable is False
+    assert route.state is None
+    assert route.label == "full_frame"
+
+
+def test_classify_route_with_no_metrics_has_no_native_view():
+    route = classify_route(None)
+    assert route.applicable is False
+    assert route.state is None
+    assert route.compiled_kernel_ran is False
+
+
+def test_classify_route_carries_the_planned_route_and_transitions():
+    metrics = _full_frame(_PYTHON)
+    metrics["route_plan"] = {
+        "job_type": "both",
+        "route": "mixed",
+        "route_reason": "mixed_generate_mask_chunked",
+        "lane": None,
+        "transitions": [
+            {"from_route": "mixed", "to_route": "full_frame", "code": "mixed_runtime_declined"}
         ],
     }
-
-
-def _chunked_label(*tables: dict) -> str:
-    metrics = {"chunked_route_by_table": {f"t{i}": t for i, t in enumerate(tables)}}
-    route = classify_route(chunked=True, any_generate=False, quality_metrics=metrics)
-    assert route.applicable is False
-    assert route.state is None
-    return route.label
-
-
-def test_classify_route_chunked_without_evidence_is_pandas():
-    assert _chunked_label() == "chunked stream (pandas)"
-    route = classify_route(chunked=True, any_generate=False, quality_metrics=None)
-    assert route.label == "chunked stream (pandas)"
-
-
-def test_classify_route_chunked_reads_executed_backends_not_admission():
-    # admitted but nothing executed is pandas (M-C5)
-    assert _chunked_label(_table()) == "chunked stream (pandas)"
-    assert _chunked_label(_table(_KERNEL)) == "chunked stream (native)"
-    assert _chunked_label(_table(_KERNEL, _ARROW)) == "chunked stream (native)"
-
-
-def test_classify_route_chunked_mixed_reads_every_table():
-    native = _table(_KERNEL)
-    pandas = _table(_ORACLE, reason="adapter_requested")
-    assert _chunked_label(native, pandas) == "chunked stream (mixed)"
-    assert _chunked_label(pandas, native) == "chunked stream (mixed)"  # M-C9: not first only
-    assert _chunked_label(native, native) == "chunked stream (native)"
-    assert _chunked_label(pandas, pandas) == "chunked stream (pandas)"
-
-
-def test_classify_route_chunked_one_mixed_table_is_mixed():
-    # Engine 0.28.11 (#941): native columns and a `pandas_oracle` column in ONE table.
-    mixed = _table(_KERNEL, _ORACLE)
-    assert _chunked_label(mixed) == "chunked stream (mixed)"
-    assert _chunked_label(mixed, _table(_KERNEL)) == "chunked stream (mixed)"
-    # A table whose only executed work is Python reads pandas, as before.
-    assert _chunked_label(_table(_ORACLE)) == "chunked stream (pandas)"
-
-
-def test_classify_route_chunked_an_arrow_plus_python_table_is_pandas():
-    # No compiled kernel ran, so the table is pandas whatever else it ran (Dennis R1, V2-LOG 6).
-    assert _chunked_label(_table(_ARROW, _ORACLE)) == "chunked stream (pandas)"
-    assert _chunked_label(_table(_ARROW)) == "chunked stream (pandas)"
-
-
-def test_classify_route_chunked_leaves_empty_input_tables_out():
-    empty = _table(reason="empty_input")
-    assert _chunked_label(empty, _table(_KERNEL)) == "chunked stream (native)"  # M-C12
-    assert _chunked_label(empty) == "chunked stream (pandas)"
-    assert _chunked_label(empty, empty) == "chunked stream (pandas)"
-
-
-def test_classify_route_chunked_reads_the_single_table_and_mixed_route_blocks():
-    one = classify_route(
-        chunked=True,
-        any_generate=False,
-        quality_metrics={"chunked_route": _table(_KERNEL)},
+    route = classify_route(metrics)
+    assert route.planned_route == "mixed"
+    assert route.transitions == (
+        {"from_route": "mixed", "to_route": "full_frame", "code": "mixed_runtime_declined"},
     )
-    assert one.label == "chunked stream (native)"
-    mixed_route = {
-        "mixed_route": {
-            "mask_tables": {
-                "a": {"chunked_route": _table(_KERNEL)},
-                "b": {"chunked_route": _table(_ORACLE)},
-            }
-        }
-    }
-    got = classify_route(chunked=True, any_generate=False, quality_metrics=mixed_route)
-    assert got.label == "chunked stream (mixed)"
-
-
-def test_classify_route_generate_only_reports_execution_mode():
-    route = classify_route(
-        chunked=False,
-        any_generate=True,
-        quality_metrics={"execution": {"execution_mode": "sequential"}},
-    )
-    assert route.applicable is False
-    assert route.state is None
-    assert route.label == "sequential"
-
-
-def test_classify_route_generate_only_without_execution_metrics_is_neutral():
-    route = classify_route(chunked=False, any_generate=True, quality_metrics=None)
-    assert route.applicable is False
-    assert route.label == "n/a (not a unified-slice candidate)"
-
-
-def test_classify_route_non_full_frame_mask_only_reports_execution_mode():
-    """A mask-only job that routed out-of-core/sequential (FK fan-out) is
-    NOT a unified-slice candidate either -- see plan approach 4's
-    "full-frame job" qualifier."""
-    route = classify_route(
-        chunked=False,
-        any_generate=False,
-        quality_metrics={"execution": {"execution_mode": "out_of_core"}},
-    )
-    assert route.applicable is False
-    assert route.label == "out_of_core"
-
-
-def test_classify_route_full_frame_without_activation_is_pandas_legacy():
-    route = classify_route(
-        chunked=False,
-        any_generate=False,
-        quality_metrics={"execution": {"execution_mode": "full_frame"}},
-    )
-    assert route.applicable is True
-    assert route.state == "pandas"
-    assert route.label == "pandas (legacy adapter)"
-
-
-def test_classify_route_activation_with_no_compiled_kernel_is_unified_slice_state():
-    """Build-time correction P1-2: passthrough/redact/truncate-only jobs
-    activate the unified slice WITHOUT the companion; never label this
-    'pandas'."""
-    route = classify_route(
-        chunked=False,
-        any_generate=False,
-        quality_metrics={
-            "execution": {"execution_mode": "full_frame"},
-            "unified_slice_activation": {
-                "activated": True,
-                "nodes": {
-                    "n1": {"operator": "native_passthrough", "compiled_kernel_executed": False},
-                    "n2": {"operator": "native_redact", "compiled_kernel_executed": False},
-                },
-            },
-        },
-    )
-    assert route.applicable is True
-    assert route.state == "unified_slice"
-    assert route.label == "unified slice (no compiled kernel)"
-    assert "pandas" not in route.label
-
-
-def test_classify_route_activation_with_compiled_kernel_is_native():
-    route = classify_route(
-        chunked=False,
-        any_generate=False,
-        quality_metrics={
-            "execution": {"execution_mode": "full_frame"},
-            "unified_slice_activation": {
-                "activated": True,
-                "nodes": {
-                    "n1": {"operator": "native_passthrough", "compiled_kernel_executed": False},
-                    "n2": {"operator": "native_keyed_hash", "compiled_kernel_executed": True},
-                },
-            },
-        },
-    )
-    assert route.applicable is True
-    assert route.state == "native"
-    assert route.label == "native (compiled kernel)"
+    assert route.label == "full_frame (python), planned mixed: mixed_runtime_declined"
 
 
 # ---------------------------------------------------------------------------
@@ -555,41 +497,33 @@ def test_default_never_probes_the_companion(monkeypatch):
 
 
 def _route(state):
-    return classify_route(
-        chunked=False,
-        any_generate=False,
-        quality_metrics=(
-            {"execution": {"execution_mode": "full_frame"}}
-            if state == "pandas"
-            else {
-                "execution": {"execution_mode": "full_frame"},
-                "unified_slice_activation": {
-                    "activated": True,
-                    "nodes": {
-                        "n1": {
-                            "operator": "native_keyed_hash",
-                            "compiled_kernel_executed": state == "native",
-                        }
-                    },
-                },
-            }
-        ),
-    )
+    if state == "native":
+        return classify_route(_full_frame(_NATIVE))
+    if state == "mixed":
+        return classify_route(_full_frame(_NATIVE, _PYTHON))
+    if state == "arrow":
+        return classify_route(_full_frame(_ARROW))
+    return classify_route(_full_frame(_PYTHON))
 
 
 def test_post_run_verify_noop_for_default_intent():
-    post_run_verify(intent="default", route=_route("pandas"))  # must not raise
+    post_run_verify(intent="default", route=_route("python"))  # must not raise
 
 
 def test_post_run_verify_noop_for_disable_intent():
-    post_run_verify(intent="disable", route=_route("pandas"))  # must not raise
+    post_run_verify(intent="disable", route=_route("python"))  # must not raise
 
 
 def test_post_run_verify_passes_require_intent_on_native_route():
     post_run_verify(intent="require", route=_route("native"))  # must not raise
 
 
-@pytest.mark.parametrize("state", ["pandas", "unified_slice"])
+def test_post_run_verify_passes_when_a_kernel_ran_beside_python():
+    # ROA V2-4: a compiled kernel beside a Python column is native evidence.
+    post_run_verify(intent="require", route=_route("mixed"))  # must not raise
+
+
+@pytest.mark.parametrize("state", ["python", "arrow"])
 def test_post_run_verify_fails_closed_require_intent_without_native_evidence(state):
     with pytest.raises(NativeGateError) as exc_info:
         post_run_verify(intent="require", route=_route(state))
@@ -597,11 +531,7 @@ def test_post_run_verify_fails_closed_require_intent_without_native_evidence(sta
 
 
 def test_post_run_verify_fails_closed_on_non_applicable_route():
-    non_candidate_route = classify_route(
-        chunked=False,
-        any_generate=False,
-        quality_metrics={"execution": {"execution_mode": "sequential"}},
-    )
+    non_candidate_route = classify_route({"execution": {"execution_mode": "sequential"}})
     with pytest.raises(NativeGateError) as exc_info:
         post_run_verify(intent="require", route=non_candidate_route)
     assert exc_info.value.code == "native_require_no_evidence"

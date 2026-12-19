@@ -58,31 +58,31 @@ def _chunked_labels(
     return _json.loads(result.stdout)
 
 
-def test_chunked_label_is_pandas_for_an_admitted_table_with_no_kernel(tmp_path: Path):
+def test_chunked_label_is_python_for_an_admitted_table_with_no_kernel(tmp_path: Path):
     payload = _chunked_labels(tmp_path, native=False, no_kernel=True)
-    assert payload["native_route"]["applicable"] is False
-    assert payload["native_route"]["state"] is None
-    assert payload["native_route"]["label"] == "chunked stream (pandas)"
+    assert payload["native_route"]["applicable"] is True
+    assert payload["native_route"]["state"] == "python"
+    assert payload["native_route"]["label"] == "chunked (python)"
 
 
-def test_chunked_label_is_pandas_without_a_companion(tmp_path: Path, force_absent_companion: None):
+def test_chunked_label_is_python_without_a_companion(tmp_path: Path, force_absent_companion: None):
     # A default run refuses without a companion (COMPANION-REQUIRED); `--no-native` is the route.
     payload = _chunked_labels(tmp_path, native=True, no_kernel=False, flags=("--no-native",))
-    assert payload["native_route"]["label"] == "chunked stream (pandas)"
+    assert payload["native_route"]["label"] == "chunked (python)"
 
 
 @_requires_real_companion
 def test_chunked_label_is_native_with_a_companion(tmp_path: Path):
     payload = _chunked_labels(tmp_path, native=True, no_kernel=False)
-    assert payload["native_route"]["applicable"] is False
-    assert payload["native_route"]["state"] is None
-    assert payload["native_route"]["label"] == "chunked stream (native)"
+    assert payload["native_route"]["applicable"] is True
+    assert payload["native_route"]["state"] == "native"
+    assert payload["native_route"]["label"] == "chunked (native)"
 
 
 @_requires_real_companion
 def test_chunked_label_is_mixed_for_one_native_and_one_no_kernel_table(tmp_path: Path):
     payload = _chunked_labels(tmp_path, native=True, no_kernel=True)
-    assert payload["native_route"]["label"] == "chunked stream (mixed)"
+    assert payload["native_route"]["label"] == "chunked (mixed)"
 
 
 def test_native_with_chunked_says_the_chunked_text(tmp_path: Path):
@@ -135,7 +135,7 @@ def test_no_native_chunked_runs_the_oracle_leg_and_matches_the_default_bytes(
     assert block["native_admitted"] is False
     assert block["reroute_reason"] == reasons.route.NATIVE_OFF_REQUESTED
     assert route_summary(metrics).compiled_kernel_ran is False
-    assert _json.loads(result.stdout)["native_route"]["label"] == "chunked stream (pandas)"
+    assert _json.loads(result.stdout)["native_route"]["label"] == "chunked (python)"
     assert out.read_bytes() == default_bytes
 
 
@@ -164,7 +164,7 @@ def test_broken_companion_does_not_refuse_a_chunked_run(
     out = tmp_path / "out.csv"
     result = runner.invoke(app, ["run", str(config), "--chunked", "--json"])
     assert result.exit_code == 0, result.output
-    assert _json.loads(result.stdout)["native_route"]["label"] == "chunked stream (pandas)"
+    assert _json.loads(result.stdout)["native_route"]["label"] == "chunked (python)"
     chunked_bytes = out.read_bytes()
     out.unlink()
     result = runner.invoke(app, ["run", str(config), "--chunked", "--no-native", "--json"])
@@ -214,4 +214,4 @@ def test_chunked_label_is_mixed_for_one_table_with_native_and_python_columns(tmp
     path.write_text(yaml.dump(cfg))
     result = runner.invoke(app, ["run", str(path), "--chunked", "--json"])
     assert result.exit_code == 0, result.output
-    assert _json.loads(result.stdout)["native_route"]["label"] == "chunked stream (mixed)"
+    assert _json.loads(result.stdout)["native_route"]["label"] == "chunked (mixed)"

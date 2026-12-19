@@ -12,9 +12,11 @@
     },
     "mode": "mask",
     "native_route": {
-      "applicable": false,
-      "label": "chunked stream (pandas)",
-      "state": null
+      "applicable": true,
+      "label": "chunked (python)",
+      "planned_route": "chunked",
+      "state": "python",
+      "transitions": []
     },
     "output_dir": "<root>/out/orders/20260101T000001000000Z-00000000",
     "outputs": [
@@ -70,8 +72,8 @@
         "chunked": true,
         "execution_mode": "chunked",
         "native": {
-          "applicable": false,
-          "state": null
+          "applicable": true,
+          "state": "python"
         },
         "route_reason": "chunked_admitted",
         "sink": "used"
@@ -193,7 +195,7 @@
     "out/orders/.20260101T000001000000Z-00000000.decoy-lock": "<marker>",
     "out/orders/.LATEST.decoy-lock": "<marker>",
     "out/orders/20260101T000001000000Z-00000000/.decoy-publication-stage": "<marker>",
-    "out/orders/20260101T000001000000Z-00000000/_decoy_publication.json": "530449113e67f9c40208fc2ecac87ddab66f7b04c2f366a5e7ae11f003cce592",
+    "out/orders/20260101T000001000000Z-00000000/_decoy_publication.json": "21d5c21a19f073dbd34cab5764b21703ace850cda90b67804a1960b58fd2ed49",
     "out/orders/20260101T000001000000Z-00000000/customers.csv": "6f73728fd39de7f95b2587f4152970d7d49733c9763a11c72a59d58bb9688512",
     "out/orders/20260101T000001000000Z-00000000/orders.csv": "252be626b8c9a3243a1e462474354f0bafa8f39a22a8ae231471ed37326920f5",
     "out/orders/PIPELINE": "1564bcaf954e747d3109253128f046c0e1ecc816e1b079633c8ce5752853fd98"

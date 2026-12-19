@@ -170,7 +170,7 @@ Examples:
 
   decoy run pipeline.yaml --chunked
     Stream a large single-table mask in bounded memory. It can run compiled
-    kernels; the Route line says chunked stream (native), (pandas) or (mixed).
+    kernels; the Route line says chunked (native), (python) or (mixed).
     (See: decoy explain substrate.)
 
   decoy run pipeline.yaml --json
