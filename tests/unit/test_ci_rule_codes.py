@@ -115,22 +115,33 @@ def _engine_literal_codes() -> set[str]:
     codes: set[str] = set()
     for path in root.rglob("*.py"):
         rel = path.relative_to(root).as_posix()
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if _is_message_table(rel, node):
-                continue
-            values: list[ast.AST] = []
-            if isinstance(node, ast.Call):
-                values += [kw.value for kw in node.keywords if kw.arg in ("code", "reason")]
-                name = _call_name(node)
-                is_error = name.endswith("Error") or name.endswith("Exception")
-                if node.args and is_error and name not in _FIRST_ARG_NOT_A_CODE:
-                    values.append(node.args[0])
-            elif isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
-                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-                if any(isinstance(t, ast.Name) and _CODE_NAME.search(t.id) for t in targets):
-                    values.append(node.value)
-            for value in values:
-                codes.update(s for s in _literals(value) if _CODE_TOKEN.match(s))
+        codes |= _literal_codes_in(rel, ast.parse(path.read_text(encoding="utf-8")))
+    return codes
+
+
+def _literal_codes_in(rel: str, tree: ast.AST) -> set[str]:
+    """Literal codes in one parsed engine module (`rel` is its path under the package)."""
+    codes: set[str] = set()
+    for node in ast.walk(tree):
+        if _is_message_table(rel, node):
+            continue
+        values: list[ast.AST] = []
+        if isinstance(node, ast.Call) and _call_name(node) == "for_reason":
+            # One handler for every spelling of the reason argument (positional or
+            # `reason=`), so the family word of a `(family, code)` pair is never a code.
+            values.append(node)
+        elif isinstance(node, ast.Call):
+            values += [kw.value for kw in node.keywords if kw.arg in ("code", "reason")]
+            name = _call_name(node)
+            is_error = name.endswith("Error") or name.endswith("Exception")
+            if node.args and is_error and name not in _FIRST_ARG_NOT_A_CODE:
+                values.append(node.args[0])
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(t, ast.Name) and _CODE_NAME.search(t.id) for t in targets):
+                values.append(node.value)
+        for value in values:
+            codes.update(s for s in _literals(value) if _CODE_TOKEN.match(s))
     return codes
 
 
@@ -311,6 +322,18 @@ def test_the_scanner_skips_only_the_family_of_a_reason_pair(
     source: str, expected: list[str]
 ) -> None:
     assert _literals(ast.parse(source).body[0]) == expected
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'ReasonRecord.for_reason(("route", "some_code"))',
+        'ReasonRecord.for_reason(reason=("route", "some_code"))',
+        'outer(reason=ReasonRecord.for_reason(reason=("route", "some_code")))',
+    ],
+)
+def test_the_full_scanner_reads_every_reason_spelling_the_same_way(source: str) -> None:
+    assert _literal_codes_in("seed.py", ast.parse(source)) == {"some_code"}
 
 
 def test_a_strategy_to_message_table_key_is_not_a_code() -> None:
