@@ -11,10 +11,15 @@ never source text beyond the pattern constant a rule names.
 from __future__ import annotations
 
 import ast
-import re._parser as sre_parse  # type: ignore[import-not-found]
+import sys
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+
+if sys.version_info >= (3, 11):
+    import re._parser as sre_parse  # type: ignore[import-not-found]
+else:
+    import sre_parse
 
 ROOT = Path(__file__).resolve().parents[3]
 SRC = ROOT / "src" / "decoy_engine"
