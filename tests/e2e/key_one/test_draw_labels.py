@@ -212,6 +212,11 @@ def test_a_positional_composite_is_by_position_on_every_surface(
     card = runner.invoke(app, ["run", str(composite_pipeline)], env={"COLUMNS": "200"})
     assert card.exit_code == 0, card.output
     assert "0 by value, 3 by position" in " ".join(card.output.split())
+    lines = {
+        ln.split()[0]: " ".join(ln.split()[1:]) for ln in card.output.splitlines() if "." in ln[:20]
+    }
+    for column in ("first_name", "last_name", "email"):
+        assert lines[f"people.{column}"] == "by position"
 
     profile = _profile(composite_pipeline, tmp_path / "profile.json")
     explained = runner.invoke(
