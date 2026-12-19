@@ -149,7 +149,7 @@ def test_subset_runtime_refusal_still_writes_when_the_engine_cannot_load(
 
     monkeypatch.setitem(sys.modules, "decoy_engine.safe_output", None)
     state = setup_output(False, False, False)
-    _fail_runtime(state, "c.yaml", code_="config_unreadable", message=fallback_text("fixed line."))
+    _fail_runtime(state, code_="config_unreadable", message=fallback_text("fixed line."))
     assert capsys.readouterr().err.splitlines() == [
         "error: [config_unreadable] fixed line.",
         "  hint: rerun with --verbose for the full traceback.",

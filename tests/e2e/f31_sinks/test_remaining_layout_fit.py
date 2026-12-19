@@ -71,7 +71,7 @@ def test_pipeline_human_refusal_keeps_the_code_not_the_bare_text(work: Path) -> 
         result = runner.invoke(app, ["validate", "orders"])
     assert result.exit_code == EXIT_INPUT
     _clean(result)
-    assert result.stderr.split() == ["error:", "LayoutError"]
+    assert result.stderr.split() == ["error:", "[layout.project_not_found]", "LayoutError"]
 
 
 def test_pipeline_quiet_refusal_prints_nothing(work: Path) -> None:

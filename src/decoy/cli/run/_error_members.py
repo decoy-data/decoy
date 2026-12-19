@@ -13,23 +13,31 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from decoy._safe_messages import name_text, path_text
+from decoy._safe_messages import name_text, path_text, token_text
 from decoy.ui.output import ErrorContext, closed_context
 
 _PATH_KEYS = frozenset({"path", "output_dir", "report", "report_path"})
+# Closed vocabularies: the engine's reason fields, the check names and the layer words.
+_TOKEN_KEYS = frozenset(
+    {"code", "namespace", "family", "layer", "severity", "status", "category", "kind", "check"}
+)
 
 
-def typed(value: object, *, key: str = "") -> Any:
+def typed(value: object, *, key: str = "") -> object:
     """`value` with every string typed: a path under a path key, a name elsewhere.
 
     Numbers, booleans and `None` are kept. A mapping becomes an `ErrorContext` of its
     identifier-shaped keys. A path the path rule refuses becomes `None`.
     """
-    if value is None or isinstance(value, (bool, int, float)):
-        return value
+    from decoy_engine.safe_output import FallbackText, SafeText
+
+    if value is None or isinstance(value, (bool, int, float, SafeText, FallbackText, ErrorContext)):
+        return value  # already typed, or not text
     if isinstance(value, str):
         if key in _PATH_KEYS:
             return path_text(value)
+        if key in _TOKEN_KEYS:
+            return token_text(value)
         return name_text(value)
     if isinstance(value, Mapping):
         return closed_context({k: typed(v, key=str(k)) for k, v in value.items()})

@@ -90,13 +90,6 @@
  "moved_from": {
   "cli/report/_diff.py::_diff::1c42b6ed9709": "cli/report.py::_diff::1c42b6ed9709",
   "cli/report/_diff.py::_diff::73999020a652": "cli/report.py::_diff::73999020a652",
-  "cli/report/_shared.py::_load_manifest::5244780aebbc": "cli/report.py::_load_manifest::5244780aebbc",
-  "cli/report/_shared.py::_load_manifest::73999020a652": "cli/report.py::_load_manifest::73999020a652",
-  "cli/report/_render.py::_render::68d8d66e54c4": "cli/report.py::_render::68d8d66e54c4",
-  "cli/report/_render.py::_render::68d8d66e54c4#1": "cli/report.py::_render::68d8d66e54c4#1",
-  "cli/report/_render.py::_render::73999020a652": "cli/report.py::_render::73999020a652",
-  "cli/report/_render.py::_render::73999020a652#1": "cli/report.py::_render::73999020a652#1",
-  "cli/report/_show.py::_show::533228a372c4": "cli/report.py::_show::533228a372c4",
   "cli/report/_verify.py::_verify::2168d2d9d1cc": "cli/report.py::_verify::2168d2d9d1cc",
   "cli/report/_verify.py::_verify::6e8ed47c2d96": "cli/report.py::_verify::6e8ed47c2d96",
   "cli/preflight/_render.py::_emit_preflight_result::13b936a5128f": "cli/preflight.py::_emit_preflight_result::13b936a5128f"

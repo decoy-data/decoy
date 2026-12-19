@@ -89,11 +89,11 @@ def refuse(
     the other modes print one `error:` line each."""
     entries: list[ErrorContext] = []
     for p in problems:  # every problem reaches a sink, the later ones through `context`
-        code = token_text(p.code)
+        reason = token_text(p.code)
         if p.hint is not None and render(p.hint):
-            entries.append(error_context(code=code, message=p.text, hint=p.hint))
+            entries.append(error_context(code=reason, message=p.text, hint=p.hint))
         else:
-            entries.append(error_context(code=code, message=p.text))
+            entries.append(error_context(code=reason, message=p.text))
     first = problems[0]
     if state.mode is OutputMode.json:
         emit_error(

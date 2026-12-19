@@ -114,5 +114,5 @@ def test_tokenize_emits_the_first_layout_code_and_every_message(tmp_path: Path) 
     assert doc["code"] == "layout.first_code"
     assert [m["code"] for m in doc["messages"]] == ["layout.first_code", "layout.second_code"]
     assert list(doc)[:4] == ["command", "status", "error", "code"]
-    assert doc["config"] == str(cfg)
+    assert "config" not in doc  # the rejected operand is not echoed
     assert json.dumps(doc).count('"layout.first_code"') >= 2

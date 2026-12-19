@@ -38,8 +38,8 @@ def install_command_text(model: str = DEFAULT_NER_MODEL) -> str:
 def hint(status: ModelStatus) -> SafeText | None:
     """The one fix line for an unavailable model, read by list, doctor and the gate.
 
-    Typed text: the one command a model needs is fixed words plus, for a non-default model, its
-    name through the name rule. `install_command_text` is the same command as plain text."""
+    Typed text: the one command a model needs is fixed words; a non-default model shows the
+    placeholder `NAME`. `install_command_text` is the same command as plain text."""
     if status.available:
         return None
     if status.source == "classifier":

@@ -37,6 +37,7 @@ ORDER = (
     "_context",
     "_notify",
     "_vault",
+    "_error_members",
     "_result",
     "_value_free",
     "_evidence",

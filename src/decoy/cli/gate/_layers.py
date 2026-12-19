@@ -27,10 +27,8 @@ from decoy._display import Loc, Segment
 from decoy._safe_messages import (
     checked,
     label_of,
-    loc_text,
     render,
     text_of,
-    token_text,
 )
 from decoy._safe_slots import name_slot
 from decoy._source_positions import Position
@@ -38,7 +36,6 @@ from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_INPUT, EXIT_OK, EXIT_WARNIN
 from decoy.cli.gate._place import config_place
 from decoy.cli.gate._problem_text import compile_warning_text, problem_text
 from decoy.cli.gate._validated import compile_plan, run_config_only_checks, validated_dump
-from decoy.ui.output import ErrorContext, closed_context, error_context
 
 if TYPE_CHECKING:
     from decoy_engine.config import PipelineConfigError
@@ -151,29 +148,6 @@ def finding_message(f: GateFinding, *, config_only: bool = False) -> dict[str, A
         **({"hint": f.hint_text} if f.hint_text else {}),
         **({"position": f.loader_position} if f.loader_position else {}),
     }
-
-
-def finding_context(f: GateFinding, *, cap: int | None = None) -> ErrorContext:
-    """One `messages[]` entry for an error object: `finding_message` with every field typed.
-
-    The layer, severity and code are closed words, the message and hint are the finding's typed
-    text (cut to `cap` when given), the location is rebuilt from its own segments and the
-    position is a mapping of integers. Nothing here is a plain string from the command line.
-    """
-    message = f.message if cap is None else f.message.clipped(cap)
-    entry = error_context(
-        layer=token_text(f.layer),
-        severity=token_text(f.severity),
-        code=token_text(f.code),
-        message=message,
-        location=None if f.location is None else loc_text(f.location),
-    )
-    if f.hint is not None:
-        entry["hint"] = f.hint
-    position = f.loader_position
-    if position:
-        entry["position"] = closed_context(position)
-    return entry
 
 
 @dataclass(frozen=True)

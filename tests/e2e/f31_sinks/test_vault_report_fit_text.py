@@ -204,7 +204,7 @@ def test_fit_dp_refusal_text_is_typed(tmp_path) -> None:
 
 
 def test_fit_error_context_collapses_a_url_shaped_path(tmp_path, monkeypatch) -> None:
-    """The context `source` shows the path as `display_path` does: no password in any stream."""
+    """A rejected path is not echoed: no password in any stream, and no `source` member."""
     monkeypatch.chdir(tmp_path)
     folder = tmp_path / "https:" / "user:PW_CANARY@host"
     folder.mkdir(parents=True)
@@ -214,7 +214,7 @@ def test_fit_error_context_collapses_a_url_shaped_path(tmp_path, monkeypatch) ->
     assert js.exit_code == EXIT_INPUT
     doc = _streams(js) + _streams(human)
     assert "PW_CANARY" not in doc
-    assert _json_error(js)["source"].startswith("https://")
+    assert "source" not in _json_error(js)
 
 
 def test_fidelity_flag_errors_never_echo_the_value(tmp_path) -> None:

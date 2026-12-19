@@ -104,10 +104,11 @@ class TestPartAJsonEnvelope:
             result = runner.invoke(app, ["run", str(cfg_path), "--json"])
         assert result.exit_code == EXIT_CAPACITY
         payload = _json.loads(result.output)
-        # R7: command/config/mode/error are never dropped by the capacity branch.
+        # R7: command/mode/error are never dropped by the capacity branch; the config path is not
+        # echoed (a rejected operand never appears in an error object).
         assert payload["command"] == "run"
         assert payload["status"] == "error"
-        assert payload["config"] == str(cfg_path)
+        assert "config" not in payload
         assert payload["mode"] == "mask"
         assert payload.get("error")
         # New fields the capacity branch adds.

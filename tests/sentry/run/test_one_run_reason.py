@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 SRC = ROOT / "src" / "decoy"
 NAME = "reason_from_exception"
-OWNER = ("cli/run/_errors.py", "_failure_reason")
+OWNER = ("_safe_messages.py", "engine_record")
 
 
 def _mentions(node: ast.AST) -> bool:

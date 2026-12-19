@@ -333,7 +333,7 @@ def verified_result(payload: Mapping[str, Any] | None, status: Mapping[str, Any]
     return VerifiedResult(members, _CONTEXT_KEY)
 
 
-def _audited(value: object) -> Any:
+def _audited(value: object) -> object:
     """`value` with every string equal to an operand of this invocation replaced by a fixed word.
 
     The comparison is the operand record's, so a name, stem, resolved path or spelling variant of
@@ -368,7 +368,7 @@ def closed_context(members: Mapping[str, Any]) -> ErrorContext:
     )
 
 
-def error_context(**members: Any) -> ErrorContext:
+def error_context(**members: object) -> ErrorContext:
     """Members for `emit_error(context=...)`. Each keyword is a literal field name.
 
     Values are typed: numbers, booleans and `None`, typed text, closed enum members, source-owned

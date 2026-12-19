@@ -16,6 +16,7 @@ from decoy._safe_messages import (
     checked,
     coded,
     coded_failure,
+    engine_record,
     engine_summary,
     fallback_text,
     label_of,
@@ -151,12 +152,10 @@ def _failure_reason(exc: Exception, engine_exc: Exception) -> _Failure:
     """
     fixed_text = False
     try:
-        from decoy_engine import reason_adapter
-
         fixed_text = isinstance(exc, _fixed_text_types())
         if not _engine_family(type(engine_exc)) and isinstance(exc, _cli_refusal_types()):
             return _Failure(None, fixed_text, None)
-        record = reason_adapter.reason_from_exception(engine_exc)
+        record = engine_record(engine_exc)
         summary = None
         if exc is engine_exc and getattr(exc, "code", None) == record.code:
             # The engine's own wording can quote a cell (pyarrow cast errors do), so only the

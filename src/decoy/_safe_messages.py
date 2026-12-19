@@ -31,6 +31,7 @@ from decoy._safe_slots import (
 )
 
 if TYPE_CHECKING:
+    from decoy_engine.reasons import ReasonRecord
     from decoy_engine.safe_output import SafeText as SafeText
 
 _LOG = logging.getLogger(__name__)
@@ -137,6 +138,13 @@ def label_of(exc: BaseException) -> SafeText:
     return safe_error_label(exc)
 
 
+def engine_record(exc: BaseException) -> ReasonRecord:
+    """The engine's reason record for `exc`. The one call of the reason adapter (G-ONE-REASON)."""
+    from decoy_engine import reason_adapter
+
+    return reason_adapter.reason_from_exception(exc)
+
+
 def engine_summary(exc: BaseException) -> SafeText | None:
     """The registry summary of the specific reason `exc` carries, else `None`.
 
@@ -145,10 +153,10 @@ def engine_summary(exc: BaseException) -> SafeText | None:
     and a rendered exception stay out: a value of type `SafeText` is not proof that no operand
     rode in with it. A caller with no summary writes its own fixed words for the operation.
     """
-    from decoy_engine import reason_adapter, reasons
+    from decoy_engine import reasons
     from decoy_engine.safe_output import safe_reason_summary
 
-    record = reason_adapter.reason_from_exception(exc)
+    record = engine_record(exc)
     generic = (
         reasons.decoy.UNEXPECTED_ERROR,
         reasons.decoy.UNREGISTERED_REASON,

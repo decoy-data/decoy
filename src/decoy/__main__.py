@@ -212,13 +212,15 @@ _SOURCES = {
 }
 
 
-def _record_operands(ctx: Any) -> None:
+def _record_operands(ctx: typer.Context) -> None:
     """Record what the user typed for this command, before any flag or path check runs.
 
     Only values whose parser source is the command line, the environment or a prompt count.
     Defaults, flags, registered choices and sub-command words are not operands. Words left
-    unconsumed (`ctx.args`) are recorded too.
+    unconsumed (`ctx.args`) are recorded too. A resilient (probe) parse records nothing.
     """
+    if ctx.resilient_parsing:
+        return
     for param in getattr(ctx.command, "params", ()):
         name = param.name
         if name not in ctx.params:
@@ -322,8 +324,7 @@ def _record_contexts(cmd: Any) -> Any:
         saved = list(args)
         try:
             sub = original(info_name, args, parent=parent, **extra)
-            if not sub.resilient_parsing:
-                _record_operands(sub)
+            _record_operands(sub)
             if not isinstance(wrapped, TyperGroup):
                 # Before the pipeline or its inputs are read; a rule sees the command line only.
                 check_flag_rules(sub, _command_path(parent, wrapped))
@@ -551,8 +552,7 @@ class _GuardedGroup(TyperGroup):
         saved = list(args)
         try:
             root = super().make_context(info_name, args, parent=parent, **extra)
-            if not root.resilient_parsing:
-                _record_operands(root)
+            _record_operands(root)
             return root
         except _USAGE_ERROR as exc:
             if _is_help_request(exc) or extra.get("resilient_parsing"):
@@ -564,7 +564,7 @@ class _GuardedGroup(TyperGroup):
         name, cmd, rest = _resolved(super().resolve_command, ctx, args)
         return name, _record_contexts(cmd) if cmd is not None else cmd, rest
 
-    def main(self, *args: Any, **kwargs: Any) -> Any:
+    def main(self, *args: object, **kwargs: object) -> object:
         """Run the whole invocation inside one operand scope, restored when it returns.
 
         The scope opens before root parsing so a usage error, help, a debug re-raise and a lazy

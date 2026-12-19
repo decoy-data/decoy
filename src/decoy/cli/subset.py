@@ -30,6 +30,7 @@ verbatim.
 
 from __future__ import annotations
 
+from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -506,6 +507,12 @@ def _text_rerun_verbose() -> SafeText | FallbackText:
 _RERUN_VERBOSE_FALLBACK = fallback_text("rerun with --verbose for the full traceback.")
 
 
+class _ErrorKind(Enum):
+    """The `error_kind` words of a subset refusal; an enum needs no engine to render."""
+
+    RUNTIME = "runtime"
+
+
 def _fail_runtime(state, *, code_: str, message: SafeText | FallbackText) -> None:
     emit_error(
         state,
@@ -513,7 +520,7 @@ def _fail_runtime(state, *, code_: str, message: SafeText | FallbackText) -> Non
         message,
         code=code_,
         hint=engine_text_or(_text_rerun_verbose, _RERUN_VERBOSE_FALLBACK),
-        context=error_context(error_kind=token_text("runtime")),
+        context=error_context(error_kind=_ErrorKind.RUNTIME),
     )
 
 

@@ -25,13 +25,12 @@ from decoy.cli.gate._layers import (
     GateFinding,
     GateResult,
     GateRoute,
-    finding_context,
     gate_exit_code,
     run_gate_on_config,
     run_static_gate,
     validated_or_findings,
 )
-from decoy.ui.output import ErrorContext, error_context
+from decoy.ui.output import ErrorContext, closed_context, error_context
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
@@ -164,8 +163,26 @@ def _summary(count: int, first: GateFinding) -> SafeText:
 
 
 def _message(f: GateFinding) -> ErrorContext:
-    """One `messages[]` entry: the shared `finding_message` shape, typed, message capped."""
-    return finding_context(f, cap=ERROR_TEXT_CAP)
+    """One `messages[]` entry for the run envelope: `finding_message` with every field typed.
+
+    The layer, severity and code are closed words, the message and hint are the finding's typed
+    text (cut to `ERROR_TEXT_CAP`), the location is rebuilt from its own segments and the
+    position is a mapping of integers. Nothing here is a plain string from the command line.
+    """
+    message = checked(f.message, site="gate.message").clipped(ERROR_TEXT_CAP)
+    entry = error_context(
+        layer=token_text(f.layer),
+        severity=token_text(f.severity),
+        code=token_text(f.code),
+        message=message,
+        location=None if f.location is None else loc_text(f.location),
+    )
+    if f.hint is not None:
+        entry["hint"] = f.hint
+    position = f.loader_position
+    if position:
+        entry["position"] = closed_context(position)
+    return entry
 
 
 def check_before_run(
