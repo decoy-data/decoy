@@ -231,7 +231,6 @@ _ENGINE_LITERAL_CODES: frozenset[str] = frozenset(
         "magic",  # declared_casting/_quarantine_local.py:439
         "measured",  # execution/_probe.py:461
         "missing_tag",  # profiling/scan_set_read.py:22
-        "oom_killed",  # execution/_isolated_run.py:520
         "out_of_range",  # _canonical/_json.py:297
         "oversized",  # _canonical/_json.py:358
         "path_base_value",  # records/_payloads.py:108
