@@ -54,6 +54,7 @@ def test_k1_a_plain_str_is_a_sink_miss_and_is_never_kept(cls: type[Exception]) -
     assert CANARY not in str(exc) + repr(exc)
 
 
+@pytest.mark.plain_sink_text
 def test_k1_a_plain_str_hint_is_a_sink_miss() -> None:
     with strict_checks(), pytest.raises(SinkMissError):
         ScanUsageError(TEXT, CANARY)  # type: ignore[arg-type]

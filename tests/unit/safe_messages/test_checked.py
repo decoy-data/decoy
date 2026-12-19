@@ -56,6 +56,7 @@ def test_c2_sink_check_also_raises_for_a_miss(value: object) -> None:
         checked_for_sink(value, site=SITE)
 
 
+@pytest.mark.plain_sink_text
 @pytest.mark.parametrize("value", MISSES)
 def test_c2_production_returns_the_fixed_text_and_hides_the_value(
     value: object, caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str]
@@ -68,10 +69,12 @@ def test_c2_production_returns_the_fixed_text_and_hides_the_value(
     assert CANARY not in streams.out + streams.err
 
 
+@pytest.mark.plain_sink_text
 def test_c2_production_labels_the_exception_when_one_is_given() -> None:
     assert str(checked(CANARY, site=SITE, exc=ValueError(CANARY))) == "ValueError"
 
 
+@pytest.mark.plain_sink_text
 def test_c2_production_logs_once_per_site_and_exception_type(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -118,6 +121,7 @@ def test_c4_a_class_outside_the_closed_set_reads_exception() -> None:
     assert str(label_of(Outside(CANARY))) == "Exception"
 
 
+@pytest.mark.plain_sink_text
 def test_c5_a_failing_label_gives_the_fixed_text(monkeypatch: pytest.MonkeyPatch) -> None:
     def broken(exc: BaseException) -> SafeText:
         raise RuntimeError(CANARY)

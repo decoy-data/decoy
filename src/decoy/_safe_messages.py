@@ -194,7 +194,13 @@ def record_sink_miss(site: str, exc: BaseException | None = None) -> SafeText:
 
 
 def checked(value: object, *, site: str, exc: BaseException | None = None) -> SafeText:
-    """`value` when it is an exact `SafeText`, else the sink-miss result."""
+    """`value` when it is an exact `SafeText`, else the sink-miss result.
+
+    An exact plain `str` is a `SinkMissError` under the test switch, so the strict suite names
+    every producer that still builds plain text; in production it is withheld like any miss.
+    The check comes before the engine loads, so it holds with the engine down too."""
+    if type(value) is str and _strict_plain_text():
+        raise SinkMissError(site)
     from decoy_engine.safe_output import SafeText
 
     if type(value) is SafeText:
@@ -208,13 +214,10 @@ def checked_for_sink(
     """Like `checked`, but an exact `FallbackText` passes too, without loading the engine.
 
     For a sink that must still write when the engine is down (the crash writer): a fixed
-    engine-free sentence is as safe as typed text. Plain `str` and `LegacyText` are sink misses;
-    with the test switch on, an exact plain `str` is a `SinkMissError`."""
-    kind = type(value)
-    if kind is FallbackText:
+    engine-free sentence is as safe as typed text. Plain `str` and `LegacyText` are sink misses,
+    handled by `checked`."""
+    if type(value) is FallbackText:
         return value
-    if kind is str and _strict_plain_text():
-        raise SinkMissError(site)
     return checked(value, site=site, exc=exc)
 
 

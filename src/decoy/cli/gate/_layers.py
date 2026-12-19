@@ -27,8 +27,8 @@ from decoy._display import Loc, Segment
 from decoy._safe_messages import (
     checked,
     label_of,
-    message_of,
     render,
+    text_of,
 )
 from decoy._safe_slots import name_slot
 from decoy._source_positions import Position
@@ -658,9 +658,7 @@ def layout_findings(
     from decoy.cli.io import layout_issues
 
     return [
-        GateFinding(
-            "config", "error", refusal.code, message_of(refusal) or refusal.message, location
-        )
+        GateFinding("config", "error", refusal.code, text_of(refusal), location)
         for location, refusal in layout_issues(config_path, raw, placement or _Placement())
     ]
 

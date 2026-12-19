@@ -262,6 +262,26 @@ def test_f7_each_fallback_hard_failure_shape_fails(tmp_path: Path, body: str) ->
     assert "src/decoy/m.py" in text and "'x'" not in text
 
 
+@pytest.mark.parametrize(
+    "call",
+    [
+        "acc.add_fail('n', 'plain')",
+        "acc.add_warn('n', f'plain {x}')",
+        "acc.add_pass(name='n', message='plain')",
+    ],
+)
+def test_a_string_literal_passed_to_a_preflight_check_is_rejected(
+    tmp_path: Path, call: str
+) -> None:
+    body = f"def f(acc, x):\n    {call}\n"
+    assert "a string literal passed to a preflight check" in refused(tmp_path, body)
+
+
+def test_a_typed_value_passed_to_a_preflight_check_is_not_rejected(tmp_path: Path) -> None:
+    body = "def f(acc, text):\n    acc.add_fail('n', text)\n    acc.add_pass('n', make())\n"
+    assert mine(keys(tmp_path, body)) == []
+
+
 def test_f7_a_literal_call_and_an_annotation_pass_and_are_not_counted(tmp_path: Path) -> None:
     body = (
         "A = fallback_text('a')\n"

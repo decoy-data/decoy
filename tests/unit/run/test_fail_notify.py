@@ -70,6 +70,7 @@ def test_n1_no_summary_adds_no_separator(sent: list[dict]) -> None:
     assert sent and all(" - " not in e["detail"] for e in sent)
 
 
+@pytest.mark.plain_sink_text
 def test_n1_a_miss_in_production_sends_the_fixed_text(sent: list[dict]) -> None:
     _dispatch(CANARY)
     assert sent and all(e["detail"].endswith(" - Operation failed.") for e in sent)

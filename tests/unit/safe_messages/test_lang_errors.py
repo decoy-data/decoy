@@ -71,6 +71,7 @@ def test_k1_a_plain_reason_is_a_sink_miss_under_strict_checks(code) -> None:
         ConvertError(code, "", reason=CANARY)
 
 
+@pytest.mark.plain_sink_text
 @pytest.mark.parametrize("code", [CONVERT_LANGUAGE, NOT_CONVERTIBLE])
 def test_k1_a_plain_reason_never_reaches_the_text_in_production(code) -> None:
     error = ConvertError(code, "", reason=CANARY)

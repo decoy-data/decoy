@@ -49,6 +49,8 @@ FALLBACK = f"{SAFE_MODULE}.FallbackText"
 NAMES = frozenset({"legacy_text", "LegacyText", "fallback_text", "FallbackText"})
 SKIP_FIELDS = frozenset({"type_params", "type_comment", "kind"})
 DEFS = (ast.FunctionDef, ast.AsyncFunctionDef)
+# The `_PreflightAccumulator` methods whose second argument is the check text.
+CHECK_SINKS = frozenset({"add_pass", "add_warn", "add_fail"})
 
 WHY = (
     "plain error text not yet typed at its source, recorded when the legacy text ratchet landed "
@@ -215,6 +217,17 @@ class _Scan:
             self.fail(ctx, "the mint named by a string")
         if isinstance(node, (ast.Name, ast.Attribute)) and isinstance(node.ctx, ast.Load):
             self.reference(node, ctx)
+        if isinstance(node, ast.Call):
+            self.literal_to_check_sink(node, ctx)
+
+    def literal_to_check_sink(self, call: ast.Call, ctx: _Ctx) -> None:
+        """A string literal is plain text; the preflight accumulator takes typed text only."""
+        func = call.func
+        if not (isinstance(func, ast.Attribute) and func.attr in CHECK_SINKS):
+            return
+        args = [*call.args[1:2], *(k.value for k in call.keywords if k.arg == "message")]
+        if any(isinstance(a, (ast.Constant, ast.JoinedStr)) for a in args):
+            self.fail(ctx, "a string literal passed to a preflight check")
 
     @staticmethod
     def enter(node: ast.AST, ctx: _Ctx) -> _Ctx:

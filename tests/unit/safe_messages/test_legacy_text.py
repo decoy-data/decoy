@@ -163,6 +163,7 @@ def test_r2_every_report_sink_refuses_a_plain_str(monkeypatch: pytest.MonkeyPatc
             human_line=_result.HumanLine("plain"),  # type: ignore[arg-type]
         ),
         lambda: _result.finish_error(ctx, SimpleNamespace(exit_code=1), marked, hint="plain"),
+        lambda: _PreflightAccumulator().add_fail("n", "plain"),
         lambda: emit_crash_text("plain", hint=fallback_text("h")),  # type: ignore[arg-type]
         lambda: emit_crash_text(fallback_text("m"), hint="plain"),  # type: ignore[arg-type]
         lambda: emit_crash_text(
@@ -273,7 +274,13 @@ def test_r8_a_plain_or_marked_first_finding_gives_typed_summary_with_the_withhel
 # ---- R10: the gate hint is checked at construction, so both surfaces read a checked field ------
 
 
-def test_r10_a_typed_message_with_a_plain_hint_is_withheld() -> None:
+def test_r10_a_typed_message_with_a_plain_hint_is_refused() -> None:
+    with pytest.raises(SinkMissError):
+        GateFinding("config", "error", "c", SafeText.const("m"), hint="plain")  # type: ignore[arg-type]
+
+
+@pytest.mark.plain_sink_text
+def test_r10_a_typed_message_with_a_plain_hint_is_withheld_in_production() -> None:
     finding = GateFinding(
         "config",
         "error",
