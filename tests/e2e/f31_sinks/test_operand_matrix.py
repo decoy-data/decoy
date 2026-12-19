@@ -119,7 +119,8 @@ def test_every_expected_case_ran_without_leaking_the_marker(isolated: Path) -> N
     failures: list[str] = []
     for opt, public, spelling, mode in CASES:
         argv = _argv(opt, public, spelling, mode, isolated)
-        for text in (MARKER, URL):
+        # A URL cannot be a local path, so path-typed parameters take the marker only.
+        for text in (MARKER,) if _type_name(opt.param) == "path" else (MARKER, URL):
             run = [a.replace(MARKER, text) if text is URL else a for a in argv]
             result = runner.invoke(app, ["--no-update-check", *run], catch_exceptions=False)
             seen = result.stdout + result.stderr
