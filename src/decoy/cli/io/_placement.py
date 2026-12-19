@@ -23,7 +23,7 @@ from decoy._atomic import AtomicWriteError, destination_entry
 from decoy._config_file import ConfigFileError, load_config_mapping
 from decoy._display import Loc
 from decoy._private_file import PrivateFileError
-from decoy._safe_messages import atomic_write_text, message_of, path_text
+from decoy._safe_messages import atomic_write_text, path_text, text_of
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io import _pointer
 from decoy.cli.io._cloud import cloud_root_issues, has_cloud_targets
@@ -611,15 +611,10 @@ def result_not_replaceable(path: Path) -> bool:
     return found.data != RESULT_PREFIX
 
 
-def layout_failures(
-    config: Path, config_dict: dict
-) -> list[tuple[str, SafeText | str, Loc | None]]:
+def layout_failures(config: Path, config_dict: dict) -> list[tuple[str, SafeText, Loc | None]]:
     """`layout_issues` as `(code, message, location)` rows for the preflight gate. The message
     is the typed text the descriptor built."""
-    return [
-        (err.code, message_of(err) or err.message, loc)
-        for loc, err in layout_issues(config, config_dict)
-    ]
+    return [(err.code, text_of(err), loc) for loc, err in layout_issues(config, config_dict)]
 
 
 def owning_pipeline(

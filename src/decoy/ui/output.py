@@ -23,7 +23,7 @@ from rich.text import Text
 from rich.traceback import Trace, Traceback
 
 from decoy._env_flags import no_color
-from decoy._safe_messages import FallbackText, checked_for_sink, checked_or_legacy_str, render
+from decoy._safe_messages import FallbackText, checked_for_sink, render
 from decoy.ui.theme import DECOY_THEME, error, hint
 
 if TYPE_CHECKING:
@@ -279,10 +279,10 @@ def emit_crash_text(
 def emit_error(
     state: OutputState | _JsonOnly,
     command: str,
-    message: str | SafeText,
+    message: SafeText | FallbackText,
     *,
     code: str | None = None,
-    hint: str | SafeText | None = None,
+    hint: SafeText | FallbackText | None = None,
     context: Mapping[str, JsonValue] | None = None,
 ) -> None:
     """Report a failure in the active mode. The one place a command's error is built.
@@ -299,15 +299,15 @@ def emit_error(
     shadowed = _FIXED_MEMBERS.intersection(context or ())
     if shadowed:
         raise ValueError(f"context may not reuse the fixed members {sorted(shadowed)}")
-    message = render(checked_or_legacy_str(message, site="ui.emit_error"))
-    if hint is not None:
-        hint = render(checked_or_legacy_str(hint, site="ui.emit_error"))
+    # Both the message and the hint pass the one check before either is written, in every mode.
+    shown = render(checked_for_sink(message, site="ui.emit_error"))
+    advice = None if hint is None else render(checked_for_sink(hint, site="ui.emit_error"))
     if state.mode is OutputMode.json:
-        payload: dict[str, JsonValue] = {"command": command, "status": "error", "error": message}
+        payload: dict[str, JsonValue] = {"command": command, "status": "error", "error": shown}
         if code is not None:
             payload["code"] = code
-        if hint is not None:
-            payload["hint"] = hint
+        if advice is not None:
+            payload["hint"] = advice
         payload.update(context or {})
         emit_json(state, payload)
         return
@@ -316,9 +316,9 @@ def emit_error(
     # markup=False: the message is engine text, a user path or a bracketed code. Rich would
     # read `[vault]` as a style tag and drop it.
     prefix = f"[{code}] " if code is not None else ""
-    state.err_console.print(error("error:"), f"{prefix}{message}", markup=False)
-    if hint is not None:
-        state.err_console.print(" ", _HINT_STYLE("hint:"), hint, markup=False)
+    state.err_console.print(error("error:"), f"{prefix}{shown}", markup=False)
+    if advice is not None:
+        state.err_console.print(" ", _HINT_STYLE("hint:"), advice, markup=False)
 
 
 def emit_json_document(state: OutputState, doc: object, *, indent: int | None) -> None:

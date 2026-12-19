@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from decoy._display import Loc
-from decoy._safe_messages import checked_or_legacy_str, render
+from decoy._safe_messages import checked, render
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
@@ -18,16 +18,16 @@ CAPACITY_CHECK = "capacity.out_of_core_fk"
 PLAN_UNCOMPILABLE_CHECK = "capacity.plan_uncompilable"
 
 
-def _checked(message: SafeText | str) -> SafeText | str:
-    """The message after the safe-text check, still typed when it came typed."""
-    return checked_or_legacy_str(message, site="preflight.check_result")
+def _checked(message: SafeText) -> SafeText:
+    """The message after the safe-text check."""
+    return checked(message, site="preflight.check_result")
 
 
 @dataclass
 class _CheckResult:
     name: str
     status: str  # "pass" | "warn" | "fail"
-    message: SafeText | str
+    message: SafeText
     location: str | None = None
     # OOM checker v1: the engine's capacity-refusal code (a member of its capacity set),
     # carried as its own field so a --json caller can assert on it directly
@@ -75,7 +75,7 @@ class _PreflightAccumulator:
     def add_pass(
         self,
         name: str,
-        message: SafeText | str,
+        message: SafeText,
         location: str | None = None,
         code: str | None = None,
     ) -> None:
@@ -86,7 +86,7 @@ class _PreflightAccumulator:
     def add_warn(
         self,
         name: str,
-        message: SafeText | str,
+        message: SafeText,
         location: str | None = None,
         code: str | None = None,
     ) -> None:
@@ -97,7 +97,7 @@ class _PreflightAccumulator:
     def add_fail(
         self,
         name: str,
-        message: SafeText | str,
+        message: SafeText,
         location: str | None = None,
         code: str | None = None,
         detail: SafeText | None = None,

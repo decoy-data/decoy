@@ -10,9 +10,9 @@ from __future__ import annotations
 import json
 
 import pytest
+from decoy_engine.safe_output import SafeText
 
 from decoy._display import WITHHELD, Loc, shown, shown_items, shown_namespace
-from decoy._safe_messages import legacy_text
 from decoy.cli.gate import GateFinding
 from decoy.cli.preflight._result import _CheckResult, _PreflightAccumulator
 from decoy.lang._codes import OPTION_REPEATED, UNKNOWN_CONNECTOR
@@ -71,28 +71,30 @@ def test_shown_items_checks_each_element() -> None:
 
 def test_the_check_constructor_refuses_a_plain_location() -> None:
     with pytest.raises(TypeError):
-        _CheckResult(name="n", status="fail", message=legacy_text("m"), location="sources.x.path")  # type: ignore[arg-type]
+        _CheckResult(
+            name="n", status="fail", message=SafeText.const("m"), location="sources.x.path"
+        )  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("method", ["add_pass", "add_warn", "add_fail"])
 def test_every_accumulator_method_refuses_a_plain_location(method: str) -> None:
     acc = _PreflightAccumulator()
     with pytest.raises(TypeError):
-        getattr(acc, method)("n", legacy_text("m"), "targets.x.path")
+        getattr(acc, method)("n", SafeText.const("m"), "targets.x.path")
     getattr(acc, method)(
-        Loc.of("target", DOTTED, "x"), legacy_text("m"), Loc.of("targets", DOTTED, "path")
+        Loc.of("target", DOTTED, "x"), SafeText.const("m"), Loc.of("targets", DOTTED, "path")
     )
     assert PW not in json.dumps(acc.to_dicts())
 
 
 def test_the_gate_finding_refuses_a_plain_location() -> None:
     with pytest.raises(TypeError):
-        GateFinding("config", "error", "c", legacy_text("m"), location="targets.x")  # type: ignore[arg-type]
+        GateFinding("config", "error", "c", SafeText.const("m"), location="targets.x")  # type: ignore[arg-type]
 
 
 def test_the_gate_finding_never_prints_its_lookup_path() -> None:
     finding = GateFinding(
-        "config", "error", "c", legacy_text("m"), location=Loc.of("targets", DOTTED, "format")
+        "config", "error", "c", SafeText.const("m"), location=Loc.of("targets", DOTTED, "format")
     )
     assert finding.lookup_text == f"targets.{DOTTED}.format"
     for shape in (repr(finding), str(finding.location), finding.text):

@@ -99,7 +99,7 @@ def test_the_adapter_refuses_non_utf8_bytes_from_the_file(tmp_path: Path) -> Non
     raw, findings = parse_pipeline_yaml(path)
     assert raw is None
     assert [f.code for f in findings] == ["yaml.not_utf8"]
-    assert findings[0].message == "Pipeline YAML is not UTF-8 text."
+    assert str(findings[0].message) == "Pipeline YAML is not UTF-8 text."
 
 
 def test_parse_reports_a_syntax_error_without_the_text(tmp_path: Path) -> None:
@@ -108,7 +108,7 @@ def test_parse_reports_a_syntax_error_without_the_text(tmp_path: Path) -> None:
     assert [(f.layer, f.severity, f.code) for f in findings] == [
         ("config", "error", "yaml.parse_error")
     ]
-    assert MARKER not in findings[0].message
+    assert MARKER not in str(findings[0].message)
 
 
 def test_run_gate_and_run_config_gate_compose_the_same_refusals(tmp_path: Path) -> None:

@@ -25,8 +25,7 @@ from decoy._config_file import (
 )
 from decoy._display import Loc, Segment
 from decoy._safe_messages import (
-    LegacyText,
-    checked_or_legacy_str,
+    checked,
     label_of,
     message_of,
     render,
@@ -68,9 +67,8 @@ class GateFinding:
     layer: str
     severity: str
     code: str
-    # Typed text for a compile finding; a plain `str` from a producer not yet typed (AC1d, AC1f1,
-    # AC1f2). Read it through `text`, never as a string.
-    message: SafeText | str
+    # Typed text. Read it through `text`, never as a string.
+    message: SafeText
     location: Loc | None = None
     # The dotted config path the engine attached, even where the direct command has never
     # surfaced it as `location`. Read by `decoy ci` only; no existing output renders it.
@@ -80,7 +78,7 @@ class GateFinding:
     extra: str | None = None
     # A value-free next step: a `.decoy` compiler suggestion ("did you mean `redact`?") or a
     # plan-refusal fix from `_plan_error_hint`, else None.
-    hint: SafeText | LegacyText | str | None = None
+    hint: SafeText | None = None
     # Where the finding is in the pipeline file, from `PipelineFile.locate` (or the loader's own
     # problem). `None` for a finding with no place; an all-`None` `Position` is a file-level hit.
     position: Position | None = None
@@ -99,7 +97,7 @@ class GateFinding:
             if self._lookup_path is None:
                 self._lookup_path = self.location.raw
         if self.hint is not None:
-            self.hint = checked_or_legacy_str(self.hint, site="gate.hint")
+            self.hint = checked(self.hint, site="gate.hint")
 
     @property
     def lookup_text(self) -> str | None:
@@ -109,7 +107,7 @@ class GateFinding:
     @property
     def text(self) -> str:
         """The message as plain text, after the safe-text check. The one reader of `message`."""
-        return render(checked_or_legacy_str(self.message, site="gate.message"))
+        return render(checked(self.message, site="gate.message"))
 
     @property
     def hint_text(self) -> str | None:

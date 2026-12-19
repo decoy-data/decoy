@@ -24,7 +24,7 @@ from decoy.ui.theme import code, hint, success
 if TYPE_CHECKING:
     from decoy_engine.vault import OpenedVault
 
-    from decoy._safe_messages import SafeText
+    from decoy._safe_messages import FallbackText, SafeText
 
 # Hex characters of the vault id shown. The key check value is never shown.
 _VAULT_ID_SHOWN = 12
@@ -103,7 +103,10 @@ def vault_command(
     config_path = resolve_pipeline(config, state, "report vault").yaml
 
     def _emit_error(
-        message: SafeText | str, *, hint_text: SafeText | None = None, code: str | None = None
+        message: SafeText | FallbackText,
+        *,
+        hint_text: SafeText | FallbackText | None = None,
+        code: str | None = None,
     ) -> None:
         emit_error(
             state,

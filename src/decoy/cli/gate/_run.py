@@ -14,11 +14,8 @@ from typing import TYPE_CHECKING, Any, cast
 
 from decoy._safe_messages import (
     checked,
-    is_legacy,
-    legacy_text,
     loc_text,
     message_of,
-    store_builder,
     store_text,
 )
 from decoy._safe_slots import count_slot
@@ -68,7 +65,7 @@ class PreRunCheckError(Exception):
 
     def __init__(
         self,
-        summary: SafeText | str,
+        summary: SafeText,
         *,
         exit_code: int,
         error_kind: str,
@@ -76,17 +73,10 @@ class PreRunCheckError(Exception):
         extra: str | None,
         messages: list[dict[str, Any]],
     ) -> None:
-        if isinstance(summary, str):
-            super().__init__(summary)
-            # Old text a gate finding still holds: kept as the fixed sentence the run prints
-            # when there is no typed text, never read back from the exception.
-            if type(summary) is not str:
-                store_builder(self, lambda: None, summary)
-        else:
-            # Typed text: the run sink reads it back with `message_of`; `str(exc)` reads the same.
-            store_text(self, summary, site="gate.refusal")
-            kept = message_of(self)
-            super().__init__(*(() if kept is None else (str(kept),)))
+        # The run sink reads the typed text back with `message_of`; `str(exc)` reads the same.
+        store_text(self, summary, site="gate.refusal")
+        kept = message_of(self)
+        super().__init__(*(() if kept is None else (str(kept),)))
         self.exit_code = exit_code
         self.error_kind = error_kind
         self.code = code
@@ -149,20 +139,8 @@ class PreRunCheckError(Exception):
         return members
 
 
-def _summary(count: int, first: GateFinding) -> SafeText | str:
-    """The one-line refusal text. Typed when the first finding is typed.
-
-    A finding that still holds old text (`LegacyText`, or a plain `str` in production) keeps the
-    old string summary, marked as old text; this never turns it into typed text. Both forms read
-    the same.
-    """
-    if is_legacy(first.message):
-        where = f" (at {first.location})" if first.location else ""
-        return legacy_text(
-            f"{count} error(s) found before the run; first: "
-            f"{cap_error_text(first.text)}{where}. "
-            "Run `decoy validate CONFIG` for the full report."
-        )
+def _summary(count: int, first: GateFinding) -> SafeText:
+    """The one-line refusal text, built from the first finding's typed text."""
     from decoy_engine.safe_output import SafeText
 
     shown = checked(first.message, site="gate.refusal")

@@ -128,7 +128,9 @@ def install_constant(name: str) -> str:
 
 
 def _openssl_fallbacks() -> list[str]:
-    m = re.search(r'(?m)^OPENSSL_FALLBACKS="([^"]*)"$', INSTALL_SH.read_text())  # AT-V13 pins the seam
+    m = re.search(
+        r'(?m)^OPENSSL_FALLBACKS="([^"]*)"$', INSTALL_SH.read_text()
+    )  # AT-V13 pins the seam
     pats = m[1].split() if m else []  # absolute patterns, so glob from the filesystem root
     return [str(hit) for pat in pats for hit in sorted(Path("/").glob(pat.lstrip("/")))]
 
@@ -148,7 +150,10 @@ def ed25519_openssl(candidates=None) -> str | None:
                 try:
                     r = subprocess.run(
                         [*cmd, "-in", f"{d}/m", "-sigfile", f"{d}/sig"],
-                        stdin=subprocess.DEVNULL, capture_output=True, timeout=20, check=False,
+                        stdin=subprocess.DEVNULL,
+                        capture_output=True,
+                        timeout=20,
+                        check=False,
                     )
                 except OSError:
                     return False
@@ -180,5 +185,7 @@ def usable_ssh_keygen(candidates=None) -> str | None:
 
 REAL_OPENSSL = ed25519_openssl()
 REAL_SSH_KEYGEN = usable_ssh_keygen()
-needs_openssl_route = pytest.mark.skipif(not REAL_OPENSSL, reason="needs an Ed25519-capable openssl")
+needs_openssl_route = pytest.mark.skipif(
+    not REAL_OPENSSL, reason="needs an Ed25519-capable openssl"
+)
 needs_sshsig_route = pytest.mark.skipif(not REAL_SSH_KEYGEN, reason="needs a usable ssh-keygen")

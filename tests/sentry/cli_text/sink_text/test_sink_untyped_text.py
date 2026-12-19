@@ -302,7 +302,7 @@ def _mutated(path: str, old: str, new: str) -> dict[str, ast.Module]:
 def test_r16_removing_the_bridge_call_in_the_preflight_helper_fails_the_table() -> None:
     trees = _mutated(
         "src/decoy/cli/preflight/_result.py",
-        'return checked_or_legacy_str(message, site="preflight.check_result")',
+        'return checked(message, site="preflight.check_result")',
         "return message",
     )
     problems = scanner.table_b_problems(trees)
@@ -315,8 +315,8 @@ def test_r16_removing_the_bridge_call_in_the_preflight_helper_fails_the_table() 
 def test_r16_removing_the_emit_error_hint_check_fails_the_table() -> None:
     trees = _mutated(
         "src/decoy/ui/output.py",
-        'hint = render(checked_or_legacy_str(hint, site="ui.emit_error"))',
-        "pass",
+        'advice = None if hint is None else render(checked_for_sink(hint, site="ui.emit_error"))',
+        "advice = None",
     )
     assert any("emit_error: hint does not reach" in p for p in scanner.table_b_problems(trees))
 
@@ -324,7 +324,7 @@ def test_r16_removing_the_emit_error_hint_check_fails_the_table() -> None:
 def test_r16_an_unrelated_checked_method_is_not_the_checker() -> None:
     trees = _mutated(
         "src/decoy/cli/preflight/_result.py",
-        'return checked_or_legacy_str(message, site="preflight.check_result")',
+        'return checked(message, site="preflight.check_result")',
         "return other.checked(message)",
     )
     assert any(
@@ -357,7 +357,7 @@ def test_r16_the_crash_document_forwards_the_checked_text() -> None:
 def test_r16_a_problem_checks_its_text() -> None:
     trees = _mutated(
         "src/decoy/cli/lang/_shared.py",
-        'checked_or_legacy_str(self.text, site="cli.lang.Problem")',
+        'checked_for_sink(self.text, site="cli.lang.Problem")',
         "self.text",
     )
     assert any(

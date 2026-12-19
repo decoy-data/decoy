@@ -1,8 +1,8 @@
-"""R9: the human and JSON reports print a marked text exactly as plain text printed, switch on or off.
+"""R9: the human and JSON reports print typed text exactly as plain text printed, switch on or off.
 
 `validate`, `validate config` and `validate preflight` used to rebuild each record with a plain
-message (`plain()`). They now read `.text` and `.hint_text` of the checked record, so the marker
-reaches the sink and the bytes stay as they were.
+message (`plain()`). They now read `.text` and `.hint_text` of the checked record, so the typed
+text reaches the sink and the bytes stay as they were.
 """
 
 from __future__ import annotations
@@ -10,8 +10,9 @@ from __future__ import annotations
 import json
 
 import pytest
+from decoy_engine.safe_output import SafeText
 
-from decoy._safe_messages import STRICT_PLAIN_TEXT, legacy_text
+from decoy._safe_messages import STRICT_PLAIN_TEXT
 from decoy.cli.gate._layers import GateFinding
 from decoy.cli.preflight._render import _emit_preflight_result
 from decoy.cli.preflight._result import _PreflightAccumulator
@@ -29,16 +30,16 @@ def switch(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> s
 def _findings() -> list[GateFinding]:
     return [
         GateFinding(
-            "config", "error", "c.bad", legacy_text("bad field"), hint=legacy_text("fix it")
+            "config", "error", "c.bad", SafeText.const("bad field"), hint=SafeText.const("fix it")
         ),
-        GateFinding("compile", "warning", "c.warn", legacy_text("careful")),
+        GateFinding("compile", "warning", "c.warn", SafeText.const("careful")),
     ]
 
 
 def test_r9_preflight_human_prints_warn_and_fail_lines(switch: str, capsys) -> None:
     acc = _PreflightAccumulator()
-    acc.add_warn("w", legacy_text("slow disk"))
-    acc.add_fail("f", legacy_text("no space"))
+    acc.add_warn("w", SafeText.const("slow disk"))
+    acc.add_fail("f", SafeText.const("no space"))
     _emit_preflight_result(setup_output(False, False, False), acc, "cfg.yaml", False)
     err = capsys.readouterr().err.splitlines()
     assert err[:2] == ["warning: slow disk", "fail: no space"]
@@ -46,7 +47,7 @@ def test_r9_preflight_human_prints_warn_and_fail_lines(switch: str, capsys) -> N
 
 def test_r9_preflight_json_carries_the_plain_message(switch: str, capsys) -> None:
     acc = _PreflightAccumulator()
-    acc.add_fail("f", legacy_text("no space"))
+    acc.add_fail("f", SafeText.const("no space"))
     _emit_preflight_result(setup_output(True, False, False), acc, "cfg.yaml", False)
     checks = json.loads(capsys.readouterr().out)["checks"]
     assert checks == [{"name": "f", "status": "fail", "message": "no space"}]

@@ -69,10 +69,9 @@ def test_preflight_check_result_checks_the_message() -> None:
     )
 
 
-def test_a_plain_str_still_passes_the_legacy_boundaries() -> None:
+def test_a_marked_text_is_a_sink_miss_at_the_boundaries() -> None:
     with strict_checks():
-        assert (
-            _CheckResult(name="n", status="pass", message=legacy_text("fine")).to_dict()["message"]
-            == "fine"
-        )
-        emit_error(setup_output(True, False, False), "x", legacy_text("fine"))
+        with pytest.raises(SinkMissError):
+            _CheckResult(name="n", status="pass", message=legacy_text("fine"))  # type: ignore[arg-type]
+        with pytest.raises(SinkMissError):
+            emit_error(setup_output(True, False, False), "x", legacy_text("fine"))  # type: ignore[arg-type]

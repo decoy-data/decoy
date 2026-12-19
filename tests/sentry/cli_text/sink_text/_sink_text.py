@@ -153,7 +153,7 @@ def _implementation(ctx: _Ctx, name: str, node: ast.AST) -> bool:
         if qual == "legacy_text" and isinstance(up[-1], ast.Call) and up[-1].func is node:
             args = up[-1].args
             return len(args) == 2 and isinstance(args[1], ast.Name) and args[1].id == "_KEY"
-        names = {"legacy_text", "is_legacy", "checked_or_legacy_str", "checked_fallback"}
+        names = {"legacy_text", "is_legacy", "checked_fallback"}
         return qual in names and _compare_operand(up)
     if name == FALLBACK:
         if qual == "fallback_text" and isinstance(up[-1], ast.Call) and up[-1].func is node:
@@ -162,7 +162,6 @@ def _implementation(ctx: _Ctx, name: str, node: ast.AST) -> bool:
         names = {
             "fallback_text",
             "legacy_text",
-            "checked_or_legacy_str",
             "checked_fallback",
             "checked_for_sink",
             "fallback_of",
@@ -358,7 +357,6 @@ TABLE_B = (
 CHECKERS = frozenset(
     {
         "decoy._safe_messages.checked",
-        "decoy._safe_messages.checked_or_legacy_str",
         "decoy._safe_messages.checked_for_sink",
     }
 )

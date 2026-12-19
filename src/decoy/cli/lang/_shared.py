@@ -24,7 +24,8 @@ from decoy._config_file import ConfigFileError, config_refusal, place_text, plac
 from decoy._safe_messages import (
     FallbackText,
     atomic_write_text,
-    checked_or_legacy_str,
+    checked,
+    checked_for_sink,
     engine_text_or,
     fallback_text,
     label_of,
@@ -47,8 +48,7 @@ class Problem:
     """One reason a command refuses: a registry code, value-free text, and an optional fix.
 
     The text is typed. `FallbackText` is the fixed sentence that stands in when the engine cannot
-    load. A plain `str` is a sink miss: the test switch raises, and the last plain arm goes with
-    the strict flip (F31 AC1h S7)."""
+    load. A plain `str` is a sink miss: the test switch raises, production shows a fixed label."""
 
     code: str
     text: "SafeText | FallbackText"
@@ -56,10 +56,10 @@ class Problem:
 
     def __post_init__(self) -> None:
         # The one check of a problem: every sink below reads text that passed it.
-        text = checked_or_legacy_str(self.text, site="cli.lang.Problem")
+        text = checked_for_sink(self.text, site="cli.lang.Problem")
         object.__setattr__(self, "text", text)
         if self.hint is not None:
-            hint = checked_or_legacy_str(self.hint, site="cli.lang.Problem.hint")
+            hint = checked(self.hint, site="cli.lang.Problem.hint")
             object.__setattr__(self, "hint", hint)
 
 

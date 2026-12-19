@@ -28,7 +28,7 @@ from decoy._safe_messages import (
     SafeMessageError,
     SinkMissError,
     checked_fallback,
-    checked_or_legacy_str,
+    checked_for_sink,
     fallback_of,
     fallback_text,
     legacy_text,
@@ -90,17 +90,17 @@ def test_f1_the_mint_keeps_a_fallback_as_it_is_and_legacy_text_converts_it() -> 
     assert type(converted) is LegacyText and converted == "x"
 
 
-# ---- F2: the bridge ----------------------------------------------------------------------------
+# ---- F2: the sink check ----------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("switch", [True, False])
-def test_f2_the_bridge_returns_the_same_object(
+def test_f2_the_sink_check_returns_the_same_object(
     switch: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     if not switch:
         monkeypatch.delenv("DECOY_TEST_STRICT_PLAIN_TEXT")
     fixed = fallback_text("x")
-    assert checked_or_legacy_str(fixed, site="t") is fixed
+    assert checked_for_sink(fixed, site="t") is fixed
 
 
 @pytest.mark.parametrize("json_", [False, True])
@@ -140,24 +140,24 @@ def test_f3_any_other_type_is_a_type_error(arm: str) -> None:
 
 
 @pytest.mark.parametrize("arm", list(_arms()))
-@pytest.mark.parametrize("make", [lambda: fallback_text("ok"), lambda: legacy_text("ok")])
-def test_f3_a_marked_fallback_passes_every_arm(arm: str, make) -> None:
-    _arms()[arm](make())
+def test_f3_a_fallback_text_passes_every_arm(arm: str) -> None:
+    _arms()[arm](fallback_text("ok"))
 
 
 @pytest.mark.plain_sink_text
 @pytest.mark.parametrize("arm", list(_arms()))
-def test_f3_a_plain_fallback_keeps_main_bytes_with_the_switch_off(arm: str) -> None:
-    _arms()[arm]("plain")
-    exc = SafeMessageError(lambda: None, fallback="plain")
-    assert str(exc) == "plain"
-    assert TypedBadParameter(lambda: None, fallback="plain").message == "plain"
+def test_f3_a_plain_or_legacy_fallback_is_a_type_error_with_the_switch_off(arm: str) -> None:
+    for value in ("plain", legacy_text("plain")):
+        with pytest.raises(TypeError):
+            _arms()[arm](value)
 
 
-def test_f3_the_exact_str_arm_comes_before_is_legacy() -> None:
+def test_f3_only_an_exact_fallback_text_passes_the_check() -> None:
     assert checked_fallback(fallback_text("x"), site="t") == "x"
     with pytest.raises(SinkMissError):
         checked_fallback("x", site="t")
+    with pytest.raises(TypeError):
+        checked_fallback(legacy_text("x"), site="t")
 
 
 # ---- F5, F6: the moved constants ---------------------------------------------------------------
