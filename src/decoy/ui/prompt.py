@@ -21,7 +21,7 @@ from decoy.ui.output import emit_error, setup_output
 T = TypeVar("T")
 
 RETRY_LINE = "That answer was not accepted. Try again."
-_RETRY = fallback_text(RETRY_LINE)
+_RETRY = fallback_text("That answer was not accepted. Try again.")  # same words as RETRY_LINE
 
 
 def ask(
