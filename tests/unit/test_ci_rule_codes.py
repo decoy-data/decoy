@@ -48,16 +48,16 @@ def _literals(node: ast.AST) -> list[str]:
     """String constants in `node`, not descending into f-strings (their parts are prose).
 
     `ReasonRecord.for_reason(reason, *, phase, context)` binds `reason` as the first positional
-    argument or as `reason=`. When that bound value is a `(family, code)` pair, only the family
-    word (`"route"`) is a lookup key and not a code, so only it is skipped (engine 0.28.18
-    builds one in the sequential-fit warning). The code element and every other argument,
-    including any other tuple, are read as usual."""
+    argument or as `reason=`. Only that argument can carry a code: `phase` is a phase name and
+    `context` holds member names, as the scan never read them before (the code-bearing
+    keywords are `code=` and `reason=`). When the bound value is a `(family, code)` pair, the
+    family word (`"route"`) is a lookup key and not a code, so only the code element is read
+    (engine 0.28.18 builds one in the sequential-fit warning)."""
     if isinstance(node, ast.JoinedStr):
         return []
     if isinstance(node, ast.Call) and _call_name(node) == "for_reason":
         bound = _bound_reason(node)
-        parts = [*node.args, *(kw.value for kw in node.keywords)]
-        return [s for part in parts for s in _reason_argument_literals(part, bound)]
+        return [] if bound is None else _reason_argument_literals(bound, bound)
     if isinstance(node, ast.Constant):
         return [node.value] if isinstance(node.value, str) else []
     return [s for child in ast.iter_child_nodes(node) for s in _literals(child)]
@@ -312,8 +312,8 @@ def test_the_engine_code_set_is_not_vacuous() -> None:
         ),
         # `reason=` binds the same parameter as the first positional argument.
         ('ReasonRecord.for_reason(reason=("route", "some_code"))', ["some_code"]),
-        # Arguments other than the bound reason are read too.
-        ('ReasonRecord.for_reason(("route", "a"), phase=("x", "b"))', ["a", "x", "b"]),
+        # `phase` and `context` are not code-bearing, as before 0.28.18.
+        ('ReasonRecord.for_reason(("route", "a"), phase="x", context={"errors": 1})', ["a"]),
         # A tuple that is not a two-element pair is not exempt.
         ('ReasonRecord.for_reason(("route", "a", "c"))', ["route", "a", "c"]),
     ],
@@ -330,6 +330,7 @@ def test_the_scanner_skips_only_the_family_of_a_reason_pair(
         'ReasonRecord.for_reason(("route", "some_code"))',
         'ReasonRecord.for_reason(reason=("route", "some_code"))',
         'outer(reason=ReasonRecord.for_reason(reason=("route", "some_code")))',
+        'ReasonRecord.for_reason(("route", "some_code"), phase="fit", context={"errors": 1})',
     ],
 )
 def test_the_full_scanner_reads_every_reason_spelling_the_same_way(source: str) -> None:
