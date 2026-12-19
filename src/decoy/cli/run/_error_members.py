@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from functools import cache
 from typing import Any
 
-from decoy._safe_messages import name_text, path_text, token_text
+from decoy._safe_messages import FallbackText, name_text, path_text, token_text
 from decoy.ui.output import ErrorContext, closed_context
 
 _PATH_KEYS = frozenset({"path", "output_dir", "report", "report_path"})
@@ -56,7 +56,7 @@ def typed(value: object, *, key: str = "") -> object:
     Numbers, booleans and `None` are kept. A mapping becomes an `ErrorContext` of its
     identifier-shaped keys. A path the path rule refuses becomes `None`.
     """
-    from decoy_engine.safe_output import FallbackText, SafeText
+    from decoy_engine.safe_output import SafeText
 
     if value is None or isinstance(value, (bool, int, float, SafeText, FallbackText, ErrorContext)):
         return value  # already typed, or not text
