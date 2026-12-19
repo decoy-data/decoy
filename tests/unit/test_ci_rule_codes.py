@@ -58,6 +58,10 @@ def _literals(node: ast.AST) -> list[str]:
     if isinstance(node, ast.Call) and _call_name(node) == "for_reason":
         bound = _bound_reason(node)
         return [] if bound is None else _reason_argument_literals(bound, bound)
+    if isinstance(node, ast.Call) and _call_name(node) == "get" and node.args:
+        # `mapping.get("outcome")` names a member to look up, not a code; its default can be one.
+        rest = [*node.args[1:], *(kw.value for kw in node.keywords)]
+        return [s for part in [node.func, *rest] for s in _literals(part)]
     if isinstance(node, ast.Constant):
         return [node.value] if isinstance(node.value, str) else []
     return [s for child in ast.iter_child_nodes(node) for s in _literals(child)]
@@ -331,6 +335,7 @@ def test_the_scanner_skips_only_the_family_of_a_reason_pair(
         'ReasonRecord.for_reason(reason=("route", "some_code"))',
         'outer(reason=ReasonRecord.for_reason(reason=("route", "some_code")))',
         'ReasonRecord.for_reason(("route", "some_code"), phase="fit", context={"errors": 1})',
+        'ReasonRecord.for_reason(A if env.get("outcome") == "some_code" else B)',
     ],
 )
 def test_the_full_scanner_reads_every_reason_spelling_the_same_way(source: str) -> None:
