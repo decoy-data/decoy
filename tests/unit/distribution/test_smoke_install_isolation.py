@@ -302,7 +302,7 @@ def test_no_build_step_touches_the_live_checkout_after_the_export(tmp_path, call
     _caller_wheels(wheels)
     monkeypatch.setattr(builtins, "open", recording_open)
     monkeypatch.setattr(io, "open", recording_open)
-    # Python 3.10's pathlib binds io.open at import, so patch Path.open too (read_*/write_* use it).
+    # Patch Path.open too: read_*/write_* use it.
     real_path_open = Path.open
 
     def recording_path_open(self, *args, **kwargs):

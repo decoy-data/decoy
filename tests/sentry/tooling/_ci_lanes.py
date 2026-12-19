@@ -48,6 +48,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -56,11 +57,6 @@ import yaml
 from tests.child_env import child_env
 from tests.sentry.ci_scan._shell_tokens import base, commands
 from tests.sentry.tooling import gate_args
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 ROOT = Path(__file__).resolve().parents[3]
 AUTOMATIC = {"push", "pull_request", "schedule"}

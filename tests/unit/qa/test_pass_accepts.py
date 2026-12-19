@@ -6,6 +6,7 @@ to weaken this test: the slice stops and reports it.
 
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -15,11 +16,6 @@ from scripts.qa.corpus.manifest import load_manifest
 from scripts.qa.sweep import RefusalSet, read_needles
 from tests.unit.qa._paths import REPO
 from tests.unit.qa.test_passes import SEED, SPEC_TEXT
-
-try:
-    import tomllib
-except ModuleNotFoundError:  # Python 3.10
-    import tomli as tomllib
 
 TEMPLATE = REPO / "docs" / "qa" / "finding-template.toml"
 S_ITEMS = [i for i in load_manifest(findings.MANIFEST) if i.generated and i.tier == "S"]

@@ -3,7 +3,7 @@
 An absent or empty file means the defaults below; docs render from this model. Nothing enforces
 retention yet: L4b's prune and L5b's log rotation read it. The file is per machine and per
 project, so it is not part of the pipeline YAML (which the platform compiles) and is YAML, not
-TOML, because Python 3.10 has no `tomllib`.
+TOML.
 
 The file is read through `decoy.cli.io.read_owned_yaml`, the project marker's own reader (a
 regular file only, no links, pipes or devices; 64 KiB at most; owned by the current user, the git

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import inspect
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -15,11 +16,6 @@ from scripts.qa import checklist, results, submission
 from scripts.qa.textio import Refused
 from tests.unit.qa._paths import QA_SCRIPTS, REPO
 from tests.unit.qa.results._world import NEEDLE, TOKEN, toml_text
-
-try:
-    import tomllib
-except ModuleNotFoundError:  # Python 3.10
-    import tomli as tomllib
 
 OWN = "l1-lib-0000000000ff"
 LINK = "l1-lib-000000000001"

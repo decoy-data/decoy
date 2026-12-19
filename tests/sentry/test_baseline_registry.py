@@ -26,12 +26,9 @@ import pytest
 from tests.sentry._ratchet import _integrity, load_allowlist
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import _baseline_sources as bs
+import tomllib
 
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
+import _baseline_sources as bs
 
 LIST_NAME = re.compile(r"ALLOW|EXEMPT|WAIVER|BASELINE|EXCEPTIONS|OMIT|LIMITS", re.IGNORECASE)
 COLLECTION_CALLS = frozenset({"frozenset", "set", "tuple", "list", "dict"})

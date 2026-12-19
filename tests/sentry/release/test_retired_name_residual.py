@@ -17,16 +17,12 @@ from __future__ import annotations
 import fnmatch
 import re
 import subprocess
+import tomllib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-
-try:
-    import tomllib
-except ModuleNotFoundError:  # Python 3.10
-    import tomli as tomllib  # type: ignore[no-redef]
 
 ROOT = Path(__file__).resolve().parents[3]
 THIS_FILE = "tests/sentry/release/test_retired_name_residual.py"

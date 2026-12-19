@@ -35,7 +35,7 @@ def _local_parquet_schema(entry: object, base_dir: Path) -> pa.Schema | None:
 
     The path resolves through `resolved_source_config`, the resolver the run itself uses, one
     entry at a time and inside the handler, so a bad path in this source (a symlink loop raises
-    `RuntimeError` on Python 3.11) costs only this source. Only a regular file is opened: a
+    `RuntimeError`) costs only this source. Only a regular file is opened: a
     FIFO with no writer would block the open for ever, and preflight already reports it."""
     if not isinstance(entry, dict):
         return None

@@ -314,7 +314,7 @@ def _write_objects(root: Path, count: int) -> list[str]:
 
 
 # Every file open in this process while a list is active (audit event "open" covers io.open,
-# os.open and pathlib, which binds io.open at import on Python 3.10).
+# os.open and pathlib).
 _OPENS: list[list[str]] = []
 
 

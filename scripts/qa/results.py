@@ -22,15 +22,10 @@ raised outside any handler, so it carries no `__cause__` or `__context__`.
 from __future__ import annotations
 
 import json
-import sys
+import tomllib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 from scripts.qa import io, submission
 from scripts.qa.sweep import hits

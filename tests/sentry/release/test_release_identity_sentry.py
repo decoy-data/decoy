@@ -29,7 +29,7 @@ from __future__ import annotations
 import ast
 import json
 import re
-import sys
+import tomllib
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -37,11 +37,6 @@ import pytest
 from tests.release_pins import PLACEHOLDER_PEM, PLACEHOLDER_SIGNER
 
 from decoy.distribution import installer, release_identity, version_document
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 ROOT = Path(__file__).resolve().parents[3]
 IDENTITY_MODULE = "src/decoy/distribution/release_identity.py"

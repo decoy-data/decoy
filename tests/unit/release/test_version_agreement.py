@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import sys
+import tomllib
 from pathlib import Path
 
 from typer.testing import CliRunner
@@ -10,11 +10,6 @@ from typer.testing import CliRunner
 import decoy
 from decoy.__main__ import app
 from decoy._version import __version__
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 PYPROJECT = Path(__file__).resolve().parents[3] / "pyproject.toml"
 
