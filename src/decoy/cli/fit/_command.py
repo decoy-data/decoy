@@ -43,7 +43,7 @@ from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.theme import code, hint, success, warn
 
 if TYPE_CHECKING:
-    from decoy._safe_messages import SafeText
+    from decoy._safe_messages import FallbackText, SafeText
 
 
 def _dp_refused_line() -> SafeText:
@@ -292,7 +292,10 @@ def fit(
     state = setup_output(json_, quiet, verbose)
 
     def _emit_error(
-        message: SafeText | str, *, err_code: str | None = None, hint_text: SafeText | None = None
+        message: SafeText | FallbackText,
+        *,
+        err_code: str | None = None,
+        hint_text: SafeText | FallbackText | None = None,
     ) -> None:
         emit_error(
             state,

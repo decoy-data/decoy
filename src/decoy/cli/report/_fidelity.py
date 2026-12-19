@@ -35,7 +35,7 @@ from decoy.ui.summary import (
 )
 
 if TYPE_CHECKING:
-    from decoy._safe_messages import SafeText
+    from decoy._safe_messages import FallbackText, SafeText
 
 # Grade -> minimum overall_score, mirroring the engine's own grade thresholds
 # (decoy_engine.quality.report._GRADE_THRESHOLDS: A >= 0.95, B >= 0.85,
@@ -291,7 +291,7 @@ def _fidelity(
     source_str = display_path(source)
     output_str = display_path(output)
 
-    def _emit_error(message: SafeText | str, *, code: str | None = None) -> None:
+    def _emit_error(message: SafeText | FallbackText, *, code: str | None = None) -> None:
         emit_error(
             state,
             "report fidelity",

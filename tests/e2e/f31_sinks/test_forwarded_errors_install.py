@@ -58,6 +58,7 @@ def test_first_install_prints_each_trust_code_as_its_value(trust: TrustCode, cap
     assert capsys.readouterr().err == f"first_install: refused ({trust.value})\n"
 
 
+@pytest.mark.plain_sink_text
 def test_first_install_plain_str_is_a_sink_miss_under_strict_and_withheld_otherwise(capsys) -> None:
     """Mutation: let a plain `str` through the writer."""
     with strict_checks(), pytest.raises(SinkMissError) as caught:

@@ -60,6 +60,7 @@ def test_a_suggestion_is_a_registry_strategy_name() -> None:
     assert str(_hints.did_you_mean("redact")) == "did you mean `redact`?"
 
 
+@pytest.mark.plain_sink_text
 def test_a_plain_hint_is_a_sink_miss_and_keeps_no_text() -> None:
     with strict_checks(), pytest.raises(SinkMissError):
         Diagnostic("lang.syntax", CANARY, hint=CANARY, text=SafeText.const("x"))  # type: ignore[arg-type]

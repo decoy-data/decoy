@@ -17,7 +17,7 @@
     "error": {
       "type": "string",
       "minLength": 1,
-      "description": "The plain message. A reason code is never folded into it."
+      "description": "The error text, value-free: fixed words and checked names, counts and paths, never a data value. A reason code is never folded into it."
     },
     "code": {
       "type": "string",

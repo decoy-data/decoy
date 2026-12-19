@@ -20,7 +20,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy._display import Loc
-from decoy._safe_messages import legacy_text, render
+from decoy._safe_messages import render
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.extras import install_line, plan_compile_error_fields
 from decoy.cli.gate import GateFinding, GateResult, PreRunCheckError
@@ -397,13 +397,15 @@ def test_k3_a_typed_first_finding_builds_a_typed_summary() -> None:
     assert exc.messages[0]["message"] == "a fixed refusal."
 
 
-def test_k3_a_str_first_finding_keeps_the_old_summary() -> None:
+def test_k3_a_typed_first_finding_gives_a_typed_summary() -> None:
+    from decoy_engine.safe_output import SafeText
+
     from decoy._safe_messages import message_of
 
-    finding = GateFinding("config", "error", "some_code", legacy_text("bad field"))
+    finding = GateFinding("config", "error", "some_code", SafeText.const("bad field"))
     exc = PreRunCheckError.from_result(GateResult([finding], frozenset({"config"}), False))
     assert str(exc).startswith("1 error(s) found before the run; first: bad field.")
-    assert message_of(exc) is None
+    assert message_of(exc) is not None
 
 
 # R4: a path never carries a config value, and a dotted name stays whole ------------------------

@@ -10,6 +10,7 @@ import typer
 from decoy import _mask_secret_guidance, _native_gate
 from decoy._atomic import AtomicWriteError
 from decoy._safe_messages import (
+    FallbackText,
     atomic_write_text,
     carries_message,
     checked,
@@ -17,7 +18,6 @@ from decoy._safe_messages import (
     coded_failure,
     fallback_text,
     label_of,
-    legacy_text,
     message_of,
     store_text,
 )
@@ -72,7 +72,7 @@ def config_caused_generation_codes() -> frozenset[str]:
     )
 
 
-_CAPACITY_HINT = legacy_text(
+_CAPACITY_HINT = fallback_text(
     "this job needs more memory than this host has; use a larger tier or reduce the job."
 )
 _VERBOSE_HINT = fallback_text("rerun with --verbose for the full traceback.")
@@ -218,8 +218,8 @@ def _fixed_text_types() -> tuple[type, ...]:
 
 def _safe_error_text(
     exc: Exception, failure: _Failure, *, capacity_code: str | None, out_of_memory: bool
-) -> SafeText | str:
-    """The run error text for `exc`: typed text, or a legacy `str` for a CLI class not yet typed.
+) -> SafeText | FallbackText:
+    """The run error text for `exc`: typed text, or the fixed sentence a CLI class was raised with.
 
     `str(exc)` of an arbitrary exception can quote a source cell (pandas, pyarrow, a formula), and
     this text reaches the terminal in every mode, the `--json` document and the first-finding
@@ -415,7 +415,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     )
 
     # One hint per error: the specific one wins over "rerun with --verbose".
-    hint: str | None
+    hint: SafeText | FallbackText | None
     if raise_rows_hint:
         hint = gen.RAISE_ROWS_HINT
     elif remove_vault_hint:
@@ -493,12 +493,12 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     raise AssertionError("a failed run has a non-zero exit code")  # pragma: no cover
 
 
-def _capacity_line(error_text: SafeText | str) -> SafeText | str:
-    """`capacity: <text>`, typed when the text is."""
+def _capacity_line(error_text: SafeText | FallbackText) -> SafeText | FallbackText:
+    """`capacity: <text>`. A fixed engine-free sentence has no typed form to label, so it stays."""
     from decoy_engine.safe_output import SafeText
 
-    if isinstance(error_text, str):
-        return legacy_text(f"capacity: {error_text}")
+    if isinstance(error_text, str):  # a FallbackText: a plain sentence with no typed form
+        return error_text
     return _typed(SafeText.literal_template("capacity: {text}", texts={"text": error_text}))
 
 

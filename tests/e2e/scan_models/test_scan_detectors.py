@@ -188,7 +188,7 @@ def test_a_model_that_cannot_load_refuses_before_a_table_is_read(people: Path) -
     doc = json.loads(result.stdout)
     assert doc["code"] == refused.reason
     expected = hint(ModelStatus("classifier", "lgbm-v1", False, None, None, refused.reason, "pack"))
-    assert doc["hint"] == expected
+    assert doc["hint"] == str(expected)
 
 
 @pytest.mark.parametrize("switch", [True, False], ids=["strict", "plain"])
@@ -211,7 +211,7 @@ def test_an_unavailable_ner_model_refuses_with_its_install_hint(
     expected = hint(
         ModelStatus("ner", "en_core_web_sm", False, None, None, refused.reason, "import")
     )
-    assert doc["hint"] == expected == "run `decoy models install ner`."
+    assert doc["hint"] == str(expected) == "run `decoy models install ner`."
 
 
 @pytest.mark.parametrize("json_", [True, False], ids=["json", "human"])

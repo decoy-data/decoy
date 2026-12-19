@@ -262,6 +262,26 @@ def test_f7_each_fallback_hard_failure_shape_fails(tmp_path: Path, body: str) ->
     assert "src/decoy/m.py" in text and "'x'" not in text
 
 
+@pytest.mark.parametrize(
+    "call",
+    [
+        "acc.add_fail('n', 'plain')",
+        "acc.add_warn('n', f'plain {x}')",
+        "acc.add_pass(name='n', message='plain')",
+    ],
+)
+def test_a_string_literal_passed_to_a_preflight_check_is_rejected(
+    tmp_path: Path, call: str
+) -> None:
+    body = f"def f(acc, x):\n    {call}\n"
+    assert "a string literal passed to a preflight check" in refused(tmp_path, body)
+
+
+def test_a_typed_value_passed_to_a_preflight_check_is_not_rejected(tmp_path: Path) -> None:
+    body = "def f(acc, text):\n    acc.add_fail('n', text)\n    acc.add_pass('n', make())\n"
+    assert mine(keys(tmp_path, body)) == []
+
+
 def test_f7_a_literal_call_and_an_annotation_pass_and_are_not_counted(tmp_path: Path) -> None:
     body = (
         "A = fallback_text('a')\n"
@@ -302,7 +322,7 @@ def _mutated(path: str, old: str, new: str) -> dict[str, ast.Module]:
 def test_r16_removing_the_bridge_call_in_the_preflight_helper_fails_the_table() -> None:
     trees = _mutated(
         "src/decoy/cli/preflight/_result.py",
-        'return checked_or_legacy_str(message, site="preflight.check_result")',
+        'return checked(message, site="preflight.check_result")',
         "return message",
     )
     problems = scanner.table_b_problems(trees)
@@ -315,8 +335,8 @@ def test_r16_removing_the_bridge_call_in_the_preflight_helper_fails_the_table() 
 def test_r16_removing_the_emit_error_hint_check_fails_the_table() -> None:
     trees = _mutated(
         "src/decoy/ui/output.py",
-        'hint = render(checked_or_legacy_str(hint, site="ui.emit_error"))',
-        "pass",
+        'advice = None if hint is None else render(checked_for_sink(hint, site="ui.emit_error"))',
+        "advice = None",
     )
     assert any("emit_error: hint does not reach" in p for p in scanner.table_b_problems(trees))
 
@@ -324,7 +344,7 @@ def test_r16_removing_the_emit_error_hint_check_fails_the_table() -> None:
 def test_r16_an_unrelated_checked_method_is_not_the_checker() -> None:
     trees = _mutated(
         "src/decoy/cli/preflight/_result.py",
-        'return checked_or_legacy_str(message, site="preflight.check_result")',
+        'return checked(message, site="preflight.check_result")',
         "return other.checked(message)",
     )
     assert any(
@@ -357,7 +377,7 @@ def test_r16_the_crash_document_forwards_the_checked_text() -> None:
 def test_r16_a_problem_checks_its_text() -> None:
     trees = _mutated(
         "src/decoy/cli/lang/_shared.py",
-        'checked_or_legacy_str(self.text, site="cli.lang.Problem")',
+        'checked_for_sink(self.text, site="cli.lang.Problem")',
         "self.text",
     )
     assert any(

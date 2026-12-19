@@ -20,7 +20,6 @@ import typer
 
 from decoy._safe_messages import (
     FallbackText,
-    LegacyText,
     checked_fallback,
     engine_text_or,
     fallback_of,
@@ -64,7 +63,7 @@ class TypedBadParameter(typer.BadParameter):
         self,
         text: object,
         *,
-        fallback: FallbackText | LegacyText | str = _FIXED_MESSAGE,
+        fallback: FallbackText = _FIXED_MESSAGE,
         ctx: typer.Context | None = None,
         param_hint: str | None = None,
     ) -> None:
@@ -224,9 +223,7 @@ def _typed_usage_text(exc: BaseException, command: object) -> "tuple[SafeText, S
 
 def usage_text(
     exc: BaseException, command: object
-) -> (
-    "tuple[SafeText | FallbackText | LegacyText | str, SafeText | FallbackText | LegacyText | str]"
-):
+) -> "tuple[SafeText | FallbackText, SafeText | FallbackText]":
     """`(message, hint)` for a usage error. `command` is the Click command that failed.
 
     Without the engine the pair is one fixed sentence and one fixed hint (the error's own fixed

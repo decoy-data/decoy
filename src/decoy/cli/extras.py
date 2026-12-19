@@ -22,6 +22,8 @@ from decoy._safe_messages import SafeMessageError, message_of, store_text
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
 
+    from decoy._safe_messages import FallbackText
+
 # Maps the underlying import name (as ImportError.name reports it, or a
 # leading dotted prefix of it) to the decoy-cli extra that installs it.
 # Only these names get the friendly "add it with" treatment; any other
@@ -349,7 +351,7 @@ def refusal_text(exc: Exception, config: object) -> SafeText:
     return coded_failure(exc)
 
 
-def refusal_guidance(exc: Exception) -> SafeText | str | None:
+def refusal_guidance(exc: Exception) -> SafeText | FallbackText | None:
     """The producer's own text for a CLI refusal that holds no typed text, else `None`.
 
     The config file error prints its first problem and a missing extra prints the command that
@@ -362,7 +364,7 @@ def refusal_guidance(exc: Exception) -> SafeText | str | None:
     from decoy._safe_messages import fallback_of
     from decoy.cli.gate import ERROR_TEXT_CAP
 
-    found: SafeText | str | None
+    found: SafeText | FallbackText | None
     if isinstance(exc, ConfigFileError):
         found = config_refusal(exc)["message"]
     elif isinstance(exc, MissingExtraError):

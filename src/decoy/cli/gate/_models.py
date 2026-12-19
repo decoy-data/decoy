@@ -7,10 +7,10 @@ model (`classifier_status`, `ner_status`), never a load, so validating reads no 
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from decoy._display import Loc
-from decoy._safe_messages import legacy_text
+from decoy._safe_messages import name_text, token_text
 from decoy.cli.gate._layers import GateFinding
 
 if TYPE_CHECKING:
@@ -36,14 +36,40 @@ def model_finding(status: ModelStatus, block: str = "post_scan") -> GateFinding:
     """The preflight error for one `post_scan` (or, from `decoy run`, `pre_scan`) model that
     cannot run, with its fix. `decoy run` builds the same finding when `load_detectors`
     refuses a model the probe passed."""
+    from decoy_engine.safe_output import SafeText
+
     from decoy.cli.models import hint
 
     reason = status.reason or ""
-    cause = f", cause: {status.cause}" if status.cause else ""
-    message = legacy_text(
-        f"{block} asks for the {status.source} model {status.model_id or '(invalid name)'}, "
-        f"which cannot run here ({reason}{cause}); {hint(status)}"
-    )
+    # The reason, cause and source are the engine's closed words; the model id is a name the
+    # config chose, so it goes through the name rule.
+    slots = {
+        "block": token_text(block),
+        "source": token_text(str(status.source)),
+        "model": name_text(status.model_id)
+        if status.model_id
+        else SafeText.const("(invalid name)"),
+        "reason": token_text(reason),
+        "fix": hint(status) or SafeText.const("see `decoy models list`."),
+    }
+    if status.cause:
+        message = cast(
+            "SafeText",
+            SafeText.literal_template(
+                "{block} asks for the {source} model {model}, which cannot run here "
+                "({reason}, cause: {cause}); {fix}",
+                texts={**slots, "cause": token_text(status.cause)},
+            ),
+        )
+    else:
+        message = cast(
+            "SafeText",
+            SafeText.literal_template(
+                "{block} asks for the {source} model {model}, which cannot run here "
+                "({reason}); {fix}",
+                texts=slots,
+            ),
+        )
     return GateFinding(
         "preflight",
         "error",
