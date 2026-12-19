@@ -48,17 +48,24 @@ def _literals(node: ast.AST) -> list[str]:
     """String constants in `node`, not descending into f-strings (their parts are prose).
 
     `ReasonRecord.for_reason(("family", code))` names a registry entry by its family and code.
-    The family word (`"route"`) is a lookup key, not a code, so a tuple argument of the call is
-    skipped (engine 0.28.18 builds one in the sequential-fit warning). The rest of the call is
-    still read: another argument can carry a real literal code."""
+    Only the family word (`"route"`, the first element of a two-element tuple argument) is a
+    lookup key and not a code, so only it is skipped (engine 0.28.18 builds one in the
+    sequential-fit warning). The code element and every other argument are read as usual."""
     if isinstance(node, ast.JoinedStr):
         return []
     if isinstance(node, ast.Call) and _call_name(node) == "for_reason":
         parts = [*node.args, *(kw.value for kw in node.keywords)]
-        return [s for part in parts if not isinstance(part, ast.Tuple) for s in _literals(part)]
+        return [s for part in parts for s in _reason_argument_literals(part)]
     if isinstance(node, ast.Constant):
         return [node.value] if isinstance(node.value, str) else []
     return [s for child in ast.iter_child_nodes(node) for s in _literals(child)]
+
+
+def _reason_argument_literals(part: ast.AST) -> list[str]:
+    """Literals of one `for_reason` argument, minus the family element of a `(family, code)` pair."""
+    if isinstance(part, ast.Tuple) and len(part.elts) == 2:
+        return _literals(part.elts[1])
+    return _literals(part)
 
 
 def _call_name(call: ast.Call) -> str:
@@ -271,6 +278,28 @@ def test_the_engine_code_set_is_not_vacuous() -> None:
     assert canary not in validation_codes() and not reasons.is_registered(canary)
     assert rule_code(canary, validation_codes()) == UNKNOWN_CODE
     assert _unlisted(codes | {canary}) == sorted({canary, *_unlisted(codes)})
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        # The family word is a lookup key; the code element is a real code and is kept.
+        ('ReasonRecord.for_reason(("route", "some_code"))', ["some_code"]),
+        # A code held in a conditional expression is read as before.
+        (
+            'ReasonRecord.for_reason(A if outcome == "oom_killed" else B)',
+            ["oom_killed"],
+        ),
+        # Arguments other than the pair are read too.
+        ('ReasonRecord.for_reason(("route", "a"), reason="b")', ["a", "b"]),
+        # A tuple that is not a two-element pair is not exempt.
+        ('ReasonRecord.for_reason(("route", "a", "c"))', ["route", "a", "c"]),
+    ],
+)
+def test_the_scanner_skips_only_the_family_of_a_reason_pair(
+    source: str, expected: list[str]
+) -> None:
+    assert _literals(ast.parse(source).body[0]) == expected
 
 
 def test_a_strategy_to_message_table_key_is_not_a_code() -> None:

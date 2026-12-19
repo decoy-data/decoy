@@ -165,15 +165,72 @@ def test_compile_explain_names_the_draw_of_each_column(pipeline: Path, tmp_path:
     assert "by value" in human.output
 
 
-def test_deterministic_false_is_by_position() -> None:
-    """The label for a column that keeps the position draw (a rule in a composite group).
+_COMPOSITE = """decoy 1
 
-    Engine 0.28.18 refuses a written `deterministic: false` on a `faker` rule outside a composite
-    group (`config/faker_requires_value_key`), so the label is read from the validated column."""
-    from decoy.ui.summary import column_draw
+pipeline demo {
+  seed 42
 
-    assert column_draw({"strategy": "faker", "deterministic": False}) == "by position"
-    assert column_draw({"strategy": "faker", "deterministic": True}) == "by value"
+  mask people from csv("%s", header: true) to csv("%s") {
+    {first_name, last_name, email} : faker(composite_name_email) in n positional
+  }
+}
+"""
+
+
+@pytest.fixture
+def composite_pipeline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A valid positional composite group, compiled from `.decoy` text by the real compiler."""
+    from decoy.lang import compile_text
+
+    monkeypatch.setenv(TEST_MASK_SECRET_ENV, TEST_MASK_SECRET)
+    source = tmp_path / "people.csv"
+    pd.DataFrame(
+        {
+            "first_name": ["Ann", "Bob", "Cy"],
+            "last_name": ["Lee", "Roe", "Poe"],
+            "email": ["a@example.com", "b@example.com", "c@example.com"],
+        }
+    ).to_csv(source, index=False)
+    config = compile_text(_COMPOSITE % (source, tmp_path / "out.csv")).config
+    config["global_settings"] = {
+        **config.get("global_settings", {}),
+        "mask_secret_ref": TEST_MASK_SECRET_REF,
+    }
+    return write_config(tmp_path / "composite.yaml", config)
+
+
+_COMPOSITE_KEYS = {("people", c): "by position" for c in ("first_name", "last_name", "email")}
+
+
+def test_a_positional_composite_is_by_position_on_every_surface(
+    composite_pipeline: Path, tmp_path: Path
+) -> None:
+    ran = runner.invoke(app, ["run", str(composite_pipeline), "--json"])
+    assert ran.exit_code == 0, ran.output
+    assert _draws(json.loads(ran.stdout)["draws"]) == _COMPOSITE_KEYS
+
+    card = runner.invoke(app, ["run", str(composite_pipeline)], env={"COLUMNS": "200"})
+    assert card.exit_code == 0, card.output
+    assert "0 by value, 3 by position" in " ".join(card.output.split())
+
+    profile = _profile(composite_pipeline, tmp_path / "profile.json")
+    explained = runner.invoke(
+        app,
+        [
+            "validate",
+            "compile",
+            str(composite_pipeline),
+            "--explain",
+            "--json",
+            "--profile",
+            str(profile),
+        ],
+    )
+    assert explained.exit_code == 0, explained.output
+    columns = {c["name"]: c for t in json.loads(explained.stdout)["tables"] for c in t["columns"]}
+    assert {n: c["draw"] for n, c in columns.items()} == {
+        c: "by position" for c in ("first_name", "last_name", "email")
+    }
 
 
 def test_a_written_deterministic_false_on_a_plain_faker_is_refused(

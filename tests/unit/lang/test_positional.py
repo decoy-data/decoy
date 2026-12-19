@@ -122,6 +122,14 @@ def test_fmt_round_trips_the_word() -> None:
     assert lower_text(once).config == lower_text(text).config
 
 
+def test_fmt_round_trips_the_word_on_a_composite_group() -> None:
+    text = _rule(f"{_GROUP} positional")
+    once = format_text(text)
+    assert "positional" in once
+    assert format_text(once) == once
+    assert compile_text(once).config == compile_text(text).config
+
+
 def test_a_column_may_still_be_called_positional_when_quoted() -> None:
     config = compile_text(_rule("'positional' : redact")).config
     assert config["tables"][0]["columns"][0]["name"] == "positional"
@@ -150,6 +158,23 @@ def test_an_unquoted_column_named_positional_still_starts_a_statement(
     rules: tuple[str, ...],
 ) -> None:
     assert "positional" in _names(*rules)
+
+
+@pytest.mark.parametrize(
+    "rules",
+    [
+        ("keep a, b", "positional : redact"),
+        ("a : redact", "positional : redact"),
+        ("a : faker(person_name)", "positional : redact"),
+        ("a : faker(person_name) in n", "positional : redact"),
+        ("a : faker(person_name) in n deterministic", "positional : redact"),
+        ("keep a", "positional, b : redact"),
+        ("a : faker(person_name)", "positional as integer : top_code(upper: 89)"),
+    ],
+)
+def test_a_column_named_positional_compiles_after_a_valid_rule(rules: tuple[str, ...]) -> None:
+    config = compile_text(_rule("\n    ".join(rules))).config
+    assert "positional" in [c["name"] for c in config["tables"][0]["columns"]]
 
 
 def test_the_word_after_a_call_is_not_taken_for_a_column_name() -> None:
