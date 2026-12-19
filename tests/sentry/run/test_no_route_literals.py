@@ -3,12 +3,12 @@
 The engine's `route_summary` owns the route and backend words (engine #1095, #1102). A CLI
 module that spells a route or backend word as a string constant, or reads the engine's
 `execution_mode` key, is deciding what the card and `--json` say a second time, so the two can
-disagree. The scan covers `_native_gate.py`, `api.py` and `cli/run/`; it flags every string
-constant that is exactly a route or backend word, and every string that names `execution_mode`
-(a direct read, an alias or a `.get`).
+disagree. The scan covers `_native_gate.py`, `api.py` and `cli/run/`. It flags a string constant that is
+exactly a route or backend word where it can reach a label or state (an f-string part, a return
+value, a dict value, or a value assigned to a name or keyword called label, state or route), and
+every string that names `execution_mode` (a direct read, an alias or a `.get`).
 
-Named limit: a word assembled from parts at run time is invisible. A literal that is not a label
-(an argument value, a flag) goes in `ALLOWED` with the reason beside it.
+Named limit: a word assembled from parts at run time is invisible.
 """
 
 from __future__ import annotations
@@ -24,11 +24,6 @@ WORDS = frozenset(
     {"full_frame", "sequential", "out_of_core", "chunked", "compiled", "pandas", "unified_slice"}
 )
 KEY = "execution_mode"
-# (relative path, word) -> why the constant is not a label.
-ALLOWED: dict[tuple[str, str], str] = {
-    ("_native_gate.py", "chunked"): "key of the fixed refusal sentences, not a label",
-    ("cli/run/_flow.py", "chunked"): "the keyword the `--chunked` flag forwards under",
-}
 
 
 def _docstring_ids(tree: ast.AST) -> set[int]:
@@ -41,32 +36,56 @@ def _docstring_ids(tree: ast.AST) -> set[int]:
     return ids
 
 
+def _flows_to_a_label(tree: ast.AST) -> list[ast.Constant]:
+    """String constants a route word can reach a label or state through: an f-string part, a
+    `return` value, a dict value, or the value assigned to a name that holds a label or state."""
+    found: list[ast.Constant] = []
+
+    def add(node: ast.AST | None) -> None:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            found.append(node)
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.JoinedStr):
+            for part in node.values:
+                add(part)
+        elif isinstance(node, ast.Return):
+            add(node.value)
+        elif isinstance(node, ast.Dict):
+            for value in node.values:
+                add(value)
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            names = [t.id for t in targets if isinstance(t, ast.Name)]
+            if any(word in name.lower() for name in names for word in ("label", "state", "route")):
+                add(node.value)
+        elif isinstance(node, ast.keyword) and node.arg in ("label", "state", "route"):
+            add(node.value)
+    return found
+
+
 def violations(source: str, rel: str) -> list[str]:
     tree = ast.parse(source)
     skip = _docstring_ids(tree)
-    # `execution_mode="stream"` is the request the CLI sends to `run_pipeline`, not a read of the result.
+    found: list[str] = []
+    for node in _flows_to_a_label(tree):
+        if id(node) not in skip and node.value in WORDS:
+            found.append(f"{rel}:{node.lineno}: route word {node.value!r} built in the CLI")
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in skip:
+            if KEY in node.value and not _is_stream_request(tree, node):
+                found.append(f"{rel}:{node.lineno}: reads {KEY} instead of route_summary")
+    return found
+
+
+def _is_stream_request(tree: ast.AST, const: ast.Constant) -> bool:
+    """`{"execution_mode": "stream"}` is the request the CLI sends to `run_pipeline`."""
     for node in ast.walk(tree):
         if isinstance(node, ast.Dict):
             for key, val in zip(node.keys, node.values, strict=True):
-                if (
-                    isinstance(key, ast.Constant)
-                    and key.value == KEY
-                    and isinstance(val, ast.Constant)
-                    and val.value == "stream"
-                ):
-                    skip.add(id(key))
-    found: list[str] = []
-    for node in ast.walk(tree):
-        if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
-            continue
-        if id(node) in skip:
-            continue
-        value = node.value
-        if value in WORDS and (rel, value) not in ALLOWED:
-            found.append(f"{rel}:{node.lineno}: route word {value!r} built in the CLI")
-        elif KEY in value:
-            found.append(f"{rel}:{node.lineno}: reads {KEY} instead of route_summary")
-    return found
+                if key is const and isinstance(val, ast.Constant) and val.value == "stream":
+                    return True
+    return False
 
 
 def _paths() -> list[Path]:

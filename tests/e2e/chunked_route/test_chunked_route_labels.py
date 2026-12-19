@@ -58,11 +58,12 @@ def _chunked_labels(
     return _json.loads(result.stdout)
 
 
-def test_chunked_label_is_python_for_an_admitted_table_with_no_kernel(tmp_path: Path):
+def test_chunked_label_is_arrow_for_an_admitted_table_with_no_kernel(tmp_path: Path):
+    # Engine #1102: a table whose columns ran on Arrow in Python reads `arrow`, not `python`.
     payload = _chunked_labels(tmp_path, native=False, no_kernel=True)
     assert payload["native_route"]["applicable"] is True
-    assert payload["native_route"]["state"] == "python"
-    assert payload["native_route"]["label"] == "chunked (python)"
+    assert payload["native_route"]["state"] == "arrow"
+    assert payload["native_route"]["label"] == "chunked (arrow)"
 
 
 def test_chunked_label_is_python_without_a_companion(tmp_path: Path, force_absent_companion: None):

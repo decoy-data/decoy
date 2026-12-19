@@ -24,7 +24,7 @@ from tests.e2e.test_run_native import _hash_eligible_config, _requires_real_comp
 pytestmark = pytest.mark.usefixtures("mask_secret")
 
 runner = CliRunner()
-ROUTE_LINE = re.compile(r"^\s*Route\s+(?P<label>.+?)\s*$", re.MULTILINE)
+ROUTE_LINE = re.compile(r"^[│ ]*Route\s+(?P<label>.+?)\s*│?\s*$", re.MULTILINE)
 
 
 def _three_tables(tmp_path: Path) -> Path:

@@ -599,6 +599,8 @@ def _install_fake_native_run_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
     def _fake(*args, **kwargs):
         result = real_run_pipeline(*args, **kwargs)
         native_metrics = dict(result.quality_metrics)
+        # A native run records its backend in the slice nodes, not in the legacy block.
+        native_metrics.pop("full_frame_backends", None)
         native_metrics["unified_slice_activation"] = {
             "activated": True,
             "table": "customers",
