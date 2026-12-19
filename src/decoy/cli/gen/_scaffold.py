@@ -211,7 +211,9 @@ def scaffold_generate(
         state,
         [layout.snapshot, layout.config],
         yes=yes,
-        refuse_existing=lambda p: _fail(state, *init_text.already_exists(p)),
+        refuse_existing=lambda: _fail(
+            state, init_text.output_exists(), init_text.output_exists_hint()
+        ),
     )
 
     failure: FitSourceError | ResourceError | None = None

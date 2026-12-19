@@ -187,7 +187,7 @@ def check_destination(
         return frozenset()
     guard_init_outputs(state, [out], inputs)
 
-    def refuse_existing(_path: Path) -> NoReturn:
+    def refuse_existing() -> NoReturn:
         refuse(
             state,
             _init_text.output_exists(),

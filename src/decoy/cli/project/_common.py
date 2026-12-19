@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import NoReturn
+from typing import TYPE_CHECKING, NoReturn
 
 import typer
 
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io import LayoutWarning
-from decoy.ui.output import OutputMode, OutputState, emit_json
-from decoy.ui.theme import error, warn
+from decoy.ui.output import OutputMode, OutputState, emit_error
+from decoy.ui.theme import warn
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 
 def warning_records(warnings: Iterable[LayoutWarning]) -> list[dict[str, str]]:
@@ -27,22 +30,17 @@ def print_warnings(state: OutputState, warnings: Iterable[LayoutWarning]) -> Non
 
 def refuse(
     state: OutputState,
-    envelope: dict[str, object],
-    message: str,
+    command: str,
+    message: SafeText,
     *,
     code: str | None = None,
     exit_code: int = EXIT_INPUT,
 ) -> NoReturn:
-    """Print one refusal in the command's own mode and exit.
+    """Print one refusal through `emit_error` and exit; `--quiet` stays silent here.
 
-    `envelope` is the command's own `{"command": "<literal>"}` member, so each command names
-    itself where the `--json` command-name sentry can read it. `code` is a `layout.*` code.
+    `command` is the command's own literal name, so the `--json` command-name sentry can read
+    it. `message` is typed text. `code` is a `layout.*` code.
     """
-    if state.mode is OutputMode.json:
-        body: dict[str, object] = {**envelope, "status": "error", "error": message}
-        if code is not None:
-            body["code"] = code
-        emit_json(state, body)
-    elif state.mode is not OutputMode.quiet:
-        state.err_console.print(error("error:"), message, markup=False)
+    if state.mode is not OutputMode.quiet:
+        emit_error(state, command, message, code=code)
     raise typer.Exit(code=exit_code)

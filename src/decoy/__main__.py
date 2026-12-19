@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any, cast
 import typer
 from typer.core import TyperCommand, TyperGroup
 
-from decoy import __version__
+from decoy import __version__, operands
 from decoy._env_flags import safe_env_flag
 from decoy._safe_messages import FallbackText, engine_text_or, fallback_text, message_of
 from decoy._safe_slots import token_slot
@@ -205,6 +205,33 @@ def _check_inputs(sub, path_params) -> None:
                 raise problem
 
 
+_SOURCES = {
+    "COMMANDLINE": operands.Source.COMMAND_LINE,
+    "ENVIRONMENT": operands.Source.ENVIRONMENT,
+    "PROMPT": operands.Source.PROMPT,
+}
+
+
+def _record_operands(ctx: Any) -> None:
+    """Record what the user typed for this command, before any flag or path check runs.
+
+    Only values whose parser source is the command line, the environment or a prompt count.
+    Defaults, flags, registered choices and sub-command words are not operands. Words left
+    unconsumed (`ctx.args`) are recorded too.
+    """
+    for param in getattr(ctx.command, "params", ()):
+        name = param.name
+        if name not in ctx.params:
+            continue
+        source = ctx.get_parameter_source(name)
+        kind = _SOURCES.get(getattr(source, "name", ""))
+        if kind is None or getattr(param, "is_flag", False) or hasattr(param.type, "choices"):
+            continue
+        operands.record(ctx.params[name], kind)
+    if not isinstance(ctx.command, TyperGroup):  # a group's rest is the sub-command words
+        operands.record(ctx.args, operands.Source.COMMAND_LINE)
+
+
 def _is_help_request(exc: BaseException) -> bool:
     """Whether a usage error is Click asking for help (`no_args_is_help`), not a mistake."""
     return "NoArgsIsHelpError" in {c.__name__ for c in type(exc).__mro__}
@@ -295,6 +322,8 @@ def _record_contexts(cmd: Any) -> Any:
         saved = list(args)
         try:
             sub = original(info_name, args, parent=parent, **extra)
+            if not sub.resilient_parsing:
+                _record_operands(sub)
             if not isinstance(wrapped, TyperGroup):
                 # Before the pipeline or its inputs are read; a rule sees the command line only.
                 check_flag_rules(sub, _command_path(parent, wrapped))
@@ -521,7 +550,10 @@ class _GuardedGroup(TyperGroup):
         """Build the root context. A usage error here (a bad root option) is written as one."""
         saved = list(args)
         try:
-            return super().make_context(info_name, args, parent=parent, **extra)
+            root = super().make_context(info_name, args, parent=parent, **extra)
+            if not root.resilient_parsing:
+                _record_operands(root)
+            return root
         except _USAGE_ERROR as exc:
             if _is_help_request(exc) or extra.get("resilient_parsing"):
                 raise
@@ -531,6 +563,15 @@ class _GuardedGroup(TyperGroup):
     def resolve_command(self, ctx: Any, args: list[str]) -> Any:
         name, cmd, rest = _resolved(super().resolve_command, ctx, args)
         return name, _record_contexts(cmd) if cmd is not None else cmd, rest
+
+    def main(self, *args: Any, **kwargs: Any) -> Any:
+        """Run the whole invocation inside one operand scope, restored when it returns.
+
+        The scope opens before root parsing so a usage error, help, a debug re-raise and a lazy
+        crash line all see the same record; a failing call leaves nothing for the next one.
+        """
+        with operands.operand_scope():
+            return super().main(*args, **kwargs)
 
     def invoke(self, ctx: Any) -> Any:
         reset_json_stdout()

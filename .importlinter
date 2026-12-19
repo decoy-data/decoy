@@ -33,6 +33,7 @@ layers =
     _source_positions | _stability
     _safe_messages
     _safe_slots
+    operands
     _display | _text_codes | _env_flags
 ignore_imports =
     decoy.ci.adapters -> decoy.cli.evidence

@@ -302,14 +302,6 @@ def pipelines_failed(failed: int, total: int) -> SafeText:
     )
 
 
-def already_exists(path: Path) -> tuple[SafeText, SafeText]:
-    """`<file> already exists.` and the hint to rerun with `--yes`."""
-    from decoy_engine.safe_output import SafeText
-
-    message = SafeText.literal_template("{file} already exists.", texts={"file": _path(path)})
-    return _typed(message), _typed(SafeText.const("rerun with --yes to overwrite."))
-
-
 def unsupported_extension(suffix: str) -> SafeText:
     """`suffix` is the file's own suffix, shown through the path rule."""
     from decoy_engine.safe_output import SafeText

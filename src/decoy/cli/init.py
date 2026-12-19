@@ -502,8 +502,7 @@ def _init(
         state,
         [out],
         yes=yes,
-        refuse_existing=lambda p: _refuse_overwrite(state, p),
-        shown=lambda _p: shown,
+        refuse_existing=lambda: _refuse_overwrite(state),
     )
 
     # A source named with a template: its paths go into the pathed presets.
@@ -665,10 +664,9 @@ def _preset_paths(
     return source_text(source, destination), target_text(source, file_format)
 
 
-def _refuse_overwrite(state: OutputState, out: Path) -> NoReturn:
+def _refuse_overwrite(state: OutputState) -> NoReturn:
     """`--json` and `--quiet` cannot ask before overwriting: refuse and name the flag."""
-    message, hint_text = init_text.already_exists(out)
-    emit_error(state, "init", message, hint=hint_text)
+    emit_error(state, "init", init_text.output_exists(), hint=init_text.output_exists_hint())
     raise typer.Exit(code=EXIT_INPUT)
 
 

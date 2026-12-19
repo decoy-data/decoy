@@ -28,6 +28,7 @@ from typing import Any, overload
 
 import typer
 
+from decoy import operands
 from decoy._config_file import PIPELINE_SUFFIXES
 from decoy._safe_messages import text_of
 from decoy.cli.completers import pipeline_names
@@ -103,6 +104,8 @@ def project_flag(ctx: typer.Context | None) -> Path | None:
 
 def _env_project() -> Path | None:
     raw = os.environ.get("DECOY_PROJECT", "")
+    # Recorded here, at the one reader, because the environment is not a parsed parameter.
+    operands.record(raw, operands.Source.ENVIRONMENT)
     return Path(raw) if raw.strip() else None
 
 
