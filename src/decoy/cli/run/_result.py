@@ -40,14 +40,13 @@ from decoy.cli.run._context import (
     output_placement,
     shown_published,
 )
-from decoy.cli.run._error_members import typed_members
+from decoy.cli.run._error_members import with_cleanup
 from decoy.ui.output import (
     ErrorContext,
     OutputMode,
     VerifiedResult,
     emit_error,
     emit_json,
-    error_context,
     verified_result,
 )
 from decoy.ui.theme import warn
@@ -55,34 +54,6 @@ from decoy.ui.theme import warn
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
     from decoy.cli.io import DeliverySink
-
-
-CLEANUP_CODE = "delivery_cleanup_incomplete"
-
-
-def cleanup_noted(ctx: RunContext) -> bool:
-    """Whether a delivery cleanup left something behind (the warning is on the context)."""
-    return any(w["code"] == CLEANUP_CODE for w in ctx._cli_warnings)
-
-
-def _with_cleanup(ctx: RunContext, context: ErrorContext | None) -> ErrorContext:
-    """`context` with the cleanup `warnings` member added when a cleanup was left."""
-    merged = error_context()
-    if context is not None:
-        merged.update(context)
-    merged.update(typed_members(cleanup_member(ctx)))
-    return merged
-
-
-def cleanup_member(ctx: RunContext) -> dict:
-    """The `warnings` member of an error envelope when a cleanup was left, else nothing."""
-    if not cleanup_noted(ctx):
-        return {}
-    from decoy.ui.summary import warning_records
-
-    return {
-        "warnings": warning_records([], [w for w in ctx._cli_warnings if w["code"] == CLEANUP_CODE])
-    }
 
 
 class _Blocking(Protocol):
@@ -608,7 +579,7 @@ def report_error(
             text,
             code=code,
             hint=hint,
-            context=_with_cleanup(ctx, context),
+            context=with_cleanup(ctx, context),
             result=error_members(document),
         )
     elif human:

@@ -15,10 +15,13 @@ import click
 import typer
 
 from decoy import operands
+from decoy._safe_messages import fallback_text
+from decoy.ui.output import emit_error, setup_output
 
 T = TypeVar("T")
 
 RETRY_LINE = "That answer was not accepted. Try again."
+_RETRY = fallback_text(RETRY_LINE)
 
 
 def ask(
@@ -40,4 +43,4 @@ def ask(
         try:
             return check(str(raw))
         except (ValueError, click.BadParameter):
-            typer.echo(RETRY_LINE, err=True)
+            emit_error(setup_output(False, False, False), "prompt", _RETRY)

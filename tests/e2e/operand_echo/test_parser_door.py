@@ -156,7 +156,11 @@ def test_run_all_is_one_document_when_one_child_fails(tmp_path: Path) -> None:
     result = invoke(["--project", str(root), "run", "--all", "--json", "--no-native"])
     document = one_document(result)  # a second document on stdout fails the parse
     assert result.exit_code == document["exit_code"] != 3, result.output
-    by_name = {Path(r["config"]).parent.name: r for r in document["pipelines"] if "config" in r}
-    assert by_name["bad"]["exit_code"] != 3
-    assert "output_dir" in by_name["good"]
+    # A failed child no longer carries its `config` path, so the rows are told apart by outcome.
+    rows = document["pipelines"]
+    assert len(rows) == 2
+    failed = [r for r in rows if r.get("status") == "error"]
+    delivered = [r for r in rows if "output_dir" in r]
+    assert len(failed) == 1 and failed[0]["exit_code"] != 3
+    assert len(delivered) == 1
     assert_no_echo(result)

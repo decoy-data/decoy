@@ -191,8 +191,6 @@ approved_growth = [
   { key = "cli/ci.py::check::61fbfe08edfd", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
   { key = "cli/ci.py::check::b4ef47e3d22f", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
   { key = "cli/ci.py::check::e3f0dc10bccf", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
-  { key = "cli/io/_pipelines.py::resolve_pipeline::50c9234f795e", decision = "owner 2026-11-24 standing: re-home after the F31 AC3b-1 typed-body edit; same site" },
-  { key = "cli/io/_pipelines.py::resolve_pipeline::e4584a260f68", decision = "owner 2026-11-24 standing: re-home after the F31 AC3b-1 typed-body edit (old key fded7ff3cc71); same site" },
   { key = "cli/ci.py::_refuse::9c9b2919e345", decision = "owner 2026-11-24 standing: re-home after the F31 AC1h S0 sink edit; same site" },
   { key = "cli/preflight/_render.py::_emit_preflight_result::6c0f825ad862", decision = "owner 2026-11-24 standing: re-home after the F31 AC1h S0 sink edit; same site" },
   { key = "cli/validate.py::_emit_gate::a7cbc89a087a", decision = "owner 2026-11-24 standing: re-home after the F31 AC1h S0 sink edit; same site" },

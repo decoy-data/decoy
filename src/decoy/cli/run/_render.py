@@ -10,6 +10,7 @@ from decoy.cli import gen
 from decoy.cli.io import post_scan_members, print_post_scan, shown_path
 from decoy.cli.run import _deliver, _result
 from decoy.cli.run._context import RunContext, outputs_shown, sample_discarded
+from decoy.cli.run._error_members import CLEANUP_CODE
 from decoy.cli.run._pre_scan import PreScanVerdictView, pre_scan_member
 from decoy.cli.run._prepare import _has_kind
 from decoy.ui import checks as check_results
@@ -276,7 +277,7 @@ def finish(ctx: RunContext) -> None:
     )
     render_draw_lines(ctx.state, draws)
     # The cleanup record prints once, on stderr, from `execute`'s `finally`.
-    render_warnings(ctx.state, [w for w in _warnings if w["code"] != _result.CLEANUP_CODE])
+    render_warnings(ctx.state, [w for w in _warnings if w["code"] != CLEANUP_CODE])
     for line in () if checks is None else check_results.detail_lines(checks):
         ctx.state.console.print(line, markup=False, highlight=False, soft_wrap=True)
     print_post_scan(ctx.state, ctx._post_scan, _deliver.shown_report(ctx))

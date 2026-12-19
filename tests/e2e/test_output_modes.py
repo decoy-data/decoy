@@ -218,12 +218,16 @@ def test_run_missing_source_path_is_printed_whole(tmp_path: Path, monkeypatch, m
     assert str(absent) in result.stderr, result.stderr
 
 
-def test_compile_bad_profile_path_is_printed_whole(tmp_path: Path, good_config: Path, monkeypatch):
+def test_compile_bad_profile_error_is_one_line_and_withholds_the_path(
+    tmp_path: Path, good_config: Path, monkeypatch
+):
     monkeypatch.setenv("COLUMNS", "80")
     config, profile = _bad_profile(tmp_path, good_config)
     result = runner.invoke(app, ["validate", "compile", str(config), "--profile", str(profile)])
     assert result.exit_code != 0
-    assert str(profile) in result.stderr, result.stderr
+    # The profile path is what the user typed, so it is withheld; the sentence prints whole.
+    assert str(profile) not in result.stderr, result.stderr
+    assert "--profile <withheld> did not parse as a Profile JSON" in result.stderr, result.stderr
 
 
 def test_compile_non_mapping_config_error_is_printed_whole(tmp_path: Path, monkeypatch):
@@ -251,7 +255,6 @@ def test_run_missing_source_json_envelope_is_unchanged(tmp_path: Path, monkeypat
     assert set(payload) - {"result", "result_status"} == {
         "command",
         "status",
-        "config",
         "mode",
         "error",
         "error_kind",
@@ -273,18 +276,18 @@ def test_compile_json_envelopes_are_unchanged(tmp_path: Path, good_config: Path,
         app, ["validate", "compile", str(config), "--profile", str(profile), "--json"]
     )
     payload = _json.loads(bad.stdout)
-    assert set(payload) == {"command", "config", "error", "status"}
+    assert set(payload) == {"command", "error", "status"}
     assert payload["command"] == "validate compile"
-    assert str(profile) in payload["error"]
+    assert str(profile) not in payload["error"]
+    assert "--profile <withheld> did not parse" in payload["error"]
 
     cfg = _non_mapping_config(tmp_path)
     flat = runner.invoke(app, ["validate", "compile", str(cfg), "--json"])
     payload = _json.loads(flat.stdout)
     # A loader refusal also carries its code, `yaml.not_mapping`.
-    assert set(payload) == {"command", "config", "error", "status", "code"}
+    assert set(payload) == {"command", "error", "status", "code"}
     assert payload["command"] == "validate compile"
     assert payload["code"] == "yaml.not_mapping"
-    assert str(cfg) in payload["config"]
     assert payload["error"] == "Pipeline YAML must be a YAML mapping (object), not list."
 
 

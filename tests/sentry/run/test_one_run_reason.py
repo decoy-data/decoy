@@ -1,7 +1,7 @@
 """G-ONE-REASON: one place in `src/decoy/` turns an exception into an engine reason.
 
 `reason_from_exception` is named exactly once outside comments: the call inside
-`_failure_reason` in `cli/run/_errors.py`. A second call site would re-decide which failures
+`engine_record` in `_safe_messages.py`. A second call site would re-decide which failures
 carry a reason, so a refusal the CLI owns could start to look engine-raised. The scan counts
 every identifier, attribute, import alias and string constant that holds the name, so an import
 alias or a `getattr(module, "reason_from_exception")` is seen too.
@@ -46,14 +46,14 @@ def violations(source: str, rel: str) -> list[str]:
             if _mentions(child):
                 line = getattr(child, "lineno", 0)
                 if (rel, scope) != OWNER:
-                    found.append(f"{rel}:{line}: {NAME} outside _failure_reason")
+                    found.append(f"{rel}:{line}: {NAME} outside engine_record")
                 else:
                     inside += 1
             walk(child, inner)
 
     walk(ast.parse(source), "")
     if inside > 1:
-        found.append(f"{rel}: {NAME} named {inside} times inside _failure_reason")
+        found.append(f"{rel}: {NAME} named {inside} times inside engine_record")
     return found
 
 
@@ -89,13 +89,13 @@ def test_seeded_import_alias_and_getattr_are_caught() -> None:
 
 def test_seeded_second_mention_inside_the_owner_is_caught() -> None:
     twice = (
-        "def _failure_reason(a, b):\n"
+        "def engine_record(a, b):\n"
         "    x = adapter.reason_from_exception(a)\n"
         "    return adapter.reason_from_exception(b)\n"
     )
-    assert violations(twice, "cli/run/_errors.py")
+    assert violations(twice, "_safe_messages.py")
 
 
 def test_the_owner_with_one_call_is_allowed() -> None:
-    once = "def _failure_reason(a, b):\n    return adapter.reason_from_exception(b)\n"
-    assert violations(once, "cli/run/_errors.py") == []
+    once = "def engine_record(a, b):\n    return adapter.reason_from_exception(b)\n"
+    assert violations(once, "_safe_messages.py") == []

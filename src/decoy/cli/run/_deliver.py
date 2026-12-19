@@ -36,7 +36,7 @@ from decoy.cli.run._context import (
     sample_discarded,
     shown_published,
 )
-from decoy.cli.run._result import CLEANUP_CODE, cleanup_noted
+from decoy.cli.run._error_members import CLEANUP_CODE, cleanup_noted
 from decoy.ui.output import OutputMode
 from decoy.ui.theme import warn
 

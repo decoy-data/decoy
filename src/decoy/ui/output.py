@@ -400,7 +400,8 @@ def _typed_leaf(value: object) -> object:
     fixed placeholder in production). The origin of flattened text is never inferred.
     """
     if isinstance(value, Enum):
-        return display_copy(value.value, leaf=_typed_leaf, key=_context_key)
+        # Members are literals in the source, so the value is a closed word (never an operand).
+        return value.value if not isinstance(value.value, str) else display_text(value.value)
     if value is None or isinstance(value, (bool, int, float, Mapping, list, tuple)):
         return LEAF_UNHANDLED
     if isinstance(value, operands.Owned):

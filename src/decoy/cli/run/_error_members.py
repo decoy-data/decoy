@@ -12,10 +12,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from functools import cache
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from decoy._safe_messages import FallbackText, name_text, path_text, token_text
-from decoy.ui.output import ErrorContext, closed_context
+from decoy._safe_messages import is_typed, name_text, path_text, token_text
+from decoy.ui.output import ErrorContext, closed_context, error_context
+
+if TYPE_CHECKING:
+    from decoy.cli.run._context import RunContext
 
 _PATH_KEYS = frozenset({"path", "output_dir", "report", "report_path"})
 # Fields whose value may be a closed-vocabulary word. The key name alone never grants trust: the
@@ -56,9 +59,7 @@ def typed(value: object, *, key: str = "") -> object:
     Numbers, booleans and `None` are kept. A mapping becomes an `ErrorContext` of its
     identifier-shaped keys. A path the path rule refuses becomes `None`.
     """
-    from decoy_engine.safe_output import SafeText
-
-    if value is None or isinstance(value, (bool, int, float, SafeText, FallbackText, ErrorContext)):
+    if value is None or isinstance(value, (bool, int, float, ErrorContext)) or is_typed(value):
         return value  # already typed, or not text
     if isinstance(value, str):
         if key in _PATH_KEYS:
@@ -76,3 +77,31 @@ def typed(value: object, *, key: str = "") -> object:
 def typed_members(members: Mapping[str, Any]) -> ErrorContext:
     """The members of one producer, typed (see `typed`)."""
     return closed_context({k: typed(v, key=k) for k, v in members.items()})
+
+
+CLEANUP_CODE = "delivery_cleanup_incomplete"
+
+
+def cleanup_noted(ctx: RunContext) -> bool:
+    """Whether a delivery cleanup left something behind (the warning is on the context)."""
+    return any(w["code"] == CLEANUP_CODE for w in ctx._cli_warnings)
+
+
+def with_cleanup(ctx: RunContext, context: ErrorContext | None) -> ErrorContext:
+    """`context` with the cleanup `warnings` member added when a cleanup was left."""
+    merged = error_context()
+    if context is not None:
+        merged.update(context)
+    merged.update(typed_members(cleanup_member(ctx)))
+    return merged
+
+
+def cleanup_member(ctx: RunContext) -> dict:
+    """The `warnings` member of an error envelope when a cleanup was left, else nothing."""
+    if not cleanup_noted(ctx):
+        return {}
+    from decoy.ui.summary import warning_records
+
+    return {
+        "warnings": warning_records([], [w for w in ctx._cli_warnings if w["code"] == CLEANUP_CODE])
+    }
