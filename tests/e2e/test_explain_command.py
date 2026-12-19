@@ -213,12 +213,12 @@ def test_chunked_text_says_chunked_can_run_compiled_kernels():
     ):
         text = _flat(*argv)
         assert "compiled kernel" in text, argv
-        assert "chunked stream (native)" in text or "chunked stream" in text, argv
+        assert "chunked (native)" in text or "chunked (python)" in text, argv
         assert "pandas chunked path" not in text, argv
         assert "pandas is the only masking substrate" not in text, argv
         assert "only substrate for both plain and --chunked" not in text, argv
         assert "byte-identical to a plain run" not in text, argv
-    assert "chunked stream (pandas)" in _flat("explain", "native")
+    assert "chunked (python)" in _flat("explain", "native")
     substrate = _flat("explain", "substrate")
     assert "one execution adapter" not in substrate
     assert "A plain run uses the engine's unified slice" in substrate
@@ -246,9 +246,9 @@ def test_native_topic_gives_default_refusal_and_opt_out_for_both_states():
     assert "The signed Decoy bundle includes the matching native companion" in native
     assert 'follow "Optional native companion" in docs/install.md' in native
     assert "decoy run CONFIG --no-native" in native
-    assert "the Arrow lane ran without executing a compiled kernel" in native
-    assert "`chunked stream (pandas)` if no table ran a compiled kernel" in native
-    assert "`chunked stream (mixed)` if another table did" in native
+    assert "Arrow columns ran in Python with no compiled kernel" in native
+    assert "`chunked (python)` if no table ran a compiled kernel" in native
+    assert "`chunked (mixed)` if another table did" in native
 
 
 def test_chunked_text_matches_the_strict_stream_surface():

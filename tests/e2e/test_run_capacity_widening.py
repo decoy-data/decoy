@@ -15,6 +15,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_RUNTIME
+from tests.capacity_errors import capacity_error
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
@@ -49,9 +50,7 @@ def _capacity_members() -> list[str]:
 
 @pytest.mark.parametrize("code", _capacity_members())
 def test_each_capacity_code_exits_5(tmp_path: Path, code: str) -> None:
-    from decoy_engine.execution import ExecutionError
-
-    result = _run(tmp_path, ExecutionError(code=code, message="over the memory budget."))
+    result = _run(tmp_path, capacity_error(code, "over the memory budget."))
     assert result.exit_code == EXIT_CAPACITY
     payload = json.loads(result.output)
     assert payload["error_kind"] == "capacity"

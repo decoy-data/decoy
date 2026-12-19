@@ -176,9 +176,11 @@ def test_c1_3_chunked_when_over_large_string_equals_the_whole_frame_run(
                         "columns": [
                             {
                                 "name": "c",
-                                "strategy": "categorical",
+                                # Engine 0.28.18 refuses a `when`-gated `categorical` over a
+                                # `large_string` source (its source type must be `string`), so the
+                                # whole-frame leg uses `hash`.
+                                "strategy": "hash",
                                 "namespace": "ns_c",
-                                "provider_config": {"categories": ["x", "y", "z"]},
                                 "when": "keep == 'A'",
                             },
                             {"name": "keep", "strategy": "passthrough"},
@@ -212,7 +214,7 @@ def test_c1_3_chunked_when_over_large_string_equals_the_whole_frame_run(
     assert result.exit_code == 0, result.output
     # The chunked route really ran: a silent whole-frame fallback would make the parity vacuous.
     route = json.loads(result.stdout)["native_route"]
-    assert route["label"] == "chunked stream (pandas)"
+    assert route["label"] == "chunked (python)"
     # Engine 0.28.11 routes per column: the table is admitted and only column `c` (a `when:`
     # over a large_string source) is declined, by name, with the `when:` decline code. The
     # passthrough column runs no kernel, so nothing native executed and the label stays pandas.

@@ -23,9 +23,9 @@ from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_ENV, TEST_MASK
 
 runner = CliRunner()
 
-# One default `faker`, one `unique` `faker` and one default `categorical`.
-BY_VALUE = ("people", "first_name")
-BY_POSITION = (("people", "email"), ("people", "tier"))
+# One default `faker`, one `unique` `faker` and one default `categorical`. Engine 0.28.18 keys all
+# three by source value; only a rule inside a composite group still draws by position.
+BY_VALUE = (("people", "first_name"), ("people", "email"), ("people", "tier"))
 
 
 def _config(source: Path, target: Path) -> dict[str, Any]:
@@ -123,11 +123,7 @@ def test_run_json_names_the_draw_of_each_column(pipeline: Path) -> None:
     ran = runner.invoke(app, ["run", str(pipeline), "--json"])
     assert ran.exit_code == 0, ran.output
     doc = json.loads(ran.stdout)
-    assert _draws(doc["draws"]) == {
-        BY_VALUE: "by value",
-        BY_POSITION[0]: "by position",
-        BY_POSITION[1]: "by position",
-    }
+    assert _draws(doc["draws"]) == {key: "by value" for key in BY_VALUE}
     namespaces = {r["column"]: r.get("namespace") for r in doc["draws"]}
     assert namespaces == _stamped(pipeline)
 
@@ -137,11 +133,11 @@ def test_run_card_names_the_draw_of_each_column(pipeline: Path) -> None:
     ran = runner.invoke(app, ["run", str(pipeline)])
     assert ran.exit_code == 0, ran.output
     text = ran.output
-    assert "1 by value, 2 by position" in " ".join(text.split())
+    assert "3 by value, 0 by position" in " ".join(text.split())
     lines = {ln.split()[0]: " ".join(ln.split()[1:]) for ln in text.splitlines() if "." in ln[:20]}
     assert lines["people.first_name"] == "by value"
-    assert lines["people.email"] == "by position"
-    assert lines["people.tier"] == "by position"
+    assert lines["people.email"] == "by value"
+    assert lines["people.tier"] == "by value"
 
 
 def test_compile_explain_names_the_draw_of_each_column(pipeline: Path, tmp_path: Path) -> None:
@@ -155,8 +151,8 @@ def test_compile_explain_names_the_draw_of_each_column(pipeline: Path, tmp_path:
     columns = {c["name"]: c for t in json.loads(explained.stdout)["tables"] for c in t["columns"]}
     assert columns["first_name"]["draw"] == "by value"
     assert {n: c["namespace"] for n, c in columns.items() if c["draw"]} == _stamped(pipeline)
-    assert columns["email"]["draw"] == "by position"
-    assert columns["tier"]["draw"] == "by position"
+    assert columns["email"]["draw"] == "by value"
+    assert columns["tier"]["draw"] == "by value"
     assert columns["id"]["draw"] is None
     assert columns["group"]["draw"] is None
 
@@ -166,13 +162,23 @@ def test_compile_explain_names_the_draw_of_each_column(pipeline: Path, tmp_path:
         env={"COLUMNS": "200"},
     )
     assert human.exit_code == 0, human.output
-    assert "by value" in human.output and "by position" in human.output
+    assert "by value" in human.output
 
 
-def test_deterministic_false_is_by_position(
+def test_deterministic_false_is_by_position() -> None:
+    """The label for a column that keeps the position draw (a rule in a composite group).
+
+    Engine 0.28.18 refuses a written `deterministic: false` on a `faker` rule outside a composite
+    group (`config/faker_requires_value_key`), so the label is read from the validated column."""
+    from decoy.ui.summary import column_draw
+
+    assert column_draw({"strategy": "faker", "deterministic": False}) == "by position"
+    assert column_draw({"strategy": "faker", "deterministic": True}) == "by value"
+
+
+def test_a_written_deterministic_false_on_a_plain_faker_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The opt-out the `positional` word lowers to shows as by position."""
     monkeypatch.setenv(TEST_MASK_SECRET_ENV, TEST_MASK_SECRET)
     source = tmp_path / "people.csv"
     pd.DataFrame({"id": [1, 2], "first_name": ["Ann", "Bob"]}).to_csv(source, index=False)
@@ -196,10 +202,9 @@ def test_deterministic_false_is_by_position(
         "targets": {"people": {"type": "file", "format": "csv", "path": str(tmp_path / "o.csv")}},
         "global_settings": {},
     }
-    path = write_config(tmp_path / "p.yaml", cfg)
-    ran = runner.invoke(app, ["run", str(path), "--json"])
-    assert ran.exit_code == 0, ran.output
-    assert _draws(json.loads(ran.stdout)["draws"]) == {("people", "first_name"): "by position"}
+    ran = runner.invoke(app, ["run", str(write_config(tmp_path / "p.yaml", cfg)), "--json"])
+    assert ran.exit_code == 1
+    assert "Remove `deterministic: false`" in ran.output
 
 
 def test_explain_keys_states_the_model() -> None:

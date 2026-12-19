@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from decoy.lang import LangError, compile_text, convert_config, format_text
+from decoy.lang import LangError, compile_text, convert_config, format_text, lower_text
 
 _BASE = """decoy 1
 
@@ -23,14 +23,32 @@ def _rule(rule: str) -> str:
 
 
 def _column(rule: str) -> dict:
-    [column] = compile_text(_rule(rule)).config["tables"][0]["columns"]
+    """The lowered column, before the engine looks at it: these tests are about the word.
+
+    Engine 0.28.18 refuses `deterministic: false` on a `faker` rule outside a composite group,
+    so a plain `faker ... positional` lowers here but does not compile (see the refusal test)."""
+    [column] = lower_text(_rule(rule)).config["tables"][0]["columns"]
     return column
+
+
+_GROUP = "{first_name, last_name, email} : faker(composite_name_email) in n"
 
 
 def test_positional_lowers_to_deterministic_false() -> None:
     column = _column("name : faker(person_name) in people positional")
     assert column["deterministic"] is False
     assert column["namespace"] == "people"
+
+
+def test_a_plain_faker_with_positional_is_refused_by_the_engine() -> None:
+    with pytest.raises(LangError) as caught:
+        compile_text(_rule("name : faker(person_name) in n positional"))
+    assert "faker_requires_value_key" in str(caught.value.diagnostics[0].engine_code)
+
+
+def test_a_composite_group_keeps_the_positional_draw() -> None:
+    columns = compile_text(_rule(f"{_GROUP} positional")).config["tables"][0]["columns"]
+    assert [c["deterministic"] for c in columns] == [False, False, False]
 
 
 def test_positional_comes_before_vaulted_and_when() -> None:
@@ -76,7 +94,7 @@ def test_option_cannot_spell_the_word_as_an_option() -> None:
 
 
 def test_convert_prints_positional_for_an_explicit_false() -> None:
-    config = compile_text(_rule("name : faker(person_name) in n positional")).config
+    config = compile_text(_rule(f"{_GROUP} positional")).config
     text = convert_config(config)
     assert "positional" in text
     assert compile_text(text).config == config
@@ -101,7 +119,7 @@ def test_fmt_round_trips_the_word() -> None:
     once = format_text(text)
     assert "positional" in once
     assert format_text(once) == once
-    assert compile_text(once).config == compile_text(text).config
+    assert lower_text(once).config == lower_text(text).config
 
 
 def test_a_column_may_still_be_called_positional_when_quoted() -> None:
@@ -110,7 +128,7 @@ def test_a_column_may_still_be_called_positional_when_quoted() -> None:
 
 
 def _names(*rules: str) -> list[str]:
-    config = compile_text(_rule("\n    ".join(rules))).config
+    config = lower_text(_rule("\n    ".join(rules))).config
     return [column["name"] for column in config["tables"][0]["columns"]]
 
 

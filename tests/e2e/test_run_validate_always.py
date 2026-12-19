@@ -380,6 +380,8 @@ def test_chunked_gate_warning_text_names_the_route(
 
 def _unique_cfg(tmp_path: Path) -> Path:
     cfg = _cfg(tmp_path)
+    # Engine 0.28.18: a `unique` faker is keyed by source value and needs the mask secret.
+    cfg["global_settings"]["mask_secret_ref"] = TEST_MASK_SECRET_REF
     cfg["tables"][0]["columns"] = [
         {
             "name": "email",

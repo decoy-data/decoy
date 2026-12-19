@@ -45,8 +45,14 @@ _CODE_NAME = re.compile(r"(^|_)(CODES?|REASONS?)$")
 
 
 def _literals(node: ast.AST) -> list[str]:
-    """String constants in `node`, not descending into f-strings (their parts are prose)."""
+    """String constants in `node`, not descending into f-strings (their parts are prose).
+
+    `ReasonRecord.for_reason(("family", code))` names a registry entry by its family and code.
+    The family word (`"route"`) is a lookup key, not a code, and the code half is the registry's
+    own, so the call is skipped (engine 0.28.18 builds one in the sequential-fit warning)."""
     if isinstance(node, ast.JoinedStr):
+        return []
+    if isinstance(node, ast.Call) and _call_name(node) == "for_reason":
         return []
     if isinstance(node, ast.Constant):
         return [node.value] if isinstance(node.value, str) else []

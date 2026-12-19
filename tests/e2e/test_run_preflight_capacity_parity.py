@@ -44,6 +44,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_OK
+from tests.capacity_errors import capacity_error
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 
 # Keyed strategies need an admitted mask secret (engine 0.17.0); see tests/keyed_secret.py.
@@ -242,15 +243,12 @@ class TestParity:
         # Every member of the engine's capacity set, raised from the estimator, is one capacity
         # refusal in `validate preflight` and in the `decoy run` gate: same exit, same code.
         import decoy_engine.execution as engine_exec
-        from decoy_engine import ExecutionError
 
         parent, child = _parent_child_tables(40)
         config_path = _write_config(tmp_path, parent, child)
 
         def _boom_estimate(*_a: Any, **_k: Any) -> Any:
-            raise ExecutionError(
-                code=capacity_code, message="over the memory budget (test double)."
-            )
+            raise capacity_error(capacity_code, "over the memory budget (test double).")
 
         with mock.patch.object(engine_exec, "estimate_job_capacity", _boom_estimate):
             preflight = runner.invoke(app, ["validate", "preflight", str(config_path), "--json"])
