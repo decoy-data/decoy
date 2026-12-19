@@ -27,7 +27,7 @@ Order is checked by step index, not data flow.
 from __future__ import annotations
 
 import re
-import sys
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -51,11 +51,6 @@ from tests.sentry.ci_scan._shell_tokens import (
     uv_run_findings,
     uv_subcommands,
 )
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
 POLICY_FILE = ROOT / "ci" / "install-policy.toml"

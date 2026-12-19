@@ -38,7 +38,7 @@ from __future__ import annotations
 import ast
 import json
 import re
-import sys
+import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -54,11 +54,6 @@ from tests.sentry.io_policy._calls import (
     sites,
 )
 from tests.sentry.io_policy.test_target_writes import STAGE_CALLS, STAGED_WRITERS
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 ROOT = Path(__file__).resolve().parents[3]
 SRC = ROOT / "src" / "decoy"

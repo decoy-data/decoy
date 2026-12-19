@@ -11,16 +11,11 @@ from __future__ import annotations
 
 import copy
 import re
-import sys
+import tomllib
 from pathlib import Path
 
 from packaging.utils import canonicalize_name, parse_wheel_filename
 from packaging_tools import stage_licences as sl
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 ROOT = Path(__file__).resolve().parents[3]
 LOCKS = sorted((ROOT / "packaging_tools" / "locks").glob("runtime-*.lock"))
