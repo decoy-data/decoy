@@ -233,6 +233,7 @@ _ENGINE_LITERAL_CODES: frozenset[str] = frozenset(
         "missing_tag",  # profiling/scan_set_read.py:22
         "oom_killed",  # execution/_isolated_run.py:577
         "out_of_range",  # _canonical/_json.py:297
+        "outcome",  # execution/_isolated_reason.py:222 (v0.28.18: envelope key in a for_reason selector test)
         "oversized",  # _canonical/_json.py:358
         "path_base_value",  # records/_payloads.py:108
         "plain",  # execution/native/_fpe_ext.py:228

@@ -1,4 +1,4 @@
-DuckDB v1.5.6 carries Apache-2.0 code from Apache Arrow nanoarrow and the Arrow ADBC headers:
+DuckDB v1.5.4 carries Apache-2.0 code from Apache Arrow nanoarrow and the Arrow ADBC headers:
   src/common/adbc/nanoarrow/*.cpp, src/include/duckdb/common/arrow/nanoarrow/nanoarrow.h,
   src/include/duckdb/common/adbc/adbc.h, adbc-init.hpp, options.h
 Each file carries this notice:
