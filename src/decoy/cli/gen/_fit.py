@@ -23,7 +23,6 @@ from typing import TYPE_CHECKING, Any, cast
 from decoy._row_sample import sample_positions
 from decoy._safe_messages import (
     FallbackText,
-    LegacyText,
     SafeMessageError,
     failure_text,
     joined,
@@ -66,7 +65,7 @@ class FitSourceError(SafeMessageError):
         self.code = code
 
     @property
-    def message(self) -> SafeText | FallbackText | LegacyText | str:
+    def message(self) -> SafeText | FallbackText:
         """The typed text (the name callers of this class read)."""
         return self.shown
 

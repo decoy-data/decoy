@@ -42,7 +42,7 @@ from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.theme import code, success, warn
 
 if TYPE_CHECKING:
-    from decoy._safe_messages import SafeText
+    from decoy._safe_messages import FallbackText, SafeText
 
 _UNMASK_EPILOG = """\
 Examples:
@@ -143,7 +143,10 @@ def unmask(
     config_path = ref.yaml
 
     def _emit_error(
-        message: SafeText | str, *, hint_text: SafeText | str | None = None, code: str | None = None
+        message: SafeText | FallbackText,
+        *,
+        hint_text: SafeText | FallbackText | None = None,
+        code: str | None = None,
     ) -> None:
         emit_error(
             state,

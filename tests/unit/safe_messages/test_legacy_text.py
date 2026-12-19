@@ -26,7 +26,7 @@ from decoy._safe_messages import (
     STRICT_PLAIN_TEXT,
     LegacyText,
     SinkMissError,
-    checked_or_legacy_str,
+    checked_for_sink,
     engine_text_or,
     fallback_text,
     is_legacy,
@@ -103,16 +103,16 @@ def test_the_one_exact_type_test_for_old_text() -> None:
 
 CHILD = f"""
 import os
-from decoy._safe_messages import SinkMissError, checked_or_legacy_str
+from decoy._safe_messages import SinkMissError, checked_for_sink
 try:
-    checked_or_legacy_str("probe", site="child.probe")
+    checked_for_sink("probe", site="child.probe")
 except SinkMissError as miss:
     print("MISS", miss.site)
 else:
     print("RETURNED")
 os.environ.pop("{STRICT_PLAIN_TEXT}", None)
-back = checked_or_legacy_str("probe", site="child.probe")
-print("BACK", type(back).__name__, back)
+back = checked_for_sink("probe", site="child.probe")
+print("BACK", back)
 """
 
 
@@ -120,7 +120,7 @@ def test_r12_a_child_interpreter_inherits_the_switch_and_reads_it_at_call_time()
     run = subprocess.run(
         [sys.executable, "-c", CHILD], env=child_env(), capture_output=True, text=True, check=True
     )
-    assert run.stdout.split("\n")[:2] == ["MISS child.probe", "BACK str probe"]
+    assert run.stdout.split("\n")[:2] == ["MISS child.probe", "BACK Operation failed."]
 
 
 # ---- R1 to R5: with the switch on, a plain str at a sink crashes before any write -----------------
@@ -130,14 +130,29 @@ def test_r1_emit_error_refuses_a_plain_message_then_a_plain_hint(capsys) -> None
     with pytest.raises(SinkMissError):
         emit_error(_state(), "x", "plain")
     with pytest.raises(SinkMissError):
-        emit_error(_state(), "x", legacy_text("ok"), hint="plain")
+        emit_error(_state(), "x", SafeText.const("ok"), hint="plain")
     out, err = capsys.readouterr()
     assert (out, err) == ("", "")
 
 
+@pytest.mark.parametrize("json_", [False, True])
+@pytest.mark.parametrize("bad", ["message", "hint"])
+def test_r1_a_failing_message_or_hint_is_refused_before_anything_is_written(
+    json_: bool, bad: str, capsys
+) -> None:
+    """Both texts pass the one check before either mode writes a byte; the hint never prints
+    after a message was already written."""
+    ok = SafeText.const("ok")
+    args = ("plain", ok) if bad == "message" else (ok, "plain")
+    with pytest.raises(SinkMissError) as caught:
+        emit_error(_state(json_), "x", args[0], hint=args[1])  # type: ignore[arg-type]
+    assert caught.value.site == "ui.emit_error"
+    assert capsys.readouterr() == ("", "")
+
+
 def test_r2_every_report_sink_refuses_a_plain_str(monkeypatch: pytest.MonkeyPatch) -> None:
     ctx = _ctx(monkeypatch)
-    marked = legacy_text("ok")
+    marked = SafeText.const("ok")
     calls = [
         lambda: _result.report_error(ctx, {}, "plain"),
         lambda: _result.report_error(ctx, {}, marked, hint="plain"),
@@ -179,27 +194,48 @@ def test_r5_a_module_attribute_call_is_checked_too() -> None:
         decoy.ui.output.emit_error(_state(), "x", "plain")
 
 
-def test_a_marked_text_passes_every_sink(capsys) -> None:
-    emit_error(_state(), "x", legacy_text("one"), hint=legacy_text("two"))
+def test_typed_text_and_a_fixed_fallback_pass_every_sink(capsys) -> None:
+    emit_error(_state(), "x", SafeText.const("one"), hint=fallback_text("two"))
     assert capsys.readouterr().err.splitlines() == ["error: one", "  hint: two"]
-    assert checked_or_legacy_str(legacy_text("x"), site="t") == "x"
+    assert checked_for_sink(fallback_text("x"), site="t") == "x"
 
 
-# ---- R6: with the switch unset, a plain str writes main's bytes --------------------------------
+def test_a_legacy_marker_is_not_text_a_sink_accepts() -> None:
+    with pytest.raises(SinkMissError):
+        checked_for_sink("x", site="t")
+    assert str(checked_for_sink(legacy_text("x"), site="t")) == "Operation failed."
+
+
+# ---- R6: with the switch unset, a plain str is withheld, never written --------------------------
 
 
 @pytest.mark.plain_sink_text
-def test_r6_a_plain_str_writes_the_bytes_it_always_did(
-    capsys, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_r6_a_plain_str_is_withheld_at_every_sink(capsys, monkeypatch: pytest.MonkeyPatch) -> None:
     emit_error(_state(), "x", "plain", hint="why")
-    assert capsys.readouterr().err.splitlines() == ["error: plain", "  hint: why"]
+    assert capsys.readouterr().err.splitlines() == [
+        "error: Operation failed.",
+        "  hint: Operation failed.",
+    ]
     ctx = _ctx(monkeypatch)
     _result.report_error(ctx, {}, "run text", hint="run hint")
-    assert capsys.readouterr().err.splitlines() == ["error: run text", "  hint: run hint"]
+    assert capsys.readouterr().err.splitlines() == [
+        "error: Operation failed.",
+        "  hint: Operation failed.",
+    ]
     acc = _PreflightAccumulator()
     acc.add_fail("n", "plain check")
-    assert acc.to_dicts()[0]["message"] == "plain check"
+    assert acc.to_dicts()[0]["message"] == "Operation failed."
+
+
+@pytest.mark.plain_sink_text
+@pytest.mark.parametrize("json_", [False, True])
+def test_r6_both_the_message_and_the_hint_are_checked_in_every_mode(json_: bool, capsys) -> None:
+    emit_error(_state(json_), "x", SafeText.const("ok"), hint="DECOY_CANARY_HINT")
+    out, err = capsys.readouterr()
+    assert "DECOY_CANARY_HINT" not in out + err
+    emit_error(_state(json_), "x", "DECOY_CANARY_MESSAGE", hint=SafeText.const("fix"))
+    out, err = capsys.readouterr()
+    assert "DECOY_CANARY_MESSAGE" not in out + err
 
 
 def test_r6_the_note_is_written_only_when_it_is_given(capsys) -> None:
@@ -207,21 +243,32 @@ def test_r6_the_note_is_written_only_when_it_is_given(capsys) -> None:
     assert capsys.readouterr().err == "error: m\n  hint: h\n"
 
 
-# ---- R8: the gate summary keeps the old string arm for a marked first finding ---------------------
+# ---- R8: the gate summary is typed text for every first finding --------------------------------
 
 
 @pytest.mark.parametrize("switch", [True, False])
-def test_r8_the_summary_for_a_marked_finding_is_main_bytes(
+def test_r8_the_summary_of_a_typed_finding_is_typed_text(
     switch: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     if not switch:
         monkeypatch.delenv(STRICT_PLAIN_TEXT)
-    first = GateFinding("config", "error", "c", legacy_text("boom"))
+    first = GateFinding("config", "error", "c", SafeText.const("boom"))
     text = _summary(2, first)
-    assert type(text) is LegacyText
-    assert text == (
+    assert type(text) is SafeText
+    assert str(text) == (
         "2 error(s) found before the run; first: boom. Run `decoy validate CONFIG` for the full report."
     )
+
+
+@pytest.mark.plain_sink_text
+@pytest.mark.parametrize("make", [str, legacy_text])
+def test_r8_a_plain_or_marked_first_finding_gives_typed_summary_with_the_withheld_label(
+    make,
+) -> None:
+    first = GateFinding("config", "error", "c", make("DECOY_CANARY_BOOM"))  # type: ignore[arg-type]
+    text = _summary(1, first)
+    assert type(text) is SafeText
+    assert "DECOY_CANARY_BOOM" not in str(text) and "first: Operation failed." in str(text)
 
 
 # ---- R10: the gate hint is checked at construction, so both surfaces read a checked field ------
@@ -229,12 +276,35 @@ def test_r8_the_summary_for_a_marked_finding_is_main_bytes(
 
 def test_r10_a_typed_message_with_a_plain_hint_is_refused() -> None:
     with pytest.raises(SinkMissError):
-        GateFinding("config", "error", "c", SafeText.const("m"), hint="plain")
+        GateFinding("config", "error", "c", SafeText.const("m"), hint="plain")  # type: ignore[arg-type]
 
 
-def test_r10_a_typed_message_with_a_marked_hint_keeps_the_hint() -> None:
-    finding = GateFinding("config", "error", "c", SafeText.const("m"), hint=legacy_text("h"))
+@pytest.mark.plain_sink_text
+def test_r10_a_typed_message_with_a_plain_hint_is_withheld_in_production() -> None:
+    finding = GateFinding(
+        "config",
+        "error",
+        "c",
+        SafeText.const("m"),
+        hint="DECOY_CANARY_H",  # type: ignore[arg-type]
+    )
+    assert finding.hint_text == "Operation failed."
+
+
+def test_r10_a_typed_message_with_a_typed_hint_keeps_the_hint() -> None:
+    finding = GateFinding("config", "error", "c", SafeText.const("m"), hint=SafeText.const("h"))
     assert finding.hint_text == "h"
+
+
+def test_r10_a_marked_hint_is_withheld() -> None:
+    finding = GateFinding(
+        "config",
+        "error",
+        "c",
+        SafeText.const("m"),
+        hint=legacy_text("DECOY_CANARY_H"),  # type: ignore[arg-type]
+    )
+    assert finding.hint_text == "Operation failed."
 
 
 # ---- R11: the engine-down and crash twins ------------------------------------------------------

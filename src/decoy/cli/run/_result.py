@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 import typer
 
 from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_target
-from decoy._safe_messages import checked_or_legacy_str
+from decoy._safe_messages import FallbackText, checked_for_sink
 from decoy._version import __version__ as _cli_version
 from decoy.cli import exit_codes
 from decoy.cli.exit_codes import run_exit_code
@@ -532,17 +532,17 @@ class HumanLine:
     has no label and its `code` stays a machine member.
     """
 
-    text: str | SafeText
+    text: SafeText | FallbackText
     code: str | None = None
 
 
 def report_error(
     ctx: RunContext,
     document: Document,
-    text: str | SafeText,
+    text: SafeText | FallbackText,
     *,
     code: str | None = None,
-    hint: str | SafeText | None = None,
+    hint: SafeText | FallbackText | None = None,
     context: dict | None = None,
     human: bool = True,
     human_line: HumanLine | None = None,
@@ -559,12 +559,11 @@ def report_error(
     traceback follows the error line). Does not end the run; `finish_error` does.
     """
     site = "run.report_error"
-    # Typed text stays typed to `emit_error`, the one sink that renders it.
-    text = checked_or_legacy_str(text, site=site)
+    text = checked_for_sink(text, site=site)
     if hint is not None:
-        hint = checked_or_legacy_str(hint, site=site)
+        hint = checked_for_sink(hint, site=site)
     if human_line is not None:
-        human_line = replace(human_line, text=checked_or_legacy_str(human_line.text, site=site))
+        human_line = replace(human_line, text=checked_for_sink(human_line.text, site=site))
     document = _write_file(ctx, document)
     shown_text = text if human_line is None else human_line.text
     shown_code = code if human_line is None else human_line.code
@@ -592,7 +591,9 @@ def report_error(
         then()
 
 
-def finish_error(ctx: RunContext, document: Document, text: str | SafeText, **kwargs: Any) -> None:
+def finish_error(
+    ctx: RunContext, document: Document, text: SafeText | FallbackText, **kwargs: Any
+) -> None:
     """`report_error`, then the exit of the document."""
     report_error(ctx, document, text, **kwargs)
     raise typer.Exit(code=document.exit_code)

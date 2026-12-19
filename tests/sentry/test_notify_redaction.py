@@ -80,6 +80,7 @@ def test_run_event_field_set_is_exactly_the_fact_fields():
     )
 
 
+@pytest.mark.plain_sink_text
 def test_build_run_event_withholds_a_plain_str_summary():
     """The sprint-5 BLOCKER sharp edge, closed by the sink check: a plain str summary no
     longer reaches the outbound `detail`; only an exact SafeText does."""

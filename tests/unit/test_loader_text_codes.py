@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 
 import pytest
+from decoy_engine.safe_output import SafeText
 
 from decoy._config_file import ConfigProblem
 from decoy._text_codes import checked_text_codes, is_checked_text_code
@@ -41,9 +42,15 @@ def test_every_allowed_code_has_a_case() -> None:
 
 
 @pytest.mark.parametrize("code", sorted(CASES))
-def test_an_allowed_code_keeps_its_own_text(code: str) -> None:
-    problem = ConfigProblem(code, CASES[code])
+def test_an_allowed_code_keeps_its_own_typed_text(code: str) -> None:
+    problem = ConfigProblem(code, CASES[code], safe=lambda: SafeText.const(CASES[code]))
     assert str(problem_text(problem)) == problem.text
+
+
+@pytest.mark.parametrize("code", sorted(CASES))
+def test_an_allowed_code_with_no_typed_text_gets_the_catalog_line(code: str) -> None:
+    problem = ConfigProblem(code, f"plain text naming {CANARY}")
+    assert CANARY not in str(problem_text(problem))
 
 
 @pytest.mark.parametrize("code", ["lang.config", "target_table_unknown", "no_such_code"])
