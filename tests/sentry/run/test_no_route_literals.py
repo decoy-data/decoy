@@ -64,17 +64,30 @@ def _flows_to_a_label(tree: ast.AST) -> list[ast.Constant]:
     return found
 
 
+def _execution_mode_reads(tree: ast.AST, skip: set[int]) -> list[ast.Constant]:
+    return [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and KEY in node.value
+        and id(node) not in skip
+        and not _is_stream_request(tree, node)
+    ]
+
+
 def violations(source: str, rel: str) -> list[str]:
     tree = ast.parse(source)
     skip = _docstring_ids(tree)
-    found: list[str] = []
-    for node in _flows_to_a_label(tree):
-        if id(node) not in skip and node.value in WORDS:
-            found.append(f"{rel}:{node.lineno}: route word {node.value!r} built in the CLI")
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in skip:
-            if KEY in node.value and not _is_stream_request(tree, node):
-                found.append(f"{rel}:{node.lineno}: reads {KEY} instead of route_summary")
+    found = [
+        f"{rel}:{node.lineno}: route word {node.value!r} built in the CLI"
+        for node in _flows_to_a_label(tree)
+        if id(node) not in skip and node.value in WORDS
+    ]
+    found += [
+        f"{rel}:{node.lineno}: reads {KEY} instead of route_summary"
+        for node in _execution_mode_reads(tree, skip)
+    ]
     return found
 
 
@@ -104,10 +117,10 @@ def test_cli_builds_no_route_label() -> None:
 
 
 def test_seeded_route_word_is_caught() -> None:
-    assert violations(
-        'def f():\n    return "full_frame (python)".split()[0] == "chunked"\n', "x.py"
-    )
+    assert violations('def f():\n    return "chunked"\n', "x.py")
     assert violations('label = "chunked"\n', "x.py")
+    assert violations('def f(x):\n    return {"label": "full_frame"}\n', "x.py")
+    assert violations('def f(x):\n    return f"{x} sequential"\n', "x.py") == []
 
 
 def test_seeded_direct_and_aliased_execution_mode_reads_are_caught() -> None:

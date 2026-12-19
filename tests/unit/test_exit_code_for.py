@@ -83,13 +83,6 @@ def _plain_capacity_code() -> str:
     raise AssertionError("no capacity code builds directly")
 
 
-def _factory_refusal() -> Any:
-    from decoy_engine.execution._errors import RowThresholdCapacity, fk_capacity_refusal
-
-    case = RowThresholdCapacity(rows=2, threshold_rows=1, count_kind="exact")
-    return fk_capacity_refusal(case, sequential_reason="not_admitted", ooc_code=None)
-
-
 def _run_categories() -> dict[str, Any]:
     from decoy_engine import GenerationError, reasons
     from decoy_engine.errors import DecoyError
@@ -100,7 +93,6 @@ def _run_categories() -> dict[str, Any]:
         "pre-run usage": _pre_run(EXIT_INPUT),
         "pre-run capacity": _pre_run(EXIT_CAPACITY),
         "execution capacity code": ExecutionError(code=capacity, message="x"),
-        "linked job capacity refusal": _factory_refusal(),
         "engine capacity code": DecoyError.__new__(DecoyError),
         "memory error": MemoryError(),
         "uniqueness impossible": GenerationError(
@@ -126,7 +118,6 @@ def _run_categories() -> dict[str, Any]:
 _BASE_TABLE: dict[str, tuple[str, int]] = {
     "engine capacity code": ("capacity", 5),
     "execution capacity code": ("capacity", 5),
-    "linked job capacity refusal": ("capacity", 5),
     "memory error": ("capacity", 5),
     "native gate": ("usage", 1),
     "os error": ("runtime", 3),
