@@ -20,3 +20,19 @@ def test_a_closed_word_in_a_closed_field_is_kept() -> None:
 
 def test_a_closed_field_with_an_unknown_word_takes_the_name_rule() -> None:
     assert str(typed("not a registered word", key="code")) == "<withheld>"
+
+
+def test_a_version_word_in_a_nested_user_mapping_stays_withheld() -> None:
+    out = typed_members({"detail": {"x_version": "1.2.3", "registry_version": "1.2.3"}})
+    assert {k: str(v) for k, v in out["detail"].items()} == {
+        "x_version": "<withheld>",
+        "registry_version": "<withheld>",
+    }
+
+
+def test_a_version_word_under_a_producer_owned_member_shows() -> None:
+    out = typed_members({"reason": {"registry_version": "1.44.0", "x_version": "1.2.3"}})
+    assert {k: str(v) for k, v in out["reason"].items()} == {
+        "registry_version": "1.44.0",
+        "x_version": "<withheld>",
+    }

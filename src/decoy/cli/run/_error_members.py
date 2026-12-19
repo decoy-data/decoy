@@ -21,6 +21,13 @@ from decoy.ui.output import ErrorContext, closed_context, error_context
 if TYPE_CHECKING:
     from decoy.cli.run._context import RunContext
 
+# Version fields the CLI's own producers write. A version word is trusted only under one of these
+# keys and only inside a member a CLI producer owns (`_VERSION_OWNERS`): a nested mapping built
+# from user data never gets the trust, whatever its keys are called.
+_VERSION_KEYS = frozenset(
+    {"registry_version", "schema_version", "model_version", "runtime_version"}
+)
+_VERSION_OWNERS = frozenset({"reason", "post_scan", "pre_scan"})
 _VERSION = re.compile(r"\d{1,6}(\.\d{1,6}){0,3}")
 _PATH_KEYS = frozenset({"path", "output_dir", "report", "report_path"})
 # Fields whose value may be a closed-vocabulary word. The key name alone never grants trust: the
@@ -55,7 +62,7 @@ def _closed_words() -> frozenset[str]:
     return frozenset(words)
 
 
-def typed(value: object, *, key: str = "") -> object:
+def typed(value: object, *, key: str = "", owner: str = "") -> object:
     """`value` with every string typed: a path under a path key, a name elsewhere.
 
     Numbers, booleans and `None` are kept. A mapping becomes an `ErrorContext` of its
@@ -69,21 +76,21 @@ def typed(value: object, *, key: str = "") -> object:
     if isinstance(value, str):
         if key in _PATH_KEYS:
             return path_text(value)
-        if (key == "version" or key.endswith("_version")) and _VERSION.fullmatch(value):
+        if key in _VERSION_KEYS and owner in _VERSION_OWNERS and _VERSION.fullmatch(value):
             return token_text(value)
         if key in _TOKEN_KEYS and value in _closed_words():
             return token_text(value)
         return name_text(value)
     if isinstance(value, Mapping):
-        return closed_context({k: typed(v, key=str(k)) for k, v in value.items()})
+        return closed_context({k: typed(v, key=str(k), owner=owner) for k, v in value.items()})
     if isinstance(value, (list, tuple)):
-        return [typed(v, key=key) for v in value]
+        return [typed(v, key=key, owner=owner) for v in value]
     return name_text(str(value))
 
 
 def typed_members(members: Mapping[str, Any]) -> ErrorContext:
     """The members of one producer, typed (see `typed`)."""
-    return closed_context({k: typed(v, key=k) for k, v in members.items()})
+    return closed_context({k: typed(v, key=k, owner=k) for k, v in members.items()})
 
 
 CLEANUP_CODE = "delivery_cleanup_incomplete"

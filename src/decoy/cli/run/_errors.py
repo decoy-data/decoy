@@ -461,7 +461,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         context.update(typed_members(ctx.published_members()))
         context.update(typed_members(blocked))
         if ctx._pre_scan is not None:
-            context["pre_scan"] = typed(pre_scan_member(ctx._pre_scan))
+            context["pre_scan"] = typed(pre_scan_member(ctx._pre_scan), owner="pre_scan")
         if isinstance(exc, PreRunCheckError):
             context.update(exc.context_members())
         elif is_capacity:
@@ -475,7 +475,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         if failed_checks is not None:
             context["validation"] = typed(failed_checks)
         if record is not None:
-            context["reason"] = typed(record.to_payload())
+            context["reason"] = typed(record.to_payload(), owner="reason")
         if ctx.notify_channels:
             context["notify"] = typed(ctx.notify_results)
     # The terminal reads `error: capacity: <text>`; the JSON `error` has no label. A refusal or a
@@ -580,7 +580,7 @@ def interrupted(ctx: RunContext) -> None:
     )
     context = error_context()
     if record is not None:
-        context["reason"] = typed(record.to_payload())
+        context["reason"] = typed(record.to_payload(), owner="reason")
     _result.report_error(
         ctx, document, _typed(SafeText.const("interrupted")), context=context, human=False
     )
