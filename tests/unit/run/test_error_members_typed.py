@@ -6,7 +6,8 @@ from decoy.cli.run._error_members import typed, typed_members
 
 
 def test_a_nested_kind_that_fails_the_display_rule_is_withheld() -> None:
-    marker = "password=F31MARKER"
+    # Dots pass the engine identifier rule but fail the display rule (a bare word only).
+    marker = "f31.marker.value"
     out = typed_members({"detail": {"kind": marker, "check": marker, "status": marker}})
     shown = {k: str(v) for k, v in out["detail"].items()}
     assert shown == {"kind": "<withheld>", "check": "<withheld>", "status": "<withheld>"}
