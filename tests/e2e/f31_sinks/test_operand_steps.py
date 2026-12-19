@@ -6,6 +6,7 @@ production mode, so a refusal that names the spelling the user typed fails here.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sys
 from pathlib import Path
@@ -157,27 +158,43 @@ class _Script:
         return self.answers.pop(0)
 
 
-def _script(monkeypatch: pytest.MonkeyPatch, answers: list[str]) -> _Script:
-    script = _Script(answers)
-    monkeypatch.setattr(click.termui, "visible_prompt_func", script)
-    return script
+class _ScriptedRunner(CliRunner):
+    """A runner whose stdin reports a terminal and whose prompt reader gives scripted answers.
+
+    The reader is replaced after the runner installs its own echoing one, at the same boundary,
+    so the real prompt, check, retry loop and output streams run. Nothing is filtered afterwards.
+    """
+
+    def __init__(self, answers: list[str]) -> None:
+        super().__init__()
+        self.script = _Script(answers)
+
+    @contextlib.contextmanager
+    def isolation(self, *args, **kwargs):
+        with super().isolation(*args, **kwargs) as streams:
+            old = click.termui.visible_prompt_func
+            click.termui.visible_prompt_func = self.script
+            sys.stdin.isatty = lambda: True  # type: ignore[method-assign]
+            try:
+                yield streams
+            finally:
+                click.termui.visible_prompt_func = old
 
 
-def test_init_preset_prompt_never_prints_a_rejected_answer(work: Path, monkeypatch) -> None:
-    script = _script(monkeypatch, [MARKER, "minimal", "", ""])
-    result = runner.invoke(app, ["init", "--output", "out.yaml"], catch_exceptions=False)
+def test_init_preset_prompt_never_prints_a_rejected_answer(work: Path) -> None:
+    scripted = _ScriptedRunner([MARKER, "minimal", "", ""])
+    result = scripted.invoke(app, ["init", "--output", "out.yaml"], catch_exceptions=False)
     _clean(result)
     assert "error:" in result.stderr  # the unknown preset is refused in fixed words
-    assert len(script.asked) >= 2
+    assert len(scripted.script.asked) >= 2
 
 
-def test_setup_retry_prints_fixed_words_only(work: Path, monkeypatch) -> None:
-    monkeypatch.setattr(sys.stdin, "isatty", lambda: True, raising=False)
+def test_setup_retry_prints_fixed_words_only(work: Path) -> None:
     # Every prompt gets a bad answer first, then the empty answer that takes the default.
     answers: list[str] = []
     for _ in range(8):
         answers += [MARKER, ""]
-    script = _script(monkeypatch, answers)
-    result = runner.invoke(app, ["setup"], catch_exceptions=False)
+    scripted = _ScriptedRunner(answers)
+    result = scripted.invoke(app, ["setup"], catch_exceptions=False)
     _clean(result)
-    assert script.asked
+    assert scripted.script.asked

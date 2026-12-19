@@ -237,13 +237,6 @@ def reject_untyped(site: str) -> None:
     record_sink_miss(site)
 
 
-def is_typed(value: object) -> bool:
-    """Whether `value` is exact typed text (`SafeText` or `FallbackText`) and so needs no retyping."""
-    from decoy_engine.safe_output import SafeText
-
-    return type(value) is SafeText or type(value) is FallbackText
-
-
 def checked(value: object, *, site: str, exc: BaseException | None = None) -> SafeText:
     """`value` when it is an exact `SafeText`, else the sink-miss result.
 

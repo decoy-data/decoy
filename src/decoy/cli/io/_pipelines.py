@@ -336,7 +336,9 @@ def _by_name(token: PipelineToken, planned: Path | None = None) -> PipelineRef:
         member_file(project.root, name) is None
         and planned_member(project.root, name, planned) is None
     ):
-        names = [entry.name for entry in list_pipelines(project)]
+        # The listed names are the project's own pipelines (the reader), so they show even when
+        # the same word was typed elsewhere on the command line.
+        names = [operands.owned(entry.name) for entry in list_pipelines(project)]
         close = difflib.get_close_matches(name, names, n=1)
         raise PIPELINE_UNKNOWN.error(
             name=name,

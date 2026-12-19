@@ -32,6 +32,13 @@ NOT_EXERCISED = {
     ("setup",): "asks questions at a terminal; covered by the prompt test",
     ("demo",): "runs a full walkthrough that writes files",
 }
+# These print the library root they accepted, by design (`echoable_operand`: a typed root shows
+# only when it is an existing local path). The root is a success line, not a refusal field.
+ACCEPTED_ECHO = {
+    ("library path", "library"),
+    ("library fsck", "library"),
+    ("library prune", "library"),
+}
 runner = CliRunner()
 EXPECTED: set[tuple[str, str, str, str, str]] = set()
 EXECUTED: set[tuple[str, str, str, str, str]] = set()
@@ -127,7 +134,7 @@ def test_every_expected_case_ran_without_leaking_the_marker(isolated: Path) -> N
             case = (" ".join(public), str(opt.param.name), spelling, mode, text == URL)
             if result.exit_code == 3:
                 failures.append(f"{case}: crashed (exit 3)")
-            if "F31MARKER" in seen:
+            if "F31MARKER" in seen and (" ".join(public), str(opt.param.name)) not in ACCEPTED_ECHO:
                 failures.append(f"{case}: marker in output")
             if mode == "json" and result.stdout.strip():
                 try:

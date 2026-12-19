@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from functools import cache
 from typing import TYPE_CHECKING, Any
 
-from decoy._safe_messages import is_typed, name_text, path_text, token_text
+from decoy._safe_messages import checked_for_sink, name_text, path_text, token_text
 from decoy.ui.output import ErrorContext, closed_context, error_context
 
 if TYPE_CHECKING:
@@ -62,8 +62,11 @@ def typed(value: object, *, key: str = "") -> object:
     Numbers, booleans and `None` are kept. A mapping becomes an `ErrorContext` of its
     identifier-shaped keys. A path the path rule refuses becomes `None`.
     """
-    if value is None or isinstance(value, (bool, int, float, ErrorContext)) or is_typed(value):
-        return value  # already typed, or not text
+    if value is None or isinstance(value, (bool, int, float, ErrorContext)):
+        return value
+    if type(value).__module__.startswith(("decoy_engine.safe_output", "decoy._safe_messages")):
+        # Already typed text: the one check keeps an exact `SafeText` or `FallbackText`.
+        return checked_for_sink(value, site="run.error_members")
     if isinstance(value, str):
         if key in _PATH_KEYS:
             return path_text(value)

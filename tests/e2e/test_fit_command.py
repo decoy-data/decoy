@@ -996,7 +996,7 @@ class TestFitDpDeclaredColumnMissing:
         )
         assert result.exit_code == EXIT_INPUT
         assert "dp_schema_column_missing" in result.output
-        assert "amt" in result.output
+        assert "amt" not in result.output  # the typed column name is withheld
 
 
 _DP_ARGS = [
