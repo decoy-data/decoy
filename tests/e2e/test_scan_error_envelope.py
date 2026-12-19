@@ -55,7 +55,7 @@ def test_a_bad_json_scan_gives_the_pass_the_file_hint(scans: Path) -> None:
 def test_a_missing_field_with_a_close_name_suggests_it(scans: Path) -> None:
     doc = _doc(["scan", "show", "scan.json", "emial"])
 
-    assert list(doc) == ["command", "status", "error", "hint", "scan", "field", "suggestion"]
+    assert list(doc) == ["command", "status", "error", "hint", "scan", "suggestion"]
     assert doc["suggestion"] == "email"
     assert doc["hint"] == "did you mean email"
 
@@ -63,7 +63,7 @@ def test_a_missing_field_with_a_close_name_suggests_it(scans: Path) -> None:
 def test_a_missing_field_with_no_close_name_lists_the_fields(scans: Path) -> None:
     doc = _doc(["scan", "show", "scan.json", "zzzzzz"])
 
-    assert list(doc) == ["command", "status", "error", "hint", "scan", "field", "suggestion"]
+    assert list(doc) == ["command", "status", "error", "hint", "scan", "suggestion"]
     assert doc["suggestion"] is None
     assert doc["hint"] == "list all fields with decoy scan fields scan.json"
 
