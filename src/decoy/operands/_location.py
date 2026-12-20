@@ -17,7 +17,6 @@ import os
 from pathlib import Path
 from typing import Final
 
-from decoy._display import WITHHELD
 from decoy.operands import Owned, owned
 
 __all__ = [
@@ -294,6 +293,7 @@ def target(table: Owned | int, root: str) -> PublicLocation:
     if root not in _TARGET_ROOTS:
         raise ValueError("a target root is out_dir, run_folder, config_dir or declared_target")
     if isinstance(table, int):
-        parts = {"table": WITHHELD, "index": _index_part(table), "root": root}
+        # A source literal so the provenance sentry can read it; equal to `decoy._display.WITHHELD`.
+        parts = {"table": "<withheld>", "index": _index_part(table), "root": root}
         return PublicLocation("target", parts, _KEY)
     return PublicLocation("target", {"table": _owned_part(table), "root": root}, _KEY)

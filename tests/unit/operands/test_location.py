@@ -40,6 +40,12 @@ def test_a_default_report_beside_a_withheld_target_carries_its_position() -> Non
     }
 
 
+def test_a_withheld_target_uses_the_display_marker() -> None:
+    from decoy._display import WITHHELD
+
+    assert operands.target(1, "out_dir").lookup()["table"] == WITHHELD
+
+
 def test_the_text_forms_show_the_kind_only() -> None:
     where = operands.strict_report(_scope(), operands.owned("20261220T010203-ab12.post-scan.json"))
     assert str(where) == repr(where) == "<location strict_report>"
