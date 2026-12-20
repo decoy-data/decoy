@@ -15,7 +15,6 @@ its `?` before running: the scaffold is a best guess, not a binding choice.
 
 from __future__ import annotations
 
-import os
 import re
 import sys
 from collections.abc import Callable, Collection
