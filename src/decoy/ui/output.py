@@ -307,11 +307,14 @@ class ErrorContext(dict[str, Any]):
 
 
 class VerifiedResult(dict[str, Any]):
-    """The `result` and `result_status` members of a run failure, already audited.
+    """The `result` and `result_status` members of a run failure.
 
     Built only by `verified_result`, whose sole caller is the run-result builder
-    (`decoy.cli.run._result.members`): it audits the built document before it is published and
-    again here before any byte is written. The type is the whole contract: a mapping that was not
+    (`decoy.cli.run._result.error_members`). That builder makes one failure document before
+    anything is published and hands the same document to the library, the `--result` file and
+    this envelope member, so the three agree. Its producer types every field that can come from
+    an operand (the config name is left out of a failure document); the schema's status words
+    are written by the builder itself. The type is the whole contract: a mapping that was not
     built there is not accepted for `emit_error(result=...)`.
     """
 
@@ -327,45 +330,21 @@ class VerifiedResult(dict[str, Any]):
 
 
 def verified_result(payload: Mapping[str, Any] | None, status: Mapping[str, Any]) -> VerifiedResult:
-    """The audited members of a run result document. Only the run-result builder calls this."""
-    members: dict[str, Any] = {} if payload is None else {"result": _audited(payload)}
-    members["result_status"] = _audited(status)
+    """The members of a run failure document. Only the run-result builder calls this."""
+    members: dict[str, Any] = {} if payload is None else {"result": dict(payload)}
+    members["result_status"] = dict(status)
     return VerifiedResult(members, _CONTEXT_KEY)
 
 
-def _audited(value: object) -> object:
-    """`value` with every string equal to an operand of this invocation replaced by a fixed word.
+def owned_context(members: Mapping[operands.Owned, Any]) -> ErrorContext:
+    """An `ErrorContext` whose keys a registry returned (`operands.owned`), such as count names.
 
-    The comparison is the operand record's, so a name, stem, resolved path or spelling variant of
-    a typed argument (a result file named after an option) never reaches the document.
+    For a schema mapping whose keys are not source literals but a closed vocabulary. A key that
+    is not an owned word is a programming error, raised before anything is written.
     """
-    if isinstance(value, str):
-        return _WITHHELD_FIELD if operands.matches(value) or _names_operand(value) else value
-    if isinstance(value, Mapping):
-        return {k: _audited(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_audited(v) for v in value]
-    return value
-
-
-def _names_operand(text: str) -> bool:
-    """Whether a path-shaped string ends in a name that is an operand (`out/<operand>`)."""
-    if "/" not in text and "\\" not in text:
-        return False
-    tail = text.replace("\\", "/").rsplit("/", 1)[-1]
-    return operands.matches(tail)
-
-
-def closed_context(members: Mapping[str, Any]) -> ErrorContext:
-    """An `ErrorContext` from a mapping whose keys a closed schema defines.
-
-    For members built by the run envelope's own producers, never from the command line: a key
-    that is not a bare identifier is dropped. The caller types every value.
-    """
-    return ErrorContext(
-        {k: v for k, v in members.items() if isinstance(k, str) and _KEY_RULE.fullmatch(k)},
-        _CONTEXT_KEY,
-    )
+    if not all(isinstance(k, operands.Owned) for k in members):
+        raise TypeError("owned_context takes keys built with operands.owned")
+    return ErrorContext(dict(members), _CONTEXT_KEY)
 
 
 def error_context(**members: object) -> ErrorContext:
@@ -412,6 +391,15 @@ def _typed_leaf(value: object) -> object:
     return render(checked_for_sink(value, site="ui.emit_error"))
 
 
+def rendered_context(context: ErrorContext) -> dict[str, JsonValue]:
+    """`context` as it will be written: the one check every error member takes (`emit_error`).
+
+    For a document that shows the same typed members outside an error object (`decoy validate`
+    `messages[]`), so both spell them by one rule.
+    """
+    return display_copy(context, leaf=_typed_leaf, key=_context_key)
+
+
 def emit_error(
     state: OutputState | _JsonOnly,
     command: str,
@@ -439,11 +427,7 @@ def emit_error(
     advice = None if hint is None else render(checked_for_sink(hint, site="ui.emit_error"))
     # The whole context, top-level keys included, takes the one display traversal; two keys that
     # display alike stay apart. The fixed-member check runs on the keys as they will be written.
-    members: dict[str, JsonValue] = display_copy(
-        context if context is not None else ErrorContext({}, _CONTEXT_KEY),
-        leaf=_typed_leaf,
-        key=_context_key,
-    )
+    members = rendered_context(context if context is not None else ErrorContext({}, _CONTEXT_KEY))
     if result is not None:
         if not isinstance(result, VerifiedResult):
             raise TypeError("result takes the members built by verified_result")

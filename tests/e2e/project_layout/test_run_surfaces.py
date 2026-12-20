@@ -347,7 +347,9 @@ def test_a_directory_sync_failure_after_publication_keeps_the_file_in_the_ledger
     if two:
         assert all((folder / n).is_file() for n in expected)  # both reached disk
         assert not (root / "out" / "orders" / "LATEST").exists()
-    assert _paths(doc) == [str(folder / n) for n in expected]
+    # A failure envelope names each output relative to the output root (or by file name when
+    # it is outside it): the root is its own member, so an operand root never rides in a path.
+    assert _paths(doc) == expected
     if cell == "absolute":
         assert "output_dir" not in doc
     else:

@@ -45,11 +45,18 @@ from decoy.cli.run._context import (
     RunRefusal,
     parameter_fallback_text,
 )
-from decoy.cli.run._error_members import typed, typed_members
+from decoy.cli.run._error_members import (
+    blocked_members,
+    notify_member,
+    pre_scan_failure_member,
+    reason_member,
+    validation_member,
+)
 from decoy.cli.run._notify import _dispatch_run_notifications
 from decoy.cli.run._pre_scan import pre_scan_member
 from decoy.cli.run._value_free import is_out_of_memory, value_free_error
 from decoy.cli.run._vault import VAULT_COMMIT_FAILED_HINT, _VaultWriteError
+from decoy.operands import owned
 from decoy.ui import checks as check_results
 from decoy.ui.output import (
     ErrorContext,
@@ -402,7 +409,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         ctx.notify_channels,
         notify_on=ctx.notify_on.value,
         status="failure",
-        config_path=ctx.config_str,
+        config_path=None,
         row_count=None,
         started_at=ctx._run_started_at,
         finished_at=datetime.now(timezone.utc),
@@ -452,32 +459,33 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     if not is_reason_code(code):
         code = None
 
-    context = error_context(mode=token_text(ctx.yaml_mode))
+    context = _mode_member(ctx)
     failed_checks = _failed_checks(ctx, engine_exc)
     if ctx.state.mode is OutputMode.json:
         # Only what the publication ledger holds: files a writer finished, and their folder.
         if ctx.layout is not None:
             ctx.layout.abandon()
-        context.update(typed_members(ctx.published_members()))
-        context.update(typed_members(blocked))
+        context.update(ctx.failure_output_members())
+        if isinstance(exc, PostScanBlockedError):
+            context.update(blocked_members(blocked))
         if ctx._pre_scan is not None:
-            context["pre_scan"] = typed(pre_scan_member(ctx._pre_scan), owner="pre_scan")
+            context["pre_scan"] = pre_scan_failure_member(pre_scan_member(ctx._pre_scan))
         if isinstance(exc, PreRunCheckError):
             context.update(exc.context_members())
         elif is_capacity:
-            context["error_kind"] = token_text("capacity")
+            context["error_kind"] = token_text(owned("capacity"))
         elif isinstance(exc, _native_gate.NativeGateError):
-            context["error_kind"] = token_text("native")
+            context["error_kind"] = token_text(owned("native"))
         elif isinstance(exc, MissingExtraError):
             # A machine-detectable field, not just the `[missing_extra]`-prefixed message text.
-            context["error_kind"] = token_text("missing_extra")
-            context["extra"] = token_text(exc.extra)
+            context["error_kind"] = token_text(owned("missing_extra"))
+            context["extra"] = token_text(owned(exc.extra))
         if failed_checks is not None:
-            context["validation"] = typed(failed_checks)
+            context["validation"] = validation_member(failed_checks)
         if record is not None:
-            context["reason"] = typed(record.to_payload(), owner="reason")
+            context["reason"] = reason_member(record)
         if ctx.notify_channels:
-            context["notify"] = typed(ctx.notify_results)
+            context["notify"] = notify_member(ctx.notify_results)
     # The terminal reads `error: capacity: <text>`; the JSON `error` has no label. A refusal or a
     # blocked run keeps its plain `error: <text>` line: its code is a machine member.
     human_line: _result.HumanLine | None = None
@@ -517,9 +525,14 @@ def _early(ctx: RunContext) -> bool:
 def _inside_run(ctx: RunContext) -> ErrorContext:
     """The legacy members of a run that ends after the engine phase began, outside the error
     arm: the same base as `fail`, with the files the run had already published."""
-    members = error_context(mode=token_text(ctx.yaml_mode))
-    members.update(typed_members(ctx.published_members()))
+    members = _mode_member(ctx)
+    members.update(ctx.failure_output_members())
     return members
+
+
+def _mode_member(ctx: RunContext) -> ErrorContext:
+    """The `mode` member: the config kind the run's own reader set (`mask` or `generate`)."""
+    return error_context(mode=token_text(owned(ctx.yaml_mode)))
 
 
 def refused(ctx: RunContext, refusal: RunRefusal) -> NoReturn:
@@ -580,7 +593,7 @@ def interrupted(ctx: RunContext) -> None:
     )
     context = error_context()
     if record is not None:
-        context["reason"] = typed(record.to_payload(), owner="reason")
+        context["reason"] = reason_member(record)
     _result.report_error(
         ctx, document, _typed(SafeText.const("interrupted")), context=context, human=False
     )

@@ -568,11 +568,17 @@ def _init(
             # Defaults are the template's own paths, so Enter writes what --quiet writes.
             body = _render(chosen, None, None)
             template_in = _template_path(body, "sources")
+            # A default built from the input file the user named is an operand: the question
+            # names its role, and Enter still takes it.
             typed_in = prompt.ask(
-                "Input CSV path", default=str(input_file) if input_file else template_in
+                "Input CSV path",
+                default=str(input_file) if input_file else template_in,
+                hide_default=input_file is not None,
             )
             output_path = prompt.ask(
-                "Output CSV path", default=given_out or _template_path(body, "targets")
+                "Output CSV path",
+                default=given_out or _template_path(body, "targets"),
+                hide_default=given_out is not None,
             )
             # Raw strings first: a URL (and any credential in it) must not reach a Path or the YAML.
             refuse_unusable_names(state, [typed_in, output_path])

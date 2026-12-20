@@ -90,6 +90,8 @@ class Document:
     payload: dict | None
     status: dict
     exit_code: int
+    # A failed run: the file is announced by its role, never by the path the user typed.
+    failed: bool = False
 
 
 def collect(ctx: RunContext) -> Callable[[Any], None]:
@@ -102,15 +104,6 @@ def collect(ctx: RunContext) -> Callable[[Any], None]:
 
 def _stamp(moment: datetime) -> str:
     return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-
-
-def _output(ctx: RunContext, path: Path) -> str | None:
-    """The file as the run folder (or `--out-dir`) names it, else its file name."""
-    resolved = Path(path).resolve()
-    folder = ctx.layout.output_dir() if ctx.layout is not None else None
-    if folder is not None and folder in resolved.parents:
-        return resolved.relative_to(folder).as_posix()
-    return resolved.name
 
 
 def _entry(ctx: RunContext, name: str, targets: dict, sink: DeliverySink | None = None) -> Any:
@@ -138,7 +131,7 @@ def _entry(ctx: RunContext, name: str, targets: dict, sink: DeliverySink | None 
         return TableDelivery(
             state="delivered",
             format=fmt,
-            output=_output(ctx, published) if name in shown_published(ctx) else None,
+            output=ctx.output_ref(published) if name in shown_published(ctx) else None,
             reason=None,
             dropped_because=None,
         )
@@ -186,7 +179,7 @@ def _config(ctx: RunContext) -> dict:
     return ctx.raw_cfg if ctx.raw_cfg is not None else {}
 
 
-def _config_ref(ctx: RunContext, config: dict) -> Any:
+def _config_ref(ctx: RunContext, config: dict, *, failed: bool) -> Any:
     from decoy_engine import ConfigRef, pipeline_config_hash
     from decoy_engine.reasons import approve_name
 
@@ -198,8 +191,11 @@ def _config_ref(ctx: RunContext, config: dict) -> Any:
         except Exception:
             return None
 
+    # The config's file name is the positional operand. A failure document carries none, so the
+    # library record, the `--result` file and the `--json` member are one document that names no
+    # operand; the hashes still identify the config.
     return ConfigRef(
-        name=approve_name(ctx.config.name),
+        name=None if failed else approve_name(ctx.config.name),
         file_sha256=attempt(lambda: hash_file(ctx.config)),
         semantic_hash=attempt(lambda: pipeline_config_hash(config)),
     )
@@ -274,7 +270,7 @@ def _build(
         tables=tables,
         execution_result=execution if blocked is None else _blocked_facts(blocked),
         failure=FailureInput(category, reason, error_class) if failed else None,  # type: ignore[arg-type]
-        config_ref=None if early else _config_ref(ctx, config),
+        config_ref=None if early else _config_ref(ctx, config, failed=failed),
         producer=_cli_version,
         invocation_id=ctx.invocation_id,
         exit_map=exit_codes.RUN_EXIT_MAP,
@@ -357,9 +353,12 @@ def build(
                 warn("warning:"), f"run_result_build_failed ({type(exc).__name__})", markup=False
             )
         return Document(
-            None, dict(_FAILED), run_exit_code(category, blocking_failed=blocking_failed)
+            None,
+            dict(_FAILED),
+            run_exit_code(category, blocking_failed=blocking_failed),
+            failed=category is not None,
         )
-    return Document(payload, dict(_BUILT), code)
+    return Document(payload, dict(_BUILT), code, failed=category is not None)
 
 
 def _placement_refused(ctx: RunContext) -> str | None:
@@ -470,7 +469,9 @@ def _write_file(ctx: RunContext, document: Document) -> Document:
     if code is None:
         status["file"] = "written"
         if ctx.state.mode is OutputMode.default:
-            ctx.state.console.print("Result:", str(ctx.result), markup=False)
+            # A failure names the file by its flag: the path is an operand of a refused run.
+            shown = "written to the --result file" if document.failed else str(ctx.result)
+            ctx.state.console.print("Result:", shown, markup=False)
     else:
         status["file"] = "failed"
         if document.payload is not None:
@@ -491,8 +492,8 @@ def members(document: Document) -> dict:
 
 
 def error_members(document: Document) -> VerifiedResult:
-    """The same members for a failure, audited against the operands of this invocation before
-    anything is written. The one producer of a `VerifiedResult`."""
+    """The same members for a failure: the one document `_write_file` already handed to the
+    library and the `--result` file. The one producer of a `VerifiedResult`."""
     return verified_result(document.payload, document.status)
 
 

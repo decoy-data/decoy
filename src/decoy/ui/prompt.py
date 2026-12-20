@@ -23,19 +23,30 @@ RETRY_LINE = "That answer was not accepted. Try again."
 _RETRY = fallback_text("That answer was not accepted. Try again.")  # same words as RETRY_LINE
 
 
+HIDDEN_DEFAULT = "press Enter to keep the value you gave"
+
+
 def ask(
     label: str,
     *,
     default: str | None = None,
     check: Callable[[str], T] | None = None,
+    hide_default: bool = False,
 ) -> str | T:
     """Ask for one line. Returns the answer, or `check(answer)` when a check is given.
 
     A check that raises `ValueError` or `typer.BadParameter` rejects the answer. The rejection
     text is dropped: it prints `RETRY_LINE` on stderr and the question comes back.
+
+    `hide_default` is for a default derived from an operand (a path the user typed): the
+    question shows `HIDDEN_DEFAULT` in its place and Enter still accepts it, so the text is
+    never printed before a later refusal or abort.
     """
+    shown = label if not (hide_default and default) else f"{label} [{HIDDEN_DEFAULT}]"
     while True:
-        raw = typer.prompt(label, default=default, type=str)
+        raw = typer.prompt(
+            shown, default=default, type=str, show_default=not (hide_default and default)
+        )
         operands.record(raw, operands.Source.PROMPT)
         if check is None:
             return str(raw)

@@ -349,14 +349,19 @@ def scan_failed_atomic(exc: AtomicWriteError) -> SafeText:
     )
 
 
-def scan_failed_table(table: str, cause_class: str) -> SafeText:
-    """`cause_class` is the class name the engine reports for the failing read."""
+def scan_failed_table(cause_class: str) -> SafeText:
+    """A source that would not read, by its role. `cause_class` is the class name the engine
+    reports for the failing read.
+
+    The table name is left out: for a positional file it is made from the file name the user
+    typed (`1marker.parquet` becomes `t_1marker`), so no comparison with the operand can be
+    trusted to catch it."""
     from decoy_engine.safe_output import SafeText
 
     return _typed(
         SafeText.literal_template(
-            "scan failed: table {table}: {cause}",
-            texts={"table": name_text(table), "cause": name_text(cause_class)},
+            "scan failed: a source file could not be read ({cause})",
+            texts={"cause": name_text(cause_class)},
         )
     )
 

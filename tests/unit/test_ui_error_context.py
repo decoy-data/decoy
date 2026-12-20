@@ -13,6 +13,7 @@ from decoy.ui.output import (
     OutputMode,
     emit_error,
     error_context,
+    owned_context,
     setup_output,
     verified_result,
 )
@@ -100,14 +101,22 @@ def test_verified_result_is_the_only_result_argument(capsys) -> None:
     assert body["result"] == {"file": "ok.csv"} and body["result_status"] == {"status": "failed"}
 
 
-def test_a_result_string_equal_to_an_operand_is_withheld(capsys) -> None:
+def test_a_schema_status_word_equal_to_an_operand_is_kept(capsys) -> None:
+    # The result builder omits operand fields at their producer; the writer never rewrites a
+    # status word because a file the user named has the same stem (`--result written.json`).
     state = setup_output(json_=True, quiet=False, verbose=False)
     with operands.operand_scope():
-        operands.record(MARKER, operands.Source.COMMAND_LINE)
-        members = verified_result({"a": MARKER, "b": f"out/{MARKER}", "c": "fine"}, {})
+        operands.record("written.json", operands.Source.COMMAND_LINE)
+        members = verified_result({"status": "failed"}, {"file": "written", "document": "built"})
         emit_error(state, "x", _text("failed."), result=members)
     body = json.loads(capsys.readouterr().out)
-    assert body["result"] == {"a": "<withheld>", "b": "<withheld>", "c": "fine"}
+    assert body["result_status"] == {"file": "written", "document": "built"}
+
+
+def test_owned_context_takes_owned_keys_only() -> None:
+    with pytest.raises(TypeError):
+        owned_context({"rows": 1})  # type: ignore[dict-item]
+    assert owned_context({operands.owned("rows"): 1}) == {"rows": 1}
 
 
 def test_human_mode_checks_the_context_too(capsys) -> None:

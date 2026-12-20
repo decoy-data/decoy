@@ -12,6 +12,7 @@ from collections.abc import Collection
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
+from decoy import operands
 from decoy._safe_messages import (
     checked,
     loc_text,
@@ -30,7 +31,8 @@ from decoy.cli.gate._layers import (
     run_static_gate,
     validated_or_findings,
 )
-from decoy.ui.output import ErrorContext, closed_context, error_context
+from decoy.cli.gate._messages import finding_entry
+from decoy.ui.output import ErrorContext, error_context
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
@@ -133,9 +135,10 @@ class PreRunCheckError(Exception):
         The code is not among them: `emit_error` owns it as a fixed member, and a caller passes
         `self.code` as `code=`.
         """
-        members = error_context(error_kind=token_text(self.error_kind))
+        # The kind and the extra are the gate's own words, never operand text.
+        members = error_context(error_kind=token_text(operands.owned(self.error_kind)))
         if self.extra is not None:
-            members["extra"] = token_text(self.extra)
+            members["extra"] = token_text(operands.owned(self.extra))
         members["messages"] = self.messages
         return members
 
@@ -163,26 +166,8 @@ def _summary(count: int, first: GateFinding) -> SafeText:
 
 
 def _message(f: GateFinding) -> ErrorContext:
-    """One `messages[]` entry for the run envelope: `finding_message` with every field typed.
-
-    The layer, severity and code are closed words, the message and hint are the finding's typed
-    text (cut to `ERROR_TEXT_CAP`), the location is rebuilt from its own segments and the
-    position is a mapping of integers. Nothing here is a plain string from the command line.
-    """
-    message = checked(f.message, site="gate.message").clipped(ERROR_TEXT_CAP)
-    entry = error_context(
-        layer=token_text(f.layer),
-        severity=token_text(f.severity),
-        code=token_text(f.code),
-        message=message,
-        location=None if f.location is None else loc_text(f.location),
-    )
-    if f.hint is not None:
-        entry["hint"] = f.hint
-    position = f.loader_position
-    if position:
-        entry["position"] = closed_context(position)
-    return entry
+    """One `messages[]` entry for the run envelope: the shared entry, message cut to the cap."""
+    return finding_entry(f, cap=ERROR_TEXT_CAP)
 
 
 def check_before_run(

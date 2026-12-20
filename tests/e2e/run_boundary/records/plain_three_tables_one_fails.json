@@ -31,7 +31,7 @@
       "command": "run",
       "config": {
         "file_sha256": "sha256:4827ec6689a24e5ac9e1e1d31c7b74d6d1d17ef266bdc693385def41cf0e7cee",
-        "name": "pipeline.yaml",
+        "name": null,
         "semantic_hash": "b69ba0f77b3dce30f11c29c1463c288c3387b65307a560c807937d70faaa87ff"
       },
       "delivery": {

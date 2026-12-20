@@ -15,7 +15,14 @@ from typing import TYPE_CHECKING, Any, cast
 import typer
 
 from decoy import _native_gate, _resources
-from decoy._safe_messages import SafeMessageError, fallback_text, label_of, message_of
+from decoy._safe_messages import (
+    SafeMessageError,
+    fallback_text,
+    label_of,
+    message_of,
+    name_text,
+    path_text,
+)
 from decoy.cli.gate import GateFinding
 from decoy.cli.io import (
     DuckDBSourceError,
@@ -28,7 +35,7 @@ from decoy.cli.io import (
     pipeline_label,
     resolve_path,
 )
-from decoy.ui.output import OutputState
+from decoy.ui.output import ErrorContext, OutputState, error_context
 from decoy.ui.theme import warn
 from decoy.ui.usage_text import TypedBadParameter
 
@@ -342,6 +349,36 @@ class RunContext:
         folder = self.layout.output_dir() if self.layout is not None else None
         if folder is not None and any(folder in f.parents for f in files):
             members["output_dir"] = str(folder)
+        return members
+
+    def output_ref(self, path: Path) -> str:
+        """A published file as the run folder (or `--out-dir`) names it, else its file name.
+
+        The one projection a failure document and a failure envelope use for an output: the
+        folder itself is never part of it, so a `--out-dir` the user typed cannot ride along in a
+        child path."""
+        resolved = Path(path).resolve()
+        folder = self.layout.output_dir() if self.layout is not None else None
+        if folder is not None and folder in resolved.parents:
+            return resolved.relative_to(folder).as_posix()
+        return resolved.name
+
+    def failure_output_members(self) -> ErrorContext:
+        """The `outputs` and `output_dir` members of a failure envelope, from the ledger only.
+
+        Each output is named relative to the output root (`output_ref`), the root goes through
+        the path rule on its own, and nothing published gives no member."""
+        shown = shown_published(self)
+        members = error_context()
+        if not shown:
+            return members
+        members["outputs"] = [
+            error_context(table=name_text(table), path=path_text(self.output_ref(path)))
+            for table, path in shown.items()
+        ]
+        folder = self.layout.output_dir() if self.layout is not None else None
+        if folder is not None and any(folder in Path(p).resolve().parents for p in shown.values()):
+            members["output_dir"] = path_text(folder)
         return members
 
 

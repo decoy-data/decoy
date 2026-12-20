@@ -52,8 +52,9 @@ def test_webhook_password_absent_from_streams(tmp_path: Path) -> None:
     entries = json.loads(proc.stdout).get("notify", [])
     assert entries, "the failure must still report a notify entry"
     assert entries[0]["delivered"] is False
-    # The host comes from the URL the user typed, so it is withheld like the rest of it.
-    assert entries[0]["target_host"] == "<withheld>"
+    # The host comes from the URL the user typed, so a failure leaves it out.
+    assert entries[0] == {"kind": "webhook", "delivered": False}
+    assert "127.0.0.1" not in proc.stdout and "127.0.0.1" not in proc.stderr
 
 
 @pytest.mark.parametrize("scheme_url", ["http://u:{pw}@127.0.0.1:1/h", "http://u:{pw}@[::1]:1/h"])

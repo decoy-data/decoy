@@ -152,7 +152,7 @@ def _dispatch_run_notifications(
     *,
     notify_on: str,
     status: str,
-    config_path: str,
+    config_path: str | None,
     row_count: int | None,
     started_at,
     finished_at,
@@ -201,10 +201,10 @@ def _dispatch_run_notifications(
             for r in results:
                 if not r.delivered:
                     detail = f": {r.detail}" if r.detail else "."
+                    # The channel kind and the outcome only: the host is part of the target the
+                    # user typed, and this line shows in every mode but --quiet.
                     state.err_console.print(
-                        warn("warning:"),
-                        f"notify {r.kind} to {r.target_host} did not deliver{detail}",
-                        markup=False,
+                        warn("warning:"), f"notify {r.kind} did not deliver{detail}", markup=False
                     )
         return [
             {"kind": r.kind, "delivered": r.delivered, "target_host": r.target_host}

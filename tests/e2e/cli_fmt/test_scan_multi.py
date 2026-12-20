@@ -178,8 +178,9 @@ def test_a_failing_table_exits_3_and_writes_no_output(tmp_path: Path) -> None:
     result = runner.invoke(app, ["scan", str(good), str(bad), "--has-header", "-o", str(out)])
     assert result.exit_code == 3
     assert not out.exists()
-    # The table name comes from the typed file name, so it is withheld.
-    assert "scan failed: table <withheld>:" in result.output
+    # The table name comes from the typed file name, so the source is named by its role.
+    assert "scan failed: a source file could not be read (" in result.output
+    assert "bad" not in result.output
     assert "ZQCANARY" not in result.output
 
 

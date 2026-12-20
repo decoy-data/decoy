@@ -355,7 +355,7 @@ def _failure_message(exc: Exception) -> SafeText:
     if isinstance(exc, AtomicWriteError):
         return _scan_text.scan_failed_atomic(exc)
     if isinstance(exc, ScanSourceError):
-        return _scan_text.scan_failed_table(exc.table, exc.cause_class)
+        return _scan_text.scan_failed_table(exc.cause_class)
     return _scan_text.scan_failed(exc)
 
 
