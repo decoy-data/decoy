@@ -75,8 +75,9 @@ generated-column `reference_table`, `subset.seeds[*].table` and `post_scan.dismi
 YAML or `.decoy` pipeline (every command that loads one), and the `config` dict, `data` and `out`
 keys of `decoy.mask()` (`ConfigValidationError`) and the `source_label` of `decoy.scan()`
 (`ScanUsageError`). A positional source file whose name fails the rule is refused the same way by
-`decoy scan`, `decoy init` (including `--preset generate`) and a configless `decoy report integrity`;
-no character is replaced. Readers of evidence and library records written earlier are unchanged.
+`decoy scan`, `decoy init` (including `--preset generate`), `decoy report fidelity` and a configless
+or configured `decoy report integrity`; the generated-column `from_table` option is admitted like
+`reference_table`; no character is replaced. Readers of evidence and library records written earlier are unchanged.
 
 ## Lookups in a failed or findings `run` (F31)
 
@@ -88,7 +89,7 @@ command you ran. Existing scalar fields stay; only sibling fields are added.
   part of it came from your command line (a strict side report under a project found from the
   working folder and a pipeline name the config declares). Otherwise it is `null`, and
   `post_scan.report_location` is set when a report was published. `kind` is one of:
-  `default_report` (`table` or `index`, `root`): `<parent of that table's target>/<config stem>.post-scan.json`,
+  `default_report` (`table`, plus `index` when the table key is withheld, and `root`): `<parent of that table's target>/<config stem>.post-scan.json`,
   where `root` is where that table's target was placed: `out_dir` (the `--out-dir` you passed),
   `run_folder`, `config_dir` (a relative target of a fixed layout) or `declared_target` (the
   absolute path in the config); `integrity_out`: the whole file you passed to `--integrity-out`,

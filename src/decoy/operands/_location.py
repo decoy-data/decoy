@@ -17,6 +17,7 @@ import os
 from pathlib import Path
 from typing import Final
 
+from decoy._display import WITHHELD
 from decoy.operands import Owned, owned
 
 __all__ = [
@@ -34,8 +35,6 @@ __all__ = [
 ]
 
 _KEY: Final = object()
-# What a lookup shows for a table key the display rule withholds; the entry's `table` says the same.
-_WITHHELD_TABLE: Final = "<withheld>"
 # Where a published target file sits: under the typed `--out-dir`, under the run folder, beside
 # the config for a plain fixed base, or at the absolute path its target declares. A default report
 # sits beside its first target, so it shares the vocabulary.
@@ -295,6 +294,6 @@ def target(table: Owned | int, root: str) -> PublicLocation:
     if root not in _TARGET_ROOTS:
         raise ValueError("a target root is out_dir, run_folder, config_dir or declared_target")
     if isinstance(table, int):
-        parts = {"table": _WITHHELD_TABLE, "index": _index_part(table), "root": root}
+        parts = {"table": WITHHELD, "index": _index_part(table), "root": root}
         return PublicLocation("target", parts, _KEY)
     return PublicLocation("target", {"table": _owned_part(table), "root": root}, _KEY)

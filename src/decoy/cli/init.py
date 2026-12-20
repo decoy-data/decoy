@@ -422,9 +422,10 @@ def _init(
     if len(given) > 1 and (source is not None or not all(Path(t).is_file() for t in given)):
         raise NameOrFilesRefusal()
     kind, kind_refusal = scaffold_kind(out, yaml_)  # decided once, before any read
-    # Every classified source is admitted before placement derives a name or path from it.
     many = len(given) > 1 or scanned
-    refuse_unusable_sources(state, [source, *(t for t in given if many or os.path.isfile(t))])
+    # The classified source is admitted by `_source_check` inside placement; the explicit extra
+    # files are admitted here, before placement derives a name or path from any of them.
+    refuse_unusable_sources(state, [source, *(given[1:] if many else [])])
     # Placement is settled before anything is read, asked or written. Several files, an explicit
     # --format or a fixed-width suffix make the tokens inputs, never names; the name comes from file 1.
     argument, destination = resolve_destination(
@@ -639,13 +640,15 @@ def _write_yaml(
 def _source_check(
     state: OutputState, preset: str | None, fmt: InputFormat | None
 ) -> Callable[[Path], object]:
-    """The suffix check a source gets before placement (fixed text for an unknown suffix).
+    """The check a classified source gets before placement: table-identity admission, then the
+    suffix rule (fixed text for an unknown suffix).
 
     A scan reads any suffix that `--format` or a fixed-width suffix names, so it skips those;
     generate reads no suffix; any other preset keeps the strict rule.
     """
 
     def check(path: Path) -> object:
+        refuse_unusable_sources(state, [str(path)])
         scan = preset is None and (fmt is not None or is_fixed_width_path(path))
         return None if scan or preset == "generate" else _supported_format(state, path)
 
