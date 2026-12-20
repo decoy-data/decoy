@@ -374,9 +374,12 @@ def test_the_rendered_report_is_where_it_was_written_or_none(tmp_path: Path) -> 
     post = _body(result)["post_scan"]
     # Findings never show the path: the lookup names the allocated run id, which is the file name.
     assert post["report"] is None
+    # The config path chose the project root and the pipeline folder, so no path is shown.
     assert post["report_location"] == {
         "kind": "strict_report",
         "run_id": report.name.removesuffix(".post-scan.json"),
+        "project": "config_dir_marker",
+        "pipeline": "member_path",
     }
 
 

@@ -13,15 +13,22 @@ from decoy.cli.run._context import (
     CLEANUP_CODE,
     Disclosure,
     RunContext,
-    output_location,
     outputs_shown,
     sample_discarded,
     select_disclosure,
     shown_published,
 )
+from decoy.cli.run._outputs import (
+    output_location,
+    output_lookup,
+    output_ref,
+    outputs_in_folder,
+    published_members,
+)
 from decoy.cli.run._pre_scan import PreScanVerdictView, pre_scan_member
 from decoy.cli.run._prepare import _has_kind
 from decoy.ui import checks as check_results
+from decoy.ui import records
 from decoy.ui.card import render_card
 from decoy.ui.output import OutputMode
 from decoy.ui.summary import (
@@ -91,15 +98,17 @@ def _where_written(ctx: RunContext, disclosure: Disclosure) -> dict:
         outputs = [
             {
                 "table": t,
-                "path": ctx.output_ref(p),
-                **({"location": at.lookup()} if (at := ctx.output_lookup(p)) is not None else {}),
+                "path": output_ref(ctx, p),
+                **({"location": at.lookup()} if (at := output_lookup(ctx, p)) is not None else {}),
             }
             for t, p in shown.items()
         ]
-        where = output_location(ctx) if ctx.outputs_in_folder(shown) else None
+        where = output_location(ctx) if outputs_in_folder(ctx, shown) else None
+        exact = None if where is None else records.exact_path(where)
         return {
             **({"outputs": outputs} if outputs else {}),
-            **({"output_location": where.lookup()} if where is not None else {}),
+            **({"output_dir": exact.plain} if exact is not None else {}),
+            **({"output_location": where.lookup()} if where is not None and exact is None else {}),
             "project": None,
             "pipeline": None,
         }
@@ -108,7 +117,7 @@ def _where_written(ctx: RunContext, disclosure: Disclosure) -> dict:
         if ctx.layout is not None
         else {"project": None, "pipeline": None}
     )
-    return {**ctx.published_members(), **described}
+    return {**published_members(ctx), **described}
 
 
 def _tables(ctx: RunContext, disclosure: Disclosure) -> list[dict]:
@@ -118,7 +127,7 @@ def _tables(ctx: RunContext, disclosure: Disclosure) -> list[dict]:
     if disclosure is Disclosure.ORDINARY:
         return tables
     return [
-        {**r, "path": None if r["path"] is None else ctx.output_ref(Path(r["path"]))}
+        {**r, "path": None if r["path"] is None else output_ref(ctx, Path(r["path"]))}
         for r in tables
     ]
 

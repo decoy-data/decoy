@@ -642,7 +642,7 @@
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
    "count": 1
   },
-  "src/decoy/cli/run/_errors.py::BLE001": {
+  "src/decoy/cli/run/_error_text.py::BLE001": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
    "count": 1
   },
@@ -1618,5 +1618,8 @@
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
    "count": 1
   }
+ },
+ "moved_from": {
+  "src/decoy/cli/run/_error_text.py::BLE001": "src/decoy/cli/run/_errors.py::BLE001"
  }
 }

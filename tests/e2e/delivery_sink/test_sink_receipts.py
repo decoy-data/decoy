@@ -18,7 +18,7 @@ import pytest
 from decoy.__main__ import app
 from decoy.cli.io import Ledger, _delivery
 from decoy.cli.io._published import LocalOutput
-from decoy.cli.run._context import RunContext
+from decoy.cli.run._outputs import published_members
 from tests.e2e.delivery_sink._support import (
     document,
     latest,
@@ -52,7 +52,7 @@ def body(result) -> dict:
 def test_at36b_the_ledger_refuses_a_bare_path(tmp_path: Path) -> None:
     ledger = Ledger()
     ledger["t1"] = LocalOutput(tmp_path / "a.csv", _where("t1"))
-    members = RunContext.published_members(
+    members = published_members(
         types.SimpleNamespace(_published=ledger, layout=None, _sink=None, sample=None)
     )
     assert members == {"outputs": [{"table": "t1", "path": str((tmp_path / "a.csv").resolve())}]}
@@ -173,7 +173,7 @@ def test_at42_the_writers_run_in_the_documented_order(tmp_path: Path, monkeypatc
             record("notify", _flow._dispatch_run_notifications),
         ),
         mock.patch.object(_result, "build", record("document", _result.build)),
-        mock.patch.object(_result, "_write_file", record("result_file", _result._write_file)),
+        mock.patch.object(_result, "write_file", record("result_file", _result.write_file)),
     ]
     out = tmp_path / "ev.json"
     from contextlib import ExitStack

@@ -64,7 +64,6 @@ from decoy.cli.io._integrity_report import (
     write_run_report,
 )
 from decoy.cli.io._layout import (
-    PipelineName,
     RunFolder,
     RunLayout,
     check_path_budget,
@@ -74,17 +73,13 @@ from decoy.cli.io._layout import (
     is_absolute_local,
     is_placed_relative,
     is_uri,
-    is_valid_name,
     mint_invocation_id,
     name_dir,
-    name_slug,
     new_run_id,
     open_run_layout,
     pipeline_identity,
     pipeline_name_for,
     prepare_out,
-    project_relative_posix,
-    read_claim,
     relative_outputs,
     shown_path,
     side_file_default,
@@ -127,11 +122,16 @@ from decoy.cli.io._lazy import lazy_sources
 from decoy.cli.io._member_file import (
     PIPELINE_FILES,
     PIPELINES_DIR,
+    PipelineName,
     check_member_output,
+    is_valid_name,
     member_destination,
     member_file,
     member_has_link,
+    name_slug,
     other_member_file,
+    project_relative_posix,
+    read_claim,
 )
 from decoy.cli.io._pipelines import (
     INPUT_PATHS_META,
@@ -140,6 +140,7 @@ from decoy.cli.io._pipelines import (
     PipelineToken,
     RunHistory,
     explicit_project,
+    explicit_via,
     list_pipelines,
     looks_like_path,
     member_ref,
@@ -190,7 +191,6 @@ from decoy.cli.io._project import (
 )
 from decoy.cli.io._published import Ledger as Ledger
 from decoy.cli.io._published import PublishedOutput as PublishedOutput
-from decoy.cli.io._report_destination import ReportDestination as ReportDestination
 from decoy.cli.io._run_id import is_run_id
 from decoy.cli.io._run_outputs import OutputKind, RunOutput, replaces_final, run_outputs
 from decoy.cli.io._scan_set import (
@@ -227,6 +227,7 @@ from decoy.cli.io._targets import (
     write_targets,
 )
 from decoy.cli.io.delivery import TargetSink as TargetSink
+from decoy.cli.io.delivery._report_destination import ReportDestination as ReportDestination
 from decoy.cli.io.resident import (
     TARGET_TABLE_MISSING as TARGET_TABLE_MISSING,
 )
@@ -334,6 +335,7 @@ __all__ = [
     "ensure_decoy_dir",
     "entry_format",
     "explicit_project",
+    "explicit_via",
     "find_project",
     "fixed_target_overwrites",
     "flag_nul",

@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from decoy import operands
 from decoy._safe_messages import name_text, token_text
+from decoy.ui import records
 from decoy.ui.output import ErrorContext, error_context, owned_context
 
 if TYPE_CHECKING:
@@ -161,21 +162,14 @@ def validation_member(checks: Mapping[str, Any]) -> ErrorContext:
     )
 
 
-def location_member(location: operands.PublicLocation) -> ErrorContext:
-    """A `PublicLocation` as the tagged fields of a document: each word is the lookup's own
-    closed vocabulary or an allocated id, shown by the token rule."""
-    return owned_context(
-        {operands.owned(k): token_text(operands.owned(v)) for k, v in location.lookup().items()}
-    )
-
-
 def blocked_members(
     blocked: Mapping[str, Any], published: ReportDestination | None = None
 ) -> ErrorContext:
     """The members a post-scan block adds (`io.blocked_run`): its kind, and the `post_scan` record.
 
     The reason code is the envelope's own `code`; the caller takes it before this runs. The
-    report path is never shown on a failure: `report` is null and `report_location` is the lookup
+    report path is shown only when no part of it is an operand (`PublicLocation.exact`); else
+    `report` is null and `report_location` is the lookup
     of the published file (the default path carries the config stem, an operand).
     """
     members = error_context(error_kind=token_text(operands.owned("post_scan_blocked")))
@@ -196,8 +190,11 @@ def blocked_members(
             ),
             report=None,
         )
-        if published is not None:
-            members["post_scan"]["report_location"] = location_member(published.location)
+        exact = None if published is None else records.exact_path(published.location)
+        if exact is not None:
+            members["post_scan"]["report"] = exact.typed
+        elif published is not None:
+            members["post_scan"]["report_location"] = records.location_record(published.location)
     return members
 
 

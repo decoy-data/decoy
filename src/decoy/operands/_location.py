@@ -13,18 +13,22 @@ kind only, so a log line or a format call cannot carry more.
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
 from typing import Final
 
-from decoy.operands import Owned
+from decoy.operands import Owned, owned
 
 __all__ = [
     "PublicLocation",
+    "RunScope",
     "config_dir",
     "default_report",
     "integrity_out",
     "out_dir",
     "result_file",
     "run_folder",
+    "run_scope",
     "strict_report",
     "target",
 ]
@@ -34,18 +38,102 @@ _KEY: Final = object()
 # the config for a plain fixed base, or at the absolute path its target declares. A default report
 # sits beside its first target, so it shares the vocabulary.
 _TARGET_ROOTS: Final = frozenset({"out_dir", "run_folder", "config_dir", "declared_target"})
+# How the project of a run was chosen, and where a walk for it began. A flag or the environment
+# names the root outright; otherwise a walk from the working folder or from the config's folder
+# found a marker or fell back to its own start.
+_ORIGINS: Final = frozenset({"flag", "env", "marker", "fallback"})
+_STARTS: Final = frozenset({"cwd", "config_dir"})
+# Which rule named `out/<pipeline>/`: a member folder (given by name or by path), a declared
+# `name:`, the unchanged file stem, or the hashed fallback. Only a declared name is the config's own
+# word; the others carry the config path.
+_BRANCHES: Final = frozenset({"member_name", "member_path", "declared", "stem", "hash"})
+
+
+class RunScope:
+    """Where one run folder sits, and how its project and pipeline folder were chosen.
+
+    It holds facts, never a claim of safety: the project root with the way it was chosen
+    (`origin`, and for a walk the `start`), which rule named the pipeline folder (`branch`) and
+    the run id the run allocated. Whether a folder can be named outright follows from those
+    facts alone (`exact_folder`). Build it with `run_scope`.
+    """
+
+    __slots__ = ("_branch", "_folder", "_name", "_origin", "_run_id", "_start")
+
+    def __init__(
+        self,
+        folder: Path,
+        origin: str,
+        start: str,
+        branch: str,
+        name: Owned | None,
+        run_id: Owned,
+        key: object = None,
+    ) -> None:
+        if key is not _KEY:
+            raise TypeError("build a RunScope with operands.run_scope")
+        if not isinstance(run_id, Owned) or not (name is None or isinstance(name, Owned)):
+            raise TypeError("a run scope takes source-owned words for the name and the run id")
+        if origin not in _ORIGINS or start not in _STARTS or branch not in _BRANCHES:
+            raise ValueError("a run scope is built from the closed origin, start and branch words")
+        self._folder, self._origin, self._start = folder, origin, start
+        self._branch, self._name, self._run_id = branch, name, run_id
+
+    @property
+    def project(self) -> Owned:
+        """The tag of the project choice: `flag`, `env`, or `<start>_<marker|fallback>`."""
+        if self._origin in ("flag", "env"):
+            return owned(self._origin)
+        return owned(f"{self._start}_{self._origin}")
+
+    @property
+    def pipeline(self) -> Owned:
+        return owned(self._branch)
+
+    @property
+    def run_id(self) -> Owned:
+        return self._run_id
+
+    def __repr__(self) -> str:
+        return f"<run scope {self._branch}>"
+
+    __str__ = __repr__
+
+    def exact_pipeline_folder(self) -> Path | None:
+        """The pipeline folder `<root>/out/<name>`, only when no part of it came from an operand:
+        a project found by a walk from the working folder, and a name the config declared (the
+        reader's own word). The layout chose the folder; this only says whether it may be shown."""
+        ambient = self._start == "cwd" and self._origin in ("marker", "fallback")
+        if not ambient or self._branch != "declared" or self._name is None:
+            return None
+        return self._folder if self._folder.name == str(self._name) else None
 
 
 class PublicLocation:
     """A closed lookup recipe for one file or folder of a run. Build it with a factory."""
 
-    __slots__ = ("_kind", "_parts")
+    __slots__ = ("_exact", "_kind", "_parts")
 
-    def __init__(self, kind: str, parts: dict[str, str], key: object = None) -> None:
+    def __init__(
+        self,
+        kind: str,
+        parts: dict[str, str],
+        key: object = None,
+        *,
+        exact: Owned | None = None,
+    ) -> None:
         if key is not _KEY:
             raise TypeError("build a PublicLocation with a factory of decoy.operands")
         self._kind = kind
         self._parts = dict(parts)
+        self._exact = exact
+
+    @property
+    def exact(self) -> Owned | None:
+        """The absolute path of the file or folder, composed from the parts of its recipe, when
+        every part is the run's own (a root found from the working folder, a declared pipeline
+        name, an allocated id). `None` for any lookup that has an operand in it."""
+        return self._exact
 
     @property
     def kind(self) -> str:
@@ -92,13 +180,42 @@ def default_report(table: Owned, root: str) -> PublicLocation:
     return PublicLocation("default_report", {"table": _owned_part(table), "root": root}, _KEY)
 
 
-def strict_report(run_id: Owned) -> PublicLocation:
+def run_scope(
+    folder: Path,
+    origin: str,
+    start: str,
+    branch: str,
+    name: Owned | None,
+    run_id: Owned,
+) -> RunScope:
+    """The scope of a run folder: the facts the layout recorded where it chose each part.
+
+    `folder` is the pipeline folder `out/<pipeline>` the layout placed.
+
+    `name` is the declared pipeline name as a source-owned word, given only for the `declared`
+    branch and only once the name rule accepted it; any other branch passes `None`.
+    """
+    return RunScope(folder, origin, start, branch, name, run_id, _KEY)
+
+
+def strict_report(scope: RunScope, file: Owned) -> PublicLocation:
     """The not-delivered report of a strict run: `out/<pipeline>/<run id>.post-scan.json`.
 
-    `run_id` is the id the run allocated, suffix included. The pipeline is the one the caller
-    selected.
+    `file` is that name as the run-output registry spells it (`not_delivered_report_name`); the
+    run id in it is the one the run allocated, suffix included.
     """
-    return PublicLocation("strict_report", {"run_id": _owned_part(run_id)}, _KEY)
+    folder = scope.exact_pipeline_folder()
+    exact = None if folder is None else owned(os.fspath(folder / _owned_part(file)))
+    return PublicLocation(
+        "strict_report",
+        {
+            "run_id": _owned_part(scope.run_id),
+            "project": _owned_part(scope.project),
+            "pipeline": _owned_part(scope.pipeline),
+        },
+        _KEY,
+        exact=exact,
+    )
 
 
 def out_dir() -> PublicLocation:
@@ -111,9 +228,20 @@ def config_dir() -> PublicLocation:
     return PublicLocation("config_dir", {}, _KEY)
 
 
-def run_folder(run_id: Owned) -> PublicLocation:
-    """The run folder `out/<pipeline>/<run id>` of the project and pipeline the caller selected."""
-    return PublicLocation("run_folder", {"run_id": _owned_part(run_id)}, _KEY)
+def run_folder(scope: RunScope) -> PublicLocation:
+    """The run folder `out/<pipeline>/<run id>` under the project the scope names."""
+    folder = scope.exact_pipeline_folder()
+    exact = None if folder is None else owned(os.fspath(folder / _owned_part(scope.run_id)))
+    return PublicLocation(
+        "run_folder",
+        {
+            "run_id": _owned_part(scope.run_id),
+            "project": _owned_part(scope.project),
+            "pipeline": _owned_part(scope.pipeline),
+        },
+        _KEY,
+        exact=exact,
+    )
 
 
 def target(table: Owned, root: str) -> PublicLocation:

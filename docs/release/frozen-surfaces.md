@@ -69,18 +69,36 @@ A `run` that fails, or that completes with findings (exit 4), prints no text der
 operand. Where it used to print the path of a file, it prints a lookup you resolve from the
 command you ran. Existing scalar fields stay; only sibling fields are added.
 
-- `post_scan.report` stays a nullable string. On such a run it is `null` and
+- `post_scan.report` stays a nullable string. On such a run it is the absolute path only when no
+  part of it came from your command line (a strict side report under a project found from the
+  working folder and a pipeline name the config declares). Otherwise it is `null`, and
   `post_scan.report_location` is set when a report was published. `kind` is one of:
   `default_report` (`table`, `root`): `<parent of that table's target>/<config stem>.post-scan.json`,
   where `root` is where that table's target was placed: `out_dir` (the `--out-dir` you passed),
   `run_folder`, `config_dir` (a relative target of a fixed layout) or `declared_target` (the
-  absolute path in the config); `integrity_out`: the whole file you passed to `--integrity-out`;
-  `strict_report` (`run_id`): `out/<pipeline>/<run_id>.post-scan.json` of the project and pipeline
-  you selected. A successful run keeps the path and adds no lookup.
-- `outputs[].path` stays a string, relative to the output folder. `output_location` names that
-  folder: `out_dir`, `run_folder` (`run_id`: `out/<pipeline>/<run_id>`) or `config_dir`. An output
-  at an absolute target shows its file name and a `location` of `kind` `target` (`table`, `root`
-  `declared_target`): resolve it by that table to `targets[table].path` in your config.
+  absolute path in the config); `integrity_out`: the whole file you passed to `--integrity-out`,
+  which also wins over the strict side report; `strict_report` (`run_id`, `project`, `pipeline`):
+  `out/<pipeline>/<run_id>.post-scan.json` under the project root and pipeline folder the next
+  bullets name. A successful run keeps the path and adds no lookup.
+- `outputs[].path` stays a string, relative to the output folder. A relative target keeps its
+  whole nested path, braces included: a name is data, never a template. `output_dir` stays a
+  string and is set only when every part of the folder is the run's own; otherwise
+  `output_location` names the folder: `out_dir` (the `--out-dir` you passed), `run_folder` or
+  `config_dir`. An output at an absolute target shows its file name and a `location` of `kind`
+  `target` (`table`, `root` `declared_target`): resolve it by that table to `targets[table].path`
+  in your config.
+- A `run_folder` lookup (`run_id`, `project`, `pipeline`) resolves to
+  `<project root>/out/<pipeline folder>/<run_id>`, where `run_id` is the allocated id, suffix
+  included. `project` says how the root was chosen: `flag` (the `--project` you passed), `env`
+  (`DECOY_PROJECT`), or `cwd_marker`, `cwd_fallback`, `config_dir_marker`, `config_dir_fallback`:
+  walk up from the working folder (`cwd`) or from the folder of the config path you passed
+  (`config_dir`) to the first folder with a `decoy.yaml` (`marker`), else the folder you started in
+  (`fallback`). `pipeline` says which rule named the folder under `out/`: `member_name` (the
+  member name you typed, `pipelines/<name>/`), `member_path` (the member folder of the config path
+  you passed), `declared` (the config's `name:`), `stem` (the config file stem, unchanged), or
+  `hash` (the file stem slug plus six hex digits of the SHA-256 of the config's path relative to
+  the project root in POSIX form, the same function the run used; never repeat the collision
+  check).
 - `result_status.file` is `written` once the `--result` file was written, `failed` when it was
   refused or the document could not be built (with `code`), and `not_requested` without the flag.
 - `config` is `null` and `result.config.name` is `null` on a run that ends in findings; the config

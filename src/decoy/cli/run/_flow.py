@@ -143,7 +143,7 @@ def _fan_out(ctx: RunContext) -> NoReturn:
 def _bind_pipeline(ctx: RunContext) -> None:
     """Settle which YAML this process runs (given, or the project's only one)."""
     ref = ctx.pipeline if ctx.pipeline is not None else only_pipeline(ctx.state, ctx.cli)
-    ctx.config, ctx.given_as = ref.yaml, ref.given_as
+    ctx.pipeline, ctx.config, ctx.given_as = ref, ref.yaml, ref.given_as
 
 
 def execute(ctx: RunContext) -> None:

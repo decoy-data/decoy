@@ -42,6 +42,7 @@ from decoy.cli.io import (
     PipelineRef,
     Project,
     explicit_project,
+    explicit_via,
     find_project,
     list_pipelines,
     member_ref,
@@ -95,7 +96,7 @@ def only_pipeline(state: OutputState, ctx: typer.Context) -> PipelineRef:
     with several pipelines exits 1; several are listed so the user can name one.
     """
     try:
-        project = find_project(None, explicit_project(ctx))
+        project = find_project(None, explicit_project(ctx), via=explicit_via(ctx))
     except LayoutError as exc:
         failure = exc
     else:

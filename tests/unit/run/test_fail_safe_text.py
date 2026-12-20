@@ -188,7 +188,7 @@ def test_f8_interrupted_json_error_is_fixed_and_exit_130(tmp_path: Path) -> None
 
 def test_f10_a_failing_family_import_does_not_lose_the_failure_document(tmp_path: Path) -> None:
     """Classifying a live exception imports nothing, so a native load failure cannot escape."""
-    from decoy.cli.run._errors import _engine_text
+    from decoy.cli.run._error_text import engine_text as _engine_text
 
     broken = mock.patch(
         "decoy_engine.reason_adapter.registered_families", side_effect=OSError("native load")

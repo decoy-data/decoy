@@ -369,7 +369,7 @@ def _failure_code(exc: Exception) -> str | None:
     read, `unexpected_error` for an unclassified one). The adapter never reads the message."""
     # The one place that asks the engine for a reason is `_failure_reason`; the classifier is
     # total there, so an unclassified error maps to `unexpected_error`.
-    from decoy.cli.run._errors import _failure_reason
+    from decoy.cli.run._error_text import failure_reason as _failure_reason
 
     record = _failure_reason(exc, exc).record
     return None if record is None else str(record.code)

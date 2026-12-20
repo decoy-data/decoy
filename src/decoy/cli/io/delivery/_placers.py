@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from decoy_engine.publication import DeliveryStage, StagedMember
     from decoy_engine.safe_output import SafeText
 
-    from decoy.cli.io._report_destination import ReportDestination
+    from decoy.cli.io.delivery._report_destination import ReportDestination
 
 
 class Placer(Protocol):

@@ -54,7 +54,6 @@ from decoy.cli.io._placement import (
     strict_route,
 )
 from decoy.cli.io._published import Ledger, LocalOutput
-from decoy.cli.io._report_destination import ReportDestination
 from decoy.cli.io._run_outputs import not_delivered_report_name
 from decoy.cli.io._side_lock import SideFile, hold_side_files
 from decoy.cli.io._targets import (
@@ -69,6 +68,7 @@ from decoy.cli.io._targets import (
 from decoy.cli.io.delivery._placers import Direct as _Direct
 from decoy.cli.io.delivery._placers import Placer as _Placer
 from decoy.cli.io.delivery._placers import Reserved as _Reserved
+from decoy.cli.io.delivery._report_destination import ReportDestination
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -642,10 +642,10 @@ class DeliverySink:
         explicit = self._hooks.integrity_out
         if explicit is not None:
             where = ReportDestination(explicit, operands.integrity_out())
-        elif run is not None and folder is not None:
+        elif run is not None and folder is not None and (scope := self._layout.scope()) is not None:
+            leaf = not_delivered_report_name(run.run_id)
             where = ReportDestination(
-                folder / not_delivered_report_name(run.run_id),
-                operands.strict_report(operands.owned(run.run_id)),
+                folder / leaf, operands.strict_report(scope, operands.owned(leaf))
             )
         else:
             return  # a fixed folder's implicit report is already the placed file

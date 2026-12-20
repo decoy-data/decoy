@@ -34,8 +34,9 @@ from decoy._safe_messages import atomic_write_text, label_of
 from decoy._safe_slots import name_slot, token_slot
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io._layout import RunLayout, shown_path
-from decoy.cli.io._report_destination import ReportDestination
 from decoy.cli.io._run_outputs import implicit_report_path
+from decoy.cli.io.delivery._report_destination import ReportDestination
+from decoy.ui import records
 from decoy.ui.output import OutputMode, OutputState, emit_error
 from decoy.ui.theme import warn
 
@@ -256,9 +257,10 @@ def post_scan_members(
 ) -> dict[str, Any]:
     """The run `--json` `post_scan` member: detectors, severity counts and the report path.
 
-    `report` stays a nullable string. A restricted run (failed or findings) shows null and, for
-    a report that was published, `report_location`: the lookup of that file, because the default
-    path carries the config stem, which is an operand. An unpublished report has neither."""
+    `report` stays a nullable string. A restricted run (failed or findings) shows the exact path
+    only when no part of it came from an operand; otherwise null and, for a report that was
+    published, `report_location`, the lookup of that file (the default path carries the config
+    stem, which is an operand). An unpublished report has neither."""
     if report is None:
         return {}
     counts = {k: int(report.get(f"{k}_count") or 0) for k in _COUNTS}
@@ -266,8 +268,11 @@ def post_scan_members(
     if not restricted:
         member["report"] = str(destination.path.resolve()) if destination is not None else None
     else:
-        member["report"] = None
-        if destination is not None:
+        # The exact path only when the lookup says no part of it is an operand (a strict side
+        # report under a declared pipeline name); otherwise null and the lookup.
+        exact = None if destination is None else records.exact_path(destination.location)
+        member["report"] = None if exact is None else exact.plain
+        if destination is not None and exact is None:
             member["report_location"] = destination.location.lookup()
     return {"post_scan": member}
 
@@ -308,6 +313,39 @@ def print_post_scan(
         state.console.print(line, markup=False, soft_wrap=True)
 
 
+def _publish_blocked(
+    report: Mapping[str, Any],
+    sha: str | None,
+    destination: ReportDestination | None,
+    side: Callable[[Callable[..., SafeText | None]], ReportDestination | None] | None,
+    publish: bool,
+) -> tuple[ReportDestination | None, SafeText | None]:
+    """Write the report a blocked run carries: the destination that went live (None when nothing
+    did) and the failure text (None when nothing failed). `publish=False` writes nothing."""
+    from decoy_engine.safe_output import SafeText
+
+    if not publish:
+        return None, None
+    if destination is not None and side is None:
+        failed = _write(destination, report, sha)
+        return (destination if failed is None else None), failed
+    if side is None:
+        return None, write_failed_text(None, cast("SafeText", SafeText.const("no report path")))
+    # The strict route: the sink keeps the verdict beside the run folder, create-only, under its
+    # own lock, and says where (or that it could not).
+    attempted: list[ReportDestination] = []
+
+    def write(where: ReportDestination, create_only: bool = False) -> SafeText | None:
+        attempted.append(where)
+        return write_run_report(report, where, sha, create_only=create_only)
+
+    written = side(write)
+    if written is not None:
+        return written, None
+    reason = cast("SafeText", SafeText.const("the report was not written"))
+    return None, write_failed_text(attempted[-1].location if attempted else None, reason)
+
+
 def blocked_run(
     state: OutputState,
     exc: Any,
@@ -333,27 +371,7 @@ def blocked_run(
     if summary is None:
         summary = cast("SafeText", SafeText.const("The post-scan integrity check blocked the run."))
     report = dict(getattr(exc, "report", None) or {})
-    failed: SafeText | None = None
-    written: ReportDestination | None = None
-    attempted: list[ReportDestination] = []
-    if not publish:
-        pass
-    elif side is not None:
-        # The strict route: the sink keeps the verdict beside the run folder, create-only, under
-        # its own lock, and says where (or that it could not).
-        def write(where: ReportDestination, create_only: bool = False) -> SafeText | None:
-            attempted.append(where)
-            return write_run_report(report, where, sha, create_only=create_only)
-
-        written = side(write)
-        if written is None:
-            reason = cast("SafeText", SafeText.const("the report was not written"))
-            failed = write_failed_text(attempted[-1].location if attempted else None, reason)
-    elif destination is not None:
-        failed = _write(destination, report, sha)
-        written = destination if failed is None else None
-    else:
-        failed = write_failed_text(None, cast("SafeText", SafeText.const("no report path")))
+    written, failed = _publish_blocked(report, sha, destination, side, publish)
     if state.mode is not OutputMode.quiet:
         if state.mode is not OutputMode.json:
             line = post_scan_line(report, written, role_only=True)

@@ -93,11 +93,17 @@ def test_fixed_members_cannot_be_shadowed(capsys) -> None:
 
 
 class _Fake:
-    """Stands in for the engine's `RunResult` where the mint checks its argument."""
+    """Stands in for the engine's run result: the mint reads where the class lives."""
+
+
+_Fake.__module__ = "decoy_engine.run_result._model"
+
+
+class _Impostor:
+    """A class from anywhere else is not a run result."""
 
 
 def _minted(monkeypatch, payload: dict) -> output.VerifiedPayload:
-    monkeypatch.setattr(output, "_run_result_type", lambda: _Fake)
     return output.verified_payload(_Fake(), payload)
 
 
@@ -124,6 +130,8 @@ def test_a_plain_mapping_is_not_a_result_payload_or_status(monkeypatch) -> None:
         verified_result(_minted(monkeypatch, {}), {"document": "built"})  # type: ignore[arg-type]
     with pytest.raises(TypeError):
         output.verified_payload({"status": "failed"}, {"status": "failed"})
+    with pytest.raises(TypeError):
+        output.verified_payload(_Impostor(), {"status": "failed"})
     with pytest.raises(TypeError):
         output.VerifiedPayload("{}")
 

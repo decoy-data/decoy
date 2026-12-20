@@ -265,9 +265,9 @@ def _refusal_classes() -> list[type]:
 
 def test_typed_refusals_carry_no_context(tmp_path: Path) -> None:
     from decoy.cli import exit_codes
-    from decoy.cli.run import _errors
+    from decoy.cli.run import _error_text, _errors
 
-    members = {*exit_codes.usage_error_types(), *_errors._cli_refusal_types()}
+    members = {*exit_codes.usage_error_types(), *_error_text.cli_refusal_types()}
     assert set(_refusal_classes()) <= members
 
     caught: list[BaseException] = []

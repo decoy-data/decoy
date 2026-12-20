@@ -26,6 +26,7 @@ from pathlib import Path
 __all__ = [
     "Owned",
     "PublicLocation",
+    "RunScope",
     "Source",
     "active",
     "config_dir",
@@ -38,6 +39,7 @@ __all__ = [
     "record",
     "result_file",
     "run_folder",
+    "run_scope",
     "strict_report",
     "target",
 ]
@@ -158,12 +160,14 @@ def operand_scope() -> Iterator[None]:
 
 from decoy.operands._location import (  # noqa: E402  (after Owned: the module imports it)
     PublicLocation,
+    RunScope,
     config_dir,
     default_report,
     integrity_out,
     out_dir,
     result_file,
     run_folder,
+    run_scope,
     strict_report,
     target,
 )

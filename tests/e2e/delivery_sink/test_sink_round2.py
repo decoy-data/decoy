@@ -162,9 +162,12 @@ def test_a_blocked_project_run_keeps_the_verdict_beside_the_run_folder(tmp_path:
     (report,) = (root / "out" / "orders").glob("*.post-scan.json")
     post = _body(result)["post_scan"]
     assert post["report"] is None
+    # The config path chose the project root and the pipeline folder, so no path is shown.
     assert post["report_location"] == {
         "kind": "strict_report",
         "run_id": report.name.removesuffix(".post-scan.json"),
+        "project": "config_dir_marker",
+        "pipeline": "member_path",
     }
     assert runs(root) == []
     assert latest(root) is None

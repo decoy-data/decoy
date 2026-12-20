@@ -350,7 +350,13 @@ def execute(ctx: RunContext) -> None:
     # After the gate and before the first write, open the run folder, claim and `out/`.
     # A fixed `--out-dir` was already opened before prepare could read a source.
     if ctx.layout is None:
-        ctx.layout = open_run_layout(ctx.config, ctx.config_dict, ctx.invocation_id)
+        ctx.layout = open_run_layout(
+            ctx.config,
+            ctx.config_dict,
+            ctx.invocation_id,
+            selected=None if ctx.pipeline is None else ctx.pipeline.project,
+            given_as=ctx.given_as,
+        )
     layout = ctx.layout
     ctx.execution_started = True
     # Before the first write: a crashed batch's journal is recovered or refused,

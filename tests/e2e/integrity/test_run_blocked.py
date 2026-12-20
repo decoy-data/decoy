@@ -163,7 +163,9 @@ def test_blocked_run_writes_the_report_in_the_run_folder_it_never_published_to(
     assert post["report"] is None
     stem = report.name.removesuffix(".post-scan.json")
     if pointer_supported():
-        assert post["report_location"] == {"kind": "strict_report", "run_id": stem}
+        where = post["report_location"]
+        assert where["kind"] == "strict_report" and where["run_id"] == stem
+        assert set(where) == {"kind", "run_id", "project", "pipeline"}
     else:
         assert post["report_location"] == {
             "kind": "default_report",

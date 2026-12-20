@@ -6,7 +6,6 @@ a field keeps the name of the local it replaced, leading underscore included. Sl
 misspelled field raise `AttributeError` instead of quietly adding an attribute.
 """
 
-import os
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
@@ -21,8 +20,6 @@ from decoy._safe_messages import (
     fallback_text,
     label_of,
     message_of,
-    name_text,
-    path_text,
     token_text,
 )
 from decoy.cli.gate import GateFinding
@@ -32,14 +29,12 @@ from decoy.cli.io import (
     Ledger,
     OutputPlacement,
     PipelineRef,
-    PublishedOutput,
     ReportDestination,
     RunLayout,
     parse_flags,
     pipeline_label,
     resolve_path,
 )
-from decoy.cli.run._error_members import location_member
 from decoy.ui.output import ErrorContext, OutputState, error_context
 from decoy.ui.theme import warn
 from decoy.ui.usage_text import TypedBadParameter
@@ -374,103 +369,6 @@ class RunContext:
         if code not in CLI_WARNING_CODES and code not in (DELIVERY_ROLLED_BACK, DRIFT_NOT_CHECKED):
             raise ValueError(f"unknown CLI warning code: {code!r}")
         self._cli_warnings.append({"code": code, "message": message})
-
-    def published_members(self) -> dict:
-        """The `--json` `outputs` and `output_dir` members (plan 3.6.1 C), from the publication
-        ledger only: an opened folder is not evidence that a file exists.
-
-        Nothing published gives no member. `output_dir` appears only when a listed file is
-        below the run folder or `--out-dir`; absolute paths are listed without it.
-        """
-        shown = shown_published(self)
-        if not shown:
-            return {}
-        files = [Path(path).resolve() for path in shown.values()]
-        members: dict = {"outputs": [{"table": t, "path": str(f)} for t, f in zip(shown, files)]}
-        folder = self.layout.output_dir() if self.layout is not None else None
-        if folder is not None and any(folder in f.parents for f in files):
-            members["output_dir"] = str(folder)
-        return members
-
-    def output_entry(self, path: "os.PathLike[str] | str") -> "PublishedOutput | None":
-        """The ledger entry for the file at `path`, or None when this run published no such file."""
-        resolved = Path(path).resolve()
-        return next(
-            (e for e in self._published.values() if Path(e.path).resolve() == resolved), None
-        )
-
-    def output_ref(self, path: "os.PathLike[str] | str") -> str:
-        """A published file as the run folder (or `--out-dir`) names it, else its file name.
-
-        The one projection a failure document and a failure envelope use for an output: the
-        folder itself is never part of it, so a `--out-dir` the user typed cannot ride along in a
-        child path. The ledger entry says which: a file placed under the run folder or `--out-dir`
-        is named below it; an absolute target, or a file no entry covers, shows its file name."""
-        resolved = Path(path).resolve()
-        entry = self.output_entry(resolved)
-        folder = self.layout.output_dir() if self.layout is not None else None
-        if (
-            entry is not None
-            and entry.location.lookup()["root"] != "declared_target"
-            and folder is not None
-            and folder in resolved.parents
-        ):
-            return resolved.relative_to(folder).as_posix()
-        return resolved.name
-
-    def output_lookup(self, path: "os.PathLike[str] | str") -> operands.PublicLocation | None:
-        """The lookup of an absolute target (its leaf cannot find it), else None: a file under
-        the output folder is found by `output_location` and its relative path."""
-        entry = self.output_entry(path)
-        if entry is None or entry.location.lookup()["root"] != "declared_target":
-            return None
-        return entry.location
-
-    def outputs_in_folder(self, shown: Ledger) -> bool:
-        """Whether a listed file was placed under the output folder (not at an absolute target)."""
-        folder = self.layout.output_dir() if self.layout is not None else None
-        return folder is not None and any(
-            e.location.lookup()["root"] != "declared_target" for e in shown.values()
-        )
-
-    def _output_member(self, table: str, path: "os.PathLike[str] | str") -> ErrorContext:
-        member = error_context(table=name_text(table), path=path_text(self.output_ref(path)))
-        lookup = self.output_lookup(path)
-        if lookup is not None:
-            member["location"] = location_member(lookup)
-        return member
-
-    def failure_output_members(self) -> ErrorContext:
-        """The `outputs` and `output_dir` members of a failure envelope, from the ledger only.
-
-        Each output is named relative to the output root (`output_ref`), the root goes through
-        the path rule on its own, and nothing published gives no member."""
-        shown = shown_published(self)
-        members = error_context()
-        if not shown:
-            return members
-        members["outputs"] = [self._output_member(table, path) for table, path in shown.items()]
-        folder = self.layout.output_dir() if self.layout is not None else None
-        if folder is not None and self.outputs_in_folder(shown):
-            members["output_dir"] = path_text(folder)
-            where = output_location(self)
-            if where is not None:
-                members["output_location"] = location_member(where)
-        return members
-
-
-def output_location(ctx: RunContext) -> operands.PublicLocation | None:
-    """The lookup of the folder the relative `outputs` are named under, or None when no folder
-    holds a published file (an absolute target stands alone)."""
-    folder = ctx.layout.output_dir() if ctx.layout is not None else None
-    if folder is None:
-        return None
-    if ctx.out_dir is not None:
-        return operands.out_dir()
-    run = ctx.layout.run if ctx.layout is not None else None
-    if run is not None:
-        return operands.run_folder(operands.owned(run.run_id))
-    return operands.config_dir()
 
 
 def sample_discarded(ctx: RunContext) -> bool:

@@ -332,7 +332,7 @@ class VerifiedResult(dict[str, Any]):
 class VerifiedPayload(Mapping[str, Any]):
     """The inner `result` document of one run: built once, never edited.
 
-    Minted only by `verified_payload` from the engine's own validated `RunResult`, so a plain
+    Minted only by `verified_payload` from the engine's own validated run result, so a plain
     mapping is never a result document. It keeps the canonical JSON text and hands out a fresh
     copy on every read, so a caller that mutates what it got changes nothing the library, the
     `--result` file and the `--json` member share.
@@ -350,7 +350,7 @@ class VerifiedPayload(Mapping[str, Any]):
         loaded: dict[str, Any] = _json.loads(self._text)
         return loaded
 
-    def __getitem__(self, name: str) -> Any:
+    def __getitem__(self, name: str) -> object:
         return self.to_json()[name]
 
     def __iter__(self) -> Iterator[str]:
@@ -363,19 +363,18 @@ class VerifiedPayload(Mapping[str, Any]):
         return (dict, (self.to_json(),))
 
 
-def _run_result_type() -> type:
-    from decoy_engine import RunResult
-
-    return RunResult
+def _is_engine_run_result(document: object) -> bool:
+    """Whether `document` is a model of the engine's run-result package, by the class's home."""
+    return type(document).__module__.split(".")[:2] == ["decoy_engine", "run_result"]
 
 
 def verified_payload(document: object, payload: Mapping[str, Any]) -> VerifiedPayload:
-    """Mint the inner payload of a run from the engine's `RunResult` and its guarded projection.
+    """Mint the inner payload of a run from the engine's run result and its guarded projection.
 
     `document` must be the engine model (a plain mapping is refused); `payload` is its
     projection after the CLI's own value-free guard. Only the run-result builder calls this."""
-    if not isinstance(document, _run_result_type()):
-        raise TypeError("a result payload is minted from the engine RunResult")
+    if not _is_engine_run_result(document):
+        raise TypeError("a result payload is minted from the engine run result")
     return VerifiedPayload(_json.dumps(dict(payload), sort_keys=False), _CONTEXT_KEY)
 
 
@@ -423,6 +422,51 @@ def error_context(**members: object) -> ErrorContext:
     miss. Spread only another `error_context` result (`**other`).
     """
     return ErrorContext(members, _CONTEXT_KEY)
+
+
+@dataclass(frozen=True)
+class Classified:
+    """One field a producer classified once.
+
+    `plain` is what a document that shows its values carries; `typed` is the leaf an error
+    document takes in its place (typed text, an owned word, a number). The producer says which
+    by building the leaf (`decoy.ui.records`), so no later step guesses a field's kind again.
+    """
+
+    plain: object
+    typed: object
+
+
+def _projected(node: object, *, typed: bool) -> object:
+    if isinstance(node, Classified):
+        return node.typed if typed else node.plain
+    if isinstance(node, ErrorContext):
+        members = {key: _projected(value, typed=typed) for key, value in node.items()}
+        return ErrorContext(members, _CONTEXT_KEY) if typed else members
+    if isinstance(node, (list, tuple)):
+        return [_projected(item, typed=typed) for item in node]
+    return node
+
+
+def typed_record(record: ErrorContext) -> ErrorContext:
+    """A producer's record as an error document takes it: every classified field as its typed
+    leaf. A plain mapping is refused: its fields carry no classification."""
+    if not isinstance(record, ErrorContext):
+        raise TypeError("a record is built with error_context")
+    shown = _projected(record, typed=True)
+    if not isinstance(shown, ErrorContext):
+        raise TypeError("a record is built with error_context")
+    return shown
+
+
+def plain_record(record: ErrorContext) -> dict[str, Any]:
+    """The same record as an ordinary document shows it: every classified field as its value."""
+    if not isinstance(record, ErrorContext):
+        raise TypeError("a record is built with error_context")
+    shown = _projected(record, typed=False)
+    if not isinstance(shown, dict):
+        raise TypeError("a record is built with error_context")
+    return shown
 
 
 def _context_key(mapping: Mapping[Any, Any], raw: object) -> object:

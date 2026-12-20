@@ -35,10 +35,10 @@ _TEXTUAL = {"str", "repr", "format"}
 _MODES = {"rule"}
 # Each approved `RawPath(...)`: (file, enclosing function, the operand's source).
 RAW_PATH_SITES = {
-    ("cli/io/_layout.py", "pipeline_name_for", "yaml_rel"),
-    ("cli/io/_layout.py", "pipeline_name_for", "other"),
+    ("cli/io/_member_file.py", "name_pipeline", "yaml_rel"),
+    ("cli/io/_member_file.py", "name_pipeline", "other"),
     ("cli/io/_layout.py", "open", "other"),
-    ("cli/io/_layout.py", "place_target", "raw"),
+    ("cli/io/_layout.py", "_place", "raw"),
     ("cli/io/_pipelines.py", "_operand", "NOT_SHOWN"),
     ("cli/io/_placement.py", "layout_issues", "raw"),
 }

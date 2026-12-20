@@ -142,8 +142,9 @@ def test_a_failure_after_publication_names_outputs_relative_to_the_run_folder(
     (folder,) = (root / "out").rglob(where["run_id"])
     assert (folder / "masked.csv").read_text(encoding="utf-8").splitlines()[0] == '"code"'
     _absent(result.stderr, json.dumps(body["outputs"]), json.dumps(body["result"]))
-    # The folder is its own member and passes the path rule on its own (not an operand here).
-    assert Path(body["output_dir"]).parent == (root / "out" / "orders").resolve()
+    # The config path chose the root and the folder, so no absolute folder is shown.
+    assert "output_dir" not in body
+    assert (where["project"], where["pipeline"]) == ("config_dir_marker", "member_path")
 
 
 # -- finding 5: a notify host and the config path stay out of streams and the event ------------

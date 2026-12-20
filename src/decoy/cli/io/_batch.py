@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     from decoy_engine.publication import DeliveryReceipt, StageDecision
     from decoy_engine.safe_output import SafeText
 
-    from decoy.cli.io._report_destination import ReportDestination
+    from decoy.cli.io.delivery._report_destination import ReportDestination
 
 JOURNAL_NAME = ".decoy-batch.journal"
 _SCHEMA = 3
