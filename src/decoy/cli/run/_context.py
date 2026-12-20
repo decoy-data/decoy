@@ -136,6 +136,30 @@ class DeliveryRefusal(RunRefusal):
     category = "runtime"
 
 
+class Disclosure(str, Enum):
+    """How much of the invocation a terminal output may repeat.
+
+    `RESTRICTED` holds for a run that ended in an error and for a run whose verdict is findings
+    (exit 4): neither prints, writes or sends text derived from an operand (the config file name
+    above all). `ORDINARY` is the success output. `select_disclosure` is the one place that
+    decides; the document builder, the notification event, the human renderer and the JSON
+    renderer all take the result and none re-derives it.
+    """
+
+    ORDINARY = "ordinary"
+    RESTRICTED = "restricted"
+
+
+def select_disclosure(*, failed: bool, blocking_failed: bool) -> Disclosure:
+    """The disclosure of this run's terminal output.
+
+    `failed` is true on error entry (an exception or a typed refusal). `blocking_failed` is the
+    existing blocking decision (`_deliver.blocking_failed`: enforced failed checks or a withheld
+    delivery), which a completed run reaches without an exception.
+    """
+    return Disclosure.RESTRICTED if failed or blocking_failed else Disclosure.ORDINARY
+
+
 class Mode(str, Enum):
     mask = "mask"
     generate = "generate"

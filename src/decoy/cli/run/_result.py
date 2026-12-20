@@ -33,6 +33,7 @@ from decoy.cli import exit_codes
 from decoy.cli.exit_codes import run_exit_code
 from decoy.cli.io import RESULT_PREFIX, declared_format, result_not_replaceable
 from decoy.cli.run._context import (
+    Disclosure,
     RunContext,
     delivery_withheld,
     library_choice,
@@ -90,8 +91,8 @@ class Document:
     payload: dict | None
     status: dict
     exit_code: int
-    # A failed run: the file is announced by its role, never by the path the user typed.
-    failed: bool = False
+    # A restricted run: the file is announced by its role, never by the path the user typed.
+    restricted: bool = False
 
 
 def collect(ctx: RunContext) -> Callable[[Any], None]:
@@ -179,7 +180,7 @@ def _config(ctx: RunContext) -> dict:
     return ctx.raw_cfg if ctx.raw_cfg is not None else {}
 
 
-def _config_ref(ctx: RunContext, config: dict, *, failed: bool) -> Any:
+def _config_ref(ctx: RunContext, config: dict, *, restricted: bool) -> Any:
     from decoy_engine import ConfigRef, pipeline_config_hash
     from decoy_engine.reasons import approve_name
 
@@ -191,11 +192,11 @@ def _config_ref(ctx: RunContext, config: dict, *, failed: bool) -> Any:
         except Exception:
             return None
 
-    # The config's file name is the positional operand. A failure document carries none, so the
+    # The config's file name is the positional operand. A restricted document carries none, so the
     # library record, the `--result` file and the `--json` member are one document that names no
     # operand; the hashes still identify the config.
     return ConfigRef(
-        name=None if failed else approve_name(ctx.config.name),
+        name=None if restricted else approve_name(ctx.config.name),
         file_sha256=attempt(lambda: hash_file(ctx.config)),
         semantic_hash=attempt(lambda: pipeline_config_hash(config)),
     )
@@ -245,6 +246,7 @@ def _build(
     blocking_failed: bool,
     vault_failed: bool,
     early: bool,
+    disclosure: Disclosure,
     blocked: PostScanBlock | None = None,
 ) -> tuple[dict, int]:
     from decoy_engine import Links, route_summary
@@ -270,7 +272,9 @@ def _build(
         tables=tables,
         execution_result=execution if blocked is None else _blocked_facts(blocked),
         failure=FailureInput(category, reason, error_class) if failed else None,  # type: ignore[arg-type]
-        config_ref=None if early else _config_ref(ctx, config, failed=failed),
+        config_ref=None
+        if early
+        else _config_ref(ctx, config, restricted=disclosure is Disclosure.RESTRICTED),
         producer=_cli_version,
         invocation_id=ctx.invocation_id,
         exit_map=exit_codes.RUN_EXIT_MAP,
@@ -324,6 +328,7 @@ def _with_verdict_blocking(document: _D, blocked: PostScanBlock, after: int) -> 
 def build(
     ctx: RunContext,
     *,
+    disclosure: Disclosure,
     category: str | None = None,
     reason: Any = None,
     error_class: str | None = None,
@@ -337,6 +342,9 @@ def build(
     `blocked` is a `PostScanBlockedError` of a run that also ran a pre-scan: its report becomes
     the post-scan check after the pre-scan check. Without it the document is as before.
 
+    `disclosure` is the run's one disclosure decision (`select_disclosure`); a restricted
+    document names no config operand.
+
     `early` marks a refusal that came before the config was read: the document has no config,
     no table and no route.
 
@@ -345,7 +353,15 @@ def build(
     """
     try:
         payload, code = _build(
-            ctx, category, reason, error_class, blocking_failed, vault_failed, early, blocked
+            ctx,
+            category,
+            reason,
+            error_class,
+            blocking_failed,
+            vault_failed,
+            early,
+            disclosure,
+            blocked,
         )
     except Exception as exc:
         if ctx.state.mode is not OutputMode.quiet:
@@ -356,9 +372,9 @@ def build(
             None,
             dict(_FAILED),
             run_exit_code(category, blocking_failed=blocking_failed),
-            failed=category is not None,
+            restricted=disclosure is Disclosure.RESTRICTED,
         )
-    return Document(payload, dict(_BUILT), code, failed=category is not None)
+    return Document(payload, dict(_BUILT), code, restricted=disclosure is Disclosure.RESTRICTED)
 
 
 def _placement_refused(ctx: RunContext) -> str | None:
@@ -470,7 +486,7 @@ def _write_file(ctx: RunContext, document: Document) -> Document:
         status["file"] = "written"
         if ctx.state.mode is OutputMode.default:
             # A failure names the file by its flag: the path is an operand of a refused run.
-            shown = "written to the --result file" if document.failed else str(ctx.result)
+            shown = "written to the --result file" if document.restricted else str(ctx.result)
             ctx.state.console.print("Result:", shown, markup=False)
     else:
         status["file"] = "failed"

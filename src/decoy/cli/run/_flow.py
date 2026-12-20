@@ -40,6 +40,7 @@ from decoy.cli.run._context import (
     UsageRefusal,
     parameter_fallback_text,
     sample_discarded,
+    select_disclosure,
 )
 from decoy.cli.run._notify import (
     _begin_trace,
@@ -323,10 +324,13 @@ def _phases(ctx: RunContext) -> None:
         _evidence.write_evidence(ctx)
         _render.commit_latest(ctx)
 
+    # Chosen once, now that delivery has settled: the notification and the render share it.
+    disclosure = select_disclosure(failed=False, blocking_failed=_deliver.blocking_failed(ctx))
     ctx.notify_results = _dispatch_run_notifications(
         ctx.notify_channels,
         notify_on=ctx.notify_on.value,
         status="success",
+        disclosure=disclosure,
         config_path=ctx.config_str,
         row_count=ctx._notify_row_count,
         started_at=ctx._run_started_at,
@@ -335,4 +339,4 @@ def _phases(ctx: RunContext) -> None:
         state=ctx.state,
     )
 
-    _render.finish(ctx)
+    _render.finish(ctx, disclosure)

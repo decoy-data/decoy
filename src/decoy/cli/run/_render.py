@@ -9,7 +9,14 @@ from rich.text import Text
 from decoy.cli import gen
 from decoy.cli.io import post_scan_members, print_post_scan, shown_path
 from decoy.cli.run import _deliver, _result
-from decoy.cli.run._context import RunContext, outputs_shown, sample_discarded
+from decoy.cli.run._context import (
+    Disclosure,
+    RunContext,
+    outputs_shown,
+    sample_discarded,
+    select_disclosure,
+    shown_published,
+)
 from decoy.cli.run._error_members import CLEANUP_CODE
 from decoy.cli.run._pre_scan import PreScanVerdictView, pre_scan_member
 from decoy.cli.run._prepare import _has_kind
@@ -72,8 +79,16 @@ def commit_latest(ctx: RunContext) -> None:
             ctx.state.err_console.print(warn("warning:"), Text(f"{item.code}: {item.message}"))
 
 
-def _where_written(ctx: RunContext) -> dict:
-    """The plan 7.6 `--json` members: the ledger's files and folder, project and pipeline."""
+def _where_written(ctx: RunContext, disclosure: Disclosure) -> dict:
+    """The plan 7.6 `--json` members: the ledger's files and folder, project and pipeline.
+
+    A restricted run names each file relative to its output folder and names no folder, project
+    or pipeline: those carry the `--out-dir`, the project root and the config name.
+    """
+    if disclosure is Disclosure.RESTRICTED:
+        shown = shown_published(ctx)
+        outputs = [{"table": t, "path": ctx.output_ref(p)} for t, p in shown.items()]
+        return {**({"outputs": outputs} if outputs else {}), "project": None, "pipeline": None}
     described = (
         ctx.layout.describe(ctx.given_as)
         if ctx.layout is not None
@@ -82,12 +97,27 @@ def _where_written(ctx: RunContext) -> dict:
     return {**ctx.published_members(), **described}
 
 
-def _library_facts(outcome: Any) -> list[tuple[str, str]]:
-    """The run card's `Library` line (plan 4.16: a default write is always named)."""
+def _tables(ctx: RunContext, disclosure: Disclosure) -> list[dict]:
+    """The table records both renderers show; a restricted run shows each path relative to its
+    output folder."""
+    tables = _deliver.shown_tables(ctx)
+    if disclosure is Disclosure.ORDINARY:
+        return tables
+    return [
+        {**r, "path": None if r["path"] is None else ctx.output_ref(Path(r["path"]))}
+        for r in tables
+    ]
+
+
+def _library_facts(outcome: Any, disclosure: Disclosure) -> list[tuple[str, str]]:
+    """The run card's `Library` line (plan 4.16: a default write is always named). A restricted
+    run names the evidence id only: the root is a path the user may have typed."""
     if outcome is None or outcome.status == "skipped":
         return []
     if outcome.status == "failed":
         return [("Library", f"not stored ({outcome.code})")]
+    if disclosure is Disclosure.RESTRICTED:
+        return [("Library", f"evidence {outcome.evidence[7:19]}")]
     return [("Library", f"evidence {outcome.evidence[7:19]} in {shown_path(outcome.root)}")]
 
 
@@ -148,11 +178,16 @@ def _generation_fact(block: dict) -> str:
     return f"{block['route']} ({first['table']}.{first['column']}: {first['code']}{more})"
 
 
-def finish(ctx: RunContext) -> None:
-    """Render the success result and apply the `--check-output-enforce` exit mapping."""
+def finish(ctx: RunContext, disclosure: Disclosure) -> None:
+    """Render the completed run and apply the `--check-output-enforce` exit mapping.
+
+    `disclosure` is the decision `_flow` took once, after delivery settled and before the
+    notification; a run whose verdict is findings renders restricted.
+    """
     # The exit integer is the document's (`_blocking_failed` decides findings, 4); it applies
     # AFTER the requested sections render and the outputs and evidence are already written.
-    document = _result.build(ctx, blocking_failed=_blocking_failed(ctx))
+    restricted = disclosure is Disclosure.RESTRICTED
+    document = _result.build(ctx, disclosure=disclosure, blocking_failed=_blocking_failed(ctx))
     _qm = _deliver.shown_quality(ctx)
     withheld_sample = sample_discarded(ctx)
     # A discarded sample withholds names too, like the plan and the fidelity reports.
@@ -172,21 +207,25 @@ def finish(ctx: RunContext) -> None:
         payload: dict = {
             "command": "run",
             "status": "ok",
-            "config": ctx.config_str,
+            "config": None if restricted else ctx.config_str,
             "mode": ctx.yaml_mode,
             "elapsed_s": round(ctx.elapsed, 3),
-            "tables": _deliver.shown_tables(ctx),
+            "tables": _tables(ctx, disclosure),
             "warnings": _warnings,
-            **_where_written(ctx),
+            **_where_written(ctx, disclosure),
         }
         payload["resources"] = ctx._resources_record
         if ctx._pre_scan is not None:
             payload["pre_scan"] = pre_scan_member(ctx._pre_scan)
-        payload.update(post_scan_members(ctx._post_scan, _deliver.shown_report(ctx)))
+        report_path = None if restricted else _deliver.shown_report(ctx)
+        payload.update(post_scan_members(ctx._post_scan, report_path))
         if checks is not None:
             payload["validation"] = checks
         if ctx.library_outcome is not None:
-            payload["library"] = ctx.library_outcome.to_json()
+            library = ctx.library_outcome.to_json()
+            payload["library"] = (
+                {k: v for k, v in library.items() if k != "root"} if restricted else library
+            )
         if ctx._subset_metrics is not None:
             payload["subset"] = ctx._subset_metrics
         if ctx.notify_channels:
@@ -221,19 +260,19 @@ def finish(ctx: RunContext) -> None:
         return
 
     facts = [
-        ("Pipeline", ctx.config.name),
+        *([] if restricted else [("Pipeline", ctx.config.name)]),
         ("Mode", ctx.yaml_mode),
         ("Elapsed", f"{ctx.elapsed:.2f}s"),
-        ("Tables", str(len(_deliver.shown_tables(ctx)))),
+        ("Tables", str(len(_tables(ctx, disclosure)))),
         (
             "Rows",
             "n/a (chunked)"
             if ctx.chunked
-            else str(sum(r["rows"] for r in _deliver.shown_tables(ctx))),
+            else str(sum(r["rows"] for r in _tables(ctx, disclosure))),
         ),
-        ("Files", str(sum(1 for r in _deliver.shown_tables(ctx) if r["path"] is not None))),
+        ("Files", str(sum(1 for r in _tables(ctx, disclosure) if r["path"] is not None))),
     ]
-    if ctx.layout is not None:
+    if ctx.layout is not None and not restricted:
         facts.extend(ctx.layout.summary_facts(outputs=outputs_shown(ctx)))
     if _warnings:
         facts.append(("Warnings", str(len(_warnings))))
@@ -241,7 +280,7 @@ def finish(ctx: RunContext) -> None:
         facts.append(("Pre-scan", _pre_scan_fact(ctx._pre_scan)))
     if checks is not None:
         facts.append(("Checks", check_results.summary(checks)))
-    facts.extend(_library_facts(ctx.library_outcome))
+    facts.extend(_library_facts(ctx.library_outcome, disclosure))
     if ctx._native_route is not None:
         facts.append(("Route", ctx._native_route.label))
     if ctx._sink_fact is not None:
@@ -271,8 +310,15 @@ def finish(ctx: RunContext) -> None:
     render_table_lines(
         ctx.state,
         [
-            {**r, "path": shown_path(Path(r["path"]).resolve()) if r["path"] else None}
-            for r in _deliver.shown_tables(ctx)
+            {
+                **r,
+                "path": r["path"]
+                if restricted
+                else shown_path(Path(r["path"]).resolve())
+                if r["path"]
+                else None,
+            }
+            for r in _tables(ctx, disclosure)
         ],
     )
     render_draw_lines(ctx.state, draws)
@@ -280,7 +326,7 @@ def finish(ctx: RunContext) -> None:
     render_warnings(ctx.state, [w for w in _warnings if w["code"] != CLEANUP_CODE])
     for line in () if checks is None else check_results.detail_lines(checks):
         ctx.state.console.print(line, markup=False, highlight=False, soft_wrap=True)
-    print_post_scan(ctx.state, ctx._post_scan, _deliver.shown_report(ctx))
+    print_post_scan(ctx.state, ctx._post_scan, None if restricted else _deliver.shown_report(ctx))
     if ctx.explain_plan and not withheld_sample:
         render_execution_route(ctx.state, _qm.get("execution_plan"))
     if ctx.fidelity and not withheld_sample:
@@ -302,7 +348,7 @@ def finish_preview(ctx: RunContext) -> None:
         ctx._ev_engine_warnings,
         _seed_warnings(ctx.raw_cfg, key_in_effect=ctx.resolver is not None),
     )
-    document = _result.build(ctx)
+    document = _result.build(ctx, disclosure=select_disclosure(failed=False, blocking_failed=False))
     checks = _checks(ctx)
     if ctx.state.mode is OutputMode.json:
         payload = {

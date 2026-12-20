@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from decoy._env_flags import env_int, whole_number_problem
 from decoy._safe_messages import SafeMessageError, SinkMissError, message_of
 from decoy.cli.extras import MissingExtraError, translate_missing_extra
-from decoy.cli.run._context import RunContext, UsageRefusal
+from decoy.cli.run._context import Disclosure, RunContext, UsageRefusal
 from decoy.ui.output import OutputMode
 from decoy.ui.theme import warn
 
@@ -152,6 +152,7 @@ def _dispatch_run_notifications(
     *,
     notify_on: str,
     status: str,
+    disclosure: Disclosure,
     config_path: str | None,
     row_count: int | None,
     started_at,
@@ -167,7 +168,7 @@ def _dispatch_run_notifications(
     is reflected in the returned per-channel results (D2 -- "alerting must
     never take a job down", mirrors dispatcher.py:14-17). Returns `[]`
     when no --notify channels were configured, or when --notify-on filters
-    out this outcome.
+    out this outcome. A restricted `disclosure` sends no config path, whatever the caller passes.
     """
     if not channels:
         return []
@@ -180,7 +181,7 @@ def _dispatch_run_notifications(
     try:
         event = build_run_event(
             status=status,
-            config_path=config_path,
+            config_path=None if disclosure is Disclosure.RESTRICTED else config_path,
             row_count=row_count,
             started_at=started_at,
             finished_at=finished_at,
@@ -206,6 +207,9 @@ def _dispatch_run_notifications(
                     state.err_console.print(
                         warn("warning:"), f"notify {r.kind} did not deliver{detail}", markup=False
                     )
+        if disclosure is Disclosure.RESTRICTED:
+            # The target host is part of the URL or address the user typed.
+            return [{"kind": r.kind, "delivered": r.delivered} for r in results]
         return [
             {"kind": r.kind, "delivered": r.delivered, "target_host": r.target_host}
             for r in results

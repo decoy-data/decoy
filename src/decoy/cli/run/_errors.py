@@ -44,6 +44,7 @@ from decoy.cli.run._context import (
     RunContext,
     RunRefusal,
     parameter_fallback_text,
+    select_disclosure,
 )
 from decoy.cli.run._error_members import (
     blocked_members,
@@ -362,8 +363,11 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     failure = _failure_reason(exc, engine_exc)
     record = failure.record
     verdict = _exit_codes.is_blocking_verdict(exc)
+    # Chosen on error entry, before the blocked-report handling below and before any output.
+    disclosure = select_disclosure(failed=True, blocking_failed=verdict)
     document = _result.build(
         ctx,
+        disclosure=disclosure,
         category=category,
         reason=record,
         error_class=type(exc).__name__,
@@ -409,6 +413,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         ctx.notify_channels,
         notify_on=ctx.notify_on.value,
         status="failure",
+        disclosure=disclosure,
         config_path=None,
         row_count=None,
         started_at=ctx._run_started_at,
@@ -542,7 +547,11 @@ def refused(ctx: RunContext, refusal: RunRefusal) -> NoReturn:
     names flags and codes only, so its text goes to the terminal and the envelope as is.
     """
     document = _result.build(
-        ctx, category=refusal.category, error_class=type(refusal).__name__, early=_early(ctx)
+        ctx,
+        disclosure=select_disclosure(failed=True, blocking_failed=False),
+        category=refusal.category,
+        error_class=type(refusal).__name__,
+        early=_early(ctx),
     )
     if isinstance(refusal, (EvidenceWriteRefusal, IntegrityWriteRefusal)):
         # The outputs are already written, so the error shows in every mode, `--quiet` included.
@@ -572,7 +581,13 @@ def bad_parameter(ctx: RunContext, exc: typer.BadParameter) -> NoReturn:
     Click no longer prints this error, so the run result is the only output. The text is the
     typed text the refusal was raised with (a flag and a rule, never the value given).
     """
-    document = _result.build(ctx, category="parameter", error_class=type(exc).__name__, early=True)
+    document = _result.build(
+        ctx,
+        disclosure=select_disclosure(failed=True, blocking_failed=False),
+        category="parameter",
+        error_class=type(exc).__name__,
+        early=True,
+    )
     _result.finish_error(
         ctx,
         document,
@@ -589,7 +604,12 @@ def interrupted(ctx: RunContext) -> None:
     record = _failure_reason(KeyboardInterrupt(), KeyboardInterrupt()).record
     early = _early(ctx)
     document = _result.build(
-        ctx, category="cancelled", reason=record, error_class="KeyboardInterrupt", early=early
+        ctx,
+        disclosure=select_disclosure(failed=True, blocking_failed=False),
+        category="cancelled",
+        reason=record,
+        error_class="KeyboardInterrupt",
+        early=early,
     )
     context = error_context()
     if record is not None:
