@@ -30,10 +30,11 @@ import typer
 from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
 from decoy._config_file import ConfigFileError, load_pipeline, read_config_bytes
 from decoy._safe_messages import atomic_write_text, label_of
-from decoy._safe_slots import name_slot, path_slot, token_slot
+from decoy._safe_slots import name_slot, token_slot
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io._layout import RunLayout, shown_path
 from decoy.cli.io._run_outputs import implicit_report_path
+from decoy.operands import PublicLocation
 from decoy.ui.output import OutputMode, OutputState, emit_error
 from decoy.ui.theme import warn
 
@@ -191,8 +192,7 @@ def _write(
     return cast(
         "SafeText",
         SafeText.literal_template(
-            "could not write the post-scan report {path}: {reason}",
-            paths={"path": path_slot(path)},
+            "could not write the post-scan report: {reason}",
             texts={"reason": reason},
         ),
     )
@@ -226,17 +226,33 @@ def _detectors(report: Mapping[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
-def post_scan_members(report: Mapping[str, Any] | None, path: Path | None) -> dict[str, Any]:
-    """The run `--json` `post_scan` member: detectors, severity counts and the report path."""
+def post_scan_members(
+    report: Mapping[str, Any] | None,
+    path: Path | None,
+    location: PublicLocation | None = None,
+) -> dict[str, Any]:
+    """The run `--json` `post_scan` member: detectors, severity counts and the report path.
+
+    `report` stays a nullable string. With a `location` (a failed or findings run) it is null and
+    `report_location` is the lookup of the file that was published: the default path carries the
+    config stem, which is an operand."""
     if report is None:
         return {}
     counts = {k: int(report.get(f"{k}_count") or 0) for k in _COUNTS}
-    where = str(path.resolve()) if path is not None else None
-    return {"post_scan": {"detectors": _detectors(report), "counts": counts, "report": where}}
+    member: dict[str, Any] = {"detectors": _detectors(report), "counts": counts}
+    if location is None:
+        member["report"] = str(path.resolve()) if path is not None else None
+    else:
+        member["report"] = None
+        member["report_location"] = location.lookup()
+    return {"post_scan": member}
 
 
-def post_scan_line(report: Mapping[str, Any], path: Path | None) -> str:
-    """`Post-scan: regex; ner en_core_web_sm 3.8.0. 2 warnings, 0 fail. Report: <path>`."""
+def post_scan_line(report: Mapping[str, Any], path: Path | None, *, role_only: bool = False) -> str:
+    """`Post-scan: regex; ner en_core_web_sm 3.8.0. 2 warnings, 0 fail. Report: <path>`.
+
+    `role_only` (a failed or findings run) says `written` instead of the path: the path of a
+    default report carries the config name."""
     names = [
         " ".join(str(p) for p in (d["source"], d["model_id"], d["model_version"]) if p)
         for d in _detectors(report)
@@ -244,18 +260,26 @@ def post_scan_line(report: Mapping[str, Any], path: Path | None) -> str:
     warnings = int(report.get("warning_count") or 0)
     fails = int(report.get("fail_count") or 0)
     plural = "" if warnings == 1 else "s"
-    where = shown_path(path.resolve()) if path is not None else "not written"
+    if path is None:
+        where = "not written"
+    else:
+        where = "written" if role_only else shown_path(path.resolve())
     return (
         f"Post-scan: {'; '.join(names)}. {warnings} warning{plural}, {fails} fail. Report: {where}"
     )
 
 
 def print_post_scan(
-    state: OutputState, report: Mapping[str, Any] | None, path: Path | None
+    state: OutputState,
+    report: Mapping[str, Any] | None,
+    path: Path | None,
+    *,
+    role_only: bool = False,
 ) -> None:
     """The run card's post-scan line, in the default output mode only."""
     if report is not None and state.mode is OutputMode.default:
-        state.console.print(post_scan_line(report, path), markup=False, soft_wrap=True)
+        line = post_scan_line(report, path, role_only=role_only)
+        state.console.print(line, markup=False, soft_wrap=True)
 
 
 def blocked_run(
@@ -293,7 +317,7 @@ def blocked_run(
         failed = _write(path, report, sha) if path is not None else "no report path"
         written = path if failed is None else None
     if state.mode is not OutputMode.json and state.mode is not OutputMode.quiet:
-        state.err_console.print(post_scan_line(report, written), markup=False)
+        state.err_console.print(post_scan_line(report, written, role_only=True), markup=False)
         if failed is not None:
             state.err_console.print(
                 warn("warning:"), f"{INTEGRITY_WRITE_FAILED}: {failed}", markup=False

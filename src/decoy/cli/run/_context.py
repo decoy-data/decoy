@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import typer
 
-from decoy import _native_gate, _resources
+from decoy import _native_gate, _resources, operands
 from decoy._safe_messages import (
     SafeMessageError,
     fallback_text,
@@ -35,6 +35,7 @@ from decoy.cli.io import (
     pipeline_label,
     resolve_path,
 )
+from decoy.cli.run._error_members import location_member
 from decoy.ui.output import ErrorContext, OutputState, error_context
 from decoy.ui.theme import warn
 from decoy.ui.usage_text import TypedBadParameter
@@ -403,7 +404,54 @@ class RunContext:
         folder = self.layout.output_dir() if self.layout is not None else None
         if folder is not None and any(folder in Path(p).resolve().parents for p in shown.values()):
             members["output_dir"] = path_text(folder)
+            where = output_location(self)
+            if where is not None:
+                members["output_location"] = location_member(where)
         return members
+
+
+def _first_target(ctx: RunContext) -> str | None:
+    """The first declared target's table, the one the default report is placed beside."""
+    config = getattr(ctx, "config_dict", None)
+    targets = config.get("targets") if isinstance(config, dict) else None
+    first = next(iter(targets), None) if isinstance(targets, dict) else None
+    return first if isinstance(first, str) else None
+
+
+def report_location(ctx: RunContext, report: Path) -> operands.PublicLocation | None:
+    """The lookup of the post-scan report this run published at `report`.
+
+    The one choice among the three ways a report lands: `--integrity-out` (a whole file the
+    caller named), the strict side report `out/<pipeline>/<run id>.post-scan.json`, and the default
+    report beside the first target. A failed or findings run shows this instead of the path,
+    because the default path carries the config stem and the other two sit under typed roots.
+    """
+    if ctx.integrity_out is not None:
+        return operands.integrity_out()
+    sink = ctx._sink
+    run = ctx.layout.run if ctx.layout is not None else None
+    if run is not None and sink is not None and sink.report_path == report:
+        return operands.strict_report(operands.owned(run.run_id))
+    table = _first_target(ctx)
+    if table is None:
+        return None
+    # The key is a config table name the reader validated, not text the user typed on the line.
+    root = "out_dir" if ctx.out_dir is not None else "layout"
+    return operands.default_report(operands.owned(table), root)
+
+
+def output_location(ctx: RunContext) -> operands.PublicLocation | None:
+    """The lookup of the folder the relative `outputs` are named under, or None when no folder
+    holds a published file (an absolute target stands alone)."""
+    folder = ctx.layout.output_dir() if ctx.layout is not None else None
+    if folder is None:
+        return None
+    if ctx.out_dir is not None:
+        return operands.out_dir()
+    run = ctx.layout.run if ctx.layout is not None else None
+    if run is not None:
+        return operands.run_folder(operands.owned(run.run_id))
+    return operands.config_dir()
 
 
 def sample_discarded(ctx: RunContext) -> bool:

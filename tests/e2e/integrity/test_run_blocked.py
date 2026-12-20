@@ -126,8 +126,10 @@ def test_blocked_json_envelope_carries_code_report_and_counts(
             {"source": "ner", "model_id": "en_core_web_sm", "model_version": "3.8.0"},
         ],
         "counts": {"pass": 3, "warning": 0, "fail": 1, "error": 0},
-        "report": str(default_report(tmp_path).resolve()),
+        "report": None,
+        "report_location": {"kind": "default_report", "table": "customers", "root": "layout"},
     }
+    assert default_report(tmp_path).is_file()
     assert CANARY not in result.stdout
     assert "residual_pii" not in result.stdout
     assert "outputs" not in doc
@@ -153,7 +155,17 @@ def test_blocked_run_writes_the_report_in_the_run_folder_it_never_published_to(
         assert report.parent.parent.name == "out"
     else:
         (report,) = (tmp_path / "out").rglob("masked/pipeline.post-scan.json")
-    assert json.loads(result.stdout)["post_scan"]["report"] == str(report.resolve())
+    post = json.loads(result.stdout)["post_scan"]
+    assert post["report"] is None
+    stem = report.name.removesuffix(".post-scan.json")
+    if pointer_supported():
+        assert post["report_location"] == {"kind": "strict_report", "run_id": stem}
+    else:
+        assert post["report_location"] == {
+            "kind": "default_report",
+            "table": "customers",
+            "root": "layout",
+        }
     assert list((tmp_path / "out").rglob("*.csv")) == []
 
 

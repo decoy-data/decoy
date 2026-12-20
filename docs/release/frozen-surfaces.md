@@ -63,6 +63,26 @@ These ship and work, and their names and shape may change in a 1.x minor release
 | Python API: `PreScanFailedError` | `SURFACE_MODULES` in `src/decoy/_stability.py` | engine `decoy_engine.profiling` (re-exported by `src/decoy/api.py`) | `tests/e2e/pre_scan_run/test_mask_api.py`, `tests/sentry/release/test_public_census.py` |
 | Engine experimental surfaces in the bundle: the connector SDK (`decoy_engine.sdk`) and the provider registration functions | engine contract 3.6, engine `decoy_engine.contracts.stability` | engine `decoy_engine.sdk` | `tests/sentry/release/test_public_census.py` (no frozen CLI name is an engine experimental object, decided by the engine seam) |
 
+## Lookups in a failed or findings `run` (F31)
+
+A `run` that fails, or that completes with findings (exit 4), prints no text derived from an
+operand. Where it used to print the path of a file, it prints a lookup you resolve from the
+command you ran. Existing scalar fields stay; only sibling fields are added.
+
+- `post_scan.report` stays a nullable string. On such a run it is `null` and
+  `post_scan.report_location` is set when a report was published. `kind` is one of:
+  `default_report` (`table`, `root`): `<parent of that table's target>/<config stem>.post-scan.json`,
+  where `root` is `out_dir` (the `--out-dir` you passed) or `layout` (the run folder, or the config
+  folder for a fixed target); `integrity_out`: the whole file you passed to `--integrity-out`;
+  `strict_report` (`run_id`): `out/<pipeline>/<run_id>.post-scan.json` of the project and pipeline
+  you selected. A successful run keeps the path and adds no lookup.
+- `outputs[].path` stays a string, relative to the output folder. `output_location` names that
+  folder: `out_dir`, `run_folder` (`run_id`: `out/<pipeline>/<run_id>`) or `config_dir`.
+- `config` is `null` and `result.config.name` is `null` on a run that ends in findings; the config
+  hashes stay. The notification event carries no config path and no target host.
+- On the terminal the post-scan line reads `Report: written`, and a result file is announced as
+  `written to the --result file`.
+
 ## Limits of the `--json` snapshot
 
 The snapshot holds key paths and JSON types, never a cell value. Object keys that carry data (a map keyed by

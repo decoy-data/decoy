@@ -12,7 +12,9 @@ from decoy.cli.run import _deliver, _result
 from decoy.cli.run._context import (
     Disclosure,
     RunContext,
+    output_location,
     outputs_shown,
+    report_location,
     sample_discarded,
     select_disclosure,
     shown_published,
@@ -88,7 +90,13 @@ def _where_written(ctx: RunContext, disclosure: Disclosure) -> dict:
     if disclosure is Disclosure.RESTRICTED:
         shown = shown_published(ctx)
         outputs = [{"table": t, "path": ctx.output_ref(p)} for t, p in shown.items()]
-        return {**({"outputs": outputs} if outputs else {}), "project": None, "pipeline": None}
+        where = output_location(ctx) if outputs else None
+        return {
+            **({"outputs": outputs} if outputs else {}),
+            **({"output_location": where.lookup()} if where is not None else {}),
+            "project": None,
+            "pipeline": None,
+        }
     described = (
         ctx.layout.describe(ctx.given_as)
         if ctx.layout is not None
@@ -217,8 +225,11 @@ def finish(ctx: RunContext, disclosure: Disclosure) -> None:
         payload["resources"] = ctx._resources_record
         if ctx._pre_scan is not None:
             payload["pre_scan"] = pre_scan_member(ctx._pre_scan)
-        report_path = None if restricted else _deliver.shown_report(ctx)
-        payload.update(post_scan_members(ctx._post_scan, report_path))
+        report_path = _deliver.shown_report(ctx)
+        where_report = (
+            report_location(ctx, report_path) if restricted and report_path is not None else None
+        )
+        payload.update(post_scan_members(ctx._post_scan, report_path, where_report))
         if checks is not None:
             payload["validation"] = checks
         if ctx.library_outcome is not None:
@@ -326,7 +337,7 @@ def finish(ctx: RunContext, disclosure: Disclosure) -> None:
     render_warnings(ctx.state, [w for w in _warnings if w["code"] != CLEANUP_CODE])
     for line in () if checks is None else check_results.detail_lines(checks):
         ctx.state.console.print(line, markup=False, highlight=False, soft_wrap=True)
-    print_post_scan(ctx.state, ctx._post_scan, None if restricted else _deliver.shown_report(ctx))
+    print_post_scan(ctx.state, ctx._post_scan, _deliver.shown_report(ctx), role_only=restricted)
     if ctx.explain_plan and not withheld_sample:
         render_execution_route(ctx.state, _qm.get("execution_plan"))
     if ctx.fidelity and not withheld_sample:

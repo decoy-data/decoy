@@ -22,7 +22,7 @@ from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Protocol
 
 from decoy import operands
-from decoy._safe_messages import fallback_text, name_text, path_text, token_text
+from decoy._safe_messages import fallback_text, name_text, token_text
 from decoy.ui.output import ErrorContext, error_context, owned_context
 
 if TYPE_CHECKING:
@@ -165,16 +165,27 @@ def validation_member(checks: Mapping[str, Any]) -> ErrorContext:
     )
 
 
-def blocked_members(blocked: Mapping[str, Any]) -> ErrorContext:
+def location_member(location: operands.PublicLocation) -> ErrorContext:
+    """A `PublicLocation` as the tagged fields of a document: each word is the lookup's own
+    closed vocabulary or an allocated id, shown by the token rule."""
+    return owned_context(
+        {operands.owned(k): token_text(operands.owned(v)) for k, v in location.lookup().items()}
+    )
+
+
+def blocked_members(
+    blocked: Mapping[str, Any], location: operands.PublicLocation | None = None
+) -> ErrorContext:
     """The members a post-scan block adds (`io.blocked_run`): its kind, and the `post_scan` record.
 
-    The reason code is the envelope's own `code`; the caller takes it before this runs.
+    The reason code is the envelope's own `code`; the caller takes it before this runs. The
+    report path is never shown on a failure: `report` is null and `report_location` is the lookup
+    of the published file (the default path carries the config stem, an operand).
     """
     members = error_context(error_kind=token_text(operands.owned("post_scan_blocked")))
     post = blocked.get("post_scan")
     if isinstance(post, Mapping):
         counts = post.get("counts") or {}
-        report = post.get("report")
         members["post_scan"] = error_context(
             detectors=[
                 error_context(
@@ -187,8 +198,10 @@ def blocked_members(blocked: Mapping[str, Any]) -> ErrorContext:
             counts=owned_context(
                 {operands.owned(k): _count(counts.get(k)) for k in _POST_SCAN_COUNTS}
             ),
-            report=None if report is None else path_text(report),
+            report=None,
         )
+        if location is not None:
+            members["post_scan"]["report_location"] = location_member(location)
     return members
 
 

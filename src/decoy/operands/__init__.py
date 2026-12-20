@@ -23,7 +23,23 @@ from contextlib import contextmanager
 from enum import Enum
 from pathlib import Path
 
-__all__ = ["Owned", "Source", "active", "matches", "operand_scope", "owned", "record"]
+__all__ = [
+    "Owned",
+    "PublicLocation",
+    "Source",
+    "active",
+    "config_dir",
+    "default_report",
+    "integrity_out",
+    "matches",
+    "operand_scope",
+    "out_dir",
+    "owned",
+    "record",
+    "result_file",
+    "run_folder",
+    "strict_report",
+]
 
 
 class Source(str, Enum):
@@ -137,3 +153,15 @@ def operand_scope() -> Iterator[None]:
         yield
     finally:
         _forms.reset(token)
+
+
+from decoy.operands._location import (  # noqa: E402  (after Owned: the module imports it)
+    PublicLocation,
+    config_dir,
+    default_report,
+    integrity_out,
+    out_dir,
+    result_file,
+    run_folder,
+    strict_report,
+)

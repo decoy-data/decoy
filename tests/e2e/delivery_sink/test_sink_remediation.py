@@ -371,7 +371,13 @@ def test_the_rendered_report_is_where_it_was_written_or_none(tmp_path: Path) -> 
     with mock.patch.object(_deliver, "_gate_withholds", _withhold):
         result = run(yml)
     (report,) = (root / "out" / "orders").glob("*.post-scan.json")
-    assert _body(result)["post_scan"]["report"] == str(report.resolve())
+    post = _body(result)["post_scan"]
+    # Findings never show the path: the lookup names the allocated run id, which is the file name.
+    assert post["report"] is None
+    assert post["report_location"] == {
+        "kind": "strict_report",
+        "run_id": report.name.removesuffix(".post-scan.json"),
+    }
 
 
 # --- 19.5: attempt names --------------------------------------------------------------------

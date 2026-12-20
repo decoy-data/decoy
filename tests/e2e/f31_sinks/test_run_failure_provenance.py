@@ -136,6 +136,11 @@ def test_a_failure_after_publication_names_outputs_relative_to_the_run_folder(
     assert result.exit_code != 0, result.output
     body = _body(result)
     assert body["outputs"] == [{"table": "t", "path": "masked.csv"}], json.dumps(body)
+    where = body["output_location"]
+    assert where["kind"] == "run_folder"
+    # The lookup resolves to the folder that holds the published file.
+    (folder,) = (root / "out").rglob(where["run_id"])
+    assert (folder / "masked.csv").read_text(encoding="utf-8").splitlines()[0] == '"code"'
     _absent(result.stderr, json.dumps(body["outputs"]), json.dumps(body["result"]))
     # The folder is its own member and passes the path rule on its own (not an operand here).
     assert Path(body["output_dir"]).parent == (root / "out" / "orders").resolve()

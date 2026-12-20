@@ -160,7 +160,12 @@ def test_a_blocked_project_run_keeps_the_verdict_beside_the_run_folder(tmp_path:
     root, result = _blocked(tmp_path)
     assert result.exit_code == 4, result.output[-500:]
     (report,) = (root / "out" / "orders").glob("*.post-scan.json")
-    assert _body(result)["post_scan"]["report"] == str(report.resolve())
+    post = _body(result)["post_scan"]
+    assert post["report"] is None
+    assert post["report_location"] == {
+        "kind": "strict_report",
+        "run_id": report.name.removesuffix(".post-scan.json"),
+    }
     assert runs(root) == []
     assert latest(root) is None
     assert litter(root) == []

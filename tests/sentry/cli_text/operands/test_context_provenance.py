@@ -79,3 +79,80 @@ def test_owned_of_a_parameter_is_flagged() -> None:
     assert owned_parameter_calls("def f(name):\n    return operands.owned(name)\n")
     assert owned_parameter_calls("def f(name):\n    return owned(name)\n")
     assert owned_parameter_calls("def f(xs):\n    return [owned(x) for x in xs]\n") == []
+
+
+# -- locations: the lookup of a failed run's files carries no operand text ----------------------
+
+_LOCATION_OWNER = "operands/_location.py"
+_PATH_HELPERS = {"path_slot", "path_text", "shown_path"}
+
+
+def location_constructions(source: str, name: str = "<scratch>") -> list[str]:
+    """A `PublicLocation(...)` call outside its own module: only its factories may mint one."""
+    if name == _LOCATION_OWNER:
+        return []
+    return [
+        f"{name}:{node.lineno}: PublicLocation built outside its factories"
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Call)
+        and getattr(node.func, "id", getattr(node.func, "attr", "")) == "PublicLocation"
+    ]
+
+
+def factory_parts(source: str, name: str = "<scratch>") -> list[str]:
+    """A part of a location that is neither a string literal nor `_owned_part(...)`.
+
+    A factory that passes a config stem or a path through as a fixed part would put an operand
+    in the lookup; every part is either from the closed vocabulary here or a source-owned word.
+    """
+    found: list[str] = []
+    for node in ast.walk(ast.parse(source)):
+        if not (
+            isinstance(node, ast.Call)
+            and getattr(node.func, "id", "") == "PublicLocation"
+            and len(node.args) >= 2
+            and isinstance(node.args[1], ast.Dict)
+        ):
+            continue
+        for value in node.args[1].values:
+            literal = isinstance(value, ast.Constant) and isinstance(value.value, str)
+            owned_part = (
+                isinstance(value, ast.Call) and getattr(value.func, "id", "") == "_owned_part"
+            )
+            if not (literal or owned_part or (isinstance(value, ast.Name) and value.id == "root")):
+                found.append(f"{name}:{node.lineno}: a location part that is not owned")
+    return found
+
+
+def failed_write_path_helpers(source: str, name: str = "<scratch>") -> list[str]:
+    """A path helper called inside `_write`, the failed-write template of the post-scan report."""
+    found: list[str] = []
+    for fn in (n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.FunctionDef)):
+        if fn.name != "_write":
+            continue
+        for node in ast.walk(fn):
+            if (
+                isinstance(node, ast.Call)
+                and getattr(node.func, "id", getattr(node.func, "attr", "")) in _PATH_HELPERS
+            ):
+                found.append(f"{name}:{node.lineno}: a path in the failed-write text")
+    return found
+
+
+def test_only_the_factories_build_a_location() -> None:
+    assert _scan(location_constructions) == []
+    assert location_constructions("PublicLocation('k', {})", "cli/run/x.py")
+
+
+def test_every_location_part_is_a_literal_or_an_owned_word() -> None:
+    owner = (SRC / _LOCATION_OWNER).read_text(encoding="utf-8")
+    assert factory_parts(owner, _LOCATION_OWNER) == []
+    seeded = "def report(stem):\n    return PublicLocation('r', {'stem': stem}, _KEY)\n"
+    assert factory_parts(seeded)
+
+
+def test_the_failed_report_write_names_no_path() -> None:
+    real = (SRC / "cli/io/_integrity_report.py").read_text(encoding="utf-8")
+    assert failed_write_path_helpers(real, "cli/io/_integrity_report.py") == []
+    seeded = "def _write(path):\n    return template(paths={'path': path_slot(path)})\n"
+    assert failed_write_path_helpers(seeded)
