@@ -13,17 +13,12 @@ import io
 import json
 import os
 import shutil
-import sys
 import threading
+import tomllib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from packaging_tools._verified_install import StepFailed
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 SMOKE_DIR = Path(__file__).resolve().parent / "smoke"
 RELEASE_INPUTS = Path(__file__).resolve().parent / "release_inputs.toml"

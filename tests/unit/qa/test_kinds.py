@@ -7,16 +7,12 @@ AT-7 kind cases all derive from it, and no other QA module holds a kind name or 
 from __future__ import annotations
 
 import ast
+import tomllib
 from pathlib import Path
 
 import pytest
 from scripts.qa import findings
 from tests.unit.qa._paths import QA_SCRIPTS, REPO
-
-try:
-    import tomllib
-except ModuleNotFoundError:  # Python 3.10
-    import tomli as tomllib
 
 TEMPLATE = REPO / "docs" / "qa" / "finding-template.toml"
 METRICS = {"wall_seconds", "peak_rss_mib", "felt_slow"}

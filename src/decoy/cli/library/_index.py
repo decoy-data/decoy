@@ -70,7 +70,7 @@ __all__ = [
 SCHEMA_VERSION = 1
 BUSY_TIMEOUT_SECONDS = 5.0  # read at call time, so a test can shorten it
 _INODE_RETRIES = 3
-# SQLITE_BUSY and SQLITE_LOCKED; `sqlite_errorcode` exists from Python 3.11.
+# SQLITE_BUSY and SQLITE_LOCKED, read from `sqlite_errorcode`.
 _BUSY_CODES = frozenset({5, 6})
 # SQLITE_CORRUPT and SQLITE_NOTADB, compared on the primary code (the low byte).
 _CORRUPT_CODES = frozenset({11, 26})
@@ -137,21 +137,14 @@ def object_ids(root: Path, objects_dir: Path) -> set[str]:
 def _is_busy(exc: BaseException) -> bool:
     if not isinstance(exc, sqlite3.OperationalError):
         return False
-    code = getattr(exc, "sqlite_errorcode", None)
-    if code is not None:
-        return code in _BUSY_CODES
-    return "locked" in str(exc)  # Python 3.10: "database is locked" / "database table is locked"
+    return getattr(exc, "sqlite_errorcode", None) in _BUSY_CODES
 
 
 def _is_corrupt(exc: BaseException) -> bool:
     if not isinstance(exc, sqlite3.DatabaseError):
         return False
     code = getattr(exc, "sqlite_errorcode", None)
-    if code is not None:
-        return code & 0xFF in _CORRUPT_CODES
-    # Python 3.10: "file is not a database" and "database disk image is malformed" are plain
-    # DatabaseError; integrity and operational errors are subclasses.
-    return type(exc) is sqlite3.DatabaseError
+    return code is not None and code & 0xFF in _CORRUPT_CODES
 
 
 def _inode(path: Path) -> tuple[int, int] | None:

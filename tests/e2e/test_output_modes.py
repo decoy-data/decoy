@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json as _json
 import re
-import sys
 from pathlib import Path
 
 import pandas as pd
@@ -409,7 +408,6 @@ def test_a_verbose_traceback_measures_a_syntax_error_filename(
     assert any(f"{bad}:1" in line for line in lines)
 
 
-@pytest.mark.skipif(sys.version_info < (3, 11), reason="ExceptionGroup needs Python 3.11")
 def test_a_verbose_traceback_measures_frames_inside_an_exception_group(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],

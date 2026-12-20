@@ -214,12 +214,10 @@ PEP508_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?", re.ASCII
 
 
 def _load_toml(text: str) -> dict:
-    """Parse TOML. The reader is imported here so Python 3.10 needs ``tomli`` only for the
-    stage-inventory path, never for argument parsing."""
-    try:
-        import tomllib
-    except ModuleNotFoundError:  # Python 3.10
-        import tomli as tomllib  # type: ignore[no-redef]
+    """Parse TOML. The reader is imported here, only for the stage-inventory path, never for
+    argument parsing."""
+    import tomllib
+
     return tomllib.loads(text)
 
 

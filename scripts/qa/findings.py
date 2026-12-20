@@ -31,14 +31,10 @@ import datetime
 import os
 import re
 import sys
+import tomllib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 from scripts.qa import checklist, derived_ids, results, submission
 from scripts.qa.corpus.manifest import load_manifest

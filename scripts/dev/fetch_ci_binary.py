@@ -26,15 +26,11 @@ import socket
 import sys
 import tarfile
 import time
+import tomllib
 import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 DEFAULT_POLICY = Path(__file__).resolve().parents[2] / "ci" / "install-policy.toml"
 ATTEMPTS = 3

@@ -12,15 +12,10 @@ import hashlib
 import io
 import json
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
-
 from scripts.qa import findings, passes, repro, results, session_record
 from scripts.qa.corpus import generate
 from scripts.qa.corpus.manifest import load_manifest

@@ -379,7 +379,7 @@ def test_the_real_tool_describes_the_installed_set(tmp_path):
 
 
 def test_builder_arguments_parse_without_a_toml_reader(monkeypatch):
-    """`--help` must not need `tomllib` or `tomli`: only the stage inventory reads pyproject."""
+    """`--help` must not need `tomllib`: only the stage inventory reads pyproject."""
     import importlib
     import sys
 
@@ -389,7 +389,6 @@ def test_builder_arguments_parse_without_a_toml_reader(monkeypatch):
     # `build_bundle` patch the module the release code imports.
     monkeypatch.setattr(packaging_tools, "build_bundle", build_bundle)
     monkeypatch.setitem(sys.modules, "tomllib", None)
-    monkeypatch.setitem(sys.modules, "tomli", None)
     monkeypatch.delitem(sys.modules, "packaging_tools.build_bundle", raising=False)
     fresh = importlib.import_module("packaging_tools.build_bundle")
     with pytest.raises(SystemExit) as done:

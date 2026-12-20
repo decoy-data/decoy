@@ -43,3 +43,41 @@ note = "engine slice: no CLI record changes"
 
 ["82-E3b"]
 note = "engine slice: no CLI record changes"
+
+["REL-C1"]
+note = "engine 0.28.18 repin with the one route view (ROA REL and C1). Beyond the planned route leaves: route_decline_shown result/route/native/state moves with the new state words (engine #1102), and each _decoy_publication.json digest moves because the publication descriptor carries engine_version, which the 0.28.18 release commit (engine 5017a6c2c) bumps from 0.28.17"
+must_differ = [
+  "chunked_explain_plan:stdout_text",
+  "chunked_fk_parent_child:json/native_route",
+  "chunked_fk_parent_child:json/result/route/native",
+  "chunked_progress_events:json/native_route",
+  "chunked_progress_events:json/result/route/native",
+  "chunked_three_tables:json/native_route",
+  "chunked_three_tables:json/result/route/native",
+  "evidence_decoy:json/native_route",
+  "evidence_decoy:json/result/route/native",
+  "evidence_yaml:json/native_route",
+  "evidence_yaml:json/result/route/native",
+  "fixed_out_dir:json/native_route",
+  "fixed_out_dir:json/result/route/native",
+  "plain_one_table:json/native_route",
+  "plain_one_table:json/result/route/native",
+  "plain_three_tables:json/native_route",
+  "plain_three_tables:json/result/route/native",
+  "route_decline_shown:json/native_route",
+  "route_decline_shown:json/result/route/native",
+  "route_decline_shown:json/report/execution_plan",
+  "route_decline_shown:stdout_text",
+]
+may_differ = [
+  "chunked_explain_plan:tree",
+  "chunked_fk_parent_child:tree",
+  "chunked_one_table_fails:tree",
+  "chunked_progress_events:tree",
+  "chunked_three_tables:tree",
+  "evidence_decoy:tree",
+  "evidence_yaml:tree",
+  "plain_one_table:tree",
+  "plain_three_tables:tree",
+  "route_decline_shown:tree",
+]

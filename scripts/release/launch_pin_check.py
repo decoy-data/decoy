@@ -71,10 +71,8 @@ def _versions(run: Runner, root: Path) -> Result:
     # Any unreadable source is a failed step, not a crash, so every run still prints one line
     # per step. The detail stays value-free: no file text or exception message.
     try:
-        try:
-            import tomllib  # type: ignore[import-not-found,unused-ignore]
-        except ModuleNotFoundError:  # Python 3.10
-            import tomli as tomllib  # type: ignore[no-redef,import-not-found,unused-ignore]
+        import tomllib
+
         text = (root / "pyproject.toml").read_text(encoding="utf-8")
         declared = str(tomllib.loads(text)["project"]["version"])
         source = (root / "src/decoy/_version.py").read_text(encoding="utf-8")

@@ -9,7 +9,7 @@ KEY ``path::qualname::digest12`` with value ``{max, reason}``. ``path`` is repo-
 ``qualname`` is the outermost def that holds the mint (``f``, ``Class.method``; a nested def
 counts toward its outer def). A mint outside any def must be the value of a single-name
 ``Assign`` or ``AnnAssign`` at module or class level: ``<NAME>`` or ``Class.<NAME>``. The digest
-hashes the whole region by ``canon``: stable across Python 3.10 to 3.13, no line or column, no
+hashes the whole region by ``canon``: stable across Python versions, no line or column, no
 docstring, no ``None`` or empty field. Editing a pinned region changes its key, which the ratchet
 reads as a new key.
 
