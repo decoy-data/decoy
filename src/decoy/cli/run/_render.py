@@ -22,15 +22,16 @@ from decoy.cli.run._outputs import (
     output_location,
     outputs_in_folder,
     published_members,
-    restricted_output,
-    restricted_path,
+    restricted_entry,
+    restricted_table_name,
 )
 from decoy.cli.run._pre_scan import PreScanVerdictView, pre_scan_member
 from decoy.cli.run._prepare import _has_kind
+from decoy.cli.run._result_file import store_record
 from decoy.ui import checks as check_results
 from decoy.ui import records
 from decoy.ui.card import render_card
-from decoy.ui.output import OutputMode, plain_record
+from decoy.ui.output import OutputMode
 from decoy.ui.summary import (
     draw_fact,
     draw_members,
@@ -95,7 +96,7 @@ def _where_written(ctx: RunContext, disclosure: Disclosure) -> dict:
     """
     if disclosure is Disclosure.RESTRICTED:
         shown = shown_published(ctx)
-        outputs = [plain_record(restricted_output(ctx, t, p)) for t, p in shown.items()]
+        outputs = [restricted_entry(ctx, t, p) for t, p in shown.items()]
         where = output_location(ctx) if outputs_in_folder(ctx, shown) else None
         exact = None if where is None else records.exact_path(where)
         return {
@@ -114,30 +115,33 @@ def _where_written(ctx: RunContext, disclosure: Disclosure) -> dict:
 
 
 def _tables(ctx: RunContext, disclosure: Disclosure) -> list[dict]:
-    """The table records both renderers show; a restricted run shows each path relative to its
-    output folder."""
+    """The table records both renderers show. A restricted run shows each table and path as its
+    one output entry does (`restricted_entry`), and a table with no file by its restricted name."""
     tables = _deliver.shown_tables(ctx)
     if disclosure is Disclosure.ORDINARY:
         return tables
-    return [
-        {
-            **r,
-            "path": None if r["path"] is None else restricted_path(ctx, Path(r["path"])).plain,
-        }
-        for r in tables
-    ]
+    shown = []
+    for r in tables:
+        if r["path"] is None:
+            shown.append({**r, "name": restricted_table_name(r["name"]), "path": None})
+            continue
+        entry = restricted_entry(ctx, r["name"], Path(r["path"]))
+        shown.append({**r, "name": entry["table"], "path": entry["path"]})
+    return shown
 
 
 def _library_facts(outcome: Any, disclosure: Disclosure) -> list[tuple[str, str]]:
     """The run card's `Library` line (plan 4.16: a default write is always named). A restricted
-    run names the evidence id only: the root is a path the user may have typed."""
+    run names the record id only: the root is a path the user may have typed. A run that
+    published no evidence has the result record alone, and the line names that."""
     if outcome is None or outcome.status == "skipped":
         return []
     if outcome.status == "failed":
         return [("Library", f"not stored ({outcome.code})")]
+    shown = f"evidence {outcome.evidence[7:19]}" if outcome.evidence else f"result {outcome.result}"
     if disclosure is Disclosure.RESTRICTED:
-        return [("Library", f"evidence {outcome.evidence[7:19]}")]
-    return [("Library", f"evidence {outcome.evidence[7:19]} in {shown_path(outcome.root)}")]
+        return [("Library", shown)]
+    return [("Library", f"{shown} in {shown_path(outcome.root)}")]
 
 
 def _checks(ctx: RunContext) -> dict | None:
@@ -207,6 +211,9 @@ def finish(ctx: RunContext, disclosure: Disclosure) -> None:
     # AFTER the requested sections render and the outputs and evidence are already written.
     restricted = disclosure is Disclosure.RESTRICTED
     document = _result.build(ctx, disclosure=disclosure, blocking_failed=_blocking_failed(ctx))
+    # The result record is stored before either renderer projects the library outcome, so both
+    # show the final one (a run that published no evidence has only this record).
+    store_record(ctx, document)
     _qm = _deliver.shown_quality(ctx)
     withheld_sample = sample_discarded(ctx)
     # A discarded sample withholds names too, like the plan and the fidelity reports.

@@ -252,17 +252,13 @@ def _store_record(ctx: RunContext, disclosure: Disclosure) -> None:
     choice = library_choice(ctx)
     if choice.code is not None:
         return  # the root fault was warned about once, where it was found
-    label = library_label(ctx.config)
-    ctx.library_outcome = (
-        store_evidence(
-            ctx._manifest,
-            root=choice.root,
-            label=None if disclosure is Disclosure.RESTRICTED else label,
-            invocation_id=ctx.invocation_id,
-            enabled=store,
-        )
-        if isinstance(label, str)
-        else label
+    resolved = library_label(ctx.config, restricted=disclosure is Disclosure.RESTRICTED)
+    ctx.library_outcome = resolved.failed or store_evidence(
+        ctx._manifest,
+        root=choice.root,
+        label=resolved.label,
+        invocation_id=ctx.invocation_id,
+        enabled=store,
     )
     # Not gated on --quiet: a warning about a lost record is not chatter.
     if ctx.library_outcome.status == "failed":

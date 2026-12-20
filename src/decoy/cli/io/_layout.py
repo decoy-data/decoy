@@ -371,7 +371,7 @@ class RunLayout:
         # so a published file is located by that choice and never guessed from its path later.
         self._roots: dict[str, str] = {}
         # The declared target tables, each marked source-owned where the config's keys are read.
-        self._tables: dict[str, Owned] = {}
+        self._tables: dict[str, Owned | int] = {}
         self.warnings = warnings
 
     @classmethod
@@ -492,9 +492,9 @@ class RunLayout:
         """Mark the declared target tables (the keys of the validated `targets` mapping) as
         source-owned words, so `locate` takes each table from this registry and never from a
         caller's own text."""
-        from decoy import operands
+        from decoy._safe_slots import target_key
 
-        self._tables.update({str(name): operands.owned(str(name)) for name in targets})
+        self._tables.update({str(name): target_key(str(name), i) for i, name in enumerate(targets)})
 
     def root_of(self, path: Path) -> str:
         """The root `place_target` put `path` under: `run_folder`, `out_dir`, `config_dir` or
@@ -567,10 +567,9 @@ class RunLayout:
                 branch = "member_only"
             else:
                 branch = "member_name" if self._given_as == "name" else "member_path"
-        # The word the config declared, or the folder name the layout picked for a command that
-        # named no member: neither was typed, unless the user also typed the same word.
-        carried = branch in ("declared", "member_only") and not operands.matches(
-            self._pipeline.name
+        # `member_only` always carries the member discovery picked: it finds the run folder.
+        carried = branch == "member_only" or (
+            branch == "declared" and not operands.matches(self._pipeline.name)
         )
         return operands.run_scope(
             self._pipeline_dir or pipeline_folder(self._project.root, self._pipeline.name),

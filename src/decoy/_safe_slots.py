@@ -50,6 +50,14 @@ def name_slot(name: str) -> object:
     return SafeName.identifier(str(name))
 
 
+def target_key(name: str, index: int) -> "operands.Owned | int":
+    """How a lookup names the declared target `name`: the key as a source-owned word, or, when the
+    display rule refuses it (a credential URL), its position in `targets` (`operands.target`)."""
+    from decoy_engine.safe_output import WITHHELD
+
+    return index if name_slot(name) is WITHHELD else operands.owned(name)
+
+
 def token_slot(token: str) -> object:
     """A closed-vocabulary word for a slot: a reason code, a version, a closed reason.
 

@@ -179,18 +179,35 @@ class NotifyOn(str, Enum):
     always = "always"
 
 
-def library_label(config: Path) -> str | Any:
+@dataclass(frozen=True)
+class LabelResolution:
+    """The label a library record is stored with, or the failed outcome that stops the store.
+
+    `label` is None for a restricted record: it carries no label by design, so that is a
+    successful resolution and `failed` stays None."""
+
+    label: str | None = None
+    failed: Any = None
+
+
+def library_label(config: Path, *, restricted: bool) -> LabelResolution:
     """The record label of this run (`decoy.cli.io.pipeline_label`, the resolver `library list`
-    uses), or a failed `StoreOutcome` carrying the layout code: a record is lost, the run is not."""
+    uses) for an ordinary run; none for a restricted one, whose record is never labeled (a
+    restricted record does not depend on a path it will not store). A layout fault gives a failed
+    `StoreOutcome` carrying its code: a record is lost, the run is not."""
+    if restricted:
+        return LabelResolution()
     from decoy_engine.reasons import warning
 
     from decoy.cli.library import StoreOutcome
 
     try:
-        return pipeline_label(config)
+        return LabelResolution(pipeline_label(config))
     except LayoutError as exc:
-        return StoreOutcome(
-            "failed", code=str(getattr(exc, "code", None) or warning.LIBRARY_WRITE_FAILED)
+        return LabelResolution(
+            failed=StoreOutcome(
+                "failed", code=str(getattr(exc, "code", None) or warning.LIBRARY_WRITE_FAILED)
+            )
         )
 
 

@@ -79,6 +79,9 @@ class RunScope:
             raise TypeError("a run scope takes source-owned words for the name and the run id")
         if origin not in _ORIGINS or start not in _STARTS or branch not in _BRANCHES:
             raise ValueError("a run scope is built from the closed origin, start and branch words")
+        if branch == "member_only" and name is None:
+            # The folder under `pipelines/` is the one fact that finds the run folder.
+            raise ValueError("a member_only scope carries the member the discovery picked")
         self._folder, self._origin, self._start = folder, origin, start
         self._branch, self._name, self._run_id = branch, name, run_id
 
@@ -168,6 +171,13 @@ def _owned_part(value: Owned) -> str:
     return str(value)
 
 
+def _index_part(index: int) -> str:
+    """The position of a declared target, as text: a count, never a name from the operands."""
+    if type(index) is not int or index < 0:
+        raise TypeError("a location index is a non-negative count")
+    return str(index)
+
+
 def _scope_parts(scope: RunScope) -> dict[str, str]:
     """The lookup fields that find a run folder: the allocated id, how the project was chosen and
     which rule named the pipeline folder (with the member, when the command named none)."""
@@ -224,8 +234,9 @@ def run_scope(
 
     `folder` is the pipeline folder `out/<pipeline>` the layout placed.
 
-    `name` is the declared pipeline name as a source-owned word, given only for the `declared`
-    branch and only once the name rule accepted it; any other branch passes `None`.
+    `name` is the declared pipeline name as a source-owned word, given for the `declared` branch
+    once the name rule accepted it, and always for `member_only` (the member the discovery picked,
+    which no operand chose); any other branch passes `None`.
     """
     return RunScope(folder, origin, start, branch, name, run_id, _KEY)
 
@@ -268,12 +279,17 @@ def run_folder(scope: RunScope) -> PublicLocation:
     )
 
 
-def target(table: Owned, root: str) -> PublicLocation:
+def target(table: Owned | int, root: str) -> PublicLocation:
     """One published target file: the target `table` and the `root` its path was placed under.
+
+    A key the display rule refuses (a credential URL) is named by its position in the config's
+    `targets` mapping instead (`table` is then that count, and the lookup carries `index`).
 
     `declared_target` resolves straight to `targets[table].path` of the caller's config. The other
     roots join the declared relative path to the folder that `root` names.
     """
     if root not in _TARGET_ROOTS:
         raise ValueError("a target root is out_dir, run_folder, config_dir or declared_target")
+    if isinstance(table, int):
+        return PublicLocation("target", {"index": _index_part(table), "root": root}, _KEY)
     return PublicLocation("target", {"table": _owned_part(table), "root": root}, _KEY)

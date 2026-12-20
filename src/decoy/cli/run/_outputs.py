@@ -14,10 +14,17 @@ from pathlib import Path
 from decoy import operands
 from decoy._display import WITHHELD
 from decoy._safe_messages import path_text
+from decoy._safe_slots import name_slot
 from decoy.cli.io import Ledger, PublishedOutput
 from decoy.cli.run._context import RunContext, shown_published
 from decoy.ui import records
-from decoy.ui.output import Classified, ErrorContext, error_context, typed_record
+from decoy.ui.output import (
+    Classified,
+    ErrorContext,
+    error_context,
+    rendered_context,
+    typed_record,
+)
 
 
 def published_members(ctx: RunContext) -> dict:
@@ -87,19 +94,44 @@ def restricted_path(ctx: RunContext, path: "os.PathLike[str] | str") -> Classifi
 
 
 def restricted_output(ctx: RunContext, table: str, path: "os.PathLike[str] | str") -> ErrorContext:
-    """The one entry of `outputs[]` for a restricted run, from the ledger, whichever terminal path
-    (completion or exception) and whichever form (human or JSON) shows it.
+    """The one entry of `outputs[]` for a restricted run, from the ledger: every route and every
+    form builds its output from this record and renders only it (`restricted_entry`,
+    `failure_output_members`).
 
-    It carries the table, the path leaf and, when the leaf alone cannot find the file, a lookup
-    keyed by the table: always for an absolute target, and for a leaf that was withheld. The
-    caller projects it with `plain_record` or `typed_record`."""
+    It carries the table, the path leaf and, when the leaf and the key alone cannot find the file,
+    a lookup: always for an absolute target, for a leaf that was withheld and for a table key the
+    display rule refuses (the lookup then names the target by its position in `targets`)."""
     leaf = restricted_path(ctx, path)
     member = error_context(table=records.name(table), path=leaf)
     entry = output_entry(ctx, path)
-    withheld = leaf.plain == WITHHELD
-    if entry is not None and (withheld or entry.location.lookup()["root"] == "declared_target"):
+    unfindable = (
+        leaf.plain == WITHHELD
+        or table_withheld(table)
+        or (entry is not None and entry.location.lookup()["root"] == "declared_target")
+    )
+    if entry is not None and unfindable:
         member["location"] = records.location(entry.location)
     return member
+
+
+def table_withheld(table: str) -> bool:
+    """Whether the display rule refuses this table key (a credential URL, a bracketed word, an
+    operand): no restricted route shows it."""
+    from decoy_engine.safe_output import WITHHELD as REFUSED
+
+    return name_slot(table) is REFUSED
+
+
+def restricted_entry(ctx: RunContext, table: str, path: "os.PathLike[str] | str") -> dict:
+    """`restricted_output` as the completion `--json` document and the human rows show it: the
+    typed record rendered by the error sink's rule, so no route reads the original table string."""
+    return rendered_context(typed_record(restricted_output(ctx, table, path)))
+
+
+def restricted_table_name(table: str) -> str:
+    """A table name as a restricted document shows it (`<withheld>` when the rule refuses it)."""
+    shown = rendered_context(typed_record(error_context(table=records.name(table))))["table"]
+    return str(shown)
 
 
 def failure_output_members(ctx: RunContext) -> ErrorContext:

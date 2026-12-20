@@ -52,9 +52,11 @@ def _placement_refused(ctx: RunContext) -> str | None:
     return "output_path_refused" if found else None
 
 
-def _store_record(ctx: RunContext, document: Document) -> None:
+def store_record(ctx: RunContext, document: Document) -> None:
     """Store the document as a `run-result` record: the one store call, so every exit path that
     writes the envelope stores it, built once by `build`. Never changes the exit code (plan 4.17).
+    A renderer calls it before it projects the library outcome, so the outcome it shows is final;
+    the later call from `write_file` then stores nothing.
 
     A preview, `--no-library`, a refusal before the run starts, a failed build and a second call
     for the same run store nothing, and neither does a run whose evidence store already failed
@@ -74,17 +76,13 @@ def _store_record(ctx: RunContext, document: Document) -> None:
         return
     from decoy.cli.library import store_run_result
 
-    label = library_label(ctx.config)
-    outcome = (
-        store_run_result(
-            document.payload.to_json(),
-            root=choice.root,
-            label=None if document.restricted else label,
-            invocation_id=ctx.invocation_id,
-            prior=prior,
-        )
-        if isinstance(label, str)
-        else label
+    resolved = library_label(ctx.config, restricted=document.restricted)
+    outcome = resolved.failed or store_run_result(
+        document.payload.to_json(),
+        root=choice.root,
+        label=resolved.label,
+        invocation_id=ctx.invocation_id,
+        prior=prior,
     )
     ctx.library_outcome = outcome
     # Not gated on --quiet: a warning about a lost record is not chatter.
@@ -115,7 +113,7 @@ def write_file(ctx: RunContext, document: Document) -> Document:
     placement rules first, then `write_local_target` (replace, atomic). A failure is one stderr
     line with the code and no path, and never changes the exit integer.
     """
-    _store_record(ctx, document)
+    store_record(ctx, document)
     if ctx.result is None:
         return document
     status = document.status

@@ -137,39 +137,55 @@ def location_constructions(source: str, name: str = "<scratch>") -> list[str]:
 def _is_owned_part(value: ast.AST) -> bool:
     return isinstance(value, ast.Call) and getattr(value.func, "id", "") in (
         "_owned_part",
+        "_index_part",
         "_scope_parts",
     )
 
 
+def _checks_root(fn: ast.FunctionDef) -> bool:
+    """Whether `fn` refuses a `root` outside the closed target roots before it builds anything:
+    `if root not in _TARGET_ROOTS: raise ...`."""
+    return any(
+        isinstance(node, ast.If)
+        and ast.unparse(node.test) == "root not in _TARGET_ROOTS"
+        and any(isinstance(inner, ast.Raise) for inner in node.body)
+        for node in ast.walk(fn)
+    )
+
+
 def factory_parts(source: str, name: str = "<scratch>") -> list[str]:
-    """A part of a location that is neither a string literal, `_owned_part(...)`, the closed
-    `root` word nor the scope's own parts.
+    """A part of a location that is neither a string literal, `_owned_part(...)`,
+    `_index_part(...)`, the scope's own parts nor a `root` the factory checked.
 
     A factory that passes a config stem or a path through as a fixed part would put an operand
-    in the lookup. The scan covers every dict a factory builds, whether it is the argument or a
-    local that is filled in later (`parts |= ...`, `parts["k"] = ...`)."""
+    in the lookup. `root` is a closed word only in a function that refuses a root outside
+    `_TARGET_ROOTS`; any other name (`kind`, `parts`, an unchecked `root`) is an unowned part. The
+    scan covers every dict a factory builds, whether it is the argument or a local that is
+    filled in later (`parts |= ...`, `parts["k"] = ...`)."""
     found: list[str] = []
     # The module-level factories only: a class's own methods hold the lookup, they do not build it.
     factories = [n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef)]
-    for node in (inner for fn in factories for inner in ast.walk(fn)):
-        values: list[ast.AST] = []
-        if isinstance(node, ast.Dict):
-            values = [v for k, v in zip(node.keys, node.values, strict=True) if k is not None]
-            if any(k is None for k in node.keys):
-                found.append(f"{name}:{node.lineno}: a location part spread from a mapping")
-        elif isinstance(node, ast.AugAssign):
-            values = [node.value]
-        elif isinstance(node, ast.Assign) and any(
-            isinstance(t, ast.Subscript) for t in node.targets
-        ):
-            values = [node.value]
-        for value in values:
-            literal = isinstance(value, ast.Constant) and isinstance(value.value, str)
-            closed_root = isinstance(value, ast.Name) and value.id in ("root", "kind", "parts")
-            if not (literal or _is_owned_part(value) or closed_root):
-                found.append(
-                    f"{name}:{getattr(value, 'lineno', 0)}: a location part that is not owned"
-                )
+    for fn in factories:
+        checked = _checks_root(fn)
+        for node in ast.walk(fn):
+            values: list[ast.AST] = []
+            if isinstance(node, ast.Dict):
+                values = [v for k, v in zip(node.keys, node.values, strict=True) if k is not None]
+                if any(k is None for k in node.keys):
+                    found.append(f"{name}:{node.lineno}: a location part spread from a mapping")
+            elif isinstance(node, ast.AugAssign):
+                values = [node.value]
+            elif isinstance(node, ast.Assign) and any(
+                isinstance(t, ast.Subscript) for t in node.targets
+            ):
+                values = [node.value]
+            for value in values:
+                literal = isinstance(value, ast.Constant) and isinstance(value.value, str)
+                closed_root = checked and isinstance(value, ast.Name) and value.id == "root"
+                if not (literal or _is_owned_part(value) or closed_root):
+                    found.append(
+                        f"{name}:{getattr(value, 'lineno', 0)}: a location part that is not owned"
+                    )
     return found
 
 
@@ -269,12 +285,56 @@ def test_every_location_part_is_a_literal_or_an_owned_word() -> None:
     assert factory_parts(seeded)
     filled = "def report(table, stem):\n    parts = {'table': _owned_part(table)}\n    parts['stem'] = stem\n"
     assert factory_parts(filled)
+    # An unchecked parameter named `parts` or `kind` is not the checked construction.
+    assert factory_parts("def r(parts):\n    return PublicLocation('r', {'x': parts}, _KEY)\n")
+    assert factory_parts("def r(kind):\n    return PublicLocation('r', {'x': kind}, _KEY)\n")
+    # `root` is a closed word only after the factory checked it against the target roots.
+    assert factory_parts("def r(root):\n    return PublicLocation('r', {'root': root}, _KEY)\n")
+    checked = (
+        "def r(root):\n    if root not in _TARGET_ROOTS:\n        raise ValueError('x')\n"
+        "    return PublicLocation('r', {'root': root}, _KEY)\n"
+    )
+    assert factory_parts(checked) == []
     assert (
         factory_parts(
             "def r(table):\n    parts = {'t': _owned_part(table)}\n    parts |= _scope_parts(s)\n"
         )
         == []
     )
+
+
+# -- run output routes: one restricted entry, never the plain projection -----------------------
+
+# The modules that project a published output for a run's terminal document.
+_RUN_OUTPUT_MODULES = (
+    "cli/run/_render.py",
+    "cli/run/_outputs.py",
+    "cli/run/_result.py",
+    "cli/run/_deliver.py",
+)
+
+
+def run_plain_projection(source: str, name: str = "<scratch>") -> list[str]:
+    """A run output route that selects the plain (raw) field of a classified record.
+
+    `plain_record` returns the original table string, so a restricted route that calls it
+    shows a name the typed entry withheld. Alias-aware."""
+    if name not in _RUN_OUTPUT_MODULES:
+        return []
+    tree = ast.parse(source)
+    return [
+        f"{name}:{getattr(node, 'lineno', 0)}: a run output route reads the plain projection"
+        for _symbol, node in _references(tree, ("plain_record",))
+    ]
+
+
+def test_no_run_output_route_reads_the_plain_projection() -> None:
+    assert _scan(run_plain_projection) == []
+    completion = "from decoy.ui.output import plain_record\ndef f(e):\n    return plain_record(e)\n"
+    assert run_plain_projection(completion, "cli/run/_render.py")
+    aliased = "from decoy.ui.output import plain_record as p\ndef f(e):\n    return p(e)\n"
+    assert run_plain_projection(aliased, "cli/run/_outputs.py")
+    assert run_plain_projection(completion, "cli/run/_pre_scan.py") == []
 
 
 def test_the_failed_report_write_names_no_path() -> None:

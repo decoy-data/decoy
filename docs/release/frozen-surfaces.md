@@ -86,7 +86,9 @@ command you ran. Existing scalar fields stay; only sibling fields are added.
   `output_location` names the folder: `out_dir` (the `--out-dir` you passed), `run_folder` or
   `config_dir`. An output at an absolute target shows its file name and a `location` of `kind`
   `target` (`table`, `root` `declared_target`): resolve it by that table to `targets[table].path`
-  in your config.
+  in your config. When the table key itself is refused by the name rule (a credential URL), the
+  entry shows `table` as `<withheld>` and the `location` carries `index` (the key's position in
+  `targets`, from 0) in place of `table`: resolve it to the nth target of your config.
 - A `run_folder` lookup (`run_id`, `project`, `pipeline`) resolves to
   `<project root>/out/<pipeline folder>/<run_id>`, where `run_id` is the allocated id, suffix
   included. `project` says how the root was chosen: `flag` (the `--project` you passed), `env`
@@ -96,7 +98,8 @@ command you ran. Existing scalar fields stay; only sibling fields are added.
   (`fallback`). `pipeline` says which rule named the folder under `out/`: `member_name` (the
   member name you typed, `pipelines/<name>/`), `member_path` (the member folder of the config path
   you passed), `member_only` (the project's only member, picked because `decoy run` named none; the
-  lookup then also carries `member`, its folder name under `pipelines/`), `declared` (the config's
+  lookup then always carries `member`, its folder name under `pipelines/`, even when a flag
+  you passed has the same name), `declared` (the config's
   `name:`), `stem` (the config file stem, unchanged), or
   `hash` (the file stem slug plus six hex digits of the SHA-256 of the config's path relative to
   the project root in POSIX form, the same function the run used; never repeat the collision
