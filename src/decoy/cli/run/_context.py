@@ -6,6 +6,7 @@ a field keeps the name of the local it replaced, leading underscore included. Sl
 misspelled field raise `AttributeError` instead of quietly adding an attribute.
 """
 
+import os
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
@@ -376,7 +377,7 @@ class RunContext:
             members["output_dir"] = str(folder)
         return members
 
-    def output_ref(self, path: Path) -> str:
+    def output_ref(self, path: "os.PathLike[str] | str") -> str:
         """A published file as the run folder (or `--out-dir`) names it, else its file name.
 
         The one projection a failure document and a failure envelope use for an output: the

@@ -344,8 +344,8 @@ def owned_context(members: Mapping[operands.Owned, Any]) -> ErrorContext:
     """
     if not all(isinstance(k, operands.Owned) for k in members):
         raise TypeError("owned_context takes keys built with operands.owned")
-    # Owned is a str subclass; the explicit key type keeps the invariant mapping check happy.
-    return ErrorContext(dict[str, Any](members), _CONTEXT_KEY)
+    # `Mapping` is invariant in its key, so the owned keys are copied as plain `str` keys.
+    return ErrorContext({str(k): v for k, v in members.items()}, _CONTEXT_KEY)
 
 
 def error_context(**members: object) -> ErrorContext:
