@@ -36,8 +36,11 @@ class SampleStrategy(str, Enum):
 class ScanUsageError(SafeMessageError, ValueError):
     """A bad invocation, found before any file is read. The message and hint are typed text."""
 
-    def __init__(self, message: SafeText, hint_text: SafeText | None = None) -> None:
+    def __init__(
+        self, message: SafeText, hint_text: SafeText | None = None, *, code: str | None = None
+    ) -> None:
         super().__init__(message)
+        self.code = code
         self.hint_text = (
             None if hint_text is None else checked(hint_text, site="scan.usage_hint", exc=self)
         )

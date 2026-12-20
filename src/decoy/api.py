@@ -75,6 +75,7 @@ from decoy.cli.scanning import (
     resolve_sources,
     scan_descriptors,
 )
+from decoy.operands import TABLE_NAME_REFUSED, config_text, name_refused, refuse_api_identities
 
 __all__ = [
     "ConfigValidationError",
@@ -551,6 +552,7 @@ def mask(
     from decoy_engine.config import PipelineConfigError
 
     raw = _load_config_dict(config)
+    refuse_api_identities(raw, data, out, error=ConfigValidationError)
     _validate_mask_secret_ref_shape(raw)
 
     tmp_paths: list[Path] = []
@@ -757,6 +759,8 @@ def scan(
             (a `ValueError`). A `PipelineValidationError` or a dialect `ConfigError` is raised
             the same way.
     """
+    if source_label is not None and name_refused(source_label):
+        raise ScanUsageError(config_text(), code=TABLE_NAME_REFUSED)
     is_frame = isinstance(data, pd.DataFrame)
     if not is_frame and not isinstance(data, (str, Path)):
         raise TypeError(

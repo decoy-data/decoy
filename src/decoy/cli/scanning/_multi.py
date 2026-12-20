@@ -40,6 +40,7 @@ from decoy.cli.scanning._engine_call import (
 from decoy.cli.scanning._layout import _check_layout_columns, _parse_layout
 from decoy.cli.scanning._save import ScanSaveRequest
 from decoy.cli.usage import is_stdout_output
+from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text
 from decoy.safe_url import Locator
 from decoy.ui.card import render_card
 from decoy.ui.output import (
@@ -262,6 +263,13 @@ def _check_files(paths: Sequence[Locator]) -> None:
             raise ScanUsageError(_scan_text.file_not_found())
 
 
+def _refuse_unusable_names(paths: Sequence[Locator]) -> None:
+    """Before any other check or echo: a file name that fails the table-identity rule (a
+    credential, say) is refused, and never shown."""
+    if any(operand_refused(p.path) for p in paths):
+        raise ScanUsageError(operand_text(), code=TABLE_NAME_REFUSED)
+
+
 def resolve_sources(
     paths: Sequence[Path],
     *,
@@ -278,6 +286,7 @@ def resolve_sources(
     if fmt is not None and fmt not in _FORMAT_FLAG:
         raise ScanUsageError(_scan_text.bad_format(spelling.api))
     locs = [Locator(str(p)) for p in paths]
+    _refuse_unusable_names(locs)
     place = Locator(str(layout)) if isinstance(layout, Path) else layout
     _check_files(locs)
     if len(locs) > 1 and (fmt is not None or place is not None):
@@ -636,7 +645,8 @@ def run_scan(
         check_scan_options(rows, strategy)
         prepared = scan_prepared_sources({"sources": descriptors}, base_dir=Path.cwd())
     except (ScanUsageError, _detectors.DetectorsUsageError) as exc:
-        _emit_error(state, text_of(exc), getattr(exc, "hint_text", None))
+        hint_text, code_ = getattr(exc, "hint_text", None), getattr(exc, "code", None)
+        _emit_error(state, text_of(exc), hint_text, code_)
         raise typer.Exit(code=EXIT_INPUT) from None
     except scan_gate_refusals() as exc:
         # The engine's coded refusal names a table or key, never a value. Emitted below, after the

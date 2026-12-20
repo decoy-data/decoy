@@ -10,7 +10,8 @@ outside a scope records nothing and matches nothing. The record lives in memory 
 never logged or written.
 
 The package imports the standard library only, so every layer can use it and it imports no UI
-or Typer code.
+or Typer code. `_identity` holds the table-identity admission rule; it reads the engine only when
+a check runs.
 """
 
 from __future__ import annotations
@@ -24,19 +25,27 @@ from enum import Enum
 from pathlib import Path
 
 __all__ = [
+    "TABLE_NAME_REFUSED",
     "Owned",
     "PublicLocation",
     "RunScope",
     "Source",
     "active",
     "config_dir",
+    "config_plain_text",
+    "config_text",
     "default_report",
     "integrity_out",
     "matches",
+    "name_refused",
+    "operand_refused",
     "operand_scope",
+    "operand_text",
     "out_dir",
     "owned",
     "record",
+    "refuse_api_identities",
+    "refused_table_identity",
     "result_file",
     "run_folder",
     "run_scope",
@@ -158,6 +167,16 @@ def operand_scope() -> Iterator[None]:
         _forms.reset(token)
 
 
+from decoy.operands._identity import (  # noqa: E402
+    TABLE_NAME_REFUSED,
+    config_plain_text,
+    config_text,
+    name_refused,
+    operand_refused,
+    operand_text,
+    refuse_api_identities,
+    refused_table_identity,
+)
 from decoy.operands._location import (  # noqa: E402  (after Owned: the module imports it)
     PublicLocation,
     RunScope,

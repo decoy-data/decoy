@@ -20,6 +20,7 @@ from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, EXIT_RUNTIME, exit_c
 from decoy.cli.gate import config_failure_text
 from decoy.cli.io import pipeline_option, report_dest, resolve_pipeline
 from decoy.cli.report._shared import _write_out
+from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text
 from decoy.ui.output import (
     OutputMode,
     emit_error,
@@ -150,6 +151,10 @@ def _integrity(
     state = setup_output(json_, quiet, verbose)
     ref = resolve_pipeline(config, state, "report integrity")
     config_path = ref.yaml if ref else None
+    if config_path is None and operand_refused(masked):
+        # Without a config the masked file's stem is the table identity. Nothing is read or echoed.
+        emit_error(state, "report integrity", operand_text(), code=TABLE_NAME_REFUSED)
+        raise typer.Exit(code=EXIT_INPUT)
     masked_str = str(masked)
     source_str = str(source)
 

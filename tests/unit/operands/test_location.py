@@ -25,8 +25,14 @@ def _scope(
 
 
 def test_a_default_report_lookup_has_only_closed_fields() -> None:
-    where = operands.default_report(operands.owned("orders"), "out_dir")
+    first = operands.target(operands.owned("orders"), "out_dir")
+    where = operands.default_report(first)
     assert where.lookup() == {"kind": "default_report", "table": "orders", "root": "out_dir"}
+
+
+def test_a_default_report_beside_a_withheld_target_carries_its_position() -> None:
+    where = operands.default_report(operands.target(0, "out_dir"))
+    assert where.lookup() == {"kind": "default_report", "index": "0", "root": "out_dir"}
 
 
 def test_the_text_forms_show_the_kind_only() -> None:
@@ -45,11 +51,11 @@ def test_no_constructor_takes_a_path_and_a_claim() -> None:
 
 def test_a_part_must_be_source_owned_and_a_root_closed() -> None:
     with pytest.raises(TypeError):
-        operands.default_report("orders", "out_dir")  # type: ignore[arg-type]
+        operands.default_report("orders")  # type: ignore[arg-type]
     with pytest.raises(TypeError):
         operands.run_scope(Path("/p"), "marker", "cwd", "declared", None, "2026")  # type: ignore[arg-type]
     with pytest.raises(ValueError):
-        operands.default_report(operands.owned("orders"), "layout")
+        operands.default_report(operands.target(operands.owned("orders"), "layout"))
 
 
 @pytest.mark.parametrize(

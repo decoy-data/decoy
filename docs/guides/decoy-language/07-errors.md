@@ -18,6 +18,7 @@ that is not on this page.
 | `lang.name_empty` | A quoted name is empty | Give it a name |
 | `lang.nesting` | Lists, maps or brackets are nested too deeply | Flatten the value |
 | `config.variable_token` | A value or key holds `${...}` | Write the value itself. Decoy does not substitute variables |
+| `config.table_name_refused` | A table name holds `/ \ ; = @` or `://`, a control character, or is over 128 characters | Rename the table. The name is not shown, only its place |
 
 ## The pipeline
 

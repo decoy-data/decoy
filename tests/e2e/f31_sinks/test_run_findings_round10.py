@@ -2,8 +2,8 @@
 
 Rules consulted: universal, testing, cross-cutting-concerns.
 
-Each case plants an operand (a credential URL as a table key, a result file named like the only
-member) and resolves every lookup the run prints to the file it published.
+Each case plants an operand (a result file named like the only member) and resolves every lookup
+the run prints to the file it published.
 """
 
 from __future__ import annotations
@@ -11,89 +11,19 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pandas as pd
 import pytest
-import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from tests.csv_sources import csv_source
 from tests.e2e.f31_sinks.test_run_failure_origins import _config, _held, _project, _run, _write
 from tests.e2e.f31_sinks.test_run_findings_round9 import _leaky_config, _library_project
 
-PW = "DECOY_CANARY_F31_R10_4K7Q"
-URL = f"https://user:prefix.{PW}.suffix@example.org/data"
-WITHHELD = "<withheld>"
 runner = CliRunner()
 
 
-def _url_table_config(root: Path, target: str) -> Path:
-    """A config whose only table is keyed by a credential URL, with an enforced failing check."""
-    src = root / "lin.csv"
-    pd.DataFrame({"code": ["AAAAA", "AAA", "BBBBB"]}).to_csv(src, index=False)
-    column = {
-        "name": "code",
-        "strategy": "truncate",
-        "provider": "person_email",
-        "namespace": "ns",
-        "provider_config": {"length": 3},
-    }
-    cfg = {
-        "version": 2,
-        "global_settings": {"seed": 7},
-        "sources": {URL: csv_source(src)},
-        "tables": [{"name": URL, "columns": [column]}],
-        "targets": {URL: {"type": "file", "format": "csv", "path": target}},
-    }
-    path = root / "pipeline.yaml"
-    path.write_text(yaml.dump(cfg), encoding="utf-8")
-    return path
-
-
-# -- A: one restricted entry, typed, on completion and in the human table ---------------------
-
-
-def test_a_credential_table_key_reaches_neither_completion_json_nor_the_human_table(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.chdir(tmp_path)
-    cfg = _url_table_config(tmp_path, "rows.csv")
-    # The evidence file is named like the target leaf, so the path is withheld and the lookup
-    # alone has to find the file.
-    args = ["run", cfg.name, "--check-output-enforce", "--out-dir", "outd"]
-    args += ["--evidence-out", "rows.csv"]
-    result = runner.invoke(app, [*args, "--json"])
-    assert result.exit_code == 4, result.output
-    body = json.loads(result.stdout)
-    # The quality report names the config's own tables; this case is the output entry and rows.
-    assert PW not in json.dumps([body["outputs"], body["tables"]])
-    (entry,) = body["outputs"]
-    assert entry["table"] == WITHHELD and entry["path"] == WITHHELD
-    # A value-free selector: the position of the declared target, never the key.
-    assert entry["location"] == {"kind": "target", "index": "0", "root": "out_dir"}
-    assert all(t["name"] == WITHHELD for t in body["tables"])
-    assert (tmp_path / "outd" / "rows.csv").is_file()
-    human = runner.invoke(app, args)
-    assert human.exit_code == 4, human.output
-    assert not [ln for ln in human.stdout.splitlines() if PW in ln and " rows " in ln]
-
-
-def test_a_credential_table_key_resolves_by_index_on_the_exception_route(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    where = tmp_path / "w"
-    where.mkdir()
-    cfg = _config(where)
-    cfg["sources"] = {URL: cfg["sources"]["t"]}
-    cfg["tables"][0]["name"] = URL
-    cfg["targets"] = {URL: cfg["targets"]["t"]}
-    _write(where / "pipeline.yaml", cfg)
-    result, body = _run(monkeypatch, ["pipeline.yaml"], where)
-    assert PW not in result.stdout + result.stderr
-    (entry,) = body["outputs"]
-    assert entry["table"] == WITHHELD
-    assert entry["location"]["index"] == "0" and "table" not in entry["location"]
-    _held(next((where / "out").glob(f"*/{body['output_location']['run_id']}")))
+# The credential-table-key runs that stood here (round 10) are refusal tests now: a key that
+# fails the name rule never reaches a run. See `test_table_identity_admission.py`, which also
+# resolves the restricted target and implicit-report lookups of an admitted name.
 
 
 # -- B: the library outcome is final before either renderer shows it --------------------------

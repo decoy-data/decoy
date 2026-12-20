@@ -201,21 +201,22 @@ def result_file() -> PublicLocation:
     return PublicLocation("result_file", {}, _KEY)
 
 
-def default_report(table: Owned, root: str, scope: RunScope | None = None) -> PublicLocation:
+def default_report(first_target: PublicLocation, scope: RunScope | None = None) -> PublicLocation:
     """The report beside the first target: `<that target's parent>/<config stem>.post-scan.json`.
 
-    `table` names the first target; `root` is the root that target was placed under (`target`).
-    The stem and the nested parent are never in the lookup: the caller derives them from the
-    config it passed.
+    `first_target` is that target's own lookup (`target`): the layout's one selector chose its
+    `table`, or its `index` when the key is withheld, and the `root` it was placed under. The stem
+    and the nested parent are never in the lookup: the caller derives them from the config it
+    passed.
 
     A report under a run folder also carries that folder's scope (`run_folder`'s `run_id`,
     `project` and `pipeline`): the folder is allocated per run, so the target alone cannot find
     it, and a run that delivered no target still wrote the report there.
     """
-    if root not in _TARGET_ROOTS:
-        raise ValueError("a default report root is a target root")
-    parts = {"table": _owned_part(table), "root": root}
-    if root == "run_folder":
+    if not isinstance(first_target, PublicLocation) or first_target.kind != "target":
+        raise TypeError("a default report is placed beside a target lookup")
+    parts = {k: v for k, v in first_target.lookup().items() if k != "kind"}
+    if parts["root"] == "run_folder":
         if scope is None:
             raise ValueError("a default report under a run folder needs the run's scope")
         parts |= _scope_parts(scope)

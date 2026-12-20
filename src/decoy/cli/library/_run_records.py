@@ -21,7 +21,7 @@ with, and never raises.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -153,6 +153,15 @@ def store_evidence(
     )
 
 
+def approved_table_names(tables: Iterable[Mapping[str, Any]]) -> list[str]:
+    """The sorted table names of a result that are present and admissible. A restricted result
+    carries a null name; a record label never holds anything else."""
+    from decoy_engine.reasons import approve_name
+
+    names = (approve_name(t.get("name")) for t in tables)
+    return sorted(n for n in names if n is not None)
+
+
 def store_run_result(
     payload: Mapping[str, Any],
     *,
@@ -178,7 +187,7 @@ def store_run_result(
         meta=lambda: (
             {
                 **pipeline_labels(label),
-                "tables": sorted(t["name"] for t in payload.get("tables") or ()),
+                "tables": approved_table_names(payload.get("tables") or ()),
                 "status": payload.get("status"),
                 "exit_code": payload.get("exit_code"),
             },

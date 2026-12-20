@@ -63,6 +63,21 @@ These ship and work, and their names and shape may change in a 1.x minor release
 | Python API: `PreScanFailedError` | `SURFACE_MODULES` in `src/decoy/_stability.py` | engine `decoy_engine.profiling` (re-exported by `src/decoy/api.py`) | `tests/e2e/pre_scan_run/test_mask_api.py`, `tests/sentry/release/test_public_census.py` |
 | Engine experimental surfaces in the bundle: the connector SDK (`decoy_engine.sdk`) and the provider registration functions | engine contract 3.6, engine `decoy_engine.contracts.stability` | engine `decoy_engine.sdk` | `tests/sentry/release/test_public_census.py` (no frozen CLI name is an engine experimental object, decided by the engine seam) |
 
+## Table identity admission (F31, breaking, pre-release, 2026-12-20)
+
+A table identity is admitted once, where it enters the CLI, by `decoy_engine.reasons.approve_name`.
+A name with `/ \ ; = @` or `://`, a control character (a trailing newline too), no characters or
+more than 128 is refused with `config.table_name_refused` and fixed text that names the place
+(`tables.0.name`, `validators.0.columns`, `data`, `out`), never the name. Dots, spaces, Unicode and
+up to 128 characters stay legal. The rule covers `tables[*].name`, the keys of `sources` and
+`targets`, validator `columns` keys, relationship `parent.table` and `children[*].table`,
+generated-column `reference_table`, `subset.seeds[*].table` and `post_scan.dismissed[*].table`, in a
+YAML or `.decoy` pipeline (every command that loads one), and the `config` dict, `data` and `out`
+keys of `decoy.mask()` (`ConfigValidationError`) and the `source_label` of `decoy.scan()`
+(`ScanUsageError`). A positional source file whose name fails the rule is refused the same way by
+`decoy scan`, `decoy init` (including `--preset generate`) and a configless `decoy report integrity`;
+no character is replaced. Readers of evidence and library records written earlier are unchanged.
+
 ## Lookups in a failed or findings `run` (F31)
 
 A `run` that fails, or that completes with findings (exit 4), prints no text derived from an
@@ -73,7 +88,7 @@ command you ran. Existing scalar fields stay; only sibling fields are added.
   part of it came from your command line (a strict side report under a project found from the
   working folder and a pipeline name the config declares). Otherwise it is `null`, and
   `post_scan.report_location` is set when a report was published. `kind` is one of:
-  `default_report` (`table`, `root`): `<parent of that table's target>/<config stem>.post-scan.json`,
+  `default_report` (`table` or `index`, `root`): `<parent of that table's target>/<config stem>.post-scan.json`,
   where `root` is where that table's target was placed: `out_dir` (the `--out-dir` you passed),
   `run_folder`, `config_dir` (a relative target of a fixed layout) or `declared_target` (the
   absolute path in the config); `integrity_out`: the whole file you passed to `--integrity-out`,
@@ -86,9 +101,11 @@ command you ran. Existing scalar fields stay; only sibling fields are added.
   `output_location` names the folder: `out_dir` (the `--out-dir` you passed), `run_folder` or
   `config_dir`. An output at an absolute target shows its file name and a `location` of `kind`
   `target` (`table`, `root` `declared_target`): resolve it by that table to `targets[table].path`
-  in your config. When the table key itself is refused by the name rule (a credential URL), the
-  entry shows `table` as `<withheld>` and the `location` carries `index` (the key's position in
-  `targets`, from 0) in place of `table`: resolve it to the nth target of your config.
+  in your config. When the table key is withheld by the display rule (a name that is not a bare
+  word, such as `Sales Data`), the entry shows `table` as `<withheld>` and the `location` carries
+  `index` (the key's position in `targets`, from 0, as a decimal string) in place of `table`:
+  resolve it to the nth target of your config. A `default_report` lookup does the same, so
+  `index` `"0"` is the first target.
 - A `run_folder` lookup (`run_id`, `project`, `pipeline`) resolves to
   `<project root>/out/<pipeline folder>/<run_id>`, where `run_id` is the allocated id, suffix
   included. `project` says how the root was chosen: `flag` (the `--project` you passed), `env`

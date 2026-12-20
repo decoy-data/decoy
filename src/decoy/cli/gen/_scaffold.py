@@ -32,6 +32,7 @@ from decoy.cli.project import (
     init_text,
     publish_init_files,
 )
+from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
 from decoy.ui.theme import code, hint, success
 
@@ -202,6 +203,10 @@ def scaffold_generate(
     for is_csv, path in ((True, csv), (False, out)):
         if _CONTROL.search(str(path)):
             _fail(state, *_text.control_character(csv=is_csv))
+    if operand_refused(csv):
+        # Before the header, the snapshot name or the target path takes the file name.
+        emit_error(state, "init", operand_text(), code=TABLE_NAME_REFUSED)
+        raise typer.Exit(code=EXIT_INPUT)
     if not csv.is_file():
         _fail(state, init_text.source_missing())
     layout = layout_for(csv, out)

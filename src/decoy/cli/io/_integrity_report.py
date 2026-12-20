@@ -163,7 +163,7 @@ def report_file(
     # The key is a config table name the reader validated, not text typed on the command line.
     root = layout.root_of(placed)
     scope = layout.scope() if root == "run_folder" else None
-    where = operands.default_report(operands.owned(table), root, scope)
+    where = operands.default_report(layout.locate(table, placed), scope)
     return ReportDestination(implicit_report_path(placed, config_path), where)
 
 

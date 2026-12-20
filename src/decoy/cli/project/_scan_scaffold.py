@@ -361,7 +361,12 @@ def build_scaffold(
         check_scan_options(rows, "head")
         prepared = scan_prepared_sources({"sources": descriptors}, base_dir=Path.cwd())
     except (ScanUsageError, DetectorsUsageError) as exc:
-        refuse(state, text_of(exc), hint=getattr(exc, "hint_text", None))
+        refuse(
+            state,
+            text_of(exc),
+            hint=getattr(exc, "hint_text", None),
+            code=getattr(exc, "code", None),
+        )
     except scan_gate_refusals() as exc:
         gate_refusal = scan_refusal_fields(exc)
     if gate_refusal is not None:
