@@ -113,6 +113,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Fixed
 
+- **A URL glued to a bare `//` no longer leaks its password.** In text such as `//?postgresql://u:p#x p@host/db`, the share span stopped at the first space and left `p@host/db` unmasked. A span that swallows a URL or a second `//` authority now runs to the end of that URL's userinfo, so the whole location shows as `(remote location)`.
 - **Notify status no longer shows a second email address (F31 NOTIFY).** With a comma list after `email:`, only the first address was hidden; the rest reached `target_host` in run JSON and the stderr warning. Now only one clean address shows its domain (`***@example.org`); a list or malformed target shows `(redacted)`.
 
 - **`decoy run --json --post-validate` no longer exits 1 with `internal error (TypeError)` on a date column.** The report block held raw date, timestamp and decimal cell values, which the JSON encoder refused; every `--json` writer now spells them with one shared encoder (the `str()` form, so a timestamp keeps its space and offset and a decimal keeps its trailing zeros).
