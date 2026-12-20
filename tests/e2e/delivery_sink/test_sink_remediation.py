@@ -434,9 +434,9 @@ def test_the_pass_through_writes_the_integrity_report_once(tmp_path: Path) -> No
     calls: list[Path] = []
     real = _integrity_report.write_run_report
 
-    def spy(report, path, sha, **kw):
-        calls.append(path)
-        return real(report, path, sha, **kw)
+    def spy(report, where, sha, **kw):
+        calls.append(where.path)
+        return real(report, where, sha, **kw)
 
     explicit = tmp_path / "r.json"
     with (

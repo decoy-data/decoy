@@ -26,12 +26,14 @@ __all__ = [
     "result_file",
     "run_folder",
     "strict_report",
+    "target",
 ]
 
 _KEY: Final = object()
-# The folders a default report can sit beside: the typed `--out-dir`, or the run's own layout base
-# (the run folder, or the config folder for a plain fixed target).
-_ROOTS: Final = frozenset({"out_dir", "layout"})
+# Where a published target file sits: under the typed `--out-dir`, under the run folder, beside
+# the config for a plain fixed base, or at the absolute path its target declares. A default report
+# sits beside its first target, so it shares the vocabulary.
+_TARGET_ROOTS: Final = frozenset({"out_dir", "run_folder", "config_dir", "declared_target"})
 
 
 class PublicLocation:
@@ -81,11 +83,12 @@ def result_file() -> PublicLocation:
 def default_report(table: Owned, root: str) -> PublicLocation:
     """The report beside the first target: `<that target's parent>/<config stem>.post-scan.json`.
 
-    `table` names the first target; `root` is `out_dir` or `layout`. The stem and the nested
-    parent are never in the lookup: the caller derives them from the config it passed.
+    `table` names the first target; `root` is the root that target was placed under (`target`).
+    The stem and the nested parent are never in the lookup: the caller derives them from the
+    config it passed.
     """
-    if root not in _ROOTS:
-        raise ValueError("a default report root is out_dir or layout")
+    if root not in _TARGET_ROOTS:
+        raise ValueError("a default report root is a target root")
     return PublicLocation("default_report", {"table": _owned_part(table), "root": root}, _KEY)
 
 
@@ -111,3 +114,14 @@ def config_dir() -> PublicLocation:
 def run_folder(run_id: Owned) -> PublicLocation:
     """The run folder `out/<pipeline>/<run id>` of the project and pipeline the caller selected."""
     return PublicLocation("run_folder", {"run_id": _owned_part(run_id)}, _KEY)
+
+
+def target(table: Owned, root: str) -> PublicLocation:
+    """One published target file: the target `table` and the `root` its path was placed under.
+
+    `declared_target` resolves straight to `targets[table].path` of the caller's config. The other
+    roots join the declared relative path to the folder that `root` names.
+    """
+    if root not in _TARGET_ROOTS:
+        raise ValueError("a target root is out_dir, run_folder, config_dir or declared_target")
+    return PublicLocation("target", {"table": _owned_part(table), "root": root}, _KEY)

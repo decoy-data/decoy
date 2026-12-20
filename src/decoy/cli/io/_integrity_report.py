@@ -27,14 +27,15 @@ from typing import TYPE_CHECKING, Any, cast
 
 import typer
 
+from decoy import operands
 from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
 from decoy._config_file import ConfigFileError, load_pipeline, read_config_bytes
 from decoy._safe_messages import atomic_write_text, label_of
 from decoy._safe_slots import name_slot, token_slot
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io._layout import RunLayout, shown_path
+from decoy.cli.io._report_destination import ReportDestination
 from decoy.cli.io._run_outputs import implicit_report_path
-from decoy.operands import PublicLocation
 from decoy.ui.output import OutputMode, OutputState, emit_error
 from decoy.ui.theme import warn
 
@@ -140,15 +141,19 @@ def refuse_unchecked_chunked(config: Mapping[str, Any]) -> None:
 
 def report_file(
     given: Path | None, layout: RunLayout | None, config: Mapping[str, Any], config_path: Path
-) -> Path | None:
+) -> ReportDestination | None:
     """Where this run's report goes: `--integrity-out`, else beside the first target."""
     if given is not None:
-        return given
-    first = next(iter((config.get("targets") or {}).values()), None)
-    raw = first.get("path") if isinstance(first, Mapping) else None
-    if layout is None or not isinstance(raw, str):
+        return ReportDestination(given, operands.integrity_out())
+    first = next(iter((config.get("targets") or {}).items()), None)
+    table, spec = first if first is not None else (None, None)
+    raw = spec.get("path") if isinstance(spec, Mapping) else None
+    if layout is None or not isinstance(table, str) or not isinstance(raw, str):
         return None
-    return implicit_report_path(layout.place_target(raw), config_path)
+    placed = layout.place_target(raw)
+    # The key is a config table name the reader validated, not text typed on the command line.
+    where = operands.default_report(operands.owned(table), layout.root_of(placed))
+    return ReportDestination(implicit_report_path(placed, config_path), where)
 
 
 def run_report(config: Mapping[str, Any], metrics: Mapping[str, Any]) -> dict | None:
@@ -168,12 +173,16 @@ def engine_report(metrics: Mapping[str, Any]) -> dict | None:
 
 
 def _write(
-    path: Path, report: Mapping[str, Any], sha: str | None, mode: WriteMode = WriteMode.REPLACE
+    destination: ReportDestination,
+    report: Mapping[str, Any],
+    sha: str | None,
+    mode: WriteMode = WriteMode.REPLACE,
 ) -> SafeText | None:
-    """Write the stamped report; the typed failure text (path and reason) when it cannot be
-    written."""
+    """Write the stamped report; the typed failure text (role and reason) when it cannot be
+    written. The text names the report by its role, never by its path."""
     from decoy_engine.safe_output import SafeText
 
+    path = destination.path
     data = json.dumps({**report, "config_sha256": sha}, indent=2).encode("utf-8")
     reason: SafeText | None = None
     try:
@@ -189,10 +198,22 @@ def _write(
             reason = cast("SafeText", SafeText.const("it already exists"))
     if reason is None:
         return None
+    return write_failed_text(destination.location, reason)
+
+
+def write_failed_text(location: operands.PublicLocation | None, reason: SafeText) -> SafeText:
+    """`could not write the post-scan report (<role>): <reason>`, the one failed-write text.
+
+    The role is the lookup kind (`integrity_out`, `default_report`, `strict_report`): a closed
+    word. With no known destination the role reads `report`."""
+    from decoy_engine.safe_output import SafeText
+
+    role = "report" if location is None else location.kind
     return cast(
         "SafeText",
         SafeText.literal_template(
-            "could not write the post-scan report: {reason}",
+            "could not write the post-scan report ({role}): {reason}",
+            names={"role": token_slot(operands.owned(role))},
             texts={"reason": reason},
         ),
     )
@@ -200,16 +221,17 @@ def _write(
 
 def write_run_report(
     report: Mapping[str, Any] | None,
-    path: Path | None,
+    destination: ReportDestination | None,
     sha: str | None,
     *,
     create_only: bool = False,
 ) -> SafeText | None:
     """Write a finished run's report after its outputs; the failure text when it cannot be
     written. It never ends the run: `run/_flow.py` raises the typed refusal (exit 3)."""
-    if report is None or path is None:
+    if report is None or destination is None:
         return None
-    return _write(path, report, sha, WriteMode.CREATE_ONCE if create_only else WriteMode.REPLACE)
+    mode = WriteMode.CREATE_ONCE if create_only else WriteMode.REPLACE
+    return _write(destination, report, sha, mode)
 
 
 def _detectors(report: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -228,27 +250,31 @@ def _detectors(report: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 def post_scan_members(
     report: Mapping[str, Any] | None,
-    path: Path | None,
-    location: PublicLocation | None = None,
+    destination: ReportDestination | None,
+    *,
+    restricted: bool = False,
 ) -> dict[str, Any]:
     """The run `--json` `post_scan` member: detectors, severity counts and the report path.
 
-    `report` stays a nullable string. With a `location` (a failed or findings run) it is null and
-    `report_location` is the lookup of the file that was published: the default path carries the
-    config stem, which is an operand."""
+    `report` stays a nullable string. A restricted run (failed or findings) shows null and, for
+    a report that was published, `report_location`: the lookup of that file, because the default
+    path carries the config stem, which is an operand. An unpublished report has neither."""
     if report is None:
         return {}
     counts = {k: int(report.get(f"{k}_count") or 0) for k in _COUNTS}
     member: dict[str, Any] = {"detectors": _detectors(report), "counts": counts}
-    if location is None:
-        member["report"] = str(path.resolve()) if path is not None else None
+    if not restricted:
+        member["report"] = str(destination.path.resolve()) if destination is not None else None
     else:
         member["report"] = None
-        member["report_location"] = location.lookup()
+        if destination is not None:
+            member["report_location"] = destination.location.lookup()
     return {"post_scan": member}
 
 
-def post_scan_line(report: Mapping[str, Any], path: Path | None, *, role_only: bool = False) -> str:
+def post_scan_line(
+    report: Mapping[str, Any], destination: ReportDestination | None, *, role_only: bool = False
+) -> str:
     """`Post-scan: regex; ner en_core_web_sm 3.8.0. 2 warnings, 0 fail. Report: <path>`.
 
     `role_only` (a failed or findings run) says `written` instead of the path: the path of a
@@ -260,10 +286,10 @@ def post_scan_line(report: Mapping[str, Any], path: Path | None, *, role_only: b
     warnings = int(report.get("warning_count") or 0)
     fails = int(report.get("fail_count") or 0)
     plural = "" if warnings == 1 else "s"
-    if path is None:
+    if destination is None:
         where = "not written"
     else:
-        where = "written" if role_only else shown_path(path.resolve())
+        where = "written" if role_only else shown_path(destination.path.resolve())
     return (
         f"Post-scan: {'; '.join(names)}. {warnings} warning{plural}, {fails} fail. Report: {where}"
     )
@@ -272,29 +298,32 @@ def post_scan_line(report: Mapping[str, Any], path: Path | None, *, role_only: b
 def print_post_scan(
     state: OutputState,
     report: Mapping[str, Any] | None,
-    path: Path | None,
+    destination: ReportDestination | None,
     *,
     role_only: bool = False,
 ) -> None:
     """The run card's post-scan line, in the default output mode only."""
     if report is not None and state.mode is OutputMode.default:
-        line = post_scan_line(report, path, role_only=role_only)
+        line = post_scan_line(report, destination, role_only=role_only)
         state.console.print(line, markup=False, soft_wrap=True)
 
 
 def blocked_run(
     state: OutputState,
     exc: Any,
-    path: Path | None,
+    destination: ReportDestination | None,
     sha: str | None,
     *,
-    side: Callable[[Callable[..., SafeText | None]], Path | None] | None = None,
+    side: Callable[[Callable[..., SafeText | None]], ReportDestination | None] | None = None,
     publish: bool = True,
-) -> tuple[SafeText, dict[str, Any]]:
+) -> tuple[SafeText, dict[str, Any], ReportDestination | None]:
     """The blocked-run branch of run's error handler (plan 4.7): write the report the error
-    carries, print the post-scan line, and return the fixed safe summary and the `--json`
-    members. `str(exc)` is never used: the text is the reason registry's summary. `publish=False`
-    writes nothing and names no report location (a sample, whose folder is removed)."""
+    carries, print the post-scan line, and return the fixed safe summary, the `--json` members
+    and the destination that went live (None when nothing was written). `str(exc)` is never
+    used: the text is the reason registry's summary. `publish=False` writes nothing and names no
+    report location (a sample, whose folder is removed).
+
+    A failed write is one warning on stderr, in `--json` too, naming the report by its role."""
     from decoy_engine import reasons
     from decoy_engine.safe_output import SafeText, safe_reason_summary
 
@@ -304,20 +333,31 @@ def blocked_run(
     if summary is None:
         summary = cast("SafeText", SafeText.const("The post-scan integrity check blocked the run."))
     report = dict(getattr(exc, "report", None) or {})
+    failed: SafeText | None = None
+    written: ReportDestination | None = None
+    attempted: list[ReportDestination] = []
     if not publish:
-        failed, written = None, None
+        pass
     elif side is not None:
         # The strict route: the sink keeps the verdict beside the run folder, create-only, under
         # its own lock, and says where (or that it could not).
-        written = side(
-            lambda p, create_only=False: write_run_report(report, p, sha, create_only=create_only)
-        )
-        failed = None if written is not None else "the report was not written"
+        def write(where: ReportDestination, create_only: bool = False) -> SafeText | None:
+            attempted.append(where)
+            return write_run_report(report, where, sha, create_only=create_only)
+
+        written = side(write)
+        if written is None:
+            reason = cast("SafeText", SafeText.const("the report was not written"))
+            failed = write_failed_text(attempted[-1].location if attempted else None, reason)
+    elif destination is not None:
+        failed = _write(destination, report, sha)
+        written = destination if failed is None else None
     else:
-        failed = _write(path, report, sha) if path is not None else "no report path"
-        written = path if failed is None else None
-    if state.mode is not OutputMode.json and state.mode is not OutputMode.quiet:
-        state.err_console.print(post_scan_line(report, written, role_only=True), markup=False)
+        failed = write_failed_text(None, cast("SafeText", SafeText.const("no report path")))
+    if state.mode is not OutputMode.quiet:
+        if state.mode is not OutputMode.json:
+            line = post_scan_line(report, written, role_only=True)
+            state.err_console.print(line, markup=False)
         if failed is not None:
             state.err_console.print(
                 warn("warning:"), f"{INTEGRITY_WRITE_FAILED}: {failed}", markup=False
@@ -325,7 +365,7 @@ def blocked_run(
     members: dict[str, Any] = {"error_kind": "post_scan_blocked"}
     if known:
         members["code"] = f"{namespace}.{code}"
-    return summary, {**members, **post_scan_members(report, written)}
+    return summary, {**members, **post_scan_members(report, written, restricted=True)}, written
 
 
 # --- `decoy report integrity --config` --------------------------------------------------------
@@ -389,6 +429,7 @@ def report_detectors(state: OutputState, config: Mapping[str, Any]) -> Any:
 __all__ = [
     "INTEGRITY_OUT_OPTION",
     "INTEGRITY_WRITE_FAILED",
+    "ReportDestination",
     "bare_report_config",
     "blocked_run",
     "config_sha256",
@@ -404,5 +445,6 @@ __all__ = [
     "report_detectors",
     "report_file",
     "run_report",
+    "write_failed_text",
     "write_run_report",
 ]

@@ -10,16 +10,15 @@ from decoy.cli import gen
 from decoy.cli.io import post_scan_members, print_post_scan, shown_path
 from decoy.cli.run import _deliver, _result
 from decoy.cli.run._context import (
+    CLEANUP_CODE,
     Disclosure,
     RunContext,
     output_location,
     outputs_shown,
-    report_location,
     sample_discarded,
     select_disclosure,
     shown_published,
 )
-from decoy.cli.run._error_members import CLEANUP_CODE
 from decoy.cli.run._pre_scan import PreScanVerdictView, pre_scan_member
 from decoy.cli.run._prepare import _has_kind
 from decoy.ui import checks as check_results
@@ -89,8 +88,15 @@ def _where_written(ctx: RunContext, disclosure: Disclosure) -> dict:
     """
     if disclosure is Disclosure.RESTRICTED:
         shown = shown_published(ctx)
-        outputs = [{"table": t, "path": ctx.output_ref(p)} for t, p in shown.items()]
-        where = output_location(ctx) if outputs else None
+        outputs = [
+            {
+                "table": t,
+                "path": ctx.output_ref(p),
+                **({"location": at.lookup()} if (at := ctx.output_lookup(p)) is not None else {}),
+            }
+            for t, p in shown.items()
+        ]
+        where = output_location(ctx) if ctx.outputs_in_folder(shown) else None
         return {
             **({"outputs": outputs} if outputs else {}),
             **({"output_location": where.lookup()} if where is not None else {}),
@@ -225,11 +231,8 @@ def finish(ctx: RunContext, disclosure: Disclosure) -> None:
         payload["resources"] = ctx._resources_record
         if ctx._pre_scan is not None:
             payload["pre_scan"] = pre_scan_member(ctx._pre_scan)
-        report_path = _deliver.shown_report(ctx)
-        where_report = (
-            report_location(ctx, report_path) if restricted and report_path is not None else None
-        )
-        payload.update(post_scan_members(ctx._post_scan, report_path, where_report))
+        shown_report = _deliver.shown_report(ctx)
+        payload.update(post_scan_members(ctx._post_scan, shown_report, restricted=restricted))
         if checks is not None:
             payload["validation"] = checks
         if ctx.library_outcome is not None:

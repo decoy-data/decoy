@@ -72,12 +72,17 @@ command you ran. Existing scalar fields stay; only sibling fields are added.
 - `post_scan.report` stays a nullable string. On such a run it is `null` and
   `post_scan.report_location` is set when a report was published. `kind` is one of:
   `default_report` (`table`, `root`): `<parent of that table's target>/<config stem>.post-scan.json`,
-  where `root` is `out_dir` (the `--out-dir` you passed) or `layout` (the run folder, or the config
-  folder for a fixed target); `integrity_out`: the whole file you passed to `--integrity-out`;
+  where `root` is where that table's target was placed: `out_dir` (the `--out-dir` you passed),
+  `run_folder`, `config_dir` (a relative target of a fixed layout) or `declared_target` (the
+  absolute path in the config); `integrity_out`: the whole file you passed to `--integrity-out`;
   `strict_report` (`run_id`): `out/<pipeline>/<run_id>.post-scan.json` of the project and pipeline
   you selected. A successful run keeps the path and adds no lookup.
 - `outputs[].path` stays a string, relative to the output folder. `output_location` names that
-  folder: `out_dir`, `run_folder` (`run_id`: `out/<pipeline>/<run_id>`) or `config_dir`.
+  folder: `out_dir`, `run_folder` (`run_id`: `out/<pipeline>/<run_id>`) or `config_dir`. An output
+  at an absolute target shows its file name and a `location` of `kind` `target` (`table`, `root`
+  `declared_target`): resolve it by that table to `targets[table].path` in your config.
+- `result_status.file` is `written` once the `--result` file was written, `failed` when it was
+  refused or the document could not be built (with `code`), and `not_requested` without the flag.
 - `config` is `null` and `result.config.name` is `null` on a run that ends in findings; the config
   hashes stay. The notification event carries no config path and no target host.
 - On the terminal the post-scan line reads `Report: written`, and a result file is announced as

@@ -8,6 +8,7 @@ import pytest
 
 from decoy import operands
 from decoy._safe_messages import SinkMissError, token_text
+from decoy.ui import output
 from decoy.ui.output import (
     ErrorContext,
     OutputMode,
@@ -91,26 +92,61 @@ def test_fixed_members_cannot_be_shadowed(capsys) -> None:
         _emit(capsys, error_context(code=1))
 
 
-def test_verified_result_is_the_only_result_argument(capsys) -> None:
+class _Fake:
+    """Stands in for the engine's `RunResult` where the mint checks its argument."""
+
+
+def _minted(monkeypatch, payload: dict) -> output.VerifiedPayload:
+    monkeypatch.setattr(output, "_run_result_type", lambda: _Fake)
+    return output.verified_payload(_Fake(), payload)
+
+
+def test_verified_result_is_the_only_result_argument(capsys, monkeypatch) -> None:
     state = setup_output(json_=True, quiet=False, verbose=False)
     with pytest.raises(TypeError):
         emit_error(state, "x", _text("failed."), result={"result": {}})  # type: ignore[arg-type]
-    members = verified_result({"file": "ok.csv"}, {"status": "failed"})
+    members = verified_result(
+        _minted(monkeypatch, {"file": "ok.csv"}), output.ResultStatus("failed", "written", None)
+    )
     emit_error(state, "x", _text("failed."), result=members)
     body = json.loads(capsys.readouterr().out)
-    assert body["result"] == {"file": "ok.csv"} and body["result_status"] == {"status": "failed"}
+    assert body["result"] == {"file": "ok.csv"}
+    assert body["result_status"] == {"document": "failed", "file": "written", "code": None}
 
 
-def test_a_schema_status_word_equal_to_an_operand_is_kept(capsys) -> None:
+def test_a_plain_mapping_is_not_a_result_payload_or_status(monkeypatch) -> None:
+    with pytest.raises(TypeError):
+        verified_result({"file": "ok.csv"}, {"document": "built"})  # type: ignore[arg-type]
+    status = output.ResultStatus("built", "not_requested", None)
+    with pytest.raises(TypeError):
+        verified_result({"file": "ok.csv"}, status)  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        verified_result(_minted(monkeypatch, {}), {"document": "built"})  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        output.verified_payload({"status": "failed"}, {"status": "failed"})
+    with pytest.raises(TypeError):
+        output.VerifiedPayload("{}")
+
+
+def test_a_minted_payload_hands_out_copies(monkeypatch) -> None:
+    payload = _minted(monkeypatch, {"tables": [{"name": "t"}]})
+    payload.to_json()["tables"].clear()
+    assert payload["tables"] == [{"name": "t"}]
+
+
+def test_a_schema_status_word_equal_to_an_operand_is_kept(capsys, monkeypatch) -> None:
     # The result builder omits operand fields at their producer; the writer never rewrites a
     # status word because a file the user named has the same stem (`--result written.json`).
     state = setup_output(json_=True, quiet=False, verbose=False)
     with operands.operand_scope():
         operands.record("written.json", operands.Source.COMMAND_LINE)
-        members = verified_result({"status": "failed"}, {"file": "written", "document": "built"})
+        members = verified_result(
+            _minted(monkeypatch, {"status": "failed"}),
+            output.ResultStatus("built", "written", None),
+        )
         emit_error(state, "x", _text("failed."), result=members)
     body = json.loads(capsys.readouterr().out)
-    assert body["result_status"] == {"file": "written", "document": "built"}
+    assert body["result_status"] == {"document": "built", "file": "written", "code": None}
 
 
 def test_owned_context_takes_owned_keys_only() -> None:

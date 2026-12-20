@@ -13,7 +13,7 @@ import hashlib
 import os
 import re
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -53,6 +53,7 @@ from decoy.safe_url import remote_location
 
 if TYPE_CHECKING:
     from decoy.cli.io._project import Project
+    from decoy.operands import Owned, PublicLocation
 
 MAX_RUN_ID_LENGTH = 55
 WINDOWS_PATH_LIMIT = 259
@@ -468,6 +469,11 @@ class RunLayout:
         self._pipeline = pipeline
         self._contained = contained
         self._on_abandon: Callable[[], None] | None = None
+        # The root each placed file sat under, recorded where the path is chosen (`place_target`)
+        # so a published file is located by that choice and never guessed from its path later.
+        self._roots: dict[str, str] = {}
+        # The declared target tables, each marked source-owned where the config's keys are read.
+        self._tables: dict[str, Owned] = {}
         self.warnings = warnings
 
     @classmethod
@@ -561,8 +567,40 @@ class RunLayout:
 
         Absolute paths stay. In a run folder a relative path lands inside it and must name a
         file (`layout.output_path_escapes` otherwise). A fixed layout resolves it against its
-        base. Raises `LayoutError`.
+        base. Raises `LayoutError`. The root the file was placed under is kept for `locate`.
         """
+        placed = self._place(raw)
+        if is_absolute_local(raw):
+            root = "declared_target"
+        elif self._run is not None:
+            root = "run_folder"
+        else:
+            root = "out_dir" if self._contained else "config_dir"
+        self._roots[os.path.realpath(placed)] = root
+        return placed
+
+    def locate(self, table: str, path: Path) -> PublicLocation:
+        """The lookup of a published target file that `place_target` placed (a failed run shows
+        this instead of the path). A stage that follows a final link names the link's target, so
+        both sides are compared by real path. Raises `KeyError` for a path no placement chose."""
+        from decoy import operands
+
+        return operands.target(self._tables[table], self.root_of(path))
+
+    def declare_tables(self, targets: Mapping[str, object]) -> None:
+        """Mark the declared target tables (the keys of the validated `targets` mapping) as
+        source-owned words, so `locate` takes each table from this registry and never from a
+        caller's own text."""
+        from decoy import operands
+
+        self._tables.update({str(name): operands.owned(str(name)) for name in targets})
+
+    def root_of(self, path: Path) -> str:
+        """The root `place_target` put `path` under: `run_folder`, `out_dir`, `config_dir` or
+        `declared_target`."""
+        return self._roots[os.path.realpath(path)]
+
+    def _place(self, raw: str) -> Path:
         from decoy.cli._sources import resolve_path
 
         if is_absolute_local(raw) or (self._run is None and not self._contained):

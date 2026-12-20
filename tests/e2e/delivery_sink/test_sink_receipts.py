@@ -34,6 +34,12 @@ from tests.e2e.delivery_sink._support import (
 posix = pytest.mark.skipif(sys.platform == "win32", reason="the strict stage is POSIX only")
 
 
+def _where(table: str):
+    from decoy import operands
+
+    return operands.target(operands.owned(table), "declared_target")
+
+
 def body(result) -> dict:
     """The top-level `--json` object of a run (the run result is its `result` member)."""
     out = result.output
@@ -45,7 +51,7 @@ def body(result) -> dict:
 
 def test_at36b_the_ledger_refuses_a_bare_path(tmp_path: Path) -> None:
     ledger = Ledger()
-    ledger["t1"] = LocalOutput(tmp_path / "a.csv")
+    ledger["t1"] = LocalOutput(tmp_path / "a.csv", _where("t1"))
     members = RunContext.published_members(
         types.SimpleNamespace(_published=ledger, layout=None, _sink=None, sample=None)
     )
@@ -53,7 +59,7 @@ def test_at36b_the_ledger_refuses_a_bare_path(tmp_path: Path) -> None:
     with pytest.raises(TypeError):
         ledger["t2"] = tmp_path / "b.csv"  # type: ignore[assignment]
     with pytest.raises(TypeError):
-        ledger.update({"t2": LocalOutput(tmp_path / "b.csv")})
+        ledger.update({"t2": LocalOutput(tmp_path / "b.csv", _where("t2"))})
     assert list(ledger) == ["t1"]
 
 
@@ -350,10 +356,10 @@ def test_at59_a_fault_in_the_side_report_is_one_warning_and_keeps_exit_4(
     post_scan(yml)
     real = _integrity_report.write_run_report
 
-    def fail_for_the_side_file(report, path, sha, **kw):
-        if path.parent.name == "orders":
+    def fail_for_the_side_file(report, where, sha, **kw):
+        if where.path.parent.name == "orders":
             return "disk says no"
-        return real(report, path, sha, **kw)
+        return real(report, where, sha, **kw)
 
     with (
         mock.patch.object(_deliver, "_gate_withholds", _withhold),

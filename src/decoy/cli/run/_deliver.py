@@ -7,7 +7,6 @@ The sink lives in `cli/io`, which never imports `cli/run`; this module builds th
 from __future__ import annotations
 
 import contextlib
-from pathlib import Path
 
 from rich.text import Text
 
@@ -18,6 +17,7 @@ from decoy.cli.io import (
     DeliverySink,
     LayoutWarning,
     Phrase,
+    ReportDestination,
     SideFile,
     SideFileBusy,
     deliverable,
@@ -28,15 +28,17 @@ from decoy.cli.io import (
 )
 from decoy.cli.run import _evidence
 from decoy.cli.run._context import (
+    CLEANUP_CODE,
+    CLEANUP_TEXT,
     DELIVERY_SIDE_FILE_BUSY,
     DeliveryRefusal,
     IntegrityWriteRefusal,
     RunContext,
+    cleanup_noted,
     delivery_withheld,
     sample_discarded,
     shown_published,
 )
-from decoy.cli.run._error_members import CLEANUP_CODE, cleanup_noted
 from decoy.ui.output import OutputMode
 from decoy.ui.theme import warn
 
@@ -45,10 +47,6 @@ _ROLLED_BACK_TEXT = (
 )
 _REPORT_CODE = "post_scan_report_write_failed"
 _REPORT_TEXT = "the post-scan report could not be published."
-_CLEANUP_TEXT = (
-    "delivery finished, but cleaning up after it did not: a temporary file may remain beside "
-    "the outputs."
-)
 
 
 def _show(ctx: RunContext, item: LayoutWarning) -> None:
@@ -147,9 +145,11 @@ def shown_quality(ctx: RunContext) -> dict:
     return {"failed_checks": [{"code": c} for c in codes if isinstance(c, str)]}
 
 
-def shown_report(ctx: RunContext) -> Path | None:
-    """The post-scan report path both renderers show: where it really is, or none."""
-    if ctx._post_scan_file in ctx._unpublished:
+def shown_report(ctx: RunContext) -> ReportDestination | None:
+    """The post-scan report both renderers show (its path when ordinary, its lookup when
+    restricted): where it really is, or none."""
+    staged = ctx._post_scan_file
+    if staged is not None and staged.path in ctx._unpublished:
         return None
     sink = ctx._sink
     if sample_discarded(ctx):
@@ -169,7 +169,7 @@ def report_unpublished(ctx: RunContext, receipt_state: str) -> bool:
 def note_cleanup(ctx: RunContext) -> None:
     """Record the one `delivery_cleanup_incomplete` warning, however many steps failed."""
     if not any(w["code"] == CLEANUP_CODE for w in ctx._cli_warnings):
-        ctx.add_cli_warning(CLEANUP_CODE, _CLEANUP_TEXT)
+        ctx.add_cli_warning(CLEANUP_CODE, CLEANUP_TEXT)
 
 
 def release_target(ctx: RunContext) -> None:
@@ -189,7 +189,7 @@ def show_cleanup(ctx: RunContext) -> None:
     if ctx.state.mode is OutputMode.json or not cleanup_noted(ctx):
         return
     with contextlib.suppress(Exception):
-        ctx.state.err_console.print(warn("warning:"), _CLEANUP_TEXT, markup=False, soft_wrap=True)
+        ctx.state.err_console.print(warn("warning:"), CLEANUP_TEXT, markup=False, soft_wrap=True)
 
 
 def _report_missing(ctx: RunContext) -> bool:
@@ -224,8 +224,8 @@ def _stage_report(ctx: RunContext, sink: DeliverySink) -> None:
     if ctx._post_scan is None or ctx._post_scan_file is None:
         return
 
-    def write(path: Path, *, create_only: bool = False) -> str | None:
-        return write_run_report(ctx._post_scan, path, ctx.config_sha256, create_only=create_only)
+    def write(where: ReportDestination, *, create_only: bool = False) -> str | None:
+        return write_run_report(ctx._post_scan, where, ctx.config_sha256, create_only=create_only)
 
     if ctx.integrity_out is not None:
         sink.keep_report(write)  # the attempt file carries it when the run delivers

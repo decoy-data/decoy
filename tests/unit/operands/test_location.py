@@ -30,11 +30,11 @@ def test_no_constructor_takes_a_path_and_a_claim() -> None:
 
 def test_a_part_must_be_source_owned_and_a_root_closed() -> None:
     with pytest.raises(TypeError):
-        operands.default_report("orders", "layout")  # type: ignore[arg-type]
+        operands.default_report("orders", "out_dir")  # type: ignore[arg-type]
     with pytest.raises(TypeError):
         operands.run_folder("2026")  # type: ignore[arg-type]
     with pytest.raises(ValueError):
-        operands.default_report(operands.owned("orders"), "/etc")
+        operands.default_report(operands.owned("orders"), "layout")
 
 
 @pytest.mark.parametrize(

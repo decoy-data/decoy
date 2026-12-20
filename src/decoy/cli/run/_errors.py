@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn
 
 import typer
 
-from decoy import _mask_secret_guidance, _native_gate, operands
+from decoy import _mask_secret_guidance, _native_gate
 from decoy._atomic import AtomicWriteError
 from decoy._safe_messages import (
     FallbackText,
@@ -45,7 +44,6 @@ from decoy.cli.run._context import (
     RunContext,
     RunRefusal,
     parameter_fallback_text,
-    report_location,
     select_disclosure,
 )
 from decoy.cli.run._error_members import (
@@ -385,12 +383,13 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         exc, failure, capacity_code=capacity_code, out_of_memory=out_of_memory
     )
     blocked: dict[str, Any] = {}
+    published_report = None
     if isinstance(exc, PostScanBlockedError):  # writes the report; the text is the fixed summary
         sink = ctx._sink
         side = None  # only a run folder keeps the verdict beside itself; a fixed one has the file
         if sink is not None and sink.mode == "strict" and sink.kind.value == "run_folder":
             side = sink.publish_blocked_report
-        error_text, blocked = blocked_run(
+        error_text, blocked, published_report = blocked_run(
             ctx.state,
             exc,
             ctx._post_scan_file,
@@ -474,7 +473,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
             ctx.layout.abandon()
         context.update(ctx.failure_output_members())
         if isinstance(exc, PostScanBlockedError):
-            context.update(blocked_members(blocked, _blocked_report_location(ctx, blocked)))
+            context.update(blocked_members(blocked, published_report))
         if ctx._pre_scan is not None:
             context["pre_scan"] = pre_scan_failure_member(pre_scan_member(ctx._pre_scan))
         if isinstance(exc, PreRunCheckError):
@@ -513,15 +512,6 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         else None,
     )
     raise AssertionError("a failed run has a non-zero exit code")  # pragma: no cover
-
-
-def _blocked_report_location(
-    ctx: RunContext, blocked: dict[str, Any]
-) -> operands.PublicLocation | None:
-    """The lookup of the report a post-scan block published, or None when none was written."""
-    post = blocked.get("post_scan")
-    written = post.get("report") if isinstance(post, dict) else None
-    return None if written is None else report_location(ctx, Path(written))
 
 
 def _capacity_line(error_text: SafeText | FallbackText) -> SafeText | FallbackText:

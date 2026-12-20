@@ -127,7 +127,11 @@ def test_blocked_json_envelope_carries_code_report_and_counts(
         ],
         "counts": {"pass": 3, "warning": 0, "fail": 1, "error": 0},
         "report": None,
-        "report_location": {"kind": "default_report", "table": "customers", "root": "layout"},
+        "report_location": {
+            "kind": "default_report",
+            "table": "customers",
+            "root": "declared_target",
+        },
     }
     assert default_report(tmp_path).is_file()
     assert CANARY not in result.stdout
@@ -164,7 +168,7 @@ def test_blocked_run_writes_the_report_in_the_run_folder_it_never_published_to(
         assert post["report_location"] == {
             "kind": "default_report",
             "table": "customers",
-            "root": "layout",
+            "root": "run_folder",
         }
     assert list((tmp_path / "out").rglob("*.csv")) == []
 

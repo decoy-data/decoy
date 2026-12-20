@@ -39,6 +39,7 @@ __all__ = [
     "result_file",
     "run_folder",
     "strict_report",
+    "target",
 ]
 
 
@@ -164,4 +165,5 @@ from decoy.operands._location import (  # noqa: E402  (after Owned: the module i
     result_file,
     run_folder,
     strict_report,
+    target,
 )

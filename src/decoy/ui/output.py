@@ -329,10 +329,77 @@ class VerifiedResult(dict[str, Any]):
         return (dict, (dict(self),))
 
 
-def verified_result(payload: Mapping[str, Any] | None, status: Mapping[str, Any]) -> VerifiedResult:
+class VerifiedPayload(Mapping[str, Any]):
+    """The inner `result` document of one run: built once, never edited.
+
+    Minted only by `verified_payload` from the engine's own validated `RunResult`, so a plain
+    mapping is never a result document. It keeps the canonical JSON text and hands out a fresh
+    copy on every read, so a caller that mutates what it got changes nothing the library, the
+    `--result` file and the `--json` member share.
+    """
+
+    __slots__ = ("_text",)
+
+    def __init__(self, text: str, key: object = None) -> None:
+        if key is not _CONTEXT_KEY:
+            raise TypeError("build a VerifiedPayload with verified_payload")
+        self._text = text
+
+    def to_json(self) -> dict[str, Any]:
+        """A fresh plain copy, for the library record, the file and the envelope member."""
+        loaded: dict[str, Any] = _json.loads(self._text)
+        return loaded
+
+    def __getitem__(self, name: str) -> Any:
+        return self.to_json()[name]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self.to_json())
+
+    def __len__(self) -> int:
+        return len(self.to_json())
+
+    def __reduce__(self) -> tuple[Any, tuple[dict[str, Any]]]:
+        return (dict, (self.to_json(),))
+
+
+def _run_result_type() -> type:
+    from decoy_engine import RunResult
+
+    return RunResult
+
+
+def verified_payload(document: object, payload: Mapping[str, Any]) -> VerifiedPayload:
+    """Mint the inner payload of a run from the engine's `RunResult` and its guarded projection.
+
+    `document` must be the engine model (a plain mapping is refused); `payload` is its
+    projection after the CLI's own value-free guard. Only the run-result builder calls this."""
+    if not isinstance(document, _run_result_type()):
+        raise TypeError("a result payload is minted from the engine RunResult")
+    return VerifiedPayload(_json.dumps(dict(payload), sort_keys=False), _CONTEXT_KEY)
+
+
+@dataclass(frozen=True)
+class ResultStatus:
+    """The `result_status` member: whether the document was built, whether its file was written
+    and why not. It is publication state, kept outside the verified payload."""
+
+    document: str
+    file: str
+    code: str | None
+
+    def to_json(self) -> dict[str, Any]:
+        return {"document": self.document, "file": self.file, "code": self.code}
+
+
+def verified_result(payload: VerifiedPayload | None, status: ResultStatus) -> VerifiedResult:
     """The members of a run failure document. Only the run-result builder calls this."""
-    members: dict[str, Any] = {} if payload is None else {"result": dict(payload)}
-    members["result_status"] = dict(status)
+    if payload is not None and not isinstance(payload, VerifiedPayload):
+        raise TypeError("result takes a payload minted by verified_payload")
+    if not isinstance(status, ResultStatus):
+        raise TypeError("result takes a ResultStatus")
+    members: dict[str, Any] = {} if payload is None else {"result": payload.to_json()}
+    members["result_status"] = status.to_json()
     return VerifiedResult(members, _CONTEXT_KEY)
 
 

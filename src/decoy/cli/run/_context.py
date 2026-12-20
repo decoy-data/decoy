@@ -23,6 +23,7 @@ from decoy._safe_messages import (
     message_of,
     name_text,
     path_text,
+    token_text,
 )
 from decoy.cli.gate import GateFinding
 from decoy.cli.io import (
@@ -31,6 +32,8 @@ from decoy.cli.io import (
     Ledger,
     OutputPlacement,
     PipelineRef,
+    PublishedOutput,
+    ReportDestination,
     RunLayout,
     parse_flags,
     pipeline_label,
@@ -62,6 +65,18 @@ CLI_WARNING_CODES: frozenset[str] = frozenset(
     }
 )
 
+
+# The one owner of the delivery-cleanup warning: its code, its text, and the typed record the
+# failure envelope shows. `_deliver` records it, `with_cleanup` projects it, nothing else spells it.
+CLEANUP_CODE = "delivery_cleanup_incomplete"
+CLEANUP_TEXT = (
+    "delivery finished, but cleaning up after it did not: a temporary file may remain beside "
+    "the outputs."
+)
+_CLEANUP_TYPED = fallback_text(
+    "delivery finished, but cleaning up after it did not: a temporary file may remain beside "
+    "the outputs."
+)
 
 # The machine-readable `code` of each refusal the CLI raises itself for a delivery. Closed, like
 # `CLI_WARNING_CODES`: a new code is added here and pinned by a registry test.
@@ -263,7 +278,7 @@ class RunContext:
     # SHA-256 of the YAML bytes read; the post-scan report and its file (`cli/io`, SCAN-ML C2a).
     config_sha256: str | None = field(init=False, default=None)
     _post_scan: dict | None = field(init=False, default=None)
-    _post_scan_file: Path | None = field(init=False, default=None)
+    _post_scan_file: ReportDestination | None = field(init=False, default=None)
     # The run-start pre-scan verdict and the checks the result builder puts first (`_pre_scan`).
     _pre_scan: Any = field(init=False, default=None)
     _pre_checks: tuple = field(init=False, default=())
@@ -377,17 +392,53 @@ class RunContext:
             members["output_dir"] = str(folder)
         return members
 
+    def output_entry(self, path: "os.PathLike[str] | str") -> "PublishedOutput | None":
+        """The ledger entry for the file at `path`, or None when this run published no such file."""
+        resolved = Path(path).resolve()
+        return next(
+            (e for e in self._published.values() if Path(e.path).resolve() == resolved), None
+        )
+
     def output_ref(self, path: "os.PathLike[str] | str") -> str:
         """A published file as the run folder (or `--out-dir`) names it, else its file name.
 
         The one projection a failure document and a failure envelope use for an output: the
         folder itself is never part of it, so a `--out-dir` the user typed cannot ride along in a
-        child path."""
+        child path. The ledger entry says which: a file placed under the run folder or `--out-dir`
+        is named below it; an absolute target, or a file no entry covers, shows its file name."""
         resolved = Path(path).resolve()
+        entry = self.output_entry(resolved)
         folder = self.layout.output_dir() if self.layout is not None else None
-        if folder is not None and folder in resolved.parents:
+        if (
+            entry is not None
+            and entry.location.lookup()["root"] != "declared_target"
+            and folder is not None
+            and folder in resolved.parents
+        ):
             return resolved.relative_to(folder).as_posix()
         return resolved.name
+
+    def output_lookup(self, path: "os.PathLike[str] | str") -> operands.PublicLocation | None:
+        """The lookup of an absolute target (its leaf cannot find it), else None: a file under
+        the output folder is found by `output_location` and its relative path."""
+        entry = self.output_entry(path)
+        if entry is None or entry.location.lookup()["root"] != "declared_target":
+            return None
+        return entry.location
+
+    def outputs_in_folder(self, shown: Ledger) -> bool:
+        """Whether a listed file was placed under the output folder (not at an absolute target)."""
+        folder = self.layout.output_dir() if self.layout is not None else None
+        return folder is not None and any(
+            e.location.lookup()["root"] != "declared_target" for e in shown.values()
+        )
+
+    def _output_member(self, table: str, path: "os.PathLike[str] | str") -> ErrorContext:
+        member = error_context(table=name_text(table), path=path_text(self.output_ref(path)))
+        lookup = self.output_lookup(path)
+        if lookup is not None:
+            member["location"] = location_member(lookup)
+        return member
 
     def failure_output_members(self) -> ErrorContext:
         """The `outputs` and `output_dir` members of a failure envelope, from the ledger only.
@@ -398,47 +449,14 @@ class RunContext:
         members = error_context()
         if not shown:
             return members
-        members["outputs"] = [
-            error_context(table=name_text(table), path=path_text(self.output_ref(path)))
-            for table, path in shown.items()
-        ]
+        members["outputs"] = [self._output_member(table, path) for table, path in shown.items()]
         folder = self.layout.output_dir() if self.layout is not None else None
-        if folder is not None and any(folder in Path(p).resolve().parents for p in shown.values()):
+        if folder is not None and self.outputs_in_folder(shown):
             members["output_dir"] = path_text(folder)
             where = output_location(self)
             if where is not None:
                 members["output_location"] = location_member(where)
         return members
-
-
-def _first_target(ctx: RunContext) -> str | None:
-    """The first declared target's table, the one the default report is placed beside."""
-    config = getattr(ctx, "config_dict", None)
-    targets = config.get("targets") if isinstance(config, dict) else None
-    first = next(iter(targets), None) if isinstance(targets, dict) else None
-    return first if isinstance(first, str) else None
-
-
-def report_location(ctx: RunContext, report: Path) -> operands.PublicLocation | None:
-    """The lookup of the post-scan report this run published at `report`.
-
-    The one choice among the three ways a report lands: `--integrity-out` (a whole file the
-    caller named), the strict side report `out/<pipeline>/<run id>.post-scan.json`, and the default
-    report beside the first target. A failed or findings run shows this instead of the path,
-    because the default path carries the config stem and the other two sit under typed roots.
-    """
-    if ctx.integrity_out is not None:
-        return operands.integrity_out()
-    sink = ctx._sink
-    run = ctx.layout.run if ctx.layout is not None else None
-    if run is not None and sink is not None and sink.report_path == report:
-        return operands.strict_report(operands.owned(run.run_id))
-    table = _first_target(ctx)
-    if table is None:
-        return None
-    # The key is a config table name the reader validated, not text the user typed on the line.
-    root = "out_dir" if ctx.out_dir is not None else "layout"
-    return operands.default_report(operands.owned(table), root)
 
 
 def output_location(ctx: RunContext) -> operands.PublicLocation | None:
@@ -582,3 +600,26 @@ def _resolve_library(ctx: RunContext) -> LibraryChoice:
         )
         return LibraryChoice(code=exc.code)
     return LibraryChoice(root=found.path) if found.records else LibraryChoice()
+
+
+def cleanup_noted(ctx: RunContext) -> bool:
+    """Whether a delivery cleanup left something behind (the warning is on the context)."""
+    return any(w["code"] == CLEANUP_CODE for w in ctx._cli_warnings)
+
+
+def with_cleanup(ctx: RunContext, context: ErrorContext | None) -> ErrorContext:
+    """`context` with the cleanup `warnings` member added when a cleanup was left."""
+    merged = error_context()
+    if context is not None:
+        merged.update(context)
+    if cleanup_noted(ctx):
+        merged["warnings"] = [
+            error_context(
+                code=token_text(operands.owned(CLEANUP_CODE)),
+                table=None,
+                column=None,
+                message=_CLEANUP_TYPED,
+                detail=None,
+            )
+        ]
+    return merged

@@ -16,6 +16,7 @@ Named limit: a `--chunked` run emits no progress events, so its tables carry no 
 from __future__ import annotations
 
 import json
+import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -40,14 +41,17 @@ from decoy.cli.run._context import (
     library_label,
     output_placement,
     shown_published,
+    with_cleanup,
 )
-from decoy.cli.run._error_members import with_cleanup
 from decoy.ui.output import (
     ErrorContext,
     OutputMode,
+    ResultStatus,
+    VerifiedPayload,
     VerifiedResult,
     emit_error,
     emit_json,
+    verified_payload,
     verified_result,
 )
 from decoy.ui.theme import warn
@@ -79,8 +83,8 @@ class _Checked(Protocol):
 
 _D = TypeVar("_D", bound=_Checked)
 
-_BUILT = {"document": "built", "file": "not_requested", "code": None}
-_FAILED = {"document": "failed", "file": "not_requested", "code": "run_result_build_failed"}
+_BUILT = ResultStatus("built", "not_requested", None)
+_FAILED = ResultStatus("failed", "not_requested", "run_result_build_failed")
 
 
 @dataclass(frozen=True)
@@ -88,8 +92,8 @@ class Document:
     """What the builder hands back: the `result` payload (None when the build failed), the
     `result_status` member and the run's exit integer."""
 
-    payload: dict | None
-    status: dict
+    payload: VerifiedPayload | None
+    status: ResultStatus
     exit_code: int
     # A restricted run: the file is announced by its role, never by the path the user typed.
     restricted: bool = False
@@ -248,7 +252,7 @@ def _build(
     early: bool,
     disclosure: Disclosure,
     blocked: PostScanBlock | None = None,
-) -> tuple[dict, int]:
+) -> tuple[VerifiedPayload, int]:
     from decoy_engine import Links, route_summary
     from decoy_engine.run_result import FailureInput, build_run_result, project_tables
 
@@ -292,7 +296,48 @@ def _build(
     )
     if blocked is not None:
         document = _with_verdict_blocking(document, blocked, len(ctx._pre_checks))
-    return document.to_payload(), document.exit_code
+    restricted = disclosure is Disclosure.RESTRICTED
+    return verified_payload(
+        document, _guarded(document.to_payload(), restricted)
+    ), document.exit_code
+
+
+def _guarded(payload: dict, restricted: bool) -> dict:
+    """The CLI's own value-free pass over the engine's payload, before it is minted.
+
+    The engine already validates every leaf type. This pass covers the three fields that carry a
+    name from the invocation: the config name (none on a restricted run), a table's output
+    (a run-relative reference, dropped when absolute or an operand) and the `object_ref` and `storage_ref`
+    of any reason record, which are dropped when they spell an operand. A violation raises, so
+    the build fails closed (`run_result_build_failed`) and no document is published."""
+    from decoy import operands
+
+    config = payload.get("config")
+    if restricted and isinstance(config, dict) and config.get("name") is not None:
+        raise ValueError("a restricted result names no config")
+    for table in payload.get("tables") or ():
+        delivery = table.get("delivery") or {}
+        output = delivery.get("output")
+        if output is not None and (os.path.isabs(output) or operands.matches(output)):
+            delivery["output"] = None  # delivered, with no file shown
+    _scrub_refs(payload)
+    return payload
+
+
+def _scrub_refs(node: object) -> None:
+    """Null each `object_ref` and `storage_ref` that spells an operand, in every reason record."""
+    from decoy import operands
+
+    if isinstance(node, dict):
+        for key in ("object_ref", "storage_ref"):
+            value = node.get(key)
+            if isinstance(value, str) and operands.matches(value):
+                node[key] = None
+        for child in node.values():
+            _scrub_refs(child)
+    elif isinstance(node, list):
+        for child in node:
+            _scrub_refs(child)
 
 
 def _blocked_facts(blocked: PostScanBlock) -> object:
@@ -370,11 +415,11 @@ def build(
             )
         return Document(
             None,
-            dict(_FAILED),
+            _FAILED,
             run_exit_code(category, blocking_failed=blocking_failed),
             restricted=disclosure is Disclosure.RESTRICTED,
         )
-    return Document(payload, dict(_BUILT), code, restricted=disclosure is Disclosure.RESTRICTED)
+    return Document(payload, _BUILT, code, restricted=disclosure is Disclosure.RESTRICTED)
 
 
 def _placement_refused(ctx: RunContext) -> str | None:
@@ -425,7 +470,7 @@ def _store_record(ctx: RunContext, document: Document) -> None:
     label = library_label(ctx.config)
     outcome = (
         store_run_result(
-            document.payload,
+            document.payload.to_json(),
             root=choice.root,
             label=label,
             invocation_id=ctx.invocation_id,
@@ -444,12 +489,11 @@ def _store_record(ctx: RunContext, document: Document) -> None:
         )
 
 
-def _file_bytes(payload: dict) -> bytes:
+def _file_bytes(payload: VerifiedPayload) -> bytes:
     """The `--result` file bytes: `schema` first, so a later sample can tell by the prefix alone
     that the file is a result. Raises OSError if the prefix is not the one the check expects."""
-    ordered = {"schema": payload.get("schema")} | {
-        k: v for k, v in payload.items() if k != "schema"
-    }
+    plain = payload.to_json()
+    ordered = {"schema": plain.get("schema")} | {k: v for k, v in plain.items() if k != "schema"}
     body = json.dumps(ordered, indent=2).encode("utf-8")
     if not body.startswith(RESULT_PREFIX):
         raise OSError("result prefix")
@@ -467,10 +511,10 @@ def _write_file(ctx: RunContext, document: Document) -> Document:
     _store_record(ctx, document)
     if ctx.result is None:
         return document
-    status = dict(document.status)
+    status = document.status
     code = None
     if document.payload is None:
-        code = status["code"]
+        code = status.code
     elif ctx.sample is not None and result_not_replaceable(ctx.result):
         # The one allowlist for a sample's result, on every exit path: nothing else is replaced.
         code = "output_path_refused"
@@ -483,15 +527,15 @@ def _write_file(ctx: RunContext, document: Document) -> Document:
         except (AtomicWriteError, OSError) as exc:
             code = describe(exc) if isinstance(exc, AtomicWriteError) else type(exc).__name__
     if code is None:
-        status["file"] = "written"
+        status = replace(status, file="written")
         if ctx.state.mode is OutputMode.default:
             # A failure names the file by its flag: the path is an operand of a refused run.
             shown = "written to the --result file" if document.restricted else str(ctx.result)
             ctx.state.console.print("Result:", shown, markup=False)
     else:
-        status["file"] = "failed"
+        status = replace(status, file="failed")
         if document.payload is not None:
-            status["code"] = "run_result_write_failed"
+            status = replace(status, code="run_result_write_failed")
             if ctx.state.mode is not OutputMode.quiet:
                 ctx.state.err_console.print(
                     warn("warning:"), f"run_result_write_failed ({code})", markup=False
@@ -502,8 +546,8 @@ def _write_file(ctx: RunContext, document: Document) -> Document:
 def members(document: Document) -> dict:
     """The `--json` members the document adds to a success envelope: `result` (when built) and
     `result_status`."""
-    added: dict = {} if document.payload is None else {"result": document.payload}
-    added["result_status"] = document.status
+    added: dict = {} if document.payload is None else {"result": document.payload.to_json()}
+    added["result_status"] = document.status.to_json()
     return added
 
 

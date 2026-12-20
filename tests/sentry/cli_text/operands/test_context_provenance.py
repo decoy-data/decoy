@@ -85,6 +85,10 @@ def test_owned_of_a_parameter_is_flagged() -> None:
 
 _LOCATION_OWNER = "operands/_location.py"
 _PATH_HELPERS = {"path_slot", "path_text", "shown_path"}
+# The writer and the one failed-write text it uses (`write_failed_text`).
+_FAILED_WRITE_FUNCTIONS = {"_write", "write_failed_text"}
+_MINT_OWNERS = {"cli/run/_result.py", "ui/output.py"}
+_MINTS = {"verified_payload", "verified_result"}
 
 
 def location_constructions(source: str, name: str = "<scratch>") -> list[str]:
@@ -128,7 +132,7 @@ def failed_write_path_helpers(source: str, name: str = "<scratch>") -> list[str]
     """A path helper called inside `_write`, the failed-write template of the post-scan report."""
     found: list[str] = []
     for fn in (n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.FunctionDef)):
-        if fn.name != "_write":
+        if fn.name not in _FAILED_WRITE_FUNCTIONS:
             continue
         for node in ast.walk(fn):
             if (
@@ -155,4 +159,29 @@ def test_the_failed_report_write_names_no_path() -> None:
     real = (SRC / "cli/io/_integrity_report.py").read_text(encoding="utf-8")
     assert failed_write_path_helpers(real, "cli/io/_integrity_report.py") == []
     seeded = "def _write(path):\n    return template(paths={'path': path_slot(path)})\n"
+    assert failed_write_path_helpers(seeded)
+
+
+def mint_calls(source: str, name: str = "<scratch>") -> list[str]:
+    """A call of a result mint outside the run-result builder and its own module."""
+    if name in _MINT_OWNERS:
+        return []
+    return [
+        f"{name}:{node.lineno}: a result mint outside the run-result builder"
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Call)
+        and getattr(node.func, "id", getattr(node.func, "attr", "")) in _MINTS
+    ]
+
+
+def test_only_the_run_result_builder_mints_a_result() -> None:
+    assert _scan(mint_calls) == []
+    assert mint_calls("verified_payload(doc, {})", "cli/run/_errors.py")
+    assert mint_calls("output.verified_result(p, s)", "cli/run/_render.py")
+
+
+def test_the_failed_write_text_is_scanned_too() -> None:
+    real = (SRC / "cli/io/_integrity_report.py").read_text(encoding="utf-8")
+    assert "def write_failed_text" in real
+    seeded = "def write_failed_text(path):\n    return template(paths={'path': path_slot(path)})\n"
     assert failed_write_path_helpers(seeded)

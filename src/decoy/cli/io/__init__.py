@@ -60,6 +60,7 @@ from decoy.cli.io._integrity_report import (
     report_detectors,
     report_file,
     run_report,
+    write_failed_text,
     write_run_report,
 )
 from decoy.cli.io._layout import (
@@ -189,6 +190,7 @@ from decoy.cli.io._project import (
 )
 from decoy.cli.io._published import Ledger as Ledger
 from decoy.cli.io._published import PublishedOutput as PublishedOutput
+from decoy.cli.io._report_destination import ReportDestination as ReportDestination
 from decoy.cli.io._run_id import is_run_id
 from decoy.cli.io._run_outputs import OutputKind, RunOutput, replaces_final, run_outputs
 from decoy.cli.io._scan_set import (
@@ -297,6 +299,7 @@ __all__ = [
     "PublishedOutput",
     "RawPath",
     "Relative",
+    "ReportDestination",
     "ReportTarget",
     "RunFolder",
     "RunHistory",
@@ -427,6 +430,7 @@ __all__ = [
     "write_chunked_output",
     "write_claim",
     "write_decoy_gitignore",
+    "write_failed_text",
     "write_private_table",
     "write_project_marker",
     "write_run_report",

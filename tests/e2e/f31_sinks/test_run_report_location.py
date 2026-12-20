@@ -41,7 +41,7 @@ def test_a_blocked_run_names_its_default_report_by_lookup(tmp_path: Path) -> Non
     assert post["report_location"] == {
         "kind": "default_report",
         "table": "customers",
-        "root": "layout",
+        "root": "declared_target",
     }
     # Resolved from the invocation: the first target's parent and the config stem.
     report = default_report(tmp_path, cfg.name)

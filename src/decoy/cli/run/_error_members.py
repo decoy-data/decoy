@@ -22,19 +22,15 @@ from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Protocol
 
 from decoy import operands
-from decoy._safe_messages import fallback_text, name_text, token_text
+from decoy._safe_messages import name_text, token_text
 from decoy.ui.output import ErrorContext, error_context, owned_context
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
-    from decoy.cli.run._context import RunContext
+    from decoy.cli.io import ReportDestination
 
 # The post-scan severity counts, in the order the report writes them (`post_scan_members`).
 _POST_SCAN_COUNTS = ("pass", "warning", "fail", "error")
-_CLEANUP_TEXT = fallback_text(
-    "delivery finished, but cleaning up after it did not: a temporary file may remain beside "
-    "the outputs."
-)
 
 
 def _word(source: Mapping[str, Any], field: str) -> SafeText | int | None:
@@ -174,7 +170,7 @@ def location_member(location: operands.PublicLocation) -> ErrorContext:
 
 
 def blocked_members(
-    blocked: Mapping[str, Any], location: operands.PublicLocation | None = None
+    blocked: Mapping[str, Any], published: ReportDestination | None = None
 ) -> ErrorContext:
     """The members a post-scan block adds (`io.blocked_run`): its kind, and the `post_scan` record.
 
@@ -200,8 +196,8 @@ def blocked_members(
             ),
             report=None,
         )
-        if location is not None:
-            members["post_scan"]["report_location"] = location_member(location)
+        if published is not None:
+            members["post_scan"]["report_location"] = location_member(published.location)
     return members
 
 
@@ -213,29 +209,3 @@ def notify_member(results: Sequence[Mapping[str, Any]]) -> list[ErrorContext]:
     return [
         error_context(kind=_word(r, "kind"), delivered=r.get("delivered") is True) for r in results
     ]
-
-
-CLEANUP_CODE = "delivery_cleanup_incomplete"
-
-
-def cleanup_noted(ctx: RunContext) -> bool:
-    """Whether a delivery cleanup left something behind (the warning is on the context)."""
-    return any(w["code"] == CLEANUP_CODE for w in ctx._cli_warnings)
-
-
-def with_cleanup(ctx: RunContext, context: ErrorContext | None) -> ErrorContext:
-    """`context` with the cleanup `warnings` member added when a cleanup was left."""
-    merged = error_context()
-    if context is not None:
-        merged.update(context)
-    if cleanup_noted(ctx):
-        merged["warnings"] = [
-            error_context(
-                code=token_text(operands.owned(CLEANUP_CODE)),
-                table=None,
-                column=None,
-                message=_CLEANUP_TEXT,
-                detail=None,
-            )
-        ]
-    return merged

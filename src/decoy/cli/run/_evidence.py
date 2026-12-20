@@ -10,10 +10,17 @@ from typing import TYPE_CHECKING
 
 from rich.text import Text
 
+from decoy import operands
 from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
 from decoy._safe_messages import atomic_write_text
 from decoy._version import __version__ as _cli_version
-from decoy.cli.io import INTEGRITY_WRITE_FAILED, LayoutError, find_project, write_run_report
+from decoy.cli.io import (
+    INTEGRITY_WRITE_FAILED,
+    LayoutError,
+    ReportDestination,
+    find_project,
+    write_run_report,
+)
 from decoy.cli.run._context import (
     EvidenceWriteRefusal,
     IntegrityWriteRefusal,
@@ -144,7 +151,7 @@ def write_attempts(ctx: RunContext, staged_file: Callable[[str], Path] | None) -
     if failed is not None:
         raise EvidenceWriteRefusal(failed)
     if ctx.integrity_out is not None and ctx.integrity_out.is_dir():
-        failed = write_run_report(ctx._post_scan, ctx.integrity_out, ctx.config_sha256)
+        failed = write_run_report(ctx._post_scan, _integrity(ctx.integrity_out), ctx.config_sha256)
         if failed is not None:
             raise IntegrityWriteRefusal(failed, code=INTEGRITY_WRITE_FAILED)
     _write_evidence_attempt(ctx)
@@ -175,9 +182,14 @@ def _write_integrity_attempt(ctx: RunContext) -> None:
         failed = atomic_write_text(exc.code, exc.errno)
     if failed is not None:
         raise IntegrityWriteRefusal(failed, code=INTEGRITY_WRITE_FAILED)
-    failed = write_run_report(ctx._post_scan, where, ctx.config_sha256)
+    failed = write_run_report(ctx._post_scan, _integrity(where), ctx.config_sha256)
     if failed is not None:
         raise IntegrityWriteRefusal(failed, code=INTEGRITY_WRITE_FAILED)
+
+
+def _integrity(path: Path) -> ReportDestination:
+    """The explicit `--integrity-out` file (or its staged member or attempt) as a destination."""
+    return ReportDestination(path, operands.integrity_out())
 
 
 def publish_attempts(ctx: RunContext) -> None:

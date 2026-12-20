@@ -53,6 +53,7 @@ if TYPE_CHECKING:
     import pandas as pd
 
     from decoy._safe_messages import SafeText
+    from decoy.operands import PublicLocation
 
 SUFFIX_MISMATCH = "target_format_suffix_mismatch"
 STREAMING_UNSUPPORTED = "target_format_streaming_unsupported"
@@ -626,22 +627,25 @@ def write_private_table(
 
 
 @contextlib.contextmanager
-def _publication(ledger: Ledger | None, key: str, path: Path) -> Iterator[None]:
+def _publication(
+    ledger: Ledger | None, key: str, path: Path, location: PublicLocation | None
+) -> Iterator[None]:
     """Enter `path` in the publication ledger once its write has published the file.
 
     The atomic writer replaces the file and then syncs the directory, so a write that fails
     with `ATOMIC_SYNC_FAILED` has already published (the code is raised only after the
     replace). Every other failure published nothing. This is the one place the ledger is
-    filled by a table writer; `ledger` is None for a caller that keeps none.
+    filled by a table writer; `ledger` is None for a caller that keeps none. `layout` placed
+    `path`, so it also says where the file sits (`LocalOutput.location`); None only with no ledger.
     """
     try:
         yield
     except AtomicWriteError as exc:
         if exc.code == ATOMIC_SYNC_FAILED and ledger is not None:
-            ledger[key] = LocalOutput(path)
+            ledger[key] = LocalOutput(path, cast("PublicLocation", location))
         raise
     if ledger is not None:
-        ledger[key] = LocalOutput(path)
+        ledger[key] = LocalOutput(path, cast("PublicLocation", location))
 
 
 def write_targets(
@@ -658,27 +662,40 @@ def write_targets(
     a later failure keeps the earlier entries.
     """
     published = Ledger() if published is None else published
+    layout.declare_tables(config_dict.get("targets") or {})
     preflight_csv_targets(config_dict, outputs)
     for table_name, entry, raw_path, table in file_targets(config_dict, outputs):
-        write_target(table_name, entry, table, layout.place_target(raw_path), published)
+        write_target(
+            table_name, entry, table, layout.place_target(raw_path), published, layout=layout
+        )
     return {name: out.path for name, out in published.items()}
 
 
 def write_target(
-    name: str, entry: dict, table: pa.Table, path: Path, ledger: Ledger, name_as: Path | None = None
+    name: str,
+    entry: dict,
+    table: pa.Table,
+    path: Path,
+    ledger: Ledger,
+    name_as: Path | None = None,
+    *,
+    layout: RunLayout,
 ) -> None:
     """Write one declared table to `path`: the one per-table writer, also used for staged slots."""
     fmt = resolve_target_format(str(name), entry)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with _publication(ledger, str(name), path):
+    where = layout.locate(str(name), path if name_as is None else name_as)
+    with _publication(ledger, str(name), path, where):
         write_table(table, fmt, path, entry.get("layout"), name_as)
 
 
 @contextlib.contextmanager
-def _staged_chunked(out_path: Path, ledger: Ledger | None, name: str) -> Iterator[Path]:
+def _staged_chunked(
+    out_path: Path, ledger: Ledger | None, name: str, location: PublicLocation | None
+) -> Iterator[Path]:
     """The staged temp of one chunked target, published when this block exits cleanly."""
     with contextlib.ExitStack() as stack:
-        stack.enter_context(_publication(ledger, name, out_path))
+        stack.enter_context(_publication(ledger, name, out_path, location))
         yield stack.enter_context(staged_local_target(out_path))
 
 
@@ -726,7 +743,8 @@ def write_chunked_output(
     if schema is not None:
         schema = output_schema(schema)
     slot = into(out_path) if into is not None else out_path
-    with _staged_chunked(slot, ledger, name) as tmp:
+    where = layout.locate(name, out_path) if ledger is not None else None
+    with _staged_chunked(slot, ledger, name, where) as tmp:
         if fmt == "parquet":
             with pq.ParquetWriter(str(tmp), schema) as writer:
                 for masked in () if first is _EXHAUSTED else itertools.chain((first,), chunks):
