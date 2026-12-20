@@ -11,7 +11,7 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
-from hypothesis import assume, given, settings
+from hypothesis import assume, example, given, settings
 from hypothesis import strategies as st
 
 from decoy.cli.evidence import build_manifest
@@ -344,6 +344,7 @@ def _carrier_text(prefix: str, carrier: str, suffix: str) -> str:
 
 
 @settings(max_examples=400, deadline=None)
+@example(prefix="//?", carrier="postgresql://admin:{S}#Secret {S}@db.example/prod", suffix="")
 @given(
     prefix=st.text(_ALPHABET, max_size=12),
     carrier=st.sampled_from(_CARRIERS),
@@ -356,6 +357,39 @@ def test_a4_no_carrier_survives_and_display_is_idempotent(
     shown = display_text(text)
     assert _S not in shown
     assert display_text(shown) == shown
+
+
+_GLUE_PREFIXES = ["//?", "`//#", "@//#", "//;?", "//?>", "//#.", "//`/", "\\//<#", "//~*#"]
+
+
+@pytest.mark.parametrize("prefix", _GLUE_PREFIXES)
+def test_a4_url_glued_to_a_bare_share_hides_its_userinfo(prefix: str) -> None:
+    # The share span used to end at the first space, so the glued URL's userinfo after it leaked.
+    text = prefix + f"postgresql://admin:{_S}#Secret {_S}@db.example/prod"
+    shown = display_text(text)
+    assert _S not in shown
+    assert display_text(shown) == shown
+
+
+_GLUED_AUTHORITY = [
+    "//?x//admin:{S} {S}@db/prod",
+    "//share/x//admin:{S} {S}@db/prod",
+    "//share/x//admin:{S}#{S} {S}@db/prod",
+    "//?x//admin:{S}\t{S}@db/prod",
+]
+
+
+@pytest.mark.parametrize("raw", _GLUED_AUTHORITY)
+def test_a4_authority_glued_to_a_bare_share_hides_its_userinfo(raw: str) -> None:
+    # A swallowed bare authority owns userinfo up to the last `@`, like a swallowed scheme URL.
+    shown = display_text(raw.format(S=_S))
+    assert _S not in shown
+    assert display_text(shown) == shown
+
+
+@pytest.mark.parametrize("raw", ["//files/x mail bob@x.com", "see //files/x and ops@example.com"])
+def test_a4_share_before_an_email_is_not_over_redacted(raw: str) -> None:
+    assert display_text(raw) == raw
 
 
 @settings(max_examples=300, deadline=None)
