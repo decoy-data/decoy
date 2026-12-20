@@ -11,7 +11,7 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
-from hypothesis import assume, given, settings
+from hypothesis import assume, example, given, settings
 from hypothesis import strategies as st
 
 from decoy.cli.evidence import build_manifest
@@ -344,6 +344,7 @@ def _carrier_text(prefix: str, carrier: str, suffix: str) -> str:
 
 
 @settings(max_examples=400, deadline=None)
+@example(prefix="//?", carrier="postgresql://admin:{S}#Secret {S}@db.example/prod", suffix="")
 @given(
     prefix=st.text(_ALPHABET, max_size=12),
     carrier=st.sampled_from(_CARRIERS),
@@ -353,6 +354,18 @@ def test_a4_no_carrier_survives_and_display_is_idempotent(
     prefix: str, carrier: str, suffix: str
 ) -> None:
     text = _carrier_text(prefix, carrier, suffix)
+    shown = display_text(text)
+    assert _S not in shown
+    assert display_text(shown) == shown
+
+
+_GLUE_PREFIXES = ["//?", "`//#", "@//#", "//;?", "//?>", "//#.", "//`/", "\\//<#", "//~*#"]
+
+
+@pytest.mark.parametrize("prefix", _GLUE_PREFIXES)
+def test_a4_url_glued_to_a_bare_share_hides_its_userinfo(prefix: str) -> None:
+    # The share span used to end at the first space, so the glued URL's userinfo after it leaked.
+    text = prefix + f"postgresql://admin:{_S}#Secret {_S}@db.example/prod"
     shown = display_text(text)
     assert _S not in shown
     assert display_text(shown) == shown

@@ -147,6 +147,11 @@ def _share_span(text: str, start: int, a: int, whole: bool) -> tuple[int, str | 
     """A bare `//` span: (end, shown), shown None for an ordinary share left unchanged."""
     at = _suspect(text, a)
     end = _end(text, start, a, at, whole)
+    # A URL this span swallows owns its userinfo up to the last `@` on the line, as a scheme span
+    # does; ending at the first space would leave that tail outside any span.
+    last_at = text.rfind("@", a, _line_end(text, a))
+    if last_at >= end and _SCHEME_MARK.search(text, a, end) is not None:
+        end = _end(text, start, a, last_at, whole)
     body = text[a:end]
     if at >= 0:
         netloc = _netloc(body, at - a)
