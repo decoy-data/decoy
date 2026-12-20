@@ -55,6 +55,7 @@ from decoy.ui.theme import warn
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
     from decoy.cli.io import DeliverySink
+    from decoy.cli.library import StoreOutcome
 
 
 class _Blocking(Protocol):
@@ -425,7 +426,7 @@ def error_members(document: Document) -> VerifiedResult:
     return verified_result(document.payload, document.status)
 
 
-def library_member(outcome: Any, *, restricted: bool) -> dict:
+def library_member(outcome: StoreOutcome, *, restricted: bool) -> dict:
     """The `library` member of the envelope, from the run's final store outcome. A restricted run
     names no root: it is a path the user may have typed. The one projection of the outcome, applied
     after both store attempts, so the member never shows more than the document's disclosure."""
