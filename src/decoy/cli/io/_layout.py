@@ -774,6 +774,7 @@ def pipeline_identity(
 
     walk = project is None or isinstance(project, Path)
     found = find_project(config.resolve().parent, project) if walk else project
+    assert found is not None and not isinstance(found, Path)
     if selected is not None:
         found = replace(found, origin=selected.origin, start=selected.start)
     elif bare and walk and project is None:

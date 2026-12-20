@@ -7,6 +7,7 @@ The sink lives in `cli/io`, which never imports `cli/run`; this module builds th
 from __future__ import annotations
 
 import contextlib
+from typing import TYPE_CHECKING
 
 from rich.text import Text
 
@@ -47,6 +48,9 @@ _ROLLED_BACK_TEXT = (
 )
 _REPORT_CODE = "post_scan_report_write_failed"
 _REPORT_TEXT = "the post-scan report could not be published."
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
 
 
 def _show(ctx: RunContext, item: LayoutWarning) -> None:
@@ -224,7 +228,7 @@ def _stage_report(ctx: RunContext, sink: DeliverySink) -> None:
     if ctx._post_scan is None or ctx._post_scan_file is None:
         return
 
-    def write(where: ReportDestination, *, create_only: bool = False) -> str | None:
+    def write(where: ReportDestination, *, create_only: bool = False) -> SafeText | None:
         return write_run_report(ctx._post_scan, where, ctx.config_sha256, create_only=create_only)
 
     if ctx.integrity_out is not None:

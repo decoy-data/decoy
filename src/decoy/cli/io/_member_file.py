@@ -285,9 +285,8 @@ def name_pipeline(root: Path, out: Path, yaml: Path, declared: object) -> Pipeli
             )
         return PipelineName(folder, True, yaml_rel, "member")
     if declared is not None:
-        if not is_valid_name(declared):
+        if not isinstance(declared, str) or not is_valid_name(declared):
             raise PIPELINE_NAME_INVALID.error(name=declared)
-        assert isinstance(declared, str)
         other = _taken(root, out, declared, yaml_rel)
         if other is not None:
             raise PIPELINE_NAME_COLLISION.error(
