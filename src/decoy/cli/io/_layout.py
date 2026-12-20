@@ -476,7 +476,7 @@ class RunLayout:
         if is_absolute_local(raw) or (self._run is None and not self._contained):
             placed = resolve_path(raw, self._base)  # the one writer-side resolve_path site
         else:
-            placed = self._contained_target(raw)
+            placed = self._place(raw)
         if is_absolute_local(raw):
             root = "declared_target"
         elif self._run is not None:
@@ -516,7 +516,7 @@ class RunLayout:
                 return root
         raise KeyError(path)
 
-    def _contained_target(self, raw: str) -> Path:
+    def _place(self, raw: str) -> Path:
         if self._run is None and not self._base.exists():
             RunLayout.out_dir(self._base, create=True)
         if self._pipeline_dir is not None:

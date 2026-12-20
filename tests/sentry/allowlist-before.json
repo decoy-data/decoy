@@ -127,7 +127,7 @@
  "output-name-allow": {
  },
  "output-placement-allow": {
-  "cli/io/_layout.py::RunLayout._place": {"reason": "The one placement site: a fixed layout and an absolute path resolve as the old code did.", "sites": 1},
+  "cli/io/_layout.py::RunLayout.place_target": {"reason": "The one placement site: a fixed layout and an absolute path resolve as the old code did.", "sites": 1},
   "cli/io/_targets.py::_is_declared_target": {"reason": "Compares a file with the declared target path; reads, writes nothing.", "sites": 1},
   "cli/run/_context.py::output_placement": {"reason": "Resolves the --duckdb-source database path; an input.", "sites": 1}
  },
