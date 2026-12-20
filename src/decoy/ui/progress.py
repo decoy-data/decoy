@@ -8,6 +8,7 @@ a TTY. Commands receive an `OutputState` and pass `state.err_console` (or
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from contextlib import contextmanager
 from typing import Iterator
 
@@ -22,6 +23,10 @@ from rich.progress import (
 )
 
 from decoy.ui.output import OutputMode, OutputState
+
+# The engine's coded warning for a sequential run whose memory fit is not proven (route reason).
+MEMORY_FIT_UNVERIFIED_CODE = "fk_sequential_fit_unverified"
+_MEMORY_FIT_COUNT_KEYS = ("lower_bound_bytes", "budget_bytes", "host_limit_bytes")
 
 
 def _disabled(state: OutputState) -> bool:
@@ -213,3 +218,49 @@ def run_progress(state: OutputState, message: str) -> Iterator[RunProgressHandle
     with progress:
         task_id = progress.add_task(message, total=None)
         yield RunProgressHandle(progress, task_id, message)
+
+
+def _fit_counts(event: object) -> list[int] | None:
+    """The three byte counts from the event's reason context, or None if any is missing."""
+    counts = getattr(getattr(getattr(event, "reason", None), "context", None), "counts", None)
+    if not isinstance(counts, tuple | list):
+        return None
+    found = dict(counts)
+    values: list[int] = []
+    for key in _MEMORY_FIT_COUNT_KEYS:
+        value = found.get(key)
+        if type(value) is not int or value < 0:
+            return None
+        values.append(value)
+    return values
+
+
+def memory_fit_notice(state: OutputState) -> Callable[[object], None]:
+    """A progress consumer that prints the memory-fit notice on stderr the moment it arrives.
+
+    The run can be killed for memory right after the engine sends it, so the line cannot wait for
+    the run card. It prints when stderr is not a terminal too (the spinner is off there, this
+    line is not). Only the three byte counts are read; the line names no table and no value
+    (F31). Quiet and `--json` runs print nothing, like the other stderr notices.
+    """
+
+    def on_event(event: object) -> None:
+        if state.mode is not OutputMode.default:
+            return
+        if getattr(event, "kind", None) != "warning":
+            return
+        if getattr(event, "code", None) != MEMORY_FIT_UNVERIFIED_CODE:
+            return
+        counts = _fit_counts(event)
+        if counts is None:
+            return
+        lower, budget, host = counts
+        state.err_console.print(
+            f"Memory fit not proven: lower bound {lower} bytes, budget {budget} bytes, "
+            f"host limit {host} bytes. The run continues.",
+            markup=False,
+            highlight=False,
+            soft_wrap=True,
+        )
+
+    return on_event
