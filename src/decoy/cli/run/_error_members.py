@@ -23,15 +23,10 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from decoy import operands
 from decoy._safe_messages import name_text, token_text
-from decoy.ui import records
 from decoy.ui.output import ErrorContext, error_context, owned_context
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
-    from decoy.cli.io import ReportDestination
-
-# The post-scan severity counts, in the order the report writes them (`post_scan_members`).
-_POST_SCAN_COUNTS = ("pass", "warning", "fail", "error")
 
 
 def _word(source: Mapping[str, Any], field: str) -> SafeText | int | None:
@@ -107,95 +102,6 @@ def reason_member(record: ReasonRecord) -> ErrorContext:
         outcome=_word(payload, "outcome"),
         context=fields,
     )
-
-
-def pre_scan_failure_member(view: Mapping[str, Any]) -> ErrorContext:
-    """The `pre_scan` member, from the one serializer's record (`_pre_scan.pre_scan_member`)."""
-    return error_context(
-        status=_word(view, "status"),
-        detectors=[token_text(operands.owned(d)) for d in view["detectors"]],
-        tables_scanned=_names(view["tables_scanned"]),
-        findings=[
-            error_context(
-                table=_name(f["table"]),
-                column=_name(f["column"]),
-                sources=[token_text(operands.owned(s)) for s in f["sources"]],
-                partial=f["partial"] is True,
-            )
-            for f in view["findings"]
-        ],
-    )
-
-
-def validation_member(checks: Mapping[str, Any]) -> ErrorContext:
-    """The `validation` member, from the checks reader (`ui.checks.member`)."""
-    return error_context(
-        passed=checks["passed"] is True,
-        results=[
-            error_context(
-                validator=_name(r["validator"]),
-                entry_index=_count(r["entry_index"]),
-                status=_word(r, "status"),
-                checked=[
-                    error_context(table=_name(t["table"]), column=_name(t["column"]))
-                    for t in r["checked"]
-                ],
-                skipped=[
-                    error_context(
-                        table=_name(s["table"]), column=_name(s["column"]), code=_word(s, "code")
-                    )
-                    for s in r["skipped"]
-                ],
-                failing_row_count=_count(r["failing_row_count"]),
-            )
-            for r in checks["results"]
-        ],
-        warnings=[
-            error_context(
-                code=_word(w, "code"),
-                table=_name(w["table"]),
-                column=_name(w["column"]),
-                reason=_word(w, "reason"),
-            )
-            for w in checks["warnings"]
-        ],
-    )
-
-
-def blocked_members(
-    blocked: Mapping[str, Any], published: ReportDestination | None = None
-) -> ErrorContext:
-    """The members a post-scan block adds (`io.blocked_run`): its kind, and the `post_scan` record.
-
-    The reason code is the envelope's own `code`; the caller takes it before this runs. The
-    report path is shown only when no part of it is an operand (`PublicLocation.exact`); else
-    `report` is null and `report_location` is the lookup
-    of the published file (the default path carries the config stem, an operand).
-    """
-    members = error_context(error_kind=token_text(operands.owned("post_scan_blocked")))
-    post = blocked.get("post_scan")
-    if isinstance(post, Mapping):
-        counts = post.get("counts") or {}
-        members["post_scan"] = error_context(
-            detectors=[
-                error_context(
-                    source=_word(d, "source"),
-                    model_id=_word(d, "model_id"),
-                    model_version=_word(d, "model_version"),
-                )
-                for d in post.get("detectors") or ()
-            ],
-            counts=owned_context(
-                {operands.owned(k): _count(counts.get(k)) for k in _POST_SCAN_COUNTS}
-            ),
-            report=None,
-        )
-        exact = None if published is None else records.exact_path(published.location)
-        if exact is not None:
-            members["post_scan"]["report"] = exact.typed
-        elif published is not None:
-            members["post_scan"]["report_location"] = records.location_record(published.location)
-    return members
 
 
 def notify_member(results: Sequence[Mapping[str, Any]]) -> list[ErrorContext]:

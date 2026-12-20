@@ -5,13 +5,10 @@ from __future__ import annotations
 import pytest
 
 from decoy import operands
-from decoy.cli.run._error_members import (
-    notify_member,
-    pre_scan_failure_member,
-    reason_member,
-    validation_member,
-)
-from decoy.ui.output import rendered_context
+from decoy.cli.run._error_members import notify_member, reason_member
+from decoy.cli.run._pre_scan import pre_scan_member, pre_scan_record
+from decoy.ui import checks
+from decoy.ui.output import plain_record, rendered_context, typed_record
 
 MARKER = "f31marker"
 
@@ -25,17 +22,36 @@ def scope():
         yield
 
 
+def _verdict(table: str):
+    """The engine's own verdict, not a stand-in: its fields are what the producer reads."""
+    from decoy_engine.profiling import PreScanVerdict
+    from decoy_engine.profiling.pre_scan import PreScanFinding
+
+    return PreScanVerdict(
+        "failed", (PreScanFinding(table, "c", ("regex",), False),), 0, ("regex",), (table, "orders")
+    )
+
+
 def test_a_status_word_equal_to_an_operand_stem_still_shows(scope) -> None:
-    view = {
+    verdict = _verdict(MARKER)
+    shown = rendered_context(typed_record(pre_scan_record(verdict)))
+    assert shown["status"] == "failed"
+    assert shown["tables_scanned"] == ["<withheld>", "orders"]
+    assert shown["findings"][0]["table"] == "<withheld>"
+    # The ordinary document projects the same record and keeps every value.
+    assert pre_scan_member(verdict) == {
         "status": "failed",
         "detectors": ["regex"],
         "tables_scanned": [MARKER, "orders"],
         "findings": [{"table": MARKER, "column": "c", "sources": ["regex"], "partial": False}],
     }
-    shown = rendered_context(pre_scan_failure_member(view))
-    assert shown["status"] == "failed"
-    assert shown["tables_scanned"] == ["<withheld>", "orders"]
-    assert shown["findings"][0]["table"] == "<withheld>"
+
+
+def test_a_plain_mapping_is_not_a_record(scope) -> None:
+    with pytest.raises(TypeError):
+        typed_record({"status": "failed"})  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        plain_record({"status": "failed"})  # type: ignore[arg-type]
 
 
 def test_the_reason_member_keeps_registry_words_and_versions(scope) -> None:
@@ -49,26 +65,52 @@ def test_the_reason_member_keeps_registry_words_and_versions(scope) -> None:
 
 
 def test_validation_names_take_the_name_rule(scope) -> None:
-    checks = {
-        "passed": False,
-        "results": [
-            {
-                "validator": "not_null",
-                "entry_index": 0,
-                "status": "failed",
-                "checked": [{"table": MARKER, "column": "id"}],
-                "skipped": [],
-                "failing_row_count": 2,
+    metrics = {
+        "validation": {
+            "validators": {
+                "passed": False,
+                "results": [
+                    {
+                        "validator": "not_null",
+                        "entry_index": 0,
+                        "status": "failed",
+                        "checked": [[MARKER, "id"]],
+                        "skipped": [],
+                        "failing_row_count": 2,
+                    }
+                ],
             }
-        ],
-        "warnings": [],
+        }
     }
-    shown = rendered_context(validation_member(checks))
+    record = checks.member_record(metrics)
+    assert record is not None
+    shown = rendered_context(typed_record(record))
     result = shown["results"][0]
     assert result["status"] == "failed" and result["failing_row_count"] == 2
     assert result["checked"] == [{"table": "<withheld>", "column": "id"}]
+    # The same record is the ordinary member: names and words as written.
+    assert checks.member(metrics)["results"][0]["checked"] == [{"table": MARKER, "column": "id"}]
 
 
 def test_a_notify_entry_has_kind_and_outcome_only(scope) -> None:
     entries = notify_member([{"kind": "webhook", "delivered": False, "target_host": MARKER}])
     assert [rendered_context(e) for e in entries] == [{"kind": "webhook", "delivered": False}]
+
+
+def test_the_post_scan_record_projects_both_ways_and_drops_an_unpublished_report(scope) -> None:
+    from decoy.cli.io import post_scan_members, post_scan_record
+
+    report = {
+        "detectors": [{"source": "ner", "model": {"id": MARKER, "version": "3.8.0"}}],
+        "pass_count": 1,
+        "warning_count": 2,
+        "fail_count": 3,
+        "error_count": 0,
+    }
+    shown = rendered_context(typed_record(post_scan_record(report, None, restricted=True)))
+    assert shown["counts"] == {"pass": 1, "warning": 2, "fail": 3, "error": 0}
+    # A detector id is a schema word the producer read, not an operand name.
+    assert shown["detectors"] == [{"source": "ner", "model_id": MARKER, "model_version": "3.8.0"}]
+    assert shown["report"] is None and "report_location" not in shown
+    ordinary = post_scan_members(report, None, restricted=True)["post_scan"]
+    assert ordinary["counts"] == shown["counts"] and ordinary["report"] is None

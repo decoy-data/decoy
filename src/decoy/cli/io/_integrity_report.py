@@ -37,7 +37,15 @@ from decoy.cli.io._layout import RunLayout, shown_path
 from decoy.cli.io._run_outputs import implicit_report_path
 from decoy.cli.io.delivery._report_destination import ReportDestination
 from decoy.ui import records
-from decoy.ui.output import OutputMode, OutputState, emit_error
+from decoy.ui.output import (
+    ErrorContext,
+    OutputMode,
+    OutputState,
+    emit_error,
+    error_context,
+    owned_context,
+    plain_record,
+)
 from decoy.ui.theme import warn
 
 if TYPE_CHECKING:
@@ -249,32 +257,50 @@ def _detectors(report: Mapping[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+def post_scan_record(
+    report: Mapping[str, Any],
+    destination: ReportDestination | None,
+    *,
+    restricted: bool = False,
+) -> ErrorContext:
+    """The `post_scan` member, classified once; both output modes project this record.
+
+    `report` stays a nullable string. A restricted run (failed or findings) shows the exact path
+    only when no part of it came from an operand; otherwise null and, for a report that was
+    published, `report_location`, the lookup of that file (the default path carries the config
+    stem, which is an operand). An unpublished report has neither."""
+    detectors = [
+        error_context(
+            source=records.word(d["source"]),
+            model_id=records.word(d["model_id"]),
+            model_version=records.word(d["model_version"]),
+        )
+        for d in _detectors(report)
+    ]
+    counts = owned_context({operands.owned(k): int(report.get(f"{k}_count") or 0) for k in _COUNTS})
+    member = error_context(detectors=detectors, counts=counts)
+    if not restricted:
+        member["report"] = str(destination.path.resolve()) if destination is not None else None
+        return member
+    # The exact path only when the lookup says no part of it is an operand (a strict side
+    # report under a declared pipeline name); otherwise null and the lookup.
+    exact = None if destination is None else records.exact_path(destination.location)
+    member["report"] = exact
+    if destination is not None and exact is None:
+        member["report_location"] = records.location(destination.location)
+    return member
+
+
 def post_scan_members(
     report: Mapping[str, Any] | None,
     destination: ReportDestination | None,
     *,
     restricted: bool = False,
 ) -> dict[str, Any]:
-    """The run `--json` `post_scan` member: detectors, severity counts and the report path.
-
-    `report` stays a nullable string. A restricted run (failed or findings) shows the exact path
-    only when no part of it came from an operand; otherwise null and, for a report that was
-    published, `report_location`, the lookup of that file (the default path carries the config
-    stem, which is an operand). An unpublished report has neither."""
+    """The run `--json` `post_scan` member: detectors, severity counts and the report path."""
     if report is None:
         return {}
-    counts = {k: int(report.get(f"{k}_count") or 0) for k in _COUNTS}
-    member: dict[str, Any] = {"detectors": _detectors(report), "counts": counts}
-    if not restricted:
-        member["report"] = str(destination.path.resolve()) if destination is not None else None
-    else:
-        # The exact path only when the lookup says no part of it is an operand (a strict side
-        # report under a declared pipeline name); otherwise null and the lookup.
-        exact = None if destination is None else records.exact_path(destination.location)
-        member["report"] = None if exact is None else exact.plain
-        if destination is not None and exact is None:
-            member["report_location"] = destination.location.lookup()
-    return {"post_scan": member}
+    return {"post_scan": plain_record(post_scan_record(report, destination, restricted=restricted))}
 
 
 def post_scan_line(
@@ -354,11 +380,11 @@ def blocked_run(
     *,
     side: Callable[[Callable[..., SafeText | None]], ReportDestination | None] | None = None,
     publish: bool = True,
-) -> tuple[SafeText, dict[str, Any], ReportDestination | None]:
+) -> tuple[SafeText, str | None, ErrorContext]:
     """The blocked-run branch of run's error handler (plan 4.7): write the report the error
-    carries, print the post-scan line, and return the fixed safe summary, the `--json` members
-    and the destination that went live (None when nothing was written). `str(exc)` is never
-    used: the text is the reason registry's summary. `publish=False` writes nothing and names no
+    carries, print the post-scan line, and return the fixed safe summary, the reason code and the
+    `post_scan` record (`post_scan_record`, restricted; it names the destination that went live).
+    `str(exc)` is never used: the text is the reason registry's summary. `publish=False` writes nothing and names no
     report location (a sample, whose folder is removed).
 
     A failed write is one warning on stderr, in `--json` too, naming the report by its role."""
@@ -380,10 +406,8 @@ def blocked_run(
             state.err_console.print(
                 warn("warning:"), f"{INTEGRITY_WRITE_FAILED}: {failed}", markup=False
             )
-    members: dict[str, Any] = {"error_kind": "post_scan_blocked"}
-    if known:
-        members["code"] = f"{namespace}.{code}"
-    return summary, {**members, **post_scan_members(report, written, restricted=True)}, written
+    reason = f"{namespace}.{code}" if known else None
+    return summary, reason, post_scan_record(report, written, restricted=True)
 
 
 # --- `decoy report integrity --config` --------------------------------------------------------
@@ -455,6 +479,7 @@ __all__ = [
     "load_detector_set",
     "post_scan_line",
     "post_scan_members",
+    "post_scan_record",
     "pre_scan_models",
     "preflight_detectors",
     "print_post_scan",

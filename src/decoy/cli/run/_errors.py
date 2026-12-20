@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Any, NoReturn
+from typing import TYPE_CHECKING, NoReturn
 
 import typer
 
@@ -35,13 +35,7 @@ from decoy.cli.run._context import (
     parameter_fallback_text,
     select_disclosure,
 )
-from decoy.cli.run._error_members import (
-    blocked_members,
-    notify_member,
-    pre_scan_failure_member,
-    reason_member,
-    validation_member,
-)
+from decoy.cli.run._error_members import notify_member, reason_member
 from decoy.cli.run._error_text import (
     failure_reason,
     safe_error_text,
@@ -49,7 +43,7 @@ from decoy.cli.run._error_text import (
 )
 from decoy.cli.run._notify import _dispatch_run_notifications
 from decoy.cli.run._outputs import failure_output_members
-from decoy.cli.run._pre_scan import pre_scan_member
+from decoy.cli.run._pre_scan import pre_scan_record
 from decoy.cli.run._value_free import is_out_of_memory, value_free_error
 from decoy.cli.run._vault import VAULT_COMMIT_FAILED_HINT, _VaultWriteError
 from decoy.operands import owned
@@ -59,7 +53,9 @@ from decoy.ui.output import (
     OutputMode,
     error_context,
     is_reason_code,
+    plain_record,
     print_traceback,
+    typed_record,
 )
 
 if TYPE_CHECKING:
@@ -104,8 +100,8 @@ class OutDirUsageError(LayoutError):
         store_text(self, message_of(error))
 
 
-def _failed_checks(ctx: RunContext, exc: Exception) -> dict[str, Any] | None:
-    """The `validation` member of a run a validator stopped, shown on stderr in human mode.
+def _failed_checks(ctx: RunContext, exc: Exception) -> ErrorContext | None:
+    """The `validation` record of a run a validator stopped, shown on stderr in human mode.
 
     The report rides on the engine's `ValidatorFailedError`; it holds names, counts and codes.
     """
@@ -116,17 +112,18 @@ def _failed_checks(ctx: RunContext, exc: Exception) -> dict[str, Any] | None:
     if not isinstance(exc, ValidatorFailedError):
         return None
     unchecked = unchecked_named_columns(ctx.config_dict, exc.report)
-    checks = check_results.member_from_report(
+    record = check_results.member_record_from_report(
         exc.report,
         [(s.table, s.column, s.code) for s in unchecked],
         str(reasons.warning.LEAK_CHECK_COLUMN_NOT_CHECKED),
     )
-    if checks is not None and ctx.state.mode is OutputMode.default:
+    if record is not None and ctx.state.mode is OutputMode.default:
+        checks = plain_record(record)
         out = ctx.state.err_console
         out.print(f"Checks  {check_results.summary(checks)}", markup=False, highlight=False)
         for line in check_results.detail_lines(checks):
             out.print(line, markup=False, highlight=False)
-    return checks
+    return record
 
 
 def fail(ctx: RunContext, exc: Exception) -> NoReturn:
@@ -210,14 +207,14 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     error_text = safe_error_text(
         exc, failure, capacity_code=capacity_code, out_of_memory=out_of_memory
     )
-    blocked: dict[str, Any] = {}
-    published_report = None
+    blocked_code: str | None = None
+    blocked_scan: ErrorContext | None = None
     if isinstance(exc, PostScanBlockedError):  # writes the report; the text is the fixed summary
         sink = ctx._sink
         side = None  # only a run folder keeps the verdict beside itself; a fixed one has the file
         if sink is not None and sink.mode == "strict" and sink.kind.value == "run_folder":
             side = sink.publish_blocked_report
-        error_text, blocked, published_report = blocked_run(
+        error_text, blocked_code, blocked_scan = blocked_run(
             ctx.state,
             exc,
             ctx._post_scan_file,
@@ -281,7 +278,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     if isinstance(exc, PreRunCheckError):
         code = exc.code
     elif isinstance(exc, PostScanBlockedError):
-        code = blocked.pop("code", None)
+        code = blocked_code
     elif verdict:  # a pre-scan block: its own code, a fixed summary as the text
         code = exc.code  # type: ignore[attr-defined]
     elif capacity_code is not None:
@@ -300,10 +297,11 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         if ctx.layout is not None:
             ctx.layout.abandon()
         context.update(failure_output_members(ctx))
-        if isinstance(exc, PostScanBlockedError):
-            context.update(blocked_members(blocked, published_report))
+        if blocked_scan is not None:
+            context["error_kind"] = token_text(owned("post_scan_blocked"))
+            context["post_scan"] = typed_record(blocked_scan)
         if ctx._pre_scan is not None:
-            context["pre_scan"] = pre_scan_failure_member(pre_scan_member(ctx._pre_scan))
+            context["pre_scan"] = typed_record(pre_scan_record(ctx._pre_scan))
         if isinstance(exc, PreRunCheckError):
             context.update(exc.context_members())
         elif is_capacity:
@@ -315,7 +313,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
             context["error_kind"] = token_text(owned("missing_extra"))
             context["extra"] = token_text(owned(exc.extra))
         if failed_checks is not None:
-            context["validation"] = validation_member(failed_checks)
+            context["validation"] = typed_record(failed_checks)
         if record is not None:
             context["reason"] = reason_member(record)
         if ctx.notify_channels:
