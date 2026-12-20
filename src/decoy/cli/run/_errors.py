@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn, cast
 
 import typer
 
@@ -127,7 +127,8 @@ def _failed_checks(ctx: RunContext, exc: Exception) -> ErrorContext | None:
     if record is not None and ctx.state.mode is OutputMode.default:
         # The typed record, rendered by the error sink's own rule: the terminal shows the same
         # restricted fields the `--json` error carries, not the producer's plain values.
-        checks = rendered_context(error_context(validation=typed_record(record)))["validation"]
+        shown = rendered_context(error_context(validation=typed_record(record)))
+        checks = cast("dict[str, Any]", shown["validation"])
         out = ctx.state.err_console
         out.print(f"Checks  {check_results.summary(checks)}", markup=False, highlight=False)
         for line in check_results.detail_lines(checks):
