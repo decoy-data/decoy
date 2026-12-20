@@ -32,7 +32,12 @@ def test_a_default_report_lookup_has_only_closed_fields() -> None:
 
 def test_a_default_report_beside_a_withheld_target_carries_its_position() -> None:
     where = operands.default_report(operands.target(0, "out_dir"))
-    assert where.lookup() == {"kind": "default_report", "index": "0", "root": "out_dir"}
+    assert where.lookup() == {
+        "kind": "default_report",
+        "table": "<withheld>",
+        "index": "0",
+        "root": "out_dir",
+    }
 
 
 def test_the_text_forms_show_the_kind_only() -> None:

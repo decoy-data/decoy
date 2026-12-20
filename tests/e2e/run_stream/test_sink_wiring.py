@@ -299,11 +299,11 @@ def test_at_s1p_a_failed_table_publish_publishes_no_quarantine(
 def test_at_s1m_lite_a_streamed_table_counts_in_json(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    yml = _project(tmp_path, ("sales@west",), rows=9)
+    yml = _project(tmp_path, ("sales west",), rows=9)
     install_probe(monkeypatch, chunk_rows=2)
     spy = spy_sink(monkeypatch)
     result = run(yml)
-    _assert_streamed(spy, ["sales@west"])
+    _assert_streamed(spy, ["sales west"])
     assert result.exit_code == 0, result.output
     (table,) = document(result)["tables"]
     assert (table["outcome"], table["rows_source"], table["rows_out"]) == (

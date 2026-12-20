@@ -149,12 +149,14 @@ def _integrity(
     from decoy.ui.table import make_table
 
     state = setup_output(json_, quiet, verbose)
-    ref = resolve_pipeline(config, state, "report integrity")
-    config_path = ref.yaml if ref else None
-    if config_path is None and operand_refused(masked):
-        # Without a config the masked file's stem is the table identity. Nothing is read or echoed.
+    if operand_refused(masked) or operand_refused(source):
+        # A file's stem is the table identity its reader gets (the fallback reader of either file,
+        # or the masked file of a configured run). Checked before a config is read, a warning is
+        # shown or anything is written; nothing is echoed.
         emit_error(state, "report integrity", operand_text(), code=TABLE_NAME_REFUSED)
         raise typer.Exit(code=EXIT_INPUT)
+    ref = resolve_pipeline(config, state, "report integrity")
+    config_path = ref.yaml if ref else None
     masked_str = str(masked)
     source_str = str(source)
 

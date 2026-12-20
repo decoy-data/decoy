@@ -102,9 +102,9 @@ command you ran. Existing scalar fields stay; only sibling fields are added.
   `config_dir`. An output at an absolute target shows its file name and a `location` of `kind`
   `target` (`table`, `root` `declared_target`): resolve it by that table to `targets[table].path`
   in your config. When the table key is withheld by the display rule (a name that is not a bare
-  word, such as `Sales Data`), the entry shows `table` as `<withheld>` and the `location` carries
-  `index` (the key's position in `targets`, from 0, as a decimal string) in place of `table`:
-  resolve it to the nth target of your config. A `default_report` lookup does the same, so
+  word, such as `Sales Data`), the entry shows `table` as `<withheld>` and the `location` shows
+  `table` as `<withheld>` too, with `index` (the key's position in `targets`, from 0, as a decimal
+  string): resolve it to the nth target of your config. A `default_report` lookup does the same, so
   `index` `"0"` is the first target.
 - A `run_folder` lookup (`run_id`, `project`, `pipeline`) resolves to
   `<project root>/out/<pipeline folder>/<run_id>`, where `run_id` is the allocated id, suffix

@@ -65,6 +65,7 @@ from decoy.cli.scanning import (
     scan_descriptors,
     scan_failure,
 )
+from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text
 from decoy.safe_url import Locator
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
 from decoy.ui.theme import code as code_style
@@ -172,6 +173,15 @@ def refuse_unusable_names(state: OutputState, raw: Iterable[str | None]) -> None
         check_text(*given)
     except UnsafeNameError as exc:
         refuse(state, text_of(exc), code=exc.code)
+
+
+def refuse_unusable_sources(state: OutputState, files: Iterable[str | None]) -> None:
+    """Exit 1 when a data file operand fails the table-identity rule (a credential in its name).
+
+    Runs on every classified source (`--source`, the positional file, every file of a multi-file
+    scan) before placement derives a member name or a path from it. Nothing is rewritten or shown."""
+    if any(f is not None and operand_refused(Path(f)) for f in files):
+        refuse(state, operand_text(), code=TABLE_NAME_REFUSED)
 
 
 def check_destination(

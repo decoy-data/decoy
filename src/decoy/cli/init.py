@@ -15,6 +15,7 @@ its `?` before running: the scaffold is a best guess, not a binding choice.
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 from collections.abc import Callable, Collection
@@ -55,6 +56,7 @@ from decoy.cli.project import (
     publish_init_files,
     refuse,
     refuse_unusable_names,
+    refuse_unusable_sources,
     report_scaffold,
     resolve_destination,
     scaffold_kind,
@@ -420,9 +422,11 @@ def _init(
     if len(given) > 1 and (source is not None or not all(Path(t).is_file() for t in given)):
         raise NameOrFilesRefusal()
     kind, kind_refusal = scaffold_kind(out, yaml_)  # decided once, before any read
+    # Every classified source is admitted before placement derives a name or path from it.
+    many = len(given) > 1 or scanned
+    refuse_unusable_sources(state, [source, *(t for t in given if many or os.path.isfile(t))])
     # Placement is settled before anything is read, asked or written. Several files, an explicit
     # --format or a fixed-width suffix make the tokens inputs, never names; the name comes from file 1.
-    many = len(given) > 1 or scanned
     argument, destination = resolve_destination(
         state,
         None if many else (given[0] if given else None),
@@ -582,6 +586,7 @@ def _init(
             )
             # Raw strings first: a URL (and any credential in it) must not reach a Path or the YAML.
             refuse_unusable_names(state, [typed_in, output_path])
+            refuse_unusable_sources(state, [typed_in])
             # A typed path is relative to the current folder; the YAML lives elsewhere. Only the
             # template's own placeholder, accepted unchanged, is written as it is, and the YAML
             # then reads it from its own folder, so that is the file to protect.

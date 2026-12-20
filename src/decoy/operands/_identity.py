@@ -14,7 +14,7 @@ longer than 128 characters.
 `refused_table_identity` walks the engine config schema by role, so only table identities are
 checked: regexes, paths and literals keep their meaning. The roles are `tables[*].name`, the keys
 of `sources` and `targets`, the keys of `validators[*].columns`, `relationships[*].parent.table`
-and `children[*].table`, `tables[*].generate_columns[*].reference_table`, `subset.seeds[*].table`
+and `children[*].table`, `tables[*].generate_columns[*].reference_table` and `.from_table`, `subset.seeds[*].table`
 and `post_scan.dismissed[*].table`. A composite string a reader derives from an admitted name
 (`namespaces[*].declared_by`, a subset `edge_directions` key) is not a second identity.
 
@@ -103,6 +103,11 @@ def _keys(node: object) -> Iterator[str]:
         yield from (k for k in node if isinstance(k, str))
 
 
+# A generated column names another table by `reference_table` (a `reference` column) or by
+# `from_table` (the child table of a `derived_aggregate`).
+_COLUMN_TABLE_KEYS = ("reference_table", "from_table")
+
+
 def _roles(config: Mapping[str, Any]) -> Iterator[tuple[str, Iterator[str]]]:
     """`(path, names)` per role, in schema order. A key role's path is its parent's."""
     for block in ("sources", "targets"):
@@ -110,10 +115,8 @@ def _roles(config: Mapping[str, Any]) -> Iterator[tuple[str, Iterator[str]]]:
     for i, table in _entries(config, "tables"):
         yield f"tables.{i}.name", _strings(table, "name")
         for j, column in _entries(table, "generate_columns"):
-            yield (
-                f"tables.{i}.generate_columns.{j}.reference_table",
-                _strings(column, "reference_table"),
-            )
+            for key in _COLUMN_TABLE_KEYS:
+                yield f"tables.{i}.generate_columns.{j}.{key}", _strings(column, key)
     for i, entry in _entries(config, "validators"):
         yield (
             f"validators.{i}.columns",

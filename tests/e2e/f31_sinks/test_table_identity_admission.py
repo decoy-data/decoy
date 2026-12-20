@@ -88,6 +88,18 @@ def _reference_table(cfg: dict, n: str) -> None:
     cfg["tables"].append({"name": "g", "row_count": 1, "generate_columns": [column]})
 
 
+def _from_table(cfg: dict, n: str) -> None:
+    """A generated aggregate names its child table in `from_table`; the engine checks it late."""
+    column = {
+        "name": "c",
+        "type": "derived_aggregate",
+        "op": "count",
+        "column": "x",
+        "from_table": n,
+    }
+    cfg["tables"].append({"name": "g", "row_count": 1, "generate_columns": [column]})
+
+
 def _subset_seed(cfg: dict, n: str) -> None:
     seed = {"table": n, "mode": "sample", "key_columns": ["code"], "count": 1}
     cfg["subset"] = {"seeds": [seed]}
@@ -106,6 +118,7 @@ ROLES: dict[str, Callable[[dict, str], None]] = {
     "relationships.parent.table": _relationship("parent"),
     "relationships.children.table": _relationship("child"),
     "generate_columns.reference_table": _reference_table,
+    "generate_columns.from_table": _from_table,
     "subset.seeds.table": _subset_seed,
     "post_scan.dismissed.table": _dismissed,
 }
@@ -271,7 +284,12 @@ def test_a_restricted_target_resolves_by_its_position(
     assert result.exit_code == 4, result.output
     outputs = json.loads(result.stdout)["outputs"]
     (entry,) = [o for o in outputs if o["table"] == WITHHELD]
-    assert entry["location"] == {"kind": "target", "index": "1", "root": "out_dir"}
+    assert entry["location"] == {
+        "kind": "target",
+        "table": WITHHELD,
+        "index": "1",
+        "root": "out_dir",
+    }
     # Position 1 of `targets` is the second declared target, and its file is there.
     assert (tmp_path / "outd" / "sales_out.csv").is_file()
 
@@ -295,7 +313,12 @@ def test_a_restricted_implicit_report_resolves_by_its_position(
     )
     assert result.exit_code == 4, result.output
     where = json.loads(result.stdout)["post_scan"]["report_location"]
-    assert where == {"kind": "default_report", "index": "0", "root": "out_dir"}
+    assert where == {
+        "kind": "default_report",
+        "table": WITHHELD,
+        "index": "0",
+        "root": "out_dir",
+    }
     # `<first target's parent>/<config stem>.post-scan.json`.
     assert (tmp_path / "outd" / "pipeline.post-scan.json").is_file()
 

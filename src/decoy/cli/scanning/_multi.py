@@ -40,7 +40,7 @@ from decoy.cli.scanning._engine_call import (
 from decoy.cli.scanning._layout import _check_layout_columns, _parse_layout
 from decoy.cli.scanning._save import ScanSaveRequest
 from decoy.cli.usage import is_stdout_output
-from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text
+from decoy.operands import TABLE_NAME_REFUSED, name_refused, operand_refused, operand_text
 from decoy.safe_url import Locator
 from decoy.ui.card import render_card
 from decoy.ui.output import (
@@ -265,8 +265,9 @@ def _check_files(paths: Sequence[Locator]) -> None:
 
 def _refuse_unusable_names(paths: Sequence[Locator]) -> None:
     """Before any other check or echo: a file name that fails the table-identity rule (a
-    credential, say) is refused, and never shown."""
-    if any(operand_refused(p.path) for p in paths):
+    credential, say) is refused, and never shown. The identity the scanner derives from the name
+    (`t_` prefix, folded characters) is checked too, since it can be longer than the raw stem."""
+    if any(operand_refused(p.path) or name_refused(table_name_from_path(p.path)) for p in paths):
         raise ScanUsageError(operand_text(), code=TABLE_NAME_REFUSED)
 
 

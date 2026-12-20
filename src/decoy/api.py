@@ -140,7 +140,8 @@ def _load_config_dict(config: Any) -> dict:
 
         return copy.deepcopy(config)
     if isinstance(config, (str, Path)):
-        from decoy._config_file import ConfigFileError, load_config_mapping
+        from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
+        from decoy._safe_messages import render
 
         path = Path(config)
         refusal: ConfigFileError | None = None
@@ -149,8 +150,11 @@ def _load_config_dict(config: Any) -> dict:
         except ConfigFileError as exc:
             refusal = exc
         if refusal is not None:
-            # Raised outside the handler so the library error holds no exception context.
-            raise ConfigValidationError(f"{path}: {refusal.message}")
+            # Raised outside the handler so the library error holds no exception context. The
+            # text is the loader's own: its code, its line and column and its fixed sentence. The
+            # config path is the caller's own word and can hold a credential, so it is not shown.
+            shown = config_refusal(refusal)
+            raise ConfigValidationError(f"{shown['code']}: {render(shown['message'])}")
         return raw
     raise TypeError(f"config must be a path (str/Path) or a dict, got {type(config).__name__}.")
 
