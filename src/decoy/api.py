@@ -150,9 +150,8 @@ def _load_config_dict(config: Any) -> dict:
         except ConfigFileError as exc:
             refusal = exc
         if refusal is not None:
-            # Raised outside the handler so the library error holds no exception context. The
-            # text is the loader's own: its code, its line and column and its fixed sentence. The
-            # config path is the caller's own word and can hold a credential, so it is not shown.
+            # Raised outside the handler (no exception context). The text is the loader's code,
+            # place and fixed sentence. The config path can hold a credential, so it is not shown.
             shown = config_refusal(refusal)
             raise ConfigValidationError(f"{shown['code']}: {render(shown['message'])}")
         return raw

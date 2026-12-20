@@ -85,11 +85,10 @@ def _assert_one_delivery_per_target(requests: list[tuple[str, bytes]], stderr: b
 
     The webhook retries, so it may receive several; the Slack hook is tried once. A total count
     would let one target's retries stand in for the other."""
-    for prefix, warning in (
-        ("/hook/", b"webhook 127.0.0.1"),
-        ("/slack/", b"slack webhook 127.0.0.1"),
-    ):
+    for prefix, warning in (("/hook/", b"webhook"), ("/slack/", b"slack webhook")):
         bodies = [body for path, body in requests if path.startswith(prefix)]
         assert bodies, f"no request reached the {prefix} target: {[p for p, _ in requests]}"
         assert all(b"failure" in body for body in bodies), f"{prefix} body lacks the failure label"
-        assert warning + b" unreachable" in stderr  # the warning names the bare host only
+        # The warning is fixed text: it names no host, because the URL is the caller's operand.
+        assert warning + b" unreachable" in stderr
+        assert warning + b" 127.0.0.1" not in stderr
