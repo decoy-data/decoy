@@ -50,12 +50,12 @@ def name_slot(name: str) -> object:
     return SafeName.identifier(str(name))
 
 
-def target_key(name: str, index: int) -> "operands.Owned | int":
-    """How a lookup names the declared target `name`: the key as a source-owned word, or, when the
-    display rule refuses it (a credential URL), its position in `targets` (`operands.target`)."""
+def name_refused(name: str) -> bool:
+    """Whether the display rule refuses `name` (a credential URL, an operand): a lookup then names
+    the target by its position instead (`operands.target`)."""
     from decoy_engine.safe_output import WITHHELD
 
-    return index if name_slot(name) is WITHHELD else operands.owned(name)
+    return name_slot(name) is WITHHELD
 
 
 def token_slot(token: str) -> object:

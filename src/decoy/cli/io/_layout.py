@@ -492,9 +492,12 @@ class RunLayout:
         """Mark the declared target tables (the keys of the validated `targets` mapping) as
         source-owned words, so `locate` takes each table from this registry and never from a
         caller's own text."""
-        from decoy._safe_slots import target_key
+        from decoy import operands
+        from decoy._safe_slots import name_refused
 
-        self._tables.update({str(name): target_key(str(name), i) for i, name in enumerate(targets)})
+        self._tables.update({str(name): operands.owned(str(name)) for name in targets})
+        # A key the display rule refuses is found by its position in `targets` instead.
+        self._tables.update({str(n): i for i, n in enumerate(targets) if name_refused(str(n))})
 
     def root_of(self, path: Path) -> str:
         """The root `place_target` put `path` under: `run_folder`, `out_dir`, `config_dir` or

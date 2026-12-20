@@ -14,7 +14,7 @@ from pathlib import Path
 from decoy import operands
 from decoy._display import WITHHELD
 from decoy._safe_messages import path_text
-from decoy._safe_slots import name_slot
+from decoy._safe_slots import name_refused
 from decoy.cli.io import Ledger, PublishedOutput
 from decoy.cli.run._context import RunContext, shown_published
 from decoy.ui import records
@@ -117,9 +117,7 @@ def restricted_output(ctx: RunContext, table: str, path: "os.PathLike[str] | str
 def table_withheld(table: str) -> bool:
     """Whether the display rule refuses this table key (a credential URL, a bracketed word, an
     operand): no restricted route shows it."""
-    from decoy_engine.safe_output import WITHHELD as REFUSED
-
-    return name_slot(table) is REFUSED
+    return name_refused(table)
 
 
 def restricted_entry(ctx: RunContext, table: str, path: "os.PathLike[str] | str") -> dict:
