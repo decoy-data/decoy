@@ -13,7 +13,7 @@ RUN = Path(__file__).resolve().parents[3] / "src" / "decoy" / "cli" / "run"
 
 def test_the_typed_text_is_the_recorded_text() -> None:
     # Two literals in one module (the scanner wants a literal for the typed form): they agree.
-    assert str(_context._CLEANUP_TYPED) == _context.CLEANUP_TEXT
+    assert str(_context.cleanup_typed()) == _context.CLEANUP_TEXT
 
 
 def test_a_recorded_cleanup_reaches_the_failure_envelope_with_the_same_code_and_text() -> None:

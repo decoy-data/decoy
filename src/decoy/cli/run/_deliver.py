@@ -33,11 +33,13 @@ from decoy.cli.run._context import (
     CLEANUP_TEXT,
     DELIVERY_SIDE_FILE_BUSY,
     DeliveryRefusal,
+    Disclosure,
     IntegrityWriteRefusal,
     RunContext,
     cleanup_noted,
     delivery_withheld,
     sample_discarded,
+    select_disclosure,
     shown_published,
 )
 from decoy.ui.output import OutputMode
@@ -50,7 +52,7 @@ _REPORT_CODE = "post_scan_report_write_failed"
 _REPORT_TEXT = "the post-scan report could not be published."
 
 if TYPE_CHECKING:
-    from decoy_engine.safe_output import SafeText
+    from decoy._safe_messages import SafeText
 
 
 def _show(ctx: RunContext, item: LayoutWarning) -> None:
@@ -63,7 +65,7 @@ def open_sink(ctx: RunContext) -> DeliverySink:
     assert ctx.layout is not None
     hooks = DeliveryHooks(
         write_attempts=lambda staged: _evidence.write_attempts(ctx, staged),
-        publish_attempts=lambda: _evidence.publish_attempts(ctx),
+        publish_attempts=lambda: _evidence.publish_attempts(ctx, completed_disclosure(ctx)),
         discard_attempts=lambda: _evidence.discard_attempts(ctx),
         show_warning=lambda item: _show(ctx, item),
         integrity_out=ctx.integrity_out,
@@ -119,6 +121,12 @@ def blocking_failed(ctx: RunContext) -> bool:
     return _enforced(ctx) or _withheld(ctx)
 
 
+def completed_disclosure(ctx: RunContext) -> Disclosure:
+    """The disclosure of a run that completed without an exception: restricted when it exits 4.
+    Read where an output is announced or stored, so no output waits for the final render."""
+    return select_disclosure(failed=False, blocking_failed=blocking_failed(ctx))
+
+
 def _withheld(ctx: RunContext) -> bool:
     return delivery_withheld(ctx)
 
@@ -158,7 +166,11 @@ def shown_report(ctx: RunContext) -> ReportDestination | None:
     sink = ctx._sink
     if sample_discarded(ctx):
         return None
-    return ctx._post_scan_file if sink is None else sink.report_location(ctx._post_scan_file)
+    if sink is None:
+        return staged
+    if sink.mode != "strict":
+        return ctx._report_published  # recorded when its write returned, not guessed from a path
+    return sink.report_location(staged)
 
 
 def report_unpublished(ctx: RunContext, receipt_state: str) -> bool:

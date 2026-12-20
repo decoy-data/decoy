@@ -25,7 +25,13 @@ from decoy.cli.extras import (
     translate_ner_unavailable,
 )
 from decoy.cli.gate import PreRunCheckError, capacity_codes
-from decoy.cli.io import OUTPUT_DIR_UNUSABLE, LayoutError, TargetTableMissingError, blocked_run
+from decoy.cli.io import (
+    OUTPUT_DIR_UNUSABLE,
+    LayoutError,
+    TargetTableMissingError,
+    blocked_run,
+    post_scan_record,
+)
 from decoy.cli.run import _result
 from decoy.cli.run._context import (
     EvidenceWriteRefusal,
@@ -35,6 +41,7 @@ from decoy.cli.run._context import (
     parameter_fallback_text,
     select_disclosure,
 )
+from decoy.cli.run._deliver import shown_report
 from decoy.cli.run._error_members import notify_member, reason_member
 from decoy.cli.run._error_text import (
     failure_reason,
@@ -53,8 +60,8 @@ from decoy.ui.output import (
     OutputMode,
     error_context,
     is_reason_code,
-    plain_record,
     print_traceback,
+    rendered_context,
     typed_record,
 )
 
@@ -118,7 +125,9 @@ def _failed_checks(ctx: RunContext, exc: Exception) -> ErrorContext | None:
         str(reasons.warning.LEAK_CHECK_COLUMN_NOT_CHECKED),
     )
     if record is not None and ctx.state.mode is OutputMode.default:
-        checks = plain_record(record)
+        # The typed record, rendered by the error sink's own rule: the terminal shows the same
+        # restricted fields the `--json` error carries, not the producer's plain values.
+        checks = rendered_context(error_context(validation=typed_record(record)))["validation"]
         out = ctx.state.err_console
         out.print(f"Checks  {check_results.summary(checks)}", markup=False, highlight=False)
         for line in check_results.detail_lines(checks):
@@ -359,6 +368,12 @@ def _inside_run(ctx: RunContext) -> ErrorContext:
     arm: the same base as `fail`, with the files the run had already published."""
     members = _mode_member(ctx)
     members.update(failure_output_members(ctx))
+    # A report that went live before the failure is named whatever the target receipts say.
+    published = shown_report(ctx)
+    if published is not None and ctx._post_scan is not None:
+        members["post_scan"] = typed_record(
+            post_scan_record(ctx._post_scan, published, restricted=True)
+        )
     return members
 
 

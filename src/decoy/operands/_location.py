@@ -43,10 +43,13 @@ _TARGET_ROOTS: Final = frozenset({"out_dir", "run_folder", "config_dir", "declar
 # found a marker or fell back to its own start.
 _ORIGINS: Final = frozenset({"flag", "env", "marker", "fallback"})
 _STARTS: Final = frozenset({"cwd", "config_dir"})
-# Which rule named `out/<pipeline>/`: a member folder (given by name or by path), a declared
+# Which rule named `out/<pipeline>/`: a member folder (given by name or by path, or the project's
+# only member picked because the command named none), a declared
 # `name:`, the unchanged file stem, or the hashed fallback. Only a declared name is the config's own
 # word; the others carry the config path.
-_BRANCHES: Final = frozenset({"member_name", "member_path", "declared", "stem", "hash"})
+_BRANCHES: Final = frozenset(
+    {"member_name", "member_path", "member_only", "declared", "stem", "hash"}
+)
 
 
 class RunScope:
@@ -93,6 +96,13 @@ class RunScope:
     @property
     def run_id(self) -> Owned:
         return self._run_id
+
+    @property
+    def member(self) -> Owned | None:
+        """The member folder the layout picked for a command that named none (`member_only`).
+
+        The caller never typed it, so the lookup carries it; any other branch has none."""
+        return self._name if self._branch == "member_only" else None
 
     def __repr__(self) -> str:
         return f"<run scope {self._branch}>"
@@ -158,6 +168,19 @@ def _owned_part(value: Owned) -> str:
     return str(value)
 
 
+def _scope_parts(scope: RunScope) -> dict[str, str]:
+    """The lookup fields that find a run folder: the allocated id, how the project was chosen and
+    which rule named the pipeline folder (with the member, when the command named none)."""
+    parts = {
+        "run_id": _owned_part(scope.run_id),
+        "project": _owned_part(scope.project),
+        "pipeline": _owned_part(scope.pipeline),
+    }
+    if scope.member is not None:
+        parts["member"] = _owned_part(scope.member)
+    return parts
+
+
 def integrity_out() -> PublicLocation:
     """The whole file of `--integrity-out`; the caller resolves the flag it passed."""
     return PublicLocation("integrity_out", {}, _KEY)
@@ -168,16 +191,25 @@ def result_file() -> PublicLocation:
     return PublicLocation("result_file", {}, _KEY)
 
 
-def default_report(table: Owned, root: str) -> PublicLocation:
+def default_report(table: Owned, root: str, scope: RunScope | None = None) -> PublicLocation:
     """The report beside the first target: `<that target's parent>/<config stem>.post-scan.json`.
 
     `table` names the first target; `root` is the root that target was placed under (`target`).
     The stem and the nested parent are never in the lookup: the caller derives them from the
     config it passed.
+
+    A report under a run folder also carries that folder's scope (`run_folder`'s `run_id`,
+    `project` and `pipeline`): the folder is allocated per run, so the target alone cannot find
+    it, and a run that delivered no target still wrote the report there.
     """
     if root not in _TARGET_ROOTS:
         raise ValueError("a default report root is a target root")
-    return PublicLocation("default_report", {"table": _owned_part(table), "root": root}, _KEY)
+    parts = {"table": _owned_part(table), "root": root}
+    if root == "run_folder":
+        if scope is None:
+            raise ValueError("a default report under a run folder needs the run's scope")
+        parts |= _scope_parts(scope)
+    return PublicLocation("default_report", parts, _KEY)
 
 
 def run_scope(
@@ -208,11 +240,7 @@ def strict_report(scope: RunScope, file: Owned) -> PublicLocation:
     exact = None if folder is None else owned(os.fspath(folder / _owned_part(file)))
     return PublicLocation(
         "strict_report",
-        {
-            "run_id": _owned_part(scope.run_id),
-            "project": _owned_part(scope.project),
-            "pipeline": _owned_part(scope.pipeline),
-        },
+        _scope_parts(scope),
         _KEY,
         exact=exact,
     )
@@ -234,11 +262,7 @@ def run_folder(scope: RunScope) -> PublicLocation:
     exact = None if folder is None else owned(os.fspath(folder / _owned_part(scope.run_id)))
     return PublicLocation(
         "run_folder",
-        {
-            "run_id": _owned_part(scope.run_id),
-            "project": _owned_part(scope.project),
-            "pipeline": _owned_part(scope.pipeline),
-        },
+        _scope_parts(scope),
         _KEY,
         exact=exact,
     )

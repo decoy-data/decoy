@@ -68,10 +68,6 @@ CLEANUP_TEXT = (
     "delivery finished, but cleaning up after it did not: a temporary file may remain beside "
     "the outputs."
 )
-_CLEANUP_TYPED = fallback_text(
-    "delivery finished, but cleaning up after it did not: a temporary file may remain beside "
-    "the outputs."
-)
 
 # The machine-readable `code` of each refusal the CLI raises itself for a delivery. Closed, like
 # `CLI_WARNING_CODES`: a new code is added here and pinned by a registry test.
@@ -242,6 +238,8 @@ class RunContext:
     # Set by `_flow.execute` from `pipeline`, or from the project's only pipeline.
     config: Path = field(init=False)
     given_as: str = field(init=False, default="path")  # "name" for a project name
+    # The project's only member, picked because the command named none: the run folder's origin tag.
+    only_member: bool = field(init=False, default=False)
 
     # Set before the try block.
     config_str: str = field(init=False)
@@ -274,6 +272,10 @@ class RunContext:
     config_sha256: str | None = field(init=False, default=None)
     _post_scan: dict | None = field(init=False, default=None)
     _post_scan_file: ReportDestination | None = field(init=False, default=None)
+    # The report destination once its write returned on a route with no strict stage. Set by
+    # nothing else, and independent of any target receipt: a run that delivered no target can
+    # still have written its report, and a later failure must still name it.
+    _report_published: ReportDestination | None = field(init=False, default=None)
     # The run-start pre-scan verdict and the checks the result builder puts first (`_pre_scan`).
     _pre_scan: Any = field(init=False, default=None)
     _pre_checks: tuple = field(init=False, default=())
@@ -500,6 +502,20 @@ def _resolve_library(ctx: RunContext) -> LibraryChoice:
     return LibraryChoice(root=found.path) if found.records else LibraryChoice()
 
 
+def cleanup_typed() -> "SafeText":
+    """The cleanup text as typed text, which the error sink takes (a plain `fallback_text` is a
+    string and is refused there). The engine loads here, never at import."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "delivery finished, but cleaning up after it did not: a temporary file may remain "
+            "beside the outputs."
+        ),
+    )
+
+
 def cleanup_noted(ctx: RunContext) -> bool:
     """Whether a delivery cleanup left something behind (the warning is on the context)."""
     return any(w["code"] == CLEANUP_CODE for w in ctx._cli_warnings)
@@ -516,7 +532,7 @@ def with_cleanup(ctx: RunContext, context: ErrorContext | None) -> ErrorContext:
                 code=token_text(operands.owned(CLEANUP_CODE)),
                 table=None,
                 column=None,
-                message=_CLEANUP_TYPED,
+                message=cleanup_typed(),
                 detail=None,
             )
         ]

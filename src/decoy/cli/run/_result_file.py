@@ -79,7 +79,7 @@ def _store_record(ctx: RunContext, document: Document) -> None:
         store_run_result(
             document.payload.to_json(),
             root=choice.root,
-            label=label,
+            label=None if document.restricted else label,
             invocation_id=ctx.invocation_id,
             prior=prior,
         )

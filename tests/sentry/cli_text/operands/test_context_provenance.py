@@ -12,6 +12,7 @@ import ast
 from pathlib import Path
 
 import pytest
+from tests.sentry.run.test_one_result_builder import _bound_names, _references
 
 SRC = Path(__file__).resolve().parents[4] / "src" / "decoy"
 
@@ -84,68 +85,181 @@ def test_owned_of_a_parameter_is_flagged() -> None:
 # -- locations: the lookup of a failed run's files carries no operand text ----------------------
 
 _LOCATION_OWNER = "operands/_location.py"
-_PATH_HELPERS = {"path_slot", "path_text", "shown_path"}
+_REPORT_OWNER = "cli/io/_integrity_report.py"
+# Every spelling that turns a destination into text: the path rules and the file-name helper.
+_PATH_HELPERS = ("path_slot", "path_text", "shown_path", "file_name_text", "resolve")
 # The writer and the one failed-write text it uses (`write_failed_text`).
-_FAILED_WRITE_FUNCTIONS = {"_write", "write_failed_text"}
-_MINT_OWNERS = {"cli/run/_result.py", "ui/output.py"}
-_MINTS = {"verified_payload", "verified_result"}
+_FAILED_WRITE_FUNCTIONS = ("_write", "write_failed_text")
+_MINTS = ("verified_payload", "verified_result")
+# Exact owners of each mint, by qualified identity: module and function.
+_MINT_OWNERS = {
+    "verified_payload": ("cli/run/_result.py", "_build"),
+    "verified_result": ("cli/run/_result.py", "error_members"),
+}
+
+
+def _function_of(tree: ast.Module) -> dict[int, str]:
+    """The name of the innermost function around each node (by `id`); module level is `""`."""
+    owner: dict[int, str] = {}
+
+    def walk(node: ast.AST, name: str) -> None:
+        for child in ast.iter_child_nodes(node):
+            inner = child.name if isinstance(child, ast.FunctionDef) else name
+            owner[id(child)] = inner
+            walk(child, inner)
+
+    walk(tree, "")
+    return owner
 
 
 def location_constructions(source: str, name: str = "<scratch>") -> list[str]:
-    """A `PublicLocation(...)` call outside its own module: only its factories may mint one."""
+    """A `PublicLocation(...)` call outside its own module: only its factories may mint one.
+
+    Alias-aware: `from m import PublicLocation as P` then `P(...)` is the same call."""
     if name == _LOCATION_OWNER:
         return []
+    tree = ast.parse(source)
+    bound = _bound_names(tree, ("PublicLocation",))
     return [
         f"{name}:{node.lineno}: PublicLocation built outside its factories"
-        for node in ast.walk(ast.parse(source))
+        for node in ast.walk(tree)
         if isinstance(node, ast.Call)
-        and getattr(node.func, "id", getattr(node.func, "attr", "")) == "PublicLocation"
+        and (
+            (
+                isinstance(node.func, ast.Name)
+                and bound.get(node.func.id, node.func.id) == "PublicLocation"
+            )
+            or (isinstance(node.func, ast.Attribute) and node.func.attr == "PublicLocation")
+        )
     ]
 
 
+def _is_owned_part(value: ast.AST) -> bool:
+    return isinstance(value, ast.Call) and getattr(value.func, "id", "") in (
+        "_owned_part",
+        "_scope_parts",
+    )
+
+
 def factory_parts(source: str, name: str = "<scratch>") -> list[str]:
-    """A part of a location that is neither a string literal nor `_owned_part(...)`.
+    """A part of a location that is neither a string literal, `_owned_part(...)`, the closed
+    `root` word nor the scope's own parts.
 
     A factory that passes a config stem or a path through as a fixed part would put an operand
-    in the lookup; every part is either from the closed vocabulary here or a source-owned word.
-    """
+    in the lookup. The scan covers every dict a factory builds, whether it is the argument or a
+    local that is filled in later (`parts |= ...`, `parts["k"] = ...`)."""
     found: list[str] = []
-    for node in ast.walk(ast.parse(source)):
-        if not (
-            isinstance(node, ast.Call)
-            and getattr(node.func, "id", "") == "PublicLocation"
-            and len(node.args) >= 2
-            and isinstance(node.args[1], ast.Dict)
+    # The module-level factories only: a class's own methods hold the lookup, they do not build it.
+    factories = [n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef)]
+    for node in (inner for fn in factories for inner in ast.walk(fn)):
+        values: list[ast.AST] = []
+        if isinstance(node, ast.Dict):
+            values = [v for k, v in zip(node.keys, node.values, strict=True) if k is not None]
+            if any(k is None for k in node.keys):
+                found.append(f"{name}:{node.lineno}: a location part spread from a mapping")
+        elif isinstance(node, ast.AugAssign):
+            values = [node.value]
+        elif isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Subscript) for t in node.targets
         ):
-            continue
-        for value in node.args[1].values:
+            values = [node.value]
+        for value in values:
             literal = isinstance(value, ast.Constant) and isinstance(value.value, str)
-            owned_part = (
-                isinstance(value, ast.Call) and getattr(value.func, "id", "") == "_owned_part"
-            )
-            if not (literal or owned_part or (isinstance(value, ast.Name) and value.id == "root")):
-                found.append(f"{name}:{node.lineno}: a location part that is not owned")
+            closed_root = isinstance(value, ast.Name) and value.id in ("root", "kind", "parts")
+            if not (literal or _is_owned_part(value) or closed_root):
+                found.append(
+                    f"{name}:{getattr(value, 'lineno', 0)}: a location part that is not owned"
+                )
     return found
 
 
+def _functions(tree: ast.Module, names: tuple[str, ...]) -> list[ast.FunctionDef]:
+    return [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name in names]
+
+
 def failed_write_path_helpers(source: str, name: str = "<scratch>") -> list[str]:
-    """A path helper called inside `_write`, the failed-write template of the post-scan report."""
+    """Anything that turns a destination into text inside the failed-write functions.
+
+    Counts every reference to a path helper (alias, attribute or string spelling), an f-string,
+    a `.format` call, a `%` format and the destination's own `.path`. `_write` may return only
+    `None` or `write_failed_text(destination.location, reason)`: the one failed-write text."""
+    tree = ast.parse(source)
     found: list[str] = []
-    for fn in (n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.FunctionDef)):
-        if fn.name not in _FAILED_WRITE_FUNCTIONS:
-            continue
+    for fn in _functions(tree, _FAILED_WRITE_FUNCTIONS):
+        for _symbol, node in _references(tree, _PATH_HELPERS, scope=fn):
+            found.append(f"{name}:{getattr(node, 'lineno', 0)}: a path in the failed-write text")
+        for node in ast.walk(fn):
+            text = (
+                isinstance(node, ast.JoinedStr)
+                or (isinstance(node, ast.Attribute) and node.attr == "format")
+                or (isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod))
+                or (
+                    fn.name == "write_failed_text"
+                    and isinstance(node, ast.Attribute)
+                    and node.attr == "path"
+                )
+            )
+            if text:
+                found.append(f"{name}:{node.lineno}: text built from a destination")
+        if fn.name == "_write":
+            for node in ast.walk(fn):
+                if isinstance(node, ast.Return) and not _allowed_write_return(node):
+                    found.append(f"{name}:{node.lineno}: _write returns other than the one text")
+    return found
+
+
+def _allowed_write_return(node: ast.Return) -> bool:
+    value = node.value
+    if value is None or (isinstance(value, ast.Constant) and value.value is None):
+        return True
+    return (
+        isinstance(value, ast.Call)
+        and getattr(value.func, "id", "") == "write_failed_text"
+        and len(value.args) == 2
+        and ast.unparse(value.args[0]) == "destination.location"
+        and ast.unparse(value.args[1]) == "reason"
+    )
+
+
+def report_factory_arguments(source: str, name: str = "<scratch>") -> list[str]:
+    """In `report_file`, the only source-owned word is the target table the config declared.
+
+    The config stem is an operand, so `owned(config_path.stem)` there would turn it into a fixed
+    part of the lookup; a word is owned only when it is the `table` key read from the targets."""
+    found: list[str] = []
+    for fn in _functions(ast.parse(source), ("report_file",)):
         for node in ast.walk(fn):
             if (
                 isinstance(node, ast.Call)
-                and getattr(node.func, "id", getattr(node.func, "attr", "")) in _PATH_HELPERS
+                and getattr(node.func, "id", getattr(node.func, "attr", "")) == "owned"
+                and ast.unparse(node.args[0]) != "table"
             ):
-                found.append(f"{name}:{node.lineno}: a path in the failed-write text")
+                found.append(f"{name}:{node.lineno}: owned() of something other than the table key")
+    return found
+
+
+def mint_calls(source: str, name: str = "<scratch>") -> list[str]:
+    """A reference to a result mint outside the one function that owns it.
+
+    `verified_payload` belongs to `_build` and `verified_result` to `error_members`, both in the
+    run-result builder; no module is exempt. Alias-aware, so `import ... as vp` is seen."""
+    tree = ast.parse(source)
+    where = _function_of(tree)
+    found: list[str] = []
+    for symbol, node in _references(tree, _MINTS):
+        module, function = _MINT_OWNERS[symbol]
+        if name == module and where.get(id(node)) == function:
+            continue
+        found.append(f"{name}:{getattr(node, 'lineno', 0)}: {symbol} used outside its owner")
     return found
 
 
 def test_only_the_factories_build_a_location() -> None:
     assert _scan(location_constructions) == []
     assert location_constructions("PublicLocation('k', {})", "cli/run/x.py")
+    assert location_constructions(
+        "from decoy.operands import PublicLocation as P\nx = P('k', {})\n", "cli/run/x.py"
+    )
 
 
 def test_every_location_part_is_a_literal_or_an_owned_word() -> None:
@@ -153,35 +267,59 @@ def test_every_location_part_is_a_literal_or_an_owned_word() -> None:
     assert factory_parts(owner, _LOCATION_OWNER) == []
     seeded = "def report(stem):\n    return PublicLocation('r', {'stem': stem}, _KEY)\n"
     assert factory_parts(seeded)
+    filled = "def report(table, stem):\n    parts = {'table': _owned_part(table)}\n    parts['stem'] = stem\n"
+    assert factory_parts(filled)
+    assert (
+        factory_parts(
+            "def r(table):\n    parts = {'t': _owned_part(table)}\n    parts |= _scope_parts(s)\n"
+        )
+        == []
+    )
 
 
 def test_the_failed_report_write_names_no_path() -> None:
-    real = (SRC / "cli/io/_integrity_report.py").read_text(encoding="utf-8")
-    assert failed_write_path_helpers(real, "cli/io/_integrity_report.py") == []
+    real = (SRC / _REPORT_OWNER).read_text(encoding="utf-8")
+    assert failed_write_path_helpers(real, _REPORT_OWNER) == []
     seeded = "def _write(path):\n    return template(paths={'path': path_slot(path)})\n"
+    assert failed_write_path_helpers(seeded)
+    aliased = (
+        "from decoy._safe_messages import path_slot as slot\n"
+        "def write_failed_text(location, reason):\n    return t(paths={'p': slot(location)})\n"
+    )
+    assert failed_write_path_helpers(aliased)
+    direct = "def _write(destination, report):\n    return f'could not write {destination.path}'\n"
+    assert failed_write_path_helpers(direct)
+    formatted = (
+        "def write_failed_text(location, reason):\n    return 'x {}'.format(location.path)\n"
+    )
+    assert failed_write_path_helpers(formatted)
+
+
+def test_the_failed_write_text_is_scanned_too() -> None:
+    real = (SRC / _REPORT_OWNER).read_text(encoding="utf-8")
+    assert "def write_failed_text" in real
+    seeded = "def write_failed_text(path):\n    return template(paths={'path': path_slot(path)})\n"
     assert failed_write_path_helpers(seeded)
 
 
-def mint_calls(source: str, name: str = "<scratch>") -> list[str]:
-    """A call of a result mint outside the run-result builder and its own module."""
-    if name in _MINT_OWNERS:
-        return []
-    return [
-        f"{name}:{node.lineno}: a result mint outside the run-result builder"
-        for node in ast.walk(ast.parse(source))
-        if isinstance(node, ast.Call)
-        and getattr(node.func, "id", getattr(node.func, "attr", "")) in _MINTS
-    ]
+def test_the_report_factory_takes_only_the_declared_table_as_an_owned_word() -> None:
+    real = (SRC / _REPORT_OWNER).read_text(encoding="utf-8")
+    assert report_factory_arguments(real, _REPORT_OWNER) == []
+    seeded = "def report_file(given, config_path):\n    return operands.owned(config_path.stem)\n"
+    assert report_factory_arguments(seeded)
 
 
 def test_only_the_run_result_builder_mints_a_result() -> None:
     assert _scan(mint_calls) == []
     assert mint_calls("verified_payload(doc, {})", "cli/run/_errors.py")
     assert mint_calls("output.verified_result(p, s)", "cli/run/_render.py")
-
-
-def test_the_failed_write_text_is_scanned_too() -> None:
-    real = (SRC / "cli/io/_integrity_report.py").read_text(encoding="utf-8")
-    assert "def write_failed_text" in real
-    seeded = "def write_failed_text(path):\n    return template(paths={'path': path_slot(path)})\n"
-    assert failed_write_path_helpers(seeded)
+    aliased = "from decoy.ui.output import verified_payload as vp\ndef f():\n    return vp(d, {})\n"
+    assert mint_calls(aliased, "cli/run/_errors.py")
+    # The owner module is not exempt: only the named function is.
+    other = "def other():\n    return verified_payload(d, {})\n"
+    assert mint_calls(other, "cli/run/_result.py")
+    assert (
+        mint_calls("def _build():\n    return verified_payload(d, {})\n", "cli/run/_result.py")
+        == []
+    )
+    assert mint_calls("def f():\n    return verified_payload(d, {})\n", "ui/output.py")

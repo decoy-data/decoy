@@ -95,10 +95,20 @@ command you ran. Existing scalar fields stay; only sibling fields are added.
   (`config_dir`) to the first folder with a `decoy.yaml` (`marker`), else the folder you started in
   (`fallback`). `pipeline` says which rule named the folder under `out/`: `member_name` (the
   member name you typed, `pipelines/<name>/`), `member_path` (the member folder of the config path
-  you passed), `declared` (the config's `name:`), `stem` (the config file stem, unchanged), or
+  you passed), `member_only` (the project's only member, picked because `decoy run` named none; the
+  lookup then also carries `member`, its folder name under `pipelines/`), `declared` (the config's
+  `name:`), `stem` (the config file stem, unchanged), or
   `hash` (the file stem slug plus six hex digits of the SHA-256 of the config's path relative to
   the project root in POSIX form, the same function the run used; never repeat the collision
   check).
+- A `default_report` lookup under a run folder (`root` `run_folder`) also carries `run_id`,
+  `project` and `pipeline`, so a report written before any target was delivered is found at
+  `<run folder>/<first target's parent>/<config stem>.post-scan.json`. A published report is named
+  by `post_scan` on every failure that follows its write, such as a failed evidence write.
+- A restricted output whose file name spells an invocation operand shows `path` as `<withheld>`
+  (always a string) with a `location` of `kind` `target`; resolve it by that table. The run's
+  stored library record carries no `pipeline` label, and `library` holds no `root`, on a run that
+  ends in findings.
 - `result_status.file` is `written` once the `--result` file was written, `failed` when it was
   refused or the document could not be built (with `code`), and `not_requested` without the flag.
 - `config` is `null` and `result.config.name` is `null` on a run that ends in findings; the config

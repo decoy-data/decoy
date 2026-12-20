@@ -291,8 +291,10 @@ def _guarded(payload: dict, restricted: bool) -> dict:
 
     The engine already validates every leaf type. This pass covers the three fields that carry a
     name from the invocation: the config name (none on a restricted run), a table's output
-    (a run-relative reference, dropped when absolute or an operand) and the `object_ref` and `storage_ref`
-    of any reason record, which are dropped when they spell an operand. A violation raises, so
+    (a run-relative reference, dropped when absolute, and under `Disclosure.RESTRICTED` also when
+    it spells an operand) and the `object_ref` and `storage_ref` of any reason record, which a
+    restricted run drops when they spell an operand. A clean success keeps a valid delivery
+    reference even when it spells the config's stem. A violation raises, so
     the build fails closed (`run_result_build_failed`) and no document is published."""
     from decoy import operands
 
@@ -302,9 +304,12 @@ def _guarded(payload: dict, restricted: bool) -> dict:
     for table in payload.get("tables") or ():
         delivery = table.get("delivery") or {}
         output = delivery.get("output")
-        if output is not None and (Path(output).is_absolute() or operands.matches(output)):
+        if output is not None and (
+            Path(output).is_absolute() or (restricted and operands.matches(output))
+        ):
             delivery["output"] = None  # delivered, with no file shown
-    _scrub_refs(payload)
+    if restricted:
+        _scrub_refs(payload)
     return payload
 
 
@@ -420,6 +425,14 @@ def error_members(document: Document) -> VerifiedResult:
     return verified_result(document.payload, document.status)
 
 
+def library_member(outcome: Any, *, restricted: bool) -> dict:
+    """The `library` member of the envelope, from the run's final store outcome. A restricted run
+    names no root: it is a path the user may have typed. The one projection of the outcome, applied
+    after both store attempts, so the member never shows more than the document's disclosure."""
+    library = outcome.to_json()
+    return {k: v for k, v in library.items() if k != "root"} if restricted else library
+
+
 def emit(ctx: RunContext, document: Document, payload: dict | None) -> None:
     """Write the run's one `--json` envelope: `payload` with the document's members added.
 
@@ -429,7 +442,8 @@ def emit(ctx: RunContext, document: Document, payload: dict | None) -> None:
     document = write_file(ctx, document)
     if payload is not None:
         if ctx.library_outcome is not None and "library" in payload:
-            payload = {**payload, "library": ctx.library_outcome.to_json()}
+            library = library_member(ctx.library_outcome, restricted=document.restricted)
+            payload = {**payload, "library": library}
         emit_json(ctx.state, {**payload, **members(document)})
 
 

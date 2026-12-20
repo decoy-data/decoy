@@ -22,6 +22,7 @@ from decoy.cli.io import (
     write_run_report,
 )
 from decoy.cli.run._context import (
+    Disclosure,
     EvidenceWriteRefusal,
     IntegrityWriteRefusal,
     RunContext,
@@ -89,10 +90,12 @@ def _manifest(ctx: RunContext, staged_file: Callable[[str], Path] | None) -> dic
     )
 
 
-def write_evidence(ctx: RunContext) -> None:
+def write_evidence(ctx: RunContext, disclosure: Disclosure) -> None:
     """The tail route (`--chunked`, a fixed folder, a host with no strict stage): write the
     manifest straight to `--evidence-out` after the outputs, as before the sink, then store the
-    library record. A failed write raises the typed refusal."""
+    library record. A failed write raises the typed refusal.
+
+    `disclosure` is the run's one decision, made before any output is announced or stored."""
     ctx._manifest = _manifest(ctx, None)
     if ctx._manifest is None:
         _record_skipped(ctx)
@@ -106,15 +109,22 @@ def write_evidence(ctx: RunContext) -> None:
         if failed is not None:
             # Outside the block: the refusal has no context. `_errors.refused` prints and exits.
             raise EvidenceWriteRefusal(failed)
-        _say_written(ctx)
-    _store_record(ctx)
+        _say_written(ctx, disclosure)
+    _store_record(ctx, disclosure)
 
 
-def _say_written(ctx: RunContext) -> None:
+def _say_written(ctx: RunContext, disclosure: Disclosure) -> None:
+    """The evidence announcement: the path when the run is ordinary, the flag's role when it is
+    restricted (the path is an operand of a run that ends with findings)."""
     if ctx.state.mode is not OutputMode.json and ctx.state.mode is not OutputMode.quiet:
         from decoy.ui.theme import success as _success
 
-        ctx.state.console.print(_success("Evidence:"), str(ctx.evidence_out))
+        shown = (
+            "written to the --evidence-out file"
+            if disclosure is Disclosure.RESTRICTED
+            else str(ctx.evidence_out)
+        )
+        ctx.state.console.print(_success("Evidence:"), shown, markup=False)
 
 
 def _member(ctx: RunContext, final: Path) -> Path | None:
@@ -192,7 +202,7 @@ def _integrity(path: Path) -> ReportDestination:
     return ReportDestination(path, operands.integrity_out())
 
 
-def publish_attempts(ctx: RunContext) -> None:
+def publish_attempts(ctx: RunContext, disclosure: Disclosure) -> None:
     """After a delivered receipt: replace the live files with the attempts, then store the
     library record. The library store never changes the exit code (plan 4.17).
 
@@ -227,13 +237,13 @@ def publish_attempts(ctx: RunContext) -> None:
         _record_skipped(ctx)
     else:
         if ctx.evidence_out is not None:
-            _say_written(ctx)
-        _store_record(ctx)
+            _say_written(ctx, disclosure)
+        _store_record(ctx, disclosure)
     if interrupt is not None:
         raise interrupt
 
 
-def _store_record(ctx: RunContext) -> None:
+def _store_record(ctx: RunContext, disclosure: Disclosure) -> None:
     """Store the evidence record in the library; a failure is one warning, never the exit."""
     from decoy.cli.library import store_evidence
 
@@ -247,7 +257,7 @@ def _store_record(ctx: RunContext) -> None:
         store_evidence(
             ctx._manifest,
             root=choice.root,
-            label=label,
+            label=None if disclosure is Disclosure.RESTRICTED else label,
             invocation_id=ctx.invocation_id,
             enabled=store,
         )

@@ -356,6 +356,7 @@ class RunLayout:
         pipeline: PipelineName | None = None,
         contained: bool = False,
         given_as: str = "path",
+        only_member: bool = False,
     ) -> None:
         self._base = base
         self._run = run
@@ -364,6 +365,7 @@ class RunLayout:
         self._pipeline = pipeline
         self._contained = contained
         self._given_as = given_as
+        self._only_member = only_member
         self._on_abandon: Callable[[], None] | None = None
         # The root each placed file sat under, recorded where the path is chosen (`place_target`)
         # so a published file is located by that choice and never guessed from its path later.
@@ -406,6 +408,7 @@ class RunLayout:
         *,
         project: Project | None = None,
         given_as: str = "path",
+        only_member: bool = False,
     ) -> RunLayout:
         """Make the run folder for pipeline `name` in project `root` (plan 3.6).
 
@@ -434,6 +437,7 @@ class RunLayout:
             project=project or Project(root=root),
             pipeline=name,
             given_as=given_as,
+            only_member=only_member,
         )
 
     @property
@@ -559,14 +563,21 @@ class RunLayout:
             return None
         branch = self._pipeline.branch
         if branch == "member":
-            branch = "member_name" if self._given_as == "name" else "member_path"
-        declared = branch == "declared" and not operands.matches(self._pipeline.name)
+            if self._only_member:
+                branch = "member_only"
+            else:
+                branch = "member_name" if self._given_as == "name" else "member_path"
+        # The word the config declared, or the folder name the layout picked for a command that
+        # named no member: neither was typed, unless the user also typed the same word.
+        carried = branch in ("declared", "member_only") and not operands.matches(
+            self._pipeline.name
+        )
         return operands.run_scope(
             self._pipeline_dir or pipeline_folder(self._project.root, self._pipeline.name),
             self._project.origin,
             self._project.start,
             branch,
-            operands.owned(self._pipeline.name) if declared else None,
+            operands.owned(self._pipeline.name) if carried else None,
             operands.owned(self._run.run_id),
         )
 
@@ -740,6 +751,7 @@ def open_run_layout(
     project: Path | None = None,
     selected: Project | None = None,
     given_as: str = "path",
+    only_member: bool = False,
 ) -> RunLayout:
     """The layout for a pipeline YAML: a run folder when it has a placed output, else fixed.
 
@@ -752,7 +764,9 @@ def open_run_layout(
     found, name = pipeline_identity(
         yaml, config_dict.get("name"), project, selected=selected, bare=not config.parent.parts
     )
-    return RunLayout.open(found.root, name, invocation_id, project=found, given_as=given_as)
+    return RunLayout.open(
+        found.root, name, invocation_id, project=found, given_as=given_as, only_member=only_member
+    )
 
 
 def pipeline_identity(
@@ -777,6 +791,8 @@ def pipeline_identity(
     assert found is not None and not isinstance(found, Path)
     if selected is not None:
         found = replace(found, origin=selected.origin, start=selected.start)
-    elif bare and walk and project is None:
+    elif bare and walk and project is None and config.resolve().parent == Path.cwd().resolve():
+        # `cwd` only when the walk really began at the working folder: a bare link into another
+        # folder is walked from that folder, whatever the operand looked like.
         found = replace(found, start="cwd")
     return found, pipeline_name_for(found.root, config.resolve(), declared)

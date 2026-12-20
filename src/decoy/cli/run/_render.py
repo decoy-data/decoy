@@ -20,17 +20,17 @@ from decoy.cli.run._context import (
 )
 from decoy.cli.run._outputs import (
     output_location,
-    output_lookup,
-    output_ref,
     outputs_in_folder,
     published_members,
+    restricted_output,
+    restricted_path,
 )
 from decoy.cli.run._pre_scan import PreScanVerdictView, pre_scan_member
 from decoy.cli.run._prepare import _has_kind
 from decoy.ui import checks as check_results
 from decoy.ui import records
 from decoy.ui.card import render_card
-from decoy.ui.output import OutputMode
+from decoy.ui.output import OutputMode, plain_record
 from decoy.ui.summary import (
     draw_fact,
     draw_members,
@@ -95,14 +95,7 @@ def _where_written(ctx: RunContext, disclosure: Disclosure) -> dict:
     """
     if disclosure is Disclosure.RESTRICTED:
         shown = shown_published(ctx)
-        outputs = [
-            {
-                "table": t,
-                "path": output_ref(ctx, p),
-                **({"location": at.lookup()} if (at := output_lookup(ctx, p)) is not None else {}),
-            }
-            for t, p in shown.items()
-        ]
+        outputs = [plain_record(restricted_output(ctx, t, p)) for t, p in shown.items()]
         where = output_location(ctx) if outputs_in_folder(ctx, shown) else None
         exact = None if where is None else records.exact_path(where)
         return {
@@ -127,7 +120,10 @@ def _tables(ctx: RunContext, disclosure: Disclosure) -> list[dict]:
     if disclosure is Disclosure.ORDINARY:
         return tables
     return [
-        {**r, "path": None if r["path"] is None else output_ref(ctx, Path(r["path"]))}
+        {
+            **r,
+            "path": None if r["path"] is None else restricted_path(ctx, Path(r["path"])).plain,
+        }
         for r in tables
     ]
 
@@ -245,10 +241,7 @@ def finish(ctx: RunContext, disclosure: Disclosure) -> None:
         if checks is not None:
             payload["validation"] = checks
         if ctx.library_outcome is not None:
-            library = ctx.library_outcome.to_json()
-            payload["library"] = (
-                {k: v for k, v in library.items() if k != "root"} if restricted else library
-            )
+            payload["library"] = _result.library_member(ctx.library_outcome, restricted=restricted)
         if ctx._subset_metrics is not None:
             payload["subset"] = ctx._subset_metrics
         if ctx.notify_channels:

@@ -356,6 +356,7 @@ def execute(ctx: RunContext) -> None:
             ctx.invocation_id,
             selected=None if ctx.pipeline is None else ctx.pipeline.project,
             given_as=ctx.given_as,
+            only_member=ctx.only_member,
         )
     layout = ctx.layout
     ctx.execution_started = True

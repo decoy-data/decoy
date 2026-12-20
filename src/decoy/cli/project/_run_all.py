@@ -26,6 +26,7 @@ import os
 import subprocess
 import sys
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn
 
@@ -122,7 +123,7 @@ def only_pipeline(state: OutputState, ctx: typer.Context) -> PipelineRef:
     if state.mode is OutputMode.default:
         state.err_console.print(f"Running the only pipeline: {entries[0].name}", markup=False)
     try:
-        return member_ref(project, entries[0].name)
+        return replace(member_ref(project, entries[0].name), only_member=True)
     except LayoutError as exc:
         failure = exc
     _fail(state, text_of(failure), code=failure.code)

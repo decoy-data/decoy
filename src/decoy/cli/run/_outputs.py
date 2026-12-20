@@ -12,11 +12,12 @@ import os
 from pathlib import Path
 
 from decoy import operands
-from decoy._safe_messages import name_text, path_text
+from decoy._display import WITHHELD
+from decoy._safe_messages import path_text
 from decoy.cli.io import Ledger, PublishedOutput
 from decoy.cli.run._context import RunContext, shown_published
 from decoy.ui import records
-from decoy.ui.output import ErrorContext, error_context
+from decoy.ui.output import Classified, ErrorContext, error_context, typed_record
 
 
 def published_members(ctx: RunContext) -> dict:
@@ -63,17 +64,6 @@ def output_ref(ctx: RunContext, path: "os.PathLike[str] | str") -> str:
     return resolved.name
 
 
-def output_lookup(
-    ctx: RunContext, path: "os.PathLike[str] | str"
-) -> operands.PublicLocation | None:
-    """The lookup of an absolute target (its leaf cannot find it), else None: a file under
-    the output folder is found by `output_location` and its relative path."""
-    entry = output_entry(ctx, path)
-    if entry is None or entry.location.lookup()["root"] != "declared_target":
-        return None
-    return entry.location
-
-
 def outputs_in_folder(ctx: RunContext, shown: Ledger) -> bool:
     """Whether a listed file was placed under the output folder (not at an absolute target)."""
     folder = ctx.layout.output_dir() if ctx.layout is not None else None
@@ -82,11 +72,33 @@ def outputs_in_folder(ctx: RunContext, shown: Ledger) -> bool:
     )
 
 
-def _output_member(ctx: RunContext, table: str, path: "os.PathLike[str] | str") -> ErrorContext:
-    member = error_context(table=name_text(table), path=path_text(output_ref(ctx, path)))
-    lookup = output_lookup(ctx, path)
-    if lookup is not None:
-        member["location"] = records.location_record(lookup)
+def restricted_path(ctx: RunContext, path: "os.PathLike[str] | str") -> Classified:
+    """The `path` field of one published file in a restricted document: the ledger's relative
+    reference when the path rule accepts it, else the withheld word. Never `None` and never the
+    spelling of an operand, so a string field stays a string on every route. A leaf that spells
+    an invocation operand is withheld here, in the ordinary projection and in the typed one."""
+    ref = output_ref(ctx, path)
+    shown = path_text(ref)
+    if shown is not None:
+        return Classified(ref, shown)
+    from decoy_engine.safe_output import SafeText
+
+    return Classified(WITHHELD, SafeText.const("<withheld>"))
+
+
+def restricted_output(ctx: RunContext, table: str, path: "os.PathLike[str] | str") -> ErrorContext:
+    """The one entry of `outputs[]` for a restricted run, from the ledger, whichever terminal path
+    (completion or exception) and whichever form (human or JSON) shows it.
+
+    It carries the table, the path leaf and, when the leaf alone cannot find the file, a lookup
+    keyed by the table: always for an absolute target, and for a leaf that was withheld. The
+    caller projects it with `plain_record` or `typed_record`."""
+    leaf = restricted_path(ctx, path)
+    member = error_context(table=records.name(table), path=leaf)
+    entry = output_entry(ctx, path)
+    withheld = leaf.plain == WITHHELD
+    if entry is not None and (withheld or entry.location.lookup()["root"] == "declared_target"):
+        member["location"] = records.location(entry.location)
     return member
 
 
@@ -99,7 +111,9 @@ def failure_output_members(ctx: RunContext) -> ErrorContext:
     members = error_context()
     if not shown:
         return members
-    members["outputs"] = [_output_member(ctx, table, path) for table, path in shown.items()]
+    members["outputs"] = [
+        typed_record(restricted_output(ctx, table, path)) for table, path in shown.items()
+    ]
     if outputs_in_folder(ctx, shown):
         members.update(folder_members(ctx))
     return members

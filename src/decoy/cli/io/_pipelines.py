@@ -83,6 +83,8 @@ class PipelineRef:
     project: Project | None
     name: str | None
     given_as: str
+    # The project's only member, picked because the command named none (`decoy run`, bare).
+    only_member: bool = False
 
 
 @dataclass(frozen=True)

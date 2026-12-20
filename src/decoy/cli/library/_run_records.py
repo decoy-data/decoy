@@ -59,6 +59,12 @@ class StoreOutcome:
         return out
 
 
+def pipeline_labels(label: str | None) -> dict[str, str]:
+    """The `pipeline` envelope label, or none: the label is the config's path, which a restricted
+    run (an error or findings) keeps out of every stored record, `library show` included."""
+    return {} if label is None else {"pipeline": label}
+
+
 def _put_record(
     kind: str,
     payload: Mapping[str, Any],
@@ -120,12 +126,13 @@ def store_evidence(
     manifest: Mapping[str, Any],
     *,
     root: Path | None,
-    label: str,
+    label: str | None,
     invocation_id: str,
     enabled: bool = True,
 ) -> StoreOutcome:
     """Put the run's manifest as an `evidence` record in the library at `root`, the root the run
-    resolved (None when records are off). `label` is the YAML's project-relative POSIX path.
+    resolved (None when records are off). `label` is the YAML's project-relative POSIX path, or
+    None for a restricted run, whose record carries no pipeline label (`pipeline_labels`).
     Never raises."""
     if not enabled or root is None:
         return StoreOutcome("skipped")
@@ -135,7 +142,10 @@ def store_evidence(
         root=root,
         invocation_id=invocation_id,
         meta=lambda: (
-            {"pipeline": label, "tables": sorted(manifest.get("output_fingerprints") or {})},
+            {
+                **pipeline_labels(label),
+                "tables": sorted(manifest.get("output_fingerprints") or {}),
+            },
             [],
         ),
         stored=lambda root, rid: StoreOutcome("stored", root=root, evidence=rid),
@@ -147,7 +157,7 @@ def store_run_result(
     payload: Mapping[str, Any],
     *,
     root: Path | None,
-    label: str,
+    label: str | None,
     invocation_id: str,
     prior: StoreOutcome | None,
     enabled: bool = True,
@@ -167,7 +177,7 @@ def store_run_result(
         invocation_id=invocation_id,
         meta=lambda: (
             {
-                "pipeline": label,
+                **pipeline_labels(label),
                 "tables": sorted(t["name"] for t in payload.get("tables") or ()),
                 "status": payload.get("status"),
                 "exit_code": payload.get("exit_code"),
