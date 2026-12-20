@@ -2,7 +2,7 @@
  "sentry_id": "output-placement-allow",
  "created_in": "PROJECT-LAYOUT-P2b",
  "entries": {
-  "cli/io/_layout.py::RunLayout._place": {
+  "cli/io/_layout.py::RunLayout.place_target": {
    "reason": "The one placement site: a fixed layout and an absolute path resolve as the old code did.",
    "sites": 1
   },
@@ -16,7 +16,6 @@
   }
  },
  "moved_from": {
-  "cli/run/_context.py::output_placement": "cli/run/_prepare.py::prepare",
-  "cli/io/_layout.py::RunLayout._place": "cli/io/_layout.py::RunLayout.place_target"
+  "cli/run/_context.py::output_placement": "cli/run/_prepare.py::prepare"
  }
 }

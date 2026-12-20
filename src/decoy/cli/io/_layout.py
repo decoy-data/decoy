@@ -471,7 +471,12 @@ class RunLayout:
         file (`layout.output_path_escapes` otherwise). A fixed layout resolves it against its
         base. Raises `LayoutError`. The root the file was placed under is kept for `locate`.
         """
-        placed = self._place(raw)
+        from decoy.cli._sources import resolve_path
+
+        if is_absolute_local(raw) or (self._run is None and not self._contained):
+            placed = resolve_path(raw, self._base)  # the one writer-side resolve_path site
+        else:
+            placed = self._contained_target(raw)
         if is_absolute_local(raw):
             root = "declared_target"
         elif self._run is not None:
@@ -511,20 +516,13 @@ class RunLayout:
                 return root
         raise KeyError(path)
 
-    def _place(self, raw: str) -> Path:
-        from decoy.cli._sources import resolve_path
-
-        if is_absolute_local(raw) or (self._run is None and not self._contained):
-            return resolve_path(raw, self._base)
+    def _contained_target(self, raw: str) -> Path:
         if self._run is None and not self._base.exists():
             RunLayout.out_dir(self._base, create=True)
         if self._pipeline_dir is not None:
             check_path_budget(self._pipeline_dir, raw)
-        placed = (
-            placed_path(self._run, raw)
-            if self._run is not None
-            else contained_path(self._base, raw)
-        )
+        run = self._run
+        placed = placed_path(run, raw) if run is not None else contained_path(self._base, raw)
         if placed is None:
             raise OUTPUT_PATH_ESCAPES.error(path=RawPath(raw), base=self.base)
         return placed
