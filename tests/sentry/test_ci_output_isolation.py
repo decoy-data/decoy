@@ -233,11 +233,10 @@ def test_no_canary_or_identifying_substring_reaches_any_byte(
 
 
 def _assert_canary_at_the_engine_producer(repo: Path) -> None:
-    """The positive control: the unsafe prose really exists where the engine raises it.
+    """The control at the engine producer: the config check raises, and its text is value-free.
 
-    Since F31 AC1c the CLI does not copy it, so `decoy validate` no longer shows it. The control
-    reads the engine's own exception, so the test still fails if the canary stops being planted.
-    """
+    Since F31 AC1c the CLI does not copy engine prose, and since engine 0.28.19 the engine does
+    not carry it either, so `decoy validate` has no canary to show."""
     import yaml
     from decoy_engine.plan import PlanCompileError
 
@@ -247,7 +246,11 @@ def _assert_canary_at_the_engine_producer(repo: Path) -> None:
     raw = yaml.safe_load((repo / "pipeline.yaml").read_text(encoding="utf-8"))
     with pytest.raises(PlanCompileError) as raised:
         run_config_only_checks(raw, base_dir=repo, validated=validated_dump(raw))
-    assert CANARIES["exception"] in raised.value.message
+    # Engine 0.28.19 drops the free text where it builds the error: `.message` is the registry
+    # summary of the code. The control still proves the engine raises here and that its text
+    # carries nothing of the planted prose, so the CLI has nothing unsafe to copy.
+    assert CANARIES["exception"] not in raised.value.message
+    assert raised.value.message
 
 
 def test_exception_prose_is_never_echoed(tmp_path: Path) -> None:

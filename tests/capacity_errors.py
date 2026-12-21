@@ -2,8 +2,10 @@
 
 Engine 0.28.18 (#1115) lets only `fk_capacity_refusal` build the linked-job capacity codes
 (`ExecutionError(code=...)` raises `TypeError` for them). A test that feeds the CLI one error per
-capacity code needs the CLI's view of it only: the type, `.code` and `.message`. So a sealed code
-gets an instance built without the constructor, the way `tests/unit/test_exit_code_for.py` does."""
+capacity code needs the CLI's view of it only: the type and `.code`. `.message` is the registry
+summary of the code (engine 0.28.19 makes it a read-only property and drops the `message`
+argument). So a sealed code gets an instance built without the constructor, the way
+`tests/unit/test_exit_code_for.py` does."""
 
 from __future__ import annotations
 
@@ -17,6 +19,5 @@ def capacity_error(code: str, message: str) -> ExecutionError:
         error = ExecutionError.__new__(ExecutionError)
         Exception.__init__(error, f"[{code}] {message}")
         error.code = code
-        error.message = message
         error.column = None
         return error

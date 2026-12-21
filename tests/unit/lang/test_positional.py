@@ -46,9 +46,18 @@ def test_a_plain_faker_with_positional_is_refused_by_the_engine() -> None:
     assert "faker_requires_value_key" in str(caught.value.diagnostics[0].engine_code)
 
 
-def test_a_composite_group_keeps_the_positional_draw() -> None:
-    columns = compile_text(_rule(f"{_GROUP} positional")).config["tables"][0]["columns"]
+def test_a_composite_group_lowers_the_positional_draw() -> None:
+    columns = lower_text(_rule(f"{_GROUP} positional")).config["tables"][0]["columns"]
     assert [c["deterministic"] for c in columns] == [False, False, False]
+
+
+def test_a_positional_composite_group_is_refused_by_the_engine() -> None:
+    """Engine 0.28.19 keys every composite group on its members, so a member with
+    `deterministic: false` is refused with `faker_requires_value_key`."""
+    with pytest.raises(LangError) as caught:
+        compile_text(_rule(f"{_GROUP} positional"))
+    codes = [str(d.engine_code) for d in caught.value.diagnostics]
+    assert any("faker_requires_value_key" in code for code in codes), codes
 
 
 def test_positional_comes_before_vaulted_and_when() -> None:
@@ -94,10 +103,10 @@ def test_option_cannot_spell_the_word_as_an_option() -> None:
 
 
 def test_convert_prints_positional_for_an_explicit_false() -> None:
-    config = compile_text(_rule(f"{_GROUP} positional")).config
+    config = lower_text(_rule(f"{_GROUP} positional")).config
     text = convert_config(config)
     assert "positional" in text
-    assert compile_text(text).config == config
+    assert lower_text(text).config == config
 
 
 def test_convert_prints_deterministic_for_true_and_nothing_for_absent() -> None:
@@ -127,7 +136,7 @@ def test_fmt_round_trips_the_word_on_a_composite_group() -> None:
     once = format_text(text)
     assert "positional" in once
     assert format_text(once) == once
-    assert compile_text(once).config == compile_text(text).config
+    assert lower_text(once).config == lower_text(text).config
 
 
 def test_a_column_may_still_be_called_positional_when_quoted() -> None:
