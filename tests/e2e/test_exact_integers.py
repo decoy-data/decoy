@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -26,7 +27,7 @@ runner = CliRunner()
 
 BIG = 2**53 + 1
 IDS = [BIG, None, 5]
-NESTED = [[BIG, 1], [2, 3], None]
+NESTED = [[BIG, None], [2, 3], None]
 
 
 def _source(tmp_path: Path) -> Path:
@@ -117,3 +118,63 @@ def test_detokenize_keeps_an_untouched_integer_column_exact(tmp_path: Path) -> N
     assert result.exit_code == 0, result.output
     _assert_exact(out)
     assert pq.read_table(out).column("email").to_pylist() == ["a@x.com", "b@x.com", "a@x.com"]
+
+
+def _masked_with_a_stored_index(tmp_path: Path) -> Path:
+    """The masked parquet rewritten by pandas with a named integer index, as pandas authors it."""
+    from decoy_engine import generated_table_to_pandas
+
+    masked = generated_table_to_pandas(pq.read_table(tmp_path / "out.parquet"))
+    masked.index = pd.Index([101, 102, 103], name="row_id")
+    path = tmp_path / "indexed.parquet"
+    masked.to_parquet(path)
+    return path
+
+
+def _reverse(tmp_path: Path, command: str, cfg: Path, masked: Path) -> Path:
+    out = tmp_path / f"{command}.parquet"
+    args = [command, str(cfg), str(masked), "-o", str(out)]
+    if command == "detokenize":
+        args += ["--vault", str(tmp_path / "tokens.db")]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    return out
+
+
+def _reversal_setup(tmp_path: Path, command: str) -> tuple[Path, list[str]]:
+    if command == "detokenize":
+        cfg = _config(tmp_path, {"name": "email", "strategy": "tokenize", "namespace": "p.email"})
+        vault = tmp_path / "tokens.db"
+        assert runner.invoke(app, ["tokenize", str(cfg), "--vault", str(vault)]).exit_code == 0
+    else:
+        cfg = _config(
+            tmp_path,
+            {
+                "name": "ssn",
+                "strategy": "fpe",
+                "namespace": "ssn_identity",
+                "provider_config": {"charset": "digits"},
+            },
+        )
+        assert runner.invoke(app, ["run", str(cfg)]).exit_code == 0
+    return cfg, pq.read_table(tmp_path / "out.parquet").column_names
+
+
+@pytest.mark.parametrize("command", ["unmask", "detokenize"])
+def test_a_stored_pandas_index_is_not_published_as_a_column(tmp_path: Path, command: str) -> None:
+    cfg, columns = _reversal_setup(tmp_path, command)
+    masked = _masked_with_a_stored_index(tmp_path)
+    published = pq.read_table(_reverse(tmp_path, command, cfg, masked))
+    assert published.column_names == columns
+    _assert_exact(tmp_path / f"{command}.parquet")
+
+
+@pytest.mark.parametrize("command", ["unmask", "detokenize"])
+def test_a_hive_style_parent_directory_adds_no_column(tmp_path: Path, command: str) -> None:
+    cfg, columns = _reversal_setup(tmp_path, command)
+    partition = tmp_path / "account=123"
+    partition.mkdir()
+    masked = partition / "masked.parquet"
+    masked.write_bytes((tmp_path / "out.parquet").read_bytes())
+    published = pq.read_table(_reverse(tmp_path, command, cfg, masked))
+    assert published.column_names == columns

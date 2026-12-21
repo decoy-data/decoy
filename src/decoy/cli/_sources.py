@@ -479,7 +479,16 @@ def exact_frame(table: pa.Table) -> pd.DataFrame:
     masked or read table into pandas goes through here."""
     from decoy_engine import generated_table_to_pandas
 
-    return generated_table_to_pandas(table)  # type: ignore[no-any-return]
+    # The engine reassigns every integer field as a column, so a stored pandas index named like a
+    # field would come back as data and could reach an output file. The data columns go through
+    # the engine; the stored index stays the index, which every write here drops.
+    stored = (table.schema.pandas_metadata or {}).get("index_columns", [])
+    named = [name for name in stored if isinstance(name, str)]
+    if not named:
+        return generated_table_to_pandas(table)  # type: ignore[no-any-return]
+    frame = generated_table_to_pandas(table.drop_columns(named).replace_schema_metadata(None))
+    frame.index = table.select(named).to_pandas().index
+    return frame  # type: ignore[no-any-return]
 
 
 def read_file(path: Path, fmt: str, layout: Mapping[str, Any] | None, *, table: str) -> Any:
@@ -495,7 +504,10 @@ def read_file(path: Path, fmt: str, layout: Mapping[str, Any] | None, *, table: 
     if fmt == "parquet":
         import pyarrow.parquet as pq
 
-        return exact_frame(pq.read_table(str(path)))
+        # A handle, not a path: a path takes the dataset route, which adds a column for a parent
+        # directory such as `account=123/` on some PyArrow versions. This is one file.
+        with path.open("rb") as handle:
+            return exact_frame(pq.read_table(handle))
     if fmt == "fixed_width" and layout is not None:
         from decoy_engine import read_fixed_width
 

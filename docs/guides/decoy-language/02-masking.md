@@ -47,7 +47,7 @@ A masked column picks its value one of two ways. `decoy run` and `decoy validate
 
 A plain `faker` rule draws by value. With no explicit namespace or binding, columns using the same provider, locale, pool size and provider settings share a namespace. For example, two default `person_first_name` columns can agree across tables. Give them distinct namespaces to keep their mappings separate. Output never prints a namespace. `decoy run --json` and `validate compile --explain` show `ns#` and 8 hex characters of its SHA-256 instead, so columns that share a namespace show the same value.
 
-Every `faker` rule (including `unique`, `match_source_cardinality`, `scale_source_cardinality` and each composite group) and every `categorical` rule draws by value, and the engine refuses `deterministic: false` on them. `code_set` in `gen` mode and a `formula` that calls `randint`, `choice`, `random` or `gauss` also draw by value. `code_set` in `mask` mode and a `formula` with no draw function have no draw, and the run card does not list them. A `shuffle` permutes the existing column values.
+Every `faker` rule (including `unique`, `match_source_cardinality`, `scale_source_cardinality` and each composite group) and every `categorical` rule draws by value. The engine refuses `deterministic: false` on a `faker` rule; on `categorical` it accepts the flag and stamps it `true`. `code_set` in `gen` mode and a `formula` that calls `randint`, `choice`, `random` or `gauss` also draw by value. `code_set` in `mask` mode and a `formula` with no draw function have no draw, and the run card does not list them. A `shuffle` permutes the existing column values.
 
 `seed` is optional and defaults to 0. It drives the by-position draws only.
 
