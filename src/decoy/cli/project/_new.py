@@ -5,11 +5,13 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 import typer
 
 from decoy._atomic import AtomicWriteError
 from decoy._safe_messages import text_of
+from decoy._safe_slots import token_slot
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from decoy.cli.io import (
     PIPELINES_DIR,
@@ -20,11 +22,13 @@ from decoy.cli.io import (
     ensure_decoy_dir,
     find_project,
     prepare_out,
-    shown_path,
     write_project_marker,
 )
 from decoy.cli.project._common import print_warnings, refuse, warning_records
 from decoy.ui.output import OutputMode, emit_json, setup_output
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 NEW_EPILOG = """\
 Examples:
@@ -93,6 +97,26 @@ def create_project(directory: Path) -> CreatedProject:
     return CreatedProject(root, not wrote, tuple(warnings))
 
 
+def _write_failed(write_code: str) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "could not write the project files ({code}).", names={"code": token_slot(write_code)}
+        ),
+    )
+
+
+def _folder_unusable() -> SafeText:
+    """Fixed wording: the folder the user typed is never shown back."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText", SafeText.const("the project folder cannot be made into a project folder.")
+    )
+
+
 def new_command(
     directory: Path = typer.Argument(
         ..., metavar="DIR", help="Folder to make the project in. `.` is the current folder."
@@ -121,20 +145,20 @@ def new_command(
         problem = exc
     # Refused outside the handlers so the refusal carries no chained context or OS text.
     if failure is not None:
-        refuse(state, {"command": "project new"}, str(text_of(failure)), code=failure.code)
+        refuse(state, "project new", text_of(failure), code=failure.code)
     if write_code is not None:
         refuse(
             state,
-            {"command": "project new"},
-            f"could not write the project files ({write_code}).",
+            "project new",
+            _write_failed(write_code),
             exit_code=EXIT_RUNTIME,
         )
     if problem is not None:
         not_a_folder = isinstance(problem, (FileExistsError, NotADirectoryError))
         refuse(
             state,
-            {"command": "project new"},
-            f"{shown_path(directory)} cannot be made into a project folder.",
+            "project new",
+            _folder_unusable(),
             exit_code=EXIT_INPUT if not_a_folder else EXIT_RUNTIME,
         )
     assert created is not None

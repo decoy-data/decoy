@@ -12,14 +12,15 @@ from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io import ReportTarget
 from decoy.cli.report._html import render_html
 from decoy.cli.report._markdown import render_markdown
-from decoy.cli.report._shared import _load_manifest
+from decoy.cli.report._shared import _load_manifest, refuse_format
 from decoy.safe_url import display_path
 from decoy.ui.output import (
     OutputMode,
+    emit_error,
     emit_json,
     setup_output,
 )
-from decoy.ui.theme import code, error, hint, success
+from decoy.ui.theme import code, hint, success
 
 _RENDER_EPILOG = """\
 Examples:
@@ -87,12 +88,7 @@ def _render(
 
     fmt = format_.lower().strip()
     if fmt not in ("html", "markdown", "md"):
-        msg = f"unknown format {format_!r}; use 'html' or 'markdown'."
-        if state.mode is OutputMode.json:
-            emit_json(state, {"command": "report render", "status": "error", "error": msg})
-        else:
-            state.err_console.print(error("error:"), msg)
-        raise typer.Exit(code=EXIT_INPUT)
+        refuse_format(state, "report render")
 
     shown = evidence.display_manifest(manifest)
     content = render_markdown(shown) if fmt in ("markdown", "md") else render_html(shown)
@@ -101,11 +97,7 @@ def _render(
     with target.recording():
         write_local_target(out, content.encode("utf-8"), WriteMode.REPLACE)
     if target.error is not None:
-        msg = target.error
-        if state.mode is OutputMode.json:
-            emit_json(state, {"command": "report render", "status": "error", "error": msg})
-        else:
-            state.err_console.print(error("error:"), msg)
+        emit_error(state, "report render", target.error)
         raise typer.Exit(code=EXIT_INPUT)
 
     fmt_label = "Markdown" if fmt in ("markdown", "md") else "HTML"

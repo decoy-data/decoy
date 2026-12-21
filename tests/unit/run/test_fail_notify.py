@@ -10,6 +10,7 @@ from decoy_engine.safe_output import WITHHELD, SafeText, strict_checks
 
 from decoy import notify
 from decoy._safe_messages import SinkMissError, label_of
+from decoy.cli.run._context import Disclosure
 from decoy.cli.run._notify import _dispatch_run_notifications
 from decoy.ui.output import setup_output
 
@@ -47,6 +48,7 @@ def _dispatch(summary: object) -> list[dict]:
         channels,
         notify_on="always",
         status="failure",
+        disclosure=Disclosure.RESTRICTED,
         config_path="p.yaml",
         row_count=None,
         started_at=None,
@@ -85,3 +87,9 @@ def test_n1_a_strict_miss_escapes_dispatch_with_no_delivery(sent: list[dict]) ->
 
 def test_n1_the_summary_type_is_safe_text() -> None:
     assert isinstance(label_of(KeyError("k")), SafeText)
+
+
+def test_a_restricted_run_sends_no_config_and_no_host(sent: list[dict]) -> None:
+    results = _dispatch(None)
+    assert all(e["config"] is None and "p.yaml" not in e["detail"] for e in sent)
+    assert all("target_host" not in r for r in results)

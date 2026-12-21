@@ -128,6 +128,8 @@ def test_the_typed_ner_hint_reads_as_the_install_command() -> None:
 
     from decoy.cli.models import hint, install_command_text
 
-    for model in ("en_core_web_sm", "en_core_web_md"):
-        status = ModelStatus("ner", model, False, None, None, "ner_model_missing", None)
-        assert str(hint(status)) == f"run `{install_command_text(model)}`."
+    default = ModelStatus("ner", "en_core_web_sm", False, None, None, "ner_model_missing", None)
+    assert str(hint(default)) == f"run `{install_command_text('en_core_web_sm')}`."
+    # A model other than the default may be a name the user typed, so the hint never repeats it.
+    other = ModelStatus("ner", "en_core_web_md", False, None, None, "ner_model_missing", None)
+    assert str(hint(other)) == f"run `{install_command_text()} --model NAME`."

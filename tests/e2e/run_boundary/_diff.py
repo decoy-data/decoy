@@ -15,14 +15,9 @@ a "/" or looks like `[n]` is covered by an entry for its parent, never named by 
 
 from __future__ import annotations
 
-import sys
+import tomllib
 from dataclasses import dataclass, field
 from typing import Any
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:  # pragma: no cover - the 3.10 lane
-    import tomli as tomllib
 
 BUDGET_FILE = "tests/e2e/run_boundary/budgets.toml"
 RECORD_DIR = "tests/e2e/run_boundary/records/"

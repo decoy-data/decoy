@@ -28,17 +28,13 @@ import os
 import re
 import stat
 import sys
+import tomllib
 import zipfile
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from io import StringIO
 from pathlib import Path
 from typing import Any
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 from scripts.qa import checklist, findings, io
 from scripts.qa.corpus import fetch, formats, generate, shapes

@@ -196,6 +196,7 @@ def test_an_unavailable_ner_model_refuses_with_its_install_hint(
     people: Path, monkeypatch: pytest.MonkeyPatch, switch: bool
 ) -> None:
     from decoy_engine import ModelStatus, ModelUnavailableError
+    from decoy_engine.detection.ner import DEFAULT_NER_MODEL
 
     from decoy.cli.models import hint
 
@@ -209,7 +210,7 @@ def test_an_unavailable_ner_model_refuses_with_its_install_hint(
     doc = json.loads(result.stdout)
     assert doc["code"] == refused.reason
     expected = hint(
-        ModelStatus("ner", "en_core_web_sm", False, None, None, refused.reason, "import")
+        ModelStatus("ner", DEFAULT_NER_MODEL, False, None, None, refused.reason, "import")
     )
     assert doc["hint"] == str(expected) == "run `decoy models install ner`."
 
@@ -220,17 +221,18 @@ def test_report_integrity_refuses_an_unavailable_ner_model_with_the_install_hint
 ) -> None:
     import typer
     from decoy_engine import ModelStatus
+    from decoy_engine.detection.ner import DEFAULT_NER_MODEL
 
     from decoy.cli.io import report_detectors
     from decoy.ui.output import setup_output
 
-    refused = ModelStatus("ner", "en_core_web_sm", False, None, None, "ner_unavailable", "import")
+    refused = ModelStatus("ner", DEFAULT_NER_MODEL, False, None, None, "ner_unavailable", "import")
     config = {"post_scan": {"detectors": ["regex", "ner"]}}
     with (
         mock.patch("decoy.cli.io._integrity_report._load", return_value=(None, refused)),
         pytest.raises(typer.Exit) as raised,
     ):
-        report_detectors(setup_output(json_, False, False), config, {})
+        report_detectors(setup_output(json_, False, False), config)
     assert raised.value.exit_code == 1
     out, err = capsys.readouterr()
     if json_:

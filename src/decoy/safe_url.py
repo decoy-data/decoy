@@ -29,7 +29,7 @@ import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, overload
+from typing import Any, Final, overload
 from urllib.parse import urlsplit
 
 _UNKNOWN_LOCATION = "(remote location)"
@@ -118,24 +118,35 @@ def _end(text: str, start: int, a: int, at: int, whole: bool) -> int:
     return end
 
 
-def _suspect(text: str, a: int) -> int:
-    """The userinfo `@` of a bare `//` reference, or -1 for an ordinary share.
+def _last_at(text: str, a: int) -> int:
+    """The last `@` on the line from `a`, or -1: the widest reading of where userinfo ends."""
+    return text.rfind("@", a, _line_end(text, a))
 
-    The prefix up to `/ ? #` or the line end decides, spaces included: an `@` in it, or a `:`
-    in it with an `@` later on the line.
+
+def _userinfo_at(text: str, a: int, share: bool) -> int:
+    """The userinfo `@` of the span whose authority starts at `a`, or -1 for none.
+
+    The one place that decides where userinfo ends, for every span kind. A scheme span always
+    owns the last `@` on the line. A bare `//` span owns it when its prefix (up to `/ ? #` or the
+    line end, spaces included) holds an `@`, or a `:` with an `@` later, or when its first token
+    holds another authority start (a scheme mark or an inner `//`); else it is an ordinary share.
     """
+    at = _last_at(text, a)
+    if at < 0 or not share:
+        return at
     line_end = _line_end(text, a)
-    at = text.rfind("@", a, line_end)
     prefix = _PREFIX.match(text, a, line_end)
     assert prefix is not None
     colon = prefix.group().find(":")
     if "@" in prefix.group() or (colon >= 0 and at > a + colon):
         return at
-    return -1
+    blank = _WHITESPACE.search(text, a, line_end)
+    token = text[a : line_end if blank is None else blank.start()]
+    return at if "//" in token or _SCHEME_MARK.search(token) else -1
 
 
 def _scheme_span(text: str, start: int, a: int, run: str, whole: bool) -> tuple[int, str]:
-    at = text.rfind("@", a, _line_end(text, a))
+    at = _userinfo_at(text, a, share=False)
     end = _end(text, start, a, at, whole)
     netloc = _netloc(text[a:end], at - a if at >= 0 else -1)
     if netloc is None or not run[:1].isalpha():
@@ -145,7 +156,7 @@ def _scheme_span(text: str, start: int, a: int, run: str, whole: bool) -> tuple[
 
 def _share_span(text: str, start: int, a: int, whole: bool) -> tuple[int, str | None]:
     """A bare `//` span: (end, shown), shown None for an ordinary share left unchanged."""
-    at = _suspect(text, a)
+    at = _userinfo_at(text, a, share=True)
     end = _end(text, start, a, at, whole)
     body = text[a:end]
     if at >= 0:
@@ -161,7 +172,7 @@ def _share_span(text: str, start: int, a: int, whole: bool) -> tuple[int, str | 
         if "?" not in body and "#" not in body:
             return end, None
         # An `@` on the line would make the shown `//host` suspect on a second pass.
-        if text.rfind("@", a, _line_end(text, a)) >= 0:
+        if _last_at(text, a) >= 0:
             return end, _UNKNOWN_LOCATION
         netloc = _netloc(body, -1)
     return end, _UNKNOWN_LOCATION if netloc is None else f"//{netloc}"
@@ -312,7 +323,7 @@ def remote_location(raw: str, local_file: Callable[[Path], bool] | None = None) 
         return _span(raw, found, whole=True)[1]
     if _AUTHORITY.match(raw) is None:
         return None
-    at = _suspect(raw, 2)
+    at = _userinfo_at(raw, 2, share=True)
     if at < 0 and local_file is not None and ("?" in raw or "#" in raw) and local_file(Path(raw)):
         return None
     return _share_span(raw, 0, 2, whole=True)[1]
@@ -355,42 +366,94 @@ def _free_key(name: str, taken: Mapping[str, object]) -> str:
     return f"{name} ({n})"
 
 
-def _copy(value: object, path: tuple[str, ...], fields: LocationFields) -> object:
+# What a `leaf` hook returns for a value it leaves to the default rule.
+LEAF_UNHANDLED: Final = object()
+LeafHook = Callable[[object], object]
+# What a `key` hook returns for an entry it refuses: the entry is left out of the copy.
+ENTRY_WITHHELD: Final = object()
+# `key(mapping, raw_key)` returns the key text to display, or `ENTRY_WITHHELD`.
+KeyHook = Callable[[Mapping[Any, Any], object], object]
+
+
+def _copy(
+    value: object,
+    path: tuple[str, ...],
+    fields: LocationFields,
+    leaf: LeafHook | None = None,
+    key: KeyHook | None = None,
+) -> object:
+    if leaf is not None:
+        handled = leaf(value)
+        if handled is not LEAF_UNHANDLED:
+            return handled
     if isinstance(value, str):
         return display_location(value) if _is_location(path, fields) else display_text(value)
     if isinstance(value, Mapping):
         shown = DisplayCopy()
-        for key, item in value.items():
-            shown[_free_key(display_text(str(key)), shown)] = _copy(item, (*path, str(key)), fields)
+        for member, item in value.items():
+            name: object = str(member)
+            if key is not None:
+                name = key(value, member)
+                if name is ENTRY_WITHHELD:
+                    continue
+            shown[_free_key(display_text(str(name)), shown)] = _copy(
+                item, (*path, str(member)), fields, leaf, key
+            )
         return shown
     if isinstance(value, (list, tuple)):
-        return [_copy(item, (*path, str(i)), fields) for i, item in enumerate(value)]
+        return [_copy(item, (*path, str(i)), fields, leaf, key) for i, item in enumerate(value)]
     return value
 
 
 @overload
-def display_copy(value: str, fields: LocationFields = ...) -> str: ...
+def display_copy(
+    value: str, fields: LocationFields = ..., leaf: LeafHook | None = ..., key: KeyHook | None = ...
+) -> str: ...
 
 
 @overload
-def display_copy(value: Mapping[str, Any], fields: LocationFields = ...) -> DisplayCopy: ...
+def display_copy(
+    value: Mapping[str, Any],
+    fields: LocationFields = ...,
+    leaf: LeafHook | None = ...,
+    key: KeyHook | None = ...,
+) -> DisplayCopy: ...
 
 
 @overload
-def display_copy(value: list[Any] | tuple[Any, ...], fields: LocationFields = ...) -> list[Any]: ...
+def display_copy(
+    value: list[Any] | tuple[Any, ...],
+    fields: LocationFields = ...,
+    leaf: LeafHook | None = ...,
+    key: KeyHook | None = ...,
+) -> list[Any]: ...
 
 
 @overload
-def display_copy(value: object, fields: LocationFields = ...) -> object: ...
+def display_copy(
+    value: object,
+    fields: LocationFields = ...,
+    leaf: LeafHook | None = ...,
+    key: KeyHook | None = ...,
+) -> object: ...
 
 
-def display_copy(value: object, fields: LocationFields = frozenset()) -> object:
+def display_copy(
+    value: object,
+    fields: LocationFields = frozenset(),
+    leaf: LeafHook | None = None,
+    key: KeyHook | None = None,
+) -> object:
     """A display copy of `value`: str to str, a list or tuple to a list, a dict to `DisplayCopy`.
 
     A string at a key path in `fields` is a location (`display_location`); every other string
-    and every key is text (`display_text`). Two keys that display alike stay apart.
+    and every key is text (`display_text`). Two keys that display alike stay apart. `leaf`, when
+    given, sees every value first (the top one, each member and each item); it returns the value
+    to use, or `LEAF_UNHANDLED` to leave that value to the rules above. `key`, when given, sees
+    each mapping and the raw key of each entry before it is displayed; it returns the key text
+    to use, or `ENTRY_WITHHELD` to leave the entry out. The defaults keep every other caller as is.
     """
-    return _copy(value, (), fields)
+    return _copy(value, (), fields, leaf, key)
 
 
 @overload

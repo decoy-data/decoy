@@ -8,7 +8,7 @@ model without `[ner_model]`, fails here before a release is built.
 from __future__ import annotations
 
 import re
-import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -17,11 +17,6 @@ from packaging.utils import canonicalize_name
 from packaging.version import Version
 
 from decoy.distribution import release_identity
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 ROOT = Path(__file__).resolve().parents[3]
 LOCKS = sorted((ROOT / "packaging_tools" / "locks").glob("runtime-*.lock"))

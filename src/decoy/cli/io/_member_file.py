@@ -4,18 +4,37 @@ This leaf owns the member folder, both file names and the rules that go with the
 member, and a folder that holds both files is ambiguous (`layout.pipeline_file_ambiguous`) rather
 than quietly running one of them. Every module that names a member file goes through here, so a
 new file kind is one edit (`tests/sentry/io_policy/project_layout/test_member_file_names.py`).
+
+It also owns the rule that names a pipeline's folder under `out/` (`name_pipeline`; `_layout`
+supplies the `out/` path). It reads the member folder first, then a declared name, then the file
+stem.
 """
 
 from __future__ import annotations
 
+import hashlib
+import re
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
-from decoy.cli.io._layout_errors import PIPELINE_FILE_AMBIGUOUS
+from decoy.cli.io._layout_errors import (
+    PIPELINE_FILE_AMBIGUOUS,
+    PIPELINE_NAME_COLLISION,
+    PIPELINE_NAME_INVALID,
+    PIPELINE_NAME_MISMATCH,
+    RawPath,
+    claim_file,
+)
+from decoy.cli.io._project import layout_files
+from decoy.cli.io._small_file import read_small_bytes
 
 PIPELINES_DIR = "pipelines"
 PIPELINE_FILES: tuple[str, str] = ("pipeline.yaml", "pipeline.decoy")
 MemberKind = Literal["yaml", "decoy"]
+_SLUG_MAX = 56
+_SLUG_BAD = re.compile(r"[^A-Za-z0-9_.-]+")
+_DASH_RUNS = re.compile(r"-{2,}")
 _KINDS: tuple[MemberKind, MemberKind] = ("yaml", "decoy")
 
 
@@ -172,18 +191,133 @@ def other_member_file(root: Path, path: Path) -> Path | None:
     return other if other.is_file() else None
 
 
+def is_valid_name(name: str) -> bool:
+    """The engine's pipeline name rule, imported on use: this package loads on every CLI start."""
+    from decoy_engine import is_valid_pipeline_name
+
+    return bool(is_valid_pipeline_name(name))
+
+
+# --- pipeline names and claims -----------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PipelineName:
+    """The folder name `out/<name>/` for a pipeline YAML, and how firm it is.
+
+    A `firm` name (the `pipelines/<dir>/` folder or a declared `name:`) refuses on a clash; a
+    derived one takes a path-hash suffix instead. `yaml_rel` is the YAML's path from the project
+    root in POSIX form, the text the claim file holds. `branch` is the rule that chose the name:
+    `member` (the `pipelines/<dir>/` folder), `declared` (a `name:`), `stem` (the file stem as it
+    is) or `hash` (the path-hash fallback). It is kept even when two branches give one spelling,
+    because only `declared` is the config's own word; the rest carry the config path.
+    """
+
+    name: str
+    firm: bool
+    yaml_rel: str
+    branch: str = field(default="member", compare=False)
+
+
+def project_relative_posix(root: Path, yaml: Path) -> str:
+    resolved = yaml.resolve()
+    try:
+        return resolved.relative_to(root.resolve()).as_posix()
+    except ValueError:
+        return resolved.as_posix()
+
+
+def name_slug(stem: str) -> str:
+    """A file stem as a pipeline-name candidate: safe characters only, at most 56. May be empty."""
+    slug = _DASH_RUNS.sub("-", _SLUG_BAD.sub("-", stem))
+    slug = slug.lstrip("-._")[:_SLUG_MAX]
+    return slug.rstrip("-.")
+
+
+def _derived(root: Path, yaml_rel: str, stem: str) -> str:
+    digest = hashlib.sha256(yaml_rel.encode()).hexdigest()[:6]
+    slug = name_slug(stem)
+    for base in (slug or "pipeline", "pipeline"):
+        candidate = f"{base}-{digest}"
+        if is_valid_name(candidate):
+            return candidate
+    return f"pipeline-{digest}"
+
+
+def read_claim(out: Path, name: str) -> str | None:
+    """The YAML path `out/<name>/PIPELINE` names, or None when there is no claim."""
+    raw = read_small_bytes(out / name / layout_files("").claim) or b""
+    # Only the writer's newline goes: spaces are valid at either end of a POSIX path.
+    return raw.decode("utf-8", errors="replace").removesuffix("\n") or None
+
+
+def _taken(root: Path, out: Path, name: str, yaml_rel: str) -> str | None:
+    """The other YAML that holds `name`: by claim, or by a `pipelines/<name>/` folder."""
+    claimed = read_claim(out, name)
+    if claimed is not None and not same_member_claim(claimed, yaml_rel):
+        return claimed
+    member = held_member_path(root, name)
+    if member is None:
+        return None
+    return member if member != yaml_rel else None
+
+
+def name_pipeline(root: Path, out: Path, yaml: Path, declared: object) -> PipelineName:
+    """The name a pipeline YAML runs under (plan 3.5), checking claims read-only.
+
+    1. `<root>/pipelines/<dir>/pipeline.yaml` or `pipeline.decoy` is named `<dir>`; the folder must pass the engine's
+       name rule and a differing `name:` is refused.
+    2. Any other YAML with `name:` takes it; an invalid or already-held name is refused.
+    3. Otherwise the file stem is slugged; a changed, empty, reserved or held slug gets
+       `-<6 hex of sha256(root-relative path)>` and never refuses.
+
+    Raises `LayoutError`.
+    """
+    yaml_rel = project_relative_posix(root, yaml)
+    folder = member_path_name(root, yaml_rel)
+    if folder is not None:
+        if not is_valid_name(folder):
+            raise PIPELINE_NAME_INVALID.error(name=folder)
+        ensure_unambiguous(root, folder)
+        if declared is not None and declared != folder:
+            raise PIPELINE_NAME_MISMATCH.error(
+                path=RawPath(yaml_rel), declared=declared, folder=folder
+            )
+        return PipelineName(folder, True, yaml_rel, "member")
+    if declared is not None:
+        if not isinstance(declared, str) or not is_valid_name(declared):
+            raise PIPELINE_NAME_INVALID.error(name=declared)
+        other = _taken(root, out, declared, yaml_rel)
+        if other is not None:
+            raise PIPELINE_NAME_COLLISION.error(
+                name=declared, other=RawPath(other), claim=claim_file(declared)
+            )
+        return PipelineName(declared, True, yaml_rel, "declared")
+    stem = yaml.name.rsplit(".", 1)[0] if "." in yaml.name else yaml.name
+    slug = name_slug(stem)
+    if slug == stem and is_valid_name(slug) and _taken(root, out, slug, yaml_rel) is None:
+        return PipelineName(slug, False, yaml_rel, "stem")
+    return PipelineName(_derived(root, yaml_rel, stem), False, yaml_rel, "hash")
+
+
 __all__ = [
     "PIPELINES_DIR",
     "PIPELINE_FILES",
     "MemberKind",
+    "PipelineName",
     "check_member_output",
     "ensure_unambiguous",
     "held_member_path",
+    "is_valid_name",
     "member_destination",
     "member_file",
     "member_has_link",
     "member_path_name",
+    "name_pipeline",
+    "name_slug",
     "other_member_file",
     "present_files",
+    "project_relative_posix",
+    "read_claim",
     "same_member_claim",
 ]

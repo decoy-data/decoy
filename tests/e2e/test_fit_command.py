@@ -957,7 +957,9 @@ class TestFitDpDeclaredColumnMissing:
         assert result.exit_code == EXIT_INPUT
         payload = json.loads(result.stdout)
         assert payload["code"] == "dp_schema_column_missing"
-        assert "active" in payload["error"]
+        # The typed flag column is an operand, so the refusal does not name it.
+        assert payload["error"] == "declared DP column(s) not in the CSV."
+        assert "active" not in payload["error"]
         assert not out.exists()
 
     @pytest.mark.parametrize("platform", ["host", "foreign"])
@@ -996,7 +998,7 @@ class TestFitDpDeclaredColumnMissing:
         )
         assert result.exit_code == EXIT_INPUT
         assert "dp_schema_column_missing" in result.output
-        assert "amt" in result.output
+        assert "amt" not in result.output  # the typed column name is withheld
 
 
 _DP_ARGS = [

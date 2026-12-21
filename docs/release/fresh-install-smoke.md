@@ -20,7 +20,7 @@ Steps 5 + 6 + 7 exercise the engine import path; if `decoy-engine` is broken on 
 
 ## Prerequisites
 
-- Python 3.10, 3.11, or 3.12 installed and on `PATH`.
+- Python 3.12 installed and on `PATH`.
 - `pip` and `venv` available.
 - Network access to GitHub (for the pre-publish engine install via `git+https`).
 - The recorded G3 SHA for the release (see `docs/release/gates.md`). The wheel is always built from that commit in a clean checkout.
@@ -170,7 +170,7 @@ After a successful run, write the G3 SHA, the CLI and engine versions, the insta
 ## Failure modes seen in practice
 
 - **Engine resolution timeout**: the `git+https://github.com/decoy-data/decoy-engine@v0.28.18` install step hits a transient GitHub error. Re-run; this is not a real failure.
-- **Wheel build fails on Python 3.13+**: out of scope; OSS.1 pins 3.10-3.12.
+- **Wheel build fails on Python 3.13+**: out of scope; the CLI pins Python 3.12.
 - **`decoy show template minimal` writes color codes to stdout**: raw output (the default `.decoy` body, or YAML with `--yaml`) -- Rich highlighting is intentionally skipped so the output pipes cleanly to a file (see the command's docstring in `src/decoy/cli/templates.py`). There is no `--raw` flag; do not add `--raw` to the command (Typer will reject it with "No such option"; this was a real bug in this runbook + `release-smoke.yml` until the S3 fresh-install-smoke gate caught it by actually running the flow). If default-mode output still carries color codes, the bug is in `decoy show template`; file an issue and do not work around with `sed`.
 - **`decoy show template minimal --json` doesn't decode as plain YAML**: `--json` wraps the body in a JSON envelope (`{"command": ..., "body": "<yaml>"}`); it is not a substitute for the raw mode. Use `--yaml` with no `--json` for the smoke's pipeline.yaml redirect.
 - **`decoy run pipeline.yaml` exits 3 ("runtime error")**: read stderr. Common causes are a missing engine module, a wrong dependency version pinned upstream, or a real engine bug. Do not paper over with `--quiet`.

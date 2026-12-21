@@ -17,7 +17,7 @@ dropping to the slow path.
 | **Website download (signed bundle). Recommended.** | Everyone who runs Decoy for real work | Bundled Python 3.12, `decoy-cli`, `decoy-engine`, the platform-matched native companion, and every optional package (cloud, ner with its model, geo, mimesis and otel; see below) | Linux (x86_64 or aarch64, glibc 2.28+) or macOS Apple Silicon, `openssl` 3.0+, `tar`, `mktemp`, `sha256sum` or `shasum`, `curl`, free disk (see [Install size](#install-size)) | [Quick install](#quick-install) |
 | Website download, checked first | Teams that will not pipe a script into a shell | The same bundle as above | The same, plus `ssh-keygen` (OpenSSH 8.1+) | [Check the installer before you run it](#check-the-installer-before-you-run-it) |
 | Offline / air-gapped bundle | Hosts with no network | The same bundle, carried in on five files | The five release files, `openssl` 3.0+ or `ssh-keygen` (OpenSSH 8.1+), `tar`, `mktemp`, `sha256sum` or `shasum` (no `curl` on the target) | [Offline / air-gapped install](#offline--air-gapped-install) |
-| From source | Contributors who read, test or change Decoy | CLI and engine in editable mode. No bundled Python, no native companion unless you build it. Extras are opt-in by name | `git`, Python 3.10 to 3.12 (3.12 recommended, 3.13 and newer do not work), the Rust toolchain for the companion | [Install from source](#install-from-source) |
+| From source | Contributors who read, test or change Decoy | CLI and engine in editable mode. No bundled Python, no native companion unless you build it. Extras are opt-in by name | `git`, Python 3.12 (3.11 and older, and 3.13 and newer, do not work), the Rust toolchain for the companion | [Install from source](#install-from-source) |
 
 Public `pip install` is not an install path. The website download methods need the
 installer and bundle files at the addresses in this guide. If the Quick install command
@@ -454,7 +454,7 @@ companion. A default `decoy run` then refuses before it reads any row, with the 
 Or install a companion built from the pinned engine tag (see "Optional native companion"
 below). Use the bundle above for real work.
 
-You need `git` and Python 3.12 (3.10 and 3.11 also work with engine 0.28.x). The engine
+You need `git` and Python 3.12. The engine
 refuses Python 3.13 and newer, so do not use a newer `python3` from your `PATH`. Name the
 interpreter when you create the virtual environment. Work in an empty parent directory:
 

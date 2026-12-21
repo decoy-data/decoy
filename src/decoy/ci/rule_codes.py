@@ -51,6 +51,7 @@ _CLI_GATE_CODES: frozenset[str] = frozenset(
         "compile_error",
         "compile.needs_profile",
         "compile_warning",
+        "config.table_name_refused",
         "config.variable_token",
         "missing_extra",
         "source.declared_columns",

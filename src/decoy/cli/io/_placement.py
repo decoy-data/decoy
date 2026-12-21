@@ -23,7 +23,7 @@ from decoy._atomic import AtomicWriteError, destination_entry
 from decoy._config_file import ConfigFileError, load_config_mapping
 from decoy._display import Loc
 from decoy._private_file import PrivateFileError
-from decoy._safe_messages import atomic_write_text, path_text, text_of
+from decoy._safe_messages import atomic_write_text, text_of
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io import _pointer
 from decoy.cli.io._cloud import cloud_root_issues, has_cloud_targets
@@ -746,27 +746,17 @@ class ReportTarget:
             if self.implicit:
                 self.warning = REPORT_NOT_WRITTEN.warning()
             else:
-                self.error = _not_written(self.path, exc)
+                self.error = _not_written(exc)
 
 
-def _not_written(path: Path | None, exc: AtomicWriteError) -> SafeText:
-    """`could not write <path>: <reason>`; a path the path rule refuses is left out."""
+def _not_written(exc: AtomicWriteError) -> SafeText:
+    """`could not write the report: <reason>`; the path the user typed is never named."""
     from decoy_engine.safe_output import SafeText
 
     reason = atomic_write_text(exc.code, exc.errno)
-    where = None if path is None else path_text(str(path))
-    if where is None:
-        return cast(
-            "SafeText",
-            SafeText.literal_template(
-                "could not write the report: {reason}", texts={"reason": reason}
-            ),
-        )
     return cast(
         "SafeText",
-        SafeText.literal_template(
-            "could not write {where}: {reason}", texts={"where": where, "reason": reason}
-        ),
+        SafeText.literal_template("could not write the report: {reason}", texts={"reason": reason}),
     )
 
 

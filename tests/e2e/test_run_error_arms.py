@@ -91,14 +91,14 @@ ARMS: dict[str, tuple] = {
     "generic": (
         lambda: RuntimeError("boom"),
         EXIT_RUNTIME,
-        ["command", "status", "error", "hint", "config", "mode", *TAIL],
+        ["command", "status", "error", "hint", "mode", *TAIL],
         [VERBOSE_HINT],
     ),
     "capacity": (
         _capacity_exc,
         EXIT_CAPACITY,
         [
-            "command", "status", "error", "code", "hint", "config", "mode", "error_kind",
+            "command", "status", "error", "code", "hint", "mode", "error_kind",
             *TAIL,
         ],
         [MEMORY_HINT],
@@ -107,7 +107,7 @@ ARMS: dict[str, tuple] = {
         _missing_extra_exc,
         EXIT_INPUT,
         [
-            "command", "status", "error", "hint", "config", "mode", "error_kind", "extra",
+            "command", "status", "error", "hint", "mode", "error_kind", "extra",
             *TAIL,
         ],
         [VERBOSE_HINT],
@@ -115,7 +115,7 @@ ARMS: dict[str, tuple] = {
     "vault commit": (
         _vault_exc,
         EXIT_RUNTIME,
-        ["command", "status", "error", "hint", "config", "mode", *TAIL],
+        ["command", "status", "error", "hint", "mode", *TAIL],
         None,  # the vault hint text is the module constant; checked by identity below
     ),
 }  # fmt: skip
@@ -194,7 +194,7 @@ def test_the_error_document_keeps_the_result_members(tmp_path: Path, arm: str) -
 
     assert doc["result_status"]["file"] in {"not_requested", "written", "failed"}
     assert "result" in doc
-    assert {"config", "mode"} <= set(doc)
+    assert "mode" in doc and "config" not in doc
 
 
 def test_abandon_runs_before_the_envelope_is_written(tmp_path: Path) -> None:

@@ -4,14 +4,10 @@ holds the finding record fields (plan 5.6 and 15.2.4)."""
 from __future__ import annotations
 
 import re
+import tomllib
 
 import pytest
 from tests.unit.qa._paths import BRIEFS, REPO
-
-try:
-    import tomllib
-except ModuleNotFoundError:  # Python 3.10
-    import tomli as tomllib
 
 CHARTERS = (
     "p1-solo-developer",

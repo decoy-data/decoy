@@ -42,7 +42,7 @@ import json
 import os
 import re
 import shutil
-import sys
+import tomllib
 import zipfile
 from pathlib import Path
 
@@ -51,11 +51,6 @@ from packaging.version import InvalidVersion, Version
 
 from decoy.distribution import manifest as manifest_mod
 from packaging_tools._verified_install import StepFailed
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 LICENCES_TOML = Path(__file__).resolve().parent / "licences.toml"
 INSTALL_POLICY = Path(__file__).resolve().parents[1] / "ci" / "install-policy.toml"

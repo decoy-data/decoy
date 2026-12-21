@@ -347,11 +347,17 @@ def test_a_directory_sync_failure_after_publication_keeps_the_file_in_the_ledger
     if two:
         assert all((folder / n).is_file() for n in expected)  # both reached disk
         assert not (root / "out" / "orders" / "LATEST").exists()
-    assert _paths(doc) == [str(folder / n) for n in expected]
-    if cell == "absolute":
-        assert "output_dir" not in doc
-    else:
-        assert doc["output_dir"] == str(folder)
+    # A failure envelope names each output relative to the output root (or by file name when
+    # it is outside it): the root is its own member, so an operand root never rides in a path.
+    assert _paths(doc) == expected
+    # The config path chose the root and the pipeline folder (and `--out-dir` is an operand), so
+    # a folder under them is named by lookup, never by its path.
+    assert "output_dir" not in doc
+    if cell != "absolute":
+        where = doc["output_location"]
+        assert where["kind"] == ("out_dir" if cell == "fixed" else "run_folder")
+        if where["kind"] == "run_folder":
+            assert where["run_id"] == folder.name
 
 
 # --- AT-8 summary ------------------------------------------------------------------------

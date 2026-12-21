@@ -225,7 +225,6 @@ def test_run_refuses_what_validate_refuses_before_any_read(
     assert set(payload) >= {
         "command",
         "status",
-        "config",
         "mode",
         "error",
         "error_kind",

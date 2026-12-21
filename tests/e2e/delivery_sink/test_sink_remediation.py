@@ -371,7 +371,16 @@ def test_the_rendered_report_is_where_it_was_written_or_none(tmp_path: Path) -> 
     with mock.patch.object(_deliver, "_gate_withholds", _withhold):
         result = run(yml)
     (report,) = (root / "out" / "orders").glob("*.post-scan.json")
-    assert _body(result)["post_scan"]["report"] == str(report.resolve())
+    post = _body(result)["post_scan"]
+    # Findings never show the path: the lookup names the allocated run id, which is the file name.
+    assert post["report"] is None
+    # The config path chose the project root and the pipeline folder, so no path is shown.
+    assert post["report_location"] == {
+        "kind": "strict_report",
+        "run_id": report.name.removesuffix(".post-scan.json"),
+        "project": "config_dir_marker",
+        "pipeline": "member_path",
+    }
 
 
 # --- 19.5: attempt names --------------------------------------------------------------------
@@ -428,9 +437,9 @@ def test_the_pass_through_writes_the_integrity_report_once(tmp_path: Path) -> No
     calls: list[Path] = []
     real = _integrity_report.write_run_report
 
-    def spy(report, path, sha, **kw):
-        calls.append(path)
-        return real(report, path, sha, **kw)
+    def spy(report, where, sha, **kw):
+        calls.append(where.path)
+        return real(report, where, sha, **kw)
 
     explicit = tmp_path / "r.json"
     with (

@@ -11,7 +11,7 @@ from tests.sentry.io_policy._store_callers import callers, scan
 
 
 def test_store_run_result_has_exactly_one_caller() -> None:
-    assert callers("store_run_result") == ["cli/run/_result.py"]
+    assert callers("store_run_result") == ["cli/run/_result_file.py"]
 
 
 def test_the_scanner_sees_an_aliased_caller() -> None:

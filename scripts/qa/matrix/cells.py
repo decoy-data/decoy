@@ -17,15 +17,10 @@ from __future__ import annotations
 import hashlib
 import json
 import posixpath
-import sys
+import tomllib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 from scripts.qa.corpus import formats, shapes
 from scripts.qa.corpus.manifest import Item

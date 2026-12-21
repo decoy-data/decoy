@@ -31,7 +31,7 @@ pytest tests/unit/
 pytest tests/e2e/
 ```
 
-A green local run on Python 3.10, 3.11, and 3.12 is the bar before requesting review.
+A green local run on Python 3.12 is the bar before requesting review.
 
 ### Pinned environment and local gates (workers)
 

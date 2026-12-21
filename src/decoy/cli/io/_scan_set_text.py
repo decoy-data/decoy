@@ -61,14 +61,15 @@ def several_tables(names: Sequence[str]) -> SafeText:
     )
 
 
-def no_such_table(table: str, names: Sequence[str]) -> SafeText:
+def no_such_table(names: Sequence[str]) -> SafeText:
+    """The refusal of a table the scan lacks. The rejected argument is not echoed."""
     from decoy_engine.safe_output import SafeText
 
     return cast(
         "SafeText",
         SafeText.literal_template(
-            "the scan has no table '{table}'; it holds: {names}",
-            texts={"table": name_text(table), "names": joined([name_text(n) for n in names])},
+            "the scan has no such table; it holds: {names}",
+            texts={"names": joined([name_text(n) for n in names])},
         ),
     )
 

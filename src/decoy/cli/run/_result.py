@@ -15,7 +15,6 @@ Named limit: a `--chunked` run emits no progress events, so its tables carry no 
 
 from __future__ import annotations
 
-import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -26,45 +25,37 @@ from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 
 import typer
 
-from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_target
 from decoy._safe_messages import FallbackText, checked_for_sink
 from decoy._version import __version__ as _cli_version
 from decoy.cli import exit_codes
 from decoy.cli.exit_codes import run_exit_code
-from decoy.cli.io import RESULT_PREFIX, declared_format, result_not_replaceable
+from decoy.cli.io import declared_format
 from decoy.cli.run._context import (
+    Disclosure,
     RunContext,
     delivery_withheld,
-    library_choice,
-    library_label,
-    output_placement,
     shown_published,
+    with_cleanup,
 )
-from decoy.ui.output import OutputMode, emit_error, emit_json
+from decoy.cli.run._outputs import output_ref
+from decoy.cli.run._result_file import Document, write_file
+from decoy.ui.output import (
+    ErrorContext,
+    OutputMode,
+    ResultStatus,
+    VerifiedPayload,
+    VerifiedResult,
+    emit_error,
+    emit_json,
+    verified_payload,
+    verified_result,
+)
 from decoy.ui.theme import warn
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
     from decoy.cli.io import DeliverySink
-
-
-CLEANUP_CODE = "delivery_cleanup_incomplete"
-
-
-def cleanup_noted(ctx: RunContext) -> bool:
-    """Whether a delivery cleanup left something behind (the warning is on the context)."""
-    return any(w["code"] == CLEANUP_CODE for w in ctx._cli_warnings)
-
-
-def cleanup_member(ctx: RunContext) -> dict:
-    """The `warnings` member of an error envelope when a cleanup was left, else nothing."""
-    if not cleanup_noted(ctx):
-        return {}
-    from decoy.ui.summary import warning_records
-
-    return {
-        "warnings": warning_records([], [w for w in ctx._cli_warnings if w["code"] == CLEANUP_CODE])
-    }
+    from decoy.cli.library import StoreOutcome
 
 
 class _Blocking(Protocol):
@@ -89,18 +80,8 @@ class _Checked(Protocol):
 
 _D = TypeVar("_D", bound=_Checked)
 
-_BUILT = {"document": "built", "file": "not_requested", "code": None}
-_FAILED = {"document": "failed", "file": "not_requested", "code": "run_result_build_failed"}
-
-
-@dataclass(frozen=True)
-class Document:
-    """What the builder hands back: the `result` payload (None when the build failed), the
-    `result_status` member and the run's exit integer."""
-
-    payload: dict | None
-    status: dict
-    exit_code: int
+_BUILT = ResultStatus("built", "not_requested", None)
+_FAILED = ResultStatus("failed", "not_requested", "run_result_build_failed")
 
 
 def collect(ctx: RunContext) -> Callable[[Any], None]:
@@ -113,15 +94,6 @@ def collect(ctx: RunContext) -> Callable[[Any], None]:
 
 def _stamp(moment: datetime) -> str:
     return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-
-
-def _output(ctx: RunContext, path: Path) -> str | None:
-    """The file as the run folder (or `--out-dir`) names it, else its file name."""
-    resolved = Path(path).resolve()
-    folder = ctx.layout.output_dir() if ctx.layout is not None else None
-    if folder is not None and folder in resolved.parents:
-        return resolved.relative_to(folder).as_posix()
-    return resolved.name
 
 
 def _entry(ctx: RunContext, name: str, targets: dict, sink: DeliverySink | None = None) -> Any:
@@ -149,7 +121,7 @@ def _entry(ctx: RunContext, name: str, targets: dict, sink: DeliverySink | None 
         return TableDelivery(
             state="delivered",
             format=fmt,
-            output=_output(ctx, published) if name in shown_published(ctx) else None,
+            output=output_ref(ctx, published) if name in shown_published(ctx) else None,
             reason=None,
             dropped_because=None,
         )
@@ -197,7 +169,7 @@ def _config(ctx: RunContext) -> dict:
     return ctx.raw_cfg if ctx.raw_cfg is not None else {}
 
 
-def _config_ref(ctx: RunContext, config: dict) -> Any:
+def _config_ref(ctx: RunContext, config: dict, *, restricted: bool) -> Any:
     from decoy_engine import ConfigRef, pipeline_config_hash
     from decoy_engine.reasons import approve_name
 
@@ -209,8 +181,11 @@ def _config_ref(ctx: RunContext, config: dict) -> Any:
         except Exception:
             return None
 
+    # The config's file name is the positional operand. A restricted document carries none, so the
+    # library record, the `--result` file and the `--json` member are one document that names no
+    # operand; the hashes still identify the config.
     return ConfigRef(
-        name=approve_name(ctx.config.name),
+        name=None if restricted else approve_name(ctx.config.name),
         file_sha256=attempt(lambda: hash_file(ctx.config)),
         semantic_hash=attempt(lambda: pipeline_config_hash(config)),
     )
@@ -259,8 +234,9 @@ def _build(
     blocking_failed: bool,
     vault_failed: bool,
     early: bool,
+    disclosure: Disclosure,
     blocked: PostScanBlock | None = None,
-) -> tuple[dict, int]:
+) -> tuple[VerifiedPayload, int]:
     from decoy_engine import Links, route_summary
     from decoy_engine.run_result import FailureInput, build_run_result, project_tables
 
@@ -284,7 +260,9 @@ def _build(
         tables=tables,
         execution_result=execution if blocked is None else _blocked_facts(blocked),
         failure=FailureInput(category, reason, error_class) if failed else None,  # type: ignore[arg-type]
-        config_ref=None if early else _config_ref(ctx, config),
+        config_ref=None
+        if early
+        else _config_ref(ctx, config, restricted=disclosure is Disclosure.RESTRICTED),
         producer=_cli_version,
         invocation_id=ctx.invocation_id,
         exit_map=exit_codes.RUN_EXIT_MAP,
@@ -302,7 +280,53 @@ def _build(
     )
     if blocked is not None:
         document = _with_verdict_blocking(document, blocked, len(ctx._pre_checks))
-    return document.to_payload(), document.exit_code
+    restricted = disclosure is Disclosure.RESTRICTED
+    return verified_payload(
+        document, _guarded(document.to_payload(), restricted)
+    ), document.exit_code
+
+
+def _guarded(payload: dict, restricted: bool) -> dict:
+    """The CLI's own value-free pass over the engine's payload, before it is minted.
+
+    The engine already validates every leaf type. This pass covers the three fields that carry a
+    name from the invocation: the config name (none on a restricted run), a table's output
+    (a run-relative reference, dropped when absolute, and under `Disclosure.RESTRICTED` also when
+    it spells an operand) and the `object_ref` and `storage_ref` of any reason record, which a
+    restricted run drops when they spell an operand. A clean success keeps a valid delivery
+    reference even when it spells the config's stem. A violation raises, so
+    the build fails closed (`run_result_build_failed`) and no document is published."""
+    from decoy import operands
+
+    config = payload.get("config")
+    if restricted and isinstance(config, dict) and config.get("name") is not None:
+        raise ValueError("a restricted result names no config")
+    for table in payload.get("tables") or ():
+        delivery = table.get("delivery") or {}
+        output = delivery.get("output")
+        if output is not None and (
+            Path(output).is_absolute() or (restricted and operands.matches(output))
+        ):
+            delivery["output"] = None  # delivered, with no file shown
+    if restricted:
+        _scrub_refs(payload)
+    return payload
+
+
+def _scrub_refs(node: object) -> None:
+    """Null each `object_ref` and `storage_ref` that spells an operand, in every reason record."""
+    from decoy import operands
+
+    if isinstance(node, dict):
+        for key in ("object_ref", "storage_ref"):
+            value = node.get(key)
+            if isinstance(value, str) and operands.matches(value):
+                node[key] = None
+        for child in node.values():
+            _scrub_refs(child)
+    elif isinstance(node, list):
+        for child in node:
+            _scrub_refs(child)
 
 
 def _blocked_facts(blocked: PostScanBlock) -> object:
@@ -338,6 +362,7 @@ def _with_verdict_blocking(document: _D, blocked: PostScanBlock, after: int) -> 
 def build(
     ctx: RunContext,
     *,
+    disclosure: Disclosure,
     category: str | None = None,
     reason: Any = None,
     error_class: str | None = None,
@@ -351,6 +376,9 @@ def build(
     `blocked` is a `PostScanBlockedError` of a run that also ran a pre-scan: its report becomes
     the post-scan check after the pre-scan check. Without it the document is as before.
 
+    `disclosure` is the run's one disclosure decision (`select_disclosure`); a restricted
+    document names no config operand.
+
     `early` marks a refusal that came before the config was read: the document has no config,
     no table and no route.
 
@@ -359,7 +387,15 @@ def build(
     """
     try:
         payload, code = _build(
-            ctx, category, reason, error_class, blocking_failed, vault_failed, early, blocked
+            ctx,
+            category,
+            reason,
+            error_class,
+            blocking_failed,
+            vault_failed,
+            early,
+            disclosure,
+            blocked,
         )
     except Exception as exc:
         if ctx.state.mode is not OutputMode.quiet:
@@ -367,137 +403,34 @@ def build(
                 warn("warning:"), f"run_result_build_failed ({type(exc).__name__})", markup=False
             )
         return Document(
-            None, dict(_FAILED), run_exit_code(category, blocking_failed=blocking_failed)
+            None,
+            _FAILED,
+            run_exit_code(category, blocking_failed=blocking_failed),
+            restricted=disclosure is Disclosure.RESTRICTED,
         )
-    return Document(payload, dict(_BUILT), code)
-
-
-def _placement_refused(ctx: RunContext) -> str | None:
-    """A reason code when the gate's layout rules refuse this run's outputs with `--result` among them.
-
-    The same check the gate runs before a source is read, run again here because a refusal that
-    came before the gate (a bad `--notify`, a bad key) never reached it, and because the gate's
-    own refusal for a colliding `--result` must not then write the file it refused. Any layout
-    fault blocks the write: the result path is then not known to be clear of the outputs. Fails
-    closed on an error, and then the code names the exception class.
-    """
-    from decoy.cli.gate import layout_findings, parse_pipeline_yaml
-
-    try:
-        raw = getattr(ctx, "raw", None)
-        if raw is None:
-            pipeline = parse_pipeline_yaml(ctx.config)[0]
-            raw = pipeline.config if pipeline is not None else None
-        config = raw if isinstance(raw, dict) else {}
-        found = layout_findings(ctx.config, config, output_placement(ctx))
-    except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
-        return f"output_path_refused_{type(exc).__name__}"
-    return "output_path_refused" if found else None
-
-
-def _store_record(ctx: RunContext, document: Document) -> None:
-    """Store the document as a `run-result` record: the one store call, so every exit path that
-    writes the envelope stores it, built once by `build`. Never changes the exit code (plan 4.17).
-
-    A preview, `--no-library`, a refusal before the run starts, a failed build and a second call
-    for the same run store nothing, and neither does a run whose evidence store already failed
-    (it warned once; the root is the cause). "Before the run starts" is `ctx.execution_started`,
-    never the failure category: a post-start engine fault can be a `usage` failure.
-    """
-    if (
-        ctx.no_library
-        or ctx.rows is not None
-        or document.payload is None
-        or not ctx.execution_started
-    ):
-        return
-    choice = library_choice(ctx)
-    prior = ctx.library_outcome
-    if prior is not None and (prior.result or prior.status == "failed"):
-        return
-    from decoy.cli.library import store_run_result
-
-    label = library_label(ctx.config)
-    outcome = (
-        store_run_result(
-            document.payload,
-            root=choice.root,
-            label=label,
-            invocation_id=ctx.invocation_id,
-            prior=prior,
-        )
-        if isinstance(label, str)
-        else label
-    )
-    ctx.library_outcome = outcome
-    # Not gated on --quiet: a warning about a lost record is not chatter.
-    if outcome.status == "failed":
-        ctx.state.err_console.print(
-            warn("warning:"),
-            f"{outcome.code}: the run's result record was not stored in the library",
-            markup=False,
-        )
-
-
-def _file_bytes(payload: dict) -> bytes:
-    """The `--result` file bytes: `schema` first, so a later sample can tell by the prefix alone
-    that the file is a result. Raises OSError if the prefix is not the one the check expects."""
-    ordered = {"schema": payload.get("schema")} | {
-        k: v for k, v in payload.items() if k != "schema"
-    }
-    body = json.dumps(ordered, indent=2).encode("utf-8")
-    if not body.startswith(RESULT_PREFIX):
-        raise OSError("result prefix")
-    return body
-
-
-def _write_file(ctx: RunContext, document: Document) -> Document:
-    """Write the document to `--result` and return it with `result_status.file` filled.
-
-    The one writer of the file: `emit` and `report_error` call it before the envelope is
-    written, so the envelope can say whether the file landed. The path goes through the
-    placement rules first, then `write_local_target` (replace, atomic). A failure is one stderr
-    line with the code and no path, and never changes the exit integer.
-    """
-    _store_record(ctx, document)
-    if ctx.result is None:
-        return document
-    status = dict(document.status)
-    code = None
-    if document.payload is None:
-        code = status["code"]
-    elif ctx.sample is not None and result_not_replaceable(ctx.result):
-        # The one allowlist for a sample's result, on every exit path: nothing else is replaced.
-        code = "output_path_refused"
-    elif (refused := _placement_refused(ctx)) is not None:
-        code = refused
-    else:
-        try:
-            body = _file_bytes(document.payload)
-            write_local_target(ctx.result, body, WriteMode.REPLACE)
-        except (AtomicWriteError, OSError) as exc:
-            code = describe(exc) if isinstance(exc, AtomicWriteError) else type(exc).__name__
-    if code is None:
-        status["file"] = "written"
-        if ctx.state.mode is OutputMode.default:
-            ctx.state.console.print("Result:", str(ctx.result), markup=False)
-    else:
-        status["file"] = "failed"
-        if document.payload is not None:
-            status["code"] = "run_result_write_failed"
-            if ctx.state.mode is not OutputMode.quiet:
-                ctx.state.err_console.print(
-                    warn("warning:"), f"run_result_write_failed ({code})", markup=False
-                )
-    return replace(document, status=status)
+    return Document(payload, _BUILT, code, restricted=disclosure is Disclosure.RESTRICTED)
 
 
 def members(document: Document) -> dict:
-    """The `--json` members the document adds to an envelope: `result` (when built) and
+    """The `--json` members the document adds to a success envelope: `result` (when built) and
     `result_status`."""
-    added: dict = {} if document.payload is None else {"result": document.payload}
-    added["result_status"] = document.status
+    added: dict = {} if document.payload is None else {"result": document.payload.to_json()}
+    added["result_status"] = document.status.to_json()
     return added
+
+
+def error_members(document: Document) -> VerifiedResult:
+    """The same members for a failure: the one document `write_file` already handed to the
+    library and the `--result` file. The one producer of a `VerifiedResult`."""
+    return verified_result(document.payload, document.status)
+
+
+def library_member(outcome: StoreOutcome, *, restricted: bool) -> dict:
+    """The `library` member of the envelope, from the run's final store outcome. A restricted run
+    names no root: it is a path the user may have typed. The one projection of the outcome, applied
+    after both store attempts, so the member never shows more than the document's disclosure."""
+    library = outcome.to_json()
+    return {k: v for k, v in library.items() if k != "root"} if restricted else library
 
 
 def emit(ctx: RunContext, document: Document, payload: dict | None) -> None:
@@ -506,10 +439,11 @@ def emit(ctx: RunContext, document: Document, payload: dict | None) -> None:
     A no-op outside `--json` and when `payload` is None. This and `finish` are the only places
     under `cli/run/` that write the envelope or end the process (G-RUN-ONE-EXIT).
     """
-    document = _write_file(ctx, document)
+    document = write_file(ctx, document)
     if payload is not None:
         if ctx.library_outcome is not None and "library" in payload:
-            payload = {**payload, "library": ctx.library_outcome.to_json()}
+            library = library_member(ctx.library_outcome, restricted=document.restricted)
+            payload = {**payload, "library": library}
         emit_json(ctx.state, {**payload, **members(document)})
 
 
@@ -543,7 +477,7 @@ def report_error(
     *,
     code: str | None = None,
     hint: SafeText | FallbackText | None = None,
-    context: dict | None = None,
+    context: ErrorContext | None = None,
     human: bool = True,
     human_line: HumanLine | None = None,
     stderr_line: bool = False,
@@ -564,7 +498,7 @@ def report_error(
         hint = checked_for_sink(hint, site=site)
     if human_line is not None:
         human_line = replace(human_line, text=checked_for_sink(human_line.text, site=site))
-    document = _write_file(ctx, document)
+    document = write_file(ctx, document)
     shown_text = text if human_line is None else human_line.text
     shown_code = code if human_line is None else human_line.code
     if ctx.state.mode is OutputMode.json:
@@ -583,7 +517,8 @@ def report_error(
             text,
             code=code,
             hint=hint,
-            context={**(context or {}), **cleanup_member(ctx), **members(document)},
+            context=with_cleanup(ctx, context),
+            result=error_members(document),
         )
     elif human:
         emit_error(ctx.state, "run", shown_text, code=shown_code, hint=hint)

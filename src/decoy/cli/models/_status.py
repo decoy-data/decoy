@@ -12,7 +12,7 @@ from decoy_engine import ModelStatus, classifier_status, ner_status
 from decoy_engine.detection.ner import DEFAULT_NER_MODEL
 from decoy_engine.safe_output import SafeText
 
-from decoy._safe_messages import name_text, render
+from decoy._safe_messages import render
 from decoy.cli.extras import install_line
 
 _CLASSIFIER_HINTS = {
@@ -38,8 +38,8 @@ def install_command_text(model: str = DEFAULT_NER_MODEL) -> str:
 def hint(status: ModelStatus) -> SafeText | None:
     """The one fix line for an unavailable model, read by list, doctor and the gate.
 
-    Typed text: the one command a model needs is fixed words plus, for a non-default model, its
-    name through the name rule. `install_command_text` is the same command as plain text."""
+    Typed text: the one command a model needs is fixed words; a non-default model shows the
+    placeholder `NAME`. `install_command_text` is the same command as plain text."""
     if status.available:
         return None
     if status.source == "classifier":
@@ -47,12 +47,8 @@ def hint(status: ModelStatus) -> SafeText | None:
     model = status.model_id or DEFAULT_NER_MODEL
     if model == DEFAULT_NER_MODEL:
         return _NER_HINT
-    return cast(
-        "SafeText",
-        SafeText.literal_template(
-            "run `decoy models install ner --model {model}`.", texts={"model": name_text(model)}
-        ),
-    )
+    # A non-default model is named by the user, so the hint shows a placeholder, never the name.
+    return cast("SafeText", SafeText.const("run `decoy models install ner --model NAME`."))
 
 
 def row(status: ModelStatus) -> dict[str, Any]:

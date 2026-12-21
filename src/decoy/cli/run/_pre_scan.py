@@ -15,7 +15,8 @@ from pathlib import Path
 from typing import Protocol
 
 from decoy.cli.run._context import RunContext
-from decoy.ui.output import OutputMode
+from decoy.ui.output import ErrorContext, OutputMode, error_context, plain_record
+from decoy.ui.records import name, word
 from decoy.ui.theme import warn
 
 
@@ -143,17 +144,27 @@ def check_pre_scan(
     return replace(verdict, status="failed") if unmatched else verdict
 
 
-def pre_scan_member(verdict: PreScanVerdictView) -> dict:
-    """The `pre_scan` member of `--json`: the one serializer. It reads verdict fields only."""
-    return {
-        "status": verdict.status,
-        "detectors": list(verdict.detectors),
-        "tables_scanned": list(verdict.tables_scanned),
-        "findings": [
-            {"table": f.table, "column": f.column, "sources": list(f.sources), "partial": f.partial}
+def pre_scan_record(verdict: PreScanVerdictView) -> ErrorContext:
+    """The `pre_scan` member, classified once: both output modes project this record."""
+    return error_context(
+        status=word(verdict.status),
+        detectors=[word(d) for d in verdict.detectors],
+        tables_scanned=[name(t) for t in verdict.tables_scanned],
+        findings=[
+            error_context(
+                table=name(f.table),
+                column=name(f.column),
+                sources=[word(s) for s in f.sources],
+                partial=f.partial,
+            )
             for f in verdict.findings
         ],
-    }
+    )
+
+
+def pre_scan_member(verdict: PreScanVerdictView) -> dict:
+    """The `pre_scan` member of `--json`: the one record, as an ordinary document shows it."""
+    return plain_record(pre_scan_record(verdict))
 
 
 def finding_line(finding: PreScanFindingView) -> str:

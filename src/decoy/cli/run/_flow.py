@@ -142,7 +142,8 @@ def _fan_out(ctx: RunContext) -> NoReturn:
 def _bind_pipeline(ctx: RunContext) -> None:
     """Settle which YAML this process runs (given, or the project's only one)."""
     ref = ctx.pipeline if ctx.pipeline is not None else only_pipeline(ctx.state, ctx.cli)
-    ctx.config, ctx.given_as = ref.yaml, ref.given_as
+    ctx.pipeline, ctx.config, ctx.given_as = ref, ref.yaml, ref.given_as
+    ctx.only_member = ref.only_member
 
 
 def execute(ctx: RunContext) -> None:
@@ -310,6 +311,9 @@ def _phases(ctx: RunContext) -> None:
         return
 
     _sample.settle(ctx)
+    # Chosen once, now that delivery has settled: the evidence line, the stored records, the
+    # notification and the render all share it.
+    disclosure = _deliver.completed_disclosure(ctx)
     if sample_discarded(ctx):
         pass  # blocked: the folder is gone, so no report, evidence or pointer follows
     elif ctx._sink is None or ctx._sink.mode == "in_place":
@@ -320,13 +324,16 @@ def _phases(ctx: RunContext) -> None:
         if failed is not None:
             _sample.discard_scratch(ctx)  # the last write that can fail ends a sample
             raise IntegrityWriteRefusal(failed, code=INTEGRITY_WRITE_FAILED)
-        _evidence.write_evidence(ctx)
+        if ctx._post_scan is not None:
+            ctx._report_published = ctx._post_scan_file
+        _evidence.write_evidence(ctx, disclosure)
         _render.commit_latest(ctx)
 
     ctx.notify_results = _dispatch_run_notifications(
         ctx.notify_channels,
         notify_on=ctx.notify_on.value,
         status="success",
+        disclosure=disclosure,
         config_path=ctx.config_str,
         row_count=ctx._notify_row_count,
         started_at=ctx._run_started_at,
@@ -335,4 +342,4 @@ def _phases(ctx: RunContext) -> None:
         state=ctx.state,
     )
 
-    _render.finish(ctx)
+    _render.finish(ctx, disclosure)

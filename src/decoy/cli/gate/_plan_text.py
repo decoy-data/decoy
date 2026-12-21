@@ -1,7 +1,7 @@
 """The text a command shows for an engine plan or subset refusal.
 
 The engine's own message can quote a config value, so it is never shown. The text is built from
-parts that hold no value: the catalog summary (`render_failure`), the names in the error's `path` that the config declares
+parts that hold no value: the catalog summary (`failure_text`), the names in the error's `path` that the config declares
 (table, column and option, as name slots, from `config_place`) and, for a few codes, a fix the CLI writes itself.
 """
 
@@ -17,9 +17,11 @@ if TYPE_CHECKING:
 
 def plan_error_text(exc: Exception, config: object) -> SafeText:
     """The summary of `exc`, then where it is (names met on the config walk), then the fix."""
-    from decoy_engine.safe_output import SafeText, render_failure
+    from decoy_engine.safe_output import SafeText
 
-    text = render_failure(exc)
+    from decoy._safe_messages import failure_text
+
+    text = failure_text(exc)
     place = config_place(getattr(exc, "path", None), config)
     for part in (place.where(), _fix(getattr(exc, "code", None))):
         if part is not None:

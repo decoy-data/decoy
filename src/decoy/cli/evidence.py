@@ -84,11 +84,11 @@ from decoy.cli.manifest import (
     outside_project_error,
 )
 from decoy.cli.manifest import manifest_refusal as manifest_refusal
+from decoy.cli.manifest import manifest_text as manifest_text
 from decoy.cli.manifest import text as _mtext
 from decoy.safe_url import (
     DisplayCopy,
     display_copy,
-    display_file_name,
     display_location,
     display_text,
     location_fields,
@@ -492,7 +492,6 @@ def read_manifest(path: Path, project: Path | None = None) -> dict[str, Any]:
     encoding, or not JSON; NaN and Infinity are refused because the hash cannot carry them),
     as `check_manifest`, or as the resolver. Messages name the file, never its content.
     """
-    shown_path = display_location(str(path))
     try:
         is_file = path.is_file()
     except OSError:  # a name too long for the filesystem has no file behind it
@@ -500,20 +499,20 @@ def read_manifest(path: Path, project: Path | None = None) -> dict[str, Any]:
     if not is_file:
         raise ManifestError(
             "missing",
-            f"evidence file not found: {shown_path}",
-            text=partial(_mtext.file_not_found, str(path)),
+            "evidence file not found.",
+            text=_mtext.file_not_found,
         )
     refusal = None
     typed = None
     try:
         parsed = _json.loads(path.read_text(encoding="utf-8"), parse_constant=_no_constant)
     except (OSError, UnicodeDecodeError) as exc:
-        refusal = f"could not read {shown_path}: {type(exc).__name__}"
-        typed = partial(_mtext.unreadable, str(path), type(exc).__name__)
+        refusal = f"could not read the manifest: {type(exc).__name__}"
+        typed = partial(_mtext.unreadable, type(exc).__name__)
     except (ValueError, RecursionError):
         # A fixed reason: the parser's message can quote the file's content.
-        refusal = f"could not parse {display_file_name(path)} as JSON: not valid JSON"
-        typed = partial(_mtext.unparsable, str(path))
+        refusal = "could not parse the manifest as JSON: not valid JSON"
+        typed = _mtext.unparsable
     # Raised outside the handlers so the parser's error, which can quote the file, is not chained.
     if refusal is not None:
         raise ManifestError("unreadable", refusal, text=typed)
@@ -595,8 +594,8 @@ def _find_manifest_project(
         if project is not None:
             raise ManifestError(
                 failure.code,
-                f"{failure.code}: cannot use --project {display_location(str(project))}",
-                text=partial(_mtext.project_flag, failure.code, str(project)),
+                f"{failure.code}: cannot use --project",
+                text=partial(_mtext.project_flag, failure.code),
             )
         # The descriptor's stored body, else `<code>: <label>` for a bare layout error. Never
         # the error's own `message`, which a bare `LayoutError` fills with free text.
@@ -616,7 +615,7 @@ def _manifest_root(
     """
     if manifest.get("path_base") != PATH_BASE_PROJECT:
         return None
-    where = "the manifest" if manifest_file is None else display_file_name(manifest_file)
+    where = "the manifest"
     written_at = manifest["project_manifest"]
     root = _find_manifest_project(project, manifest_file, written_at)
     if root is None:
@@ -629,11 +628,7 @@ def _manifest_root(
         raise ManifestError(
             "project_not_found",
             f"{where} {why}; pass --project with the project folder.",
-            text=partial(
-                _mtext.project_not_found,
-                None if manifest_file is None else str(manifest_file),
-                written_at is None,
-            ),
+            text=partial(_mtext.project_not_found, written_at is None),
         )
     if written_at is not None:
         expected = contained_path(root, written_at)
@@ -644,9 +639,7 @@ def _manifest_root(
                 "project_mismatch",
                 f"{where} is not where its run wrote it in this Decoy project (another project "
                 "or another place); verify it where the run wrote it.",
-                text=partial(
-                    _mtext.project_mismatch, None if manifest_file is None else str(manifest_file)
-                ),
+                text=_mtext.project_mismatch,
             )
     return root
 

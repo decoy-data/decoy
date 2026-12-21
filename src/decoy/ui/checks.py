@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import dataclasses
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, cast
+
+from decoy.ui.output import ErrorContext, error_context, plain_record
+from decoy.ui.records import name, word
 
 _STATUSES = ("passed", "failed", "skipped")
 _LISTED = 3
@@ -78,11 +81,13 @@ def _warnings(raw: object) -> list[dict[str, str | None]] | None:
     return out
 
 
-def member(metrics: dict[str, Any] | None) -> dict[str, Any] | None:
-    """The `validation` member for `--json`, or None.
+def member_record(metrics: dict[str, Any] | None) -> ErrorContext | None:
+    """The `validation` member, classified once, or None.
 
     None when the run had no `validators:` block (no results) or when the engine block does not
-    have the expected types: a malformed block is left out, never repaired or guessed at.
+    have the expected types: a malformed block is left out, never repaired or guessed at. Each
+    name and schema word is classified here, where the block is read, so the ordinary document
+    and a failure envelope project the same record.
     """
     section = (metrics or {}).get("validation")
     block = section.get("validators") if isinstance(section, dict) else None
@@ -97,17 +102,48 @@ def member(metrics: dict[str, Any] | None) -> dict[str, Any] | None:
     warnings = _warnings(section.get("warnings"))
     if warnings is None:
         return None
-    return {"passed": block["passed"], "results": results, "warnings": warnings}
+    return error_context(
+        passed=block["passed"],
+        results=[
+            error_context(
+                validator=name(r["validator"]),
+                entry_index=r["entry_index"],
+                status=word(r["status"]),
+                checked=[
+                    error_context(table=name(c["table"]), column=name(c["column"]))
+                    for c in r["checked"]
+                ],
+                skipped=[
+                    error_context(
+                        table=name(s["table"]), column=name(s["column"]), code=word(s["code"])
+                    )
+                    for s in r["skipped"]
+                ],
+                failing_row_count=r["failing_row_count"],
+            )
+            for r in cast("list[dict[str, Any]]", results)
+        ],
+        warnings=[
+            error_context(
+                code=word(w["code"]),
+                table=name(w["table"]),
+                column=name(w["column"]),
+                reason=word(w["reason"]),
+            )
+            for w in warnings
+        ],
+    )
 
 
-def member_from_report(
-    report: object, unchecked: Sequence[tuple[str, str | None, str]] = (), code: str = ""
+def member(metrics: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The `validation` member for `--json`: `member_record` as an ordinary document shows it."""
+    record = member_record(metrics)
+    return None if record is None else plain_record(record)
+
+
+def _report_section(
+    report: object, unchecked: Sequence[tuple[str, str | None, str]], code: str
 ) -> dict[str, Any] | None:
-    """The same member from an engine `ValidationReport`, as `ValidatorFailedError` carries it.
-
-    `unchecked` holds the `(table, column, reason)` of each column a check named and skipped
-    (the engine's `unchecked_named_columns`); `code` is the warning code each one carries.
-    """
     if not dataclasses.is_dataclass(report) or isinstance(report, type):
         return None
     section: dict[str, Any] = {"validators": dataclasses.asdict(report)}
@@ -116,7 +152,26 @@ def member_from_report(
             {"code": code, "column": c, "detail": {"table": t, "reason": r}}
             for t, c, r in unchecked
         ]
-    return member({"validation": section})
+    return {"validation": section}
+
+
+def member_record_from_report(
+    report: object, unchecked: Sequence[tuple[str, str | None, str]] = (), code: str = ""
+) -> ErrorContext | None:
+    """The same record from an engine `ValidationReport`, as `ValidatorFailedError` carries it.
+
+    `unchecked` holds the `(table, column, reason)` of each column a check named and skipped
+    (the engine's `unchecked_named_columns`); `code` is the warning code each one carries.
+    """
+    return member_record(_report_section(report, unchecked, code))
+
+
+def member_from_report(
+    report: object, unchecked: Sequence[tuple[str, str | None, str]] = (), code: str = ""
+) -> dict[str, Any] | None:
+    """`member_record_from_report` as an ordinary document shows it."""
+    record = member_record_from_report(report, unchecked, code)
+    return None if record is None else plain_record(record)
 
 
 def _target(entry: dict[str, Any]) -> str:

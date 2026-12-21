@@ -26,6 +26,7 @@ import os
 import subprocess
 import sys
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn
 
@@ -42,6 +43,7 @@ from decoy.cli.io import (
     PipelineRef,
     Project,
     explicit_project,
+    explicit_via,
     find_project,
     list_pipelines,
     member_ref,
@@ -95,7 +97,7 @@ def only_pipeline(state: OutputState, ctx: typer.Context) -> PipelineRef:
     with several pipelines exits 1; several are listed so the user can name one.
     """
     try:
-        project = find_project(None, explicit_project(ctx))
+        project = find_project(None, explicit_project(ctx), via=explicit_via(ctx))
     except LayoutError as exc:
         failure = exc
     else:
@@ -113,15 +115,15 @@ def only_pipeline(state: OutputState, ctx: typer.Context) -> PipelineRef:
         )
     entries = _members_or_fail(state, project)
     if not entries:
-        message, hint = _init_text.no_pipelines(project.root)
+        message, hint = _init_text.no_pipelines()
         _fail(state, message, hint=hint)
     if len(entries) > 1:
-        message, hint = _init_text.several_pipelines(project.root, [e.name for e in entries])
+        message, hint = _init_text.several_pipelines([e.name for e in entries])
         _fail(state, message, hint=hint)
     if state.mode is OutputMode.default:
         state.err_console.print(f"Running the only pipeline: {entries[0].name}", markup=False)
     try:
-        return member_ref(project, entries[0].name)
+        return replace(member_ref(project, entries[0].name), only_member=True)
     except LayoutError as exc:
         failure = exc
     _fail(state, text_of(failure), code=failure.code)
@@ -213,7 +215,7 @@ def run_all(
     """
     project, entries = _project_or_fail(state, ctx)
     if not entries:
-        message, hint = _init_text.no_pipelines(project.root)
+        message, hint = _init_text.no_pipelines()
         _fail(state, message, hint=hint)
     records: list[dict] = []
     rows: list[tuple[str, int, str]] = []
