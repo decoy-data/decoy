@@ -26,6 +26,7 @@ import pyarrow as pa
 from decoy._safe_messages import SafeMessageError, failure_text
 
 if TYPE_CHECKING:
+    import pandas as pd
     from decoy_engine import DeclarationRequest, PreparedDeclaredSources
 
     from decoy._safe_messages import SafeText
@@ -468,7 +469,7 @@ def read_report_source(
     return read_csv_frame(path.stem, csv_file_source(target), config_dir, dtype=None)
 
 
-def exact_frame(table: pa.Table) -> Any:
+def exact_frame(table: pa.Table) -> pd.DataFrame:
     """A pandas frame of `table` that keeps every integer exact: the one Arrow-to-pandas point.
 
     Plain `to_pandas()` and `pd.read_parquet` widen an `int64` column that holds a null to
@@ -478,7 +479,7 @@ def exact_frame(table: pa.Table) -> Any:
     masked or read table into pandas goes through here."""
     from decoy_engine import generated_table_to_pandas
 
-    return generated_table_to_pandas(table)
+    return generated_table_to_pandas(table)  # type: ignore[no-any-return]
 
 
 def read_file(path: Path, fmt: str, layout: Mapping[str, Any] | None, *, table: str) -> Any:
