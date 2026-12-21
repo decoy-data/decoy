@@ -57,14 +57,29 @@ Merges from 2026-12-18 to 2026-12-21 that had no entry yet, and six row closes. 
 - Engine #1114 (2026-12-18): `explain_pipeline` is plan-only and never runs the probe (ROUTE-OUTPUT-AGREE E3).
 - Engine #1102 (2026-12-18): The result reports the route and backend that actually ran (ROUTE-OUTPUT-AGREE E2).
 - Rows KEY-ONE, VAULT-EXIT-ABORT, NESTED-SOURCE-EXACT, POST-VALIDATE-JSON and QA-BETA are closed (2026-12-21). KEY-ONE includes MASK-VALUE-KEYED S1 to S6, which ended with engine #1137. S2 to S6 reach CLI users with the repin to engine 0.28.19.
-- Row 88 F44 CLI half is closed for 1.0 (2026-12-21). The upgrade preflight moved to Later row 78, and `decoy upgrade --bundle` moved to Maintenance row 47.
-- The 1.0 part of EXPR-ENGINE is logged as closed (engine #932 and #948, 2026-12-08). The rest stays in 1.x.
-- NO-OWN-VALUE S3b (a person `sex` member and a pair check) moved to 1.x as a Later row (decided 2026-12-21).
+- Row 88 F44 CLI half is closed for 1.0 (2026-12-21). The upgrade preflight and `decoy upgrade --bundle` moved to Later row 78 (decided 2026-12-12).
+- The 1.0 part of EXPR-ENGINE is logged as closed (engine #932 and #948, closed 2026-12-08). The rest stays in 1.x.
+- NO-OWN-VALUE S3b (a person `sex` member and a pair check) moved to 1.x as a Later row (decided 2026-12-21). NO-OWN-VALUE and GEO-KEEP are now 1.0 rows in the masking group.
+
+## 2026-12-17 (merge catch-up)
+
+Merges that had no entry yet.
+
+- Engine #1113 (2026-12-17): `auto` sequential foreign-key jobs are priced with a one-way floor against the host or cgroup limit (MEMLIMIT-REFUSE M3).
+- CLI #678 (2026-12-17): The mask key is admitted before any source read, and template seeds are dropped (KEY-ONE C3).
+- Engine #1058 (2026-12-17): The engine Python floor is 3.12 (PRE-FREEZE PF-2).
+- Engine #1110 (2026-12-17): The source-read sentry parses each file once (NIGHTLY-SENTRY).
+- Engine #1109 (2026-12-17): Test: the signed-evidence manifest records the #1087 digest.
 
 ## 2026-12-16 (merge catch-up)
 
 Merges that had no entry yet, and three row closes.
 
+- CLI #671 (2026-12-16): Roadmap: adds PATTERN-GEN and INIT-DDL as 1.x rows.
+- CLI #667 (2026-12-16): Roadmap: adds the REPO-CLEANUP branch holds table.
+- Engine #1097 (2026-12-16): Repeated Parquet names are refused alike on PyArrow 24 and 26 (PRE-FREEZE PF-1b).
+- Engine #1107 (2026-12-16): One-to-one placement refuses excluded value ids (NO-OWN-VALUE).
+- Engine #1108 (2026-12-16): Test: the keyed faker ignores the job seed.
 - CLI #670 (2026-12-16): Typed error text for `tokenize`, `unmask` and `report vault`; no cell value, exception text or refused path reaches the output (F31 AC1h S3).
 - CLI #672 (2026-12-16): The `vault`, `report` and `fit` commands keep a withheld file name or path out of their error text (F31 AC1h S4).
 - CLI #282 (2026-12-16): The installer can verify release signatures with `ssh-keygen` when OpenSSL 3 is absent (MAC-V1a). A stock Mac also needs the published `.sshsig` files.
