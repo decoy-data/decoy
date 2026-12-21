@@ -47,11 +47,22 @@ def column_draw(column: Mapping[str, Any]) -> str | None:
     """How a masked column picks its value: `by value` or `by position`.
 
     `column` is one column of the validated config dump, where the engine has already resolved
-    an omitted `deterministic`. `by value` means equal source values give equal output under the
+    an omitted `deterministic`. `code_set` in `gen` mode and a drawing `formula` draw by value;
+    `code_set` in `mask` mode and a formula that names no draw function give None. `by value` means equal source values give equal output under the
     mask key; `by position` means the draw uses position (row ordinal or distinct-value rank). A strategy
     with no such choice (`hash`, `redact`, ...) has no draw and gives None.
     """
     strategy = column.get("strategy")
+    # Two strategies draw by value without a `deterministic` option (engine 0.28.19): `code_set`
+    # in `gen` mode, and a `formula` that names a draw function. Neither is a switch.
+    config = column.get("provider_config")
+    if strategy == "code_set":
+        mode = config.get("mode") if isinstance(config, Mapping) else None
+        return DRAW_BY_VALUE if mode == "gen" else None
+    if strategy == "formula":
+        from decoy_engine.expressions import formula_config_draws
+
+        return DRAW_BY_VALUE if formula_config_draws(config) else None
     # Both shuffle modes permute existing values. Neither selects a replacement by value.
     if strategy == "shuffle" or strategy not in _draw_switch_strategies():
         return None

@@ -403,3 +403,94 @@ def test_a_locale_in_the_default_namespace_never_prints(
     path = _two_faker_config(tmp_path, (None, None), locale=CANARY_LETTER)
     for result in _all_outputs(path):
         assert CANARY_LETTER not in result.output
+
+
+def _value_keyed_pipeline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """One column per case the `deterministic` option does not cover (engine 0.28.19)."""
+    monkeypatch.setenv(TEST_MASK_SECRET_ENV, TEST_MASK_SECRET)
+    source = tmp_path / "codes.csv"
+    pd.DataFrame(
+        {
+            "id": [1, 2, 3],
+            "gen_code": ["A00", "B20", "C34"],
+            "mask_code": ["A00", "B20", "C34"],
+            "drawn": ["x", "y", "z"],
+            "plain": ["x", "y", "z"],
+        }
+    ).to_csv(source, index=False)
+    code = {"code_set": "icd10", "chapter_preserve": False}
+    cfg = {
+        "version": 2,
+        "global_settings": {"mask_secret_ref": TEST_MASK_SECRET_REF},
+        "sources": {"codes": csv_source(source)},
+        "tables": [
+            {
+                "name": "codes",
+                "columns": [
+                    {"name": "id", "strategy": "passthrough"},
+                    {
+                        "name": "gen_code",
+                        "strategy": "code_set",
+                        "namespace": "cs_gen",
+                        "provider_config": {**code, "mode": "gen"},
+                    },
+                    {
+                        "name": "mask_code",
+                        "strategy": "code_set",
+                        "namespace": "cs_mask",
+                        "provider_config": {**code, "mode": "mask"},
+                    },
+                    {
+                        "name": "drawn",
+                        "strategy": "formula",
+                        "provider_config": {"formula": "value + str(randint(0, 9))"},
+                    },
+                    {
+                        "name": "plain",
+                        "strategy": "formula",
+                        "provider_config": {"formula": "value + '!'"},
+                    },
+                ],
+            }
+        ],
+        "targets": {"codes": {"type": "file", "format": "csv", "path": str(tmp_path / "o.csv")}},
+    }
+    return write_config(tmp_path / "vk.yaml", cfg)
+
+
+def test_code_set_gen_and_a_drawing_formula_draw_by_value_on_every_surface(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`code_set` in `gen` mode and a formula that names a draw function key on the source value;
+    `code_set` in `mask` mode and a formula with no draw give no draw. Neither has a
+    `deterministic` option, so a classifier that reads the option misses both."""
+    cfg = _value_keyed_pipeline(tmp_path, monkeypatch)
+    expected = {("codes", "gen_code"): "by value", ("codes", "drawn"): "by value"}
+
+    ran = runner.invoke(app, ["run", str(cfg), "--json"])
+    assert ran.exit_code == 0, ran.output
+    assert _draws(json.loads(ran.stdout)["draws"]) == expected
+
+    card = runner.invoke(app, ["run", str(cfg)], env={"COLUMNS": "200"})
+    assert card.exit_code == 0, card.output
+    assert "2 by value, 0 by position" in " ".join(card.output.split())
+    lines = {
+        ln.split()[0]: " ".join(ln.split()[1:]) for ln in card.output.splitlines() if "." in ln[:20]
+    }
+    assert lines["codes.gen_code"] == lines["codes.drawn"] == "by value"
+    assert "codes.mask_code" not in lines and "codes.plain" not in lines
+
+    profile = _profile(cfg, tmp_path / "profile.json")
+    explained = runner.invoke(
+        app,
+        ["validate", "compile", str(cfg), "--explain", "--json", "--profile", str(profile)],
+    )
+    assert explained.exit_code == 0, explained.output
+    columns = {c["name"]: c for t in json.loads(explained.stdout)["tables"] for c in t["columns"]}
+    assert {n: c["draw"] for n, c in columns.items()} == {
+        "id": None,
+        "gen_code": "by value",
+        "mask_code": None,
+        "drawn": "by value",
+        "plain": None,
+    }

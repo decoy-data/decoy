@@ -79,12 +79,12 @@ def _conditional_literals(node: ast.IfExp) -> list[str]:
 
 
 def _forwards_checked_value(node: ast.IfExp) -> bool:
-    """True when a branch repeats the expression the test compares (its left side)."""
+    """True when a branch repeats an expression the test compares, on either side of the operator."""
     test = node.test
     if not isinstance(test, ast.Compare):
         return True  # An unknown test shape: keep its literals rather than risk a blind spot.
-    checked = ast.dump(test.left)
-    return any(ast.dump(branch) == checked for branch in (node.body, node.orelse))
+    operands = {ast.dump(operand) for operand in (test.left, *test.comparators)}
+    return any(ast.dump(branch) in operands for branch in (node.body, node.orelse))
 
 
 def _bound_reason(call: ast.Call) -> ast.AST | None:
@@ -117,9 +117,13 @@ def _registry_codes() -> set[str]:
 # `ScanSourceError(table, cause_class)` names the table (`"relationships"` for the declared
 # relationships scan, engine #422); its wire code is the class's own. `UnicodeDecodeError` is the
 # standard library's: its first argument is the encoding name (`"utf-8"`, engine 0.28.6).
-# `IntRangeError(reason)` (engine 0.28.19, `internal/exact_values/_ints.py`) names one of three range
-# tokens; the caller maps it to a registered reason before anything is raised to a user.
-_FIRST_ARG_NOT_A_CODE = frozenset({"ScanSourceError", "UnicodeDecodeError", "IntRangeError"})
+_FIRST_ARG_NOT_A_CODE = frozenset({"ScanSourceError", "UnicodeDecodeError"})
+
+# The same rule for one producer only, as (path under the engine package, class name).
+# `IntRangeError(reason)` in `internal/exact_values/_ints.py` (engine 0.28.19) names one of three
+# range tokens; `execution/_fk_keys.py` maps them to registered reasons before anything is raised
+# to a user. A same-named class elsewhere stays visible to the scan.
+_FIRST_ARG_NOT_A_CODE_AT = frozenset({("internal/exact_values/_ints.py", "IntRangeError")})
 
 
 # Engine tables whose keys are strategy names and whose values are row-error prose, not code
@@ -166,7 +170,8 @@ def _literal_codes_in(rel: str, tree: ast.AST) -> set[str]:
             values += [kw.value for kw in node.keywords if kw.arg in ("code", "reason")]
             name = _call_name(node)
             is_error = name.endswith("Error") or name.endswith("Exception")
-            if node.args and is_error and name not in _FIRST_ARG_NOT_A_CODE:
+            skipped = name in _FIRST_ARG_NOT_A_CODE or (rel, name) in _FIRST_ARG_NOT_A_CODE_AT
+            if node.args and is_error and not skipped:
                 values.append(node.args[0])
         elif isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
@@ -349,6 +354,11 @@ def test_the_engine_code_set_is_not_vacuous() -> None:
             'ReasonRecord.for_reason(raw if raw in ("a", "b") else "c")',
             ["a", "b", "c"],
         ),
+        # The comparison can put the checked value on either side.
+        (
+            'ReasonRecord.for_reason(raw if "a" == raw else "b")',
+            ["a", "b"],
+        ),
         # A test that is not a comparison is not known to be a selector, so it is read.
         ('ReasonRecord.for_reason("a" if flag("z") else "b")', ["z", "a", "b"]),
         # `reason=` binds the same parameter as the first positional argument.
@@ -378,6 +388,18 @@ def test_the_scanner_skips_only_the_family_of_a_reason_pair(
 )
 def test_the_full_scanner_reads_every_reason_spelling_the_same_way(source: str) -> None:
     assert _literal_codes_in("seed.py", ast.parse(source)) == {"some_code"}
+
+
+def test_a_forwarded_value_compared_on_the_right_keeps_every_code() -> None:
+    source = 'emit(code=raw if "new_code" == raw else "fallback")'
+    assert _literal_codes_in("seed.py", ast.parse(source)) == {"new_code", "fallback"}
+
+
+def test_the_range_error_exclusion_names_one_producer() -> None:
+    source = 'raise IntRangeError("above_uint64")'
+    tree = ast.parse(source)
+    assert _literal_codes_in("internal/exact_values/_ints.py", tree) == set()
+    assert _literal_codes_in("other/_module.py", tree) == {"above_uint64"}
 
 
 def test_a_branch_that_returns_the_checked_value_keeps_every_code() -> None:

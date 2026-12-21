@@ -468,6 +468,19 @@ def read_report_source(
     return read_csv_frame(path.stem, csv_file_source(target), config_dir, dtype=None)
 
 
+def exact_frame(table: pa.Table) -> Any:
+    """A pandas frame of `table` that keeps every integer exact: the one Arrow-to-pandas point.
+
+    Plain `to_pandas()` and `pd.read_parquet` widen an `int64` column that holds a null to
+    `float64`, which rounds anything above 2**53 and prints `1.0` for `1`. The engine's
+    conversion keeps nullable and nested integers exact (its name says generated tables, but
+    the rule is per integer column, not per table), so every CLI and API site that turns a
+    masked or read table into pandas goes through here."""
+    from decoy_engine import generated_table_to_pandas
+
+    return generated_table_to_pandas(table)
+
+
 def read_file(path: Path, fmt: str, layout: Mapping[str, Any] | None, *, table: str) -> Any:
     """Read one whole file whose format is already decided; returns a `pandas.DataFrame`.
 
@@ -479,9 +492,9 @@ def read_file(path: Path, fmt: str, layout: Mapping[str, Any] | None, *, table: 
         # Absolute, so `resolve_path` does not join a relative path onto its own folder.
         return read_csv_frame(table, csv_file_source(path.resolve()), path.parent, dtype=str)
     if fmt == "parquet":
-        import pandas as pd
+        import pyarrow.parquet as pq
 
-        return pd.read_parquet(path)
+        return exact_frame(pq.read_table(str(path)))
     if fmt == "fixed_width" and layout is not None:
         from decoy_engine import read_fixed_width
 
