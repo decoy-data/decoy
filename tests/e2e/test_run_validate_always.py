@@ -94,7 +94,7 @@ def spies(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return calls
 
 
-def _plan_error(code: Any, message: str = "forced") -> Any:
+def _plan_error(code: object, message: str = "forced") -> Any:
     """A registered code only: engine 0.28.19 stores any other as `unregistered_reason`."""
     from decoy_engine.plan import PlanCompileError
 
