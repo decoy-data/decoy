@@ -176,11 +176,9 @@ def test_c1_3_chunked_when_over_large_string_equals_the_whole_frame_run(
                         "columns": [
                             {
                                 "name": "c",
-                                # Engine 0.28.18 refuses a `when`-gated `categorical` over a
-                                # `large_string` source (its source type must be `string`), so the
-                                # whole-frame leg uses `hash`.
-                                "strategy": "hash",
+                                "strategy": "categorical",
                                 "namespace": "ns_c",
+                                "provider_config": {"categories": ["x", "y", "z"]},
                                 "when": "keep == 'A'",
                             },
                             {"name": "keep", "strategy": "passthrough"},

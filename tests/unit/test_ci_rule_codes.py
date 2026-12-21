@@ -60,7 +60,31 @@ def _literals(node: ast.AST) -> list[str]:
         return [] if bound is None else _reason_argument_literals(bound, bound)
     if isinstance(node, ast.Constant):
         return [node.value] if isinstance(node.value, str) else []
+    if isinstance(node, ast.IfExp):
+        return _conditional_literals(node)
     return [s for child in ast.iter_child_nodes(node) for s in _literals(child)]
+
+
+def _conditional_literals(node: ast.IfExp) -> list[str]:
+    """Literals of `a if test else b`: the branches, and the test only when a branch forwards it.
+
+    A comparison such as `outcome == "oom_killed"` picks between two values; its literal is
+    the selector, not a code, so the test is skipped. When a branch is the checked value itself
+    (`raw if raw in ("new_code", "other_code") else "fallback"`), the membership literals can
+    reach the wire through that branch, so they are read too."""
+    parts = [node.body, node.orelse]
+    if _forwards_checked_value(node):
+        parts.insert(0, node.test)
+    return [s for part in parts for s in _literals(part)]
+
+
+def _forwards_checked_value(node: ast.IfExp) -> bool:
+    """True when a branch repeats the expression the test compares (its left side)."""
+    test = node.test
+    if not isinstance(test, ast.Compare):
+        return True  # An unknown test shape: keep its literals rather than risk a blind spot.
+    checked = ast.dump(test.left)
+    return any(ast.dump(branch) == checked for branch in (node.body, node.orelse))
 
 
 def _bound_reason(call: ast.Call) -> ast.AST | None:
@@ -93,7 +117,9 @@ def _registry_codes() -> set[str]:
 # `ScanSourceError(table, cause_class)` names the table (`"relationships"` for the declared
 # relationships scan, engine #422); its wire code is the class's own. `UnicodeDecodeError` is the
 # standard library's: its first argument is the encoding name (`"utf-8"`, engine 0.28.6).
-_FIRST_ARG_NOT_A_CODE = frozenset({"ScanSourceError", "UnicodeDecodeError"})
+# `IntRangeError(reason)` (engine 0.28.19, `internal/exact_values/_ints.py`) names one of three range
+# tokens; the caller maps it to a registered reason before anything is raised to a user.
+_FIRST_ARG_NOT_A_CODE = frozenset({"ScanSourceError", "UnicodeDecodeError", "IntRangeError"})
 
 
 # Engine tables whose keys are strategy names and whose values are row-error prose, not code
@@ -305,12 +331,20 @@ def test_the_engine_code_set_is_not_vacuous() -> None:
     [
         # The family word is a lookup key; the code element is a real code and is kept.
         ('ReasonRecord.for_reason(("route", "some_code"))', ["some_code"]),
-        # Every literal of a conditional is read, its test too: a branch can return the value
-        # the test checked, so no part of it is known not to be a code.
+        # A conditional selects between its branches; the literal it compares is a selector.
+        ('ReasonRecord.for_reason("a" if outcome == "oom_killed" else "b")', ["a", "b"]),
+        # The same holds when the checked expression is a call, as in the engine's envelope read.
         (
-            'ReasonRecord.for_reason("a" if outcome == "oom_killed" else "b")',
-            ["oom_killed", "a", "b"],
+            'ReasonRecord.for_reason(X if env.get("outcome") == "oom_killed" else Y)',
+            [],
         ),
+        # A branch that forwards the checked value keeps the membership literals.
+        (
+            'ReasonRecord.for_reason(raw if raw in ("a", "b") else "c")',
+            ["a", "b", "c"],
+        ),
+        # A test that is not a comparison is not known to be a selector, so it is read.
+        ('ReasonRecord.for_reason("a" if flag("z") else "b")', ["z", "a", "b"]),
         # `reason=` binds the same parameter as the first positional argument.
         ('ReasonRecord.for_reason(reason=("route", "some_code"))', ["some_code"]),
         # `phase` and `context` are not code-bearing, as before 0.28.18.
@@ -341,6 +375,7 @@ def test_the_full_scanner_reads_every_reason_spelling_the_same_way(source: str) 
 
 
 def test_a_branch_that_returns_the_checked_value_keeps_every_code() -> None:
+    # Seed: all three codes reach the scan, as before the conditional rule narrowed the test.
     source = 'emit(code=raw if raw in ("new_code", "other_code") else "fallback")'
     assert _literal_codes_in("seed.py", ast.parse(source)) == {
         "new_code",
