@@ -22,19 +22,15 @@ def is_out_of_memory(exc: BaseException) -> bool:
     return isinstance(exc, (MemoryError, pa.ArrowCapacityError))
 
 
-_UNREADABLE_MESSAGE = (
-    "a source value cannot be read. The text names no column or value, because the library "
-    "error quotes the cell. Fix the source value."
-)
-
-
 def value_free_error(exc: Exception) -> Exception | None:
     """A value-free replacement for a failure that can quote a source cell, or None.
 
     Two kinds qualify. An engine error with the code `chunked_passthrough_value_unrepresentable`
-    chains the cell-quoting library error as its cause: it is rebuilt with the fixed words below
-    and no cause, because its own message can quote the cell too. A read failure the engine leaves uncoded (a csv decode or parse error, a corrupt
-    gzip or xz member, a Parquet decoder error) is replaced by that same code with fixed words.
+    chains the cell-quoting library error as its cause: it is rebuilt with the registry text of
+    its code and no cause, because the chained error can quote the cell. A read failure the
+    engine leaves uncoded (a csv decode or parse error, a corrupt gzip or xz member, a Parquet
+    decoder error) is replaced by that same code. Engine 0.28.19 drops free text, so the
+    replacement carries the registry text only.
 
     A decoder failure is an `OSError` (or a subclass such as `gzip.BadGzipFile`) with no errno,
     and its text can quote source bytes. A missing or unreadable file has an errno, and the CLI's
@@ -53,7 +49,7 @@ def value_free_error(exc: Exception) -> Exception | None:
     if is_out_of_memory(exc):
         return None
     if isinstance(exc, ExecutionError):
-        return ExecutionError(code=code, message=_UNREADABLE_MESSAGE) if exc.code == code else None
+        return ExecutionError(code=code) if exc.code == code else None
     if getattr(exc, "code", None) is not None:
         return None
     read_types: tuple[type[Exception], ...] = (
@@ -70,5 +66,5 @@ def value_free_error(exc: Exception) -> Exception | None:
     # type test. The CLI's own OSErrors carry a `code` (returned above) or an errno.
     decoder_oserror = isinstance(exc, OSError) and exc.errno is None
     if decoder_oserror or isinstance(exc, read_types):
-        return ExecutionError(code=code, message=_UNREADABLE_MESSAGE)
+        return ExecutionError(code=code)
     return None

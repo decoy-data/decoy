@@ -94,7 +94,8 @@ def spies(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return calls
 
 
-def _plan_error(code: str, message: str = "forced") -> Any:
+def _plan_error(code: Any, message: str = "forced") -> Any:
+    """A registered code only: engine 0.28.19 stores any other as `unregistered_reason`."""
     from decoy_engine.plan import PlanCompileError
 
     return PlanCompileError(code, "tables.customers", message)
@@ -129,15 +130,17 @@ def _schema(tmp_path: Path, mp: pytest.MonkeyPatch) -> Path:
 
 def _config_only(tmp_path: Path, mp: pytest.MonkeyPatch) -> Path:
     def boom(*_a: Any, **_k: Any) -> Any:
-        raise _plan_error("synthetic_config_check")
+        raise _plan_error("orphan_fk_policy_missing")
 
     mp.setattr("decoy_engine.run_config_only_checks", boom)
     return _write(tmp_path, _cfg(tmp_path))
 
 
 def _ner_absent(tmp_path: Path, mp: pytest.MonkeyPatch) -> Path:
+    from decoy_engine import reasons
+
     def boom(*_a: Any, **_k: Any) -> Any:
-        raise _plan_error("ner_spacy_not_installed")
+        raise _plan_error(reasons.provider.NER_SPACY_NOT_INSTALLED)
 
     mp.setattr("decoy_engine.run_config_only_checks", boom)
     return _write(tmp_path, _cfg(tmp_path))
@@ -145,7 +148,7 @@ def _ner_absent(tmp_path: Path, mp: pytest.MonkeyPatch) -> Path:
 
 def _compile_error(tmp_path: Path, mp: pytest.MonkeyPatch) -> Path:
     def boom(*_a: Any, **_k: Any) -> Any:
-        raise _plan_error("synthetic_compile_failure")
+        raise _plan_error("unknown_provider")
 
     mp.setattr("decoy_engine.plan.compile_plan", boom)
     return _write(tmp_path, _cfg(tmp_path))
@@ -177,9 +180,9 @@ _MATRIX: list[tuple[str, Callable[[Path, pytest.MonkeyPatch], Path], int, str | 
     ("yaml_list", _yaml_list, EXIT_INPUT, "yaml.not_mapping"),
     ("variable_token", _variable_token, EXIT_INPUT, "config.variable_token"),
     ("schema", _schema, EXIT_INPUT, None),
-    ("config_only", _config_only, EXIT_INPUT, "synthetic_config_check"),
+    ("config_only", _config_only, EXIT_INPUT, "orphan_fk_policy_missing"),
     ("ner_absent", _ner_absent, EXIT_INPUT, "missing_extra"),
-    ("compile_error", _compile_error, EXIT_INPUT, "synthetic_compile_failure"),
+    ("compile_error", _compile_error, EXIT_INPUT, "unknown_provider"),
     ("missing_source", _missing_source, EXIT_INPUT, "source.customers.exists"),
     ("unreadable_source", _unreadable_source, EXIT_INPUT, "capacity_source_unprofilable"),
     ("fan_in", _fan_in, EXIT_CAPACITY, "out_of_core_fanin_exceeds_budget"),

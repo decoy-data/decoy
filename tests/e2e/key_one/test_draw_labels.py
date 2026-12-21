@@ -171,7 +171,7 @@ pipeline demo {
   seed 42
 
   mask people from csv("%s", header: true) to csv("%s") {
-    {first_name, last_name, email} : faker(composite_name_email) in n positional
+    {first_name, last_name, email} : faker(composite_name_email) in n
   }
 }
 """
@@ -179,7 +179,7 @@ pipeline demo {
 
 @pytest.fixture
 def composite_pipeline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A valid positional composite group, compiled from `.decoy` text by the real compiler."""
+    """A valid composite group, compiled from `.decoy` text by the real compiler."""
     from decoy.lang import compile_text
 
     monkeypatch.setenv(TEST_MASK_SECRET_ENV, TEST_MASK_SECRET)
@@ -199,24 +199,23 @@ def composite_pipeline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return write_config(tmp_path / "composite.yaml", config)
 
 
-_COMPOSITE_KEYS = {("people", c): "by position" for c in ("first_name", "last_name", "email")}
+_COMPOSITE_KEYS = {("people", c): "by value" for c in ("first_name", "last_name", "email")}
 
 
-def test_a_positional_composite_is_by_position_on_every_surface(
-    composite_pipeline: Path, tmp_path: Path
-) -> None:
+def test_a_composite_is_by_value_on_every_surface(composite_pipeline: Path, tmp_path: Path) -> None:
+    """Engine 0.28.19 keys a composite group on the tuple of its members: no group is by position."""
     ran = runner.invoke(app, ["run", str(composite_pipeline), "--json"])
     assert ran.exit_code == 0, ran.output
     assert _draws(json.loads(ran.stdout)["draws"]) == _COMPOSITE_KEYS
 
     card = runner.invoke(app, ["run", str(composite_pipeline)], env={"COLUMNS": "200"})
     assert card.exit_code == 0, card.output
-    assert "0 by value, 3 by position" in " ".join(card.output.split())
+    assert "3 by value, 0 by position" in " ".join(card.output.split())
     lines = {
         ln.split()[0]: " ".join(ln.split()[1:]) for ln in card.output.splitlines() if "." in ln[:20]
     }
     for column in ("first_name", "last_name", "email"):
-        assert lines[f"people.{column}"] == "by position"
+        assert lines[f"people.{column}"] == "by value"
 
     profile = _profile(composite_pipeline, tmp_path / "profile.json")
     explained = runner.invoke(
@@ -234,7 +233,7 @@ def test_a_positional_composite_is_by_position_on_every_surface(
     assert explained.exit_code == 0, explained.output
     columns = {c["name"]: c for t in json.loads(explained.stdout)["tables"] for c in t["columns"]}
     assert {n: c["draw"] for n, c in columns.items()} == {
-        c: "by position" for c in ("first_name", "last_name", "email")
+        c: "by value" for c in ("first_name", "last_name", "email")
     }
 
 

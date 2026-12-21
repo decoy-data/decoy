@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from decoy.lang import LangError, compile_text, convert_config, format_text, lower_text
+from decoy.lang import (
+    ConvertError,
+    LangError,
+    compile_text,
+    convert_config,
+    format_text,
+    lower_text,
+)
 
 _BASE = """decoy 1
 
@@ -102,11 +109,12 @@ def test_option_cannot_spell_the_word_as_an_option() -> None:
     assert caught.value.diagnostics[0].code == "lang.option_not_allowed"
 
 
-def test_convert_prints_positional_for_an_explicit_false() -> None:
+def test_convert_refuses_a_positional_composite_group() -> None:
+    """`convert` checks the config with the engine, so the one place `positional` could appear
+    (a composite group, since 0.28.19 refuses a plain `faker`) is refused too."""
     config = lower_text(_rule(f"{_GROUP} positional")).config
-    text = convert_config(config)
-    assert "positional" in text
-    assert lower_text(text).config == config
+    with pytest.raises(ConvertError):
+        convert_config(config)
 
 
 def test_convert_prints_deterministic_for_true_and_nothing_for_absent() -> None:

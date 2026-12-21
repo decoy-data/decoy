@@ -174,10 +174,11 @@ def test_g2_preflight_json_and_human(tmp_path: Path, monkeypatch: pytest.MonkeyP
 
 
 def test_g3_ner_missing_extra_text_and_code() -> None:
+    from decoy_engine import reasons
     from decoy_engine.plan import PlanCompileError
 
     code, text = plan_compile_error_fields(
-        PlanCompileError("ner_spacy_not_installed", "", CANARY), None
+        PlanCompileError(reasons.provider.NER_SPACY_NOT_INSTALLED, "", CANARY), None
     )
     assert code == "missing_extra"
     assert render(text) == (
