@@ -104,8 +104,8 @@ def test_fit_unreadable_csv_names_an_ordinary_file(tmp_path) -> None:
     bad.write_text(f"a,b\n1,2,{CANARY}\n", encoding="utf-8")
     human, js = _both(["fit", str(bad)])
     assert human.exit_code == js.exit_code == EXIT_INPUT
-    assert _error_line(human) == f"error: could not read {bad} as a CSV."
-    assert _json_error(js)["error"] == f"could not read {bad} as a CSV."
+    assert _error_line(human) == "error: could not read the source file as a CSV."
+    assert _json_error(js)["error"] == "could not read the source file as a CSV."
     assert CANARY not in _streams(human) + _streams(js)
 
 
@@ -142,8 +142,8 @@ def test_fit_dp_read_failure_shares_the_csv_refusal(tmp_path, monkeypatch) -> No
     monkeypatch.setattr(command, "read_fit_csv", read)
     human, js = _both(["fit", str(src), *_dp_args("--dp-text", "a")])
     assert human.exit_code == js.exit_code == EXIT_INPUT
-    assert _error_line(human) == f"error: could not read {src} as a CSV."
-    assert _json_error(js)["error"] == f"could not read {src} as a CSV."
+    assert _error_line(human) == "error: could not read the source file as a CSV."
+    assert _json_error(js)["error"] == "could not read the source file as a CSV."
     assert CANARY not in _streams(human) + _streams(js)
 
 
@@ -152,11 +152,11 @@ def test_fit_dp_changed_source_and_missing_columns_are_typed(tmp_path, monkeypat
     src = _csv(tmp_path / "s.csv")
     human, js = _both(["fit", str(src), *_dp_args("--dp-text", "a", "--dp-text", "a.b")])
     assert human.exit_code == js.exit_code == EXIT_INPUT
-    # a name the display rule refuses is withheld, a bare name shows
-    assert _json_error(js)["error"] == "declared DP column(s) not in the CSV: <withheld>."
+    # the rejected names are never echoed
+    assert _json_error(js)["error"] == "declared DP column(s) not in the CSV."
     assert _json_error(js)["code"] == "dp_schema_column_missing"
     human, js = _both(["fit", str(src), *_dp_args("--dp-text", "a", "--dp-text", "zed")])
-    assert _json_error(js)["error"] == "declared DP column(s) not in the CSV: zed."
+    assert _json_error(js)["error"] == "declared DP column(s) not in the CSV."
     assert _json_error(js)["hint"].startswith("each --dp-number/--dp-flag/--dp-text column")
 
     import decoy.cli.fit._command as command
@@ -204,7 +204,7 @@ def test_fit_dp_refusal_text_is_typed(tmp_path) -> None:
 
 
 def test_fit_error_context_collapses_a_url_shaped_path(tmp_path, monkeypatch) -> None:
-    """The context `source` shows the path as `display_path` does: no password in any stream."""
+    """A rejected path is not echoed: no password in any stream, and no `source` member."""
     monkeypatch.chdir(tmp_path)
     folder = tmp_path / "https:" / "user:PW_CANARY@host"
     folder.mkdir(parents=True)
@@ -214,7 +214,7 @@ def test_fit_error_context_collapses_a_url_shaped_path(tmp_path, monkeypatch) ->
     assert js.exit_code == EXIT_INPUT
     doc = _streams(js) + _streams(human)
     assert "PW_CANARY" not in doc
-    assert _json_error(js)["source"].startswith("https://")
+    assert "source" not in _json_error(js)
 
 
 def test_fidelity_flag_errors_never_echo_the_value(tmp_path) -> None:
@@ -235,7 +235,7 @@ def test_fidelity_policy_refusals_are_typed(tmp_path, monkeypatch) -> None:
     listed.write_text("- a\n- b\n", encoding="utf-8")
     base = ["report", "fidelity", str(src), str(out), "--json", "--policy"]
     body = _json_error(runner.invoke(app, [*base, str(listed)]))
-    assert body["error"] == f"--policy {listed} must be a YAML/JSON mapping."
+    assert body["error"] == "the --policy file must be a YAML/JSON mapping."
     bad = tmp_path / "bad.yaml"
     bad.write_text(f"version: 2\nsecret: [{CANARY}\n", encoding="utf-8")
     result = runner.invoke(app, [*base, str(bad)])
@@ -255,7 +255,7 @@ def test_fidelity_policy_refusals_are_typed(tmp_path, monkeypatch) -> None:
 
     monkeypatch.setattr(Path, "read_text", read)
     result = runner.invoke(app, [*base, str(listed)])
-    assert _json_error(result)["error"] == f"could not read --policy {listed}."
+    assert _json_error(result)["error"] == "could not read the --policy file."
     assert CANARY not in _streams(result)
 
 
@@ -277,7 +277,7 @@ def test_fidelity_read_failures_show_the_class_and_a_shown_path(
     monkeypatch.setattr(fidelity, "read_report_source", read)
     human, js = _both(["report", "fidelity", str(src), str(out)])
     assert human.exit_code == js.exit_code == EXIT_INPUT
-    assert _json_error(js)["error"] == f"could not read {target}: ValueError."
+    assert _json_error(js)["error"] == f"could not read the {which} CSV: ValueError."
     assert CANARY not in _streams(human) + _streams(js)
 
 

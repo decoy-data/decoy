@@ -181,7 +181,7 @@ class ScanSaveRequest:
         if self.save:
             check_savable(descriptors)
 
-    def open(self, state: OutputState, where: Mapping[str, Any]) -> ScanSaving | None:
+    def open(self, state: OutputState) -> ScanSaving | None:
         """Resolve the library and take the detail folder, before any file is read or written.
         None when no save option was given. A refusal exits with the usage code."""
         if not self.active:
@@ -203,7 +203,6 @@ class ScanSaveRequest:
                 "scan",
                 failure or _scan_text.detail_failed(None),
                 hint=_scan_text.detail_off_hint(),
-                context=where,
             )
             raise typer.Exit(code=EXIT_INPUT)
         return ScanSaving(self, root, problem, library, allocation, project)
@@ -264,12 +263,10 @@ class ScanSaving:
         if self.library is not None and self.detail is not None:
             self.library.delete_scratch(self.detail.path)
 
-    def persist(
-        self, state: OutputState, where: Mapping[str, Any], core: Mapping[str, Any], result: ScanSet
-    ) -> SaveOutcome:
+    def persist(self, state: OutputState, core: Mapping[str, Any], result: ScanSet) -> SaveOutcome:
         """Write what was asked, after every table scanned. A failed record save warns and keeps
         the exit code (plan 4.17); a failed detail write is a runtime failure (exit 3)."""
-        detail = self._write_detail(state, where, result) if self.detail is not None else None
+        detail = self._write_detail(state, result) if self.detail is not None else None
         if not self.request.save:
             return SaveOutcome("skipped", self.root, detail=detail)
         if self.root is None or self.project is None:
@@ -291,7 +288,7 @@ class ScanSaving:
             return SaveOutcome("failed", self.root, None, stored.code, detail)
         return SaveOutcome("saved", self.root, stored.scan, None, detail)
 
-    def _write_detail(self, state: OutputState, where: Mapping[str, Any], result: ScanSet) -> Path:
+    def _write_detail(self, state: OutputState, result: ScanSet) -> Path:
         from decoy.cli.library import LibraryError
 
         assert self.detail is not None
@@ -309,7 +306,6 @@ class ScanSaving:
                 "scan",
                 _scan_text.detail_not_written(),
                 code=failure,
-                context=where,
             )
             raise typer.Exit(code=EXIT_RUNTIME)
         return self.detail.path / DETAIL_FILE

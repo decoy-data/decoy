@@ -481,11 +481,11 @@ def test_rows_53_54_62_project_refusals_name_no_carrier(tmp_path: Path, row: str
     carrier = proj / "https:" / "h" / "hook" / marker
     project = None
     if row == "53":
-        ev, kind, start = carrier, "project_not_found", "(remote location) records paths relative"
+        ev, kind, start = carrier, "project_not_found", "the manifest records paths relative"
         _bound(ev, pipeline, "e.json", "p.yaml")
     elif row == "54":
         (proj / "decoy.yaml").write_text("kind: decoy-project/v1\n", encoding="utf-8")
-        ev, kind, start = carrier, "project_mismatch", "(remote location) is not where its run"
+        ev, kind, start = carrier, "project_mismatch", "the manifest is not where its run"
         _bound(ev, pipeline, "ev/other.json", "p.yaml")
         project = proj
     else:
@@ -548,7 +548,7 @@ def test_a6_verify_reads_raw_where_display_differs(tmp_path: Path, name: str) ->
     err = human.stderr if human.stderr_bytes is not None else human.output
     first = err.splitlines()[0]
     assert first == (
-        "error: integrity check failed: fingerprint mismatch, 1 fingerprint(s) changed in ev.json"
+        "error: integrity check failed: fingerprint mismatch, 1 fingerprint(s) changed"
     )
 
 

@@ -75,12 +75,8 @@ def _manifest(d: Path, project: bool = False) -> Path:
 
 
 def _parse_text(path: Path) -> str:
-    """The parse refusal for `path`: its name when the whole path passes the path rule, else none."""
-    from decoy._safe_messages import path_text
-
-    if path_text(str(path)) is None:
-        return "could not parse the manifest as JSON"
-    return f"could not parse {path.name} as JSON: not valid JSON"
+    """The parse refusal for any `path`: fixed wording, the typed file is never named."""
+    return "could not parse the manifest as JSON: not valid JSON"
 
 
 def _decoder_error(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -126,7 +122,7 @@ def test_url_shaped_file_shows_no_location(tmp_path: Path) -> None:
     bad.write_text("{not json", encoding="utf-8")
     with pytest.raises(ManifestError) as caught:
         read_manifest(bad)
-    assert manifest_refusal(caught.value) == "could not parse the manifest as JSON"
+    assert manifest_refusal(caught.value) == "could not parse the manifest as JSON: not valid JSON"
 
 
 # --- the whole operand is checked before its base name is shown ---------------------------------
@@ -140,12 +136,15 @@ def test_share_shaped_manifest_path_shows_no_file_name(tmp_path: Path) -> None:
     operand = "/" + str(real)  # a leading `//` reads as a share, yet reaches the real file
     with pytest.raises(ManifestError) as caught:
         read_manifest(Path(operand))
-    assert manifest_refusal(caught.value) == "could not parse the manifest as JSON"
+    assert manifest_refusal(caught.value) == "could not parse the manifest as JSON: not valid JSON"
     as_json, human = _both(["report", "show", operand])
     assert as_json.exit_code == human.exit_code == EXIT_INPUT
     for r in (as_json, human):
         assert name not in r.stdout + r.stderr
-    assert json.loads(as_json.stdout)["error"] == "could not parse the manifest as JSON"
+    assert (
+        json.loads(as_json.stdout)["error"]
+        == "could not parse the manifest as JSON: not valid JSON"
+    )
 
 
 def test_verify_mismatch_line_shows_no_name_for_a_share_shaped_path(tmp_path: Path) -> None:

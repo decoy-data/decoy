@@ -75,6 +75,7 @@ from decoy.cli.scanning import (
     resolve_sources,
     scan_descriptors,
 )
+from decoy.operands import TABLE_NAME_REFUSED, config_text, name_refused, refuse_api_identities
 
 __all__ = [
     "ConfigValidationError",
@@ -139,7 +140,8 @@ def _load_config_dict(config: Any) -> dict:
 
         return copy.deepcopy(config)
     if isinstance(config, (str, Path)):
-        from decoy._config_file import ConfigFileError, load_config_mapping
+        from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
+        from decoy._safe_messages import render
 
         path = Path(config)
         refusal: ConfigFileError | None = None
@@ -148,8 +150,10 @@ def _load_config_dict(config: Any) -> dict:
         except ConfigFileError as exc:
             refusal = exc
         if refusal is not None:
-            # Raised outside the handler so the library error holds no exception context.
-            raise ConfigValidationError(f"{path}: {refusal.message}")
+            # Raised outside the handler (no exception context). The text is the loader's code,
+            # place and fixed sentence. The config path can hold a credential, so it is not shown.
+            shown = config_refusal(refusal)
+            raise ConfigValidationError(f"{shown['code']}: {render(shown['message'])}")
         return raw
     raise TypeError(f"config must be a path (str/Path) or a dict, got {type(config).__name__}.")
 
@@ -551,6 +555,7 @@ def mask(
     from decoy_engine.config import PipelineConfigError
 
     raw = _load_config_dict(config)
+    refuse_api_identities(raw, data, out, error=ConfigValidationError)
     _validate_mask_secret_ref_shape(raw)
 
     tmp_paths: list[Path] = []
@@ -757,6 +762,8 @@ def scan(
             (a `ValueError`). A `PipelineValidationError` or a dialect `ConfigError` is raised
             the same way.
     """
+    if source_label is not None and name_refused(source_label):
+        raise ScanUsageError(config_text(), code=TABLE_NAME_REFUSED)
     is_frame = isinstance(data, pd.DataFrame)
     if not is_frame and not isinstance(data, (str, Path)):
         raise TypeError(

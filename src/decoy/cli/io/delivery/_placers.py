@@ -20,6 +20,8 @@ if TYPE_CHECKING:
     from decoy_engine.publication import DeliveryStage, StagedMember
     from decoy_engine.safe_output import SafeText
 
+    from decoy.cli.io.delivery._report_destination import ReportDestination
+
 
 class Placer(Protocol):
     """How one kind turns a declared table into a path the writer fills."""
@@ -27,7 +29,9 @@ class Placer(Protocol):
     def place(self, table: str, raw: str) -> Path: ...
     def done(self, table: str, *, ok: bool) -> None: ...
     def staged(self, raw: str) -> Path: ...
-    def report(self, final: Path, write: Callable[[Path], SafeText | None]) -> SafeText | None: ...
+    def report(
+        self, final: ReportDestination, write: Callable[[ReportDestination], SafeText | None]
+    ) -> SafeText | None: ...
     def quarantine(self, config_dict: dict) -> str | None: ...
     def settle_quarantine(self, rows: int) -> None: ...
     def side(self, final: Path) -> Path | None: ...
@@ -52,7 +56,9 @@ class Direct:
     def staged(self, raw: str) -> Path:
         return self._layout.place_target(raw)
 
-    def report(self, final: Path, write: Callable[[Path], SafeText | None]) -> SafeText | None:
+    def report(
+        self, final: ReportDestination, write: Callable[[ReportDestination], SafeText | None]
+    ) -> SafeText | None:
         return write(final)
 
     def quarantine(self, config_dict: dict) -> str | None:
@@ -158,9 +164,11 @@ class Reserved:
         table = self._tables.get(raw)
         return self._stage.staged_path(table) if table else self._layout.place_target(raw)
 
-    def report(self, final: Path, write: Callable[[Path], SafeText | None]) -> SafeText | None:
-        member = self._stage.reserve(None, final.relative_to(self._root).as_posix(), "report")
-        failed = write(member.path)
+    def report(
+        self, final: ReportDestination, write: Callable[[ReportDestination], SafeText | None]
+    ) -> SafeText | None:
+        member = self._stage.reserve(None, final.path.relative_to(self._root).as_posix(), "report")
+        failed = write(final.at(member.path))
         if failed is None:
             member.complete()
         else:

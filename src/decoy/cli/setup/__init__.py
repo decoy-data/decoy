@@ -19,6 +19,7 @@ from decoy.cli.setup import _text
 from decoy.cli.setup._sections import SECTIONS, STEPS
 from decoy.cli.setup._step import SetupAnswers
 from decoy.distribution import lock
+from decoy.ui import prompt
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.theme import accent, hint, success
 
@@ -85,7 +86,7 @@ def _run_steps(state: Any, answers: SetupAnswers) -> dict[str, Any]:
 
 
 def _prompt(label: str, default: str, check: Callable[[str], Any]) -> Any:
-    return typer.prompt(label, default=default, value_proc=check)
+    return prompt.ask(label, default=default, check=check)
 
 
 def _version(existing: dict[str, Any] | None) -> str:

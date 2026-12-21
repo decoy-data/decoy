@@ -11,18 +11,47 @@ topics produce a `did you mean?` hint.
 from __future__ import annotations
 
 from difflib import get_close_matches
+from typing import TYPE_CHECKING, cast
 
 import typer
 from rich.console import Group
 from rich.panel import Panel
 from rich.text import Text
 
+from decoy import operands
+from decoy._safe_messages import name_text
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.topics import Topic as _Topic
 from decoy.cli.topics import build_topics
-from decoy.ui.output import OutputMode, emit_json, setup_output
+from decoy.ui.output import OutputMode, emit_error, emit_json, error_context, setup_output
 from decoy.ui.table import make_table
-from decoy.ui.theme import accent, code, error, hint, info
+from decoy.ui.theme import accent, code, hint, info
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
+
+
+def _unknown_topic() -> "SafeText":
+    from decoy_engine.safe_output import SafeText
+
+    return cast("SafeText", SafeText.const("unknown topic."))
+
+
+def _did_you_mean(topic: str) -> "SafeText":
+    """`topic` is one of the topics this module registers."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template("did you mean {topic}?", texts={"topic": name_text(topic)}),
+    )
+
+
+def _list_topics_hint() -> "SafeText":
+    from decoy_engine.safe_output import SafeText
+
+    return cast("SafeText", SafeText.const("list every topic with `decoy explain`."))
+
 
 _TOPICS: dict[str, _Topic] = build_topics(lambda: _transforms_body())
 
@@ -171,30 +200,15 @@ def explain(
 
     found = _TOPICS.get(topic)
     if found is None:
-        # Levenshtein-style suggestion for unknown topics.
+        # The rejected word is never shown; a suggestion is a registry topic.
         guess = get_close_matches(topic, _TOPICS.keys(), n=1, cutoff=0.5)
-        if state.mode is OutputMode.json:
-            emit_json(
-                state,
-                {
-                    "command": "explain",
-                    "status": "error",
-                    "topic": topic,
-                    "error": f"unknown topic {topic!r}",
-                    "did_you_mean": guess[0] if guess else None,
-                },
-            )
-        elif state.mode is not OutputMode.quiet:
-            state.err_console.print(error("error:"), f"unknown topic {topic!r}.")
-            if guess:
-                state.err_console.print(" ", hint("hint:"), "did you mean", code(guess[0]) + "?")
-            else:
-                state.err_console.print(
-                    " ",
-                    hint("hint:"),
-                    "list every topic with",
-                    code("decoy explain") + ".",
-                )
+        emit_error(
+            state,
+            "explain",
+            _unknown_topic(),
+            hint=_did_you_mean(guess[0]) if guess else _list_topics_hint(),
+            context=error_context(did_you_mean=operands.owned(guess[0]) if guess else None),
+        )
         raise typer.Exit(code=EXIT_INPUT)
 
     if state.mode is OutputMode.json:

@@ -47,6 +47,7 @@ from decoy.cli.project._scan_scaffold import (
     classify_tokens,
     refuse,
     refuse_unusable_names,
+    refuse_unusable_sources,
     report_scaffold,
 )
 from decoy.cli.project._show import SHOW_EPILOG, show_command
@@ -86,6 +87,7 @@ __all__ = [
     "publish_init_files",
     "refuse",
     "refuse_unusable_names",
+    "refuse_unusable_sources",
     "report_scaffold",
     "resolve_destination",
     "run_all",

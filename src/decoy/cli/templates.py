@@ -17,10 +17,11 @@ from difflib import get_close_matches
 
 import typer
 
+from decoy import operands
 from decoy._safe_slots import token_slot
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.templates import get_template, list_templates, template_names
-from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
+from decoy.ui.output import OutputMode, emit_error, emit_json, error_context, setup_output
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, hint
 
@@ -118,7 +119,7 @@ def _show(
                     if guess
                     else SafeText.const("list every template with decoy list templates.")
                 ),
-                context={"did_you_mean": guess[0] if guess else None},
+                context=error_context(did_you_mean=operands.owned(guess[0]) if guess else None),
             )
         raise typer.Exit(code=EXIT_INPUT)
 

@@ -29,7 +29,7 @@ import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, overload
+from typing import Any, Final, overload
 from urllib.parse import urlsplit
 
 _UNKNOWN_LOCATION = "(remote location)"
@@ -366,42 +366,94 @@ def _free_key(name: str, taken: Mapping[str, object]) -> str:
     return f"{name} ({n})"
 
 
-def _copy(value: object, path: tuple[str, ...], fields: LocationFields) -> object:
+# What a `leaf` hook returns for a value it leaves to the default rule.
+LEAF_UNHANDLED: Final = object()
+LeafHook = Callable[[object], object]
+# What a `key` hook returns for an entry it refuses: the entry is left out of the copy.
+ENTRY_WITHHELD: Final = object()
+# `key(mapping, raw_key)` returns the key text to display, or `ENTRY_WITHHELD`.
+KeyHook = Callable[[Mapping[Any, Any], object], object]
+
+
+def _copy(
+    value: object,
+    path: tuple[str, ...],
+    fields: LocationFields,
+    leaf: LeafHook | None = None,
+    key: KeyHook | None = None,
+) -> object:
+    if leaf is not None:
+        handled = leaf(value)
+        if handled is not LEAF_UNHANDLED:
+            return handled
     if isinstance(value, str):
         return display_location(value) if _is_location(path, fields) else display_text(value)
     if isinstance(value, Mapping):
         shown = DisplayCopy()
-        for key, item in value.items():
-            shown[_free_key(display_text(str(key)), shown)] = _copy(item, (*path, str(key)), fields)
+        for member, item in value.items():
+            name: object = str(member)
+            if key is not None:
+                name = key(value, member)
+                if name is ENTRY_WITHHELD:
+                    continue
+            shown[_free_key(display_text(str(name)), shown)] = _copy(
+                item, (*path, str(member)), fields, leaf, key
+            )
         return shown
     if isinstance(value, (list, tuple)):
-        return [_copy(item, (*path, str(i)), fields) for i, item in enumerate(value)]
+        return [_copy(item, (*path, str(i)), fields, leaf, key) for i, item in enumerate(value)]
     return value
 
 
 @overload
-def display_copy(value: str, fields: LocationFields = ...) -> str: ...
+def display_copy(
+    value: str, fields: LocationFields = ..., leaf: LeafHook | None = ..., key: KeyHook | None = ...
+) -> str: ...
 
 
 @overload
-def display_copy(value: Mapping[str, Any], fields: LocationFields = ...) -> DisplayCopy: ...
+def display_copy(
+    value: Mapping[str, Any],
+    fields: LocationFields = ...,
+    leaf: LeafHook | None = ...,
+    key: KeyHook | None = ...,
+) -> DisplayCopy: ...
 
 
 @overload
-def display_copy(value: list[Any] | tuple[Any, ...], fields: LocationFields = ...) -> list[Any]: ...
+def display_copy(
+    value: list[Any] | tuple[Any, ...],
+    fields: LocationFields = ...,
+    leaf: LeafHook | None = ...,
+    key: KeyHook | None = ...,
+) -> list[Any]: ...
 
 
 @overload
-def display_copy(value: object, fields: LocationFields = ...) -> object: ...
+def display_copy(
+    value: object,
+    fields: LocationFields = ...,
+    leaf: LeafHook | None = ...,
+    key: KeyHook | None = ...,
+) -> object: ...
 
 
-def display_copy(value: object, fields: LocationFields = frozenset()) -> object:
+def display_copy(
+    value: object,
+    fields: LocationFields = frozenset(),
+    leaf: LeafHook | None = None,
+    key: KeyHook | None = None,
+) -> object:
     """A display copy of `value`: str to str, a list or tuple to a list, a dict to `DisplayCopy`.
 
     A string at a key path in `fields` is a location (`display_location`); every other string
-    and every key is text (`display_text`). Two keys that display alike stay apart.
+    and every key is text (`display_text`). Two keys that display alike stay apart. `leaf`, when
+    given, sees every value first (the top one, each member and each item); it returns the value
+    to use, or `LEAF_UNHANDLED` to leave that value to the rules above. `key`, when given, sees
+    each mapping and the raw key of each entry before it is displayed; it returns the key text
+    to use, or `ENTRY_WITHHELD` to leave the entry out. The defaults keep every other caller as is.
     """
-    return _copy(value, (), fields)
+    return _copy(value, (), fields, leaf, key)
 
 
 @overload

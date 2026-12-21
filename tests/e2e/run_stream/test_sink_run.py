@@ -151,9 +151,9 @@ def test_at_s1h_an_empty_csv_source_delivers_a_header_and_no_rows(
         assert got[1] == []
 
 
-# AT-S1m: two streamed tables, one with a name the report declines ------------------------------
+# AT-S1m: two streamed tables, one with a name the report declines (a space: legal, not a bare word) ------------------------------
 
-DECLINED = "sales@west"
+DECLINED = "sales west"
 
 
 def _two_tables(tmp_path: Path, kind: str) -> Path:

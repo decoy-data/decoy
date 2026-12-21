@@ -642,8 +642,8 @@ def test_dispatch_email_target_host_is_domain_only():
     assert "ops" not in results[0].target_host
 
 
-def test_webhook_refusal_logs_bare_host_without_port(caplog):
-    """The log line names the host only; the port is not part of it."""
+def test_webhook_refusal_logs_no_host_or_port(caplog):
+    """The log line names neither the host nor the port: both come from the URL the user typed."""
     from decoy.notify import send_webhook
 
     with caplog.at_level("WARNING", logger="decoy.notify"):
@@ -653,5 +653,6 @@ def test_webhook_refusal_logs_bare_host_without_port(caplog):
                 {"kind": "run_completed"},
                 _sleep=lambda _s: None,
             )
-    assert "hooks.example.com" in caplog.text
+    assert "webhook unreachable" in caplog.text
+    assert "hooks.example.com" not in caplog.text
     assert "8443" not in caplog.text

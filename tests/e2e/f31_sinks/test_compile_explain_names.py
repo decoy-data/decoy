@@ -46,7 +46,8 @@ def test_explain_withholds_a_credential_table_and_column(tmp_path: Path) -> None
     as_json, human = _both(["validate", "compile", str(config), "--explain"])
     for result in (as_json, human):
         assert PW not in result.output, result.output
-    assert "<withheld>" in as_json.output and as_json.exit_code == 0
+    # A credential table name never reaches a compile: it is refused where it enters (round 11).
+    assert "config.table_name_refused" in as_json.output and as_json.exit_code != 0
 
 
 def test_explain_still_shows_a_bare_name(tmp_path: Path) -> None:

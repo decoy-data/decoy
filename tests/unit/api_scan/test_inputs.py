@@ -214,6 +214,6 @@ def test_at13_a_bad_layout_list_reads_as_a_bad_layout_file(
     with pytest.raises(ValueError) as from_list:
         decoy.scan(path, layout=bad)
     assert from_file.value.__cause__ is None and from_list.value.__cause__ is None
-    assert str(from_file.value).replace("layout file bad.yaml", "the layout list") == str(
+    assert str(from_file.value).replace("the layout file", "the layout list") == str(
         from_list.value
     )

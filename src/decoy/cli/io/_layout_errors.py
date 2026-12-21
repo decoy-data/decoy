@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING, Generic, ParamSpec, Union, cast
 
+from decoy import operands
 from decoy._display import Loc
 from decoy._safe_messages import (
     joined,
@@ -201,7 +202,7 @@ def _where(value: object) -> SafeText:
 
 def _name(value: object) -> SafeText:
     """A name the user chose, through the one display rule. Only an exact `str` is a name."""
-    if type(value) is not str:
+    if type(value) not in (str, operands.Owned):
         return record_sink_miss("layout.operand")
     return name_text(value)
 

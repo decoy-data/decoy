@@ -394,7 +394,7 @@ def test_k3_a_typed_first_finding_builds_a_typed_summary() -> None:
         "Run `decoy validate CONFIG` for the full report."
     )
     assert message_of(exc) is not None
-    assert exc.messages[0]["message"] == "a fixed refusal."
+    assert str(exc.messages[0]["message"]) == "a fixed refusal."
 
 
 def test_k3_a_typed_first_finding_gives_a_typed_summary() -> None:

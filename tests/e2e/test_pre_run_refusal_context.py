@@ -27,6 +27,24 @@ MESSAGES = [
 ]
 
 
+def _typed_messages() -> list:
+    from decoy_engine.safe_output import SafeText
+
+    from decoy._safe_messages import token_text
+    from decoy.ui.output import error_context
+
+    return [
+        error_context(
+            layer=token_text(m["layer"]),
+            severity=token_text(m["severity"]),
+            code=token_text(m["code"]),
+            message=SafeText.const(m["message"]),
+            location=None,
+        )
+        for m in MESSAGES
+    ]
+
+
 def _refusal(exit_code: int, code: str | None, extra: str | None = None) -> PreRunCheckError:
     kind = "capacity" if exit_code == EXIT_CAPACITY else "validation"
     return PreRunCheckError(
@@ -35,7 +53,7 @@ def _refusal(exit_code: int, code: str | None, extra: str | None = None) -> PreR
         error_kind=kind,
         code=code,
         extra=extra,
-        messages=MESSAGES,
+        messages=_typed_messages(),
     )
 
 
@@ -66,7 +84,7 @@ def test_run_emits_the_refusal_code_and_every_message(
     assert doc["error_kind"] == kind
     assert doc["messages"] == MESSAGES
     assert list(doc) == [
-        "command", "status", "error", "code", "config", "mode", "error_kind", "messages",
+        "command", "status", "error", "code", "mode", "error_kind", "messages",
         "result", "result_status",
     ]  # fmt: skip
 
@@ -114,5 +132,5 @@ def test_tokenize_emits_the_first_layout_code_and_every_message(tmp_path: Path) 
     assert doc["code"] == "layout.first_code"
     assert [m["code"] for m in doc["messages"]] == ["layout.first_code", "layout.second_code"]
     assert list(doc)[:4] == ["command", "status", "error", "code"]
-    assert doc["config"] == str(cfg)
+    assert "config" not in doc  # the rejected operand is not echoed
     assert json.dumps(doc).count('"layout.first_code"') >= 2

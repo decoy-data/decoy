@@ -76,9 +76,11 @@ def test_p3_typed_problems_render_in_both_modes(
         assert captured.err.splitlines()[:2] == ["error: [code.x] typed", "  hint: fix"]
 
 
-def test_p5_the_json_context_holds_rendered_strings() -> None:
-    """Mutation: the JSON context reads `p.message` unrendered. The JSON encoder would print a
-    `SafeText` too, so only the recorded arguments show it."""
+def test_p5_the_json_context_holds_typed_text() -> None:
+    """Mutation: the JSON context reads a plain string for a problem field. Each entry holds typed
+    text, so the one sink check renders it; an empty hint adds no member."""
+    from decoy_engine.safe_output import SafeText
+
     problems = [
         Problem("code.x", _typed("first"), _typed("fix one")),
         Problem("code.y", _typed("second"), _typed("")),
@@ -90,11 +92,11 @@ def test_p5_the_json_context_holds_rendered_strings() -> None:
     ):
         refuse(_state(json_=True), "fmt", problems)
     nested = emit.call_args.kwargs["context"]["problems"]
-    assert nested == [
+    assert [{k: str(v) for k, v in entry.items()} for entry in nested] == [
         {"code": "code.x", "message": "first", "hint": "fix one"},
         {"code": "code.y", "message": "second"},
         {"code": "code.z", "message": "third"},
     ]
     for entry in nested:
         for value in entry.values():
-            assert type(value) is str
+            assert type(value) is SafeText

@@ -25,6 +25,7 @@ LOADER_LITERALS = {
     "yaml.empty",
     "yaml.not_mapping",
     "config.variable_token",
+    "config.table_name_refused",
 }
 # One case per allowed code: the code and the message its producer builds from checked slots.
 CASES: dict[str, str] = {code: f"fixed text of {code}" for code in sorted(checked_text_codes())}

@@ -63,6 +63,80 @@ These ship and work, and their names and shape may change in a 1.x minor release
 | Python API: `PreScanFailedError` | `SURFACE_MODULES` in `src/decoy/_stability.py` | engine `decoy_engine.profiling` (re-exported by `src/decoy/api.py`) | `tests/e2e/pre_scan_run/test_mask_api.py`, `tests/sentry/release/test_public_census.py` |
 | Engine experimental surfaces in the bundle: the connector SDK (`decoy_engine.sdk`) and the provider registration functions | engine contract 3.6, engine `decoy_engine.contracts.stability` | engine `decoy_engine.sdk` | `tests/sentry/release/test_public_census.py` (no frozen CLI name is an engine experimental object, decided by the engine seam) |
 
+## Table identity admission (F31, breaking, pre-release, 2026-12-20)
+
+A table identity is admitted once, where it enters the CLI, by `decoy_engine.reasons.approve_name`.
+A name with `/ \ ; = @` or `://`, a control character (a trailing newline too), no characters or
+more than 128 is refused with `config.table_name_refused` and fixed text that names the place
+(`tables.0.name`, `validators.0.columns`, `data`, `out`), never the name. Dots, spaces, Unicode and
+up to 128 characters stay legal. The rule covers `tables[*].name`, the keys of `sources` and
+`targets`, validator `columns` keys, relationship `parent.table` and `children[*].table`,
+generated-column `reference_table`, `subset.seeds[*].table` and `post_scan.dismissed[*].table`, in a
+YAML or `.decoy` pipeline (every command that loads one), and the `config` dict, `data` and `out`
+keys of `decoy.mask()` (`ConfigValidationError`) and the `source_label` of `decoy.scan()`
+(`ScanUsageError`). A positional source file whose name fails the rule is refused the same way by
+`decoy scan`, `decoy init` (including `--preset generate`), `decoy report fidelity` and a configless
+or configured `decoy report integrity`; the generated-column `from_table` option is admitted like
+`reference_table`; no character is replaced. Readers of evidence and library records written earlier are unchanged.
+
+## Lookups in a failed or findings `run` (F31)
+
+A `run` that fails, or that completes with findings (exit 4), prints no text derived from an
+operand. Where it used to print the path of a file, it prints a lookup you resolve from the
+command you ran. Existing scalar fields stay; only sibling fields are added.
+
+- `post_scan.report` stays a nullable string. On such a run it is the absolute path only when no
+  part of it came from your command line (a strict side report under a project found from the
+  working folder and a pipeline name the config declares). Otherwise it is `null`, and
+  `post_scan.report_location` is set when a report was published. `kind` is one of:
+  `default_report` (`table`, plus `index` when the table key is withheld, and `root`): `<parent of that table's target>/<config stem>.post-scan.json`,
+  where `root` is where that table's target was placed: `out_dir` (the `--out-dir` you passed),
+  `run_folder`, `config_dir` (a relative target of a fixed layout) or `declared_target` (the
+  absolute path in the config); `integrity_out`: the whole file you passed to `--integrity-out`,
+  which also wins over the strict side report; `strict_report` (`run_id`, `project`, `pipeline`):
+  `out/<pipeline>/<run_id>.post-scan.json` under the project root and pipeline folder the next
+  bullets name. A successful run keeps the path and adds no lookup.
+- `outputs[].path` stays a string, relative to the output folder. A relative target keeps its
+  whole nested path, braces included: a name is data, never a template. `output_dir` stays a
+  string and is set only when every part of the folder is the run's own; otherwise
+  `output_location` names the folder: `out_dir` (the `--out-dir` you passed), `run_folder` or
+  `config_dir`. An output at an absolute target shows its file name and a `location` of `kind`
+  `target` (`table`, `root` `declared_target`): resolve it by that table to `targets[table].path`
+  in your config. When the table key is withheld by the display rule (a name that is not a bare
+  word, such as `Sales Data`), the entry shows `table` as `<withheld>` and the `location` shows
+  `table` as `<withheld>` too, with `index` (the key's position in `targets`, from 0, as a decimal
+  string): resolve it to the nth target of your config. A `default_report` lookup does the same, so
+  `index` `"0"` is the first target.
+- A `run_folder` lookup (`run_id`, `project`, `pipeline`) resolves to
+  `<project root>/out/<pipeline folder>/<run_id>`, where `run_id` is the allocated id, suffix
+  included. `project` says how the root was chosen: `flag` (the `--project` you passed), `env`
+  (`DECOY_PROJECT`), or `cwd_marker`, `cwd_fallback`, `config_dir_marker`, `config_dir_fallback`:
+  walk up from the working folder (`cwd`) or from the folder of the config path you passed
+  (`config_dir`) to the first folder with a `decoy.yaml` (`marker`), else the folder you started in
+  (`fallback`). `pipeline` says which rule named the folder under `out/`: `member_name` (the
+  member name you typed, `pipelines/<name>/`), `member_path` (the member folder of the config path
+  you passed), `member_only` (the project's only member, picked because `decoy run` named none; the
+  lookup then always carries `member`, its folder name under `pipelines/`, even when a flag
+  you passed has the same name), `declared` (the config's
+  `name:`), `stem` (the config file stem, unchanged), or
+  `hash` (the file stem slug plus six hex digits of the SHA-256 of the config's path relative to
+  the project root in POSIX form, the same function the run used; never repeat the collision
+  check).
+- A `default_report` lookup under a run folder (`root` `run_folder`) also carries `run_id`,
+  `project` and `pipeline`, so a report written before any target was delivered is found at
+  `<run folder>/<first target's parent>/<config stem>.post-scan.json`. A published report is named
+  by `post_scan` on every failure that follows its write, such as a failed evidence write.
+- A restricted output whose file name spells an invocation operand shows `path` as `<withheld>`
+  (always a string) with a `location` of `kind` `target`; resolve it by that table. The run's
+  stored library record carries no `pipeline` label, and `library` holds no `root`, on a run that
+  ends in findings.
+- `result_status.file` is `written` once the `--result` file was written, `failed` when it was
+  refused or the document could not be built (with `code`), and `not_requested` without the flag.
+- `config` is `null` and `result.config.name` is `null` on a run that ends in findings; the config
+  hashes stay. The notification event carries no config path and no target host.
+- On the terminal the post-scan line reads `Report: written`, and a result file is announced as
+  `written to the --result file`.
+
 ## Limits of the `--json` snapshot
 
 The snapshot holds key paths and JSON types, never a cell value. Object keys that carry data (a map keyed by

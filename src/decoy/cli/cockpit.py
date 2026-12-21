@@ -27,9 +27,10 @@ import sys
 
 import typer
 
+from decoy import operands
 from decoy._safe_messages import render
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
-from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
+from decoy.ui.output import OutputMode, emit_error, emit_json, error_context, setup_output
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, success, warn
 
@@ -122,7 +123,7 @@ def _strategies_inspect(
                 "show strategy",
                 SafeText.const("unknown strategy"),
                 hint=SafeText.const("list strategies with decoy list strategies."),
-                context={"known": known},
+                context=error_context(known=[operands.owned(n) for n in known]),
             )
         raise typer.Exit(code=EXIT_INPUT)
 
@@ -395,7 +396,7 @@ def _providers_inspect(
                 "show provider",
                 SafeText.const("unknown provider"),
                 hint=SafeText.const("list providers with decoy list providers."),
-                context={"known": known},
+                context=error_context(known=[operands.owned(n) for n in known]),
             )
         raise typer.Exit(code=EXIT_INPUT)
 

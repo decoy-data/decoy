@@ -16,6 +16,7 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
+from decoy import operands
 from decoy._config_file import (
     ConfigFileError,
     ConfigProblem,
@@ -129,25 +130,6 @@ class GateFinding:
             "end_column": place.end_column,
         }
         return {name: value for name, value in fields.items() if value is not None}
-
-
-def finding_message(f: GateFinding, *, config_only: bool = False) -> dict[str, Any]:
-    """One `messages[]` entry of a `--json` document, the one spelling `validate` and `run` share.
-
-    `hint` and `position` appear only when the finding has them. `config_only` is the envelope
-    of `validate config`, which has no layers: it leaves out `layer` and a null `location`
-    (a frozen contract). The message is not capped here; `run` caps it because its refusal
-    also goes to a one-line summary.
-    """
-    return {
-        **({} if config_only else {"layer": f.layer}),
-        "severity": f.severity,
-        "code": f.code,
-        "message": f.text,
-        **({} if config_only and f.location is None else {"location": f.location}),
-        **({"hint": f.hint_text} if f.hint_text else {}),
-        **({"position": f.loader_position} if f.loader_position else {}),
-    }
 
 
 @dataclass(frozen=True)
@@ -501,8 +483,8 @@ def _run_compile_layer(
                         "(column: tables.{table}.columns.{column}). Run `decoy validate compile CONFIG "
                         "--profile <profile.json>` to check it.",
                         names={
-                            "table": name_slot(unique_column[0]),
-                            "column": name_slot(unique_column[1]),
+                            "table": name_slot(operands.owned(unique_column[0])),
+                            "column": name_slot(operands.owned(unique_column[1])),
                         },
                     ),
                 ),

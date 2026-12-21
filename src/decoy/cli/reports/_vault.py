@@ -17,7 +17,6 @@ from decoy._config_file import ConfigFileError, config_refusal, load_config_mapp
 from decoy.cli.exit_codes import EXIT_INPUT, exit_code_for
 from decoy.cli.io import pipeline_option, resolve_pipeline
 from decoy.cli.reports._refusal import vault_failure_text, vault_hint
-from decoy.safe_url import display_path
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, setup_output
 from decoy.ui.theme import code, hint, success
 
@@ -114,7 +113,6 @@ def vault_command(
             message,
             code=code,
             hint=hint_text,
-            context={"vault": display_path(vault)},
         )
 
     try:

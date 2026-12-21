@@ -54,6 +54,12 @@ from decoy._safe_messages import (
 from decoy._safe_slots import count_slot
 from decoy._source_positions import DecoyPositionIndex, Position, YamlPositionIndex
 from decoy._yaml_errors import parse_failure_text, sanitize_yaml_error
+from decoy.operands import (
+    TABLE_NAME_REFUSED,
+    config_plain_text,
+    config_text,
+    refused_table_identity,
+)
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
@@ -97,6 +103,7 @@ def _fixed_text(code: str) -> SafeText:
             "A value or key holds a `${...}` variable token. "
             "Decoy does not substitute variables; write the value itself."
         ),
+        "config.table_name_refused": config_text,
     }
     return cast("SafeText", builders[code]())
 
@@ -118,7 +125,7 @@ class ConfigProblem:
     """One reason a pipeline file cannot be used. `message` and `hint` hold no value from the
     file: a hint names strategies and words of the language, never data."""
 
-    code: str  # yaml.*, lang.* or config.variable_token
+    code: str  # yaml.*, lang.*, config.variable_token or config.table_name_refused
     message: str
     position: Position | None = None
     hint: SafeText | None = None
@@ -337,10 +344,13 @@ def _load_decoy(text: str) -> PipelineFile:
 
 
 def is_loader_code(code: str) -> bool:
-    """True for a code this loader raises: `yaml.*`, `lang.*` and `config.variable_token`. The one
+    """True for a code this loader raises: `yaml.*`, `lang.*`, `config.variable_token` and `config.table_name_refused`. The one
     place that knows the family; a surface that must not repeat the line of a loader finding asks
     here."""
-    return code.startswith(_LOADER_CODE_PREFIXES) or code == "config.variable_token"
+    return code.startswith(_LOADER_CODE_PREFIXES) or code in (
+        "config.variable_token",
+        TABLE_NAME_REFUSED,
+    )
 
 
 def _first_variable_token(config: object) -> tuple[str, ...] | None:
@@ -395,6 +405,16 @@ def load_pipeline(path: Path, *, text: str | bytes | None = None) -> PipelineFil
             _VARIABLE_TOKEN_MESSAGE,
             pipeline.locate(".".join(hit) or None),
             safe=lambda: _fixed_text("config.variable_token"),
+        )
+    refused = refused_table_identity(pipeline.config)
+    if refused is not None:
+        # The one admission point of a table identity for every command that reads a pipeline
+        # file. The position is the role's path, never the name.
+        raise ConfigFileError(
+            "config.table_name_refused",
+            config_plain_text(),
+            pipeline.locate(refused),
+            safe=lambda: _fixed_text("config.table_name_refused"),
         )
     return pipeline
 

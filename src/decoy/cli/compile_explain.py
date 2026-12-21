@@ -41,7 +41,7 @@ import typer
 
 from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
-from decoy._display import shown, shown_items
+from decoy._display import Loc, shown, shown_items
 from decoy._safe_messages import (
     FallbackText,
     atomic_write_text,
@@ -56,7 +56,7 @@ from decoy._safe_slots import path_slot
 from decoy.cli import gen
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.io import pipeline_argument, resolve_pipeline
-from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
+from decoy.ui.output import OutputMode, emit_error, emit_json, error_context, setup_output
 from decoy.ui.summary import column_draw, column_namespace
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, success, warn
@@ -347,12 +347,12 @@ def _simple_error(
     msg: SafeText | FallbackText,
     *,
     code: str | None = None,
-    location: str | None = None,
+    location: Loc | None = None,
 ) -> None:
-    """Render a usage error in the compile command's envelope / console style."""
-    context = {"config": str(config)}
-    if location is not None:
-        context["location"] = location
+    """Render a usage error in the compile command's envelope / console style.
+
+    The config path is not echoed; a location is the finding's own segments."""
+    context = None if location is None else error_context(location=loc_text(location))
     emit_error(state, "validate compile", msg, code=code, context=context)
 
 

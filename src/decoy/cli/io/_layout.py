@@ -9,12 +9,11 @@ Writers and readers both go through these.
 
 from __future__ import annotations
 
-import hashlib
 import os
 import re
 import uuid
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Literal, TypeGuard
@@ -32,41 +31,30 @@ from decoy.cli.io._layout_errors import (
     OUTPUT_PATH_ESCAPES,
     PATH_TOO_LONG,
     PIPELINE_NAME_COLLISION,
-    PIPELINE_NAME_INVALID,
-    PIPELINE_NAME_MISMATCH,
     LayoutWarning,
     Phrase,
     RawPath,
     claim_file,
 )
 from decoy.cli.io._member_file import (
-    ensure_unambiguous,
-    held_member_path,
-    member_path_name,
+    PipelineName,
+    name_pipeline,
+    read_claim,
     same_member_claim,
 )
 from decoy.cli.io._pointer import latest_shown, swap_latest
 from decoy.cli.io._project import layout_files
 from decoy.cli.io._run_id import is_run_id
-from decoy.cli.io._small_file import read_small_bytes
 from decoy.safe_url import remote_location
 
 if TYPE_CHECKING:
+    from decoy import operands
     from decoy.cli.io._project import Project
+    from decoy.operands import Owned, PublicLocation
 
 MAX_RUN_ID_LENGTH = 55
 WINDOWS_PATH_LIMIT = 259
-_SLUG_MAX = 56
-_SLUG_BAD = re.compile(r"[^A-Za-z0-9_.-]+")
-_DASH_RUNS = re.compile(r"-{2,}")
 _URL_PATH = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://")
-
-
-def is_valid_name(name: str) -> bool:
-    """The engine's pipeline name rule, imported on use: this package loads on every CLI start."""
-    from decoy_engine import is_valid_pipeline_name
-
-    return bool(is_valid_pipeline_name(name))
 
 
 @dataclass(frozen=True)
@@ -252,103 +240,10 @@ def prepare_out(root: Path) -> tuple[Path, tuple[LayoutWarning, ...]]:
     return physical, ()
 
 
-# --- pipeline names and claims -----------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class PipelineName:
-    """The folder name `out/<name>/` for a pipeline YAML, and how firm it is.
-
-    A `firm` name (the `pipelines/<dir>/` folder or a declared `name:`) refuses on a clash; a
-    derived one takes a path-hash suffix instead. `yaml_rel` is the YAML's path from the project
-    root in POSIX form, the text the claim file holds.
-    """
-
-    name: str
-    firm: bool
-    yaml_rel: str
-
-
-def project_relative_posix(root: Path, yaml: Path) -> str:
-    resolved = yaml.resolve()
-    try:
-        return resolved.relative_to(root.resolve()).as_posix()
-    except ValueError:
-        return resolved.as_posix()
-
-
-def name_slug(stem: str) -> str:
-    """A file stem as a pipeline-name candidate: safe characters only, at most 56. May be empty."""
-    slug = _DASH_RUNS.sub("-", _SLUG_BAD.sub("-", stem))
-    slug = slug.lstrip("-._")[:_SLUG_MAX]
-    return slug.rstrip("-.")
-
-
-def _derived(root: Path, yaml_rel: str, stem: str) -> str:
-    digest = hashlib.sha256(yaml_rel.encode()).hexdigest()[:6]
-    slug = name_slug(stem)
-    for base in (slug or "pipeline", "pipeline"):
-        candidate = f"{base}-{digest}"
-        if is_valid_name(candidate):
-            return candidate
-    return f"pipeline-{digest}"
-
-
-def read_claim(out: Path, name: str) -> str | None:
-    """The YAML path `out/<name>/PIPELINE` names, or None when there is no claim."""
-    raw = read_small_bytes(out / name / layout_files("").claim) or b""
-    # Only the writer's newline goes: spaces are valid at either end of a POSIX path.
-    return raw.decode("utf-8", errors="replace").removesuffix("\n") or None
-
-
-def _taken(root: Path, name: str, yaml_rel: str) -> str | None:
-    """The other YAML that holds `name`: by claim, or by a `pipelines/<name>/` folder."""
-    claimed = read_claim(root / "out", name)
-    if claimed is not None and not same_member_claim(claimed, yaml_rel):
-        return claimed
-    member = held_member_path(root, name)
-    if member is None:
-        return None
-    return member if member != yaml_rel else None
-
-
 def pipeline_name_for(root: Path, yaml: Path, declared: object) -> PipelineName:
-    """The name a pipeline YAML runs under (plan 3.5), checking claims read-only.
-
-    1. `<root>/pipelines/<dir>/pipeline.yaml` or `pipeline.decoy` is named `<dir>`; the folder must pass the engine's
-       name rule and a differing `name:` is refused.
-    2. Any other YAML with `name:` takes it; an invalid or already-held name is refused.
-    3. Otherwise the file stem is slugged; a changed, empty, reserved or held slug gets
-       `-<6 hex of sha256(root-relative path)>` and never refuses.
-
-    Raises `LayoutError`.
-    """
-    yaml_rel = project_relative_posix(root, yaml)
-    folder = member_path_name(root, yaml_rel)
-    if folder is not None:
-        if not is_valid_name(folder):
-            raise PIPELINE_NAME_INVALID.error(name=folder)
-        ensure_unambiguous(root, folder)
-        if declared is not None and declared != folder:
-            raise PIPELINE_NAME_MISMATCH.error(
-                path=RawPath(yaml_rel), declared=declared, folder=folder
-            )
-        return PipelineName(folder, True, yaml_rel)
-    if declared is not None:
-        if not is_valid_name(declared):
-            raise PIPELINE_NAME_INVALID.error(name=declared)
-        assert isinstance(declared, str)
-        other = _taken(root, declared, yaml_rel)
-        if other is not None:
-            raise PIPELINE_NAME_COLLISION.error(
-                name=declared, other=RawPath(other), claim=claim_file(declared)
-            )
-        return PipelineName(declared, True, yaml_rel)
-    stem = yaml.name.rsplit(".", 1)[0] if "." in yaml.name else yaml.name
-    slug = name_slug(stem)
-    if slug == stem and is_valid_name(slug) and _taken(root, slug, yaml_rel) is None:
-        return PipelineName(slug, False, yaml_rel)
-    return PipelineName(_derived(root, yaml_rel, stem), False, yaml_rel)
+    """The name a pipeline YAML runs under (plan 3.5), checking claims read-only. Raises
+    `LayoutError`; the rule itself is `_member_file.name_pipeline`."""
+    return name_pipeline(root, project_out_folder(root), yaml, declared)
 
 
 def project_out_folder(root: Path) -> Path:
@@ -460,6 +355,8 @@ class RunLayout:
         project: Project | None = None,
         pipeline: PipelineName | None = None,
         contained: bool = False,
+        given_as: str = "path",
+        only_member: bool = False,
     ) -> None:
         self._base = base
         self._run = run
@@ -467,7 +364,14 @@ class RunLayout:
         self._project = project
         self._pipeline = pipeline
         self._contained = contained
+        self._given_as = given_as
+        self._only_member = only_member
         self._on_abandon: Callable[[], None] | None = None
+        # The root each placed file sat under, recorded where the path is chosen (`place_target`)
+        # so a published file is located by that choice and never guessed from its path later.
+        self._roots: dict[str, str] = {}
+        # The declared target tables, each marked source-owned where the config's keys are read.
+        self._tables: dict[str, Owned | int] = {}
         self.warnings = warnings
 
     @classmethod
@@ -503,6 +407,8 @@ class RunLayout:
         started: datetime | None = None,
         *,
         project: Project | None = None,
+        given_as: str = "path",
+        only_member: bool = False,
     ) -> RunLayout:
         """Make the run folder for pipeline `name` in project `root` (plan 3.6).
 
@@ -530,6 +436,8 @@ class RunLayout:
             warnings=warnings,
             project=project or Project(root=root),
             pipeline=name,
+            given_as=given_as,
+            only_member=only_member,
         )
 
     @property
@@ -561,21 +469,60 @@ class RunLayout:
 
         Absolute paths stay. In a run folder a relative path lands inside it and must name a
         file (`layout.output_path_escapes` otherwise). A fixed layout resolves it against its
-        base. Raises `LayoutError`.
+        base. Raises `LayoutError`. The root the file was placed under is kept for `locate`.
         """
         from decoy.cli._sources import resolve_path
 
         if is_absolute_local(raw) or (self._run is None and not self._contained):
-            return resolve_path(raw, self._base)
+            placed = resolve_path(raw, self._base)  # the one writer-side resolve_path site
+        else:
+            placed = self._place(raw)
+        if is_absolute_local(raw):
+            root = "declared_target"
+        elif self._run is not None:
+            root = "run_folder"
+        else:
+            root = "out_dir" if self._contained else "config_dir"
+        self._roots[str(Path(placed).absolute())] = root
+        return placed
+
+    def locate(self, table: str, path: Path) -> PublicLocation:
+        """The lookup of a published target file that `place_target` placed (a failed run shows
+        this instead of the path). Raises `KeyError` for a path no placement chose."""
+        from decoy import operands
+
+        return operands.target(self._tables[table], self.root_of(path))
+
+    def declare_tables(self, targets: Mapping[str, object]) -> None:
+        """Mark the declared target tables (the keys of the validated `targets` mapping) as
+        source-owned words, so `locate` takes each table from this registry and never from a
+        caller's own text."""
+        from decoy import operands
+        from decoy._safe_slots import name_refused
+
+        self._tables.update({str(name): operands.owned(str(name)) for name in targets})
+        # A key the display rule refuses is found by its position in `targets` instead.
+        self._tables.update({str(n): i for i, n in enumerate(targets) if name_refused(str(n))})
+
+    def root_of(self, path: Path) -> str:
+        """The root `place_target` put `path` under: `run_folder`, `out_dir`, `config_dir` or
+        `declared_target`."""
+        found = self._roots.get(str(Path(path).absolute()))
+        if found is not None:
+            return found
+        # A stage that follows a final link names the link's target: the same file by identity.
+        for placed, root in self._roots.items():
+            if same_path(Path(placed), path):
+                return root
+        raise KeyError(path)
+
+    def _place(self, raw: str) -> Path:
         if self._run is None and not self._base.exists():
             RunLayout.out_dir(self._base, create=True)
         if self._pipeline_dir is not None:
             check_path_budget(self._pipeline_dir, raw)
-        placed = (
-            placed_path(self._run, raw)
-            if self._run is not None
-            else contained_path(self._base, raw)
-        )
+        run = self._run
+        placed = placed_path(run, raw) if run is not None else contained_path(self._base, raw)
         if placed is None:
             raise OUTPUT_PATH_ESCAPES.error(path=RawPath(raw), base=self.base)
         return placed
@@ -603,6 +550,36 @@ class RunLayout:
         if self._run is None or self._pipeline_dir is None:
             return ()
         return swap_latest(self._pipeline_dir, self._run.run_id)
+
+    def scope(self) -> operands.RunScope | None:
+        """The facts that locate this run's folder, or None for a layout with no run folder.
+
+        The project and the pipeline folder were chosen where the layout opened (`find_project`,
+        `name_pipeline`); this only reads those choices. A declared name is the config's own word
+        unless the user typed the same word as an operand, which the operand record decides.
+        """
+        from decoy import operands
+
+        if self._run is None or self._project is None or self._pipeline is None:
+            return None
+        branch = self._pipeline.branch
+        if branch == "member":
+            if self._only_member:
+                branch = "member_only"
+            else:
+                branch = "member_name" if self._given_as == "name" else "member_path"
+        # `member_only` always carries the member discovery picked: it finds the run folder.
+        carried = branch == "member_only" or (
+            branch == "declared" and not operands.matches(self._pipeline.name)
+        )
+        return operands.run_scope(
+            self._pipeline_dir or pipeline_folder(self._project.root, self._pipeline.name),
+            self._project.origin,
+            self._project.start,
+            branch,
+            operands.owned(self._pipeline.name) if carried else None,
+            operands.owned(self._run.run_id),
+        )
 
     def output_dir(self) -> Path | None:
         """The folder this run writes relative paths into: the run folder or `--out-dir`.
@@ -767,7 +744,14 @@ def has_placed_output(config_dict: dict) -> bool:
 
 
 def open_run_layout(
-    config: Path, config_dict: dict, invocation_id: str, *, project: Path | None = None
+    config: Path,
+    config_dict: dict,
+    invocation_id: str,
+    *,
+    project: Path | None = None,
+    selected: Project | None = None,
+    given_as: str = "path",
+    only_member: bool = False,
 ) -> RunLayout:
     """The layout for a pipeline YAML: a run folder when it has a placed output, else fixed.
 
@@ -777,19 +761,38 @@ def open_run_layout(
     yaml = config.resolve()
     if not has_placed_output(config_dict):
         return RunLayout.fixed(yaml.parent)
-    found, name = pipeline_identity(yaml, config_dict.get("name"), project)
-    return RunLayout.open(found.root, name, invocation_id, project=found)
+    found, name = pipeline_identity(
+        yaml, config_dict.get("name"), project, selected=selected, bare=not config.parent.parts
+    )
+    return RunLayout.open(
+        found.root, name, invocation_id, project=found, given_as=given_as, only_member=only_member
+    )
 
 
 def pipeline_identity(
-    config: Path, declared: object, project: Project | Path | None = None
+    config: Path,
+    declared: object,
+    project: Project | Path | None = None,
+    *,
+    selected: Project | None = None,
+    bare: bool = False,
 ) -> tuple[Project, PipelineName]:
     """The project and run-folder name of a pipeline YAML: the one place both are decided.
 
-    `project` is a found project, a root to read (`--project`), or None to walk up. Raises `LayoutError`.
+    `project` is a found project, a root to read (`--project`), or None to walk up. `selected` is
+    the project the command resolved first (a name or `--project`): the walk finds the same root,
+    and the project keeps how that choice was made. `bare` is a config given with no folder part,
+    so a walk from its folder began at the working folder. Raises `LayoutError`.
     """
     from decoy.cli.io._project import find_project
 
     walk = project is None or isinstance(project, Path)
     found = find_project(config.resolve().parent, project) if walk else project
+    assert found is not None and not isinstance(found, Path)
+    if selected is not None:
+        found = replace(found, origin=selected.origin, start=selected.start)
+    elif bare and walk and project is None and config.resolve().parent == Path.cwd().resolve():
+        # `cwd` only when the walk really began at the working folder: a bare link into another
+        # folder is walked from that folder, whatever the operand looked like.
+        found = replace(found, start="cwd")
     return found, pipeline_name_for(found.root, config.resolve(), declared)

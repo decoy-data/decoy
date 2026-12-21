@@ -6,7 +6,7 @@ no index URL and no user path goes in one: configured index URLs can hold creden
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from decoy._safe_messages import SafeMessageError, checked
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
@@ -32,6 +32,7 @@ _RUNTIME = frozenset({INSTALL_FAILED, ENV_CHANGED})
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
+    from decoy.ui.output import ErrorContext
 
 
 class ModelsError(SafeMessageError):
@@ -43,10 +44,10 @@ class ModelsError(SafeMessageError):
         message: SafeText,
         *,
         hint: SafeText | None = None,
-        context: dict[str, Any] | None = None,
+        context: ErrorContext | None = None,
     ) -> None:
         super().__init__(message)
         self.code = code
         self.hint = None if hint is None else checked(hint, site="models.error_hint")
-        self.context = context or {}
+        self.context = context
         self.exit_code = EXIT_RUNTIME if code in _RUNTIME else EXIT_INPUT

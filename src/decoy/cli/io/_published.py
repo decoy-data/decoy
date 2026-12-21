@@ -11,12 +11,23 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from decoy.operands import PublicLocation
+
 
 @dataclass(frozen=True)
 class LocalOutput:
-    """A file this run published in the local file system."""
+    """A file this run published in the local file system.
+
+    `location` is the lookup of that file, chosen where the path was placed; a failed run shows
+    it instead of the path.
+    """
 
     path: Path
+    location: PublicLocation
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.location, PublicLocation):
+            raise TypeError("a published output carries the PublicLocation of its placement")
 
     def __fspath__(self) -> str:
         return os.fspath(self.path)

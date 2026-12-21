@@ -6,10 +6,6 @@
    "reason": "K2: Hex conversion raises ValueError to mask's Python caller via api.py:643. The exception goes only to a Python library caller.",
    "max": 1
   },
-  "api.py::_load_config_dict::exc.message::raise": {
-   "reason": "K2: A loader refusal becomes ConfigValidationError in mask's path at api.py:553. The CLI calls the shared loader directly.",
-   "max": 1
-  },
   "api.py::mask::str(exc)::assign": {
    "reason": "K2: The parse error becomes ConfigValidationError at :597 in the public Python mask API. The CLI run command has its own execution route.",
    "max": 1

@@ -46,7 +46,7 @@ def _state(json_: bool = False):
 
 
 def _ctx(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(_result, "_write_file", lambda ctx, doc: doc)
+    monkeypatch.setattr(_result, "write_file", lambda ctx, doc: doc)
     return SimpleNamespace(state=_state(), result=None)
 
 

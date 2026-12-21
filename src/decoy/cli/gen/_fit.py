@@ -25,8 +25,6 @@ from decoy._safe_messages import (
     FallbackText,
     SafeMessageError,
     failure_text,
-    joined,
-    name_text,
     path_text,
 )
 from decoy._safe_slots import count_slot
@@ -110,25 +108,14 @@ def csv_changed_text() -> SafeText:
     )
 
 
-def _missing_columns_text(flag: str, names: Sequence[str]) -> SafeText:
-    """`<flag> column(s) not in the CSV: a, b.` The flag is one of this file's two literals and
-    each column name goes through the name rule."""
+def _missing_columns_text(flag: str) -> SafeText:
+    """`<flag> column(s) not in the CSV.` The flag is one of this file's two literals. The
+    rejected names came from the command line and are not echoed."""
     from decoy_engine.safe_output import SafeText
 
-    listed = joined([name_text(n) for n in names])
     if flag == "--fanout":
-        return cast(
-            "SafeText",
-            SafeText.literal_template(
-                "--fanout column(s) not in the CSV: {names}.", texts={"names": listed}
-            ),
-        )
-    return cast(
-        "SafeText",
-        SafeText.literal_template(
-            "--parse-dates column(s) not in the CSV: {names}.", texts={"names": listed}
-        ),
-    )
+        return cast("SafeText", SafeText.const("--fanout column(s) not in the CSV."))
+    return cast("SafeText", SafeText.const("--parse-dates column(s) not in the CSV."))
 
 
 def _preserve_date_text() -> SafeText:
@@ -379,7 +366,7 @@ def fit_exact_snapshot(
 
     missing = [c for c in parse_dates if c not in df.columns]
     if missing:
-        raise FitSourceError(_missing_columns_text("--parse-dates", missing))
+        raise FitSourceError(_missing_columns_text("--parse-dates"))
 
     if preserve_values_by_column:
         _read_far_dates_as_calendar(
@@ -410,11 +397,7 @@ def fit_exact_snapshot(
         preserve_refused = True
     except DistributionSnapshotError as exc:
         if exc.code == FANOUT_COLUMN_UNKNOWN:
-            # The engine's message gives only a count. The names (never values) are worked out
-            # here for the message text alone; the engine did the refusing.
-            known = {str(c) for c in df.columns}
-            absent = sorted({str(n) for n in fanout_columns} - known)
-            raise FitSourceError(_missing_columns_text("--fanout", absent), exc.code) from None
+            raise FitSourceError(_missing_columns_text("--fanout"), exc.code) from None
         # Only the cap refusals are the caller's to fix; anything else is a real failure.
         if exc.code not in (CONTINGENCY_TOP_K_INVALID, CONTINGENCY_TOP_K_KIND_UNSUPPORTED):
             raise

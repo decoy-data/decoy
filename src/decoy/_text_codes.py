@@ -8,7 +8,7 @@ A config problem with a code in `checked_text_codes()` carries a message built o
 slots, so it may be printed. Every other code gets the catalog summary.
 
 - `yaml.*`: fixed sentences that name no byte, line or value of the file.
-- `config.variable_token`: a fixed sentence plus a checked location.
+- `config.variable_token`, `config.table_name_refused`: a fixed sentence plus a checked location.
 - `lang.*`: every code in `CODES` except `ENGINE_PROSE_CODE` (`lang.config`), which once carried
   the engine's prose. Each diagnostic is built by `lang._errors.diagnostic`, whose token slots go
   through the display rule and whose other slots hold fixed words or a count.
@@ -80,6 +80,7 @@ _LOADER_CODES = frozenset(
         "yaml.empty",
         "yaml.not_mapping",
         "config.variable_token",
+        "config.table_name_refused",
     }
 )
 

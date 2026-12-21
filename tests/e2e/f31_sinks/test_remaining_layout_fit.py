@@ -71,7 +71,7 @@ def test_pipeline_human_refusal_keeps_the_code_not_the_bare_text(work: Path) -> 
         result = runner.invoke(app, ["validate", "orders"])
     assert result.exit_code == EXIT_INPUT
     _clean(result)
-    assert result.stderr.split() == ["error:", "LayoutError"]
+    assert result.stderr.split() == ["error:", "[layout.project_not_found]", "LayoutError"]
 
 
 def test_pipeline_quiet_refusal_prints_nothing(work: Path) -> None:
@@ -88,7 +88,9 @@ def test_pipeline_descriptor_refusal_keeps_its_authored_sentence(work: Path) -> 
     body = json.loads(as_json.stdout)
     assert body["code"] == CODE
     assert body["error"] != "LayoutError" and len(body["error"].split()) > 3
-    assert " ".join(human.stderr.split()) == "error: " + " ".join(body["error"].split())
+    assert " ".join(human.stderr.split()) == (
+        f"error: [{body['code']}] " + " ".join(body["error"].split())
+    )
 
 
 # --- project new -------------------------------------------------------------------------------
@@ -102,7 +104,7 @@ def test_project_new_bare_layout_error_shows_the_label(work: Path) -> None:
     _clean(as_json, human)
     body = json.loads(as_json.stdout)
     assert (body["code"], body["error"]) == (CODE, "LayoutError")
-    assert human.stderr.split() == ["error:", "LayoutError"]
+    assert human.stderr.split() == ["error:", f"[{CODE}]", "LayoutError"]
 
 
 def test_project_new_descriptor_refusal_keeps_its_sentence(work: Path, tmp_path: Path) -> None:
@@ -115,7 +117,9 @@ def test_project_new_descriptor_refusal_keeps_its_sentence(work: Path, tmp_path:
     body = json.loads(as_json.stdout)
     assert body["code"] == "layout.project_marker_invalid"
     assert body["error"] != "LayoutError" and len(body["error"].split()) > 3
-    assert " ".join(human.stderr.split()) == "error: " + " ".join(body["error"].split())
+    assert " ".join(human.stderr.split()) == (
+        f"error: [{body['code']}] " + " ".join(body["error"].split())
+    )
 
 
 # --- project show ------------------------------------------------------------------------------
@@ -129,7 +133,7 @@ def test_project_show_bare_layout_error_shows_the_label(work: Path) -> None:
     _clean(as_json, human)
     body = json.loads(as_json.stdout)
     assert (body["code"], body["error"]) == (CODE, "LayoutError")
-    assert human.stderr.split() == ["error:", "LayoutError"]
+    assert human.stderr.split() == ["error:", f"[{CODE}]", "LayoutError"]
 
 
 def test_project_show_descriptor_refusal_keeps_its_sentence(work: Path) -> None:
@@ -139,7 +143,9 @@ def test_project_show_descriptor_refusal_keeps_its_sentence(work: Path) -> None:
     body = json.loads(as_json.stdout)
     assert body["code"] == CODE
     assert body["error"] != "LayoutError" and len(body["error"].split()) > 3
-    assert " ".join(human.stderr.split()) == "error: " + " ".join(body["error"].split())
+    assert " ".join(human.stderr.split()) == (
+        f"error: [{body['code']}] " + " ".join(body["error"].split())
+    )
 
 
 # --- fit ---------------------------------------------------------------------------------------

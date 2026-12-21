@@ -45,8 +45,8 @@ ADDED = {"result", "result_status"}
 # The `--json` members each path printed before this slice, recorded on the base head. A path
 # that printed nothing before has no entry: its set is new and the changelog says so.
 BASE_KEYS = {
-    "x3": {"command", "status", "error", "code", "config"},
-    "x4": {"command", "status", "config", "error"},
+    "x3": {"command", "status", "error", "code"},
+    "x4": {"command", "status", "error"},
 }
 DEFAULTS = ("x3", "x4", "x5")
 
@@ -265,9 +265,9 @@ def _refusal_classes() -> list[type]:
 
 def test_typed_refusals_carry_no_context(tmp_path: Path) -> None:
     from decoy.cli import exit_codes
-    from decoy.cli.run import _errors
+    from decoy.cli.run import _error_text, _errors
 
-    members = {*exit_codes.usage_error_types(), *_errors._cli_refusal_types()}
+    members = {*exit_codes.usage_error_types(), *_error_text.cli_refusal_types()}
     assert set(_refusal_classes()) <= members
 
     caught: list[BaseException] = []
@@ -325,7 +325,7 @@ def test_integrity_write_failure_has_one_document(tmp_path: Path) -> None:
     assert doc["failure"]["category"] == "runtime"
     assert payload["status"] == "error"
     assert payload["code"] == "run.integrity_write_failed"
-    assert {"config", "mode"} <= set(payload)
+    assert "mode" in payload and "config" not in payload
     assert payload["result_status"] == {"document": "built", "file": "not_requested", "code": None}
     assert "error:" in result.stderr
     assert "zz_marker_code" not in json.dumps(doc)

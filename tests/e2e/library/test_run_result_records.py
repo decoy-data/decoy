@@ -198,3 +198,32 @@ def test_no_library_with_evidence_out_still_writes_only_the_file(project: Path) 
     assert _run("--no-library", "--evidence-out", "ev.json").exit_code == EXIT_OK
     assert (project / "ev.json").exists()
     assert not (project / DECOY_DIR / "library").exists()
+
+
+def test_library_file_and_json_agree_when_read_back_from_the_store(
+    project: Path,  # noqa: F811
+) -> None:
+    """Destination parity, with nothing mocked: the stored record is read back from the library
+    and equals the `--result` file and the `--json` member, on a success and on a failure."""
+    out_file = project / "res.json"
+    result = _run("--json", "--result", str(out_file))
+    assert result.exit_code == EXIT_OK, result.output
+    member = json.loads(result.stdout)["result"]
+    (row,) = _rows(project, "run-result")
+    stored = _stored(project, row.id)["payload"]
+    written = json.loads(out_file.read_text(encoding="utf-8"))
+    for other in (member, written):
+        assert json.dumps(stored, **CANONICAL) == json.dumps(other, **CANONICAL)
+
+
+def test_a_failed_run_reads_back_the_same_document_from_all_three(project: Path) -> None:  # noqa: F811
+    out_file = project / "failed-res.json"
+    with mock.patch("decoy_engine.run_pipeline", side_effect=RuntimeError("boom")):
+        result = _run("--json", "--result", str(out_file))
+    assert result.exit_code == EXIT_RUNTIME, result.output
+    member = json.loads(result.stdout)["result"]
+    (row,) = _rows(project, "run-result")
+    stored = _stored(project, row.id)["payload"]
+    written = json.loads(out_file.read_text(encoding="utf-8"))
+    for other in (member, written):
+        assert json.dumps(stored, **CANONICAL) == json.dumps(other, **CANONICAL)

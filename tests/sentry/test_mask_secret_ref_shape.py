@@ -190,26 +190,22 @@ def _expected_json(surface: str, cfg: Path, vault: Path, remedy: str) -> str:
             "status": "error",
             "error": remedy,
             "hint": "rerun with --verbose for the full traceback.",
-            "config": str(cfg),
             "mode": "mask",
         },
         "tokenize": {
             "command": "tokenize",
             "status": "error",
             "error": remedy,
-            "config": str(cfg),
         },
         "unmask": {
             "command": "unmask",
             "status": "error",
             "error": remedy,
-            "config": str(cfg),
         },
         "report vault": {
             "command": "report vault",
             "status": "error",
             "error": remedy,
-            "vault": str(vault),
         },
     }[surface]
     return json.dumps(payload) + "\n"

@@ -30,7 +30,8 @@ from typing import TYPE_CHECKING, Callable, Optional, cast
 
 import typer
 
-from decoy._safe_messages import fallback_text
+from decoy import operands
+from decoy._safe_messages import fallback_text, token_text
 from decoy._safe_slots import token_slot
 from decoy.cli.cockpit import (
     _checksums_list,
@@ -47,7 +48,7 @@ from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.schema import schema as _schema
 from decoy.cli.templates import _list as _templates_list
 from decoy.cli.templates import _show as _templates_show
-from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
+from decoy.ui.output import OutputMode, emit_error, emit_json, error_context, setup_output
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, hint
 
@@ -353,7 +354,7 @@ def show(
             "show",
             _no_detail_view(kind),
             hint=_list_them(plural),
-            context={"kind": kind},
+            context=error_context(kind=operands.owned(_entry(kind, _SHOW_NO_DETAIL))),
         )
         raise typer.Exit(code=EXIT_INPUT)
 
@@ -376,7 +377,7 @@ def show(
             "show",
             _needs_a_name(kind),
             hint=_list_available(plural),
-            context={"kind": kind},
+            context=error_context(kind=operands.owned(_entry(kind, _SHOW_DETAIL))),
         )
         raise typer.Exit(code=EXIT_INPUT)
 
@@ -390,6 +391,23 @@ def show(
 # ---------------------------------------------------------------------------
 # shared unknown-kind error (with singular/plural cross-suggest)
 # ---------------------------------------------------------------------------
+
+
+def _entry(kind: str, registry: object) -> str:
+    """The registry's own key equal to `kind`: the word comes from the registry, not the command line."""
+    return next(key for key in registry if key == kind)  # type: ignore[attr-defined]
+
+
+def _pick_command(pick: tuple[str, str, bool]) -> SafeText:
+    """`decoy <verb> <kind>` (and ` NAME` for a detail kind), every word from the registries."""
+    from decoy_engine.safe_output import SafeText
+
+    base = SafeText.literal_template(
+        "decoy {verb} {kind}", names={"verb": token_slot(pick[0]), "kind": token_slot(pick[1])}
+    )
+    return _typed(
+        SafeText.literal_template("{base} NAME", texts={"base": base}) if pick[2] else base
+    )
 
 
 def _kinds_hint(
@@ -409,10 +427,7 @@ def _kinds_hint(
                 texts={"kinds": kinds},
             )
         )
-    base = SafeText.literal_template(
-        "decoy {verb} {kind}", names={"verb": token_slot(pick[0]), "kind": token_slot(pick[1])}
-    )
-    cmd = SafeText.literal_template("{base} NAME", texts={"base": base}) if pick[2] else base
+    cmd = _pick_command(pick)
     return _typed(
         SafeText.literal_template(
             "did you mean {cmd}? valid kinds for {verb}: {kinds}.",
@@ -456,15 +471,15 @@ def _reject_kind(
         if close:
             pick = (verb, close[0], verb == "show" and close[0] in _SHOW_DETAIL)
 
-    suggestion = (
-        None if pick is None else f"decoy {pick[0]} {pick[1]}" + (" NAME" if pick[2] else "")
-    )
     emit_error(
         state,
         verb,
         _typed(SafeText.const("unknown kind")),
         hint=_kinds_hint(verb, valid, pick),
-        context={"valid_kinds": list(valid), "did_you_mean": suggestion},
+        context=error_context(
+            valid_kinds=[token_text(k) for k in valid],
+            did_you_mean=None if pick is None else _pick_command(pick),
+        ),
     )
     raise typer.Exit(code=EXIT_INPUT)
 
