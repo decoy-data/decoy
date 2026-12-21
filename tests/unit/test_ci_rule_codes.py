@@ -125,7 +125,13 @@ _FIRST_ARG_NOT_A_CODE = frozenset({"ScanSourceError", "UnicodeDecodeError", "Int
 # Engine tables whose keys are strategy names and whose values are row-error prose, not code
 # declarations: the key is a lookup argument and never reaches a report as a rule_id. Each
 # entry is (path under the engine package, assigned name); a test holds it to the engine source.
-_MESSAGE_TABLES = frozenset({("contracts/format_error_reasons.py", "_REASONS")})
+# `_FK_RANGE_REASONS` (engine 0.28.19) maps the three `IntRangeError` range tokens to key-range prose.
+_MESSAGE_TABLES = frozenset(
+    {
+        ("contracts/format_error_reasons.py", "_REASONS"),
+        ("execution/_fk_keys.py", "_FK_RANGE_REASONS"),
+    }
+)
 
 
 def _is_message_table(rel: str, node: ast.AST) -> bool:
