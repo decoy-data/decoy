@@ -316,7 +316,7 @@ def _header(
     from decoy_engine.secret_providers import keyed_columns_for_config
 
     names = [p.path.name for p in shown]
-    check_text(detectors, *legend)  # engine ids and versions, and the engine's own legend
+    check_text(detectors)  # engine ids and versions; a pack file could hold anything
 
     lines = [
         "# Decoy pipeline scaffold (scan-driven).",
@@ -350,7 +350,7 @@ def _decoy_header(
     from decoy_engine.secret_providers import keyed_columns_for_config
 
     names = [p.path.name for p in shown]
-    check_text(detectors, *legend)  # engine ids and versions, and the engine's own legend
+    check_text(detectors)  # engine ids and versions; a pack file could hold anything
     lines = [
         "# Decoy pipeline scaffold (scan-driven).",
         comment_text("Written by `decoy init` from a scan of {files}.", files=", ".join(names)),

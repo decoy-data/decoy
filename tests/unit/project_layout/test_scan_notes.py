@@ -132,3 +132,34 @@ def test_the_legend_covers_every_kind_in_use_in_engine_order_withheld_notes_incl
 
     assert [r.note_shown for r in records] == [False, True]
     assert legend_lines(records) == (NOTE_LEGEND[NoteKind.REGEX], NOTE_LEGEND[NoteKind.SHARED_KEY])
+
+
+def test_a_reason_that_names_the_withheld_placeholder_keeps_no_full_note() -> None:
+    """M-C1o: `shown("<withheld>")` returns its own input, so a copy of the comparison misses it."""
+    slot = ("a", "customer_id")
+    starter = _starter({slot: _note(names=(slot, ("b", WITHHELD)))}, notes={slot: "the long note"})
+
+    [record] = note_records(starter)
+
+    assert record.note_shown is False
+    assert json_notes([record])[0]["note"] == WITHHELD
+
+
+@pytest.mark.parametrize(
+    ("name", "plain"),
+    [("customer_id", True), (WITHHELD, False), ("t" * 65, False), ("my orders", False)],
+)
+def test_is_plain_says_whether_a_name_shows_as_itself(name: str, plain: bool) -> None:
+    from decoy._display import is_plain
+
+    assert is_plain(name) is plain
+
+
+@pytest.mark.parametrize("bad", ["two\nlines", "a\rb", "sep" + chr(0x2028)])
+def test_a_legend_entry_with_a_line_break_is_refused_by_the_shared_block(bad: str) -> None:
+    """M-C1p: the legend check lives in `legend_block`, not in each header writer."""
+    from decoy.cli.project._columns import UnsafeNameError
+    from decoy.cli.project._scan_notes import legend_block
+
+    with pytest.raises(UnsafeNameError):
+        legend_block("# lead", (bad,))

@@ -40,12 +40,12 @@ def name_slot(name: str) -> object:
     gets the engine's withheld slot, which prints `<withheld>` and never trips the strict
     switch. The engine's own name rule stays behind it, so every caller prints a name exactly
     when a location prints it."""
-    from decoy._display import shown
+    from decoy._display import is_plain
 
     _register()
     from decoy_engine.safe_output import WITHHELD, SafeName
 
-    if not isinstance(name, str) or shown(name) != name or operands.matches(name):
+    if not isinstance(name, str) or not is_plain(name) or operands.matches(name):
         return WITHHELD
     return SafeName.identifier(str(name))
 

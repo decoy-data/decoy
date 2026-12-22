@@ -17,8 +17,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from decoy._display import WITHHELD, shown
+from decoy._display import WITHHELD, is_plain, shown
 from decoy.cli.project import _init_text
+from decoy.cli.project._columns import check_text
 from decoy.cli.project._init_errors import ScaffoldError
 
 if TYPE_CHECKING:
@@ -41,7 +42,7 @@ class NoteRecord:
 
 
 def _plain(table: str, column: str) -> bool:
-    return shown(table) == table and (column == "" or shown(column) == column)
+    return is_plain(table) and (column == "" or is_plain(column))  # "" marks a table note
 
 
 def note_records(starter: StarterConfig) -> list[NoteRecord]:
@@ -84,6 +85,7 @@ def legend_block(lead: str, legend: tuple[str, ...]) -> list[str]:
     pointer to `--json`. Nothing when the file has no note."""
     if not legend:
         return []
+    check_text(lead, *legend)  # the engine's own text, checked where it is written
     return [
         lead,
         *(f"#   {line}" for line in legend),

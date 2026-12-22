@@ -42,9 +42,15 @@ STAR = _Star()
 Segment = str | int | _Star
 
 
+def is_plain(text: str) -> bool:
+    """True when `text` is a short bare word, so `shown` prints it as it is. The literal
+    `<withheld>` is not one."""
+    return _WORD.match(text) is not None
+
+
 def shown(text: str) -> str:
     """`text` when it is a short bare word, else `<withheld>`."""
-    return text if _WORD.match(text) else WITHHELD
+    return text if is_plain(text) else WITHHELD
 
 
 def shown_namespace(text: str) -> str:
