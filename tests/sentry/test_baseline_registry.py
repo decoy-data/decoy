@@ -82,6 +82,8 @@ CREATED_IN = {
     "fresh-dir-exempt": "CLI-REL-S0a2",
     "sentry-limits": "RG-C1b",
     "f31-canary-exceptions": "AC4a",
+    "pandas-imports": "NO-INFER-SENTRY",
+    "runtime-inference": "NO-INFER-SENTRY",
 }
 SNAPSHOT = json.loads(
     (bs.SENTRY / "allowlist-before.json").read_text(encoding="utf-8")

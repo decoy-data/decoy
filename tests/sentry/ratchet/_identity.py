@@ -45,6 +45,8 @@ IDENTITY: dict[str, Identity] = {
     "outbound-network-owners": Identity("FQ", ""),
     "manifest-path-forward-allow": Identity("FQB", ""),
     "exception-context": Identity("FQB", "src/"),
+    "pandas-imports": Identity("FQB", "src/"),
+    "runtime-inference": Identity("FQB", "src/"),
     "json-stdout-writes": Identity("FQB", _S),
     "config-load-allow": Identity("FQB", _S),
     "one-error-emitter": Identity("FQB", _S),

@@ -1,0 +1,26 @@
+{
+ "sentry_id": "runtime-inference",
+ "created_in": "NO-INFER-SENTRY",
+ "entries": {
+  "decoy/api.py::_arrow_schema::Schema.from_pandas": {
+   "reason": "existing run-time type inference at 1.x row 0; typed replacements delete it, never add",
+   "max": 1
+  },
+  "decoy/api.py::_to_pa_table::Table.from_pandas:no-schema": {
+   "reason": "existing run-time type inference at 1.x row 0; typed replacements delete it, never add",
+   "max": 1
+  },
+  "decoy/cli/_sources.py::read_source::Table.from_pandas:no-schema": {
+   "reason": "existing run-time type inference at 1.x row 0; typed replacements delete it, never add",
+   "max": 2
+  },
+  "decoy/cli/gen/_fit.py::read_fit_csv::read_csv:no-dtype": {
+   "reason": "existing run-time type inference at 1.x row 0; typed replacements delete it, never add",
+   "max": 1
+  },
+  "decoy/cli/io/_targets.py::_write_table::Table.from_pandas:no-schema": {
+   "reason": "existing run-time type inference at 1.x row 0; typed replacements delete it, never add",
+   "max": 1
+  }
+ }
+}
