@@ -135,10 +135,14 @@ def test_the_legend_covers_every_kind_in_use_in_engine_order_withheld_notes_incl
     assert legend_lines(records) == (NOTE_LEGEND[NoteKind.REGEX], NOTE_LEGEND[NoteKind.SHARED_KEY])
 
 
-def test_a_reason_that_names_the_withheld_placeholder_keeps_no_full_note() -> None:
-    """M-C1o: `shown("<withheld>")` returns its own input, so a copy of the comparison misses it."""
+@pytest.mark.parametrize(
+    "partner", [("b", WITHHELD), (WITHHELD, "customer_id")], ids=["column", "table"]
+)
+def test_a_reason_that_names_the_withheld_placeholder_keeps_no_full_note(partner: Slot) -> None:
+    """M-C1o, M-C1q: `shown("<withheld>")` returns its own input, so a copy of the comparison
+    (on the column or on the table) misses it."""
     slot = ("a", "customer_id")
-    starter = _starter({slot: _note(names=(slot, ("b", WITHHELD)))}, notes={slot: "the long note"})
+    starter = _starter({slot: _note(names=(slot, partner))}, notes={slot: "the long note"})
 
     [record] = note_records(starter)
 
