@@ -17,7 +17,6 @@ for CLI-written files lives with their writer, in `cli/io/_targets.py`.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -480,29 +479,7 @@ def exact_frame(table: pa.Table) -> pd.DataFrame:
     masked or read table into pandas goes through here."""
     from decoy_engine import generated_table_to_pandas
 
-    return generated_table_to_pandas(_without_stored_index(table))  # type: ignore[no-any-return]
-
-
-def _without_stored_index(table: pa.Table) -> pa.Table:
-    """`table` with any stored pandas index removed, as data and from the pandas metadata.
-
-    Every CLI write drops the index, so a stored index is never output. Removing it before the
-    engine's conversion means it cannot come back as a data column, while every data column keeps
-    its pandas dtype descriptor and the engine keeps its own conversion rules. An index entry
-    whose field is already gone is dropped from the metadata too.
-    """
-    meta = table.schema.pandas_metadata
-    stored = [name for name in (meta or {}).get("index_columns", []) if isinstance(name, str)]
-    if meta is None or not stored:
-        return table
-    present = [name for name in stored if name in table.schema.names]
-    kept = table.drop_columns(present)
-    meta = dict(meta)
-    meta["index_columns"] = []
-    meta["columns"] = [c for c in meta.get("columns", []) if c.get("field_name") not in stored]
-    metadata = dict(kept.schema.metadata or {})
-    metadata[b"pandas"] = json.dumps(meta).encode()
-    return kept.replace_schema_metadata(metadata)
+    return generated_table_to_pandas(table)  # type: ignore[no-any-return]
 
 
 def read_file(path: Path, fmt: str, layout: Mapping[str, Any] | None, *, table: str) -> Any:
@@ -516,12 +493,9 @@ def read_file(path: Path, fmt: str, layout: Mapping[str, Any] | None, *, table: 
         # Absolute, so `resolve_path` does not join a relative path onto its own folder.
         return read_csv_frame(table, csv_file_source(path.resolve()), path.parent, dtype=str)
     if fmt == "parquet":
-        import pyarrow.parquet as pq
+        import pandas as pd
 
-        # A handle, not a path: a path takes the dataset route, which adds a column for a parent
-        # directory such as `account=123/` on some PyArrow versions. This is one file.
-        with path.open("rb") as handle:
-            return exact_frame(pq.read_table(handle))
+        return pd.read_parquet(path)
     if fmt == "fixed_width" and layout is not None:
         from decoy_engine import read_fixed_width
 
