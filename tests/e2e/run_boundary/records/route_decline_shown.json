@@ -35,20 +35,6 @@
       "root": "<root>",
       "skipped": []
     },
-    "report": {
-      "execution_plan": {
-        "chunk_class": "pandas_fallback",
-        "chunk_class_reason": "no faster execution mode admitted this job; pandas is the universal fallback.",
-        "lane": null,
-        "rejections": {
-          "chunked": "strategy_not_chunk_safe: Strategy not chunk safe.; source holds 4 rows, below the auto-chunk threshold (100000); full-frame is cheaper than streaming at this size",
-          "out_of_core_relationship": "no FK relationship edges; relationship routes do not apply.",
-          "sequential_relationship": "no FK relationship edges; relationship routes do not apply."
-        },
-        "route": "full_frame",
-        "route_reason": "no_relationships"
-      }
-    },
     "resources": "<host>",
     "result": {
       "checks": [],
@@ -159,16 +145,7 @@
     "Library evidence <id> in .decoy",
     "Route full_frame (python)",
     "Sink used",
-    "t1 4 rows out/orders/20260101T000001000000Z-00000000/t1.csv",
-    "Execution route",
-    "Route: full_frame",
-    "Reason: no_relationships",
-    "Chunk class: pandas_fallback",
-    "Lane declined Why",
-    "chunked strategy_not_chunk_safe: Strategy not chunk safe.; source holds 4 rows, below the auto-chunk threshold (100000); full-frame is cheaper than streaming at this size",
-    "sequential_relationship no FK relationship edges; relationship routes do not apply.",
-    "out_of_core_relationship no FK relationship edges; relationship routes do not apply.",
-    "Note: this is the execution ROUTE decision, not the per-column masking rationale. For that, run decoy validate compile --explain before the run."
+    "t1 4 rows out/orders/20260101T000001000000Z-00000000/t1.csv"
   ],
   "tree": {
     "out/.gitignore": "cdbcae15105d6b781e620813c79c7e868740d4e9cc53ce6f5fcbbc12387adf4b",
