@@ -1,25 +1,11 @@
 {
   "exit_code": 0,
   "json": null,
-  "latest": "this_run",
+  "latest": "absent",
   "scenario": "shuffle_explain_plan",
   "stderr_codes": [],
   "stdout_text": [
-    "v decoy run",
-    "Pipeline pipeline.yaml",
-    "Mode mask",
-    "Elapsed <seconds>",
-    "Tables 1",
-    "Rows 4",
-    "Files 1",
-    "Project .",
-    "Run folder out/orders/20260101T000001000000Z-00000000",
-    "Latest out/orders/current",
-    "Library evidence <id> in .decoy",
-    "Route full_frame (python)",
-    "Sink used",
-    "t1 4 rows out/orders/20260101T000001000000Z-00000000/t1.csv",
-    "Execution route",
+    "Execution plan (not run)",
     "Route: full_frame",
     "Reason: no_relationships",
     "Chunk class: pandas_fallback",
@@ -29,13 +15,5 @@
     "out_of_core_relationship no FK relationship edges; relationship routes do not apply.",
     "Note: this is the execution ROUTE decision, not the per-column masking rationale. For that, run decoy validate compile --explain before the run."
   ],
-  "tree": {
-    "out/.gitignore": "cdbcae15105d6b781e620813c79c7e868740d4e9cc53ce6f5fcbbc12387adf4b",
-    "out/orders/.20260101T000001000000Z-00000000.decoy-lock": "<marker>",
-    "out/orders/.LATEST.decoy-lock": "<marker>",
-    "out/orders/20260101T000001000000Z-00000000/.decoy-publication-stage": "<marker>",
-    "out/orders/20260101T000001000000Z-00000000/_decoy_publication.json": "eda364d472b7f7acb5c22a4466e5ba04a99e4a336db901396867d1e0e97c1d45",
-    "out/orders/20260101T000001000000Z-00000000/t1.csv": "1cff941d9db893d410cbe98cf4502a688aaf08ecae92377a7163b6683529a059",
-    "out/orders/PIPELINE": "1564bcaf954e747d3109253128f046c0e1ecc816e1b079633c8ce5752853fd98"
-  }
+  "tree": {}
 }
