@@ -291,7 +291,7 @@ Platform V1 is parked and its rows are in [platform-parked.md](platform-parked.m
 - [89] WIN-FEAS: see the row in [groups/release.md](groups/release.md) (planned for 1.0.1) {imp: H, size: M, wave: 1}
 - [6] WIN-RUNNER: see the row in [groups/release.md](groups/release.md) (planned for 1.0.1) {imp: M, size: M, wave: 1, needs: 89}
 - [90a] REL-IMAGE: see the row in [groups/release.md](groups/release.md) (planned for 1.3) {imp: H, size: M, wave: 2}
-- [PIP-NATIVE-EXTRA] Install from PyPI: see the row in [groups/release.md](groups/release.md) (planned for 1.3) {imp: H, size: L, wave: 2}
+- [PIP-NATIVE-EXTRA] Install from PyPI: see the row in [groups/release.md](groups/release.md) (on request, decided 2026-12-22; not scheduled) {imp: H, size: L, wave: 2}
 - [PY-VERSIONS] Python 3.13 support: the CLI supports Python 3.13 (planned for 1.3) (sources: groups/release.md#PY-VERSIONS) {imp: M, size: S, wave: 2}
 
 ## Where other work went

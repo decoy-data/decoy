@@ -34,17 +34,19 @@ proof part (72, 30, 32 and DRIFT-LIGHT) moves to 1.4 as one unit, with the place
 Depends on: the 1.0 part of row 79 (the vault header); 1.1 (row 36, for row 30; PIPE-PARAMS, for CLIENT-KEYS and RUN-PARAMS). The vault format is
 fixed for the life of 1.x.
 
-## 1.3: more ways to install, and support policy
+## 1.3: container image and support policy
 
-Theme: reach, and the promises an enterprise needs before it installs. The container image and PyPI
-are the two ways a pipeline gets Decoy other than the signed download. Enterprises need managed
-installs, so this minor stays in Section 2. L3b and L5b ride here because their plans ask for three OS
+Theme: reach, and the promises an enterprise needs before it installs. Decoy installs by the curl
+download and the official container image (decided 2026-12-22). PIP-NATIVE-EXTRA and PYPI left 1.3
+and wait for a customer request: a pip install without the Rust companion refuses to run
+(COMPANION-REQUIRED), and a second release channel costs signing, testing and support for little
+demand. Enterprises need managed installs, so this minor stays in Section 2. L3b and L5b ride here because their plans ask for three OS
 lanes, which exist once the 1.0.1 Windows runner (row 6) is in place.
 
 | Row or item | Group | What is left | Slices |
 |---|---|---|---|
 | 90a REL-IMAGE | [release](../groups/release.md) | needs a plan | about 3 |
-| PIP-NATIVE-EXTRA, PYPI, PY-VERSIONS | [release](../groups/release.md) | publish on PyPI with companion wheels; add Python 3.13 | about 3 |
+| PY-VERSIONS | [release](../groups/release.md) | add Python 3.13 | about 1 |
 | A certified row on a supported Python | [releases-1x.md](../releases-1x.md) | moved to 1.0 (decided 2026-12-11): PY-FLOOR adds the CPython 3.12 certified row and raises the Python minimum to 3.12 before the freeze, so 1.3 adds no interpreter row | none in 1.3 |
 | 38 L3b-cli, 42 L5b-cli | [library](../groups/library.md) | plans passed | 2 |
 | 58b F25 quotas | [run](../groups/run.md) | opt-in, no default quota (moved from 1.0, decided 2026-11-22) | about 1 |
