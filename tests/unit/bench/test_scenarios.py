@@ -39,9 +39,18 @@ def test_constants_are_frozen():
 def test_class_table_is_frozen():
     table = {c.name: (c.cpus, c.nominal_bytes, c.label, c.host) for c in sc.CLASSES.values()}
     assert table == {
-        "Small": (4, 17179869184, "16 GiB", "gcp n2-standard-4, pd-ssd"),
-        "Medium": (8, 34359738368, "32 GiB", "gcp n2-standard-8, pd-ssd"),
-        "Large": (16, 68719476736, "64 GiB", "gcp n2-standard-16, pd-ssd"),
+        "Small": (
+            4,
+            17179869184,
+            "16 GiB",
+            "Dell 5820 i9-10940X, WSL2, user scope 4 CPUs 16 GiB, swap 0",
+        ),
+        "Medium": (
+            8,
+            34359738368,
+            "32 GiB",
+            "Dell 5820 i9-10940X, WSL2, user scope 8 CPUs 32 GiB, swap 0",
+        ),
         "Laptop": (10, None, "16 GB", "Mac mini M4 (4P+6E)"),  # bytes pinned by S2b
     }
 
