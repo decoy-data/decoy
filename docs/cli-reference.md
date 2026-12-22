@@ -124,7 +124,7 @@ $ decoy run [OPTIONS] [CONFIG]
 * `--notify TEXT`: Notify a channel after the run reaches its terminal state. Repeatable. Spec is &#x27;kind:target&#x27;: webhook:&lt;url&gt;, slack:&lt;url&gt;, email:&lt;address&gt;. Best-effort: a channel failure never changes the run&#x27;s exit code. Webhook signing key from DECOY_NOTIFY_WEBHOOK_SECRET (unsigned if unset); SMTP from DECOY_NOTIFY_SMTP_HOST/_PORT/_USER/_PASS/_FROM. Nothing is persisted to .decoy/workspace.json -- targets and secrets are flags/env only, never written to disk.
 * `--notify-on [success|failure|always]`: Which terminal outcome(s) to notify on: success, failure, or always.  [default: always]
 * `--native`: Require that a compiled native kernel actually executed. Refuses up front (no run) on a generate/mixed config, or on an absent/broken decoy-engine-native companion. Refuses AFTER the run, before any output is written, if the job finished without positive compiled-kernel evidence (e.g. an FK table or a table masked only with passthrough/redact/truncate). It never falls back. A refusal from the native checks before or after the run exits 1, carries a native_require_* reason code in --json and writes no output. Codes: native_require_not_a_candidate, native_require_vault_active, native_require_absent (or another companion status), native_require_no_evidence. Mutually exclusive with --no-native and with --chunked (exit 2; --chunked gives native_require_not_a_candidate). See: decoy explain native.
-* `--no-native`: Force the legacy pandas adapter, bypassing the unified slice entirely -- the documented rollback for native-on-when-present. Mutually exclusive with --native (exit 2). See: decoy explain native.
+* `--no-native`: Run on the Python route. For source installs without the native companion. Internal: not covered by the 1.x stability promise. Mutually exclusive with --native (exit 2). See: decoy explain native.
 * `--explain-plan`: After the run, show the EXECUTION ROUTE the engine chose (sequential / full_frame / out_of_core) and why, from the result&#x27;s execution_plan metrics. This is the route decision, NOT the per-column masking rationale -- for that, use `decoy validate compile --explain` (pre-run). Default off; report-only, never changes the exit code.
 * `--fidelity`: After the run, show a QUICK inline distribution-fidelity check per mask table (marginal grade/score), from the result&#x27;s fidelity_reports metrics. A low grade NEVER fails the run. For the fuller post-hoc grade, use `decoy report fidelity`. Default off; report-only. Not supported with --chunked.
 * `--check-output`: After the run, run the post-execution validator suite over the masked output and show its results (findings + quality summary), from the result&#x27;s quality metrics. Warn-only: findings are reported but the run still exits 0. Use --check-output-enforce to exit with findings. Default off. Not supported with --chunked.
@@ -511,7 +511,7 @@ prompt in the CLI -- every other command is one-shot.
 A key-named column found in two or more csv or parquet files is set to `hash` in one
 namespace per group, for the files where it is stored as text or as a whole number (one
 shape per group). A float or timezone-naive timestamp copy of that key gets no `hash` and a
-note says why; the other copies can still form a group. Check each `# REVIEW:` line.
+note says why; the other copies can still form a group. Check each note.
 
 **Usage**:
 
@@ -521,7 +521,7 @@ $ decoy init [OPTIONS] [NAME|FILE...]
 
 **Arguments**:
 
-* `[NAME|FILE...]`: A short name, or one or more .csv, .tsv, .parquet or fixed-width files. With data files and no --preset, one scan reads them and scaffolds a pipeline in which every suggested rule ends with `?` and has a `# REVIEW:` comment above it.
+* `[NAME|FILE...]`: A short name, or one or more .csv, .tsv, .parquet or fixed-width files. With data files and no --preset, one scan reads them and scaffolds a pipeline in which every suggested rule ends with `?` and has a short note beside it.
 
 **Options**:
 
@@ -547,7 +547,7 @@ Examples:
   decoy init members-mask --source data/members.csv --has-header
     The scan reads the file, picks a starter strategy per column, and writes
     pipelines/members-mask/pipeline.decoy. Each suggested rule ends with `?` and has a
-    `# REVIEW:` comment above it. Check the line, then remove the `?`.
+    short note beside it. Check the line, then remove the `?`.
     `decoy init members.csv --has-header` names it `members`.
 
   decoy init orders --preset hipaa

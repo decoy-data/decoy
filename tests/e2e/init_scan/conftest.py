@@ -9,7 +9,11 @@ from typing import Any
 import pytest
 import yaml
 
-_STATEMENT = re.compile(r"^\s+(?P<name>'[^']*'|\S+)(?: as \S+)? : (?P<body>.*)$")
+# A column statement; `body` stops before the beside note, which is `note`.
+_STATEMENT = re.compile(
+    r"^\s+(?P<name>'[^']*'|\S+)(?: as \S+)?\s+: (?P<body>.*?)(?:  # (?P<note>.*))?$"
+)
+_YAML_ENTRY = re.compile(r"^\s+- name: (?P<name>.*?)(?:  # (?P<note>.*))?$")
 _TABLE = re.compile(r"^\s*mask (?P<table>\S+) from ")
 
 
@@ -46,50 +50,39 @@ def keyed(key_work: Path) -> Path:
     return key_work
 
 
-def _comment_block(lines: list[str], index: int) -> str:
-    """The comment lines directly above `lines[index]` as one text, markers removed.
-
-    A YAML note wraps over several lines (`_columns.wrap_review_comment`), so a check reads the
-    whole block, which starts with `REVIEW: `.
-    """
-    block: list[str] = []
-    i = index - 1
-    while i >= 0 and lines[i].lstrip().startswith("#"):
-        block.append(re.sub(r"^\s*#\s*", "", lines[i]).strip())
-        i -= 1
-    return " ".join(reversed(block))
-
-
 def decoy_columns(text: str) -> dict[tuple[str, str], tuple[str, str]]:
-    """(table, column) -> (statement line, whole comment block above it) for `.decoy` text."""
+    """(table, column) -> (statement, beside note) for `.decoy` text. The statement keeps its
+    ` ?` mark and drops the note; the note drops its `# `."""
     out: dict[tuple[str, str], tuple[str, str]] = {}
-    lines = text.splitlines()
     table = ""
-    for i, line in enumerate(lines):
+    for line in text.splitlines():
         head = _TABLE.match(line)
         if head:
             table = head["table"]
             continue
         found = _STATEMENT.match(line)
         if table and found and not line.lstrip().startswith("#"):
-            out[(table, found["name"].strip("'"))] = (line.strip(), _comment_block(lines, i))
+            note = found["note"] or ""
+            statement = line.strip().removesuffix(f"  # {note}" if note else "")
+            statement = re.sub(r"\s+: ", " : ", statement, count=1)  # undo the column alignment
+            out[(table, found["name"].strip("'"))] = (statement, note)
     return out
 
 
 def yaml_columns(text: str) -> dict[tuple[str, str], tuple[dict[str, Any], str]]:
-    """(table, column) -> (whole column mapping, whole comment block above it) for YAML text."""
+    """(table, column) -> (whole column mapping, note on its `- name:` line) for YAML text."""
     out: dict[tuple[str, str], tuple[dict[str, Any], str]] = {}
     doc = yaml.safe_load(text)
     lines = text.splitlines()
     for table in doc["tables"]:
         start = next(i for i, ln in enumerate(lines) if ln == f"  - name: {table['name']}")
         for column in table["columns"]:
-            at = next(
-                i
-                for i in range(start, len(lines))
-                if lines[i].strip() == f"- name: {column['name']}"
+            entry = next(
+                m
+                for ln in lines[start:]
+                if (m := _YAML_ENTRY.match(ln)) and m["name"] == column["name"]
             )
-            out[(table["name"], column["name"])] = (column, _comment_block(lines, at))
+            out[(table["name"], column["name"])] = (column, entry["note"] or "")
     return out
 
 
@@ -104,11 +97,11 @@ def hashed_namespace(kind: str, entry: dict[str, Any] | str) -> str | None:
 
 
 def clear_marks(text: str) -> str:
-    """Remove the `?` that ends a `.decoy` statement line, as a reviewer does. Text of any other
-    kind has no such marks and comes back unchanged."""
+    """Remove the `?` that marks a `.decoy` statement line, as a reviewer does; its beside note
+    stays. Text of any other kind has no such marks and comes back unchanged."""
     return (
         "\n".join(
-            line if line.lstrip().startswith("#") else re.sub(r" \?$", "", line)
+            line if line.lstrip().startswith("#") else re.sub(r" \?(?=  # |$)", "", line)
             for line in text.splitlines()
         )
         + "\n"

@@ -363,7 +363,7 @@ def execute(ctx: RunContext) -> None:
     # Before the first write: a crashed batch's journal is recovered or refused,
     # the stage is opened, and a quarantine file is a reserved slot.
     sink = ctx._sink = open_sink(ctx)
-    from decoy_engine import run_pipeline
+    from decoy_engine import RunTuning, run_pipeline
 
     _key_kwargs = {} if ctx.key_provider is None else {"key_provider": ctx.key_provider}
     instance_locale = (ctx.config_dict.get("global_settings") or {}).get("default_locale")
@@ -385,7 +385,6 @@ def execute(ctx: RunContext) -> None:
             base_dir=ctx.config.parent,
             # The engine reads whole each lazy candidate it cannot keep lazy (vault, declared
             # casting, relationship jobs without a bounded route, gated transforms).
-            resident_fallback=True,
             **_progress.run_pipeline_kwargs(run_pipeline, ctx.progress),
             quarantine_path=sink.place_quarantine(ctx.config_dict),
             # The config's `subset:` block stays as written; `--no-subset` only tells the
@@ -396,7 +395,7 @@ def execute(ctx: RunContext) -> None:
             **({} if (target := open_target_sink(ctx)) is None else {"sink": target}),
             **_key_kwargs,
             **_report_kwargs,
-            **_native_gate.run_pipeline_kwargs(ctx.gate_result),
+            tuning=RunTuning(resident_fallback=True, **_native_gate.tuning_fields(ctx.gate_result)),
             **_resources.run_pipeline_kwargs(ctx._res),
             **_stream_kwargs(ctx),
         )
@@ -452,7 +451,7 @@ def execute(ctx: RunContext) -> None:
 
 def execute_preview(ctx: RunContext) -> None:
     """Run the scaled generate pipeline and keep its sampled rows. Nothing is written."""
-    from decoy_engine import run_pipeline
+    from decoy_engine import RunTuning, run_pipeline
     from decoy_engine.generation import generation_order
 
     assert ctx.rows is not None
@@ -467,6 +466,7 @@ def execute_preview(ctx: RunContext) -> None:
         **_progress.run_pipeline_kwargs(run_pipeline, ctx.progress),
         # No layout here and nothing is written: `refuse_preview` rejects an enabled quarantine.
         quarantine_path=None,
+        tuning=RunTuning(**_native_gate.tuning_fields(ctx.gate_result)),
         **_resources.run_pipeline_kwargs(ctx._res),
     )
     ctx._execution = result

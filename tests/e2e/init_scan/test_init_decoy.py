@@ -23,6 +23,7 @@ from decoy import _mask_secret_guidance
 from decoy.__main__ import app
 from decoy._config_file import load_pipeline
 from tests.e2e.conftest import FakeModels
+from tests.e2e.init_scan.conftest import clear_marks
 from tests.keyed_secret import TEST_MASK_SECRET
 
 runner = CliRunner()
@@ -48,19 +49,9 @@ def _marks(text: str, name: str = "scaffold.decoy") -> int:
     return len(load_pipeline(Path(name), text=text).unreviewed)
 
 
-def _clear_marks(text: str) -> str:
-    """Remove the `?` that ends a statement line. Comment lines are left alone."""
-    return (
-        "\n".join(
-            line if line.lstrip().startswith("#") else re.sub(r" \?$", "", line)
-            for line in text.splitlines()
-        )
-        + "\n"
-    )
-
-
 def _statements(text: str) -> list[str]:
-    """The column statement lines of the tables: no comment, brace or table head."""
+    """The column statement lines of the tables: no comment line, brace or table head, and no
+    beside note."""
     out: list[str] = []
     for raw in text.splitlines():
         line = raw.strip()
@@ -68,7 +59,7 @@ def _statements(text: str) -> list[str]:
             ("#", "}", "mask ", "decoy ", "pipeline", "seed ", "secret ")
         ):
             continue
-        out.append(line)
+        out.append(re.sub(r"  # .*$", "", line))
     return out
 
 
@@ -130,10 +121,10 @@ def _no_scan(monkeypatch: pytest.MonkeyPatch) -> mock.Mock:
 # --- AT-C5a ------------------------------------------------------------------------------------
 
 
-def test_every_column_statement_ends_with_a_mark_and_has_its_note_above(
+def test_every_column_statement_ends_with_a_mark_and_has_its_note_beside(
     two, workdir, mask_secret
 ) -> None:
-    """M-C5a ignores `review` in `convert_config`."""
+    """M-C5a ignores `review` in `convert_config`; a note written above the line fails it."""
     result = _init(*two, "--has-header", "-o", "p.decoy", "--json")
     assert result.exit_code == 0, _text(result)
     review_count = json.loads(result.stdout)["review_count"]
@@ -142,10 +133,17 @@ def test_every_column_statement_ends_with_a_mark_and_has_its_note_above(
     statements = _statements(text)
     assert len(statements) == review_count == 7
     assert all(line.endswith(" ?") for line in statements), statements
-    lines = text.splitlines()
-    for i, line in enumerate(lines):
-        if line.strip() in statements:
-            assert lines[i - 1].strip().startswith("# REVIEW: "), lines[i - 1 : i + 1]
+    raw = [
+        line
+        for line in text.splitlines()
+        if line.strip()
+        and not line.lstrip().startswith(("#", "}", "mask ", "decoy ", "pipeline"))
+        and not line.lstrip().startswith(("seed ", "secret "))
+    ]
+    assert len(raw) == review_count
+    for line in raw:
+        assert re.match(r"^ +.+ \?  # \S", line), line
+    assert "REVIEW:" not in text
     assert _marks(text) == review_count
 
     shown = runner.invoke(app, ["validate", "config", "p.decoy", "--json"])
@@ -158,7 +156,7 @@ def test_every_column_statement_ends_with_a_mark_and_has_its_note_above(
 
 def test_with_every_mark_removed_the_scaffold_validates_and_runs(two, workdir, monkeypatch) -> None:
     assert _init(*two, "--has-header", "-o", "p.decoy").exit_code == 0
-    cleared = _clear_marks((workdir / "p.decoy").read_text(encoding="utf-8"))
+    cleared = clear_marks((workdir / "p.decoy").read_text(encoding="utf-8"))
     (workdir / "p.decoy").write_text(cleared, encoding="utf-8")
 
     assert runner.invoke(app, ["validate", "config", "p.decoy"]).exit_code == 0
@@ -182,7 +180,7 @@ def test_stdout_is_decoy_text_that_passes_the_pre_write_check(people, workdir, m
     (workdir / "copy.decoy").write_text(text, encoding="utf-8")
     marked = runner.invoke(app, ["validate", "config", "copy.decoy"])
     assert marked.exit_code != 0 and "lang.unreviewed" in _text(marked)
-    (workdir / "copy.decoy").write_text(_clear_marks(text), encoding="utf-8")
+    (workdir / "copy.decoy").write_text(clear_marks(text), encoding="utf-8")
     assert runner.invoke(app, ["validate", "config", "copy.decoy"]).exit_code == 0
 
 
@@ -194,7 +192,7 @@ def test_source_paths_resolve_from_the_files_folder(two, workdir, monkeypatch) -
     path = workdir / "sub" / "p.decoy"
     text = path.read_text(encoding="utf-8")
     assert 'csv("../people.csv"' in text and 'csv("../orders.csv"' in text
-    path.write_text(_clear_marks(text), encoding="utf-8")
+    path.write_text(clear_marks(text), encoding="utf-8")
     monkeypatch.setenv("DECOY_MASK_SECRET", TEST_MASK_SECRET)
     ran = runner.invoke(app, ["run", "sub/p.decoy"])
     assert ran.exit_code == 0, _text(ran)
@@ -458,9 +456,11 @@ def test_hostile_names_give_a_file_the_loader_reads_with_exactly_the_marks(workd
     ]
     assert columns == ["a: b # c", "-x", '"q"']
     program = text[text.index("decoy 1") :]
-    for line in program.splitlines():
-        if "REVIEW:" in line:
-            assert line.lstrip().startswith("# REVIEW: "), line
+    assert "REVIEW:" not in program
+    marked = [line for line in program.splitlines() if " ?" in line]
+    assert len(marked) == 3
+    for line in marked:
+        assert re.match(r"^ +.+ \?  # \S", line), line
     header = text[: text.index("decoy 1")]
     assert all(line.startswith("#") for line in header.splitlines() if line)
 

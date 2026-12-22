@@ -71,7 +71,7 @@ def test_a_table_note_is_no_mark() -> None:
     text = decoy_scaffold(_config(), review, header=_HEADER)
 
     assert _marks(text) == expected_marks(_config(), review) == 0
-    assert "# REVIEW: the whole table" in text
+    assert "# the whole table" in text and "REVIEW:" not in text
 
 
 def test_a_review_key_on_a_link_child_writes_nothing() -> None:

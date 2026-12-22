@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from unittest import mock
 
@@ -79,7 +80,8 @@ def test_three_sources_make_one_pipeline_and_write_only_the_scaffold(three, work
     assert [t["name"] for t in doc["tables"]] == ["people", "orders", "customers"]
     assert [c["name"] for c in doc["tables"][0]["columns"]] == ["id", "email", "dob", "notes"]
     body = (workdir / "p.yaml").read_text()
-    assert body.count("# REVIEW:") >= 10
+    assert "REVIEW:" not in body
+    assert len(re.findall(r"^\s+- name: .*  # \S", body, flags=re.MULTILINE)) >= 10
     assert runner.invoke(app, ["validate", "config", "p.yaml", "--quiet"]).exit_code == 0
 
 
@@ -221,13 +223,21 @@ def test_a_model_that_cannot_run_refuses_as_init(people, monkeypatch) -> None:
     spy.assert_not_called()
 
 
-def test_model_evidence_is_one_comment_line(people, workdir, fake_models: FakeModels) -> None:
-    """M-C3v joins the evidence parts with a newline."""
-    result = _init("people.csv", "--has-header", "--detectors", "ner,classifier", "-o", "p.yaml")
+def test_model_evidence_is_one_json_note(people, workdir, fake_models: FakeModels) -> None:
+    """M-C3v joins the evidence parts with a newline; a model id in a note fails the last line."""
+    result = _init(
+        "people.csv", "--has-header", "--detectors", "ner,classifier", "-o", "p.yaml", "--json"
+    )
     assert result.exit_code == 0, result.output
-    lines = (workdir / "p.yaml").read_text().splitlines()
-    both = [ln for ln in lines if "classifier lgbm-v1" in ln and "ner en_core_web_sm" in ln]
-    assert len(both) == 1 and both[0].lstrip().startswith("#")
+    both = [
+        n
+        for n in json.loads(result.stdout)["notes"]
+        if "classifier lgbm-v1" in n["note"] and "ner en_core_web_sm" in n["note"]
+    ]
+    assert len(both) == 1 and "\n" not in both[0]["note"]
+    for line in (workdir / "p.yaml").read_text().splitlines():
+        if not line.startswith("# Detectors that ran:"):
+            assert "lgbm-v1" not in line and "en_core_web_sm" not in line, line
 
 
 # --- AT-C3k, AT-C3l ----------------------------------------------------------------------------

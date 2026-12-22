@@ -340,8 +340,8 @@ def run(
         False,
         "--no-native",
         help=(
-            "Force the legacy pandas adapter, bypassing the unified slice "
-            "entirely -- the documented rollback for native-on-when-present. "
+            "Run on the Python route. For source installs without the native companion. "
+            "Internal: not covered by the 1.x stability promise. "
             "Mutually exclusive with --native (exit 2). See: decoy explain native."
         ),
     ),

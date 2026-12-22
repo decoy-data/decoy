@@ -28,7 +28,7 @@ from functools import lru_cache
 from typing import TYPE_CHECKING, cast
 
 from decoy import operands
-from decoy._display import Loc, shown
+from decoy._display import Loc, is_plain
 from decoy._safe_slots import name_slot
 
 if TYPE_CHECKING:
@@ -104,7 +104,7 @@ _OPTION_NODES = ("provider_config", "strategy_config")
 
 def _printable(name: str) -> bool:
     """True when the shared display rule prints `name` unchanged (a bare word)."""
-    return shown(name) == name
+    return is_plain(name)
 
 
 def _names(node: object) -> dict[str, object]:

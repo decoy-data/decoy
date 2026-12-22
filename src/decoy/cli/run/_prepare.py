@@ -279,6 +279,12 @@ def prepare_preview(ctx: RunContext) -> None:
         OutputPlacement.preview(),
     )
     ctx.any_generate = True
+    # A preview keeps its defaults, except that `--no-native` must reach the engine here too.
+    # `--native` is not resolved for a preview (it never refused or required there).
+    ctx.native_intent = "disable" if ctx.no_native else "default"
+    ctx.gate_result = _native_gate.pre_execution_gate(
+        intent=ctx.native_intent, chunked=False, any_generate=True, config_dict=ctx.config_dict
+    )
     ctx._res = _resources.resolve(max_memory=ctx.max_memory, threads=ctx.threads)
 
 
