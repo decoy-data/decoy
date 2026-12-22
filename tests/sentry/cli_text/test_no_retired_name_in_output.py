@@ -110,7 +110,7 @@ def test_init_scaffold_and_streams_hold_no_retired_name_or_cell_value(
     )
     assert result.exit_code == 0, result.stdout + result.stderr
     text = result.stdout + "\n" + result.stderr + "\n" + out.read_text(encoding="utf-8")
-    assert "# REVIEW:" in text
+    assert "The note beside" in text and "REVIEW:" not in text
     assert RETIRED_PATTERN.search(text) is None, text
     assert SENTINEL not in text
 

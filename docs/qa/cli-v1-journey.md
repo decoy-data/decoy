@@ -82,7 +82,7 @@ Each step is a level-3 heading `### CJ-NN: <title>` and exactly these labelled l
 
 **Exit:** 0
 
-**Expected:** `pipelines/customers/pipeline.decoy` is written with every suggested rule ending in `?` and a `# REVIEW:` note above it; the record names the column count, the review count and the source. Open the file, check each line, and delete each `?` before you validate or run it.
+**Expected:** `pipelines/customers/pipeline.decoy` is written with every suggested rule ending in `?` and a short note beside it; the record names the column count, the review count and the source. Open the file, check each line, and delete each `?` before you validate or run it.
 
 **Lands with:** main
 

@@ -7,7 +7,6 @@ for text only. Each test names the mutation that turns it red.
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import pandas as pd
@@ -16,6 +15,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from tests.e2e.init_scan.conftest import clear_marks
 from tests.keyed_secret import TEST_MASK_SECRET
 
 runner = CliRunner()
@@ -61,7 +61,7 @@ def test_csv_init_writes_as_date_under_review_mark(csv_dates: Path, workdir: Pat
 
     line = _dob_line((workdir / "p.decoy").read_text(encoding="utf-8"))
     assert f'as date("{US_FORMAT}")' in line
-    assert line.endswith(" ?")
+    assert line.split("  # ")[0].endswith(" ?")
 
 
 def test_parquet_init_writes_no_as(parquet_dates: Path, workdir: Path) -> None:
@@ -70,7 +70,7 @@ def test_parquet_init_writes_no_as(parquet_dates: Path, workdir: Path) -> None:
 
     line = _dob_line((workdir / "p.decoy").read_text(encoding="utf-8"))
     assert " as " not in line
-    assert line.endswith(" ?")
+    assert line.split("  # ")[0].endswith(" ?")
 
 
 def test_run_refuses_until_mark_removed_then_runs(
@@ -87,10 +87,7 @@ def test_run_refuses_until_mark_removed_then_runs(
     assert not list(workdir.rglob("*.masked.csv"))
 
     text = path.read_text(encoding="utf-8")
-    cleared = "\n".join(
-        ln if ln.lstrip().startswith("#") else re.sub(r" \?$", "", ln) for ln in text.splitlines()
-    )
-    path.write_text(cleared + "\n", encoding="utf-8")
+    path.write_text(clear_marks(text), encoding="utf-8")
     ran = runner.invoke(app, ["run", "p.decoy"])
     assert ran.exit_code == 0, ran.output + ran.stderr
     assert {p.name for p in workdir.rglob("*.masked.csv")} == {"people.masked.csv"}

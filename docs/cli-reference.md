@@ -511,7 +511,7 @@ prompt in the CLI -- every other command is one-shot.
 A key-named column found in two or more csv or parquet files is set to `hash` in one
 namespace per group, for the files where it is stored as text or as a whole number (one
 shape per group). A float or timezone-naive timestamp copy of that key gets no `hash` and a
-note says why; the other copies can still form a group. Check each `# REVIEW:` line.
+note says why; the other copies can still form a group. Check each note.
 
 **Usage**:
 
@@ -521,7 +521,7 @@ $ decoy init [OPTIONS] [NAME|FILE...]
 
 **Arguments**:
 
-* `[NAME|FILE...]`: A short name, or one or more .csv, .tsv, .parquet or fixed-width files. With data files and no --preset, one scan reads them and scaffolds a pipeline in which every suggested rule ends with `?` and has a `# REVIEW:` comment above it.
+* `[NAME|FILE...]`: A short name, or one or more .csv, .tsv, .parquet or fixed-width files. With data files and no --preset, one scan reads them and scaffolds a pipeline in which every suggested rule ends with `?` and has a short note beside it.
 
 **Options**:
 
@@ -547,7 +547,7 @@ Examples:
   decoy init members-mask --source data/members.csv --has-header
     The scan reads the file, picks a starter strategy per column, and writes
     pipelines/members-mask/pipeline.decoy. Each suggested rule ends with `?` and has a
-    `# REVIEW:` comment above it. Check the line, then remove the `?`.
+    short note beside it. Check the line, then remove the `?`.
     `decoy init members.csv --has-header` names it `members`.
 
   decoy init orders --preset hipaa

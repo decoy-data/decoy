@@ -214,6 +214,24 @@ def starter_failed(exc: BaseException) -> SafeText:
     )
 
 
+def starter_notes_mismatch() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(SafeText.const("the scan notes do not match the suggested lines."))
+
+
+def notes_withheld(count: int) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.literal_template(
+            "{count} note(s) name a table or column that is not a plain word, "
+            "so --json shows <withheld> for them.",
+            counts={"count": count_slot(count)},
+        )
+    )
+
+
 def scaffold_invalid(exc: BaseException) -> SafeText:
     from decoy_engine.safe_output import SafeText
 

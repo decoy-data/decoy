@@ -11,7 +11,6 @@ closed-set: no value, path or exception prose can ride along.
 from __future__ import annotations
 
 import json
-import re
 import shlex
 from pathlib import Path
 
@@ -24,6 +23,7 @@ from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.templates import get_template, list_templates
 from tests.csv_sources import csv_source
+from tests.e2e.init_scan.conftest import clear_marks
 from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_REF, with_mask_secret
 
 runner = CliRunner()
@@ -250,7 +250,7 @@ def test_init_scaffold_of_a_keyed_file_names_the_secret(
     assert argv[0] == "run" and argv[1] == name, argv
     assert "--no-native" in argv, argv
     if kind == "decoy":  # the header's review step: remove the `?` after each checked line
-        reviewed = re.sub(r"[ \t]*\?$", "", body, flags=re.MULTILINE)
+        reviewed = clear_marks(body)
         (tmp_path / name).write_text(reviewed, encoding="utf-8")
     monkeypatch.setenv("DECOY_MASK_SECRET", TEST_MASK_SECRET)
     assert not list(tmp_path.rglob("*.masked.csv"))
