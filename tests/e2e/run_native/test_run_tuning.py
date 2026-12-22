@@ -8,8 +8,8 @@ check for `decoy.mask(native=False)`.
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 import pandas as pd
 import pytest
@@ -35,13 +35,13 @@ _OLD_KEYWORDS = (
 )
 
 
-def _spy(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+def _spy(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]:
     import decoy_engine
 
-    seen: list[dict[str, Any]] = []
-    real = decoy_engine.run_pipeline
+    seen: list[dict[str, object]] = []
+    real: Callable[..., object] = decoy_engine.run_pipeline
 
-    def spy(config: Any, sources: Any, **kwargs: Any) -> Any:
+    def spy(config: object, sources: object, **kwargs: object) -> object:
         seen.append(kwargs)
         return real(config, sources, **kwargs)
 
