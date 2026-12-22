@@ -13,6 +13,7 @@ Status: record
 
 ## 2026-12-22
 
+- Row EXACT-PRODUCED-INTS closed (2026-12-22). Integers that a masking or generation step produces stay exact, also beside nulls. Slices: E1 `derived` (engine #1123), E4 `redact` and `joint_mask` (engine #1126), E5 faker pool picks (engine #1133), E6 `code_set` failed rows (engine #1134), E6b failed cells drained out of the frame (engine #1139), E7 `formula` results (engine #1141) and E8 nullable integer source columns (engine #1144). E2 (engine #1127) and E3 (engine #1131) closed NESTED-SOURCE-EXACT.
 - CLI #701 (2026-12-22): `decoy run` prints one stderr notice with the lower bound, budget and host limit when memory fit is not proven (MEMLIMIT-REFUSE M5).
 - Row MEMLIMIT-REFUSE closed (2026-12-22). A linked sequential job whose up-front floor is over the host or cgroup limit is refused before the read (engine #1115). For an uncounted CSV, the engine checks after the read and refuses before masking only if the proven floor is over the limit. When the fit is not proven (the 10M CSV case), the run continues and the CLI prints the notice unless `--quiet` is set. The refusal carries its three byte counts (engine #1116). Pricing an uncounted CSV before the read stays open as CSV-READ-ONCE-ESTIMATE (1.x).
 
