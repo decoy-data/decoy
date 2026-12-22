@@ -433,7 +433,7 @@ def _cgroup_codes(cls: scenarios.MachineClass, facts: HostFacts, local: bool) ->
         pinned = facts.machine_type in LOCAL_HOSTS
         if not _scope_path_ok(facts) or (events and not pinned):
             codes.add("cgroup_root")
-        elif _scope_limit_fails(cls, facts):
+        if _scope_limit_fails(cls, facts):
             codes.add("cgroup_limit")
     return [c for c in ("cgroup_layout", "cgroup_root", "cgroup_limit", "cpu_quota") if c in codes]
 
