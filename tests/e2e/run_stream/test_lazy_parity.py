@@ -101,7 +101,7 @@ def test_lazy_run_matches_the_resident_run(
     assert lazy.exit_code == 0, lazy.output
     assert len(seen) == 1
     assert isinstance(seen[0]["sources"]["people"], LazySource)
-    assert seen[0]["kwargs"]["resident_fallback"] is True
+    assert seen[0]["kwargs"]["tuning"].resident_fallback is True
 
     seen.clear()
     monkeypatch.setattr("decoy.cli.run._execute.lazy_sources", lambda config, base: {})

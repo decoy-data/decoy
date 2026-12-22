@@ -106,7 +106,7 @@ def _const_text(which: str) -> SafeText:
         "absent_hint": SafeText.const("see `decoy explain native` for current install status"),
         "reinstall_hint": SafeText.const(
             "reinstall a decoy-engine-native companion matching this engine's ABI, "
-            "or force the legacy pandas adapter (--no-native on the CLI, "
+            "or run on the Python route (--no-native on the CLI, "
             "native=False for decoy.mask())"
         ),
         "not_installed": SafeText.const("it is not installed. Install Decoy"),
@@ -333,7 +333,7 @@ def pre_execution_gate(
                 warn_message = (
                     "the decoy-engine-native companion is present but not usable "
                     f"({status.reason}); moot here since disabling native already "
-                    "forces the legacy pandas adapter."
+                    "runs on the Python route."
                 )
         return PreGateResult(unified_slice_enabled=False, warn_message=warn_message)
 
@@ -395,16 +395,15 @@ def post_run_verify(*, intent: NativeIntent, route: RouteClassification) -> None
     )
 
 
-def run_pipeline_kwargs(gate_result: PreGateResult) -> dict[str, bool]:
-    """The `run_pipeline` kwargs to pass for `gate_result`.
+def tuning_fields(gate_result: PreGateResult) -> dict[str, bool]:
+    """The `RunTuning` fields the native gate owns for `gate_result`.
 
-    `unified_slice_enabled=True` is already the engine's own default, so it is passed only to
-    force it `False` (`--no-native` / `native=False`). Both `decoy run` and `decoy.mask()` call
-    this instead of building the kwargs dict themselves, so neither can independently regress
-    this."""
+    `unified_slice=True` is the engine default, so only the `--no-native` / `native=False` case
+    sets a field. `decoy run` and `decoy.mask()` both build their `RunTuning` from this, so
+    neither can drift from the other."""
     if gate_result.unified_slice_enabled:
         return {}
-    return {"unified_slice_enabled": False}
+    return {"unified_slice": False}
 
 
 __all__ = [
@@ -417,7 +416,7 @@ __all__ = [
     "post_run_verify",
     "pre_execution_gate",
     "require_companion",
-    "run_pipeline_kwargs",
     "sanitize_abi",
     "source_is_materialized",
+    "tuning_fields",
 ]

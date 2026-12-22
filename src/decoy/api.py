@@ -510,7 +510,7 @@ def mask(
             `True`: require a compiled native kernel; raises up front for a
             generate/mixed shape or a bad companion, and after the run (before
             any write) if no compiled-kernel evidence exists. `False`: the
-            legacy pandas adapter (`--no-native`). Same shared gate as `decoy run`.
+            Python route (`--no-native`). Same shared gate as `decoy run`.
 
     Returns:
         The masked/generated table as a `pandas.DataFrame`, when the
@@ -550,8 +550,8 @@ def mask(
     if config is None:
         raise TypeError("config is required (a pipeline YAML path or a config dict).")
 
+    from decoy_engine import RunTuning, parse_pipeline_config, run_pipeline
     from decoy_engine import __version__ as engine_version
-    from decoy_engine import parse_pipeline_config, run_pipeline
     from decoy_engine.config import PipelineConfigError
 
     raw = _load_config_dict(config)
@@ -648,11 +648,8 @@ def mask(
         resolver = _build_generation_resolver(master_key, key_label)
         instance_locale = (config_dict.get("global_settings") or {}).get("default_locale")
 
-        # H1 remediation (round 3): the shared `_native_gate.run_pipeline_kwargs` capability-detects
-        # `unified_slice_enabled` against the installed engine, as `decoy run` does.
-        extra_run_pipeline_kwargs: dict[str, Any] = dict(
-            _native_gate.run_pipeline_kwargs(gate_result)
-        )
+        # The same `_native_gate.tuning_fields` that `decoy run` uses builds the one RunTuning.
+        tuning = RunTuning(**_native_gate.tuning_fields(gate_result))
 
         try:
             # The same admission `decoy run` uses (an owner-only `file:` is checked on its
@@ -669,7 +666,7 @@ def mask(
                     base_dir=base_dir,
                     quarantine_path=sink.place_quarantine(config_dict),
                     **key_kwargs,
-                    **extra_run_pipeline_kwargs,
+                    tuning=tuning,
                 )
         except Exception as exc:
             # The documented error type, with the `mask()` remedy instead of the engine's.

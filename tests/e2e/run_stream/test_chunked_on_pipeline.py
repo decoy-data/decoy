@@ -101,7 +101,7 @@ def test_at_s2c_no_native_chunked_runs_no_kernel_and_keeps_the_digest(
     calls = _spy_pipeline(monkeypatch)
     got = observe(tmp_path / "run", "csv_fpe_hash@2", "--no-native")
     (call,) = calls
-    assert call["kwargs"]["unified_slice_enabled"] is False
+    assert call["kwargs"]["tuning"].unified_slice is False
     assert route_summary(call["result"].quality_metrics).compiled_kernel_ran is False
     assert got == _expected()["entries"]["csv_fpe_hash@2"]
 

@@ -205,6 +205,17 @@ def _generate_only_config(tmp_path: Path) -> Path:
 # ---------------------------------------------------------------------------
 
 
+def test_at_f2d_no_native_help_is_internal_and_not_a_rollback():
+    result = runner.invoke(app, ["run", "--help"], env={"COLUMNS": "400"})
+    words = " ".join(result.stdout.split())
+    start = words.index("--no-native")
+    # The help paragraph runs to the next option's box edge; two sentences are enough to judge.
+    entry = words[start : start + 400].lower()
+    assert "legacy" not in entry
+    assert "rollback" not in entry
+    assert "not covered by the 1.x stability promise" in entry
+
+
 def test_run_help_shows_native_flags():
     result = runner.invoke(app, ["run", "--help"])
     assert result.exit_code == 0
