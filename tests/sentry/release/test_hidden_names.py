@@ -1,7 +1,7 @@
 """AT-S2b: every hidden command and option has a tier row in `docs/release/frozen-surfaces.md`.
 
 The sentry walks the real Click tree with `tests.command_tree.walk()` and reads the one map row whose
-surface is "Hidden commands and options". Its "Completeness source" cell lists `name: tier` spans.
+surface is "Hidden and internal commands and options". Its "Completeness source" cell lists `name: tier` spans.
 A command's name is its space-joined path (`scan _scan`); an option's name is the command path then
 the flag (`ci check --unsafe-debug-log`). A hidden name with no span fails, a span naming something that
 no longer exists fails, and the tier must match the rule: a hidden command whose last segment starts
@@ -24,11 +24,25 @@ from tests.command_tree import PUBLIC_DEFAULT_COMMANDS, Cmd, Opt, commands, opti
 
 ROOT = Path(__file__).resolve().parents[3]
 MAP = ROOT / "docs" / "release" / "frozen-surfaces.md"
-ROW_SURFACE = "Hidden commands and options"
+ROW_SURFACE = "Hidden and internal commands and options"
 TIERS = ("internal", "frozen-hidden")
 SPAN = re.compile(r"`([^`]+): (internal|frozen-hidden)`")
 # The names the plan lists. The walk is the source of truth; this only proves the walk sees them.
 KNOWN = {"scan _scan", "validate _gate", "upgrade --url", "ci check --unsafe-debug-log"}
+# A visible option the row may tier `internal`: it works and shows in help, but the 1.x promise
+# does not cover it (PRE-FREEZE F2, `run --no-native`). Any other visible option in the row fails.
+INTERNAL_VISIBLE = {"run --no-native"}
+
+
+def visible_option_names(opts: list[Opt] | None = None) -> set[str]:
+    """Every spelling of every visible option, as `command path + flag`."""
+    return {
+        " ".join((*o.cmd.path, flag))
+        for o in (options() if opts is None else opts)
+        if not o.hidden and not o.cmd.hidden
+        for flag in o.spellings
+        if flag.startswith("-")
+    }
 
 
 def tier_of(name: str, is_option: bool) -> str:
@@ -82,14 +96,33 @@ def mapped(text: str) -> dict[str, str]:
     return dict(mapped_pairs(text))
 
 
+def visible_findings(
+    pairs: list[tuple[str, str]], visible: set[str], allowed: set[str] = INTERNAL_VISIBLE
+) -> list[str]:
+    """The visible options in the row must be exactly `INTERNAL_VISIBLE`, each live, each `internal`."""
+    spans = {n: t for n, t in pairs if n in visible}
+    found = [f"visible option not allowed in the row: {n}" for n in sorted(spans.keys() - allowed)]
+    for n in sorted(allowed):
+        if n not in visible:
+            found.append(f"internal option is not a live visible option: {n}")
+        elif n not in spans:
+            found.append(f"internal option with no tier row: {n}")
+        elif spans[n] != "internal":
+            found.append(f"visible option with a tier other than internal: {n}")
+    return found
+
+
 def findings(text: str, live: dict[str, str] | None = None) -> list[str]:
     """Why the map's hidden-names row is not true for the live tree; empty when it is."""
     live = hidden_names() if live is None else live
     listed = mapped(text)
+    visible = visible_option_names()
+    found_visible = visible_findings(mapped_pairs(text), visible)
+    listed = {n: t for n, t in listed.items() if n not in visible}
     tiers: dict[str, set[str]] = {}
     for name, tier in mapped_pairs(text):
         tiers.setdefault(name, set()).add(tier)
-    found = [
+    found = found_visible + [
         f"contradictory tiers for {n}: {', '.join(sorted(t))}"
         for n, t in sorted(tiers.items())
         if len(t) > 1
@@ -124,6 +157,34 @@ def test_the_real_map_is_clean() -> None:
 def test_the_row_uses_only_known_tiers() -> None:
     cell = map_row(MAP.read_text(encoding="utf-8")).strip().strip("|").split("|")[1]
     assert len(SPAN.findall(cell)) == cell.count("`") // 2
+
+
+def test_at_f2c_no_native_keeps_its_internal_row() -> None:
+    text = MAP.read_text(encoding="utf-8")
+    assert mapped(text)["run --no-native"] == "internal"
+    seeded = re.sub(r"`run --no-native: internal`;? ?", "", text, count=1)
+    assert "internal option with no tier row: run --no-native" in findings(seeded)
+
+
+def test_a_visible_option_cannot_take_a_frozen_tier() -> None:
+    text = MAP.read_text(encoding="utf-8").replace(
+        "`run --no-native: internal`", "`run --no-native: frozen-hidden`", 1
+    )
+    assert "visible option with a tier other than internal: run --no-native" in findings(text)
+
+
+def test_an_extra_visible_internal_option_is_rejected() -> None:
+    text = MAP.read_text(encoding="utf-8").replace(
+        "`run --no-native: internal`", "`run --no-native: internal`; `run --native: internal`", 1
+    )
+    assert "visible option not allowed in the row: run --native" in findings(text)
+
+
+def test_an_internal_option_that_is_not_live_is_rejected() -> None:
+    got = visible_findings(
+        [("run --gone", "internal")], visible_option_names(), {"run --no-native", "run --gone"}
+    )
+    assert "internal option is not a live visible option: run --gone" in got
 
 
 def test_a_dropped_span_is_found() -> None:
