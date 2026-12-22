@@ -12,7 +12,7 @@ from unittest import mock
 
 import pyarrow as pa
 import pytest
-from decoy_engine.execution._chunked_output_sink import TransactionalSink
+from decoy_engine.execution import TransactionalSink
 from tests.unit.run_stream.test_sink_policy import _ctx, _lazy, _targets
 
 from decoy.cli.io import Ledger, TargetSink

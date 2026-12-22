@@ -135,6 +135,9 @@ def test_run_has_a_plan_sub_entry() -> None:
     assert plan["/execution_plan/route"] == "string"
     assert plan["/execution_plan/probe_required"] == "boolean"
     assert "/result" not in plan
+    for key in ("lane", "chunk_class", "chunk_class_reason"):
+        assert plan[f"/execution_plan/{key}"] == "null|string"
+        assert run["plan_opaque_values"][f"/execution_plan/{key}"] == "null|string"
 
 
 def test_removing_a_pinned_key_changes_the_flattened_shape(captured_docs: dict) -> None:

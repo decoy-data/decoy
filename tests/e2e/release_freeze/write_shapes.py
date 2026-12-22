@@ -93,6 +93,12 @@ ERROR_SUFFIX = " (error entry)"
 # `run --explain-plan` prints another document than a run does; it is a sub-entry of `run`.
 PLAN_KEY = "run --explain-plan"
 PLAN_DYNAMIC = ["/execution_plan/rejections"]  # lane name -> reason text
+# The engine types these `str | None`; which one a plan holds depends on the job.
+PLAN_OPAQUE = {
+    "/execution_plan/lane": "null|string",
+    "/execution_plan/chunk_class": "null|string",
+    "/execution_plan/chunk_class_reason": "null|string",
+}
 _BAD_DECOY = """decoy 1
 
 pipeline {
@@ -581,7 +587,8 @@ def snapshot() -> dict[str, Any]:
         if name in errors:
             entry["error_entry"] = flatten(shape_of(errors[name], [], []))
         if name == "run":
-            entry["plan_entry"] = flatten(shape_of(plan_doc, PLAN_DYNAMIC, []))
+            entry["plan_entry"] = flatten(shape_of(plan_doc, PLAN_DYNAMIC, [], PLAN_OPAQUE))
+            entry["plan_opaque_values"] = PLAN_OPAQUE
         out[name] = entry
     return dict(sorted(out.items()))
 
