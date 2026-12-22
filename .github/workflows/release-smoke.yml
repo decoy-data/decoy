@@ -1,7 +1,7 @@
 # Fresh-install release smoke (OSS.1 commit 3).
 #
 # Builds the `decoy` wheel via hatchling, installs it into a clean
-# Python 3.10 + 3.11 + 3.12 virtualenv, and runs the three canonical
+# Python 3.12 virtualenv, and runs the three canonical
 # CLI cells against the installed wheel: `decoy --version`,
 # `decoy demo --json`, and `decoy run` against the bundled `minimal`
 # template + a tmp CSV.
@@ -57,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ['3.10', '3.11', '3.12']
+        python: ['3.12']
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -85,7 +85,7 @@ jobs:
         # The one install that resolves today's index on purpose, so the weekly
         # run sees transitive-dependency drift. Registered in ci/install-policy.toml.
         if: github.event_name == 'schedule'
-        run: uv pip install --python .smoke/bin/python "git+https://github.com/decoy-data/decoy-engine@v0.28.16" dist/*.whl
+        run: uv pip install --python .smoke/bin/python "git+https://github.com/decoy-data/decoy-engine@v0.28.19" dist/*.whl
 
       - name: decoy --version (smoke 1)
         run: .smoke/bin/decoy --version

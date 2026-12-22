@@ -6,9 +6,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from decoy import _native_gate, _resources
-from decoy._safe_messages import name_text
+from decoy._safe_messages import FixedMessageError, fallback_text, name_text
 from decoy.cli import gen
-from decoy.cli.extras import check_cloud_endpoints, check_cloud_endpoints_supported
+from decoy.cli.extras import (
+    check_cloud_endpoints,
+    check_cloud_endpoints_supported,
+    check_geo_extra,
+)
 from decoy.cli.io import (
     DuckDBSourceError,
     check_target_formats,
@@ -39,11 +43,11 @@ if TYPE_CHECKING:
     from decoy.cli.io import PreparedDeclaredSources
 
 
-class _ChunkedGenerateError(Exception):
+class _ChunkedGenerateError(FixedMessageError):
     """--chunked with a generate-table config; user error (exits EXIT_INPUT)."""
 
 
-class _ChunkedQuarantineError(Exception):
+class _ChunkedQuarantineError(FixedMessageError):
     """--chunked with quarantine enabled; user error (exits EXIT_INPUT).
 
     A streamed run keeps no output resident, so the rows quarantine would hold are never
@@ -52,7 +56,7 @@ class _ChunkedQuarantineError(Exception):
     """
 
 
-class _ChunkedIntegrityError(Exception):
+class _ChunkedIntegrityError(FixedMessageError):
     """--chunked with post-scan integrity requested; user error (exits EXIT_INPUT).
 
     The chunked path never runs the relationship key check, so a config that asks for it is
@@ -60,15 +64,7 @@ class _ChunkedIntegrityError(Exception):
     """
 
 
-class _ChunkedReportFlagError(Exception):
-    """--chunked combined with --fidelity or --check-output[-enforce]; user error (exits
-    EXIT_INPUT).
-
-    Those reports read the whole masked output, which a streamed run never holds. Reject the
-    combination loudly rather than silently dropping the requested report (plan P2-3)."""
-
-
-_CHUNKED_INTEGRITY_MESSAGE = (
+_CHUNKED_INTEGRITY_MESSAGE = fallback_text(
     "--chunked does not support post-scan integrity (post_scan.integrity is true). "
     "Run without --chunked, or turn post_scan.integrity off."
 )
@@ -165,8 +161,10 @@ def _check_chunked_tables(config_dict: dict) -> None:
     _refuse_chunked_integrity_requested(config_dict)
     if quarantine_enabled(config_dict):
         raise _ChunkedQuarantineError(
-            "--chunked does not support quarantine (quarantine.enabled is true). "
-            "Run without --chunked, or turn quarantine off."
+            fallback_text(
+                "--chunked does not support quarantine (quarantine.enabled is true). "
+                "Run without --chunked, or turn quarantine off."
+            )
         )
     check_target_formats(config_dict, chunked=True)
     from decoy_engine import get_default_registry
@@ -231,6 +229,7 @@ def check_before_read(
     each source header is read once.
     """
     _require_local_io_endpoints(config_dict)
+    check_geo_extra(config_dict)
     if chunked:
         _check_chunked_tables(config_dict)
     else:
@@ -351,7 +350,14 @@ def execute(ctx: RunContext) -> None:
     # After the gate and before the first write, open the run folder, claim and `out/`.
     # A fixed `--out-dir` was already opened before prepare could read a source.
     if ctx.layout is None:
-        ctx.layout = open_run_layout(ctx.config, ctx.config_dict, ctx.invocation_id)
+        ctx.layout = open_run_layout(
+            ctx.config,
+            ctx.config_dict,
+            ctx.invocation_id,
+            selected=None if ctx.pipeline is None else ctx.pipeline.project,
+            given_as=ctx.given_as,
+            only_member=ctx.only_member,
+        )
     layout = ctx.layout
     ctx.execution_started = True
     # Before the first write: a crashed batch's journal is recovered or refused,
@@ -400,8 +406,8 @@ def execute(ctx: RunContext) -> None:
             ctx.config_dict, result.outputs, () if target is None else target.rows_written()
         )
         ctx._execution = result
-        # `--chunked` never printed this notice: its Route line already says `chunked stream
-        # (pandas)` when no kernel ran, and the docs promise that.
+        # `--chunked` never printed this notice: its Route line already names the backend that
+        # ran (`chunked (python)` when no kernel ran), and the docs promise that.
         notice = (
             None if ctx.chunked else _native_gate.fallback_notice(result, intent=ctx.native_intent)
         )
@@ -411,11 +417,7 @@ def execute(ctx: RunContext) -> None:
             )
         ctx._subset_metrics = result.quality_metrics.get("subset")
         ctx._post_scan = run_report(ctx.config_dict, result.quality_metrics)
-        ctx._native_route = _native_gate.classify_route(
-            chunked=ctx.chunked,
-            any_generate=ctx.any_generate,
-            quality_metrics=result.quality_metrics,
-        )
+        ctx._native_route = _native_gate.classify_route(result.quality_metrics)
         # Stage 2 (approach 2): assert --native's compiled-kernel
         # evidence BEFORE the first write on this path. A no-op for
         # default/--no-native intent.

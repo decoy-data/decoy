@@ -16,6 +16,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from tests.keyed_secret import TEST_MASK_SECRET
 
 runner = CliRunner()
 US_FORMAT = "%m/%d/%Y"
@@ -73,13 +74,14 @@ def test_parquet_init_writes_no_as(parquet_dates: Path, workdir: Path) -> None:
 
 
 def test_run_refuses_until_mark_removed_then_runs(
-    csv_dates: Path, workdir: Path, mask_secret: str
+    csv_dates: Path, workdir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Mutation: let `decoy run` accept a program that still holds a `?`."""
     assert _init("people.csv", "--has-header", "-o", "p.decoy").exit_code == 0
     path = workdir / "p.decoy"
 
-    refused = runner.invoke(app, ["run", "p.decoy", "--mask-secret", mask_secret])
+    monkeypatch.setenv("DECOY_MASK_SECRET", TEST_MASK_SECRET)
+    refused = runner.invoke(app, ["run", "p.decoy"])
     assert refused.exit_code != 0
     assert "has not been reviewed" in refused.output + refused.stderr
     assert not list(workdir.rglob("*.masked.csv"))
@@ -89,7 +91,7 @@ def test_run_refuses_until_mark_removed_then_runs(
         ln if ln.lstrip().startswith("#") else re.sub(r" \?$", "", ln) for ln in text.splitlines()
     )
     path.write_text(cleared + "\n", encoding="utf-8")
-    ran = runner.invoke(app, ["run", "p.decoy", "--mask-secret", mask_secret])
+    ran = runner.invoke(app, ["run", "p.decoy"])
     assert ran.exit_code == 0, ran.output + ran.stderr
     assert {p.name for p in workdir.rglob("*.masked.csv")} == {"people.masked.csv"}
 

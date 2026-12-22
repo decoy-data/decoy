@@ -42,6 +42,7 @@ from decoy.cli.io import (
 )
 from decoy.cli.project import _init_text
 from decoy.cli.project._init_errors import OUTPUT_KIND, OUTPUT_KIND_CONFLICT
+from decoy.ui import prompt
 from decoy.ui.output import OutputMode, OutputState, emit_error
 
 if TYPE_CHECKING:
@@ -102,7 +103,7 @@ def split_argument(token: str | None, source: Path | None) -> Argument:
     of becoming a pipeline called `missing.csv`.
     """
     if source is not None and not source.is_file():
-        raise ScaffoldRefused(_init_text.source_missing(source))
+        raise ScaffoldRefused(_init_text.source_missing())
     if token is None:
         return Argument(None, source)
     is_data = token.lower().endswith(DATA_SUFFIXES)
@@ -112,7 +113,7 @@ def split_argument(token: str | None, source: Path | None) -> Argument:
             raise ScaffoldRefused(_init_text.source_given_twice())
         return Argument(None, Path(token))
     if is_data:
-        raise ScaffoldRefused(_init_text.source_missing(token))
+        raise ScaffoldRefused(_init_text.source_missing())
     return Argument(token, source)
 
 
@@ -311,7 +312,7 @@ def resolve_destination(
             raise typer.Exit(code=EXIT_INPUT)
         try:
             destination = member_placement(
-                destination.root, typer.prompt("Pipeline name").strip(), kind_of(argument)
+                destination.root, prompt.ask("Pipeline name").strip(), kind_of(argument)
             )
         except LayoutError as exc:
             refusal = exc

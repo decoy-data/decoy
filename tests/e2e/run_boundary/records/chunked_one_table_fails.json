@@ -2,7 +2,6 @@
   "exit_code": 3,
   "json": {
     "command": "run",
-    "config": "pipelines/orders/pipeline.yaml",
     "error": "chunked_passthrough_value_unrepresentable: Chunked passthrough value unrepresentable.",
     "hint": "rerun with --verbose for the full traceback.",
     "mode": "mask",
@@ -32,8 +31,8 @@
       "command": "run",
       "config": {
         "file_sha256": "sha256:4827ec6689a24e5ac9e1e1d31c7b74d6d1d17ef266bdc693385def41cf0e7cee",
-        "name": "pipeline.yaml",
-        "semantic_hash": "24ddc59b1f0c3771b1047188b9cdb0671cac706f4f5bdd70f9476b1febc19cab"
+        "name": null,
+        "semantic_hash": "b69ba0f77b3dce30f11c29c1463c288c3387b65307a560c807937d70faaa87ff"
       },
       "delivery": {
         "mode": "in_place",
@@ -166,7 +165,7 @@
     "out/orders/.20260101T000001000000Z-00000000.decoy-lock": "<marker>",
     "out/orders/.LATEST.decoy-lock": "<marker>",
     "out/orders/20260101T000001000000Z-00000000/.decoy-publication-stage": "<marker>",
-    "out/orders/20260101T000001000000Z-00000000/_decoy_publication.json": "5bb0e2bd47c09dae8cfb05a58aa52e97f13d553637deb13a9c62d5dba8814ecb",
+    "out/orders/20260101T000001000000Z-00000000/_decoy_publication.json": "8931e9d116a565e3062bf40b523970150d0b6823495b7a59d68463b97e4ccc8d",
     "out/orders/20260101T000001000000Z-00000000/t1.csv": "6931449ec43d48816f919772307af6ec84d48d061b41c4abee8af394430cfa3d",
     "out/orders/20260101T000001000000Z-00000000/t2.csv": "0defaa62c5eee09202eea91cb5ca53e75c5b6fb640f036ec907aeeafd2741c25",
     "out/orders/20260101T000001000000Z-00000000/t3.csv": "fa640556039172e57cb2e789ccfca82795c856da22589db0c2546ef9b684c13e",

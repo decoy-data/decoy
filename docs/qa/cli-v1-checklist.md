@@ -31,6 +31,9 @@ Some rows never hold a group, although checks cite them:
 - Rows 93 (REL-GATE) and 94 (CLI-REL) come after QA and read its records. Checks that cite them are
   marked **RC**: they need the signed release candidate and run at REL-GATE G6 and G7. Until then an
   RC check is recorded as blocked, not failed, and the rest of its group runs as normal.
+- Rows 91 (REL-WEB) and 92 (REL-DOCS) release the install and docs groups once the portions the G0
+  decisions record (`docs/records/YYYY-MM-DD-g0-decisions.md`) lists as completed are merged. The
+  parts it schedules after G5 do not hold a group.
 - Row 77 (later releases and repins) is open-ended by design.
 - Rows 6 (WIN-RUNNER) and 89 (WIN-FEAS) decide only the Windows cells. A Windows cell is blocked
   until row 89 clears Windows for V1 and row 6 provides the runner; the other platforms run.
@@ -102,7 +105,8 @@ it, and the rows no check covers.
   <local document>` (`src/decoy/cli/upgrade.py:65`). The override is honored only while the committed
   key is the placeholder, and warns when used. Once REL-GATE G2 commits the owner's key, a bundle
   built from that head ignores it, so on such a head these eight checks run on the signed candidate
-  at G6 and are recorded as RC there. The throwaway private key is deleted after the pass and never
+  at G6 and are recorded as RC there. These cells carry the RC mark in their rows; the test-key pass is
+  their pre-candidate run. The throwaway private key is deleted after the pass and never
   committed.
 - The Pass/fail column stays blank in this file. A run record copies the group's table and fills it.
 
@@ -157,23 +161,23 @@ row 94 after publication.
 
 | Id | Command | Exit | Expected | Rows | Pass/fail |
 |---|---|---|---|---|---|
-| INST-01 | `DECOY_LOCAL_BUNDLE=<bundle> sh install.sh` with the bundle's `.sha256` and `.sig` sidecars beside it, on each launch platform; then `decoy --version` | 0, 0 | Installs; prints `decoy` and the bundle's version string (the version the bundle was built at; the 1.0.0 literal is checked only in INST-11) | 90 | |
+| INST-01 | **RC.** `DECOY_LOCAL_BUNDLE=<bundle> sh install.sh` with the bundle's `.sha256` and `.sig` sidecars beside it, on each launch platform; then `decoy --version` | 0, 0 | Installs; prints `decoy` and the bundle's version string (the version the bundle was built at; the 1.0.0 literal is checked only in INST-11) | 90 | |
 | INST-02 | `sh install.sh` on macOS x86_64; `install.ps1` on Windows | 1, 1 | Refuses with a message naming the platform; nothing under `DECOY_HOME`. Windows cell per rows 6 and 89 | 89, 90 | |
-| INST-03 | Flip one byte of the bundle, then install it with `DECOY_LOCAL_BUNDLE=<bundle> sh install.sh` | 1 | Refused before extract; nothing under `DECOY_HOME` | 88, 90 | |
-| INST-04 | `DECOY_LOCAL_BUNDLE=<bundle> sh install.sh` without the `.sha256` sidecar; then `DECOY_LOCAL_BUNDLE=<bundle> sh install.sh` without the `.sig` sidecar | 1, 1 | Both refused | 90 | |
+| INST-03 | **RC.** Flip one byte of the bundle, then install it with `DECOY_LOCAL_BUNDLE=<bundle> sh install.sh` | 1 | Refused before extract; nothing under `DECOY_HOME` | 88, 90 | |
+| INST-04 | **RC.** `DECOY_LOCAL_BUNDLE=<bundle> sh install.sh` without the `.sha256` sidecar; then `DECOY_LOCAL_BUNDLE=<bundle> sh install.sh` without the `.sig` sidecar | 1, 1 | Both refused | 90 | |
 | INST-05 | Run `sh install.sh` again on a host that already has Decoy | 1 | Refuses and points at `decoy upgrade` | 90 | |
-| INST-06 | `decoy upgrade --check` | 0 | Reports current or newer; the `current` runtime link and launcher are unchanged | 88 | |
-| INST-07 | `decoy upgrade --version <previous>`, then `decoy upgrade` | 0, 0 | Pins back, then returns to latest; each step verified | 88 | |
-| INST-08 | `decoy upgrade` against a version document whose signature does not verify | 3 | `version-document signature INVALID`; runtime unchanged | 88 | |
-| INST-09 | `decoy upgrade --version <yanked version>` | 3 | Refused; the yank is named | 88 | |
-| INST-10 | Remove the native companion from the installed runtime, then `decoy scan data/t1.csv --has-header`; then `decoy --version`, `decoy --help`, `decoy upgrade --force` | 3, 0, 0, 0 | The scan points at `decoy upgrade --force`; `--version` and `--help` still work; `upgrade --force` repairs and the scan then runs | 88, 90 | |
+| INST-06 | **RC.** `decoy upgrade --check` | 0 | Reports current or newer; the `current` runtime link and launcher are unchanged | 88 | |
+| INST-07 | **RC.** `decoy upgrade --version <previous>`, then `decoy upgrade` | 0, 0 | Pins back, then returns to latest; each step verified | 88 | |
+| INST-08 | **RC.** `decoy upgrade` against a version document whose signature does not verify | 3 | `version-document signature INVALID`; runtime unchanged | 88 | |
+| INST-09 | **RC.** With a fresh signed version document listing a yanked version above the floor and absent locally: `decoy upgrade --version <yanked version>`; then, against the separately signed control document (the same document with that version removed from the yank list), `decoy upgrade --version <yanked version>` again | 3, 0 | Yanked: refused with `upgrade_install_failed` (the current generic diagnostic, accepted (decided 2026-12-14)), runtime unchanged, zero artifact fetches after the verified document. Control: only this run reaches the artifact fetch | 88 | |
+| INST-10 | **RC.** Remove the native companion from the installed runtime, then `decoy scan data/t1.csv --has-header`; then `decoy --version`, `decoy --help`, `decoy upgrade --force` | 3, 0, 0, 0 | The scan points at `decoy upgrade --force`; `--version` and `--help` still work; `upgrade --force` repairs and the scan then runs | 88, 90 | |
 | INST-11 | **RC.** `decoy --version`; the bundle's Python with `-I` printing `decoy_engine.__version__` | 0 | CLI version is the release tag; the engine is the D-4 launch tag | 18, 76, 77, 93, 94 | |
 | INST-12 | **RC.** `decoy upgrade --check` on the installed candidate | 0 | Runs (no missing pinned key error): the release public key in the bundle is the owner's key, not the placeholder | 90, 93 | |
 | INST-13 | **RC.** Bundle contents: `NOTICE`, `LICENSE`, the SBOM | none | Present; the license is FSL-1.1-ALv2 with the licensor counsel confirmed; the SBOM lists the runtime's packages | 88, 90, 93 | |
 | INST-14 | `sh install.sh uninstall` | 0 | Removes the runtime and launcher; leaves `qa-proj` untouched | 90 | |
-| INST-15 | In an interactive terminal with a newer version on the endpoint and no check inside the cadence window: `decoy info`; then `decoy --no-update-check info` and `decoy info` with `DECOY_NO_UPDATE_CHECK=1` | 0, 0, 0 | One notice line on stderr only in the first; none in the others; the request carries no data, identifiers or telemetry | 91 | |
+| INST-15 | **RC.** In an interactive terminal with a newer version on the endpoint and no check inside the cadence window: `decoy info`; then `decoy --no-update-check info` and `decoy info` with `DECOY_NO_UPDATE_CHECK=1` | 0, 0, 0 | One notice line on stderr only in the first; none in the others; the request carries no data, identifiers or telemetry | 91 | |
 | INST-16 | Container image: `docker run <image>:1.0.0 --version` with no license variable, then with it; `id -u` inside; the `-ner` tag | tbd | **Not built.** Refuses without the license acceptance; runs with it; non-root user; the `-ner` tag carries the NER model; the image is pinned by digest | 90a | |
-| INST-17 | INST-01 to INST-06 and INST-14 on the build that carries the `installer.py` split | none | Same results as before the split | 47 | |
+| INST-17 | **RC** for the replay of the install-dependent cells (INST-01, 03, 04, 06). INST-01 to INST-06 and INST-14 on the build that carries the `installer.py` split | none | Same results as before the split | 47 | |
 | INST-18 | The CLI environment report from F10 on two hosts | tbd | **Not built.** Prints engine compatibility, seed protocol, provider and pool digests; comparing two hosts names each difference | 78 | |
 | INST-19 | `decoy doctor`, then `decoy doctor --json`, on a healthy install; then `decoy doctor` and `decoy doctor --json` again after removing the native companion | 0, 0, 3, 3 | Each requirement listed. After the removal both forms are refused by the runtime guard before `doctor` runs: exit 3, a plain-text `decoy: native companion check FAILED ...` line on stderr naming `decoy upgrade --force`, and nothing on stdout, `--json` included (`src/decoy/distribution/runtime_guard.py:23,38-42`, `src/decoy/__main__.py:252-255`). See the EXIT-04 open point | 88, 90 | |
 | INST-20 | `decoy models list`, then `decoy models install --help` | 0, 0 | The models are listed; the install help names its options; nothing is downloaded | 88 | |
@@ -193,14 +197,14 @@ What it covers: projects (`decoy project`), `decoy init` and its wizard, where a
 |---|---|---|---|---|---|
 | PROJ-01 | `decoy project new qa-proj`; delete `out/`; run it again | 0 | Makes `decoy.yaml`, `pipelines/`, `out/` (with `.gitignore` holding `*`) and `.decoy/`; the second run fills in only `out/` | 24t | |
 | PROJ-02 | `decoy project new ~` and `decoy project new /` | 1, 1 | Refused | 24t | |
-| PROJ-03 | In `qa-proj`: `decoy init mask-basic --source data/t1.csv --preset minimal --json` | 0 | Writes `pipelines/mask-basic/pipeline.yaml` with the source as `../../data/t1.csv`, the target as a bare `t1.masked.csv`, and no `name:` key; no prompt | 24t | |
+| PROJ-03 | In `qa-proj`: `decoy init mask-basic --source data/t1.csv --preset minimal --json`; then `decoy init mask-basic --source data/t1.csv --preset minimal --json --no-header` | 0, 2 | Writes `pipelines/mask-basic/pipeline.yaml` with the source as `../../data/t1.csv`, the target as a bare `t1.masked.csv`, and no `name:` key; no prompt; the second is a usage error with code `usage.init_preset_scan_flag` (a scan flag beside `--preset`, an explicit `--no-header` included) and writes nothing | 24t | |
 | PROJ-04 | `decoy init 'bad name!'` | 1 | `layout.pipeline_name_invalid` | 24t | |
-| PROJ-05 | In `/tmp/qa-out`: `decoy init data.csv --has-header`; then `decoy init data.csv --has-header -o -` | 1, 0 | The first is refused with `layout.project_not_found` before reading the file; the second prints YAML on stdout and writes nothing | 24o, 24t | |
+| PROJ-05 | In `/tmp/qa-out`: `decoy init data.csv --has-header`; then `decoy init data.csv --has-header -o -`; then `decoy init data.csv --has-header -o - --json` | 1, 0, 2 | The first is refused with `layout.project_not_found` before reading the file; the second prints YAML on stdout and writes nothing; the third is a usage error with code `usage.init_stdout_json` (stdout is shared), and nothing is read or written | 24o, 24t | |
 | PROJ-06 | `decoy init mask-basic --source data/t1.csv --preset minimal --json` again when the file exists; then `decoy init mask-basic --source data/t1.csv --preset minimal --json --yes` | 1, 0 | The first is refused; the second replaces the file | 24t | |
 | PROJ-07 | `decoy run mask-basic --mask-secret env:QA_SECRET`, then `ls -l out/mask-basic` | 0 | Output under `out/mask-basic/<run-id>/` with mode 0700; `LATEST` holds the run id; `current` links to it; the summary and `--json` name the folder | 24t | |
 | PROJ-08 | Make `decoy run mask-basic --mask-secret env:QA_SECRET` fail (for example remove `data/t1.csv`), then read `LATEST` | 1 | `LATEST` and `current` still name the previous clean run | 24t | |
 | PROJ-09 | `decoy run` in a project with one pipeline; `decoy run` with two; `decoy run` outside a project | 0, 1, 2 | Runs the one pipeline; with two, it lists both and refuses; outside a project, the argument is missing | 24t | |
-| PROJ-10 | `decoy run --all`, with one pipeline broken; then `decoy run --all mask-basic` and `decoy run --all --vault v.bin` | 1, 1, 1 | Each pipeline runs in its own process and the run goes on after a failure; the exit is the first of `PRECEDENCE` (see `decoy explain exit-codes`) that any child produced, the same order `decoy ci` uses; the last two are refused with exit 1 | 24t | |
+| PROJ-10 | `decoy run --all`, with one pipeline broken; then `decoy run --all mask-basic` and `decoy run --all --vault v.bin` | 1, 2, 2 | Each pipeline runs in its own process and the run goes on after a failure; the exit is the first of `PRECEDENCE` (see `decoy explain exit-codes`) that any child produced, the same order `decoy ci` uses; the last two are usage errors from the flag table, before any pipeline is resolved, with codes `usage.all_takes_no_name` and `usage.all_names_one_file` | 24t | |
 | PROJ-11 | `decoy run mask-basic --mask-secret env:QA_SECRET --out-dir build` | 0 | Outputs in `build/`, made owner-only if new; no run id, `LATEST` or `current` | 24t | |
 | PROJ-12 | `decoy run mask-basic --mask-secret env:QA_SECRET` with a relative target that climbs out of its folder (`../../escape.csv`); then `decoy run mask-basic --mask-secret env:QA_SECRET` with an absolute target | 1, 0 | The first is refused with `layout.output_path_escapes`; the second is written as given | 24t | |
 | PROJ-13 | From another folder: `decoy --project qa-proj run mask-basic --mask-secret env:QA_SECRET`, and `decoy run mask-basic --mask-secret env:QA_SECRET` with `DECOY_PROJECT=qa-proj` | 0, 0 | Both run the project's pipeline and write under its `out/` | 24t | |
@@ -232,11 +236,11 @@ explicit-config rules and value-free errors. Engine sections 01 and 04 own the r
 | GATE-11 | `decoy validate mask-basic` on a config whose error would echo a cell value (a `categorical` mapping keyed on a fixture marker), and on one with a malformed secret ref; each also as `decoy validate mask-basic --json` | 1, 1 | Messages name keys, tables, columns and files only; the marker sweep is clean; `--json` prints one error object (`command`, `status: "error"`, `error`, and `code` when there is one) | 24a, 24zf | |
 | GATE-12 | `decoy validate mask-basic` with a relationship with no resolvable namespace; `decoy validate gen-basic` with a generate-only relationship with no `namespace`; then `decoy validate compile mask-fk` | 1, 0, 0 | The first is refused with a message and no traceback; the second validates (nothing is masked); the compile result lists the declared FK | 24e | |
 | GATE-13 | `decoy validate compile --explain` on `mask-basic` and on `gen-basic`; `decoy validate compile --json` | 0, 0 | Per-column strategy and rationale for mask and generate tables; the `--json` command name is `validate compile` | 24e, 24o | |
-| GATE-14 | `decoy validate compile mask-basic -o plan.yaml`, then `decoy validate compile mask-basic --format json`; then `decoy validate compile mask-basic --profile p.json --no-profile` where `p.json` exists | 0, 0, 1 | Writes the frozen plan in each format; the flag pair is refused (a missing `p.json` would exit 1 first) | 24o | |
+| GATE-14 | `decoy validate compile mask-basic -o plan.yaml`, then `decoy validate compile mask-basic --format json`; then `decoy validate compile mask-basic --profile p.json --no-profile` where `p.json` exists | 0, 0, 2 | Writes the frozen plan in each format; the flag pair is a usage error with code `usage.compile_profile`; the flag table runs before the path check, so it wins even when `p.json` is missing | 24o | |
 | GATE-15 | A generate `row_count` over the host's capacity: `decoy validate`, then `decoy run` | 5, 5 | Refused for capacity at validate and again at run before any output is written | 24k | |
 | GATE-16 | `decoy validate gen-basic` with generate columns with `weigths:`, `null_probability: 2`, `step: 0`, a missing `references` | 1 | Refused at validate, naming each column | 24k | |
 | GATE-17 | `decoy validate list.yaml`, `decoy run list.yaml`, `decoy tokenize list.yaml`, `decoy unmask list.yaml` and `decoy report fidelity --config list.yaml` with a YAML file that is a list, not a mapping | 1, 1, 1, 1, 1 | The same refusal and the same message from every command (one config loader) | 24zf | |
-| GATE-18 | `decoy validate mask-basic` with `DECOY_DEBUG=maybe` on the EXIT-03 crash setup | 1 | Debug stays off: the one-line internal error, no traceback (one flag truthiness rule) | 24zf | |
+| GATE-18 | `decoy validate mask-basic` with `DECOY_DEBUG=maybe` on the EXIT-03 crash setup | 3 | Debug stays off: the one-line internal error, no traceback (one flag truthiness rule) | 24zf | |
 | GATE-19 | `decoy validate` on a config whose relative target folder does not exist yet | 0 | No "output directory does not exist" warning: the run creates it | 24e | |
 | GATE-20 | `decoy validate config pipelines/mask-basic/pipeline.yaml`, then `decoy validate preflight mask-basic` | 0, 0 | Each stage passes on its own for the pipeline that GATE-01 passes | 23 | |
 
@@ -251,9 +255,9 @@ What it covers: `decoy scan SOURCES...`, `scan fields`, `scan show`, `scan diff`
 | SCAN-02 | `decoy scan data/t1.csv` with no header flag | 1 | Refused: scan never guesses | 22, 27 | |
 | SCAN-03 | `decoy scan data/parent.csv data/child.csv --has-header --output scan.json`; `decoy scan fields scan.json --table parent --json` | 0, 0 | One table per file, named from the file stem; the field list for `parent` | 27 | |
 | SCAN-04 | `decoy scan data/t1.csv --has-header --output t1-scan.json`; the marker sweep over it; `decoy scan show t1-scan.json contact --table t1`; then the `scan.json` that `decoy demo` writes | 0, 0, 0 | The scan file is the value-free core: no per-value members, sweep clean; `scan show` prints counts and labels only; the demo's `scan.json` is the same value-free core with no value member; a sampled scan labels its counts a sample and lists no key; no flag brings values back. A saved `decoy_engine.profile_document` and a plain `decoy fit` snapshot floor every column the profiler did not flag at 10 rows | 24c | |
-| SCAN-05 | `decoy scan data/raw.csv --no-header --column-names a,b,c`; then `decoy scan data/raw.csv --has-header --column-names a,b,c` | 0, 1 | Named columns; the second is refused | 27 | |
+| SCAN-05 | `decoy scan data/raw.csv --no-header --column-names a,b,c`; then `decoy scan data/raw.csv --has-header --column-names a,b,c` | 0, 2 | Named columns; the second is a usage error with code `usage.column_names_need_no_header` | 27 | |
 | SCAN-06 | `decoy scan data/rec.fwf --layout data/layout.yaml`; then `decoy scan data/rec.fwf` without `--layout` | 0, 1 | Scans; the second is refused | 27 | |
-| SCAN-07 | `decoy scan diff old.json new.json --strict` where `new` adds a high-PII field; then `decoy scan diff old.json old.json --strict` with no drift; then `decoy scan diff - -` | 4, 0, 1 | Drift is a finding; no drift is clean; both inputs from stdin is refused | 27 | |
+| SCAN-07 | `decoy scan diff old.json new.json --strict` where `new` adds a high-PII field; then `decoy scan diff old.json old.json --strict` with no drift; then `decoy scan diff - -`; then `decoy scan diff --latest old.json new.json` | 4, 0, 1, 2 | Drift is a finding; no drift is clean; both inputs from stdin is refused; `--latest` with OLD and NEW is a usage error with code `usage.scan_diff_latest` | 27 | |
 | SCAN-08 | `decoy scan data/t1.csv --has-header --emit-config`; `--compare <baseline>` | tbd | **Not built.** **1.x.** A starter pipeline YAML; a drift report against the baseline | 29 | |
 | SCAN-09 | Save a scan snapshot to the library, reference it as the pipeline's baseline, run | tbd | **Not built.** **1.x.** The run's evidence carries the snapshot hash | 30, 36 | |
 | SCAN-10 | Opt-in distribution capture, then a run whose output drifts past the set percentage, in strict mode | tbd | **Not built.** The breach blocks publication; outside strict mode it warns | 31 | |
@@ -292,7 +296,7 @@ sections 02, 11 and 15 own the routes. Every run below passes `--mask-secret env
 | RUN-12 | `decoy run mask-basic --sample 100` over CSV, delimited, fixed-width and Parquet sources | tbd | **Not built.** Output goes to scratch, never to the targets; same behaviour on every format | 38, 63 | |
 | RUN-13 | `decoy validate <config>` and `decoy run <config>` on two tables whose targets resolve to one file; and Python `decoy.mask()` | 1, 1 | Refused before any read, naming both tables | 24zh | |
 | RUN-14 | `date_shift` with no mask secret: `decoy run`, `decoy run --chunked`, and Python `decoy.mask()` | 1, 1 | Each refused with `keyed_strategy_requires_secret` before reading a source | 24zb | |
-| RUN-15 | `decoy run mask-basic --duckdb-source t1=data/t1.duckdb`; add: `decoy run mask-basic --duckdb-source t1=data/t1.duckdb --evidence-out ev.json` | 0, 1 | Unchanged after the run split: reads the relation read-only (the database file's hash is unchanged); the second is refused | 95 | |
+| RUN-15 | `decoy run mask-basic --duckdb-source t1=data/t1.duckdb`; add: `decoy run mask-basic --duckdb-source t1=data/t1.duckdb --evidence-out ev.json` | 0, 2 | Unchanged after the run split: reads the relation read-only (the database file's hash is unchanged); the second is a usage error with code `usage.duckdb_evidence_out` | 95 | |
 | RUN-16 | `decoy run mask-basic --check-output-enforce` on a run whose validator hard-fails a check | 4 | The run uses the project run folder (no `--out-dir`), so no new masked output is published and `LATEST` does not move. With `--out-dir` the output is still written | 62 | |
 | RUN-17 | `decoy run mask-basic --fidelity --explain-plan` on a run | 0 | Unchanged after the run split: report only, the exit stays 0 whatever the grade | 95 | |
 | RUN-18 | Ctrl-C during `decoy run mask-big` | 130 | No partial target; scratch removed | 62 | |
@@ -354,7 +358,7 @@ What it covers: `decoy unmask`, `decoy run --vault`, `decoy report vault`, `deco
 | REV-02 | `decoy unmask pipelines/mask-basic/pipeline.yaml out/mask-basic/current/t1.masked.csv --mask-secret env:QA_OTHER` (REV-01 with a different secret) | 0 | **Exploratory.** Record what happens. The engine checklist expects plausible wrong values with no error (VAULT-02) | 21 | |
 | REV-03 | `decoy run mask-vault --mask-secret env:QA_SECRET --vault v.bin`; `decoy unmask ... --vault v.bin`; `decoy report vault v.bin --config <pipeline> --mask-secret env:QA_SECRET` | 0, 0, 0 | `code` recovered; the vault report shows counts and no values | 21 | |
 | REV-04 | `decoy run mask-vault --mask-secret env:QA_SECRET --vault v.bin` again with the same vault | 1 | Refused (`vault_exists`): vaults are create-only | 21 | |
-| REV-05 | `decoy run mask-vault --mask-secret env:QA_SECRET --vault v.bin --chunked` | 1 | Refused | 21 | |
+| REV-05 | `decoy run mask-vault --mask-secret env:QA_SECRET --vault v.bin --chunked` | 2 | Usage error, code `usage.chunked_vault` | 21 | |
 | REV-06 | `decoy tokenize tok-basic --vault tokens.db` with no secret; then `decoy tokenize tok-basic --vault tokens.db --mask-secret env:QA_SECRET`; then `decoy detokenize tok-basic <tokenized file> --vault tokens.db` | 1, 0, 0 | Refused; tokens written; every value restored | 21, 24zh | |
 | REV-07 | `decoy tokenize tok-basic` where an output resolves to the `--vault` path | 1 | Refused before anything is written | 24zh | |
 | REV-08 | `decoy explain vault` | 0 | Describes the encrypted run vault and the cleartext local token store as they are built | 24e | |
@@ -374,13 +378,13 @@ null shape and the generation catalog. Engine sections 12 and 13 own the generat
 | GEN-02 | `decoy fit data/t1.csv --include-values` | 0 | Values kept; a warning says the file now holds real data | 24f | |
 | GEN-03 | `decoy fit <big file>` on a file larger than `fit.max_rows`, twice; then `decoy fit <big file> --rows 0` | 0, 1 | A seeded sample from the whole file, the same both times; `--rows 0` is refused | 24x | |
 | GEN-04 | `decoy fit data/t1.csv --epsilon 1 --delta 1e-6 --dp-text note --dp-allow-omit` on a default install; `decoy fit --help` | 3, 0 | A plain message and a next step; the help marks DP as gated | 24g | |
-| GEN-05 | `decoy fit data/t1.csv --epsilon 1 --delta 1e-6 --dp-text note --dp-allow-omit` on the release bundle's certified runtime | 0 | Admitted; the runtime's certifi, cryptography, pyasn1 and urllib3 match `requirements-certified.txt` | 24zc | |
+| GEN-05 | **RC** for the release bundle cell. `decoy fit data/t1.csv --epsilon 1 --delta 1e-6 --dp-text note --dp-allow-omit` on the release bundle's certified runtime | 0 | Admitted; a real DP fit completes on the signed candidate, and the engine admits the bundle row | 24zc | |
 | GEN-06 | `decoy fit data/t1.csv --joint id,amount --joint-max-cells 100`; then `decoy fit data/t1.csv --joint <pair> --joint-max-cells 100` with a pair over the cap | 1, 0 | Refused with `contingency_top_k_kind_unsupported`; a truncated pair warns on stderr and `--json` gains `warnings` | 24w | |
 | GEN-07 | `decoy run gen-basic --mode generate` | 0 | Numeric columns are numeric; `derived` arithmetic on a `sequence` works | 24j | |
 | GEN-08 | `decoy run gen-basic --mode generate` with a `formula` of `round(a/3)` where `a` is a `sequence` | 0 | Numbers, no nulls. If it still yields nulls, the run must not exit 0 with only a warning | 24y | |
 | GEN-09 | Fit, generate, then `decoy report fidelity data/t1.csv <generated> --generate` | 0 | Null and blank rates carried over and scored; numbers keep source precision | 24l | |
 | GEN-10 | `decoy run gen-basic --mode generate` with `unique: true` on a column whose domain is too small; then `decoy run gen-basic --mode generate` on one that fits | 1, 0 | Refused with `uniqueness_impossible`; all values distinct | 24m | |
-| GEN-11 | `decoy run gen-basic --rows 20`; `decoy run <mask config> --rows 20` with a mask table in the config; `decoy run gen-basic --rows 20 --vault v.bin` | 0, 1, 1 | Prints rows and writes nothing; both others are refused | 24o | |
+| GEN-11 | `decoy run gen-basic --rows 20`; `decoy run <mask config> --rows 20` with a mask table in the config; `decoy run gen-basic --rows 20 --vault v.bin` | 0, 1, 2 | Prints rows and writes nothing; the mask table in the config is refused at exit 1 (a config check); `--rows` with `--vault` is a usage error with code `usage.rows_flag` | 24o | |
 | GEN-12 | `decoy run gen-basic --mode generate --fidelity` (no mask table) | 1 | Refused before any engine call | 24o | |
 | GEN-13 | `decoy run gen-basic --mode generate` on a run that triggers the fidelity warning; then `decoy run gen-basic --mode generate --json` | 0, 0 | The warning reaches stdout and `--json` | 24o | |
 | GEN-14 | `decoy list generate-types`; `decoy list faker-types`; `decoy list codesets`; `decoy list providers`; `decoy list templates` | 0, 0, 0, 0, 0 | The first four read the engine registries; the templates list shows one starter template each for healthcare, banking, insurance, retail, telecom and HR | 24s | |
@@ -416,12 +420,12 @@ the frozen surfaces REL-GATE snapshots.
 
 | Id | Command | Exit | Expected | Rows | Pass/fail |
 |---|---|---|---|---|---|
-| EXIT-01 | **RC.** `decoy explain exit-codes`; README "Exit codes"; `decoy.cli.exit_codes`; the crash handler | 0 | All agree: 0 to 7 as named, 130 for Ctrl-C, and the crash exit EXIT-03 observes. Since CLI #270 both docs list 130 and name 1 for an internal error, and `tests/sentry/cli_text/test_exit_code_docs.py` pins them to `decoy.cli.exit_codes` | 93 | |
+| EXIT-01 | **RC.** `decoy explain exit-codes`; README "Exit codes"; `decoy.cli.exit_codes`; the crash handler | 0 | All agree: 0 to 7 as named, 130 for Ctrl-C (also at a prompt), and the crash exit EXIT-03 observes. Since CLI #270 both docs list 130 and name 3 for an internal error, and `tests/sentry/cli_text/test_exit_code_docs.py` pins them to `decoy.cli.exit_codes` | 93 | |
 | EXIT-02 | One trigger per code: `decoy run mask-basic` (clean), `decoy validate mask-basic` on a bad config, `decoy run mask-basic --no-such-flag` (an unknown flag), `decoy validate mask-abs --fail-on-warning`, `decoy run mask-basic` with an unwritable output mid-run, `decoy report integrity <copy>` with a finding, `decoy run mask-big` refused for capacity, Ctrl-C during `decoy run mask-big` | 0, 1, 2, 7, 3, 4, 5, 130 | Each exits with its code; the unknown flag prints Click's usage form. Exit 6 stays reserved in the freeze; its trigger (a best-effort partial delivery of mask-fk, row 61b) is 1.x QA | 61, 62 | |
-| EXIT-03 | `decoy validate mask-basic` with an uncaught exception forced (an engine module that raises on import, in a scratch runtime) | 1 | `error: internal error (<Type>)` and the `--verbose` hint; no traceback, as `tests/sentry/cli_text/test_no_traceback_escape.py` pins | 24zf | |
+| EXIT-03 | `decoy validate mask-basic` with an uncaught exception forced (an engine module that raises on import, in a scratch runtime) | 3 | `error: internal error (<Type>)` and the `--verbose` hint; no traceback, as `tests/sentry/cli_text/test_no_traceback_escape.py` pins | 24zf | |
 | EXIT-04 | Every leaf command with `--json`, on success and on a refusal. Exempt: the `ci check` command (no `--json`; its `--format json` report is checked in CI-03) | none | stdout is exactly one JSON object; refusals use the one error shape; progress only on stderr | 24zf | |
 | EXIT-05 | Every leaf command with `--quiet`. Exempt: `ci check -o -`, which still writes its report to stdout | none | stdout empty; the exit code still carries the result | 24zf | |
-| EXIT-06 | `decoy validate mask-basic` on the EXIT-03 setup with `DECOY_DEBUG=1`; then `decoy validate mask-basic --verbose` on the EXIT-03 setup | 1, 1 | The raw traceback, with no summary line and no warning; with `--verbose`, the summary line, the row-data warning, then the traceback | 24zf | |
+| EXIT-06 | `decoy validate mask-basic` on the EXIT-03 setup with `DECOY_DEBUG=1`; then `decoy validate mask-basic --verbose` on the EXIT-03 setup | 3, 3 | The raw traceback, with no summary line and no warning; with `--verbose`, the summary line, the row-data warning, then the traceback | 24zf | |
 | EXIT-07 | `decoy explain` and every reason code a command prints | 0 | No `WORKFLOW_*` code; the explain pointer row 17 fixes is correct | 17 | |
 | EXIT-08 | Error text from GATE-11, REV-11 and DLV-12 | none | Names may show; data values and secrets never do | 24a | |
 | EXIT-09 | **RC.** At the release head: exit codes, `--json` shapes, the YAML schema and the run-result schema against the REL-GATE snapshots | none | No difference | 93 | |
@@ -492,7 +496,7 @@ reference, the V1 journey and the public docs.
 | DOC-05 | The V1 journey, step by step: `tests/e2e/first_user/journey/` with `DECOY_JOURNEY_BIN` and `DECOY_JOURNEY_HOME` set to the installed decoy | none | Every step passes or is an expected failure for its row. Steps in [cli-v1-journey.md](cli-v1-journey.md) | 75 | |
 | DOC-06 | The public docs install, upgrade, release notes and security contact pages | none | Present; every command and flag they name exists in `decoy --help` | 92 | |
 | DOC-07 | **RC.** License and install wording in the README, `pyproject.toml`, `docs/install.md`, the bundle and the public docs | none | One license (FSL-1.1-ALv2), one licensor, one install story (the signed bundle) | 92, 93 | |
-| DOC-08 | `decoy list strategies` (and each other kind); `decoy list nonsense`; `decoy show strategy hash`; `decoy show schema`; `decoy schema -o s.json` | 0, 1, 0, 0, 0 | Listings come from the engine registries with V1 names; a bad kind is refused; the schema is the PipelineConfig schema | 56 | |
+| DOC-08 | `decoy list strategies` (and each other kind); `decoy list nonsense`; `decoy show strategy hash`; `decoy show schema`; `decoy schema -o s.json`; `decoy show strategy hash --yaml` | 0, 1, 0, 0, 0, 2 | Listings come from the engine registries with V1 names; a bad kind is refused; the schema is the PipelineConfig schema; `--yaml` with a kind other than `template` is a usage error with code `usage.show_yaml_template` | 56 | |
 | DOC-09 | `decoy explain keys` | 0 | The key length it states matches what `--master-key` accepts | 24e | |
 | DOC-10 | `decoy demo`, then `decoy demo --json` | 0, 0 | Runs end to end; writes only inside its own folder; sweep clean on its output | 24e | |
 
@@ -504,11 +508,11 @@ G3, and the RC checks at G6 and G7; QA records them so the CLI pass is complete.
 | Id | Command | Exit | Expected | Rows | Pass/fail |
 |---|---|---|---|---|---|
 | BLD-01 | `scripts/dev/gates.sh` on the release head, Linux with the stored baseline, and on the Mac | none | No new failing test | 5b, 5c | |
-| BLD-02 | CI on the release head | none | `ci.yml` jobs green: ruff, pytest, layers-gate, fresh-install-smoke, ci-template-lint, certified-profile | 5 | |
+| BLD-02 | CI on the release head | none | `ci.yml` jobs green: ruff, pytest, layers-gate, fresh-install-smoke, ci-template-lint, shape-changelog | 5 | |
 | BLD-03 | The file-size, fan-out and import-layer sentries | none | Pass with no new exemption | 7, 46, 53 | |
 | BLD-04 | The duplication guard sentries | none | Pass with shrink-only baselines | 24ze | |
 | BLD-05 | **RC.** The CLI's engine pin and lock | none | Exactly the D-4 engine tag in `pyproject.toml` and the lock; `scripts/dev/lock.sh --check` passes | 18, 76, 77, 93 | |
-| BLD-06 | **RC.** `docs/release/fresh-install-smoke.md`, then the REL-GATE candidate smoke | none | Every step exits as written; runs recorded in the smoke log | 93, 94 | |
+| BLD-06 | **RC.** `docs/release/fresh-install-smoke.md` built from the recorded G3 SHA in a clean checkout (its Linux cell and, where the runner exists, its Windows cell), then the REL-GATE candidate smoke | none | Every step exits as written, with `--no-native` and the `out/pipeline/<LATEST>/` output path. The installed engine commit equals the peeled D-4 tag and `decoy --version` is the release version. The wheel evidence is in the dated QA record; only the signed-candidate summary goes to the smoke log | 93, 94 | |
 | BLD-07 | **RC.** A filled release-readiness instance | none | Every row answered and signed off | 93 | |
 | BLD-08 | The suite on the Windows lane | none | Windows cell only: runs once row 89 ships Windows and row 6 provides the runner | 6, 89 | |
 

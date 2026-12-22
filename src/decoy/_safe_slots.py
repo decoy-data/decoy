@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import os
 
+from decoy import operands
+
 _KEYS = (
     "decoy._safe_slots:name_slot",
     "decoy._safe_slots:token_slot",
@@ -43,9 +45,17 @@ def name_slot(name: str) -> object:
     _register()
     from decoy_engine.safe_output import WITHHELD, SafeName
 
-    if not isinstance(name, str) or shown(name) != name:
+    if not isinstance(name, str) or shown(name) != name or operands.matches(name):
         return WITHHELD
-    return SafeName.identifier(name)
+    return SafeName.identifier(str(name))
+
+
+def name_refused(name: str) -> bool:
+    """Whether the display rule refuses `name` (a credential URL, an operand): a lookup then names
+    the target by its position instead (`operands.target`)."""
+    from decoy_engine.safe_output import WITHHELD
+
+    return name_slot(name) is WITHHELD
 
 
 def token_slot(token: str) -> object:
@@ -56,7 +66,11 @@ def token_slot(token: str) -> object:
     _register()
     from decoy_engine.safe_output import SafeName
 
-    return SafeName.identifier(token)
+    if operands.matches(token):
+        from decoy_engine.safe_output import WITHHELD
+
+        return WITHHELD
+    return SafeName.identifier(str(token))
 
 
 def path_slot(path: str | os.PathLike[str]) -> object:
@@ -64,7 +78,11 @@ def path_slot(path: str | os.PathLike[str]) -> object:
     _register()
     from decoy_engine.safe_output import SafePath
 
-    return SafePath.local_display(path)
+    if operands.matches(os.fspath(path)):
+        from decoy_engine.safe_output import WITHHELD
+
+        return WITHHELD
+    return SafePath.local_display(str(path) if isinstance(path, str) else path)
 
 
 def count_slot(n: int) -> object:

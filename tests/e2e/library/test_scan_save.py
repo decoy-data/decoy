@@ -366,7 +366,8 @@ def test_diff_still_accepts_two_bare_output_files(project: Path) -> None:
 
 def test_diff_refuses_latest_with_names(project: Path) -> None:
     result = runner.invoke(app, ["scan", "diff", "--latest", "x.json", "y.json"])
-    assert result.exit_code == EXIT_INPUT
+    assert result.exit_code == 2
+    assert "usage.scan_diff_latest" in result.output + (result.stderr or "")
 
 
 # -- --output-detail --------------------------------------------------------------------

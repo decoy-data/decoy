@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import csv
 import io
+import os
 import re
 import warnings
 from collections.abc import Iterable, Iterator, Mapping, Sequence
@@ -21,10 +22,10 @@ from typing import TYPE_CHECKING, Any, cast
 
 from decoy._row_sample import sample_positions
 from decoy._safe_messages import (
+    FallbackText,
     SafeMessageError,
     failure_text,
-    joined,
-    name_text,
+    path_text,
 )
 from decoy._safe_slots import count_slot
 
@@ -57,18 +58,12 @@ class FitSourceError(SafeMessageError):
     """The source cannot be fitted. `message` is typed text that names files and columns, never
     a cell value; `str(exc)` reads as the same text."""
 
-    def __init__(self, message: SafeText | str, code: str | None = None) -> None:
-        if isinstance(message, str):
-            # Only the file operand the user typed (`_unreadable_text`): shown as the plain line
-            # it is, the way `fit` and `init` show that operand, so markup in a name is escaped by
-            # the sink and the name is not withheld. It holds nothing read from the file.
-            super().__init__(lambda: None, fallback=message)
-        else:
-            super().__init__(message, site="fit.source_error")
+    def __init__(self, message: SafeText, code: str | None = None) -> None:
+        super().__init__(message, site="fit.source_error")
         self.code = code
 
     @property
-    def message(self) -> SafeText | str:
+    def message(self) -> SafeText | FallbackText:
         """The typed text (the name callers of this class read)."""
         return self.shown
 
@@ -85,14 +80,26 @@ def _numeric_bins_text(top: int) -> SafeText:
     )
 
 
-def _unreadable_text(source: object) -> str:
+def unreadable_text(source: object) -> SafeText:
     """The refusal for a CSV that cannot be parsed. `source` is the path the user typed on the
     command line (an operand, not data); nothing from the file or from the parser's error is
-    added, because a pandas parse error can quote a cell."""
-    return f"could not read {source} as a CSV."
+    added, because a pandas parse error can quote a cell.
+
+    A path the path rule refuses (a bracket, a URL with credentials) gives the fixed line with
+    no path, under strict checks too: the refusal is the rule working, not a producer bug."""
+    from decoy_engine.safe_output import SafeText
+
+    shown = path_text(cast("str | os.PathLike[str]", source))
+    if shown is None:
+        return cast("SafeText", SafeText.const("could not read the source file as a CSV."))
+    return cast(
+        "SafeText",
+        SafeText.literal_template("could not read {path} as a CSV.", texts={"path": shown}),
+    )
 
 
-def _changed_text() -> SafeText:
+def csv_changed_text() -> SafeText:
+    """The refusal for a CSV that changed between two reads."""
     from decoy_engine.safe_output import SafeText
 
     return cast(
@@ -101,25 +108,14 @@ def _changed_text() -> SafeText:
     )
 
 
-def _missing_columns_text(flag: str, names: Sequence[str]) -> SafeText:
-    """`<flag> column(s) not in the CSV: a, b.` The flag is one of this file's two literals and
-    each column name goes through the name rule."""
+def _missing_columns_text(flag: str) -> SafeText:
+    """`<flag> column(s) not in the CSV.` The flag is one of this file's two literals. The
+    rejected names came from the command line and are not echoed."""
     from decoy_engine.safe_output import SafeText
 
-    listed = joined([name_text(n) for n in names])
     if flag == "--fanout":
-        return cast(
-            "SafeText",
-            SafeText.literal_template(
-                "--fanout column(s) not in the CSV: {names}.", texts={"names": listed}
-            ),
-        )
-    return cast(
-        "SafeText",
-        SafeText.literal_template(
-            "--parse-dates column(s) not in the CSV: {names}.", texts={"names": listed}
-        ),
-    )
+        return cast("SafeText", SafeText.const("--fanout column(s) not in the CSV."))
+    return cast("SafeText", SafeText.const("--parse-dates column(s) not in the CSV."))
 
 
 def _preserve_date_text() -> SafeText:
@@ -286,7 +282,7 @@ def fit_exact_snapshot(
 
     def unreadable() -> FitSourceError:
         # No str(exc): a pandas parse error can quote a source cell.
-        return FitSourceError(_unreadable_text(source))
+        return FitSourceError(unreadable_text(source))
 
     # Every read uses `index_col=False`: with pandas' default, a record wider than the header
     # silently turns the first column into the index and shifts every value one column left.
@@ -336,7 +332,7 @@ def fit_exact_snapshot(
     read_target: Any = source
     if kept is not None:
         if seen != rows_total:
-            raise FitSourceError(_changed_text(), "fit_source_changed")
+            raise FitSourceError(csv_changed_text(), "fit_source_changed")
         # The sampled records as CSV text, parsed below exactly as if they were the file.
         sample_text = io.StringIO()
         sample_writer = csv.writer(sample_text, lineterminator="\n")
@@ -370,7 +366,7 @@ def fit_exact_snapshot(
 
     missing = [c for c in parse_dates if c not in df.columns]
     if missing:
-        raise FitSourceError(_missing_columns_text("--parse-dates", missing))
+        raise FitSourceError(_missing_columns_text("--parse-dates"))
 
     if preserve_values_by_column:
         _read_far_dates_as_calendar(
@@ -401,11 +397,7 @@ def fit_exact_snapshot(
         preserve_refused = True
     except DistributionSnapshotError as exc:
         if exc.code == FANOUT_COLUMN_UNKNOWN:
-            # The engine's message gives only a count. The names (never values) are worked out
-            # here for the message text alone; the engine did the refusing.
-            known = {str(c) for c in df.columns}
-            absent = sorted({str(n) for n in fanout_columns} - known)
-            raise FitSourceError(_missing_columns_text("--fanout", absent), exc.code) from None
+            raise FitSourceError(_missing_columns_text("--fanout"), exc.code) from None
         # Only the cap refusals are the caller's to fix; anything else is a real failure.
         if exc.code not in (CONTINGENCY_TOP_K_INVALID, CONTINGENCY_TOP_K_KIND_UNSUPPORTED):
             raise

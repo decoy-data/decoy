@@ -115,7 +115,11 @@ def test_g1_validate_human_shows_the_catalog_text(
 
 def test_g1_run_json_summary_and_messages(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _raise_plan_error(monkeypatch)
-    result = runner.invoke(app, ["run", str(_config(tmp_path)), "--json"])
+    result = runner.invoke(
+        app,
+        ["run", str(_config(tmp_path)), "--mask-secret", TEST_MASK_SECRET_REF, "--json"],
+        env=secret_env(),
+    )
     assert result.exit_code == EXIT_INPUT, result.output
     _no_canary(result)
     doc = _json(result)
@@ -131,7 +135,11 @@ def test_g1_run_json_summary_and_messages(tmp_path: Path, monkeypatch: pytest.Mo
 
 def test_g1_run_human_summary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _raise_plan_error(monkeypatch)
-    result = runner.invoke(app, ["run", str(_config(tmp_path))])
+    result = runner.invoke(
+        app,
+        ["run", str(_config(tmp_path)), "--mask-secret", TEST_MASK_SECRET_REF],
+        env=secret_env(),
+    )
     assert result.exit_code == EXIT_INPUT, result.output
     _no_canary(result)
     assert f"first: {SUMMARY} (at {PATH})." in " ".join(result.output.split())
@@ -166,10 +174,11 @@ def test_g2_preflight_json_and_human(tmp_path: Path, monkeypatch: pytest.MonkeyP
 
 
 def test_g3_ner_missing_extra_text_and_code() -> None:
+    from decoy_engine import reasons
     from decoy_engine.plan import PlanCompileError
 
     code, text = plan_compile_error_fields(
-        PlanCompileError("ner_spacy_not_installed", "", CANARY), None
+        PlanCompileError(reasons.provider.NER_SPACY_NOT_INSTALLED, "", CANARY), None
     )
     assert code == "missing_extra"
     assert render(text) == (
@@ -386,16 +395,18 @@ def test_k3_a_typed_first_finding_builds_a_typed_summary() -> None:
         "Run `decoy validate CONFIG` for the full report."
     )
     assert message_of(exc) is not None
-    assert exc.messages[0]["message"] == "a fixed refusal."
+    assert str(exc.messages[0]["message"]) == "a fixed refusal."
 
 
-def test_k3_a_str_first_finding_keeps_the_old_summary() -> None:
+def test_k3_a_typed_first_finding_gives_a_typed_summary() -> None:
+    from decoy_engine.safe_output import SafeText
+
     from decoy._safe_messages import message_of
 
-    finding = GateFinding("config", "error", "some_code", "bad field")
+    finding = GateFinding("config", "error", "some_code", SafeText.const("bad field"))
     exc = PreRunCheckError.from_result(GateResult([finding], frozenset({"config"}), False))
     assert str(exc).startswith("1 error(s) found before the run; first: bad field.")
-    assert message_of(exc) is None
+    assert message_of(exc) is not None
 
 
 # R4: a path never carries a config value, and a dotted name stays whole ------------------------

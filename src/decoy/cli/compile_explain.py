@@ -41,8 +41,9 @@ import typer
 
 from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
-from decoy._display import shown, shown_items
+from decoy._display import Loc, shown, shown_items
 from decoy._safe_messages import (
+    FallbackText,
     atomic_write_text,
     checked,
     failure_text,
@@ -55,7 +56,8 @@ from decoy._safe_slots import path_slot
 from decoy.cli import gen
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.io import pipeline_argument, resolve_pipeline
-from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
+from decoy.ui.output import OutputMode, emit_error, emit_json, error_context, setup_output
+from decoy.ui.summary import column_draw, column_namespace
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, success, warn
 
@@ -178,10 +180,6 @@ def compile(
 
     state = setup_output(json_, quiet, verbose)
     config_path = resolve_pipeline(config, state, "validate compile").yaml
-
-    if profile_path is not None and no_profile:
-        _simple_error(state, config_path, _text_profile_flags())
-        raise typer.Exit(code=EXIT_INPUT)
 
     if out_format not in ("yaml", "json"):
         _simple_error(state, config_path, _text_format())
@@ -346,15 +344,15 @@ def compile(
 def _simple_error(
     state,
     config: Path,
-    msg: str | SafeText,
+    msg: SafeText | FallbackText,
     *,
     code: str | None = None,
-    location: str | None = None,
+    location: Loc | None = None,
 ) -> None:
-    """Render a usage error in the compile command's envelope / console style."""
-    context = {"config": str(config)}
-    if location is not None:
-        context["location"] = location
+    """Render a usage error in the compile command's envelope / console style.
+
+    The config path is not echoed; a location is the finding's own segments."""
+    context = None if location is None else error_context(location=loc_text(location))
     emit_error(state, "validate compile", msg, code=code, context=context)
 
 
@@ -427,6 +425,7 @@ def _extract_tables_info(raw: dict) -> list[dict]:
 
     Returns a list of table dicts, each with name and columns list.
     Each column has: name, strategy, provider, cardinality_mode, deterministic,
+    draw (`by value`, `by position`, or None for a strategy with no draw), namespace,
     vault, rationale.
 
     The rationale distinguishes columns that have an explicit strategy declared
@@ -457,6 +456,8 @@ def _extract_tables_info(raw: dict) -> list[dict]:
                     "provider": col.get("provider"),
                     "cardinality_mode": col.get("cardinality_mode"),
                     "deterministic": col.get("deterministic", False),
+                    "draw": column_draw(col),
+                    "namespace": column_namespace(col),
                     "vault": col.get("vault", False),
                     "coherent_with": [shown(str(c)) for c in col.get("coherent_with") or []],
                     "rationale": rationale,
@@ -512,6 +513,12 @@ def _render_explain(state, tables_info: list[dict], plan, generation: dict | Non
                 col["rationale"],
             )
         state.console.print(table)
+        # A line per column, not a table column: the table is already tight at 80 columns.
+        for col in table_info["columns"]:
+            if col["draw"]:
+                state.console.print(
+                    f"  {col['name']}  {col['draw']}", markup=False, highlight=False, soft_wrap=True
+                )
         state.console.print()
 
     if generation is not None:
@@ -627,12 +634,6 @@ def _render_warnings(state, count: int) -> None:
 
 
 COMPILE_EPILOG = _COMPILE_EPILOG
-
-
-def _text_profile_flags() -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    return cast("SafeText", SafeText.const("--no-profile and --profile are mutually exclusive."))
 
 
 def _text_format() -> SafeText:

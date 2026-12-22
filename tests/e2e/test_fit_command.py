@@ -31,7 +31,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, EXIT_USAGE
 from decoy.cli.fit._args import _build_typed_frame, _map_flag_token
 from tests.dp_env import expected_dp_refusal_code_required, foreign_platform
 
@@ -149,32 +149,32 @@ class TestFitDpModeSelectionFailClosed:
     def test_delta_without_epsilon_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = runner.invoke(app, ["fit", str(src), "--delta", "1e-6"])
-        assert result.exit_code == EXIT_INPUT
+        assert result.exit_code == EXIT_USAGE
         assert "dp_mode_not_selected" in result.output
         assert "--delta" in result.output
 
     def test_dp_number_without_epsilon_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = runner.invoke(app, ["fit", str(src), "--dp-number", "amount:0:200"])
-        assert result.exit_code == EXIT_INPUT
+        assert result.exit_code == EXIT_USAGE
         assert "dp_mode_not_selected" in result.output
 
     def test_dp_flag_without_epsilon_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = runner.invoke(app, ["fit", str(src), "--dp-flag", "is_active"])
-        assert result.exit_code == EXIT_INPUT
+        assert result.exit_code == EXIT_USAGE
         assert "dp_mode_not_selected" in result.output
 
     def test_dp_text_without_epsilon_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = runner.invoke(app, ["fit", str(src), "--dp-text", "state"])
-        assert result.exit_code == EXIT_INPUT
+        assert result.exit_code == EXIT_USAGE
         assert "dp_mode_not_selected" in result.output
 
     def test_allow_omit_without_epsilon_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = runner.invoke(app, ["fit", str(src), "--dp-allow-omit"])
-        assert result.exit_code == EXIT_INPUT
+        assert result.exit_code == EXIT_USAGE
         assert "dp_mode_not_selected" in result.output
         assert "--dp-allow-omit" in result.output
 
@@ -183,13 +183,13 @@ class TestFitDpModeSelectionFailClosed:
         result = runner.invoke(
             app, ["fit", str(src), "--epsilon", "1.0", "--dp-number", "amount:0:200"]
         )
-        assert result.exit_code == EXIT_INPUT
+        assert result.exit_code == EXIT_USAGE
         assert "dp_mode_delta_required" in result.output
 
     def test_epsilon_without_carriers_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = runner.invoke(app, ["fit", str(src), "--epsilon", "1.0", "--delta", "1e-6"])
-        assert result.exit_code == EXIT_INPUT
+        assert result.exit_code == EXIT_USAGE
         assert "dp_mode_no_carriers" in result.output
 
     def test_epsilon_with_joint_exits_usage_before_csv_read(self, tmp_path: Path) -> None:
@@ -212,7 +212,7 @@ class TestFitDpModeSelectionFailClosed:
                 "state,is_active",
             ],
         )
-        assert result.exit_code == EXIT_INPUT
+        assert result.exit_code == EXIT_USAGE
         assert "dp_mode_joint_unsupported" in result.output
         assert not out.exists()
 
@@ -236,7 +236,7 @@ class TestFitDpModeSelectionFailClosed:
                 "state",
             ],
         )
-        assert result.exit_code == EXIT_INPUT
+        assert result.exit_code == EXIT_USAGE
         assert "dp_mode_parse_dates_unsupported" in result.output
         assert not out.exists()
 
@@ -407,9 +407,10 @@ class TestFitDpFlagGrammar:
             captured["nums"] = df["n"].tolist()
             captured["text"] = df["t"].tolist()
             captured["reached"] = True
+            from decoy_engine import reasons
             from decoy_engine.quality.dp import DpError
 
-            raise DpError(code="capture_stop", message="captured for the test")
+            raise DpError(reasons.quality.DP_INPUT_MALFORMED)
 
         _pass_gate(monkeypatch)
 
@@ -562,7 +563,7 @@ class TestFitDpNoArtifactOnFailure:
         src = _dp_source_csv(tmp_path)
         out = tmp_path / "snapshot.json"
         result = runner.invoke(app, ["fit", str(src), "--output", str(out), "--delta", "1e-6"])
-        assert result.exit_code == EXIT_INPUT
+        assert result.exit_code == EXIT_USAGE
         assert not out.exists()
 
     def test_existing_output_not_overwritten_on_engine_failure(self, tmp_path: Path) -> None:
@@ -663,9 +664,10 @@ class TestFitDpErrorFamilies:
 
     def test_carrier_error_surfaces_code_and_message(self, tmp_path: Path, monkeypatch) -> None:
         def _raise(*args, **kwargs):
+            from decoy_engine import reasons
             from decoy_engine.quality.carriers import CarrierError
 
-            raise CarrierError(code="dp_carrier_bounds_order", message="synthetic carrier failure")
+            raise CarrierError(reasons.quality.DP_CARRIER_BOUNDS_ORDER)
 
         _pass_gate(monkeypatch)
 
@@ -681,9 +683,10 @@ class TestFitDpErrorFamilies:
 
     def test_budget_error_infeasible_exits_usage(self, tmp_path: Path, monkeypatch) -> None:
         def _raise(*args, **kwargs):
+            from decoy_engine import reasons
             from decoy_engine.quality.dp_budget import DpBudgetError
 
-            raise DpBudgetError(code="dp_budget_infeasible", message="synthetic budget failure")
+            raise DpBudgetError(reasons.quality.DP_BUDGET_INFEASIBLE)
 
         _pass_gate(monkeypatch)
 
@@ -698,9 +701,10 @@ class TestFitDpErrorFamilies:
         self, tmp_path: Path, monkeypatch
     ) -> None:
         def _raise(*args, **kwargs):
+            from decoy_engine import reasons
             from decoy_engine.quality.dp_budget import DpBudgetError
 
-            raise DpBudgetError(code="dp_schedule_mismatch", message="synthetic invariant failure")
+            raise DpBudgetError(reasons.quality.DP_SCHEDULE_MISMATCH)
 
         _pass_gate(monkeypatch)
 
@@ -713,9 +717,10 @@ class TestFitDpErrorFamilies:
 
     def test_dp_error_from_engine_exits_usage(self, tmp_path: Path, monkeypatch) -> None:
         def _raise(*args, **kwargs):
+            from decoy_engine import reasons
             from decoy_engine.quality.dp import DpError
 
-            raise DpError(code="dp_numeric_domain_invalid", message="synthetic domain failure")
+            raise DpError(reasons.quality.DP_NUMERIC_DOMAIN_INVALID)
 
         _pass_gate(monkeypatch)
 
@@ -957,7 +962,9 @@ class TestFitDpDeclaredColumnMissing:
         assert result.exit_code == EXIT_INPUT
         payload = json.loads(result.stdout)
         assert payload["code"] == "dp_schema_column_missing"
-        assert "active" in payload["error"]
+        # The typed flag column is an operand, so the refusal does not name it.
+        assert payload["error"] == "declared DP column(s) not in the CSV."
+        assert "active" not in payload["error"]
         assert not out.exists()
 
     @pytest.mark.parametrize("platform", ["host", "foreign"])
@@ -996,7 +1003,7 @@ class TestFitDpDeclaredColumnMissing:
         )
         assert result.exit_code == EXIT_INPUT
         assert "dp_schema_column_missing" in result.output
-        assert "amt" in result.output
+        assert "amt" not in result.output  # the typed column name is withheld
 
 
 _DP_ARGS = [

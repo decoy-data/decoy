@@ -167,25 +167,46 @@ def _is_loopback(host: str) -> bool:
     return addr == ipaddress.IPv6Address("::1")
 
 
-def otel_endpoint_problem(
-    endpoint: str, *, has_headers: bool, setting: str, headers_setting: str
-) -> str | None:
-    """The `otel` purpose's rule: why a collector URL is refused, or None. The text names the
-    setting, never the value. A URL that is not plain `http(s)://host[:port]/path` is refused,
-    and so are credential headers over cleartext to a non-loopback host."""
+OtelFault = Literal["not_url", "scheme_host", "credentials", "query", "cleartext_headers"]
+
+
+def otel_endpoint_fault(endpoint: str, *, has_headers: bool) -> OtelFault | None:
+    """The `otel` purpose's rule: which closed rule refuses a collector URL, or None.
+
+    A URL that is not plain `http(s)://host[:port]/path` is refused, and so are credential
+    headers over cleartext to a non-loopback host. The answer is a rule name, never text from
+    the URL."""
     if not _URL_CHARS.fullmatch(endpoint):
-        return f"{setting}: not a URL"
+        return "not_url"
     try:
         parts = urlsplit(endpoint)
         host, _port = (parts.hostname or "").lower(), parts.port
     except ValueError:
-        return f"{setting}: not a URL"
+        return "not_url"
     if parts.scheme not in _RULES["otel"].schemes or not host:
-        return f"{setting}: must be an http:// or https:// URL with a host"
+        return "scheme_host"
     if "@" in parts.netloc:
-        return f"{setting}: must not carry credentials; use {headers_setting}"
+        return "credentials"
     if parts.query or parts.fragment or endpoint.endswith(("?", "#")):
-        return f"{setting}: must not carry a query string or fragment"
+        return "query"
     if has_headers and parts.scheme == "http" and not _is_loopback(host):
+        return "cleartext_headers"
+    return None
+
+
+def otel_endpoint_problem(
+    endpoint: str, *, has_headers: bool, setting: str, headers_setting: str
+) -> str | None:
+    """Why a collector URL is refused, or None. The text names the setting, never the value."""
+    fault = otel_endpoint_fault(endpoint, has_headers=has_headers)
+    if fault == "not_url":
+        return f"{setting}: not a URL"
+    if fault == "scheme_host":
+        return f"{setting}: must be an http:// or https:// URL with a host"
+    if fault == "credentials":
+        return f"{setting}: must not carry credentials; use {headers_setting}"
+    if fault == "query":
+        return f"{setting}: must not carry a query string or fragment"
+    if fault == "cleartext_headers":
         return f"{headers_setting} needs an https:// {setting} (http only for a loopback host)"
     return None

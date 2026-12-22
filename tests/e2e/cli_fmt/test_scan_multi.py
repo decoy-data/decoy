@@ -88,7 +88,7 @@ def test_csv_without_a_header_flag_is_a_usage_error_before_any_read(
     src = _csv(tmp_path / "x.csv", "x")
     result = runner.invoke(app, ["scan", str(src)])
     assert result.exit_code == 1
-    assert "x.csv" in result.output
+    assert "x.csv" not in result.output
     assert "--has-header" in result.output and "--no-header" in result.output
     assert spy_engine == []
 
@@ -114,20 +114,21 @@ def test_headerless_file_profiles_the_first_row_as_data(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "extra",
+    ("extra", "exit_code"),
     [
-        ["--no-header"],
-        ["--has-header", "--column-names", "a,b"],
-        ["--no-header", "--column-names", "a,a"],
+        (["--no-header"], 1),
+        # A flag-only check: usage error (exit 2) from the FLAG_RULES table, before any read.
+        (["--has-header", "--column-names", "a,b"], 2),
+        (["--no-header", "--column-names", "a,a"], 1),
     ],
 )
 def test_header_flag_combinations_that_cannot_work_are_usage_errors(
-    tmp_path: Path, spy_engine: list[object], extra: list[str]
+    tmp_path: Path, spy_engine: list[object], extra: list[str], exit_code: int
 ) -> None:
     src = tmp_path / "raw.csv"
     src.write_text("1,alpha\n", encoding="utf-8")
     result = runner.invoke(app, ["scan", str(src), *extra])
-    assert result.exit_code == 1
+    assert result.exit_code == exit_code, result.output
     assert spy_engine == []
 
 
@@ -162,7 +163,7 @@ def test_two_files_with_one_stem_are_refused_before_any_read(
     one, two = _csv(tmp_path / "a" / "x.csv", "1"), _csv(tmp_path / "b" / "x.csv", "2")
     result = runner.invoke(app, ["scan", str(one), str(two), "--has-header"])
     assert result.exit_code == 1
-    assert "both become the table x." in result.output
+    assert "two source files both become the same table." in result.output
     assert spy_engine == []
 
 
@@ -177,7 +178,9 @@ def test_a_failing_table_exits_3_and_writes_no_output(tmp_path: Path) -> None:
     result = runner.invoke(app, ["scan", str(good), str(bad), "--has-header", "-o", str(out)])
     assert result.exit_code == 3
     assert not out.exists()
-    assert "scan failed: table bad:" in result.output
+    # The table name comes from the typed file name, so the source is named by its role.
+    assert "scan failed: a source file could not be read (" in result.output
+    assert "bad" not in result.output
     assert "ZQCANARY" not in result.output
 
 
@@ -329,7 +332,7 @@ def test_a_bad_layout_never_echoes_the_rejected_value(
     args = ["scan", str(data), "--layout", str(layout)] + (["--json"] if as_json else [])
     result = runner.invoke(app, args)
     assert result.exit_code != 0
-    assert "Could not parse layout file" in result.output
+    assert "Could not parse the layout file" in result.output
     assert "ZQCANARY" not in result.output
 
 

@@ -42,7 +42,7 @@ class ScanInputs:
     refusal: RefusalSet
 
     @classmethod
-    def load(cls, pass_dir: Path, token: str | bytes) -> ScanInputs:
+    def load(cls, pass_dir: Path, token: str | bytes | None) -> ScanInputs:
         """Read `needles.txt` and `refusal.json` from the run pass folder and add the token.
 
         Empty needles or an empty refusal set are refused before the token is added: the token is
@@ -51,4 +51,5 @@ class ScanInputs:
         needles = read_needles((Path(pass_dir) / "needles.txt").read_text(encoding="utf-8"))
         refusal = RefusalSet.loads((Path(pass_dir) / "refusal.json").read_text(encoding="utf-8"))
         require_scannable(needles, refusal)
-        return cls(with_token(needles, token), refusal)
+        # `None` is for a replay: it only judges, writes nothing and has no token file in its home.
+        return cls(needles if token is None else with_token(needles, token), refusal)

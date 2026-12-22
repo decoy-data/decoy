@@ -135,8 +135,10 @@ def test_k3_each_class_shows_its_typed_text_in_both_modes(
     assert _error(as_json) == shown
 
 
-def test_k3_a_gate_refusal_with_a_str_finding_reads_as_before(tmp_path: Path) -> None:
-    exc = PreRunCheckError.from_findings([GateFinding("config", "error", "some_code", "bad field")])
+def test_k3_a_gate_refusal_reads_as_before(tmp_path: Path) -> None:
+    exc = PreRunCheckError.from_findings(
+        [GateFinding("config", "error", "some_code", SafeText.const("bad field"))]
+    )
     result = _run(tmp_path, exc, "--json")
     assert _error(result) == (
         "1 error(s) found before the run; first: bad field. "
@@ -148,12 +150,6 @@ def test_k3_a_gate_refusal_with_a_str_finding_reads_as_before(tmp_path: Path) ->
     ("flags", "shown"),
     [
         (["--rows", "5000"], "--rows must be a whole number from 1 to 1000."),
-        (
-            ["--rows", "5", "--chunked", "--vault", "v.bin"],
-            "--rows previews generate tables and writes nothing, so it cannot be combined with "
-            "--chunked, --vault.",
-        ),
-        (["--sample-root", "x"], "--sample-root needs --sample."),
         (["--notify", "bogus"], "--notify expects 'kind:target' (kind in webhook, slack, email)."),
         (["--notify", "carrier:x"], "--notify kind must be one of webhook, slack, email."),
         (["--notify", "slack:"], "--notify slack: target is empty."),
@@ -300,7 +296,7 @@ def test_k1_scan_set_table_names_go_through_the_display_rule() -> None:
     scan = {"tables": [{"name": "a"}, {"name": f"s3://u:{CANARY}@h/k"}]}
     with pytest.raises(ScanSetFormatError) as caught:
         select_table(scan, "other")
-    assert str(caught.value) == "the scan has no table 'other'; it holds: a, <withheld>"
+    assert str(caught.value) == "the scan has no such table; it holds: a, <withheld>"
 
 
 def test_k1_duckdb_source_error_never_echoes_the_flag_value() -> None:

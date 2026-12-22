@@ -7,28 +7,53 @@ for anything else.
 A location is built from its segments, never cut from a joined string: a key can hold a dot or a
 comma, so only the code that holds the key knows where it starts and ends. `Loc.of("sources",
 key, "path")` runs `shown` on each text segment once and keeps the original segments for the line
-lookup. An int segment is an index and shows as `[n]`. `Loc.parse` builds one from the engine's
-dotted path, matching the names the config declares as whole segments. Every sink that prints a
-location takes a `Loc` and refuses a plain `str`. Stdlib only.
+lookup. An int segment is an index and shows as `[n]`; `STAR` is the `[*]` wildcard and is not a
+text segment, so a key written `*` stays a key. `Loc.parse` builds one from the engine's dotted
+path by walking the config from its root: a key is one segment of its own mapping, whatever dots
+or brackets it holds. `loc_parts` is the one classifier every renderer loops over. Every sink that
+prints a location takes a `Loc` and refuses a plain `str`. Stdlib only.
 """
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Iterable, Mapping, Sequence
 
 WITHHELD = "<withheld>"
 _WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_-]{0,63}\Z")
 _INDEX = re.compile(r"\[(\d+|\*)\]")
-_STAR = "*"
+_NAMESPACES = "namespaces"
 _TOKEN = re.compile(r"[^.\[]+")
 
-Segment = str | int
+
+class _Star:
+    """The `[*]` wildcard of an engine path. Not a `str`, so a key written `*` never equals it."""
+
+    def __str__(self) -> str:
+        return "*"
+
+    def __repr__(self) -> str:
+        return "STAR"
+
+
+STAR = _Star()
+
+Segment = str | int | _Star
 
 
 def shown(text: str) -> str:
     """`text` when it is a short bare word, else `<withheld>`."""
     return text if _WORD.match(text) else WITHHELD
+
+
+def shown_namespace(text: str) -> str:
+    """A namespace for output: `ns#` and eight hex characters of the SHA-256 of the full text.
+
+    No namespace text reaches output, so neither a namespace the user wrote nor the engine's
+    default (which carries provider settings such as the locale) can leak. Columns that share a
+    namespace show the same value, and the text cannot be read back."""
+    return f"ns#{hashlib.sha256(text.encode('utf-8')).hexdigest()[:8]}"
 
 
 def shown_items(items: Sequence[str]) -> str:
@@ -57,13 +82,34 @@ class Loc(str):
 
     @classmethod
     def parse(cls, text: str | None, config: object) -> Loc | None:
-        """The location of an engine path, split by the names `config` declares.
+        """The location of an engine path, read by walking `config` from its root.
 
-        A declared key or name is one segment, whatever dots or brackets it holds, so a URL key
-        cannot be cut in the middle. A segment the config does not declare shows only when it is
-        a bare word, and the path ends there when it is not: what follows could be the rest of
-        the same text. Returns None for no path."""
-        return cls.tokenize(text, names=_declared(config))
+        In a mapping the next segment is one of that mapping's own keys, whatever dots or
+        brackets it holds, and it is kept as text (a number key too: `[123]` there is a key, not
+        an index). Exactly one key must fit; when several do, the path ends before them. In a
+        list only `[n]` and `[*]` are read. Where the config holds nothing for a segment (a
+        schema field it lacks) the segment shows only when it is a bare word, and the path ends
+        there when it is not. Directly under the root `namespaces` nothing else is read: a key
+        that does not fit ends the path at `namespaces`. Returns None for no path."""
+        if not text:
+            return None
+        segments: list[Segment] = []
+        node: object = config
+        pos = 0
+        while pos < len(text):
+            joined = pos > 0 and text[pos] == "."
+            if (pos > 0 and not joined and text[pos] != "[") or (pos + joined >= len(text)):
+                break
+            pos += joined
+            under_namespaces = segments == [_NAMESPACES]
+            step = _walk(text, pos, node, at_name=pos == 0 or joined, strict=under_namespaces)
+            if step is None:
+                break
+            segment, pos, node, more = step
+            segments.append(segment)
+            if not more:
+                break
+        return cls(_display(segments), tuple(segments)) if segments else None
 
     @classmethod
     def tokenize(
@@ -104,20 +150,95 @@ class Loc(str):
         """The raw segments as a dotted path, for `locate`. Never print it."""
         out = ""
         for seg in self.raw:
-            out += f"[{seg}]" if isinstance(seg, int) else (f".{seg}" if out else seg)
+            out += f"[{seg}]" if isinstance(seg, int) else (f".{seg}" if out else str(seg))
         return out
+
+
+def loc_parts(raw: Sequence[Segment]) -> list[tuple[str, str]]:
+    """The one classifier for a location: `(kind, word)` for each segment.
+
+    Kinds are `index` (`word` is the number), `star` (the `[*]` wildcard), `namespace` (`word` is
+    the `ns#` label) and `name` (`word` is the raw text, for the caller's own name rule). The
+    segment right under the top-level `namespaces` is a namespace whatever its type, so no
+    renderer can show the key's text; `_display` and the typed-text `loc_text` loop over this and
+    hold no rules of their own."""
+    parts: list[tuple[str, str]] = []
+    for index, seg in enumerate(raw):
+        if index == 1 and raw[0] == _NAMESPACES and not isinstance(seg, _Star):
+            parts.append(("namespace", shown_namespace(str(seg))))
+        elif isinstance(seg, _Star):
+            parts.append(("star", "*"))
+        elif isinstance(seg, int):
+            parts.append(("index", str(seg)))
+        else:
+            parts.append(("name", seg))
+    return parts
 
 
 def _display(segments: Iterable[Segment]) -> str:
     out = ""
-    for seg in segments:
-        if isinstance(seg, int):
-            out += f"[{seg}]"
-        elif seg == _STAR:
+    for kind, word in loc_parts(tuple(segments)):
+        if kind == "index":
+            out += f"[{word}]"
+        elif kind == "star":
             out += "[*]"
         else:
-            out += f".{shown(seg)}" if out else shown(seg)
+            shown_word = word if kind == "namespace" else shown(word)
+            out += f".{shown_word}" if out else shown_word
     return out
+
+
+def _walk(
+    text: str, pos: int, node: object, *, at_name: bool, strict: bool
+) -> tuple[Segment, int, object, bool] | None:
+    """The segment at `pos`, where it ends, the config below it and whether the path goes on.
+
+    None ends the path. `strict` (directly under root `namespaces`) takes only a key of `node`."""
+    if isinstance(node, Mapping):
+        found = _mapping_key(text, pos, node, at_name=at_name)
+        if found is not None:
+            key, end = found
+            return str(key), end, node[key], True
+    bracket = _INDEX.match(text, pos)
+    if bracket is not None:
+        token = bracket.group(1)
+        if token == "*":
+            return STAR, bracket.end(), None, True
+        if isinstance(node, Mapping) or strict:
+            return None
+        number = int(token)
+        below = node[number] if isinstance(node, list) and number < len(node) else None
+        return number, bracket.end(), below, True
+    word = _TOKEN.match(text, pos)
+    if strict or word is None:
+        return None
+    if word.group() == "*":  # the engine also writes a list wildcard as `.*`
+        return STAR, word.end(), None, True
+    return word.group(), word.end(), None, bool(_WORD.match(word.group()))
+
+
+def _mapping_key(
+    text: str, pos: int, node: Mapping[object, object], *, at_name: bool
+) -> tuple[object, int] | None:
+    """The one key of `node` that starts at `pos` as a whole segment, with where it ends.
+
+    After a separator the key's own text is matched before any dot or bracket inside it is read;
+    a number key also matches its `[n]` bracket spelling. Two different texts that fit give
+    None, so the caller ends the path rather than guess."""
+    fits: dict[str, object] = {}
+    bracket = _INDEX.match(text, pos)
+    for key in node:
+        if isinstance(key, bool) or not isinstance(key, (str, int)):
+            continue
+        name = str(key)
+        if at_name and _starts_segment(text, pos, name):
+            fits.setdefault(name, key)
+        elif bracket is not None and isinstance(key, int) and bracket.group(1) == name:
+            fits.setdefault(f"[{name}]", key)
+    if len(fits) != 1:
+        return None
+    label, key = next(iter(fits.items()))
+    return key, pos + len(label)
 
 
 def _step(
@@ -140,11 +261,13 @@ def _step(
     index = _INDEX.match(text, pos)
     if index is not None:
         token = index.group(1)
-        return (_STAR if token == _STAR else int(token)), index.end(), True
+        return (STAR if token == "*" else int(token)), index.end(), True
     found = _TOKEN.match(text, pos)
     if found is None:
         return None
     word = found.group()
+    if word == "*":  # the engine also writes a list wildcard as `.*`; a declared key `*` came first
+        return STAR, found.end(), True
     if spans is not None and word.isdigit():
         return int(word), found.end(), True
     return word, found.end(), spans is not None or bool(_WORD.match(word))
@@ -166,28 +289,3 @@ def _starts_segment(text: str, pos: int, name: str) -> bool:
         return False
     after = pos + len(name)
     return after == len(text) or text[after] in ".["
-
-
-def _declared(config: object) -> set[str]:
-    """Every mapping key and every `name` value in `config`, at any depth.
-
-    Iterative and visiting each container once by identity, so a YAML alias that points back at
-    its own parent (`a: &a [*a]`) ends the walk instead of recursing."""
-    found: set[str] = set()
-    seen: set[int] = set()
-    stack: list[object] = [config]
-    while stack:
-        node = stack.pop()
-        if not isinstance(node, (Mapping, list)) or id(node) in seen:
-            continue
-        seen.add(id(node))
-        if isinstance(node, Mapping):
-            for key, value in node.items():
-                if isinstance(key, str):
-                    found.add(key)
-                if key == "name" and isinstance(value, str):
-                    found.add(value)
-                stack.append(value)
-        else:
-            stack.extend(node)
-    return found

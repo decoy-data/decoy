@@ -92,11 +92,9 @@ def remote_source_names(config_dict: dict[str, Any]) -> list[str]:
     ]
 
 
-def refusal_message(exc: Exception) -> str:
-    """An engine refusal's text without its leading `code: `, for a printer that shows the code itself."""
-    text = str(exc)
-    code = getattr(exc, "code", None)
-    return text.removeprefix(f"{code}: ") if code else text
+def refusal_message(exc: Exception) -> SafeText:
+    """An engine refusal's typed text, without its code, for a printer that shows the code itself."""
+    return _refusal_text(exc)
 
 
 def _read_refusal(exc: Exception) -> Any:
@@ -215,7 +213,6 @@ def _refusal_text(exc: Exception) -> SafeText:
     other engine refusal shows its own typed text or catalog summary."""
     from typing import cast
 
-    from decoy._safe_messages import failure_text
     from decoy.cli.gate import problem_text
 
     problems = getattr(exc, "problems", ())

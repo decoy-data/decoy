@@ -16,8 +16,9 @@ UNKEYED SHA-256 check: it catches accidental change, not a tamperer who recomput
 signing is platform R4; same limit as decoy-platform `api/evidence/hashing.py`). The manifest
 never holds row values.
 
-Evidence manifest schema version: "cli-evidence/v1". A reader also accepts "cli-local-1", the
-tag runs wrote before the rename; no writer stamps it.
+Evidence manifest schema version: the engine's `evidence` record kind owns the tags. A writer
+stamps its `payload_schema` ("cli-evidence/v1"); a reader accepts what `accepts_tag` accepts, which
+adds "cli-local-1", the tag runs wrote before the rename.
 
 Output entry format keys (additive to cli-local-1)
 --------------------------------------------------
@@ -62,11 +63,12 @@ import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from functools import cache
+from functools import cache, partial
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
+from decoy._safe_messages import coded_failure, message_of, render
 from decoy.cli.io import (
     LayoutError,
     RunLayout,
@@ -76,10 +78,17 @@ from decoy.cli.io import (
     resolve_target_format,
     resolved_source_config,
 )
+from decoy.cli.manifest import (
+    ManifestError,
+    malformed_error,
+    outside_project_error,
+)
+from decoy.cli.manifest import manifest_refusal as manifest_refusal
+from decoy.cli.manifest import manifest_text as manifest_text
+from decoy.cli.manifest import text as _mtext
 from decoy.safe_url import (
     DisplayCopy,
     display_copy,
-    display_file_name,
     display_location,
     display_text,
     location_fields,
@@ -87,9 +96,9 @@ from decoy.safe_url import (
     remote_location,
 )
 
-_SCHEMA_VERSION = "cli-evidence/v1"
-# Tags a reader accepts: the one the writer stamps, and the one older runs left on disk.
-_READ_SCHEMA_VERSIONS: tuple[str, ...] = (_SCHEMA_VERSION, "cli-local-1")
+if TYPE_CHECKING:
+    from decoy_engine.records import KindSpec
+
 PATH_BASE_PROJECT = "project"
 
 # Fields stripped before computing manifest_hash. Mirrors the platform's
@@ -390,7 +399,7 @@ def build_manifest(
         written_at = None if evidence_path is None else _inside(evidence_path, project_root)
         binding = {"path_base": PATH_BASE_PROJECT, "project_manifest": written_at}
     manifest: dict[str, Any] = {
-        "schema_version": _SCHEMA_VERSION,
+        "schema_version": _evidence_kind().payload_schema,
         "producer": "decoy-cli",
         **binding,
         "run_id": run_id if run_id is not None else str(uuid4()),
@@ -421,40 +430,20 @@ class EvidenceIssue:
     message: str
 
 
-class ManifestError(ValueError):
-    """A manifest the verifier will not read. `kind` is a fixed label; `message` names fields
-    and files, never a recorded value. A table key in a field name is shown by its safe form."""
-
-    def __init__(self, kind: str, message: str) -> None:
-        message = display_text(message)
-        super().__init__(message)
-        self.kind = kind
-        self.message = message
-
-
-def _field(group: str, table: str, leaf: str | None = None) -> str:
-    """A field name whose table key is displayed before the join (a `.` would hide a URL)."""
-    return ".".join((group, display_text(table), *(() if leaf is None else (leaf,))))
-
-
-def _malformed(field: str, rule: str) -> ManifestError:
-    return ManifestError("malformed", f"evidence manifest is malformed: `{field}` {rule}.")
-
-
 def _is(value: Any, types: tuple[type, ...]) -> bool:
     """Exact JSON types: `true` is not an integer and `"12"` is not a number."""
     return any(t is object or type(value) is t for t in types)
 
 
-def _check_fields(obj: dict[str, Any], fields: dict[str, _Rule], prefix: str) -> None:
+def _check_fields(obj: dict[str, Any], fields: dict[str, _Rule], prefix: tuple[str, ...]) -> None:
     for key, (types, required, wording) in fields.items():
         if key not in obj:
             if required:
-                raise _malformed(prefix + key, "is required")
+                raise malformed_error((*prefix, key), "is required")
             continue
         value = obj[key]
         if not _is(value, types) or (required and value == ""):
-            raise _malformed(prefix + key, f"must be {wording}")
+            raise malformed_error((*prefix, key), f"must be {wording}")
 
 
 def check_manifest(manifest: Any) -> dict[str, Any]:
@@ -465,23 +454,29 @@ def check_manifest(manifest: Any) -> dict[str, Any]:
     """
     if not isinstance(manifest, dict):
         raise ManifestError(
-            "malformed", "evidence manifest is malformed: the top level must be a JSON object."
+            "malformed",
+            "evidence manifest is malformed: the top level must be a JSON object.",
+            text=_mtext.top_level_object,
         )
-    _check_fields(manifest, _FIELDS, "")
-    if manifest["schema_version"] not in _READ_SCHEMA_VERSIONS:
-        raise _malformed("schema_version", f"must be {' or '.join(_READ_SCHEMA_VERSIONS)}")
+    _check_fields(manifest, _FIELDS, ())
+    kind = _evidence_kind()
+    if not kind.accepts_tag(manifest["schema_version"]):
+        accepted = " or ".join([kind.payload_schema, *sorted(kind.read_aliases)])
+        raise malformed_error(
+            ("schema_version",), f"must be {accepted}", "must be a supported schema version"
+        )
     if manifest.get("path_base", PATH_BASE_PROJECT) != PATH_BASE_PROJECT:
-        raise _malformed("path_base", f"must be absent or {PATH_BASE_PROJECT}")
+        raise malformed_error(("path_base",), f"must be absent or {PATH_BASE_PROJECT}")
     if "path_base" in manifest and "project_manifest" not in manifest:
-        raise _malformed("project_manifest", "is required with path_base")
+        raise malformed_error(("project_manifest",), "is required with path_base")
     for group in ("input_fingerprints", "output_fingerprints"):
         for table, info in manifest[group].items():
             if not isinstance(info, dict):
-                raise _malformed(_field(group, table), "must be an object")
-            _check_fields(info, _ENTRY_FIELDS, _field(group, table) + ".")
+                raise malformed_error((group, table), "must be an object")
+            _check_fields(info, _ENTRY_FIELDS, (group, table))
     for table, count in manifest.get("row_counts", {}).items():
         if not _is(count, (int,)):
-            raise _malformed(_field("row_counts", table), "must be an integer")
+            raise malformed_error(("row_counts", table), "must be an integer")
     return manifest
 
 
@@ -497,24 +492,30 @@ def read_manifest(path: Path, project: Path | None = None) -> dict[str, Any]:
     encoding, or not JSON; NaN and Infinity are refused because the hash cannot carry them),
     as `check_manifest`, or as the resolver. Messages name the file, never its content.
     """
-    shown_path = display_location(str(path))
     try:
         is_file = path.is_file()
     except OSError:  # a name too long for the filesystem has no file behind it
         is_file = False
     if not is_file:
-        raise ManifestError("missing", f"evidence file not found: {shown_path}")
+        raise ManifestError(
+            "missing",
+            "evidence file not found.",
+            text=_mtext.file_not_found,
+        )
     refusal = None
+    typed = None
     try:
         parsed = _json.loads(path.read_text(encoding="utf-8"), parse_constant=_no_constant)
     except (OSError, UnicodeDecodeError) as exc:
-        refusal = f"could not read {shown_path}: {type(exc).__name__}"
-    except (ValueError, RecursionError) as exc:
-        why = exc.msg if isinstance(exc, _json.JSONDecodeError) else type(exc).__name__
-        refusal = f"could not parse {display_file_name(path)} as JSON: {why}"
+        refusal = f"could not read the manifest: {type(exc).__name__}"
+        typed = partial(_mtext.unreadable, type(exc).__name__)
+    except (ValueError, RecursionError):
+        # A fixed reason: the parser's message can quote the file's content.
+        refusal = "could not parse the manifest as JSON: not valid JSON"
+        typed = _mtext.unparsable
     # Raised outside the handlers so the parser's error, which can quote the file, is not chained.
     if refusal is not None:
-        raise ManifestError("unreadable", refusal)
+        raise ManifestError("unreadable", refusal, text=typed)
     manifest = check_manifest(parsed)
     for _at, _table, field, raw, _recorded_fp in _stored_files(manifest):
         resolve_manifest_path(manifest, raw, manifest_file=path, project=project, field=field)
@@ -522,11 +523,17 @@ def read_manifest(path: Path, project: Path | None = None) -> dict[str, Any]:
 
 
 @cache
-def evidence_location_fields() -> frozenset[tuple[str, ...]]:
-    """The location fields of a manifest: the pinned engine's evidence `path_fields`."""
+def _evidence_kind() -> KindSpec:
+    """The pinned engine's `evidence` record kind: its tags and its location fields."""
     from decoy_engine.records import kind_spec
 
-    return location_fields(getattr(kind_spec("evidence"), "path_fields", ()), "/payload/")
+    return kind_spec("evidence")
+
+
+@cache
+def evidence_location_fields() -> frozenset[tuple[str, ...]]:
+    """The location fields of a manifest: the pinned engine's evidence `path_fields`."""
+    return location_fields(getattr(_evidence_kind(), "path_fields", ()), "/payload/")
 
 
 def display_manifest(manifest: Mapping[str, Any]) -> DisplayCopy:
@@ -546,17 +553,19 @@ def digest_preview(value: object, width: int) -> str:
     return "(not a digest)"
 
 
-def _stored_files(manifest: dict[str, Any]) -> list[tuple[int, str, str, str, str]]:
+def _stored_files(
+    manifest: dict[str, Any],
+) -> list[tuple[int, str, tuple[str, ...], str, str]]:
     """(0 pipeline / 1 input / 2 output, table, field, recorded path, recorded fingerprint) for
     every stored path that names a file. An entry with a null fingerprint names no file (a URL
     source, or a target the run wrote nothing to), so it is metadata only."""
-    found = [(0, "", "pipeline_path", manifest["pipeline_path"], manifest["pipeline_fingerprint"])]
+    found: list[tuple[int, str, tuple[str, ...], str, str]] = [
+        (0, "", ("pipeline_path",), manifest["pipeline_path"], manifest["pipeline_fingerprint"])
+    ]
     for at, group in ((1, "input_fingerprints"), (2, "output_fingerprints")):
         for table, info in manifest[group].items():
             if info["fingerprint"] is not None:
-                found.append(
-                    (at, table, _field(group, table, "path"), info["path"], info["fingerprint"])
-                )
+                found.append((at, table, (group, table, "path"), info["path"], info["fingerprint"]))
     return found
 
 
@@ -585,9 +594,14 @@ def _find_manifest_project(
         if project is not None:
             raise ManifestError(
                 failure.code,
-                f"{failure.code}: cannot use --project {display_location(str(project))}",
+                f"{failure.code}: cannot use --project",
+                text=partial(_mtext.project_flag, failure.code),
             )
-        raise ManifestError(failure.code, failure.message)
+        # The descriptor's stored body, else `<code>: <label>` for a bare layout error. Never
+        # the error's own `message`, which a bare `LayoutError` fills with free text.
+        body = message_of(failure)
+        text = body if body is not None else coded_failure(failure)
+        raise ManifestError(failure.code, render(text), text=text)
     return root
 
 
@@ -601,7 +615,7 @@ def _manifest_root(
     """
     if manifest.get("path_base") != PATH_BASE_PROJECT:
         return None
-    where = "the manifest" if manifest_file is None else display_file_name(manifest_file)
+    where = "the manifest"
     written_at = manifest["project_manifest"]
     root = _find_manifest_project(project, manifest_file, written_at)
     if root is None:
@@ -612,27 +626,22 @@ def _manifest_root(
             "above it"
         )
         raise ManifestError(
-            "project_not_found", f"{where} {why}; pass --project with the project folder."
+            "project_not_found",
+            f"{where} {why}; pass --project with the project folder.",
+            text=partial(_mtext.project_not_found, written_at is None),
         )
     if written_at is not None:
         expected = contained_path(root, written_at)
         if expected is None:
-            raise _outside("project_manifest")
+            raise outside_project_error(("project_manifest",))
         if not _same_file(expected, manifest_file):
             raise ManifestError(
                 "project_mismatch",
                 f"{where} is not where its run wrote it in this Decoy project (another project "
                 "or another place); verify it where the run wrote it.",
+                text=_mtext.project_mismatch,
             )
     return root
-
-
-def _outside(field: str) -> ManifestError:
-    return ManifestError(
-        "path_outside_project",
-        f"evidence manifest is malformed: `{field}` must name a file inside the project, "
-        'written with "/".',
-    )
 
 
 def resolve_manifest_path(
@@ -641,7 +650,7 @@ def resolve_manifest_path(
     *,
     manifest_file: Path | None,
     project: Path | None = None,
-    field: str = "path",
+    field: tuple[str, ...] | str = ("path",),
 ) -> Path:
     """The one way a stored manifest path becomes a file path (sentry G-ONE-MANIFEST-PATH).
 
@@ -652,14 +661,15 @@ def resolve_manifest_path(
     recorded as such) is read as recorded. Every other path is parsed by
     `decoy.cli.io.contained_path`, the one rule for stored relative paths: "/" only, no drive or
     UNC anchor, and it must stay inside the root (no climb above it, no symlink out).
-    Otherwise `ManifestError` names `field`, not the path.
+    Otherwise `ManifestError` names `field` (a tuple of segments; a plain string is one segment),
+    not the path.
     """
     root = _manifest_root(manifest, manifest_file, project)
     if root is None or posixpath.isabs(raw) or os.path.isabs(raw):
         return Path(raw)
     path = contained_path(root, raw)
     if path is None:
-        raise _outside(field)
+        raise outside_project_error(field)
     return path
 
 

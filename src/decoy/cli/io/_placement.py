@@ -16,14 +16,14 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, cast
 
 from decoy import _private_file
-from decoy._atomic import AtomicWriteError, describe, destination_entry
+from decoy._atomic import AtomicWriteError, destination_entry
 from decoy._config_file import ConfigFileError, load_config_mapping
 from decoy._display import Loc
 from decoy._private_file import PrivateFileError
-from decoy._safe_messages import message_of
+from decoy._safe_messages import atomic_write_text, text_of
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io import _pointer
 from decoy.cli.io._cloud import cloud_root_issues, has_cloud_targets
@@ -61,7 +61,6 @@ from decoy.cli.io._layout_errors import (
 from decoy.cli.io._run_id import is_run_id
 from decoy.cli.io._run_outputs import OutputKind, RunOutput, replaces_final, run_outputs
 from decoy.cli.io._small_file import UnsafeFileError, read_small_file
-from decoy.safe_url import display_path
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
@@ -612,15 +611,10 @@ def result_not_replaceable(path: Path) -> bool:
     return found.data != RESULT_PREFIX
 
 
-def layout_failures(
-    config: Path, config_dict: dict
-) -> list[tuple[str, SafeText | str, Loc | None]]:
+def layout_failures(config: Path, config_dict: dict) -> list[tuple[str, SafeText, Loc | None]]:
     """`layout_issues` as `(code, message, location)` rows for the preflight gate. The message
     is the typed text the descriptor built."""
-    return [
-        (err.code, message_of(err) or err.message, loc)
-        for loc, err in layout_issues(config, config_dict)
-    ]
+    return [(err.code, text_of(err), loc) for loc, err in layout_issues(config, config_dict)]
 
 
 def owning_pipeline(
@@ -735,7 +729,7 @@ class ReportTarget:
     path: Path | None
     implicit: bool
     warning: LayoutWarning | None = None
-    error: str | None = None
+    error: SafeText | None = None
     exit_code: int = EXIT_INPUT
 
     @property
@@ -752,7 +746,18 @@ class ReportTarget:
             if self.implicit:
                 self.warning = REPORT_NOT_WRITTEN.warning()
             else:
-                self.error = f"could not write {display_path(str(self.path))}: {describe(exc)}"
+                self.error = _not_written(exc)
+
+
+def _not_written(exc: AtomicWriteError) -> SafeText:
+    """`could not write the report: <reason>`; the path the user typed is never named."""
+    from decoy_engine.safe_output import SafeText
+
+    reason = atomic_write_text(exc.code, exc.errno)
+    return cast(
+        "SafeText",
+        SafeText.literal_template("could not write the report: {reason}", texts={"reason": reason}),
+    )
 
 
 def report_dest(kind: str, file: Path, ref: PipelineRef | None, typed: Path | None) -> ReportTarget:

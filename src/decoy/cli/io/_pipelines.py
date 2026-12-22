@@ -28,16 +28,12 @@ from typing import Any, overload
 
 import typer
 
+from decoy import operands
 from decoy._config_file import PIPELINE_SUFFIXES
+from decoy._safe_messages import text_of
 from decoy.cli.completers import pipeline_names
 from decoy.cli.exit_codes import EXIT_INPUT
-from decoy.cli.io._layout import (
-    is_valid_name,
-    pipeline_folder,
-    project_out_folder,
-    project_relative_posix,
-    same_path,
-)
+from decoy.cli.io._layout import pipeline_folder, project_out_folder, same_path
 from decoy.cli.io._layout_errors import (
     INPUT_MISSING,
     INPUT_UNREADABLE,
@@ -53,13 +49,18 @@ from decoy.cli.io._layout_errors import (
     Phrase,
     RawPath,
 )
-from decoy.cli.io._member_file import PIPELINES_DIR, member_file, planned_member
+from decoy.cli.io._member_file import (
+    PIPELINES_DIR,
+    is_valid_name,
+    member_file,
+    planned_member,
+    project_relative_posix,
+)
 from decoy.cli.io._pointer import read_latest
 from decoy.cli.io._project import Project, find_project
 from decoy.cli.io._run_id import is_run_id
 from decoy.safe_url import NOT_SHOWN
-from decoy.ui.output import OutputMode, OutputState, emit_json
-from decoy.ui.theme import error
+from decoy.ui.output import OutputMode, OutputState, emit_error
 
 
 @dataclass(frozen=True)
@@ -82,6 +83,8 @@ class PipelineRef:
     project: Project | None
     name: str | None
     given_as: str
+    # The project's only member, picked because the command named none (`decoy run`, bare).
+    only_member: bool = False
 
 
 @dataclass(frozen=True)
@@ -102,6 +105,8 @@ def project_flag(ctx: typer.Context | None) -> Path | None:
 
 def _env_project() -> Path | None:
     raw = os.environ.get("DECOY_PROJECT", "")
+    # Recorded here, at the one reader, because the environment is not a parsed parameter.
+    operands.record(raw, operands.Source.ENVIRONMENT)
     return Path(raw) if raw.strip() else None
 
 
@@ -115,6 +120,11 @@ def explicit_project(ctx: typer.Context | None) -> Path | None:
     None means "walk from the current folder". `find_project` takes this as its `explicit`.
     """
     return _select(project_flag(ctx))
+
+
+def explicit_via(ctx: typer.Context | None) -> str:
+    """How `explicit_project` got its value: `flag` for `--project`, else `env`."""
+    return "flag" if project_flag(ctx) is not None else "env"
 
 
 def looks_like_path(raw: str) -> bool:
@@ -326,14 +336,17 @@ def _by_name(token: PipelineToken, planned: Path | None = None) -> PipelineRef:
     name = token.raw
     if not is_valid_name(name):
         raise PIPELINE_NAME_INVALID.error(name=name)
-    project = find_project(None, _select(token.project_flag))
+    via = "flag" if token.project_flag is not None else "env"
+    project = find_project(None, _select(token.project_flag), via=via)
     if project.implicit:
         raise PROJECT_NOT_FOUND.error(where=Phrase.CURRENT_FOLDER)
     if (
         member_file(project.root, name) is None
         and planned_member(project.root, name, planned) is None
     ):
-        names = [entry.name for entry in list_pipelines(project)]
+        # The listed names are the project's own pipelines (the reader), so they show even when
+        # the same word was typed elsewhere on the command line.
+        names = [operands.owned(entry.name) for entry in list_pipelines(project)]
         close = difflib.get_close_matches(name, names, n=1)
         raise PIPELINE_UNKNOWN.error(
             name=name,
@@ -406,19 +419,10 @@ def resolve_pipeline(token: str | None, state: OutputState, command: str) -> Pip
     # Emitted and raised here, outside the handler, so the refusal carries no chained context.
     # This is the one emitter of a pipeline-argument refusal; `command` is a literal at each of
     # the 13 call sites (the forwarder entry in `tests/sentry/cli_text/test_json_command_names.py`).
-    if state.mode is OutputMode.json:
-        emit_json(
-            state,
-            {
-                "command": command,
-                "status": "error",
-                "config": NOT_SHOWN,
-                "code": failure.code,
-                "error": failure.message,
-            },
-        )
-    elif state.mode is not OutputMode.quiet:
-        state.err_console.print(error("error:"), failure.message, markup=False)
+    # The body is the descriptor's stored text, rendered once for both modes; a bare `LayoutError`
+    # shows its closed class label and keeps its code in the separate member.
+    if state.mode is not OutputMode.quiet:
+        emit_error(state, command, text_of(failure), code=failure.code)
     raise typer.Exit(code=EXIT_INPUT)
 
 

@@ -22,7 +22,7 @@ from typer.testing import CliRunner
 from decoy import _resources
 from decoy.__main__ import app
 from decoy._row_sample import sample_positions
-from decoy.cli.exit_codes import EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_USAGE
 
 runner = CliRunner()
 
@@ -187,7 +187,7 @@ def test_rows_with_epsilon_is_refused(tmp_path: Path) -> None:
         "state",
         "--dp-allow-omit",
     )
-    assert result.exit_code == EXIT_INPUT, result.output
+    assert result.exit_code == EXIT_USAGE, result.output
     assert json.loads(result.stdout)["code"] == "dp_mode_rows_unsupported"
     assert not out.exists()
 

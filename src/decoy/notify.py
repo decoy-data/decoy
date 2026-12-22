@@ -194,7 +194,7 @@ def should_notify(notify_on: str, status: RunStatus) -> bool:
 def build_run_event(
     *,
     status: RunStatus,
-    config_path: str,
+    config_path: str | None,
     row_count: int | None,
     started_at: datetime | None,
     finished_at: datetime | None,
@@ -228,7 +228,9 @@ def build_run_event(
     if occurred_at is None:
         occurred_at = datetime.now(timezone.utc)
     severity = "error" if status == "failure" else "info"
-    detail = f"decoy run {status}: {config_path}"
+    # A failure names no config: the caller passes None, so the recipient gets the outcome, the
+    # counts and the fixed summary only (the path is an operand of the failed run).
+    detail = f"decoy run {status}" if config_path is None else f"decoy run {status}: {config_path}"
     if row_count is not None:
         detail += f" ({row_count} rows)"
     if error_summary is not None:
@@ -300,26 +302,20 @@ def send_webhook(
                         else "delivered unsigned (DECOY_NOTIFY_WEBHOOK_SECRET not set)"
                     )
                 if 400 <= status_code < 500:
-                    logger.warning(
-                        "webhook %s returned HTTP %s (4xx, not retrying)",
-                        _host_only(url),
-                        status_code,
-                    )
+                    logger.warning("webhook returned HTTP %s (4xx, not retrying)", status_code)
                     return False, f"http {status_code}"
                 logger.warning(
-                    "webhook %s returned HTTP %s (attempt %d/%d)",
-                    _host_only(url),
+                    "webhook returned HTTP %s (attempt %d/%d)",
                     status_code,
                     attempt + 1,
                     _max_retries,
                 )
         except _outbound.OutboundRefused as exc:
-            logger.warning("webhook %s refused: %s", _host_only(url), exc.code)
+            logger.warning("webhook refused: %s", exc.code)
             return False, exc.code
         except urllib.error.URLError as exc:
             logger.warning(
-                "webhook %s unreachable (attempt %d/%d): %s",
-                _host_only(url),
+                "webhook unreachable (attempt %d/%d): %s",
                 attempt + 1,
                 _max_retries,
                 type(exc).__name__,
@@ -367,10 +363,10 @@ def send_slack(url: str, event: dict[str, Any]) -> tuple[bool, str | None]:
             delivered = 200 <= resp.status < 300
             return delivered, None if delivered else f"http {resp.status}"
     except _outbound.OutboundRefused as exc:
-        logger.warning("slack webhook %s refused: %s", _host_only(url), exc.code)
+        logger.warning("slack webhook refused: %s", exc.code)
         return False, exc.code
     except urllib.error.URLError as exc:
-        logger.warning("slack webhook %s unreachable: %s", _host_only(url), type(exc).__name__)
+        logger.warning("slack webhook unreachable: %s", type(exc).__name__)
         return False, "unreachable"
 
 
@@ -407,8 +403,9 @@ def send_email(
         str(event.get("detail", "A decoy run notification fired.")),
         "",
         f"Status: {event.get('status', '')}",
-        f"Config: {event.get('config', '')}",
     ]
+    if event.get("config"):
+        lines.append(f"Config: {event['config']}")
     if event.get("row_count") is not None:
         lines.append(f"Rows: {event['row_count']}")
     msg = MIMEText("\n".join(lines), "plain")
@@ -427,7 +424,7 @@ def send_email(
             server.send_message(msg)
         return True, None
     except Exception as exc:
-        logger.warning("SMTP send to %s failed: %s", _redact_email(to_addr), type(exc).__name__)
+        logger.warning("SMTP send failed: %s", type(exc).__name__)
         return False, "smtp send failed"
 
 
@@ -482,10 +479,20 @@ def _host_only(url: str) -> str:
 
 
 def _redact_email(addr: str) -> str:
-    """Domain only, never the full address."""
-    if "@" in addr:
-        return "***@" + addr.split("@", 1)[1]
+    """Domain only, never the full address.
+
+    The one formatter for every email target (status and SMTP log). It names a
+    domain only when the target is exactly one `local@domain` address; a
+    comma list, an empty part or any malformed input gets a fixed redaction, so
+    no recipient can ride along in the domain part.
+    """
+    local, sep, domain = addr.partition("@")
+    if sep and local and domain and not (set(addr) & _EMAIL_UNSAFE) and "@" not in domain:
+        return "***@" + domain
     return "(redacted)"
+
+
+_EMAIL_UNSAFE = frozenset(",;<>()\"' \t\r\n")
 
 
 __all__ = [

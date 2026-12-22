@@ -7,8 +7,9 @@
 #              lock_version.sh for the dev lock, ci/ci-tools.in for the tools lock,
 #              pyproject.toml and packaging_tools/release_inputs.toml for the release locks)
 #   --release  write only the release locks
-# Inputs: pyproject [dev,otel], and the engine git ref (locked to its commit) and ruff pin that
-# scripts/dev/lock_version.sh owns. Profile: CPython 3.10 on x86_64 Linux, with hashes.
+# Inputs: pyproject [dev,otel] for the dev lock and [all,otel] plus the spaCy range of the bundled
+# NER model for the release locks, and the engine git ref (locked to its commit) and ruff pin that
+# scripts/dev/lock_version.sh owns. Profile: CPython (lock_version.sh --python-minor) on x86_64 Linux, with hashes.
 # Stale means a re-resolve that prefers the current pins (pip-compile style) changes
 # the file. pyproject.toml is never edited here.
 set -uo pipefail
@@ -21,16 +22,17 @@ TOOLS_LOCK=ci/ci-tools.lock
 PROFILE=scripts/dev/lock_version.sh
 ENGINE_SPEC=$(bash "$PROFILE" --engine-spec)
 RUFF_PIN=$(bash "$PROFILE" --ruff-pin)
+PROFILE_MINOR=$(bash "$PROFILE" --python-minor)
 INPUTS=packaging_tools/release_inputs.toml
 BUILD_REQS='build==1.2.2\nhatchling>=1.29.0\n'   # build is the version CI installs; hatchling is pyproject's build-system floor
 fail() { echo "LOCK FAIL: $1" >&2; echo "  fix: $2" >&2; exit 1; }
-[ -n "$ENGINE_SPEC" ] && [ -n "$RUFF_PIN" ] || fail "cannot read the engine spec or ruff pin from $PROFILE" "report it"
+[ -n "$ENGINE_SPEC" ] && [ -n "$RUFF_PIN" ] && [ -n "$PROFILE_MINOR" ] || fail "cannot read the engine spec, ruff pin or python minor from $PROFILE" "report it"
 command -v uv >/dev/null || fail "uv not on PATH" "install uv, https://docs.astral.sh/uv/"
 
 compile() {  # $1 output file (its pins are kept where still valid), rest: extra uv flags
   local out=$1; shift
   printf 'decoy-engine @ %s\nruff==%s\n' "$ENGINE_SPEC" "$RUFF_PIN" |
-    uv pip compile -q pyproject.toml - --extra dev --extra otel --python-version 3.10 \
+    uv pip compile -q pyproject.toml - --extra dev --extra otel --python-version "$PROFILE_MINOR" \
       --python-platform x86_64-unknown-linux-gnu --generate-hashes \
       --custom-compile-command scripts/dev/lock.sh "$@" -o "$out"
 }
@@ -47,12 +49,19 @@ compile_tools() {  # same contract as compile; --no-build refuses any sdist-only
 # The bundled CPython minor is the `python` pin in release_inputs.toml, the one place it is written.
 py_minor() { awk -F'"' '/^python[[:space:]]*=/ { split($2, v, "."); print v[1] "." v[2]; exit }' "$INPUTS"; }
 
+# The spaCy range the bundled NER model was built for, the one `spacy_range` in release_inputs.toml.
+# The release locks pin it so a spaCy the model cannot load never passes the lock.
+spacy_range() { awk -F'"' '/^spacy_range[[:space:]]*=/ { print $2; exit }' "$INPUTS"; }
+
 compile_release() {  # $1 uv python-platform, $2 output file, rest: extra uv flags
-  local plat=$1 out=$2 minor; shift 2
+  local plat=$1 out=$2 minor spacy; shift 2
   minor=$(py_minor)
   [ -n "$minor" ] || fail "no python pin in $INPUTS" "restore the python = \"x.y.z\" line"
-  printf 'decoy-engine @ %s\n' "$ENGINE_SPEC" |
-    uv pip compile -q pyproject.toml - --python-version "$minor" --python-platform "$plat" \
+  spacy=$(spacy_range)
+  [ -n "$spacy" ] || fail "no spacy_range in $INPUTS" "restore the spacy_range line of [ner_model]"
+  printf 'decoy-engine @ %s\nspacy%s\n' "$ENGINE_SPEC" "$spacy" |
+    uv pip compile -q pyproject.toml - --extra all --extra otel \
+      --python-version "$minor" --python-platform "$plat" \
       --generate-hashes --no-build --no-emit-package decoy-engine \
       --custom-compile-command "scripts/dev/lock.sh (--python-platform $plat --python-version $minor)" \
       "$@" -o "$out"

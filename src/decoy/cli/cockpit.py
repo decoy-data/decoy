@@ -27,9 +27,10 @@ import sys
 
 import typer
 
+from decoy import operands
 from decoy._safe_messages import render
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
-from decoy.ui.output import OutputMode, emit_json, setup_output
+from decoy.ui.output import OutputMode, emit_error, emit_json, error_context, setup_output
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, success, warn
 
@@ -114,24 +115,15 @@ def _strategies_inspect(
     listing = listings.get(name)
     if listing is None:
         known = sorted(listings)
-        if state.mode is OutputMode.json:
-            emit_json(
+        if state.mode is not OutputMode.quiet:
+            from decoy_engine.safe_output import SafeText
+
+            emit_error(
                 state,
-                {
-                    "command": "show strategy",
-                    "status": "error",
-                    "name": name,
-                    "error": f"unknown strategy {name!r}",
-                    "known": known,
-                },
-            )
-        elif state.mode is not OutputMode.quiet:
-            state.err_console.print(error("error:"), f"unknown strategy {name!r}.")
-            state.err_console.print(
-                " ",
-                hint("hint:"),
-                "list strategies with",
-                code("decoy list strategies") + ".",
+                "show strategy",
+                SafeText.const("unknown strategy"),
+                hint=SafeText.const("list strategies with decoy list strategies."),
+                context=error_context(known=[operands.owned(n) for n in known]),
             )
         raise typer.Exit(code=EXIT_INPUT)
 
@@ -396,24 +388,15 @@ def _providers_inspect(
 
     if not registry.has(name):
         known = sorted(registry.known_providers())
-        if state.mode is OutputMode.json:
-            emit_json(
+        if state.mode is not OutputMode.quiet:
+            from decoy_engine.safe_output import SafeText
+
+            emit_error(
                 state,
-                {
-                    "command": "show provider",
-                    "status": "error",
-                    "name": name,
-                    "error": f"unknown provider {name!r}",
-                    "known": known,
-                },
-            )
-        elif state.mode is not OutputMode.quiet:
-            state.err_console.print(error("error:"), f"unknown provider {name!r}.")
-            state.err_console.print(
-                " ",
-                hint("hint:"),
-                "list providers with",
-                code("decoy list providers") + ".",
+                "show provider",
+                SafeText.const("unknown provider"),
+                hint=SafeText.const("list providers with decoy list providers."),
+                context=error_context(known=[operands.owned(n) for n in known]),
             )
         raise typer.Exit(code=EXIT_INPUT)
 

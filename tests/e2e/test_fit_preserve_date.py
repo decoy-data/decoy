@@ -19,7 +19,7 @@ from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
 from decoy._row_sample import sample_positions
-from decoy.cli.exit_codes import EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_USAGE
 from decoy.cli.gen import FIT_SAMPLE_SEED
 
 runner = CliRunner()
@@ -160,22 +160,23 @@ _GHOST = "ghostcol_x7"
 
 class TestPreserveDateRefusals:
     @pytest.mark.parametrize(
-        ("declaration", "needle"),
+        ("declaration", "needle", "exit_code"),
         [
-            pytest.param("endx7", "endx7", id="no_equals"),
-            pytest.param("=" + SENTINEL, SENTINEL, id="no_column"),
-            pytest.param("end=", "end=", id="no_date"),
-            pytest.param(f"end={_BAD_DATE}", _BAD_DATE, id="invalid_date"),
-            pytest.param(f"{_GHOST}={SENTINEL}", _GHOST, id="unknown_column"),
-            pytest.param(f"id={SENTINEL}", SENTINEL, id="not_a_date_column"),
+            pytest.param("endx7", "endx7", EXIT_INPUT, id="no_equals"),
+            pytest.param("=" + SENTINEL, SENTINEL, EXIT_INPUT, id="no_column"),
+            pytest.param("end=", "end=", EXIT_INPUT, id="no_date"),
+            pytest.param(f"end={_BAD_DATE}", _BAD_DATE, EXIT_INPUT, id="invalid_date"),
+            # A column that `--parse-dates end` does not name is a flag-table refusal (exit 2).
+            pytest.param(f"{_GHOST}={SENTINEL}", _GHOST, EXIT_USAGE, id="unknown_column"),
+            pytest.param(f"id={SENTINEL}", SENTINEL, EXIT_USAGE, id="not_a_date_column"),
         ],
     )
     def test_bad_declaration_is_value_free_and_writes_nothing(
-        self, tmp_path: Path, declaration: str, needle: str
+        self, tmp_path: Path, declaration: str, needle: str, exit_code: int
     ) -> None:
         snap = tmp_path / "refused.json"
         result = _fit(_source(tmp_path), snap, "--preserve-date", declaration)
-        assert result.exit_code == EXIT_INPUT, result.output
+        assert result.exit_code == exit_code, result.output
         assert needle not in result.output
         assert not snap.exists()
         assert not list(tmp_path.glob("*.json"))
@@ -197,7 +198,7 @@ class TestPreserveDateRefusals:
                 *["--preserve-date", f"end={SENTINEL}"],
             ],
         )
-        assert result.exit_code == EXIT_INPUT, result.output
+        assert result.exit_code == EXIT_USAGE, result.output
         assert "--include-values" in result.output
         assert SENTINEL not in result.output
         assert not snap.exists()
@@ -212,7 +213,7 @@ class TestPreserveDateRefusals:
                 *["--preserve-date", f"end={SENTINEL}"],
             ],
         )
-        assert result.exit_code == EXIT_INPUT, result.output
+        assert result.exit_code == EXIT_USAGE, result.output
         assert "--preserve-date" in result.output
         assert SENTINEL not in result.output
         assert not snap.exists()

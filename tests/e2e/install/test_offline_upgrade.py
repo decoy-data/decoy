@@ -34,7 +34,7 @@ from tests.e2e.install._offline_release import (
     require_install_host,
     require_netns,
     run_offline,
-    stage_four_files,
+    stage_release_files,
 )
 from tests.e2e.test_install_replace import HOST, REPO_ROOT, Channel, _b64
 from tests.unit.distribution._channel import fp
@@ -132,7 +132,7 @@ def host(tmp_path: Path, release_pins: ReleasePins) -> Host:
     (project / "settings.json").write_text('{"project":true}\n')
     host = Host(ch, env, project)
 
-    first = stage_four_files(ch, OLD, tmp_path / "first")
+    first = stage_release_files(ch, OLD, tmp_path / "first")
     done = run_offline(guide_install_command(OFFLINE_HEADING, OLD), first, env)
     assert done.returncode == 0, done.stderr
     (ch.home / "settings.json").write_bytes(SETTINGS)
@@ -143,12 +143,12 @@ def host(tmp_path: Path, release_pins: ReleasePins) -> Host:
     return host
 
 
-def _four_release(host: Host, folder: str) -> Path:
-    return stage_four_files(host.ch, NEW, host.ch.tmp / folder)
+def _release_files(host: Host, folder: str) -> Path:
+    return stage_release_files(host.ch, NEW, host.ch.tmp / folder)
 
 
 def _next_release(host: Host) -> Path:
-    return _four_release(host, "second")
+    return _release_files(host, "second")
 
 
 # ------------------------------------------------------------------ AT-O1

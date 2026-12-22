@@ -105,7 +105,8 @@ def test_ner_from_with_skip_is_a_usage_error(rig, tmp_path: Path) -> None:
     result = runner.invoke(
         app, ["setup", "--ner", "skip", "--ner-from", str(tmp_path), "--yes", "--json"]
     )
-    assert result.exit_code == 1
+    assert result.exit_code == 2
+    assert json.loads(result.stdout)["code"] == "usage.setup_ner_from_needs_install"
     assert rig.calls == []
 
 

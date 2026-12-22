@@ -25,6 +25,7 @@ import decoy
 from decoy.__main__ import app
 from decoy.cli.io import _targets
 from tests.csv_sources import file_source
+from tests.demo_pin import DEMO_MASKED_SHA256, run_pinned_demo
 from tests.e2e.run_stream._support import empty_streams, fail_after_first_batch
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 
@@ -230,12 +231,12 @@ def test_an_empty_parquet_source_still_writes_a_zero_row_parquet(tmp_path: Path)
 # oracle added and `run_mask_chunked` does not (types and values are unchanged).
 _BASE_SHA: dict[str, str] = {
     "chunked_csv": "b2dc81999fe264b6cf883fbc3e4a3362a72e2466da2bb6a8bae10706dac82ad9",
-    "chunked_parquet": "6598ed938a3589040204c80dde026192a2ee8ba2b366863085924461c6983c5b",
-    "demo": "c62c7033e3a5e61357d2d5bc15a329c1e987741504e7bbb49b80362ead4a8723",  # engine 0.28.14 (NATIVE-THREADS-DEFAULT S2d): positional faker draws changed
+    "chunked_parquet": "14cb73ee8789b65262c94ef009e3c1875af5f50826fb3a09a495a8bff07715ef",
+    "demo": DEMO_MASKED_SHA256,
     "detokenize": "22bc0317beeb6d82d44f6e003f9441d41e63e9efd59122173a11393b425fc909",
     "mask_api": "b2dc81999fe264b6cf883fbc3e4a3362a72e2466da2bb6a8bae10706dac82ad9",
     "run_csv": "b2dc81999fe264b6cf883fbc3e4a3362a72e2466da2bb6a8bae10706dac82ad9",
-    "run_parquet": "fbaa202d72c0db74793d4b068ae984abe3919d95062cc7ca0e7ead23c0f74f1a",
+    "run_parquet": "6d611367d3417191be67df04ab33e8b47dbc9652c1b2c1cd156aef2481d6951e",
     "tokenize": "dfb3919d535b8f5fa556da41116e03a0195fb48a75be8d5928084b82e5a52e00",
     "unmask": "c583b2fcf81abac52ae8a151e38ef00e021073dc1fd9d5c4381b795c0434d99f",
 }
@@ -279,10 +280,8 @@ def _success_outputs(tmp_path: Path) -> dict[str, str]:
     cfg = _config(work)
     decoy.mask(config=str(cfg), out=str(work / "api.csv"))
     got["mask_api"] = _sha(work / "api.csv")
-    work = tmp_path / "demo"
-    result = runner.invoke(app, ["demo", "--dir", str(work)])
+    result, got["demo"] = run_pinned_demo(runner, tmp_path / "demo")
     assert result.exit_code == 0, result.output
-    got["demo"] = _sha(work / "customers_masked.csv")
     return got
 
 

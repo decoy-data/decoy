@@ -23,6 +23,7 @@ import decoy
 from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from tests.csv_sources import file_source
+from tests.demo_pin import DEMO_MASKED_SHA256, run_pinned_demo
 from tests.e2e.test_source_format_dispatch import (
     _COLUMNS,
     _LAYOUT,
@@ -41,10 +42,9 @@ pytestmark = pytest.mark.usefixtures("mask_secret")
 runner = CliRunner()
 
 _PAR1 = b"PAR1"
-_DETOKENIZE_PARQUET_SHA256 = "af79fcce22552ef79447e2ef4ba35bb6fd3cba32bb4eef2f3e3bd3f524b1e980"
+_DETOKENIZE_PARQUET_SHA256 = "681327d69beb732ab4b8cfd24c0ebc1d18c3def01ac7d5d3179fcba078e5aa0f"
 # Regenerated: CSV writer moved to pyarrow (CSV-WRITE-FAST), from `decoy demo` on the slice head.
 # Engine 0.28.14 (NATIVE-THREADS-DEFAULT S2d) changed the positional faker draws of the demo.
-_DEMO_MASKED_SHA256 = "c62c7033e3a5e61357d2d5bc15a329c1e987741504e7bbb49b80362ead4a8723"
 _CSV_HEADER = b'"id","name","age"'
 
 
@@ -366,11 +366,9 @@ def test_demo_writer_uses_the_rule(tmp_path: Path) -> None:
     sink.deliver_outputs(config, outputs)
     assert (tmp_path / "x.dat").read_bytes().startswith(_PAR1)
 
-    result = runner.invoke(app, ["demo", "--dir", str(tmp_path / "demo")])
+    result, digest = run_pinned_demo(runner, tmp_path / "demo")
     assert result.exit_code == 0, result.output
-    masked = (tmp_path / "demo" / "customers_masked.csv").read_bytes()
-    # Pinned on the CSV-WRITE-FAST head; the bundled demo output must not change after this.
-    assert hashlib.sha256(masked).hexdigest() == _DEMO_MASKED_SHA256
+    assert digest == DEMO_MASKED_SHA256
 
 
 def test_vault_reversal_outputs_follow_the_suffix(tmp_path: Path) -> None:

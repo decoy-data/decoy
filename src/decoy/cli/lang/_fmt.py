@@ -51,10 +51,6 @@ def fmt_command(
     and column and never quotes the file.
     """
     state = setup_output(json_, quiet, verbose)
-    if write and check:
-        raise TypedBadParameter(
-            lambda: safe_text_class().const("--write and --check cannot be used together.")
-        )
     if not is_decoy_path(file):
         raise TypedBadParameter(lambda: safe_text_class().const("fmt takes a .decoy file."))
 

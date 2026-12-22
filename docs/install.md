@@ -14,31 +14,37 @@ dropping to the slow path.
 
 | Method | For | What it includes | What it needs | Details |
 | --- | --- | --- | --- | --- |
-| **Website download (signed bundle). Recommended.** | Everyone who runs Decoy for real work | Bundled Python 3.12, `decoy-cli`, `decoy-engine` and the platform-matched native companion. No optional packages: the bundle holds the base install only (see below) | Linux (x86_64 or aarch64, glibc 2.28+) or macOS Apple Silicon, `openssl` 3.0+, `tar`, `mktemp`, `sha256sum` or `shasum`, `curl`, about 1 GB of free disk | [Quick install](#quick-install) |
+| **Website download (signed bundle). Recommended.** | Everyone who runs Decoy for real work | Bundled Python 3.12, `decoy-cli`, `decoy-engine`, the platform-matched native companion, and every optional package (cloud, ner with its model, geo, mimesis and otel; see below) | Linux (x86_64 or aarch64, glibc 2.28+) or macOS Apple Silicon, `openssl` 3.0+, `tar`, `mktemp`, `sha256sum` or `shasum`, `curl`, free disk (see [Install size](#install-size)) | [Quick install](#quick-install) |
 | Website download, checked first | Teams that will not pipe a script into a shell | The same bundle as above | The same, plus `ssh-keygen` (OpenSSH 8.1+) | [Check the installer before you run it](#check-the-installer-before-you-run-it) |
-| Offline / air-gapped bundle | Hosts with no network | The same bundle, carried in on four files | The four release files, `openssl` 3.0+, `tar`, `mktemp`, `sha256sum` or `shasum` (no `curl` on the target) | [Offline / air-gapped install](#offline--air-gapped-install) |
-| From source | Contributors who read, test or change Decoy | CLI and engine in editable mode. No bundled Python, no native companion unless you build it. Extras are opt-in by name | `git`, Python 3.10 to 3.12 (3.12 recommended, 3.13 and newer do not work), the Rust toolchain for the companion | [Install from source](#install-from-source) |
+| Offline / air-gapped bundle | Hosts with no network | The same bundle, carried in on five files | The five release files, `openssl` 3.0+ or `ssh-keygen` (OpenSSH 8.1+), `tar`, `mktemp`, `sha256sum` or `shasum` (no `curl` on the target) | [Offline / air-gapped install](#offline--air-gapped-install) |
+| From source | Contributors who read, test or change Decoy | CLI and engine in editable mode. No bundled Python, no native companion unless you build it. Extras are opt-in by name | `git`, Python 3.12 (3.11 and older, and 3.13 and newer, do not work), the Rust toolchain for the companion | [Install from source](#install-from-source) |
 
 Public `pip install` is not an install path. The website download methods need the
 installer and bundle files at the addresses in this guide. If the Quick install command
 reports that the file is not found, those files are not at that address.
 
 **What the recommended method includes, checked against the build.** The bundle builder
-installs `decoy-cli`, `decoy-engine` and `decoy-engine-native` and nothing else from the
-project (`packaging_tools/build_bundle.py`, `_install_wheels`). The hashed runtime locks are
-compiled from `pyproject.toml` with no extras
-(`scripts/dev/lock.sh`, `compile_release`). So a bundle has the native companion, and it
-does not carry the optional packages:
+installs `decoy-cli[all,otel]`, the `en_core_web_sm` model wheel, `decoy-engine` and
+`decoy-engine-native` (`packaging_tools/build_bundle.py`, `_install_wheels`). The hashed
+runtime locks are compiled from `pyproject.toml` with `--extra all --extra otel`
+(`scripts/dev/lock.sh`, `compile_release`). So one install gives every listed package set, with no
+second install step and no network call at first use. Differential-privacy fits are the exception:
+they also need a certified environment, and the bundle is not one (see [Differential-privacy
+fits](#differential-privacy-fits)):
 
-| Package set | In the bundle | How to get it |
+| Package set | In the bundle | What it is for |
 | --- | --- | --- |
-| `cloud` (S3 and GCS SDKs) | No | In a source install, run `python -m pip install -e './decoy[cloud]'` from the parent directory. The CLI does not read or write S3 or GCS yet, so this set has no use in a run today |
-| `ner` (spaCy and a model, for text PII detection) | No | `decoy models install ner` refuses on a bundle install. Name detection needs a source install today: activate the source virtual environment, then run it there (offline: `--from <wheel dir>`) |
-| `otel` (trace export for `--otel-endpoint`) | No | `python -m pip install -e './decoy[otel]'` in a source install (see [Optional tracing extra](#optional-tracing-extra)) |
-| `vault` | No | Nothing to install. The set is an alias and adds nothing |
+| `cloud` (S3 and GCS SDKs) | Yes | The CLI does not read or write S3 or GCS yet, so this set has no use in a run today |
+| `ner` (spaCy and the `en_core_web_sm` model, version 3.8.0) | Yes | Text PII detection: `text_redact`, `text_mask` and `scan --detectors ner`. `decoy models install ner` reports the model as already installed. Other models need a source install |
+| `geo` (H3) | Yes | `geo_generalize` with `type: lat_lng` |
+| `mimesis` | Yes | The five Mimesis-backed providers: `person_name`, `person_first_name`, `person_last_name`, `person_full_name` and `person_email`. `person_phone` and `person_dob` stay on Faker |
+| `otel` (trace export for `--otel-endpoint`) | Yes | See [Optional tracing extra](#optional-tracing-extra). Export stays off unless you name an endpoint |
 
-The recommended path is the website download with the native companion. The bundle gives
-you the companion. It does not yet carry the optional package sets above.
+The bundle leaves out `hashicorp-vault` and `sftp`, because the CLI has no command that uses them.
+A pip or source install is not the supported way to get these sets; the lines in the
+[Install from source](#install-from-source) section are for contributors.
+
+The recommended path is the website download. The bundle carries the native companion and every package set in the table above.
 
 ## Quick install
 
@@ -88,8 +94,9 @@ lifecycle is verified end to end (see
 platform the installer refuses with a clear message rather than installing a slow or
 broken runtime.
 
-A full install is roughly 600-650 MB on disk (the bundled interpreter plus pandas /
-Polars / DuckDB / PyArrow and the native companion).
+## Install size
+
+Not yet measured. Figures will be published with the release.
 
 ## System prerequisites
 
@@ -101,7 +108,7 @@ the host and stops with `required tool not found` when `openssl`, `tar` or `mkte
 - `sha256sum` or `shasum`, to check the checksum;
 - `curl`, to run the quick install and uninstall commands in this guide. The installer itself falls back to `wget` for its own downloads. The offline install below needs neither one.
 
-You also need about 1 GB of free disk space (the download of about 290 MB stays while the 600-650 MB runtime is extracted; the installed runtime alone is about 650 MB) and write access to `~/.decoy` and
+You also need free disk space for the download and the extracted runtime (see [Install size](#install-size)) and write access to `~/.decoy` and
 `~/.local/bin`, or to the directories you name with `DECOY_HOME` and `DECOY_BIN_DIR`.
 
 ## What the installer verifies
@@ -118,8 +125,22 @@ Before anything is laid down, the installer:
    or ABI-mismatched.
 
 Only then does it swap the new runtime into place. **A failed checksum or signature is a
-hard refusal, never a warning-and-continue.** Verification uses `openssl` (Ed25519); the
-installer requires it and refuses rather than skip signature verification.
+hard refusal, never a warning-and-continue.** The installer checks signatures with one of
+two system tools and refuses rather than skip verification:
+
+- **OpenSSL 3** (`openssl pkeyutl`, checks the `.sig` file). On Linux this is the
+  prerequisite for 1.0.0: OpenSSL 1.1.1 (RHEL 8, Debian 10) cannot check these signatures.
+  RHEL 8: `dnf install openssl3` from EPEL.
+- **`ssh-keygen`** from OpenSSH 8.1 or newer (checks the `.sshsig` file, same release key).
+  Stock macOS ships it, so a Mac needs no package manager. Linux hosts with OpenSSH 8.1+
+  may install this way too, but only OpenSSL 3 is promised.
+
+Before downloading anything the installer tests each candidate tool on a built-in known
+answer (a good signature must pass and a changed message must fail) and prints the choice,
+for example `verifier: sshsig /usr/bin/ssh-keygen (known answer passed)`. If no tool passes
+it exits **69** with "cannot verify Ed25519 signatures", lists what it tried and prints the
+fix. Exit 69 never means the release was tampered with; a bad signature is still exit 1
+with "signature INVALID".
 
 The signed version document is also checked for shape and status, in both the shell
 installer and `decoy upgrade`: a correctly signed document of any schema other than
@@ -297,17 +318,20 @@ first release is published, so the check cannot pass before then.
 
 ## Offline / air-gapped install
 
-On a connected machine, collect four files from the release: the rendered installer
+On a connected machine, collect five files from the release: the rendered installer
 `install.sh` (it has the release key pinned), the bundle `decoy-<version>-<target>.tar.gz`
-for your target, and the bundle's two sidecars, `decoy-<version>-<target>.tar.gz.sha256` and
-`decoy-<version>-<target>.tar.gz.sig`. The installer is at `https://trydecoy.com/cli/install.sh`.
+for your target, and the bundle's three sidecars, `decoy-<version>-<target>.tar.gz.sha256`,
+`decoy-<version>-<target>.tar.gz.sig` and `decoy-<version>-<target>.tar.gz.sshsig`. The target
+checks one signature: `.sig` when it has OpenSSL 3, `.sshsig` when it uses `ssh-keygen` (a stock
+Mac). You do not know which one before you run it, so carry both. The installer refuses when the
+signature file it selected is missing. The installer is at `https://trydecoy.com/cli/install.sh`.
 The bundle and its sidecars are release assets of `https://github.com/decoy-data/decoy`
 (the release download base the installer uses).
 
 Also collect two files for the installer check: `install.sh.sshsig` from `https://trydecoy.com/cli/`
 and `release_key.allowed_signers` from GitHub. Run the check in "Check the installer before you
 run it" on the connected machine, and go on only when it exits with status 0. These two files
-are for that check only. Do not copy them to the target. Copy the four files together into one
+are for that check only. Do not copy them to the target. Copy the five files together into one
 new, empty directory on the target. From that directory run the command below. Replace `<version>` and
 `<target>` with the real values, for example `0.1.0` and `linux-x86_64`:
 
@@ -338,9 +362,9 @@ export DECOY_BIN_DIR=/absolute/path
 With nothing set, the commands work on the default install in `~/.decoy` and `~/.local/bin`.
 You run the upgrade from a new directory, so a relative path would point somewhere else.
 
-Collect the same four files as for the offline install, for the version you want:
+Collect the same five files as for the offline install, for the version you want:
 the rendered installer `install.sh`, the bundle `decoy-<version>-<target>.tar.gz`, and its
-two sidecars `.sha256` and `.sig`. Copy all four into one new, empty directory on the host.
+three sidecars `.sha256`, `.sig` and `.sshsig`. Copy all five into one new, empty directory on the host.
 Use the installer that was rendered for this release, because it has the release key pinned.
 From that directory run the offline install command with `--replace`. Replace `<version>`
 and `<target>` with the real values, for example `0.2.0` and `linux-x86_64`:
@@ -430,7 +454,7 @@ companion. A default `decoy run` then refuses before it reads any row, with the 
 Or install a companion built from the pinned engine tag (see "Optional native companion"
 below). Use the bundle above for real work.
 
-You need `git` and Python 3.12 (3.10 and 3.11 also work with engine 0.28.x). The engine
+You need `git` and Python 3.12. The engine
 refuses Python 3.13 and newer, so do not use a newer `python3` from your `PATH`. Name the
 interpreter when you create the virtual environment. Work in an empty parent directory:
 
@@ -469,12 +493,13 @@ Run a pipeline from this install with the Python path:
 decoy run pipeline.yaml --no-native
 ```
 
-If the pipeline has a keyed strategy (`hash`, `fpe` or `date_shift`) and sets no
-`global_settings.mask_secret_ref` (a scaffold from `decoy init` does not), pass a mask secret:
+If the pipeline has a keyed strategy (`hash`, `fpe` or `date_shift`), the scaffold from
+`decoy init` declares `global_settings.mask_secret_ref: env:DECOY_MASK_SECRET`. Set the variable
+before the run:
 
 ```sh
 export DECOY_MASK_SECRET=$(openssl rand -hex 32)
-decoy run pipeline.yaml --no-native --mask-secret env:DECOY_MASK_SECRET
+decoy run pipeline.yaml --no-native
 ```
 
 If the pipeline already sets `global_settings.mask_secret_ref`, do not pass `--mask-secret`: the
@@ -495,9 +520,9 @@ decoy info
 
 ## Optional tracing extra
 
-`decoy run --otel-endpoint` exports traces. It needs the `otel` extra, which a source
-install does not add. From the same parent directory, with the same virtual environment
-active, run:
+`decoy run --otel-endpoint` exports traces. The signed bundle already includes the `otel`
+extra. A source install does not add it. From the same parent directory, with the same virtual
+environment active, run:
 
 ```sh
 python -m pip install -e './decoy[otel]'
@@ -514,3 +539,19 @@ python -m pip install -e './decoy[otel]'
 ```
 
 `DECOY_HOME` and `DECOY_BIN_DIR` override the install root and launcher directory.
+
+## Differential-privacy fits
+
+The bundle holds every package set above, but a DP fit (`decoy fit --epsilon`) also needs an
+environment the engine certifies. The engine checks the platform first, then the package set. Two
+refusals result (exit code 3, no data row read):
+
+- `dp_platform_uncertified`: the host is not Linux x86-64 with glibc and CPython. The `linux-aarch64`
+  and `macos-arm64` bundles always stop here.
+- `dp_stack_uncertified`: the platform is certified but the installed package set is not the
+  certified one. The `linux-x86_64` bundle stops here, because it holds more packages than the
+  certified set.
+
+Run DP fits from the certified environment on
+[page 4 of the shape and privacy guide](guides/shape-and-privacy/04-differential-privacy.md).
+Fits without `--epsilon` work on every bundle.

@@ -24,6 +24,7 @@ from decoy.lang import _ast as nodes
 from decoy.lang._ast import plain
 from decoy.lang._codes import BLOCK_REPEATED, BLOCK_REPEATED_LINK, SAMPLE_ROWS, SUBSET_CONDITION
 from decoy.lang._errors import Diagnostic, LangError, SourceMap, diagnostic, fail
+from decoy.lang._hints import fixed_hint
 
 SUBSET_SYNTAX = {"subset": "`subset { ... }`"}
 # How a comparison is written, and the engine's name for it.
@@ -105,7 +106,7 @@ def _seed(seed: nodes.Seed) -> dict[str, Any]:
             raise fail(
                 SAMPLE_ROWS,
                 seed.amount.span,
-                "write `sample 500 rows`, or `sample 2.5%` for a share of the table",
+                fixed_hint("sample"),
             )
     elif seed.mode == "filter":
         out["predicates"] = []
@@ -114,7 +115,7 @@ def _seed(seed: nodes.Seed) -> dict[str, Any]:
                 raise fail(
                     SUBSET_CONDITION,
                     condition.span,
-                    "use ==, !=, <, <=, >, >=, `in [...]`, `is null` or `is not null`",
+                    fixed_hint("condition"),
                     operator=condition.operator,
                 )
             predicate: dict[str, Any] = {

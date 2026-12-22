@@ -55,6 +55,11 @@ def env_str(name: str, default: str) -> str:
     return os.environ.get(name) or default
 
 
+def whole_number_problem(name: str) -> str:
+    """The refusal of a setting that is not a whole number. It names the variable, never the value."""
+    return f"{name} must be a whole number."
+
+
 def env_int(name: str, default: int) -> int:
     """The variable as an int, `default` when unset or empty; a non-integer is a `ValueError`."""
     raw = os.environ.get(name, "").strip()
@@ -66,4 +71,4 @@ def env_int(name: str, default: int) -> int:
         pass
     # Raised outside the handler so the error carries no `__context__`: the parser's text
     # quotes the rejected value.
-    raise ValueError(f"{name} must be a whole number.")
+    raise ValueError(whole_number_problem(name))

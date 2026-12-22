@@ -3,6 +3,7 @@ typed text, and nothing outside the fixed text and the typed slots reaches it.""
 
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
 
 import pytest
@@ -226,15 +227,23 @@ def test_a_fit_source_error_keeps_typed_text_and_other_values_are_a_sink_miss() 
     assert CANARY not in str(quiet) + repr(quiet) + str(quiet.message)
 
 
+def test_a_fit_source_error_takes_no_plain_string() -> None:
+    """The string arm is gone: plain text is a sink miss, so it never reaches a sink."""
+    with strict_checks(), pytest.raises(SinkMissError):
+        FitSourceError(f"could not read {CANARY} as a CSV.")  # type: ignore[arg-type]
+    quiet = FitSourceError(f"could not read {CANARY} as a CSV.")  # type: ignore[arg-type]
+    assert CANARY not in str(quiet) + repr(quiet) + str(quiet.message)
+
+
 def _csv(tmp_path: Path) -> Path:
     path = tmp_path / "in.csv"
     path.write_text("id,ok_name\n1,2\n3,4\n", encoding="utf-8")
     return path
 
 
-def test_missing_columns_are_listed_by_the_name_rule() -> None:
-    text = _missing_columns_text("--parse-dates", [f"{CANARY} x", "absent_col"])
-    assert _plain(text) == "--parse-dates column(s) not in the CSV: <withheld>, absent_col."
+def test_missing_columns_are_not_echoed() -> None:
+    text = _missing_columns_text("--parse-dates")
+    assert _plain(text) == "--parse-dates column(s) not in the CSV."
 
 
 def test_a_fanout_column_and_the_bins_bound_are_typed(tmp_path: Path) -> None:
@@ -244,16 +253,37 @@ def test_a_fanout_column_and_the_bins_bound_are_typed(tmp_path: Path) -> None:
     assert bins.value.code == "fit_numeric_bins_invalid"
     with pytest.raises(FitSourceError) as fan:
         fit_exact_snapshot(_csv(tmp_path), row_limit=100, fanout_columns=["nope"])
-    assert _plain(fan.value.message) == "--fanout column(s) not in the CSV: nope."
+    assert _plain(fan.value.message) == "--fanout column(s) not in the CSV."
 
 
-def test_an_unreadable_csv_names_the_file_as_typed_and_never_a_cell(tmp_path: Path) -> None:
+@pytest.mark.parametrize("strict", [False, True])
+def test_an_unreadable_csv_names_an_ordinary_file_as_typed_and_never_a_cell(
+    tmp_path: Path, strict: bool
+) -> None:
+    path = tmp_path / "bad.csv"
+    path.write_text(f"a,b\n1,2,{CANARY}\n", encoding="utf-8")
+    with strict_checks() if strict else contextlib.nullcontext():
+        with pytest.raises(FitSourceError) as info:
+            fit_exact_snapshot(path, row_limit=100)
+    assert type(info.value.message) is SafeText
+    assert str(info.value.message) == f"could not read {path} as a CSV."
+    assert str(info.value) == str(info.value.message)
+    assert CANARY not in str(info.value)
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_an_unreadable_csv_with_a_refused_path_gets_the_fixed_line(
+    tmp_path: Path, strict: bool
+) -> None:
+    """The path rule refuses a bracket (engine 0.28.16). The line then names no path, in
+    production and under strict checks alike. Mutation: build the template from the raw slot."""
     path = tmp_path / "bad[vault].csv"
     path.write_text(f"a,b\n1,2,{CANARY}\n", encoding="utf-8")
-    with pytest.raises(FitSourceError) as info:
-        fit_exact_snapshot(path, row_limit=100)
-    assert info.value.message == f"could not read {path} as a CSV."
-    assert str(info.value) == info.value.message
+    with strict_checks() if strict else contextlib.nullcontext():
+        with pytest.raises(FitSourceError) as info:
+            fit_exact_snapshot(path, row_limit=100)
+    assert type(info.value.message) is SafeText
+    assert str(info.value.message) == "could not read the source file as a CSV."
     assert CANARY not in str(info.value)
 
 
@@ -271,7 +301,7 @@ def test_a_refusal_is_still_shown_as_plain_text_when_the_engine_cannot_load(
     failure = _load_failure(tmp_path, b"")
     monkeypatch.setattr("decoy._config_file._typed_refusal", _no_engine)
     monkeypatch.setattr("decoy._config_file._os_error_text", _no_engine)
-    assert config_refusal(failure)["message"] == "Pipeline YAML is empty."
+    assert config_refusal(failure)["message"] == "the config file could not be used."
     assert config_refusal(FileNotFoundError(CANARY))["message"] == (
         "could not read the config file: FileNotFoundError."
     )

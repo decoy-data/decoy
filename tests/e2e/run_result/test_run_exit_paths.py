@@ -45,8 +45,8 @@ ADDED = {"result", "result_status"}
 # The `--json` members each path printed before this slice, recorded on the base head. A path
 # that printed nothing before has no entry: its set is new and the changelog says so.
 BASE_KEYS = {
-    "x3": {"command", "status", "error", "code", "config"},
-    "x4": {"command", "status", "config", "error"},
+    "x3": {"command", "status", "error", "code"},
+    "x4": {"command", "status", "error"},
 }
 DEFAULTS = ("x3", "x4", "x5")
 
@@ -186,6 +186,9 @@ def test_human_mode_text_is_unchanged(tmp_path: Path) -> None:
     preview = runner.invoke(app, ["run", cfg, "--rows", "5"])
     assert preview.exit_code == 1
     assert preview.stderr.strip().startswith("error: --rows previews generate tables only")
+    conflict = runner.invoke(app, ["run", cfg, "--rows", "5", "--chunked"])
+    assert conflict.exit_code == 2
+    assert conflict.stderr.strip().startswith("error: [usage.rows_flag]")
     argv, patcher, _ = _case("x8", tmp_path)
     failed = _invoke([a for a in argv if a != "--json"], patcher)
     assert failed.exit_code == 3
@@ -200,10 +203,30 @@ def test_post_try_crash_is_a_named_limit(tmp_path: Path, monkeypatch) -> None:
     argv = ["run", cfg, "--json", "--evidence-out", str(tmp_path / "e.json")]
     with boom:
         result = runner.invoke(app, argv)
-    assert result.exit_code == 1
+    assert result.exit_code == 3
     assert "internal error (OSError)" in result.stderr
-    assert result.stdout == ""
+    document = json.loads(result.stdout)
+    assert document["status"] == "error"
+    assert document["command"] == "run"
+    assert document["code"] == "internal_error"
+    assert set(document) <= {"command", "status", "error", "code", "hint"}
     assert "zz_marker_exc" not in result.output
+
+
+def test_crash_after_a_document_never_writes_a_second_one(tmp_path: Path, monkeypatch) -> None:
+    from decoy.ui import output
+
+    monkeypatch.delenv("DECOY_DEBUG", raising=False)
+
+    def write_then_crash(state, payload):
+        output.emit_json(state, payload)
+        raise RuntimeError("zz_marker_late")
+
+    with mock.patch("decoy.cli.schema.emit_json", write_then_crash):
+        result = runner.invoke(app, ["--no-update-check", "schema", "--json"])
+    assert result.exit_code == 3
+    assert json.loads(result.stdout)["status"] == "ok"
+    assert "internal error (RuntimeError)" in result.stderr
 
 
 def test_no_document_limits(tmp_path: Path) -> None:
@@ -216,7 +239,7 @@ def test_no_document_limits(tmp_path: Path) -> None:
     assert "result" not in parse.stdout
 
     conflict = runner.invoke(app, ["run", cfg, "--json", "--quiet"])
-    assert conflict.exit_code == 1
+    assert conflict.exit_code == 2
     assert "result" not in conflict.stdout
 
     guard = mock.patch("decoy.distribution.runtime_guard.enforce", return_value="zz_refused")
@@ -242,9 +265,9 @@ def _refusal_classes() -> list[type]:
 
 def test_typed_refusals_carry_no_context(tmp_path: Path) -> None:
     from decoy.cli import exit_codes
-    from decoy.cli.run import _errors
+    from decoy.cli.run import _error_text, _errors
 
-    members = {*exit_codes.usage_error_types(), *_errors._cli_refusal_types()}
+    members = {*exit_codes.usage_error_types(), *_error_text.cli_refusal_types()}
     assert set(_refusal_classes()) <= members
 
     caught: list[BaseException] = []
@@ -302,7 +325,7 @@ def test_integrity_write_failure_has_one_document(tmp_path: Path) -> None:
     assert doc["failure"]["category"] == "runtime"
     assert payload["status"] == "error"
     assert payload["code"] == "run.integrity_write_failed"
-    assert {"config", "mode"} <= set(payload)
+    assert "mode" in payload and "config" not in payload
     assert payload["result_status"] == {"document": "built", "file": "not_requested", "code": None}
     assert "error:" in result.stderr
     assert "zz_marker_code" not in json.dumps(doc)
@@ -341,3 +364,17 @@ def test_an_explicit_flag_wins_over_the_environment_for_the_exit(tmp_path: Path)
         env={"DECOY_MASTER_KEY": "also-bad"},
     )
     assert result.exit_code == 2, result.output
+
+
+def test_an_encoder_failure_still_leaves_one_failure_document(monkeypatch) -> None:
+    # json.dumps raises before any byte is written, so the guard's document is the only one.
+    monkeypatch.delenv("DECOY_DEBUG", raising=False)
+    from decoy_engine import PipelineConfig
+
+    with mock.patch.object(PipelineConfig, "model_json_schema", return_value={(1, 2): 0}):
+        result = runner.invoke(app, ["--no-update-check", "schema", "--json"])
+    assert result.exit_code == 3
+    document = json.loads(result.stdout)
+    assert document["status"] == "error"
+    assert document["code"] == "internal_error"
+    assert "internal error (TypeError)" in result.stderr

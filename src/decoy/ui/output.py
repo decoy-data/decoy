@@ -15,17 +15,18 @@ from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum
-from typing import TYPE_CHECKING, Any, TypeAlias
+from typing import TYPE_CHECKING, Any, Protocol, TypeAlias
 
-import typer
 from rich.cells import cell_len
 from rich.console import Console, ConsoleOptions, RenderableType, RenderResult
 from rich.text import Text
 from rich.traceback import Trace, Traceback
 
+from decoy import operands
+from decoy._display import Loc, shown
 from decoy._env_flags import no_color
-from decoy._safe_messages import checked_or_legacy_str, render
-from decoy.cli.exit_codes import EXIT_INPUT
+from decoy._safe_messages import FallbackText, checked_for_sink, reject_untyped, render
+from decoy.safe_url import ENTRY_WITHHELD, LEAF_UNHANDLED, display_copy, display_text
 from decoy.ui.theme import DECOY_THEME, error, hint
 
 if TYPE_CHECKING:
@@ -149,26 +150,12 @@ def _widest_frame_header(trace: Trace) -> int:
 
 
 def setup_output(json_: bool, quiet: bool, verbose: bool) -> OutputState:
-    """Validate the flag combo and build the OutputState.
+    """Build the OutputState for the flags a command parsed.
 
-    Call at the top of every command. Conflicting flags exit 1 with the
-    section-9 error shape.
+    Call at the top of every command. `--quiet` with `--verbose` or `--json` never gets here: the
+    flag-rule table (`decoy.cli.usage`) refuses them at parse time with exit 2.
     """
     err_console = _make_console(stderr=True)
-
-    if quiet and verbose:
-        err_console.print(error("error:"), "--verbose and --quiet are mutually exclusive.")
-        err_console.print(
-            " ", hint("hint:"), "pick one -- `-v` for debug logs, `-q` to silence stdout."
-        )
-        raise typer.Exit(code=EXIT_INPUT)
-
-    if json_ and quiet:
-        err_console.print(error("error:"), "--json and --quiet are mutually exclusive.")
-        err_console.print(
-            " ", hint("hint:"), "use `--json` for structured stdout, `--quiet` for none."
-        )
-        raise typer.Exit(code=EXIT_INPUT)
 
     if json_:
         mode = OutputMode.json
@@ -200,14 +187,44 @@ def json_cell(value: object) -> str:
     return str(value)
 
 
-def emit_json(state: OutputState, payload: dict) -> None:
+# Whether this invocation has handed a `--json` document to stdout. Set after the payload
+# serialized and before the first byte is written. From then on bytes may be out, so the crash
+# guard writes its failure document only while this is False.
+_stdout_claimed = False
+
+
+def reset_json_stdout() -> None:
+    global _stdout_claimed
+    _stdout_claimed = False
+
+
+def json_stdout_claimed() -> bool:
+    return _stdout_claimed
+
+
+class _HasMode(Protocol):
+    @property
+    def mode(self) -> OutputMode: ...
+
+
+@dataclass(frozen=True)
+class _JsonOnly:
+    """The only part of an `OutputState` the JSON writer reads. Builds no console."""
+
+    mode: OutputMode = OutputMode.json
+
+
+def emit_json(state: _HasMode, payload: dict) -> None:
     """Write a single JSON object to stdout when in --json mode.
 
     No-op in quiet mode. In default mode this is also a no-op - callers that
     want human output write through `state.console.print(...)` themselves.
     """
     if state.mode is OutputMode.json:
-        sys.stdout.write(_json.dumps(payload, default=json_cell) + "\n")
+        global _stdout_claimed
+        text = _json.dumps(payload, default=json_cell) + "\n"  # raises before stdout is touched
+        _stdout_claimed = True
+        sys.stdout.write(text)
         sys.stdout.flush()
 
 
@@ -228,14 +245,282 @@ def is_reason_code(code: object) -> bool:
 _HINT_STYLE = hint
 
 
+def emit_crash_document(command: str, message: SafeText | FallbackText, *, code: str) -> None:
+    """Write the `--json` failure document for a crash, with no Rich console.
+
+    A console can fail to build (a bad `COLUMNS`), and the crash path must not depend on one.
+    It is `emit_error` in JSON mode, which reads only the mode, so the one envelope builder, the
+    stdout claim and the one write rule all still apply.
+    """
+    shown = checked_for_sink(message, site="ui.emit_crash_document")
+    emit_error(_JsonOnly(), command, shown, code=code)
+
+
+def emit_crash_text(
+    message: SafeText | FallbackText,
+    *,
+    hint: SafeText | FallbackText,
+    traceback_note: SafeText | FallbackText | None = None,
+) -> None:
+    """Write a crash's human lines to stderr as plain text, with no Rich.
+
+    Rich turns a closed stderr into `SystemExit(1)`, which would replace the crash exit code.
+    A write that fails raises `OSError`; the caller drops it. `traceback_note` is given only for
+    `--verbose`: the note, then the active exception's traceback (call from an `except` block).
+    """
+    site = "ui.emit_crash_text"
+    shown = render(checked_for_sink(message, site=site))
+    advice = render(checked_for_sink(hint, site=site))
+    note = None if traceback_note is None else render(checked_for_sink(traceback_note, site=site))
+    sys.stderr.write(f"error: {shown}\n  hint: {advice}\n")
+    if note is not None:
+        sys.stderr.write(f"{note}\n")
+        sys.excepthook(*sys.exc_info())
+    sys.stderr.flush()
+
+
+_CONTEXT_KEY = object()
+_CONTEXT_SITE = "ui.emit_error.context"
+_WITHHELD_FIELD = "<withheld>"
+# A key of an error object is a bare identifier. The grammar is only the second condition: the
+# first is that the key came from a literal (`error_context`).
+_KEY_RULE = re.compile(r"[a-z][a-z0-9_]*")
+
+
+class ErrorContext(dict[str, Any]):
+    """The per-command members of an error object, with literal keys.
+
+    Built only by `error_context`, whose keyword names are source literals; a sentry rejects a
+    spread of anything but another `ErrorContext`. A plain `dict` carries no key provenance, so
+    every key of it is a sink miss. A copy (`copy`, `deepcopy`, `pickle`) is a plain `dict`.
+    """
+
+    __slots__ = ()
+
+    def __init__(self, members: Mapping[str, Any], key: object = None) -> None:
+        if key is not _CONTEXT_KEY:
+            raise TypeError("build an ErrorContext with error_context")
+        super().__init__(members)
+
+    def __reduce__(self) -> tuple[Any, tuple[dict[str, Any]]]:
+        return (dict, (dict(self),))
+
+
+class VerifiedResult(dict[str, Any]):
+    """The `result` and `result_status` members of a run failure.
+
+    Built only by `verified_result`, whose sole caller is the run-result builder
+    (`decoy.cli.run._result.error_members`). That builder makes one failure document before
+    anything is published and hands the same document to the library, the `--result` file and
+    this envelope member, so the three agree. Its producer types every field that can come from
+    an operand (the config name is left out of a failure document); the schema's status words
+    are written by the builder itself. The type is the whole contract: a mapping that was not
+    built there is not accepted for `emit_error(result=...)`.
+    """
+
+    __slots__ = ()
+
+    def __init__(self, members: Mapping[str, Any], key: object = None) -> None:
+        if key is not _CONTEXT_KEY:
+            raise TypeError("build a VerifiedResult with verified_result")
+        super().__init__(members)
+
+    def __reduce__(self) -> tuple[Any, tuple[dict[str, Any]]]:
+        return (dict, (dict(self),))
+
+
+class VerifiedPayload(Mapping[str, Any]):
+    """The inner `result` document of one run: built once, never edited.
+
+    Minted only by `verified_payload` from the engine's own validated run result, so a plain
+    mapping is never a result document. It keeps the canonical JSON text and hands out a fresh
+    copy on every read, so a caller that mutates what it got changes nothing the library, the
+    `--result` file and the `--json` member share.
+    """
+
+    __slots__ = ("_text",)
+
+    def __init__(self, text: str, key: object = None) -> None:
+        if key is not _CONTEXT_KEY:
+            raise TypeError("build a VerifiedPayload with verified_payload")
+        self._text = text
+
+    def to_json(self) -> dict[str, Any]:
+        """A fresh plain copy, for the library record, the file and the envelope member."""
+        loaded: dict[str, Any] = _json.loads(self._text)
+        return loaded
+
+    def __getitem__(self, name: str) -> object:
+        return self.to_json()[name]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self.to_json())
+
+    def __len__(self) -> int:
+        return len(self.to_json())
+
+    def __reduce__(self) -> tuple[Any, tuple[dict[str, Any]]]:
+        return (dict, (self.to_json(),))
+
+
+def _is_engine_run_result(document: object) -> bool:
+    """Whether `document` is a model of the engine's run-result package, by the class's home."""
+    return type(document).__module__.split(".")[:2] == ["decoy_engine", "run_result"]
+
+
+def verified_payload(document: object, payload: Mapping[str, Any]) -> VerifiedPayload:
+    """Mint the inner payload of a run from the engine's run result and its guarded projection.
+
+    `document` must be the engine model (a plain mapping is refused); `payload` is its
+    projection after the CLI's own value-free guard. Only the run-result builder calls this."""
+    if not _is_engine_run_result(document):
+        raise TypeError("a result payload is minted from the engine run result")
+    return VerifiedPayload(_json.dumps(dict(payload), sort_keys=False), _CONTEXT_KEY)
+
+
+@dataclass(frozen=True)
+class ResultStatus:
+    """The `result_status` member: whether the document was built, whether its file was written
+    and why not. It is publication state, kept outside the verified payload."""
+
+    document: str
+    file: str
+    code: str | None
+
+    def to_json(self) -> dict[str, Any]:
+        return {"document": self.document, "file": self.file, "code": self.code}
+
+
+def verified_result(payload: VerifiedPayload | None, status: ResultStatus) -> VerifiedResult:
+    """The members of a run failure document. Only the run-result builder calls this."""
+    if payload is not None and not isinstance(payload, VerifiedPayload):
+        raise TypeError("result takes a payload minted by verified_payload")
+    if not isinstance(status, ResultStatus):
+        raise TypeError("result takes a ResultStatus")
+    members: dict[str, Any] = {} if payload is None else {"result": payload.to_json()}
+    members["result_status"] = status.to_json()
+    return VerifiedResult(members, _CONTEXT_KEY)
+
+
+def owned_context(members: Mapping[operands.Owned, Any]) -> ErrorContext:
+    """An `ErrorContext` whose keys a registry returned (`operands.owned`), such as count names.
+
+    For a schema mapping whose keys are not source literals but a closed vocabulary. A key that
+    is not an owned word is a programming error, raised before anything is written.
+    """
+    if not all(isinstance(k, operands.Owned) for k in members):
+        raise TypeError("owned_context takes keys built with operands.owned")
+    # `Mapping` is invariant in its key, so the owned keys are copied as plain `str` keys.
+    return ErrorContext({str(k): v for k, v in members.items()}, _CONTEXT_KEY)
+
+
+def error_context(**members: object) -> ErrorContext:
+    """Members for `emit_error(context=...)`. Each keyword is a literal field name.
+
+    Values are typed: numbers, booleans and `None`, typed text, closed enum members, source-owned
+    words (`operands.owned`), and lists or `error_context` mappings of those. Plain text is a sink
+    miss. Spread only another `error_context` result (`**other`).
+    """
+    return ErrorContext(members, _CONTEXT_KEY)
+
+
+@dataclass(frozen=True)
+class Classified:
+    """One field a producer classified once.
+
+    `plain` is what a document that shows its values carries; `typed` is the leaf an error
+    document takes in its place (typed text, an owned word, a number). The producer says which
+    by building the leaf (`decoy.ui.records`), so no later step guesses a field's kind again.
+    """
+
+    plain: object
+    typed: object
+
+
+def _projected(node: object, *, typed: bool) -> object:
+    if isinstance(node, Classified):
+        return node.typed if typed else node.plain
+    if isinstance(node, ErrorContext):
+        members = {key: _projected(value, typed=typed) for key, value in node.items()}
+        return ErrorContext(members, _CONTEXT_KEY) if typed else members
+    if isinstance(node, (list, tuple)):
+        return [_projected(item, typed=typed) for item in node]
+    return node
+
+
+def typed_record(record: ErrorContext) -> ErrorContext:
+    """A producer's record as an error document takes it: every classified field as its typed
+    leaf. A plain mapping is refused: its fields carry no classification."""
+    if not isinstance(record, ErrorContext):
+        raise TypeError("a record is built with error_context")
+    shown = _projected(record, typed=True)
+    if not isinstance(shown, ErrorContext):
+        raise TypeError("a record is built with error_context")
+    return shown
+
+
+def plain_record(record: ErrorContext) -> dict[str, Any]:
+    """The same record as an ordinary document shows it: every classified field as its value."""
+    if not isinstance(record, ErrorContext):
+        raise TypeError("a record is built with error_context")
+    shown = _projected(record, typed=False)
+    if not isinstance(shown, dict):
+        raise TypeError("a record is built with error_context")
+    return shown
+
+
+def _context_key(mapping: Mapping[Any, Any], raw: object) -> object:
+    """The final check of one key: it must come from `error_context` and be a bare identifier."""
+    if (
+        isinstance(mapping, ErrorContext)
+        and isinstance(raw, str)
+        and _KEY_RULE.fullmatch(raw) is not None
+    ):
+        return raw
+    reject_untyped(_CONTEXT_SITE)  # strict checks raise; production leaves the entry out
+    return ENTRY_WITHHELD
+
+
+def _typed_leaf(value: object) -> object:
+    """The error sink's rule for a context value that `display_copy` does not decide itself.
+
+    Typed text (`SafeText`, `FallbackText`) is rendered. An enum is its value. Numbers, booleans,
+    `None`, lists and mappings fall through to `display_copy`. A source-owned word shows by the
+    display rule. Any other string, a `Loc` and a display copy are untyped: a rejected operand
+    can look like any of them, so each is a sink miss (`SinkMissError` under strict checks, a
+    fixed placeholder in production). The origin of flattened text is never inferred.
+    """
+    if isinstance(value, Enum):
+        # Members are literals in the source, so the value is a closed word (never an operand).
+        return value.value if not isinstance(value.value, str) else display_text(value.value)
+    if value is None or isinstance(value, (bool, int, float, Mapping, list, tuple)):
+        return LEAF_UNHANDLED
+    if isinstance(value, operands.Owned):
+        return display_text(str(value)) if shown(str(value)) == str(value) else _WITHHELD_FIELD
+    if isinstance(value, (str, Loc)):
+        reject_untyped(_CONTEXT_SITE)
+        return _WITHHELD_FIELD
+    return render(checked_for_sink(value, site="ui.emit_error"))
+
+
+def rendered_context(context: ErrorContext) -> dict[str, JsonValue]:
+    """`context` as it will be written: the one check every error member takes (`emit_error`).
+
+    For a document that shows the same typed members outside an error object (`decoy validate`
+    `messages[]`), so both spell them by one rule.
+    """
+    return display_copy(context, leaf=_typed_leaf, key=_context_key)
+
+
 def emit_error(
-    state: OutputState,
+    state: OutputState | _JsonOnly,
     command: str,
-    message: str | SafeText,
+    message: SafeText | FallbackText,
     *,
     code: str | None = None,
-    hint: str | SafeText | None = None,
-    context: Mapping[str, JsonValue] | None = None,
+    hint: SafeText | FallbackText | None = None,
+    context: ErrorContext | None = None,
+    result: VerifiedResult | None = None,
 ) -> None:
     """Report a failure in the active mode. The one place a command's error is built.
 
@@ -248,27 +533,37 @@ def emit_error(
     """
     if code is not None and not is_reason_code(code):
         raise ValueError("error code must match [a-z][a-z0-9_.]*")
-    shadowed = _FIXED_MEMBERS.intersection(context or ())
+    # The message, the hint and every context member pass the one check before anything is
+    # written, in every mode.
+    shown = render(checked_for_sink(message, site="ui.emit_error"))
+    advice = None if hint is None else render(checked_for_sink(hint, site="ui.emit_error"))
+    # The whole context, top-level keys included, takes the one display traversal; two keys that
+    # display alike stay apart. The fixed-member check runs on the keys as they will be written.
+    members = rendered_context(context if context is not None else ErrorContext({}, _CONTEXT_KEY))
+    if result is not None:
+        if not isinstance(result, VerifiedResult):
+            raise TypeError("result takes the members built by verified_result")
+        members.update(display_copy(dict(result)))
+    shadowed = _FIXED_MEMBERS.intersection(members)
     if shadowed:
         raise ValueError(f"context may not reuse the fixed members {sorted(shadowed)}")
-    message = render(checked_or_legacy_str(message, site="ui.emit_error"))
-    if hint is not None:
-        hint = render(checked_or_legacy_str(hint, site="ui.emit_error"))
     if state.mode is OutputMode.json:
-        payload: dict[str, JsonValue] = {"command": command, "status": "error", "error": message}
+        payload: dict[str, JsonValue] = {"command": command, "status": "error", "error": shown}
         if code is not None:
             payload["code"] = code
-        if hint is not None:
-            payload["hint"] = hint
-        payload.update(context or {})
+        if advice is not None:
+            payload["hint"] = advice
+        payload.update(members)
         emit_json(state, payload)
         return
+    if isinstance(state, _JsonOnly):
+        raise ValueError("a JSON-only state cannot write human output")
     # markup=False: the message is engine text, a user path or a bracketed code. Rich would
     # read `[vault]` as a style tag and drop it.
     prefix = f"[{code}] " if code is not None else ""
-    state.err_console.print(error("error:"), f"{prefix}{message}", markup=False)
-    if hint is not None:
-        state.err_console.print(" ", _HINT_STYLE("hint:"), hint, markup=False)
+    state.err_console.print(error("error:"), f"{prefix}{shown}", markup=False)
+    if advice is not None:
+        state.err_console.print(" ", _HINT_STYLE("hint:"), advice, markup=False)
 
 
 def emit_json_document(state: OutputState, doc: object, *, indent: int | None) -> None:

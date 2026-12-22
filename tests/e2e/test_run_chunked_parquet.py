@@ -13,6 +13,7 @@ plain path's free format mixing. Contracts pinned here:
 from __future__ import annotations
 
 import hashlib
+import re
 from pathlib import Path
 
 import pandas as pd
@@ -527,6 +528,9 @@ class TestFarDateRefused:
         if "--json" in flags:
             # Only the JSON result names the table; the text message does not name table or column.
             assert '"name": "t"' in result.output
-        for marker in ("-1000000", "1000000", "-768", "0768", "year -768", "out of range"):
+        # The JSON result carries timings such as 5.59840...60768, so a bare "0768" matches digits
+        # of a float. Number-shaped markers must stand alone, not sit inside a longer number.
+        for marker in ("year -768", "out of range"):
             assert marker not in result.output, marker
+        assert not re.search(r"(?<![\d.])(?:-?1000000|-?0?768)(?!\d)", result.output)
         assert not _out(tmp_path, "parquet").exists()

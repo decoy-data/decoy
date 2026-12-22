@@ -1,8 +1,7 @@
 """Run one cell in one mode and check it: shared by the data and the other-command test files.
 
 A cell proves its path ran (exit code and code of its row), then asserts that no marker is on a
-surface its command may not show. A cell with a ``known_leak`` row asserts the marker on exactly
-the surfaces the rows name, so it fails when a leak closes or moves.
+surface its command may not show; only a ``deliberate`` row permits one.
 """
 
 from __future__ import annotations
@@ -78,11 +77,7 @@ def execute(cell: Cell, mode: str, tmp_path: Path, monkeypatch: pytest.MonkeyPat
     if scenario.listener:
         _assert_one_delivery_per_target(httpd.requests, run.stderr)  # type: ignore[attr-defined]
     seen = h.observe(run)
-    cell_id = f"{cell.id}/{mode}"
-    if any(r["cell"] == cell_id for r in TABLES["known_leak"]):
-        h.assert_known_leaks(seen, cell_id, TABLES)
-    else:
-        h.assert_no_marker(seen, cell.id, TABLES["deliberate"])
+    h.assert_no_marker(seen, cell.id, TABLES["deliberate"])
 
 
 def _assert_one_delivery_per_target(requests: list[tuple[str, bytes]], stderr: bytes) -> None:
@@ -90,11 +85,10 @@ def _assert_one_delivery_per_target(requests: list[tuple[str, bytes]], stderr: b
 
     The webhook retries, so it may receive several; the Slack hook is tried once. A total count
     would let one target's retries stand in for the other."""
-    for prefix, warning in (
-        ("/hook/", b"webhook 127.0.0.1"),
-        ("/slack/", b"slack webhook 127.0.0.1"),
-    ):
+    for prefix, warning in (("/hook/", b"webhook"), ("/slack/", b"slack webhook")):
         bodies = [body for path, body in requests if path.startswith(prefix)]
         assert bodies, f"no request reached the {prefix} target: {[p for p, _ in requests]}"
         assert all(b"failure" in body for body in bodies), f"{prefix} body lacks the failure label"
-        assert warning + b" unreachable" in stderr  # the warning names the bare host only
+        # The warning is fixed text: it names no host, because the URL is the caller's operand.
+        assert warning + b" unreachable" in stderr
+        assert warning + b" 127.0.0.1" not in stderr

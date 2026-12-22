@@ -309,7 +309,7 @@ class TestUnexpectedEstimatorExceptionPropagates:
         monkeypatch.delenv("DECOY_DEBUG", raising=False)
         config_path = _write_config(tmp_path)
         result = runner.invoke(app, ["validate", "preflight", str(config_path)])
-        assert result.exit_code == 1
+        assert result.exit_code == 3
         assert "internal error (RuntimeError)" in result.output
         assert "Traceback" not in result.output
         assert "unexpected estimator defect" not in result.output

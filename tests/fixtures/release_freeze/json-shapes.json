@@ -434,6 +434,7 @@
       "/warnings": "array"
     },
     "optional_keys": [
+      "/draws",
       "/generation_route",
       "/native_route",
       "/notify",
@@ -497,7 +498,7 @@
       "/result/route/chunked": "boolean",
       "/result/route/execution_mode": "string",
       "/result/route/native/applicable": "boolean",
-      "/result/route/native/state": "null",
+      "/result/route/native/state": "string",
       "/result/route/route_reason": "string",
       "/result/route/sink": "string",
       "/result/schema": "string",

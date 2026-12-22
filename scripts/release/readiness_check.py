@@ -26,7 +26,7 @@ import re
 import sys
 from pathlib import Path
 
-ROW_IDS = tuple(str(i) for i in range(1, 19))
+ROW_IDS = tuple(str(i) for i in range(1, 20))
 # Rows whose evidence is a person's check, not a link (no tool reads decoy-web's proof sync
 # or the worker-bootstrap gates today).
 MANUAL_ROWS = frozenset({"12", "14"})

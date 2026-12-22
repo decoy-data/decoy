@@ -32,6 +32,7 @@ from decoy.lang._codes import (
 from decoy.lang._connectors import lower_connector
 from decoy.lang._errors import Diagnostic, LangError, SourceMap, diagnostic, fail
 from decoy.lang._expressions import leading_call
+from decoy.lang._hints import did_you_mean, fixed_hint, generators_hint
 
 
 @lru_cache(maxsize=1)
@@ -94,14 +95,12 @@ def _refuse_a_generator_slip(expression: nodes.Expression) -> None:
         raise fail(
             GENERATOR_ARGUMENT_BARE,
             expression.span,
-            f"write `{word}(...)`"
-            if bare
-            else "for a computed column do not start with a generator",
+            generators_hint(word) if bare else fixed_hint("gen_computed"),
             word=word,
         )
     close = difflib.get_close_matches(word, sorted(generators()), n=1, cutoff=0.8)
     if close and expression.text != word:
-        raise fail(UNKNOWN_GENERATOR, expression.span, f"did you mean `{close[0]}`?", word=word)
+        raise fail(UNKNOWN_GENERATOR, expression.span, did_you_mean(close[0]), word=word)
 
 
 def _column(
@@ -123,7 +122,7 @@ def _column(
             raise fail(
                 UNKNOWN_GENERATOR,
                 call.name.span,
-                f"did you mean `{close[0]}`?" if close else None,
+                did_you_mean(close[0]) if close else None,
                 word=call.name.text,
             )
         _refuse_a_generator_slip(statement.expression)
@@ -138,7 +137,7 @@ def _column(
         raise fail(
             GENERATOR_ARGUMENTS,
             call.positional[len(fills)].span,
-            "write the other values as `key: value` options",
+            fixed_hint("gen_options"),
             kind=kind,
             count=len(fills),
             takes=takes,

@@ -86,15 +86,8 @@ FORWARD_SWITCHES = (  # sent when on
     ("--check-output", "check_output"),
     ("--check-output-enforce", "check_output_enforce"),
 )
-# Each names one file, so `--all` would write it once per pipeline: refused with exit 1.
-REFUSED_WITH_ALL = (
-    ("--evidence-out", "evidence_out"),
-    ("--integrity-out", "integrity_out"),
-    ("--vault", "vault"),
-    ("--result", "result"),
-    ("--out-dir", "out_dir"),
-    ("--sample-root", "sample_root"),  # names one table of one pipeline
-)
+# Options `--all` refuses (each names one file) are rows of `decoy.cli.usage.FLAG_RULES`, so no
+# table here lists them; the census test reads them back through `usage.refused_with`.
 # Handled apart from forwarding: `ctx`, `config` and `all_` pick the pipelines; the child always
 # gets `--json`, so `json_` and `quiet` (mutually exclusive with it) are not passed; the master
 # key goes by environment, never argv.
@@ -135,16 +128,12 @@ def _fan_out(ctx: RunContext) -> NoReturn:
 
     Outside the envelope: the parent binds no pipeline, and each child writes its own document.
     """
-    refused = [flag for flag, field in REFUSED_WITH_ALL if getattr(ctx, field) is not None]
-    if not refused and not ctx.named:
-        _note_leftover_scratch(ctx)
+    _note_leftover_scratch(ctx)
     _refuse_bad_argv_key(ctx)
     key = {"DECOY_MASTER_KEY": ctx.master_key} if ctx.master_key is not None else {}
     run_all(
         ctx.state,
         ctx.cli,
-        named=ctx.named,
-        refused=refused,
         flags=_child_flags(ctx),
         env=key,
     )
@@ -153,7 +142,8 @@ def _fan_out(ctx: RunContext) -> NoReturn:
 def _bind_pipeline(ctx: RunContext) -> None:
     """Settle which YAML this process runs (given, or the project's only one)."""
     ref = ctx.pipeline if ctx.pipeline is not None else only_pipeline(ctx.state, ctx.cli)
-    ctx.config, ctx.given_as = ref.yaml, ref.given_as
+    ctx.pipeline, ctx.config, ctx.given_as = ref, ref.yaml, ref.given_as
+    ctx.only_member = ref.only_member
 
 
 def execute(ctx: RunContext) -> None:
@@ -321,6 +311,9 @@ def _phases(ctx: RunContext) -> None:
         return
 
     _sample.settle(ctx)
+    # Chosen once, now that delivery has settled: the evidence line, the stored records, the
+    # notification and the render all share it.
+    disclosure = _deliver.completed_disclosure(ctx)
     if sample_discarded(ctx):
         pass  # blocked: the folder is gone, so no report, evidence or pointer follows
     elif ctx._sink is None or ctx._sink.mode == "in_place":
@@ -331,13 +324,16 @@ def _phases(ctx: RunContext) -> None:
         if failed is not None:
             _sample.discard_scratch(ctx)  # the last write that can fail ends a sample
             raise IntegrityWriteRefusal(failed, code=INTEGRITY_WRITE_FAILED)
-        _evidence.write_evidence(ctx)
+        if ctx._post_scan is not None:
+            ctx._report_published = ctx._post_scan_file
+        _evidence.write_evidence(ctx, disclosure)
         _render.commit_latest(ctx)
 
     ctx.notify_results = _dispatch_run_notifications(
         ctx.notify_channels,
         notify_on=ctx.notify_on.value,
         status="success",
+        disclosure=disclosure,
         config_path=ctx.config_str,
         row_count=ctx._notify_row_count,
         started_at=ctx._run_started_at,
@@ -346,4 +342,4 @@ def _phases(ctx: RunContext) -> None:
         state=ctx.state,
     )
 
-    _render.finish(ctx)
+    _render.finish(ctx, disclosure)

@@ -1,0 +1,30 @@
+# Release smoke pipeline: the bundled NER model finds a person and a city in free text.
+# `smoke_install.py` writes `input.csv` beside it and compares the emitted text.
+version: 2
+
+global_settings:
+  seed: 7
+
+sources:
+  notes:
+    type: file
+    format: csv
+    has_header: true
+    path: ./input.csv
+
+tables:
+  - name: notes
+    columns:
+      - name: id
+        strategy: passthrough
+      - name: body
+        strategy: text_redact
+        provider_config:
+          ner: true
+          label_token: true
+
+targets:
+  notes:
+    type: file
+    format: csv
+    path: ./masked.csv

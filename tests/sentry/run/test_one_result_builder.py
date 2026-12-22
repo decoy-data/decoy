@@ -35,29 +35,35 @@ ENGINE_PACKAGE = "decoy_engine.run_result"
 OWNER_REFERENCES = {"build_run_result": 1, "RunResult": 0, "RunResultRead": 0, "DeliveryFacts": 2}
 
 
-def _bound_names(tree: ast.Module) -> dict[str, str]:
+def _bound_names(tree: ast.Module, tracked: tuple[str, ...] = TRACKED) -> dict[str, str]:
     """Local name to tracked symbol for every `from m import x [as y]` of a tracked `x`."""
     bound: dict[str, str] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
             for item in node.names:
-                if item.name in TRACKED:
+                if item.name in tracked:
                     bound[item.asname or item.name] = item.name
     return bound
 
 
-def _references(tree: ast.Module) -> list[tuple[str, ast.AST]]:
-    """Every load reference to a tracked symbol: (symbol, node). Imports are not loads."""
-    bound = _bound_names(tree)
+def _references(
+    tree: ast.Module, tracked: tuple[str, ...] = TRACKED, scope: ast.AST | None = None
+) -> list[tuple[str, ast.AST]]:
+    """Every load reference to a tracked symbol: (symbol, node). Imports are not loads.
+
+    Other sentries reuse it with their own `tracked` names (alias-aware: an import alias, an
+    attribute and a string spelling all count). `scope` limits the walk to one function while the
+    import aliases still come from the whole module."""
+    bound = _bound_names(tree, tracked)
     found: list[tuple[str, ast.AST]] = []
-    for node in ast.walk(tree):
+    for node in ast.walk(scope if scope is not None else tree):
         if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
-            symbol = bound.get(node.id, node.id if node.id in TRACKED else None)
+            symbol = bound.get(node.id, node.id if node.id in tracked else None)
             if symbol is not None:
                 found.append((symbol, node))
-        elif isinstance(node, ast.Attribute) and node.attr in TRACKED:
+        elif isinstance(node, ast.Attribute) and node.attr in tracked:
             found.append((node.attr, node))
-        elif isinstance(node, ast.Constant) and node.value in TRACKED:
+        elif isinstance(node, ast.Constant) and node.value in tracked:
             found.append((str(node.value), node))
     return found
 

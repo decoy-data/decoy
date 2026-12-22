@@ -58,6 +58,7 @@ def test_first_install_prints_each_trust_code_as_its_value(trust: TrustCode, cap
     assert capsys.readouterr().err == f"first_install: refused ({trust.value})\n"
 
 
+@pytest.mark.plain_sink_text
 def test_first_install_plain_str_is_a_sink_miss_under_strict_and_withheld_otherwise(capsys) -> None:
     """Mutation: let a plain `str` through the writer."""
     with strict_checks(), pytest.raises(SinkMissError) as caught:
@@ -137,9 +138,8 @@ def test_init_unknown_preset_goes_through_the_display_rule(tmp_path: Path, monke
     monkeypatch.chdir(tmp_path)
     as_json, human = _both(["init", "--preset", f"https://u:{CANARY}@h/x", "-o", "o.yaml"])
     assert as_json.exit_code == human.exit_code == 1
-    # The JSON `context` member still echoes the operand; the typed line must not.
-    assert json.loads(as_json.stdout)["error"] == "unknown preset <withheld>."
-    assert CANARY not in human.stderr
+    assert json.loads(as_json.stdout)["error"] == "unknown preset."
+    _clean(as_json, human)
 
 
 def test_init_unsupported_extension_names_the_suffix_as_a_path(tmp_path: Path, monkeypatch) -> None:
@@ -148,7 +148,7 @@ def test_init_unsupported_extension_names_the_suffix_as_a_path(tmp_path: Path, m
     result = runner.invoke(app, ["init", "data.xlsx", "--json"])
     assert result.exit_code == 1
     assert json.loads(result.stdout)["error"] == (
-        "unsupported file extension .xlsx; expected .csv, .tsv, or .parquet"
+        "unsupported file extension; expected .csv, .tsv, or .parquet"
     )
 
 

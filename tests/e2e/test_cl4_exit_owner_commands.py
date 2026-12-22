@@ -11,6 +11,7 @@ import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from decoy._safe_messages import legacy_text
 from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_FINDINGS, EXIT_INPUT, EXIT_RUNTIME
 
 runner = CliRunner()
@@ -63,11 +64,15 @@ def test_demo_exits_with_the_owner_map(tmp_path: Path, name: str, factory, expec
     assert result.exit_code == expected, result.output
 
 
-def test_demo_text_does_not_change(tmp_path: Path) -> None:
+def test_demo_error_names_the_type_not_the_exception_text(tmp_path: Path) -> None:
     with mock.patch("decoy.cli.demo._run_single_demo", side_effect=RuntimeError("boom")):
         result = runner.invoke(app, ["demo", "--dir", str(tmp_path / "out"), "--json"])
 
-    assert json.loads(result.stdout) == {"command": "demo", "status": "error", "error": "boom"}
+    assert json.loads(result.stdout) == {
+        "command": "demo",
+        "status": "error",
+        "error": "RuntimeError",
+    }
 
 
 # AT-12
@@ -88,7 +93,7 @@ def test_fit_exits_through_the_owner_for_a_source_error(tmp_path: Path) -> None:
     with mock.patch("decoy.cli.fit._command.exit_code_for", return_value=EXIT_RUNTIME, create=True):
         with mock.patch(
             "decoy.cli.fit._command.fit_exact_snapshot",
-            side_effect=FitSourceError("x", code="fit_x"),
+            side_effect=FitSourceError(legacy_text("x"), code="fit_x"),
         ):
             result = runner.invoke(app, ["fit", str(good)])
 
@@ -99,6 +104,6 @@ def test_fit_joint_max_cells_validation_stays_1(tmp_path: Path) -> None:
     good = tmp_path / "good.csv"
     good.write_text("a,b\n1,2\n", encoding="utf-8")
 
-    result = runner.invoke(app, ["fit", str(good), "--joint-max-cells", "0"])
+    result = runner.invoke(app, ["fit", str(good), "--joint", "a,b", "--joint-max-cells", "0"])
 
     assert result.exit_code == EXIT_INPUT, result.output

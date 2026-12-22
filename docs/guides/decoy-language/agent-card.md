@@ -30,7 +30,7 @@ pipeline nightly_export {
 
 Rules that hold everywhere:
 
-- First line `decoy 1`. One `pipeline { }` block; its name is optional. `seed <number>` is required.
+- First line `decoy 1`. One `pipeline { }` block; its name is optional.
 - Layout is free: spaces and line breaks only separate words. Blocks use braces. Comments start with `#`.
 - Every column of a masked table needs a rule or a `keep`. Columns left out are an error at run time.
 - A call is `name(plain values, key: value, ...)`. Options use the engine's own names.
@@ -49,9 +49,9 @@ A rule is `columns : strategy(...)` followed by optional words, in this order:
 
 | Word | Meaning |
 |---|---|
-| `in <namespace>` | Columns in one namespace mask equal inputs to equal outputs. `hash`, `fpe` and `tokenize` need one (the engine checks this when it plans the run). |
-| `deterministic` | For `faker`, `categorical`, `shuffle`: equal inputs give equal outputs. |
-| `positional` | For `faker`: the value depends on the row's position (`deterministic: false`). Not with `deterministic`. |
+| `in <namespace>` | Columns in one namespace mask equal inputs to equal outputs. `hash`, `fpe` and `tokenize` need one (the engine checks this when it plans the run). Output shows a namespace as `ns#` and 8 hex characters of its SHA-256, never as written. |
+| `deterministic` | For `categorical` and plain `faker`, equal inputs give equal outputs. Plain `faker` does this by default. For `shuffle`, repeat a namespace-scoped permutation. |
+| `positional` | Lowers to `deterministic: false`, which the engine refuses on `faker` (`faker_requires_value_key`). Do not write it. |
 | `vaulted` | Record the mapping in the token vault so it can be reversed. |
 | `when <condition>` | Mask only the rows where it holds: `when country == 'US' and age >= 18`. |
 

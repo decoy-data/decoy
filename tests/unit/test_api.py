@@ -26,6 +26,7 @@ import pandas as pd
 import pytest
 import yaml
 from tests.csv_sources import csv_source
+from tests.keyed_secret import TEST_MASK_SECRET_REF
 from typer.testing import CliRunner
 
 import decoy
@@ -65,7 +66,7 @@ def _mask_config_dict(source_path: Path, target_path: Path) -> dict:
     tests/e2e/test_run_command.py's `mask_config` fixture."""
     return {
         "version": 2,
-        "global_settings": {"seed": 42},
+        "global_settings": {"seed": 42, "mask_secret_ref": TEST_MASK_SECRET_REF},
         "sources": {
             "customers": csv_source(source_path),
         },
@@ -99,10 +100,12 @@ def mask_config_path(tmp_path: Path, sample_csv: Path) -> Path:
 # --------------------------------------------------------------------------
 
 
-def test_mask_dataframe_in_memory_roundtrip(sample_df: pd.DataFrame, tmp_path: Path):
+def test_mask_dataframe_in_memory_roundtrip(
+    sample_df: pd.DataFrame, tmp_path: Path, mask_secret: str
+):
     config = {
         "version": 2,
-        "global_settings": {"seed": 42},
+        "global_settings": {"seed": 42, "mask_secret_ref": mask_secret},
         "tables": [
             {
                 "name": "customers",
@@ -125,7 +128,9 @@ def test_mask_dataframe_in_memory_roundtrip(sample_df: pd.DataFrame, tmp_path: P
     assert (tmp_path / "masked.csv").exists()
 
 
-def test_mask_config_path_data_none_uses_declared_sources(mask_config_path: Path, tmp_path: Path):
+def test_mask_config_path_data_none_uses_declared_sources(
+    mask_config_path: Path, tmp_path: Path, mask_secret: str
+):
     """data=None mirrors `decoy run pipeline.yaml`: sources load from the
     config's own declared `sources:` block."""
     out = decoy.mask(None, mask_config_path)
@@ -148,12 +153,12 @@ def test_mask_does_not_mutate_caller_config_dict(sample_df: pd.DataFrame, tmp_pa
     assert _json.dumps(config, sort_keys=True) == original
 
 
-def test_mask_dict_data_multi_table(tmp_path: Path):
+def test_mask_dict_data_multi_table(tmp_path: Path, mask_secret: str):
     df_a = pd.DataFrame({"id": ["A1", "A2"]})
     df_b = pd.DataFrame({"id": ["B1", "B2"], "email": ["x@example.com", "y@example.com"]})
     config = {
         "version": 2,
-        "global_settings": {"seed": 7},
+        "global_settings": {"seed": 7, "mask_secret_ref": mask_secret},
         "tables": [
             {"name": "table_a", "columns": [{"name": "id", "strategy": "passthrough"}]},
             {
@@ -352,7 +357,9 @@ def test_mask_master_key_requires_key_label():
 # --------------------------------------------------------------------------
 
 
-def test_mask_parity_with_cli_run(mask_config_path: Path, sample_csv: Path, tmp_path: Path):
+def test_mask_parity_with_cli_run(
+    mask_config_path: Path, sample_csv: Path, tmp_path: Path, mask_secret: str
+):
     """`decoy.mask(None, config)` on the SAME config `decoy run` uses must
     produce byte-identical masked output (same seed -> same determinism)."""
     cli_target = tmp_path / "masked.csv"
@@ -371,7 +378,7 @@ def test_mask_parity_with_cli_run(mask_config_path: Path, sample_csv: Path, tmp_
 
 
 def test_mask_parity_dataframe_matches_cli_csv_source(
-    sample_df: pd.DataFrame, sample_csv: Path, tmp_path: Path
+    sample_df: pd.DataFrame, sample_csv: Path, tmp_path: Path, mask_secret: str
 ):
     """A DataFrame passed directly to decoy.mask() must produce the same
     masked values as `decoy run` masking the equivalent CSV, for the same

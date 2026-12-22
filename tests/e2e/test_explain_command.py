@@ -128,10 +128,14 @@ def test_extras_topic_lists_every_pass_through_extra():
     name every one of them with its exact install line."""
     result = runner.invoke(app, ["explain", "extras"])
     assert result.exit_code == 0
-    for extra in ("cloud", "vault", "all"):
-        assert f"decoy-cli[{extra}]" in result.stdout, result.stdout
+    assert "decoy-cli[cloud]" in result.stdout, result.stdout
+    assert "decoy-cli[<name>]" in result.stdout, result.stdout
+    for extra in ("geo", "mimesis", "otel", "all"):
+        assert f" {extra} " in result.stdout, result.stdout
     assert "decoy models install ner" in result.stdout, result.stdout
     assert "decoy-cli[ml]" not in result.stdout, "the ml extra is gone (SCAN-ML C1)"
+    assert "decoy-cli[vault]" not in result.stdout, "the empty vault alias is gone"
+    assert "signed bundle" in result.stdout, result.stdout
 
 
 def test_explain_keys_states_the_keyed_mask_secret_is_required():
@@ -209,12 +213,12 @@ def test_chunked_text_says_chunked_can_run_compiled_kernels():
     ):
         text = _flat(*argv)
         assert "compiled kernel" in text, argv
-        assert "chunked stream (native)" in text or "chunked stream" in text, argv
+        assert "chunked (native)" in text or "chunked (python)" in text, argv
         assert "pandas chunked path" not in text, argv
         assert "pandas is the only masking substrate" not in text, argv
         assert "only substrate for both plain and --chunked" not in text, argv
         assert "byte-identical to a plain run" not in text, argv
-    assert "chunked stream (pandas)" in _flat("explain", "native")
+    assert "chunked (python)" in _flat("explain", "native")
     substrate = _flat("explain", "substrate")
     assert "one execution adapter" not in substrate
     assert "A plain run uses the engine's unified slice" in substrate
@@ -242,9 +246,9 @@ def test_native_topic_gives_default_refusal_and_opt_out_for_both_states():
     assert "The signed Decoy bundle includes the matching native companion" in native
     assert 'follow "Optional native companion" in docs/install.md' in native
     assert "decoy run CONFIG --no-native" in native
-    assert "the Arrow lane ran without executing a compiled kernel" in native
-    assert "`chunked stream (pandas)` if no table ran a compiled kernel" in native
-    assert "`chunked stream (mixed)` if another table did" in native
+    assert "Arrow columns ran in Python with no compiled kernel" in native
+    assert "`chunked (python)` if no table ran a compiled kernel" in native
+    assert "`chunked (mixed)` if another table did" in native
 
 
 def test_chunked_text_matches_the_strict_stream_surface():

@@ -34,20 +34,6 @@ reason = "prints reference text only: smoke run and marker check come in AC4c"
 command = "schema"
 reason = "prints reference text only: smoke run and marker check come in AC4c"
 
-[[known_leak]]
-cell = "validate-preflight-unreadable/human"
-surface = "stderr"
-marker = "CFG"
-closes = "AC3b"
-reason = "the preflight source check shows the source path as the config spells it (a path slot, AC1d P2), and this cell names its folder with the marker; AC3b decides whether such a path counts as a leak"
-
-[[known_leak]]
-cell = "validate-preflight-unreadable/json"
-surface = "stdout.json:checks[].message"
-marker = "CFG"
-closes = "AC3b"
-reason = "the preflight source check shows the source path as the config spells it (a path slot, AC1d P2), and this cell names its folder with the marker; AC3b decides whether such a path counts as a leak"
-
 [[deliberate]]
 command = "fit"
 cell = "fit-include-values"

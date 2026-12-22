@@ -5,8 +5,11 @@ The Typer app is exported as `app` so the project script in pyproject.toml
 through `if __name__ == "__main__":`.
 """
 
+import contextlib
 import copy
 import errno
+import io
+import sys
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -14,14 +17,21 @@ from typing import TYPE_CHECKING, Any, cast
 import typer
 from typer.core import TyperCommand, TyperGroup
 
-from decoy import __version__
+from decoy import __version__, operands
 from decoy._env_flags import safe_env_flag
-from decoy._safe_messages import message_of
+from decoy._safe_messages import FallbackText, engine_text_or, fallback_text, message_of
+from decoy._safe_slots import token_slot
 from decoy.cli.ci import ci_app
 from decoy.cli.cockpit import DOCTOR_EPILOG, doctor
 from decoy.cli.demo import DEMO_EPILOG
 from decoy.cli.demo import _demo as demo_command
-from decoy.cli.exit_codes import _EXIT_CRASH, EXIT_USAGE, exit_code_for
+from decoy.cli.exit_codes import (
+    _EXIT_CRASH,
+    _EXIT_INTERRUPTED,
+    EXIT_INPUT,
+    EXIT_USAGE,
+    exit_code_for,
+)
 from decoy.cli.explain import EXPLAIN_EPILOG
 from decoy.cli.explain import explain as explain_command
 from decoy.cli.fit import FIT_EPILOG
@@ -51,9 +61,16 @@ from decoy.cli.unmask import UNMASK_EPILOG
 from decoy.cli.unmask import unmask as unmask_command
 from decoy.cli.upgrade import UPGRADE_EPILOG
 from decoy.cli.upgrade import upgrade as upgrade_command
+from decoy.cli.usage import check_flag_rules
 from decoy.cli.validate import validate_app
-from decoy.ui.output import emit_error, print_traceback, setup_output
-from decoy.ui.theme import error, hint
+from decoy.ui.output import (
+    emit_crash_document,
+    emit_crash_text,
+    emit_error,
+    json_stdout_claimed,
+    reset_json_stdout,
+    setup_output,
+)
 from decoy.ui.usage_text import USAGE_CODE, as_unknown_command, usage_text
 
 if TYPE_CHECKING:
@@ -101,8 +118,39 @@ _USAGE_ERROR: Any = typer.BadParameter.__base__
 
 # Exceptions Click and Typer already turn into a clean exit. The guard must not touch them.
 # A usage error is not here: `_usage_refusal` writes it, so Click's text (which holds what the
-# user typed) never prints.
-_PASS_THROUGH = (typer.Exit, typer.Abort, EOFError)
+# user typed) never prints. Ctrl-C and end of input at a prompt are not here either: `_prompt_exit`
+# handles them first, and a bare EOFError is a crash (a truncated gzip raises one).
+_PASS_THROUGH = (typer.Exit, typer.Abort)
+
+
+def _no_input_text() -> "SafeText":
+    """The one fixed line for end of input at a prompt (no data, no names)."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "no input at the prompt; pass the value as a flag or run in a terminal", names={}
+        ),
+    )
+
+
+def _prompt_exit(exc: BaseException) -> int | None:
+    """The exit code for Ctrl-C or end of input at a prompt, else None.
+
+    Click's prompt raises `Abort` for both and keeps the real cause in `__context__`. A bare
+    `Abort` is a "no" answer and keeps Click's own exit. Never raises.
+    """
+    if isinstance(exc, KeyboardInterrupt):
+        return _EXIT_INTERRUPTED
+    if not isinstance(exc, typer.Abort):
+        return None
+    # A bare EOFError is not a prompt (a truncated gzip raises one), so only Click's Abort counts.
+    if isinstance(exc.__context__, KeyboardInterrupt):
+        return _EXIT_INTERRUPTED
+    if isinstance(exc.__context__, EOFError):
+        return EXIT_INPUT
+    return None
 
 
 _SEEN_CTXS = "decoy.guard.contexts"
@@ -155,6 +203,35 @@ def _check_inputs(sub, path_params) -> None:
             problem = path_problem(item, **getattr(param.type, _PATH_INTENT))
             if problem is not None:
                 raise problem
+
+
+_SOURCES = {
+    "COMMANDLINE": operands.Source.COMMAND_LINE,
+    "ENVIRONMENT": operands.Source.ENVIRONMENT,
+    "PROMPT": operands.Source.PROMPT,
+}
+
+
+def _record_operands(ctx: typer.Context) -> None:
+    """Record what the user typed for this command, before any flag or path check runs.
+
+    Only values whose parser source is the command line, the environment or a prompt count.
+    Defaults, flags, registered choices and sub-command words are not operands. Words left
+    unconsumed (`ctx.args`) are recorded too. A resilient (probe) parse records nothing.
+    """
+    if ctx.resilient_parsing:
+        return
+    for param in getattr(ctx.command, "params", ()):
+        name = param.name
+        if name not in ctx.params:
+            continue
+        source = ctx.get_parameter_source(name)
+        kind = _SOURCES.get(getattr(source, "name", ""))
+        if kind is None or getattr(param, "is_flag", False) or hasattr(param.type, "choices"):
+            continue
+        operands.record(ctx.params[name], kind)
+    if not isinstance(ctx.command, TyperGroup):  # a group's rest is the sub-command words
+        operands.record(ctx.args, operands.Source.COMMAND_LINE)
 
 
 def _is_help_request(exc: BaseException) -> bool:
@@ -215,10 +292,12 @@ def _usage_refusal(exc: BaseException, command: object, name: str, json_: bool) 
     """Write a usage error through `emit_error` and return its exit (2).
 
     The text comes from `usage_text`, which never reads what Click built from the typed tokens.
+    A flag-rule refusal carries its own reason code (`reason_code`); every other usage error is
+    `cli.usage`.
     """
     state = setup_output(json_=json_, quiet=False, verbose=False)
     message, how_to_fix = usage_text(exc, command)
-    emit_error(state, name, message, code=USAGE_CODE, hint=how_to_fix)
+    emit_error(state, name, message, code=getattr(exc, "reason_code", USAGE_CODE), hint=how_to_fix)
     return EXIT_USAGE
 
 
@@ -245,6 +324,10 @@ def _record_contexts(cmd: Any) -> Any:
         saved = list(args)
         try:
             sub = original(info_name, args, parent=parent, **extra)
+            _record_operands(sub)
+            if not isinstance(wrapped, TyperGroup):
+                # Before the pipeline or its inputs are read; a rule sees the command line only.
+                check_flag_rules(sub, _command_path(parent, wrapped))
         except _USAGE_ERROR as exc:
             if _is_help_request(exc) or extra.get("resilient_parsing"):
                 raise
@@ -335,23 +418,127 @@ def _env_flag_report(exc: Exception) -> "tuple[SafeText, str, int] | None":
     The engine text names the variable, never its value. The import is lazy so a normal run
     never pays for it; a failed import or classification must not replace the original failure.
     """
-    try:
+    with contextlib.suppress(Exception):
         from decoy_engine.errors import EnvFlagError
 
-        if not isinstance(exc, EnvFlagError):
-            return None
-        return _env_flag_text(exc.variable), exc.code, exit_code_for(exc)
-    except Exception:
-        return None
+        if isinstance(exc, EnvFlagError):
+            return _env_flag_text(exc.variable), exc.code, exit_code_for(exc)
+    return None
+
+
+def _is_closed_pipe(exc: Exception) -> bool:
+    return isinstance(exc, OSError) and exc.errno == errno.EPIPE
+
+
+_VERBOSE_HINT = fallback_text("rerun with --verbose for the full traceback.")
+_VERBOSE_NOTE = fallback_text(
+    "(--verbose: traceback below; diagnostic output may contain row data)"
+)
+
+
+_CRASH_FIXED = fallback_text("internal error.")
+
+
+def _crash_text(name: str) -> "SafeText | FallbackText":
+    """`internal error (<ClassName>)` as typed text, or one fixed sentence when the engine is down.
+
+    A crash must still write without the engine, so the build is guarded and never raises."""
+
+    def build() -> "SafeText":
+        from decoy_engine.safe_output import SafeText
+
+        return SafeText.literal_template(
+            "internal error ({name})", names={"name": token_slot(name)}
+        )
+
+    return engine_text_or(build, _CRASH_FIXED)
+
+
+def _debug_on() -> bool:
+    # A traceback can hold row data, so an unknown spelling leaves debug off. Cannot raise.
+    return safe_env_flag("DECOY_DEBUG", default=False, unknown=False)
+
+
+def _settle(name: str) -> None:
+    """Flush `sys.stdout` or `sys.stderr` now, so Python's flush at exit cannot fail.
+
+    A flush that failed (a full disk, a closed pipe) leaves the bytes in the buffer. Python
+    retries at exit, prints the OSError and exits 120. So the failed stream is closed (its
+    buffered bytes are dropped) and a memory buffer takes its place. The process is about to
+    exit with the crash code, and the dropped bytes are the output that could not be written
+    anyway.
+    """
+    stream = getattr(sys, name)
+    try:
+        stream.flush()
+    except OSError:
+        setattr(sys, name, io.StringIO())
+        with contextlib.suppress(Exception):
+            stream.close()
+
+
+def _report_crash(name: str, *, command: str, json_: bool, verbose: bool, debug: bool) -> None:
+    """Every byte a crash writes. Never raises: a failed step is dropped, not chained.
+
+    Call it inside the `except` block (the `--verbose` traceback reads the active exception).
+    """
+    message: SafeText | FallbackText = _CRASH_FIXED
+    with contextlib.suppress(Exception):
+        message = _crash_text(name)
+    if json_ and not json_stdout_claimed():
+        with contextlib.suppress(Exception):
+            emit_crash_document(command, message, code="internal_error")
+    with contextlib.suppress(Exception):
+        _settle("stdout")
+    if debug:
+        return  # the caller re-raises; the process boundary prints the traceback
+    with contextlib.suppress(Exception):
+        emit_crash_text(
+            message,
+            hint=_VERBOSE_HINT,
+            traceback_note=_VERBOSE_NOTE if verbose else None,
+        )
+    with contextlib.suppress(Exception):
+        _settle("stderr")
+
+
+def _handle_unexpected(exc: Exception, ctx) -> int | None:
+    """Report an exception no command caught. The exit code, or None to re-raise (debug)."""
+    debug = _debug_on()
+    flag = None if debug else _env_flag_report(exc)
+    if flag is not None:
+        message, code, exit_code = flag
+        state = setup_output(json_=_parsed_json(ctx), quiet=False, verbose=_parsed_verbose(ctx))
+        emit_error(state, _command_name(ctx), message, code=code)
+        return exit_code
+    _report_crash(
+        type(exc).__name__,
+        command=_command_name(ctx),
+        json_=_parsed_json(ctx),
+        verbose=_parsed_verbose(ctx),
+        debug=debug,
+    )
+    return None if debug else _EXIT_CRASH
+
+
+def _prompt_refusal(exc: BaseException, ctx: typer.Context) -> int | None:
+    """Write the line for end of input at a prompt and return the exit, or None if not a prompt exit."""
+    exit_code = _prompt_exit(exc)
+    if exit_code == EXIT_INPUT:
+        state = setup_output(json_=False, quiet=False, verbose=False)
+        emit_error(state, ctx.invoked_subcommand or "decoy", _no_input_text())
+    return exit_code
 
 
 class _GuardedGroup(TyperGroup):
     """Root group that keeps a Python traceback from reaching the user.
 
     An unexpected `Exception` from any command prints `error: internal error (<ClassName>)`
-    and exits 1. `--verbose` adds the traceback; `DECOY_DEBUG=1` re-raises untouched (the
-    test suite sets it). `KeyboardInterrupt` and `SystemExit` are not `Exception`s and go to
-    Click as before. A closed pipe (EPIPE) also goes to Click; every other `OSError` is a crash.
+    and exits 3. `--verbose` adds the traceback; `DECOY_DEBUG=1` re-raises untouched (the
+    test suite sets it). Ctrl-C exits 130; end of input at a prompt exits 1 with a one-line
+    message. `SystemExit` goes to Click as before. A closed pipe (EPIPE) also goes to Click;
+    every other `OSError` is a crash. A usage error (bad flag, unknown command) is written by
+    `_usage_refusal` without the typed values and exits 2.
     """
 
     def make_context(
@@ -364,7 +551,9 @@ class _GuardedGroup(TyperGroup):
         """Build the root context. A usage error here (a bad root option) is written as one."""
         saved = list(args)
         try:
-            return super().make_context(info_name, args, parent=parent, **extra)
+            root = super().make_context(info_name, args, parent=parent, **extra)
+            _record_operands(root)
+            return root
         except _USAGE_ERROR as exc:
             if _is_help_request(exc) or extra.get("resilient_parsing"):
                 raise
@@ -375,12 +564,24 @@ class _GuardedGroup(TyperGroup):
         name, cmd, rest = _resolved(super().resolve_command, ctx, args)
         return name, _record_contexts(cmd) if cmd is not None else cmd, rest
 
+    def main(self, *args: object, **kwargs: object) -> object:
+        """Run the whole invocation inside one operand scope, restored when it returns.
+
+        The scope opens before root parsing so a usage error, help, a debug re-raise and a lazy
+        crash line all see the same record; a failing call leaves nothing for the next one.
+        """
+        with operands.operand_scope():
+            return super().main(*args, **kwargs)
+
     def invoke(self, ctx: Any) -> Any:
-        # Read here, in the crash handler, so it cannot raise. Tracebacks can hold row data,
-        # so an unknown spelling leaves debug off.
-        debug = safe_env_flag("DECOY_DEBUG", default=False, unknown=False)
+        reset_json_stdout()
         try:
             return super().invoke(ctx)
+        except (KeyboardInterrupt, typer.Abort) as exc:
+            prompt_exit = _prompt_refusal(exc, ctx)
+            if prompt_exit is None:
+                raise
+            exit_code = prompt_exit
         except _PASS_THROUGH:
             raise
         except _USAGE_ERROR as exc:
@@ -397,35 +598,12 @@ class _GuardedGroup(TyperGroup):
             emit_error(state, _command_name(ctx), message_of(refusal), code=refusal.code)
             exit_code = exit_code_for(refusal)
         except Exception as exc:
-            if isinstance(exc, OSError) and exc.errno == errno.EPIPE:
+            if _is_closed_pipe(exc):
                 raise
-            if debug:
-                raise
-            verbose = _parsed_verbose(ctx)
-            # An engine flag with an unknown spelling is the user's to fix, not a crash: show
-            # the variable name and code. Decided before anything prints; any failure while
-            # deciding falls back to the plain crash line below.
-            flag = _env_flag_report(exc)
-            state = setup_output(
-                json_=_parsed_json(ctx) if flag is not None else False,
-                quiet=False,
-                verbose=verbose,
-            )
-            if flag is not None:
-                message, code, exit_code = flag
-                emit_error(state, _command_name(ctx), message, code=code)
-            else:
-                exit_code = _EXIT_CRASH
-                name = type(exc).__name__
-                state.err_console.print(error("error:"), f"internal error ({name})")
-                state.err_console.print(
-                    " ", hint("hint:"), "rerun with --verbose for the full traceback."
-                )
-                if verbose:
-                    state.err_console.print(
-                        hint("(--verbose: traceback below; diagnostic output may contain row data)")
-                    )
-                    print_traceback(state)
+            crash_exit = _handle_unexpected(exc, ctx)
+            if crash_exit is None:
+                raise  # DECOY_DEBUG: the document is out, the traceback is the boundary's
+            exit_code = crash_exit
         # Raised outside the `except` block so the safe exit carries neither the original
         # exception as __cause__ nor as __context__.
         raise typer.Exit(exit_code)
@@ -440,7 +618,32 @@ _ROOT_EPILOG = (
 )
 
 
-app = typer.Typer(
+class _ProcessApp(typer.Typer):
+    """The app both process entry points call (`decoy` and `python -m decoy`).
+
+    Under `DECOY_DEBUG=1` the guard re-raises so the traceback survives. Left alone, Python
+    would exit 1 for it; this boundary keeps the traceback and exits with the crash code, so
+    a debug run reports the same status as a normal one. Tests that drive the command through
+    `CliRunner` do not pass here and still see the original exception.
+    """
+
+    def __call__(self, *args: object, **kwargs: object) -> object:
+        try:
+            return super().__call__(*args, **kwargs)
+        except Exception as exc:
+            if _debug_on():
+                with contextlib.suppress(Exception):
+                    sys.excepthook(*sys.exc_info())
+                with contextlib.suppress(Exception):
+                    _settle("stderr")
+            else:
+                _report_crash(
+                    type(exc).__name__, command="decoy", json_=False, verbose=False, debug=False
+                )
+            sys.exit(_EXIT_CRASH)
+
+
+app = _ProcessApp(
     name="decoy",
     cls=_GuardedGroup,
     help=_ROOT_HELP,

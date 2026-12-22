@@ -46,6 +46,7 @@ from decoy.cli.models._errors import (
 from decoy.cli.models._private import private_workdir, write_private
 from decoy.cli.models._source import StagedSource, stage_source
 from decoy.distribution.layout import managed_home
+from decoy.ui.output import error_context
 
 _ENGINE = "decoy-engine"
 # Exit status a shell gives a command it could not start.
@@ -159,7 +160,7 @@ def _run(argv: list[str]) -> None:
             INSTALL_FAILED,
             _text.installer_failed(code),
             hint=_text.check_network(),
-            context={"installer_exit_code": code},
+            context=error_context(installer_exit_code=code),
         )
 
 
@@ -169,7 +170,7 @@ def _verify(model: str, before: tuple[tuple[str, str], ...]) -> tuple[ModelStatu
     if not status.available:
         raise ModelsError(
             INSTALL_FAILED,
-            _text.model_does_not_load(model, status.reason),
+            _text.model_does_not_load(status.reason),
             hint=_text.pinned_model_hint(),
         )
     after = dict(installed_distribution_set())
@@ -196,7 +197,7 @@ def _execute(
     if version is None:
         raise ModelsError(
             MODEL_UNPINNED,
-            _text.model_unpinned(model),
+            _text.model_unpinned(),
             hint=_text.download_wheel_hint(),
         )
     before = installed_distribution_set()
@@ -262,6 +263,14 @@ def install_ner(
     if bad_name is not None:
         raise bad_name
     if managed_home() is not None:
+        # The signed bundle holds the default model and nothing is installed into it, so a model
+        # that is already there is a success and any other request is refused. Neither path
+        # makes a work directory or reaches `stage_source` or `_execute`.
+        current = ner_status(model)
+        if current.available:
+            return InstallResult(
+                model, current.version or "", current.runtime_version, (), None, True
+            )
         raise ModelsError(
             MANAGED_RUNTIME,
             _text.managed_runtime(),

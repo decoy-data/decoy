@@ -16,7 +16,7 @@ render from `ExecutionResult.quality_metrics`:
                              (plan P1-2); the CLI does the mapping after the
                              outputs are written.
 
-`--chunked` combined with any of the four is rejected EXIT_INPUT (the chunked
+`--chunked` combined with any of the four is rejected EXIT_USAGE (the chunked
 path returns no ExecutionResult -- plan P2-3). A default run (no new flags) is
 unchanged (regression net).
 """
@@ -30,7 +30,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_USAGE
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
@@ -42,7 +42,7 @@ runner = CliRunner()
 
 
 @pytest.fixture
-def clean_config(tmp_path: Path) -> Path:
+def clean_config(tmp_path: Path, mask_secret: str) -> Path:
     """A mask config whose output has no post-validation findings.
 
     passthrough/faker/redact -- none of these re-emit a source value, so the
@@ -58,7 +58,7 @@ def clean_config(tmp_path: Path) -> Path:
     ).to_csv(src, index=False)
     cfg = {
         "version": 2,
-        "global_settings": {"seed": 42},
+        "global_settings": {"seed": 42, "mask_secret_ref": mask_secret},
         "sources": {"customers": csv_source(src)},
         "tables": [
             {
@@ -145,8 +145,11 @@ def test_explain_plan_human_renders_execution_route(clean_config: Path):
     assert result.exit_code == 0, result.output
     # The route section renders, labeled "Execution route" (NOT "plan rationale").
     assert "Execution route" in result.stdout
-    assert "Mode:" in result.stdout
+    assert "Route:" in result.stdout
     assert "Reason:" in result.stdout
+    # A route or reason the renderer could not read prints as `?`.
+    assert "Route: ?" not in result.stdout
+    assert "Reason: ?" not in result.stdout
     # It points per-column seekers at the pre-run compile path.
     assert "validate compile --explain" in result.stdout
     # It is NOT the per-column masking rationale `compile --explain` renders:
@@ -160,8 +163,9 @@ def test_explain_plan_json_carries_execution_plan(clean_config: Path):
     payload = _json.loads(result.stdout)
     plan = payload["report"]["execution_plan"]
     # Route fields present...
-    assert plan["mode"]
-    assert plan["reason"]
+    assert plan["route"]
+    assert plan["route_reason"]
+    assert "chunk_class" in plan
     assert "rejections" in plan
     # ...and it is NOT a per-column rationale payload.
     assert "tables" not in plan
@@ -176,8 +180,8 @@ def test_pure_generate_explain_plan_stamps_nonempty_execution_plan(generate_conf
     payload = _json.loads(result.stdout)
     plan = payload["report"]["execution_plan"]
     assert plan is not None
-    assert plan["mode"], "execution_plan mode is empty for a pure-generate run"
-    assert plan["reason"], "execution_plan reason is empty for a pure-generate run"
+    assert plan["route"], "execution_plan route is empty for a pure-generate run"
+    assert plan["route_reason"], "execution_plan route_reason is empty for a pure-generate run"
 
 
 # --------------------------------------------------------------------------
@@ -394,7 +398,7 @@ def test_check_output_enforce_json_envelope_on_findings(leaky_config: Path):
 )
 def test_chunked_plus_report_flag_rejected_usage(clean_config: Path, flag: str, tmp_path: Path):
     result = runner.invoke(app, ["run", str(clean_config), "--chunked", flag])
-    assert result.exit_code == EXIT_INPUT, result.output
+    assert result.exit_code == EXIT_USAGE, result.output
     assert "--chunked" in result.stderr
     assert flag in result.stderr
     # Rejected up front -- no masked output written.

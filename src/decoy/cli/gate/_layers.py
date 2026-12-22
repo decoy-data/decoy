@@ -11,11 +11,12 @@ advisory living in the config layer.
 from __future__ import annotations
 
 from collections.abc import Collection
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
+from decoy import operands
 from decoy._config_file import (
     ConfigFileError,
     ConfigProblem,
@@ -24,7 +25,12 @@ from decoy._config_file import (
     load_pipeline,
 )
 from decoy._display import Loc, Segment
-from decoy._safe_messages import checked_or_legacy_str, label_of, message_of, render
+from decoy._safe_messages import (
+    checked,
+    label_of,
+    render,
+    text_of,
+)
 from decoy._safe_slots import name_slot
 from decoy._source_positions import Position
 from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_INPUT, EXIT_OK, EXIT_WARNINGS
@@ -62,9 +68,8 @@ class GateFinding:
     layer: str
     severity: str
     code: str
-    # Typed text for a compile finding; a plain `str` from a producer not yet typed (AC1d, AC1f1,
-    # AC1f2). Read it through `text`, never as a string.
-    message: SafeText | str
+    # Typed text. Read it through `text`, never as a string.
+    message: SafeText
     location: Loc | None = None
     # The dotted config path the engine attached, even where the direct command has never
     # surfaced it as `location`. Read by `decoy ci` only; no existing output renders it.
@@ -74,7 +79,7 @@ class GateFinding:
     extra: str | None = None
     # A value-free next step: a `.decoy` compiler suggestion ("did you mean `redact`?") or a
     # plan-refusal fix from `_plan_error_hint`, else None.
-    hint: str | None = None
+    hint: SafeText | None = None
     # Where the finding is in the pipeline file, from `PipelineFile.locate` (or the loader's own
     # problem). `None` for a finding with no place; an all-`None` `Position` is a file-level hit.
     position: Position | None = None
@@ -82,7 +87,8 @@ class GateFinding:
     _lookup_path: tuple[Segment, ...] | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
-        # The one constructor of a finding. A source, target, table or column key can be a URL
+        # The one constructor of a finding. The hint is checked here, once, so the `--json`
+        # document and the human report both print a hint that passed. A source, target, table or column key can be a URL
         # with a password, so a location is built from its segments (`Loc.of`, `Loc.parse`) and a
         # plain string is refused. The raw segments stay on `_lookup_path` for the line lookup
         # and are never printed or serialized.
@@ -91,6 +97,8 @@ class GateFinding:
                 raise TypeError("a finding location is built with Loc.of or Loc.parse")
             if self._lookup_path is None:
                 self._lookup_path = self.location.raw
+        if self.hint is not None:
+            self.hint = checked(self.hint, site="gate.hint")
 
     @property
     def lookup_text(self) -> str | None:
@@ -100,11 +108,12 @@ class GateFinding:
     @property
     def text(self) -> str:
         """The message as plain text, after the safe-text check. The one reader of `message`."""
-        return render(checked_or_legacy_str(self.message, site="gate.message"))
+        return render(checked(self.message, site="gate.message"))
 
-    def plain(self) -> GateFinding:
-        """This finding with its message as plain text, for a reader that handles `str` only."""
-        return replace(self, message=self.text)
+    @property
+    def hint_text(self) -> str | None:
+        """The checked hint as plain text for a sink, or `None` when the finding has none."""
+        return None if self.hint is None else render(self.hint)
 
     @property
     def loader_position(self) -> dict[str, int] | None:
@@ -121,25 +130,6 @@ class GateFinding:
             "end_column": place.end_column,
         }
         return {name: value for name, value in fields.items() if value is not None}
-
-
-def finding_message(f: GateFinding, *, config_only: bool = False) -> dict[str, Any]:
-    """One `messages[]` entry of a `--json` document, the one spelling `validate` and `run` share.
-
-    `hint` and `position` appear only when the finding has them. `config_only` is the envelope
-    of `validate config`, which has no layers: it leaves out `layer` and a null `location`
-    (a frozen contract). The message is not capped here; `run` caps it because its refusal
-    also goes to a one-line summary.
-    """
-    return {
-        **({} if config_only else {"layer": f.layer}),
-        "severity": f.severity,
-        "code": f.code,
-        "message": f.text,
-        **({} if config_only and f.location is None else {"location": f.location}),
-        **({"hint": f.hint} if f.hint else {}),
-        **({"position": f.loader_position} if f.loader_position else {}),
-    }
 
 
 @dataclass(frozen=True)
@@ -168,14 +158,19 @@ def _plan_error_fields(error: Exception, raw: object) -> tuple[str, SafeText, st
     return code, message, (translated.extra if translated is not None else None)
 
 
-def _plan_error_hint(code: str) -> str | None:
+def _plan_error_hint(code: str) -> SafeText | None:
     """A value-free next step for a plan-compile refusal a user can fix in the config file."""
     from decoy_engine import reasons
 
     if code == reasons.plan.DATE_SHIFT_REQUIRES_DATE_FORMAT:
-        return (
-            "set provider_config.date_format on the date_shift column to the strptime format "
-            'of its dates, for example "%Y-%m-%d".'
+        from decoy_engine.safe_output import SafeText
+
+        return cast(
+            "SafeText",
+            SafeText.const(
+                "set provider_config.date_format on the date_shift column to the strptime format "
+                'of its dates, for example "%Y-%m-%d".'
+            ),
         )
     return None
 
@@ -318,6 +313,35 @@ def _subset_finding(layer: str, subset_error: SubsetError, raw: object) -> GateF
     return GateFinding(layer, "error", code, plan_error_text(subset_error, raw), location=where)
 
 
+def validated_or_findings(
+    raw: dict[str, Any],
+) -> tuple[dict[str, Any] | None, list[GateFinding]]:
+    """The schema-validated dump of `raw`, or the config-layer findings that refuse it.
+
+    The one conversion of the engine's schema errors into gate findings; `_run_config_base`
+    and the pre-admission check both go through it. Reads no file."""
+    from decoy_engine import ConfigError, PipelineValidationError
+    from decoy_engine.config import PipelineConfigError
+    from decoy_engine.safe_output import SafeText
+
+    try:
+        return validated_dump(raw), []
+    except PipelineConfigError as exc:
+        return None, schema_findings(exc, raw)
+    except (PipelineValidationError, ConfigError) as exc:
+        return None, [
+            GateFinding(
+                "config",
+                "error",
+                "pipeline.validation_error",
+                _exception_finding_text(
+                    cast("SafeText", SafeText.const("pipeline validation failed")), exc
+                ),
+                location=config_place(getattr(exc, "path", None), raw).location,
+            )
+        ]
+
+
 def _run_config_base(
     raw: dict[str, Any], config_path: Path, placement: OutputPlacement | None = None
 ) -> tuple[dict[str, Any] | None, tuple[str, ...], list[GateFinding]]:
@@ -330,32 +354,13 @@ def _run_config_base(
     Returns `(config, checks_run, findings)`; `config` is None when the layer failed, so the
     caller short-circuits (compile and preflight both need a valid config).
     """
-    from decoy_engine import ConfigError, PipelineValidationError
-    from decoy_engine.config import PipelineConfigError
     from decoy_engine.plan import PlanCompileError
     from decoy_engine.safe_output import SafeText
     from decoy_engine.subset import SubsetError, split_subset_config
 
-    try:
-        validated = validated_dump(raw)
-    except PipelineConfigError as exc:
-        return None, (), schema_findings(exc, raw)
-    except (PipelineValidationError, ConfigError) as exc:
-        return (
-            None,
-            (),
-            [
-                GateFinding(
-                    "config",
-                    "error",
-                    "pipeline.validation_error",
-                    _exception_finding_text(
-                        cast("SafeText", SafeText.const("pipeline validation failed")), exc
-                    ),
-                    location=config_place(getattr(exc, "path", None), raw).location,
-                )
-            ],
-        )
+    validated, schema_refusals = validated_or_findings(raw)
+    if validated is None:
+        return None, (), schema_refusals
 
     try:
         checks_run = run_config_only_checks(raw, base_dir=config_path.parent, validated=validated)
@@ -478,8 +483,8 @@ def _run_compile_layer(
                         "(column: tables.{table}.columns.{column}). Run `decoy validate compile CONFIG "
                         "--profile <profile.json>` to check it.",
                         names={
-                            "table": name_slot(unique_column[0]),
-                            "column": name_slot(unique_column[1]),
+                            "table": name_slot(operands.owned(unique_column[0])),
+                            "column": name_slot(operands.owned(unique_column[1])),
                         },
                     ),
                 ),
@@ -635,9 +640,7 @@ def layout_findings(
     from decoy.cli.io import layout_issues
 
     return [
-        GateFinding(
-            "config", "error", refusal.code, message_of(refusal) or refusal.message, location
-        )
+        GateFinding("config", "error", refusal.code, text_of(refusal), location)
         for location, refusal in layout_issues(config_path, raw, placement or _Placement())
     ]
 

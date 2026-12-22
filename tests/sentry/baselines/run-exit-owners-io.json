@@ -12,7 +12,7 @@
   "cli/io/_pipelines.py::resolve_pipeline": {
    "reason": "resolves the pipeline argument before any run exists, for every pipeline command; may only shrink",
    "hits": [
-    "calls emit_json",
+    "calls emit_error",
     "raises typer.Exit"
    ]
   }

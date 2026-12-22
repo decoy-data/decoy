@@ -122,6 +122,25 @@ def mint_calls(source: str, name: str = "<scratch>") -> list[str]:
     ]
 
 
+def forwarder_reads(source: str, name: str = "<scratch>") -> list[str]:
+    """An import or call of the engine's `render_failure`, in any spelling, outside `_safe_messages`.
+
+    `render_failure` passes on the text an engine error was raised with and its cause chain. The
+    CLI decides engine text in one place, `engine_summary`, which keeps only the registry summary
+    of the error's own code. An alias, a qualified call or a module import is the same read.
+    """
+    tree = ast.parse(source)
+    found: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and any(a.name == "render_failure" for a in node.names):
+            found.append(f"{name}:{node.lineno}: imports render_failure")
+        elif isinstance(node, ast.Attribute) and node.attr == "render_failure":
+            found.append(f"{name}:{node.lineno}: reads .render_failure")
+        elif isinstance(node, ast.Name) and node.id == "render_failure":
+            found.append(f"{name}:{node.lineno}: names render_failure")
+    return found
+
+
 def _scan(rule, skip: str | None = None) -> list[str]:  # type: ignore[no-untyped-def]
     bad: list[str] = []
     for path in sorted(SRC.rglob("*.py")):
@@ -178,3 +197,20 @@ def test_a_warning_count_is_clean() -> None:
 def test_a_mint_call_is_flagged() -> None:
     assert mint_calls("x = SafeName.identifier(name)\n")
     assert mint_calls("x = other.identifier(name)\n") == []
+
+
+def test_no_cli_module_reads_the_engine_forwarder() -> None:
+    assert _scan(forwarder_reads) == []
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "from decoy_engine.safe_output import render_failure\n",
+        "from decoy_engine.safe_output import render_failure as rf\n",
+        "import decoy_engine.safe_output as so\nx = so.render_failure(e)\n",
+        "x = decoy_engine.safe_output.render_failure(e)\n",
+    ],
+)
+def test_each_forwarder_spelling_is_flagged(code: str) -> None:
+    assert forwarder_reads(code)

@@ -34,7 +34,6 @@ from decoy.lang._codes import (
     OPTION_NOT_IN_OPTIONS,
     OPTION_NOT_IN_SETTINGS,
     OPTION_REPEATED,
-    SEED_MISSING,
     SETTING_REPEATED,
     STRATEGY_ARGUMENTS,
     TABLE_REPEATED,
@@ -44,6 +43,7 @@ from decoy.lang._connectors import lower_connector
 from decoy.lang._errors import Diagnostic, LangError, SourceMap, diagnostic, fail
 from decoy.lang._expressions import leading_call
 from decoy.lang._generate import generators, lower_generate
+from decoy.lang._hints import did_you_mean, fixed_hint, let_options_hint, syntax_hint
 from decoy.lang._links import CHILD_STRATEGY, relationships
 from decoy.lang._safety import SAFETY_SYNTAX, lower_blocks
 from decoy.lang._shapes import lower_shape, strategy_shapes
@@ -115,15 +115,13 @@ def lower(program: nodes.Program) -> tuple[dict[str, Any], SourceMap]:
         if key in SETTING_SYNTAX:
             problems.append(
                 diagnostic(
-                    OPTION_NOT_IN_SETTINGS, option.key.span, f"use {SETTING_SYNTAX[key]}", key=key
+                    OPTION_NOT_IN_SETTINGS, option.key.span, syntax_hint("setting", key), key=key
                 )
             )
         elif key in settings:
             problems.append(diagnostic(SETTING_REPEATED, option.key.span, setting=key))
         settings[key] = plain(option.value)
         spans[("global_settings", key)] = option.value.span
-    if "seed" not in settings:
-        problems.append(diagnostic(SEED_MISSING, program.span, "add `seed 42`"))
     config["global_settings"] = settings
     spans[("global_settings",)] = program.span
 
@@ -155,7 +153,7 @@ def lower(program: nodes.Program) -> tuple[dict[str, Any], SourceMap]:
         if key in BLOCK_SYNTAX:
             problems.append(
                 diagnostic(
-                    OPTION_NOT_IN_OPTIONS, option.key.span, f"use {BLOCK_SYNTAX[key]}", key=key
+                    OPTION_NOT_IN_OPTIONS, option.key.span, syntax_hint("block", key), key=key
                 )
             )
         elif key in config:
@@ -286,7 +284,7 @@ def _shaping(statement: nodes.Shaping, step: tuple[Any, ...], spans: SourceMap) 
             raise fail(
                 GENERATOR_IN_MASKED_TABLE_CALL,
                 statement.expression.span,
-                "generators belong in a `generate` table",
+                fixed_hint("gen_table"),
                 called=called,
             )
         spans[(*step, "column")] = statement.name.span
@@ -327,7 +325,7 @@ def _resolve(used: nodes.Treatment, lets: dict[str, nodes.Treatment]) -> nodes.T
             raise fail(
                 LET_MODIFIED,
                 used.span,
-                "put options and settings on the `let` line, or write the strategy in full",
+                let_options_hint(),
                 name=name.text,
             )
         return lets[name.text]
@@ -336,7 +334,7 @@ def _resolve(used: nodes.Treatment, lets: dict[str, nodes.Treatment]) -> nodes.T
     raise fail(
         UNKNOWN_STRATEGY,
         name.span,
-        f"did you mean `{close[0]}`?" if close else None,
+        did_you_mean(close[0]) if close else None,
         name=name.text,
     )
 
@@ -372,7 +370,7 @@ def _treated(
         raise fail(
             STRATEGY_ARGUMENTS,
             call.positional[1].span,
-            "write the other values as `key: value` options",
+            fixed_hint("gen_options"),
             strategy=call.name.text,
         )
     if call.positional:
@@ -392,7 +390,7 @@ def _treated(
     for option in call.options:
         key = option.key.text
         if key in COLUMN_SYNTAX:
-            raise fail(OPTION_NOT_AS_OPTION, option.key.span, f"use {COLUMN_SYNTAX[key]}", key=key)
+            raise fail(OPTION_NOT_AS_OPTION, option.key.span, syntax_hint("column", key), key=key)
         if key in out:
             raise fail(OPTION_REPEATED, option.key.span, key=key)
         if key in column_fields():

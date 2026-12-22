@@ -56,7 +56,6 @@ SYNTAX_MAP_IN_EXPRESSION = Code(
 VERSION = Code("lang.version", lambda t, s: t.const("this language version is not supported"))
 NAME_EMPTY = Code("lang.name_empty", lambda t, s: t.const("a name cannot be empty"))
 NESTING = Code("lang.nesting", lambda t, s: t.const("the program is nested too deeply"))
-SEED_MISSING = Code("lang.seed_missing", lambda t, s: t.const("the pipeline has no seed"))
 SETTING_REPEATED = Code(
     "lang.setting_repeated", lambda t, s: t.literal_template("`{setting}` is set twice", texts=s)
 )
@@ -69,7 +68,7 @@ BLOCK_REPEATED = Code(
 )
 BLOCK_REPEATED_NAMESPACE = Code(
     "lang.block_repeated",
-    lambda t, s: t.literal_template("namespace `{name}` is declared twice", texts=s),
+    lambda t, s: t.const("this namespace is declared twice"),
 )
 BLOCK_REPEATED_LINK = Code(
     "lang.block_repeated", lambda t, s: t.const("this link already has a direction")
@@ -377,7 +376,6 @@ DESCRIPTORS: tuple[Code, ...] = (
     VERSION,
     NAME_EMPTY,
     NESTING,
-    SEED_MISSING,
     SETTING_REPEATED,
     TABLE_REPEATED,
     BLOCK_REPEATED,

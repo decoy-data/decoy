@@ -45,12 +45,60 @@ _CODE_NAME = re.compile(r"(^|_)(CODES?|REASONS?)$")
 
 
 def _literals(node: ast.AST) -> list[str]:
-    """String constants in `node`, not descending into f-strings (their parts are prose)."""
+    """String constants in `node`, not descending into f-strings (their parts are prose).
+
+    `ReasonRecord.for_reason(reason, *, phase, context)` binds `reason` as the first positional
+    argument or as `reason=`. Only that argument can carry a code: `phase` is a phase name and
+    `context` holds member names, as the scan never read them before (the code-bearing
+    keywords are `code=` and `reason=`). When the bound value is a `(family, code)` pair, the
+    family word (`"route"`) is a lookup key and not a code, so only the code element is read
+    (engine 0.28.18 builds one in the sequential-fit warning)."""
     if isinstance(node, ast.JoinedStr):
         return []
+    if isinstance(node, ast.Call) and _call_name(node) == "for_reason":
+        bound = _bound_reason(node)
+        return [] if bound is None else _reason_argument_literals(bound, bound)
     if isinstance(node, ast.Constant):
         return [node.value] if isinstance(node.value, str) else []
+    if isinstance(node, ast.IfExp):
+        return _conditional_literals(node)
     return [s for child in ast.iter_child_nodes(node) for s in _literals(child)]
+
+
+def _conditional_literals(node: ast.IfExp) -> list[str]:
+    """Literals of `a if test else b`: the branches, and the test only when a branch forwards it.
+
+    A comparison such as `outcome == "oom_killed"` picks between two values; its literal is
+    the selector, not a code, so the test is skipped. When a branch is the checked value itself
+    (`raw if raw in ("new_code", "other_code") else "fallback"`), the membership literals can
+    reach the wire through that branch, so they are read too."""
+    parts = [node.body, node.orelse]
+    if _forwards_checked_value(node):
+        parts.insert(0, node.test)
+    return [s for part in parts for s in _literals(part)]
+
+
+def _forwards_checked_value(node: ast.IfExp) -> bool:
+    """True when a branch repeats an expression the test compares, on either side of the operator."""
+    test = node.test
+    if not isinstance(test, ast.Compare):
+        return True  # An unknown test shape: keep its literals rather than risk a blind spot.
+    operands = {ast.dump(operand) for operand in (test.left, *test.comparators)}
+    return any(ast.dump(branch) in operands for branch in (node.body, node.orelse))
+
+
+def _bound_reason(call: ast.Call) -> ast.AST | None:
+    """The argument bound to `reason`: the first positional one, else the `reason=` keyword."""
+    if call.args:
+        return call.args[0]
+    return next((kw.value for kw in call.keywords if kw.arg == "reason"), None)
+
+
+def _reason_argument_literals(part: ast.AST, bound: ast.AST | None) -> list[str]:
+    """Literals of one `for_reason` argument, minus the family of the bound `(family, code)` pair."""
+    if part is bound and isinstance(part, ast.Tuple) and len(part.elts) == 2:
+        return _literals(part.elts[1])
+    return _literals(part)
 
 
 def _call_name(call: ast.Call) -> str:
@@ -71,11 +119,23 @@ def _registry_codes() -> set[str]:
 # standard library's: its first argument is the encoding name (`"utf-8"`, engine 0.28.6).
 _FIRST_ARG_NOT_A_CODE = frozenset({"ScanSourceError", "UnicodeDecodeError"})
 
+# The same rule for one producer only, as (path under the engine package, class name).
+# `IntRangeError(reason)` in `internal/exact_values/_ints.py` (engine 0.28.19) names one of three
+# range tokens; `execution/_fk_keys.py` maps them to registered reasons before anything is raised
+# to a user. A same-named class elsewhere stays visible to the scan.
+_FIRST_ARG_NOT_A_CODE_AT = frozenset({("internal/exact_values/_ints.py", "IntRangeError")})
+
 
 # Engine tables whose keys are strategy names and whose values are row-error prose, not code
 # declarations: the key is a lookup argument and never reaches a report as a rule_id. Each
 # entry is (path under the engine package, assigned name); a test holds it to the engine source.
-_MESSAGE_TABLES = frozenset({("contracts/format_error_reasons.py", "_REASONS")})
+# `_FK_RANGE_REASONS` (engine 0.28.19) maps the three `IntRangeError` range tokens to key-range prose.
+_MESSAGE_TABLES = frozenset(
+    {
+        ("contracts/format_error_reasons.py", "_REASONS"),
+        ("execution/_fk_keys.py", "_FK_RANGE_REASONS"),
+    }
+)
 
 
 def _is_message_table(rel: str, node: ast.AST) -> bool:
@@ -91,22 +151,34 @@ def _engine_literal_codes() -> set[str]:
     codes: set[str] = set()
     for path in root.rglob("*.py"):
         rel = path.relative_to(root).as_posix()
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if _is_message_table(rel, node):
-                continue
-            values: list[ast.AST] = []
-            if isinstance(node, ast.Call):
-                values += [kw.value for kw in node.keywords if kw.arg in ("code", "reason")]
-                name = _call_name(node)
-                is_error = name.endswith("Error") or name.endswith("Exception")
-                if node.args and is_error and name not in _FIRST_ARG_NOT_A_CODE:
-                    values.append(node.args[0])
-            elif isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
-                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-                if any(isinstance(t, ast.Name) and _CODE_NAME.search(t.id) for t in targets):
-                    values.append(node.value)
-            for value in values:
-                codes.update(s for s in _literals(value) if _CODE_TOKEN.match(s))
+        codes |= _literal_codes_in(rel, ast.parse(path.read_text(encoding="utf-8")))
+    return codes
+
+
+def _literal_codes_in(rel: str, tree: ast.AST) -> set[str]:
+    """Literal codes in one parsed engine module (`rel` is its path under the package)."""
+    codes: set[str] = set()
+    for node in ast.walk(tree):
+        if _is_message_table(rel, node):
+            continue
+        values: list[ast.AST] = []
+        if isinstance(node, ast.Call) and _call_name(node) == "for_reason":
+            # One handler for every spelling of the reason argument (positional or
+            # `reason=`), so the family word of a `(family, code)` pair is never a code.
+            values.append(node)
+        elif isinstance(node, ast.Call):
+            values += [kw.value for kw in node.keywords if kw.arg in ("code", "reason")]
+            name = _call_name(node)
+            is_error = name.endswith("Error") or name.endswith("Exception")
+            skipped = name in _FIRST_ARG_NOT_A_CODE or (rel, name) in _FIRST_ARG_NOT_A_CODE_AT
+            if node.args and is_error and not skipped:
+                values.append(node.args[0])
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(t, ast.Name) and _CODE_NAME.search(t.id) for t in targets):
+                values.append(node.value)
+        for value in values:
+            codes.update(s for s in _literals(value) if _CODE_TOKEN.match(s))
     return codes
 
 
@@ -263,6 +335,81 @@ def test_the_engine_code_set_is_not_vacuous() -> None:
     assert canary not in validation_codes() and not reasons.is_registered(canary)
     assert rule_code(canary, validation_codes()) == UNKNOWN_CODE
     assert _unlisted(codes | {canary}) == sorted({canary, *_unlisted(codes)})
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        # The family word is a lookup key; the code element is a real code and is kept.
+        ('ReasonRecord.for_reason(("route", "some_code"))', ["some_code"]),
+        # A conditional selects between its branches; the literal it compares is a selector.
+        ('ReasonRecord.for_reason("a" if outcome == "oom_killed" else "b")', ["a", "b"]),
+        # The same holds when the checked expression is a call, as in the engine's envelope read.
+        (
+            'ReasonRecord.for_reason(X if env.get("outcome") == "oom_killed" else Y)',
+            [],
+        ),
+        # A branch that forwards the checked value keeps the membership literals.
+        (
+            'ReasonRecord.for_reason(raw if raw in ("a", "b") else "c")',
+            ["a", "b", "c"],
+        ),
+        # The comparison can put the checked value on either side.
+        (
+            'ReasonRecord.for_reason(raw if "a" == raw else "b")',
+            ["a", "b"],
+        ),
+        # A test that is not a comparison is not known to be a selector, so it is read.
+        ('ReasonRecord.for_reason("a" if flag("z") else "b")', ["z", "a", "b"]),
+        # `reason=` binds the same parameter as the first positional argument.
+        ('ReasonRecord.for_reason(reason=("route", "some_code"))', ["some_code"]),
+        # `phase` and `context` are not code-bearing, as before 0.28.18.
+        ('ReasonRecord.for_reason(("route", "a"), phase="x", context={"errors": 1})', ["a"]),
+        # A tuple that is not a two-element pair is not exempt.
+        ('ReasonRecord.for_reason(("route", "a", "c"))', ["route", "a", "c"]),
+    ],
+)
+def test_the_scanner_skips_only_the_family_of_a_reason_pair(
+    source: str, expected: list[str]
+) -> None:
+    assert _literals(ast.parse(source).body[0]) == expected
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'ReasonRecord.for_reason(("route", "some_code"))',
+        'ReasonRecord.for_reason(reason=("route", "some_code"))',
+        'outer(reason=ReasonRecord.for_reason(reason=("route", "some_code")))',
+        'ReasonRecord.for_reason(("route", "some_code"), phase="fit", context={"errors": 1})',
+        # A lookup default is a value: an unset ContextVar returns it.
+        'emit(code=current_reason.get("some_code"))',
+    ],
+)
+def test_the_full_scanner_reads_every_reason_spelling_the_same_way(source: str) -> None:
+    assert _literal_codes_in("seed.py", ast.parse(source)) == {"some_code"}
+
+
+def test_a_forwarded_value_compared_on_the_right_keeps_every_code() -> None:
+    source = 'emit(code=raw if "new_code" == raw else "fallback")'
+    assert _literal_codes_in("seed.py", ast.parse(source)) == {"new_code", "fallback"}
+
+
+def test_the_range_error_exclusion_names_one_producer() -> None:
+    source = 'raise IntRangeError("above_uint64")'
+    tree = ast.parse(source)
+    assert _literal_codes_in("internal/exact_values/_ints.py", tree) == set()
+    assert _literal_codes_in("other/_module.py", tree) == {"above_uint64"}
+
+
+def test_a_branch_that_returns_the_checked_value_keeps_every_code() -> None:
+    # Seed: all three codes reach the scan, as before the conditional rule narrowed the test.
+    source = 'emit(code=raw if raw in ("new_code", "other_code") else "fallback")'
+    assert _literal_codes_in("seed.py", ast.parse(source)) == {
+        "new_code",
+        "other_code",
+        "fallback",
+    }
 
 
 def test_a_strategy_to_message_table_key_is_not_a_code() -> None:

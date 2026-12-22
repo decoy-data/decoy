@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from decoy._atomic import destination_entry
-from decoy._safe_messages import SafeMessageError
+from decoy._safe_messages import FixedMessageError, SafeMessageError, fallback_text
 from decoy._safe_slots import count_slot
 from decoy.cli.run._context import ParameterRefusal
 from decoy.ui.usage_text import safe_text_class
@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
 
 
-class _VaultUsageError(Exception):
+class _VaultUsageError(FixedMessageError):
     """--vault on a config that cannot vault; user error (exits EXIT_INPUT)."""
 
 
@@ -37,20 +37,7 @@ class _VaultWriteError(SafeMessageError):
     """The vault could not be made durable (exits EXIT_RUNTIME); its text is constant."""
 
 
-class _ChunkedVaultError(Exception):
-    """--chunked with --vault; user error (exits EXIT_INPUT).
-
-    A chunked stream writes each output chunk before the vault that re-identifies it
-    exists, so the engine refuses a chunked entry with a vault writer
-    (`vault_requires_resident_output`). The CLI refuses first, before any work."""
-
-
-_CHUNKED_VAULT_MESSAGE = (
-    "chunked runs cannot write a token vault; rerun without --chunked or without --vault"
-)
-
-
-VAULT_COMMIT_FAILED_HINT = (
+VAULT_COMMIT_FAILED_HINT = fallback_text(
     "the vault file was left in place and no output was written; remove the vault file "
     "before rerunning, or the rerun is refused with vault_exists."
 )

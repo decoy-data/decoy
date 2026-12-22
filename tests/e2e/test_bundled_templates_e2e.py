@@ -19,10 +19,11 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
+from decoy import _mask_secret_guidance
 from decoy.__main__ import app
 from decoy.templates import get_template, list_templates
 from tests.generate_industry_templates import GENERATE_INDUSTRY_TEMPLATES
-from tests.keyed_secret import TEST_MASK_SECRET_REF
+from tests.keyed_secret import TEST_MASK_SECRET
 
 runner = CliRunner()
 
@@ -72,15 +73,23 @@ _SAMPLE_VALUES: dict[str, list[str]] = {
     "account_status": ["active", "lapsed", "active"],
 }
 
-_MASK_TEMPLATES = ("minimal", "hipaa", "pci", "gdpr")
-# Keyed templates need a mask secret, supplied the way a user does (`--mask-secret`);
-# test_keyed_secret_guidance.py pins this set against the engine's own classifier.
+# Every masking template, read from the registry so a new one is covered without an edit here.
+_MASK_TEMPLATES = tuple(
+    t.name
+    for t in list_templates()
+    if any(table.get("columns") for table in yaml.safe_load(get_template(t.name).body)["tables"])
+)
+# Keyed templates declare `mask_secret_ref: env:DECOY_MASK_SECRET`, so a run needs only that
+# variable; `minimal` redacts and runs with none. test_keyed_secret_guidance.py pins this set
+# against the engine's own classifier.
 _KEYED = frozenset({"hipaa", "pci", "gdpr"})
 
 
-def _run_args(name: str, config_path: Path) -> list[str]:
-    args = ["run", str(config_path)]
-    return [*args, "--mask-secret", TEST_MASK_SECRET_REF] if name in _KEYED else args
+@pytest.fixture
+def declared_secret(monkeypatch: pytest.MonkeyPatch) -> str:
+    """Set the variable the keyed templates name in their own `mask_secret_ref`."""
+    monkeypatch.setenv("DECOY_MASK_SECRET", TEST_MASK_SECRET)
+    return TEST_MASK_SECRET
 
 
 def _materialize(name: str, tmp_path: Path) -> tuple[Path, Path, dict]:
@@ -119,17 +128,70 @@ class TestEveryTemplateValidatesAndRuns:
         ]
 
     @pytest.mark.parametrize("name", _MASK_TEMPLATES)
-    def test_mask_template_validate_then_run(self, name: str, tmp_path: Path, mask_secret: str):
+    def test_mask_template_validate_then_run(self, name: str, tmp_path: Path, declared_secret: str):
         config_path, out_path, _cfg = _materialize(name, tmp_path)
 
         validate = runner.invoke(app, ["validate", "config", str(config_path)])
         assert validate.exit_code == 0, f"{name}: validate failed:\n{validate.output}"
 
-        run = runner.invoke(app, _run_args(name, config_path))
+        run = runner.invoke(app, ["run", str(config_path)])
         assert run.exit_code == 0, f"{name}: run failed:\n{run.output}"
         assert out_path.exists(), f"{name}: no output written"
         out = pd.read_csv(out_path, dtype=str)
         assert len(out) == 3, f"{name}: row count not preserved"
+
+    def test_the_mask_set_is_what_the_registry_says(self):
+        assert _MASK_TEMPLATES == ("minimal", "hipaa", "pci", "gdpr")
+
+    @pytest.mark.parametrize("name", _MASK_TEMPLATES)
+    def test_every_template_run_with_no_secret_matches_its_keyed_class(
+        self, name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        """An unkeyed template runs bare; a keyed one refuses with a code before it writes.
+
+        `DECOY_MASK_SECRET` is unset, the way a first run goes. The keyed templates declare the
+        reference, so the refusal is `missing_mask_secret` with the export remedy.
+        """
+        monkeypatch.delenv("DECOY_MASK_SECRET", raising=False)
+        config_path, out_path, cfg = _materialize(name, tmp_path)
+        run = runner.invoke(app, ["run", str(config_path)])
+        if _mask_secret_guidance.config_is_keyed(cfg):
+            assert run.exit_code != 0, f"{name}: ran with no mask secret:\n{run.output}"
+            flat = " ".join(run.output.split())
+            assert "missing_mask_secret" in flat, run.output
+            assert "export DECOY_MASK_SECRET=" in flat, run.output
+            assert not out_path.exists(), f"{name}: wrote output with no mask secret"
+        else:
+            assert run.exit_code == 0, f"{name}: needs no secret but failed:\n{run.output}"
+            assert out_path.exists(), f"{name}: wrote no output"
+
+    def test_keyed_templates_declare_the_reference_and_minimal_does_not(self):
+        """The keyed class (the engine's classifier) declares `env:DECOY_MASK_SECRET` in both forms."""
+        for template in list_templates():
+            body = get_template(template.name)
+            config = yaml.safe_load(body.body)
+            settings = config.get("global_settings") or {}
+            code_lines = [
+                line.strip()
+                for line in body.decoy_body.splitlines()
+                if not line.lstrip().startswith("#")
+            ]
+            twin_declares = any(
+                line == 'secret ref("env:DECOY_MASK_SECRET")' for line in code_lines
+            )
+            if _mask_secret_guidance.config_is_keyed(config):
+                assert settings.get("mask_secret_ref") == "env:DECOY_MASK_SECRET", template.name
+                assert twin_declares, template.name
+            elif template.name == "minimal":
+                assert "mask_secret_ref" not in settings, template.name
+                assert not twin_declares, template.name
+
+    def test_minimal_is_unkeyed_and_only_redacts_or_passes_through(self):
+        """T-B: the classifier says minimal needs no secret, and its strategies show why."""
+        cfg = yaml.safe_load(get_template("minimal").body)
+        assert not _mask_secret_guidance.config_is_keyed(cfg)
+        strategies = {c["strategy"] for t in cfg["tables"] for c in t["columns"]}
+        assert strategies <= {"redact", "passthrough"}
 
     def test_generate_template_validate_then_run(self, tmp_path: Path):
         cfg = yaml.safe_load(get_template("generate").body)
@@ -150,9 +212,9 @@ class TestEveryTemplateValidatesAndRuns:
 class TestRewrittenStrategySemantics:
     """Spot checks on the strategies the H5/H12 rewrite introduced."""
 
-    def test_hipaa_semantics(self, tmp_path: Path, mask_secret: str):
+    def test_hipaa_semantics(self, tmp_path: Path, declared_secret: str):
         config_path, out_path, _cfg = _materialize("hipaa", tmp_path)
-        assert runner.invoke(app, _run_args("hipaa", config_path)).exit_code == 0
+        assert runner.invoke(app, ["run", str(config_path)]).exit_code == 0
         out = pd.read_csv(out_path, dtype=str)
         src = pd.DataFrame({c: _SAMPLE_VALUES[c] for c in out.columns})
 
@@ -170,7 +232,7 @@ class TestRewrittenStrategySemantics:
         for col in ("device_id", "biometric_id", "health_plan_id", "license_number"):
             assert not set(out[col]) & set(src[col]), col
 
-    def test_pci_pan_luhn_valid_and_deterministic(self, tmp_path: Path, mask_secret: str):
+    def test_pci_pan_luhn_valid_and_deterministic(self, tmp_path: Path, declared_secret: str):
         def luhn_ok(number: str) -> bool:
             digits = [int(d) for d in number]
             odd = digits[-1::-2]
@@ -178,7 +240,7 @@ class TestRewrittenStrategySemantics:
             return (sum(odd) + sum(even)) % 10 == 0
 
         config_path, out_path, _cfg = _materialize("pci", tmp_path)
-        assert runner.invoke(app, _run_args("pci", config_path)).exit_code == 0
+        assert runner.invoke(app, ["run", str(config_path)]).exit_code == 0
         first = pd.read_csv(out_path, dtype=str)
         for masked, original in zip(first["card_number"], _SAMPLE_VALUES["card_number"]):
             assert masked != original
@@ -186,14 +248,14 @@ class TestRewrittenStrategySemantics:
             assert luhn_ok(masked), f"fpe PAN {masked} fails Luhn"
         # Deterministic: a second run with the same seed is byte-identical
         # for the keyed columns.
-        assert runner.invoke(app, _run_args("pci", config_path)).exit_code == 0
+        assert runner.invoke(app, ["run", str(config_path)]).exit_code == 0
         second = pd.read_csv(out_path, dtype=str)
         assert list(first["transaction_id"]) == list(second["transaction_id"])
         assert list(first["card_number"]) == list(second["card_number"])
 
-    def test_gdpr_device_id_pseudonymised(self, tmp_path: Path, mask_secret: str):
+    def test_gdpr_device_id_pseudonymised(self, tmp_path: Path, declared_secret: str):
         config_path, out_path, _cfg = _materialize("gdpr", tmp_path)
-        assert runner.invoke(app, _run_args("gdpr", config_path)).exit_code == 0
+        assert runner.invoke(app, ["run", str(config_path)]).exit_code == 0
         out = pd.read_csv(out_path, dtype=str)
         assert not set(out["device_id"]) & set(_SAMPLE_VALUES["device_id"])
         assert list(out["postal_code"]) == [v[:3] for v in _SAMPLE_VALUES["postal_code"]]

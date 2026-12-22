@@ -1,5 +1,5 @@
 # QA-BETA L4 settings matrices (schema_version 1). Plan section 5.4:
-# docs/plans/2026-11-20-qa-beta-program.md. `scripts/qa/matrix.py` turns this file into the run
+# docs/plans/2026-11-20-qa-beta-program.md. `scripts/qa/matrix/plan.py` turns this file into the run
 # list: every pair of parameter values appears in at least one run, except pairs that a refusal
 # removes. Parameters come from the run options in docs/cli-reference.md lines 105 to 129.
 #
@@ -47,7 +47,7 @@ kind = "refused"
 when = { chunked = "--chunked", vault = "--vault" }
 doc = "docs/cli-reference.md:117"
 cites = ["--vault", "--chunked"]
-expect = "exit 1, a reason that names --vault and --chunked"
+expect = "exit 2, code usage.chunked_vault, a reason that names --vault and --chunked"
 
 [[matrix.constraints]]
 id = "mask-chunked-subset"
@@ -71,7 +71,7 @@ kind = "refused"
 when = { chunked = "--chunked", post_scan = ["--check-output", "--check-output-enforce"] }
 doc = "docs/cli-reference.md:130"
 cites = ["--check-output", "--chunked"]
-expect = "exit 1, a reason that names --check-output"
+expect = "exit 2, code usage.chunked_report, a reason that names --check-output"
 
 [[matrix.constraints]]
 id = "mask-duckdb-evidence"
@@ -79,7 +79,7 @@ kind = "refused"
 when = { source = "duckdb", evidence = "--evidence-out" }
 doc = "docs/cli-reference.md:132"
 cites = ["--duckdb-source", "--evidence-out"]
-expect = "exit 1, a reason that names --evidence-out"
+expect = "exit 2, code usage.duckdb_evidence_out, a reason that names --evidence-out"
 
 [[matrix.constraints]]
 id = "mask-native-chunked"
@@ -87,7 +87,7 @@ kind = "refused"
 when = { native = "--native", chunked = "--chunked" }
 doc = "docs/cli-reference.md:126"
 cites = ["--native", "--chunked"]
-expect = "exit 1 before any run"
+expect = "exit 2, code native_require_not_a_candidate, before any run"
 
 # Reading of the strategy mixes. The engine treats fpe, hash, date_shift, deterministic faker and
 # categorical (pool_size or categories set), and any `vault: true` column as keyed, so a run with
@@ -96,13 +96,13 @@ expect = "exit 1 before any run"
 # mixed in" means passthrough columns beside a hash column. `decoy run` rejects `strategy:
 # tokenize` itself (exit 3, `tokenize_requires_vault`; the `decoy tokenize` verb serves it), so
 # the "redact with vault column" mix is a `vault: true` column on `redact` with a namespace. Only
-# the `--vault` flag is refused under `--chunked` (src/decoy/cli/run/_prepare.py:506), not the
+# the `--vault` flag is refused under `--chunked` (src/decoy/cli/usage/_flag_rules.py), not the
 # marker, so `--chunked` with this mix is a valid run.
 [[matrix.constraints]]
 id = "mask-keyed-needs-secret"
 kind = "refused"
 when = { mask_secret = "absent", strategy_mix = ["hash only", "fpe and date_shift", "faker and categorical", "redact with vault column", "passthrough mixed in"] }
-doc = "src/decoy/cli/explain.py:210"
+doc = "src/decoy/cli/topics/_catalog.py:210"
 cites = ["keyed_strategy_requires_secret"]
 expect = "exit 1, code keyed_strategy_requires_secret, before any data is read"
 
@@ -110,7 +110,7 @@ expect = "exit 1, code keyed_strategy_requires_secret, before any data is read"
 id = "mask-vault-flag-needs-vault-column"
 kind = "refused"
 when = { vault = "--vault", strategy_mix = ["hash only", "fpe and date_shift", "faker and categorical", "bucketize and truncate", "text_redact on free text", "passthrough mixed in"] }
-doc = "src/decoy/cli/run/_prepare.py:485"
+doc = "src/decoy/cli/run/_prepare.py:465"
 cites = ["vault_columns_declared"]
 expect = "exit 1, a reason that says no column declares vault: true"
 
@@ -118,7 +118,7 @@ expect = "exit 1, a reason that says no column declares vault: true"
 id = "mask-native-vault-flag"
 kind = "refused"
 when = { native = "--native", vault = "--vault" }
-doc = "src/decoy/_native_gate.py:245"
+doc = "src/decoy/_native_gate.py:313"
 cites = ["vault_active"]
 expect = "exit 1 before any run, code native_require_vault_active"
 
@@ -126,7 +126,7 @@ expect = "exit 1 before any run, code native_require_vault_active"
 id = "mask-native-vault-column"
 kind = "refused_after_run"
 when = { native = "--native", strategy_mix = "redact with vault column" }
-doc = "src/decoy/_native_gate.py:428"
+doc = "src/decoy/_native_gate.py:394"
 cites = ["native_require_no_evidence"]
 expect = "refusal before any output is written: a vault: true column never shows compiled-kernel evidence"
 
@@ -153,7 +153,7 @@ expect = "refusal before any output is written, as for an FK table (unconfirmed 
 id = "mask-native-bucketize-no-evidence"
 kind = "refused_after_run"
 when = { native = "--native", strategy_mix = "bucketize and truncate" }
-doc = "src/decoy/_native_gate.py:428"
+doc = "src/decoy/_native_gate.py:394"
 cites = ["native_require_no_evidence"]
 expect = "refusal before any output is written; bucketize has no native operator"
 
@@ -211,7 +211,7 @@ kind = "refused"
 when = { rows = "--rows 100", evidence = "--evidence-out" }
 doc = "docs/cli-reference.md:134"
 cites = ["--rows", "--evidence-out"]
-expect = "exit 1, a reason that names --evidence-out"
+expect = "exit 2, code usage.rows_flag, a reason that names --evidence-out"
 
 # One refusal that no matrix value reaches, because the table in plan 5.4 leaves `--native` out
 # of the generate values. It still needs its own refusal check on a generate config.

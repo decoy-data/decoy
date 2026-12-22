@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json as _json
 import re
-import sys
 from pathlib import Path
 
 import pandas as pd
@@ -19,13 +18,14 @@ from typer.testing import CliRunner
 from decoy.__main__ import app
 from decoy.ui.output import _make_console
 from tests.csv_sources import csv_source
+from tests.keyed_secret import TEST_MASK_SECRET_REF
 
 runner = CliRunner()
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 
 @pytest.fixture
-def good_config(tmp_path: Path) -> Path:
+def good_config(tmp_path: Path, mask_secret: str) -> Path:
     sample = tmp_path / "input.csv"
     pd.DataFrame({"name": ["Alice", "Bob"]}).to_csv(sample, index=False)
 
@@ -33,7 +33,7 @@ def good_config(tmp_path: Path) -> Path:
     # `output:`/`masking_rules:` (rejected by the V2 choke point).
     cfg = {
         "version": 2,
-        "global_settings": {"seed": 42},
+        "global_settings": {"seed": 42, "mask_secret_ref": mask_secret},
         "sources": {
             "people": csv_source(sample),
         },
@@ -104,14 +104,17 @@ def test_validate_quiet_failure_still_exits_nonzero_with_empty_stdout(bad_config
 
 def test_verbose_plus_quiet_is_a_user_error(good_config: Path):
     result = runner.invoke(app, ["validate", "config", str(good_config), "--verbose", "--quiet"])
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert "mutually exclusive" in result.stderr
 
 
 def test_json_plus_quiet_is_a_user_error(good_config: Path):
     result = runner.invoke(app, ["validate", "config", str(good_config), "--json", "--quiet"])
-    assert result.exit_code == 1
-    assert "mutually exclusive" in result.stderr
+    assert result.exit_code == 2
+    # `--json` is on, so the refusal is the one error document on stdout.
+    doc = _json.loads(result.stdout)
+    assert doc["code"] == "usage.json_quiet"
+    assert "mutually exclusive" in doc["error"]
 
 
 # Error shape (section 9) -------------------------------------------------
@@ -177,7 +180,7 @@ def _missing_source_config(tmp_path: Path) -> tuple[Path, Path]:
     absent = _long_dir(tmp_path) / "absent.csv"
     cfg = {
         "version": 2,
-        "global_settings": {"seed": 42},
+        "global_settings": {"seed": 42, "mask_secret_ref": TEST_MASK_SECRET_REF},
         "sources": {"customers": csv_source(absent)},
         "tables": [
             {
@@ -206,7 +209,7 @@ def _non_mapping_config(tmp_path: Path) -> Path:
     return cfg
 
 
-def test_run_missing_source_path_is_printed_whole(tmp_path: Path, monkeypatch):
+def test_run_missing_source_path_is_printed_whole(tmp_path: Path, monkeypatch, mask_secret):
     monkeypatch.setenv("COLUMNS", "80")
     path, absent = _missing_source_config(tmp_path)
     result = runner.invoke(app, ["run", str(path)])
@@ -214,12 +217,16 @@ def test_run_missing_source_path_is_printed_whole(tmp_path: Path, monkeypatch):
     assert str(absent) in result.stderr, result.stderr
 
 
-def test_compile_bad_profile_path_is_printed_whole(tmp_path: Path, good_config: Path, monkeypatch):
+def test_compile_bad_profile_error_is_one_line_and_withholds_the_path(
+    tmp_path: Path, good_config: Path, monkeypatch
+):
     monkeypatch.setenv("COLUMNS", "80")
     config, profile = _bad_profile(tmp_path, good_config)
     result = runner.invoke(app, ["validate", "compile", str(config), "--profile", str(profile)])
     assert result.exit_code != 0
-    assert str(profile) in result.stderr, result.stderr
+    # The profile path is what the user typed, so it is withheld; the sentence prints whole.
+    assert str(profile) not in result.stderr, result.stderr
+    assert "--profile <withheld> did not parse as a Profile JSON" in result.stderr, result.stderr
 
 
 def test_compile_non_mapping_config_error_is_printed_whole(tmp_path: Path, monkeypatch):
@@ -237,7 +244,7 @@ def test_compile_non_mapping_config_error_is_printed_whole(tmp_path: Path, monke
 # JSON contract guards: green on the base by design. Layout work must not touch stdout JSON.
 
 
-def test_run_missing_source_json_envelope_is_unchanged(tmp_path: Path, monkeypatch):
+def test_run_missing_source_json_envelope_is_unchanged(tmp_path: Path, monkeypatch, mask_secret):
     monkeypatch.setenv("COLUMNS", "80")
     path, absent = _missing_source_config(tmp_path)
     result = runner.invoke(app, ["run", str(path), "--json"])
@@ -247,7 +254,6 @@ def test_run_missing_source_json_envelope_is_unchanged(tmp_path: Path, monkeypat
     assert set(payload) - {"result", "result_status"} == {
         "command",
         "status",
-        "config",
         "mode",
         "error",
         "error_kind",
@@ -269,18 +275,18 @@ def test_compile_json_envelopes_are_unchanged(tmp_path: Path, good_config: Path,
         app, ["validate", "compile", str(config), "--profile", str(profile), "--json"]
     )
     payload = _json.loads(bad.stdout)
-    assert set(payload) == {"command", "config", "error", "status"}
+    assert set(payload) == {"command", "error", "status"}
     assert payload["command"] == "validate compile"
-    assert str(profile) in payload["error"]
+    assert str(profile) not in payload["error"]
+    assert "--profile <withheld> did not parse" in payload["error"]
 
     cfg = _non_mapping_config(tmp_path)
     flat = runner.invoke(app, ["validate", "compile", str(cfg), "--json"])
     payload = _json.loads(flat.stdout)
     # A loader refusal also carries its code, `yaml.not_mapping`.
-    assert set(payload) == {"command", "config", "error", "status", "code"}
+    assert set(payload) == {"command", "error", "status", "code"}
     assert payload["command"] == "validate compile"
     assert payload["code"] == "yaml.not_mapping"
-    assert str(cfg) in payload["config"]
     assert payload["error"] == "Pipeline YAML must be a YAML mapping (object), not list."
 
 
@@ -402,7 +408,6 @@ def test_a_verbose_traceback_measures_a_syntax_error_filename(
     assert any(f"{bad}:1" in line for line in lines)
 
 
-@pytest.mark.skipif(sys.version_info < (3, 11), reason="ExceptionGroup needs Python 3.11")
 def test_a_verbose_traceback_measures_frames_inside_an_exception_group(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],

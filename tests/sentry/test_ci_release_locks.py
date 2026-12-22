@@ -10,7 +10,7 @@ from __future__ import annotations
 import copy
 import re
 import shutil
-import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -21,11 +21,6 @@ from tests.sentry._ci_lock_scan import (
     release_lock_findings,
     scan_workflow,
 )
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 POLICY = load_policy()
 INPUTS = tomllib.loads((ROOT / "packaging_tools" / "release_inputs.toml").read_text("utf-8"))

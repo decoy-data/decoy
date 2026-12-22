@@ -3,7 +3,7 @@
 Two checks run the guide's own text (read from the file, with only the host and the placeholders
 swapped), so a doc edit that breaks a command turns them red:
 
-* the offline install, from a directory that holds only the four release files, in a network
+* the offline install, from a directory that holds only the five release files, in a network
   namespace with no interface at all;
 * the piped quick install, then the guide's uninstall, against a loopback copy of the release
   host. `DECOY_VERSION_URL` points at the same loopback origin, because the installer reads
@@ -36,7 +36,7 @@ from tests.e2e.install._offline_release import (
     require_install_host,
     require_netns,
     run_offline,
-    stage_four_files,
+    stage_release_files,
 )
 from tests.e2e.test_install_replace import HOST, Channel
 
@@ -53,11 +53,11 @@ def test_the_offline_install_command_installs_the_fixture_with_no_network(tmp_pa
     require_netns()
     ch = Channel(tmp_path, release_pins)
     ch.publish(release_pins.k1, version=VERSION)
-    four = stage_four_files(ch, VERSION, tmp_path / "four-files")
+    files = stage_release_files(ch, VERSION, tmp_path / "release-files")
 
     command = guide_install_command("Offline / air-gapped install", VERSION)
     env = install_env(ch)
-    done = run_offline(command, four, env)
+    done = run_offline(command, files, env)
 
     assert done.returncode == 0, done.stderr
     assert VERSION in launcher_version(env)

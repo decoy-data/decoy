@@ -17,15 +17,11 @@ import ast
 import email.parser
 import re
 import sys
+import tomllib
 import zipfile
 import zlib
 from collections.abc import Sequence
 from pathlib import Path
-
-try:
-    import tomllib
-except ModuleNotFoundError:  # Python 3.10
-    import tomli as tomllib  # type: ignore[no-redef]
 
 import _rel_inputs
 from packaging.utils import InvalidWheelFilename, canonicalize_name, parse_wheel_filename

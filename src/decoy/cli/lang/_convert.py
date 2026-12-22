@@ -16,16 +16,23 @@ import typer
 
 from decoy._config_file import (
     ConfigFileError,
-    ConfigProblem,
     PipelineFile,
     is_decoy_path,
     is_loader_code,
     load_pipeline,
+    place_text,
     read_decoy_text,
 )
+from decoy._safe_messages import checked
 from decoy.cli.gate import GateFinding, run_config_gate
 from decoy.cli.io import LayoutError, find_project, other_member_file
-from decoy.cli.lang._shared import Problem, publish_text, refuse, refuse_read
+from decoy.cli.lang._shared import (
+    Problem,
+    config_problems,
+    publish_text,
+    refuse,
+    refuse_read,
+)
 from decoy.ui.output import OutputMode, OutputState, emit_json, setup_output
 from decoy.ui.theme import success, warn
 from decoy.ui.usage_text import TypedBadParameter, safe_text_class
@@ -50,15 +57,9 @@ def _same_file(a: Path, b: Path) -> bool:
         return False
 
 
-def _check_usage(json_: bool, file: Path, output: Path | None) -> None:
+def _check_usage(file: Path, output: Path | None) -> None:
     """Refuse an `-o` that would lose or mislabel a file: usage errors, exit 2."""
-    if output is None:
-        if json_:
-            raise TypedBadParameter(
-                lambda: safe_text_class().const(
-                    "--json needs -o, so no program text goes into the JSON result."
-                )
-            )
+    if output is None:  # `--json` without `--output` is a flag rule, refused before this runs
         return
     if _same_file(file, output):
         raise TypedBadParameter(lambda: safe_text_class().const("-o names the input file."))
@@ -138,7 +139,7 @@ def convert_command(
     the mark.
     """
     state = setup_output(json_, quiet, verbose)
-    _check_usage(json_, file, output)
+    _check_usage(file, output)
     from_decoy = is_decoy_path(file)
     converted = _converted(state, file)
 
@@ -166,22 +167,29 @@ def convert_command(
 def _to_yaml(file: Path) -> tuple[str | None, list[Problem]]:
     """The compiled YAML of a `.decoy` file, or the problems that stop it. Reads the file once."""
     text = read_decoy_text(file)
+    # A file the loader refuses raises here; `_converted` prints its typed problems.
+    pipeline = load_pipeline(file, text=text)
     result = run_config_gate(file, text)
     errors = [f for f in result.findings if f.severity == "error"]
     if errors:
-        return None, [_gate_problem(f) for f in errors]
+        # The gate's order stays: schema findings first, the `?` marks last. A loader finding is
+        # a mark; it takes the next typed problem the loader built for the marks, in order.
+        marks = iter(
+            config_problems(ConfigFileError.from_problems(pipeline.unreviewed))
+            if pipeline.unreviewed
+            else []
+        )
+        return None, [next(marks) if is_loader_code(f.code) else _gate_problem(f) for f in errors]
     from decoy.lang import emit_yaml
 
-    return emit_yaml(load_pipeline(file, text=text).config), []
+    return emit_yaml(pipeline.config), []
 
 
 def _gate_problem(finding: GateFinding) -> Problem:
-    """A gate finding as a problem. A loader finding already leads with its line; an engine
-    finding gets the line of its construct when the file knows it."""
-    if is_loader_code(finding.code):
-        return Problem(finding.code, finding.text, finding.hint)
-    place = ConfigProblem(finding.code, finding.text, finding.position)
-    return Problem(finding.code, place.text, finding.hint)
+    """An engine finding as a problem, led by the line of its construct when the file knows it."""
+    text = place_text(checked(finding.message, site="cli.lang_convert"), finding.position)
+    hint = None if finding.hint is None else checked(finding.hint, site="cli.lang_convert")
+    return Problem(finding.code, text, hint)
 
 
 def _to_decoy(pipeline: PipelineFile) -> tuple[str | None, list[Problem]]:
@@ -195,4 +203,4 @@ def _to_decoy(pipeline: PipelineFile) -> tuple[str | None, list[Problem]]:
         refusal = exc
     # Built after the handler closes, so the refusal carries no `__context__`.
     diagnostic = refusal.diagnostic
-    return None, [Problem(diagnostic.code, diagnostic.message)]
+    return None, [Problem(diagnostic.code, checked(diagnostic.text, site="cli.lang_convert"))]

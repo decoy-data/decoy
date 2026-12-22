@@ -29,7 +29,7 @@ from packaging_tools.verified_install import StepFailed
 from tests.conftest import ReleasePins
 from tests.unit.release._rel_loader import load_rel
 from tests.unit.release._set_fixture import PIN_DIR, TARGETS, sbom_document, target_dependency
-from tests.unit.release._stage_fixture import write_dist_info
+from tests.unit.release._stage_fixture import write_dist_info, write_receipt
 
 from decoy.distribution import manifest as manifest_mod
 from decoy.distribution import release_identity
@@ -142,6 +142,7 @@ class Run:
         mutate: Callable[[Path], None] | None = None,
         main_pin: bytes | None = None,
         backup_pin: bytes | None = None,
+        pool_wheels: tuple[Path, ...] = (),
     ) -> Path:
         """One packed stage: the pin files (the committed ones unless a cell passes others), the
         legal files of the checkout, one dependency, and an SBOM that lists exactly that
@@ -171,6 +172,7 @@ class Run:
         self.sboms[target] = sbom
         if mutate is not None:
             mutate(stage)
+        write_receipt(stage, target, pool_wheels)
         manifest = manifest_mod.compute_manifest(stage, version=self.version, target=target)
         (stage / manifest_mod.MANIFEST_NAME).write_bytes(canonical_bytes(manifest))
         self.manifests[target] = canonical_bytes(manifest)
@@ -201,7 +203,6 @@ def build_run(
     (root / "requirements-dev.lock").write_text(
         f"decoy-engine @ git+https://github.com/{release_identity.ENGINE_REPO}@{ENGINE_COMMIT}\n"
     )
-    (root / "requirements-certified.txt").write_text("alpha==1.0\n")
     for name, text in LEGAL.items():
         (root / name).write_bytes(text)
     (root / "scripts" / "release" / "sbom.sh").write_text(SBOM_STUB.format(ctl=ctl))

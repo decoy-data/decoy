@@ -99,7 +99,7 @@ def test_the_adapter_refuses_non_utf8_bytes_from_the_file(tmp_path: Path) -> Non
     raw, findings = parse_pipeline_yaml(path)
     assert raw is None
     assert [f.code for f in findings] == ["yaml.not_utf8"]
-    assert findings[0].message == "Pipeline YAML is not UTF-8 text."
+    assert str(findings[0].message) == "Pipeline YAML is not UTF-8 text."
 
 
 def test_parse_reports_a_syntax_error_without_the_text(tmp_path: Path) -> None:
@@ -108,7 +108,7 @@ def test_parse_reports_a_syntax_error_without_the_text(tmp_path: Path) -> None:
     assert [(f.layer, f.severity, f.code) for f in findings] == [
         ("config", "error", "yaml.parse_error")
     ]
-    assert MARKER not in findings[0].message
+    assert MARKER not in str(findings[0].message)
 
 
 def test_run_gate_and_run_config_gate_compose_the_same_refusals(tmp_path: Path) -> None:
@@ -150,10 +150,13 @@ def test_missing_ner_extra_keeps_the_extra_name(
 ) -> None:
     """Mutation: drop `extra` from the finding the config layer builds."""
     import decoy_engine
+    from decoy_engine import reasons
     from decoy_engine.plan import PlanCompileError
 
     def _no_spacy(_raw: Any, **_kwargs: Any) -> Any:
-        raise PlanCompileError("ner_spacy_not_installed", "tables.t.columns.c", "spacy absent")
+        raise PlanCompileError(
+            reasons.provider.NER_SPACY_NOT_INSTALLED, "tables.t.columns.c", "spacy absent"
+        )
 
     monkeypatch.setattr(decoy_engine, "run_config_only_checks", _no_spacy)
     path = _config(tmp_path)
@@ -166,9 +169,12 @@ def test_compile_layer_missing_extra_keeps_the_extra_name(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import decoy_engine.plan as engine_plan
+    from decoy_engine import reasons
 
     def _no_spacy(*_a: Any, **_k: Any) -> Any:
-        raise engine_plan.PlanCompileError("ner_spacy_not_installed", None, "spacy absent")
+        raise engine_plan.PlanCompileError(
+            reasons.provider.NER_SPACY_NOT_INSTALLED, None, "spacy absent"
+        )
 
     monkeypatch.setattr(engine_plan, "compile_plan", _no_spacy)
     result = run_gate(_config(tmp_path))
@@ -192,7 +198,7 @@ def test_compile_layer_date_format_refusal_carries_its_hint(
     result = run_gate(_config(tmp_path))
     (finding,) = [f for f in result.findings if f.layer == "compile"]
     assert finding.code == "date_shift_requires_date_format"
-    assert finding.hint is not None and "date_format" in finding.hint
+    assert finding.hint is not None and "date_format" in str(finding.hint)
 
 
 # -- target-overwrite advisory lives in the config layer -----------------------

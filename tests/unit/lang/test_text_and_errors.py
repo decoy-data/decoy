@@ -61,7 +61,7 @@ def test_double_quotes_take_json_escapes_and_single_quotes_are_literal(
 def test_an_unknown_escape_is_an_error_with_a_way_out(written: str) -> None:
     problem = _errors(_program(f"fpe(note: {written})"))[0]
     assert problem.code == "lang.string_escape"
-    assert "single quotes" in problem.hint
+    assert "single quotes" in str(problem.hint)
 
 
 def test_a_single_quoted_path_keeps_its_backslashes() -> None:
@@ -84,7 +84,7 @@ def test_a_single_quoted_path_keeps_its_backslashes() -> None:
 def test_no_error_quotes_a_value_from_the_program(text: str, secret: str) -> None:
     for problem in _errors(text):
         assert secret not in problem.message
-        assert secret not in (problem.hint or "")
+        assert secret not in str(problem.hint or "")
 
 
 @pytest.mark.parametrize("version", ["1.0", "01", "1_", "2"])

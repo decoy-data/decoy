@@ -152,7 +152,7 @@ def _release(capsys, env, text=None, *, markers=(), extra=(), engine=True):
 
 def test_template_rows_are_complete():
     rows = rc.parse_rows(TEMPLATE.read_text(encoding="utf-8"))
-    assert [r["id"] for r in rows] == [str(i) for i in range(1, 19)]
+    assert [r["id"] for r in rows] == [str(i) for i in range(1, 20)]
     assert tuple(r["id"] for r in rows) == rc.ROW_IDS
     for r in rows:
         assert r["gate"] and r["command"] and r["criterion"] and r["owner"], r["id"]
@@ -196,7 +196,7 @@ def test_a_missing_row_or_an_unknown_row_is_refused(capsys, tmp_path):
     kept = "\n".join(ln for ln in text.splitlines() if not ln.startswith("| 9 |"))
     code, out = _run(capsys, tmp_path, kept + "\n")
     assert code == 1 and "row 9: readiness_row_missing" in out
-    extra = text.replace("| 9 |", "| 19 |")
+    extra = text.replace("| 9 |", "| 20 |")
     code, out = _run(capsys, tmp_path, extra)
     assert code == 1 and "readiness_row_unknown" in out
     dup = text + next(ln for ln in text.splitlines() if ln.startswith("| 9 |")) + "\n"

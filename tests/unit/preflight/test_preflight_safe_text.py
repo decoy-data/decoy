@@ -15,6 +15,7 @@ from typing import IO, TYPE_CHECKING, Any, NoReturn
 import pandas as pd
 import pytest
 import yaml
+from tests.capacity_errors import capacity_error
 from tests.csv_sources import csv_source
 from typer.testing import CliRunner, Result
 
@@ -172,10 +173,8 @@ def test_p3_an_unreadable_source_shows_the_path_and_the_label(
 def test_p4_a_capacity_refusal_shows_the_catalog_text(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from decoy_engine import ExecutionError
-
     code = sorted(capacity_codes())[0]
-    _patch_estimate(monkeypatch, ExecutionError(code=code, message=CANARY))
+    _patch_estimate(monkeypatch, capacity_error(code, CANARY))
     as_json, human = _both(_config(tmp_path))
     assert as_json.exit_code == human.exit_code == EXIT_CAPACITY
     row = _check(as_json, "capacity.out_of_core_fk")

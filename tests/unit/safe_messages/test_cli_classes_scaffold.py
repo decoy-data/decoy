@@ -54,6 +54,7 @@ def test_k1_a_plain_str_is_a_sink_miss_and_is_never_kept(cls: type[Exception]) -
     assert CANARY not in str(exc) + repr(exc)
 
 
+@pytest.mark.plain_sink_text
 def test_k1_a_plain_str_hint_is_a_sink_miss() -> None:
     with strict_checks(), pytest.raises(SinkMissError):
         ScanUsageError(TEXT, CANARY)  # type: ignore[arg-type]
@@ -110,8 +111,8 @@ def test_the_two_scan_spellings_name_their_own_words() -> None:
 def test_k1_unsupported_source_error_is_typed_and_a_value_error() -> None:
     from decoy.cli.project import UnsupportedSourceError
 
-    exc = UnsupportedSourceError(init_text.unsupported_extension(".xlsx"))
+    exc = UnsupportedSourceError(init_text.unsupported_extension())
     assert isinstance(exc, ValueError)
-    assert str(exc) == "unsupported file extension .xlsx; expected .csv, .tsv, or .parquet"
+    assert str(exc) == "unsupported file extension; expected .csv, .tsv, or .parquet"
     with strict_checks(), pytest.raises(SinkMissError):
         UnsupportedSourceError(CANARY)  # type: ignore[arg-type]

@@ -13,7 +13,7 @@ import re
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn, cast
 
 import typer
 import yaml
@@ -32,12 +32,13 @@ from decoy.cli.project import (
     init_text,
     publish_init_files,
 )
+from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
 from decoy.ui.theme import code, hint, success
 
 if TYPE_CHECKING:
     from decoy._atomic import AtomicWriteError
-    from decoy._safe_messages import SafeText
+    from decoy._safe_messages import FallbackText, SafeText
 
 _STDOUT = "-"
 _NAME_OK = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -175,7 +176,9 @@ def _validate_pair(config_text: str, staged_snapshot: Path) -> list[str]:
     return opt_in
 
 
-def _fail(state: OutputState, text: str | SafeText, hint_text: SafeText | None = None) -> NoReturn:
+def _fail(
+    state: OutputState, text: SafeText | FallbackText, hint_text: SafeText | None = None
+) -> NoReturn:
     """Print a usage error in the active mode and exit 1. Files and column names only."""
     emit_error(state, "init", text, hint=hint_text or None)
     raise typer.Exit(code=EXIT_INPUT)
@@ -200,8 +203,12 @@ def scaffold_generate(
     for is_csv, path in ((True, csv), (False, out)):
         if _CONTROL.search(str(path)):
             _fail(state, *_text.control_character(csv=is_csv))
+    if operand_refused(csv):
+        # Before the header, the snapshot name or the target path takes the file name.
+        emit_error(state, "init", operand_text(), code=TABLE_NAME_REFUSED)
+        raise typer.Exit(code=EXIT_INPUT)
     if not csv.is_file():
-        _fail(state, init_text.source_missing(csv))
+        _fail(state, init_text.source_missing())
     layout = layout_for(csv, out)
     # Both outputs, before the fit: the snapshot name comes from the CSV, so it can hit an input.
     guard_init_outputs(state, [layout.snapshot, layout.config], inputs)
@@ -209,7 +216,9 @@ def scaffold_generate(
         state,
         [layout.snapshot, layout.config],
         yes=yes,
-        refuse_existing=lambda p: _fail(state, *init_text.already_exists(p)),
+        refuse_existing=lambda: _fail(
+            state, init_text.output_exists(), init_text.output_exists_hint()
+        ),
     )
 
     failure: FitSourceError | ResourceError | None = None
@@ -218,7 +227,8 @@ def scaffold_generate(
     except (FitSourceError, ResourceError) as exc:
         failure = exc
     if failure is not None:  # raised outside the except block: no exception context
-        _fail(state, failure.shown)
+        # Both error types fall back to a `FallbackText` literal when the engine cannot load.
+        _fail(state, cast("SafeText | FallbackText", failure.shown))
     snapshot_bytes = json.dumps(fitted.snapshot, indent=1).encode("utf-8")
 
     made = _new_folders(layout.config.parent)

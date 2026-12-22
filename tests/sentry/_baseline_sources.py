@@ -15,16 +15,12 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 from typing import Any
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
 SENTRY = ROOT / "tests" / "sentry"
@@ -135,6 +131,7 @@ def canary_table_reasons(text: str) -> dict[str, str]:
 READERS: dict[str, FromFile | FromScan | FromLimits] = {
     "one-error-emitter": FromScan("tests/sentry/cli_text/_error_sites.py"),
     "cli-exception-text-copies": FromScan("tests/sentry/cli_text/_exc_copies.py"),
+    "sink-untyped-text": FromScan("tests/sentry/cli_text/sink_text/_sink_text.py"),
     "env-reads": FromScan("tests/sentry/io_policy/_env_read_sites.py"),
     "json-stdout-writes": FromScan("tests/sentry/cli_text/_stdout_sites.py"),
     "private-file-sinks": FromFile("tests/sentry/io_policy/file_sinks.toml", sink_row_reasons),

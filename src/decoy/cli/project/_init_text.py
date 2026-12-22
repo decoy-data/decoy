@@ -63,17 +63,6 @@ def flags_text(flags: Sequence[ScanFlag]) -> SafeText:
     return joined([flag.text() for flag in flags])
 
 
-def flags_with_preset(flags: Sequence[ScanFlag]) -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    return _typed(
-        SafeText.literal_template(
-            "{flags} only apply when init scans data files; drop them or --preset.",
-            texts={"flags": flags_text(flags)},
-        )
-    )
-
-
 def flags_without_source(flags: Sequence[ScanFlag]) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
@@ -93,12 +82,6 @@ def remote_source() -> SafeText:
     return _typed(
         SafeText.const("decoy init reads local files only; cloud sources are not supported here.")
     )
-
-
-def stdout_with_json() -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    return _typed(SafeText.const("-o - prints the pipeline on stdout, which --json also uses."))
 
 
 def output_exists() -> SafeText:
@@ -173,10 +156,10 @@ def output_kind_conflict() -> SafeText:
     return _typed(SafeText.const("--yaml writes YAML, but the -o file name ends in .decoy."))
 
 
-def source_missing(path: str | Path) -> SafeText:
+def source_missing() -> SafeText:
     from decoy_engine.safe_output import SafeText
 
-    return _typed(SafeText.literal_template("{file} does not exist.", texts={"file": _path(path)}))
+    return _typed(SafeText.const("the source file does not exist."))
 
 
 def source_given_twice() -> SafeText:
@@ -288,53 +271,20 @@ def decoy_wrong_marks() -> SafeText:
 # --- `decoy run` with no argument and `run --all` ----------------------------------------------
 
 
-def all_takes_no_name() -> SafeText:
+def no_pipelines() -> tuple[SafeText, SafeText]:
     from decoy_engine.safe_output import SafeText
 
-    return _typed(
-        SafeText.const("--all runs every pipeline of the project, so it takes no pipeline name.")
-    )
-
-
-def _all_flag(flag: str) -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    words = {
-        "--evidence-out": SafeText.const("--evidence-out"),
-        "--integrity-out": SafeText.const("--integrity-out"),
-        "--vault": SafeText.const("--vault"),
-        "--result": SafeText.const("--result"),
-        "--out-dir": SafeText.const("--out-dir"),
-        "--sample-root": SafeText.const("--sample-root"),
-    }
-    return _typed(words[flag]) if flag in words else name_text(flag)
-
-
-def all_refuses_flags(flags: Sequence[str]) -> tuple[SafeText, SafeText]:
-    from decoy_engine.safe_output import SafeText
-
-    message = SafeText.literal_template(
-        "{flags} names one file, and --all would write it once per pipeline.",
-        texts={"flags": joined([_all_flag(f) for f in flags])},
-    )
-    hint = SafeText.const("run the pipelines one at a time to use it.")
-    return _typed(message), _typed(hint)
-
-
-def no_pipelines(root: Path) -> tuple[SafeText, SafeText]:
-    from decoy_engine.safe_output import SafeText
-
-    message = SafeText.literal_template("No pipelines in {root}.", texts={"root": _path(root)})
+    message = SafeText.const("No pipelines in the project.")
     hint = SafeText.const("Make one with `decoy init <name>`.")
     return _typed(message), _typed(hint)
 
 
-def several_pipelines(root: Path, names: Sequence[str]) -> tuple[SafeText, SafeText]:
+def several_pipelines(names: Sequence[str]) -> tuple[SafeText, SafeText]:
     from decoy_engine.safe_output import SafeText
 
     message = SafeText.literal_template(
-        "{root} has {count} pipelines: {names}.",
-        texts={"root": _path(root), "names": joined([name_text(n) for n in names])},
+        "The project has {count} pipelines: {names}.",
+        texts={"names": joined([name_text(n) for n in names])},
         counts={"count": count_slot(len(names))},
     )
     hint = SafeText.const("name one, or run them all with `decoy run --all`.")
@@ -352,33 +302,19 @@ def pipelines_failed(failed: int, total: int) -> SafeText:
     )
 
 
-def already_exists(path: Path) -> tuple[SafeText, SafeText]:
-    """`<file> already exists.` and the hint to rerun with `--yes`."""
+def unsupported_extension() -> SafeText:
+    """Fixed wording: the suffix the user typed is not shown."""
     from decoy_engine.safe_output import SafeText
 
-    message = SafeText.literal_template("{file} already exists.", texts={"file": _path(path)})
-    return _typed(message), _typed(SafeText.const("rerun with --yes to overwrite."))
+    return _typed(SafeText.const("unsupported file extension; expected .csv, .tsv, or .parquet"))
 
 
-def unsupported_extension(suffix: str) -> SafeText:
-    """`suffix` is the file's own suffix, shown through the path rule."""
+def unknown_preset() -> SafeText:
+    """Fixed wording. A failed lookup establishes no trusted name, so the rejected word is not
+    shown, whatever it looks like. A suggestion comes from `did_you_mean_preset`."""
     from decoy_engine.safe_output import SafeText
 
-    return _typed(
-        SafeText.literal_template(
-            "unsupported file extension {suffix}; expected .csv, .tsv, or .parquet",
-            texts={"suffix": _path(suffix)},
-        )
-    )
-
-
-def unknown_preset(preset: str) -> SafeText:
-    """`preset` is the word the user typed, shown through the display rule."""
-    from decoy_engine.safe_output import SafeText
-
-    return _typed(
-        SafeText.literal_template("unknown preset {preset}.", texts={"preset": name_text(preset)})
-    )
+    return _typed(SafeText.const("unknown preset."))
 
 
 def did_you_mean_preset(guess: str) -> SafeText:

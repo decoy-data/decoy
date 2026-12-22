@@ -10,15 +10,119 @@ columns and numbers only, never a cell value.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from functools import cache
 from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 import typer
 from rich.markup import escape
 
+from decoy._display import shown, shown_namespace
 from decoy.ui.output import OutputMode, OutputState, emit_error
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, info, success, warn
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
+
+DRAW_BY_VALUE = "by value"
+DRAW_BY_POSITION = "by position"
+
+
+@cache
+def _draw_switch_strategies() -> frozenset[str]:
+    """The strategies whose `deterministic` column option picks between the two draws.
+
+    Read from the engine's catalog, so no strategy name is written here."""
+    from decoy_engine import strategy_catalog
+
+    return frozenset(
+        info.name
+        for info in strategy_catalog()
+        if any(option.name == "deterministic" for option in info.options)
+    )
+
+
+def column_draw(column: Mapping[str, Any]) -> str | None:
+    """How a masked column picks its value: `by value` or `by position`.
+
+    `column` is one column of the validated config dump, where the engine has already resolved
+    an omitted `deterministic`. `code_set` in `gen` mode and a drawing `formula` draw by value;
+    `code_set` in `mask` mode and a formula that names no draw function give None. `by value` means equal source values give equal output under the
+    mask key; `by position` means the draw uses position (row ordinal or distinct-value rank). A strategy
+    with no such choice (`hash`, `redact`, ...) has no draw and gives None.
+    """
+    strategy = column.get("strategy")
+    # Two strategies draw by value without a `deterministic` option (engine 0.28.19): `code_set`
+    # in `gen` mode, and a `formula` that names a draw function. Neither is a switch.
+    config = column.get("provider_config")
+    if strategy == "code_set":
+        mode = config.get("mode") if isinstance(config, Mapping) else None
+        return DRAW_BY_VALUE if mode == "gen" else None
+    if strategy == "formula":
+        from decoy_engine.expressions import formula_config_draws
+
+        return DRAW_BY_VALUE if formula_config_draws(config) else None
+    # Both shuffle modes permute existing values. Neither selects a replacement by value.
+    if strategy == "shuffle" or strategy not in _draw_switch_strategies():
+        return None
+    keyed = column.get("deterministic") is True or column.get("allow_collisions") is True
+    return DRAW_BY_VALUE if keyed else DRAW_BY_POSITION
+
+
+def column_namespace(column: Mapping[str, Any]) -> str | None:
+    """The column's namespace as output may show it (a fingerprint), or None when it has none."""
+    namespace = column.get("namespace")
+    if not namespace:
+        return None
+    return shown_namespace(str(namespace))
+
+
+def draw_members(config: Mapping[str, Any]) -> list[dict[str, str]]:
+    """The run's `draws` member: one record per drawing column of a validated config dump.
+
+    Each record holds `table`, `column` and `draw`, plus the resolved `namespace` when the
+    column has one. Names pass through the display rule, as every other listed name does."""
+    records: list[dict[str, str]] = []
+    for table in config.get("tables") or []:
+        if not isinstance(table, Mapping) or table.get("generate_columns"):
+            continue
+        for col in table.get("columns") or []:
+            draw = column_draw(col) if isinstance(col, Mapping) else None
+            if draw is None:
+                continue
+            record = {
+                "table": shown(str(table.get("name", "?"))),
+                "column": shown(str(col.get("name", "?"))),
+                "draw": draw,
+            }
+            namespace = column_namespace(col)
+            if namespace is not None:
+                record["namespace"] = namespace
+            records.append(record)
+    return records
+
+
+def draw_fact(members: list[dict[str, str]]) -> str:
+    """The run card's `Draws` value: how many columns draw by value and by position."""
+    by_value = sum(1 for m in members if m["draw"] == DRAW_BY_VALUE)
+    return f"{by_value} {DRAW_BY_VALUE}, {len(members) - by_value} {DRAW_BY_POSITION}"
+
+
+def render_draw_lines(state, members: list[dict[str, str]]) -> None:
+    """One line per drawing column under the run card, so the card names each column's draw."""
+    if not members:
+        return
+    state.console.print()
+    for m in members:
+        # Names come from the config: print them as plain text, never folded.
+        state.console.print(
+            f"  {m['table']}.{m['column']}  {m['draw']}",
+            markup=False,
+            highlight=False,
+            soft_wrap=True,
+        )
+
 
 SEED_IGNORED_MESSAGE = (
     "global_settings.seed is not used for generated tables when a master key is set; "
@@ -276,8 +380,8 @@ def render_execution_route(state, execution_plan: dict | None) -> None:
     """Render the EXECUTION ROUTE decision (--explain-plan).
 
     `execution_plan` is `quality_metrics["execution_plan"]` =
-    `{mode, reason, rejections}`: which run lane the engine chose (sequential /
-    full_frame / out_of_core) and why. This is deliberately NOT the per-column
+    `{route, route_reason, lane, chunk_class, rejections, ...}`: which route the engine chose
+    (sequential / full_frame / out_of_core), why, and the lane and chunk class when set. This is deliberately NOT the per-column
     masking rationale `validate compile --explain` renders pre-run (plan P1-1) --
     a different payload, so a small dedicated renderer rather than reusing
     compile_explain's column table. `rejections` maps each lane the engine
@@ -290,8 +394,12 @@ def render_execution_route(state, execution_plan: dict | None) -> None:
         # that produced no decision). Say so rather than render an empty table.
         state.console.print(hint("  "), "no execution-route decision was recorded for this run.")
         return
-    state.console.print("  Mode:", code(str(execution_plan.get("mode", "?"))))
-    state.console.print("  Reason:", str(execution_plan.get("reason", "?")))
+    state.console.print("  Route:", code(str(execution_plan.get("route", "?"))))
+    state.console.print("  Reason:", str(execution_plan.get("route_reason", "?")))
+    if execution_plan.get("lane"):
+        state.console.print("  Lane:", str(execution_plan["lane"]))
+    if execution_plan.get("chunk_class"):
+        state.console.print("  Chunk class:", str(execution_plan["chunk_class"]))
     rejections = execution_plan.get("rejections") or {}
     if rejections:
         tbl = make_table("Lane declined", "Why")
@@ -581,7 +689,7 @@ class _ReportView(Protocol):
     path: Path | None
     implicit: bool
     warning: _Fixed | None
-    error: str | None
+    error: SafeText | None
     exit_code: int
 
 

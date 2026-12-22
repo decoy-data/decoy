@@ -23,7 +23,7 @@ from decoy.ui.theme import code, hint, success
 if TYPE_CHECKING:
     from decoy_engine.vault import OpenedVault
 
-    from decoy._safe_messages import SafeText
+    from decoy._safe_messages import FallbackText, SafeText
 
 # Hex characters of the vault id shown. The key check value is never shown.
 _VAULT_ID_SHOWN = 12
@@ -102,10 +102,17 @@ def vault_command(
     config_path = resolve_pipeline(config, state, "report vault").yaml
 
     def _emit_error(
-        message: SafeText | str, *, hint_text: SafeText | None = None, code: str | None = None
+        message: SafeText | FallbackText,
+        *,
+        hint_text: SafeText | FallbackText | None = None,
+        code: str | None = None,
     ) -> None:
         emit_error(
-            state, "report vault", message, code=code, hint=hint_text, context={"vault": str(vault)}
+            state,
+            "report vault",
+            message,
+            code=code,
+            hint=hint_text,
         )
 
     try:
@@ -116,7 +123,7 @@ def vault_command(
     try:
         _mask_secret.apply_mask_secret(raw, mask_secret)
     except _mask_secret.MaskSecretFlagError as exc:
-        _emit_error(str(exc))
+        _emit_error(exc.shown)
         raise typer.Exit(code=EXIT_INPUT)
 
     from decoy_engine import VaultError
@@ -129,7 +136,7 @@ def vault_command(
         opened = _open(raw, vault)
     except _NoSecretError:
         # A vault is always keyed; there is no seed fallback to open it with.
-        _emit_error(_mask_secret_guidance.REPORT_VAULT)
+        _emit_error(_mask_secret_guidance.keyed_remedy_text(_mask_secret_guidance.REPORT_VAULT))
         raise typer.Exit(code=EXIT_INPUT)
     except MaskSecretError as exc:
         _emit_error(secret_refusal_text(exc, _mask_secret_guidance.REPORT_VAULT, raw))

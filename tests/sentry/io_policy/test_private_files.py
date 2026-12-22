@@ -38,7 +38,7 @@ from __future__ import annotations
 import ast
 import json
 import re
-import sys
+import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -54,11 +54,6 @@ from tests.sentry.io_policy._calls import (
     sites,
 )
 from tests.sentry.io_policy.test_target_writes import STAGE_CALLS, STAGED_WRITERS
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 ROOT = Path(__file__).resolve().parents[3]
 SRC = ROOT / "src" / "decoy"
@@ -144,7 +139,7 @@ PRIVATE_CASES: dict[str, str] = {
     "cli/report/_render.py::_render::write_local_target::1": _REPORT,
     "cli/run/_evidence.py::_put::write_local_target::1": _E2E
     + "test_run_vault_and_evidence_are_private",
-    "cli/run/_result.py::_write_file::write_local_target::1": _E2E
+    "cli/run/_result_file.py::write_file::write_local_target::1": _E2E
     + "test_run_result_file_is_private",
     "cli/io/_integrity_report.py::_write::write_local_target::1": _E2E
     + "test_run_post_scan_report_is_private",
@@ -153,6 +148,7 @@ PRIVATE_CASES: dict[str, str] = {
     "cli/_token_vault.py::LocalTokenVault.__init__::open_private::1": _VAULT,
     "cli/_token_vault.py::LocalTokenVault.__init__::sqlite3.connect::1": _VAULT,
     "_resources.py::write_settings::write_atomic::1": _E2E + "test_setup_settings_file_is_private",
+    "cli/demo.py::_write_demo_secret::write_atomic::1": _E2E + "test_demo_secret_file_is_private",
     "distribution/trust_state.py::_store::write_atomic::1": _UNIT
     + "test_installer_trust_state_is_owner_only_under_umask_zero",
     "cli/io/_layout.py::create_run_folder::create_private_directory::1": _UNIT
@@ -635,10 +631,10 @@ def test_the_live_tree_is_clean(files: dict[str, str]) -> None:
     assert run(files) == []
 
 
-def test_the_census_is_72_watched_sinks(files: dict[str, str]) -> None:
+def test_the_census_is_73_watched_sinks(files: dict[str, str]) -> None:
     sinks = watched(collect(files))
-    assert len(sinks) == 72
-    assert len([s for s in sinks if is_entry(s)]) == 30
+    assert len(sinks) == 73
+    assert len([s for s in sinks if is_entry(s)]) == 31
     counts: dict[str, int] = {}
     for r in ROWS:
         if r.disposition != ENTRY:

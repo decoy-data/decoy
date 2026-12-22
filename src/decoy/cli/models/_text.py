@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, cast
 
 from decoy._safe_messages import joined
-from decoy._safe_slots import name_slot, token_slot
+from decoy._safe_slots import token_slot
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
@@ -45,7 +45,9 @@ def managed_runtime() -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return _typed(
-        SafeText.const("the managed runtime is a signed bundle; models are not installed into it.")
+        SafeText.const(
+            "the signed bundle includes en_core_web_sm; other models need a source install."
+        )
     )
 
 
@@ -71,13 +73,14 @@ def check_network() -> SafeText:
     )
 
 
-def model_does_not_load(model: str, reason: object) -> SafeText:
+def model_does_not_load(reason: object) -> SafeText:
+    """The model the user chose is not named; `reason` is a closed reason code."""
     from decoy_engine.safe_output import SafeText
 
     return _typed(
         SafeText.literal_template(
-            "the packages installed but {model} does not load here ({reason}).",
-            names={"model": name_slot(model), "reason": token_slot(str(reason))},
+            "the packages installed but the model does not load here ({reason}).",
+            names={"reason": token_slot(str(reason))},
         )
     )
 
@@ -123,14 +126,11 @@ def reinstall_hint() -> SafeText:
     return _typed(SafeText.const("reinstall Decoy to restore the environment."))
 
 
-def model_unpinned(model: str) -> SafeText:
+def model_unpinned() -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return _typed(
-        SafeText.literal_template(
-            "{model} has no pinned wheel, so it cannot install from the network.",
-            names={"model": name_slot(model)},
-        )
+        SafeText.const("the model has no pinned wheel, so it cannot install from the network.")
     )
 
 
@@ -252,11 +252,7 @@ def why_changed() -> SafeText:
     return _typed(SafeText.const("a file changed or is not a regular file"))
 
 
-def why_model_wheel_count(model: str) -> SafeText:
+def why_model_wheel_count() -> SafeText:
     from decoy_engine.safe_output import SafeText
 
-    return _typed(
-        SafeText.literal_template(
-            "it must hold exactly one {model} wheel", names={"model": name_slot(model)}
-        )
-    )
+    return _typed(SafeText.const("it must hold exactly one wheel of the model"))

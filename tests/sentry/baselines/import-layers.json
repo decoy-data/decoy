@@ -28,9 +28,6 @@
   },
   "layers::decoy.ci.staged -> decoy.cli.exit_codes": {
    "reason": "back import measured when LAYOUT C3 declared the tiers; may only shrink"
-  },
-  "layers::decoy.ui.output -> decoy.cli.exit_codes": {
-   "reason": "back import measured when LAYOUT C3 declared the tiers; may only shrink"
   }
  }
 }

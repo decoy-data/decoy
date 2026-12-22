@@ -13,7 +13,7 @@ pipeline {
   seed 42
 
   mask people from csv("people.csv", header: true) to csv("people_masked.csv") {
-    email : faker(person_email)
+    email : redact
     ssn   : redact
     keep id
   }

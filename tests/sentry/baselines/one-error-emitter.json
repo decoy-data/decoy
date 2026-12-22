@@ -2,13 +2,10 @@
  "sentry_id": "one-error-emitter",
  "created_in": "CL0",
  "entries": {
-  "__main__.py::_GuardedGroup.invoke::dec8095fcf36": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
   "__main__.py::_root::b2f1d2b2f3a5": {
    "reason": "legacy raw typer.echo(err=True) line recorded when this shape joined the ratchet; converts to emit_error and leaves this baseline, never joins it"
   },
-  "cli/ci.py::_refuse::9a71c75e8320": {
+  "cli/ci.py::_refuse::9c9b2919e345": {
    "reason": "legacy raw typer.echo(err=True) line recorded when this shape joined the ratchet; converts to emit_error and leaves this baseline, never joins it"
   },
   "cli/ci.py::check::05437ff1a7a8": {
@@ -32,18 +29,6 @@
   "cli/ci.py::check::e3f0dc10bccf": {
    "reason": "legacy raw typer.echo(err=True) line recorded when this shape joined the ratchet; converts to emit_error and leaves this baseline, never joins it"
   },
-  "cli/cockpit.py::_providers_inspect::058356867509": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
-  "cli/cockpit.py::_providers_inspect::52c3a83a35a9": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
-  "cli/cockpit.py::_strategies_inspect::1127a0650ebc": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
-  "cli/cockpit.py::_strategies_inspect::a957cde4fc21": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
   "cli/cockpit.py::doctor::c5a1f3613080": {
    "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
   },
@@ -59,61 +44,16 @@
   "cli/demo.py::_demo::87afa7d60d67": {
    "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
   },
-  "cli/explain.py::explain::7eab6fe5e7ac": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
-  "cli/explain.py::explain::7fdedaff759b": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
-  "cli/io/_pipelines.py::resolve_pipeline::d2d43a478bc6": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
-  "cli/io/_pipelines.py::resolve_pipeline::fded7ff3cc71": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
   "cli/preflight/_render.py::_emit_preflight_result::13b936a5128f": {
    "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
   },
-  "cli/preflight/_render.py::_emit_preflight_result::48e0f1638b82": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
-  "cli/project/_common.py::refuse::4e7f9cb4f1f8": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
-  "cli/project/_common.py::refuse::894e54adcfea": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
-  "cli/reference.py::_reject_kind::a31c8c8b9383": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
-  "cli/reference.py::_reject_kind::e6ba8ecddea2": {
+  "cli/preflight/_render.py::_emit_preflight_result::6c0f825ad862": {
    "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
   },
   "cli/report/_diff.py::_diff::1c42b6ed9709": {
    "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
   },
   "cli/report/_diff.py::_diff::73999020a652": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
-  "cli/report/_render.py::_render::68d8d66e54c4": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
-  "cli/report/_render.py::_render::68d8d66e54c4#1": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
-  "cli/report/_render.py::_render::73999020a652": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
-  "cli/report/_render.py::_render::73999020a652#1": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
-  "cli/report/_shared.py::_load_manifest::5244780aebbc": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
-  "cli/report/_shared.py::_load_manifest::73999020a652": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
-  "cli/report/_show.py::_show::533228a372c4": {
    "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
   },
   "cli/report/_verify.py::_verify::2168d2d9d1cc": {
@@ -137,41 +77,21 @@
   "cli/subset.py::_emit_preflight_failure::d110955fb0b6": {
    "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
   },
-  "cli/templates.py::_show::a5d8c0e07bdf": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
-  "cli/templates.py::_show::dc08d4b772c4": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
   "cli/validate.py::_emit_gate::13b936a5128f": {
    "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
   },
-  "cli/validate.py::_emit_gate::c09578025c7d": {
+  "cli/validate.py::_emit_gate::a7cbc89a087a": {
    "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
   },
-  "cli/validate.py::_emit_result::6125f9b88cff": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
-  "ui/output.py::setup_output::1a4320c8b0e4": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
-  "ui/output.py::setup_output::7d55ca599eac": {
+  "cli/validate.py::_emit_result::81f07bbf860c": {
    "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
   }
  },
  "moved_from": {
   "cli/report/_diff.py::_diff::1c42b6ed9709": "cli/report.py::_diff::1c42b6ed9709",
   "cli/report/_diff.py::_diff::73999020a652": "cli/report.py::_diff::73999020a652",
-  "cli/report/_shared.py::_load_manifest::5244780aebbc": "cli/report.py::_load_manifest::5244780aebbc",
-  "cli/report/_shared.py::_load_manifest::73999020a652": "cli/report.py::_load_manifest::73999020a652",
-  "cli/report/_render.py::_render::68d8d66e54c4": "cli/report.py::_render::68d8d66e54c4",
-  "cli/report/_render.py::_render::68d8d66e54c4#1": "cli/report.py::_render::68d8d66e54c4#1",
-  "cli/report/_render.py::_render::73999020a652": "cli/report.py::_render::73999020a652",
-  "cli/report/_render.py::_render::73999020a652#1": "cli/report.py::_render::73999020a652#1",
-  "cli/report/_show.py::_show::533228a372c4": "cli/report.py::_show::533228a372c4",
   "cli/report/_verify.py::_verify::2168d2d9d1cc": "cli/report.py::_verify::2168d2d9d1cc",
   "cli/report/_verify.py::_verify::6e8ed47c2d96": "cli/report.py::_verify::6e8ed47c2d96",
-  "cli/preflight/_render.py::_emit_preflight_result::13b936a5128f": "cli/preflight.py::_emit_preflight_result::13b936a5128f",
-  "cli/preflight/_render.py::_emit_preflight_result::48e0f1638b82": "cli/preflight.py::_emit_preflight_result::48e0f1638b82"
+  "cli/preflight/_render.py::_emit_preflight_result::13b936a5128f": "cli/preflight.py::_emit_preflight_result::13b936a5128f"
  }
 }

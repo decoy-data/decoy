@@ -11,8 +11,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, NamedTuple, cast
 
 from decoy._safe_messages import atomic_write_text, label_of, name_text, token_text
-from decoy._safe_slots import path_slot
-from decoy.safe_url import Locator
 
 if TYPE_CHECKING:
     from decoy._atomic import AtomicWriteError
@@ -66,17 +64,6 @@ def _words(api: bool) -> _Words:
         ),
         format=_typed(SafeText.const("--format")),
     )
-
-
-def place_text(place: Locator) -> SafeText:
-    """A file as the user may see it. A `Locator` that its own display rule changed (a URL, a
-    credential) is a remote location and names no part of it; any other path goes through the
-    path rule, which shows `<withheld>` for a spelling it refuses."""
-    from decoy_engine.safe_output import SafeText
-
-    if str(place) != place.raw:
-        return _typed(SafeText.const("a remote location"))
-    return _typed(SafeText.literal_template("{where}", paths={"where": path_slot(place.raw)}))
 
 
 # --- scan usage errors (`ScanUsageError`) -----------------------------------------------------
@@ -148,14 +135,12 @@ def names_one_csv(api: bool) -> SafeText:
     )
 
 
-def header_unsaid(place: Locator, api: bool) -> tuple[SafeText, SafeText]:
+def header_unsaid(api: bool) -> tuple[SafeText, SafeText]:
     """(message, hint) for a CSV whose first row is not said to be a header or data."""
     from decoy_engine.safe_output import SafeText
 
     w = _words(api)
-    message = SafeText.literal_template(
-        "{file}: say whether the first row is a header.", texts={"file": place_text(place)}
-    )
+    message = SafeText.const("the source file: say whether the first row is a header.")
     hint = SafeText.literal_template(
         "pass {has_header} (row 1 holds the column names) or {no_header} "
         "(row 1 is data; give the names with {example}).",
@@ -179,22 +164,16 @@ def no_header_needs_names(api: bool) -> tuple[SafeText, SafeText]:
     return _typed(message), _typed(SafeText.const("a headerless file has no column names to read."))
 
 
-def is_directory(place: Locator) -> SafeText:
+def is_directory() -> SafeText:
     from decoy_engine.safe_output import SafeText
 
-    return _typed(
-        SafeText.literal_template(
-            "{file}: is a directory, not a file.", texts={"file": place_text(place)}
-        )
-    )
+    return _typed(SafeText.const("the source file: is a directory, not a file."))
 
 
-def file_not_found(place: Locator) -> SafeText:
+def file_not_found() -> SafeText:
     from decoy_engine.safe_output import SafeText
 
-    return _typed(
-        SafeText.literal_template("{file}: file not found.", texts={"file": place_text(place)})
-    )
+    return _typed(SafeText.const("the source file: file not found."))
 
 
 def bad_format(api: bool) -> SafeText:
@@ -221,17 +200,11 @@ def one_file_only(api: bool) -> SafeText:
     )
 
 
-def table_collision(first: Locator, second: Locator, table: str) -> tuple[SafeText, SafeText]:
+def table_collision() -> tuple[SafeText, SafeText]:
+    """Two source files give one table name. The name comes from a file name, so it is not shown."""
     from decoy_engine.safe_output import SafeText
 
-    message = SafeText.literal_template(
-        "{first} and {second} both become the table {table}.",
-        texts={
-            "first": place_text(first),
-            "second": place_text(second),
-            "table": name_text(table),
-        },
-    )
+    message = SafeText.const("two source files both become the same table.")
     hint = SafeText.const("rename one file, or scan them in separate runs.")
     return _typed(message), _typed(hint)
 
@@ -248,21 +221,17 @@ def layout_required(api: bool) -> tuple[SafeText, SafeText]:
     return _typed(message), w.layout_hint
 
 
-def layout_not_found(place: Locator) -> SafeText:
+def layout_not_found() -> SafeText:
     from decoy_engine.safe_output import SafeText
 
-    return _typed(
-        SafeText.literal_template(
-            "Layout file not found: {file}", texts={"file": place_text(place)}
-        )
-    )
+    return _typed(SafeText.const("Layout file not found."))
 
 
-def layout_unparsable(place: Locator | None) -> SafeText:
-    """`place` is the layout file, or `None` for a layout given as a list."""
+def layout_unparsable(has_file: bool) -> SafeText:
+    """`has_file` is True for a layout file, False for a layout given as a list."""
     from decoy_engine.safe_output import SafeText
 
-    if place is None:
+    if not has_file:
         return _typed(
             SafeText.const(
                 "Could not parse the layout list: it must be a mapping with a "
@@ -270,30 +239,11 @@ def layout_unparsable(place: Locator | None) -> SafeText:
             )
         )
     return _typed(
-        SafeText.literal_template(
-            "Could not parse layout file {name}: it must be a mapping with a "
-            "'columns' list, each column with a string 'name' and integer 'start' and 'width'.",
-            texts={"name": place_text(Locator(place.name))},
+        SafeText.const(
+            "Could not parse the layout file: it must be a mapping with a "
+            "'columns' list, each column with a string 'name' and integer 'start' and 'width'."
         )
     )
-
-
-def stream_conflict(flag: str) -> tuple[SafeText, SafeText]:
-    """`flag` is `json` or `quiet`, the two output modes that own stdout."""
-    from decoy_engine.safe_output import SafeText
-
-    if flag == "json":
-        message = SafeText.const(
-            "--output - (stream the scan to stdout) cannot be combined with --json: "
-            "both own stdout."
-        )
-    else:
-        message = SafeText.const(
-            "--output - (stream the scan to stdout) cannot be combined with --quiet: "
-            "both own stdout."
-        )
-    hint = SafeText.const("save to a file (--output scan.json), or drop the conflicting flag.")
-    return _typed(message), _typed(hint)
 
 
 def save_not_local() -> tuple[SafeText, SafeText]:
@@ -399,14 +349,19 @@ def scan_failed_atomic(exc: AtomicWriteError) -> SafeText:
     )
 
 
-def scan_failed_table(table: str, cause_class: str) -> SafeText:
-    """`cause_class` is the class name the engine reports for the failing read."""
+def scan_failed_table(cause_class: str) -> SafeText:
+    """A source that would not read, by its role. `cause_class` is the class name the engine
+    reports for the failing read.
+
+    The table name is left out: for a positional file it is made from the file name the user
+    typed (`1marker.parquet` becomes `t_1marker`), so no comparison with the operand can be
+    trusted to catch it."""
     from decoy_engine.safe_output import SafeText
 
     return _typed(
         SafeText.literal_template(
-            "scan failed: table {table}: {cause}",
-            texts={"table": name_text(table), "cause": name_text(cause_class)},
+            "scan failed: a source file could not be read ({cause})",
+            texts={"cause": name_text(cause_class)},
         )
     )
 
@@ -432,25 +387,18 @@ def model_cannot_run(source: str, model_id: str) -> SafeText:
 # --- `decoy scan fields|show|diff` ------------------------------------------------------------
 
 
-def looks_like_raw_data(place: Locator) -> SafeText:
+def looks_like_raw_data() -> SafeText:
+    """Fixed wording: the typed locator is never shown, only its role."""
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(SafeText.const("the scan file looks like raw data, not a saved scan JSON."))
+
+
+def scan_it_first() -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return _typed(
-        SafeText.literal_template(
-            "{name} looks like raw data, not a saved scan JSON.",
-            texts={"name": place_text(Locator(place.name))},
-        )
-    )
-
-
-def scan_it_first(place: Locator) -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    return _typed(
-        SafeText.literal_template(
-            "scan it first: decoy scan {file} --has-header --output scan.json",
-            texts={"file": place_text(place)},
-        )
+        SafeText.const("scan it first: decoy scan SOURCE --has-header --output scan.json")
     )
 
 
@@ -460,33 +408,26 @@ def pass_scan_json() -> SafeText:
     return _typed(SafeText.const("pass the JSON file produced by decoy scan --output scan.json"))
 
 
-def load_not_found(place: Locator) -> SafeText:
+def load_not_found() -> SafeText:
+    """The refusal of a scan that is not there. It names no file: a missing operand is never
+    shown, since it may be a connection string or a bare token."""
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(SafeText.const("could not open the scan: file not found."))
+
+
+def load_bad_json() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(SafeText.const("could not parse the scan file as JSON."))
+
+
+def load_failed(exc: BaseException) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return _typed(
         SafeText.literal_template(
-            "could not open {file}: file not found.", texts={"file": place_text(place)}
-        )
-    )
-
-
-def load_bad_json(place: Locator) -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    return _typed(
-        SafeText.literal_template(
-            "could not parse {file} as JSON.", texts={"file": place_text(place)}
-        )
-    )
-
-
-def load_failed(place: Locator, exc: BaseException) -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    return _typed(
-        SafeText.literal_template(
-            "could not load {file} ({label}).",
-            texts={"file": place_text(place), "label": label_of(exc)},
+            "could not load the scan file ({label}).", texts={"label": label_of(exc)}
         )
     )
 
@@ -518,12 +459,11 @@ def remote_not_local(code: str) -> SafeText:
     )
 
 
-def field_not_in_scan(field: str) -> SafeText:
+def field_not_in_scan() -> SafeText:
+    """Fixed wording. The rejected word is not a name the scan knows, so it is never shown."""
     from decoy_engine.safe_output import SafeText
 
-    return _typed(
-        SafeText.literal_template("Field {field} not in scan.", texts={"field": name_text(field)})
-    )
+    return _typed(SafeText.const("Field not in scan."))
 
 
 def did_you_mean(name: str) -> SafeText:
@@ -533,14 +473,10 @@ def did_you_mean(name: str) -> SafeText:
     return _typed(SafeText.literal_template("did you mean {name}", texts={"name": name_text(name)}))
 
 
-def list_fields(place: Locator) -> SafeText:
+def list_fields() -> SafeText:
     from decoy_engine.safe_output import SafeText
 
-    return _typed(
-        SafeText.literal_template(
-            "list all fields with decoy scan fields {file}", texts={"file": place_text(place)}
-        )
-    )
+    return _typed(SafeText.const("list all fields with decoy scan fields SCAN"))
 
 
 def diff_arguments() -> SafeText:

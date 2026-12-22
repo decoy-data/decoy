@@ -110,7 +110,7 @@ $ decoy run [OPTIONS] [CONFIG]
 * `-v, --verbose`: Enable debug-level CLI logs on stderr.
 * `--master-key TEXT`: 64-char hex master key for keyed deterministic SYNTHETIC GENERATION only (generate_columns:). Same key + same --key-label always yield bitwise-identical generated output across runs and machines. Reads DECOY_MASTER_KEY env var when omitted; without either, generation falls back to the legacy seeded path (per-input deterministic but not portable). With a key, global_settings.seed is not used for generated tables (masked tables still use it). This flag does NOT affect masking -- masking&#x27;s keyed determinism is configured separately via &#x27;--mask-secret&#x27; (or the pipeline YAML&#x27;s &#x27;global_settings.mask_secret_ref&#x27;), never this flag or its env var. See: decoy explain keys.  [env var: DECOY_MASTER_KEY]
 * `--mask-secret TEXT`: env:NAME or file:/PATH pointing at a &gt;=32-byte mask secret for keyed masking (mask: strategies -- fpe, hash, date_shift, and others). Independent of --master-key (which is generation-only). Sets &#x27;global_settings.mask_secret_ref&#x27; for this run; an error if the YAML already sets it. Explicit flag only -- it deliberately has NO env var, because the ref it carries (e.g. &#x27;env:DECOY_MASK_SECRET&#x27;) already indirects through the environment; a second env layer would absorb the raw exported secret as this flag&#x27;s value. Without a secret, a keyed strategy is refused before any output: exit 1, reason code keyed_strategy_requires_secret. See: decoy explain keys.
-* `--chunked`: Stream the source through the engine chunk-by-chunk, for inputs too large to load whole. Works for mask configs whose every strategy is value-keyed (hash, fpe, redact, truncate, text_redact, date_shift, bucketize), plus deterministic faker columns and categorical columns that declare a namespace and their categories in config (deterministic, or non-deterministic with string categories only, weights the engine can build chunk-safe (very uneven weights such as [1, 1e-9, 1, 1] are refused), and a `when` condition only in the engine&#x27;s supported form on text or null columns); the rows and values match a plain run, and a CSV target is byte-identical (except that an empty Parquet source leaves an existing CSV target untouched, where a plain run writes a header). A Parquet target writes each chunk separately, so its file bytes can differ with --chunk-size. Sources are read in their declared format (csv, parquet or fixed_width) and targets are written as csv or parquet; a fixed_width target and a CSV target in a zip or tar archive are refused with --chunked. See: decoy explain chunked.
+* `--chunked`: Stream the source through the engine chunk-by-chunk, for inputs too large to load whole. Works for mask configs whose every strategy is value-keyed (hash, fpe, redact, truncate, text_redact, date_shift, bucketize), plus deterministic faker columns and categorical columns whose categories are declared in config (the namespace defaults to mask.categorical when omitted; the labels are all strings, all int64-range integers or all floats, weights the engine can build chunk-safe (very uneven weights such as [1, 1e-9, 1, 1] are refused), and a `when` condition only in the engine&#x27;s supported form, whose predicate columns hold text or null); the rows and values match a plain run, and a CSV target is byte-identical (except that an empty Parquet source leaves an existing CSV target untouched, where a plain run writes a header). A Parquet target writes each chunk separately, so its file bytes can differ with --chunk-size. Sources are read in their declared format (csv, parquet or fixed_width) and targets are written as csv or parquet; a fixed_width target and a CSV target in a zip or tar archive are refused with --chunked. See: decoy explain chunked.
 * `--chunk-size INTEGER RANGE`: Rows per chunk in --chunked mode (default 100000).  [x&gt;=1]
 * `--max-memory SIZE`: Memory budget for the out-of-core route, such as 8GiB, or auto. Overrides DECOY_MAX_MEMORY and settings.json. Default auto: 25% of the memory ceiling. Ignored by --chunked.
 * `--threads N`: Worker threads for the native and out-of-core routes, or auto. Overrides DECOY_THREADS and settings.json. Default auto: the usable CPUs. Also sets the native kernel threads of a --chunked run.
@@ -118,13 +118,13 @@ $ decoy run [OPTIONS] [CONFIG]
 * `--key-label TEXT`: Stable namespace string for the --master-key generation key hierarchy (synthetic generation only, not masking). Required when --master-key is set. Pick something durable (e.g. &#x27;customers_q4&#x27;); changing it produces different generated output. CLI flag only -- PipelineConfig forbids unknown top-level keys, so there is no YAML equivalent.
 * `--evidence-out PATH`: Write a local evidence manifest (JSON) to this path after a successful run. The manifest records pipeline hash, input/output file fingerprints, run metadata, and row counts/timings/warnings where available (these are omitted for --chunked runs). It does NOT contain raw data values. Use `decoy report verify` to check the manifest against current files. See: decoy report show.
 * `--no-library`: Store no record of this run in the project&#x27;s record library (.decoy/library). By default a successful run stores its evidence record there; DECOY_LIBRARY=off does the same for every command.
-* `--result PATH`: Write the run result document (JSON, the `result` member of --json) to this path, whatever the outcome: success, refusal, error or Ctrl-C. The path follows the same rules as --evidence-out: it may not equal an output, the quarantine file, --evidence-out or --vault, and may not sit under the project&#x27;s out/ folder. An existing file is replaced. A failed write is a warning and does not change the exit code. Not accepted with --all.
+* `--result PATH`: Write the run result document (JSON, the `result` member of --json) to this path, whatever the outcome: success, refusal, error or Ctrl-C. The path follows the same rules as --evidence-out: it may not equal an output, the quarantine file, --evidence-out or --vault, and may not sit under the project&#x27;s out/ folder. An existing file is replaced. A failed write is a warning and does not change the exit code. Not accepted with --all. A flag conflict found from the command line alone (exit 2) writes no result: the run never started.
 * `--integrity-out PATH`: Write the post-scan integrity report (post_scan.integrity: true) to this path, replacing any file there. Default: &lt;first target&#x27;s folder&gt;/&lt;config stem&gt;.post-scan.json. Written for a blocked run too.
 * `--out-dir DIR`: Write relative output paths into DIR instead of a new run folder under out/&lt;pipeline&gt;/. DIR is relative to the current folder and is made owner-only if missing. No run id, LATEST or current link; files there are overwritten. Absolute output paths are unchanged.
 * `--notify TEXT`: Notify a channel after the run reaches its terminal state. Repeatable. Spec is &#x27;kind:target&#x27;: webhook:&lt;url&gt;, slack:&lt;url&gt;, email:&lt;address&gt;. Best-effort: a channel failure never changes the run&#x27;s exit code. Webhook signing key from DECOY_NOTIFY_WEBHOOK_SECRET (unsigned if unset); SMTP from DECOY_NOTIFY_SMTP_HOST/_PORT/_USER/_PASS/_FROM. Nothing is persisted to .decoy/workspace.json -- targets and secrets are flags/env only, never written to disk.
 * `--notify-on [success|failure|always]`: Which terminal outcome(s) to notify on: success, failure, or always.  [default: always]
-* `--native`: Require that a compiled native kernel actually executed. Refuses up front (no run) on --chunked or a generate/mixed config, or on an absent/broken decoy-engine-native companion. Refuses AFTER the run, before any output is written, if the job finished without positive compiled-kernel evidence (e.g. an FK table or a table masked only with passthrough/redact/truncate). It never falls back. A refusal from the native checks before or after the run exits 1, carries a native_require_* reason code in --json and writes no output. Codes: native_require_not_a_candidate, native_require_vault_active, native_require_absent (or another companion status), native_require_no_evidence. Mutually exclusive with --no-native. See: decoy explain native.
-* `--no-native`: Force the legacy pandas adapter, bypassing the unified slice entirely -- the documented rollback for native-on-when-present. Mutually exclusive with --native. See: decoy explain native.
+* `--native`: Require that a compiled native kernel actually executed. Refuses up front (no run) on a generate/mixed config, or on an absent/broken decoy-engine-native companion. Refuses AFTER the run, before any output is written, if the job finished without positive compiled-kernel evidence (e.g. an FK table or a table masked only with passthrough/redact/truncate). It never falls back. A refusal from the native checks before or after the run exits 1, carries a native_require_* reason code in --json and writes no output. Codes: native_require_not_a_candidate, native_require_vault_active, native_require_absent (or another companion status), native_require_no_evidence. Mutually exclusive with --no-native and with --chunked (exit 2; --chunked gives native_require_not_a_candidate). See: decoy explain native.
+* `--no-native`: Force the legacy pandas adapter, bypassing the unified slice entirely -- the documented rollback for native-on-when-present. Mutually exclusive with --native (exit 2). See: decoy explain native.
 * `--explain-plan`: After the run, show the EXECUTION ROUTE the engine chose (sequential / full_frame / out_of_core) and why, from the result&#x27;s execution_plan metrics. This is the route decision, NOT the per-column masking rationale -- for that, use `decoy validate compile --explain` (pre-run). Default off; report-only, never changes the exit code.
 * `--fidelity`: After the run, show a QUICK inline distribution-fidelity check per mask table (marginal grade/score), from the result&#x27;s fidelity_reports metrics. A low grade NEVER fails the run. For the fuller post-hoc grade, use `decoy report fidelity`. Default off; report-only. Not supported with --chunked.
 * `--check-output`: After the run, run the post-execution validator suite over the masked output and show its results (findings + quality summary), from the result&#x27;s quality metrics. Warn-only: findings are reported but the run still exits 0. Use --check-output-enforce to exit with findings. Default off. Not supported with --chunked.
@@ -170,7 +170,7 @@ Examples:
 
   decoy run pipeline.yaml --chunked
     Stream a large single-table mask in bounded memory. It can run compiled
-    kernels; the Route line says chunked stream (native), (pandas) or (mixed).
+    kernels; the Route line says chunked (native), (python) or (mixed).
     (See: decoy explain substrate.)
 
   decoy run pipeline.yaml --json
@@ -508,6 +508,11 @@ Use this inside a project (`decoy project new DIR`) to get a working pipeline yo
 end to end, then edit the rules to match your data. The wizard is the only interactive
 prompt in the CLI -- every other command is one-shot.
 
+A key-named column found in two or more csv or parquet files is set to `hash` in one
+namespace per group, for the files where it is stored as text or as a whole number (one
+shape per group). A float or timezone-naive timestamp copy of that key gets no `hash` and a
+note says why; the other copies can still form a group. Check each `# REVIEW:` line.
+
 **Usage**:
 
 ```console
@@ -521,11 +526,11 @@ $ decoy init [OPTIONS] [NAME|FILE...]
 **Options**:
 
 * `--source TEXT`: The data to scaffold from, when NAME is given.
-* `-o, --output TEXT`: Write the pipeline here instead of pipelines/NAME/pipeline.decoy, in or outside a project. The name picks the kind: .decoy, .yaml or .yml. Use `-` to write to stdout.
+* `-o, --output TEXT`: Write the pipeline here instead of pipelines/NAME/pipeline.decoy, in or outside a project. The name picks the kind: .decoy, .yaml or .yml. Use `-` to write to stdout (not with --json: exit 2).
 * `--yaml`: Write YAML instead of .decoy (a scan scaffold or a preset). Not with a .decoy -o name.
-* `--preset TEXT`: Skip the preset prompt and use this template directly.
+* `--preset TEXT`: Skip the preset prompt and use this template directly. Not with a scan flag (exit 2).
 * `--has-header / --no-header`: Required for every CSV: does row 1 hold the column names? (as `decoy scan`)
-* `--column-names TEXT`: Comma-separated names for one headerless CSV.
+* `--column-names TEXT`: Comma-separated names for one headerless CSV (needs --no-header: exit 2).
 * `--format [delimited|parquet|fixed-width]`: Input format: delimited, parquet or fixed-width (one file).
 * `--layout TEXT`: Layout spec (YAML or JSON) for fixed-width input.
 * `--rows INTEGER`: Rows to scan per file (default 10000); 0 reads all.
@@ -777,7 +782,7 @@ $ decoy show [OPTIONS] KIND [NAME]
 
 * `-o, --output PATH`: (schema only) Write the schema to this file instead of stdout.
 * `--json`: Emit a JSON record instead of human output.
-* `--yaml`: (template only) Print the YAML body instead of the .decoy body.
+* `--yaml`: (template only) Print the YAML body instead of the .decoy body. Any other kind: exit 2.
 * `-q, --quiet`: Suppress stdout. Errors still go to stderr.
 * `-v, --verbose`: Enable debug-level CLI logs on stderr.
 * `--help`: Show this message and exit.
@@ -1593,7 +1598,7 @@ $ decoy scan diff [OPTIONS] [OLD] [NEW]
 
 **Options**:
 
-* `--latest`: Compare the two newest scan records of the library (OLD and NEW are left out).
+* `--latest`: Compare the two newest scan records of the library (OLD and NEW are left out; giving them is exit 2).
 * `--library DIR`: Library folder that holds scan records (default: the project&#x27;s .decoy).
 * `--strict`: Exit 4 on drift -- any PII bucket bumped up, any new high-PII field, or any new quasi-identifier group.
 * `--table TEXT`: Table to read when the saved scan holds more than one.

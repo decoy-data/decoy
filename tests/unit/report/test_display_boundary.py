@@ -302,13 +302,13 @@ def test_rows_26_38_field_names_use_the_displayed_key(
     assert str(caught.value) == message
 
 
-def test_row_40_parse_refusal_names_the_displayed_file(tmp_path: Path) -> None:
+def test_row_40_parse_refusal_names_no_file(tmp_path: Path) -> None:
     bad = tmp_path / "https:" / "h" / "hook" / "TOKEN"
     bad.parent.mkdir(parents=True)
     bad.write_text("{not json", encoding="utf-8")
     with pytest.raises(ManifestError) as caught:
         read_manifest(bad)
-    assert caught.value.message.startswith("could not parse (remote location) as JSON: ")
+    assert caught.value.message == "could not parse the manifest as JSON: not valid JSON"
     assert str(caught.value) == caught.value.message
     assert "TOKEN" not in caught.value.message
 

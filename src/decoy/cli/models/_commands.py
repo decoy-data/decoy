@@ -17,6 +17,7 @@ from decoy._safe_messages import label_of, message_of
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.models import _text
 from decoy.cli.models._errors import DP_NOTE, ModelsError
+from decoy.distribution.layout import managed_home
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, setup_output
 from decoy.ui.theme import accent, hint, success
 
@@ -201,5 +202,6 @@ def install_command(
             f"(spaCy {result.runtime_version}).",
             markup=False,
         )
-        if not doc["dp_certified_environment"]:
+        # The note is about packages added to this environment; a managed runtime adds none.
+        if not doc["dp_certified_environment"] and managed_home() is None:
             state.console.print(hint("note:"), DP_NOTE, markup=False)

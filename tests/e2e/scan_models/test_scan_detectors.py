@@ -188,7 +188,58 @@ def test_a_model_that_cannot_load_refuses_before_a_table_is_read(people: Path) -
     doc = json.loads(result.stdout)
     assert doc["code"] == refused.reason
     expected = hint(ModelStatus("classifier", "lgbm-v1", False, None, None, refused.reason, "pack"))
-    assert doc["hint"] == expected
+    assert doc["hint"] == str(expected)
+
+
+@pytest.mark.parametrize("switch", [True, False], ids=["strict", "plain"])
+def test_an_unavailable_ner_model_refuses_with_its_install_hint(
+    people: Path, monkeypatch: pytest.MonkeyPatch, switch: bool
+) -> None:
+    from decoy_engine import ModelStatus, ModelUnavailableError
+    from decoy_engine.detection.ner import DEFAULT_NER_MODEL
+
+    from decoy.cli.models import hint
+
+    if not switch:
+        monkeypatch.delenv("DECOY_TEST_STRICT_PLAIN_TEXT")
+    refused = ModelUnavailableError("ner_unavailable", cause="import")
+    with mock.patch("decoy_engine.load_detectors", side_effect=refused):
+        result = _scan(people, "--detectors", "regex,ner", "--json")
+
+    assert result.exit_code == 1, result.output
+    doc = json.loads(result.stdout)
+    assert doc["code"] == refused.reason
+    expected = hint(
+        ModelStatus("ner", DEFAULT_NER_MODEL, False, None, None, refused.reason, "import")
+    )
+    assert doc["hint"] == str(expected) == "run `decoy models install ner`."
+
+
+@pytest.mark.parametrize("json_", [True, False], ids=["json", "human"])
+def test_report_integrity_refuses_an_unavailable_ner_model_with_the_install_hint(
+    json_: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import typer
+    from decoy_engine import ModelStatus
+    from decoy_engine.detection.ner import DEFAULT_NER_MODEL
+
+    from decoy.cli.io import report_detectors
+    from decoy.ui.output import setup_output
+
+    refused = ModelStatus("ner", DEFAULT_NER_MODEL, False, None, None, "ner_unavailable", "import")
+    config = {"post_scan": {"detectors": ["regex", "ner"]}}
+    with (
+        mock.patch("decoy.cli.io._integrity_report._load", return_value=(None, refused)),
+        pytest.raises(typer.Exit) as raised,
+    ):
+        report_detectors(setup_output(json_, False, False), config)
+    assert raised.value.exit_code == 1
+    out, err = capsys.readouterr()
+    if json_:
+        doc = json.loads(out)
+        assert (doc["code"], doc["hint"]) == ("ner_unavailable", "run `decoy models install ner`.")
+    else:
+        assert "hint: run `decoy models install ner`." in _flat(err)
 
 
 def test_a_disabled_classifier_names_its_reason_and_hint(

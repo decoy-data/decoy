@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 import typer
 import yaml
 
-from decoy import _mask_secret_guidance
+from decoy import _mask_secret_guidance, operands
 from decoy._atomic import ATOMIC_TARGET_EXISTS, AtomicWriteError
 from decoy._atomic_batch import LocalTarget
 from decoy._safe_messages import text_of
@@ -55,6 +55,7 @@ from decoy.cli.project import (
     publish_init_files,
     refuse,
     refuse_unusable_names,
+    refuse_unusable_sources,
     report_scaffold,
     resolve_destination,
     scaffold_kind,
@@ -69,11 +70,19 @@ from decoy.cli.scanning import (
     NER_MODEL_OPTION,
     is_fixed_width_path,
 )
+from decoy.cli.usage import NameOrFilesRefusal
 from decoy.templates import get_template
 from decoy.templates import template_names as _template_names
-from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, setup_output
+from decoy.ui import prompt
+from decoy.ui.output import (
+    OutputMode,
+    OutputState,
+    emit_error,
+    emit_json,
+    error_context,
+    setup_output,
+)
 from decoy.ui.theme import accent, code, hint, success
-from decoy.ui.usage_text import TypedBadParameter, safe_text_class
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
@@ -213,7 +222,7 @@ def _render(preset: str, input_path: str | None, output_path: str | None) -> str
     """
     template = get_template(preset)
     if template is None:
-        raise PresetTemplateError(init_text.unknown_preset(preset))
+        raise PresetTemplateError(init_text.unknown_preset())
     body = template.body
     if preset in _PATHED_PRESETS and input_path and output_path:
         body = _replace_yaml_path(body, "sources", input_path)
@@ -304,7 +313,7 @@ def _scaffold_source(input_file: Path) -> dict[str, Any]:
     path = str(input_file)
     kind = SOURCE_SUFFIXES.get(suffix)
     if kind is None:
-        raise UnsupportedSourceError(init_text.unsupported_extension(suffix))
+        raise UnsupportedSourceError(init_text.unsupported_extension())
     file_format, delimiter = kind
     if file_format == "parquet":
         return {"type": "file", "format": "parquet", "path": path}
@@ -336,7 +345,7 @@ def _init(
         help=(
             "Write the pipeline here instead of pipelines/NAME/pipeline.decoy, in or outside "
             "a project. The name picks the kind: .decoy, .yaml or .yml. Use `-` to write to "
-            "stdout."
+            "stdout (not with --json: exit 2)."
         ),
         show_default=False,
     ),
@@ -348,7 +357,7 @@ def _init(
     preset: str = typer.Option(
         None,
         "--preset",
-        help="Skip the preset prompt and use this template directly.",
+        help="Skip the preset prompt and use this template directly. Not with a scan flag (exit 2).",
         autocompletion=init_presets,
     ),
     has_header: bool | None = typer.Option(
@@ -357,7 +366,9 @@ def _init(
         help="Required for every CSV: does row 1 hold the column names? (as `decoy scan`)",
     ),
     column_names: str | None = typer.Option(
-        None, "--column-names", help="Comma-separated names for one headerless CSV."
+        None,
+        "--column-names",
+        help="Comma-separated names for one headerless CSV (needs --no-header: exit 2).",
     ),
     fmt: InputFormat | None = typer.Option(
         None, "--format", help="Input format: delimited, parquet or fixed-width (one file)."
@@ -391,6 +402,11 @@ def _init(
     Use this inside a project (`decoy project new DIR`) to get a working pipeline you can run
     end to end, then edit the rules to match your data. The wizard is the only interactive
     prompt in the CLI -- every other command is one-shot.
+
+    A key-named column found in two or more csv or parquet files is set to `hash` in one
+    namespace per group, for the files where it is stored as text or as a whole number (one
+    shape per group). A float or timezone-naive timestamp copy of that key gets no `hash` and a
+    note says why; the other copies can still form a group. Check each `# REVIEW:` line.
     """
     state = setup_output(json_, quiet, verbose)
     given = list(tokens or [])
@@ -403,13 +419,14 @@ def _init(
     )
     scanned = classify_tokens(state, given, source, preset, options)  # before placement
     if len(given) > 1 and (source is not None or not all(Path(t).is_file() for t in given)):
-        raise TypedBadParameter(
-            lambda: safe_text_class().const("Give one NAME, or only data files; not both.")
-        )
+        raise NameOrFilesRefusal()
     kind, kind_refusal = scaffold_kind(out, yaml_)  # decided once, before any read
+    many = len(given) > 1 or scanned
+    # The classified source is admitted by `_source_check` inside placement; the explicit extra
+    # files are admitted here, before placement derives a name or path from any of them.
+    refuse_unusable_sources(state, [source, *(given[1:] if many else [])])
     # Placement is settled before anything is read, asked or written. Several files, an explicit
     # --format or a fixed-width suffix make the tokens inputs, never names; the name comes from file 1.
-    many = len(given) > 1 or scanned
     argument, destination = resolve_destination(
         state,
         None if many else (given[0] if given else None),
@@ -481,11 +498,11 @@ def _init(
         emit_error(
             state,
             "init",
-            init_text.unknown_preset(preset),
+            init_text.unknown_preset(),
             hint=(
                 init_text.did_you_mean_preset(guess[0]) if guess else init_text.list_presets_hint()
             ),
-            context={"preset": preset, "did_you_mean": guess[0] if guess else None},
+            context=error_context(did_you_mean=operands.owned(guess[0]) if guess else None),
         )
         raise typer.Exit(code=EXIT_INPUT)
 
@@ -497,8 +514,7 @@ def _init(
         state,
         [out],
         yes=yes,
-        refuse_existing=lambda p: _refuse_overwrite(state, p),
-        shown=lambda _p: shown,
+        refuse_existing=lambda: _refuse_overwrite(state),
     )
 
     # A source named with a template: its paths go into the pathed presets.
@@ -539,22 +555,15 @@ def _init(
 
     if preset is None:
         choices = " | ".join(_template_names())
-        chosen = (
-            typer.prompt(
-                f"Preset ({choices})",
-                default="minimal",
-            )
-            .strip()
-            .lower()
-        )
+        chosen = prompt.ask(f"Preset ({choices})", default="minimal").strip().lower()
         while chosen not in _template_names():
             emit_error(
                 state,
                 "init",
-                init_text.unknown_preset(chosen),
+                init_text.unknown_preset(),
                 hint=init_text.pick_preset_hint(_template_names()),
             )
-            chosen = typer.prompt("Preset", default="minimal").strip().lower()
+            chosen = prompt.ask("Preset", default="minimal").strip().lower()
     else:
         chosen = preset
 
@@ -563,14 +572,21 @@ def _init(
             # Defaults are the template's own paths, so Enter writes what --quiet writes.
             body = _render(chosen, None, None)
             template_in = _template_path(body, "sources")
-            typed_in = typer.prompt(
-                "Input CSV path", default=str(input_file) if input_file else template_in
+            # A default built from the input file the user named is an operand: the question
+            # names its role, and Enter still takes it.
+            typed_in = prompt.ask(
+                "Input CSV path",
+                default=str(input_file) if input_file else template_in,
+                hide_default=input_file is not None,
             )
-            output_path = typer.prompt(
-                "Output CSV path", default=given_out or _template_path(body, "targets")
+            output_path = prompt.ask(
+                "Output CSV path",
+                default=given_out or _template_path(body, "targets"),
+                hide_default=given_out is not None,
             )
             # Raw strings first: a URL (and any credential in it) must not reach a Path or the YAML.
             refuse_unusable_names(state, [typed_in, output_path])
+            refuse_unusable_sources(state, [typed_in])
             # A typed path is relative to the current folder; the YAML lives elsewhere. Only the
             # template's own placeholder, accepted unchanged, is written as it is, and the YAML
             # then reads it from its own folder, so that is the file to protect.
@@ -623,13 +639,15 @@ def _write_yaml(
 def _source_check(
     state: OutputState, preset: str | None, fmt: InputFormat | None
 ) -> Callable[[Path], object]:
-    """The suffix check a source gets before placement (fixed text for an unknown suffix).
+    """The check a classified source gets before placement: table-identity admission, then the
+    suffix rule (fixed text for an unknown suffix).
 
     A scan reads any suffix that `--format` or a fixed-width suffix names, so it skips those;
     generate reads no suffix; any other preset keeps the strict rule.
     """
 
     def check(path: Path) -> object:
+        refuse_unusable_sources(state, [str(path)])
         scan = preset is None and (fmt is not None or is_fixed_width_path(path))
         return None if scan or preset == "generate" else _supported_format(state, path)
 
@@ -660,22 +678,18 @@ def _preset_paths(
     return source_text(source, destination), target_text(source, file_format)
 
 
-def _refuse_overwrite(state: OutputState, out: Path) -> NoReturn:
+def _refuse_overwrite(state: OutputState) -> NoReturn:
     """`--json` and `--quiet` cannot ask before overwriting: refuse and name the flag."""
-    message, hint_text = init_text.already_exists(out)
-    emit_error(state, "init", message, hint=hint_text)
+    emit_error(state, "init", init_text.output_exists(), hint=init_text.output_exists_hint())
     raise typer.Exit(code=EXIT_INPUT)
 
 
 def _template_to_stdout(state: OutputState, preset: str | None, kind: ScaffoldKind) -> None:
     """`-o -` with a template: the text alone on stdout, every other line on stderr.
 
-    No wizard: its prompts would land on stdout beside the text. `--json` also wants stdout,
-    so the two are refused.
+    No wizard: its prompts would land on stdout beside the text. `--json` also wants stdout;
+    the flag table refuses that pair from argv before this runs.
     """
-    if state.mode is OutputMode.json:
-        emit_error(state, "init", init_text.stdout_with_json())
-        raise typer.Exit(code=EXIT_INPUT)
     chosen = preset or "minimal"
     rendered = _render_preset(state, chosen, None, None, kind)
     sys.stdout.write(rendered.text)

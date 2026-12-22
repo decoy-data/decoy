@@ -62,9 +62,9 @@ def test_explain_keys_key_length_matches_master_key_help() -> None:
     assert "32-byte hex" not in _topic("keys")["body"]
 
 
-def test_explain_transforms_faker_says_equal_values_get_different_fakes() -> None:
+def test_explain_transforms_faker_says_equal_values_get_equal_fakes() -> None:
     body = " ".join(_topic("transforms")["body"].split())
-    assert "equal source values get different fakes unless the column is deterministic" in body
+    assert "equal source values get equal fakes under the mask key" in body
 
 
 def test_explain_modes_has_no_v1_history_line() -> None:

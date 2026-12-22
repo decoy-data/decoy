@@ -105,7 +105,7 @@ def test_a_model_that_cannot_load_refuses_before_any_source_is_read(tmp_path: Pa
     assert [m["code"] for m in doc["messages"]] == ["classifier_unavailable"]
     expected = hint(ModelStatus("classifier", "lgbm-v1", False, None, None, refused.reason, "pack"))
     assert expected is not None
-    assert expected in doc["messages"][0]["message"]
+    assert str(expected) in doc["messages"][0]["message"]
     assert not default_report(tmp_path).exists()
 
 

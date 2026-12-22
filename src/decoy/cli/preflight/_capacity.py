@@ -139,7 +139,8 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
         PlanCompileError,
         parse_pipeline_config,
     )
-    from decoy_engine.safe_output import render_failure
+
+    from decoy._safe_messages import failure_text
 
     # Narrow catches only (R3): the estimator is the first read that parses a source, so a
     # corrupt file (`capacity_source_unprofilable`) or a column the config and file disagree on
@@ -156,7 +157,7 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
             # engine's own, so `decoy run` agrees on every code. Render it like the
             # INSUFFICIENT verdict below: a FAIL that trips EXIT_CAPACITY.
             acc.capacity_insufficient = True
-            detail = render_failure(exc)
+            detail = failure_text(exc)
             acc.add_fail(
                 name=CAPACITY_CHECK,
                 message=_text.insufficient(detail),
@@ -179,7 +180,7 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
         acc.add_fail(
             name="source.declared_columns",
             message=_text.declared_columns_refused(
-                str(exc.code), _refused_source(raw), render_failure(exc)
+                str(exc.code), _refused_source(raw), failure_text(exc)
             ),
             location=config_place(exc.path, raw).location,
             code=exc.code,

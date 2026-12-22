@@ -53,6 +53,15 @@ def test_pipeline_name_and_settings() -> None:
     }
 
 
+def test_decoy_file_without_seed_compiles() -> None:
+    """AT-C3: no `seed` is fine and writes no `seed` key; `seed 7` is kept; the code is gone."""
+    from decoy._text_codes import CODES
+
+    assert "seed" not in _config(_BASE.replace("  seed 42\n", ""))["global_settings"]
+    assert _config(_BASE.replace("seed 42", "seed 7"))["global_settings"]["seed"] == 7
+    assert "lang.seed_missing" not in CODES
+
+
 def test_pipeline_name_is_optional() -> None:
     assert "name" not in _config(_BASE.replace("pipeline demo", "pipeline"))
 
@@ -152,7 +161,6 @@ def test_comments_are_ignored() -> None:
     [
         (_BASE.replace("decoy 1", "decoy 2"), "lang.version", 1),
         (_BASE.replace("ssn : redact", "ssn ; redact"), "lang.syntax", 7),
-        (_BASE.replace("  seed 42\n", ""), "lang.seed_missing", 3),
         (_BASE.replace("seed 42", "seed 42\n  seed 43"), "lang.setting_repeated", 5),
         (_with_rule("ssn : redcat"), "lang.unknown_strategy", 7),
         (_with_rule("ssn : redact\n    keep ssn"), "lang.column_repeated", 8),
@@ -203,7 +211,7 @@ def test_compile_errors_carry_a_code_and_a_line(text: str, code: str, line: int)
 
 
 def test_unknown_strategy_suggests_the_nearest_name() -> None:
-    assert _errors(_with_rule("ssn : redcat"))[0].hint == "did you mean `redact`?"
+    assert str(_errors(_with_rule("ssn : redcat"))[0].hint) == "did you mean `redact`?"
 
 
 def test_every_problem_in_a_table_is_reported_together() -> None:
@@ -279,7 +287,7 @@ def test_a_condition_the_engine_refuses_is_reported_on_the_condition() -> None:
         7,
         text.splitlines()[6].index("country") + 1,
     )
-    assert "compares one column" in problem.hint
+    assert "compares one column" in str(problem.hint)
 
 
 def test_let_carries_its_condition() -> None:
@@ -337,19 +345,19 @@ def test_a_table_without_shaping_has_no_transforms_key() -> None:
 def test_a_generator_in_a_masked_table_is_refused(rule: str) -> None:
     problem = _errors(_with_rule(f"{rule}\n    ssn : redact"))[0]
     assert (problem.code, problem.span.line) == ("lang.generator_in_masked_table", 7)
-    assert "`generate` table" in problem.hint
+    assert "`generate` table" in str(problem.hint)
 
 
 @pytest.mark.parametrize("word", ["or", "limit", "keep", "drop"])
 def test_a_language_word_as_a_column_name_gets_a_quoting_hint(word: str) -> None:
     problem = _errors(_with_rule(f"ssn : redact when a == 1\n    {word} : hash"))[0]
     assert problem.code == "lang.syntax"
-    assert f"write '{word}'" in problem.hint
+    assert f"write '{word}'" in str(problem.hint)
     assert _columns(f"ssn : redact when a == 1\n    '{word}' : redact")[1]["name"] == word
 
 
 def test_a_missing_value_does_not_get_the_quoting_hint() -> None:
-    assert "write '" not in _errors(_BASE.replace("seed 42", "seed"))[0].hint
+    assert "write '" not in str(_errors(_BASE.replace("seed 42", "seed"))[0].hint)
 
 
 def test_settings_block_takes_any_setting_by_its_engine_name() -> None:
@@ -426,7 +434,7 @@ def test_a_rule_ending_in_a_question_mark_is_reported_as_unreviewed() -> None:
     )
     problems = _errors(_with_rule(rule))
     assert [(p.code, p.span.line) for p in problems] == [("lang.unreviewed", n) for n in (7, 8, 9)]
-    assert "remove the `?`" in problems[0].hint
+    assert "remove the `?`" in str(problems[0].hint)
     assert _lowered(_with_rule(rule)) == _lowered(_with_rule(rule.replace(" ?", "")))
 
 

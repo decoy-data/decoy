@@ -104,8 +104,6 @@ def export_command(
             cutoff = None
         if cutoff is None:
             cmd.fail(refusal_text.since_invalid())
-    if ref is not None and (kind is not None or since is not None):
-        cmd.fail(refusal_text.ref_with_filters())
     root = cmd.root(library)
     opened = cmd.library(root.path)
     caught: Exception | None = None

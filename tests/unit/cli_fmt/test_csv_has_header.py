@@ -65,7 +65,9 @@ def test_init_scaffold_source_states_has_header(tmp_path: Path, suffix: str) -> 
 def test_demo_pipeline_csv_source_states_has_header(tmp_path: Path) -> None:
     from decoy.cli.demo import _build_pipeline_yaml
 
-    config = yaml.safe_load(_build_pipeline_yaml(tmp_path / "in.csv", tmp_path / "out.csv"))
+    config = yaml.safe_load(
+        _build_pipeline_yaml(tmp_path / "in.csv", tmp_path / "out.csv", tmp_path / "s")
+    )
     sources = _csv_sources(config)
     assert sources
     assert all(s.get("has_header") is True for s in sources)

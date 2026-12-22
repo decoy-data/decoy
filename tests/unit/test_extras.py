@@ -8,6 +8,8 @@ CLI-level behavior (exit codes, message shape) this logic feeds.
 
 from __future__ import annotations
 
+import sys
+
 import pytest
 from tests.csv_sources import csv_source
 
@@ -17,6 +19,7 @@ from decoy.cli.extras import (
     _match_extra,
     check_cloud_endpoints,
     check_cloud_endpoints_supported,
+    check_geo_extra,
     plan_compile_error_fields,
     require_extra,
     translate_missing_extra,
@@ -36,11 +39,12 @@ class TestMatchExtra:
 
     def test_cryptography_is_not_mapped(self) -> None:
         # cryptography is a base engine dependency (FF1's
-        # AES-256 backend), not optional -- vault is a pyproject-only
-        # compatibility alias with no _MODULE_TO_EXTRA entry, so a real
-        # cryptography import failure is never mislabeled as "install
-        # [vault]" when it's actually a genuine broken install.
+        # AES-256 backend), not optional, so a real cryptography import
+        # failure is a genuine broken install, never a missing extra.
         assert _match_extra("cryptography") is None
+
+    def test_h3_maps_to_geo(self) -> None:
+        assert _match_extra("h3") == "geo"
 
     def test_dotted_prefix_match(self) -> None:
         # "google.cloud" is the registered key; a deeper submodule import
@@ -299,10 +303,11 @@ class TestTranslateNerUnavailable:
         # directly) is real coverage too, but this is the shape that
         # actually reaches the CLI; see tests/e2e/test_ner_missing_extra.py
         # for the full end-to-end proof through a real compile.
+        from decoy_engine import reasons
         from decoy_engine.plan import PlanCompileError
 
         exc = PlanCompileError(
-            code="ner_spacy_not_installed",
+            code=reasons.provider.NER_SPACY_NOT_INSTALLED,
             path="tables.customers.columns.notes.provider_config.ner",
             message="spaCy is not installed",
         )
@@ -327,10 +332,13 @@ class TestPlanCompileErrorFields:
     NER-rewrite check four times."""
 
     def test_ner_spacy_not_installed_is_rewritten(self) -> None:
+        from decoy_engine import reasons
         from decoy_engine.plan import PlanCompileError
 
         exc = PlanCompileError(
-            code="ner_spacy_not_installed", path="tables.x.columns.y", message="spaCy missing"
+            code=reasons.provider.NER_SPACY_NOT_INSTALLED,
+            path="tables.x.columns.y",
+            message="spaCy missing",
         )
         code, message = plan_compile_error_fields(exc, None)
         assert code == "missing_extra"
@@ -351,3 +359,38 @@ class TestPlanCompileErrorFields:
         assert code == "unknown_provider"
         # The engine's message is not shown: a coded error shows its catalog text.
         assert str(message) == "Unknown provider."
+
+
+def _geo_config(geo_type: str) -> dict:
+    return {
+        "tables": [
+            {
+                "name": "t",
+                "columns": [
+                    {
+                        "name": "p",
+                        "strategy": "geo_generalize",
+                        "provider_config": {"type": geo_type},
+                    }
+                ],
+            }
+        ]
+    }
+
+
+class TestCheckGeoExtra:
+    def test_lat_lng_without_h3_names_the_geo_extra(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setitem(sys.modules, "h3", None)
+        with pytest.raises(MissingExtraError) as caught:
+            check_geo_extra(_geo_config("lat_lng"))
+        assert caught.value.extra == "geo"
+        assert "pip install decoy-cli[geo]" in str(caught.value)
+
+    def test_zip_mode_needs_no_h3(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setitem(sys.modules, "h3", None)
+        check_geo_extra(_geo_config("zip"))
+
+    def test_odd_shapes_are_ignored(self) -> None:
+        check_geo_extra({})
+        check_geo_extra({"tables": {"a": 1}})
+        check_geo_extra({"tables": [{"columns": "x"}, 3]})

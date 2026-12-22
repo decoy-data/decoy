@@ -89,7 +89,15 @@ def _double(base: type[Exception] | None, code: str):
         self.code, self.message = code, message
 
     bases = (MaskSecretError,) if base is None else (MaskSecretError, base)
-    cls = type("_Double", bases, {"__init__": _init, "__str__": lambda self: self.message})
+    namespace: dict[str, object] = {"__init__": _init, "__str__": lambda self: self.message}
+    if base is not None and hasattr(base, "message") and isinstance(base.message, property):
+        # Engine 0.28.19 makes `ExecutionError` text a checked read-only property and refuses a
+        # subclass that overrides `__str__`: the double takes the registry text for its code.
+        def _checked_init(self, *, code: str, message: str) -> None:
+            base.__init__(self, code=code, message=message)  # type: ignore[misc]
+
+        namespace = {"__init__": _checked_init}
+    cls = type("_Double", bases, namespace)
 
     def _raise(*_a, **_k):
         raise cls(code=code, message=f"{CANARY} {TEST_MASK_SECRET_REF}")
@@ -219,11 +227,9 @@ def test_unreadable_masked_csv_prints_the_type_only(
         result = runner.invoke(app, ["unmask", str(cfg), str(masked), *extra])
         assert result.exit_code == EXIT_INPUT, result.output
         flat = " ".join(result.output.split())
-        assert "could not read the masked file: ParserError" in flat
+        assert "could not read the masked file: Exception" in flat
         if extra:
-            assert (
-                json.loads(result.stdout)["error"] == "could not read the masked file: ParserError"
-            )
+            assert json.loads(result.stdout)["error"] == "could not read the masked file: Exception"
         squashed = "".join(result.output.split())
         for needle in (CANARY, masked.name, str(masked), str(masked.parent)):
             assert "".join(needle.split()) not in squashed, (needle, result.output)

@@ -29,6 +29,7 @@ from decoy.lang._codes import (
     REFERENCE_NOT_ALLOWED,
 )
 from decoy.lang._errors import Diagnostic, SourceMap, diagnostic
+from decoy.lang._hints import fixed_hint
 
 
 @dataclass(frozen=True)
@@ -118,7 +119,7 @@ def _shaped(
             diagnostic(
                 BLOCK_ARGUMENTS,
                 block.positional[len(shape.positional)].span,
-                "write the other values as `key: value` options",
+                fixed_hint("gen_options"),
                 kind=block.kind,
                 count=len(shape.positional),
                 takes=takes,
@@ -146,7 +147,7 @@ def _expect(
             diagnostic(
                 EXPECT_ARGUMENT,
                 block.positional[0].span,
-                "write a column as `table.column` and a setting as `key: value`",
+                fixed_hint("expect"),
             )
         )
         return
@@ -176,7 +177,7 @@ def _namespace(
     assert block.name is not None
     declared = config.setdefault("namespaces", {})
     if block.name.text in declared:
-        problems.append(diagnostic(BLOCK_REPEATED_NAMESPACE, block.name.span, name=block.name.text))
+        problems.append(diagnostic(BLOCK_REPEATED_NAMESPACE, block.name.span))
         return
     spans[("namespaces", block.name.text)] = block.span
     declared[block.name.text] = {

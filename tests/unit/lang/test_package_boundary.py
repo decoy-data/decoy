@@ -23,6 +23,8 @@ ALLOWED: set[tuple[str, str]] = {
     ("_errors.py", "decoy._safe_messages"),
     # F31-LANG-BOUNDARY 2026-12-13: the count slot for typed messages.
     ("_errors.py", "decoy._safe_slots"),
+    # F31 AC1h S5: hints are typed text, built from literals.
+    ("_hints.py", "decoy._safe_messages"),
     ("_convert.py", "decoy._display"),
 }
 

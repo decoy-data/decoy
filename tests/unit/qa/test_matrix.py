@@ -10,7 +10,7 @@ import random
 from pathlib import Path
 
 import pytest
-from scripts.qa import matrix as mx
+from scripts.qa.matrix import plan as mx
 
 ROOT = Path(__file__).resolve().parents[3]
 MATRICES = {m.name: m for m in mx.load(ROOT / "docs/qa/matrix.toml")}
@@ -241,11 +241,7 @@ def test_a_malformed_matrix_file_is_refused(text: str) -> None:
 def test_no_expected_pass_run_matches_a_refusal_rule() -> None:
     """Walk the printed run list against the rules read straight from the TOML, not the classes."""
     import json
-
-    try:
-        import tomllib
-    except ModuleNotFoundError:  # Python 3.10
-        import tomli as tomllib
+    import tomllib
 
     raw = tomllib.loads((ROOT / "docs/qa/matrix.toml").read_text(encoding="utf-8"))
     for block in raw["matrix"]:
@@ -291,9 +287,13 @@ def test_standalone_kinds_reach_the_json() -> None:
 
 
 def test_chunked_refuses_the_vault_flag_not_the_vault_column() -> None:
-    """The product gate reads the live flag (`ctx.vault`), so the vault-column mix runs chunked."""
-    gate = (ROOT / "src/decoy/cli/run/_prepare.py").read_text(encoding="utf-8")
-    assert "if ctx.chunked and ctx.vault is not None:" in gate
+    """The flag table refuses the `--vault` flag with `--chunked`, so the vault-column mix runs chunked."""
+    from decoy.cli.usage._flag_rules import FLAG_RULES
+
+    assert any(
+        r.path == "run" and r.kind == "exclusive" and set(r.flags) == {"--chunked", "--vault"}
+        for r in FLAG_RULES
+    )
     mask = MATRICES["mask"]
     vault_mix = "redact with vault column"
     pair = {"chunked": "--chunked", "strategy_mix": vault_mix}

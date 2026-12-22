@@ -111,7 +111,9 @@ def test_the_scan_sees_both_shapes_in_a_scratch_module() -> None:
     assert violations({"scratch.py": clean}) == []
 
 
-CARRIERS = {"TypedBadParameter", "ParameterRefusal", "NoSuchCommand"}
+# `NameOrFilesRefusal` is `decoy init`'s own carrier: it builds its text lambda inside the class.
+CARRIERS = {"TypedBadParameter", "ParameterRefusal", "NoSuchCommand", "NameOrFilesRefusal"}
+_BUILDS_ITS_OWN_TEXT = {"NoSuchCommand", "NameOrFilesRefusal"}
 _PLAIN_USAGE = {"BadParameter", "UsageError", "BadOptionUsage", "MissingParameter"}
 
 
@@ -131,7 +133,7 @@ def usage_raises(sources: dict[str, str]) -> tuple[dict[str, int], list[str]]:
                 cls = fn.id if isinstance(fn, ast.Name) else getattr(fn, "attr", "")
                 if cls in CARRIERS and not name.endswith("ui/usage_text.py"):
                     found[f"{name}::{func.name}"] = found.get(f"{name}::{func.name}", 0) + 1
-                    if cls != "NoSuchCommand" and not (
+                    if cls not in _BUILDS_ITS_OWN_TEXT and not (
                         call.args and isinstance(call.args[0], ast.Lambda)
                     ):
                         problems.append(f"{name}:{call.lineno}: {cls} needs a lambda first")

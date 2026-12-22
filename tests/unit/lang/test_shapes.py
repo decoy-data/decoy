@@ -143,7 +143,7 @@ def test_as_on_hash_is_shape_not_read() -> None:
     assert problem.code == "lang.shape_not_read"
     assert "hash" in problem.message
     assert problem.hint is not None
-    assert "remove `as`" in problem.hint
+    assert "remove `as`" in str(problem.hint)
     assert _where(problem) == (_RULE_LINE, _RULE_COLUMN + len("ssn "))
 
 
@@ -152,7 +152,7 @@ def test_as_integer_on_date_shift_is_wrong_family() -> None:
     assert problem.code == "lang.shape_wrong_family"
     assert "date_shift" in problem.message
     assert problem.hint is not None
-    assert "as date(" in problem.hint
+    assert "as date(" in str(problem.hint)
     assert _where(problem) == (_RULE_LINE, _RULE_COLUMN + len("d "))
 
 
@@ -160,7 +160,7 @@ def test_as_decimal_on_top_code_is_wrong_family() -> None:
     [problem] = _problems("n as decimal(precision: 9, scale: 2) : top_code(upper: 5)")
     assert problem.code == "lang.shape_wrong_family"
     assert problem.hint is not None
-    assert "as integer" in problem.hint
+    assert "as integer" in str(problem.hint)
     assert _where(problem) == (_RULE_LINE, _RULE_COLUMN + len("n "))
 
 
@@ -168,7 +168,7 @@ def test_as_on_a_strategy_that_needs_no_declaration_is_wrong_family() -> None:
     [problem] = _problems("n as integer : fpe(radix: 10)")
     assert problem.code == "lang.shape_wrong_family"
     assert problem.hint is not None
-    assert "remove `as`" in problem.hint
+    assert "remove `as`" in str(problem.hint)
 
 
 def test_the_rule_is_checked_after_a_let_is_resolved() -> None:
@@ -231,9 +231,9 @@ def test_a_shape_with_the_wrong_arguments_is_shape_unknown(written: str) -> None
 
 def test_an_error_names_no_value_from_the_program() -> None:
     [problem] = _problems("n as 'secret_word_1' : top_code(upper: 5)")
-    assert "secret_word_1" not in problem.message + (problem.hint or "")
+    assert "secret_word_1" not in problem.message + str(problem.hint or "")
     [problem] = _problems("n as decimal(precision: secret_word_3, scale: 1) : bucketize(width: 5)")
-    assert "secret_word_3" not in problem.message + (problem.hint or "")
+    assert "secret_word_3" not in problem.message + str(problem.hint or "")
 
 
 def test_every_problem_in_a_table_is_reported() -> None:

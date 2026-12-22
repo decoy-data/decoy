@@ -8,6 +8,7 @@ Passes (each writes one JSON file into out_dir):
   names.json      function names defined in more than one module
   cochange.json   file pairs that change together in git history
 """
+
 from __future__ import annotations
 
 import ast
@@ -68,8 +69,12 @@ class _Normalize(ast.NodeTransformer):
 
 
 def _strip_docstring(body):
-    if body and isinstance(body[0], ast.Expr) and isinstance(getattr(body[0], "value", None), ast.Constant) \
-            and isinstance(body[0].value.value, str):
+    if (
+        body
+        and isinstance(body[0], ast.Expr)
+        and isinstance(getattr(body[0], "value", None), ast.Constant)
+        and isinstance(body[0].value.value, str)
+    ):
         return body[1:]
     return body
 
@@ -86,24 +91,36 @@ def shape_pass(sources):
             n_nodes = sum(1 for stmt in body for _ in ast.walk(stmt))
             if n_nodes < MIN_SHAPE_NODES:
                 continue
-            clone = ast.Module(body=[ast.parse(ast.unparse(s)).body[0] for s in body], type_ignores=[])
+            clone = ast.Module(
+                body=[ast.parse(ast.unparse(s)).body[0] for s in body], type_ignores=[]
+            )
             norm = _Normalize().visit(clone)
             digest = hashlib.sha1(ast.dump(norm).encode()).hexdigest()[:16]
-            groups[digest].append({
-                "path": path, "name": node.name, "line": node.lineno,
-                "end": node.end_lineno, "nodes": n_nodes,
-            })
+            groups[digest].append(
+                {
+                    "path": path,
+                    "name": node.name,
+                    "line": node.lineno,
+                    "end": node.end_lineno,
+                    "nodes": n_nodes,
+                }
+            )
     out = []
     for digest, sites in groups.items():
         files = {s["path"] for s in sites}
         if len(sites) < 2:
             continue
-        out.append({
-            "hash": digest, "sites": sites, "n_sites": len(sites), "n_files": len(files),
-            "nodes": sites[0]["nodes"],
-            "dup_lines": sum(s["end"] - s["line"] + 1 for s in sites[1:]),
-        })
-    out.sort(key=lambda g: (-g["nodes"] * (g["n_sites"] - 1)))
+        out.append(
+            {
+                "hash": digest,
+                "sites": sites,
+                "n_sites": len(sites),
+                "n_files": len(files),
+                "nodes": sites[0]["nodes"],
+                "dup_lines": sum(s["end"] - s["line"] + 1 for s in sites[1:]),
+            }
+        )
+    out.sort(key=lambda g: -g["nodes"] * (g["n_sites"] - 1))
     return out
 
 
@@ -131,7 +148,17 @@ def _dotted(node):
     return None
 
 
-BUILTIN_PRIMITIVES = {"open", "print", "input", "eval", "exec", "hash", "id", "compile", "__import__"}
+BUILTIN_PRIMITIVES = {
+    "open",
+    "print",
+    "input",
+    "eval",
+    "exec",
+    "hash",
+    "id",
+    "compile",
+    "__import__",
+}
 
 
 def calls_pass(sources, own_prefixes):
@@ -157,11 +184,15 @@ def calls_pass(sources, own_prefixes):
     out = []
     for target, files in by_target.items():
         pkgs = {str(Path(f).parent) for f in files}
-        out.append({
-            "target": target, "n_files": len(files), "n_packages": len(pkgs),
-            "n_calls": sum(len(v) for v in files.values()),
-            "files": {f: lines for f, lines in sorted(files.items())},
-        })
+        out.append(
+            {
+                "target": target,
+                "n_files": len(files),
+                "n_packages": len(pkgs),
+                "n_calls": sum(len(v) for v in files.values()),
+                "files": {f: lines for f, lines in sorted(files.items())},
+            }
+        )
     out.sort(key=lambda t: (-t["n_packages"], -t["n_files"]))
     return out
 
@@ -174,26 +205,52 @@ def names_pass(sources):
                 if node.name.startswith("__") or node.name in {"main", "_main"}:
                     continue
                 body = _strip_docstring(node.body)
-                by_name[node.name].append({
-                    "path": path, "line": node.lineno, "end": node.end_lineno,
-                    "args": [a.arg for a in node.args.posonlyargs + node.args.args + node.args.kwonlyargs],
-                    "stmts": len(body),
-                })
+                by_name[node.name].append(
+                    {
+                        "path": path,
+                        "line": node.lineno,
+                        "end": node.end_lineno,
+                        "args": [
+                            a.arg
+                            for a in node.args.posonlyargs + node.args.args + node.args.kwonlyargs
+                        ],
+                        "stmts": len(body),
+                    }
+                )
     out = []
     for name, sites in by_name.items():
         files = {s["path"] for s in sites}
         if len(files) < 2:
             continue
-        out.append({"name": name, "n_files": len(files), "sites": sites,
-                    "lines": sum(s["end"] - s["line"] + 1 for s in sites)})
+        out.append(
+            {
+                "name": name,
+                "n_files": len(files),
+                "sites": sites,
+                "lines": sum(s["end"] - s["line"] + 1 for s in sites),
+            }
+        )
     out.sort(key=lambda g: (-g["n_files"], -g["lines"]))
     return out
 
 
 def cochange_pass(root: Path, sub: str, max_files_per_commit=25, min_together=6):
     log = subprocess.run(
-        ["git", "-C", str(root), "log", "--no-merges", "--name-only", "--pretty=format:@@%h", "--", sub],
-        capture_output=True, text=True, check=True).stdout
+        [
+            "git",
+            "-C",
+            str(root),
+            "log",
+            "--no-merges",
+            "--name-only",
+            "--pretty=format:@@%h",
+            "--",
+            sub,
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
     commits = []
     for block in log.split("@@")[1:]:
         lines = [ln for ln in block.splitlines()[1:] if ln.endswith(".py") and ln.startswith(sub)]
@@ -212,13 +269,34 @@ def cochange_pass(root: Path, sub: str, max_files_per_commit=25, min_together=6)
             continue
         if Path(a).parent == Path(b).parent:
             continue  # same package co-change is expected
-        out.append({"a": a, "b": b, "together": n, "a_total": solo[a], "b_total": solo[b],
-                    "coupling": round(n / min(solo[a], solo[b]), 2)})
+        out.append(
+            {
+                "a": a,
+                "b": b,
+                "together": n,
+                "a_total": solo[a],
+                "b_total": solo[b],
+                "coupling": round(n / min(solo[a], solo[b]), 2),
+            }
+        )
     out.sort(key=lambda p: (-p["coupling"], -p["together"]))
     # wide commits: one change that had to touch many packages
     wide_log = subprocess.run(
-        ["git", "-C", str(root), "log", "--no-merges", "--name-only", "--pretty=format:@@%h %s", "--", sub],
-        capture_output=True, text=True, check=True).stdout
+        [
+            "git",
+            "-C",
+            str(root),
+            "log",
+            "--no-merges",
+            "--name-only",
+            "--pretty=format:@@%h %s",
+            "--",
+            sub,
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
     wide = []
     for block in wide_log.split("@@")[1:]:
         head, *rest = block.splitlines()
@@ -247,9 +325,15 @@ def main():
     shape = results["shape"]
     print(f"{root.name}: {len(sources)} files, {loc} lines")
     print(f"  shape groups: {len(shape)}  duplicated lines: {sum(g['dup_lines'] for g in shape)}")
-    print(f"  external call targets in >=5 packages: {sum(1 for t in results['calls'] if t['n_packages'] >= 5)}")
-    print(f"  names in >=2 files: {len(results['names'])}  in >=4 files: {sum(1 for n in results['names'] if n['n_files'] >= 4)}")
-    print(f"  cochange pairs: {len(results['cochange']['pairs'])}  wide commits: {len(results['cochange']['wide_commits'])}")
+    print(
+        f"  external call targets in >=5 packages: {sum(1 for t in results['calls'] if t['n_packages'] >= 5)}"
+    )
+    print(
+        f"  names in >=2 files: {len(results['names'])}  in >=4 files: {sum(1 for n in results['names'] if n['n_files'] >= 4)}"
+    )
+    print(
+        f"  cochange pairs: {len(results['cochange']['pairs'])}  wide commits: {len(results['cochange']['wide_commits'])}"
+    )
 
 
 if __name__ == "__main__":

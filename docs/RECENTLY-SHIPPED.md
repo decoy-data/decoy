@@ -11,6 +11,141 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-21 (merge catch-up)
+
+Merges from 2026-12-18 to 2026-12-21 that had no entry yet, and six row closes. PR numbers overlap between repos, so each entry names its repo.
+
+- Engine #1137 (2026-12-21): Nested columns join value-keyed masking (MASK-VALUE-KEYED S6, the last slice).
+- Engine #1135 (2026-12-21): `formula` draws are keyed on the source value (MASK-VALUE-KEYED S5).
+- Engine #1133 (2026-12-21): Faker pool integer picks stay exact (EXACT-PRODUCED-INTS E5).
+- Engine #1134 (2026-12-21): `code_set` keeps failed-row integers exact (EXACT-PRODUCED-INTS E6).
+- Engine #1130 (2026-12-21): Engine refusals carry only the registry summary (F31 V1 fix). It is in no release yet.
+- CLI #694 (2026-12-21): Gate and loader refusals show only registered summaries (F31 V1 fix).
+- Engine #1131 (2026-12-20): Nested integer types that were proven stay the same through a read (NESTED-SOURCE-EXACT E3).
+- Engine #1132 (2026-12-20): `code_set` is keyed on the source value (MASK-VALUE-KEYED S4).
+- Engine #1126 (2026-12-20): `redact` and `joint_mask` keep integers exact beside nulls (EXACT-PRODUCED-INTS E4).
+- Engine #1129 (2026-12-20): Composite groups are value-keyed, and integer keys stay exact (MASK-VALUE-KEYED S3).
+- Engine #1127 (2026-12-20): Integers in nested source columns stay exact (NESTED-SOURCE-EXACT E2).
+- Engine #1128 (2026-12-20): A sentry approval is armed again when its decision text changes.
+- Engine #1122 (2026-12-20): Gated text categoricals give one output type.
+- Engine #1125 (2026-12-20): Test: the `c_hr_selfref` testflight golden that was recorded on Linux is restored.
+- CLI #693 (2026-12-20): A URL glued to a bare share has its userinfo hidden (F31).
+- Engine #1124 (2026-12-19): Companion CI fails a hung test by name.
+- Engine #1123 (2026-12-19): `derived` integers stay exact (EXACT-PRODUCED-INTS E1).
+- Engine #1121 (2026-12-19): Test: the native tests expect the witnessed backend after engine #1102. This fixed the red nightly companion run (3 CI-E2).
+- Engine #1120 (2026-12-19): Engine release 0.28.18 (PRE-FREEZE).
+- Engine #1119 (2026-12-19): Gated writes keep one safe column type.
+- CLI #692 (2026-12-19): Python 3.10 and 3.11 compatibility code is removed (PRE-FREEZE C-PY-b).
+- CLI #691 (2026-12-19): Test: the run boundary budget for ROUTE-OUTPUT-AGREE (REL-C1).
+- CLI #690 (2026-12-19): Every CLI error sink takes typed text only (F31).
+- CLI #688 (2026-12-18): Language, subset and compile refusals are typed (F31).
+- CLI #689 (2026-12-18): Typed crash text; rejected names are no longer echoed (F31).
+- CLI #687 (2026-12-18): `notify status` redacts the whole recipient list (F31).
+- CLI #685 (2026-12-18): The last copies of exception text in CLI errors are typed (F31 AC3b).
+- CLI #683 (2026-12-18): The CLI Python floor is 3.12 (PRE-FREEZE C-PY-a).
+- CLI #684 (2026-12-18): Error locations hide namespace keys (KEY-ONE NS-LOC).
+- CLI #682 (2026-12-18): Evidence manifest refusals print typed text (F31 AC3b).
+- CLI #681 (2026-12-18): The run card and `decoy explain` name each column's draw (KEY-ONE C4).
+- CLI #680 (2026-12-18): Pipeline, project and fit refusals print typed text (F31 AC3b).
+- CLI #679 (2026-12-18): Roadmap: row status sync, and two exact-integer rows added.
+- Engine #1045 (2026-12-18): `measure_checkpoint` measures one file (row 85, F23 resume, engine half).
+- Engine #1118 (2026-12-18): Docs: secret, nested and namespace guidance for value-keyed masking (KEY-ONE E4b).
+- Engine #1111 (2026-12-18): The value-keyed categorical follows one output-type rule (MASK-VALUE-KEYED S2).
+- Engine #1117 (2026-12-18): Reference docs for value-keyed masking (KEY-ONE E4).
+- Engine #1116 (2026-12-18): A memory refusal carries its counts (MEMLIMIT-REFUSE M5e).
+- Engine #1115 (2026-12-18): A linked sequential job is refused before the whole read when it cannot fit (MEMLIMIT-REFUSE M4).
+- Engine #1114 (2026-12-18): `explain_pipeline` is plan-only and never runs the probe (ROUTE-OUTPUT-AGREE E3).
+- Engine #1102 (2026-12-18): The result reports the route and backend that actually ran (ROUTE-OUTPUT-AGREE E2).
+- Rows KEY-ONE, VAULT-EXIT-ABORT, NESTED-SOURCE-EXACT, POST-VALIDATE-JSON and QA-BETA are closed (2026-12-21). KEY-ONE includes MASK-VALUE-KEYED S1 to S6, which ended with engine #1137. S2 to S6 reach CLI users with the repin to engine 0.28.19.
+- Row 88 F44 CLI half is closed for 1.0 (2026-12-21). The upgrade preflight and `decoy upgrade --bundle` moved to Later row 78 (decided 2026-12-12).
+- The 1.0 part of EXPR-ENGINE is logged as closed (engine #932 and #948, closed 2026-12-08). The rest stays in 1.x.
+- NO-OWN-VALUE S3b (a person `sex` member and a pair check) moved to 1.x as a Later row (decided 2026-12-21). NO-OWN-VALUE and GEO-KEEP are now 1.0 rows in the masking group.
+
+## 2026-12-17 (merge catch-up)
+
+Merges that had no entry yet.
+
+- Engine #1113 (2026-12-17): `auto` sequential foreign-key jobs are priced with a one-way floor against the host or cgroup limit (MEMLIMIT-REFUSE M3).
+- CLI #678 (2026-12-17): The mask key is admitted before any source read, and template seeds are dropped (KEY-ONE C3).
+- Engine #1058 (2026-12-17): The engine Python floor is 3.12 (PRE-FREEZE PF-2).
+- Engine #1110 (2026-12-17): The source-read sentry parses each file once (NIGHTLY-SENTRY).
+- Engine #1109 (2026-12-17): Test: the signed-evidence manifest records the #1087 digest.
+
+## 2026-12-16 (merge catch-up)
+
+Merges that had no entry yet, and three row closes.
+
+- CLI #671 (2026-12-16): Roadmap: adds PATTERN-GEN and INIT-DDL as 1.x rows.
+- CLI #667 (2026-12-16): Roadmap: adds the REPO-CLEANUP branch holds table.
+- Engine #1097 (2026-12-16): Repeated Parquet names are refused alike on PyArrow 24 and 26 (PRE-FREEZE PF-1b).
+- Engine #1107 (2026-12-16): One-to-one placement refuses excluded value ids (NO-OWN-VALUE).
+- Engine #1108 (2026-12-16): Test: the keyed faker ignores the job seed.
+- CLI #670 (2026-12-16): Typed error text for `tokenize`, `unmask` and `report vault`; no cell value, exception text or refused path reaches the output (F31 AC1h S3).
+- CLI #672 (2026-12-16): The `vault`, `report` and `fit` commands keep a withheld file name or path out of their error text (F31 AC1h S4).
+- CLI #282 (2026-12-16): The installer can verify release signatures with `ssh-keygen` when OpenSSL 3 is absent (MAC-V1a). A stock Mac also needs the published `.sshsig` files.
+- CLI #673 (2026-12-16): Test only. One test no longer patches every file read, which left about 20 later tests in the same worker failing.
+- Engine #1105 (2026-12-16): A linked job refused on its byte estimate now names the estimate, the estimate with the 30% margin, the budget and the host memory limit; when the host limit is unknown, the old message stays (MEMLIMIT-REFUSE M2).
+- Engine #1095 (2026-12-16): One route plan, built before dispatch, feeds the explain block, the `route` progress event and a new `route_plan` quality metric (ROUTE-OUTPUT-AGREE E1).
+- Row 24zo (CI-SELECT-GAP) is closed (2026-12-16): `engine-gate/verdict` is a required status check on engine main.
+- Rows INIT-FK-KEYS and CSV-READ-ONCE are closed in 1.0 (2026-12-16). Their E1b and estimate parts moved to 1.x.
+- CLI #663 (2026-12-16): Roadmap: row 94 names the post-publish docs check as its last step.
+- Engine #1104 (2026-12-16): A linked job with no subset that falls back to the in-memory path reads each CSV once, not twice (CSV-READ-ONCE).
+- Engine #1096 (2026-12-16): Engine release 0.28.17.
+- CLI #660 (2026-12-16): Error text at CLI error sinks must be marked, and new unmarked text fails the sentry (F31 AC1h S0).
+- CLI #662 (2026-12-16): Fixed fallback text in the CLI has its own checked type, `FallbackText` (F31 AC1h S1).
+- CLI #661 (2026-12-16): Language refusals carry checked text from the point where the text is made (F31 AC1h S2).
+- CLI #664 (2026-12-16): `decoy init` prints one counts-only line when it sets shared key groups to hash, so users know to check them (INIT-FK-KEYS C1a).
+- Engine #1106 (2026-12-16): Each starter column gets a short note, and the header has a legend that explains each note kind once (INIT-REVIEW-QUIET E1).
+- CLI #665 (2026-12-16): Roadmap: adds INIT-REVIEW-QUIET to 1.0.
+- Engine #1103 (2026-12-16): One-to-one placement for value-keyed faker pools is added; nothing calls it yet (MASK-VALUE-KEYED S2b).
+- Engine #1088 (2026-12-16): The positional faker draw moves into its own module (NO-OWN-VALUE R1a).
+- CLI #657 (2026-12-15): The offline install bundle carries every optional extra, and every wheel passes a licence check before the bundle is built.
+- CLI #656 (2026-12-15): Roadmap: ticks the 12-14 and 12-15 merges and logs shipped work.
+- Engine #1094 (2026-12-15): macOS peak memory is read in bytes, and `openat2` test cases skip off Linux.
+- Engine #1098 (2026-12-15): Deterministic faker name and email values are drawn from pools keyed on the mask key (MASK-VALUE-KEYED S1b).
+- Engine #1093 (2026-12-15): The linked-job capacity refusals come from one factory, with the same codes (MEMLIMIT-REFUSE M1).
+- Engine #1085 (2026-12-15): uint64 dictionary columns keep converting on both Arrow pins (PRE-FREEZE PF-1).
+- CLI #658 (2026-12-15): QA-BETA: the matrix runner runs each cell in a sandbox with one layout inventory (S4).
+- Engine #1100 (2026-12-15): In-memory Parquet reads use Arrow-owned buffers, which fixes a crash at interpreter exit (VAULT-EXIT-ABORT E2).
+- CLI #647 (2026-12-14): The installer puts the `decoy` launcher on `PATH` through its own env files, without rewriting shell startup files.
+- Engine #1086 (2026-12-14): The default `faker` rule is value-keyed, so one source value always masks to one output value (KEY-ONE E3).
+- Engine #1089 (2026-12-14): Plan: memory-limit refusal and reading a CSV once.
+- Engine #1084 (2026-12-14): `RunTuning` holds the six `run_pipeline` rollout switches in one options object (PRE-FREEZE E2a).
+- CLI #642 (2026-12-14): The exit constant `EXIT_USAGE` is renamed `EXIT_INPUT`; the exit code stays 1 (PRE-FREEZE X-A0).
+- Engine #1083 (2026-12-14): Test: the companion route-corpus golden is refreshed and hash equality is pinned.
+- Engine #1090 (2026-12-14): Plan: route output agrees with what ran (ROUTE-OUTPUT-AGREE).
+- CLI #641 (2026-12-14): Repin to decoy-engine 0.28.16.
+- CLI #643 (2026-12-13): Language errors (`fmt`, `convert`, `check`) carry only checked text, so a config value cannot reach their messages (F31).
+- Engine #1078 (2026-12-13): Two legacy reason codes get final names, `route.dispatcher_off` and a new `safe_output` code, and the old names stay as tombstones (PRE-FREEZE E1).
+- Engine #985 (2026-12-10): Native runs use all usable CPUs by default, with at least 16,384 non-null rows per batch range (NATIVE-THREADS-DEFAULT S1b).
+- Engine #1027 (2026-12-09): Positional faker draws come from a keyed row-number PRF, so a native run gives the same output at any thread count and chunk size (NATIVE-THREADS-DEFAULT S2c and S2d).
+- CLI #559 (2026-12-08): Repin to decoy-engine 0.28.13.
+- CLI #566 (2026-12-08): Record: how far `decoy run` streams and what it costs, measured from 1M to 16M rows (RUN-STREAM M1b).
+- CLI #561 (2026-12-08): `decoy run --chunked` runs the same pipeline call as a plain run in strict stream mode, and the engine refuses before reading a row if it cannot stream the job (RUN-STREAM S2a).
+- CLI #562 (2026-12-08): `decoy explain chunked` and the `--chunked` help describe the strict stream, and a new check guards the one-pipeline rule (RUN-STREAM S2b).
+- Engine #1024 (2026-12-08): Engine release 0.28.13.
+- Engine #1025 (2026-12-08): A safe failure renderer, `render_failure`, builds failure text from the registry and never quotes the exception (F31 AE1b3).
+- CLI #565 (2026-12-08): Test: the chunked leak test matches leaked cells as whole tokens, which fixes a red main.
+- Engine #1007 (2026-12-07): The last test-only re-exports leave the native dispatch module (24zk PROP-SHIMS), which closes that row.
+- CLI #551 (2026-12-07): Roadmap: closes 24zk PROP-SHIMS and DATE-SHIFT-TYPED.
+- CLI #553 (2026-12-07): Roadmap: closes BUCKET-TOPCODE-NATIVE.
+- CLI #552 (2026-12-07): Roadmap: closes GEN-PER-COLUMN and RATCHET-GROWTH.
+- Engine #996 (2026-12-06): Test: two tests expect mixed routing for a table with one Python-only column, which turns the native-companion job green.
+
+## 2026-12-15
+
+- Engine #1091 (`ff0f5ca6`, 2026-12-15): MASK-VALUE-KEYED S1: unseeded generation is deterministic; random output is opt-in.
+- CLI #655 (`d057c7a1`, 2026-12-15): PRE-FREEZE X-B2: seven more flag-only checks move onto the `FLAG_RULES` table and exit 2 before any read.
+- Engine #1092 (`1a7612d6`, 2026-12-15): The merge gate runs on Linux runners only (decided 2026-12-14). Maintenance, no row.
+
+## 2026-12-14
+
+- CLI #648 (`fdb749f0`, 2026-12-14): `decoy validate --json` and `validate config --json` write one document on every path (PRE-FREEZE VJ).
+- CLI #649 (`2e83d7ee`, 2026-12-14): `--post-validate` is renamed `--check-output` with no alias (PRE-FREEZE F1).
+- CLI #650 (`b61673ee`, 2026-12-14): Usage errors never echo typed values, and `--json` writes one document (PRE-FREEZE X-A3 S1a).
+- CLI #651 (`d2f70f52`, 2026-12-14): Fresh-install smoke runbook, readiness rows and gates (row 93, GC-0b).
+- CLI #652 (`731ca75e`, 2026-12-14): Every crash exits 3 with one document (PRE-FREEZE X-A2).
+
 ## 2026-12-12 (merge catch-up)
 
 Merges that had no entry yet. No row closed in this pass.

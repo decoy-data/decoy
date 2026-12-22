@@ -231,7 +231,10 @@ def test_a_forbidden_path_is_an_input_refusal(
         assert result.exit_code == 1, (argv, result.output)
         assert "Usage:" not in result.output
         if " ".join(path) in json_leaf_commands():
-            as_json = runner.invoke(app, [*argv, "--json"])
+            # `convert --json` needs `--output` (a flag rule), so the case gives one.
+            needs_o = path == ("convert",) and "--output" not in argv and "-o" not in argv
+            extra = ["-o", "out.yaml"] if needs_o else []
+            as_json = runner.invoke(app, [*argv, *extra, "--json"])
             assert as_json.exit_code == 1, (argv, as_json.output)
             doc = json.loads(as_json.stdout)
             assert (doc["status"], doc["code"]) == ("error", code), doc

@@ -283,7 +283,7 @@ reason = "Opens a project marker, claim or LATEST read-only after an lstat check
 
 [[row]]
 file = "cli/run/_prepare.py"
-function = "prepare"
+function = "_stage_and_load"
 sink = "tempfile.mkdtemp"
 ordinal = 1
 output_kind = "not-run"
@@ -584,8 +584,8 @@ reason = "`--vault`, staged beside the vault and linked in"
 output_kind = "vault"
 
 [[row]]
-file = "cli/run/_result.py"
-function = "_write_file"
+file = "cli/run/_result_file.py"
+function = "write_file"
 sink = "write_local_target"
 ordinal = 1
 disposition = "entry"

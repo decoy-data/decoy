@@ -11,13 +11,8 @@ updating both the pins and the ledger rows.
 from __future__ import annotations
 
 import hashlib
-import sys
+import tomllib
 from pathlib import Path
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 LAYOUT = Path(__file__).resolve().parent
 ROOT = LAYOUT.parents[2]

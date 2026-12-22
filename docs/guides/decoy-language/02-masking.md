@@ -31,10 +31,25 @@ They come in this order, each optional.
 | Word | What it does |
 |---|---|
 | `in <namespace>` | Columns in the same namespace turn equal inputs into equal outputs. Use one name across tables for values that must still match. `hash`, `fpe` and `tokenize` need one; the engine checks this when it plans the run. |
-| `deterministic` | For `faker`, `categorical` and `shuffle`: equal inputs give equal outputs. Without it the value depends on the row's position. |
-| `positional` | For `faker` only: the value depends on the row's position, not on the input. Use it for a column where equal inputs do not need equal outputs. It takes the place of `deterministic`; the two cannot be written together. It is the same as `deterministic: false` in YAML. |
+| `deterministic` | For `categorical`, draw by source value. A plain `faker` rule already draws by value. For `shuffle`, repeat a namespace-scoped permutation. Equal inputs can still receive different outputs. |
+| `positional` | The word lowers to `deterministic: false`, which the engine refuses on every `faker` rule (`faker_requires_value_key`), inside a composite group too. Do not write it. A `faker` column draws by value. |
 | `vaulted` | Records the mapping in the token vault so it can be reversed later. |
 | `when <condition>` | Masks only the rows where the condition holds. |
+
+## By value and by position
+
+A masked column picks its value one of two ways. `decoy run` and `decoy validate compile --explain` name the way for every column that has the choice.
+
+| Draw | Meaning |
+|---|---|
+| by value | Equal source values give equal output, in any row order and in any subset of rows. The mask secret decides the output, so the run needs one. |
+| by position | The row position selects the draw. No masking strategy draws this way in engine 0.28.19; the label stays in the output for a draw that would. |
+
+A plain `faker` rule draws by value. With no explicit namespace or binding, columns using the same provider, locale, pool size and provider settings share a namespace. For example, two default `person_first_name` columns can agree across tables. Give them distinct namespaces to keep their mappings separate. Output never prints a namespace. `decoy run --json` and `validate compile --explain` show `ns#` and 8 hex characters of its SHA-256 instead, so columns that share a namespace show the same value.
+
+Every `faker` rule (including `unique`, `match_source_cardinality`, `scale_source_cardinality` and each composite group) and every `categorical` rule draws by value. The engine refuses `deterministic: false` on a `faker` rule; on `categorical` it accepts the flag and stamps it `true`. `code_set` in `gen` mode and a `formula` that calls `randint`, `choice`, `random` or `gauss` also draw by value. `code_set` in `mask` mode and a `formula` with no draw function have no draw, and the run card does not list them. A `shuffle` permutes the existing column values.
+
+`seed` is optional and defaults to 0. It drives the by-position draws only.
 
 ## Saying what a column holds
 
@@ -80,6 +95,32 @@ written. The ones used most:
 | `truncate(length: 3)` | Keeps the first characters |
 | `shuffle` | Reorders the column's values among the rows |
 | `keep a, b` | Leaves columns unchanged |
+
+### Keyed rules need a mask secret
+
+`faker`, `hash`, `fpe`, `date_shift` and `tokenize` key their output with a mask secret. A run with
+none stops before it reads data, with `keyed_strategy_requires_secret`. Make a secret and pass it:
+
+```decoy
+decoy 1
+
+pipeline {
+  seed 7
+
+  mask people from csv("people.csv", header: true) to csv("out/people.csv") {
+    email : faker(person_email)
+    keep id
+  }
+}
+```
+
+```
+export DECOY_MASK_SECRET=$(openssl rand -hex 32)
+decoy run pipeline.decoy --mask-secret env:DECOY_MASK_SECRET
+```
+
+Or name it in the file with `secret ref("env:DECOY_MASK_SECRET")` and run without the flag. Give
+the reference in the file or on the command line, not both. See `decoy explain keys`.
 
 ### Dates such as 9999-12-31
 

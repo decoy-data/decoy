@@ -1,8 +1,9 @@
-"""AC4a: every command of the live tree has a cell, a ``no_data`` row or a ``pending`` row (T1)."""
+"""AC4a: every command of the live tree has a cell or a ``no_data`` row (T1)."""
 
 from __future__ import annotations
 
 import click
+import pytest
 
 from tests.command_tree import commands
 from tests.e2e.f31_canary import _harness as h
@@ -20,11 +21,7 @@ def _leaf_paths(root: click.Command | None = None) -> set[str]:
 
 
 def covered(tables: dict[str, list[dict[str, str]]], cells: set[str]) -> set[str]:
-    return (
-        cells
-        | {r["command"] for r in tables["no_data"]}
-        | {r["command"] for r in tables["pending"]}
-    )
+    return cells | {r["command"] for r in tables["no_data"]}
 
 
 LIVE_CELLS = {c.command for c in [*CELLS, *OTHER_CELLS]}
@@ -35,18 +32,17 @@ def problems(
     tables: dict[str, list[dict[str, str]]],
     cells: set[str] = LIVE_CELLS,
 ) -> list[str]:
-    """Leaf commands with no row, rows that name no leaf, and a command in two tables."""
+    """Leaf commands with no row or cell, rows that name no leaf, and a command with both."""
     have = covered(tables, cells)
-    out = [f"no cell, no_data or pending row: {p}" for p in sorted(leaves - have)]
+    out = [f"no cell or no_data row: {p}" for p in sorted(leaves - have)]
     # `scan` and `validate` run the hidden default leaf, and a group called alone is a cell too.
     known = leaves | {"scan", "validate"}
     out += [f"row names a path the tree lacks: {p}" for p in sorted(have - known)]
-    for t in ("no_data", "pending"):
-        out += [
-            f"{r['command']} has a cell and a {t} row" for r in tables[t] if r["command"] in cells
-        ]
-    both = {r["command"] for r in tables["no_data"]} & {r["command"] for r in tables["pending"]}
-    out += [f"{p} is in no_data and pending" for p in sorted(both)]
+    out += [
+        f"{r['command']} has a cell and a no_data row"
+        for r in tables["no_data"]
+        if r["command"] in cells
+    ]
     return out
 
 
@@ -75,30 +71,39 @@ def _scratch_tree(*extra: tuple[str, bool]) -> click.Group:
 def test_t1_a_new_command_with_no_row_fails() -> None:
     tables = {
         "no_data": [{"command": "info", "reason": "prints reference text only"}],
-        "pending": [],
     }
     leaves = _leaf_paths(_scratch_tree(("fresh", False)))
-    assert problems(leaves, tables, set()) == ["no cell, no_data or pending row: fresh"]
+    assert problems(leaves, tables, set()) == ["no cell or no_data row: fresh"]
 
 
 def test_t1_a_hidden_command_with_no_row_fails() -> None:
     tables = {
         "no_data": [{"command": "info", "reason": "prints reference text only"}],
-        "pending": [],
     }
     leaves = _leaf_paths(_scratch_tree(("_secret", True)))
-    assert problems(leaves, tables, set()) == ["no cell, no_data or pending row: _secret"]
+    assert problems(leaves, tables, set()) == ["no cell or no_data row: _secret"]
 
 
 def test_t1_a_row_for_a_missing_path_fails() -> None:
     tables = {
-        "no_data": [{"command": "info", "reason": "prints reference text only"}],
-        "pending": [{"command": "gone", "reason": "second canary PR"}],
+        "no_data": [
+            {"command": "info", "reason": "prints reference text only"},
+            {"command": "gone", "reason": "prints reference text only"},
+        ],
     }
     out = problems(_leaf_paths(_scratch_tree()), tables, set())
     assert "row names a path the tree lacks: gone" in out
 
 
-def test_t2_the_pending_table_is_empty() -> None:
-    """AC4c gave every pending command a cell, so the table has no rows left."""
-    assert h.load_tables()["pending"] == []
+def test_t2_the_retired_tables_are_gone_even_when_empty() -> None:
+    """Every F31 hole is closed: neither `pending` nor `known_leak` may come back, empty or not."""
+    from tests.e2e.f31_canary import _tables
+
+    doc = _tables.tomllib.loads(_tables.TABLES.read_text(encoding="utf-8"))
+    assert [t for t in _tables.RETIRED if t in doc] == []
+    for name in _tables.RETIRED:
+        with pytest.raises(ValueError, match=name):
+            h.load_tables(f"{name} = []\n")
+        with pytest.raises(ValueError, match=name):
+            h.load_tables(f'[[{name}]]\ncommand = "x"\n')
+    assert set(h.load_tables()) == {"deliberate", "no_data"}

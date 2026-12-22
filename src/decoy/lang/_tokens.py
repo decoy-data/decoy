@@ -19,6 +19,7 @@ from lark import Token, Tree
 
 from decoy.lang._codes import NUMBER_TOO_LARGE, STRING_ESCAPE, STRING_ESCAPE_HALF
 from decoy.lang._errors import Span, fail
+from decoy.lang._hints import fixed_hint
 
 _ESCAPE = re.compile(r"\\(u[0-9a-fA-F]{4}|.)", re.DOTALL)
 _SIMPLE = {'"': '"', "\\": "\\", "/": "/", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
@@ -56,7 +57,7 @@ def unquote(token: Token) -> str:
         raise fail(
             STRING_ESCAPE,
             span_of(token),
-            "write a backslash as two, or use single quotes, where a backslash is just a backslash",
+            fixed_hint("backslash"),
         )
 
     decoded = _ESCAPE.sub(replace, text[1:-1])

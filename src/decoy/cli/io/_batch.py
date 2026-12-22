@@ -35,6 +35,8 @@ if TYPE_CHECKING:
     from decoy_engine.publication import DeliveryReceipt, StageDecision
     from decoy_engine.safe_output import SafeText
 
+    from decoy.cli.io.delivery._report_destination import ReportDestination
+
 JOURNAL_NAME = ".decoy-batch.journal"
 _SCHEMA = 3
 # One limit pair for the writer and the reader: `begin` reads its own bytes back with the
@@ -466,7 +468,9 @@ class StagedPlacer:
     def staged(self, raw: str) -> Path:
         return self._stage.staged_for(self._layout.place_target(raw))
 
-    def report(self, final: Path, write: Callable[[Path], SafeText | None]) -> SafeText | None:
+    def report(
+        self, final: ReportDestination, write: Callable[[ReportDestination], SafeText | None]
+    ) -> SafeText | None:
         return write(final)  # the implicit post-scan report keeps today's path
 
     def quarantine(self, config_dict: dict) -> str | None:

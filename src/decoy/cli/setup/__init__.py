@@ -19,6 +19,7 @@ from decoy.cli.setup import _text
 from decoy.cli.setup._sections import SECTIONS, STEPS
 from decoy.cli.setup._step import SetupAnswers
 from decoy.distribution import lock
+from decoy.ui import prompt
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.theme import accent, hint, success
 
@@ -85,7 +86,7 @@ def _run_steps(state: Any, answers: SetupAnswers) -> dict[str, Any]:
 
 
 def _prompt(label: str, default: str, check: Callable[[str], Any]) -> Any:
-    return typer.prompt(label, default=default, value_proc=check)
+    return prompt.ask(label, default=default, check=check)
 
 
 def _version(existing: dict[str, Any] | None) -> str:
@@ -125,9 +126,6 @@ def setup_command(
     state = setup_output(json_, quiet, verbose)
     if not yes and not sys.stdin.isatty():
         emit_error(state, "setup", _text.needs_terminal())
-        raise typer.Exit(code=EXIT_INPUT)
-    if ner is NerAnswer.skip and ner_from is not None:
-        emit_error(state, "setup", _text.ner_from_needs_install())
         raise typer.Exit(code=EXIT_INPUT)
     answers = SetupAnswers(yes, None if ner is None else ner.value, ner_from)
     try:

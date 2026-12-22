@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, cast
 
+from decoy import operands
 from decoy._atomic_batch import BatchOutcome
 from decoy._safe_messages import store_text, token_text
 from decoy.cli.extras import CLOUD_ENDPOINT_TYPES
@@ -67,6 +68,7 @@ from decoy.cli.io._targets import (
 from decoy.cli.io.delivery._placers import Direct as _Direct
 from decoy.cli.io.delivery._placers import Placer as _Placer
 from decoy.cli.io.delivery._placers import Reserved as _Reserved
+from decoy.cli.io.delivery._report_destination import ReportDestination
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -318,7 +320,8 @@ class DeliverySink:
         self._probe: _VaultProbe | None = None
         self.cleanup_failed = False
         self.report_failed = False  # the not-delivered report could not be written
-        self.report_path: Path | None = None  # where that report was written, when it was
+        # The not-delivered report that went live, set only after its write returned.
+        self.report_destination: ReportDestination | None = None
         self._report_writer: Callable[..., SafeText | None] | None = None
         self._report_tried = False
         self.withheld = False  # the run's decision withheld every table
@@ -343,6 +346,7 @@ class DeliverySink:
         cls, layout: RunLayout, config_dict: dict, hooks: DeliveryHooks, operation_id: str
     ) -> DeliverySink:
         """Choose the stage from the delivery root, never from the route, and open it."""
+        layout.declare_tables(config_dict.get("targets") or {})
         if layout.run is None and layout.contained_base is None and has_placed_output(config_dict):
             # No run folder: each output is judged by the folder it lands in.
             root = delivery_root(_landed(config_dict, layout))
@@ -426,7 +430,7 @@ class DeliverySink:
             path = self._placer.place(str(name), raw)
             final = self._finals[str(name)] = self._layout.place_target(raw)
             try:
-                write_target(name, entry, table, path, scratch, final)
+                write_target(name, entry, table, path, scratch, final, layout=self._layout)
             except BaseException:
                 self._placer.done(str(name), ok=False)
                 raise
@@ -464,11 +468,14 @@ class DeliverySink:
                 name, target = pending.pop(0)
                 outcome = BatchOutcome()
                 try:
-                    with _publication(ledger, name, target.path):
+                    where = self._layout.locate(name, target.path)
+                    with _publication(ledger, name, target.path, where):
                         publish_one(target, outcome)
                 except BaseException:
                     if outcome.committed:  # an interrupt after the commit point
-                        ledger[name] = LocalOutput(target.path)
+                        ledger[name] = LocalOutput(
+                            target.path, self._layout.locate(name, target.path)
+                        )
                     raise
                 finally:
                     self._placer.drop(target)
@@ -562,7 +569,9 @@ class DeliverySink:
             raise NotDelivered(None if receipt.cause is None else str(receipt.cause))
         return receipt
 
-    def stage_report(self, final: Path, write: Callable[..., SafeText | None]) -> SafeText | None:
+    def stage_report(
+        self, final: ReportDestination, write: Callable[..., SafeText | None]
+    ) -> SafeText | None:
         """Write the implicit post-scan report: a member of the run folder on kind R, the
         placed file as before on kind A. The failure text, or None."""
         if isinstance(self._stage, _Strict):
@@ -632,9 +641,12 @@ class DeliverySink:
         write, run, folder = self._report_writer, self._layout.run, self._layout.pipeline_dir
         explicit = self._hooks.integrity_out
         if explicit is not None:
-            path = explicit
-        elif run is not None and folder is not None:
-            path = folder / not_delivered_report_name(run.run_id)
+            where = ReportDestination(explicit, operands.integrity_out())
+        elif run is not None and folder is not None and (scope := self._layout.scope()) is not None:
+            leaf = not_delivered_report_name(run.run_id)
+            where = ReportDestination(
+                folder / leaf, operands.strict_report(scope, operands.owned(leaf))
+            )
         else:
             return  # a fixed folder's implicit report is already the placed file
         if write is None or self._report_tried:
@@ -647,31 +659,34 @@ class DeliverySink:
                     from decoy_engine.fileaccess import FileRequest, FileRole, current
 
                     request = FileRequest(
-                        FileRole.TARGET_OUTPUT, "write", str(path), "not_delivered_report"
+                        FileRole.TARGET_OUTPUT, "write", str(where.path), "not_delivered_report"
                     )
                     held.enter_context(
                         current().output_dir(request).lock(_pointer.LATEST_LOCK_TIMEOUT_S)
                     )
-                failed = write(path, create_only=explicit is None) is not None
+                failed = write(where, create_only=explicit is None) is not None
         self.report_failed = failed
-        self.report_path = None if failed else path
+        # Published only once the write returned: a stage, an old file or a refusal is not one.
+        self.report_destination = None if failed else where
 
-    def publish_blocked_report(self, write: Callable[..., SafeText | None]) -> Path | None:
+    def publish_blocked_report(
+        self, write: Callable[..., SafeText | None]
+    ) -> ReportDestination | None:
         """The verdict of a run an engine finding blocked: kept beside the run folder like any
         other run that delivers nothing. Where it went, or None."""
         self._report_writer = write
         self._report_tried = False
         self._publish_side_report()
-        return self.report_path
+        return self.report_destination
 
-    def report_location(self, staged_for: Path | None) -> Path | None:
+    def report_location(self, staged_for: ReportDestination | None) -> ReportDestination | None:
         """Where the post-scan report really is: the run folder when the run bound, the
         not-delivered file when it was written, otherwise nowhere."""
         if self.mode != "strict":
             return staged_for
         if self.confirmed:
             return staged_for
-        return self.report_path
+        return self.report_destination
 
     def _reconcile(self, receipt: DeliveryReceipt, decision: StageDecision, ledger: Ledger) -> None:
         """Runs once under the pointer lock. An `Exception` in a step only sets a flag; an
@@ -716,7 +731,7 @@ class DeliverySink:
     def _fill(self, ledger: Ledger, decision: StageDecision) -> None:
         for name, path in self._finals.items():
             if name in decision.delivered:
-                ledger[name] = LocalOutput(path)
+                ledger[name] = LocalOutput(path, self._layout.locate(name, path))
 
     def _step(self, work: Callable[[], None]) -> None:
         """Run one step after the visibility point. Any `Exception` only sets a flag; the one

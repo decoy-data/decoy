@@ -10,6 +10,7 @@ from typing import Any
 
 from decoy.cli.models import DP_NOTE, plan_lines
 from decoy.cli.setup._step import Prompter, SetupAnswers
+from decoy.distribution.layout import managed_home
 
 
 class ModelsSection:
@@ -29,9 +30,15 @@ class ModelsSection:
             if answers.yes:
                 return {"ner": "skipped"}  # `--yes` never installs packages unasked
             ner = self.status()[1]
+            managed = managed_home() is not None
             if ner["available"]:
-                prompter.say(f"NER: {ner['model_id']} {ner['version']} is installed.")
+                state = "included in this install" if managed else "installed"
+                prompter.say(f"NER: {ner['model_id']} {ner['version']} is {state}.")
                 return {"ner": "already_installed", "model": _ref(ner["model_id"], ner["version"])}
+            if managed:
+                # A signed bundle adds no packages, so the DP note does not apply.
+                prompter.say("NER is not in this install; models install needs a source install.")
+                return {"ner": "skipped"}
             prompter.say(f"NER is not installed. {DP_NOTE}")
             if not prompter.confirm("Install spaCy and the NER model now?"):
                 return {"ner": "skipped"}

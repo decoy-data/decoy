@@ -15,7 +15,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_USAGE
 from tests.csv_sources import csv_source
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 from tests.run_outputs import latest_output
@@ -193,7 +193,7 @@ def test_rows_refuses_a_conflicting_flag_before_any_work(tmp_path: Path, extra: 
 
     res = runner.invoke(app, ["run", str(cfg), "--rows", "5", *extra])
 
-    assert res.exit_code == EXIT_INPUT, res.output
+    assert res.exit_code == EXIT_USAGE, res.output
     assert "--rows" in _flat(res.output) and extra[0] in _flat(res.output)
     assert _written(tmp_path) == before
 
@@ -205,7 +205,7 @@ def test_rows_refuses_out_dir_and_creates_no_folder(tmp_path: Path) -> None:
 
     res = runner.invoke(app, ["run", str(cfg), "--rows", "5", "--out-dir", str(chosen)])
 
-    assert res.exit_code == EXIT_INPUT, res.output
+    assert res.exit_code == EXIT_USAGE, res.output
     assert "--rows" in _flat(res.output) and "--out-dir" in _flat(res.output)
     assert not chosen.exists()
     assert _written(tmp_path) == before

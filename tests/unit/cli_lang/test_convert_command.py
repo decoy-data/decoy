@@ -22,6 +22,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy._config_file import load_pipeline
+from decoy._safe_messages import render
 from decoy.cli.lang import _convert as convert_module
 from decoy.lang import compile_text
 from decoy.templates import get_template, template_names
@@ -123,7 +124,7 @@ def test_a_convert_refusal_names_no_value(tmp_path: Path) -> None:
     converted, problems = convert_module._to_decoy(load_pipeline(path))
     assert converted is None
     assert [p.code for p in problems] == ["lang.not_convertible"]
-    assert MARKER not in problems[0].message
+    assert MARKER not in render(problems[0].text)
 
 
 def test_json_without_an_output_file_is_a_usage_error(tmp_path: Path) -> None:

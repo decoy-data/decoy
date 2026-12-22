@@ -30,8 +30,22 @@ from decoy.cli.completers import _config_paths
 from decoy.cli.io._pipelines import looks_like_path
 
 MARKER = "SECRET_MARKER_5d1c"
-TWIN = Path(__file__).resolve().parents[3] / "src" / "decoy" / "templates" / "minimal.decoy"
-PROGRAM = TWIN.read_text(encoding="utf-8")
+# One column per line, so the marker tests below can edit a single rule. It is a fixed text, not
+# the shipped minimal template, which changes with the engine's keyed-faker rules.
+PROGRAM = """decoy 1
+
+pipeline {
+  seed 42
+
+  mask people from csv("./input.csv", header: true) to csv("./output.csv") {
+    first_name : faker(person_first_name)
+    last_name  : faker(person_last_name)
+    email      : faker(person_email)
+    ssn        : redact
+    keep account_status
+  }
+}
+"""
 # The marker rides in a path value: a message may name a strategy or a table, never a value.
 WITH_VALUE = PROGRAM.replace("./input.csv", f"./{MARKER}.csv")
 BAD_STRATEGY = WITH_VALUE.replace("ssn        : redact", "ssn        : redcat")
@@ -106,7 +120,7 @@ def test_a_lowering_error_is_one_problem_per_diagnostic(tmp_path: Path) -> None:
 def test_a_lowering_hint_reaches_the_problem_and_both_outputs(tmp_path: Path) -> None:
     path = _decoy(tmp_path, BAD_STRATEGY)
 
-    assert _refusal(path).problems[0].hint == "did you mean `redact`?"
+    assert str(_refusal(path).problems[0].hint) == "did you mean `redact`?"
     text = runner.invoke(app, ["validate", "config", str(path)], env={"COLUMNS": "10000"})
     assert "hint: did you mean `redact`?" in text.output
     as_json = runner.invoke(
@@ -222,8 +236,8 @@ def test_config_refusal_has_two_keys_and_names_the_count(tmp_path: Path) -> None
 
     assert set(refusal) == {"message", "code"}
     assert refusal["code"] == "lang.unknown_strategy"
-    assert refusal["message"].startswith("line 10, column ")
-    assert "(2 more;" in refusal["message"]
+    assert str(refusal["message"]).startswith("line 10, column ")
+    assert "(2 more;" in str(refusal["message"])
 
 
 def test_config_refusal_for_yaml_has_no_line_prefix(tmp_path: Path) -> None:

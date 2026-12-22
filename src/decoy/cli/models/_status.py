@@ -6,18 +6,28 @@ nothing here probes on its own. Rows carry ids, versions, reason identities and 
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 from decoy_engine import ModelStatus, classifier_status, ner_status
 from decoy_engine.detection.ner import DEFAULT_NER_MODEL
+from decoy_engine.safe_output import SafeText
 
+from decoy._safe_messages import render
 from decoy.cli.extras import install_line
 
 _CLASSIFIER_HINTS = {
-    "disabled": "unset DECOY_ML_DISABLED to use the classifier.",
-    "import": "lightgbm or scikit-learn does not import here; on macOS run `brew install libomp`.",
+    "disabled": cast("SafeText", SafeText.const("unset DECOY_ML_DISABLED to use the classifier.")),
+    "import": cast(
+        "SafeText",
+        SafeText.const(
+            "lightgbm or scikit-learn does not import here; on macOS run `brew install libomp`."
+        ),
+    ),
 }
-_PACK_HINT = "the bundled classifier pack did not load; reinstall Decoy."
+_PACK_HINT = cast(
+    "SafeText", SafeText.const("the bundled classifier pack did not load; reinstall Decoy.")
+)
+_NER_HINT = cast("SafeText", SafeText.const("run `decoy models install ner`."))
 
 
 def install_command_text(model: str = DEFAULT_NER_MODEL) -> str:
@@ -25,16 +35,24 @@ def install_command_text(model: str = DEFAULT_NER_MODEL) -> str:
     return f"{install_line('ner')}{suffix}"  # the one text, shared with the missing-extra hints
 
 
-def hint(status: ModelStatus) -> str | None:
-    """The one fix line for an unavailable model, read by list, doctor and the gate."""
+def hint(status: ModelStatus) -> SafeText | None:
+    """The one fix line for an unavailable model, read by list, doctor and the gate.
+
+    Typed text: the one command a model needs is fixed words; a non-default model shows the
+    placeholder `NAME`. `install_command_text` is the same command as plain text."""
     if status.available:
         return None
     if status.source == "classifier":
         return _CLASSIFIER_HINTS.get(status.cause or "", _PACK_HINT)
-    return f"run `{install_command_text(status.model_id or DEFAULT_NER_MODEL)}`."
+    model = status.model_id or DEFAULT_NER_MODEL
+    if model == DEFAULT_NER_MODEL:
+        return _NER_HINT
+    # A non-default model is named by the user, so the hint shows a placeholder, never the name.
+    return cast("SafeText", SafeText.const("run `decoy models install ner --model NAME`."))
 
 
 def row(status: ModelStatus) -> dict[str, Any]:
+    fix = hint(status)
     return {
         "source": status.source,
         "model_id": status.model_id,
@@ -43,7 +61,7 @@ def row(status: ModelStatus) -> dict[str, Any]:
         "runtime_version": status.runtime_version,
         "reason": status.reason,
         "cause": status.cause,
-        "hint": hint(status),
+        "hint": None if fix is None else render(fix),
     }
 
 

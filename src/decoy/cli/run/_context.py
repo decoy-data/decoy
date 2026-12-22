@@ -14,8 +14,14 @@ from typing import TYPE_CHECKING, Any, cast
 
 import typer
 
-from decoy import _native_gate, _resources
-from decoy._safe_messages import SafeMessageError, label_of, message_of
+from decoy import _native_gate, _resources, operands
+from decoy._safe_messages import (
+    SafeMessageError,
+    fallback_text,
+    label_of,
+    message_of,
+    token_text,
+)
 from decoy.cli.gate import GateFinding
 from decoy.cli.io import (
     DuckDBSourceError,
@@ -23,12 +29,13 @@ from decoy.cli.io import (
     Ledger,
     OutputPlacement,
     PipelineRef,
+    ReportDestination,
     RunLayout,
     parse_flags,
     pipeline_label,
     resolve_path,
 )
-from decoy.ui.output import OutputState
+from decoy.ui.output import ErrorContext, OutputState, error_context
 from decoy.ui.theme import warn
 from decoy.ui.usage_text import TypedBadParameter
 
@@ -53,6 +60,14 @@ CLI_WARNING_CODES: frozenset[str] = frozenset(
     }
 )
 
+
+# The one owner of the delivery-cleanup warning: its code, its text, and the typed record the
+# failure envelope shows. `_deliver` records it, `with_cleanup` projects it, nothing else spells it.
+CLEANUP_CODE = "delivery_cleanup_incomplete"
+CLEANUP_TEXT = (
+    "delivery finished, but cleaning up after it did not: a temporary file may remain beside "
+    "the outputs."
+)
 
 # The machine-readable `code` of each refusal the CLI raises itself for a delivery. Closed, like
 # `CLI_WARNING_CODES`: a new code is added here and pinned by a registry test.
@@ -81,7 +96,7 @@ class RunRefusal(SafeMessageError):
         return message_of(self) or label_of(self)
 
 
-_PARAMETER_FALLBACK = "invalid command-line parameter."
+_PARAMETER_FALLBACK = fallback_text("invalid command-line parameter.")
 
 
 def parameter_fallback_text() -> "SafeText":
@@ -129,6 +144,30 @@ class DeliveryRefusal(RunRefusal):
     category = "runtime"
 
 
+class Disclosure(str, Enum):
+    """How much of the invocation a terminal output may repeat.
+
+    `RESTRICTED` holds for a run that ended in an error and for a run whose verdict is findings
+    (exit 4): neither prints, writes or sends text derived from an operand (the config file name
+    above all). `ORDINARY` is the success output. `select_disclosure` is the one place that
+    decides; the document builder, the notification event, the human renderer and the JSON
+    renderer all take the result and none re-derives it.
+    """
+
+    ORDINARY = "ordinary"
+    RESTRICTED = "restricted"
+
+
+def select_disclosure(*, failed: bool, blocking_failed: bool) -> Disclosure:
+    """The disclosure of this run's terminal output.
+
+    `failed` is true on error entry (an exception or a typed refusal). `blocking_failed` is the
+    existing blocking decision (`_deliver.blocking_failed`: enforced failed checks or a withheld
+    delivery), which a completed run reaches without an exception.
+    """
+    return Disclosure.RESTRICTED if failed or blocking_failed else Disclosure.ORDINARY
+
+
 class Mode(str, Enum):
     mask = "mask"
     generate = "generate"
@@ -140,18 +179,35 @@ class NotifyOn(str, Enum):
     always = "always"
 
 
-def library_label(config: Path) -> str | Any:
+@dataclass(frozen=True)
+class LabelResolution:
+    """The label a library record is stored with, or the failed outcome that stops the store.
+
+    `label` is None for a restricted record: it carries no label by design, so that is a
+    successful resolution and `failed` stays None."""
+
+    label: str | None = None
+    failed: Any = None
+
+
+def library_label(config: Path, *, restricted: bool) -> LabelResolution:
     """The record label of this run (`decoy.cli.io.pipeline_label`, the resolver `library list`
-    uses), or a failed `StoreOutcome` carrying the layout code: a record is lost, the run is not."""
+    uses) for an ordinary run; none for a restricted one, whose record is never labeled (a
+    restricted record does not depend on a path it will not store). A layout fault gives a failed
+    `StoreOutcome` carrying its code: a record is lost, the run is not."""
+    if restricted:
+        return LabelResolution()
     from decoy_engine.reasons import warning
 
     from decoy.cli.library import StoreOutcome
 
     try:
-        return pipeline_label(config)
+        return LabelResolution(pipeline_label(config))
     except LayoutError as exc:
-        return StoreOutcome(
-            "failed", code=str(getattr(exc, "code", None) or warning.LIBRARY_WRITE_FAILED)
+        return LabelResolution(
+            failed=StoreOutcome(
+                "failed", code=str(getattr(exc, "code", None) or warning.LIBRARY_WRITE_FAILED)
+            )
         )
 
 
@@ -162,7 +218,6 @@ class RunContext:
     # The 27 options of `decoy run`, as `run()` receives them.
     pipeline: PipelineRef | None
     all_: bool
-    named: bool  # a pipeline was typed, found or not
     cli: typer.Context
     mode: Mode
     json_: bool
@@ -200,6 +255,8 @@ class RunContext:
     # Set by `_flow.execute` from `pipeline`, or from the project's only pipeline.
     config: Path = field(init=False)
     given_as: str = field(init=False, default="path")  # "name" for a project name
+    # The project's only member, picked because the command named none: the run folder's origin tag.
+    only_member: bool = field(init=False, default=False)
 
     # Set before the try block.
     config_str: str = field(init=False)
@@ -231,7 +288,11 @@ class RunContext:
     # SHA-256 of the YAML bytes read; the post-scan report and its file (`cli/io`, SCAN-ML C2a).
     config_sha256: str | None = field(init=False, default=None)
     _post_scan: dict | None = field(init=False, default=None)
-    _post_scan_file: Path | None = field(init=False, default=None)
+    _post_scan_file: ReportDestination | None = field(init=False, default=None)
+    # The report destination once its write returned on a route with no strict stage. Set by
+    # nothing else, and independent of any target receipt: a run that delivered no target can
+    # still have written its report, and a later failure must still name it.
+    _report_published: ReportDestination | None = field(init=False, default=None)
     # The run-start pre-scan verdict and the checks the result builder puts first (`_pre_scan`).
     _pre_scan: Any = field(init=False, default=None)
     _pre_checks: tuple = field(init=False, default=())
@@ -327,23 +388,6 @@ class RunContext:
         if code not in CLI_WARNING_CODES and code not in (DELIVERY_ROLLED_BACK, DRIFT_NOT_CHECKED):
             raise ValueError(f"unknown CLI warning code: {code!r}")
         self._cli_warnings.append({"code": code, "message": message})
-
-    def published_members(self) -> dict:
-        """The `--json` `outputs` and `output_dir` members (plan 3.6.1 C), from the publication
-        ledger only: an opened folder is not evidence that a file exists.
-
-        Nothing published gives no member. `output_dir` appears only when a listed file is
-        below the run folder or `--out-dir`; absolute paths are listed without it.
-        """
-        shown = shown_published(self)
-        if not shown:
-            return {}
-        files = [Path(path).resolve() for path in shown.values()]
-        members: dict = {"outputs": [{"table": t, "path": str(f)} for t, f in zip(shown, files)]}
-        folder = self.layout.output_dir() if self.layout is not None else None
-        if folder is not None and any(folder in f.parents for f in files):
-            members["output_dir"] = str(folder)
-        return members
 
 
 def sample_discarded(ctx: RunContext) -> bool:
@@ -473,3 +517,40 @@ def _resolve_library(ctx: RunContext) -> LibraryChoice:
         )
         return LibraryChoice(code=exc.code)
     return LibraryChoice(root=found.path) if found.records else LibraryChoice()
+
+
+def cleanup_typed() -> "SafeText":
+    """The cleanup text as typed text, which the error sink takes (a plain `fallback_text` is a
+    string and is refused there). The engine loads here, never at import."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "delivery finished, but cleaning up after it did not: a temporary file may remain "
+            "beside the outputs."
+        ),
+    )
+
+
+def cleanup_noted(ctx: RunContext) -> bool:
+    """Whether a delivery cleanup left something behind (the warning is on the context)."""
+    return any(w["code"] == CLEANUP_CODE for w in ctx._cli_warnings)
+
+
+def with_cleanup(ctx: RunContext, context: ErrorContext | None) -> ErrorContext:
+    """`context` with the cleanup `warnings` member added when a cleanup was left."""
+    merged = error_context()
+    if context is not None:
+        merged.update(context)
+    if cleanup_noted(ctx):
+        merged["warnings"] = [
+            error_context(
+                code=token_text(operands.owned(CLEANUP_CODE)),
+                table=None,
+                column=None,
+                message=cleanup_typed(),
+                detail=None,
+            )
+        ]
+    return merged

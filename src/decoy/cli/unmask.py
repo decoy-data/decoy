@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 import typer
 
 from decoy import _mask_secret, _mask_secret_guidance
-from decoy._atomic import AtomicWriteError, describe
+from decoy._atomic import AtomicWriteError
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
 from decoy._safe_messages import coded_failure
 from decoy.cli._sources import read_file
@@ -36,12 +36,12 @@ from decoy.cli.io import (
     side_file_default,
     write_private_table,
 )
-from decoy.cli.reports import is_vault_code, vault_failure_text, vault_hint
+from decoy.cli.reports import is_vault_code, vault_failure_text, vault_hint, vault_text
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.theme import code, success, warn
 
 if TYPE_CHECKING:
-    from decoy._safe_messages import SafeText
+    from decoy._safe_messages import FallbackText, SafeText
 
 _UNMASK_EPILOG = """\
 Examples:
@@ -142,10 +142,17 @@ def unmask(
     config_path = ref.yaml
 
     def _emit_error(
-        message: SafeText | str, *, hint_text: SafeText | str | None = None, code: str | None = None
+        message: SafeText | FallbackText,
+        *,
+        hint_text: SafeText | FallbackText | None = None,
+        code: str | None = None,
     ) -> None:
         emit_error(
-            state, "unmask", message, code=code, hint=hint_text, context={"config": str(config)}
+            state,
+            "unmask",
+            message,
+            code=code,
+            hint=hint_text,
         )
 
     try:
@@ -156,7 +163,7 @@ def unmask(
     try:
         _mask_secret.apply_mask_secret(raw, mask_secret)
     except _mask_secret.MaskSecretFlagError as exc:
-        _emit_error(str(exc))
+        _emit_error(exc.shown)
         raise typer.Exit(code=EXIT_INPUT)
 
     if output is not None:
@@ -173,19 +180,15 @@ def unmask(
     ]
     if table is not None:
         if table not in mask_tables:
-            _emit_error(
-                f"table {table!r} is not a mask table in this config "
-                f"(mask tables: {', '.join(mask_tables) or 'none'})."
-            )
+            _emit_error(vault_text.unmask_unknown_table(mask_tables))
             raise typer.Exit(code=EXIT_INPUT)
         target_table = table
     elif len(mask_tables) == 1:
         target_table = mask_tables[0]
     else:
         _emit_error(
-            f"config has {len(mask_tables)} mask tables; pass --table to pick "
-            f"the one this file belongs to ({', '.join(mask_tables) or 'none'}).",
-            hint_text="decoy unmask pipeline.yaml masked.csv --table <name>",
+            vault_text.unmask_needs_table(mask_tables),
+            hint_text=vault_text.unmask_needs_table_hint(),
         )
         raise typer.Exit(code=EXIT_INPUT)
 
@@ -213,7 +216,7 @@ def unmask(
         df = read_file(masked, in_format, in_layout, table=target_table)
     except Exception as exc:
         # The type only: a parse error can quote a cell, and the path is not ours to print.
-        _emit_error(f"could not read the masked file: {type(exc).__name__}")
+        _emit_error(vault_text.unmask_unreadable(exc))
         raise typer.Exit(code=EXIT_INPUT)
 
     declared = [
@@ -224,11 +227,7 @@ def unmask(
         if isinstance(c, dict)
     ]
     if declared and not any(name in df.columns for name in declared):
-        _emit_error(
-            "unmask_columns_missing: the input holds none of the configured columns for "
-            "this table; check that the file and --table match the run and that the file "
-            "is in the format the target declares."
-        )
+        _emit_error(vault_text.unmask_columns_missing())
         raise typer.Exit(code=EXIT_INPUT)
 
     try:
@@ -265,14 +264,14 @@ def unmask(
         raise typer.Exit(code=EXIT_INPUT)
     except Exception as exc:  # runtime failure, not a usage problem
         # The type only: a runtime error's text can quote a source or masked cell.
-        _emit_error(f"unmask failed: {type(exc).__name__}")
+        _emit_error(vault_text.unmask_failed(exc))
         raise typer.Exit(code=EXIT_RUNTIME)
 
     out_path = output if output is not None else side_file_default("unmasked", masked)
     try:
         write_private_table(result.outputs[target_table], format_for_path(out_path), out_path)
     except AtomicWriteError as exc:
-        _emit_error(f"could not write the output: {describe(exc)}")
+        _emit_error(vault_text.output_write_failed(exc))
         raise typer.Exit(code=EXIT_RUNTIME)
 
     entries = [

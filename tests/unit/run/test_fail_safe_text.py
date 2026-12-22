@@ -80,12 +80,13 @@ def test_f2_coded_capacity_refusal_labels_only_the_human_line(tmp_path: Path) ->
     _both(tmp_path, exc, text, human_line=f"capacity: {text}")
 
 
-def test_f9_an_engine_error_with_declared_text_shows_that_text(tmp_path: Path) -> None:
+def test_f9_an_engine_error_with_declared_text_shows_only_its_label(tmp_path: Path) -> None:
     from decoy_engine import DecoyError
     from decoy_engine.safe_output import SafeText
 
-    exc = DecoyError(SafeText.const("the declared diagnostic, safe to show."))
-    _both(tmp_path, exc, "the declared diagnostic, safe to show.")
+    # Typed text is not proof that no operand rode in with it, so the raised text never shows.
+    exc = DecoyError(SafeText.const("DECOY_CANARY_F31_9K2M rode in with the declared text."))
+    _both(tmp_path, exc, "run failed (DecoyError).")
 
 
 @pytest.mark.parametrize(
@@ -187,7 +188,7 @@ def test_f8_interrupted_json_error_is_fixed_and_exit_130(tmp_path: Path) -> None
 
 def test_f10_a_failing_family_import_does_not_lose_the_failure_document(tmp_path: Path) -> None:
     """Classifying a live exception imports nothing, so a native load failure cannot escape."""
-    from decoy.cli.run._errors import _engine_text
+    from decoy.cli.run._error_text import engine_text as _engine_text
 
     broken = mock.patch(
         "decoy_engine.reason_adapter.registered_families", side_effect=OSError("native load")

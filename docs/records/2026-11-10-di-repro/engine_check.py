@@ -38,11 +38,22 @@ def fidelity():
     src = pd.read_csv("types.csv", parse_dates=["day"])
     for name in ("out/types_out.csv", "out/doc_types_out.csv"):
         gen = pd.read_csv(name, parse_dates=["day"])
-        rep = compute_fidelity(compute_distribution_snapshot(src), compute_distribution_snapshot(gen))
+        rep = compute_fidelity(
+            compute_distribution_snapshot(src), compute_distribution_snapshot(gen)
+        )
         print(f"== fidelity {name}: overall {rep['overall_score']}")
         for c in rep["marginal"]["columns"]:
-            keep = {k: c.get(k) for k in ("similarity", "method", "comparable", "value_similarity",
-                                          "missing_value_similarity", "snapshot_null_fraction")}
+            keep = {
+                k: c.get(k)
+                for k in (
+                    "similarity",
+                    "method",
+                    "comparable",
+                    "value_similarity",
+                    "missing_value_similarity",
+                    "snapshot_null_fraction",
+                )
+            }
             print(f"  {c['column']}: {keep}")
 
 

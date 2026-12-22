@@ -8,7 +8,7 @@ A config problem with a code in `checked_text_codes()` carries a message built o
 slots, so it may be printed. Every other code gets the catalog summary.
 
 - `yaml.*`: fixed sentences that name no byte, line or value of the file.
-- `config.variable_token`: a fixed sentence plus a checked location.
+- `config.variable_token`, `config.table_name_refused`: a fixed sentence plus a checked location.
 - `lang.*`: every code in `CODES` except `ENGINE_PROSE_CODE` (`lang.config`), which once carried
   the engine's prose. Each diagnostic is built by `lang._errors.diagnostic`, whose token slots go
   through the display rule and whose other slots hold fixed words or a count.
@@ -55,7 +55,6 @@ CODES: dict[str, str] = {
     "lang.positional_after_option": "A plain value follows a `key: value`",
     "lang.reference_not_allowed": "A `table.column` was given where the statement takes none",
     "lang.sample_rows": "A row count is not a whole number",
-    "lang.seed_missing": "The pipeline has no seed",
     "lang.setting_repeated": "A setting is given twice",
     "lang.shape_not_read": "An `as` clause is on a strategy that does not read the value",
     "lang.shape_unknown": "The word after `as` is not a shape, or a shape has the wrong arguments",
@@ -81,6 +80,7 @@ _LOADER_CODES = frozenset(
         "yaml.empty",
         "yaml.not_mapping",
         "config.variable_token",
+        "config.table_name_refused",
     }
 )
 

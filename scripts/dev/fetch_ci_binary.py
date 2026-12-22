@@ -26,15 +26,11 @@ import socket
 import sys
 import tarfile
 import time
+import tomllib
 import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 DEFAULT_POLICY = Path(__file__).resolve().parents[2] / "ci" / "install-policy.toml"
 ATTEMPTS = 3
@@ -86,7 +82,7 @@ def fetch(entry: dict[str, str], dest: Path) -> Path:
     return target
 
 
-def _safe_tree_members(tar: tarfile.TarFile, prefix: str, root: Path) -> list[tarfile.TarInfo]:
+def safe_tree_members(tar: tarfile.TarFile, prefix: str, root: Path) -> list[tarfile.TarInfo]:
     """The members under `prefix`, refused whole when any would write or link outside `root`."""
     chosen = [m for m in tar.getmembers() if m.name.startswith(prefix)]
     if not any(m.isfile() for m in chosen):
@@ -119,7 +115,7 @@ def fetch_tree(entry: dict[str, str], dest: Path) -> Path:
     if dest.is_symlink() or (dest.exists() and (not dest.is_dir() or any(dest.iterdir()))):
         raise ValueError(f"extract destination {dest} must be a new or empty directory")
     with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tar:
-        members = _safe_tree_members(tar, prefix, dest)
+        members = safe_tree_members(tar, prefix, dest)
         dest.mkdir(parents=True, exist_ok=True)
         tar.extractall(dest, members=members, filter="data")
     return dest / prefix.rstrip("/")

@@ -16,6 +16,7 @@ import argparse
 import datetime as _dt
 import sys
 import time
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -28,11 +29,6 @@ from decoy.distribution import version_document as vd
 from decoy.distribution.errors import InstallError
 from packaging_tools import candidate
 from packaging_tools.release_expectations import DocumentPolicy, ReleaseExpectations
-
-try:
-    import tomllib
-except ModuleNotFoundError:  # Python 3.10
-    import tomli as tomllib  # type: ignore[no-redef]
 
 _RELEASE_INPUTS = Path(__file__).resolve().parent / "release_inputs.toml"
 
@@ -123,7 +119,9 @@ def release_metadata(version: str, policy: DocumentPolicy, *, artifact_base: str
     return _release_document(version, policy, planned)
 
 
-def release_document_bytes(dist: Path, *, expected: ReleaseExpectations, artifact_base: str) -> bytes:
+def release_document_bytes(
+    dist: Path, *, expected: ReleaseExpectations, artifact_base: str
+) -> bytes:
     """The one writer of a release ``version.json``: the canonical bytes of a document with one
     artifact per release target found in ``dist``, the committed floor and the committed rotation
     statement, and the policy of ``expected``. The verifier calls it again, so a file that differs
@@ -143,12 +141,22 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--version", required=True, help="the latest release version")
     ap.add_argument("--min-supported", required=True)
     ap.add_argument("--dist", required=True, help="dir holding the built tarballs + sidecars")
-    ap.add_argument("--base-url", required=True, help="artifact base URL, without the v<version> directory")
+    ap.add_argument(
+        "--base-url", required=True, help="artifact base URL, without the v<version> directory"
+    )
     ap.add_argument("--out", required=True, help="output path for version.json")
-    ap.add_argument("--serial", type=int, default=None,
-                    help="monotonic document serial (default: current unix time, always rising)")
-    ap.add_argument("--valid-days", type=int, default=vd.DEFAULT_VALIDITY_DAYS,
-                    help="days until the signed document expires; republish before then")
+    ap.add_argument(
+        "--serial",
+        type=int,
+        default=None,
+        help="monotonic document serial (default: current unix time, always rising)",
+    )
+    ap.add_argument(
+        "--valid-days",
+        type=int,
+        default=vd.DEFAULT_VALIDITY_DAYS,
+        help="days until the signed document expires; republish before then",
+    )
     ap.add_argument("--message", default="")
     ap.add_argument("--yanked", nargs="*", default=[])
     ap.add_argument("--sign", action="store_true")
@@ -165,7 +173,9 @@ def main(argv: list[str] | None = None) -> int:
         min_supported=args.min_supported,
         artifacts=artifacts,
         serial=args.serial if args.serial is not None else int(time.time()),
-        expires=(_dt.datetime.now(tz=_dt.timezone.utc) + _dt.timedelta(days=args.valid_days)).strftime(vd.TIME_FORMAT),
+        expires=(
+            _dt.datetime.now(tz=_dt.timezone.utc) + _dt.timedelta(days=args.valid_days)
+        ).strftime(vd.TIME_FORMAT),
         yanked=list(args.yanked),
         message=args.message,
     )

@@ -26,6 +26,7 @@ import _rel_inputs
 import _rel_key
 import sbom_checks
 from packaging_tools import build_bundle, candidate, make_version_document, sign_release
+from packaging_tools.licence_receipt import check_review_receipt
 from packaging_tools.release_codes import ReleaseCode
 from packaging_tools.release_expectations import (
     PriorChannel,
@@ -249,6 +250,9 @@ def sign_set(
             installer = sign_release.render_installer(template, pins.main_pem)
         except (OSError, ValueError):
             raise StepFailed("candidate_installer_key") from None
+        # The key is loaded only for stages whose licence review is the checkout's.
+        for stage, target in stages.items():
+            check_review_receipt(stage, target=target)
         key = _rel_key.release_key()
         for stage in stages:
             build_bundle.finish_bundle(stage, out_dir=out, private_key=key)

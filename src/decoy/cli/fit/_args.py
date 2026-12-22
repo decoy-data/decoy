@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from decoy._safe_messages import SafeMessageError, name_text
+from decoy._safe_messages import SafeMessageError
 
 
 class _FitUsageError(SafeMessageError):
@@ -63,7 +63,7 @@ def _parse_preserve_dates(specs: list[str]) -> dict[str, list[str]]:
 
     declared: dict[str, list[str]] = {}
     for spec in specs:
-        column, _, day = spec.rpartition("=")
+        column, _, day = spec.rpartition("=")  # the split `preserve_date_column` shares
         if not column or not day:
             raise _FitUsageError(
                 SafeText.const(
@@ -114,11 +114,10 @@ def _build_column_schema(
             )
         if col in schema:
             raise _FitUsageError(
-                SafeText.literal_template(
-                    "column {col} is declared more than once (a --dp-number, --dp-flag or "
+                SafeText.const(
+                    "a column is declared more than once (a --dp-number, --dp-flag or "
                     "--dp-text declaration conflicts with a prior one for this column); each "
-                    "column may have exactly one DP carrier declaration.",
-                    texts={"col": name_text(col)},
+                    "column may have exactly one DP carrier declaration."
                 ),
                 code="dp_schema_duplicate_column",
             )

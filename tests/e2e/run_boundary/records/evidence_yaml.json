@@ -77,8 +77,10 @@
     "mode": "mask",
     "native_route": {
       "applicable": true,
-      "label": "pandas (legacy adapter)",
-      "state": "pandas"
+      "label": "full_frame (python)",
+      "planned_route": "full_frame",
+      "state": "python",
+      "transitions": []
     },
     "output_dir": "<root>/out/orders/20260101T000001000000Z-00000000",
     "outputs": [
@@ -131,7 +133,7 @@
         "execution_mode": "full_frame",
         "native": {
           "applicable": true,
-          "state": "pandas"
+          "state": "python"
         },
         "route_reason": "no_relationships",
         "sink": "used"
@@ -200,7 +202,7 @@
     "out/orders/.20260101T000001000000Z-00000000.decoy-lock": "<marker>",
     "out/orders/.LATEST.decoy-lock": "<marker>",
     "out/orders/20260101T000001000000Z-00000000/.decoy-publication-stage": "<marker>",
-    "out/orders/20260101T000001000000Z-00000000/_decoy_publication.json": "b8b7fd9a172213357ee05baf2a805b6cf0a4f838baff3e7ff744884b1b70b91f",
+    "out/orders/20260101T000001000000Z-00000000/_decoy_publication.json": "d93f169de24d95b9105c36fbeb72b5423bad5c5f1fd6e8833f92c72c62d82e4d",
     "out/orders/20260101T000001000000Z-00000000/t1.csv": "6931449ec43d48816f919772307af6ec84d48d061b41c4abee8af394430cfa3d",
     "out/orders/PIPELINE": "1564bcaf954e747d3109253128f046c0e1ecc816e1b079633c8ce5752853fd98"
   }

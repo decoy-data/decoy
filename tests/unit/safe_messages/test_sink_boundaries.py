@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 from decoy_engine.safe_output import WITHHELD, strict_checks
 
-from decoy._safe_messages import SinkMissError
+from decoy._safe_messages import SinkMissError, legacy_text
 from decoy.cli.gate._layers import GateFinding
 from decoy.cli.gate._run import _message
 from decoy.cli.preflight._result import _CheckResult
@@ -34,7 +34,7 @@ def test_emit_error_checks_message_and_hint() -> None:
 
 def test_report_error_checks_before_it_writes_anything(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[object] = []
-    monkeypatch.setattr(_result, "_write_file", lambda ctx, doc: calls.append(doc) or doc)
+    monkeypatch.setattr(_result, "write_file", lambda ctx, doc: calls.append(doc) or doc)
     ctx = SimpleNamespace(state=setup_output(False, False, False))
     site = _site_of(lambda: _result.report_error(ctx, {}, WITHHELD))  # type: ignore[arg-type]
     assert site == "run.report_error"
@@ -69,7 +69,9 @@ def test_preflight_check_result_checks_the_message() -> None:
     )
 
 
-def test_a_plain_str_still_passes_the_legacy_boundaries() -> None:
+def test_a_marked_text_is_a_sink_miss_at_the_boundaries() -> None:
     with strict_checks():
-        assert _CheckResult(name="n", status="pass", message="fine").to_dict()["message"] == "fine"
-        emit_error(setup_output(True, False, False), "x", "fine")
+        with pytest.raises(SinkMissError):
+            _CheckResult(name="n", status="pass", message=legacy_text("fine"))  # type: ignore[arg-type]
+        with pytest.raises(SinkMissError):
+            emit_error(setup_output(True, False, False), "x", legacy_text("fine"))  # type: ignore[arg-type]

@@ -27,6 +27,7 @@ from decoy.lang._codes import (
 )
 from decoy.lang._errors import fail
 from decoy.lang._grammar import GRAMMAR
+from decoy.lang._hints import fixed_hint
 from decoy.lang._tokens import number_of, span_of, unquote
 
 
@@ -50,7 +51,7 @@ def expression_text(node: Tree[Any] | Token) -> str:
         raise fail(
             GENERATOR_IN_MASKED_TABLE,
             span_of(node),
-            "generators such as `sequence(start: 1)` belong in a `generate` table",
+            fixed_hint("gen_expression"),
         )
     inner = ", ".join(expression_text(part) for part in parts if not isinstance(part, Token))
     if node.data == "e_call":
@@ -108,7 +109,7 @@ def plain_value(tree: Tree[Any]) -> nodes.Value:
     raise fail(
         GENERATOR_ARGUMENT_VALUES,
         span,
-        "for a computed column write the expression on its own: `total = price * quantity`",
+        fixed_hint("computed"),
     )
 
 
@@ -129,7 +130,7 @@ def generator_call(expression: Tree[Any]) -> nodes.Call | None:
                 raise fail(OPTION_REPEATED, key.span, key=key.text)
             options.append(nodes.Option(key, plain_value(value)))
         elif options:
-            raise fail(POSITIONAL_AFTER_OPTION, span_of(argument), "put plain values first")
+            raise fail(POSITIONAL_AFTER_OPTION, span_of(argument), fixed_hint("positional_first"))
         else:
             positional.append(plain_value(argument))
     name = nodes.Name(str(head), span_of(head))
