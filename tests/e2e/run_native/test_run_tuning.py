@@ -93,3 +93,30 @@ def test_at_f2f_mask_native_false_reaches_the_engine_as_run_tuning(
     (kwargs,) = seen
     assert kwargs["tuning"] == RunTuning(unified_slice=False)
     assert not set(_OLD_KEYWORDS) & kwargs.keys()
+
+
+def test_at_f2g_preview_no_native_reaches_the_engine_as_run_tuning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.e2e.test_run_native import _generate_only_config
+
+    seen = _spy(monkeypatch)
+    config = _generate_only_config(tmp_path)
+    result = runner.invoke(app, ["run", str(config), "--rows", "2", "--no-native"])
+    assert result.exit_code == 0, result.output
+    (kwargs,) = seen
+    assert kwargs["tuning"] == RunTuning(unified_slice=False)
+    assert not set(_OLD_KEYWORDS) & kwargs.keys()
+
+
+def test_at_f2g_preview_without_the_flag_keeps_the_engine_defaults(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.e2e.test_run_native import _generate_only_config
+
+    seen = _spy(monkeypatch)
+    config = _generate_only_config(tmp_path)
+    result = runner.invoke(app, ["run", str(config), "--rows", "2"])
+    assert result.exit_code == 0, result.output
+    (kwargs,) = seen
+    assert kwargs["tuning"] == RunTuning()

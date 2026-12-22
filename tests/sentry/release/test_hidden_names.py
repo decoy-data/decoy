@@ -96,20 +96,29 @@ def mapped(text: str) -> dict[str, str]:
     return dict(mapped_pairs(text))
 
 
+def visible_findings(
+    pairs: list[tuple[str, str]], visible: set[str], allowed: set[str] = INTERNAL_VISIBLE
+) -> list[str]:
+    """The visible options in the row must be exactly `INTERNAL_VISIBLE`, each live, each `internal`."""
+    spans = {n: t for n, t in pairs if n in visible}
+    found = [f"visible option not allowed in the row: {n}" for n in sorted(spans.keys() - allowed)]
+    for n in sorted(allowed):
+        if n not in visible:
+            found.append(f"internal option is not a live visible option: {n}")
+        elif n not in spans:
+            found.append(f"internal option with no tier row: {n}")
+        elif spans[n] != "internal":
+            found.append(f"visible option with a tier other than internal: {n}")
+    return found
+
+
 def findings(text: str, live: dict[str, str] | None = None) -> list[str]:
     """Why the map's hidden-names row is not true for the live tree; empty when it is."""
     live = hidden_names() if live is None else live
     listed = mapped(text)
     visible = visible_option_names()
-    found_visible = [
-        f"visible option with a tier other than internal: {n}"
-        for n, t in mapped_pairs(text)
-        if n in visible and t != "internal"
-    ]
-    found_visible += [
-        f"internal option with no tier row: {n}" for n in sorted(INTERNAL_VISIBLE - listed.keys())
-    ]
-    listed = {n: t for n, t in listed.items() if n not in visible or n in live}
+    found_visible = visible_findings(mapped_pairs(text), visible)
+    listed = {n: t for n, t in listed.items() if n not in visible}
     tiers: dict[str, set[str]] = {}
     for name, tier in mapped_pairs(text):
         tiers.setdefault(name, set()).add(tier)
@@ -162,6 +171,20 @@ def test_a_visible_option_cannot_take_a_frozen_tier() -> None:
         "`run --no-native: internal`", "`run --no-native: frozen-hidden`", 1
     )
     assert "visible option with a tier other than internal: run --no-native" in findings(text)
+
+
+def test_an_extra_visible_internal_option_is_rejected() -> None:
+    text = MAP.read_text(encoding="utf-8").replace(
+        "`run --no-native: internal`", "`run --no-native: internal`; `run --native: internal`", 1
+    )
+    assert "visible option not allowed in the row: run --native" in findings(text)
+
+
+def test_an_internal_option_that_is_not_live_is_rejected() -> None:
+    got = visible_findings(
+        [("run --gone", "internal")], visible_option_names(), {"run --no-native", "run --gone"}
+    )
+    assert "internal option is not a live visible option: run --gone" in got
 
 
 def test_a_dropped_span_is_found() -> None:

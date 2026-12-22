@@ -451,7 +451,7 @@ def execute(ctx: RunContext) -> None:
 
 def execute_preview(ctx: RunContext) -> None:
     """Run the scaled generate pipeline and keep its sampled rows. Nothing is written."""
-    from decoy_engine import run_pipeline
+    from decoy_engine import RunTuning, run_pipeline
     from decoy_engine.generation import generation_order
 
     assert ctx.rows is not None
@@ -466,6 +466,7 @@ def execute_preview(ctx: RunContext) -> None:
         **_progress.run_pipeline_kwargs(run_pipeline, ctx.progress),
         # No layout here and nothing is written: `refuse_preview` rejects an enabled quarantine.
         quarantine_path=None,
+        tuning=RunTuning(**_native_gate.tuning_fields(ctx.gate_result)),
         **_resources.run_pipeline_kwargs(ctx._res),
     )
     ctx._execution = result
