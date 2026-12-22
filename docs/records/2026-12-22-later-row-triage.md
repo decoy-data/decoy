@@ -12,7 +12,7 @@ Each row was checked against five signals.
 2. The row names a branch that is not on the remote, or a plan path that is missing from main and from every kept branch of its repo. Markdown links were resolved from the file that holds them.
 3. The row repeats an item in `docs/roadmap/feature-backlog.md` or a `docs/roadmap/corrective/` file. A line there that only says "see the row" or names the row as its source points back to the row. It is not a repeat and is not counted.
 4. A closed 1.0 row already did the work. A partial closure does not count for the part that is still open.
-5. The row is NOT STARTED, has no plan, and has no release slot. A slot is a table row or sentence in `docs/roadmap/releases-1x.md` or `docs/roadmap/releases-1x/` that puts the row in a named release or program. A mention in the speed candidate list of section 1 is not a slot. A candidate that another live row or an end-state gap depends on is Keep with signal 5 shown.
+5. The row is NOT STARTED, has no plan, and has no release slot. A slot is a table row or sentence in `docs/roadmap/releases-1x.md` or `docs/roadmap/releases-1x/` that puts the row in a named release or program. A row in the speed program table of section 1 counts as slotted, because that table sits under the 1.0.x and 1.1 heading. A mention in the candidate list below that table is not a slot. Signal 5 rows stay Keep in three cases, and signal 5 is shown: the row is named in that candidate list (the list points at it and the speed plans pick its release), another live row depends on it or an end-state gap names it, or it is the split-off remainder of an active row. Any other signal 5 row is Archive.
 
 Dispositions. Keep: no signal, or the signals are explained. Fix: signal 1 or 2, so a state word or a dead branch needs a change. Archive: moves to `feature-backlog.md` or a `corrective/` file; needs an approval batch before R3 applies it. Refactor: same work as an existing refactor row; none here. A row whose state starts with CLOSED is Fix with the reason "closed; R1 moves it out of the table".
 
@@ -31,7 +31,7 @@ The "Candidates with no plan yet" tables in the three files are not covered. The
 | 85 | 1 | Fix | State says IN PROGRESS but no F23 slice is on the board. E1 and E2 shipped in engine 0.27.0. Slot 1.1. |
 | CHUNK-PARALLEL | none | Keep | Own line in the section 1 speed program table. No plan written yet. |
 | WHOLE-COLUMN-PREPASS | none | Keep | Own 1.0.x slot in section 1. The study it cites exists. No plan written yet. |
-| ROUTE-RULES | none | Keep | Plan written on kept branch claude/route-rules-plan. Part of the routing 1.x program. Board slice STRATEGY-BINDING-AUDIT is parked. |
+| ROUTE-RULES | none | Keep | Plan written on the kept route-rules plan branch. Part of the routing 1.x program. Board slice STRATEGY-BINDING-AUDIT is parked. |
 | OOC-QUARANTINE | 5 | Keep | Speed candidate. End-state gap G14 covers it, and OOC-FROM-PARENT and OOC-COLUMN-FALLBACK depend on it. |
 | OOC-DATE-BUCKET | 5 | Keep | Speed candidate. End-state gap G14 covers it, and SEQ-RETIRE depends on it. Needs OOC-QUARANTINE first. |
 | FK-CHUNKED-HASH-CHILD | none | Keep | Own line in the section 1 speed program table. Lands before or inside FK-CHUNKED-NATIVE. |
@@ -41,7 +41,7 @@ The "Candidates with no plan yet" tables in the three files are not covered. The
 | OOC-NATIVE-GAPS | 5 | Keep | Speed candidate. End-state gap G16 covers it, and OOC-COLUMN-FALLBACK names it. No plan yet. |
 | MIXED-ARROW-ECHO | 5 | Keep | Speed candidate in section 1. No plan yet. The plans pick its release. |
 | PER-COLUMN-ROUTING-S2 | none | Keep | Named in the routing 1.x plan line of section 1. Board slice S2a is parked for a redesign, so NOT STARTED is true. |
-| DELTA-RUNS | 5 | Keep | Section 4 lists it for the multi-client scenario (decided 2026-12-09) as unscheduled. It builds on row 85. No plan yet. |
+| DELTA-RUNS | 5 | Archive | Not in the speed candidate list, no dependent row, no plan, and section 4 calls it unscheduled. Target feature-backlog.md; it waits until a customer asks. |
 | ROUTING-END-STATE | none | Keep | Plan written (decided 2026-12-11) on kept branch plan/routing-end-state. Named in the speed program. |
 | ROUTE-RECORD | none | Keep | Run-path audit row placed in the speed program, step 5. End-state gaps G8, G11 and G12. |
 | ROUTE-SET | none | Keep | Run-path audit row placed in the speed program, step 5. End-state gaps G6, G7, G29 and G32. |
@@ -54,14 +54,14 @@ The "Candidates with no plan yet" tables in the three files are not covered. The
 | RUN-EVENTS | none | Keep | Run-path audit row placed in the speed program, step 5. End-state gap G13. |
 | POSTMASK-KEYCHECK | none | Keep | Run-path audit row placed in the speed program, step 5. No plan written yet. |
 | OOC-FROM-PARENT | none | Keep | Run-path audit row placed in the speed program, step 5. End-state gap G15. |
-| FK-LINK-NO-LOOKUP | none | Keep | Run-path audit row placed in the speed program, step 5. It needs FK-FINAL-PARENT-READ, which is Archive in the mask table. |
+| FK-LINK-NO-LOOKUP | none | Keep | Run-path audit row placed in the speed program, step 5. It needs FK-FINAL-PARENT-READ. |
 | SEQ-RETIRE | none | Keep | Run-path audit row placed in the speed program, step 5. End-state gap G14. |
 | DATE-SHIFT-GLUE | none | Keep | Run-path audit row placed in the speed program, step 5. It follows RUST-DATE-TEXT. |
 | PARQUET-WRITE-TUNE | none | Keep | Run-path audit row placed in the speed program, step 5. No plan written yet. |
 | EVIDENCE-HASH-NATIVE | none | Keep | Run-path audit row placed in the speed program, step 5. No plan written yet. |
 | ROUTE-PROBE-WORKER | none | Keep | Run-path audit row placed in the speed program, step 5. No plan written yet. |
 
-run: 36 rows, Keep 33, Fix 3, Archive 0, Refactor 0
+run: 36 rows, Keep 32, Fix 3, Archive 1, Refactor 0
 
 ## mask (docs/roadmap/groups/mask.md)
 
@@ -74,7 +74,7 @@ run: 36 rows, Keep 33, Fix 3, Archive 0, Refactor 0
 | INTL-IDS | none | Keep | Engine #671 is still an open draft, as the row says. Slots 1.1 and 1.6 are set. All three branches are kept. |
 | MASK-KEEP | 1 | Fix | State says no PR, but engine #1041 (card BIN, 2026-12-10) and #1046 merged. Update the state for MASK-KEEP.2. Slot 1.1. |
 | DATE-ENTITY | none | Keep | Slot 1.9 as DATE-ENTITY.1. The branch is kept and still waits for a port to main. |
-| FK-FINAL-PARENT-READ | 5 | Archive | Gap in existing behavior with no plan and no slot. Target corrective/engine-masking.md, which already has a line for it. Repoint FK-LINK-NO-LOOKUP. |
+| FK-FINAL-PARENT-READ | 5 | Keep | No plan and no slot, but FK-LINK-NO-LOOKUP depends on it. A defect in existing behavior; corrective/engine-masking.md only points back here. |
 | RUST-DATE-TEXT | none | Keep | Own line in the section 1 speed program table, release 1.1. No plan written yet. |
 | TOKEN-VAULT-MAC | none | Keep | Slot 1.2 in section 2. No plan yet. The cited CLI files exist. |
 | ARROW-MOVE | 5 | Keep | Speed candidate. The row it waits on, TYPE-ROUNDTRIP, has shipped (engine #956, #962). No plan yet. |
@@ -86,9 +86,9 @@ run: 36 rows, Keep 33, Fix 3, Archive 0, Refactor 0
 | NESTED-JSON-NATIVE | 5 | Keep | Speed candidate in section 1 (the plans pick the release). Waits on the NESTED-NATIVE plan. |
 | LARGE-STRING-DISPATCH | 5 | Keep | Speed candidate in section 1 (the plans pick the release). The design round for S3b comes first. S3a merged (engine #961). |
 | CLIENT-KEYS | none | Keep | Slot 1.2 in section 2. Needs PIPE-PARAMS (1.1) and 79b. |
-| NO-OWN-VALUE-S3b | 5 | Keep | Release not set. Split from the active 1.0 row NO-OWN-VALUE (decided 2026-12-21), which has open board slices. |
+| NO-OWN-VALUE-S3b | 5 | Keep | Not a speed candidate. Release not set. It is the split-off remainder of the active 1.0 row NO-OWN-VALUE (decided 2026-12-21). |
 
-mask: 20 rows, Keep 16, Fix 3, Archive 1, Refactor 0
+mask: 20 rows, Keep 17, Fix 3, Archive 0, Refactor 0
 
 ## generate (docs/roadmap/groups/generate.md)
 
