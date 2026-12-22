@@ -178,3 +178,49 @@ def test_a_hive_style_parent_directory_adds_no_column(tmp_path: Path, command: s
     masked.write_bytes((tmp_path / "out.parquet").read_bytes())
     published = pq.read_table(_reverse(tmp_path, command, cfg, masked))
     assert published.column_names == columns
+
+
+def _pandas_table(frame: pd.DataFrame) -> pa.Table:
+    return pa.Table.from_pandas(frame)
+
+
+def test_a_projected_file_with_a_stale_index_descriptor_still_reads(tmp_path: Path) -> None:
+    from decoy.cli._sources import read_file
+
+    frame = pd.DataFrame({"id": pd.array([BIG, None], dtype="Int64"), "row_id": [7, 8]})
+    stored = _pandas_table(frame.set_index("row_id"))
+    path = tmp_path / "projected.parquet"
+    pq.write_table(stored.drop_columns(["row_id"]), path)
+    got = read_file(path, "parquet", None, table="t")
+    assert list(got.columns) == ["id"]
+    assert got["id"].tolist()[0] == BIG
+
+
+@pytest.mark.parametrize(
+    "index",
+    [
+        pd.RangeIndex(2),
+        pd.Index([10, 20]),
+        pd.Index([10, 20], name="row_id"),
+        pd.MultiIndex.from_tuples([(1, "a"), (2, "b")], names=["k", "s"]),
+    ],
+    ids=["range", "unnamed", "named", "multi"],
+)
+def test_exact_frame_keeps_the_index_and_every_non_integer_dtype(index: pd.Index) -> None:
+    from decoy.cli._sources import exact_frame
+
+    frame = pd.DataFrame(
+        {
+            "id": pd.array([BIG, None], dtype="Int64"),
+            "flag": pd.array([None, None], dtype="boolean"),
+            "name": ["a", "b"],
+        },
+        index=index,
+    )
+    table = _pandas_table(frame)
+    got = exact_frame(table)
+    assert list(got.columns) == ["id", "flag", "name"]
+    assert got.index.equals(table.to_pandas().index)
+    assert got["id"].tolist()[0] == BIG
+    assert str(got["flag"].dtype) == "boolean"
+    assert pa.Table.from_pandas(got, preserve_index=False).schema.field("flag").type == pa.bool_()

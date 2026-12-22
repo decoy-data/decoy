@@ -477,18 +477,26 @@ def exact_frame(table: pa.Table) -> pd.DataFrame:
     conversion keeps nullable and nested integers exact (its name says generated tables, but
     the rule is per integer column, not per table), so every CLI and API site that turns a
     masked or read table into pandas goes through here."""
+    import pandas as pd
     from decoy_engine import generated_table_to_pandas
 
-    # The engine reassigns every integer field as a column, so a stored pandas index named like a
-    # field would come back as data and could reach an output file. The data columns go through
-    # the engine; the stored index stays the index, which every write here drops.
-    stored = (table.schema.pandas_metadata or {}).get("index_columns", [])
-    named = [name for name in stored if isinstance(name, str)]
-    if not named:
-        return generated_table_to_pandas(table)  # type: ignore[no-any-return]
-    frame = generated_table_to_pandas(table.drop_columns(named).replace_schema_metadata(None))
-    frame.index = table.select(named).to_pandas().index
-    return frame  # type: ignore[no-any-return]
+    # pandas' own conversion is the reference for the index, the column set and every non-integer
+    # dtype, exactly as `pd.read_parquet` was. Only the integer data columns are taken from the
+    # engine's exact conversion, by position, so a stored index never becomes data.
+    frame = table.to_pandas()
+    exact = generated_table_to_pandas(table)
+    names = set(table.schema.names)
+    for column in frame.columns:
+        if column in names and _holds_integers(table.schema.field(column).type):
+            frame[column] = pd.Series(exact[column].array, index=frame.index)
+    return frame
+
+
+def _holds_integers(kind: pa.DataType) -> bool:
+    """True for an integer Arrow type, or a nested type with an integer anywhere inside."""
+    if pa.types.is_integer(kind):
+        return True
+    return any(_holds_integers(kind.field(i).type) for i in range(kind.num_fields))
 
 
 def read_file(path: Path, fmt: str, layout: Mapping[str, Any] | None, *, table: str) -> Any:
