@@ -145,9 +145,10 @@ def _agree(
     plan, summary = eng.plans[-1], route_summary(eng.metrics[-1])
     # The plan was asked for what the run was asked for, the strict stream included.
     asked, sent = eng.explain_kwargs[-1], eng.run_kwargs[-1]
-    assert {k: v for k, v in asked.items() if k != "sink"} == {
-        k: sent[k] for k in asked if k != "sink"
-    }
+    # Each side prepares its own key provider, so only its presence is compared.
+    same = {k for k in asked if k not in ("sink", "key_provider")}
+    assert {k: asked[k] for k in same} == {k: sent[k] for k in same}
+    assert ("key_provider" in asked) == ("key_provider" in sent)
     if "--chunked" in flags:
         assert asked["execution_mode"] == "stream"
         assert asked["stream_tables"] and asked["chunk_size_rows"]
