@@ -99,7 +99,7 @@ Owner 2026-11-22 (scope cut): rows 36, 29 and 32c, F09 rotation and remap (79b),
 | 1.x, with the minor that next touches each function | the other three TNR-LIFECYCLE functions (`_build_seed_envelope`, `train_and_evaluate`, `_mask_chunk_native`) | [health](groups/health.md) |
 | 1.x, last | STRUCTURE-REVIEW (CLI pass; the engine pass ran 2026-11-25). It grades what is left after the TNR rows and lists the 2.0 items | [health](groups/health.md) |
 | 1.3 | 61b DELIV best-effort and exit 6 (1.0 refuses `best_effort` at validate) | [run](groups/run.md) |
-| 1.x | PIP-NATIVE-EXTRA | [release](groups/release.md) |
+| On request (decided 2026-12-22) | PIP-NATIVE-EXTRA | [release](groups/release.md) |
 | 1.x | OOC-QUARANTINE, then OOC-DATE-BUCKET | [run](groups/run.md) |
 | 1.1, routing program, before or inside FK-CHUNKED-NATIVE (was 1.x, on demand) | FK-CHUNKED-HASH-CHILD | [run](groups/run.md) |
 | 1.x, speed program (step 5, after V1; decided 2026-12-11) | ROUTING-END-STATE, RUN-EVENTS, POSTMASK-KEYCHECK, OOC-FROM-PARENT, FK-LINK-NO-LOOKUP, SEQ-RETIRE, DATE-SHIFT-GLUE, PARQUET-WRITE-TUNE, EVIDENCE-HASH-NATIVE, ROUTE-PROBE-WORKER, ROUTE-RECORD, OOC-COLUMN-FALLBACK, OOC-TRANSFORMS, LINKED-CHECKS-BOUNDED, ROUTE-SET, OOC-SELF-REF, BOUNDED-PRICE | [run](groups/run.md) |

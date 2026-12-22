@@ -11,6 +11,11 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-22
+
+- CLI #701 (2026-12-22): `decoy run` prints one stderr notice with the lower bound, budget and host limit when memory fit is not proven (MEMLIMIT-REFUSE M5).
+- Row MEMLIMIT-REFUSE closed (2026-12-22). A linked sequential job whose up-front floor is over the host or cgroup limit is refused before the read (engine #1115). For an uncounted CSV, the engine checks after the read and refuses before masking only if the proven floor is over the limit. When the fit is not proven (the 10M CSV case), the run continues and the CLI prints the notice unless `--quiet` is set. The refusal carries its three byte counts (engine #1116). Pricing an uncounted CSV before the read stays open as CSV-READ-ONCE-ESTIMATE (1.x).
+
 ## 2026-12-21 (merge catch-up)
 
 Merges from 2026-12-18 to 2026-12-21 that had no entry yet, and six row closes. PR numbers overlap between repos, so each entry names its repo.

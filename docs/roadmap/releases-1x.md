@@ -483,6 +483,8 @@ Order history. On 2026-11-22, after the V2-to-V1 evaluation (vault
 `V2-TO-V1-EVALUATION-2026-11-22.md`), the owner moved 64b to 1.1, put one more database and Snowflake
 before the copula and anonymity releases, and moved the copula from 1.10 to 1.6. On 2026-12-10 the
 owner cut the releases into the four sections below. Each section says which rows moved.
+(decided 2026-12-22) PIP-NATIVE-EXTRA and PYPI left 1.3 and wait for a customer request; installs are
+the curl download and the container image.
 
 The releases after 1.0 come in five sections. Sections 1 to 4 are in this order; Section 5 runs beside
 them:
@@ -568,7 +570,7 @@ target of E1 (Section 4) and the platform restart date of E4 (Section 4).
 | Release | Theme | Headline rows and 1.x items | Size (slices) | Engine release |
 |---|---|---|---|---|
 | 1.2 | Secrets, keys and proof | 83, 79b, RUN-PARAMS, CLIENT-KEYS, TOKEN-VAULT-MAC, a crypto inventory; 72, 30, 32, DRIFT-LIGHT; plus placed backlog items ([placement table](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) | about 16, plus 10 rows not sized | yes |
-| 1.3 | More ways to install, and support policy | 90a, 38, 42, PIP-NATIVE-EXTRA; candidates PYPI, PY-VERSIONS; scope cut: 58b, 61b, 74b; plus placed backlog items ([placement table](releases-1x/section-5.md#corrective-themes-placed-elsewhere)); the support window (the certified row on a supported Python moved to 1.0 as PY-FLOOR, decided 2026-12-11) | about 13, plus placed backlog items not sized | yes |
+| 1.3 | Container image and support policy | 90a, 38, 42; candidate PY-VERSIONS; scope cut: 58b, 61b, 74b; plus placed backlog items ([placement table](releases-1x/section-5.md#corrective-themes-placed-elsewhere)); the support window (the certified row on a supported Python moved to 1.0 as PY-FLOOR, decided 2026-12-11) | about 11, plus placed backlog items not sized | yes |
 | 1.4 | Larger runs with vaults and buckets | VAULT-STREAM, TOKENIZE-CHUNKED, CLOUD-CHUNKED, Azure Blob storage | not sized; needs plans | yes |
 | 1.5 | Database and warehouse sources, read only | 64b, DB-NEXT (MySQL or SQL Server), SNOWFLAKE; WAREHOUSE.1, WAREHOUSE.3; digest pins for custom providers | not sized; needs plans | yes |
 

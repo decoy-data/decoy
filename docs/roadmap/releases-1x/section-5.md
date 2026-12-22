@@ -234,7 +234,7 @@ prerequisites that lane steps wait for. "Needs first" is the only place that lis
 | Vault, tokenize and key handling (engine masking) | 1.2, and before TOKENIZE-BATCH if that is picked for the speed program (order: Vault, tokenize and key handling goes before VAULT-STREAM, TOKENIZE-CHUNKED, TOKENIZE-BATCH, TOKEN-VAULT-MAC, 79b and CLIENT-KEYS) | none | none |
 | Post-scan gate modes and coverage (init) | 1.2 (order: Post-scan gate modes and coverage goes before 31, 80, 32 and FB-020) | none | none |
 | Scratch arena lifecycle and reclaim (file access) | 1.3 (order: Scratch arena lifecycle and reclaim goes before 58b, 74b and 38) | none | none |
-| Release build script hardening; installer, doctor and update check (release) | 1.3 (order: Release build script hardening goes before 90a and PIP-NATIVE-EXTRA reuse the script) (order: Installer, doctor and update check goes before PIP-NATIVE-EXTRA) | none | none |
+| Release build script hardening; installer, doctor and update check (release) | 1.3 (order: Release build script hardening goes before 90a reuses the script) | none | none |
 | Fit quality and snapshot shape (generation) | 1.6 (order: Fit quality and snapshot shape goes before 24qb, COPULA, HC5-FIT-CLI and FB-016) | none | BEHAVIOR-VERSION (1.1), for the fixes that change output |
 | Type and label round trip (engine masking) | 1.8 (order: Type and label round trip goes before NESTED-NATIVE and AVRO-ORC) | none | none |
 | Structure and maintainability program (other); engine seam and private imports (CLI); flat test folders (tests) | the TNR rows and STRUCTURE-REVIEW | none | none |
