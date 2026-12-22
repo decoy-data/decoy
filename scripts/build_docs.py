@@ -12,6 +12,7 @@ Install with: pip install pydeps pylint && apt-get install graphviz
 Run from the repo root:
     python scripts/build_docs.py
 """
+
 from __future__ import annotations
 
 import shutil
@@ -40,22 +41,33 @@ def main() -> None:
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    run([
-        "pydeps", str(SRC_DIR),
-        "--max-bacon", "3",
-        "--cluster",
-        "--no-show",
-        "-T", "svg",
-        "-o", str(OUT_DIR / "deps.svg"),
-    ])
+    run(
+        [
+            "pydeps",
+            str(SRC_DIR),
+            "--max-bacon",
+            "3",
+            "--cluster",
+            "--no-show",
+            "-T",
+            "svg",
+            "-o",
+            str(OUT_DIR / "deps.svg"),
+        ]
+    )
 
-    run([
-        "pyreverse",
-        "-o", "svg",
-        "-d", str(OUT_DIR),
-        "-p", "decoy",
-        str(SRC_DIR),
-    ])
+    run(
+        [
+            "pyreverse",
+            "-o",
+            "svg",
+            "-d",
+            str(OUT_DIR),
+            "-p",
+            "decoy",
+            str(SRC_DIR),
+        ]
+    )
 
     print(f"\nDone. Diagrams written to: {OUT_DIR.relative_to(REPO_ROOT)}")
 

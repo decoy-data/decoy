@@ -175,6 +175,14 @@ def _indented(line: str) -> str:
     return INDENT + line if line else ""
 
 
+def _beside(row: Row, comment: str) -> Row:
+    """The row with `comment` at its end, two spaces away: the one layout rule for a comment that
+    shares a line, used for a source comment and for an init note alike."""
+    if isinstance(row, str):
+        return f"{row}  {comment}"
+    return (row[0], row[1], f"{row[2]}  {comment}")
+
+
 @dataclass(frozen=True)
 class Notes:
     """The comments of a program, by where they belong. A key is the source line and column at
@@ -186,7 +194,7 @@ class Notes:
     spaced: frozenset[tuple[int, int]] = frozenset()  # statements with a blank line above them
     head: tuple[str, ...] = ()
     tail: tuple[str, ...] = ()
-    # `# REVIEW:` notes a tool attached to converter nodes, which have no position: by
+    # Short notes a tool attached to converter nodes, which have no position: by
     # `(table, column)`, or `(table, "")` for the table. `decoy fmt` never sets this.
     reviewed: Mapping[tuple[str, str], str] = field(default_factory=dict)
 
@@ -194,10 +202,8 @@ class Notes:
         """The row with the comments written above it, and the one written beside it."""
         key = (span.line, span.column)
         beside = self.after.get(key)
-        if beside is not None and isinstance(row, str):
-            row = f"{row}  {beside}"
-        elif beside is not None:
-            row = (row[0], row[1], f"{row[2]}  {beside}")
+        if beside is not None:
+            row = _beside(row, beside)
         gap: list[Row] = [""] if key in self.spaced else []
         return [*gap, *self.before.get(key, ()), row]
 
@@ -233,10 +239,10 @@ def _table_row(statement: nodes.Mask | nodes.Keep | nodes.Link | nodes.Shaping) 
     return (left, ":", _treatment(statement.treatment) + mark)
 
 
-def _review_lines(table: str, columns: tuple[nodes.Name, ...], notes: Notes) -> list[str]:
-    """The `# REVIEW:` lines for a statement's columns, in column order."""
+def _notes_above(table: str, columns: tuple[nodes.Name, ...], notes: Notes) -> list[str]:
+    """The `# <note>` lines for a statement's columns, in column order."""
     return [
-        f"# REVIEW: {notes.reviewed[(table, column.text)]}"
+        f"# {notes.reviewed[(table, column.text)]}"
         for column in columns
         if (table, column.text) in notes.reviewed
     ]
@@ -245,11 +251,16 @@ def _review_lines(table: str, columns: tuple[nodes.Name, ...], notes: Notes) -> 
 def _table(table: nodes.Table, notes: Notes) -> list[str]:
     rows: list[Row] = []
     for statement in table.statements:
+        row = _table_row(statement)
         if isinstance(statement, (nodes.Mask, nodes.Keep)):
-            rows += _review_lines(table.name.text, statement.columns, notes)
-        rows += notes.around(statement.span, _table_row(statement))
+            lines = _notes_above(table.name.text, statement.columns, notes)
+            if len(lines) == 1:
+                row = _beside(row, lines[0])  # one reviewed column: its note ends its line
+            else:
+                rows += lines  # a coherent group: one line per column, above
+        rows += notes.around(statement.span, row)
     head = f"mask {name(table.name.text)} from {_call(table.source)} to {_call(table.target)} {{"
-    above = _review_lines(table.name.text, (nodes.Name("", table.span),), notes)
+    above = _notes_above(table.name.text, (nodes.Name("", table.span),), notes)
     return [*above, *notes.block(table.span, head, rows)]
 
 

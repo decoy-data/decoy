@@ -1,4 +1,4 @@
-"""`convert_config(review=)`: one statement per reviewed column, a `?` mark and a note above it.
+"""`convert_config(review=)`: one statement per reviewed column, a `?` mark and its note beside it.
 
 INIT-SCAN-SCAFFOLD C5a. Covers AT-C5g, AT-C5j and the converter half of AT-C5u. Mutations are
 named in each docstring and were run by hand.
@@ -7,6 +7,7 @@ named in each docstring and were run by hand.
 from __future__ import annotations
 
 import hashlib
+import re
 
 import pytest
 import yaml
@@ -109,10 +110,11 @@ def test_reviewed_columns_with_equal_rules_are_not_merged() -> None:
     text = convert_config(_config(columns), review=review)
     lines = _lines(text)
 
-    at = lines.index("# REVIEW: first note")
-    assert lines[at + 1] == "a : redact ?"
-    assert lines[at + 2] == "# REVIEW: second note"
-    assert lines[at + 3] == "b : redact ?"
+    assert "a : redact ?  # first note" in lines
+    assert "b : redact ?  # second note" in lines
+    assert (
+        lines.index("b : redact ?  # second note") == lines.index("a : redact ?  # first note") + 1
+    )
     assert "c : redact" in lines  # not reviewed: no mark, no note
     assert _marks(text) == 2
 
@@ -132,7 +134,7 @@ def test_reviewed_keep_columns_are_not_merged_either() -> None:
     text = convert_config(_config(columns), review={("t", "a"): "x", ("t", "b"): "y"})
 
     lines = _lines(text)
-    assert "keep a ?" in lines and "keep b ?" in lines
+    assert "keep a ?  # x" in lines and "keep b ?  # y" in lines
     assert _marks(text) == 2
 
 
@@ -141,24 +143,28 @@ def test_a_reviewed_column_next_to_an_unreviewed_one_with_the_same_rule_stays_ap
     text = convert_config(_config(columns), review={("t", "b"): "y"})
 
     lines = _lines(text)
-    assert "a : redact" in lines and "b : redact ?" in lines
+    assert "a : redact" in lines and "b : redact ?  # y" in lines
     assert _marks(text) == 1
 
 
 # --- AT-C5u: one cell per mark rule ------------------------------------------------------------
 
 
-def test_a_plain_reviewed_column_gets_one_mark_and_its_note_above() -> None:
-    """M-C5u counts review keys instead of mark-able statements."""
+def test_a_plain_reviewed_column_gets_one_mark_and_its_note_beside() -> None:
+    """M-C5u counts review keys instead of mark-able statements; the note is beside the line,
+    two spaces after the mark, and nothing is written above it."""
     config = _config([{"name": "a", "strategy": "redact"}, {"name": "b", "strategy": "hash"}])
     text = convert_config(config, review={("t", "b"): "check the hash"})
 
     lines = _lines(text)
-    assert lines[lines.index("b : hash ?") - 1] == "# REVIEW: check the hash"
+    at = lines.index("b : hash ?  # check the hash")
+    assert not lines[at - 1].startswith("#")
+    assert "REVIEW:" not in text
     assert _marks(text) == 1
 
 
 def test_reviewed_columns_of_one_group_make_one_mark_with_all_notes_above() -> None:
+    """A coherent group keeps one note line per reviewed column above it, none beside it."""
     config = compile_text(_SHOP).config
     review = {
         ("customers", "last_name"): "last name note",
@@ -170,7 +176,9 @@ def test_reviewed_columns_of_one_group_make_one_mark_with_all_notes_above() -> N
     lines = _lines(text)
     group = next(i for i, line in enumerate(lines) if line.startswith("{first_name"))
     assert lines[group].endswith("?")
-    assert lines[group - 2 : group] == ["# REVIEW: last name note", "# REVIEW: email note"]
+    assert lines[group - 2 : group] == ["# last name note", "# email note"]
+    assert lines[group].endswith(" ?")
+    assert "REVIEW:" not in text
     assert _marks(text) == 1
 
 
@@ -181,7 +189,7 @@ def test_a_table_note_prints_above_the_table_and_makes_no_mark() -> None:
     text = convert_config(config, review={("t", ""): "whole table note"})
 
     lines = _lines(text)
-    assert lines[lines.index("# REVIEW: whole table note") + 1].startswith("mask t from")
+    assert lines[lines.index("# whole table note") + 1].startswith("mask t from")
     assert _marks(text) == 0
 
 
@@ -215,9 +223,7 @@ def test_the_marked_text_is_the_unmarked_text_plus_marks_and_notes() -> None:
 
     marked = convert_config(config, review=review)
 
-    stripped = "\n".join(
-        line.removesuffix(" ?") for line in marked.splitlines() if "# REVIEW:" not in line
-    )
+    stripped = "\n".join(re.sub(r" \?  # .*$|  # .*$", "", line) for line in marked.splitlines())
     assert stripped.strip() == convert_config(config).strip()
 
 

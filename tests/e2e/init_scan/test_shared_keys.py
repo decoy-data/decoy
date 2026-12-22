@@ -22,7 +22,7 @@ from tests.e2e.init_scan.conftest import clear_marks, columns_of, hashed_namespa
 
 runner = CliRunner()
 KINDS = ("decoy", "yaml")
-LIKELY = "REVIEW: Likely shared key:"
+LIKELY = "shared key with"
 GOLDEN = Path(__file__).parents[2] / "fixtures" / "init_scaffold" / "three-sources.decoy"
 SUMMARY = "shared key group(s)"
 ENVELOPE_KEYS = {
@@ -37,6 +37,7 @@ ENVELOPE_KEYS = {
     "review_count",
     "link_candidate_count",
     "detectors",
+    "notes",
 }
 
 
@@ -64,6 +65,20 @@ def test_json_counts_the_shared_keys(keyed: Path) -> None:
     assert doc["link_candidate_count"] == 1  # one group
 
 
+def test_the_notes_member_has_one_object_per_review(keyed: Path) -> None:
+    """M-C1n drops `notes` from the envelope."""
+    result = runner.invoke(
+        app, ["init", "customers.csv", "orders.csv", "--has-header", "-o", "p.decoy", "--json"]
+    )
+
+    assert result.exit_code == 0, result.output + result.stderr
+    doc = json.loads(result.stdout)
+    assert len(doc["notes"]) == doc["review_count"] > 0
+    assert all(set(n) == {"table", "column", "kinds", "note"} for n in doc["notes"])
+    shared = [n for n in doc["notes"] if n["column"] == "customer_id"]
+    assert len(shared) == 2 and all(n["kinds"][0] == "shared_key" for n in shared)
+
+
 # --- AT-C1a, AT-C2 -----------------------------------------------------------------------------
 
 
@@ -74,10 +89,14 @@ def test_decoy_scaffold_hashes_both_shared_keys_in_one_namespace(keyed: Path) ->
 
     text = (keyed / "p.decoy").read_text(encoding="utf-8")
     lines = text.splitlines()
-    at = [i for i, line in enumerate(lines) if line == "    customer_id : hash in customer_id ?"]
+    at = [
+        i
+        for i, line in enumerate(lines)
+        if line.startswith("    customer_id : hash in customer_id ?  # ")
+    ]
     assert len(at) == 2, text
     for i in at:
-        assert lines[i - 1].startswith("    # REVIEW: Likely shared key:"), lines[i - 1]
+        assert lines[i].split("?  # ", 1)[1].startswith(LIKELY), lines[i]
     assert "customer_id : truncate" not in text and "customer_id : redact" not in text
 
 
@@ -217,7 +236,7 @@ def test_the_summary_line_counts_groups_and_columns(keyed: Path) -> None:
     assert shown.exit_code == 0, _text(shown)
     line = (
         "1 shared key group(s) (2 columns) set to hash, one namespace per group. "
-        "Check their # REVIEW: lines."
+        "Check the note beside each suggested key."
     )
     assert " ".join(shown.output.split()).count(line) == 1, shown.output
 

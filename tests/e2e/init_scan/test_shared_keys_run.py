@@ -38,8 +38,8 @@ def _scaffold_secret(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 KINDS = ("decoy", "yaml")
-LIKELY = "REVIEW: Likely shared key:"
-NOT_HASHABLE = "REVIEW: This looks like a key"
+LIKELY = "shared key with"
+NOT_HASHABLE = "key stored as"
 SUMMARY = "shared key group(s)"
 
 
@@ -148,7 +148,7 @@ def test_a_text_key_and_an_integer_key_do_not_form_a_group(key_work: Path, kind:
     assert SUMMARY not in _text(shown)
 
     text = (key_work / f"p.{kind}").read_text(encoding="utf-8")
-    assert "Likely shared key" not in text
+    assert LIKELY not in text
     columns = columns_of(kind, text)
     for table in ("customers", "orders"):
         key = (table, "customer_id")

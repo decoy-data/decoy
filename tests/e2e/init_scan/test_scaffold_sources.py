@@ -7,7 +7,6 @@ Acceptance tests AT-C3j, AT-C3n, AT-C3p2, AT-C3t of the plan, plus the raw `--la
 from __future__ import annotations
 
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -89,7 +88,6 @@ def test_json_envelope_keys_and_types(three, workdir, fake_models: FakeModels) -
     )
     assert result.exit_code == 0, _text(result)
     doc = json.loads(result.stdout)
-    body = (workdir / "p.yaml").read_text()
 
     assert doc["command"] == "init" and doc["status"] == "ok"
     assert doc["mode"] == "scaffold-from-sources"
@@ -102,8 +100,7 @@ def test_json_envelope_keys_and_types(three, workdir, fake_models: FakeModels) -
     assert all(isinstance(v, int) for v in counts.values())
     assert sum(counts.values()) == doc["column_count"] == 10
     assert counts["regex"] >= 1 and counts["fallback"] >= 1
-    reviews = re.findall(r"^\s*# REVIEW:", body, flags=re.MULTILINE)  # the header names it once
-    assert doc["review_count"] == len(reviews) > 0
+    assert doc["review_count"] == len(doc["notes"]) > 0
     assert doc["link_candidate_count"] == 0
     assert doc["detectors"] == [
         {"source": "regex", "model_id": None, "model_version": None},
