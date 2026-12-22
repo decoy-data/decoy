@@ -17,6 +17,7 @@ for CLI-written files lives with their writer, in `cli/io/_targets.py`.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -477,26 +478,31 @@ def exact_frame(table: pa.Table) -> pd.DataFrame:
     conversion keeps nullable and nested integers exact (its name says generated tables, but
     the rule is per integer column, not per table), so every CLI and API site that turns a
     masked or read table into pandas goes through here."""
-    import pandas as pd
     from decoy_engine import generated_table_to_pandas
 
-    # pandas' own conversion is the reference for the index, the column set and every non-integer
-    # dtype, exactly as `pd.read_parquet` was. Only the integer data columns are taken from the
-    # engine's exact conversion, by position, so a stored index never becomes data.
-    frame = table.to_pandas()
-    exact = generated_table_to_pandas(table)
-    names = set(table.schema.names)
-    for column in frame.columns:
-        if column in names and _holds_integers(table.schema.field(column).type):
-            frame[column] = pd.Series(exact[column].array, index=frame.index)
-    return frame
+    return generated_table_to_pandas(_without_stored_index(table))  # type: ignore[no-any-return]
 
 
-def _holds_integers(kind: pa.DataType) -> bool:
-    """True for an integer Arrow type, or a nested type with an integer anywhere inside."""
-    if pa.types.is_integer(kind):
-        return True
-    return any(_holds_integers(kind.field(i).type) for i in range(kind.num_fields))
+def _without_stored_index(table: pa.Table) -> pa.Table:
+    """`table` with any stored pandas index removed, as data and from the pandas metadata.
+
+    Every CLI write drops the index, so a stored index is never output. Removing it before the
+    engine's conversion means it cannot come back as a data column, while every data column keeps
+    its pandas dtype descriptor and the engine keeps its own conversion rules. An index entry
+    whose field is already gone is dropped from the metadata too.
+    """
+    meta = table.schema.pandas_metadata
+    stored = [name for name in (meta or {}).get("index_columns", []) if isinstance(name, str)]
+    if meta is None or not stored:
+        return table
+    present = [name for name in stored if name in table.schema.names]
+    kept = table.drop_columns(present)
+    meta = dict(meta)
+    meta["index_columns"] = []
+    meta["columns"] = [c for c in meta.get("columns", []) if c.get("field_name") not in stored]
+    metadata = dict(kept.schema.metadata or {})
+    metadata[b"pandas"] = json.dumps(meta).encode()
+    return kept.replace_schema_metadata(metadata)
 
 
 def read_file(path: Path, fmt: str, layout: Mapping[str, Any] | None, *, table: str) -> Any:

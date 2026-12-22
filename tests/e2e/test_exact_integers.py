@@ -220,7 +220,38 @@ def test_exact_frame_keeps_the_index_and_every_non_integer_dtype(index: pd.Index
     table = _pandas_table(frame)
     got = exact_frame(table)
     assert list(got.columns) == ["id", "flag", "name"]
-    assert got.index.equals(table.to_pandas().index)
+    # Every CLI write drops the index, so the stored one is removed at the read.
+    assert got.index.equals(pd.RangeIndex(2))
     assert got["id"].tolist()[0] == BIG
     assert str(got["flag"].dtype) == "boolean"
     assert pa.Table.from_pandas(got, preserve_index=False).schema.field("flag").type == pa.bool_()
+
+
+def test_a_data_column_labelled_like_the_stored_index_keeps_its_own_values() -> None:
+    import json
+
+    from decoy.cli._sources import exact_frame
+
+    # The data field `x` carries the display label `row_id`, the physical name of the index.
+    frame = pd.DataFrame({"x": pd.array([BIG, None], dtype="Int64")})
+    frame.index = pd.Index([1, 2], name="row_id")
+    table = _pandas_table(frame)
+    meta = table.schema.pandas_metadata
+    for column in meta["columns"]:
+        if column["field_name"] == "x":
+            column["name"] = "row_id"
+    table = table.replace_schema_metadata({b"pandas": json.dumps(meta).encode()})
+    got = exact_frame(table)
+    assert len(got.columns) == 1
+    values = got.iloc[:, 0].tolist()
+    assert values[0] == BIG
+    assert pd.isna(values[1])
+
+
+def test_an_integer_dictionary_with_unsigned_codes_converts() -> None:
+    from decoy.cli._sources import exact_frame
+
+    codes = pa.array([0, None, 1], type=pa.uint64())
+    column = pa.DictionaryArray.from_arrays(codes, pa.array([BIG, 3]))
+    got = exact_frame(pa.table({"code": column}))
+    assert len(got) == 3
