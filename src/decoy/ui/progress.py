@@ -22,11 +22,9 @@ from rich.progress import (
     TimeRemainingColumn,
 )
 
+from decoy._safe_messages import checked, render
+from decoy._safe_slots import memory_fit_slots
 from decoy.ui.output import OutputMode, OutputState
-
-# The engine's coded warning for a sequential run whose memory fit is not proven (route reason).
-MEMORY_FIT_UNVERIFIED_CODE = "fk_sequential_fit_unverified"
-_MEMORY_FIT_COUNT_KEYS = ("lower_bound_bytes", "budget_bytes", "host_limit_bytes")
 
 
 def _disabled(state: OutputState) -> bool:
@@ -220,44 +218,37 @@ def run_progress(state: OutputState, message: str) -> Iterator[RunProgressHandle
         yield RunProgressHandle(progress, task_id, message)
 
 
-def _fit_counts(event: object) -> list[int] | None:
-    """The three byte counts from the event's reason context, or None if any is missing."""
-    counts = getattr(getattr(getattr(event, "reason", None), "context", None), "counts", None)
-    if not isinstance(counts, tuple | list):
-        return None
-    found = dict(counts)
-    values: list[int] = []
-    for key in _MEMORY_FIT_COUNT_KEYS:
-        value = found.get(key)
-        if type(value) is not int or value < 0:
-            return None
-        values.append(value)
-    return values
-
-
 def memory_fit_notice(state: OutputState) -> Callable[[object], None]:
     """A progress consumer that prints the memory-fit notice on stderr the moment it arrives.
 
     The run can be killed for memory right after the engine sends it, so the line cannot wait for
     the run card. It prints when stderr is not a terminal too (the spinner is off there, this
-    line is not). Only the three byte counts are read; the line names no table and no value
-    (F31). Quiet and `--json` runs print nothing, like the other stderr notices.
+    line is not). The engine reads the three byte counts out of the event's reason record and
+    mints them as slots; the line names no table and no value (F31). Quiet and `--json` runs
+    print nothing, like the other stderr notices.
     """
+    from decoy_engine.reasons import route
+
+    code = str(route.FK_SEQUENTIAL_FIT_UNVERIFIED)
 
     def on_event(event: object) -> None:
         if state.mode is not OutputMode.default:
             return
-        if getattr(event, "kind", None) != "warning":
+        if getattr(event, "kind", None) != "warning" or getattr(event, "code", None) != code:
             return
-        if getattr(event, "code", None) != MEMORY_FIT_UNVERIFIED_CODE:
+        slots = memory_fit_slots(getattr(event, "reason", None))
+        if slots is None:
             return
-        counts = _fit_counts(event)
-        if counts is None:
-            return
-        lower, budget, host = counts
+        lower, budget, host = slots
+        from decoy_engine.safe_output import SafeText
+
+        text = SafeText.literal_template(
+            "Memory fit not proven: lower bound {lower} bytes, budget {budget} bytes, "
+            "host limit {host} bytes. The run continues.",
+            counts={"lower": lower, "budget": budget, "host": host},
+        )
         state.err_console.print(
-            f"Memory fit not proven: lower bound {lower} bytes, budget {budget} bytes, "
-            f"host limit {host} bytes. The run continues.",
+            render(checked(text, site="ui.progress.memory_fit_notice")),
             markup=False,
             highlight=False,
             soft_wrap=True,

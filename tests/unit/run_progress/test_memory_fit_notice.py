@@ -1,7 +1,7 @@
 """The live memory-fit notice (MEMLIMIT-REFUSE M5): one value-free stderr line, nothing else.
 
-The events are WarningEvent-shaped (kind, code, table, reason.context.counts), so these tests
-run on an engine that does not send the warning yet.
+The events carry a real engine `ReasonRecord`: the engine reads the counts, so a stand-in record
+is refused. The consumer is the CLI side of the engine's `SafeCount.memory_fit_counts`.
 """
 
 from __future__ import annotations
@@ -10,12 +10,14 @@ from io import StringIO
 from types import SimpleNamespace
 
 import pytest
+from decoy_engine.reasons import ReasonContext, ReasonRecord, route
 from rich.console import Console
 
 from decoy.ui.output import OutputMode, OutputState
-from decoy.ui.progress import MEMORY_FIT_UNVERIFIED_CODE, memory_fit_notice
+from decoy.ui.progress import memory_fit_notice
 
 TABLE_CANARY = "CANARYtable9e2"
+CODE = str(route.FK_SEQUENTIAL_FIT_UNVERIFIED)
 
 
 def _state(mode: OutputMode = OutputMode.default) -> tuple[OutputState, StringIO, StringIO]:
@@ -29,14 +31,20 @@ def _state(mode: OutputMode = OutputMode.default) -> tuple[OutputState, StringIO
     return state, out, err
 
 
-def _event(code: str = MEMORY_FIT_UNVERIFIED_CODE, counts: object = None) -> SimpleNamespace:
-    if counts is None:
-        counts = (("budget_bytes", 200), ("host_limit_bytes", 300), ("lower_bound_bytes", 100))
+def _record(counts: dict[str, object] | None = None) -> ReasonRecord:
+    wanted = counts or {"lower_bound_bytes": 100, "budget_bytes": 200, "host_limit_bytes": 300}
+    return ReasonRecord.for_reason(
+        route.FK_SEQUENTIAL_FIT_UNVERIFIED,
+        context=ReasonContext.build(counts=wanted),
+    )
+
+
+def _event(code: str = CODE, reason: object = None) -> SimpleNamespace:
     return SimpleNamespace(
         kind="warning",
         code=code,
         table=TABLE_CANARY,
-        reason=SimpleNamespace(context=SimpleNamespace(counts=counts)),
+        reason=_record() if reason is None else reason,
     )
 
 
@@ -76,17 +84,21 @@ def test_a_non_warning_event_with_the_code_prints_nothing() -> None:
 @pytest.mark.parametrize(
     "counts",
     [
-        (),
-        (("budget_bytes", 200), ("host_limit_bytes", 300)),
-        (("budget_bytes", 200), ("host_limit_bytes", 300), ("lower_bound_bytes", True)),
-        (("budget_bytes", 200), ("host_limit_bytes", 300), ("lower_bound_bytes", "100")),
-        None,
+        {"budget_bytes": 200, "host_limit_bytes": 300},
     ],
 )
-def test_a_notice_without_three_whole_counts_prints_nothing(counts: object) -> None:
+def test_a_notice_without_three_whole_counts_prints_nothing(counts: dict[str, object]) -> None:
+    state, _out, err = _state()
+    memory_fit_notice(state)(_event(reason=_record(counts)))
+    assert err.getvalue() == ""
+
+
+@pytest.mark.parametrize("reason", [None, "not a record", SimpleNamespace(context=None)])
+def test_a_stand_in_record_prints_nothing(reason: object) -> None:
+    """The engine reads only its own record type; a look-alike is refused."""
     state, _out, err = _state()
     event = _event()
-    event.reason.context.counts = counts
+    event.reason = reason
     memory_fit_notice(state)(event)
     assert err.getvalue() == ""
 
