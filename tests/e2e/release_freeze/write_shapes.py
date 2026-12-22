@@ -20,7 +20,7 @@ import contextlib
 import json
 import os
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -489,6 +489,17 @@ def _seed_library(root: Path) -> None:
         )
 
 
+def _add_plan_doc(
+    docs: dict[str, Any], name: str, argv: list[Any], call: Callable[[list[Any]], Any]
+) -> None:
+    """After the ordinary `run` step, capture `run --explain-plan` with the same arguments."""
+    if name != "run":
+        return
+    plan_doc = call([*argv, "--explain-plan"])
+    assert plan_doc["plan_only"] is True
+    docs[PLAN_KEY] = plan_doc
+
+
 def capture(root: Path) -> dict[str, Any]:
     """Run every `--json` command once on the workspace and return each parsed document."""
     runner = CliRunner()
@@ -533,10 +544,7 @@ def capture(root: Path) -> dict[str, Any]:
                     docs[name] = call(argv)
                 continue
             docs[name] = call(argv)
-            if name == "run":
-                plan_doc = call([*argv, "--explain-plan"])
-                assert plan_doc["plan_only"] is True
-                docs[PLAN_KEY] = plan_doc
+            _add_plan_doc(docs, name, argv, call)
         docs.update(_error_entries(runner, root))
     return docs
 

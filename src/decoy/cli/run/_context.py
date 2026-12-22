@@ -6,11 +6,12 @@ a field keeps the name of the local it replaced, leading underscore included. Sl
 misspelled field raise `AttributeError` instead of quietly adding an attribute.
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 import typer
 
@@ -177,6 +178,25 @@ class NotifyOn(str, Enum):
     success = "success"
     failure = "failure"
     always = "always"
+
+
+class PlanView(Protocol):
+    """The part of the engine's `RoutePlan` that `--explain-plan` reads."""
+
+    @property
+    def route(self) -> str: ...
+    @property
+    def route_reason(self) -> str: ...
+    @property
+    def lane(self) -> str | None: ...
+    @property
+    def chunk_class(self) -> str | None: ...
+    @property
+    def chunk_class_reason(self) -> str | None: ...
+    @property
+    def rejections(self) -> Mapping[str, str]: ...
+    @property
+    def probe_required(self) -> bool: ...
 
 
 @dataclass(frozen=True)

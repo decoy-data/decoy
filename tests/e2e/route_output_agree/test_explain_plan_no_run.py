@@ -13,15 +13,17 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Protocol
 
 import pytest
+from click.testing import Result
 from decoy_engine import route_summary
 from decoy_engine.run_result import route_name
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_INPUT
+from decoy.cli.run._context import PlanView
 from tests.e2e.pre_scan_run._fixtures import write_pipeline
 from tests.e2e.route_output_agree.test_label_equals_engine import SHAPES, Shape
 from tests.e2e.run_boundary import _harness as h
@@ -50,11 +52,22 @@ _EXECUTORS = (
 )
 
 
+class Summary(Protocol):
+    """The part of the engine's `route_summary` this file compares."""
+
+    @property
+    def planned_route(self) -> str | None: ...
+    @property
+    def planned_reason_code(self) -> str | None: ...
+    @property
+    def lane(self) -> str | None: ...
+
+
 @dataclass
 class Engine:
     """What the CLI sent to each engine entry point, and what came back."""
 
-    plans: list[Any] = field(default_factory=list)
+    plans: list[PlanView] = field(default_factory=list)
     metrics: list[dict] = field(default_factory=list)
     explain_kwargs: list[dict] = field(default_factory=list)
     run_kwargs: list[dict] = field(default_factory=list)
@@ -97,11 +110,11 @@ def _patch_executors(monkeypatch: pytest.MonkeyPatch, entered: list[str]) -> Non
         monkeypatch.setattr(_EXEC + dotted, boom)
 
 
-def _json_of(result: Any) -> dict:
+def _json_of(result: Result) -> dict:
     return _json.loads(result.stdout)
 
 
-def _plan_agrees(plan: Any, summary: Any) -> None:
+def _plan_agrees(plan: PlanView, summary: Summary) -> None:
     """The plan names the route the run was planned onto, in the run's own words."""
     assert route_name(plan.route, plan.lane) == summary.planned_route
     assert plan.route_reason == summary.planned_reason_code
@@ -130,6 +143,14 @@ def _agree(
     ran = runner.invoke(app, ["run", str(config), *flags, "--json"])
     assert ran.exit_code == 0, ran.output
     plan, summary = eng.plans[-1], route_summary(eng.metrics[-1])
+    # The plan was asked for what the run was asked for, the strict stream included.
+    asked, sent = eng.explain_kwargs[-1], eng.run_kwargs[-1]
+    assert {k: v for k, v in asked.items() if k != "sink"} == {
+        k: sent[k] for k in asked if k != "sink"
+    }
+    if "--chunked" in flags:
+        assert asked["execution_mode"] == "stream"
+        assert asked["stream_tables"] and asked["chunk_size_rows"]
     # The route precondition comes first: a fixture on the wrong route proves nothing.
     if shape.route is not None:
         assert summary.label is not None and summary.label.split(" ")[0] == shape.route
@@ -226,7 +247,7 @@ def test_explain_plan_quiet_prints_nothing(tmp_path: Path, monkeypatch: pytest.M
 # --- refusals and failures write nothing --------------------------------------------------
 
 
-def _refusal(result: Any) -> tuple[int, tuple[str, ...], object]:
+def _refusal(result: Result) -> tuple[int, tuple[str, ...], object]:
     document = h.parse_json(result.stdout)
     code = None if document is None else document.get("code")
     return result.exit_code, tuple(h.stderr_codes(result.stderr)), code
@@ -310,9 +331,9 @@ def test_explain_plan_interrupt_cleans_up(tmp_path: Path, monkeypatch: pytest.Mo
     made: list[Path] = []
     real_mkdtemp = tempfile.mkdtemp
 
-    def mkdtemp(*args: Any, **kwargs: Any) -> str:
-        path = real_mkdtemp(*args, **kwargs)
-        if str(kwargs.get("prefix", "")).startswith("decoy-duckdb-"):
+    def mkdtemp(prefix: str | None = None, **kwargs: str) -> str:
+        path = real_mkdtemp(prefix=prefix, **kwargs)
+        if (prefix or "").startswith("decoy-duckdb-"):
             made.append(Path(path))
         return path
 

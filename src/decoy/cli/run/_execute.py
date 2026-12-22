@@ -32,7 +32,13 @@ from decoy.cli.io import (
     run_report,
 )
 from decoy.cli.run import _progress
-from decoy.cli.run._context import DEFAULT_CHUNK_SIZE, RunContext, UsageRefusal, subset_request
+from decoy.cli.run._context import (
+    DEFAULT_CHUNK_SIZE,
+    PlanView,
+    RunContext,
+    UsageRefusal,
+    subset_request,
+)
 from decoy.cli.run._deliver import deliver as _deliver
 from decoy.cli.run._deliver import open_sink
 from decoy.cli.run._sink_policy import open_target_sink, record_rows, sink_unused_reason
@@ -373,7 +379,7 @@ def pipeline_kwargs(ctx: RunContext) -> dict[str, Any]:
     return kwargs
 
 
-def explain(ctx: RunContext) -> Any:
+def explain(ctx: RunContext) -> PlanView:
     """Plan the run the same call `execute` makes and return the engine's `RoutePlan`.
 
     Nothing runs and nothing is written: no layout, no sink, no progress and no quarantine slot.

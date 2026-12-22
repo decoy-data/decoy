@@ -12,6 +12,7 @@ from decoy.cli.run import _deliver, _result
 from decoy.cli.run._context import (
     CLEANUP_CODE,
     Disclosure,
+    PlanView,
     RunContext,
     outputs_shown,
     sample_discarded,
@@ -363,7 +364,7 @@ def finish(ctx: RunContext, disclosure: Disclosure) -> None:
     _result.finish(ctx, document)
 
 
-def plan_fields(plan: Any) -> dict[str, Any]:
+def plan_fields(plan: PlanView) -> dict[str, Any]:
     """The plan as `--json` and the card read it: the planner's raw `route` and `lane` stay
     apart, and nothing else of the engine's plan is shown."""
     return {
@@ -377,7 +378,7 @@ def plan_fields(plan: Any) -> dict[str, Any]:
     }
 
 
-def finish_plan(ctx: RunContext, plan: Any) -> None:
+def finish_plan(ctx: RunContext, plan: PlanView) -> None:
     """End a `--explain-plan` run: print the plan and write nothing else."""
     document = _result.plan_document(ctx)
     fields = plan_fields(plan)
