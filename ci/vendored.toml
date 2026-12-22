@@ -3,34 +3,7 @@
 # and `commit` is an engine commit that holds the same bytes, which tests/sentry/
 # test_ci_lock_installs.py fetches and compares. So editing the file and this hash together, in
 # this repository only, still fails; changing a vendored file means landing it in the engine first
-# and pointing `commit` at that commit. A # The no-pandas and no-inference sentry scanner (NO-INFER-SENTRY) and the resolver and call graph
-# it reads. They originated in the engine; `commit` is an engine branch commit until the engine PR
-# merges, then it is re-pointed at the merge commit like the rows above.
-[[vendored]]
-engine_path = "tests/sentry/layout/_no_infer_scan.py"
-local_path = "tests/sentry/layout/_no_infer_scan.py"
-blob_sha256 = "f79ea68758485b3493b2545c0cf9f2b9a9c424d0d07afaa3ee3ab62130dc1892"
-commit = "5e05d297553cdc64f76b2e8a1aeb16516b81c7d6"
-
-[[vendored]]
-engine_path = "tests/sentry/fa/__init__.py"
-local_path = "tests/sentry/fa/__init__.py"
-blob_sha256 = "e4f20288040862b662d21bcf1c6dd0d92d8cc170f000f4c77b8ee3765f1b2686"
-commit = "5e05d297553cdc64f76b2e8a1aeb16516b81c7d6"
-
-[[vendored]]
-engine_path = "tests/sentry/fa/resolve.py"
-local_path = "tests/sentry/fa/resolve.py"
-blob_sha256 = "246a33723509872dd7a8bad5fa7ade59476b1baf7f70bfb0a4db4f231425852b"
-commit = "5e05d297553cdc64f76b2e8a1aeb16516b81c7d6"
-
-[[vendored]]
-engine_path = "tests/sentry/fa/callgraph.py"
-local_path = "tests/sentry/fa/callgraph.py"
-blob_sha256 = "6e8d2af5a86bff64fb585e6b97af07a424cffeda1b64e407efd26cc3fb21428d"
-commit = "5e05d297553cdc64f76b2e8a1aeb16516b81c7d6"
-
-[[mirror]] is adapted: its header names engine_path and
+# and pointing `commit` at that commit. A [[mirror]] is adapted: its header names engine_path and
 # the differences, and blob_sha256 records the engine blob it was adapted from. Not caught: a
 # deliberate change that lands in both repositories and re-points both ledgers (a reviewed
 # change), and mirrors, which are not byte-identical.
@@ -98,6 +71,33 @@ engine_path = "tests/sentry/defects/_defect_scan.py"
 local_path = "tests/sentry/defects/_defect_scan.py"
 blob_sha256 = "4175ae214380bc9e8907a0abb62a388d773c8a6d9b95d2ca082e9b3098e0d7e5"
 commit = "096ecfeae3476fc451024481d173011145287a32"
+
+# The no-pandas and no-inference sentry scanner (NO-INFER-SENTRY) and the resolver and call graph
+# it reads. They originated in the engine; `commit` is an engine branch commit until the engine PR
+# merges, then it is re-pointed at the merge commit like the rows above.
+[[vendored]]
+engine_path = "tests/sentry/layout/_no_infer_scan.py"
+local_path = "tests/sentry/layout/_no_infer_scan.py"
+blob_sha256 = "f79ea68758485b3493b2545c0cf9f2b9a9c424d0d07afaa3ee3ab62130dc1892"
+commit = "5e64dd847821590140ccef8c645a7d0c804479a7"
+
+[[vendored]]
+engine_path = "tests/sentry/fa/__init__.py"
+local_path = "tests/sentry/fa/__init__.py"
+blob_sha256 = "e4f20288040862b662d21bcf1c6dd0d92d8cc170f000f4c77b8ee3765f1b2686"
+commit = "5e64dd847821590140ccef8c645a7d0c804479a7"
+
+[[vendored]]
+engine_path = "tests/sentry/fa/resolve.py"
+local_path = "tests/sentry/fa/resolve.py"
+blob_sha256 = "e0b7863b3648b14edbc8f98701e2e613406ebaeb0381dafae7c34240b4bcd3c4"
+commit = "5e64dd847821590140ccef8c645a7d0c804479a7"
+
+[[vendored]]
+engine_path = "tests/sentry/fa/callgraph.py"
+local_path = "tests/sentry/fa/callgraph.py"
+blob_sha256 = "6e8d2af5a86bff64fb585e6b97af07a424cffeda1b64e407efd26cc3fb21428d"
+commit = "5e64dd847821590140ccef8c645a7d0c804479a7"
 
 [[mirror]]
 engine_path = ".github/actions/lock-env/action.yml"

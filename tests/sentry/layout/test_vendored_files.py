@@ -19,7 +19,7 @@ ROOT = LAYOUT.parents[2]
 ENGINE_COMMIT = "cff935f5d9f044f8c9e1dfa9ae366c655c9b5f9e"
 
 # A helper copied later than ``ENGINE_COMMIT`` names its own engine commit.
-COMMITS: dict[str, str] = {"_no_infer_scan.py": "5e05d297553cdc64f76b2e8a1aeb16516b81c7d6"}
+COMMITS: dict[str, str] = {"_no_infer_scan.py": "5e64dd847821590140ccef8c645a7d0c804479a7"}
 
 PINS: dict[str, str] = {
     "_layout.py": "090676684a73bc90bb73240b1a3909434cd15ed8348c15bc365b7d764d94e96c",
