@@ -277,6 +277,8 @@ def test_mask_dispatches_native_route_when_engine_reports_compiled_kernel(
                     "operator": "native_keyed_hash",
                     "executed": True,
                     "compiled_kernel_executed": True,
+                    "planned_backend": "rust_companion",
+                    "executed_backend": "rust_companion",
                 }
             },
         }
@@ -294,6 +296,60 @@ def test_mask_dispatches_native_route_when_engine_reports_compiled_kernel(
     monkeypatch.setattr("decoy_engine.run_pipeline", _fake)
 
     out = decoy.mask(config=eligible_parquet_config, native=True)
+    assert isinstance(out, pd.DataFrame)
+    assert (tmp_path / "out.csv").exists()
+
+
+def test_native_passes_when_kernel_ran_beside_python(
+    eligible_parquet_config: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """ROA C1 (engine #1102): a compiled kernel beside a Python column reads `mixed` and still
+    satisfies `native=True`. The old classifier looked for `state == "native"` and refused."""
+    import decoy_engine
+    from decoy_engine import ExecutionResult, route_summary
+
+    real_run_pipeline = decoy_engine.run_pipeline
+    seen: list = []
+
+    def _fake(*args, **kwargs):
+        result = real_run_pipeline(*args, **kwargs)
+        metrics = dict(result.quality_metrics)
+        metrics["unified_slice_activation"] = {
+            "activated": True,
+            "table": "customers",
+            "nodes": {
+                "n1": {
+                    "operator": "native_keyed_hash",
+                    "executed": True,
+                    "compiled_kernel_executed": True,
+                    "planned_backend": "rust_companion",
+                    "executed_backend": "rust_companion",
+                },
+                "n2": {
+                    "operator": "python_column",
+                    "executed": True,
+                    "compiled_kernel_executed": False,
+                    "planned_backend": "pandas_oracle",
+                    "executed_backend": "pandas_oracle",
+                },
+            },
+        }
+        seen.append(route_summary(metrics))
+        return ExecutionResult(
+            outputs=result.outputs,
+            timings=result.timings,
+            boundary_conversion_ms=result.boundary_conversion_ms,
+            warnings=result.warnings,
+            quality_metrics=metrics,
+            table_kinds=result.table_kinds,
+            row_errors=result.row_errors,
+        )
+
+    _patch(monkeypatch, _status("present-ok", present=True, ok=True, abi_actual=_ABI))
+    monkeypatch.setattr("decoy_engine.run_pipeline", _fake)
+
+    out = decoy.mask(config=eligible_parquet_config, native=True)
+    assert seen[0].native_state == "mixed" and seen[0].compiled_kernel_ran is True
     assert isinstance(out, pd.DataFrame)
     assert (tmp_path / "out.csv").exists()
 

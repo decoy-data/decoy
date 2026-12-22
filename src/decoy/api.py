@@ -683,11 +683,7 @@ def mask(
 
         # Before the quarantine file or any table is published.
         refuse_missing_targets(config_dict, result.outputs)
-        route = _native_gate.classify_route(
-            chunked=False,
-            any_generate=any_generate,
-            quality_metrics=result.quality_metrics,
-        )
+        route = _native_gate.classify_route(result.quality_metrics)
         # Stage 2 (approach 2): assert --native's/`native=True`'s
         # compiled-kernel evidence BEFORE either write point (this is the
         # library's own write/return point).

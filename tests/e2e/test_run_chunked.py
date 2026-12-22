@@ -83,13 +83,10 @@ class TestRunChunked:
         assert result.exit_code == 0, result.output
         assert (tmp_path / "out.csv").read_bytes() == plain
 
-    def test_nondeterministic_categorical_with_numeric_categories_is_refused(
-        self, tmp_path: Path
-    ) -> None:
-        """Engine 0.28.4 admits a categorical column to --chunked only when it has a namespace
-        (both the deterministic and the non-deterministic branch need one) and, if it is
-        non-deterministic, string categories. The help, `decoy explain
-        chunked` and the reference say so; this pins the refused case they describe."""
+    def test_categorical_with_integer_categories_runs_chunked(self, tmp_path: Path) -> None:
+        """Engine 0.28.18 draws every `categorical` rule by source value, so the 0.28.4 refusal
+        of a non-deterministic rule with numeric categories is gone. Integer labels (all of one
+        kind) run chunked and match the plain run."""
         columns = [
             {
                 "name": "email",
@@ -99,10 +96,13 @@ class TestRunChunked:
             }
         ]
         cfg = csv_pipeline(tmp_path, columns)
+        assert runner.invoke(app, ["run", str(cfg)]).exit_code == 0
+        plain = (tmp_path / "out.csv").read_bytes()
+        (tmp_path / "out.csv").unlink()
+
         result = runner.invoke(app, ["run", str(cfg), "--chunked", "--chunk-size", "33"])
-        assert result.exit_code == EXIT_INPUT, result.output
-        assert "categorical_nondeterministic_not_chunk_safe" in result.output
-        assert not (tmp_path / "out.csv").exists()
+        assert result.exit_code == 0, result.output
+        assert (tmp_path / "out.csv").read_bytes() == plain
 
 
 _CHUNKED_VAULT_REFUSAL = "--chunked and --vault are mutually exclusive."

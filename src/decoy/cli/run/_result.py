@@ -197,8 +197,7 @@ def _native(ctx: RunContext) -> Any:
     route = ctx._native_route
     if route is None:
         return None
-    state = route.state if route.state in ("pandas", "native", "unified_slice") else None
-    return NativeRoute(applicable=route.applicable, state=state)
+    return NativeRoute(applicable=route.applicable, state=route.state)
 
 
 class _Executed(Protocol):

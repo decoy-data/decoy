@@ -145,8 +145,11 @@ def test_explain_plan_human_renders_execution_route(clean_config: Path):
     assert result.exit_code == 0, result.output
     # The route section renders, labeled "Execution route" (NOT "plan rationale").
     assert "Execution route" in result.stdout
-    assert "Mode:" in result.stdout
+    assert "Route:" in result.stdout
     assert "Reason:" in result.stdout
+    # A route or reason the renderer could not read prints as `?`.
+    assert "Route: ?" not in result.stdout
+    assert "Reason: ?" not in result.stdout
     # It points per-column seekers at the pre-run compile path.
     assert "validate compile --explain" in result.stdout
     # It is NOT the per-column masking rationale `compile --explain` renders:
@@ -160,8 +163,9 @@ def test_explain_plan_json_carries_execution_plan(clean_config: Path):
     payload = _json.loads(result.stdout)
     plan = payload["report"]["execution_plan"]
     # Route fields present...
-    assert plan["mode"]
-    assert plan["reason"]
+    assert plan["route"]
+    assert plan["route_reason"]
+    assert "chunk_class" in plan
     assert "rejections" in plan
     # ...and it is NOT a per-column rationale payload.
     assert "tables" not in plan
@@ -176,8 +180,8 @@ def test_pure_generate_explain_plan_stamps_nonempty_execution_plan(generate_conf
     payload = _json.loads(result.stdout)
     plan = payload["report"]["execution_plan"]
     assert plan is not None
-    assert plan["mode"], "execution_plan mode is empty for a pure-generate run"
-    assert plan["reason"], "execution_plan reason is empty for a pure-generate run"
+    assert plan["route"], "execution_plan route is empty for a pure-generate run"
+    assert plan["route_reason"], "execution_plan route_reason is empty for a pure-generate run"
 
 
 # --------------------------------------------------------------------------

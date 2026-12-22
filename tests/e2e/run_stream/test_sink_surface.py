@@ -356,7 +356,9 @@ def test_at_s1g_a_native_refusal_after_the_engine_streamed_publishes_nothing(
     # The seam: the engine ran, but no compiled kernel is on the record.
     monkeypatch.setattr(
         "decoy.cli.run._execute._native_gate.classify_route",
-        lambda **kwargs: RouteClassification(applicable=True, state="pandas", label="pandas"),
+        lambda *args, **kwargs: RouteClassification(
+            applicable=True, state="python", label="full_frame (python)"
+        ),
     )
     result = run(yml, "--native")
     _assert_streamed(spy, ["people"])

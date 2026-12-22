@@ -13,8 +13,10 @@
     "mode": "mask",
     "native_route": {
       "applicable": true,
-      "label": "pandas (legacy adapter)",
-      "state": "pandas"
+      "label": "full_frame (python)",
+      "planned_route": "full_frame",
+      "state": "python",
+      "transitions": []
     },
     "output_dir": "<root>/fixed",
     "outputs": [
@@ -63,7 +65,7 @@
         "execution_mode": "full_frame",
         "native": {
           "applicable": true,
-          "state": "pandas"
+          "state": "python"
         },
         "route_reason": "no_relationships",
         "sink": "used"

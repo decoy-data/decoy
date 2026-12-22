@@ -451,13 +451,14 @@ def test_plain_fit_without_numeric_bins_leaves_the_engine_default(
 def test_dp_numeric_bins_still_reaches_fit_dp_snapshot(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from decoy_engine import reasons
     from decoy_engine.quality.dp import DpError
 
     seen: list[dict[str, Any]] = []
 
     def _capture(df: Any, column_schema: Any, **kwargs: Any) -> Any:
         seen.append(kwargs)
-        raise DpError(code="capture_stop", message="captured for the test")
+        raise DpError(reasons.quality.DP_INPUT_MALFORMED)
 
     monkeypatch.setattr("decoy_engine.quality.check_dp_fit_request", lambda *a, **k: None)
     monkeypatch.setattr("decoy_engine.quality.dp.fit_dp_snapshot", _capture)

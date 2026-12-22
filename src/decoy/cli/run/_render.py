@@ -262,6 +262,8 @@ def finish(ctx: RunContext, disclosure: Disclosure) -> None:
                 "applicable": ctx._native_route.applicable,
                 "state": ctx._native_route.state,
                 "label": ctx._native_route.label,
+                "planned_route": ctx._native_route.planned_route,
+                "transitions": list(ctx._native_route.transitions),
             }
         if ctx._report_flags:
             report: dict = {}
@@ -304,7 +306,7 @@ def finish(ctx: RunContext, disclosure: Disclosure) -> None:
     if checks is not None:
         facts.append(("Checks", check_results.summary(checks)))
     facts.extend(_library_facts(ctx.library_outcome, disclosure))
-    if ctx._native_route is not None:
+    if ctx._native_route is not None and ctx._native_route.label:
         facts.append(("Route", ctx._native_route.label))
     if ctx._sink_fact is not None:
         facts.append(("Sink", ctx._sink_fact))

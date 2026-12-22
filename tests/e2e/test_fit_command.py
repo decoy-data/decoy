@@ -407,9 +407,10 @@ class TestFitDpFlagGrammar:
             captured["nums"] = df["n"].tolist()
             captured["text"] = df["t"].tolist()
             captured["reached"] = True
+            from decoy_engine import reasons
             from decoy_engine.quality.dp import DpError
 
-            raise DpError(code="capture_stop", message="captured for the test")
+            raise DpError(reasons.quality.DP_INPUT_MALFORMED)
 
         _pass_gate(monkeypatch)
 
@@ -663,9 +664,10 @@ class TestFitDpErrorFamilies:
 
     def test_carrier_error_surfaces_code_and_message(self, tmp_path: Path, monkeypatch) -> None:
         def _raise(*args, **kwargs):
+            from decoy_engine import reasons
             from decoy_engine.quality.carriers import CarrierError
 
-            raise CarrierError(code="dp_carrier_bounds_order", message="synthetic carrier failure")
+            raise CarrierError(reasons.quality.DP_CARRIER_BOUNDS_ORDER)
 
         _pass_gate(monkeypatch)
 
@@ -681,9 +683,10 @@ class TestFitDpErrorFamilies:
 
     def test_budget_error_infeasible_exits_usage(self, tmp_path: Path, monkeypatch) -> None:
         def _raise(*args, **kwargs):
+            from decoy_engine import reasons
             from decoy_engine.quality.dp_budget import DpBudgetError
 
-            raise DpBudgetError(code="dp_budget_infeasible", message="synthetic budget failure")
+            raise DpBudgetError(reasons.quality.DP_BUDGET_INFEASIBLE)
 
         _pass_gate(monkeypatch)
 
@@ -698,9 +701,10 @@ class TestFitDpErrorFamilies:
         self, tmp_path: Path, monkeypatch
     ) -> None:
         def _raise(*args, **kwargs):
+            from decoy_engine import reasons
             from decoy_engine.quality.dp_budget import DpBudgetError
 
-            raise DpBudgetError(code="dp_schedule_mismatch", message="synthetic invariant failure")
+            raise DpBudgetError(reasons.quality.DP_SCHEDULE_MISMATCH)
 
         _pass_gate(monkeypatch)
 
@@ -713,9 +717,10 @@ class TestFitDpErrorFamilies:
 
     def test_dp_error_from_engine_exits_usage(self, tmp_path: Path, monkeypatch) -> None:
         def _raise(*args, **kwargs):
+            from decoy_engine import reasons
             from decoy_engine.quality.dp import DpError
 
-            raise DpError(code="dp_numeric_domain_invalid", message="synthetic domain failure")
+            raise DpError(reasons.quality.DP_NUMERIC_DOMAIN_INVALID)
 
         _pass_gate(monkeypatch)
 

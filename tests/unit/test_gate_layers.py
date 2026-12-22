@@ -150,10 +150,13 @@ def test_missing_ner_extra_keeps_the_extra_name(
 ) -> None:
     """Mutation: drop `extra` from the finding the config layer builds."""
     import decoy_engine
+    from decoy_engine import reasons
     from decoy_engine.plan import PlanCompileError
 
     def _no_spacy(_raw: Any, **_kwargs: Any) -> Any:
-        raise PlanCompileError("ner_spacy_not_installed", "tables.t.columns.c", "spacy absent")
+        raise PlanCompileError(
+            reasons.provider.NER_SPACY_NOT_INSTALLED, "tables.t.columns.c", "spacy absent"
+        )
 
     monkeypatch.setattr(decoy_engine, "run_config_only_checks", _no_spacy)
     path = _config(tmp_path)
@@ -166,9 +169,12 @@ def test_compile_layer_missing_extra_keeps_the_extra_name(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import decoy_engine.plan as engine_plan
+    from decoy_engine import reasons
 
     def _no_spacy(*_a: Any, **_k: Any) -> Any:
-        raise engine_plan.PlanCompileError("ner_spacy_not_installed", None, "spacy absent")
+        raise engine_plan.PlanCompileError(
+            reasons.provider.NER_SPACY_NOT_INSTALLED, None, "spacy absent"
+        )
 
     monkeypatch.setattr(engine_plan, "compile_plan", _no_spacy)
     result = run_gate(_config(tmp_path))

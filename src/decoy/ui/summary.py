@@ -47,11 +47,22 @@ def column_draw(column: Mapping[str, Any]) -> str | None:
     """How a masked column picks its value: `by value` or `by position`.
 
     `column` is one column of the validated config dump, where the engine has already resolved
-    an omitted `deterministic`. `by value` means equal source values give equal output under the
+    an omitted `deterministic`. `code_set` in `gen` mode and a drawing `formula` draw by value;
+    `code_set` in `mask` mode and a formula that names no draw function give None. `by value` means equal source values give equal output under the
     mask key; `by position` means the draw uses position (row ordinal or distinct-value rank). A strategy
     with no such choice (`hash`, `redact`, ...) has no draw and gives None.
     """
     strategy = column.get("strategy")
+    # Two strategies draw by value without a `deterministic` option (engine 0.28.19): `code_set`
+    # in `gen` mode, and a `formula` that names a draw function. Neither is a switch.
+    config = column.get("provider_config")
+    if strategy == "code_set":
+        mode = config.get("mode") if isinstance(config, Mapping) else None
+        return DRAW_BY_VALUE if mode == "gen" else None
+    if strategy == "formula":
+        from decoy_engine.expressions import formula_config_draws
+
+        return DRAW_BY_VALUE if formula_config_draws(config) else None
     # Both shuffle modes permute existing values. Neither selects a replacement by value.
     if strategy == "shuffle" or strategy not in _draw_switch_strategies():
         return None
@@ -369,8 +380,8 @@ def render_execution_route(state, execution_plan: dict | None) -> None:
     """Render the EXECUTION ROUTE decision (--explain-plan).
 
     `execution_plan` is `quality_metrics["execution_plan"]` =
-    `{mode, reason, rejections}`: which run lane the engine chose (sequential /
-    full_frame / out_of_core) and why. This is deliberately NOT the per-column
+    `{route, route_reason, lane, chunk_class, rejections, ...}`: which route the engine chose
+    (sequential / full_frame / out_of_core), why, and the lane and chunk class when set. This is deliberately NOT the per-column
     masking rationale `validate compile --explain` renders pre-run (plan P1-1) --
     a different payload, so a small dedicated renderer rather than reusing
     compile_explain's column table. `rejections` maps each lane the engine
@@ -383,8 +394,12 @@ def render_execution_route(state, execution_plan: dict | None) -> None:
         # that produced no decision). Say so rather than render an empty table.
         state.console.print(hint("  "), "no execution-route decision was recorded for this run.")
         return
-    state.console.print("  Mode:", code(str(execution_plan.get("mode", "?"))))
-    state.console.print("  Reason:", str(execution_plan.get("reason", "?")))
+    state.console.print("  Route:", code(str(execution_plan.get("route", "?"))))
+    state.console.print("  Reason:", str(execution_plan.get("route_reason", "?")))
+    if execution_plan.get("lane"):
+        state.console.print("  Lane:", str(execution_plan["lane"]))
+    if execution_plan.get("chunk_class"):
+        state.console.print("  Chunk class:", str(execution_plan["chunk_class"]))
     rejections = execution_plan.get("rejections") or {}
     if rejections:
         tbl = make_table("Lane declined", "Why")

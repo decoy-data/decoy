@@ -231,8 +231,9 @@ def test_no_native_runs_on_legacy_pandas_when_companion_absent(
     result = runner.invoke(app, ["run", str(config), "--no-native", "--json"])
     assert result.exit_code == 0, result.output
     payload = _json.loads(result.stdout)
-    assert payload["native_route"]["state"] == "pandas"
+    assert payload["native_route"]["state"] == "python"
     assert payload["native_route"]["applicable"] is True
+    assert payload["native_route"]["label"] == "full_frame (python)"
     assert (tmp_path / "out.csv").exists()
 
 
@@ -252,8 +253,8 @@ def test_nonhash_job_reports_unified_slice_without_companion(tmp_path: Path):
     result = runner.invoke(app, ["run", str(config), "--json"])
     assert result.exit_code == 0, result.output
     payload = _json.loads(result.stdout)
-    assert payload["native_route"]["state"] == "unified_slice"
-    assert "pandas" not in payload["native_route"]["label"]
+    assert payload["native_route"]["state"] == "arrow"
+    assert payload["native_route"]["label"] == "full_frame (arrow)"
 
 
 @pytest.mark.companion_requirement
@@ -378,7 +379,7 @@ def test_no_native_flag_forces_legacy_pandas(tmp_path: Path):
     result = runner.invoke(app, ["run", str(config), "--no-native", "--json"])
     assert result.exit_code == 0, result.output
     payload = _json.loads(result.stdout)
-    assert payload["native_route"]["state"] == "pandas"
+    assert payload["native_route"]["state"] == "python"
 
 
 def test_no_native_downgrades_broken_companion_to_warned_fallback(
@@ -531,7 +532,9 @@ def test_run_native_when_companion_present_ok(tmp_path: Path):
     assert payload["native_route"] == {
         "applicable": True,
         "state": "native",
-        "label": "native (compiled kernel)",
+        "label": "full_frame (native)",
+        "planned_route": "full_frame",
+        "transitions": [],
     }
     assert (tmp_path / "out.csv").exists()
 
@@ -567,7 +570,7 @@ def test_output_file_bytes_identical_native_vs_genuinely_absent(
     monkeypatch.setitem(sys.modules, "decoy_engine_native", None)
     result_absent = runner.invoke(app, ["run", str(config_absent), "--no-native", "--json"])
     assert result_absent.exit_code == 0, result_absent.output
-    assert _json.loads(result_absent.stdout)["native_route"]["state"] == "pandas"
+    assert _json.loads(result_absent.stdout)["native_route"]["state"] == "python"
 
     bytes_native = (tmp_path / "native" / "out.csv").read_bytes()
     bytes_absent = (tmp_path / "absent" / "out.csv").read_bytes()
@@ -596,6 +599,8 @@ def _install_fake_native_run_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
     def _fake(*args, **kwargs):
         result = real_run_pipeline(*args, **kwargs)
         native_metrics = dict(result.quality_metrics)
+        # A native run records its backend in the slice nodes, not in the legacy block.
+        native_metrics.pop("full_frame_backends", None)
         native_metrics["unified_slice_activation"] = {
             "activated": True,
             "table": "customers",
@@ -604,6 +609,8 @@ def _install_fake_native_run_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
                     "operator": "native_keyed_hash",
                     "executed": True,
                     "compiled_kernel_executed": True,
+                    "planned_backend": "rust_companion",
+                    "executed_backend": "rust_companion",
                 }
             },
         }
@@ -632,7 +639,9 @@ def test_run_dispatches_native_route_when_engine_reports_compiled_kernel(
     assert payload["native_route"] == {
         "applicable": True,
         "state": "native",
-        "label": "native (compiled kernel)",
+        "label": "full_frame (native)",
+        "planned_route": "full_frame",
+        "transitions": [],
     }
     assert (tmp_path / "out.csv").exists()
 
@@ -643,7 +652,7 @@ def test_run_summary_card_shows_native_route(tmp_path: Path, monkeypatch: pytest
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(app, ["run", str(config)])
     assert result.exit_code == 0, result.output
-    assert "native (compiled kernel)" in result.output
+    assert "full_frame (native)" in result.output
 
 
 def test_native_require_succeeds_when_engine_reports_compiled_kernel(

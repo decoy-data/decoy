@@ -1,4 +1,4 @@
-DuckDB v1.5.6: MIT-licensed code carried inline in DuckDB's own sources.
+DuckDB v1.5.4: MIT-licensed code carried inline in DuckDB's own sources.
 
 === ALP and ALPRD compression (src/include/duckdb/storage/compression/alp/algorithm/LICENSE) ===
 MIT License
