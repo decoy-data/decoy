@@ -144,6 +144,8 @@ def attempt_doc(
             "machine_type": None if laptop else "n2-standard-16",
             "model": "Mac16,10" if laptop else None,
             "cgroup_unlimited": None if laptop else True,
+            "memory_limit_bytes": None,
+            "swap_max": None,
             "resolver_budget_bytes": 15_000_000_000,
             "bundle_cpus": sc.CLASSES[cls].cpus,
         },

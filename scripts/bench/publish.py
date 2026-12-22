@@ -329,7 +329,10 @@ def _classes(
         key=lambda p: (list(scenarios.CLASSES).index(p[0]), p[1]),
     ):
         machine, block = scenarios.CLASSES[cls], hosts.get((cls, host)) or {}
-        memory, kind = count(block.get("mem_bytes"), minimum=1), block.get("machine_type")
+        # A capped scope shows its own limit; the machine's `MemTotal` would overstate the class.
+        capped = count(block.get("memory_limit_bytes"), minimum=1)
+        memory = capped or count(block.get("mem_bytes"), minimum=1)
+        kind = block.get("machine_type")
         out.append(
             {
                 "id": cls,
@@ -340,7 +343,7 @@ def _classes(
                 "host": host,
                 "host_type": machine.host,
                 "machine_type": kind
-                if isinstance(kind, str) and kind in _limits.GCP_MACHINE_TYPES
+                if isinstance(kind, str) and kind in _limits.PUBLISHED_MACHINE_IDS
                 else None,
                 "observed_memory_bytes": memory,
                 "how_applied": "cgroup limit"
