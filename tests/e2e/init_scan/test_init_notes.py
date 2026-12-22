@@ -10,7 +10,7 @@ import json
 import re
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import TYPE_CHECKING
 
 import pytest
 from decoy_engine.profiling import note_legend
@@ -21,6 +21,9 @@ from decoy.__main__ import app
 from decoy._display import WITHHELD
 from decoy.lang import format_text
 from tests.e2e.conftest import FakeModels
+
+if TYPE_CHECKING:
+    from decoy_engine.profiling import StarterConfig
 
 runner = CliRunner()
 D2 = re.compile(r"(\d+) note\(s\) name a table or column that is not a plain word")
@@ -34,7 +37,7 @@ def _text(result) -> str:
     return result.output + result.stderr
 
 
-def _strings(value: Any) -> list[str]:
+def _strings(value: object) -> list[str]:
     """Every string in a decoded JSON value, keys included."""
     if isinstance(value, str):
         return [value]
@@ -119,9 +122,9 @@ def test_json_notes_withhold_only_what_shown_would_withhold(
     import decoy_engine.profiling as profiling
 
     real = profiling.starter_config
-    built: list[Any] = []
+    built: list[StarterConfig] = []
 
-    def spy(*args: Any, **kwargs: Any) -> Any:
+    def spy(*args: object, **kwargs: object) -> StarterConfig:
         built.append(real(*args, **kwargs))
         return built[-1]
 
@@ -214,7 +217,7 @@ def test_a_missing_reason_exits_3_and_writes_nothing(
 
     real = profiling.starter_config
 
-    def lose_one(*args: Any, **kwargs: Any) -> Any:
+    def lose_one(*args: object, **kwargs: object) -> StarterConfig:
         built = real(*args, **kwargs)
         slot = next(s for s in built.notes if s[1])
         kept = {s: r for s, r in built.reasons.items() if s != slot}

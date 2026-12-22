@@ -6,7 +6,6 @@ The starters here are built from the real engine `ColumnNote`, `NotePart` and `N
 from __future__ import annotations
 
 from types import SimpleNamespace
-from typing import Any
 
 import pytest
 from decoy_engine.profiling.starter import NOTE_LEGEND, ColumnNote, NoteKind, NotePart
@@ -31,7 +30,9 @@ def _note(
     return ColumnNote((NotePart(kind, text),), names)
 
 
-def _starter(reasons: dict[Slot, ColumnNote], notes: dict[Slot, str] | None = None) -> Any:
+def _starter(
+    reasons: dict[Slot, ColumnNote], notes: dict[Slot, str] | None = None
+) -> SimpleNamespace:
     longs = notes if notes is not None else {slot: f"long {slot[1]}" for slot in reasons}
     return SimpleNamespace(notes=longs, reasons=reasons)
 
