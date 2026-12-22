@@ -1,6 +1,6 @@
 """Run and report summary renderers: the text `decoy run` and `decoy report fidelity` print.
 
-The three run report sections (`--explain-plan`, `--fidelity`, `--check-output`), the
+The run report sections (`--fidelity`, `--check-output`) and the `--explain-plan` plan, the
 `report fidelity` renderer, the per-table lines under the run card and the warning lines both
 commands share. `warning_records` builds the list the card and `run --json` both read, and
 `warning_lines` renders it, so the two surfaces cannot disagree. Warnings name codes, tables,
@@ -377,24 +377,23 @@ def render_generated_fidelity_pointer(state: Any) -> None:
 
 
 def render_execution_route(state, execution_plan: dict | None) -> None:
-    """Render the EXECUTION ROUTE decision (--explain-plan).
+    """Render the plan `--explain-plan` prints, before any run.
 
-    `execution_plan` is `quality_metrics["execution_plan"]` =
-    `{route, route_reason, lane, chunk_class, rejections, ...}`: which route the engine chose
-    (sequential / full_frame / out_of_core), why, and the lane and chunk class when set. This is deliberately NOT the per-column
-    masking rationale `validate compile --explain` renders pre-run (plan P1-1) --
-    a different payload, so a small dedicated renderer rather than reusing
-    compile_explain's column table. `rejections` maps each lane the engine
-    DECLINED to the reason it was declined.
+    `execution_plan` holds the planner's `route`, `route_reason`, `lane`, `chunk_class`,
+    `rejections` and `probe_required`. The `Route:` value is the route's run-card name, so
+    the plan and the run's card read the same. This is deliberately NOT the per-column masking
+    rationale `validate compile --explain` renders pre-run: a different payload, so a small
+    dedicated renderer. `rejections` maps each lane the planner DECLINED to the reason.
     """
+    from decoy_engine.run_result import route_name
+
     state.console.print()
-    state.console.print(accent("Execution route"))
+    state.console.print(accent("Execution plan (not run)"))
     if not execution_plan:
-        # explain_plan was requested but the engine stamped nothing (e.g. a path
-        # that produced no decision). Say so rather than render an empty table.
-        state.console.print(hint("  "), "no execution-route decision was recorded for this run.")
+        state.console.print(hint("  "), "no execution-route decision was recorded.")
         return
-    state.console.print("  Route:", code(str(execution_plan.get("route", "?"))))
+    shown = route_name(execution_plan.get("route", "?"), execution_plan.get("lane"))
+    state.console.print("  Route:", code(str(shown)))
     state.console.print("  Reason:", str(execution_plan.get("route_reason", "?")))
     if execution_plan.get("lane"):
         state.console.print("  Lane:", str(execution_plan["lane"]))
@@ -406,6 +405,10 @@ def render_execution_route(state, execution_plan: dict | None) -> None:
         for lane, why in rejections.items():
             tbl.add_row(str(lane), str(why))
         state.console.print(tbl)
+    if execution_plan.get("probe_required"):
+        state.console.print(
+            "  Provisional: a run measures memory first and may pick another route."
+        )
     state.console.print(
         hint("  Note:"),
         "this is the execution ROUTE decision, not the per-column masking rationale. For that, run",

@@ -31,10 +31,11 @@ _CLOSED = "the target sink no longer takes writes"
 _TWICE = "the target sink was asked to write one table twice"
 _NOT_OPEN = "the target sink was not open"
 _RESIDENT_AFTER_COMMIT = "the engine returned resident tables after it streamed to the sink"
+_PLANNING = "the planning sink takes no writes"
 
 
 class TargetSink:
-    """States: `open`, then `committed` or `aborted`."""
+    """States: `open`, then `committed` or `aborted`; `planning` is the `--explain-plan` stand-in."""
 
     # `write_chunked_output` pulls one chunk at a time and never concatenates, so the engine's
     # marker for a sink that keeps its memory bounded is true here.
@@ -60,7 +61,7 @@ class TargetSink:
         self._chunked = chunked
         self._layout = layout
         self._ledger = ledger
-        self._state: Literal["open", "committed", "aborted"] = "open"
+        self._state: Literal["open", "committed", "aborted", "planning"] = "open"
         self._seen: set[str] = set()
         self._rows: dict[str, int] = {}
         # The hold-back's one arena, opened at the first spill and reclaimed with the sink.
@@ -68,6 +69,16 @@ class TargetSink:
         self._on_retained = on_scratch_retained
         self.scratch_retained = False
         self.open_spill_scratch: Callable[[], ScratchArena] = functools.cache(self._open_scratch)
+
+    @classmethod
+    def for_planning(cls) -> TargetSink:
+        """The stand-in `--explain-plan` hands the planner, which reads only the sink's kind.
+
+        It needs no delivery, layout, ledger or scratch. Every write and `commit` refuses with a
+        fixed text before it looks at its arguments; `abort` does nothing."""
+        sink = cls.__new__(cls)
+        sink._state = "planning"
+        return sink
 
     def _open_scratch(self) -> ScratchArena:
         """The engine's scratch arena, made in the stage kind's spill folder (`spill_parent`)."""
@@ -97,6 +108,8 @@ class TargetSink:
     ) -> None:
         """Stream one table to its declared file target; count its rows. A table with no file
         target is consumed and counted only."""
+        if self._state == "planning":
+            raise RuntimeError(_PLANNING)
         refusal = _CLOSED if self._state != "open" else _TWICE if table in self._seen else None
         if refusal is not None:
             raise RuntimeError(refusal)  # outside any handler: no cause, no context
@@ -145,9 +158,13 @@ class TargetSink:
         return isinstance(entry, dict) and entry.get("format") == "csv"
 
     def write(self, table: str, data: pa.Table) -> None:
+        if self._state == "planning":
+            raise RuntimeError(_PLANNING)
         self.write_batches(table, data.to_batches(), schema=data.schema)
 
     def commit(self) -> None:
+        if self._state == "planning":
+            raise RuntimeError(_PLANNING)
         if self._state != "open":
             raise RuntimeError(_NOT_OPEN)
         self._state = "committed"
@@ -155,6 +172,8 @@ class TargetSink:
 
     def abort(self) -> None:
         """Never raises; the delivery sink aborts the stage. Only the spill arena closes here."""
+        if self._state == "planning":
+            return
         self._state = "aborted"
         self._reclaim_scratch()
 

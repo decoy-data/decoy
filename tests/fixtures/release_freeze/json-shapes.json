@@ -534,6 +534,22 @@
       "/tables[]/path": "string",
       "/tables[]/rows": "integer",
       "/warnings": "array"
+    },
+    "plan_entry": {
+      "/command": "string",
+      "/config": "string",
+      "/execution_plan/chunk_class": "string",
+      "/execution_plan/chunk_class_reason": "string",
+      "/execution_plan/lane": "null",
+      "/execution_plan/probe_required": "boolean",
+      "/execution_plan/rejections/*": "string",
+      "/execution_plan/route": "string",
+      "/execution_plan/route_reason": "string",
+      "/plan_only": "boolean",
+      "/result_status/code": "null",
+      "/result_status/document": "string",
+      "/result_status/file": "string",
+      "/status": "string"
     }
   },
   "scan": {

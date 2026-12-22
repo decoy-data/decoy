@@ -127,6 +127,16 @@ def test_run_and_info_always_present_keys_are_pinned_not_optional() -> None:
     assert "optional_keys" not in info
 
 
+def test_run_has_a_plan_sub_entry() -> None:
+    """`run --explain-plan` is one more document of the `run` command, frozen beside it."""
+    run = json.loads(ws.SNAPSHOT.read_text(encoding="utf-8"))["run"]
+    plan = run["plan_entry"]
+    assert plan["/plan_only"] == "boolean"
+    assert plan["/execution_plan/route"] == "string"
+    assert plan["/execution_plan/probe_required"] == "boolean"
+    assert "/result" not in plan
+
+
 def test_removing_a_pinned_key_changes_the_flattened_shape(captured_docs: dict) -> None:
     """The negative control: a run document that lost "warnings" no longer matches its snapshot."""
     run = captured_docs["run"]

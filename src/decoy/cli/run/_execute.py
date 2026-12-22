@@ -15,6 +15,7 @@ from decoy.cli.extras import (
 )
 from decoy.cli.io import (
     DuckDBSourceError,
+    TargetSink,
     check_target_formats,
     declared_file_path,
     duckdb_probe_config,
@@ -34,7 +35,7 @@ from decoy.cli.run import _progress
 from decoy.cli.run._context import DEFAULT_CHUNK_SIZE, RunContext, UsageRefusal, subset_request
 from decoy.cli.run._deliver import deliver as _deliver
 from decoy.cli.run._deliver import open_sink
-from decoy.cli.run._sink_policy import open_target_sink, record_rows
+from decoy.cli.run._sink_policy import open_target_sink, record_rows, sink_unused_reason
 from decoy.cli.run._vault import _commit_vault
 from decoy.ui.output import OutputMode
 from decoy.ui.theme import warn
@@ -344,6 +345,51 @@ def _stream_kwargs(ctx: RunContext) -> dict[str, Any]:
     }
 
 
+def pipeline_kwargs(ctx: RunContext) -> dict[str, Any]:
+    """The `run_pipeline` keywords a run and its plan share, so the plan is the plan the run
+    starts from. The run adds progress, the quarantine slot and the real sink; both calls name
+    `base_dir` themselves (the G-BASE-DIR sentry reads the keyword at the call site)."""
+    from decoy_engine import RunTuning
+
+    kwargs: dict[str, Any] = dict(
+        engine_version=ctx.engine_version,
+        derive_key=ctx.resolver,
+        instance_default_locale=(ctx.config_dict.get("global_settings") or {}).get(
+            "default_locale"
+        ),
+        vault_writer=ctx.vault_writer,
+        # The config's `subset:` block stays as written; `--no-subset` only tells the
+        # engine to leave it unapplied.
+        subset_request=subset_request(ctx),
+        fidelity_report=ctx.fidelity,
+        post_validation=ctx.post_validation,
+        post_validation_enforce=ctx.check_output_enforce,
+        tuning=RunTuning(resident_fallback=True, **_native_gate.tuning_fields(ctx.gate_result)),
+        **_resources.run_pipeline_kwargs(ctx._res),
+        **_stream_kwargs(ctx),
+    )
+    if ctx.key_provider is not None:
+        kwargs["key_provider"] = ctx.key_provider
+    return kwargs
+
+
+def explain(ctx: RunContext) -> Any:
+    """Plan the run the same call `execute` makes and return the engine's `RoutePlan`.
+
+    Nothing runs and nothing is written: no layout, no sink, no progress and no quarantine slot.
+    The planner reads the sink for its kind only, so it gets the planning stand-in exactly when
+    the run would pass its real sink."""
+    from decoy_engine import explain_pipeline
+
+    return explain_pipeline(
+        resolved_source_config(ctx.config_dict, ctx.config.parent),
+        ctx.sources,
+        base_dir=ctx.config.parent,
+        **({} if sink_unused_reason(ctx) is not None else {"sink": TargetSink.for_planning()}),
+        **pipeline_kwargs(ctx),
+    )
+
+
 def execute(ctx: RunContext) -> None:
     """Run the one pipeline call (`--chunked` adds the strict stream) and record what the tail
     reports."""
@@ -363,41 +409,22 @@ def execute(ctx: RunContext) -> None:
     # Before the first write: a crashed batch's journal is recovered or refused,
     # the stage is opened, and a quarantine file is a reserved slot.
     sink = ctx._sink = open_sink(ctx)
-    from decoy_engine import RunTuning, run_pipeline
+    from decoy_engine import run_pipeline
 
-    _key_kwargs = {} if ctx.key_provider is None else {"key_provider": ctx.key_provider}
-    instance_locale = (ctx.config_dict.get("global_settings") or {}).get("default_locale")
-    _report_kwargs = {
-        "explain_plan": ctx.explain_plan,
-        "fidelity_report": ctx.fidelity,
-        "post_validation": ctx.post_validation,
-        "post_validation_enforce": ctx.check_output_enforce,
-    }
     ctx._post_scan_file = report_file(ctx.integrity_out, layout, ctx.config_dict, ctx.config)
     with ExitStack():
         result = run_pipeline(
             resolved_source_config(ctx.config_dict, ctx.config.parent),
             ctx.sources,
-            engine_version=ctx.engine_version,
-            derive_key=ctx.resolver,
-            instance_default_locale=instance_locale,
-            vault_writer=ctx.vault_writer,
             base_dir=ctx.config.parent,
             # The engine reads whole each lazy candidate it cannot keep lazy (vault, declared
             # casting, relationship jobs without a bounded route, gated transforms).
             **_progress.run_pipeline_kwargs(run_pipeline, ctx.progress),
             quarantine_path=sink.place_quarantine(ctx.config_dict),
-            # The config's `subset:` block stays as written; `--no-subset` only tells the
-            # engine to leave it unapplied.
-            subset_request=subset_request(ctx),
             # The decision is recorded here, after `place_quarantine` above: a refusal there
             # means the engine got no sink, and the result must not say `used`.
             **({} if (target := open_target_sink(ctx)) is None else {"sink": target}),
-            **_key_kwargs,
-            **_report_kwargs,
-            tuning=RunTuning(resident_fallback=True, **_native_gate.tuning_fields(ctx.gate_result)),
-            **_resources.run_pipeline_kwargs(ctx._res),
-            **_stream_kwargs(ctx),
+            **pipeline_kwargs(ctx),
         )
         # Before the vault, the quarantine file and the first table: a declared table neither
         # returned nor streamed refuses the run with nothing published.

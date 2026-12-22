@@ -90,6 +90,9 @@ OPTIONAL: dict[str, list[str]] = {
 # could vanish unseen. Each value is the pipeline file the step reads (written by the workspace).
 ERROR_STEPS: dict[str, str] = {"validate config": "bad.decoy"}
 ERROR_SUFFIX = " (error entry)"
+# `run --explain-plan` prints another document than a run does; it is a sub-entry of `run`.
+PLAN_KEY = "run --explain-plan"
+PLAN_DYNAMIC = ["/execution_plan/rejections"]  # lane name -> reason text
 _BAD_DECOY = """decoy 1
 
 pipeline {
@@ -530,6 +533,10 @@ def capture(root: Path) -> dict[str, Any]:
                     docs[name] = call(argv)
                 continue
             docs[name] = call(argv)
+            if name == "run":
+                plan_doc = call([*argv, "--explain-plan"])
+                assert plan_doc["plan_only"] is True
+                docs[PLAN_KEY] = plan_doc
         docs.update(_error_entries(runner, root))
     return docs
 
@@ -550,6 +557,7 @@ def snapshot() -> dict[str, Any]:
         docs = capture(Path(tmp))
     out: dict[str, Any] = {name: {"exempt": why} for name, why in EXEMPT.items()}
     errors = {n.removesuffix(ERROR_SUFFIX): d for n, d in docs.items() if n.endswith(ERROR_SUFFIX)}
+    plan_doc = docs.pop(PLAN_KEY)
     for name, doc in docs.items():
         if name.endswith(ERROR_SUFFIX):
             continue
@@ -564,6 +572,8 @@ def snapshot() -> dict[str, Any]:
             entry["optional_keys"] = optional
         if name in errors:
             entry["error_entry"] = flatten(shape_of(errors[name], [], []))
+        if name == "run":
+            entry["plan_entry"] = flatten(shape_of(plan_doc, PLAN_DYNAMIC, []))
         out[name] = entry
     return dict(sorted(out.items()))
 

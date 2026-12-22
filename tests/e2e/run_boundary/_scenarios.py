@@ -132,7 +132,9 @@ def _evidence_witness(record: dict[str, Any]) -> None:
 
 def _explain_witness(record: dict[str, Any]) -> None:
     assert record["exit_code"] == 0
-    assert any(line.startswith("Execution route") for line in record["stdout_text"])
+    assert any(line.startswith("Execution plan (not run)") for line in record["stdout_text"])
+    assert record["tree"] == {}, "a plan wrote a file"
+    assert record["latest"] == "absent"
 
 
 def _decline_witness(record: dict[str, Any]) -> None:

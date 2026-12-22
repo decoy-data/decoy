@@ -267,8 +267,6 @@ def finish(ctx: RunContext, disclosure: Disclosure) -> None:
             }
         if ctx._report_flags:
             report: dict = {}
-            if ctx.explain_plan:
-                report["execution_plan"] = _qm.get("execution_plan")
             if ctx.fidelity:
                 report["fidelity_reports"] = _qm.get("fidelity_reports")
             if ctx.post_validation:
@@ -352,8 +350,6 @@ def finish(ctx: RunContext, disclosure: Disclosure) -> None:
     for line in () if checks is None else check_results.detail_lines(checks):
         ctx.state.console.print(line, markup=False, highlight=False, soft_wrap=True)
     print_post_scan(ctx.state, ctx._post_scan, _deliver.shown_report(ctx), role_only=restricted)
-    if ctx.explain_plan and not withheld_sample:
-        render_execution_route(ctx.state, _qm.get("execution_plan"))
     if ctx.fidelity and not withheld_sample:
         render_fidelity(ctx.state, _qm.get("fidelity_reports"))
         if _has_kind(ctx.raw_cfg, "generate_columns"):
@@ -364,6 +360,39 @@ def finish(ctx: RunContext, disclosure: Disclosure) -> None:
     elif ctx.post_validation:
         render_post_validation(ctx.state, _qm, enforce=ctx.check_output_enforce)
 
+    _result.finish(ctx, document)
+
+
+def plan_fields(plan: Any) -> dict[str, Any]:
+    """The plan as `--json` and the card read it: the planner's raw `route` and `lane` stay
+    apart, and nothing else of the engine's plan is shown."""
+    return {
+        "route": plan.route,
+        "route_reason": plan.route_reason,
+        "lane": plan.lane,
+        "chunk_class": plan.chunk_class,
+        "chunk_class_reason": plan.chunk_class_reason,
+        "rejections": dict(plan.rejections),
+        "probe_required": plan.probe_required,
+    }
+
+
+def finish_plan(ctx: RunContext, plan: Any) -> None:
+    """End a `--explain-plan` run: print the plan and write nothing else."""
+    document = _result.plan_document(ctx)
+    fields = plan_fields(plan)
+    if ctx.state.mode is OutputMode.json:
+        payload = {
+            "command": "run",
+            "status": "ok",
+            "plan_only": True,
+            "config": ctx.config_str,
+            "execution_plan": fields,
+        }
+        _result.finish(ctx, document, payload)
+        return
+    if ctx.state.mode is not OutputMode.quiet:
+        render_execution_route(ctx.state, fields)
     _result.finish(ctx, document)
 
 

@@ -82,7 +82,6 @@ FORWARD_SWITCHES = (  # sent when on
     ("--no-library", "no_library"),
     ("--native", "native"),
     ("--no-native", "no_native"),
-    ("--explain-plan", "explain_plan"),
     ("--fidelity", "fidelity"),
     ("--check-output", "check_output"),
     ("--check-output-enforce", "check_output_enforce"),
@@ -228,9 +227,10 @@ def _phases(ctx: RunContext) -> None:
         _refuse_fidelity_without_mask(ctx.raw_cfg)
 
     ctx.post_validation = ctx.check_output or ctx.check_output_enforce
-    ctx._report_flags = ctx.explain_plan or ctx.fidelity or ctx.post_validation
+    ctx._report_flags = ctx.fidelity or ctx.post_validation
 
     finished = False
+    plan = None
     _otel = _trace = _failed_with = None
     try:
         # F30: refuse a bad telemetry setting before any work.
@@ -256,7 +256,8 @@ def _phases(ctx: RunContext) -> None:
                 _scopes.enter_context(use_progress(_trace.recorder))
             if ctx.sample is not None:
                 _sample.prepare_sample(ctx, _scopes)
-            if ctx.rows is None and ctx.out_dir is not None:
+            # A plan opens nothing: `--out-dir` is accepted and left alone.
+            if ctx.rows is None and ctx.out_dir is not None and not ctx.explain_plan:
                 failed = False
                 try:
                     ctx.layout = open_out_dir(ctx.out_dir)
@@ -267,8 +268,11 @@ def _phases(ctx: RunContext) -> None:
             if ctx.rows is None:
                 _note_leftover_scratch(ctx)
                 _prepare.prepare(ctx, _scopes)
-                _sample.attach_request(ctx)
-                _execute.execute(ctx)
+                if ctx.explain_plan:
+                    plan = _execute.explain(ctx)
+                else:
+                    _sample.attach_request(ctx)
+                    _execute.execute(ctx)
             else:
                 _prepare.prepare_preview(ctx)
                 _execute.execute_preview(ctx)
@@ -312,6 +316,11 @@ def _phases(ctx: RunContext) -> None:
     if ctx.rows is not None:
         # A preview writes no evidence and sends no notification.
         _render.finish_preview(ctx)
+        return
+
+    if plan is not None:
+        # A plan is not a run: no sample, report, evidence, `LATEST` or notification.
+        _render.finish_plan(ctx, plan)
         return
 
     _sample.settle(ctx)

@@ -46,6 +46,7 @@ DUCKDB_EVIDENCE_OUT = "usage.duckdb_evidence_out"
 SAMPLE_FLAG = "usage.sample_flag"
 SAMPLE_ROOT_NEEDS_SAMPLE = "usage.sample_root_needs_sample"
 ROWS_FLAG = "usage.rows_flag"
+EXPLAIN_PLAN_FLAG = "usage.explain_plan_flag"
 FMT_WRITE_CHECK = "usage.fmt_write_check"
 COMPILE_PROFILE = "usage.compile_profile"
 LIBRARY_REF_FILTERS = "usage.library_ref_filters"
@@ -153,6 +154,14 @@ FLAG_RULES: tuple[FlagRule, ...] = (
         ],
         ROWS_FLAG,
     ),
+    # A plan writes no file, no sample and runs no child: each of these does one of those.
+    *_exclusive(
+        "run",
+        "--explain-plan",
+        ["--evidence-out", "--integrity-out", "--notify", "--vault", "--result", "--sample"],
+        EXPLAIN_PLAN_FLAG,
+    ),
+    FlagRule("run", "exclusive", ("--all", "--explain-plan"), EXPLAIN_PLAN_FLAG),
     *_exclusive("fmt", "--write", ["--check"], FMT_WRITE_CHECK),
     *_exclusive("validate compile", "--no-profile", ["--profile"], COMPILE_PROFILE),
     *_exclusive("library export", "--ref", ["--kind", "--since"], LIBRARY_REF_FILTERS),

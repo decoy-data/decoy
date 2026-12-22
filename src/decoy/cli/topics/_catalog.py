@@ -322,9 +322,9 @@ def build_topics(transforms_body: Callable[[], str]) -> dict[str, Topic]:
                 "every chunk. Anything that needs\n"
                 "the whole column (e.g. shuffle) is rejected with a usage error.\n\n"
                 "If the engine cannot stream a config, the run exits 1 and says why. --explain-plan\n"
-                "works with --chunked. Sources and targets use their declared format, each on\n"
-                "its own: csv, parquet and fixed_width sources stream. Targets are csv or parquet:\n"
-                "a fixed_width target, and a CSV target inside a zip or tar archive, are\n"
+                "with --chunked prints the plan and stops. Sources and targets use their declared\n"
+                "format, each on its own: csv, parquet and fixed_width sources stream. Targets\n"
+                "are csv or parquet: a fixed_width target, and a CSV target inside a zip or tar archive, are\n"
                 "refused with --chunked."
             ),
             see_also=("decoy run --help", "decoy explain substrate"),
