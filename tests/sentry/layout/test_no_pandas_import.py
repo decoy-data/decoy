@@ -8,7 +8,7 @@ The scan reads every module under ``src/decoy`` and counts, per enclosing functi
 - ``.to_pandas`` and ``.from_pandas`` (``Table.to_pandas()``, ``Schema.from_pandas(frame)``).
 
 ``tests/sentry/baselines/pandas-imports.json`` is the only allowlist. Each entry is
-``path::function::operation`` with its occurrence ``max``. A new site, an added occurrence in a
+``path::function::operation`` (``None`` for module level) with its occurrence ``max``. A new site, an added occurrence in a
 listed function and a stale entry or count are all red. Shrink the baseline in the same diff that
 removes a use.
 """
@@ -92,8 +92,8 @@ def test_every_import_spelling_is_counted() -> None:
         "    return table.to_pandas()\n"
     )
     assert dict(pandas_sites(source)) == {
-        "<module>::import pandas": 1,
-        "<module>::from pandas.api.types": 1,
+        "None::import pandas": 1,
+        "None::from pandas.api.types": 1,
         "f::import pandas": 1,
         "f::import_module(pandas)": 2,
         "f::.to_pandas": 1,

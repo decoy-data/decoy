@@ -21,6 +21,10 @@
   "decoy/cli/io/_targets.py::_write_table::Table.from_pandas:no-schema": {
    "reason": "existing run-time type inference at 1.x row 0; typed replacements delete it, never add",
    "max": 1
+  },
+  "decoy/cli/unmask.py::unmask::Table.from_pandas:no-schema": {
+   "reason": "existing run-time type inference at 1.x row 0; typed replacements delete it, never add",
+   "max": 1
   }
  }
 }

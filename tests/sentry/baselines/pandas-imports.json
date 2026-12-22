@@ -2,11 +2,11 @@
  "sentry_id": "pandas-imports",
  "created_in": "NO-INFER-SENTRY",
  "entries": {
-  "decoy/_row_sample.py::<module>::import pandas": {
+  "decoy/_row_sample.py::None::import pandas": {
    "reason": "existing pandas use at 1.x row 0; the 1.x removal rows delete it, never add",
    "max": 1
   },
-  "decoy/api.py::<module>::import pandas": {
+  "decoy/api.py::None::import pandas": {
    "reason": "existing pandas use at 1.x row 0; the 1.x removal rows delete it, never add",
    "max": 1
   },
@@ -34,7 +34,7 @@
    "reason": "existing pandas use at 1.x row 0; the 1.x removal rows delete it, never add",
    "max": 1
   },
-  "decoy/cli/gen/_fit.py::<module>::import pandas": {
+  "decoy/cli/gen/_fit.py::None::import pandas": {
    "reason": "existing pandas use at 1.x row 0; the 1.x removal rows delete it, never add",
    "max": 1
   },
@@ -50,7 +50,7 @@
    "reason": "existing pandas use at 1.x row 0; the 1.x removal rows delete it, never add",
    "max": 1
   },
-  "decoy/cli/io/_targets.py::<module>::import pandas": {
+  "decoy/cli/io/_targets.py::None::import pandas": {
    "reason": "existing pandas use at 1.x row 0; the 1.x removal rows delete it, never add",
    "max": 1
   },
