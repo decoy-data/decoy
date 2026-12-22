@@ -99,10 +99,10 @@ def render_scaffold(
         out.append("    columns:\n")
         for entry in table["columns"]:
             dumped = _dump([dict(entry)], 6)
-            note = notes.get((name, entry["name"]))
-            if note:
+            beside = notes.get((name, entry["name"]))
+            if beside:
                 first, _, rest = dumped.partition("\n")
-                dumped = f"{first}  # {note}\n{rest}"
+                dumped = f"{first}  # {beside}\n{rest}"
             out.append(dumped)
     out.append("\n")
     if config.get("relationships"):
