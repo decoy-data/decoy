@@ -18,10 +18,14 @@ LAYOUT = Path(__file__).resolve().parent
 ROOT = LAYOUT.parents[2]
 ENGINE_COMMIT = "cff935f5d9f044f8c9e1dfa9ae366c655c9b5f9e"
 
+# A helper copied later than ``ENGINE_COMMIT`` names its own engine commit.
+COMMITS: dict[str, str] = {"_no_infer_scan.py": "5e05d297553cdc64f76b2e8a1aeb16516b81c7d6"}
+
 PINS: dict[str, str] = {
     "_layout.py": "090676684a73bc90bb73240b1a3909434cd15ed8348c15bc365b7d764d94e96c",
     "_moves.py": "21e40693a5d4b3277cef40b173a2a6323d039de3e5aed509a97461408994455f",
     "_ratchet_cases.py": "f787fd188a7767a066ae44539128ebda4457d01d00278e42ddbed8aac26c3d08",
+    "_no_infer_scan.py": "f79ea68758485b3493b2545c0cf9f2b9a9c424d0d07afaa3ee3ab62130dc1892",
 }
 
 
@@ -52,7 +56,7 @@ def test_the_ledger_rows_agree_with_the_pins() -> None:
     for name, pinned in PINS.items():
         row = rows[f"tests/sentry/layout/{name}"]
         assert row["engine_path"] == row["local_path"]
-        assert (row["blob_sha256"], row["commit"]) == (pinned, ENGINE_COMMIT)
+        assert (row["blob_sha256"], row["commit"]) == (pinned, COMMITS.get(name, ENGINE_COMMIT))
 
 
 def test_one_changed_byte_in_any_helper_is_red(tmp_path: Path) -> None:
