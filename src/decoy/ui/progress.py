@@ -8,6 +8,7 @@ a TTY. Commands receive an `OutputState` and pass `state.err_console` (or
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from contextlib import contextmanager
 from typing import Iterator
 
@@ -21,6 +22,9 @@ from rich.progress import (
     TimeRemainingColumn,
 )
 
+from decoy._env_flags import run_all_quiet
+from decoy._safe_messages import checked, render
+from decoy._safe_slots import memory_fit_slots
 from decoy.ui.output import OutputMode, OutputState
 
 
@@ -213,3 +217,43 @@ def run_progress(state: OutputState, message: str) -> Iterator[RunProgressHandle
     with progress:
         task_id = progress.add_task(message, total=None)
         yield RunProgressHandle(progress, task_id, message)
+
+
+def memory_fit_notice(state: OutputState) -> Callable[[object], None]:
+    """A progress consumer that prints the memory-fit notice on stderr the moment it arrives.
+
+    The run can be killed for memory right after the engine sends it, so the line cannot wait for
+    the run card. It prints when stderr is not a terminal too (the spinner is off there, this
+    line is not). The engine reads the three byte counts out of the event's reason record and
+    mints them as slots; the line names no table and no value (F31). It prints in default and `--json`
+    mode (stderr only, so stdout stays one document); only `--quiet` silences it, and an `--all`
+    child hears that through the environment (`run_all_quiet`).
+    """
+    from decoy_engine.reasons import route
+
+    code = str(route.FK_SEQUENTIAL_FIT_UNVERIFIED)
+
+    def on_event(event: object) -> None:
+        if state.mode is OutputMode.quiet or run_all_quiet():
+            return
+        if getattr(event, "kind", None) != "warning" or getattr(event, "code", None) != code:
+            return
+        slots = memory_fit_slots(getattr(event, "reason", None))
+        if slots is None:
+            return
+        lower, budget, host = slots
+        from decoy_engine.safe_output import SafeText
+
+        text = SafeText.literal_template(
+            "Memory fit not proven: lower bound {lower} bytes, budget {budget} bytes, "
+            "host limit {host} bytes. The run continues.",
+            counts={"lower": lower, "budget": budget, "host": host},
+        )
+        state.err_console.print(
+            render(checked(text, site="ui.progress.memory_fit_notice")),
+            markup=False,
+            highlight=False,
+            soft_wrap=True,
+        )
+
+    return on_event

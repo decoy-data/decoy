@@ -8,6 +8,7 @@ from typing import NoReturn
 import typer
 from rich.text import Text
 
+from decoy._env_flags import RUN_ALL_QUIET
 from decoy._safe_messages import message_of
 from decoy.cli.exit_codes import parameter_is_input
 from decoy.cli.io import (
@@ -56,7 +57,7 @@ from decoy.cli.run._prepare import (
 )
 from decoy.cli.run._vault import _build_resolver
 from decoy.ui.output import OutputMode, detector_log
-from decoy.ui.progress import run_progress
+from decoy.ui.progress import memory_fit_notice, run_progress
 from decoy.ui.theme import warn
 
 # How each `run` option reaches an `--all` child. Every parameter of `run()` is in exactly one of
@@ -131,6 +132,8 @@ def _fan_out(ctx: RunContext) -> NoReturn:
     _note_leftover_scratch(ctx)
     _refuse_bad_argv_key(ctx)
     key = {"DECOY_MASTER_KEY": ctx.master_key} if ctx.master_key is not None else {}
+    if ctx.state.mode is OutputMode.quiet:
+        key[RUN_ALL_QUIET] = "1"  # the child runs with --json, which cannot carry --quiet
     run_all(
         ctx.state,
         ctx.cli,
@@ -241,6 +244,7 @@ def _phases(ctx: RunContext) -> None:
             contextlib.ExitStack() as _scopes,
         ):
             ctx.progress.add(display.on_event)
+            ctx.progress.add(memory_fit_notice(ctx.state))
             _scopes.enter_context(detector_log(ctx.state, ctx.verbose))
             if _trace is not None:
                 # `run_pipeline(progress=...)` binds its sink over any outer binding, so the
