@@ -39,9 +39,7 @@ def _same(lazy: Any, base: Any) -> None:
     assert lazy.files == base.files
 
 
-@pytest.mark.parametrize(
-    "flag", ["--explain-plan", "--fidelity", "--check-output", "--check-output-enforce"]
-)
+@pytest.mark.parametrize("flag", ["--fidelity", "--check-output", "--check-output-enforce"])
 def test_report_flag_parity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flag: str) -> None:
     lazy, base, _ = run_both(
         monkeypatch, tmp_path, single_build(tmp_path, columns=PLAIN), args=(flag,)

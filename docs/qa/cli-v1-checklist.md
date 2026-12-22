@@ -288,7 +288,7 @@ sections 02, 11 and 15 own the routes. Every run below passes `--mask-secret env
 | RUN-04 | `decoy run mask-basic --chunked`, failing after the first chunk (source truncated mid-run) | 3 | No partial target | 61a | |
 | RUN-05 | `decoy run mask-fk` twice in separate processes with the same seed and secret | 0 | Output bytes equal, every strategy including `shuffle` | 24d | |
 | RUN-06 | `decoy run mask-basic --chunked`; `decoy run <fixed-width config> --chunked` on a fixed-width target; `decoy run <ineligible config> --chunked` on a config with an ineligible strategy | 0, 1, 1 | Byte-identical to a plain run; the other two are refused with the reason | 20, 63a | |
-| RUN-07 | `decoy run mask-big --max-memory 512MiB --explain-plan` | 0 | Streams by itself; the summary names the route and why | 63a | |
+| RUN-07 | `decoy run mask-big --max-memory 512MiB --explain-plan` | 0 | Plan only, no run outputs are published; the plan names the route and why | 63a | |
 | RUN-08 | `decoy run mask-fk --max-memory <budget> --threads 2` scaled past memory; then `decoy run mask-fk --max-memory <too small>` with a budget too small to finish | 0, 5 | Out-of-core route with the given settings; the too-small budget is refused for capacity | 63a | |
 | RUN-09 | `decoy run mask-basic --native`; `decoy run gen-basic --native`; `decoy run <passthrough config> --native` on a table masked only with passthrough | 0, 1, 1 | Runs with compiled-kernel evidence; refused up front; refused after the run with no output written | 90 | |
 | RUN-10 | A pipeline with a `subset:` block: `decoy run`, then `decoy run --no-subset`, then `decoy run --chunked` | 0, 0, 1 | Masks the subset only; masks every row and prints `subset: not applied (--no-subset)`; `--chunked` refused | 57 | |
@@ -298,7 +298,7 @@ sections 02, 11 and 15 own the routes. Every run below passes `--mask-secret env
 | RUN-14 | `date_shift` with no mask secret: `decoy run`, `decoy run --chunked`, and Python `decoy.mask()` | 1, 1 | Each refused with `keyed_strategy_requires_secret` before reading a source | 24zb | |
 | RUN-15 | `decoy run mask-basic --duckdb-source t1=data/t1.duckdb`; add: `decoy run mask-basic --duckdb-source t1=data/t1.duckdb --evidence-out ev.json` | 0, 2 | Unchanged after the run split: reads the relation read-only (the database file's hash is unchanged); the second is a usage error with code `usage.duckdb_evidence_out` | 95 | |
 | RUN-16 | `decoy run mask-basic --check-output-enforce` on a run whose validator hard-fails a check | 4 | The run uses the project run folder (no `--out-dir`), so no new masked output is published and `LATEST` does not move. With `--out-dir` the output is still written | 62 | |
-| RUN-17 | `decoy run mask-basic --fidelity --explain-plan` on a run | 0 | Unchanged after the run split: report only, the exit stays 0 whatever the grade | 95 | |
+| RUN-17 | `decoy run mask-basic --fidelity --explain-plan` on a run | 0 | Plan only, no run outputs are published; `--fidelity` reaches the plan as a route input and the exit stays 0 | 95 | |
 | RUN-18 | Ctrl-C during `decoy run mask-big` | 130 | No partial target; scratch removed | 62 | |
 | RUN-19 | For each CLI item marked fixed in `docs/records/2026-11-12-duplication-census/REMEDIATION.md`, its repro | none | Each copy now agrees with the other | 24zd | |
 | RUN-20 | `decoy run mask-fk` | 0 | The summary shows rows, files and tables for each table | 24e | |

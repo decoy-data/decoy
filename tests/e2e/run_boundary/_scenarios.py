@@ -132,12 +132,14 @@ def _evidence_witness(record: dict[str, Any]) -> None:
 
 def _explain_witness(record: dict[str, Any]) -> None:
     assert record["exit_code"] == 0
-    assert any(line.startswith("Execution route") for line in record["stdout_text"])
+    assert any(line.startswith("Execution plan (not run)") for line in record["stdout_text"])
+    assert record["tree"] == {}, "a plan wrote a file"
+    assert record["latest"] == "absent"
 
 
 def _decline_witness(record: dict[str, Any]) -> None:
     assert record["exit_code"] == 0, record["stderr_text"]
-    assert any(line.startswith("Execution route") for line in record["stdout_text"])
+    assert any(line.startswith("Route ") for line in record["stdout_text"])
     assert "declines" not in record["json"]["native_route"], "SR-C1 has landed: re-record"
 
 
@@ -248,10 +250,17 @@ SCENARIOS: tuple[Scenario, ...] = (
     Scenario(
         "route_decline_shown",
         Shape(shuffle=True),
-        ("--explain-plan", "--json"),
+        ("--json",),
         _decline_witness,
         fields=frozenset({"stdout_text"}),
-        card_args=("--explain-plan",),
+        card_args=(),
+    ),
+    Scenario(
+        "shuffle_explain_plan",
+        Shape(shuffle=True),
+        ("--explain-plan",),
+        _explain_witness,
+        fields=frozenset({"stdout_text"}),
     ),
 )
 

@@ -451,7 +451,6 @@ SAMPLES: dict[str, list[str]] = {
     "--no-library": ["--no-library"],
     "--native": ["--native"],
     "--no-native": ["--no-native"],
-    "--explain-plan": ["--explain-plan"],
     "--fidelity": ["--fidelity"],
     "--check-output": ["--check-output"],
     "--check-output-enforce": ["--check-output-enforce"],

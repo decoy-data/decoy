@@ -1,0 +1,19 @@
+{
+  "exit_code": 0,
+  "json": null,
+  "latest": "absent",
+  "scenario": "shuffle_explain_plan",
+  "stderr_codes": [],
+  "stdout_text": [
+    "Execution plan (not run)",
+    "Route: full_frame",
+    "Reason: no_relationships",
+    "Chunk class: pandas_fallback",
+    "Lane declined Why",
+    "chunked strategy_not_chunk_safe: Strategy not chunk safe.; source holds 4 rows, below the auto-chunk threshold (100000); full-frame is cheaper than streaming at this size",
+    "sequential_relationship no FK relationship edges; relationship routes do not apply.",
+    "out_of_core_relationship no FK relationship edges; relationship routes do not apply.",
+    "Note: this is the execution ROUTE decision, not the per-column masking rationale. For that, run decoy validate compile --explain before the run."
+  ],
+  "tree": {}
+}

@@ -125,7 +125,7 @@ $ decoy run [OPTIONS] [CONFIG]
 * `--notify-on [success|failure|always]`: Which terminal outcome(s) to notify on: success, failure, or always.  [default: always]
 * `--native`: Require that a compiled native kernel actually executed. Refuses up front (no run) on a generate/mixed config, or on an absent/broken decoy-engine-native companion. Refuses AFTER the run, before any output is written, if the job finished without positive compiled-kernel evidence (e.g. an FK table or a table masked only with passthrough/redact/truncate). It never falls back. A refusal from the native checks before or after the run exits 1, carries a native_require_* reason code in --json and writes no output. Codes: native_require_not_a_candidate, native_require_vault_active, native_require_absent (or another companion status), native_require_no_evidence. Mutually exclusive with --no-native and with --chunked (exit 2; --chunked gives native_require_not_a_candidate). See: decoy explain native.
 * `--no-native`: Run on the Python route. For source installs without the native companion. Internal: not covered by the 1.x stability promise. Mutually exclusive with --native (exit 2). See: decoy explain native.
-* `--explain-plan`: After the run, show the EXECUTION ROUTE the engine chose (sequential / full_frame / out_of_core) and why, from the result&#x27;s execution_plan metrics. This is the route decision, NOT the per-column masking rationale -- for that, use `decoy validate compile --explain` (pre-run). Default off; report-only, never changes the exit code.
+* `--explain-plan`: Show the route the engine would take for this run, then stop. No run outputs are published. This is the route decision, NOT the per-column masking rationale -- for that, use `decoy validate compile --explain`. Refused with --evidence-out, --integrity-out, --notify, --vault, --result, --sample and --all.
 * `--fidelity`: After the run, show a QUICK inline distribution-fidelity check per mask table (marginal grade/score), from the result&#x27;s fidelity_reports metrics. A low grade NEVER fails the run. For the fuller post-hoc grade, use `decoy report fidelity`. Default off; report-only. Not supported with --chunked.
 * `--check-output`: After the run, run the post-execution validator suite over the masked output and show its results (findings + quality summary), from the result&#x27;s quality metrics. Warn-only: findings are reported but the run still exits 0. Use --check-output-enforce to exit with findings. Default off. Not supported with --chunked.
 * `--check-output-enforce`: Like --check-output, but exit EXIT_FINDINGS (4) when the validator reports any hard-failed check. In a project run folder the masked output is withheld after a hard failure; with a fixed output folder it is still written. Implies --check-output. Default off. Not supported with --chunked.
@@ -189,10 +189,10 @@ Examples:
     Only notify on a failed run.
 
   decoy run pipeline.yaml --explain-plan
-    After the run, show the EXECUTION ROUTE the engine chose (sequential /
-    full_frame / out_of_core) and why. This is the route decision, not the
-    per-column masking rationale -- for that, run
-    `decoy validate compile --explain` before the run.
+    Show the route the engine would take for this run, then stop. No run
+    outputs are published. This is the route decision, not the per-column
+    masking rationale -- for that, run
+    `decoy validate compile --explain`.
 
   decoy run pipeline.yaml --fidelity
     After the run, show a quick inline marginal-fidelity check per mask table.

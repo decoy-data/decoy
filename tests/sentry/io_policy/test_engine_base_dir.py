@@ -32,6 +32,7 @@ SRC = ROOT / "src" / "decoy"
 WATCHED = frozenset(
     {
         "run_pipeline",
+        "explain_pipeline",
         "run_pipeline_isolated",
         "compile_plan",
         "run_config_only_checks",
@@ -47,7 +48,7 @@ WATCHED = frozenset(
 
 # Entries that open the config's declared source files themselves. Their config argument must
 # come from `resolved_source_config(...)`, or a relative source reads from the working directory.
-SOURCE_READERS = frozenset({"run_pipeline", "profile_source"})
+SOURCE_READERS = frozenset({"run_pipeline", "explain_pipeline", "profile_source"})
 
 
 def _source_readers(package: str, name: str) -> bool:
