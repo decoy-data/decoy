@@ -3,22 +3,19 @@
 A positive allowlist. A host passes only when every fact below holds; anything else is refused,
 so an unknown container runtime fails without being named.
 
-1. Identity. Linux: the machine id equals the class's (`_CLASS_MACHINE`: a pinned local host,
-   or the GCP metadata machine type), `MemTotal` fits the class and the CPUs in this process's
-   affinity equal the class CPUs (never `os.cpu_count()`, which `PYTHON_CPU_COUNT` can change).
+1. Identity. Linux: the machine id equals the class's (`_CLASS_MACHINE`: a pinned local host),
+   `MemTotal` is at least the class bytes and the CPUs in this process's affinity equal the class CPUs (never `os.cpu_count()`, which `PYTHON_CPU_COUNT` can change).
    macOS: `hw.memsize` equals the pinned bytes, `hw.model` is the pinned Mac mini model and
    `hw.logicalcpu` equals the class CPUs.
 2. A real cgroup root (Linux). One cgroup2 mount at `/sys/fs/cgroup` with mount root `/`, and no
    `cgroup.events` there: a private cgroup namespace (Podman, Docker, LXC, whatever comes next)
    shows that file at its fake root, where the walk cannot see the limits above it. cgroup v1 and
-   hybrid layouts are refused. The one exception is a pinned local host (a WSL2 distro always runs
-   in a cgroup namespace): there the harness must run in its own `systemd-run --user` scope, which
+   hybrid layouts are refused. The one exception is the pinned host (a WSL2 distro always runs in
+   a cgroup namespace): there the harness must run in its own `systemd-run --user` scope, which
    the cgroup path proves (`_SCOPE_PATH`); a container shows `/` and fails.
-3. The limits. GCP classes: every level of the harness's cgroup chain has `memory.max`,
-   `memory.high` and `cpu.max` at `max` (a missing file is no limit). Pinned local classes: the
-   scope's own `memory.max` equals the class bytes and its `memory.swap.max` is 0, no ancestor
-   caps memory below the class, no `memory.high` or `cpu.max` quota anywhere. In both, no
-   `RLIMIT_*` has a finite soft limit except the named ones that are finite on a default host.
+3. The limits. The scope's own `memory.max` equals the class bytes and its `memory.swap.max` is
+   0, no ancestor caps memory below the class, no `memory.high` or `cpu.max` quota anywhere, and
+   no `RLIMIT_*` has a finite soft limit except the named ones that are finite on a default host.
    The child inherits all of it.
 
 Then the bundle values: the engine's public `resolve_conservative_ooc_budget_bytes()` and
@@ -37,7 +34,6 @@ import re
 import resource
 import subprocess
 import sys
-import urllib.request
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -68,12 +64,9 @@ LOCAL_HOSTS = {
     ),
 }
 
-# The machine id of each Linux class that V1 measures: a LOCAL_HOSTS key or a GCP machine type.
-_CLASS_MACHINE = {
-    "Small": "dell-5820-wsl2",
-    "Medium": "dell-5820-wsl2",
-    "Large": "n2-standard-16",
-}
+# The machine id of each Linux class that V1 measures: a LOCAL_HOSTS key. The 64 GiB class is
+# gone: the Dell's WSL2 VM holds 43 GiB and GCP test VMs are not allowed (owner, 2026-12-08).
+_CLASS_MACHINE = {"Small": "dell-5820-wsl2", "Medium": "dell-5820-wsl2"}
 # The only machine ids the publisher shows on the page.
 PUBLISHED_MACHINE_IDS = frozenset(_CLASS_MACHINE.values())
 
@@ -91,11 +84,6 @@ CLASS_FAILURE_CODES = frozenset(
         "threads_class", "max_memory_source", "threads_source", "bundle_values",
     }
 )  # fmt: skip
-_METADATA_URL = "http://169.254.169.254/computeMetadata/v1/instance/machine-type"
-
-# MemTotal is the installed memory minus what the kernel reserves, so a Linux host sits just
-# below its nominal size. A host below this share of the class is a smaller machine type.
-MEMTOTAL_MIN_SHARE = 0.9
 
 # Limits that are finite on a default Linux or macOS host. Any other finite soft limit, and any
 # `RLIMIT_*` this list does not know, is a problem: AS, DATA and RSS in particular must be infinite.
@@ -141,7 +129,7 @@ class HostFacts:
     cpus: int
     # (code, reason) per cgroup problem; None on macOS, where there is no cgroup.
     cgroup_problems: tuple[tuple[str, str], ...] | None = None
-    machine_type: str | None = None  # GCP metadata machine type; None off GCP or on macOS
+    machine_type: str | None = None  # the `LOCAL_HOSTS` name; None off the pinned host or on macOS
     rlimit_problems: tuple[str, ...] = ()
     model: str | None = None  # `hw.model` on macOS
     # The harness's own cgroup path, its levels (leaf first) and the user id, for a pinned local
@@ -189,23 +177,6 @@ def _os_cpus() -> int:
     return len(os.sched_getaffinity(0))
 
 
-def _metadata_opener() -> urllib.request.OpenerDirector:
-    """An opener with an empty proxy table: a caller's HTTP_PROXY never carries the call."""
-    return urllib.request.build_opener(urllib.request.ProxyHandler({}))
-
-
-def _gcp_machine_type(
-    opener_factory: Callable[[], urllib.request.OpenerDirector] = _metadata_opener,
-) -> str | None:
-    """The machine type from the GCP metadata server, or None on any error."""
-    request = urllib.request.Request(_METADATA_URL, headers={"Metadata-Flavor": "Google"})
-    try:
-        with opener_factory().open(request, timeout=2) as reply:
-            return reply.read().decode().strip().rsplit("/", 1)[-1] or None
-    except Exception:
-        return None
-
-
 def _getrlimit(name: str) -> int:
     return resource.getrlimit(getattr(resource, name))[0]
 
@@ -248,7 +219,6 @@ def read_host(
     proc_cgroup: Path = Path("/proc/self/cgroup"),
     mountinfo: Path = Path("/proc/self/mountinfo"),
     cgroup_root: Path = Path("/sys/fs/cgroup"),
-    machine_type: Callable[[], str | None] = _gcp_machine_type,
     getrlimit: Callable[[str], int] = _getrlimit,
     rlimit_names: Callable[[], Iterable[str]] = _all_rlimit_names,
     sysctl: Callable[[str], str] | None = None,
@@ -270,8 +240,7 @@ def read_host(
         )
     mem = _mem_total(meminfo)
     problems, path, chain = _cgroup_facts(proc_cgroup, mountinfo, cgroup_root)
-    # A pinned local host never calls the metadata server: the network is not part of its identity.
-    kind = _pinned_host(cpuinfo, osrelease) or machine_type()
+    kind = _pinned_host(cpuinfo, osrelease)
     return HostFacts("linux", mem, cpus, problems, kind, rlimits, None, path, chain, getuid())
 
 
@@ -370,7 +339,7 @@ def _v2_problems(levels: tuple[CgroupLevel, ...], dirs: list[Path]) -> list[tupl
 
 
 def _scope_limit_fails(cls: scenarios.MachineClass, facts: HostFacts) -> bool:
-    """True when the harness's own scope is not exactly the capped class (local hosts)."""
+    """True when the harness's own scope is not exactly the capped class (the pinned host)."""
     chain = facts.cgroup_chain
     if not chain or cls.nominal_bytes is None:
         return True
@@ -397,7 +366,6 @@ def check_host(cls: scenarios.MachineClass, facts: HostFacts) -> list[str]:
     linux = cls.name in _CLASS_MACHINE and facts.platform == "linux"
     if not (laptop or linux):
         return ["platform"]
-    local = linux and _CLASS_MACHINE[cls.name] in LOCAL_HOSTS
     failures = []
     if laptop:
         if facts.model not in _LAPTOP_MODELS:
@@ -407,26 +375,21 @@ def check_host(cls: scenarios.MachineClass, facts: HostFacts) -> list[str]:
     else:
         if facts.machine_type != _CLASS_MACHINE[cls.name]:
             failures.append("machine_type")
-        if not cls.nominal_bytes:
-            failures.append("memory_total")
-        elif local:
-            # The VM holds more memory than the class: the scope's cap makes it the class.
-            if facts.mem_bytes < cls.nominal_bytes:
-                failures.append("memory_total")
-        elif not MEMTOTAL_MIN_SHARE * cls.nominal_bytes <= facts.mem_bytes <= cls.nominal_bytes:
+        # The VM holds more memory than the class: the scope's cap makes it the class.
+        if not cls.nominal_bytes or facts.mem_bytes < cls.nominal_bytes:
             failures.append("memory_total")
     if facts.cpus != cls.cpus:
         failures.append("cpus")
-    failures += _cgroup_codes(cls, facts, local)
+    failures += _cgroup_codes(cls, facts, linux)
     if facts.rlimit_problems:
         failures.append("rlimit")
     return failures
 
 
-def _cgroup_codes(cls: scenarios.MachineClass, facts: HostFacts, local: bool) -> list[str]:
+def _cgroup_codes(cls: scenarios.MachineClass, facts: HostFacts, linux: bool) -> list[str]:
     """Cgroup failure codes in a fixed order. A local class judges the scope, not an empty chain."""
     codes = {c for c, _ in facts.cgroup_problems or ()}
-    if local and "cgroup_layout" not in codes:
+    if linux and "cgroup_layout" not in codes:
         events = "cgroup_root" in codes
         codes -= {"cgroup_limit", "cgroup_root"}
         # `cgroup.events` at the root is accepted only on the pinned host, for its own user scope.

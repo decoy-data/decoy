@@ -90,13 +90,13 @@ def _headline_cells(extra=()):
         (s, z, c, f"h-{c}")
         for s in ("MASK", "GENERATE")
         for z in (M1, M10)
-        for c in ("Large", "Medium", "Laptop")
+        for c in ("Medium", "Laptop")
     ]
     return [*cells, *extra]
 
 
 def test_a_listed_headline_host_that_was_not_run_blocks_published(tmp_path):
-    second = ("MASK", M1, "Large", "h-second")
+    second = ("MASK", M1, "Medium", "h-second")
     cells = _headline_cells([second])
     manifest = make_manifest(tmp_path, cells)
     for cell in cells[:-1]:
@@ -117,7 +117,7 @@ def test_a_manifest_with_no_cell_for_a_headline_coordinate_is_not_published(tmp_
 
 
 def test_provisional_mode_still_checks_a_release_attempt_against_the_manifest(tmp_path):
-    cells = [("MASK", M1, "Large", H), ("GENERATE", M1, "Large", H)]
+    cells = [("MASK", M1, "Medium", H), ("GENERATE", M1, "Medium", H)]
     manifest = make_manifest(tmp_path, cells)
     put(tmp_path, manifest, cells[0])
     edit(tmp_path, cells[0], lambda d: d["input"][0].update(sha256="9" * 64))

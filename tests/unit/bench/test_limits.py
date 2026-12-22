@@ -1,11 +1,11 @@
 """AT-6 of PERF-GUIDE: the class check (host identity, cgroup chain, rlimits, bundle values, env).
 
-Every host fact is faked: `/proc/meminfo`, `/proc/cpuinfo`, the cgroup files, the GCP metadata call, the rlimits
-and `sysctl` are files or callables under `tmp_path`, so the tests run on any node. The one
-real-host case runs only on macOS and pins `hw.memsize` of the Mac mini.
+Every host fact is faked: `/proc/meminfo`, `/proc/cpuinfo`, the cgroup files, the rlimits and
+`sysctl` are files or callables under `tmp_path`, so the tests run on any node. The one real-host
+case runs only on macOS and pins `hw.memsize` of the Mac mini.
 
-The GCP cases start from one baseline host that passes Large, and change one fact each, so
-a check that is removed turns exactly its case red.
+The Linux cases start from one baseline Dell scope that passes Medium, and change one fact each,
+so a check that is removed turns exactly its case red.
 """
 
 from __future__ import annotations
@@ -16,7 +16,6 @@ import resource
 import stat
 import subprocess
 import sys
-import urllib.request
 from pathlib import Path
 from unittest import mock
 
@@ -25,8 +24,6 @@ from scripts.bench import _limits as lim
 from scripts.bench import scenarios as sc
 
 GIB = 2**30
-LARGE_KIB = 64_000_000  # about 61 GiB, a GCP n2-standard-16
-MEDIUM_KIB = 32_900_000
 DELL_KIB = 45_199_856  # MemTotal of the Dell WSL2 VM, read on 2026-12-22
 INF = resource.RLIM_INFINITY
 
@@ -72,177 +69,10 @@ def _cgroup_v2(
     }
 
 
-def _other_files(tmp: Path) -> dict:
-    """A CPU and kernel that match no pin, so a node that is itself pinned cannot leak in."""
-    return _dell_files(tmp, "Some Other CPU", "6.8.0-generic")
-
-
-def _gcp_host(
-    tmp: Path,
-    *,
-    kib: int = LARGE_KIB,
-    cpus: int = 16,
-    machine: str | None = "n2-standard-16",
-    rlimits: dict[str, int] | None = None,
-    **cgroup,
-) -> lim.HostFacts:
-    """The baseline: a GCP n2-standard-16 with no limit anywhere. It passes Large."""
-    layout = _cgroup_v2(tmp, **cgroup)
-    values = {"RLIMIT_AS": INF, "RLIMIT_NOFILE": 1_048_576} | (rlimits or {})
-    return lim.read_host(
-        "linux",
-        meminfo=_meminfo(tmp, kib),
-        cpu_count=lambda: cpus,
-        machine_type=lambda: machine,
-        getrlimit=lambda name: values.get(name, INF),
-        rlimit_names=lambda: sorted(values),
-        **_other_files(tmp),
-        **layout,
-    )
-
-
-# --- Linux: baseline and one wrong fact at a time ----------------------------------------------
-
-
-def test_baseline_gcp_host_passes_large(tmp_path):
-    facts = _gcp_host(tmp_path)
-    assert facts.mem_bytes == LARGE_KIB * 1024
-    assert facts.cgroup_unlimited is True
-    assert lim.check_host(sc.CLASSES["Large"], facts) == []
-
-
-@pytest.mark.parametrize(
-    ("code", "change"),
-    [
-        ("machine_type", {"machine": None}),
-        ("machine_type", {"machine": "e2-standard-4"}),
-        ("cgroup_root", {"events": True}),
-        ("cgroup_limit", {"high": {"/a": str(8 * GIB)}}),
-        ("cgroup_limit", {"chain": {"/": None, "/a": str(8 * GIB), "/a/b": "max"}}),
-        ("cgroup_limit", {"chain": {"/": None, "/a": "max", "/a/b": str(GIB)}}),
-        ("cpu_quota", {"cpu": {"/a": "200000 100000", "/a/b": "max 100000"}}),
-        ("rlimit", {"rlimits": {"RLIMIT_AS": 8 * GIB}}),
-        ("cpus", {"cpus": 15}),
-        ("memory_total", {"kib": MEDIUM_KIB}),
-    ],
-)
-def test_one_wrong_fact_gives_exactly_that_code(tmp_path, code, change):
-    events = change.pop("events", False)
-    if events:
-        (tmp_path / "cg").mkdir()
-        (tmp_path / "cg" / "cgroup.events").write_text("populated 1\n")
-    facts = _gcp_host(tmp_path, **change)
-    assert lim.check_host(sc.CLASSES["Large"], facts) == [code]
-
-
-def test_unnamed_container_fails(tmp_path):
-    # Everything is right except `cgroup.events` at the namespace root: no runtime is named.
-    (tmp_path / "cg").mkdir()
-    (tmp_path / "cg" / "cgroup.events").write_text("populated 1\nfrozen 0\n")
-    facts = _gcp_host(tmp_path)
-    assert lim.check_host(sc.CLASSES["Large"], facts) == ["cgroup_root"]
-    assert "cgroup.events" in facts.cgroup_reason
-
-
-def test_large_shape_passes_large_and_a_wrong_machine_type_fails(tmp_path):
-    facts = _gcp_host(tmp_path, kib=64_000_000, cpus=16, machine="n2-standard-16")
-    assert lim.check_host(sc.CLASSES["Large"], facts) == []
-    (tmp_path / "hm").mkdir()
-    highmem = _gcp_host(tmp_path / "hm", kib=64_000_000, cpus=16, machine="n2-highmem-16")
-    assert lim.check_host(sc.CLASSES["Large"], highmem) == ["machine_type"]
-
-
-def test_an_unknown_class_is_still_refused(tmp_path):
-    facts = _gcp_host(tmp_path, kib=64_000_000, cpus=16, machine="n2-standard-16")
-    unknown = sc.MachineClass("Huge", 64, 256 * GIB, "256 GiB", "gcp")
-    assert lim.check_host(unknown, facts) == ["platform"]
-
-
-def test_a_linux_host_cannot_stand_in_for_the_laptop(tmp_path):
-    assert lim.check_host(sc.CLASSES["Laptop"], _gcp_host(tmp_path)) == ["platform"]
-
-
-def test_missing_limit_files_count_as_no_limit(tmp_path):
-    facts = _gcp_host(tmp_path, chain={"/": None, "/a": None, "/a/b": None})
-    assert facts.cgroup_unlimited is True
-
-
-def test_unreadable_memory_max_fails_closed(tmp_path):
-    facts = _gcp_host(tmp_path, chain={"/": None, "/a": "max", "/a/b": "not a number"})
-    assert facts.cgroup_unlimited is False
-    assert lim.check_host(sc.CLASSES["Large"], facts) == ["cgroup_layout"]
-
-
-def test_unreadable_ancestor_directory_fails_closed(tmp_path):
-    # The cgroup `/a/b` has no directory, so the walk cannot read that level of the chain.
-    facts = _gcp_host(tmp_path, chain={"/": None, "/a": "max"})
-    assert lim.check_host(sc.CLASSES["Large"], facts) == ["cgroup_layout"]
-
-
-def _with_mountinfo(tmp: Path, *lines: str) -> lim.HostFacts:
-    layout = _cgroup_v2(tmp)
-    (tmp / "mountinfo").write_text("\n".join(lines) + "\n")
-    return lim.read_host(
-        "linux",
-        meminfo=_meminfo(tmp, LARGE_KIB),
-        cpu_count=lambda: 16,
-        machine_type=lambda: "n2-standard-16",
-        getrlimit=lambda name: INF,
-        rlimit_names=lambda: ["RLIMIT_AS"],
-        **_other_files(tmp),
-        **layout,
-    )
-
-
-def test_cgroup_layouts_other_than_pure_v2_at_the_root_are_refused(tmp_path):
-    root = tmp_path / "cg"
-    cases = {
-        "v1": [_mount(root / "memory", "cgroup", "rw,memory")],
-        "hybrid": [
-            _mount(root / "unified", "cgroup2"),
-            _mount(root / "memory", "cgroup", "rw,memory"),
-        ],
-        "v2 off the root": [_mount(tmp_path / "elsewhere", "cgroup2")],
-        "v2 and v1": [_mount(root, "cgroup2"), _mount(root / "memory", "cgroup", "rw,memory")],
-        "none": [],
-        "non-root mount root": [_mount(root, "cgroup2", root="/lxc/101")],
-    }
-    for name, lines in cases.items():
-        facts = _with_mountinfo(tmp_path, *lines)
-        assert lim.check_host(sc.CLASSES["Large"], facts) == ["cgroup_layout"], name
-
-
-def test_extra_hierarchy_lines_in_proc_cgroup_fail_closed(tmp_path):
-    layout = _cgroup_v2(tmp_path)
-    (tmp_path / "proc_cgroup").write_text("4:memory:/a/b\n0::/a/b\n")
-    facts = lim.read_host(
-        "linux",
-        meminfo=_meminfo(tmp_path, LARGE_KIB),
-        cpu_count=lambda: 16,
-        machine_type=lambda: "n2-standard-16",
-        getrlimit=lambda name: INF,
-        rlimit_names=lambda: [],
-        **_other_files(tmp_path),
-        **layout,
-    )
-    assert lim.check_host(sc.CLASSES["Large"], facts) == ["cgroup_layout"]
-
-
-def test_unlimited_cpu_max_and_memory_high_pass(tmp_path):
-    facts = _gcp_host(
-        tmp_path,
-        cpu={"/a": "max 100000", "/a/b": "max 100000"},
-        high={"/a": "max", "/a/b": "max"},
-    )
-    assert lim.check_host(sc.CLASSES["Large"], facts) == []
-
-
-# --- Linux: the capped Dell scope (S5a) --------------------------------------------------------
-
 DELL_MODEL = "Intel(R) Core(TM) i9-10940X CPU @ 3.30GHz"
 DELL_OSRELEASE = "6.18.58.1-microsoft-standard-WSL2"
 SCOPE_PATH = "/user.slice/user-1000.slice/user@1000.service/app.slice/run-u7.scope"
-SCOPE_PARTS = ("/", "/user.slice", "/user.slice/user-1000.slice")
+_SLICE = "/user.slice/user-1000.slice/user@1000.service/app.slice"
 
 
 def _scope_chain(path: str, scope: str | None, parent: str | None = "max") -> dict:
@@ -255,7 +85,7 @@ def _scope_chain(path: str, scope: str | None, parent: str | None = "max") -> di
     return chain
 
 
-def _dell_files(tmp: Path, cpuinfo: str = DELL_MODEL, osrelease: str = DELL_OSRELEASE) -> dict:
+def _cpu_files(tmp: Path, cpuinfo: str = DELL_MODEL, osrelease: str = DELL_OSRELEASE) -> dict:
     (tmp / "cpuinfo").write_text(f"processor\t: 0\nmodel name\t: {cpuinfo}\n")
     (tmp / "osrelease").write_text(osrelease + "\n")
     return {"cpuinfo": tmp / "cpuinfo", "osrelease": tmp / "osrelease"}
@@ -271,36 +101,43 @@ def _dell_host(
     swap: str | None = "0",
     path: str = SCOPE_PATH,
     uid: int = 1000,
-    machine: str | None = None,
     cpu: dict[str, str | None] | None = None,
     high: dict[str, str | None] | None = None,
     model: str = DELL_MODEL,
     osrelease: str = DELL_OSRELEASE,
+    rlimits: dict[str, int] | None = None,
+    own: str | None = None,
+    chain: dict[str, str | None] | None = None,
 ) -> lim.HostFacts:
     """The Dell inside `systemd-run --user --scope -p MemoryMax=32G -p MemorySwapMax=0`."""
-    chain = _scope_chain(path, scope, parent)
-    layout = _cgroup_v2(tmp, chain=chain, own=path, cpu=cpu, high=high)
+    levels = chain or _scope_chain(path, scope, parent)
+    layout = _cgroup_v2(tmp, chain=levels, own=own or path, cpu=cpu, high=high)
     cg = layout["cgroup_root"]
     (cg / "cgroup.events").write_text("populated 1\nfrozen 0\n")
     leaf = cg / path.strip("/")
     if swap is not None and leaf.is_dir():
         (leaf / "memory.swap.max").write_text(swap + "\n")
+    values = {"RLIMIT_AS": INF, "RLIMIT_NOFILE": 1_048_576} | (rlimits or {})
     return lim.read_host(
         "linux",
         meminfo=_meminfo(tmp, kib),
         cpu_count=lambda: cpus,
-        machine_type=lambda: machine,
-        getrlimit=lambda name: INF,
-        rlimit_names=lambda: ["RLIMIT_AS"],
+        getrlimit=lambda name: values.get(name, INF),
+        rlimit_names=lambda: sorted(values),
         getuid=lambda: uid,
-        **_dell_files(tmp, model, osrelease),
+        **_cpu_files(tmp, model, osrelease),
         **layout,
     )
 
 
+MEDIUM = sc.CLASSES["Medium"]
+
+
+# --- Linux: the capped Dell scope --------------------------------------------------------------
+
+
 def test_dell_scope_passes_medium(tmp_path):
-    facts = _dell_host(tmp_path)
-    assert lim.check_host(sc.CLASSES["Medium"], facts) == []
+    assert lim.check_host(MEDIUM, _dell_host(tmp_path)) == []
 
 
 def test_dell_class_small_fails_on_the_medium_scope(tmp_path):
@@ -311,9 +148,6 @@ def test_dell_class_small_fails_on_the_medium_scope(tmp_path):
 def test_dell_scope_passes_small(tmp_path):
     facts = _dell_host(tmp_path, cpus=4, scope=str(16 * GIB))
     assert lim.check_host(sc.CLASSES["Small"], facts) == []
-
-
-_SLICE = "/user.slice/user-1000.slice/user@1000.service/app.slice"
 
 
 @pytest.mark.parametrize(
@@ -331,36 +165,32 @@ _SLICE = "/user.slice/user-1000.slice/user@1000.service/app.slice"
         ("cgroup_root", {"uid": 1001}),
         ("memory_total", {"kib": 30 * GIB // 1024}),
         ("cpus", {"cpus": 26}),
+        ("rlimit", {"rlimits": {"RLIMIT_AS": 8 * GIB}}),
     ],
 )
 def test_dell_one_wrong_fact_gives_exactly_that_code(tmp_path, code, change):
-    facts = _dell_host(tmp_path, **change)
-    assert lim.check_host(sc.CLASSES["Medium"], facts) == [code]
+    assert lim.check_host(MEDIUM, _dell_host(tmp_path, **change)) == [code]
 
 
 def test_a_path_with_a_trailing_newline_is_not_the_scope(tmp_path):
     good = _dell_host(tmp_path)
     bad = dataclasses.replace(good, cgroup_path=good.cgroup_path + "\n")
-    assert lim.check_host(sc.CLASSES["Medium"], bad) == ["cgroup_root"]
+    assert lim.check_host(MEDIUM, bad) == ["cgroup_root"]
 
 
-def test_a_gcp_shaped_container_still_fails_on_cgroup_events(tmp_path):
-    (tmp_path / "cg").mkdir()
-    (tmp_path / "cg" / "cgroup.events").write_text("populated 1\n")
-    facts = _gcp_host(tmp_path)
-    assert lim.check_host(sc.CLASSES["Large"], facts) == ["cgroup_root"]
+def test_a_class_the_host_does_not_name_is_refused(tmp_path):
+    facts = _dell_host(tmp_path)
+    unknown = sc.MachineClass("Huge", 64, 256 * GIB, "256 GiB", "elsewhere")
+    assert lim.check_host(unknown, facts) == ["platform"]
+    assert lim.check_host(sc.CLASSES["Laptop"], facts) == ["platform"]
 
 
-def test_dell_facts_fail_every_gcp_fact_for_large(tmp_path):
-    facts = _dell_host(tmp_path, cpus=8)
-    assert lim.check_host(sc.CLASSES["Large"], facts) == [
-        "machine_type", "memory_total", "cpus", "cgroup_root", "cgroup_limit",
-    ]  # fmt: skip
+def test_the_64_gib_class_is_gone():
+    assert "Large" not in sc.CLASSES
 
 
 def test_dell_host_block_records_the_scope(tmp_path):
-    facts = _dell_host(tmp_path)
-    block = lim.host_block(facts, None)
+    block = lim.host_block(_dell_host(tmp_path), None)
     assert block["cgroup_unlimited"] is False
     assert block["machine_type"] == "dell-5820-wsl2"
     assert block["memory_limit_bytes"] == 32 * GIB
@@ -368,27 +198,12 @@ def test_dell_host_block_records_the_scope(tmp_path):
     assert block["mem_bytes"] == DELL_KIB * 1024
 
 
-def test_published_machine_ids_are_exactly_the_dell_and_the_large_gcp_type():
-    assert lim.PUBLISHED_MACHINE_IDS == frozenset({"dell-5820-wsl2", "n2-standard-16"})
+def test_published_machine_ids_are_exactly_the_dell():
+    assert lim.PUBLISHED_MACHINE_IDS == frozenset({"dell-5820-wsl2"})
 
 
-def test_the_pin_names_the_dell_without_the_metadata_server(tmp_path):
-    def metadata():
-        raise AssertionError("metadata server called")
-
-    layout = _cgroup_v2(tmp_path, chain=_scope_chain(SCOPE_PATH, str(32 * GIB)), own=SCOPE_PATH)
-    facts = lim.read_host(
-        "linux",
-        meminfo=_meminfo(tmp_path, DELL_KIB),
-        cpu_count=lambda: 8,
-        machine_type=metadata,
-        getrlimit=lambda name: INF,
-        rlimit_names=lambda: [],
-        getuid=lambda: 1000,
-        **_dell_files(tmp_path),
-        **layout,
-    )
-    assert facts.machine_type == "dell-5820-wsl2"
+def test_the_pin_names_the_dell(tmp_path):
+    assert _dell_host(tmp_path).machine_type == "dell-5820-wsl2"
 
 
 @pytest.mark.parametrize(
@@ -398,7 +213,98 @@ def test_the_pin_names_the_dell_without_the_metadata_server(tmp_path):
 def test_a_host_that_only_half_matches_the_pin_is_not_the_dell(tmp_path, change):
     facts = _dell_host(tmp_path, **change)
     assert facts.machine_type is None
-    assert lim.check_host(sc.CLASSES["Medium"], facts) == ["machine_type", "cgroup_root"]
+    assert lim.check_host(MEDIUM, facts) == ["machine_type", "cgroup_root"]
+
+
+def test_missing_cpuinfo_is_no_pin(tmp_path):
+    layout = _cgroup_v2(tmp_path, chain=_scope_chain(SCOPE_PATH, str(32 * GIB)), own=SCOPE_PATH)
+    facts = lim.read_host(
+        "linux",
+        meminfo=_meminfo(tmp_path, DELL_KIB),
+        cpu_count=lambda: 8,
+        getrlimit=lambda name: INF,
+        rlimit_names=lambda: [],
+        getuid=lambda: 1000,
+        cpuinfo=tmp_path / "absent",
+        osrelease=tmp_path / "absent2",
+        **layout,
+    )
+    assert facts.machine_type is None
+
+
+def test_missing_limit_files_at_the_scope_are_no_cap(tmp_path):
+    facts = _dell_host(tmp_path, scope=None, swap=None)
+    assert lim.check_host(MEDIUM, facts) == ["cgroup_limit"]
+
+
+def test_unreadable_memory_max_fails_closed(tmp_path):
+    facts = _dell_host(tmp_path, scope="not a number")
+    assert facts.cgroup_unlimited is False
+    assert lim.check_host(MEDIUM, facts) == ["cgroup_layout"]
+
+
+def test_unreadable_ancestor_directory_fails_closed(tmp_path):
+    # The cgroup of the scope has no directory, so the walk cannot read that level of the chain.
+    chain = _scope_chain(SCOPE_PATH, None)
+    del chain[SCOPE_PATH]
+    facts = _dell_host(tmp_path, chain=chain)
+    assert lim.check_host(MEDIUM, facts) == ["cgroup_layout"]
+
+
+def _reread(tmp: Path) -> lim.HostFacts:
+    """Read the host again from the files `_dell_host` wrote, after a test changed some of them."""
+    return lim.read_host(
+        "linux",
+        meminfo=tmp / "meminfo",
+        cpu_count=lambda: 8,
+        getrlimit=lambda name: INF,
+        rlimit_names=lambda: [],
+        getuid=lambda: 1000,
+        proc_cgroup=tmp / "proc_cgroup",
+        mountinfo=tmp / "mountinfo",
+        cgroup_root=tmp / "cg",
+        cpuinfo=tmp / "cpuinfo",
+        osrelease=tmp / "osrelease",
+    )
+
+
+def _with_mountinfo(tmp: Path, *lines: str) -> lim.HostFacts:
+    _dell_host(tmp)
+    (tmp / "mountinfo").write_text("\n".join(lines) + "\n")
+    return _reread(tmp)
+
+
+def test_cgroup_layouts_other_than_pure_v2_at_the_root_are_refused(tmp_path):
+    root = tmp_path / "cg"
+    cases = {
+        "v1": [_mount(root / "memory", "cgroup", "rw,memory")],
+        "hybrid": [
+            _mount(root / "unified", "cgroup2"),
+            _mount(root / "memory", "cgroup", "rw,memory"),
+        ],
+        "v2 off the root": [_mount(tmp_path / "elsewhere", "cgroup2")],
+        "v2 and v1": [_mount(root, "cgroup2"), _mount(root / "memory", "cgroup", "rw,memory")],
+        "none": [],
+        "non-root mount root": [_mount(root, "cgroup2", root="/lxc/101")],
+    }
+    for name, lines in cases.items():
+        facts = _with_mountinfo(tmp_path, *lines)
+        assert lim.check_host(MEDIUM, facts) == ["cgroup_layout"], name
+
+
+def test_extra_hierarchy_lines_in_proc_cgroup_fail_closed(tmp_path):
+    _dell_host(tmp_path)
+    (tmp_path / "proc_cgroup").write_text(f"4:memory:{SCOPE_PATH}\n0::{SCOPE_PATH}\n")
+    assert lim.check_host(MEDIUM, _reread(tmp_path)) == ["cgroup_layout"]
+
+
+def test_cpu_max_at_max_and_memory_high_at_max_pass(tmp_path):
+    facts = _dell_host(
+        tmp_path,
+        cpu={SCOPE_PATH: "max 100000", _SLICE: "max 100000"},
+        high={SCOPE_PATH: "max", _SLICE: "max"},
+    )
+    assert lim.check_host(MEDIUM, facts) == []
 
 
 # --- rlimits and CPU count ---------------------------------------------------------------------
@@ -429,34 +335,6 @@ def test_os_cpus_ignores_python_cpu_count():
         else:
             expected = int(lim._sysctl("hw.logicalcpu"))
         assert lim._os_cpus() == expected
-
-
-class _FailingOpener:
-    def open(self, request, timeout):
-        raise OSError("no route")
-
-
-def test_gcp_machine_type_is_none_on_any_error(monkeypatch):
-    monkeypatch.setattr(urllib.request, "build_opener", lambda *handlers: _FailingOpener())
-    assert lim._gcp_machine_type() is None
-
-
-def test_gcp_machine_type_never_uses_the_callers_proxy(monkeypatch):
-    # A caller's HTTP_PROXY must not carry the metadata call (169.254.169.254) off the box.
-    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:9")
-    monkeypatch.setenv("http_proxy", "http://127.0.0.1:9")
-    built = []
-
-    def spy(*handlers):
-        built.append(handlers)
-        return _FailingOpener()
-
-    monkeypatch.setattr(urllib.request, "build_opener", spy)
-    assert lim._gcp_machine_type() is None
-    (handlers,) = built
-    proxies = [h for h in handlers if isinstance(h, urllib.request.ProxyHandler)]
-    assert len(proxies) == 1
-    assert proxies[0].proxies == {}
 
 
 # --- macOS ------------------------------------------------------------------------------------
@@ -502,7 +380,7 @@ def test_mac_with_a_finite_address_space_limit_fails():
 
 
 def test_mac_cannot_stand_in_for_a_linux_class():
-    assert "platform" in lim.check_host(sc.CLASSES["Large"], _mac_host(lim.LAPTOP_HW_MEMSIZE))
+    assert "platform" in lim.check_host(MEDIUM, _mac_host(lim.LAPTOP_HW_MEMSIZE))
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="reads the real hw.memsize")
@@ -533,7 +411,7 @@ def test_child_values_equal_the_bundle_values_pass():
 def test_child_budget_differing_from_the_bundle_resolver_fails():
     bundle = lim.BundleValues(budget_bytes=4 * GIB, cpus=4)
     # 0.25 * MemTotal is what a hardcoded share would give; the resolver says otherwise.
-    quarter = int(0.25 * LARGE_KIB * 1024)
+    quarter = int(0.25 * DELL_KIB * 1024)
     assert quarter != bundle.budget_bytes
     assert lim.check_resources(sc.CLASSES["Small"], _resources(quarter, 4), bundle) == [
         "max_memory_bytes"

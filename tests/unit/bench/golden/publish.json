@@ -1,7 +1,7 @@
 {
   "cells": [
     {
-      "class": "Large",
+      "class": "Medium",
       "delivered_bytes": {
         "label": "from the median run",
         "tables": {
@@ -14,7 +14,7 @@
       "denominator_rows": 1000000,
       "evidence": {
         "commit": "ffffffffffffffffffffffffffffffffffffffff",
-        "path": "docs/records/perf-guide/c1/MASK/1M/Large/dell/"
+        "path": "docs/records/perf-guide/c1/MASK/1M/Medium/dell/"
       },
       "high_variance": true,
       "host": "dell",
@@ -90,7 +90,7 @@
       "state": "not_measured"
     },
     {
-      "class": "Large",
+      "class": "Medium",
       "delivered_bytes": {
         "label": "from the median run",
         "tables": {
@@ -105,7 +105,7 @@
       "denominator_rows": 2000000,
       "evidence": {
         "commit": "ffffffffffffffffffffffffffffffffffffffff",
-        "path": "docs/records/perf-guide/c1/SUBSET-MASK/1M/Large/dell/"
+        "path": "docs/records/perf-guide/c1/SUBSET-MASK/1M/Medium/dell/"
       },
       "high_variance": false,
       "host": "dell",
@@ -172,7 +172,7 @@
       ]
     },
     {
-      "class": "Large",
+      "class": "Medium",
       "delivered_bytes": {
         "label": "from the median run",
         "tables": {
@@ -185,7 +185,7 @@
       "denominator_rows": 1000000,
       "evidence": {
         "commit": "ffffffffffffffffffffffffffffffffffffffff",
-        "path": "docs/records/perf-guide/c1/GENERATE/1M/Large/dell/"
+        "path": "docs/records/perf-guide/c1/GENERATE/1M/Medium/dell/"
       },
       "high_variance": true,
       "host": "dell",
@@ -239,7 +239,7 @@
       ]
     },
     {
-      "class": "Large",
+      "class": "Medium",
       "delivered_bytes": {
         "label": "from the median run",
         "tables": {
@@ -252,7 +252,7 @@
       "denominator_rows": 1000000,
       "evidence": {
         "commit": "ffffffffffffffffffffffffffffffffffffffff",
-        "path": "docs/records/perf-guide/c1/MASK-REPEAT/1M/Large/dell/"
+        "path": "docs/records/perf-guide/c1/MASK-REPEAT/1M/Medium/dell/"
       },
       "high_variance": false,
       "host": "dell",
@@ -322,15 +322,15 @@
   "classes": [
     {
       "host": "dell",
-      "host_type": "gcp n2-standard-16, pd-ssd",
-      "how_applied": "whole machine, no limit",
-      "id": "Large",
-      "label": "64 GiB",
+      "host_type": "Dell 5820 i9-10940X, WSL2, user scope 8 CPUs 32 GiB, swap 0",
+      "how_applied": "cgroup limit",
+      "id": "Medium",
+      "label": "32 GiB",
       "label_unit": "GiB",
-      "logical_cpus": 16,
-      "machine_type": "n2-standard-16",
-      "nominal_bytes": 68719476736,
-      "observed_memory_bytes": 67000000000
+      "logical_cpus": 8,
+      "machine_type": "dell-5820-wsl2",
+      "nominal_bytes": 34359738368,
+      "observed_memory_bytes": 34359738368
     },
     {
       "host": "mac",

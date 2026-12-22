@@ -64,7 +64,6 @@ CLASSES: dict[str, MachineClass] = {
             "32 GiB",
             "Dell 5820 i9-10940X, WSL2, user scope 8 CPUs 32 GiB, swap 0",
         ),
-        MachineClass("Large", 16, 64 * 2**30, "64 GiB", "gcp n2-standard-16, pd-ssd"),
         MachineClass("Laptop", 10, None, "16 GB", "Mac mini M4 (4P+6E)"),
     )
 }

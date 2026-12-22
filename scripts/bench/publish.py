@@ -54,7 +54,7 @@ BYTES_LABEL = "from the median run"
 REPEAT_SCENARIO, REPEAT_BASE, REPEAT_SIZE = "MASK-REPEAT", "MASK", "1M"
 REPEAT_TOLERANCE_PERCENT = 10  # the repeat median may differ from the MASK median by at most this
 HEADLINE_SCENARIOS, HEADLINE_SIZES = ("MASK", "GENERATE"), ("1M", "10M")
-HEADLINE_CLASSES = ("Large", "Medium", "Laptop")
+HEADLINE_CLASSES = ("Medium", "Laptop")
 EXIT_REFUSED, EXIT_USAGE = 1, 2
 DIFFERS = "fixture or pipeline differs from the manifest"
 _COMMIT = re.compile(r"[0-9a-f]{40}")
@@ -367,7 +367,7 @@ def _scenario_block(name: str) -> dict:
 
 
 def headline_holds(cells: Sequence[dict]) -> bool:
-    """MASK and GENERATE measured at 1M and 10M on Large, Medium and Laptop, on every listed host."""
+    """MASK and GENERATE measured at 1M and 10M on Medium and Laptop, on every listed host."""
     for s in HEADLINE_SCENARIOS:
         for z in HEADLINE_SIZES:
             for k in HEADLINE_CLASSES:
