@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import pandas as pd
@@ -13,6 +12,7 @@ from typer.testing import CliRunner
 from decoy import _mask_secret_guidance
 from decoy.__main__ import app
 from decoy._config_file import load_pipeline
+from tests.e2e.init_scan.conftest import clear_marks
 
 runner = CliRunner()
 
@@ -56,13 +56,6 @@ def test_init_scaffold_is_keyed_and_has_no_seed(names: Path, kind: str) -> None:
         assert "seed" not in yaml.safe_load(text).get("global_settings", {})
 
     if kind == "decoy":  # the scaffold marks inferred rules `?` until a person reviews them
-        (names / target).write_text(
-            "\n".join(
-                line if line.lstrip().startswith("#") else re.sub(r" \?$", "", line)
-                for line in text.splitlines()
-            )
-            + "\n",
-            encoding="utf-8",
-        )
+        (names / target).write_text(clear_marks(text), encoding="utf-8")
     checked = runner.invoke(app, ["validate", "config", target])
     assert checked.exit_code == 0, checked.output

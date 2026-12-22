@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 import yaml
 
@@ -39,7 +41,27 @@ def test_the_text_loads_back_to_the_config() -> None:
 
     expected = {k: v for k, v in CONFIG.items() if k != "relationships"}
     assert yaml.safe_load(body) == expected
-    assert body.count("# REVIEW:") == 2
+    assert "REVIEW:" not in body
+    assert len(re.findall(r"^\s+- name: .*  # \S", body, flags=re.MULTILINE)) == 2
+
+
+def test_a_name_that_could_wrap_keeps_its_note_on_its_own_line() -> None:
+    """M-C1w restores `width=10_000`: PyYAML breaks a 10,001 character plain name at its space,
+    and the note would cut the scalar."""
+    name = "a" * 10_001 + " tail"
+    config = {
+        **CONFIG,
+        "tables": [{"name": "t", "columns": [{"name": name, "strategy": "redact"}]}],
+        "targets": {"t": CONFIG["targets"]["t"]},  # type: ignore[index]
+        "sources": {"t": CONFIG["sources"]["t"]},  # type: ignore[index]
+    }
+
+    body = render_scaffold(config, {("t", name): "unique whole numbers"}, header="")
+
+    entry = next(ln for ln in body.splitlines() if ln.lstrip().startswith("- name: a"))
+    assert entry.endswith("  # unique whole numbers")
+    assert name in entry
+    assert yaml.safe_load(body)["tables"][0]["columns"] == [{"name": name, "strategy": "redact"}]
 
 
 def test_a_relationship_list_is_written_when_it_has_entries() -> None:

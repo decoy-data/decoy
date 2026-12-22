@@ -638,7 +638,7 @@ def convert_config(
     """The `.decoy` program for a pipeline config, checked to compile back to the same pipeline.
 
     `review` maps `(table, column)` to a one-line note for a rule a tool suggested. Each such
-    column becomes its own statement ending with `?`, with `# REVIEW: <note>` above it; a key
+    column becomes its own statement ending with `?` and `  # <note>`; a key
     `(table, "")` puts a note above the table and no mark. Without `review` the text is the same
     as it has always been."""
     # The engine's own account of what the config sets: its types, not the file's (a seed

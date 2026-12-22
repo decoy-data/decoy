@@ -23,7 +23,7 @@ from rich.text import Text
 from rich.traceback import Trace, Traceback
 
 from decoy import operands
-from decoy._display import Loc, shown
+from decoy._display import Loc, is_plain
 from decoy._env_flags import no_color
 from decoy._safe_messages import FallbackText, checked_for_sink, reject_untyped, render
 from decoy.safe_url import ENTRY_WITHHELD, LEAF_UNHANDLED, display_copy, display_text
@@ -496,7 +496,7 @@ def _typed_leaf(value: object) -> object:
     if value is None or isinstance(value, (bool, int, float, Mapping, list, tuple)):
         return LEAF_UNHANDLED
     if isinstance(value, operands.Owned):
-        return display_text(str(value)) if shown(str(value)) == str(value) else _WITHHELD_FIELD
+        return display_text(str(value)) if is_plain(str(value)) else _WITHHELD_FIELD
     if isinstance(value, (str, Loc)):
         reject_untyped(_CONTEXT_SITE)
         return _WITHHELD_FIELD

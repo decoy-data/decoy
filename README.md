@@ -90,8 +90,9 @@ decoy demo
 ```
 
 Then mask your own CSV. `decoy init` scans the files, picks a strategy for each column and writes
-the YAML with a `# REVIEW:` comment above every guess. A CSV needs `--has-header` or `--no-header`,
-as for `decoy scan`. Read the comments and edit the file before you run it:
+the pipeline with a short note beside every guess; `decoy init --json` prints the full note for
+each one, in file order. A CSV needs `--has-header` or `--no-header`, as for `decoy scan`. Read the
+notes and edit the file before you run it:
 
 ```sh
 decoy init customers.csv --has-header --output pipeline.yaml

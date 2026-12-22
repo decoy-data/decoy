@@ -1,4 +1,4 @@
-"""The YAML text `decoy init` writes: scalars, REVIEW comments, the scan scaffold renderer.
+"""The YAML text `decoy init` writes: scalars, short notes, the scan scaffold renderer.
 
 Split from `cli/init.py`, which re-imports these names (its tests reach them there).
 `render_scaffold` is the one emitter of the scan scaffold: each block goes through
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json as _json
 import re
+import sys
 import textwrap
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
@@ -59,25 +60,10 @@ def yaml_quote(value: str) -> str:
     return f"'{escaped}'"
 
 
-def wrap_review_comment(review: str, indent: str) -> str:
-    """Wrap a REVIEW comment to ~80 columns and prefix `# REVIEW: ` to the
-    first line, plain `# ` to continuations.
-
-    Indent is the leading whitespace of the surrounding YAML node so
-    the comment lines up with the entry it annotates.
-    """
-    import textwrap
-
-    width = max(40, 80 - len(indent) - len("# REVIEW: "))
-    lines = textwrap.wrap(review, width=width) or [""]
-    out = [f"{indent}# REVIEW: {lines[0]}"]
-    for cont in lines[1:]:
-        out.append(f"{indent}#   {cont}")
-    return "\n".join(out)
-
-
 def _dump(data: Mapping[str, Any] | list[Mapping[str, Any]], indent: int = 0) -> str:
-    text = yaml.safe_dump(data, sort_keys=False, default_flow_style=False, width=10_000)
+    # `width` is a wrap threshold, not a limit: a larger one keeps every scalar on its own line,
+    # so a note can end the first line of an entry without cutting a name.
+    text = yaml.safe_dump(data, sort_keys=False, default_flow_style=False, width=sys.maxsize)
     return textwrap.indent(text, " " * indent)
 
 
@@ -95,7 +81,8 @@ def render_scaffold(
 ) -> str:
     """The scan scaffold YAML: `header` comment lines, then each block of `config` in order.
 
-    A column entry is preceded by its `# REVIEW:` note, a table by its `(table, "")` note.
+    A column's short note ends the `- name:` line of its entry, two spaces after the name; a
+    table's `(table, "")` note is the line above its `- name:`.
     Raises `UnsafeNameError` when any name, value or note holds a control character.
     """
     check_names(config)
@@ -107,14 +94,16 @@ def render_scaffold(
     for table in config["tables"]:
         name = table["name"]
         if (name, "") in notes:
-            out.append(wrap_review_comment(notes[(name, "")], "  ") + "\n")
+            out.append(f"  # {notes[(name, '')]}\n")
         out.append("  - " + _dump({"name": name}).lstrip())
         out.append("    columns:\n")
         for entry in table["columns"]:
-            review = notes.get((name, entry["name"]))
-            if review:
-                out.append(wrap_review_comment(review, "      ") + "\n")
-            out.append(_dump([dict(entry)], 6))
+            dumped = _dump([dict(entry)], 6)
+            beside = notes.get((name, entry["name"]))
+            if beside:
+                first, _, rest = dumped.partition("\n")
+                dumped = f"{first}  # {beside}\n{rest}"
+            out.append(dumped)
     out.append("\n")
     if config.get("relationships"):
         out += [_dump({"relationships": config["relationships"]}), "\n"]

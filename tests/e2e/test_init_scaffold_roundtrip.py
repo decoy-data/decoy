@@ -3,7 +3,7 @@
 The shape pinned here is the operator's golden path:
 
     decoy scan customers.csv --has-header      # see what the scan sees
-    decoy init customers.csv --output p.yaml      # scaffold with REVIEW comments
+    decoy init customers.csv --output p.yaml      # scaffold with a note beside each guess
     decoy validate p.yaml                      # engine accepts the schema
     decoy run p.yaml                           # masks the data
     decoy report integrity customers.masked.csv --source customers.csv
@@ -54,9 +54,9 @@ def csv_with_pii(tmp_path: Path) -> Path:
     return csv
 
 
-def test_init_scaffolds_yaml_with_review_comments(csv_with_pii: Path, tmp_path: Path):
-    """The column-aware scaffold writes a YAML with `# REVIEW:` above
-    every column entry and pins the provenance header at the top."""
+def test_init_scaffolds_yaml_with_a_note_beside_each_guess(csv_with_pii: Path, tmp_path: Path):
+    """The column-aware scaffold writes a YAML with a note on every column entry and pins the
+    provenance header at the top."""
     out = tmp_path / "pipeline.yaml"
     result = runner.invoke(
         app, ["init", str(csv_with_pii), "--has-header", "--output", str(out), "--quiet"]
@@ -65,7 +65,7 @@ def test_init_scaffolds_yaml_with_review_comments(csv_with_pii: Path, tmp_path: 
     body = out.read_text(encoding="utf-8")
     # Provenance + UX-critical text.
     assert '`decoy init` from "customers.csv"' in body
-    assert "# REVIEW:" in body
+    assert "REVIEW:" not in body and "  # " in body
     # PII columns get their inference-table strategies.
     assert "strategy: faker" in body
     assert "person_email" in body
@@ -118,7 +118,7 @@ def test_init_stdout_with_dash(csv_with_pii: Path, tmp_path: Path):
     )
     assert result.exit_code == 0, result.stdout + result.stderr
     assert "version: 2" in result.stdout
-    assert "# REVIEW:" in result.stdout
+    assert "REVIEW:" not in result.stdout and "  # " in result.stdout
 
 
 def test_init_missing_file_exits_usage(tmp_path: Path):
@@ -151,25 +151,23 @@ def test_init_preset_still_works_unchanged(tmp_path: Path):
     assert "rule_count" in payload
 
 
-def test_scaffold_review_lines_use_the_scan_wording_and_still_validate(
-    csv_with_pii: Path, tmp_path: Path
-):
-    """AT-C6: every `# REVIEW:` the scaffold writes says what the scan found, and the
+def test_scaffold_notes_use_the_scan_wording_and_still_validate(csv_with_pii: Path, tmp_path: Path):
+    """AT-C6: every note the scaffold writes beside a column says what the scan found, and the
     scaffold passes `validate`."""
     out = tmp_path / "pipeline.yaml"
     result = runner.invoke(
         app, ["init", str(csv_with_pii), "--has-header", "--output", str(out), "--quiet"]
     )
     assert result.exit_code == 0, result.stdout + result.stderr
-    reviews = [
-        ln
+    notes = [
+        ln.split("  # ", 1)[1]
         for ln in out.read_text(encoding="utf-8").splitlines()
-        if ln.lstrip().startswith("# REVIEW:")
+        if ln.lstrip().startswith("- name: ") and "  # " in ln
     ]
-    assert len(reviews) == 3
+    assert len(notes) == 3
     assert all(
-        "# REVIEW: The scan detected " in ln or "# REVIEW: The scan did not flag " in ln
-        for ln in reviews
-    ), reviews
+        n.startswith(("found ", "model found ", "unique whole numbers", "no PII found"))
+        for n in notes
+    ), notes
     validate = runner.invoke(app, ["validate", "config", str(out), "--quiet"])
     assert validate.exit_code == 0, validate.stdout + validate.stderr
