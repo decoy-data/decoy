@@ -172,6 +172,16 @@ def test_dell_one_wrong_fact_gives_exactly_that_code(tmp_path, code, change):
     assert lim.check_host(MEDIUM, _dell_host(tmp_path, **change)) == [code]
 
 
+def test_a_wrong_path_with_no_cap_reports_both_codes(tmp_path):
+    facts = _dell_host(tmp_path, path=_SLICE + "/session-13614.scope", scope=None, swap=None)
+    assert lim.check_host(MEDIUM, facts) == ["cgroup_root", "cgroup_limit"]
+
+
+def test_an_empty_cpu_max_fails_closed(tmp_path):
+    facts = _dell_host(tmp_path, cpu={SCOPE_PATH: ""})
+    assert lim.check_host(MEDIUM, facts) == ["cgroup_layout"]
+
+
 def test_a_path_with_a_trailing_newline_is_not_the_scope(tmp_path):
     good = _dell_host(tmp_path)
     bad = dataclasses.replace(good, cgroup_path=good.cgroup_path + "\n")

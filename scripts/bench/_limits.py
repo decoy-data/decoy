@@ -4,15 +4,16 @@ A positive allowlist. A host passes only when every fact below holds; anything e
 so an unknown container runtime fails without being named.
 
 1. Identity. Linux: the machine id equals the class's (`_CLASS_MACHINE`: a pinned local host),
-   `MemTotal` is at least the class bytes and the CPUs in this process's affinity equal the class CPUs (never `os.cpu_count()`, which `PYTHON_CPU_COUNT` can change).
+   `MemTotal` is at least the class bytes and the CPUs in this process's affinity equal the class
+   CPUs (never `os.cpu_count()`, which `PYTHON_CPU_COUNT` can change).
    macOS: `hw.memsize` equals the pinned bytes, `hw.model` is the pinned Mac mini model and
    `hw.logicalcpu` equals the class CPUs.
-2. A real cgroup root (Linux). One cgroup2 mount at `/sys/fs/cgroup` with mount root `/`, and no
-   `cgroup.events` there: a private cgroup namespace (Podman, Docker, LXC, whatever comes next)
-   shows that file at its fake root, where the walk cannot see the limits above it. cgroup v1 and
-   hybrid layouts are refused. The one exception is the pinned host (a WSL2 distro always runs in
-   a cgroup namespace): there the harness must run in its own `systemd-run --user` scope, which
-   the cgroup path proves (`_SCOPE_PATH`); a container shows `/` and fails.
+2. The harness's own scope (Linux). One cgroup2 mount at `/sys/fs/cgroup` with mount root `/`;
+   cgroup v1 and hybrid layouts are refused. The harness must run in its own
+   `systemd-run --user` scope, which the cgroup path proves (`_SCOPE_PATH`); a container shows
+   `/` and fails. `cgroup.events` at the root marks a private cgroup namespace (Podman, Docker,
+   LXC, whatever comes next), where the walk cannot see the limits above it. It is accepted only
+   on the pinned host, because a WSL2 distro always runs in one.
 3. The limits. The scope's own `memory.max` equals the class bytes and its `memory.swap.max` is
    0, no ancestor caps memory below the class, no `memory.high` or `cpu.max` quota anywhere, and
    no `RLIMIT_*` has a finite soft limit except the named ones that are finite on a default host.
@@ -149,10 +150,6 @@ class HostFacts:
     @property
     def cgroup_unlimited(self) -> bool | None:
         return None if self.cgroup_problems is None else not self.cgroup_problems
-
-    @property
-    def cgroup_reason(self) -> str:
-        return "; ".join(reason for _, reason in self.cgroup_problems or ())
 
 
 @dataclass(frozen=True)
@@ -316,8 +313,8 @@ def _limit(directory: Path, name: str) -> int | None:
 
 def _level(directory: Path) -> CgroupLevel:
     cpu = _text(directory, "cpu.max")
-    if cpu is not None:
-        cpu.split()[0]  # an empty file raises IndexError: the chain is unreadable, fail closed
+    if cpu is not None and not cpu.split():
+        raise ValueError("empty cpu.max")  # the chain is unreadable: fail closed
     return CgroupLevel(
         _limit(directory, "memory.max"),
         _limit(directory, "memory.high"),
