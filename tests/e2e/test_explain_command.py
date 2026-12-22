@@ -226,7 +226,7 @@ def test_chunked_text_says_chunked_can_run_compiled_kernels():
     assert "Being admitted is not running a kernel" in substrate
     assert "A --chunked run is the strict stream of the same run, with the same rule" in substrate
     assert "run_mask_chunked" not in substrate
-    assert "--no-native forces pandas on both" in substrate
+    assert "--no-native runs both on Python" in substrate
 
 
 def test_native_topic_gives_default_refusal_and_opt_out_for_both_states():

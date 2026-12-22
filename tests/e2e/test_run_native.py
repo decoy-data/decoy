@@ -45,6 +45,7 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+import typer.main
 import yaml
 from decoy_engine import NativeCompanionStatus
 from typer.testing import CliRunner
@@ -203,6 +204,17 @@ def _generate_only_config(tmp_path: Path) -> Path:
 # ---------------------------------------------------------------------------
 # Help / flag plumbing
 # ---------------------------------------------------------------------------
+
+
+def test_at_f2d_no_native_help_is_internal_and_not_a_rollback():
+    # Read the option's own help text: the rendered page also names `--no-native` inside the
+    # `--native` entry, so a search over the rendered text can land on the wrong entry.
+    run_command = typer.main.get_command(app).commands["run"]
+    (option,) = (p for p in run_command.params if "--no-native" in p.opts)
+    entry = " ".join((option.help or "").split()).lower()
+    assert "legacy" not in entry
+    assert "rollback" not in entry
+    assert "not covered by the 1.x stability promise" in entry
 
 
 def test_run_help_shows_native_flags():
