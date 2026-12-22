@@ -288,17 +288,13 @@ def test_events_carry_no_cell_value(tmp_path: Path, recorder: Recorder) -> None:
 _FIT_CODE = "fk_sequential_fit_unverified"
 
 
-def _engine_sends_fit_warning() -> bool:
-    """The engine registers the code from 0.28.18; the CLI pin moves in a separate slice."""
+def test_the_engine_registers_the_fit_warning_code() -> None:
+    """The pinned engine (0.28.19) sends the code; a pin without it fails here, not as a skip."""
     from decoy_engine import reasons
 
-    return reasons.is_registered(_FIT_CODE)
+    assert reasons.is_registered(_FIT_CODE)
 
 
-@pytest.mark.skipif(
-    not _engine_sends_fit_warning(),
-    reason="installed decoy-engine does not register fk_sequential_fit_unverified (needs 0.28.18)",
-)
 @pytest.mark.parametrize(("flags", "printed"), [((), True), (("--quiet",), False)])
 def test_the_fit_warning_prints_one_stderr_line_on_a_non_terminal(
     tmp_path: Path,
@@ -324,7 +320,7 @@ def test_the_fit_warning_prints_one_stderr_line_on_a_non_terminal(
     class Sending(_progress.ProgressFanout):
         sent = False
 
-        def on_event(self, event: Any) -> None:
+        def on_event(self, event: object) -> None:
             if not self.sent:
                 self.sent = True
                 super().on_event(warning)
