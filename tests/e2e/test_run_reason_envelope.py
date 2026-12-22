@@ -17,7 +17,7 @@ from decoy.__main__ import app
 from decoy._safe_messages import FixedMessageError, fallback_text
 from decoy.cli import exit_codes
 from decoy.cli.extras import MissingExtraError
-from decoy.cli.run import _errors
+from decoy.cli.run import _error_text, _errors
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
@@ -143,23 +143,25 @@ def _make(cls: type) -> BaseException:
 
 
 def _refusal_ids() -> list[str]:
-    return [t.__name__ for t in _errors._cli_refusal_types()]
+    return [t.__name__ for t in _error_text.cli_refusal_types()]
 
 
 _RUNTIME_REFUSALS = (
-    _errors._VaultWriteError,
-    _errors.DeliveryRefusal,
-    _errors.EvidenceWriteRefusal,
-    _errors.IntegrityWriteRefusal,
-    _errors.TargetTableMissingError,
+    _error_text._VaultWriteError,
+    _error_text.DeliveryRefusal,
+    _error_text.EvidenceWriteRefusal,
+    _error_text.IntegrityWriteRefusal,
+    _error_text.TargetTableMissingError,
 )
 
 
-@pytest.mark.parametrize("index", range(len(_errors._cli_refusal_types()) or 1), ids=_refusal_ids())
+@pytest.mark.parametrize(
+    "index", range(len(_error_text.cli_refusal_types()) or 1), ids=_refusal_ids()
+)
 def test_cli_owned_refusals_have_no_reason(tmp_path: Path, index: int) -> None:
-    types = _errors._cli_refusal_types()
+    types = _error_text.cli_refusal_types()
     assert types, "the CLI-owned refusal set is empty"
-    if types[index] is _errors.PreRunCheckError:
+    if types[index] is _error_text.PreRunCheckError:
         exc = _gate_refusal(1, "validation")
     else:
         exc = _make(types[index])
@@ -178,7 +180,7 @@ def test_gate_refusals_have_no_reason(tmp_path: Path, exit_code: int, kind: str)
 
 
 def test_required_refusals_are_cli_owned() -> None:
-    names = {t.__name__ for t in _errors._cli_refusal_types()}
+    names = {t.__name__ for t in _error_text.cli_refusal_types()}
     assert {
         "_VaultUsageError",
         "_VaultWriteError",

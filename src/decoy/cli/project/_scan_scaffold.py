@@ -65,6 +65,7 @@ from decoy.cli.scanning import (
     scan_descriptors,
     scan_failure,
 )
+from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text
 from decoy.safe_url import Locator
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
 from decoy.ui.theme import code as code_style
@@ -174,6 +175,15 @@ def refuse_unusable_names(state: OutputState, raw: Iterable[str | None]) -> None
         refuse(state, text_of(exc), code=exc.code)
 
 
+def refuse_unusable_sources(state: OutputState, files: Iterable[str | None]) -> None:
+    """Exit 1 when a data file operand fails the table-identity rule (a credential in its name).
+
+    Runs on every classified source (`--source`, the positional file, every file of a multi-file
+    scan) before placement derives a member name or a path from it. Nothing is rewritten or shown."""
+    if any(f is not None and operand_refused(Path(f)) for f in files):
+        refuse(state, operand_text(), code=TABLE_NAME_REFUSED)
+
+
 def check_destination(
     state: OutputState, destination: Placement, inputs: Sequence[Path], *, yes: bool
 ) -> frozenset[Path]:
@@ -187,7 +197,7 @@ def check_destination(
         return frozenset()
     guard_init_outputs(state, [out], inputs)
 
-    def refuse_existing(_path: Path) -> NoReturn:
+    def refuse_existing() -> NoReturn:
         refuse(
             state,
             _init_text.output_exists(),
@@ -361,12 +371,17 @@ def build_scaffold(
         check_scan_options(rows, "head")
         prepared = scan_prepared_sources({"sources": descriptors}, base_dir=Path.cwd())
     except (ScanUsageError, DetectorsUsageError) as exc:
-        refuse(state, text_of(exc), hint=getattr(exc, "hint_text", None))
+        refuse(
+            state,
+            text_of(exc),
+            hint=getattr(exc, "hint_text", None),
+            code=getattr(exc, "code", None),
+        )
     except scan_gate_refusals() as exc:
         gate_refusal = scan_refusal_fields(exc)
     if gate_refusal is not None:
         refuse(state, gate_refusal[0], code=gate_refusal[1])
-    preflight(state, {}, pre_scan, command="init")
+    preflight(state, pre_scan, command="init")
 
     with _Contained() as scanning:
         run = scan_descriptors(prepared, rows=rows, strategy="head", pre_scan=pre_scan)

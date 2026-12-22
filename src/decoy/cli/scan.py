@@ -37,6 +37,7 @@ from typing import TYPE_CHECKING
 
 import typer
 
+from decoy import operands
 from decoy._safe_messages import text_of
 from decoy.cli import scanning as _scanning
 from decoy.cli._default_group import make_default_group
@@ -62,7 +63,14 @@ from decoy.cli.scanning._diff_render import render_diff_tables
 from decoy.cli.scanning._help import DIFF_EPILOG, FIELDS_EPILOG, SHOW_EPILOG
 from decoy.safe_url import Locator
 from decoy.ui.card import render_card
-from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, setup_output
+from decoy.ui.output import (
+    OutputMode,
+    OutputState,
+    emit_error,
+    emit_json,
+    error_context,
+    setup_output,
+)
 from decoy.ui.table import make_table
 from decoy.ui.theme import code, hint, risk_high, risk_med, success
 
@@ -159,27 +167,29 @@ def _emit_load_error(state: OutputState, scan: Locator, exc: Exception, command_
     malformed JSON. Each gets a tailored hint per CLI_UX_GUIDE section 9
     (cause line + verb-sentence hint).
     """
-    raw_data = _looks_like_raw_data(scan)
+    missing = isinstance(exc, FileNotFoundError)
+    # A missing file names nothing local, so the locator is not echoed anywhere: the operand may
+    # be a connection string or a bare token, and `echoable_operand` would refuse it anyway.
+    raw_data = not missing and _looks_like_raw_data(scan)
     scan_cmd: SafeText | None = None
-    if raw_data:
-        message = _scan_text.looks_like_raw_data(scan)
-        scan_cmd = _scan_text.scan_it_first(scan)
-    elif isinstance(exc, FileNotFoundError):
-        message = _scan_text.load_not_found(scan)
+    if missing:
+        message = _scan_text.load_not_found()
+    elif raw_data:
+        message = _scan_text.looks_like_raw_data()
+        scan_cmd = _scan_text.scan_it_first()
     elif isinstance(exc, _json.JSONDecodeError):
-        message = _scan_text.load_bad_json(scan)  # the decoder's own wording is not copied
+        message = _scan_text.load_bad_json()  # the decoder's own wording is not copied
     elif isinstance(exc, ScanSetFormatError):
         message = text_of(exc)  # typed: an exact version tag at most, else names
     else:
         # An OSError text can quote file content; name the type only.
-        message = _scan_text.load_failed(scan, exc)
+        message = _scan_text.load_failed(exc)
 
     emit_error(
         state,
         command_name,
         message,
         hint=scan_cmd if scan_cmd is not None else _scan_text.pass_scan_json(),
-        context={"scan": str(scan)},
     )
 
 
@@ -494,17 +504,11 @@ def _show(
         emit_error(
             state,
             "scan show",
-            _scan_text.field_not_in_scan(field),
+            _scan_text.field_not_in_scan(),
             hint=(
-                _scan_text.did_you_mean(suggestion[0])
-                if suggestion
-                else _scan_text.list_fields(loc)
+                _scan_text.did_you_mean(suggestion[0]) if suggestion else _scan_text.list_fields()
             ),
-            context={
-                "scan": str(loc),
-                "field": field,
-                "suggestion": suggestion[0] if suggestion else None,
-            },
+            context=error_context(suggestion=operands.owned(suggestion[0]) if suggestion else None),
         )
         raise typer.Exit(code=EXIT_INPUT)
 

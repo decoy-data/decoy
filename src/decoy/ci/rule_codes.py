@@ -51,6 +51,7 @@ _CLI_GATE_CODES: frozenset[str] = frozenset(
         "compile_error",
         "compile.needs_profile",
         "compile_warning",
+        "config.table_name_refused",
         "config.variable_token",
         "missing_extra",
         "source.declared_columns",
@@ -211,33 +212,32 @@ def _engine_registry_codes() -> frozenset[str]:
     return _codes_from_registry(reasons.manifest()["entries"])
 
 
-# Literal codes the engine emits outside the registry (sources at engine v0.28.17). The test
+# Literal codes the engine emits outside the registry (sources at engine v0.28.19). The test
 # holds this set equal to what an AST scan of the installed engine finds minus the registry.
 _ENGINE_LITERAL_CODES: frozenset[str] = frozenset(
     {
         "abi-mismatch",  # execution/native/_companion_status.py:346
         "absent",  # execution/native/_companion_status.py:269
-        "bad_token",  # _canonical/_strict_spec.py:119
-        "binding_pair",  # records/_payloads.py:117
-        "bucket_perturb",  # contracts/format_error_reasons.py:18
-        "collision_rate",  # execution/native/_pool_quality.py:442
-        "date_shift",  # contracts/format_error_reasons.py:19
-        "date_shift_",  # execution/native/_route_decline_codes.py:293 (a prefix the scan reads as a code)
-        "digest",  # declared_casting/_quarantine_local.py:504
-        "digest_mismatch",  # _error_base.py:24
+        "bad_token",  # support/_runtime_lock.py:124
+        "binding_pair",  # records/_payloads.py:118
+        "bucket_perturb",  # execution/_strategies/_bucket_perturb.py:169
+        "collision_rate",  # execution/native/_pool_quality.py:452
+        "date_shift",  # execution/_strategies/_date_shift.py:256
+        "date_shift_",  # execution/native/_route_decline_codes.py:294 (a prefix the scan reads as a code)
+        "digest",  # declared_casting/_quarantine_local.py:489
+        "digest_mismatch",  # profiling/bound_baseline.py:112
         "field_missing",  # execution/_isolated_memwatch.py:44
-        "kat-corrupt",  # execution/native/_companion_status.py:147
-        "load-error",  # execution/native/_companion_status.py:291
-        "magic",  # declared_casting/_quarantine_local.py:439
-        "measured",  # execution/_probe.py:461
-        "missing_tag",  # profiling/scan_set_read.py:22
-        "oom_killed",  # execution/_isolated_run.py:520
-        "out_of_range",  # _canonical/_json.py:297
+        "kat-corrupt",  # execution/native/_companion_status.py:144
+        "load-error",  # execution/native/_companion_status.py:288
+        "magic",  # declared_casting/_quarantine_local.py:424
+        "measured",  # execution/_probe.py:509
+        "missing_tag",  # profiling/scan_set_read.py:54
+        "out_of_range",  # _canonical/_json.py:417
         "oversized",  # _canonical/_json.py:358
-        "path_base_value",  # records/_payloads.py:108
-        "plain",  # execution/native/_fpe_ext.py:228
-        "pool_duplicate_rate",  # execution/native/_pool_quality.py:454
-        "present-ok",  # execution/native/_companion_status.py:384
+        "path_base_value",  # records/_payloads.py:109
+        "plain",  # execution/native/_fpe_ext.py:229
+        "pool_duplicate_rate",  # execution/native/_pool_quality.py:464
+        "present-ok",  # execution/native/_companion_status.py:382
         "process_exited",  # execution/_isolated_memwatch.py:44
         "read_error",  # execution/_isolated_memwatch.py:44
         "scan_core_table",  # profiling/_scan_core.py:98
@@ -246,9 +246,9 @@ _ENGINE_LITERAL_CODES: frozenset[str] = frozenset(
         "thread_start_failed",  # execution/_isolated_memwatch.py:44
         "type",  # config/_declared_casting.py:55
         "unreachable",  # secret_providers/_preflight.py:216
-        "unreadable",  # fileaccess/_ambient_tree.py:47
-        "unsupported_tag",  # profiling/scan_set_read.py:22
-        "wrong_type",  # _canonical/_strict_spec.py:117
+        "unreadable",  # profiling/bound_baseline.py:119
+        "unsupported_tag",  # profiling/scan_set_read.py:57
+        "wrong_type",  # support/_runtime_lock.py:118
     }
 )
 

@@ -303,10 +303,11 @@ class TestTranslateNerUnavailable:
         # directly) is real coverage too, but this is the shape that
         # actually reaches the CLI; see tests/e2e/test_ner_missing_extra.py
         # for the full end-to-end proof through a real compile.
+        from decoy_engine import reasons
         from decoy_engine.plan import PlanCompileError
 
         exc = PlanCompileError(
-            code="ner_spacy_not_installed",
+            code=reasons.provider.NER_SPACY_NOT_INSTALLED,
             path="tables.customers.columns.notes.provider_config.ner",
             message="spaCy is not installed",
         )
@@ -331,10 +332,13 @@ class TestPlanCompileErrorFields:
     NER-rewrite check four times."""
 
     def test_ner_spacy_not_installed_is_rewritten(self) -> None:
+        from decoy_engine import reasons
         from decoy_engine.plan import PlanCompileError
 
         exc = PlanCompileError(
-            code="ner_spacy_not_installed", path="tables.x.columns.y", message="spaCy missing"
+            code=reasons.provider.NER_SPACY_NOT_INSTALLED,
+            path="tables.x.columns.y",
+            message="spaCy missing",
         )
         code, message = plan_compile_error_fields(exc, None)
         assert code == "missing_extra"

@@ -72,10 +72,10 @@ def test_a_source_key_with_credentials_is_withheld_in_names_and_locations(
     as_json, human = _both(["validate", "preflight", str(config)])
     for result in (as_json, human):
         assert PW not in result.output
+    # A credential source key is refused where it enters (round 11), so no check names it.
     doc = json.loads(as_json.output)
-    rows = [c for c in doc["checks"] if c["name"].startswith("source.")]
-    assert rows and all(c["name"].startswith("source.<withheld>.") for c in rows)
-    assert all(c["location"].startswith("sources.<withheld>.") for c in rows)
+    assert as_json.exit_code != 0 and "config.table_name_refused" in as_json.output
+    assert not [c for c in doc.get("checks", []) if c["name"].startswith("source.")]
 
 
 def test_a_remote_source_key_with_credentials_is_withheld_in_the_gate(tmp_path: Path) -> None:
@@ -156,8 +156,8 @@ def test_a_format_mismatch_under_a_target_key_is_withheld(tmp_path: Path) -> Non
     as_json, human = _both(["validate", str(config)])
     for result in (as_json, human):
         assert PW not in result.output
-    assert "does not match the path suffix" in as_json.output, as_json.output
-    assert "targets.<withheld>" in as_json.output
+    # The credential key is refused at load (round 11), before any format or suffix check.
+    assert "config.table_name_refused" in as_json.output, as_json.output
 
 
 def test_an_overwrite_warning_under_a_target_key_is_withheld(tmp_path: Path) -> None:

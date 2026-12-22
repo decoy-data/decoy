@@ -128,10 +128,13 @@ def test_a_same_code_capacity_error_at_another_path_stays_an_error(
 ) -> None:
     import yaml
     from decoy_engine import execution as engine_execution
+    from decoy_engine import reasons
     from decoy_engine.plan import PlanCompileError
 
     def _raise(*_args: object, **_kwargs: object) -> None:
-        raise PlanCompileError("namespace_missing", "global_settings", "SECRET-MSG-4e2a")
+        raise PlanCompileError(
+            reasons.config.NAMESPACE_MISSING, "global_settings", "SECRET-MSG-4e2a"
+        )
 
     monkeypatch.setattr(engine_execution, "estimate_job_capacity", _raise)
     config = _stage(tmp_path, "pipeline_no_namespace.yaml")

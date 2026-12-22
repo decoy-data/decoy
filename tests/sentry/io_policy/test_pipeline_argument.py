@@ -36,6 +36,7 @@ from typing import Annotated
 
 import pytest
 import typer
+from tests.sentry._docstrings import docstring_ids
 from typer.models import ArgumentInfo, OptionInfo
 
 from decoy.cli.completers import pipeline_names
@@ -47,16 +48,6 @@ CHOKE_POINT = "cli/io/_project.py"
 MARKER_FILE = "decoy.yaml"
 MARKER_CONSTANT = "MARKER_NAME"
 _SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef)
-
-
-def _docstring_nodes(tree: ast.AST) -> set[int]:
-    found: set[int] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.Module, ast.ClassDef, *_SCOPES)) and node.body:
-            first = node.body[0]
-            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
-                found.add(id(first.value))
-    return found
 
 
 def _names_yaml_file(node: ast.AST) -> bool:
@@ -87,7 +78,7 @@ def violations(source: str, rel: str) -> list[str]:
     if rel == CHOKE_POINT:
         return []
     tree = ast.parse(source)
-    docs = _docstring_nodes(tree)
+    docs = docstring_ids(tree)
     found: list[str] = []
     for node in ast.walk(tree):
         line = getattr(node, "lineno", 0)
@@ -317,7 +308,7 @@ def project_variable_literals(source: str, rel: str) -> list[str]:
     if rel == "cli/io/_pipelines.py":
         return []
     tree = ast.parse(source)
-    docs = _docstring_nodes(tree)
+    docs = docstring_ids(tree)
     return [
         f"{rel}:{n.lineno} reads the DECOY_PROJECT variable"
         for n in ast.walk(tree)

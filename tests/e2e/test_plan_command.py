@@ -271,8 +271,8 @@ def test_rejects_unknown_provider(tmp_path: Path) -> None:
     result = runner.invoke(app, ["validate", "compile", str(config_path), "--no-profile"])
     assert result.exit_code == 1
     assert "unknown_provider" in result.output
-    # F31 AC1c: the provider name is a config value, so the CLI no longer echoes it. The engine
-    # still raises it with the name in its message (the control), and the output stays without it.
+    # F31 AC1c: the provider name is a config value, so the CLI never echoes it, and the engine
+    # no longer carries it either (0.28.19).
     import decoy_engine
     import pytest
     from decoy_engine.plan import PlanCompileError
@@ -289,7 +289,8 @@ def test_rejects_unknown_provider(tmp_path: Path) -> None:
             no_profile=True,
             validated=validated_dump(config),
         )
-    assert "totally_fake_provider" in upstream.value.message
+    # Engine 0.28.19 raises it with the registry summary only, so the name is in neither text.
+    assert "totally_fake_provider" not in upstream.value.message
     assert "totally_fake_provider" not in result.output
 
 

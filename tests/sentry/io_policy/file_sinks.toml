@@ -584,8 +584,8 @@ reason = "`--vault`, staged beside the vault and linked in"
 output_kind = "vault"
 
 [[row]]
-file = "cli/run/_result.py"
-function = "_write_file"
+file = "cli/run/_result_file.py"
+function = "write_file"
 sink = "write_local_target"
 ordinal = 1
 disposition = "entry"

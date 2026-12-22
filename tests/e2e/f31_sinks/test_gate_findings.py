@@ -174,10 +174,11 @@ def test_g2_preflight_json_and_human(tmp_path: Path, monkeypatch: pytest.MonkeyP
 
 
 def test_g3_ner_missing_extra_text_and_code() -> None:
+    from decoy_engine import reasons
     from decoy_engine.plan import PlanCompileError
 
     code, text = plan_compile_error_fields(
-        PlanCompileError("ner_spacy_not_installed", "", CANARY), None
+        PlanCompileError(reasons.provider.NER_SPACY_NOT_INSTALLED, "", CANARY), None
     )
     assert code == "missing_extra"
     assert render(text) == (
@@ -394,7 +395,7 @@ def test_k3_a_typed_first_finding_builds_a_typed_summary() -> None:
         "Run `decoy validate CONFIG` for the full report."
     )
     assert message_of(exc) is not None
-    assert exc.messages[0]["message"] == "a fixed refusal."
+    assert str(exc.messages[0]["message"]) == "a fixed refusal."
 
 
 def test_k3_a_typed_first_finding_gives_a_typed_summary() -> None:

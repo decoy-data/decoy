@@ -11,7 +11,14 @@ from collections.abc import Callable
 from functools import partial
 from typing import TYPE_CHECKING
 
-from decoy._safe_messages import fallback_text, message_of, render, store_builder, store_text
+from decoy._safe_messages import (
+    FallbackText,
+    fallback_text,
+    message_of,
+    render,
+    store_builder,
+    store_text,
+)
 from decoy.cli.manifest import _text
 from decoy.safe_url import display_text
 
@@ -45,6 +52,12 @@ def manifest_refusal(exc: ManifestError) -> str:
     """The text a command prints for `exc`: its stored typed text, else the fixed sentence."""
     kept = message_of(exc)
     return render(kept if kept is not None else _FALLBACK)
+
+
+def manifest_text(exc: ManifestError) -> SafeText | FallbackText:
+    """The typed text of `exc` for a sink that takes typed text: stored text, else the fixed sentence."""
+    kept = message_of(exc)
+    return kept if kept is not None else _FALLBACK
 
 
 def _segments(field: tuple[str, ...] | str) -> tuple[str, ...]:

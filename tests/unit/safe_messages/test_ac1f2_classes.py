@@ -241,9 +241,9 @@ def _csv(tmp_path: Path) -> Path:
     return path
 
 
-def test_missing_columns_are_listed_by_the_name_rule() -> None:
-    text = _missing_columns_text("--parse-dates", [f"{CANARY} x", "absent_col"])
-    assert _plain(text) == "--parse-dates column(s) not in the CSV: <withheld>, absent_col."
+def test_missing_columns_are_not_echoed() -> None:
+    text = _missing_columns_text("--parse-dates")
+    assert _plain(text) == "--parse-dates column(s) not in the CSV."
 
 
 def test_a_fanout_column_and_the_bins_bound_are_typed(tmp_path: Path) -> None:
@@ -253,7 +253,7 @@ def test_a_fanout_column_and_the_bins_bound_are_typed(tmp_path: Path) -> None:
     assert bins.value.code == "fit_numeric_bins_invalid"
     with pytest.raises(FitSourceError) as fan:
         fit_exact_snapshot(_csv(tmp_path), row_limit=100, fanout_columns=["nope"])
-    assert _plain(fan.value.message) == "--fanout column(s) not in the CSV: nope."
+    assert _plain(fan.value.message) == "--fanout column(s) not in the CSV."
 
 
 @pytest.mark.parametrize("strict", [False, True])

@@ -132,7 +132,7 @@ def test_at3_no_native_runs_on_python_when_companion_absent(
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(app, ["run", str(config), "--no-native", "--json"])
     assert result.exit_code == 0, result.output
-    assert _doc(result)["native_route"]["label"] == "pandas (legacy adapter)"
+    assert _doc(result)["native_route"]["label"] == "full_frame (python)"
     assert "native_required_" not in result.output
     assert (tmp_path / "out.csv").exists()
 

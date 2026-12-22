@@ -124,16 +124,14 @@ def test_a_missing_latest_ref_names_the_count_and_the_step(
 # --- models ---------------------------------------------------------------------------------
 
 
-def test_the_models_texts_put_a_model_name_through_the_display_rule() -> None:
-    assert str(models_text.model_does_not_load("en_core_web_sm", "ner_missing")) == (
-        "the packages installed but en_core_web_sm does not load here (ner_missing)."
+def test_the_models_texts_never_name_the_model_the_user_chose() -> None:
+    assert str(models_text.model_does_not_load("ner_missing")) == (
+        "the packages installed but the model does not load here (ner_missing)."
     )
-    withheld = models_text.model_does_not_load(CANARY, "ner_missing")
-    assert (
-        str(withheld) == "the packages installed but <withheld> does not load here (ner_missing)."
+    assert str(models_text.model_unpinned()) == (
+        "the model has no pinned wheel, so it cannot install from the network."
     )
-    assert CANARY not in str(models_text.model_unpinned(CANARY))
-    assert CANARY not in str(models_text.why_model_wheel_count(CANARY))
+    assert str(models_text.why_model_wheel_count()) == "it must hold exactly one wheel of the model"
 
 
 def test_a_changed_environment_lists_each_moved_package() -> None:

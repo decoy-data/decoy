@@ -116,7 +116,9 @@ def test_a_report_that_cannot_be_written_exits_3_and_delivers_nothing(tmp_path: 
     # `test_run_exit_paths`).
     assert doc["status"] == "error"
     assert "post-scan report" in doc["error"]
-    assert str(chosen) in doc["error"]
+    # The chosen path is an operand, so the refusal withholds it.
+    assert str(chosen) not in doc["error"]
+    assert "dir-in-the-way" not in doc["error"]
     # The report is a member of the fixed folder's batch: it fails before anything is live.
     assert not (tmp_path / "masked" / "customers.csv").exists()
 

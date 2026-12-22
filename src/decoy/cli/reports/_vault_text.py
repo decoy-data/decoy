@@ -187,13 +187,15 @@ def detokenize_no_column() -> SafeText:
     )
 
 
-def detokenize_unknown_table(table: str, tables: Sequence[str]) -> SafeText:
+def detokenize_unknown_table(tables: Sequence[str]) -> SafeText:
+    """The table the user typed is not shown; the choices come from the validated config."""
     from decoy_engine.safe_output import SafeText
 
     return _typed(
         SafeText.literal_template(
-            "table '{table}' has no tokenize column in this config (tokenize tables: {tables}).",
-            texts={"table": name_text(table), "tables": _names(tables)},
+            "the table given with --table has no tokenize column in this config "
+            "(tokenize tables: {tables}).",
+            texts={"tables": _names(tables)},
         )
     )
 
@@ -328,14 +330,15 @@ def _mask_tables(tables: Sequence[str]) -> SafeText:
     return _names(tables) if tables else _typed(SafeText.const("none"))
 
 
-def unmask_unknown_table(table: str, tables: Sequence[str]) -> SafeText | FallbackText:
+def unmask_unknown_table(tables: Sequence[str]) -> SafeText | FallbackText:
     def build() -> SafeText:
         from decoy_engine.safe_output import SafeText
 
         return _typed(
             SafeText.literal_template(
-                "table '{table}' is not a mask table in this config (mask tables: {tables}).",
-                texts={"table": name_text(table), "tables": _mask_tables(tables)},
+                "the table given with --table is not a mask table in this config "
+                "(mask tables: {tables}).",
+                texts={"tables": _mask_tables(tables)},
             )
         )
 

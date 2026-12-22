@@ -379,7 +379,8 @@ def test_report_render_json_envelope_invalid_format(tmp_path: Path) -> None:
     data = _json.loads(result.stdout)
     assert data["command"] == "report render"
     assert data["status"] == "error"
-    assert "pdf" in data["error"]
+    assert data["error"] == "unknown report format."
+    assert "pdf" not in data["error"]
     assert not out_path.exists()
 
 

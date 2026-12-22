@@ -201,7 +201,7 @@ def test_detokenize_unknown_table(tmp_path: Path) -> None:
             "nope",
         ],
         EXIT_INPUT,
-        "table 'nope' has no tokenize column in this config (tokenize tables: people).",
+        "the table given with --table has no tokenize column in this config (tokenize tables: people).",
     )
 
 
@@ -262,7 +262,7 @@ def test_detokenize_unreadable_target(tmp_path: Path) -> None:
     _check(
         ["detokenize", str(cfg), str(bad), "--vault", str(vault)],
         EXIT_INPUT,
-        f"detokenize_unreadable_target: could not read {bad} as Parquet. detokenize reads the "
+        "detokenize_unreadable_target: could not read <withheld> as Parquet. detokenize reads the "
         "file in the format tokenize wrote it (the target's declared format, otherwise by "
         "extension: .parquet or .pq, else CSV).",
     )
@@ -312,7 +312,7 @@ def test_detokenize_write_failures(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr("decoy.cli.tokenize.write_private_table", _disk_full)
     _check(args, EXIT_RUNTIME, WRITE_FAILED)
     monkeypatch.setattr("decoy.cli.tokenize.write_private_table", _boom)
-    _check(args, EXIT_RUNTIME, f"could not write {tmp_path / 'out.csv'}.")
+    _check(args, EXIT_RUNTIME, "could not write <withheld>.")
 
 
 def test_unmask_unknown_table_and_needs_table(tmp_path: Path) -> None:
@@ -321,7 +321,7 @@ def test_unmask_unknown_table_and_needs_table(tmp_path: Path) -> None:
     _check(
         ["unmask", str(cfg), masked, "--table", "nope"],
         EXIT_INPUT,
-        "table 'nope' is not a mask table in this config (mask tables: accounts).",
+        "the table given with --table is not a mask table in this config (mask tables: accounts).",
     )
     raw = yaml.safe_load(cfg.read_text())
     raw["tables"] = []

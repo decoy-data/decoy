@@ -69,12 +69,26 @@ def _pre_run(exit_code: int) -> PreRunCheckError:
     )
 
 
+def _plain_capacity_code() -> str:
+    """A capacity code `ExecutionError` builds directly. Engine 0.28.18 (#1115) seals the linked
+    job codes to `fk_capacity_refusal`, so the first sorted code may not construct."""
+    from decoy_engine.execution import ExecutionError
+
+    for code in sorted(capacity_codes()):
+        try:
+            ExecutionError(code=code, message="x")
+        except TypeError:
+            continue
+        return code
+    raise AssertionError("no capacity code builds directly")
+
+
 def _run_categories() -> dict[str, Any]:
     from decoy_engine import GenerationError, reasons
     from decoy_engine.errors import DecoyError
     from decoy_engine.execution import ExecutionError
 
-    capacity = sorted(capacity_codes())[0]
+    capacity = _plain_capacity_code()
     cases: dict[str, Any] = {
         "pre-run usage": _pre_run(EXIT_INPUT),
         "pre-run capacity": _pre_run(EXIT_CAPACITY),
@@ -192,14 +206,32 @@ def test_the_demo_map_is_the_owner_map() -> None:
     assert exit_code_for(RuntimeError("m")) == EXIT_RUNTIME
 
 
+def _fit_dp_error(cls: type, code: str) -> Exception:
+    """Engine 0.28.19: `CarrierError`, `DpError` and `DpBudgetError` take one registered
+    `ReasonCode` symbol, positionally; `ProvenanceError` still takes `code=` and `message=`."""
+    from decoy_engine import reasons
+
+    if cls.__name__ == "ProvenanceError":
+        return cls(code=code, message="m")  # type: ignore[no-any-return]
+    return cls(getattr(getattr(reasons, _FIT_DP_NAMESPACE[code]), code))  # type: ignore[no-any-return]
+
+
+# Registered symbol per refusal: the namespace it lives in under `decoy_engine.reasons`.
+_FIT_DP_NAMESPACE = {
+    "DP_SCHEDULE_MISMATCH": "quality",
+    "DP_BUDGET_EXCEEDED": "plan",
+    "DP_INPUT_MALFORMED": "quality",
+}
+
+
 @pytest.mark.parametrize(
     ("module", "name", "code", "expected"),
     [
         ("dp_provenance", "ProvenanceError", "dp_provenance_refused", EXIT_RUNTIME),
-        ("dp_budget", "DpBudgetError", "dp_schedule_mismatch", EXIT_RUNTIME),
-        ("dp_budget", "DpBudgetError", "dp_budget_exceeded", EXIT_INPUT),
-        ("dp", "DpError", "dp_bad_request", EXIT_INPUT),
-        ("carriers", "CarrierError", "carrier_bad", EXIT_INPUT),
+        ("dp_budget", "DpBudgetError", "DP_SCHEDULE_MISMATCH", EXIT_RUNTIME),
+        ("dp_budget", "DpBudgetError", "DP_BUDGET_EXCEEDED", EXIT_INPUT),
+        ("dp", "DpError", "DP_INPUT_MALFORMED", EXIT_INPUT),
+        ("carriers", "CarrierError", "DP_INPUT_MALFORMED", EXIT_INPUT),
     ],
 )
 def test_the_fit_dp_arms_are_the_owner_map(
@@ -209,7 +241,7 @@ def test_the_fit_dp_arms_are_the_owner_map(
 
     cls = getattr(importlib.import_module(f"decoy_engine.quality.{module}"), name)
 
-    assert exit_code_for(cls(code=code, message="m")) == expected
+    assert exit_code_for(_fit_dp_error(cls, code)) == expected
 
 
 def test_a_blocking_post_scan_is_findings_and_an_existing_vault_is_usage() -> None:
@@ -272,7 +304,7 @@ def test_a_config_file_error_is_usage_for_run_too() -> None:
     ("module", "name", "code"),
     [
         ("dp_provenance", "ProvenanceError", "dp_provenance_refused"),
-        ("dp_budget", "DpBudgetError", "dp_schedule_mismatch"),
+        ("dp_budget", "DpBudgetError", "DP_SCHEDULE_MISMATCH"),
     ],
 )
 def test_the_fit_runtime_dp_arms_stay_runtime_in_run(module: str, name: str, code: str) -> None:
@@ -281,7 +313,7 @@ def test_the_fit_runtime_dp_arms_stay_runtime_in_run(module: str, name: str, cod
     from decoy.cli.exit_codes import run_category_for
 
     cls = getattr(importlib.import_module(f"decoy_engine.quality.{module}"), name)
-    assert run_category_for(cls(code=code, message="m")) == "runtime"
+    assert run_category_for(_fit_dp_error(cls, code)) == "runtime"
 
 
 def test_a_dp_request_error_is_usage_in_run() -> None:
@@ -290,8 +322,8 @@ def test_a_dp_request_error_is_usage_in_run() -> None:
 
     from decoy.cli.exit_codes import run_category_for
 
-    assert _classifier_exit(DpError(code="dp_bad_request", message="m")) == EXIT_INPUT
-    assert run_category_for(DpError(code="dp_bad_request", message="m")) == "usage"
+    assert _classifier_exit(_fit_dp_error(DpError, "DP_INPUT_MALFORMED")) == EXIT_INPUT
+    assert run_category_for(_fit_dp_error(DpError, "DP_INPUT_MALFORMED")) == "usage"
 
 
 def test_a_post_scan_block_has_no_run_category() -> None:

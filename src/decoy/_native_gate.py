@@ -188,19 +188,20 @@ class PreGateResult:
 
 @dataclass(frozen=True)
 class RouteClassification:
-    """The three-state native route indicator (plan approach 4), scoped to
-    whether the run was even a unified-slice candidate.
+    """The engine's route view of one run, as the CLI reports it.
 
-    `applicable` is True only for a non-chunked, mask-only run that actually
-    reached the `full_frame` execution mode (a genuine unified-slice
-    candidate); `state` is one of "native" / "unified_slice" / "pandas" when
-    `applicable`, else `None`. `label` is always populated -- the
-    human-readable route string for the run summary and JSON record.
+    Every field is read from `decoy_engine.route_summary` (ROA E1/E2, engine #1095 and #1102);
+    the CLI keeps no route or backend words of its own. `label` is the engine's
+    `<route> (<backend>)` text, or `None` when the run recorded no route. `applicable` is True
+    when the run recorded a backend. `state` is the engine's `native_state` word, or `None`.
     """
 
     applicable: bool
-    state: Literal["native", "unified_slice", "pandas"] | None
-    label: str
+    state: str | None
+    label: str | None
+    compiled_kernel_ran: bool = False
+    planned_route: str | None = None
+    transitions: tuple[dict[str, str], ...] = ()
 
 
 def _probe_status() -> Any:
@@ -365,110 +366,18 @@ def fallback_notice(result: ExecutionResult, *, intent: NativeIntent) -> str | N
     return f"{spec.summary} {FALLBACK_HINT}"
 
 
-def _chunked_table_blocks(quality_metrics: dict[str, Any]) -> list[dict[str, Any]]:
-    """The per-table `chunked_route` evidence blocks of a streamed run, one per routed table.
+def classify_route(quality_metrics: dict[str, Any] | None) -> RouteClassification:
+    """Read the engine's route summary; the CLI builds no label or state itself."""
+    from decoy_engine import route_summary
 
-    The engine writes one block for a single table, one per table for a multi-table split
-    (`chunked_route_by_table`) and one per mask table for the mixed route. The same blocks
-    `route_summary` reads for its run-wide view.
-    """
-    by_table = quality_metrics.get("chunked_route_by_table")
-    if isinstance(by_table, dict) and by_table:
-        found = list(by_table.values())
-    else:
-        mixed = (quality_metrics.get("mixed_route") or {}).get("mask_tables")
-        if isinstance(mixed, dict) and mixed:
-            found = [m.get("chunked_route") for m in mixed.values() if isinstance(m, dict)]
-        else:
-            found = [quality_metrics.get("chunked_route")]
-    return [b for b in found if isinstance(b, dict)]
-
-
-def _chunked_route_label(quality_metrics: dict[str, Any]) -> str:
-    """The label of a `--chunked` run, from the engine's executed-backend evidence per table.
-
-    One table counts as native when a compiled kernel ran and nothing else did, as mixed when a
-    kernel ran beside Python or Arrow columns, and as pandas otherwise (an Arrow-plus-Python
-    table is pandas: no kernel ran). The evidence is what executed, not what was admitted, because
-    a run can finish with nothing executed. A table the engine declined as `empty_input` ran
-    nothing and is left out. The engine's `route_summary` answers each table, so the CLI keeps no
-    copy of the backend names.
-    """
-    from decoy_engine import reasons, route_summary
-
-    states: list[str] = []
-    for block in _chunked_table_blocks(quality_metrics):
-        if block.get("reroute_reason") == reasons.route.EMPTY_INPUT:
-            continue
-        summary = route_summary({"chunked_route": block})
-        if not summary.compiled_kernel_ran:
-            states.append("pandas")
-        else:
-            states.append("native" if summary.backend_mix == "compiled" else "mixed")
-    if states and all(s == "native" for s in states):
-        return "chunked stream (native)"
-    if any(s != "pandas" for s in states):
-        return "chunked stream (mixed)"
-    return "chunked stream (pandas)"
-
-
-def classify_route(
-    *,
-    chunked: bool,
-    any_generate: bool,
-    quality_metrics: dict[str, Any] | None,
-) -> RouteClassification:
-    """The three-state native route indicator, scoped to candidacy (plan
-    approach 4). Reads evidence (`unified_slice_activation` +
-    `compiled_kernel_executed`), never the requested flag, so a rerouted job
-    is never mislabeled.
-
-    A `--chunked` run is the strict stream of the same `run_pipeline` call, so its label comes
-    from the executed-backend evidence of each routed table in `quality_metrics`. It is never a
-    unified-slice candidate, so `applicable` is `False` and `state` is `None` whatever ran."""
-    if chunked:
-        return RouteClassification(
-            applicable=False,
-            state=None,
-            label=_chunked_route_label(quality_metrics or {}),
-        )
-
-    qm = quality_metrics or {}
-    # Build-time correction #2: the engine's route telemetry keys this
-    # `execution_mode`, not `route`.
-    execution_mode = (qm.get("execution") or {}).get("execution_mode")
-
-    if any_generate:
-        label = execution_mode or "n/a (not a unified-slice candidate)"
-        return RouteClassification(applicable=False, state=None, label=label)
-
-    if execution_mode is not None and execution_mode != "full_frame":
-        return RouteClassification(applicable=False, state=None, label=execution_mode)
-
-    activation = qm.get("unified_slice_activation")
-    if activation is None:
-        # The streamed lane runs its own native chunked core and records no unified-slice block;
-        # the engine's route summary says whether a compiled kernel executed (E5).
-        from decoy_engine import route_summary
-
-        summary = route_summary(qm)
-        if summary.route == "auto_chunk":
-            return RouteClassification(
-                applicable=True,
-                state="native" if summary.native_executed else "pandas",
-                label="native (compiled kernel)"
-                if summary.native_executed
-                else "pandas (streamed lane)",
-            )
-        return RouteClassification(applicable=True, state="pandas", label="pandas (legacy adapter)")
-
-    nodes = activation.get("nodes") or {}
-    if any(node.get("compiled_kernel_executed") for node in nodes.values()):
-        return RouteClassification(
-            applicable=True, state="native", label="native (compiled kernel)"
-        )
+    summary = route_summary(quality_metrics or {})
     return RouteClassification(
-        applicable=True, state="unified_slice", label="unified slice (no compiled kernel)"
+        applicable=summary.native_applicable is True,
+        state=summary.native_state,
+        label=summary.label,
+        compiled_kernel_ran=summary.compiled_kernel_ran,
+        planned_route=summary.planned_route,
+        transitions=tuple(dict(t) for t in summary.transitions),
     )
 
 
@@ -479,9 +388,11 @@ def post_run_verify(*, intent: NativeIntent, route: RouteClassification) -> None
     happened, so there is nothing to verify."""
     if intent != "require":
         return
-    if route.state == "native":
+    if route.compiled_kernel_ran:
         return
-    raise NativeGateError(_no_evidence_text(route.label), code="native_require_no_evidence")
+    raise NativeGateError(
+        _no_evidence_text(route.label or "not observed"), code="native_require_no_evidence"
+    )
 
 
 def run_pipeline_kwargs(gate_result: PreGateResult) -> dict[str, bool]:

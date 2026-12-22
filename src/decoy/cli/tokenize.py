@@ -62,7 +62,6 @@ from decoy.cli.io import (
     write_private_table,
 )
 from decoy.cli.reports import vault_kept_text, vault_text
-from decoy.safe_url import display_path
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.progress import spinner
 from decoy.ui.theme import code, hint, success, warn
@@ -194,9 +193,7 @@ def tokenize(
     config_path = resolve_pipeline(config, state, "tokenize").yaml
     config_str = str(config)
 
-    _emit_error = partial(
-        emit_error, state, "tokenize", context={"config": display_path(config_str)}
-    )
+    _emit_error = partial(emit_error, state, "tokenize")
 
     try:
         raw = load_config_mapping(config_path)
@@ -303,7 +300,7 @@ def tokenize(
             "tokenize",
             text_of(refusal),
             code=findings[0].code,
-            context={"config": display_path(config_str), **refusal.context_members()},
+            context=refusal.context_members(),
         )
         raise typer.Exit(code=refusal.exit_code)
 
@@ -510,9 +507,7 @@ def detokenize(
     config_path = ref.yaml
     config_str = str(config)
 
-    _emit_error = partial(
-        emit_error, state, "detokenize", context={"config": display_path(config_str)}
-    )
+    _emit_error = partial(emit_error, state, "detokenize")
 
     try:
         raw = load_config_mapping(config_path)
@@ -560,7 +555,7 @@ def detokenize(
         raise typer.Exit(code=EXIT_INPUT)
     if table is not None:
         if table not in tok_tables:
-            _emit_error(vault_text.detokenize_unknown_table(table, tok_tables))
+            _emit_error(vault_text.detokenize_unknown_table(tok_tables))
             raise typer.Exit(code=EXIT_INPUT)
         target_table = table
     elif len(tok_tables) == 1:

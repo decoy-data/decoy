@@ -34,7 +34,7 @@ def test_emit_error_checks_message_and_hint() -> None:
 
 def test_report_error_checks_before_it_writes_anything(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[object] = []
-    monkeypatch.setattr(_result, "_write_file", lambda ctx, doc: calls.append(doc) or doc)
+    monkeypatch.setattr(_result, "write_file", lambda ctx, doc: calls.append(doc) or doc)
     ctx = SimpleNamespace(state=setup_output(False, False, False))
     site = _site_of(lambda: _result.report_error(ctx, {}, WITHHELD))  # type: ignore[arg-type]
     assert site == "run.report_error"

@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from decoy import operands
 from decoy._display import Loc
 from decoy.cli.preflight import _text
 from decoy.cli.preflight._result import _PreflightAccumulator
@@ -28,7 +29,7 @@ def _check_source_files(raw: dict[str, Any], base_dir: Path, acc: _PreflightAccu
     for raw_name, src in sources.items():
         if not isinstance(src, dict):
             continue
-        key = str(raw_name)
+        key = operands.owned(str(raw_name))  # a name the config declares
 
         src_type = src.get("type") or "file"
         if src_type != "file":
@@ -36,7 +37,7 @@ def _check_source_files(raw: dict[str, Any], base_dir: Path, acc: _PreflightAccu
             # Non-file sources (database, API) are not checkable here.
             acc.add_pass(
                 name=Loc.of("source", key, "type"),
-                message=_text.source_not_file_type(str(raw_name), str(src_type)),
+                message=_text.source_not_file_type(key, str(src_type)),
                 location=Loc.of("sources", key, "type"),
             )
             continue
@@ -45,7 +46,7 @@ def _check_source_files(raw: dict[str, Any], base_dir: Path, acc: _PreflightAccu
         if not src_path_str:
             acc.add_fail(
                 name=Loc.of("source", key, "path"),
-                message=_text.source_no_path(str(raw_name)),
+                message=_text.source_no_path(key),
                 location=Loc.of("sources", key, "path"),
             )
             continue
@@ -102,7 +103,7 @@ def _check_target_overwrite(raw: dict[str, Any], acc: _PreflightAccumulator, bas
     for raw_name, target in targets.items() if isinstance(targets, dict) else ():
         if not isinstance(target, dict) or target.get("type") not in ("file", None):
             continue
-        key = str(raw_name)
+        key = operands.owned(str(raw_name))  # a name the config declares
         out_path_str = target.get("path")
         if not is_absolute_local(out_path_str):
             continue
@@ -112,7 +113,7 @@ def _check_target_overwrite(raw: dict[str, Any], acc: _PreflightAccumulator, bas
             exists = out_path.exists()
             writable = exists or target_parent_writable(out_path)
         except (ValueError, OSError, LayoutError):
-            msg = _text.target_path_invalid(str(raw_name))
+            msg = _text.target_path_invalid(key)
             acc.add_warn(Loc.of("target", key, "path_invalid"), msg, location)
             continue
         if exists:
@@ -121,7 +122,7 @@ def _check_target_overwrite(raw: dict[str, Any], acc: _PreflightAccumulator, bas
                 name=Loc.of("target", key, "would_overwrite"), message=msg, location=location
             )
         elif not writable:
-            msg = _text.target_parent_unwritable(str(raw_name))
+            msg = _text.target_parent_unwritable(key)
             acc.add_warn(Loc.of("target", key, "parent_unwritable"), msg, location)
 
 

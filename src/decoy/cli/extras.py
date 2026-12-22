@@ -325,7 +325,7 @@ def plan_compile_error_fields(exc: Exception, config: object) -> tuple[str, Safe
     duplicating the check. Callers print the result with Rich markup off:
     both the code (often shown as `[code]`) and the rewritten install line
     contain brackets Rich would parse as tags. For any other error the text
-    is the engine's own typed text or catalog summary (`render_failure`),
+    is the registry summary of its own code (`engine_summary`),
     never `exc.message`, which can quote a cell.
     """
     from decoy.cli.gate._plan_text import plan_error_text

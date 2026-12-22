@@ -139,7 +139,7 @@ PRIVATE_CASES: dict[str, str] = {
     "cli/report/_render.py::_render::write_local_target::1": _REPORT,
     "cli/run/_evidence.py::_put::write_local_target::1": _E2E
     + "test_run_vault_and_evidence_are_private",
-    "cli/run/_result.py::_write_file::write_local_target::1": _E2E
+    "cli/run/_result_file.py::write_file::write_local_target::1": _E2E
     + "test_run_result_file_is_private",
     "cli/io/_integrity_report.py::_write::write_local_target::1": _E2E
     + "test_run_post_scan_report_is_private",

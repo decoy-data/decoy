@@ -90,9 +90,7 @@ def resolve_pre_scan(detectors: str | None, ner_model: str | None) -> Any:
     return None if parsed.detectors == ("regex",) else parsed
 
 
-def preflight(
-    state: OutputState, where: Mapping[str, Any], pre_scan: Any, *, command: str = "scan"
-) -> None:
+def preflight(state: OutputState, pre_scan: Any, *, command: str = "scan") -> None:
     """Load the chosen models before the first table is read; exit 1 when one cannot run.
 
     `command` names the caller in the error envelope (`scan` or `init`).
@@ -110,7 +108,6 @@ def preflight(
         _scan_text.model_cannot_run(refused.source, refused.model_id),
         code=refused.reason,
         hint=hint(refused),
-        context=where,
     )
     raise typer.Exit(code=EXIT_INPUT)
 

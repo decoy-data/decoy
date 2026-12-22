@@ -63,8 +63,9 @@ def test_a_bad_smtp_port_fails_only_the_email_channel(
         assert hosts["webhook"] == "hooks.example.com"
         assert ":8443" not in everything
     else:
-        assert f"did not deliver: {PORT_MESSAGE}" in result.stderr
-        assert "notify email to ***@example.com" in result.stderr
+        # The warning names the channel kind; the address the user typed stays out.
+        assert f"notify email did not deliver: {PORT_MESSAGE}" in result.stderr
+        assert "@example.com" not in result.stderr
 
 
 @pytest.mark.parametrize(

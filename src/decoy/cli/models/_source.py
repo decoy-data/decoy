@@ -97,5 +97,5 @@ def stage_source(source: Path, workdir: Path, model: str) -> StagedSource:
             raise _invalid(_text.why_changed())
     versions = [v for v in (_model_version(p.name, model) for p in files) if v is not None]
     if len(versions) != 1:
-        raise _invalid(_text.why_model_wheel_count(model))
+        raise _invalid(_text.why_model_wheel_count())
     return StagedSource(target, versions[0], single)

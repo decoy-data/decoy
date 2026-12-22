@@ -81,24 +81,24 @@ def confirm_overwrites(
     outputs: Sequence[Path],
     *,
     yes: bool,
-    refuse_existing: Callable[[Path], NoReturn],
+    refuse_existing: Callable[[], NoReturn],
     prompt: bool = True,
-    shown: Callable[[Path], str] = str,
 ) -> frozenset[Path]:
     """The one place existence is read for the overwrite decision.
 
     It reads which outputs exist once, then asks about exactly those: `--yes` accepts them,
     the wizard (`prompt`, default mode) asks per file, and any other mode calls
-    `refuse_existing`. The returned set goes unchanged to every publish attempt. An output
+    `refuse_existing`, which takes no path: the output is named by its role, never by what the
+    user typed. The returned set goes unchanged to every publish attempt. An output
     that appears later is not in it, so it is created only if absent and is refused otherwise.
     """
     existing = [p for p in outputs if p.exists()]
     if not yes:
         for path in existing:
             if not prompt or state.mode is not OutputMode.default:
-                refuse_existing(path)
+                refuse_existing()
             state.console.print(
-                f"This will overwrite {shown(path)} ({path.stat().st_size} bytes). Continue?"
+                f"This will overwrite the output file ({path.stat().st_size} bytes). Continue?"
             )
             if not typer.confirm("Overwrite?", default=False):
                 state.console.print(hint("aborted."))

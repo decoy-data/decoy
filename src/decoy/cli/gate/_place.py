@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import TYPE_CHECKING, cast
 
+from decoy import operands
 from decoy._display import Loc, shown
 from decoy._safe_slots import name_slot
 
@@ -203,7 +204,7 @@ class _Walk:
             self.end = before
             return False
         if fits:
-            name = fits[0]
+            name = operands.owned(fits[0])  # a name the validated config declares
             self.spans[self.pos + 1] = self.pos + 1 + len(name)
             self.pos += 1 + len(name)
             self.attribute(word, name if _SLOTS[word] == "list" and _printable(name) else None)
@@ -231,7 +232,9 @@ class _Walk:
             value = entries[int(tok)]
         name = value.get("name") if isinstance(value, dict) else None
         self.pos = stop
-        self.attribute(word, name if isinstance(name, str) and _printable(name) else None)
+        self.attribute(
+            word, operands.owned(name) if isinstance(name, str) and _printable(name) else None
+        )
         self.end = stop
         self.node = value
         return True

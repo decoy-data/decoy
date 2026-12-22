@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from decoy._safe_messages import coded, file_name_text, name_text, path_text, token_text
+from decoy._safe_messages import coded, name_text, token_text
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
@@ -110,109 +110,72 @@ def outside_project(parts: tuple[str, ...]) -> SafeText:
     )
 
 
-def _head(manifest: str | None) -> SafeText:
-    """The manifest as the subject of a sentence: its file name, else `the manifest`."""
+def _head() -> SafeText:
+    """The manifest as the subject of a sentence. The file the user typed is never named."""
     from decoy_engine.safe_output import SafeText
 
-    where = None if manifest is None else file_name_text(manifest)
-    if where is None:
-        return cast("SafeText", SafeText.const("the manifest"))
-    return cast("SafeText", SafeText.literal_template("{where}", texts={"where": where}))
+    return cast("SafeText", SafeText.const("the manifest"))
 
 
-def file_not_found(path: str) -> SafeText:
+def file_not_found() -> SafeText:
     from decoy_engine.safe_output import SafeText
 
-    where = path_text(path)
-    if where is None:
-        return cast("SafeText", SafeText.const("evidence file not found."))
-    return cast(
-        "SafeText",
-        SafeText.literal_template("evidence file not found: {where}", texts={"where": where}),
-    )
+    return cast("SafeText", SafeText.const("evidence file not found."))
 
 
-def unreadable(path: str, kind: str) -> SafeText:
-    """`could not read <path>: <class name>`; `kind` is the exception class name."""
+def unreadable(kind: str) -> SafeText:
+    """`could not read the manifest: <class name>`; `kind` is the exception class name."""
     from decoy_engine.safe_output import SafeText
 
-    where = path_text(path)
-    if where is None:
-        return cast(
-            "SafeText",
-            SafeText.literal_template(
-                "could not read the manifest: {kind}", texts={"kind": token_text(kind)}
-            ),
-        )
     return cast(
         "SafeText",
         SafeText.literal_template(
-            "could not read {where}: {kind}", texts={"where": where, "kind": token_text(kind)}
+            "could not read the manifest: {kind}", texts={"kind": token_text(kind)}
         ),
     )
 
 
-def unparsable(path: str) -> SafeText:
-    """`could not parse <file> as JSON: <fixed reason>`; no file shown for a URL-shaped path."""
+def unparsable() -> SafeText:
     from decoy_engine.safe_output import SafeText
 
-    where = file_name_text(path)
-    if where is None:
-        return cast("SafeText", SafeText.const("could not parse the manifest as JSON"))
-    return cast(
-        "SafeText",
-        SafeText.literal_template(
-            "could not parse {where} as JSON: not valid JSON", texts={"where": where}
-        ),
-    )
+    return cast("SafeText", SafeText.const("could not parse the manifest as JSON: not valid JSON"))
 
 
-def project_flag(code: str, project: str) -> SafeText:
-    """`<code>: cannot use --project <path>`."""
+def project_flag(code: str) -> SafeText:
+    """`<code>: cannot use --project`; the folder the user typed is not shown."""
     from decoy_engine.safe_output import SafeText
 
-    where = path_text(project)
-    if where is None:
-        body = cast("SafeText", SafeText.const("cannot use --project"))
-    else:
-        body = cast(
-            "SafeText",
-            SafeText.literal_template("cannot use --project {where}", texts={"where": where}),
-        )
-    return coded(code, body)
+    return coded(code, cast("SafeText", SafeText.const("cannot use --project")))
 
 
-def project_not_found(manifest: str | None, outside: bool) -> SafeText:
+def project_not_found(outside: bool) -> SafeText:
     """The manifest was written outside a project, or no marker sits above it."""
     from decoy_engine.safe_output import SafeText
 
     if outside:
         return cast(
             "SafeText",
-            SafeText.literal_template(
-                "{head} was written outside its Decoy project; pass --project with the project "
-                "folder.",
-                texts={"head": _head(manifest)},
+            SafeText.const(
+                "the manifest was written outside its Decoy project; pass --project with the "
+                "project folder."
             ),
         )
     return cast(
         "SafeText",
-        SafeText.literal_template(
-            "{head} records paths relative to a Decoy project, and no project marker was found "
-            "above it; pass --project with the project folder.",
-            texts={"head": _head(manifest)},
+        SafeText.const(
+            "the manifest records paths relative to a Decoy project, and no project marker was "
+            "found above it; pass --project with the project folder."
         ),
     )
 
 
-def project_mismatch(manifest: str | None) -> SafeText:
+def project_mismatch() -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
         "SafeText",
-        SafeText.literal_template(
-            "{head} is not where its run wrote it in this Decoy project (another project or "
-            "another place); verify it where the run wrote it.",
-            texts={"head": _head(manifest)},
+        SafeText.const(
+            "the manifest is not where its run wrote it in this Decoy project (another project "
+            "or another place); verify it where the run wrote it."
         ),
     )

@@ -23,9 +23,9 @@ from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_ENV, TEST_MASK
 
 runner = CliRunner()
 
-# One default `faker`, one `unique` `faker` and one default `categorical`.
-BY_VALUE = ("people", "first_name")
-BY_POSITION = (("people", "email"), ("people", "tier"))
+# One default `faker`, one `unique` `faker` and one default `categorical`. Engine 0.28.18 keys all
+# three by source value; only a rule inside a composite group still draws by position.
+BY_VALUE = (("people", "first_name"), ("people", "email"), ("people", "tier"))
 
 
 def _config(source: Path, target: Path) -> dict[str, Any]:
@@ -123,11 +123,7 @@ def test_run_json_names_the_draw_of_each_column(pipeline: Path) -> None:
     ran = runner.invoke(app, ["run", str(pipeline), "--json"])
     assert ran.exit_code == 0, ran.output
     doc = json.loads(ran.stdout)
-    assert _draws(doc["draws"]) == {
-        BY_VALUE: "by value",
-        BY_POSITION[0]: "by position",
-        BY_POSITION[1]: "by position",
-    }
+    assert _draws(doc["draws"]) == {key: "by value" for key in BY_VALUE}
     namespaces = {r["column"]: r.get("namespace") for r in doc["draws"]}
     assert namespaces == _stamped(pipeline)
 
@@ -137,11 +133,11 @@ def test_run_card_names_the_draw_of_each_column(pipeline: Path) -> None:
     ran = runner.invoke(app, ["run", str(pipeline)])
     assert ran.exit_code == 0, ran.output
     text = ran.output
-    assert "1 by value, 2 by position" in " ".join(text.split())
+    assert "3 by value, 0 by position" in " ".join(text.split())
     lines = {ln.split()[0]: " ".join(ln.split()[1:]) for ln in text.splitlines() if "." in ln[:20]}
     assert lines["people.first_name"] == "by value"
-    assert lines["people.email"] == "by position"
-    assert lines["people.tier"] == "by position"
+    assert lines["people.email"] == "by value"
+    assert lines["people.tier"] == "by value"
 
 
 def test_compile_explain_names_the_draw_of_each_column(pipeline: Path, tmp_path: Path) -> None:
@@ -155,8 +151,8 @@ def test_compile_explain_names_the_draw_of_each_column(pipeline: Path, tmp_path:
     columns = {c["name"]: c for t in json.loads(explained.stdout)["tables"] for c in t["columns"]}
     assert columns["first_name"]["draw"] == "by value"
     assert {n: c["namespace"] for n, c in columns.items() if c["draw"]} == _stamped(pipeline)
-    assert columns["email"]["draw"] == "by position"
-    assert columns["tier"]["draw"] == "by position"
+    assert columns["email"]["draw"] == "by value"
+    assert columns["tier"]["draw"] == "by value"
     assert columns["id"]["draw"] is None
     assert columns["group"]["draw"] is None
 
@@ -166,13 +162,84 @@ def test_compile_explain_names_the_draw_of_each_column(pipeline: Path, tmp_path:
         env={"COLUMNS": "200"},
     )
     assert human.exit_code == 0, human.output
-    assert "by value" in human.output and "by position" in human.output
+    assert "by value" in human.output
 
 
-def test_deterministic_false_is_by_position(
+_COMPOSITE = """decoy 1
+
+pipeline demo {
+  seed 42
+
+  mask people from csv("%s", header: true) to csv("%s") {
+    {first_name, last_name, email} : faker(composite_name_email) in n
+  }
+}
+"""
+
+
+@pytest.fixture
+def composite_pipeline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A valid composite group, compiled from `.decoy` text by the real compiler."""
+    from decoy.lang import compile_text
+
+    monkeypatch.setenv(TEST_MASK_SECRET_ENV, TEST_MASK_SECRET)
+    source = tmp_path / "people.csv"
+    pd.DataFrame(
+        {
+            "first_name": ["Ann", "Bob", "Cy"],
+            "last_name": ["Lee", "Roe", "Poe"],
+            "email": ["a@example.com", "b@example.com", "c@example.com"],
+        }
+    ).to_csv(source, index=False)
+    config = compile_text(_COMPOSITE % (source, tmp_path / "out.csv")).config
+    config["global_settings"] = {
+        **config.get("global_settings", {}),
+        "mask_secret_ref": TEST_MASK_SECRET_REF,
+    }
+    return write_config(tmp_path / "composite.yaml", config)
+
+
+_COMPOSITE_KEYS = {("people", c): "by value" for c in ("first_name", "last_name", "email")}
+
+
+def test_a_composite_is_by_value_on_every_surface(composite_pipeline: Path, tmp_path: Path) -> None:
+    """Engine 0.28.19 keys a composite group on the tuple of its members: no group is by position."""
+    ran = runner.invoke(app, ["run", str(composite_pipeline), "--json"])
+    assert ran.exit_code == 0, ran.output
+    assert _draws(json.loads(ran.stdout)["draws"]) == _COMPOSITE_KEYS
+
+    card = runner.invoke(app, ["run", str(composite_pipeline)], env={"COLUMNS": "200"})
+    assert card.exit_code == 0, card.output
+    assert "3 by value, 0 by position" in " ".join(card.output.split())
+    lines = {
+        ln.split()[0]: " ".join(ln.split()[1:]) for ln in card.output.splitlines() if "." in ln[:20]
+    }
+    for column in ("first_name", "last_name", "email"):
+        assert lines[f"people.{column}"] == "by value"
+
+    profile = _profile(composite_pipeline, tmp_path / "profile.json")
+    explained = runner.invoke(
+        app,
+        [
+            "validate",
+            "compile",
+            str(composite_pipeline),
+            "--explain",
+            "--json",
+            "--profile",
+            str(profile),
+        ],
+    )
+    assert explained.exit_code == 0, explained.output
+    columns = {c["name"]: c for t in json.loads(explained.stdout)["tables"] for c in t["columns"]}
+    assert {n: c["draw"] for n, c in columns.items()} == {
+        c: "by value" for c in ("first_name", "last_name", "email")
+    }
+
+
+def test_a_written_deterministic_false_on_a_plain_faker_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The opt-out the `positional` word lowers to shows as by position."""
     monkeypatch.setenv(TEST_MASK_SECRET_ENV, TEST_MASK_SECRET)
     source = tmp_path / "people.csv"
     pd.DataFrame({"id": [1, 2], "first_name": ["Ann", "Bob"]}).to_csv(source, index=False)
@@ -196,10 +263,9 @@ def test_deterministic_false_is_by_position(
         "targets": {"people": {"type": "file", "format": "csv", "path": str(tmp_path / "o.csv")}},
         "global_settings": {},
     }
-    path = write_config(tmp_path / "p.yaml", cfg)
-    ran = runner.invoke(app, ["run", str(path), "--json"])
-    assert ran.exit_code == 0, ran.output
-    assert _draws(json.loads(ran.stdout)["draws"]) == {("people", "first_name"): "by position"}
+    ran = runner.invoke(app, ["run", str(write_config(tmp_path / "p.yaml", cfg)), "--json"])
+    assert ran.exit_code == 1
+    assert "Remove `deterministic: false`" in ran.output
 
 
 def test_explain_keys_states_the_model() -> None:
@@ -337,3 +403,94 @@ def test_a_locale_in_the_default_namespace_never_prints(
     path = _two_faker_config(tmp_path, (None, None), locale=CANARY_LETTER)
     for result in _all_outputs(path):
         assert CANARY_LETTER not in result.output
+
+
+def _value_keyed_pipeline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """One column per case the `deterministic` option does not cover (engine 0.28.19)."""
+    monkeypatch.setenv(TEST_MASK_SECRET_ENV, TEST_MASK_SECRET)
+    source = tmp_path / "codes.csv"
+    pd.DataFrame(
+        {
+            "id": [1, 2, 3],
+            "gen_code": ["A00", "B20", "C34"],
+            "mask_code": ["A00", "B20", "C34"],
+            "drawn": ["x", "y", "z"],
+            "plain": ["x", "y", "z"],
+        }
+    ).to_csv(source, index=False)
+    code = {"code_set": "icd10", "chapter_preserve": False}
+    cfg = {
+        "version": 2,
+        "global_settings": {"mask_secret_ref": TEST_MASK_SECRET_REF},
+        "sources": {"codes": csv_source(source)},
+        "tables": [
+            {
+                "name": "codes",
+                "columns": [
+                    {"name": "id", "strategy": "passthrough"},
+                    {
+                        "name": "gen_code",
+                        "strategy": "code_set",
+                        "namespace": "cs_gen",
+                        "provider_config": {**code, "mode": "gen"},
+                    },
+                    {
+                        "name": "mask_code",
+                        "strategy": "code_set",
+                        "namespace": "cs_mask",
+                        "provider_config": {**code, "mode": "mask"},
+                    },
+                    {
+                        "name": "drawn",
+                        "strategy": "formula",
+                        "provider_config": {"formula": "value + str(randint(0, 9))"},
+                    },
+                    {
+                        "name": "plain",
+                        "strategy": "formula",
+                        "provider_config": {"formula": "value + '!'"},
+                    },
+                ],
+            }
+        ],
+        "targets": {"codes": {"type": "file", "format": "csv", "path": str(tmp_path / "o.csv")}},
+    }
+    return write_config(tmp_path / "vk.yaml", cfg)
+
+
+def test_code_set_gen_and_a_drawing_formula_draw_by_value_on_every_surface(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`code_set` in `gen` mode and a formula that names a draw function key on the source value;
+    `code_set` in `mask` mode and a formula with no draw give no draw. Neither has a
+    `deterministic` option, so a classifier that reads the option misses both."""
+    cfg = _value_keyed_pipeline(tmp_path, monkeypatch)
+    expected = {("codes", "gen_code"): "by value", ("codes", "drawn"): "by value"}
+
+    ran = runner.invoke(app, ["run", str(cfg), "--json"])
+    assert ran.exit_code == 0, ran.output
+    assert _draws(json.loads(ran.stdout)["draws"]) == expected
+
+    card = runner.invoke(app, ["run", str(cfg)], env={"COLUMNS": "200"})
+    assert card.exit_code == 0, card.output
+    assert "2 by value, 0 by position" in " ".join(card.output.split())
+    lines = {
+        ln.split()[0]: " ".join(ln.split()[1:]) for ln in card.output.splitlines() if "." in ln[:20]
+    }
+    assert lines["codes.gen_code"] == lines["codes.drawn"] == "by value"
+    assert "codes.mask_code" not in lines and "codes.plain" not in lines
+
+    profile = _profile(cfg, tmp_path / "profile.json")
+    explained = runner.invoke(
+        app,
+        ["validate", "compile", str(cfg), "--explain", "--json", "--profile", str(profile)],
+    )
+    assert explained.exit_code == 0, explained.output
+    columns = {c["name"]: c for t in json.loads(explained.stdout)["tables"] for c in t["columns"]}
+    assert {n: c["draw"] for n, c in columns.items()} == {
+        "id": None,
+        "gen_code": "by value",
+        "mask_code": None,
+        "drawn": "by value",
+        "plain": None,
+    }

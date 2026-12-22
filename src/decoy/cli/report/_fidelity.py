@@ -22,7 +22,7 @@ from decoy.cli.gate import config_failure_text
 from decoy.cli.gen import parse_joint_pairs
 from decoy.cli.io import pipeline_option, report_dest, resolve_pipeline
 from decoy.cli.report._shared import _write_out
-from decoy.safe_url import display_path
+from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text
 from decoy.ui.output import (
     OutputMode,
     emit_error,
@@ -286,10 +286,13 @@ def _fidelity(
     from decoy_engine.safe_output import SafeText
 
     state = setup_output(json_, quiet, verbose)
+    if operand_refused(source) or operand_refused(output):
+        # Each file's stem is the table identity the fallback reader gives it. Checked before a
+        # config is read, a warning is shown or anything is written; nothing is echoed.
+        emit_error(state, "report fidelity", operand_text(), code=TABLE_NAME_REFUSED)
+        raise typer.Exit(code=EXIT_INPUT)
     ref = resolve_pipeline(pipeline_config, state, "report fidelity")
     pipeline_path = ref.yaml if ref else None
-    source_str = display_path(source)
-    output_str = display_path(output)
 
     def _emit_error(message: SafeText | FallbackText, *, code: str | None = None) -> None:
         emit_error(
@@ -297,7 +300,6 @@ def _fidelity(
             "report fidelity",
             message,
             code=code,
-            context={"source": source_str, "output": output_str},
         )
 
     joint_pairs = parse_joint_pairs(joint)

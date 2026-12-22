@@ -13,8 +13,6 @@ from decoy._resources import ResourceError, read_fit_max_rows
 from decoy._safe_messages import (
     atomic_write_text,
     failure_text,
-    joined,
-    name_text,
     own_text,
     render,
 )
@@ -38,7 +36,6 @@ from decoy.cli.gen import (
     unreadable_text,
 )
 from decoy.cli.io import side_file_default
-from decoy.safe_url import display_path
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.theme import code, hint, success, warn
 
@@ -303,7 +300,6 @@ def fit(
             message,
             code=err_code,
             hint=hint_text,
-            context={"source": display_path(source)},
         )
 
     def _emit_dp_refused(refusal: Any) -> None:
@@ -465,10 +461,7 @@ def fit(
         missing_declared = sorted(set(column_schema) - set(dp_header))
         if missing_declared:
             _emit_error(
-                SafeText.literal_template(
-                    "declared DP column(s) not in the CSV: {names}.",
-                    texts={"names": joined([name_text(n) for n in missing_declared])},
-                ),
+                SafeText.const("declared DP column(s) not in the CSV."),
                 err_code="dp_schema_column_missing",
                 hint_text=SafeText.const(
                     "each --dp-number/--dp-flag/--dp-text column must name a column in the source CSV."

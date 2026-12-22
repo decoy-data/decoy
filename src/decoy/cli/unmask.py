@@ -37,7 +37,6 @@ from decoy.cli.io import (
     write_private_table,
 )
 from decoy.cli.reports import is_vault_code, vault_failure_text, vault_hint, vault_text
-from decoy.safe_url import display_path
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.theme import code, success, warn
 
@@ -154,7 +153,6 @@ def unmask(
             message,
             code=code,
             hint=hint_text,
-            context={"config": display_path(config)},
         )
 
     try:
@@ -182,7 +180,7 @@ def unmask(
     ]
     if table is not None:
         if table not in mask_tables:
-            _emit_error(vault_text.unmask_unknown_table(table, mask_tables))
+            _emit_error(vault_text.unmask_unknown_table(mask_tables))
             raise typer.Exit(code=EXIT_INPUT)
         target_table = table
     elif len(mask_tables) == 1:

@@ -62,7 +62,7 @@ def _plain(count: int) -> Witness:
     def check(record: dict[str, Any]) -> None:
         _delivered(count)(record)
         assert record["json"]["result"]["route"]["chunked"] is False
-        assert "chunked stream" not in record["json"]["native_route"]["label"]
+        assert not record["json"]["native_route"]["label"].startswith("chunked")
 
     return check
 
@@ -72,7 +72,7 @@ def _chunked(count: int) -> Witness:
         _delivered(count)(record)
         route = record["json"]["result"]["route"]
         assert route["chunked"] is True and route["execution_mode"] == "chunked"
-        assert record["json"]["native_route"]["label"].startswith("chunked stream")
+        assert record["json"]["native_route"]["label"].startswith("chunked (")
 
     return check
 

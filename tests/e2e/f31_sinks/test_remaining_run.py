@@ -322,16 +322,16 @@ def _chained(code: str, message: str):
 
 
 def test_value_free_replacement_has_the_fixed_message_and_no_chain() -> None:
-    """Mutation: copy `exc.message` into the replacement."""
-    from decoy_engine import reasons
+    """The replacement holds the registry text of its code, with no chain."""
+    from decoy_engine import ExecutionError, reasons
 
-    from decoy.cli.run._value_free import _UNREADABLE_MESSAGE, value_free_error
+    from decoy.cli.run._value_free import value_free_error
 
     code = reasons.runtime.CHUNKED_PASSTHROUGH_VALUE_UNREPRESENTABLE
     original = _chained(code, CANARY)
     replacement = value_free_error(original)
     assert replacement is not None and replacement is not original
-    assert replacement.message == _UNREADABLE_MESSAGE
+    assert replacement.message == ExecutionError(code=code).message
     assert replacement.code == code
     assert replacement.__cause__ is None and replacement.__context__ is None
     assert CANARY not in str(replacement)

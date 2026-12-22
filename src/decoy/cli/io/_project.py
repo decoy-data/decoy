@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import errno
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
 
@@ -45,12 +45,19 @@ class Project:
     `implicit` is True when no marker was found and `root` is the start folder. `skipped` lists
     `decoy.yaml` files with no `kind` key met on the walk (pipelines someone named that).
     `extra_keys` are marker keys other than `kind`, reserved and ignored.
+
+    `origin` says how the root was chosen (`flag`, `env`, a `marker` found by the walk, or the
+    start folder as a `fallback`) and `start` where a walk began (`cwd` or `config_dir`). A failed
+    run names the root by those two words, never by the path, so the lookup is the same whatever
+    the user typed. Neither takes part in equality.
     """
 
     root: Path
     implicit: bool = False
     skipped: tuple[Path, ...] = ()
     extra_keys: tuple[str, ...] = ()
+    origin: str = field(default="marker", compare=False)
+    start: str = field(default="cwd", compare=False)
 
 
 def _device(path: Path) -> int | None:
@@ -156,7 +163,7 @@ def _extra(parsed: dict[object, object]) -> tuple[str, ...]:
     return tuple(sorted(str(k) for k in parsed if k != "kind"))
 
 
-def _explicit_project(explicit: Path) -> Project:
+def _explicit_project(explicit: Path, via: str) -> Project:
     root = explicit.resolve()
     marker = root / MARKER_NAME
     found = _read_marker(marker)
@@ -165,21 +172,23 @@ def _explicit_project(explicit: Path) -> Project:
         raise PROJECT_NOT_FOUND.error(where=root)
     if parsed is None:
         raise PROJECT_MARKER_INVALID.error(path=marker)
-    return Project(root=root, extra_keys=_extra(parsed))
+    return Project(root=root, extra_keys=_extra(parsed), origin=via)
 
 
-def find_project(start: Path | None, explicit: Path | None) -> Project:
+def find_project(start: Path | None, explicit: Path | None, *, via: str = "flag") -> Project:
     """The project for a command.
 
     `explicit` (from `--project` or `DECOY_PROJECT`) must hold a valid trusted marker; no walk.
     Otherwise walk from `start` (the current folder when None), resolved: check it and each
     parent for a marker. The walk ends after the folder holding `.git` (a folder or a file), at a
     device change, and before `$HOME` when `start` is under it (`$HOME` is never a root). With no
-    marker the start folder is an implicit root. Raises `LayoutError`.
+    marker the start folder is an implicit root. Raises `LayoutError`. `via` says whether
+    `explicit` came from `--project` (`flag`) or `DECOY_PROJECT` (`env`); the project keeps it.
     """
     if explicit is not None:
-        return _explicit_project(explicit)
+        return _explicit_project(explicit, via)
     begin = (Path.cwd() if start is None else start).resolve()
+    began = "cwd" if start is None else "config_dir"
     home = _home()
     under_home = home is not None and (begin == home or home in begin.parents)
     skipped: list[Path] = []
@@ -191,14 +200,18 @@ def find_project(start: Path | None, explicit: Path | None) -> Project:
         if found is not None:
             parsed = _marker_mapping(marker, found.parsed)
             if parsed is not None:
-                return Project(root=folder, skipped=tuple(skipped), extra_keys=_extra(parsed))
+                return Project(
+                    root=folder, skipped=tuple(skipped), extra_keys=_extra(parsed), start=began
+                )
             skipped.append(marker)
         if os.path.lexists(folder / ".git"):
             break
         parent = folder.parent
         if parent != folder and _device(folder) != _device(parent):
             break
-    return Project(root=begin, implicit=True, skipped=tuple(skipped))
+    return Project(
+        root=begin, implicit=True, skipped=tuple(skipped), origin="fallback", start=began
+    )
 
 
 def _create_once(target: Path, data: bytes) -> bool:

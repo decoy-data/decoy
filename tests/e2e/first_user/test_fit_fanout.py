@@ -96,12 +96,13 @@ class TestFitFanout:
             "degrees": [[1, 3], [2, 1], [3, 1], [4, 1]],
         }
 
-    def test_at_c2_unknown_column_exits_usage_and_names_it(self, tmp_path: Path) -> None:
+    def test_at_c2_unknown_column_exits_usage_without_echoing_it(self, tmp_path: Path) -> None:
         src = _visits_csv(tmp_path)
         out = tmp_path / "snapshot.json"
         result = runner.invoke(app, ["fit", str(src), "-o", str(out), "--fanout", "nosuch"])
         assert result.exit_code == EXIT_INPUT
-        assert "nosuch" in result.output
+        assert "--fanout column(s) not in the CSV." in result.output
+        assert "nosuch" not in result.output
         assert not out.exists()
 
     def test_at_c2_fanout_with_epsilon_does_not_read_the_csv(
