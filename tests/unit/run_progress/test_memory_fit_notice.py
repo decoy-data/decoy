@@ -13,6 +13,7 @@ import pytest
 from decoy_engine.reasons import ReasonContext, ReasonRecord, route
 from rich.console import Console
 
+from decoy import _env_flags as env_flags
 from decoy.ui.output import OutputMode, OutputState
 from decoy.ui.progress import memory_fit_notice
 
@@ -66,9 +67,27 @@ def test_another_code_prints_nothing() -> None:
     assert err.getvalue() == ""
 
 
-@pytest.mark.parametrize("mode", [OutputMode.quiet, OutputMode.json])
-def test_quiet_and_json_runs_print_nothing(mode: OutputMode) -> None:
-    state, _out, err = _state(mode)
+def test_quiet_runs_print_nothing() -> None:
+    state, _out, err = _state(OutputMode.quiet)
+    memory_fit_notice(state)(_event())
+    assert err.getvalue() == ""
+
+
+def test_json_runs_print_the_line_on_stderr_and_nothing_on_stdout() -> None:
+    """Mutation: restore the JSON early return and this goes red."""
+    state, out, err = _state(OutputMode.json)
+    memory_fit_notice(state)(_event())
+    assert err.getvalue().count("\n") == 1
+    assert err.getvalue().startswith("Memory fit not proven: lower bound 100 bytes")
+    assert out.getvalue() == ""
+
+
+def test_an_all_child_told_quiet_by_its_parent_prints_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`--quiet` cannot ride with the child's `--json`, so the parent says it by environment."""
+    monkeypatch.setenv(env_flags.RUN_ALL_QUIET, "1")
+    state, _out, err = _state(OutputMode.json)
     memory_fit_notice(state)(_event())
     assert err.getvalue() == ""
 

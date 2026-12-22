@@ -295,7 +295,9 @@ def test_the_engine_registers_the_fit_warning_code() -> None:
     assert reasons.is_registered(_FIT_CODE)
 
 
-@pytest.mark.parametrize(("flags", "printed"), [((), True), (("--quiet",), False)])
+@pytest.mark.parametrize(
+    ("flags", "printed"), [((), True), (("--json",), True), (("--quiet",), False)]
+)
 def test_the_fit_warning_prints_one_stderr_line_on_a_non_terminal(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -341,3 +343,5 @@ def test_the_fit_warning_prints_one_stderr_line_on_a_non_terminal(
     else:
         assert lines == []
     assert "people" not in " ".join(lines)
+    if "--json" in flags:  # stderr only: stdout stays one document
+        assert json.loads(result.stdout)["command"] == "run"

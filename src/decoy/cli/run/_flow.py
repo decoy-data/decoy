@@ -8,6 +8,7 @@ from typing import NoReturn
 import typer
 from rich.text import Text
 
+from decoy._env_flags import RUN_ALL_QUIET
 from decoy._safe_messages import message_of
 from decoy.cli.exit_codes import parameter_is_input
 from decoy.cli.io import (
@@ -131,6 +132,8 @@ def _fan_out(ctx: RunContext) -> NoReturn:
     _note_leftover_scratch(ctx)
     _refuse_bad_argv_key(ctx)
     key = {"DECOY_MASTER_KEY": ctx.master_key} if ctx.master_key is not None else {}
+    if ctx.state.mode is OutputMode.quiet:
+        key[RUN_ALL_QUIET] = "1"  # the child runs with --json, which cannot carry --quiet
     run_all(
         ctx.state,
         ctx.cli,

@@ -39,6 +39,16 @@ def safe_env_flag(name: str, *, default: bool, unknown: bool) -> bool:
     return unknown
 
 
+# Set by `decoy run --all` on each child when the parent got `--quiet`. A child always runs with
+# `--json`, and `--quiet` cannot ride with it, so the choice goes by environment. Internal.
+RUN_ALL_QUIET = "DECOY_RUN_ALL_QUIET"
+
+
+def run_all_quiet() -> bool:
+    """True in an `--all` child whose parent was run with `--quiet`."""
+    return safe_env_flag(RUN_ALL_QUIET, default=False, unknown=False)
+
+
 def is_ci() -> bool:
     """True when `CI` is set to anything but empty or a false spelling (the CI convention)."""
     value = _spelling("CI")
