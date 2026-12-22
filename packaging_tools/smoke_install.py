@@ -126,9 +126,7 @@ def _stage_source(root: Path) -> Path:
         raise SystemExit("smoke: cannot read the git index of the checkout")
     for entry in listing.stdout.split(b"\0"):
         if entry.split(b" ", 1)[0] in (b"120000", b"160000"):
-            raise SystemExit(
-                "smoke: the index holds a symlink or submodule entry; refusing to build"
-            )
+            raise SystemExit("smoke: the index holds a symlink or submodule entry; refusing to build")
     copy = root / "source"
     export = subprocess.run(
         ["git", "-C", str(REPO_ROOT), "checkout-index", "-a", "-f", f"--prefix={copy}/"],
@@ -151,9 +149,7 @@ def _pair_paths(source: Path) -> tuple[Path, Path]:
     pem = source / relative / "release_key.pub.pem"
     signers = source / relative / sign_release._SIGNERS_NAME
     if not all(path.resolve().is_relative_to(source.resolve()) for path in (pem, signers)):
-        raise SystemExit(
-            "smoke: the pin pair is not inside the staged source; refusing to write it"
-        )
+        raise SystemExit("smoke: the pin pair is not inside the staged source; refusing to write it")
     return pem, signers
 
 
@@ -187,13 +183,7 @@ def _build_cli_wheel(version: str, wheels: Path, source: Path, pub: Path) -> Non
         encoding="utf-8",
     )
     init_py.write_text(
-        re.sub(
-            r'^__version__\s*=\s*"[^"]*"',
-            f'__version__ = "{version}"',
-            init_py.read_text(encoding="utf-8"),
-            count=1,
-            flags=re.M,
-        ),
+        re.sub(r'^__version__\s*=\s*"[^"]*"', f'__version__ = "{version}"', init_py.read_text(encoding="utf-8"), count=1, flags=re.M),
         encoding="utf-8",
     )
     pem_path, signers_path = _pair_paths(source)
@@ -212,9 +202,7 @@ def _tool_env(key: Path, source: Path) -> dict[str, str]:
                 PYTHONPATH=str(source / "src") + os.pathsep + str(source))  # fmt: skip
 
 
-def _run_build_bundle(
-    python_archive: Path, wheels: Path, out: Path, version: str, key: Path, source: Path
-) -> None:
+def _run_build_bundle(python_archive: Path, wheels: Path, out: Path, version: str, key: Path, source: Path) -> None:
     """Build and sign one bundle through `packaging_tools.smoke_stage`, which uses the one signing
     path (`_rel_inputs.stage`, then `finish_bundle`). It runs from the staged ``source``, so the
     bundle is built from the git index, never the working tree."""
@@ -226,9 +214,7 @@ def _run_build_bundle(
     )  # fmt: skip
 
 
-def _make_version_doc(
-    dist: Path, out: Path, base_url: str, version: str, key: Path, source: Path
-) -> None:
+def _make_version_doc(dist: Path, out: Path, base_url: str, version: str, key: Path, source: Path) -> None:
     subprocess.run(
         [sys.executable, "-m", "packaging_tools.make_version_document",
          "--version", version, "--min-supported", "0.1.0",
@@ -244,9 +230,7 @@ def _serve(directory: Path):
     The smoke serves release bytes that must never be reachable off-box: bind 127.0.0.1
     explicitly so the listener is not exposed on any other interface, rather than binding
     0.0.0.0 and relying on the caller to stay LAN-local."""
-    handler = lambda *a, **k: http.server.SimpleHTTPRequestHandler(
-        *a, directory=str(directory), **k
-    )  # noqa: E731
+    handler = lambda *a, **k: http.server.SimpleHTTPRequestHandler(*a, directory=str(directory), **k)  # noqa: E731
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     port = httpd.socket.getsockname()[1]
     t = threading.Thread(target=httpd.serve_forever, daemon=True)
@@ -258,21 +242,10 @@ def _serve(directory: Path):
         httpd.shutdown()
 
 
-def _install(
-    install_sh: Path,
-    *,
-    home: Path,
-    bindir: Path,
-    version_url: str,
-    pub: Path,
-    extra_env: dict | None = None,
-) -> subprocess.CompletedProcess:
-    env = _bundle_env(
-        DECOY_HOME=str(home),
-        DECOY_BIN_DIR=str(bindir),
-        DECOY_VERSION_URL=version_url,
-        DECOY_RELEASE_PUBKEY_FILE=str(pub),
-    )
+def _install(install_sh: Path, *, home: Path, bindir: Path, version_url: str, pub: Path,
+             extra_env: dict | None = None) -> subprocess.CompletedProcess:
+    env = _bundle_env(DECOY_HOME=str(home), DECOY_BIN_DIR=str(bindir),
+                      DECOY_VERSION_URL=version_url, DECOY_RELEASE_PUBKEY_FILE=str(pub))
     if extra_env:
         env.update(extra_env)
     return subprocess.run(["sh", str(install_sh)], env=env, capture_output=True, text=True)
@@ -294,9 +267,7 @@ def main(argv: list[str] | None = None) -> int:
     caller_wheels = Path(args.wheels).resolve()
     temp_dir = Path(tempfile.gettempdir()).resolve()
     if any(temp_dir.is_relative_to(path) for path in (REPO_ROOT, python_archive, caller_wheels)):
-        raise SystemExit(
-            "smoke: the temp dir (TMPDIR) is inside the checkout, --python-archive or --wheels; set TMPDIR elsewhere"
-        )
+        raise SystemExit("smoke: the temp dir (TMPDIR) is inside the checkout, --python-archive or --wheels; set TMPDIR elsewhere")
     root = Path(tempfile.mkdtemp(prefix="decoy-smoke-", dir=temp_dir)).resolve()
     _log(f"run folder {root}")
 
@@ -337,35 +308,19 @@ def main(argv: list[str] | None = None) -> int:
         home = root / "home"
         bindir = root / "bin"
         r = _install(install_sh, home=home, bindir=bindir, version_url=vurl, pub=pub)
-        check(
-            "case1.install",
-            r.returncode == 0,
-            r.stderr.strip().splitlines()[-1] if r.returncode else "",
-        )
+        check("case1.install", r.returncode == 0, r.stderr.strip().splitlines()[-1] if r.returncode else "")
         launcher = bindir / "decoy"
         if launcher.exists():
-            ver = subprocess.run(
-                [str(launcher), "--version"], env=_bundle_env(), capture_output=True, text=True
-            )
-            check(
-                "case1.version", ver.returncode == 0 and "0.1.0" in ver.stdout, ver.stdout.strip()
-            )
+            ver = subprocess.run([str(launcher), "--version"], env=_bundle_env(), capture_output=True, text=True)
+            check("case1.version", ver.returncode == 0 and "0.1.0" in ver.stdout, ver.stdout.strip())
             rundir = root / "run"
             rundir.mkdir()
             shutil.copy(source / "examples" / "generate_example.yaml", rundir / "gen.yaml")
-            run = subprocess.run(
-                [str(launcher), "run", "gen.yaml", "--json"],
-                cwd=rundir,
-                env=_bundle_env(),
-                capture_output=True,
-                text=True,
-            )
+            run = subprocess.run([str(launcher), "run", "gen.yaml", "--json"], cwd=rundir, env=_bundle_env(), capture_output=True, text=True)
             # A run writes into out/<pipeline>/<run id>/; the payload names the files it wrote.
             outputs = run_outputs(run.stdout, rundir) if run.returncode == 0 else None
             produced = any(path.name == "customers.csv" for path in outputs or [])
-            check(
-                "case1.run", produced, "customers.csv produced" if produced else run.stderr[-200:]
-            )
+            check("case1.run", produced, "customers.csv produced" if produced else run.stderr[-200:])
         else:
             check("case1.version", False, "no launcher")
             check("case1.run", False, "no launcher")
@@ -382,7 +337,6 @@ def main(argv: list[str] | None = None) -> int:
         sig = v1dir / "decoy-0.1.0-linux-x86_64.tar.gz.sig"
         orig_sig = sig.read_text()
         import base64
-
         key = serialization.load_pem_private_key(priv.read_bytes(), password=None)
         sig.write_text(base64.b64encode(key.sign(b"wrong")).decode())
         r = _install(install_sh, home=root / "h3", bindir=root / "b3", version_url=vurl, pub=pub)
@@ -398,23 +352,14 @@ def main(argv: list[str] | None = None) -> int:
         for f in nonat.glob("decoy-0.1.0-linux-x86_64.tar.gz*"):
             shutil.copy(f, nn_serve / "v0.1.0" / f.name)
         with _serve(nn_serve) as nnbase:
-            _make_version_doc(
-                nonat, nn_serve / "cli" / "version.json", nnbase, "0.1.0", priv, source
-            )
+            _make_version_doc(nonat, nn_serve / "cli" / "version.json", nnbase, "0.1.0", priv, source)
             h4 = root / "h4"
-            r = _install(
-                install_sh,
-                home=h4,
-                bindir=root / "b4",
-                version_url=f"{nnbase}/cli/version.json",
-                pub=pub,
-            )
+            r = _install(install_sh, home=h4, bindir=root / "b4",
+                         version_url=f"{nnbase}/cli/version.json", pub=pub)
             laid_down = (h4 / "current").exists()
-            check(
-                "case4.native_refusal",
-                r.returncode != 0 and "self-check FAILED" in r.stderr and not laid_down,
-                "nothing laid down" if not laid_down else "LAID DOWN (bad)",
-            )
+            check("case4.native_refusal",
+                  r.returncode != 0 and "self-check FAILED" in r.stderr and not laid_down,
+                  "nothing laid down" if not laid_down else "LAID DOWN (bad)")
 
         # CASE 5: real decoy upgrade 0.1.0 -> 0.2.0, then injected-failure rollback
         _log("building 0.2.0 bundle for upgrade ...")
@@ -467,9 +412,7 @@ def _make_no_native_bundle(work: Path, dist: Path, key_path: Path) -> Path:
     (stage / m.MANIFEST_SIG_NAME).write_text(sign_bytes(man_bytes, k))
     tarball = out / "decoy-0.1.0-linux-x86_64.tar.gz"
     _deterministic_tar_gz(stage, tarball)
-    (tarball.with_name(tarball.name + ".sha256")).write_bytes(
-        m.checksum_line(m.sha256_file(tarball), tarball.name)
-    )
+    (tarball.with_name(tarball.name + ".sha256")).write_bytes(m.checksum_line(m.sha256_file(tarball), tarball.name))
     sign_file(tarball, k)
     return out
 
@@ -478,23 +421,14 @@ def _run_upgrade_cases(bindir: Path, doc_url: str, check) -> None:
     launcher = bindir / "decoy"
     env = _bundle_env(DECOY_BIN_DIR=str(bindir))
     # real upgrade 0.1.0 -> 0.2.0 (doc fetched over file://, --url overrides the endpoint)
-    up = subprocess.run(
-        [str(launcher), "upgrade", "--url", doc_url], env=env, capture_output=True, text=True
-    )
+    up = subprocess.run([str(launcher), "upgrade", "--url", doc_url], env=env, capture_output=True, text=True)
     ver = subprocess.run([str(launcher), "--version"], env=env, capture_output=True, text=True)
-    check(
-        "case5.upgrade",
-        up.returncode == 0 and "0.2.0" in ver.stdout,
-        (up.stdout + up.stderr).strip().splitlines()[-1]
-        if up.returncode or "0.2.0" not in ver.stdout
-        else "0.1.0 -> 0.2.0",
-    )
+    check("case5.upgrade", up.returncode == 0 and "0.2.0" in ver.stdout,
+          (up.stdout + up.stderr).strip().splitlines()[-1] if up.returncode or "0.2.0" not in ver.stdout else "0.1.0 -> 0.2.0")
     # The rollback-on-injected-failure path is covered deterministically by the unit
     # test tests/unit/test_distribution.py::test_installer_rolls_back_on_post_swap_failure
     # (a real signed bundle + an injected post-swap failure -> current rolls back).
-    _log(
-        "[note] rollback-on-failure is asserted by the installer unit test (injected post-swap failure)."
-    )
+    _log("[note] rollback-on-failure is asserted by the installer unit test (injected post-swap failure).")
 
 
 # --- candidate mode (REL-GATE 5.4) ----------------------------------------------------------
@@ -619,7 +553,6 @@ class _Candidate(VerifiedInstall, ExtraChecks):
         path = self.root / name
         path.mkdir()
         return path
-
 
 def candidate_main(argv: list[str]) -> int:
     from decoy.distribution.targets import detect_target

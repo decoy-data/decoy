@@ -6,6 +6,7 @@ Each file uses its own random.Random(seed), so the bytes are the same on every r
 
 import csv
 import datetime as dt
+import math
 import random
 import sys
 from pathlib import Path
