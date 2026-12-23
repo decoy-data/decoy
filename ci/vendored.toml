@@ -78,8 +78,8 @@ commit = "096ecfeae3476fc451024481d173011145287a32"
 [[vendored]]
 engine_path = "tests/sentry/layout/_no_infer_scan.py"
 local_path = "tests/sentry/layout/_no_infer_scan.py"
-blob_sha256 = "f79ea68758485b3493b2545c0cf9f2b9a9c424d0d07afaa3ee3ab62130dc1892"
-commit = "c6b4ae4ef464ef118b2a68e94cd62033661eb82a"
+blob_sha256 = "ac007953cc6b7e8516aa59be18abe9636dfdced899121f28de440f51b8da4290"
+commit = "fe4286977c34e656424cc7bb95e8f699fcafb4f0"
 
 [[vendored]]
 engine_path = "tests/sentry/fa/__init__.py"
