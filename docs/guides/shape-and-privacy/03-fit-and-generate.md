@@ -37,7 +37,7 @@ signup_date (datetime), is_active (categorical)
 | `--rows N` | Fit on at most N rows. See [Large files](#large-files-the-row-limit). Not allowed with `--epsilon`. |
 | `--numeric-bins N` | Bins for each number column, a whole number from 2 to 1000. Works for the plain fit and for `--epsilon`. A DP fit uses N as the bin count. A plain fit uses N as the finest bin width it may use (the range divided by N) and keeps every bin at 0 or 10 or more rows, so it can write fewer bins than N. A column that keeps stored values or a quantile grid gets one bin. |
 | `--include-values` | Keep the real values of columns the profiler flags as sensitive. The file then holds real data. Not allowed with `--epsilon`. |
-| `--preserve-date COL=YYYY-MM-DD` | Count one date of a date column exactly and keep it out of that column's range and year bins. Repeatable, also for several dates of one column. Needs `--include-values` and a column named in `--parse-dates`. Not allowed with `--epsilon`. See [Placeholder dates](#placeholder-dates). |
+| `--preserve-date COL=YYYY-MM-DD` | Count one date of a date column exactly and keep it out of that column's range and year bins. Repeatable, also for several dates of one column. Needs `--include-values` and a column named in `--parse-dates` or `--date`. Not allowed with `--epsilon`. See [Placeholder dates](#placeholder-dates). |
 
 The source must be a CSV. The snapshot file is written readable by its owner
 only (mode 0600).
@@ -73,7 +73,9 @@ decoy fit orders.csv --integer quantity --decimal total=12,2 --date placed=%d/%m
   split at the last `=`, so declare a date column whose name holds `=` with its format:
   `--date "a=b=%Y-%m-%d"`.
 - Each column takes one declaration, and a column named in `--parse-dates` takes none.
-- A `--date` column cannot take `--preserve-date` yet. Use `--parse-dates` for that column.
+- A `--date` column takes `--preserve-date`. Write that date as `YYYY-MM-DD`, whatever FORMAT
+  the column has:
+  `--date end=%d/%m/%Y --include-values --preserve-date end=9999-12-31`.
 - A date before 1677-09-22 or after 2262-04-11 is still a date. The snapshot's `dtype` label
   for that column is then `object`.
 - A decimal cell with more than 15 digits is read as the nearest number a snapshot can hold.

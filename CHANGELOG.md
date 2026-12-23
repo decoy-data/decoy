@@ -12,6 +12,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 ### Added
 
 - **`decoy fit` can be told a column's type: `--integer`, `--decimal`, `--date`, `--text`.** A declared column is read as text and cast by its type, never guessed from its cells. A cell that does not fit stops the fit with `fit_declared_cell_invalid` and writes no snapshot. A fit with none of the four flags behaves as before. Not supported with `--epsilon`.
+- **`--preserve-date` accepts a column declared with `--date`**, not only one named in `--parse-dates`. The preserved date stays `YYYY-MM-DD`.
 
 ### Changed
 

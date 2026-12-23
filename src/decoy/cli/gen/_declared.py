@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from decoy._safe_messages import token_text
 from decoy._safe_slots import count_slot
+from decoy.cli.usage import date_flag_column
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
@@ -70,9 +71,10 @@ def declared_column(flag: str, position: int, operand: str) -> DeclaredColumn | 
         if matched is None:
             return None
         spec.update(precision=int(matched[1]), scale=int(matched[2]))
-    elif flag == "--date" and "=" in operand:
-        column, _, date_format = operand.rpartition("=")
-        spec = {"id": "date/strptime/v1", "format": date_format}
+    elif flag == "--date":
+        column = date_flag_column(operand)
+        if "=" in operand:
+            spec = {"id": "date/strptime/v1", "format": operand.rpartition("=")[2]}
     if not column.strip():
         return None
     try:
@@ -90,6 +92,8 @@ def apply_declared(
     A missing cell stays missing. Returns the failure of the first column with a cell outside its
     type, and raises nothing for data, so no exception ever holds a cell.
     """
+    if not declared:  # a fit without the flags must not load the casting package
+        return None
     from decoy_engine.declared_casting import compile_parser
 
     for entry in declared:

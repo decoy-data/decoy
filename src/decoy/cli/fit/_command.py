@@ -99,6 +99,7 @@ Examples:
   decoy fit visits.csv --parse-dates end --include-values --preserve-date end=9999-12-31
     Count the placeholder date 9999-12-31 exactly and keep it out of the
     range of end. Give the generate column `preserve_values: ["9999-12-31"]`.
+    `--date end` works here in place of `--parse-dates end`.
 
   decoy fit customers.csv --rows 100000
     Fit on a seeded random sample of 100,000 rows spread across the whole
@@ -288,9 +289,10 @@ def fit(
         help=(
             "Count one calendar date of a date column exactly and keep it out of the "
             "range and year bins of the column (repeatable). For a placeholder such as "
-            "9999-12-31. The column must be a date column (see --parse-dates). Needs "
-            "--include-values: the file then holds the exact count. State the same date "
-            "in `preserve_values` on the generate column. Not supported with --epsilon."
+            "9999-12-31. The column must be a date column (name it in --parse-dates or "
+            "--date). Needs --include-values: the file then holds the exact count. State the "
+            "same date in `preserve_values` on the generate column. Not supported with "
+            "--epsilon."
         ),
     ),
     json_: bool = typer.Option(

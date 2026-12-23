@@ -138,7 +138,8 @@ def _preserve_date_text() -> SafeText:
         "SafeText",
         SafeText.const(
             "--preserve-date was refused: each column must be a date column of the CSV "
-            "(name it in --parse-dates) and each date must be a calendar date, YYYY-MM-DD."
+            "(name it in --parse-dates or --date) and each date must be a calendar date, "
+            "YYYY-MM-DD."
         ),
     )
 
@@ -449,6 +450,7 @@ def fit_exact_snapshot(
         raise FitSourceError(_missing_columns_text("--parse-dates"))
 
     if preserve_values_by_column:
+        # A `--date` column is skipped on purpose: its declared cast already stored dates.
         _read_far_dates_as_calendar(
             df, [c for c in preserve_values_by_column if c in set(parse_dates)]
         )

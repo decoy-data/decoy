@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import builtins
 import json
 from pathlib import Path
 from typing import Any
@@ -12,7 +13,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy.cli.fit._args import _FitUsageError, _parse_declared
-from decoy.cli.gen import FitSourceError, _fit, declared_column, fit_exact_snapshot
+from decoy.cli.gen import FitSourceError, _declared, _fit, declared_column, fit_exact_snapshot
 from decoy.cli.gen._declared import FLAG_FORMATS
 
 runner = CliRunner()
@@ -176,3 +177,48 @@ def test_the_cell_refusal_carries_no_exception_context(tmp_path: Path, cells: li
     assert refused.value.code == "fit_declared_cell_invalid"
     assert refused.value.__cause__ is None
     assert refused.value.__context__ is None
+
+
+@pytest.mark.parametrize("operand", ["a", "a=%d/%m/%Y", "a=%d.%m.%Y", "a=b=%Y-%m-%d"])
+def test_rule_and_parser_name_the_same_column(operand: str) -> None:
+    from decoy.cli.usage import date_flag_column
+
+    entry = declared_column("--date", 1, operand)
+    assert entry is not None
+    assert date_flag_column(operand) == entry.column
+    trailing = declared_column("--date", 1, operand + "\n")
+    assert trailing is None or trailing.column != entry.column
+    assert date_flag_column("a=b=%Y-%m-%d") == "a=b"
+
+
+@pytest.mark.parametrize(
+    ("flag", "operand"),
+    [("--integer", "a"), ("--decimal", "a=5,2"), ("--date", "a"), ("--text", "a")],
+)
+def test_epsilon_refuses_each_declaration_flag(tmp_path: Path, flag: str, operand: str) -> None:
+    missing = str(tmp_path / "no-such-file.csv")
+    argv = ["fit", missing, "--epsilon", "1", "--delta", "1e-6", flag, operand, "--json"]
+    result = runner.invoke(app, argv)
+    assert result.exit_code == 2, result.output
+    doc = json.loads(result.stdout)
+    assert doc["code"] == "dp_mode_declared_types_unsupported"
+    assert doc["error"] == f"--epsilon and {flag} are mutually exclusive."
+
+
+def test_no_declaration_never_imports_declared_casting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    src = tmp_path / "t.csv"
+    src.write_text("a\n1\n", encoding="utf-8")
+    imported: list[str] = []
+    real = builtins.__import__
+
+    def spy(name: str, globals: Any = None, *args: Any, **kwargs: Any) -> Any:
+        # The engine loads the package for its own use; only the CLI's import counts.
+        if (globals or {}).get("__name__") == _declared.__name__:
+            imported.append(name)
+        return real(name, globals, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", spy)
+    fit_exact_snapshot(src, row_limit=1000)
+    assert "decoy_engine.declared_casting" not in imported

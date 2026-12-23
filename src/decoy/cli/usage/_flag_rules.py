@@ -80,13 +80,14 @@ NATIVE_NOT_A_CANDIDATE = "native_require_not_a_candidate"
 
 @dataclass(frozen=True)
 class FlagRule:
-    """One row: `flags[0]` and `flags[1]` under `kind`, in command `path`.
+    """One row: the operands of `flags` under `kind`, in command `path`.
 
-    `covered`: every value of `flags[0]` (a repeated `COLUMN=...` option) names a column that is
-    also a value of `flags[1]`.
+    `covered`: every column of `flags[0]` (a repeated `COLUMN=...` option) is a column of at
+    least one of the others.
 
-    `requires_any` is the one n-ary kind: `flags[0]` needs at least one of the others (two or
-    more). Every other kind takes exactly two operands."""
+    `requires_any`: `flags[0]` needs at least one of the others (two or more).
+
+    `covered` and `requires_any` are n-ary. Every other kind takes exactly two operands."""
 
     path: str
     kind: Kind
@@ -184,7 +185,12 @@ FLAG_RULES: tuple[FlagRule, ...] = (
     FlagRule("fit", "requires", ("--joint-max-cells", "--joint"), FIT_JOINT_MAX_CELLS),
     # After the `--epsilon` rows above, so a DP fit reports its own conflict first.
     FlagRule("fit", "requires", ("--preserve-date", "--include-values"), FIT_PRESERVE_DATE),
-    FlagRule("fit", "covered", ("--preserve-date", "--parse-dates"), FIT_PRESERVE_PARSE_DATES),
+    FlagRule(
+        "fit",
+        "covered",
+        ("--preserve-date", "--parse-dates", "--date"),
+        FIT_PRESERVE_PARSE_DATES,
+    ),
     FlagRule("fit", "requires", ("--delta", "--epsilon"), DP_NOT_SELECTED),
     FlagRule("fit", "requires", ("--dp-number", "--epsilon"), DP_NOT_SELECTED),
     FlagRule("fit", "requires", ("--dp-flag", "--epsilon"), DP_NOT_SELECTED),
@@ -257,32 +263,40 @@ def _templates() -> dict[Kind, Callable[[str, str], SafeText]]:
             texts={"first": token_text(first), "second": token_text(second)},
         )
 
-    def covered(first: str, second: str) -> SafeText:
-        return SafeText.literal_template(
-            "{first} needs each column named in {second}.",
-            texts={"first": token_text(first), "second": token_text(second)},
-        )
-
     return {
         "exclusive": exclusive,
         "requires": requires,
         "unless": unless,
-        "covered": covered,
     }
 
 
-def _any_text(first: str, others: Sequence[str]) -> SafeText:
-    """`first needs one of a, b or c.` for two or more alternatives, built from fixed templates."""
+def _or_text(names: Sequence[str]) -> SafeText:
+    """`a, b or c` from one or more operand names, built from fixed templates."""
     from decoy_engine.safe_output import SafeText
 
-    *head, last = (token_text(name) for name in others)
-    tail = (
-        SafeText.literal_template("{head} or {last}", texts={"head": joined(head), "last": last})
-        if head
-        else last
-    )
+    *head, last = (token_text(name) for name in names)
+    if not head:
+        return last
+    return SafeText.literal_template("{head} or {last}", texts={"head": joined(head), "last": last})
+
+
+def _any_text(first: str, others: Sequence[str]) -> SafeText:
+    """`first needs one of a, b or c.` for two or more alternatives."""
+    from decoy_engine.safe_output import SafeText
+
     return SafeText.literal_template(
-        "{first} needs one of {rest}.", texts={"first": token_text(first), "rest": tail}
+        "{first} needs one of {rest}.",
+        texts={"first": token_text(first), "rest": _or_text(others)},
+    )
+
+
+def _covered_text(first: str, others: Sequence[str]) -> SafeText:
+    """`first needs each column named in a or b.`"""
+    from decoy_engine.safe_output import SafeText
+
+    return SafeText.literal_template(
+        "{first} needs each column named in {rest}.",
+        texts={"first": token_text(first), "rest": _or_text(others)},
     )
 
 
@@ -295,6 +309,9 @@ class FlagRuleRefusal(TypedBadParameter):
         self.reason_code = rule.code
         if rule.kind == "requires_any":
             super().__init__(lambda: _any_text(names[0], names[1:]), ctx=ctx)
+            return
+        if rule.kind == "covered":
+            super().__init__(lambda: _covered_text(names[0], names[1:]), ctx=ctx)
             return
         first, second = names
         super().__init__(
@@ -351,13 +368,33 @@ def preserve_date_column(spec: str) -> str:
     return column if day else ""
 
 
-def _uncovered(ctx: typer.Context, first: _Param, second: _Param) -> bool:
-    """Whether a declared column of `first` is not among the values of `second`."""
-    named = set(ctx.params.get(second.name or "") or ())
-    return any(
-        column and column not in named
-        for column in map(preserve_date_column, ctx.params.get(first.name or "") or ())
-    )
+def date_flag_column(operand: str) -> str:
+    """The column of a `--date` operand, `COLUMN` or `COLUMN=FORMAT`: the text before the last
+    `=`, or the whole operand when it has none."""
+    column, equals, _ = operand.rpartition("=")
+    return column if equals else operand
+
+
+# How a `covered` operand's value names a column; any other operand's value is the column.
+_COLUMN_OF: dict[str, Callable[[str], str]] = {
+    "--preserve-date": preserve_date_column,
+    "--date": date_flag_column,
+}
+
+
+def _columns(ctx: typer.Context, param: _Param, operand: str) -> Iterable[str]:
+    column_of = _COLUMN_OF.get(operand, str)
+    return (column_of(value) for value in ctx.params.get(param.name or "") or ())
+
+
+def _uncovered(ctx: typer.Context, params: Sequence[_Param], operands: Sequence[str]) -> bool:
+    """Whether a column of the first operand is a column of none of the others."""
+    named = {
+        column
+        for param, operand in zip(params[1:], operands[1:], strict=True)
+        for column in _columns(ctx, param, operand)
+    }
+    return any(column and column not in named for column in _columns(ctx, params[0], operands[0]))
 
 
 def is_stdout_output(value: object) -> bool:
@@ -402,8 +439,7 @@ def check_flag_rules(ctx: typer.Context, path: str, rules: Sequence[FlagRule] = 
         given = [_given(ctx, p, o) for p, o in zip(params, rule.flags, strict=True) if p]
         wanted, rest = given[0], given[1:]
         if rule.kind == "covered":
-            first, second = (p for p in params if p is not None)
-            broken = wanted and _uncovered(ctx, first, second)
+            broken = wanted and _uncovered(ctx, [p for p in params if p is not None], rule.flags)
         elif rule.kind == "unless":
             broken = not wanted and not rest[0]
         elif rule.kind == "requires":
