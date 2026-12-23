@@ -16,7 +16,7 @@ from typing import Any
 import jsonschema
 import pandas as pd
 import pytest
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
 from decoy._row_sample import sample_positions
@@ -44,7 +44,7 @@ def _write(path: Path, columns: dict[str, Sequence[str]]) -> Path:
     return path
 
 
-def _fit(src: Path, out: Path, *extra: str) -> Any:
+def _fit(src: Path, out: Path, *extra: str) -> Result:
     return runner.invoke(app, ["fit", str(src), "-o", str(out), "--json", *extra])
 
 

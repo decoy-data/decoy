@@ -431,6 +431,10 @@ $ decoy fit [OPTIONS] SOURCE
 
 * `-o, --output PATH`: Where to write the snapshot JSON. Default: &lt;source&gt;.snapshot.json.
 * `--parse-dates TEXT`: Column(s) to parse as datetimes (repeatable). CSV carries no dtype, so date columns must be named explicitly. Not supported with --epsilon.
+* `--integer COLUMN`: Read COLUMN as whole numbers (repeatable). The column is never guessed from its cells; a cell such as 1.0 or a word stops the fit. Not supported with --epsilon.
+* `--decimal COLUMN=PRECISION,SCALE`: Read COLUMN as exact decimals with at most PRECISION digits (38 at most), SCALE of them after the point (repeatable). Not supported with --epsilon.
+* `--date COLUMN[=FORMAT]`: Read COLUMN as calendar dates, YYYY-MM-DD, or in FORMAT built from %Y, %m, %d and separators, such as %d/%m/%Y (repeatable). Not supported with --epsilon.
+* `--text COLUMN`: Read COLUMN as text, so codes keep their leading zeros (repeatable). Not supported with --epsilon.
 * `--joint TEXT`: Column pair &#x27;a,b&#x27; whose contingency table to capture (repeatable). Needed for `condition_on`. Not supported with --epsilon.
 * `--joint-max-cells N`: Keep up to N combinations per --joint pair (default 25, at most 1000); the rest fall into one count. Rare combinations can point at one person, so without --include-values a raised cap works only on pairs of plain categorical columns. Needs --joint.
 * `--rows N`: Fit on at most N rows. A larger file is cut to a random sample of N rows spread across the whole file, never the first N (fixed seed 42: the same file gives the same sample). Sensitive-column detection and the snapshot use the same sampled rows. Default: the fit.max_rows setting in settings.json, else 1000000. A whole number of 1 or more. Not supported with --epsilon (a DP fit uses every row and ignores the setting).
@@ -456,6 +460,12 @@ Examples:
 
   decoy fit customers.csv --output snapshot.json --parse-dates signup_date
     Treat signup_date as a datetime column.
+
+  decoy fit orders.csv --integer quantity --decimal total=12,2 \
+      --date placed=%d/%m/%Y --text zip
+    Declare column types. A declared column is read as text and cast by
+    its type, never guessed from its cells. A cell that does not fit
+    stops the fit and writes no snapshot.
 
   decoy fit customers.csv --joint state,tier
     Capture the (state, tier) contingency table so a statistical column

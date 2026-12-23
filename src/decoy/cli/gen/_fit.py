@@ -14,7 +14,7 @@ import io
 import os
 import re
 import warnings
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -170,7 +170,11 @@ def _declared_missing_error(
     )
 
 
-def _declared_cell_error(declared: Sequence[DeclaredColumn], df: Any, kept: Any) -> Any:
+def _declared_cell_error(
+    declared: Sequence[DeclaredColumn],
+    df: MutableMapping[str, Any],
+    kept: Sequence[int] | None,
+) -> FitSourceError | None:
     """Cast the declared columns of `df`; the refusal for a cell that does not fit, else None.
 
     `kept` holds the file positions of the sampled records (None for a whole file)."""

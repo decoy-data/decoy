@@ -49,6 +49,12 @@ Declare each column with `--dp-number`, `--dp-text` or `--dp-flag`, or pass
 A `--dp-*` flag was used without `--epsilon`. Add `--epsilon` and `--delta`, or
 remove the DP flags for a plain fit.
 
+### `dp_mode_declared_types_unsupported` (exit 2)
+
+`--integer`, `--decimal`, `--date` and `--text` belong to the plain fit. A DP fit declares a
+column with its own flags: `--dp-number`, `--dp-flag` or `--dp-text`. Use those with
+`--epsilon`, or remove `--epsilon` for a plain fit.
+
 ### `dp_mode_delta_required`
 
 `--epsilon` needs `--delta`. There is no default.

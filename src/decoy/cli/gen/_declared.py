@@ -5,13 +5,13 @@ DuckDB `read_csv(types=)`): the column is read as text and cast by its declared 
 that does not fit is an error. The cast is the engine's declared-casting parser, so `fit` and
 `run` read a declared value by one rule.
 
-This module imports no pandas; it calls methods on the frame it is given.
+This module imports no pandas: a frame is taken as its mapping of column name to column.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, MutableMapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING, Any, cast
@@ -82,7 +82,9 @@ def declared_column(flag: str, position: int, operand: str) -> DeclaredColumn | 
     return DeclaredColumn(flag, position, column, spec)
 
 
-def apply_declared(frame: Any, declared: Sequence[DeclaredColumn]) -> DeclaredFailure | None:
+def apply_declared(
+    frame: MutableMapping[str, Any], declared: Sequence[DeclaredColumn]
+) -> DeclaredFailure | None:
     """Cast each declared column of `frame`, whose declared columns were read as text, in place.
 
     A missing cell stays missing. Returns the failure of the first column with a cell outside its
@@ -111,7 +113,7 @@ def apply_declared(frame: Any, declared: Sequence[DeclaredColumn]) -> DeclaredFa
     return None
 
 
-def _store(frame: Any, entry: DeclaredColumn, values: list[Any]) -> None:
+def _store(frame: MutableMapping[str, Any], entry: DeclaredColumn, values: list[Any]) -> None:
     """Put the parsed values back in the dtype today's read gives the column."""
     missing = any(v is None for v in values)
     if entry.flag == "--date":

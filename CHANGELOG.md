@@ -9,6 +9,10 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ## [Unreleased]
 
+### Added
+
+- **`decoy fit` can be told a column's type: `--integer`, `--decimal`, `--date`, `--text`.** A declared column is read as text and cast by its type, never guessed from its cells. A cell that does not fit stops the fit with `fit_declared_cell_invalid` and writes no snapshot. A fit with none of the four flags behaves as before. Not supported with `--epsilon`.
+
 ### Changed
 
 - **`decoy run --explain-plan` prints the initial plan and stops (ROA C2).** **Breaking:** the flag no longer runs the job. It asks the engine for the plan the same run would start from, prints it and writes nothing: no target, run folder, `LATEST`, library record, evidence, report or notification. The human card is headed `Execution plan (not run)` and shows `Route` as the run card names it. When a run would measure memory before it picks a route, the plan says `Provisional`. `--fidelity`, `--check-output` and `--check-output-enforce` still reach the plan, because they change the route. `--evidence-out`, `--integrity-out`, `--notify`, `--vault`, `--result`, `--sample` and `--all` are refused with `usage.explain_plan_flag` (exit 2). `--json` prints `plan_only: true` and `execution_plan` (`route`, `route_reason`, `lane`, `chunk_class`, `chunk_class_reason`, `rejections`, `probe_required`) and no `result`. `report.execution_plan` is gone from run documents.

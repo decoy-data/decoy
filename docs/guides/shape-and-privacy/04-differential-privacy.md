@@ -84,6 +84,9 @@ Every column you release must be declared with a type:
 | `--dp-text COL` | A category column | `--dp-text state` |
 | `--dp-flag COL` | A true/false column | `--dp-flag is_active` |
 
+These are how a DP fit declares a column. The plain fit's `--integer`, `--decimal`, `--date`
+and `--text` are refused with `--epsilon` (`dp_mode_declared_types_unsupported`).
+
 ```bash
 decoy fit customers.csv --epsilon 1.0 --delta 0.000001 \
     --dp-number amount:0:500 --dp-text state --dp-text tier --dp-flag is_active \

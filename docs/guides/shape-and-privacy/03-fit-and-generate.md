@@ -28,6 +28,10 @@ signup_date (datetime), is_active (categorical)
 |---|---|
 | `-o, --output PATH` | Where to write the snapshot. Default is `<source>.snapshot.json`. |
 | `--parse-dates COL` | Treat a column as dates. Repeatable. CSV has no types, so you must name date columns. |
+| `--integer COL` | Read a column as whole numbers. Repeatable. See [Declare column types](#declare-column-types). Not allowed with `--epsilon`. |
+| `--decimal COL=PRECISION,SCALE` | Read a column as exact decimals. Repeatable. Not allowed with `--epsilon`. |
+| `--date COL[=FORMAT]` | Read a column as calendar dates, `YYYY-MM-DD` or in the format you give. Repeatable. Not allowed with `--epsilon`. |
+| `--text COL` | Read a column as text. Repeatable. Not allowed with `--epsilon`. |
 | `--joint a,b` | Also record how two columns go together. Repeatable. Needed for `condition_on`. |
 | `--joint-max-cells N` | Keep up to N combinations of each `--joint` pair (default 25, at most 1000). Needs `--joint`. Without `--include-values`, a cap above 25 works only when both columns are plain categories. See [Using `condition_on`](#using-condition_on). |
 | `--rows N` | Fit on at most N rows. See [Large files](#large-files-the-row-limit). Not allowed with `--epsilon`. |
@@ -37,6 +41,43 @@ signup_date (datetime), is_active (categorical)
 
 The source must be a CSV. The snapshot file is written readable by its owner
 only (mode 0600).
+
+### Declare column types
+
+Without a declaration, `fit` guesses a column's type from its cells. Declare it and the
+column is read as text and cast by that type, never guessed:
+
+```bash
+decoy fit orders.csv --integer quantity --decimal total=12,2 --date placed=%d/%m/%Y --text zip
+```
+
+| Declaration | A cell may be |
+|---|---|
+| `--integer COL` | A whole number with an optional sign, such as `42`, `042` or `-7`. Not `1.0`, `1e3`, a space or a group comma. |
+| `--decimal COL=PRECISION,SCALE` | A plain decimal with at most PRECISION digits (38 at most), at most SCALE of them after the point. Not `1e3`, `.5` or `5.`. |
+| `--date COL` | A real calendar date, `YYYY-MM-DD`. |
+| `--date COL=FORMAT` | A real calendar date in FORMAT: `%Y`, `%m` and `%d`, each once, with a separator between them, such as `%d/%m/%Y`. |
+| `--text COL` | Any text. Codes keep their leading zeros. |
+
+- A cell that does not fit stops the fit (exit 1, `fit_declared_cell_invalid`) and no
+  snapshot is written. `--json` carries `flag`, `position`, `invalid_cells`, `first_row` and
+  `reason`. `first_row` counts the CSV's records after the header from 1, not the lines of an
+  editor: a quoted value can span lines and blank lines are skipped. Neither the message nor
+  the JSON names the column or repeats a cell, so the column is named by its flag and position:
+  `--decimal column 2` is the second `--decimal` on the command line.
+- A blank cell, `NA`, `NULL` and the other usual missing-value words are missing cells, as
+  for any column.
+- With `--rows`, only the sampled records are read, so a bad cell outside the sample is not
+  seen.
+- `--integer` and `--text` take the whole value as the column name. `--decimal` and `--date`
+  split at the last `=`, so declare a date column whose name holds `=` with its format:
+  `--date "a=b=%Y-%m-%d"`.
+- Each column takes one declaration, and a column named in `--parse-dates` takes none.
+- A `--date` column cannot take `--preserve-date` yet. Use `--parse-dates` for that column.
+- A date before 1677-09-22 or after 2262-04-11 is still a date. The snapshot's `dtype` label
+  for that column is then `object`.
+- A decimal cell with more than 15 digits is read as the nearest number a snapshot can hold.
+  A fit without a declaration can differ there, by more than the last digit.
 
 ### Placeholder dates
 
