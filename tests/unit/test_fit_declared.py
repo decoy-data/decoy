@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import builtins
 import json
+from collections.abc import Mapping, Sequence
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pandas as pd
@@ -213,11 +215,17 @@ def test_no_declaration_never_imports_declared_casting(
     imported: list[str] = []
     real = builtins.__import__
 
-    def spy(name: str, globals: Any = None, *args: Any, **kwargs: Any) -> Any:
+    def spy(
+        name: str,
+        globals: Mapping[str, object] | None = None,
+        locals: Mapping[str, object] | None = None,
+        fromlist: Sequence[str] = (),
+        level: int = 0,
+    ) -> ModuleType:
         # The engine loads the package for its own use; only the CLI's import counts.
         if (globals or {}).get("__name__") == _declared.__name__:
             imported.append(name)
-        return real(name, globals, *args, **kwargs)
+        return real(name, globals, locals, fromlist, level)
 
     monkeypatch.setattr(builtins, "__import__", spy)
     fit_exact_snapshot(src, row_limit=1000)
