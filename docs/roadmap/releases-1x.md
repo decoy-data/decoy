@@ -486,6 +486,9 @@ owner cut the releases into the four sections below. Each section says which row
 (decided 2026-12-22) PIP-NATIVE-EXTRA and PYPI left 1.3 and wait for a customer request; installs are
 the curl download and the container image.
 
+The no-guessing program (remove pandas, retire legacy paths, stop run-time type inference) has its rows
+in [no-guessing.md](no-guessing.md). They are ranked first in 1.x planning after V1 (decided 2026-12-22).
+
 The releases after 1.0 come in five sections. Sections 1 to 4 are in this order; Section 5 runs beside
 them:
 
