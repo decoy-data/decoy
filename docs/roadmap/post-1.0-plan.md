@@ -97,7 +97,8 @@ Owner 2026-11-22 (scope cut): rows 36, 29 and 32c, F09 rotation and remap (79b),
 | 1.x, between two minors, after the routing program | TNR-ROUTES (the `execution/` package moves touch every open branch, so they land while few branches are open) | [health](groups/health.md) |
 | 1.6 (before or inside) and 1.9 (were 1.2 and 1.7: the identifiers minor and the masking options minor) | TNR-DESCRIPTORS and TNR-REDACT-CATALOG, before the minors that add identifiers and masking options add more copied tables | [health](groups/health.md) |
 | 1.x, with the minor that next touches each function | the other three TNR-LIFECYCLE functions (`_build_seed_envelope`, `train_and_evaluate`, `_mask_chunk_native`) | [health](groups/health.md) |
-| 1.x, last | STRUCTURE-REVIEW (CLI pass; the engine pass ran 2026-11-25). It grades what is left after the TNR rows and lists the 2.0 items | [health](groups/health.md) |
+| 1.x, fill, each with the row named in its After column | TNR-OOC-PASS, TNR-CHECK-TABLE, TNR-POSTCHECK-ONE, TNR-REASON-CATALOG, TNR-STAGE-DIR, TNR-CLI-PUBLISH, TNR-CLI-RUN-STATE, TNR-CLI-COMMANDS (structure review pass 2, 2026-12-23; no release chosen yet) | [health](groups/health.md) |
+| 1.x, last | STRUCTURE-REVIEW (the end-of-1.x pass; the engine pass ran 2026-11-25, and a second engine pass and an early CLI pass ran 2026-12-23). It grades what is left after the TNR rows and lists the 2.0 items | [health](groups/health.md) |
 | 1.3 | 61b DELIV best-effort and exit 6 (1.0 refuses `best_effort` at validate) | [run](groups/run.md) |
 | On request (decided 2026-12-22) | PIP-NATIVE-EXTRA | [release](groups/release.md) |
 | 1.x | OOC-QUARANTINE, then OOC-DATE-BUCKET | [run](groups/run.md) |
