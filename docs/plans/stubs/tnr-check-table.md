@@ -62,7 +62,7 @@ relative order of the names that `checks_passed` lists today.
 - Every `check_*` function exported by `plan/checks/` and `plan/_checks*.py` is in the table exactly
   once, or in a short named list of helpers.
 
-**Choke point and guard.** Rule: a plan check runs only through the table. Guard: a sentry that fails on a direct
+**Prevention (choke point and guard).** Rule: a plan check runs only through the table. Guard: a sentry that fails on a direct
 `check_*(...)` call in `plan/_compile.py` or in any module that is not the walker. Mutation that must
 turn it red: call one check directly from `compile_plan`. With the names produced by the walk, the
 drift found here cannot recur.

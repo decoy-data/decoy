@@ -68,7 +68,7 @@ to DuckDB, scratch use and cleanup on failure, for every fixture of both lanes.
 - Peak scratch and peak memory within 5% of the step-1 record on the largest fixture.
 - An import test: no module in `execution/out_of_core/` imports `_runner` except the package entry.
 
-**Choke point and guard.** Rule: the shared steps of a table pass live in one function. Guard: a sentry that fails when
+**Prevention (choke point and guard).** Rule: the shared steps of a table pass live in one function. Guard: a sentry that fails when
 two modules of `execution/out_of_core/` import each other, with today's pairs as a shrink-only
 baseline. Mutation that must turn it red: add `from ... import _runner` back to the pass module. A
 second guard, shared with TNR-DEAD-PRIVATE: a `src` function whose only callers are tests fails.

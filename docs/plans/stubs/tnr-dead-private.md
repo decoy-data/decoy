@@ -60,7 +60,7 @@ and marker class; the three delegates; the two misfiled modules; the check digit
   the copy serves.
 - The model-pack golden test passes through `ModelPackLoader`.
 
-**Choke point and guard.** Rule: `src` holds no function that only tests call. Guard: the no-production-caller sentry
+**Prevention (choke point and guard).** Rule: `src` holds no function that only tests call. Guard: the no-production-caller sentry
 from the maintenance candidates, with today's set as a shrink-only baseline. Mutation that must turn
 it red: add a private function with one caller under `tests/`. For check digits: a sentry on the
 doubling loop pattern outside `checksums.py`.

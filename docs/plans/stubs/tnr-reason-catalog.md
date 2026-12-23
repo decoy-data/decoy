@@ -58,7 +58,7 @@ REG-RENUMBER check stay the proof.
 - The golden dump is byte-equal after every slice.
 - The registry and release-pin tests pass with no baseline change.
 
-**Choke point and guard.** Rule: a code is declared once, in a catalog file, and everything else is derived. Guard: a
+**Prevention (choke point and guard).** Rule: a code is declared once, in a catalog file, and everything else is derived. Guard: a
 sentry that fails on a hand-written `__all__` in a catalog module and on a `_partN.py` file name.
 Mutation that must turn it red: add a `_part4.py`. To remove the cause, the module size census treats a
 pure declaration table as data, with a stated ceiling, so a growing namespace is not cut by

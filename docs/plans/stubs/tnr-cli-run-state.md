@@ -62,7 +62,7 @@ gives the engine one run request; if it lands first, the CLI options map onto it
 - The step-1 matrix.
 - A test that `decoy.mask` and `decoy run` produce equal output files for the same config.
 
-**Choke point and guard.** Rule: run state is either a frozen option or a phase result. Guard: a shrink-only cap on the
+**Prevention (choke point and guard).** Rule: run state is either a frozen option or a phase result. Guard: a shrink-only cap on the
 number of `RunContext` fields while it is taken apart, then a sentry that fails on attribute
 assignment to a run-state object outside its constructor. Mutation that must turn it red: add a field
 to `RunContext`.

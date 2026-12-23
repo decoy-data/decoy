@@ -64,7 +64,7 @@ path that cleans up today.
 - The existing file-access sentries and the fault-matrix tests pass with no baseline growth.
 - A descriptor-leak test over create, fail and reclaim for both stage kinds.
 
-**Choke point and guard.** Rule: stage file operations exist in one class. Guard: extend the file-access module
+**Prevention (choke point and guard).** Rule: stage file operations exist in one class. Guard: extend the file-access module
 registry so that the low-level calls (`os.open` with a `dir_fd`, `os.rename`, `os.unlink`) are allowed
 in the core module only. Mutation that must turn it red: call `os.rename` from `_scratch.py`.
 

@@ -62,7 +62,7 @@ text.
 - The step-1 refusals at every slice.
 - The no-traceback and safe-text sentries pass with no baseline growth.
 
-**Choke point and guard.** Rule: only the root handler exits the process for a refusal. Guard: a shrink-only count of
+**Prevention (choke point and guard).** Rule: only the root handler exits the process for a refusal. Guard: a shrink-only count of
 `raise typer.Exit` outside the handler module, and the one-error-emitter baseline at zero. Mutation
 that must turn it red: add `raise typer.Exit(code=2)` to a command.
 

@@ -62,7 +62,7 @@ fail-closed result when a check cannot run.
 - A test per switch that asserts the exact set of check ids that ran.
 - The leak check finds a planted value through every entry point that could find it before.
 
-**Choke point and guard.** Rule: a post-mask check is registered in one registry and run by one engine. Guard: a sentry
+**Prevention (choke point and guard).** Rule: a post-mask check is registered in one registry and run by one engine. Guard: a sentry
 that fails when a module under `validation/`, `validators/` or `verification/` defines a check that
 the registry does not list. Mutation that must turn it red: add a check function that a runner calls
 directly.

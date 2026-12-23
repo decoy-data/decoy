@@ -63,7 +63,7 @@ table.
 - The step-2 fault matrix, equal on the old and new stage, then on the new stage alone.
 - The existing delivery and atomic-writer sentries pass with smaller baselines.
 
-**Choke point and guard.** Rule: a run output is published by the engine. Guard: a CLI sentry that allows `os.rename`,
+**Prevention (choke point and guard).** Rule: a run output is published by the engine. Guard: a CLI sentry that allows `os.rename`,
 `os.replace`, `os.link` and directory `fsync` only in a short named module list, shrink-only.
 Mutation that must turn it red: call `os.replace` from `cli/io/_delivery.py`.
 
