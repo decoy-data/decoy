@@ -31,8 +31,8 @@ starts with CLOSED, MERGED or DONE. Maintenance rows never hold a group.
 | 16 Build | 24ze, 46, 53 | Maintenance | none |
 
 The three added rows are open 1.0 rows that the checklist did not know: PRE-FREEZE changes flags and
-reason codes before the freeze, and NO-OWN-VALUE and GEO-KEEP change masked output. They are a
-proposal; the owner confirms which groups they hold.
+reason codes before the freeze, and NO-OWN-VALUE and GEO-KEEP change masked output. The owner
+confirmed these holds on 2026-12-23.
 
 With these lines, the open 1.0 rows that still hold a group are 90 (groups 1 and 5), 92 (group 15),
 PRE-FREEZE (5 and 11), NO-OWN-VALUE and GEO-KEEP (5).
