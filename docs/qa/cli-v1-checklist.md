@@ -4,7 +4,9 @@ Status: current
 
 Roadmap row 92a (CLI-QA-CHECKLIST). Written 2026-11-15 from CLI `origin/main` `5628920`
 (`src/decoy/cli/`, `docs/cli-reference.md`, `README.md`, `docs/`) and the roadmap track (old section 5.3; now the group files under `docs/roadmap/groups/`). Not yet
-run.
+run. Reconciled with the roadmap group files on 2026-12-23
+([record](../records/2026-12-23-cli-qa-checklist-reconciliation.md)): the "Waits on rows" lines, the
+**1.x** marks and the checks that were still marked **Not built.** after their row closed.
 
 This file lists what the V1 `decoy` CLI must do, grouped by feature group, and the check a QA pass
 runs for each promise. It sits beside the engine checklist (`E:docs/qa/`, 18 sections), which tests
@@ -22,8 +24,9 @@ described in [beta-program.md](beta-program.md) (roadmap row QA-BETA).
 ## When a group is ready for QA
 
 Owner rule (2026-11-11, standing): QA runs only on a feature group that is V1 complete. A group is
-ready when every row in its "Waits on rows" line has a State that starts with `MERGED` or `DONE` in
-the roadmap track. Never run part of a group, so no check is run twice. Repo-wide scans
+ready when every row in its "Waits on rows" line is closed: the row has left its group file under
+`docs/roadmap/groups/` (a finished row is deleted there), or its State starts with `CLOSED`, `MERGED`
+or `DONE`. A row named in brackets on that line does not hold the group. Never run part of a group, so no check is run twice. Repo-wide scans
 (pip-audit, semgrep, gitleaks) file their findings against the group and wait for its pass.
 
 Some rows never hold a group, although checks cite them:
@@ -38,7 +41,9 @@ Some rows never hold a group, although checks cite them:
 - Rows 6 (WIN-RUNNER) and 89 (WIN-FEAS) decide only the Windows cells. A Windows cell is blocked
   until row 89 clears Windows for V1 and row 6 provides the runner; the other platforms run.
 - Rows marked DEFERRED or PARKED by the owner are out of V1.
-- Moved to 1.x QA (owner 2026-11-22): SCAN-08 (row 29), SCAN-09 and LIB-04 (rows 30 and 36), DLV-03 and the best-effort half of DLV-02 (row 61b), and the exit 6 trigger in EXIT-02. These checks stay in this file, marked **1.x**, and run when their 1.x release is built. The distribution families of row 24q (normal, lognormal, exponential, poisson, beta, zipf) have no check yet; one is added with their 1.x row. V1 QA does not wait on these rows.
+- A row in a Maintenance table never holds a group: it merges at any time and gates no release
+  (rows 24ze, 46, 47 and 53 today).
+- Moved to 1.x QA (owner 2026-11-22): SCAN-08 (row 29), SCAN-09 and LIB-04 (rows 30 and 36), DLV-03 and the best-effort half of DLV-02 (row 61b), and the exit 6 trigger in EXIT-02. These checks stay in this file, marked **1.x**, and run when their 1.x release is built. Marked on 2026-12-23, because their rows are now Later rows: INST-16 (row 90a), INST-18 (78), SCAN-10 (31), SCAN-11 (32), SCAN-14 (80), SCAN-16 (81), DLV-07 (85), DLV-08 (64), DLV-09 (64b), DLV-10 (86), DLV-11 (87), KEY-08 (83), KEY-09 (79b), EVD-08 (72), EVD-09 (70), LIB-06 (38) and LIB-10 (42). The distribution families of row 24q (normal, lognormal, exponential, poisson, beta, zipf) have no check yet; one is added with their 1.x row. V1 QA does not wait on these rows.
 
 A check whose surface is not built yet is marked **Not built.** Its command names come from the
 row's plan and are corrected here when the row merges, before the group's pass.
@@ -49,22 +54,22 @@ Sixteen groups, 208 checks.
 
 | # | Group | Ids | Roadmap group | Waits on rows |
 |---|---|---|---|---|
-| 1 | [Install, version and upgrade](#1-install-version-and-upgrade) | INST-01 to INST-20 | release | 18, 47, 76, 78, 88, 90, 90a, 91 |
+| 1 | [Install, version and upgrade](#1-install-version-and-upgrade) | INST-01 to INST-20 | release | 18, 76, 88, 90, 91 (78 and 90a are 1.x; 47 is Maintenance) |
 | 2 | [Projects, init and layout](#2-projects-init-and-layout) | PROJ-01 to PROJ-19 | config | 24, 24e, 24o, 24t, 32b |
 | 3 | [Validate and the pre-run gate](#3-validate-and-the-pre-run-gate) | GATE-01 to GATE-20 | config | 19, 20, 20b, 22, 23, 24a, 24b, 24e, 24k, 24o, 24zf |
-| 4 | [Scan](#4-scan) | SCAN-01 to SCAN-17 | scan | 22, 24c, 24e, 27, 30, 31, 32, 32a, 56, 80, 81 (29 and 36 are 1.x) |
-| 5 | [Mask run](#5-mask-run) | RUN-01 to RUN-21 | run | 19, 20, 21b, 24d, 24e, 24zb, 24zd, 24zh, 38, 57, 61a, 62, 63, 63a, 90, 95 |
-| 6 | [Delivery, run result, resume and connectors](#6-delivery-run-result-resume-and-connectors) | DLV-01 to DLV-12 | connect | 24t, 61, 62, 64, 64b, 66, 85, 86, 87 |
-| 7 | [Keys and secrets](#7-keys-and-secrets) | KEY-01 to KEY-09 | mask | 24zb, 65, 73, 79, 83 |
+| 4 | [Scan](#4-scan) | SCAN-01 to SCAN-17 | scan | 22, 24c, 24e, 27, 32a, 56 (29, 30, 31, 32, 36, 80 and 81 are 1.x) |
+| 5 | [Mask run](#5-mask-run) | RUN-01 to RUN-21 | run | 19, 20, 21b, 24d, 24e, 24zb, 24zd, 24zh, 57, 61a, 62, 63, 63a, 90, 95, PRE-FREEZE, NO-OWN-VALUE, GEO-KEEP (38 is 1.x) |
+| 6 | [Delivery, run result, resume and connectors](#6-delivery-run-result-resume-and-connectors) | DLV-01 to DLV-12 | connect | 24t, 61, 62, 66 (61b, 64, 64b, 85, 86 and 87 are 1.x) |
+| 7 | [Keys and secrets](#7-keys-and-secrets) | KEY-01 to KEY-09 | mask | 24zb, 65, 73, 79 (79b and 83 are 1.x) |
 | 8 | [Unmask, tokenize and the vault](#8-unmask-tokenize-and-the-vault) | REV-01 to REV-12 | mask | 21, 24e, 24zh, 79 |
 | 9 | [Fit and generation](#9-fit-and-generation) | GEN-01 to GEN-16 | generate | 24e, 24f, 24g, 24j, 24l, 24m, 24o, 24s, 24w, 24x, 24y, 24zc |
-| 10 | [Evidence and reports](#10-evidence-and-reports) | EVD-01 to EVD-13 | trust | 21, 24e, 24o, 37, 39, 65, 66, 70, 72 |
-| 11 | [Exit codes and the output contract](#11-exit-codes-and-the-output-contract) | EXIT-01 to EXIT-09 | run | 17, 24a, 24zf, 61, 62 |
-| 12 | [Local record library and job logs](#12-local-record-library-and-job-logs) | LIB-01 to LIB-10 | library | 30, 34, 35, 37, 38, 39, 40, 41, 42 (36 is 1.x) |
+| 10 | [Evidence and reports](#10-evidence-and-reports) | EVD-01 to EVD-13 | trust | 21, 24e, 24o, 37, 39, 65, 66 (70 and 72 are 1.x) |
+| 11 | [Exit codes and the output contract](#11-exit-codes-and-the-output-contract) | EXIT-01 to EXIT-09 | run | 17, 24a, 24zf, 61, 62, PRE-FREEZE |
+| 12 | [Local record library and job logs](#12-local-record-library-and-job-logs) | LIB-01 to LIB-10 | library | 34, 35, 37, 39, 40, 41 (30, 36, 38 and 42 are 1.x) |
 | 13 | [CI integration](#13-ci-integration) | CI-01 to CI-06 | health | 20b, 24e, 62 |
 | 14 | [Settings, notifications and telemetry](#14-settings-notifications-and-telemetry) | OPS-01 to OPS-06 | config | 63a, 65, 66, 71 |
 | 15 | [Help, explain and docs truth](#15-help-explain-and-docs-truth) | DOC-01 to DOC-10 | health | 24e, 24o, 56, 75, 92 |
-| 16 | [Release build and repo health](#16-release-build-and-repo-health) | BLD-01 to BLD-08 | health | 5, 5b, 5c, 7, 18, 24ze, 46, 53, 76 |
+| 16 | [Release build and repo health](#16-release-build-and-repo-health) | BLD-01 to BLD-08 | health | 5, 5b, 5c, 7, 18, 76 (24ze, 46 and 53 are Maintenance) |
 
 The row index at the end lists every track row that touches the CLI and the checks that cover
 it, and the rows no check covers.
@@ -176,9 +181,9 @@ row 94 after publication.
 | INST-13 | **RC.** Bundle contents: `NOTICE`, `LICENSE`, the SBOM | none | Present; the license is FSL-1.1-ALv2 with the licensor counsel confirmed; the SBOM lists the runtime's packages | 88, 90, 93 | |
 | INST-14 | `sh install.sh uninstall` | 0 | Removes the runtime and launcher; leaves `qa-proj` untouched | 90 | |
 | INST-15 | **RC.** In an interactive terminal with a newer version on the endpoint and no check inside the cadence window: `decoy info`; then `decoy --no-update-check info` and `decoy info` with `DECOY_NO_UPDATE_CHECK=1` | 0, 0, 0 | One notice line on stderr only in the first; none in the others; the request carries no data, identifiers or telemetry | 91 | |
-| INST-16 | Container image: `docker run <image>:1.0.0 --version` with no license variable, then with it; `id -u` inside; the `-ner` tag | tbd | **Not built.** Refuses without the license acceptance; runs with it; non-root user; the `-ner` tag carries the NER model; the image is pinned by digest | 90a | |
+| INST-16 | Container image: `docker run <image>:1.0.0 --version` with no license variable, then with it; `id -u` inside; the `-ner` tag | tbd | **Not built.** **1.x.** Refuses without the license acceptance; runs with it; non-root user; the `-ner` tag carries the NER model; the image is pinned by digest | 90a | |
 | INST-17 | **RC** for the replay of the install-dependent cells (INST-01, 03, 04, 06). INST-01 to INST-06 and INST-14 on the build that carries the `installer.py` split | none | Same results as before the split | 47 | |
-| INST-18 | The CLI environment report from F10 on two hosts | tbd | **Not built.** Prints engine compatibility, seed protocol, provider and pool digests; comparing two hosts names each difference | 78 | |
+| INST-18 | The CLI environment report from F10 on two hosts | tbd | **Not built.** **1.x.** Prints engine compatibility, seed protocol, provider and pool digests; comparing two hosts names each difference | 78 | |
 | INST-19 | `decoy doctor`, then `decoy doctor --json`, on a healthy install; then `decoy doctor` and `decoy doctor --json` again after removing the native companion | 0, 0, 3, 3 | Each requirement listed. After the removal both forms are refused by the runtime guard before `doctor` runs: exit 3, a plain-text `decoy: native companion check FAILED ...` line on stderr naming `decoy upgrade --force`, and nothing on stdout, `--json` included (`src/decoy/distribution/runtime_guard.py:23,38-42`, `src/decoy/__main__.py:252-255`). See the EXIT-04 open point | 88, 90 | |
 | INST-20 | `decoy models list`, then `decoy models install --help` | 0, 0 | The models are listed; the install help names its options; nothing is downloaded | 88 | |
 
@@ -189,7 +194,7 @@ Open points:
 
 ## 2. Projects, init and layout
 
-What it covers: projects (`decoy project`), `decoy init` and its wizard, where a run writes
+What it covers: projects (`decoy project`), `decoy init` (presets and the scan scaffold; the guided wizard was stopped), where a run writes
 (`out/<pipeline>/<run-id>/`, `LATEST`, `current`), `--out-dir`, `run` with no argument and
 `run --all`, and private file modes. Source: `docs/project-layout.md`.
 
@@ -210,8 +215,8 @@ What it covers: projects (`decoy project`), `decoy init` and its wizard, where a
 | PROJ-13 | From another folder: `decoy --project qa-proj run mask-basic --mask-secret env:QA_SECRET`, and `decoy run mask-basic --mask-secret env:QA_SECRET` with `DECOY_PROJECT=qa-proj` | 0, 0 | Both run the project's pipeline and write under its `out/` | 24t | |
 | PROJ-14 | `decoy project show --json`; `decoy project list .. --json` | 0, 0 | Root and pipelines listed | 24t | |
 | PROJ-15 | After groups 4, 5 and 8 run: list the working directory | none | No loose files: scan output, reports, unmask and detokenize output land in the pipeline folder or next to their input; no stray `logs/` folder | 24e, 24t | |
-| PROJ-16 | `decoy init` with no argument in a terminal inside the project; then with `--json` | tbd | **Not built.** The wizard scans the source with the selected detectors, writes the YAML and walks each section and column to confirm or reject; `--json` with no name exits 1 | 32b | |
-| PROJ-17 | After a run with post-scan findings, the wizard's findings step | tbd | **Not built.** Each finding is shown to confirm or reject | 32b | |
+| PROJ-16 | `decoy init mask-scan --source data/t1.csv --has-header --json`; then `decoy init --json` | 0, 1 | The first scans the source and writes `pipelines/mask-scan/pipeline.decoy`: every suggested rule ends with `?` and has a short note, and the JSON names the sources, the suggestion counts and the detectors that ran. The second is refused: it asks for a pipeline name. The guided wizard of row 32b was stopped (decided 2026-11-19); this is the 1.0 surface | 32b | |
+| PROJ-17 | After PROJ-16: `decoy validate mask-scan` | 1 | Fails and lists each line that is still marked `?`, with the hint to check the rule and remove the mark. The wizard's findings step was not built (row 32b stopped, decided 2026-11-19) | 32b | |
 | PROJ-18 | `stat` every file Decoy wrote in groups 2 to 10 that can hold values: outputs, vault, token store, `--include-values` snapshot, evidence, records | none | Files 0600 and folders 0700 on Linux and macOS; on Windows, owner-only ACLs (Windows cell per rows 6 and 89) | 24, 89 | |
 | PROJ-19 | In `qa-proj`: `decoy convert pipelines/mask-basic/pipeline.yaml -o pipelines/mask-basic/pipeline.decoy`, then `decoy fmt pipelines/mask-basic/pipeline.decoy` | 0, 0 | Convert writes the program; fmt prints it in the canonical layout; the YAML is unchanged | 24t | |
 
@@ -260,14 +265,14 @@ What it covers: `decoy scan SOURCES...`, `scan fields`, `scan show`, `scan diff`
 | SCAN-07 | `decoy scan diff old.json new.json --strict` where `new` adds a high-PII field; then `decoy scan diff old.json old.json --strict` with no drift; then `decoy scan diff - -`; then `decoy scan diff --latest old.json new.json` | 4, 0, 1, 2 | Drift is a finding; no drift is clean; both inputs from stdin is refused; `--latest` with OLD and NEW is a usage error with code `usage.scan_diff_latest` | 27 | |
 | SCAN-08 | `decoy scan data/t1.csv --has-header --emit-config`; `--compare <baseline>` | tbd | **Not built.** **1.x.** A starter pipeline YAML; a drift report against the baseline | 29 | |
 | SCAN-09 | Save a scan snapshot to the library, reference it as the pipeline's baseline, run | tbd | **Not built.** **1.x.** The run's evidence carries the snapshot hash | 30, 36 | |
-| SCAN-10 | Opt-in distribution capture, then a run whose output drifts past the set percentage, in strict mode | tbd | **Not built.** The breach blocks publication; outside strict mode it warns | 31 | |
-| SCAN-11 | `on_drift: fail` with a source that drifted from the baseline; then `on_drift: warn` | tbd | **Not built.** The run refuses at start; with `warn` it warns and runs | 32 | |
-| SCAN-12 | Scan with defaults; enable the classifier, then NER, per pipeline; remove spaCy and scan with NER on | tbd | **Not built.** Default is regex only and says so; the scan report and run result name each detector, model and version; without spaCy, an install line for the `ner` extra and a non-zero exit | 32a | |
+| SCAN-10 | Opt-in distribution capture, then a run whose output drifts past the set percentage, in strict mode | tbd | **Not built.** **1.x.** The breach blocks publication; outside strict mode it warns | 31 | |
+| SCAN-11 | `on_drift: fail` with a source that drifted from the baseline; then `on_drift: warn` | tbd | **Not built.** **1.x.** The run refuses at start; with `warn` it warns and runs | 32 | |
+| SCAN-12 | `decoy scan data/t1.csv --has-header`; `decoy scan data/t1.csv --has-header --detectors classifier --json`; in an install without spaCy, `decoy scan data/t1.csv --has-header --detectors ner` | 0, 0, 1 | Default is regex only and the summary says so; with the classifier the `detectors` list names each source with its model id and version; without spaCy the scan is refused with `provider.ner_spacy_not_installed` and the hint `decoy models install ner`, before any row is read | 32a | |
 | SCAN-13 | Read every scan, report and help text for the retired product name | none | Pinned by the residual sentry, the banned-text registry and the runtime-output test (row 56) | 56 | |
-| SCAN-14 | A run with strict-drift publication blocking configured and a drifted source | tbd | **Not built.** No output is published; the reason is named | 80 | |
+| SCAN-14 | A run with strict-drift publication blocking configured and a drifted source | tbd | **Not built.** **1.x.** No output is published; the reason is named | 80 | |
 | SCAN-15 | `decoy list disguises`; then every id `decoy list templates` prints, given to `decoy init --preset ... --json` | 0, 0, 0 | The disguise tip points at `decoy list templates`, not at disguise ids; every template id is accepted | 24e | |
-| SCAN-16 | A pipeline that applies a disguise from `decoy list disguises` | tbd | **Not built.** The engine applies it, with the selector precedence row 81 sets | 81 | |
-| SCAN-17 | The model-install command, online and with a copied model file on an offline host; a NER post-scan finding with the default policy, then with fail opted in | tbd | **Not built.** The model installs both ways; the finding warns by default and fails the run only when opted in | 32a | |
+| SCAN-16 | A pipeline that applies a disguise from `decoy list disguises` | tbd | **Not built.** **1.x.** The engine applies it, with the selector precedence row 81 sets | 81 | |
+| SCAN-17 | `decoy models list`; `decoy models install ner --yes`; on an offline host `decoy models install ner --from <folder of wheels> --yes`; then a NER post-scan finding with the default policy, and with fail opted in | 0, 0, 0 | The list shows each model as available with its version, or the reason and the fix; the model installs both ways and the result notes that the environment is no longer a certified DP row; the finding warns by default and fails the run only when opted in | 32a | |
 
 Open points:
 
@@ -293,7 +298,7 @@ sections 02, 11 and 15 own the routes. Every run below passes `--mask-secret env
 | RUN-09 | `decoy run mask-basic --native`; `decoy run gen-basic --native`; `decoy run <passthrough config> --native` on a table masked only with passthrough | 0, 1, 1 | Runs with compiled-kernel evidence; refused up front; refused after the run with no output written | 90 | |
 | RUN-10 | A pipeline with a `subset:` block: `decoy run`, then `decoy run --no-subset`, then `decoy run --chunked` | 0, 0, 1 | Masks the subset only; masks every row and prints `subset: not applied (--no-subset)`; `--chunked` refused | 57 | |
 | RUN-11 | `decoy subset <pipeline> --dry-run`; `decoy subset <pipeline> -o subset-out`; `decoy subset <pipeline> -o <non-empty folder>` on an existing non-empty folder | 0, 0, 1 | Counts only, nothing written; Parquet plus `subset-manifest.json`; refused | 57 | |
-| RUN-12 | `decoy run mask-basic --sample 100` over CSV, delimited, fixed-width and Parquet sources | tbd | **Not built.** Output goes to scratch, never to the targets; same behaviour on every format | 38, 63 | |
+| RUN-12 | `decoy run mask-basic --mask-secret env:QA_SECRET --sample 100` over CSV, delimited, fixed-width and Parquet sources | 0 | Output goes to `.decoy/scratch/sample-<id>/`, never to the targets or `out/`; `LATEST` and `current` do not move; same behaviour on every format | 38, 63 | |
 | RUN-13 | `decoy validate <config>` and `decoy run <config>` on two tables whose targets resolve to one file; and Python `decoy.mask()` | 1, 1 | Refused before any read, naming both tables | 24zh | |
 | RUN-14 | `date_shift` with no mask secret: `decoy run`, `decoy run --chunked`, and Python `decoy.mask()` | 1, 1 | Each refused with `keyed_strategy_requires_secret` before reading a source | 24zb | |
 | RUN-15 | `decoy run mask-basic --duckdb-source t1=data/t1.duckdb`; add: `decoy run mask-basic --duckdb-source t1=data/t1.duckdb --evidence-out ev.json` | 0, 2 | Unchanged after the run split: reads the relation read-only (the database file's hash is unchanged); the second is a usage error with code `usage.duckdb_evidence_out` | 95 | |
@@ -307,22 +312,22 @@ sections 02, 11 and 15 own the routes. Every run below passes `--mask-secret env
 ## 6. Delivery, run result, resume and connectors
 
 What it covers: stage-then-deliver (strict and best-effort), the run result document and exit 6,
-table-level resume, cloud targets, PostgreSQL source and target, SFTP. Most of it is **Not built.**
+table-level resume, cloud targets, PostgreSQL source and target, SFTP. Strict delivery, the run result and the capacity exit are built; the rest is **1.x** and **Not built.**
 Today the CLI runs with `delivery_mode="in_place"` (`src/decoy/cli/exit_codes.py:131-138`).
 
 | Id | Command | Exit | Expected | Rows | Pass/fail |
 |---|---|---|---|---|---|
-| DLV-01 | `mask-fk` in strict delivery, with the child table's delivery forced to fail | tbd | **Not built.** No target is published; staged files removed; non-zero exit | 61 | |
+| DLV-01 | Make a folder named `child.masked.csv` inside `build/`, then `decoy run mask-fk --mask-secret env:QA_SECRET --out-dir build --json` | 3 | The child table cannot be delivered, so no target is published: `build/` holds no parent output and no staged file, the result's `delivery` is `strict` with outcome `nothing`, and the error names `publication_failed` | 61 | |
 | DLV-02 | `decoy validate` and `decoy run` on `mask-fk` with `delivery: best_effort`, in YAML and in `.decoy` | 1, 1 | **Built for V1** (code `delivery_best_effort_unreleased`; the 1.x half is not built). V1: refused at validate with a coded error, before any read, in both file kinds. 1.x (row 61b): the parent is delivered and the child withheld; exit 6; the run result lists both | 61, 61b, 62 | |
 | DLV-03 | `decoy run --all` where one child exits 6 | tbd | **Not built.** **1.x.** The summary counts it as 6, not 3 (CLI #270 keeps a child's 6); a child that exits 6 needs row 61 | 24t, 61 | |
 | DLV-04 | `decoy run mask-fk` with targets under two different roots in one run | 1 | Refused under the local single-root rule | 61 | |
-| DLV-05 | `decoy run mask-basic --json`; read the run result document | tbd | **Not built.** `decoy-run-result/v1`: status, exit code, reason codes, tables; value-free; the shape matches the REL-GATE snapshot | 62, 66 | |
+| DLV-05 | `decoy run mask-basic --mask-secret env:QA_SECRET --json --result result.json`; read `result.json` | 0 | `decoy-run-result/v1`: status, exit code, route, delivery, tables, checks, warnings and failure; value-free; the shape matches the REL-GATE snapshot | 62, 66 | |
 | DLV-06 | `decoy run mask-big` where a worker runs out of memory | 5 | Reported as a capacity failure, not a crash (capacity widening) | 62 | |
-| DLV-07 | `kill -9` a run of `mask-fk` after the parent table finishes; `decoy run --resume <run dir>`; then resume after editing the config | tbd | **Not built.** The parent is kept and the child reruns from its start; with a changed config the resume is refused | 85 | |
-| DLV-08 | An `s3://` target, then a `gs://` target; then the same with the cloud extra not installed | tbd | **Not built.** Staged under the run prefix and published through the conditional pointer; without the extra, exit 1 and the install line | 64 | |
-| DLV-09 | A `type: postgres` source with a value-free connection reference | tbd | **Not built.** Reads the listed tables; the connection string never appears in any output | 64b | |
-| DLV-10 | A PostgreSQL target | tbd | **Not built.** Staging, constraints, indexes and sequences restored, atomic publish; the type-mapping report separates exact, normalized, lossy and unsupported | 86 | |
-| DLV-11 | An SFTP target; a scan of a cloud source; a subset against cloud | tbd | **Not built.** Each works; connector errors name types, not SDK text | 87 | |
+| DLV-07 | `kill -9` a run of `mask-fk` after the parent table finishes; `decoy run --resume <run dir>`; then resume after editing the config | tbd | **Not built.** **1.x.** The parent is kept and the child reruns from its start; with a changed config the resume is refused | 85 | |
+| DLV-08 | An `s3://` target, then a `gs://` target; then the same with the cloud extra not installed | tbd | **Not built.** **1.x.** Staged under the run prefix and published through the conditional pointer; without the extra, exit 1 and the install line | 64 | |
+| DLV-09 | A `type: postgres` source with a value-free connection reference | tbd | **Not built.** **1.x.** Reads the listed tables; the connection string never appears in any output | 64b | |
+| DLV-10 | A PostgreSQL target | tbd | **Not built.** **1.x.** Staging, constraints, indexes and sequences restored, atomic publish; the type-mapping report separates exact, normalized, lossy and unsupported | 86 | |
+| DLV-11 | An SFTP target; a scan of a cloud source; a subset against cloud | tbd | **Not built.** **1.x.** Each works; connector errors name types, not SDK text | 87 | |
 | DLV-12 | `decoy run mask-basic --json` on a run that fails with an engine refusal | 1 | The error carries its reason code and a value-free message through the F29 consumers | 66 | |
 
 Open points:
@@ -344,8 +349,8 @@ missing, external secret adapters and key versions. Engine section 05 owns deriv
 | KEY-05 | `decoy run mask-basic` with a keyed strategy and no secret given anywhere | 1 | Refused before any source read | 24zb, 73 | |
 | KEY-06 | `decoy run gen-basic --mode generate` with `DECOY_MASTER_KEY=<63 hex chars>`; `decoy run gen-basic --mode generate` with a good key and no `--key-label`; `decoy run gen-basic --mode generate --key-label <label>` with the same key and label on two hosts | 2, 2, 0 | The first two are refused; bitwise-identical generated output. The key never goes on the command line | 73 | |
 | KEY-07 | Run groups 5 and 8 with `--verbose`, `--json`, `--evidence-out` and `--notify`; search all output for the secret | none | The secret appears nowhere | 65, 73 | |
-| KEY-08 | A secret ref through each external adapter (HashiCorp Vault, AWS and GCP Secret Manager, Azure Key Vault) | tbd | **Not built.** Resolves; a failure names the adapter and ref, never the secret | 83 | |
-| KEY-09 | Evidence after a keyed run; a key rotation with impact preview and remap | tbd | **Not built.** `key_version` recorded for every keyed strategy; rotation shows the impact before it remaps | 79 | |
+| KEY-08 | A secret ref through each external adapter (HashiCorp Vault, AWS and GCP Secret Manager, Azure Key Vault) | tbd | **Not built.** **1.x.** Resolves; a failure names the adapter and ref, never the secret | 83 | |
+| KEY-09 | Evidence after a keyed run; a key rotation with impact preview and remap | tbd | **Not built.** **1.x.** `key_version` recorded for every keyed strategy; rotation shows the impact before it remaps | 79, 79b | |
 
 ## 8. Unmask, tokenize and the vault
 
@@ -405,9 +410,9 @@ Engine section 18 owns reason codes and the run result model.
 | EVD-04 | `decoy report show ev.json`; `decoy report render ev.json -o r.html`; `decoy report render ev.json --format markdown -o r.md` | 0, 0, 0 | Each renders; sweep clean over both files | 21 | |
 | EVD-05 | `decoy report fidelity src.csv out.csv --mode report`, `decoy report fidelity src.csv out.csv --mode warn --min-grade A --fail-on-warning` and `decoy report fidelity src.csv out.csv --mode fail --min-grade B` on an output that misses both grades | 0, 4, 4 | Report mode passes, the other two are findings; warnings (`null_drift`, `kind_drift`) print in the terminal; no "PASS" beside a failing grade | 24e, 24o | |
 | EVD-06 | Copy a masked `mask-basic` output, put one made-up address back into `contact`, then `decoy report integrity <copy> --source data/t1.csv --config pipelines/mask-basic/pipeline.yaml`; then `decoy report integrity <clean output> --source data/t1.csv --config pipelines/mask-basic/pipeline.yaml` | 4, 0 | A finding naming `contact` and no value; then clean | 24e | |
-| EVD-07 | After a run: the evidence and run-result records in the library, then `library show` | tbd | **Not built.** Both records exist and display | 37, 39 | |
-| EVD-08 | Verify a signed manifest offline with the public key; tamper with it; verify with a revoked key | tbd | **Not built.** Passes; fails; refused | 72 | |
-| EVD-09 | The support bundle command | tbd | **Not built.** A pseudonymised bundle the user can read before sending; never uploaded; sweep clean | 70 | |
+| EVD-07 | After a run: `decoy library list`, then `decoy library show <id>` for the evidence record and for the run-result record | 0, 0 | The list holds one `evidence` and one `run-result` record for the run; each shows its envelope and payload schema (`cli-evidence/v1`, `decoy-run-result/v1`) | 37, 39 | |
+| EVD-08 | Verify a signed manifest offline with the public key; tamper with it; verify with a revoked key | tbd | **Not built.** **1.x.** Passes; fails; refused | 72 | |
+| EVD-09 | The support bundle command | tbd | **Not built.** **1.x.** A pseudonymised bundle the user can read before sending; never uploaded; sweep clean | 70 | |
 | EVD-10 | `decoy run mask-basic --mask-secret env:QA_SECRET --json` on a run that fails validation and whose source holds marker tokens: sweep stdout, stderr, `--json`, evidence, notifications and spans | 1 | Sweep clean (shared safe output) | 65 | |
 | EVD-11 | `decoy run mask-basic --json` on a run that fails mid-table | 3 | One error object with the reason code; progress lines only on stderr | 66 | |
 | EVD-12 | `decoy report fidelity` on `mask-fk` source and output | 0 | Hashed key columns are marked intended, not flagged as drift; no joint score across id spaces | 24e | |
@@ -440,21 +445,22 @@ Open points:
 
 ## 12. Local record library and job logs
 
-What it covers: the local record store under `.decoy/` (LIB L1b to L5b). Rows 34 to 42 build it; most
-of the surface is **Not built.** Command names come from the LIB plan.
+What it covers: the local record store under `.decoy/` (LIB L1b to L5b). Rows 34 to 42 build it. The
+store, its records and the `decoy library` commands are built; scan snapshots (LIB-04), sample-run
+records (LIB-06) and job logs (LIB-10) are **1.x** and **Not built.**
 
 | Id | Command | Exit | Expected | Rows | Pass/fail |
 |---|---|---|---|---|---|
 | LIB-01 | Write records while killing the process mid-write | none | No torn record; the store opens | 34 | |
 | LIB-02 | After any run, list scratch under `.decoy/` | none | Scratch removed on every exit path, on each OS lane | 34, 38 | |
-| LIB-03 | Corrupt one record, then run `decoy library fsck` | tbd | **Not built.** The check names the record; the library lists the rest in degraded mode | 35 | |
+| LIB-03 | Append a byte to one file under `.decoy/library/objects/`, then `decoy library fsck`; then `decoy library list` | 4, 0 | The check reports `object_corrupt` with the object's path and exits with findings; the list still shows every record from the index | 35 | |
 | LIB-04 | Save two scans to the library | tbd | **Not built.** **1.x.** Both stored as scan snapshots and listed | 30, 36 | |
-| LIB-05 | A run with evidence | tbd | **Not built.** An evidence record and a run-result record are stored | 37 | |
-| LIB-06 | A sample run | tbd | **Not built.** A sample-run record; its scratch is removed | 38 | |
-| LIB-07 | `decoy library list`, `decoy library show`, `decoy library diff`, `decoy library ref`, `decoy library export`, `decoy library path` | tbd | **Not built.** Each works on the records from LIB-04 to LIB-06; sweep clean | 39 | |
-| LIB-08 | `decoy library prune` and `decoy library clean` | tbd | **Not built.** A record another record references is kept | 40 | |
-| LIB-09 | `decoy run mask-big` in a terminal, then with `--json` | tbd | **Not built.** Progress on stderr from the engine progress events; stdout unchanged under `--json` | 41 | |
-| LIB-10 | Any run, then read its job log | tbd | **Not built.** One log per run; sweep clean and no secret | 42 | |
+| LIB-05 | `decoy run mask-basic --mask-secret env:QA_SECRET`; then `decoy library list`; then `decoy run mask-basic --mask-secret env:QA_SECRET --no-library` | 0, 0, 0 | The first run stores an `evidence` record and a `run-result` record; the `--no-library` run stores none | 37 | |
+| LIB-06 | A sample run | tbd | **Not built.** **1.x.** A sample-run record; its scratch is removed | 38 | |
+| LIB-07 | `decoy library list`, `decoy library show <id>`, `decoy library diff <id> <id>` on two evidence records, `decoy library ref evidence/keep <id>`, `decoy library export -o export.jsonl`, `decoy library path` | 0, 0, 0, 0, 0, 0 | Each works on the records from LIB-05; the export file is 0600; sweep clean | 39 | |
+| LIB-08 | `decoy library prune --keep-last 1`; `decoy library prune --keep-last 1 --yes`; after a `--sample` run, `decoy library clean --yes` | 0, 0, 0 | Without `--yes`, prune only shows what it would delete; a record that a ref or another record links to is kept, and so is a record younger than an hour; clean deletes only `.decoy/scratch/` | 40 | |
+| LIB-09 | `decoy run mask-big --mask-secret env:QA_SECRET --chunked` in a terminal, then `decoy run mask-big --mask-secret env:QA_SECRET --chunked --json` | 0, 0 | Progress on stderr from the engine progress events, naming the phase; with `--json`, stdout is one JSON document and stderr holds no progress | 41 | |
+| LIB-10 | Any run, then read its job log | tbd | **Not built.** **1.x.** One log per run; sweep clean and no secret | 42 | |
 
 ## 13. CI integration
 
@@ -609,6 +615,7 @@ checks wait on them. Rows 6, 77, 89, 93 and 94 never hold a group (see "When a g
 | 77 | Later releases and repins | INST-11, BLD-05 (never holds a group) |
 | 78 | F10 | INST-18 |
 | 79 | F09 | KEY-09, REV-09, REV-10 |
+| 79b | F09 rotation and remap | KEY-09 |
 | 80 | F15 | SCAN-14 |
 | 81 | F16 | SCAN-16 |
 | 83 | F13 external adapters | KEY-08 |
