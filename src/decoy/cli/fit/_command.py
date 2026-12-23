@@ -22,6 +22,7 @@ from decoy.cli.fit._args import (
     _build_column_schema,
     _build_typed_frame,
     _FitUsageError,
+    _parse_declared,
     _parse_preserve_dates,
     _parse_rows,
 )
@@ -41,6 +42,7 @@ from decoy.ui.theme import code, hint, success, warn
 
 if TYPE_CHECKING:
     from decoy._safe_messages import FallbackText, SafeText
+    from decoy.ui.output import ErrorContext
 
 
 def _dp_refused_line() -> SafeText:
@@ -77,6 +79,12 @@ Examples:
 
   decoy fit customers.csv --output snapshot.json --parse-dates signup_date
     Treat signup_date as a datetime column.
+
+  decoy fit orders.csv --integer quantity --decimal total=12,2 \\
+      --date placed=%d/%m/%Y --text zip
+    Declare column types. A declared column is read as text and cast by
+    its type, never guessed from its cells. A cell that does not fit
+    stops the fit and writes no snapshot.
 
   decoy fit customers.csv --joint state,tier
     Capture the (state, tier) contingency table so a statistical column
@@ -140,6 +148,42 @@ def fit(
         [],
         "--parse-dates",
         help="Column(s) to parse as datetimes (repeatable). CSV carries no dtype, so date columns must be named explicitly. Not supported with --epsilon.",
+    ),
+    integer: list[str] = typer.Option(
+        [],
+        "--integer",
+        metavar="COLUMN",
+        help=(
+            "Read COLUMN as whole numbers (repeatable). The column is never guessed from its "
+            "cells; a cell such as 1.0 or a word stops the fit. Not supported with --epsilon."
+        ),
+    ),
+    decimal: list[str] = typer.Option(
+        [],
+        "--decimal",
+        metavar="COLUMN=PRECISION,SCALE",
+        help=(
+            "Read COLUMN as exact decimals with at most PRECISION digits (38 at most), SCALE of "
+            "them after the point (repeatable). Not supported with --epsilon."
+        ),
+    ),
+    date_: list[str] = typer.Option(
+        [],
+        "--date",
+        metavar="COLUMN[=FORMAT]",
+        help=(
+            "Read COLUMN as calendar dates, YYYY-MM-DD, or in FORMAT built from %Y, %m, %d and "
+            "separators, such as %d/%m/%Y (repeatable). Not supported with --epsilon."
+        ),
+    ),
+    text_: list[str] = typer.Option(
+        [],
+        "--text",
+        metavar="COLUMN",
+        help=(
+            "Read COLUMN as text, so codes keep their leading zeros (repeatable). Not supported "
+            "with --epsilon."
+        ),
     ),
     joint: list[str] = typer.Option(
         [],
@@ -293,14 +337,9 @@ def fit(
         *,
         err_code: str | None = None,
         hint_text: SafeText | FallbackText | None = None,
+        context: ErrorContext | None = None,
     ) -> None:
-        emit_error(
-            state,
-            "fit",
-            message,
-            code=err_code,
-            hint=hint_text,
-        )
+        emit_error(state, "fit", message, code=err_code, hint=hint_text, context=context)
 
     def _emit_dp_refused(refusal: Any) -> None:
         # The engine text carries the platform and a package fingerprint: JSON
@@ -333,8 +372,12 @@ def fit(
     preserve_by_column: dict[str, list[str]] = {}
     try:
         preserve_by_column = _parse_preserve_dates(preserve_date)
+        declared = _parse_declared(
+            (("--integer", integer), ("--decimal", decimal), ("--date", date_), ("--text", text_)),
+            parse_dates,
+        )
     except _FitUsageError as exc:
-        _emit_error(own_text(exc), err_code=exc.code)
+        _emit_error(own_text(exc), err_code=exc.code, context=exc.context)
         raise typer.Exit(code=EXIT_INPUT)
 
     try:
@@ -499,11 +542,17 @@ def fit(
                 fanout_columns=fanout_names,
                 numeric_bins=numeric_bins,
                 preserve_values_by_column=preserve_by_column or None,
+                declared=declared,
             )
         except FitSourceError as exc:
             source_error = exc
         if source_error is not None:  # raised outside the except block: no exception context
-            _emit_error(own_text(source_error), err_code=source_error.code)
+            _emit_error(
+                own_text(source_error),
+                err_code=source_error.code,
+                hint_text=source_error.hint,
+                context=source_error.context,
+            )
             raise typer.Exit(code=exit_code_for(source_error))
         snapshot, rows_used, rows_total = fitted.snapshot, fitted.rows_used, fitted.rows_total
         fit_warnings = [

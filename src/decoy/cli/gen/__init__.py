@@ -3,6 +3,7 @@
 Commands import from this package, never from its `_` modules.
 """
 
+from decoy.cli.gen._declared import DeclaredColumn, declared_column
 from decoy.cli.gen._fit import (
     FIT_SAMPLE_SEED,
     ExactFit,
@@ -31,10 +32,12 @@ __all__ = [
     "RAISE_ROWS_HINT",
     "ROWS_MAX",
     "ROWS_MIN",
+    "DeclaredColumn",
     "ExactFit",
     "FitSourceError",
     "common_options",
     "csv_changed_text",
+    "declared_column",
     "fit_exact_snapshot",
     "generation_body",
     "generation_info",

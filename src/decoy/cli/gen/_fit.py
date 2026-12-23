@@ -26,12 +26,16 @@ from decoy._safe_messages import (
     SafeMessageError,
     failure_text,
     path_text,
+    token_text,
 )
 from decoy._safe_slots import count_slot
+from decoy.cli.gen._declared import DeclaredColumn, apply_declared, declared_failure_text
 
 if TYPE_CHECKING:
     import pandas as pd
     from decoy_engine.safe_output import SafeText
+
+    from decoy.ui.output import ErrorContext
 
 # Fixed so the same file always gives the same sample. Part of the documented behavior: change
 # it and every sampled fit changes.
@@ -58,9 +62,18 @@ class FitSourceError(SafeMessageError):
     """The source cannot be fitted. `message` is typed text that names files and columns, never
     a cell value; `str(exc)` reads as the same text."""
 
-    def __init__(self, message: SafeText, code: str | None = None) -> None:
+    def __init__(
+        self,
+        message: SafeText,
+        code: str | None = None,
+        *,
+        hint: SafeText | None = None,
+        context: ErrorContext | None = None,
+    ) -> None:
         super().__init__(message, site="fit.source_error")
         self.code = code
+        self.hint = hint
+        self.context = context
 
     @property
     def message(self) -> SafeText | FallbackText:
@@ -126,6 +139,59 @@ def _preserve_date_text() -> SafeText:
         SafeText.const(
             "--preserve-date was refused: each column must be a date column of the CSV "
             "(name it in --parse-dates) and each date must be a calendar date, YYYY-MM-DD."
+        ),
+    )
+
+
+def _declared_missing_error(
+    declared: Sequence[DeclaredColumn], columns: Iterable[str]
+) -> FitSourceError | None:
+    """The refusal for declared columns the CSV lacks, naming the first by flag and position."""
+    from decoy_engine.safe_output import SafeText
+
+    from decoy.ui.output import error_context
+
+    present = set(columns)
+    missing = [d for d in declared if d.column not in present]
+    if not missing:
+        return None
+    first = missing[0]
+    text = SafeText.literal_template(
+        "{flag} column {position} is not in the CSV.",
+        texts={"flag": token_text(first.flag)},
+        counts={"position": count_slot(first.position)},
+    )
+    return FitSourceError(
+        cast("SafeText", text),
+        "fit_declared_column_missing",
+        context=error_context(
+            flag=token_text(first.flag), position=first.position, missing_count=len(missing)
+        ),
+    )
+
+
+def _declared_cell_error(declared: Sequence[DeclaredColumn], df: Any, kept: Any) -> Any:
+    """Cast the declared columns of `df`; the refusal for a cell that does not fit, else None.
+
+    `kept` holds the file positions of the sampled records (None for a whole file)."""
+    from decoy_engine.safe_output import SafeText
+
+    from decoy.ui.output import error_context
+
+    failure = apply_declared(df, declared)
+    if failure is None:
+        return None
+    first_row = failure.first_row if kept is None else int(kept[failure.first_row - 1]) + 1
+    return FitSourceError(
+        declared_failure_text(failure),
+        "fit_declared_cell_invalid",
+        hint=cast("SafeText", SafeText.const("fix the cells, or declare the column with --text.")),
+        context=error_context(
+            flag=token_text(failure.flag),
+            position=failure.position,
+            invalid_cells=failure.invalid_cells,
+            first_row=first_row,
+            reason=token_text(failure.reason),
         ),
     )
 
@@ -247,12 +313,14 @@ def fit_exact_snapshot(
     fanout_columns: Sequence[str] = (),
     numeric_bins: int | None = None,
     preserve_values_by_column: Mapping[str, Sequence[str]] | None = None,
+    declared: Sequence[DeclaredColumn] = (),
 ) -> ExactFit:
     """Fit the exact (non-DP) snapshot of `source`. Raises `FitSourceError`.
 
     `numeric_bins` sets the finest bin width a plain fit may use (the range divided by N), so a
     fit can write fewer bins; `None` keeps the engine default. `preserve_values_by_column` (column
     to ISO dates) records the exact count of each declared date; it needs `include_values`.
+    A column in `declared` is read as text and cast by its declared type, never inferred.
     """
     if numeric_bins is not None:
         from decoy_engine.quality import MAX_NUMERIC_BINS, check_numeric_bins
@@ -350,19 +418,27 @@ def fit_exact_snapshot(
             with read_fit_csv(
                 read_target, dtype=str, index_col=False, chunksize=_CODE_SCAN_CHUNK
             ) as code_chunks:
-                text_codes = _zero_padded_code_columns(code_chunks, parse_dates)
+                # A declared number or date is not a code; declared text still can be.
+                typed = [d.column for d in declared if d.flag != "--text"]
+                text_codes = _zero_padded_code_columns(code_chunks, [*parse_dates, *typed])
             if hasattr(read_target, "seek"):
                 read_target.seek(0)
             df = read_fit_csv(
                 read_target,
                 parse_dates=list(parse_dates) or False,
                 index_col=False,
-                dtype={column: str for column in text_codes} or None,
+                dtype={c: str for c in [*text_codes, *(d.column for d in declared)]} or None,
             )
     except Exception:
         read_failed = True
     if read_failed:
         raise unreadable()
+
+    declared_error = _declared_missing_error(declared, df.columns) or _declared_cell_error(
+        declared, df, kept
+    )
+    if declared_error is not None:
+        raise declared_error
 
     missing = [c for c in parse_dates if c not in df.columns]
     if missing:

@@ -3,9 +3,16 @@
 from __future__ import annotations
 
 import math
-from typing import Any
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any, cast
 
-from decoy._safe_messages import SafeMessageError
+from decoy._safe_messages import SafeMessageError, token_text
+from decoy._safe_slots import count_slot
+from decoy.cli.gen import DeclaredColumn, declared_column
+from decoy.ui.output import ErrorContext, error_context
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
 
 
 class _FitUsageError(SafeMessageError):
@@ -15,9 +22,10 @@ class _FitUsageError(SafeMessageError):
     alongside the typed message, same shape as the engine's own coded
     exceptions. The text never repeats a flag operand."""
 
-    def __init__(self, text: object, *, code: str) -> None:
+    def __init__(self, text: object, *, code: str, context: ErrorContext | None = None) -> None:
         super().__init__(text)
         self.code = code
+        self.context = context
 
 
 def _parse_dp_number_spec(spec: str) -> tuple[str, tuple[float, float]]:
@@ -76,6 +84,71 @@ def _parse_preserve_dates(specs: list[str]) -> dict[str, list[str]]:
         if day not in dates:
             dates.append(day)
     return declared
+
+
+def _declared_spec_text(flag: str) -> SafeText:
+    """One fixed line per flag; the operand is never repeated."""
+    from decoy_engine.safe_output import SafeText
+
+    if flag == "--integer":
+        text = SafeText.const("--integer expects COLUMN (a column name).")
+    elif flag == "--decimal":
+        text = SafeText.const(
+            "--decimal expects COLUMN=PRECISION,SCALE (whole numbers, scale no larger than "
+            "precision, precision at most 38)."
+        )
+    elif flag == "--date":
+        text = SafeText.const(
+            "--date expects COLUMN or COLUMN=FORMAT. The format needs %Y, %m and %d, each once, "
+            "with a separator between them."
+        )
+    else:
+        text = SafeText.const("--text expects COLUMN (a column name).")
+    return cast("SafeText", text)
+
+
+def _duplicate_declaration(flag: str, position: int, first: tuple[str, int]) -> _FitUsageError:
+    from decoy_engine.safe_output import SafeText
+
+    text = SafeText.literal_template(
+        "{flag} column {position} is already declared by {first_flag} column {first_position}.",
+        texts={"flag": token_text(flag), "first_flag": token_text(first[0])},
+        counts={"position": count_slot(position), "first_position": count_slot(first[1])},
+    )
+    return _FitUsageError(
+        text,
+        code="fit_declared_duplicate_column",
+        context=error_context(
+            flag=token_text(flag),
+            position=position,
+            first_flag=token_text(first[0]),
+            first_position=first[1],
+        ),
+    )
+
+
+def _parse_declared(
+    operands: Sequence[tuple[str, Sequence[str]]], parse_dates: Sequence[str]
+) -> tuple[DeclaredColumn, ...]:
+    """The `(flag, operands)` declarations, each column once across them and `--parse-dates`."""
+    seen: dict[str, tuple[str, int]] = {}
+    for position, column in enumerate(parse_dates, start=1):
+        seen.setdefault(column, ("--parse-dates", position))
+    declared: list[DeclaredColumn] = []
+    for flag, specs in operands:
+        for position, spec in enumerate(specs, start=1):
+            entry = declared_column(flag, position, spec)
+            if entry is None:
+                raise _FitUsageError(
+                    _declared_spec_text(flag),
+                    code="fit_declared_spec_invalid",
+                    context=error_context(flag=token_text(flag), position=position),
+                )
+            if entry.column in seen:
+                raise _duplicate_declaration(flag, position, seen[entry.column])
+            seen[entry.column] = (flag, position)
+            declared.append(entry)
+    return tuple(declared)
 
 
 def _parse_rows(text: str) -> int:

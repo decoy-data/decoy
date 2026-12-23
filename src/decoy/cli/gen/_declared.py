@@ -1,0 +1,142 @@
+"""Declared column types for `decoy fit`: `--integer`, `--decimal`, `--date`, `--text`.
+
+Pattern source: declared column types on a CSV read (pyarrow `ConvertOptions(column_types=)`,
+DuckDB `read_csv(types=)`): the column is read as text and cast by its declared type, and a cell
+that does not fit is an error. The cast is the engine's declared-casting parser, so `fit` and
+`run` read a declared value by one rule.
+
+This module imports no pandas; it calls methods on the frame it is given.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date
+from typing import TYPE_CHECKING, Any, cast
+
+from decoy._safe_messages import token_text
+from decoy._safe_slots import count_slot
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
+
+# Each flag is one declared-casting column contract: its parse format. `--date` with a format
+# and `--decimal` with a precision add to the row.
+FLAG_FORMATS: Mapping[str, str] = {
+    "--integer": "integer/ascii/v1",
+    "--decimal": "decimal/plain/v1",
+    "--date": "date/iso8601/v1",
+    "--text": "string/exact/v1",
+}
+_PRECISION_SCALE = re.compile(r"([0-9]{1,2}),([0-9]{1,2})")
+# The calendar days a pandas nanosecond timestamp can hold.
+_NS_FIRST = date(1677, 9, 22)
+_NS_LAST = date(2262, 4, 11)
+
+
+@dataclass(frozen=True)
+class DeclaredColumn:
+    """One declaration. `position` counts the uses of `flag` from 1."""
+
+    flag: str
+    position: int
+    column: str
+    spec: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class DeclaredFailure:
+    """The first declared column with cells outside its type: a reason code and positions only,
+    never a cell. `first_row` counts records after the header from 1."""
+
+    flag: str
+    position: int
+    reason: str
+    invalid_cells: int
+    first_row: int
+
+
+def declared_column(flag: str, position: int, operand: str) -> DeclaredColumn | None:
+    """The column a flag operand declares, or None when the operand or its format is refused."""
+    from decoy_engine import DecoyError
+    from decoy_engine.declared_casting import validate_format_spec
+
+    column, spec = operand, {"id": FLAG_FORMATS[flag]}
+    if flag == "--decimal":
+        column, _, sizes = operand.rpartition("=")
+        matched = _PRECISION_SCALE.fullmatch(sizes)
+        if matched is None:
+            return None
+        spec.update(precision=int(matched[1]), scale=int(matched[2]))
+    elif flag == "--date" and "=" in operand:
+        column, _, date_format = operand.rpartition("=")
+        spec = {"id": "date/strptime/v1", "format": date_format}
+    if not column.strip():
+        return None
+    try:
+        validate_format_spec(spec)
+    except DecoyError:
+        return None
+    return DeclaredColumn(flag, position, column, spec)
+
+
+def apply_declared(frame: Any, declared: Sequence[DeclaredColumn]) -> DeclaredFailure | None:
+    """Cast each declared column of `frame`, whose declared columns were read as text, in place.
+
+    A missing cell stays missing. Returns the failure of the first column with a cell outside its
+    type, and raises nothing for data, so no exception ever holds a cell.
+    """
+    from decoy_engine.declared_casting import compile_parser
+
+    for entry in declared:
+        if entry.flag == "--text":
+            continue
+        parse = compile_parser(entry.spec)
+        values: list[Any] = []
+        bad: list[tuple[int, str]] = []
+        for row, cell in enumerate(frame[entry.column].tolist(), start=1):
+            if not isinstance(cell, str):  # a missing cell
+                values.append(None)
+                continue
+            outcome = parse(cell)
+            if not outcome.ok:
+                bad.append((row, str(outcome.reason)))
+            values.append(outcome.value)
+        if bad:
+            row, reason = bad[0]
+            return DeclaredFailure(entry.flag, entry.position, reason, len(bad), row)
+        _store(frame, entry, values)
+    return None
+
+
+def _store(frame: Any, entry: DeclaredColumn, values: list[Any]) -> None:
+    """Put the parsed values back in the dtype today's read gives the column."""
+    missing = any(v is None for v in values)
+    if entry.flag == "--date":
+        # Checked before any cast: a date past the pandas range stays a `datetime.date` cell,
+        # which the engine also reads as a date column.
+        in_range = all(v is None or _NS_FIRST <= v <= _NS_LAST for v in values)
+        dtype = "datetime64[ns]" if in_range else "object"
+    elif entry.flag == "--decimal":
+        values = [None if v is None else float(v) for v in values]
+        dtype = "float64"
+    else:
+        dtype = "float64" if missing else "int64"
+    frame[entry.column] = values
+    frame[entry.column] = frame[entry.column].astype(dtype)
+
+
+def declared_failure_text(failure: DeclaredFailure) -> SafeText:
+    """The sentence of a cell refusal: the flag and the position of the declaration only."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "{flag} column {position} has cells that do not fit its declared type.",
+            texts={"flag": token_text(failure.flag)},
+            counts={"position": count_slot(failure.position)},
+        ),
+    )

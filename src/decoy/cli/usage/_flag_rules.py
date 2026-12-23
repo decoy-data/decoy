@@ -62,6 +62,7 @@ DP_JOINT = "dp_mode_joint_unsupported"
 DP_ROWS = "dp_mode_rows_unsupported"
 DP_FANOUT = "dp_mode_fanout_unsupported"
 DP_INCLUDE_VALUES = "dp_usage_include_values"
+DP_DECLARED_TYPES = "dp_mode_declared_types_unsupported"
 FIT_JOINT_MAX_CELLS = "fit_joint_max_cells_needs_joint"
 DP_NOT_SELECTED = "dp_mode_not_selected"
 DP_NO_CARRIERS = "dp_mode_no_carriers"
@@ -176,6 +177,10 @@ FLAG_RULES: tuple[FlagRule, ...] = (
     FlagRule("fit", "exclusive", ("--epsilon", "--rows"), DP_ROWS),
     FlagRule("fit", "exclusive", ("--epsilon", "--fanout"), DP_FANOUT),
     FlagRule("fit", "exclusive", ("--epsilon", "--include-values"), DP_INCLUDE_VALUES),
+    # `--epsilon` first: its carrier flags are how a DP fit declares a column.
+    *_exclusive(
+        "fit", "--epsilon", ["--integer", "--decimal", "--date", "--text"], DP_DECLARED_TYPES
+    ),
     FlagRule("fit", "requires", ("--joint-max-cells", "--joint"), FIT_JOINT_MAX_CELLS),
     # After the `--epsilon` rows above, so a DP fit reports its own conflict first.
     FlagRule("fit", "requires", ("--preserve-date", "--include-values"), FIT_PRESERVE_DATE),
