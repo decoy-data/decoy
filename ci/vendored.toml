@@ -79,25 +79,25 @@ commit = "096ecfeae3476fc451024481d173011145287a32"
 engine_path = "tests/sentry/layout/_no_infer_scan.py"
 local_path = "tests/sentry/layout/_no_infer_scan.py"
 blob_sha256 = "f79ea68758485b3493b2545c0cf9f2b9a9c424d0d07afaa3ee3ab62130dc1892"
-commit = "5e64dd847821590140ccef8c645a7d0c804479a7"
+commit = "c6b4ae4ef464ef118b2a68e94cd62033661eb82a"
 
 [[vendored]]
 engine_path = "tests/sentry/fa/__init__.py"
 local_path = "tests/sentry/fa/__init__.py"
 blob_sha256 = "e4f20288040862b662d21bcf1c6dd0d92d8cc170f000f4c77b8ee3765f1b2686"
-commit = "5e64dd847821590140ccef8c645a7d0c804479a7"
+commit = "c6b4ae4ef464ef118b2a68e94cd62033661eb82a"
 
 [[vendored]]
 engine_path = "tests/sentry/fa/resolve.py"
 local_path = "tests/sentry/fa/resolve.py"
 blob_sha256 = "e0b7863b3648b14edbc8f98701e2e613406ebaeb0381dafae7c34240b4bcd3c4"
-commit = "5e64dd847821590140ccef8c645a7d0c804479a7"
+commit = "c6b4ae4ef464ef118b2a68e94cd62033661eb82a"
 
 [[vendored]]
 engine_path = "tests/sentry/fa/callgraph.py"
 local_path = "tests/sentry/fa/callgraph.py"
 blob_sha256 = "6e8d2af5a86bff64fb585e6b97af07a424cffeda1b64e407efd26cc3fb21428d"
-commit = "5e64dd847821590140ccef8c645a7d0c804479a7"
+commit = "c6b4ae4ef464ef118b2a68e94cd62033661eb82a"
 
 [[mirror]]
 engine_path = ".github/actions/lock-env/action.yml"
