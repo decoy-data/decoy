@@ -135,6 +135,18 @@ baseline = "tests/sentry/baselines/import-layers.json"
 kind = "from_file"
 
 [[sentry]]
+id = "pandas-imports"
+baseline = "tests/sentry/baselines/pandas-imports.json"
+kind = "json"
+consumer = "tests/sentry/layout/test_no_pandas_import.py"
+
+[[sentry]]
+id = "runtime-inference"
+baseline = "tests/sentry/baselines/runtime-inference.json"
+kind = "json"
+consumer = "tests/sentry/layout/test_no_runtime_inference.py"
+
+[[sentry]]
 id = "canonical-json-allow"
 baseline = "tests/sentry/baselines/canonical-json-allow.json"
 kind = "json"
