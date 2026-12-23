@@ -762,11 +762,11 @@ def test_broken_companion_error_never_leaks_cause(tmp_path: Path, monkeypatch: p
 
 
 # ---------------------------------------------------------------------------
-# PROP-FALLBACK C-F1a1: the four report keywords always reach run_pipeline (AT-D5),
+# PROP-FALLBACK C-F1a1: the three report keywords always reach run_pipeline (AT-D5),
 # and the run card has no `Next:` hint built from a key V2 does not have (AT-A9).
 # ---------------------------------------------------------------------------
 
-_REPORT_KEYWORDS = ("explain_plan", "fidelity_report", "post_validation", "post_validation_enforce")
+_REPORT_KEYWORDS = ("fidelity_report", "post_validation", "post_validation_enforce")
 
 
 def _capture_report_kwargs(monkeypatch: pytest.MonkeyPatch) -> dict:
@@ -801,10 +801,9 @@ def test_run_passes_report_keywords_with_requested_values(
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(
         app,
-        ["run", str(config), "--explain-plan", "--fidelity", "--check-output-enforce"],
+        ["run", str(config), "--fidelity", "--check-output-enforce"],
     )
     assert result.exit_code in (0, 4), result.output
-    assert seen["explain_plan"] is True
     assert seen["fidelity_report"] is True
     assert seen["post_validation"] is True
     assert seen["post_validation_enforce"] is True

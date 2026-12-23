@@ -140,11 +140,11 @@ def generate_config(tmp_path: Path) -> Path:
 # --------------------------------------------------------------------------
 
 
-def test_explain_plan_human_renders_execution_route(clean_config: Path):
+def test_explain_plan_human_renders_execution_plan(clean_config: Path):
     result = runner.invoke(app, ["run", str(clean_config), "--explain-plan"])
     assert result.exit_code == 0, result.output
-    # The route section renders, labeled "Execution route" (NOT "plan rationale").
-    assert "Execution route" in result.stdout
+    # The plan section renders, labeled "Execution plan (not run)" (NOT "plan rationale").
+    assert "Execution plan (not run)" in result.stdout
     assert "Route:" in result.stdout
     assert "Reason:" in result.stdout
     # A route or reason the renderer could not read prints as `?`.
@@ -157,11 +157,13 @@ def test_explain_plan_human_renders_execution_route(clean_config: Path):
     assert "declared in pipeline config" not in result.stdout
 
 
-def test_explain_plan_json_carries_execution_plan(clean_config: Path):
+def test_explain_plan_json_carries_execution_plan(clean_config: Path, tmp_path: Path):
     result = runner.invoke(app, ["run", str(clean_config), "--json", "--explain-plan"])
     assert result.exit_code == 0, result.output
     payload = _json.loads(result.stdout)
-    plan = payload["report"]["execution_plan"]
+    assert payload["plan_only"] is True
+    assert "result" not in payload
+    plan = payload["execution_plan"]
     # Route fields present...
     assert plan["route"]
     assert plan["route_reason"]
@@ -170,16 +172,15 @@ def test_explain_plan_json_carries_execution_plan(clean_config: Path):
     # ...and it is NOT a per-column rationale payload.
     assert "tables" not in plan
     assert "columns" not in plan
+    # A plan stops before the job: the target is not written.
+    assert not (tmp_path / "out.csv").exists()
 
 
-def test_pure_generate_explain_plan_stamps_nonempty_execution_plan(generate_config: Path):
-    """A pure-GENERATE run still stamps a non-empty execution_plan (classify_job
-    runs whenever explain_plan is set)."""
+def test_pure_generate_explain_plan_names_a_route(generate_config: Path):
+    """A pure-GENERATE plan still names a route and a reason."""
     result = runner.invoke(app, ["run", str(generate_config), "--json", "--explain-plan"])
     assert result.exit_code == 0, result.output
-    payload = _json.loads(result.stdout)
-    plan = payload["report"]["execution_plan"]
-    assert plan is not None
+    plan = _json.loads(result.stdout)["execution_plan"]
     assert plan["route"], "execution_plan route is empty for a pure-generate run"
     assert plan["route_reason"], "execution_plan route_reason is empty for a pure-generate run"
 
@@ -405,11 +406,11 @@ def test_chunked_plus_report_flag_rejected_usage(clean_config: Path, flag: str, 
     assert not (tmp_path / "out.csv").exists()
 
 
-def test_chunked_plus_explain_plan_runs(clean_config: Path, tmp_path: Path):
+def test_chunked_plus_explain_plan_plans_only(clean_config: Path, tmp_path: Path):
     result = runner.invoke(app, ["run", str(clean_config), "--chunked", "--explain-plan"])
     assert result.exit_code == 0, result.output
-    assert "Execution route" in result.stdout
-    assert (tmp_path / "out.csv").exists()
+    assert "Execution plan (not run)" in result.stdout
+    assert not (tmp_path / "out.csv").exists()
 
 
 # --------------------------------------------------------------------------

@@ -82,6 +82,7 @@ _D = TypeVar("_D", bound=_Checked)
 
 _BUILT = ResultStatus("built", "not_requested", None)
 _FAILED = ResultStatus("failed", "not_requested", "run_result_build_failed")
+_NOT_BUILT = ResultStatus("not_built", "not_requested", None)
 
 
 def collect(ctx: RunContext) -> Callable[[Any], None]:
@@ -409,6 +410,13 @@ def build(
             restricted=disclosure is Disclosure.RESTRICTED,
         )
     return Document(payload, _BUILT, code, restricted=disclosure is Disclosure.RESTRICTED)
+
+
+def plan_document(ctx: RunContext) -> Document:
+    """The document of a `--explain-plan` run: a plan is not a run, so no run result is built
+    or stored. Exit 0."""
+    del ctx  # the same signature as `build`'s callers use; a plan has no per-run facts
+    return Document(None, _NOT_BUILT, 0)
 
 
 def members(document: Document) -> dict:

@@ -27,7 +27,7 @@ from decoy_engine._safe_text import _mint
 assert _mint.registered_keys() == frozenset(), "registered before the first mint"
 assert type(name_slot("orders")).__name__ == "SafeName"
 first = _mint.registered_keys()
-assert len(first) == 5, first
+assert len(first) == 6, first
 assert type(count_slot(3)).__name__ == "SafeCount"
 assert _mint.registered_keys() == first
 print("OK")

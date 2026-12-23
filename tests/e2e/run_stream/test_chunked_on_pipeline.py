@@ -148,7 +148,8 @@ class TestAtS2dFixedWidthAndExplainPlan:
     def test_explain_plan_renders_the_route(self, tmp_path: Path) -> None:
         result = _run(_fixed_width_config(tmp_path), "--explain-plan")
         assert result.exit_code == EXIT_OK, result.output
-        assert "Execution route" in result.stdout
+        assert "Execution plan (not run)" in result.stdout
+        assert not (tmp_path / "out.csv").exists()
 
 
 @pytest.mark.parametrize("flag", ["--fidelity", "--check-output", "--check-output-enforce"])

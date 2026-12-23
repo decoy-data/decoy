@@ -98,10 +98,10 @@ Examples:
     Only notify on a failed run.
 
   decoy run pipeline.yaml --explain-plan
-    After the run, show the EXECUTION ROUTE the engine chose (sequential /
-    full_frame / out_of_core) and why. This is the route decision, not the
-    per-column masking rationale -- for that, run
-    `decoy validate compile --explain` before the run.
+    Show the route the engine would take for this run, then stop. No run
+    outputs are published. This is the route decision, not the per-column
+    masking rationale -- for that, run
+    `decoy validate compile --explain`.
 
   decoy run pipeline.yaml --fidelity
     After the run, show a quick inline marginal-fidelity check per mask table.
@@ -349,12 +349,11 @@ def run(
         False,
         "--explain-plan",
         help=(
-            "After the run, show the EXECUTION ROUTE the engine chose "
-            "(sequential / full_frame / out_of_core) and why, from the "
-            "result's execution_plan metrics. This is the route decision, NOT "
-            "the per-column masking rationale -- for that, use "
-            "`decoy validate compile --explain` (pre-run). Default off; "
-            "report-only, never changes the exit code."
+            "Show the route the engine would take for this run, then stop. No run "
+            "outputs are published. This is the route decision, NOT the per-column "
+            "masking rationale -- for that, use `decoy validate compile --explain`. "
+            "Refused with --evidence-out, --integrity-out, --notify, --vault, --result, "
+            "--sample and --all."
         ),
     ),
     fidelity: bool = typer.Option(

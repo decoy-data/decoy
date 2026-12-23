@@ -281,3 +281,67 @@ def test_events_carry_no_cell_value(tmp_path: Path, recorder: Recorder) -> None:
     dumped = json.dumps([event_to_dict(e) for e in recorder.events])
     assert CANARY not in dumped
     assert not any(hasattr(e, "message") for e in recorder.events)
+
+
+# -- MEMLIMIT-REFUSE M5: the live memory-fit notice ---------------------------------------------
+
+_FIT_CODE = "fk_sequential_fit_unverified"
+
+
+def test_the_engine_registers_the_fit_warning_code() -> None:
+    """The pinned engine (0.28.19) sends the code; a pin without it fails here, not as a skip."""
+    from decoy_engine import reasons
+
+    assert reasons.is_registered(_FIT_CODE)
+
+
+@pytest.mark.parametrize(
+    ("flags", "printed"), [((), True), (("--json",), True), (("--quiet",), False)]
+)
+def test_the_fit_warning_prints_one_stderr_line_on_a_non_terminal(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    flags: tuple[str, ...],
+    printed: bool,
+) -> None:
+    """A real WarningEvent enters the run's own fan-out; the real consumer prints it.
+
+    Mutation: leave the consumer out of the run wiring and the printed case goes red.
+    """
+    from decoy_engine import WarningEvent
+    from decoy_engine.reasons import ReasonContext, ReasonRecord
+
+    record = ReasonRecord.for_reason(
+        ("route", _FIT_CODE),
+        context=ReasonContext.build(
+            counts={"lower_bound_bytes": 111, "budget_bytes": 222, "host_limit_bytes": 333}
+        ),
+    )
+    warning = WarningEvent(_FIT_CODE, table="people", reason=record)
+
+    class Sending(_progress.ProgressFanout):
+        sent = False
+
+        def on_event(self, event: object) -> None:
+            if not self.sent:
+                self.sent = True
+                super().on_event(warning)
+            super().on_event(event)
+
+    def build() -> _progress.ProgressFanout:
+        return Sending()
+
+    monkeypatch.setattr(_progress, "build", build)
+    result = _run(tmp_path, _mask_config, *flags)
+    assert result.exit_code == EXIT_OK, result.output
+    lines = [ln for ln in result.stderr.splitlines() if ln.startswith("Memory fit not proven")]
+    if printed:
+        assert lines == [
+            "Memory fit not proven: lower bound 111 bytes, budget 222 bytes, "
+            "host limit 333 bytes. The run continues."
+        ]
+    else:
+        assert lines == []
+    assert "people" not in " ".join(lines)
+    if "--json" in flags:  # stderr only: stdout stays one document
+        assert json.loads(result.stdout)["command"] == "run"

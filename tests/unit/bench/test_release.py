@@ -166,7 +166,7 @@ def env(tmp_path, canned, fixture_dir, monkeypatch):  # noqa: F811
             "bundle_budget": BUDGET,
         },
     }
-    facts = lim.HostFacts("linux", 16 * 2**30 - 2**20, 4, (), "n2-standard-4")
+    facts = lim.HostFacts("linux", 16 * 2**30 - 2**20, 4, (), "dell-5820-wsl2")
     monkeypatch.setattr(rel._limits, "read_host", lambda platform: facts)
     monkeypatch.setattr(rel._limits, "check_host", lambda cls, f: [])
     paths = {
@@ -272,9 +272,11 @@ def test_a_campaign_attempt_records_release_input_and_host(env):
         "platform": "linux",
         "cpus": 4,
         "mem_bytes": 16 * 2**30 - 2**20,
-        "machine_type": "n2-standard-4",
+        "machine_type": "dell-5820-wsl2",
         "model": None,
         "cgroup_unlimited": True,
+        "memory_limit_bytes": None,
+        "swap_max": None,
         "resolver_budget_bytes": BUDGET,
         "bundle_cpus": 4,
     }

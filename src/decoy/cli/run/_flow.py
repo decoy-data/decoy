@@ -8,6 +8,7 @@ from typing import NoReturn
 import typer
 from rich.text import Text
 
+from decoy._env_flags import RUN_ALL_QUIET
 from decoy._safe_messages import message_of
 from decoy.cli.exit_codes import parameter_is_input
 from decoy.cli.io import (
@@ -56,7 +57,7 @@ from decoy.cli.run._prepare import (
 )
 from decoy.cli.run._vault import _build_resolver
 from decoy.ui.output import OutputMode, detector_log
-from decoy.ui.progress import run_progress
+from decoy.ui.progress import memory_fit_notice, run_progress
 from decoy.ui.theme import warn
 
 # How each `run` option reaches an `--all` child. Every parameter of `run()` is in exactly one of
@@ -81,7 +82,6 @@ FORWARD_SWITCHES = (  # sent when on
     ("--no-library", "no_library"),
     ("--native", "native"),
     ("--no-native", "no_native"),
-    ("--explain-plan", "explain_plan"),
     ("--fidelity", "fidelity"),
     ("--check-output", "check_output"),
     ("--check-output-enforce", "check_output_enforce"),
@@ -131,6 +131,8 @@ def _fan_out(ctx: RunContext) -> NoReturn:
     _note_leftover_scratch(ctx)
     _refuse_bad_argv_key(ctx)
     key = {"DECOY_MASTER_KEY": ctx.master_key} if ctx.master_key is not None else {}
+    if ctx.state.mode is OutputMode.quiet:
+        key[RUN_ALL_QUIET] = "1"  # the child runs with --json, which cannot carry --quiet
     run_all(
         ctx.state,
         ctx.cli,
@@ -225,9 +227,10 @@ def _phases(ctx: RunContext) -> None:
         _refuse_fidelity_without_mask(ctx.raw_cfg)
 
     ctx.post_validation = ctx.check_output or ctx.check_output_enforce
-    ctx._report_flags = ctx.explain_plan or ctx.fidelity or ctx.post_validation
+    ctx._report_flags = ctx.fidelity or ctx.post_validation
 
     finished = False
+    plan = None
     _otel = _trace = _failed_with = None
     try:
         # F30: refuse a bad telemetry setting before any work.
@@ -241,6 +244,7 @@ def _phases(ctx: RunContext) -> None:
             contextlib.ExitStack() as _scopes,
         ):
             ctx.progress.add(display.on_event)
+            ctx.progress.add(memory_fit_notice(ctx.state))
             _scopes.enter_context(detector_log(ctx.state, ctx.verbose))
             if _trace is not None:
                 # `run_pipeline(progress=...)` binds its sink over any outer binding, so the
@@ -252,7 +256,8 @@ def _phases(ctx: RunContext) -> None:
                 _scopes.enter_context(use_progress(_trace.recorder))
             if ctx.sample is not None:
                 _sample.prepare_sample(ctx, _scopes)
-            if ctx.rows is None and ctx.out_dir is not None:
+            # A plan opens nothing: `--out-dir` is accepted and left alone.
+            if ctx.rows is None and ctx.out_dir is not None and not ctx.explain_plan:
                 failed = False
                 try:
                     ctx.layout = open_out_dir(ctx.out_dir)
@@ -263,8 +268,11 @@ def _phases(ctx: RunContext) -> None:
             if ctx.rows is None:
                 _note_leftover_scratch(ctx)
                 _prepare.prepare(ctx, _scopes)
-                _sample.attach_request(ctx)
-                _execute.execute(ctx)
+                if ctx.explain_plan:
+                    plan = _execute.explain(ctx)
+                else:
+                    _sample.attach_request(ctx)
+                    _execute.execute(ctx)
             else:
                 _prepare.prepare_preview(ctx)
                 _execute.execute_preview(ctx)
@@ -308,6 +316,11 @@ def _phases(ctx: RunContext) -> None:
     if ctx.rows is not None:
         # A preview writes no evidence and sends no notification.
         _render.finish_preview(ctx)
+        return
+
+    if plan is not None:
+        # A plan is not a run: no sample, report, evidence, `LATEST` or notification.
+        _render.finish_plan(ctx, plan)
         return
 
     _sample.settle(ctx)

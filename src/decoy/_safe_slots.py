@@ -19,6 +19,7 @@ _KEYS = (
     "decoy._safe_slots:path_slot",
     "decoy._safe_slots:count_slot",
     "decoy._safe_slots:class_label",
+    "decoy._safe_slots:memory_fit_slots",
 )
 _registered = False
 
@@ -108,3 +109,17 @@ def class_label(cls: type) -> object:
     from decoy_engine.safe_output import SafeName
 
     return SafeName.identifier(cls.__name__ if is_decoy_class(cls) else "")
+
+
+def memory_fit_slots(record: object) -> tuple[object, object, object] | None:
+    """The lower bound, budget and host limit of a memory-fit reason record, as three count slots.
+
+    The engine reads the record (`SafeCount.memory_fit_counts`): it takes the registered refusal
+    and notice and nothing else. `None` for any other record or a withheld mint, so the caller
+    prints nothing.
+    """
+    _register()
+    from decoy_engine.safe_output import SafeCount
+
+    slots = SafeCount.memory_fit_counts(record)
+    return slots if isinstance(slots, tuple) else None

@@ -451,7 +451,6 @@ SAMPLES: dict[str, list[str]] = {
     "--no-library": ["--no-library"],
     "--native": ["--native"],
     "--no-native": ["--no-native"],
-    "--explain-plan": ["--explain-plan"],
     "--fidelity": ["--fidelity"],
     "--check-output": ["--check-output"],
     "--check-output-enforce": ["--check-output-enforce"],
@@ -591,3 +590,15 @@ def test_quiet_prints_nothing_when_every_child_is_clean(tmp_path, monkeypatch) -
     result = _run_all(root, "--quiet")
     assert result.exit_code == 0
     assert result.output.strip() == ""
+
+
+@pytest.mark.parametrize(("flags", "told"), [((), False), (("--quiet",), True)])
+def test_only_quiet_tells_each_child_to_stay_quiet(tmp_path, monkeypatch, flags, told) -> None:
+    """A child always runs with `--json`, so the memory-fit notice follows the parent's `--quiet`."""
+    root = _fake_project(tmp_path, ["alpha", "beta"])
+    spy = _spy(monkeypatch, {"alpha": (0, _ok("alpha")), "beta": (0, _ok("beta"))})
+    assert _run_all(root, *flags).exit_code == 0
+    assert len(spy.envs) == 2
+    for env in spy.envs:
+        assert isinstance(env, dict)
+        assert (env.get("DECOY_RUN_ALL_QUIET") == "1") is told

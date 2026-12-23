@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 
 import pytest
+from scripts.bench import _release as rel
 from scripts.bench import _supervise
 from scripts.bench import publish as pub
 from scripts.bench import scenarios as sc
@@ -31,7 +32,7 @@ H = "h1"
 CAPACITY = sorted(_supervise.default_capacity_codes())[0]
 
 
-def cell_of(doc: dict, scenario: str, size: str, cls: str = "Large", host: str = H) -> dict:
+def cell_of(doc: dict, scenario: str, size: str, cls: str = "Medium", host: str = H) -> dict:
     (found,) = [
         c
         for c in doc["cells"]
@@ -59,13 +60,13 @@ def edit(tmp: Path, cell, change) -> None:
 
 def test_a_campaign_publishes_every_state_with_its_reason(tmp_path):
     cells = [
-        ("MASK", M1, "Large", H),
-        ("GENERATE", M1, "Large", H),
-        ("SUBSET-MASK", M1, "Large", H),
-        ("MASK-SCAN", M1, "Large", H),
-        ("MASK", M10, "Large", H),
-        ("MASK", "100M", "Large", H),
-        ("GENERATE", M10, "Large", H),
+        ("MASK", M1, "Medium", H),
+        ("GENERATE", M1, "Medium", H),
+        ("SUBSET-MASK", M1, "Medium", H),
+        ("MASK-SCAN", M1, "Medium", H),
+        ("MASK", M10, "Medium", H),
+        ("MASK", "100M", "Medium", H),
+        ("GENERATE", M10, "Medium", H),
     ]
     manifest = make_manifest(tmp_path, cells)
     put(tmp_path, manifest, cells[0])
@@ -98,7 +99,7 @@ def test_a_campaign_publishes_every_state_with_its_reason(tmp_path):
 
 
 def test_one_timed_run_without_pair_set_is_not_measured_by_name(tmp_path):
-    cell = ("SUBSET-MASK", M1, "Large", H)
+    cell = ("SUBSET-MASK", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell)
     edit(tmp_path, cell, lambda d: d["invocations"][4]["checks"].pop("pair_set"))
@@ -108,7 +109,7 @@ def test_one_timed_run_without_pair_set_is_not_measured_by_name(tmp_path):
 
 @pytest.mark.parametrize("value", [False, 1, "true", None])
 def test_a_required_check_must_be_exactly_true(tmp_path, value):
-    cell = ("MASK", M1, "Large", H)
+    cell = ("MASK", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell)
     edit(tmp_path, cell, lambda d: d["invocations"][2]["checks"].update(key_join=value))
@@ -117,7 +118,7 @@ def test_a_required_check_must_be_exactly_true(tmp_path, value):
 
 
 def test_an_unrequired_failed_check_also_fails_the_run(tmp_path):
-    cell = ("MASK", M1, "Large", H)
+    cell = ("MASK", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell)
     edit(tmp_path, cell, lambda d: d["invocations"][2]["checks"].update(facts=False))
@@ -125,7 +126,7 @@ def test_an_unrequired_failed_check_also_fails_the_run(tmp_path):
 
 
 def test_delivered_rows_changing_between_runs_is_not_measured(tmp_path):
-    cell = ("MASK", M1, "Large", H)
+    cell = ("MASK", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell)
     edit(tmp_path, cell, lambda d: d["invocations"][5]["delivered"]["customers"].update(rows=999))
@@ -134,7 +135,7 @@ def test_delivered_rows_changing_between_runs_is_not_measured(tmp_path):
 
 
 def test_a_generate_record_in_a_10M_folder_with_1M_rows_fails_the_coordinate_rule(tmp_path):
-    cell = ("GENERATE", M10, "Large", H)
+    cell = ("GENERATE", M10, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell, delivered={"customers": sc.SIZES[M1]})
     got = cell_of(publish(tmp_path, manifest), "GENERATE", M10)
@@ -143,7 +144,7 @@ def test_a_generate_record_in_a_10M_folder_with_1M_rows_fails_the_coordinate_rul
 
 
 def test_mask_input_rows_at_another_scale_fail_the_coordinate_rule(tmp_path):
-    cell = ("MASK", M10, "Large", H)
+    cell = ("MASK", M10, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell)
     edit(tmp_path, cell, lambda d: d["input"][0].update(rows=sc.SIZES[M1]))
@@ -159,7 +160,7 @@ def test_mask_input_rows_at_another_scale_fail_the_coordinate_rule(tmp_path):
     ],
 )
 def test_subset_delivered_rows_follow_the_scenario_rule(tmp_path, delivered):
-    cell = ("SUBSET-MASK", M1, "Large", H)
+    cell = ("SUBSET-MASK", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell, delivered=delivered)
     assert cell_of(publish(tmp_path, manifest), "SUBSET-MASK", M1)["reason"] == (
@@ -168,7 +169,7 @@ def test_subset_delivered_rows_follow_the_scenario_rule(tmp_path, delivered):
 
 
 def test_subset_input_has_both_tables_and_the_2n_denominator(tmp_path):
-    cell = ("SUBSET-MASK", M1, "Large", H)
+    cell = ("SUBSET-MASK", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell)
     got = cell_of(publish(tmp_path, manifest), "SUBSET-MASK", M1)
@@ -179,7 +180,7 @@ def test_subset_input_has_both_tables_and_the_2n_denominator(tmp_path):
 
 
 def test_a_null_route_that_stays_null_is_one_observed_route(tmp_path):
-    cell = ("MASK", M1, "Large", H)
+    cell = ("MASK", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell)
     for run in range(1, 6):
@@ -189,7 +190,7 @@ def test_a_null_route_that_stays_null_is_one_observed_route(tmp_path):
 
 
 def test_the_warmup_is_not_a_timed_run(tmp_path):
-    cell = ("MASK", M1, "Large", H)
+    cell = ("MASK", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell, walls=PLAIN_WALLS[:4])  # 4 timed runs and a warmup
     got = cell_of(publish(tmp_path, manifest), "MASK", M1)
@@ -211,7 +212,7 @@ def test_the_warmup_is_not_a_timed_run(tmp_path):
     ],
 )
 def test_a_timed_run_needs_a_positive_integer_time_and_peak(tmp_path, field, value):
-    cell = ("MASK", M1, "Large", H)
+    cell = ("MASK", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell)
     edit(tmp_path, cell, lambda d: d["invocations"][3].update({field: value}))
@@ -220,7 +221,7 @@ def test_a_timed_run_needs_a_positive_integer_time_and_peak(tmp_path, field, val
 
 
 def test_a_timed_run_that_did_not_succeed_is_not_measured(tmp_path):
-    cell = ("MASK", M1, "Large", H)
+    cell = ("MASK", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell)
 
@@ -255,7 +256,7 @@ def test_a_timed_run_that_did_not_succeed_is_not_measured(tmp_path):
     ],
 )  # fmt: skip
 def test_attempt_states_map_to_cell_states(tmp_path, state, reason, want_state, want_reason):
-    cell = ("MASK", M1, "Large", H)
+    cell = ("MASK", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell, state=state, reason=reason)
     got = cell_of(publish(tmp_path, manifest), "MASK", M1)
@@ -264,7 +265,7 @@ def test_attempt_states_map_to_cell_states(tmp_path, state, reason, want_state, 
 
 
 def test_a_missing_pre_scan_check_reads_as_not_in_this_release(tmp_path):
-    cell = ("MASK-SCAN", M1, "Large", H)
+    cell = ("MASK-SCAN", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell)
     edit(tmp_path, cell, lambda d: d["invocations"][1]["checks"].pop("pre_scan"))
@@ -273,7 +274,7 @@ def test_a_missing_pre_scan_check_reads_as_not_in_this_release(tmp_path):
 
 
 def test_the_attempt_level_missing_pre_scan_reason_reads_the_same(tmp_path):
-    cell = ("MASK-SCAN", M1, "Large", H)
+    cell = ("MASK-SCAN", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell, state="not_measured", reason="required check pre_scan missing")
     got = cell_of(publish(tmp_path, manifest), "MASK-SCAN", M1)
@@ -281,15 +282,15 @@ def test_the_attempt_level_missing_pre_scan_reason_reads_the_same(tmp_path):
 
 
 def test_an_attempt_with_a_duplicate_key_or_a_foreign_cell_is_unusable(tmp_path):
-    a, b = ("MASK", M1, "Large", H), ("GENERATE", M1, "Large", H)
+    a, b = ("MASK", M1, "Medium", H), ("GENERATE", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [a, b])
     put(tmp_path, manifest, a)
-    path = tmp_path / "records" / CAMPAIGN / "MASK" / M1 / "Large" / H / "attempt.json"
+    path = tmp_path / "records" / CAMPAIGN / "MASK" / M1 / "Medium" / H / "attempt.json"
     path.write_text(path.read_text()[:-1] + ', "state": "ok"}')
     other = put(tmp_path, manifest, b)
     other["cell"]["scenario"] = "MASK"
     write_json(
-        tmp_path / "records" / CAMPAIGN / "GENERATE" / M1 / "Large" / H / "attempt.json", other
+        tmp_path / "records" / CAMPAIGN / "GENERATE" / M1 / "Medium" / H / "attempt.json", other
     )
     doc = publish(tmp_path, manifest)
     assert cell_of(doc, "MASK", M1)["reason"] == "attempt record unusable"
@@ -304,7 +305,7 @@ def test_an_attempt_with_a_duplicate_key_or_a_foreign_cell_is_unusable(tmp_path)
     ],
 )
 def test_a_fixture_or_pipeline_that_differs_from_the_manifest_is_not_measured(tmp_path, change):
-    cell = ("MASK", M1, "Large", H)
+    cell = ("MASK", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell)
     edit(tmp_path, cell, change)
@@ -316,7 +317,7 @@ def test_a_fixture_or_pipeline_that_differs_from_the_manifest_is_not_measured(tm
 
 
 def test_a_provisional_attempt_is_refused_in_release_mode(tmp_path):
-    cell = ("MASK", M1, "Large", H)
+    cell = ("MASK", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell, provisional=True)
     with pytest.raises(pub.Refused, match="provisional attempt in release mode"):
@@ -324,7 +325,7 @@ def test_a_provisional_attempt_is_refused_in_release_mode(tmp_path):
 
 
 def test_a_provisional_attempt_publishes_only_as_provisional_placeholder(tmp_path):
-    cell = ("MASK", M1, "Large", H)
+    cell = ("MASK", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell, provisional=True)
     doc = publish(tmp_path, manifest, provisional=True)
@@ -343,7 +344,7 @@ def test_a_provisional_attempt_publishes_only_as_provisional_placeholder(tmp_pat
     ],
 )
 def test_an_attempt_on_another_candidate_is_refused(tmp_path, change):
-    cell = ("MASK", M1, "Large", H)
+    cell = ("MASK", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell)
     edit(tmp_path, cell, lambda d: change(d["release"]))
@@ -352,7 +353,7 @@ def test_an_attempt_on_another_candidate_is_refused(tmp_path, change):
 
 
 def test_a_release_attempt_with_no_release_block_is_refused(tmp_path):
-    cell = ("MASK", M1, "Large", H)
+    cell = ("MASK", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell)
     edit(tmp_path, cell, lambda d: d.update(release=None))
@@ -362,7 +363,7 @@ def test_a_release_attempt_with_no_release_block_is_refused(tmp_path):
 
 @pytest.mark.parametrize("value", ["yes", 1, None])
 def test_a_provisional_flag_that_is_not_a_bool_is_unusable(tmp_path, value):
-    cell = ("MASK", M1, "Large", H)
+    cell = ("MASK", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell)
     edit(tmp_path, cell, lambda d: d.update(provisional=value))
@@ -370,7 +371,7 @@ def test_a_provisional_flag_that_is_not_a_bool_is_unusable(tmp_path, value):
 
 
 def test_a_folder_whose_key_is_not_in_the_manifest_is_refused(tmp_path):
-    listed, stray = ("MASK", M1, "Large", H), ("MASK", M1, "Large", "other")
+    listed, stray = ("MASK", M1, "Medium", H), ("MASK", M1, "Medium", "other")
     manifest = make_manifest(tmp_path, [listed])
     put(tmp_path, manifest, listed)
     put(tmp_path, manifest, stray)
@@ -380,7 +381,7 @@ def test_a_folder_whose_key_is_not_in_the_manifest_is_refused(tmp_path):
 
 
 def test_published_is_refused_when_a_headline_cell_is_not_measured(tmp_path):
-    cell = ("MASK", M1, "Large", H)
+    cell = ("MASK", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell)
     with pytest.raises(pub.Refused, match="headline"):
@@ -390,20 +391,20 @@ def test_published_is_refused_when_a_headline_cell_is_not_measured(tmp_path):
 def test_published_is_derived_from_the_headline_rule(tmp_path):
     cells = [
         (s, z, c, f"h-{c}") for s in ("MASK", "GENERATE") for z in (M1, M10)
-        for c in ("Large", "Medium", "Laptop")
+        for c in ("Medium", "Laptop")
     ]  # fmt: skip
     manifest = make_manifest(tmp_path, cells)
     for cell in cells:
         put(tmp_path, manifest, cell)
     doc = publish(tmp_path, manifest, require_published=True)
     assert doc["status"] == "published"
-    assert sum(c["state"] == "measured" for c in doc["cells"]) == 12
+    assert sum(c["state"] == "measured" for c in doc["cells"]) == 8
     edit(tmp_path, cells[0], lambda d: d.update(state="timeout", reason="did not finish in 2 h"))
     assert publish(tmp_path, manifest)["status"] == "placeholder"
 
 
 def test_the_key_and_the_marker_never_reach_the_site_file(tmp_path):
-    cell = ("MASK", M1, "Large", H)
+    cell = ("MASK", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     secret = "0123456789abcdef" * 4
     put(tmp_path, manifest, cell)
@@ -443,10 +444,10 @@ BYTES = (11_000_000, 12_000_000, 13_000_000, 14_000_000, 15_000_000)
 
 def golden_cells() -> list:
     base = [
-        ("MASK", M1, "Large", "dell"),
-        ("MASK-REPEAT", M1, "Large", "dell"),
-        ("SUBSET-MASK", M1, "Large", "dell"),
-        ("GENERATE", M1, "Large", "dell"),
+        ("MASK", M1, "Medium", "dell"),
+        ("MASK-REPEAT", M1, "Medium", "dell"),
+        ("SUBSET-MASK", M1, "Medium", "dell"),
+        ("GENERATE", M1, "Medium", "dell"),
         ("MASK", M1, "Laptop", "mac"),
         ("MASK-REPEAT", M1, "Laptop", "mac"),
         ("MASK", M10, "Laptop", "mac"),
@@ -477,7 +478,7 @@ def golden_campaign(tmp: Path):
 
 def test_the_reduction_picks_the_median_run_and_the_highest_peak(tmp_path):
     manifest = golden_campaign(tmp_path)
-    cell = cell_of(publish(tmp_path, manifest), "MASK", M1, "Large", "dell")
+    cell = cell_of(publish(tmp_path, manifest), "MASK", M1, "Medium", "dell")
     assert cell["timed_ns"] == [round(w * 1e9) for w in WALLS]
     assert (cell["median_s"], cell["min_s"], cell["max_s"]) == (5.0, 3.0, 7.0)
     assert cell["rows_per_s"] == 1_000_000 / 5.0
@@ -494,13 +495,13 @@ def test_the_reduction_picks_the_median_run_and_the_highest_peak(tmp_path):
     }
     assert cell["high_variance"] is True
     assert cell["evidence"] == {
-        "path": f"docs/records/perf-guide/{CAMPAIGN}/MASK/1M/Large/dell/",
+        "path": f"docs/records/perf-guide/{CAMPAIGN}/MASK/1M/Medium/dell/",
         "commit": COMMIT,
     }
 
 
 def test_ties_in_wall_time_go_to_the_lower_invocation(tmp_path):
-    cell = ("MASK", M1, "Large", H)
+    cell = ("MASK", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell, walls=(5.0, 5.0, 5.0, 5.0, 9.0), bytes_per_run=[1, 2, 3, 4, 5])
     got = cell_of(publish(tmp_path, manifest), "MASK", M1)
@@ -509,7 +510,7 @@ def test_ties_in_wall_time_go_to_the_lower_invocation(tmp_path):
 
 def test_generate_has_no_input_and_output_rows_per_second(tmp_path):
     doc = publish(tmp_path, golden_campaign(tmp_path))
-    got = cell_of(doc, "GENERATE", M1, "Large", "dell")
+    got = cell_of(doc, "GENERATE", M1, "Medium", "dell")
     assert got["input_rows"] == {} and got["input_bytes"] == {}
     assert got["delivered_rows"] == {"customers": 1_000_000}
     assert got["denominator_rows"] == 1_000_000
@@ -519,9 +520,9 @@ def test_generate_has_no_input_and_output_rows_per_second(tmp_path):
 
 def test_high_variance_is_set_above_one_and_a_half_only(tmp_path):
     cells = [
-        ("MASK", M1, "Large", H),
-        ("GENERATE", M1, "Large", H),
-        ("SUBSET-MASK", M1, "Large", H),
+        ("MASK", M1, "Medium", H),
+        ("GENERATE", M1, "Medium", H),
+        ("SUBSET-MASK", M1, "Medium", H),
     ]
     manifest = make_manifest(tmp_path, cells)
     put(tmp_path, manifest, cells[0], walls=(10.0, 16.0, 11.0, 12.0, 13.0))  # 1.6
@@ -539,11 +540,11 @@ def test_a_host_12_percent_off_has_every_cell_not_measured(tmp_path):
         assert (got["state"], got["reason"]) == ("not_measured", "host failed repeatability")
         assert "median_s" not in got
     assert doc["repeatability"] == {"dell": "passed", "mac": "failed"}
-    assert cell_of(doc, "MASK", M1, "Large", "dell")["state"] == "measured"
+    assert cell_of(doc, "MASK", M1, "Medium", "dell")["state"] == "measured"
 
 
 def test_ten_percent_is_the_edge_of_repeatability(tmp_path):
-    cells = [("MASK", M1, "Large", H), ("MASK-REPEAT", M1, "Large", H)]
+    cells = [("MASK", M1, "Medium", H), ("MASK-REPEAT", M1, "Medium", H)]
     manifest = make_manifest(tmp_path, cells)
     put(tmp_path, manifest, cells[0], walls=(10.0,) * 5)
     put(tmp_path, manifest, cells[1], walls=(11.0,) * 5)  # exactly 10%: passes
@@ -552,9 +553,9 @@ def test_ten_percent_is_the_edge_of_repeatability(tmp_path):
 
 def test_repeatability_not_shown_is_noted_on_the_host_cells(tmp_path):
     cells = [
-        ("MASK", M1, "Large", H),
-        ("MASK-REPEAT", M1, "Large", H),
-        ("GENERATE", M1, "Large", H),
+        ("MASK", M1, "Medium", H),
+        ("MASK-REPEAT", M1, "Medium", H),
+        ("GENERATE", M1, "Medium", H),
     ]
     manifest = make_manifest(tmp_path, cells)
     put(tmp_path, manifest, cells[0])
@@ -588,7 +589,7 @@ def test_the_site_file_has_the_schema_1_members(tmp_path):
         "campaign": CAMPAIGN,
     }
     assert doc["status"] == "placeholder" and "provisional" not in doc
-    assert {c["id"] for c in doc["classes"]} == {"Large", "Laptop"}
+    assert {c["id"] for c in doc["classes"]} == {"Medium", "Laptop"}
     assert {s["id"] for s in doc["scenarios"]} == {"MASK", "MASK-REPEAT", "SUBSET-MASK", "GENERATE"}
     gen = next(s for s in doc["scenarios"] if s["id"] == "GENERATE")
     assert gen["denominator"] == "output_rows" and "sequence" in gen["strategies"]
@@ -598,14 +599,14 @@ def test_the_site_file_has_the_schema_1_members(tmp_path):
 
 def test_the_coordinate_rule_names_the_path_scale_class_and_host():
     cell = {
-        "scenario": "MASK", "rows_per_table": 1_000_000, "class": "Large", "host": "h",
+        "scenario": "MASK", "rows_per_table": 1_000_000, "class": "Medium", "host": "h",
         "input_rows": {"customers": 1_000_000}, "delivered_rows": {"customers": 1_000_000},
-        "evidence": {"path": f"docs/records/perf-guide/{CAMPAIGN}/MASK/1M/Large/h/", "commit": COMMIT},
+        "evidence": {"path": f"docs/records/perf-guide/{CAMPAIGN}/MASK/1M/Medium/h/", "commit": COMMIT},
     }  # fmt: skip
     assert pub.coordinate_problem(cell) is None
     for name, value in (
         ("MASK/1M", "MASK/10M"),
-        ("Large", "Medium"),
+        ("Medium", "Small"),
         ("/h/", "/g/"),
         ("MASK", "GENERATE"),
     ):
@@ -673,7 +674,7 @@ def test_an_existing_sibling_staging_name_is_left_alone(tmp_path):
 
 
 def test_a_refusal_exits_1_without_writing_the_file(tmp_path, capsys):
-    cell = ("MASK", M1, "Large", H)
+    cell = ("MASK", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell, provisional=True)
     out = tmp_path / "performance.json"
@@ -710,7 +711,7 @@ def test_the_module_has_the_documented_constants():
 
 
 def one_cell(tmp_path, scenario="MASK", **options):
-    cell = (scenario, M1, "Large", H)
+    cell = (scenario, M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
     put(tmp_path, manifest, cell, **options)
     return cell, manifest
@@ -758,14 +759,14 @@ def test_every_code_the_class_checks_return_is_a_known_failure_code():
     linux = _limits.HostFacts("linux", 1, 1, (("cgroup_limit", "r"),), "m", ("x",), None)
     bundle = _limits.BundleValues(1, 1)
     codes = set(_limits.check_host(sc.CLASSES["Laptop"], mac))
-    codes |= set(_limits.check_host(sc.CLASSES["Large"], linux))
+    codes |= set(_limits.check_host(sc.CLASSES["Medium"], linux))
     codes |= set(_limits.check_host(sc.CLASSES["Small"], mac))
-    codes |= set(_limits.check_resources(sc.CLASSES["Large"], {}, bundle))
+    codes |= set(_limits.check_resources(sc.CLASSES["Medium"], {}, bundle))
     assert codes and codes <= _limits.CLASS_FAILURE_CODES
 
 
 def test_exactly_ten_percent_in_integer_nanoseconds_passes_repeatability(tmp_path):
-    cells = [("MASK", M1, "Large", H), ("MASK-REPEAT", M1, "Large", H)]
+    cells = [("MASK", M1, "Medium", H), ("MASK-REPEAT", M1, "Medium", H)]
     manifest = make_manifest(tmp_path, cells)
     put(tmp_path, manifest, cells[0], walls=(1.0,) * 5)
     put(tmp_path, manifest, cells[1], walls=(1.1,) * 5)  # 1_100_000_000 ns
@@ -860,3 +861,42 @@ def test_a_generate_input_list_with_a_null_entry_is_unusable(tmp_path):
     assert (
         cell_of(publish(tmp_path, manifest), "GENERATE", M1)["reason"] == "attempt record unusable"
     )
+
+
+# --- S5b: the 64 GiB class is gone ---------------------------------------------------------------
+
+
+def test_the_headline_holds_on_medium_and_laptop_without_small(tmp_path):
+    cells = [
+        (s, z, c, f"h-{c}")
+        for s in ("MASK", "GENERATE")
+        for z in (M1, M10)
+        for c in ("Medium", "Laptop")
+    ]
+    manifest = make_manifest(tmp_path, cells)
+    for cell in cells:
+        put(tmp_path, manifest, cell)
+    doc = publish(tmp_path, manifest)
+    assert pub.headline_holds(doc["cells"]) is True
+    without = [
+        c
+        for c in doc["cells"]
+        if (c["scenario"], c["class"], c["rows_per_table"]) != ("GENERATE", "Laptop", 10_000_000)
+    ]
+    assert pub.headline_holds(without) is False
+
+
+def test_a_manifest_cell_of_the_retired_class_is_refused(tmp_path):
+    cell = ("MASK", M1, "Large", H)
+    with pytest.raises(rel.ManifestRefused, match="manifest_cell"):
+        make_manifest(tmp_path, [cell])
+
+
+def test_the_provisional_command_line_refuses_the_retired_class():
+    from scripts.bench import run as bench_run
+
+    argv = ["--provisional", "--decoy", "decoy", "--cell", "MASK/1M", "--class"]
+    with pytest.raises(SystemExit) as refused:
+        bench_run.build_parser().parse_args([*argv, "Large"])
+    assert refused.value.code == 2
+    assert bench_run.build_parser().parse_args([*argv, "Medium"]).cls == "Medium"
