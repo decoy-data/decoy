@@ -216,6 +216,24 @@ def test_repair_quarantines_deletes_temps_drops_dangling_refs_and_keeps_valid_re
     assert after.clean
 
 
+def test_one_repair_also_drops_a_ref_to_the_record_it_quarantined(root: Path) -> None:
+    """QA-LIB-1: a ref to a corrupt record is not dangling until the record is quarantined, so
+    one repair must judge refs after that step and leave nothing for a second repair."""
+    ids = _library(root, 2)
+    library = open_library(root, probe=_local)
+    library.set_ref("sample-run", "keep", ids[0])
+    library.set_ref("sample-run", "fine", ids[1])
+    corrupt = object_path(root, ids[0])
+    corrupt.write_bytes(corrupt.read_bytes().replace(b'"sample_size":1', b'"sample_size":7'))
+
+    actions, after = _fsck.repair(root, probe=_local)
+
+    assert {"object_quarantined", "ref_removed"} <= {a.code for a in actions}
+    assert after.clean and _codes(after) == []
+    assert library.read_ref("sample-run", "keep") is None
+    assert library.read_ref("sample-run", "fine") == ids[1]
+
+
 def test_repair_never_touches_a_record_whose_payload_this_version_rejects(root: Path) -> None:
     """A record whose id holds but whose payload fails the read model is reported, not moved."""
     _library(root, 1)
