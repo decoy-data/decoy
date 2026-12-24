@@ -14,8 +14,10 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner, Result
 
+from decoy._row_sample import sample_positions
 from decoy.__main__ import app
 from decoy.cli.gen import FitSourceError, declared_column, fit_exact_snapshot
+from decoy.cli.gen._fit import FIT_SAMPLE_SEED
 from decoy.cli.gen._scaffold import _sniffed_fit
 
 runner = CliRunner()
@@ -274,6 +276,36 @@ def test_parse_dates_column_that_is_dates_is_fitted(
 
 
 # case -> (header, declarations as (flag, column), the code, the digits of the sentence)
+def test_a_sampled_fit_refuses_a_parse_dates_column_that_is_not_dates() -> None:
+    result = _dates([f"word{i % 7}" for i in range(200)], "--rows", "50")
+    assert result.exit_code == 1, result.output
+    assert json.loads(result.stdout)["code"] == "fit_parse_dates_not_dates"
+    assert not Path("t.snapshot.json").exists()
+
+
+@pytest.mark.parametrize("limit", [None, 50], ids=["whole", "sampled"])
+def test_rows_that_end_in_a_delimiter_keep_their_columns(limit: int | None) -> None:
+    """pandas' default would take the first column as the index and shift every value left."""
+    rows = [(i, 1000 + i % 7) for i in range(1, 121)]
+    body = "".join(f"{a},{b},\n" for a, b in rows)
+    Path("t.csv").write_text("a,b\n" + body, encoding="utf-8")
+    argv = ["fit", "t.csv", "--integer", "a", "--integer", "b", "--include-values"]
+    if limit is not None:
+        argv += ["--rows", str(limit)]
+        kept = sample_positions(len(rows), limit, FIT_SAMPLE_SEED, keep_order=True)
+        rows = [rows[i] for i in kept]
+    result = runner.invoke(app, argv)
+    assert result.exit_code == 0, result.output
+    columns = json.loads(Path("t.snapshot.json").read_bytes())["columns"]
+    for position, name in enumerate(["a", "b"]):
+        values = [row[position] for row in rows]
+        column = columns[name]
+        assert (column["non_null_count"], column["null_count"]) == (len(values), 0)
+        stats = column["stats"]
+        assert (stats["min"], stats["max"]) == (min(values), max(values))
+        assert stats["mean"] == pytest.approx(sum(values) / len(values))
+
+
 _REFUSALS: dict[str, tuple[str, list[tuple[str, str]], str, str]] = {
     "undeclared": ("MARKERa,MARKERb", [], "fit_columns_undeclared", "2"),
     "header": ("MARKERa,MARKERa", [("--text", "MARKERa")], "fit_header_invalid", "1"),
