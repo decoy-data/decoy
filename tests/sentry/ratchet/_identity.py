@@ -78,6 +78,7 @@ NO_INFERENCE: dict[str, str] = {
     "sentry-limits": "guard keys (GUARD_KEYS), never a move",
     "fresh-dir-exempt": "a bare helper name with no location part",
     "f31-canary-exceptions": "a canary cell id, not a site",
+    "hygiene": "a file path and a marker id; a sweep only lowers counts, no move is inferred",
     "cli-exception-text-copies": _UNREVIEWED,
     "sink-untyped-text": _UNREVIEWED,
     "member-file-names-allow": _UNREVIEWED,

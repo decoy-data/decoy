@@ -1,0 +1,32 @@
+# Public docs hygiene: no AI workflow path, review history or owner text reaches main.
+# The rule is ci/hygiene.toml; scripts/release/hygiene_check.py applies it. Kept apart from ci.yml
+# so the required check also runs on every push to main and ci.yml stays unchanged.
+
+name: hygiene
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request cancels its stale run; main runs finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  hygiene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Files hold no marker above the baseline
+        run: python scripts/release/hygiene_check.py tree
+
+      - name: .gitignore names every denied path
+        run: python scripts/release/hygiene_check.py gitignore
