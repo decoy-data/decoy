@@ -85,6 +85,7 @@ Owner 2026-11-22 (scope cut): rows 36, 29 and 32c, F09 rotation and remap (79b),
 | 1.1 | INIT-RULES (user rule files override `decoy init` suggestions; `decoy rules`) | [config](groups/config.md) |
 | 1.1 | 32c SCAN-ML-MD as an opt-in model (the small model stays the default) | [scan](groups/scan.md) |
 | 1.1, speed program (was 1.2) | RUST-DATE-TEXT | [mask](groups/mask.md) |
+| 1.1 | OUTPUT-CASE (the letter case of output text) | [mask](groups/mask.md) |
 | 1.2 (Section 2, beside CLIENT-KEYS) | 79b F09 rotation and remap | [mask](groups/mask.md) |
 | 1.2 (after PIPE-PARAMS in 1.1) | PROJECT-LAYOUT (mandatory project folders, `layouts/`) | [config](groups/config.md) |
 | 1.6 (was 1.2) | 24qb GEN-TYPES E1b distribution families | [generate](groups/generate.md) |
