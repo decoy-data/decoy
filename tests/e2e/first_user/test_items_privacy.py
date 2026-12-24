@@ -415,6 +415,11 @@ def test_c4_explain_security_says_saved_scans_hold_no_values() -> None:
     assert "never cell values" in body
     assert "A plain run withholds the values of sensitive columns" in body
     assert "--include-values" in body
+    assert "true/false columns are kept" not in body
+    assert (
+        "A rare true/false value read with `--text` is folded like any rare label; "
+        "`--include-values` keeps both." in body
+    )
 
 
 _BINS_FLAGS = ["--decimal", "amount=10,1", "--text", "state"]
