@@ -14,7 +14,7 @@ from typing import Any
 from decoy.lang import _ast as nodes
 from decoy.lang._codes import CONVERT_DIFFERS
 from decoy.lang._errors import ConvertError
-from decoy.lang._links import KEEP_STRATEGY
+from decoy.lang._links import KEEP_STRATEGY, is_kept_column
 
 KEEP_OPTION = "keep"
 # The providers whose output columns include a state the group can leave as it is. Any other
@@ -34,8 +34,7 @@ def keep_split(
     An entry that is not a plain name (a list or a map) names no member. Only a provider in
     `keep_supported` has this form; for any other the option is left alone."""
     listed: tuple[nodes.Value, ...] = ()
-    first = call.positional[0].value if call.positional else None
-    if not keep_supported(first):
+    if not keep_supported(group_provider(call)):
         return frozenset(), ()
     for option in call.options:
         if option.key.text == KEEP_OPTION and isinstance(option.value.value, tuple):
@@ -44,6 +43,17 @@ def keep_split(
     named = [(item, isinstance(item.value, str) and item.value in names) for item in listed]
     kept = {item.value for item, found in named if found}
     return frozenset(kept), tuple(item for item, found in named if not found)
+
+
+def group_provider(call: nodes.Call) -> object:
+    """The provider a group's call names: its one plain value, else its `provider:` option.
+
+    The two spellings mean the same to ordinary lowering, so every group decision reads the
+    provider here and nowhere else."""
+    if call.positional:
+        return call.positional[0].value
+    named = [o.value.value for o in call.options if o.key.text == "provider"]
+    return named[0] if named else None
 
 
 def keep_supported(provider: object) -> bool:
@@ -125,11 +135,11 @@ def _check_group(
             raise ConvertError(CONVERT_DIFFERS, f"{path}.columns[{head_at}].provider_config.keep")
     for name in kept:
         entry = columns[by_name[name]]
-        if not set(entry) <= _KEPT_FIELDS or entry.get("strategy") != KEEP_STRATEGY:
+        if not set(entry) <= _KEPT_FIELDS or not is_kept_column(entry):
             raise ConvertError(CONVERT_DIFFERS, f"{path}.columns[{by_name[name]}]")
     for name in sorted(members, key=lambda m: by_name.get(m, -1)):
         if name in by_name and columns[by_name[name]].get("dtype") != head.get("dtype"):
             raise ConvertError(CONVERT_DIFFERS, f"{path}.columns[{by_name[name]}].dtype")
 
 
-__all__ = ["group_heads", "keep_split", "keep_supported", "lowered_member"]
+__all__ = ["group_heads", "group_provider", "keep_split", "keep_supported", "lowered_member"]

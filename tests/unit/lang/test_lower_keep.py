@@ -188,6 +188,28 @@ def test_a_config_with_keep_on_such_a_provider_converts_as_one_plain_group() -> 
     assert compile_text(text).config["tables"][0]["columns"] == _NAME_EMAIL_KEEP
 
 
+# --- the two spellings of a group's provider mean the same ------------------------------------
+
+_POSITIONAL = "composite_city_state_zip, keep: %s, dtype: string"
+_NAMED = "provider: composite_city_state_zip, keep: %s, dtype: string"
+
+
+@pytest.mark.parametrize("keep", ["[state]", "[state, county]", '[state, {token: "example"}]'])
+def test_a_positional_and_a_named_provider_lower_the_same_way(keep: str) -> None:
+    def outcome(call: str) -> Any:
+        try:
+            return ("config", _columns("{city, state, zip} : faker(" + call + ")"))
+        except LangError as error:
+            return ("refused", [(p.code, p.message) for p in error.diagnostics])
+
+    assert outcome(_POSITIONAL % keep) == outcome(_NAMED % keep)
+
+
+def test_a_named_provider_still_keeps_the_state() -> None:
+    columns = _columns("{city, state, zip} : faker(" + _NAMED % "[state]" + ")")
+    assert [c["strategy"] for c in columns] == ["faker", "passthrough", "faker"]
+
+
 # --- a keep entry that is not a name -----------------------------------------------------------
 
 
@@ -259,22 +281,60 @@ def test_explain_repeats_no_keep_text_it_cannot_verify(columns: list[dict[str, A
     assert _CANARY not in str(_extract_tables_info(_config(columns)))
 
 
-@pytest.mark.parametrize("flags", [["--explain"], ["--explain", "--json"]])
-def test_compile_explain_prints_no_keep_text_it_cannot_verify(
-    tmp_path: Path, flags: list[str]
-) -> None:
+_FLAGS = [["--explain"], ["--explain", "--json"]]
+
+
+def _explain(tmp_path: Path, columns: list[dict[str, Any]], flags: list[str]) -> str:
+    """The output of `validate compile` on a one-table config; the command must succeed."""
     from typer.testing import CliRunner
 
     from decoy.__main__ import app
 
-    columns = [
-        {"name": "a", "strategy": "passthrough", "provider_config": {"keep": "SecretCanary"}}
-    ]
     path = tmp_path / "p.yaml"
     path.write_text(yaml.safe_dump(_config(columns)), encoding="utf-8")
     result = CliRunner().invoke(app, ["validate", "compile", str(path), *flags])
-    assert "SecretCanary" not in result.output
-    assert "SecretCanary" not in (result.stderr or "")
+    assert result.exit_code == 0, result.output
+    assert "Table:" in result.output or '"tables"' in result.output
+    return result.output
+
+
+@pytest.mark.parametrize("flags", _FLAGS)
+def test_compile_explain_prints_no_keep_text_it_cannot_verify(
+    tmp_path: Path, flags: list[str]
+) -> None:
+    columns = [
+        {"name": "a", "strategy": "passthrough", "provider_config": {"keep": "SecretCanary"}}
+    ]
+    assert "SecretCanary" not in _explain(tmp_path, columns, flags)
+
+
+_LONE_STATE = {
+    "name": "state",
+    "strategy": "passthrough",
+    "provider": "composite_city_state_zip",
+    "provider_config": {"keep": ["state"]},
+}
+
+
+def test_a_lone_passthrough_column_is_no_group_in_explain() -> None:
+    assert _records([_LONE_STATE])["state"]["keep"] is None
+
+
+@pytest.mark.parametrize("flags", _FLAGS)
+def test_compile_explain_describes_no_group_for_a_lone_passthrough_column(
+    tmp_path: Path, flags: list[str]
+) -> None:
+    output = _explain(tmp_path, [_LONE_STATE], flags)
+    assert "named columns" not in output
+    assert "keeps state" not in output
+
+
+@pytest.mark.parametrize("flags", _FLAGS)
+def test_compile_explain_describes_a_real_address_group(tmp_path: Path, flags: list[str]) -> None:
+    if not _engine_keeps_a_column():
+        pytest.skip("the pinned engine has no `keep` for address groups yet")
+    output = _explain(tmp_path, _keep_columns(), flags)
+    assert "named columns" in output
 
 
 def test_a_column_without_keep_has_no_keep_record() -> None:

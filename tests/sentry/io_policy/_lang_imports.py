@@ -36,6 +36,7 @@ IMPORT_PAIRS: dict[str, tuple[frozenset[str], str | None]] = {
                 "render",
                 "group_heads",
                 "keep_supported",
+                "is_kept_column",
             }
         ),
         None,
