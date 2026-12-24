@@ -359,7 +359,8 @@ def test_an_oversized_file_is_never_fully_materialized(
         return _SpyReader(out, seen)
 
     monkeypatch.setattr(pd, "read_csv", spy)
-    result = _fit(_mixed_csv(tmp_path / "data.csv"), tmp_path / "snap.json", "--rows", "300")
+    src = _mixed_csv(tmp_path / "data.csv")
+    result = _fit(src, tmp_path / "snap.json", "--rows", "300", "--text", "d")
     assert result.exit_code == 0, result.output
     assert max(seen) <= 400  # the sample (300) or one counting chunk, never the 2,000-row file
     assert json.loads(result.stdout)["rows_total"] == 2_000
