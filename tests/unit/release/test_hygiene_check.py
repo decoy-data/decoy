@@ -267,7 +267,7 @@ def test_file_mode_reports_named_files_without_a_baseline(repo):
     assert run(repo, "file", "docs/b.md").returncode == 0
 
 
-# Cells for the first build's review findings, each red against that build.
+# Input handling, the shrink-only writer and archive member names.
 
 
 def test_the_digest_is_canonical_json_and_keeps_the_marker_class(tmp_path):
@@ -387,7 +387,7 @@ def test_a_tracked_dangling_symlink_is_checked_by_name_and_not_followed(repo):
     assert not any(m != "deny-path" for p, m in got if p == "docs/handoffs/x.md")
 
 
-# Cells for the second review of the first build's findings.
+# Names resolve from the root, and one line reader serves every mode.
 
 
 def run_from(cwd: Path, repo: Path, *args: str) -> subprocess.CompletedProcess[str]:

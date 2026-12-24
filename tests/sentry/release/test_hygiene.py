@@ -198,7 +198,7 @@ def test_seed_the_walk_sees_a_tracked_file_under_a_dot_directory(repo):
     assert ".notes/n.md:1: class B agent-name" in run(repo, "tree").stderr
 
 
-# Cells for the first build's review findings, each red against that build.
+# The digest pin, the shrink-only writer and the built-sdist check.
 
 
 def test_init_writes_once_and_is_refused_when_the_baseline_exists(repo):
