@@ -13,6 +13,7 @@ Status: record
 
 ## 2026-12-24
 
+- Row NO-OWN-VALUE closed (2026-12-24). A masked value is never the source value itself, even when the domain is small. A composite member redraws once with a suffixed key when the first pick equals the source value, and the per-row member draw is registered in the native draw-site catalog. This changes masked output once for those strategies. Slices: engine #1074, #1075, #1081, #1088, #1107, #1140, #1154 and #1161. S3b (a person `sex` member and a pair check) is in 1.x as row NO-OWN-VALUE-S3b.
 - Row PRE-FREEZE closed (2026-12-24). The breaking changes planned before the 1.0 freeze have all landed: the Python 3.12 floor, final reason-code names, rollout switches off the frozen `run_pipeline` signature, reserved `when:` names, one CSV line ending, and the CLI flag, exit-code and `--json` cleanups. Slices: engine #1058, #1078, #1079, #1080, #1084, #1085, #1097, #1120, #1149, #1151, #1153 and #1160, CLI #638, #642, #645, #648, #649, #650, #652, #654, #655, #683, #692 and #698.
 - Engine #1160 (2026-12-24): The six rollout switch keywords are removed from `run_pipeline`. Set them through `tuning=RunTuning(...)` (PRE-FREEZE E2c-2).
 
