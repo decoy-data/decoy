@@ -11,6 +11,11 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-24
+
+- Row PRE-FREEZE closed (2026-12-24). The breaking changes planned before the 1.0 freeze have all landed: the Python 3.12 floor, final reason-code names, rollout switches off the frozen `run_pipeline` signature, reserved `when:` names, one CSV line ending, and the CLI flag, exit-code and `--json` cleanups. Slices: engine #1058, #1078, #1079, #1080, #1084, #1085, #1097, #1120, #1149, #1151, #1153 and #1160, CLI #638, #642, #645, #648, #649, #650, #652, #654, #655, #683, #692 and #698.
+- Engine #1160 (2026-12-24): The six rollout switch keywords are removed from `run_pipeline`. Set them through `tuning=RunTuning(...)` (PRE-FREEZE E2c-2).
+
 ## 2026-12-22
 
 - Row ROUTE-OUTPUT-AGREE closed (2026-12-22). `--explain-plan` shows the initial route, and the run card route and the `native` block report what actually ran. Slices: E1 one route plan (engine #1095), E2 the result reports the route and backend that ran (engine #1102), E3 plan-only `explain_pipeline` (engine #1114), engine releases 0.28.18 and 0.28.19 (engine #1120, #1138), C1 the CLI reads the engine route view (CLI #696) and C2 `decoy run --explain-plan` prints the initial plan and stops (CLI #706).
