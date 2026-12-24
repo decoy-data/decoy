@@ -404,12 +404,11 @@ def _treated(
         out["when"] = treatment.when.text
         spans[(*path, "when")] = treatment.when.span
     provider_config: dict[str, Any] = {}
-    for option in call.options:
+    # The named provider is already bound by `group_provider`; a second one is a repeat.
+    for option in [o for o in call.options if o.value is not provider]:
         key = option.key.text
         if key in COLUMN_SYNTAX:
             raise fail(OPTION_NOT_AS_OPTION, option.key.span, syntax_hint("column", key), key=key)
-        if option.value is provider:
-            continue  # the named provider, already bound by `group_provider`
         if key in out:
             raise fail(OPTION_REPEATED, option.key.span, key=key)
         if key in column_fields():
