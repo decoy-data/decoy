@@ -80,7 +80,7 @@ the order. Rows marked after V1 touch active V1 work and wait for V1 integration
 | 3 | FF-NATIVE-SEAM with PER-COLUMN-ROUTING-S2 | The full-frame route calls the Rust kernels. | V1 | planned |
 | 4 | IO-ARROW-CSV | One bounded Arrow CSV reader with the declared dialect, compression and projection. Run reads move to it after parity. Plan: `E:docs/plans/2026-12-24-io-arrow-csv.md` (slices S0 to S7; S0 and S1 are built and held until 1.0.0). | V1 | planned |
 | 4b | DETOKENIZE-ARROW | Reverse tokenize on Arrow across CSV, Parquet and fixed width. Atomic private publication. A token miss leaves the target unchanged. | row 4 | planned |
-| 5 | OUTPUT-SCHEMA | One declared output type per handler that compile, generation and every executor use. Replaces output type inference. | EXACT-PRODUCED-INTS, NO-OWN-VALUE S2, GEO-KEEP G2 | planned |
+| 5 | OUTPUT-SCHEMA | One declared output type per handler that compile, generation and every executor use. Replaces output type inference. Plan: `E:docs/plans/2026-12-24-output-schema.md` (a census of published types first; the declaration is planned on its evidence). | EXACT-PRODUCED-INTS, NO-OWN-VALUE S2, GEO-KEEP G2 | planned |
 | 6 | SEQ-RETIRE | Retire the sequential route in steps, with parity and budget checks on the same fixtures. The explicit spelling stays through 1.x with a warning. | row 1 and the OOC chain | planned |
 | 7 | RUST-DATE-TEXT | Date parse and format in Rust for declared layouts. | row 3 | planned |
 | 8 | ARROW-MOVE, WHOLE-COLUMN-KERNELS, TOKENIZE-BATCH, NESTED-JSON-NATIVE, MIXED-ARROW-ECHO | The remaining named pandas exceptions in masking. | row 5 for MIXED-ARROW-ECHO | planned |
