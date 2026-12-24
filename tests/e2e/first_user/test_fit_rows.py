@@ -38,6 +38,32 @@ def _home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return home
 
 
+# The type flags each fixture's columns take, written out per header.
+_BIG_FLAGS = ["--integer", "idx", "--integer", "bucket", "--text", "state", "--text", "tax_ref"]
+_SMALL_FLAGS = ["--integer", "idx", "--text", "state", "--decimal", "amount=10,1"]
+_MIXED_FLAGS = ["--integer", "v", "--text", "state"]  # `d` is declared by --parse-dates
+_NOTES_FLAGS = ["--integer", "idx", "--integer", "bucket", "--text", "note"]
+_RECORD_FLAGS = ["--integer", "idx", "--text", "name", "--decimal", "amount=10,1"]
+_COL0_FLAGS = ["--text", "note", "--integer", "idx", "--decimal", "amount=10,1"]
+_CELL_FLAGS = ["--integer", "idx", "--text", "code", "--text", "flag", "--text", "note"]
+_ABC_FLAGS = ["--integer", "a", "--text", "b", "--text", "c"]
+_FLAGS_BY_FILE = {
+    "big.csv": _BIG_FLAGS,
+    "small.csv": _SMALL_FLAGS,
+    "data.csv": _MIXED_FLAGS,
+    "notes.csv": _NOTES_FLAGS,
+    "blanks.csv": _RECORD_FLAGS,
+    "lead.csv": _RECORD_FLAGS,
+    "many.csv": _RECORD_FLAGS,
+    "bom.csv": _RECORD_FLAGS,
+    "under.csv": _RECORD_FLAGS,
+    "col0.csv": _COL0_FLAGS,
+    "cells.csv": _CELL_FLAGS,
+    "bad.csv": ["--text", "a", "--text", "b"],
+    "wide.csv": _ABC_FLAGS,
+}
+
+
 def _big_csv(tmp_path: Path) -> Path:
     """50k rows. `tax_ref` holds SSNs only in the last 20%; `idx` is the row number."""
     src = tmp_path / "big.csv"
@@ -65,7 +91,10 @@ def _small_csv(tmp_path: Path, rows: int = 60) -> Path:
     return src
 
 
-def _fit(src: Path, out: Path, *extra: str) -> Any:
+def _fit(src: Path, out: Path, *extra: str, declare: bool = True) -> Any:
+    # A DP run declares its columns with its own flags and refuses these.
+    if declare and "--epsilon" not in extra:
+        extra = (*_FLAGS_BY_FILE[src.name], *extra)
     return runner.invoke(app, ["fit", str(src), "-o", str(out), "--json", *extra])
 
 
@@ -114,10 +143,12 @@ def test_a_file_at_or_under_the_limit_is_unchanged(tmp_path: Path) -> None:
 
 def test_human_summary_says_rows_used_of_total(tmp_path: Path) -> None:
     out = tmp_path / "snap.json"
-    result = runner.invoke(app, ["fit", str(_big_csv(tmp_path)), "-o", str(out), "--rows", "7000"])
+    result = runner.invoke(
+        app, ["fit", str(_big_csv(tmp_path)), "-o", str(out), "--rows", "7000", *_BIG_FLAGS]
+    )
     assert result.exit_code == 0, result.output
     assert "fitted on 7,000 of 50,000 rows" in " ".join(result.output.split())
-    small = runner.invoke(app, ["fit", str(_small_csv(tmp_path)), "-o", str(out)])
+    small = runner.invoke(app, ["fit", str(_small_csv(tmp_path)), "-o", str(out), *_SMALL_FLAGS])
     assert "fitted on 60 of 60 rows" in " ".join(small.output.split())
 
 
@@ -284,7 +315,10 @@ def test_an_excluded_row_cannot_change_the_result(tmp_path: Path) -> None:
     # Control: the same damage inside the sample does change the column kind.
     inside = min(kept)
     _mixed_csv(src, v_bad=inside)
-    result = _fit(src, tmp_path / "snap.json", "--rows", str(limit), "--parse-dates", "d")
+    # Undeclared on purpose: the control shows the guessed kind of `v` changing.
+    result = _fit(
+        src, tmp_path / "snap.json", "--rows", str(limit), "--parse-dates", "d", declare=False
+    )
     assert json.loads(result.stdout)["columns"]["v"] != "numeric"
 
 
