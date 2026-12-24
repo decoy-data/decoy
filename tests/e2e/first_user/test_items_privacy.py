@@ -37,6 +37,11 @@ _SSNS = [f"{100 + i % 8:03d}-{20 + i % 8:02d}-{1000 + (i % 8) * 7:04d}" for i in
 _NAMES = [f"Zelda Quillfeather{i:02d}" for i in range(_ROWS)]
 _IDS = [f"PT-{7000 + i}" for i in range(_ROWS)]
 _FIXTURE_VALUES = [*_SSNS, *_NAMES, *_IDS]
+# The type flags of each fixture, beside the builder that writes its columns.
+_PATIENT_FLAGS = [
+    *["--text", "patient_id", "--text", "name", "--text", "ssn", "--text", "state"],
+    *["--decimal", "amount=10,1"],
+]
 
 
 def _patients(tmp_path: Path) -> Path:
@@ -55,7 +60,9 @@ def _patients(tmp_path: Path) -> Path:
 
 def _fit(tmp_path: Path, *extra: str) -> tuple[Any, Path]:
     out = tmp_path / "snap.json"
-    result = runner.invoke(app, ["fit", str(_patients(tmp_path)), "-o", str(out), *extra])
+    result = runner.invoke(
+        app, ["fit", str(_patients(tmp_path)), "-o", str(out), *_PATIENT_FLAGS, *extra]
+    )
     return result, out
 
 
@@ -110,13 +117,15 @@ def test_f4_listed_columns_come_from_the_document_not_the_output_path(tmp_path: 
         json.dumps({"value_policy": "flagged-redacted/v1", "redacted_columns": ["forged_col"]}),
         encoding="utf-8",
     )
-    result = runner.invoke(app, ["fit", str(_patients(tmp_path)), "-o", str(out), "--json"])
+    result = runner.invoke(
+        app, ["fit", str(_patients(tmp_path)), "-o", str(out), "--json", *_PATIENT_FLAGS]
+    )
     assert result.exit_code == 0, result.output
     doc = json.loads(out.read_text(encoding="utf-8"))
     payload = json.loads(result.stdout)
     assert payload["redacted_columns"] == doc["redacted_columns"]
     assert "forged_col" not in payload["redacted_columns"]
-    human = runner.invoke(app, ["fit", str(_patients(tmp_path)), "-o", str(out)])
+    human = runner.invoke(app, ["fit", str(_patients(tmp_path)), "-o", str(out), *_PATIENT_FLAGS])
     assert "forged_col" not in human.output
     for name in doc["redacted_columns"]:
         assert name in human.output
@@ -157,6 +166,10 @@ _QA_NOTES = [f"patient Surname{i} called" for i in range(30)]
 _QA_CANARIES = ["RARE-HIV-B20", "987654", "1921", *_QA_NOTES]
 
 
+# `visit_date` is declared by --parse-dates.
+_QA_FLAGS = ["--decimal", "salary=10,1", "--text", "diagnosis", "--text", "note"]
+
+
 def _qa_csv(tmp_path: Path) -> Path:
     """The DI models QA frame: 1,000 rows, seed 31, one rare cell in each of four columns.
 
@@ -194,6 +207,7 @@ def test_at_c1_plain_fit_floors_unflagged_columns_and_takes_numeric_bins(tmp_pat
             "17",
             "--parse-dates",
             "visit_date",
+            *_QA_FLAGS,
             "--json",
             "-o",
             str(out),
@@ -232,7 +246,9 @@ def test_at_c1b_numeric_bins_without_a_shape_block_follows_the_finest_step_rule(
     src = tmp_path / "decades.csv"
     pd.DataFrame({"x": values}).to_csv(src, index=False)
     out = tmp_path / "snap.json"
-    result = runner.invoke(app, ["fit", str(src), "--numeric-bins", "17", "-o", str(out)])
+    result = runner.invoke(
+        app, ["fit", str(src), "--numeric-bins", "17", "--decimal", "x=10,1", "-o", str(out)]
+    )
     assert result.exit_code == 0, result.output
     stats = json.loads(out.read_text(encoding="utf-8"))["columns"]["x"]["stats"]
     assert "quantile_grid" not in stats and "exact_values" not in stats
@@ -250,7 +266,9 @@ def test_at_c2_validate_refuses_a_column_too_small_to_floor(tmp_path: Path) -> N
         src, index=False
     )
     snap = tmp_path / "small.snapshot.json"
-    fit = runner.invoke(app, ["fit", str(src), "-o", str(snap)])
+    fit = runner.invoke(
+        app, ["fit", str(src), "-o", str(snap), "--text", "state", "--decimal", "amount=10,1"]
+    )
     assert fit.exit_code == 0, fit.output
     assert "state" in json.loads(snap.read_text(encoding="utf-8"))["redacted_columns"]
 
@@ -311,7 +329,9 @@ def test_f9_sensitive_column_empty_in_the_head_rows_is_still_withheld(tmp_path: 
         }
     ).to_csv(src, index=False)
     out = tmp_path / "late.json"
-    result = runner.invoke(app, ["fit", str(src), "-o", str(out)])
+    result = runner.invoke(
+        app, ["fit", str(src), "-o", str(out), "--text", "ssn", "--decimal", "amount=10,1"]
+    )
     assert result.exit_code == 0, result.output
     text = out.read_text(encoding="utf-8")
     assert "ssn" in json.loads(text)["redacted_columns"]
@@ -397,6 +417,9 @@ def test_c4_explain_security_says_saved_scans_hold_no_values() -> None:
     assert "--include-values" in body
 
 
+_BINS_FLAGS = ["--decimal", "amount=10,1", "--text", "state"]
+
+
 def _bins_source_csv(tmp_path: Path) -> Path:
     """Forty rows, an `amount` column and a `state` column, for the `--numeric-bins` wiring cells."""
     src = tmp_path / "bins_source.csv"
@@ -429,7 +452,16 @@ def test_plain_numeric_bins_reaches_the_snapshot_writer(
     seen = _spy_snapshot_document(monkeypatch)
     out = tmp_path / "snap.json"
     result = runner.invoke(
-        app, ["fit", str(_bins_source_csv(tmp_path)), "--numeric-bins", "17", "-o", str(out)]
+        app,
+        [
+            "fit",
+            str(_bins_source_csv(tmp_path)),
+            "--numeric-bins",
+            "17",
+            "-o",
+            str(out),
+            *_BINS_FLAGS,
+        ],
     )
     assert result.exit_code == 0, result.output
     assert [kw["numeric_bins"] for kw in seen] == [17]
@@ -441,7 +473,8 @@ def test_plain_fit_without_numeric_bins_leaves_the_engine_default(
 ) -> None:
     seen = _spy_snapshot_document(monkeypatch)
     result = runner.invoke(
-        app, ["fit", str(_bins_source_csv(tmp_path)), "-o", str(tmp_path / "snap.json")]
+        app,
+        ["fit", str(_bins_source_csv(tmp_path)), "-o", str(tmp_path / "snap.json"), *_BINS_FLAGS],
     )
     assert result.exit_code == 0, result.output
     assert len(seen) == 1
@@ -486,7 +519,16 @@ def test_plain_numeric_bins_outside_two_to_1000_is_a_usage_error(tmp_path: Path,
     out = tmp_path / "snap.json"
     result = runner.invoke(
         app,
-        ["fit", str(_bins_source_csv(tmp_path)), "--numeric-bins", bins, "-o", str(out), "--json"],
+        [
+            "fit",
+            str(_bins_source_csv(tmp_path)),
+            "--numeric-bins",
+            bins,
+            "-o",
+            str(out),
+            "--json",
+            *_BINS_FLAGS,
+        ],
     )
     assert result.exit_code == EXIT_INPUT
     assert json.loads(result.stdout)["code"] == "fit_numeric_bins_invalid"
@@ -497,7 +539,16 @@ def test_plain_numeric_bins_outside_two_to_1000_is_a_usage_error(tmp_path: Path,
 def test_plain_numeric_bins_edges_of_the_range_are_accepted(tmp_path: Path, bins: str) -> None:
     out = tmp_path / "snap.json"
     result = runner.invoke(
-        app, ["fit", str(_bins_source_csv(tmp_path)), "--numeric-bins", bins, "-o", str(out)]
+        app,
+        [
+            "fit",
+            str(_bins_source_csv(tmp_path)),
+            "--numeric-bins",
+            bins,
+            "-o",
+            str(out),
+            *_BINS_FLAGS,
+        ],
     )
     assert result.exit_code == 0, result.output
 
@@ -519,7 +570,10 @@ def test_plain_large_numeric_bins_release_no_bin_under_ten_rows(tmp_path: Path) 
     values = np.random.default_rng(5).integers(40, 150, 200) * 1000.0
     pd.DataFrame({"salary": values}).to_csv(src, index=False)
     out = tmp_path / "snap.json"
-    result = runner.invoke(app, ["fit", str(src), "--numeric-bins", "1000", "-o", str(out)])
+    result = runner.invoke(
+        app,
+        ["fit", str(src), "--numeric-bins", "1000", "--decimal", "salary=10,1", "-o", str(out)],
+    )
     assert result.exit_code == 0, result.output
     stats = json.loads(out.read_text(encoding="utf-8"))["columns"]["salary"]["stats"]
     assert not any(0 < c < 10 for c in stats["bin_counts"]), "a bin holds under 10 rows"
