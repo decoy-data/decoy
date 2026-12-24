@@ -91,9 +91,9 @@ def _small_csv(tmp_path: Path, rows: int = 60) -> Path:
     return src
 
 
-def _fit(src: Path, out: Path, *extra: str, declare: bool = True) -> Any:
+def _fit(src: Path, out: Path, *extra: str) -> Any:
     # A DP run declares its columns with its own flags and refuses these.
-    if declare and "--epsilon" not in extra:
+    if "--epsilon" not in extra:
         extra = (*_FLAGS_BY_FILE[src.name], *extra)
     return runner.invoke(app, ["fit", str(src), "-o", str(out), "--json", *extra])
 
@@ -312,14 +312,13 @@ def test_an_excluded_row_cannot_change_the_result(tmp_path: Path) -> None:
         runs.append((out.read_bytes(), json.loads(result.stdout)["columns"]))
     assert runs[0][1]["v"] == "numeric"
     assert all(run == runs[0] for run in runs)
-    # Control: the same damage inside the sample does change the column kind.
+    # Control: the same damage inside the sample is read, and stops the fit.
     inside = min(kept)
     _mixed_csv(src, v_bad=inside)
-    # Undeclared on purpose: the control shows the guessed kind of `v` changing.
-    result = _fit(
-        src, tmp_path / "snap.json", "--rows", str(limit), "--parse-dates", "d", declare=False
-    )
-    assert json.loads(result.stdout)["columns"]["v"] != "numeric"
+    result = _fit(src, tmp_path / "snap.json", "--rows", str(limit), "--parse-dates", "d")
+    assert result.exit_code == 1, result.output
+    doc = json.loads(result.stdout)
+    assert (doc["code"], doc["first_row"]) == ("fit_declared_cell_invalid", inside + 1)
 
 
 class _SpyReader:

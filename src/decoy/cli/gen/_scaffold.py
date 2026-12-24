@@ -212,7 +212,11 @@ def _sniffed_fit(csv: Path, row_limit: int) -> ExactFit:
     # A parse error can quote a cell, so it is dropped here and refused below with no context.
     with contextlib.suppress(Exception), strict_csv():
         codes = _scan_code_columns(sample.target, [])
-        frame = read_fit_csv(sample.target, index_col=False, dtype={c: str for c in codes} or None)
+        # Two calls on purpose: the literal `dtype=None` is what the inference sentry counts.
+        if codes:
+            frame = read_fit_csv(sample.target, dtype={c: str for c in codes}, index_col=False)
+        else:
+            frame = read_fit_csv(sample.target, dtype=None, index_col=False)
     if frame is None:
         raise _unreadable(csv)
     return _snapshot_frame(

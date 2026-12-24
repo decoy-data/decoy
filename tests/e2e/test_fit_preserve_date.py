@@ -41,11 +41,11 @@ def _source(tmp_path: Path) -> Path:
     return src
 
 
-# `_source` writes `id` beside `end`; `end` is declared by --parse-dates in `_fit`.
-_FLAGS_BY_FILE = {"source.csv": ["--integer", "id"]}
+# The columns of each file beside `end`, which `_fit` declares with `date_flag`.
+_FLAGS_BY_FILE: dict[str, list[str]] = {"source.csv": ["--integer", "id"], "two.csv": []}
 
 
-def _fit(src: Path, snap: Path, *extra: str) -> Result:
+def _fit(src: Path, snap: Path, *extra: str, date_flag: str = "--parse-dates") -> Result:
     return runner.invoke(
         app,
         [
@@ -53,10 +53,10 @@ def _fit(src: Path, snap: Path, *extra: str) -> Result:
             str(src),
             "--output",
             str(snap),
-            "--parse-dates",
+            date_flag,
             "end",
             "--include-values",
-            *_FLAGS_BY_FILE.get(src.name, []),
+            *_FLAGS_BY_FILE[src.name],
             *extra,
         ],
     )
@@ -93,7 +93,8 @@ def _within_binomial_999(observed: int, n: int, p: float) -> bool:
 class TestPreserveDateRoundTrip:
     def test_default_fit_has_no_sentinel_block(self, tmp_path: Path) -> None:
         snap = tmp_path / "plain.json"
-        result = _fit(_source(tmp_path), snap)
+        # The far date is past the date parse of `--parse-dates`, so `end` is a `--date` column.
+        result = _fit(_source(tmp_path), snap, date_flag="--date")
         assert result.exit_code == 0, result.output
         assert "sentinels" not in _end_stats(snap)
 

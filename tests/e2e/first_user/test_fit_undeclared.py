@@ -1,6 +1,7 @@
-"""Recorded bytes of the setup read (`init --preset generate`) and of a fully declared `fit`.
+"""`decoy fit` refuses every column nobody declared, before a data row is read.
 
-The files under `tests/fixtures/` were written before the fit's read path was restructured; a
+Also the recorded bytes of the setup read (`init --preset generate`) and of a fully declared
+`fit`. The files under `tests/fixtures/` were written before the fit's read path was restructured; a
 change to either output is a behavior change, not a fixture to re-record.
 """
 
@@ -8,11 +9,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from decoy.cli.gen import FitSourceError, declared_column, fit_exact_snapshot
+from decoy.cli.gen._scaffold import _sniffed_fit
 
 runner = CliRunner()
 _FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
@@ -103,3 +107,260 @@ def test_declared_fit_bytes_are_unchanged(name: str, extra: list[str], output: s
     assert result.stderr_bytes == (recorded / "stderr").read_bytes()
     assert result.exit_code == int((recorded / "exit_code").read_text(encoding="utf-8"))
     assert Path("snap.json").read_bytes() == (recorded / "snapshot.json").read_bytes()
+
+
+_FIVE = "id,zip,amount,state,end"
+_FIVE_ROW = "{i},0{i:04d},{i}.50,CA,2024-01-02"
+
+
+def _five(rows: int = 100) -> Path:
+    body = [_FIVE_ROW.format(i=i) for i in range(rows)]
+    Path("a.csv").write_text("\n".join([_FIVE, *body]) + "\n", encoding="utf-8")
+    return Path("a.csv")
+
+
+def _flat(text: str) -> str:
+    return " ".join(text.split())
+
+
+_UNDECLARED = {
+    "none": ([], 100, 5),
+    "some": (["--integer", "id", "--text", "zip"], 100, 3),
+    "fanout-only": (
+        [*["--integer", "id", "--text", "zip", "--decimal", "amount=10,2", "--date", "end"],
+         *["--fanout", "state"]],
+        100,
+        1,
+    ),
+    "header-only": ([], 0, 5),
+    "sampled": (["--rows", "50", "--integer", "id"], 100, 4),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "mode", [[], ["--json"], ["--verbose"]], ids=["default", "json", "verbose"]
+)
+@pytest.mark.parametrize("case", list(_UNDECLARED))
+def test_undeclared_columns_are_refused_with_a_count(case: str, mode: list[str]) -> None:
+    args, rows, count = _UNDECLARED[case]
+    _five(rows)
+    old = Path("old.json")
+    old.write_bytes(b"kept")
+    fresh = runner.invoke(app, ["fit", "a.csv", "-o", "new.json", *args, *mode])
+    again = runner.invoke(app, ["fit", "a.csv", "-o", "old.json", *args, *mode])
+    for result in (fresh, again):
+        assert result.exit_code == 1, result.output
+    assert not Path("new.json").exists()
+    assert not Path("a.snapshot.json").exists()
+    assert old.read_bytes() == b"kept"
+    sentence = f"{count} source column(s) not declared."
+    if "--json" in mode:
+        doc = json.loads(fresh.stdout)
+        assert doc["code"] == "fit_columns_undeclared"
+        assert doc["error"] == sentence
+        assert (doc["undeclared_count"], doc["column_count"]) == (count, 5)
+        hint_line = doc["hint"]
+    else:
+        hint_line = _flat(fresh.stderr)
+        assert f"[fit_columns_undeclared] {sentence}" in hint_line
+    for flag in ("--integer", "--decimal", "--date", "--text", "--parse-dates"):
+        assert flag in hint_line
+
+
+@pytest.mark.parametrize(
+    ("header", "invalid", "columns"),
+    [
+        ("a,a,,b", 2, 4),
+        (",,", 3, 3),
+        ("a,b,", 1, 3),
+        ("a,   ,b", 1, 3),
+    ],
+)
+def test_header_names_must_be_filled_and_distinct(header: str, invalid: int, columns: int) -> None:
+    row = ",".join(["1"] * columns)
+    Path("a.csv").write_text(f"{header}\n{row}\n", encoding="utf-8")
+    result = runner.invoke(app, ["fit", "a.csv", "-o", "s.json", "--integer", "a", "--json"])
+    assert result.exit_code == 1, result.output
+    doc = json.loads(result.stdout)
+    assert doc["code"] == "fit_header_invalid"
+    assert doc["error"] == f"the CSV header has {invalid} empty or repeated column name(s)."
+    assert doc["hint"] == "give every column its own name in the header row."
+    assert (doc["invalid_names"], doc["column_count"]) == (invalid, columns)
+    assert not Path("s.json").exists()
+
+
+@pytest.mark.parametrize(
+    ("body", "names"),
+    [
+        ("A,a\n1,2\n", ["A", "a"]),
+        ("\n   \n\t\nid,zip\n1,2\n", ["id", "zip"]),
+        ("\ufeffid,zip\n1,2\n", ["id", "zip"]),
+    ],
+    ids=["case-differs", "blank-lines-above", "byte-order-mark"],
+)
+def test_header_names_that_are_accepted(body: str, names: list[str]) -> None:
+    Path("a.csv").write_text(body, encoding="utf-8")
+    flags = [arg for name in names for arg in ("--integer", name)]
+    result = runner.invoke(app, ["fit", "a.csv", "-o", "s.json", *flags])
+    assert result.exit_code == 0, result.output
+    assert list(json.loads(Path("s.json").read_text(encoding="utf-8"))["columns"]) == names
+
+
+def test_missing_parse_dates_column_is_named_by_flag() -> None:
+    Path("a.csv").write_text("c\n1\n", encoding="utf-8")
+    result = runner.invoke(app, ["fit", "a.csv", "-o", "s.json", "--parse-dates", "nope", "--json"])
+    assert result.exit_code == 1, result.output
+    doc = json.loads(result.stdout)
+    assert doc["code"] == "fit_parse_dates_column_missing"
+    assert doc["error"] == "--parse-dates column(s) not in the CSV."
+    assert not Path("s.json").exists()
+
+
+def _dates(cells: list[str], *extra: str) -> Any:
+    """Fit a file whose second column is `cells`, both columns in `--parse-dates`."""
+    lines = ["day,when", *(f"2024-01-{1 + i % 28:02d},{cell}" for i, cell in enumerate(cells))]
+    Path("a.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    argv = ["fit", "a.csv", "-o", "s.json", "--parse-dates", "day", "--parse-dates", "when"]
+    return runner.invoke(app, [*argv, "--json", *extra])
+
+
+_ISO = [f"2024-02-{1 + i % 28:02d}" for i in range(40)]
+_NOT_DATES = {
+    "far-date": [*_ISO[:-1], "9999-12-31"],
+    "mixed-offsets": [f"{day} 10:00:00+0{i % 2}:00" for i, day in enumerate(_ISO)],
+    "words": ["alpha", "beta"] * 20,
+    "whole-numbers": [str(1_000_000 + i) for i in range(40)],
+    "mixed-fractions": [f"{day} 10:00:00{'.5' if i % 2 else ''}" for i, day in enumerate(_ISO)],
+    "dates-and-date-times": [f"{day}{' 10:00:00' if i % 2 else ''}" for i, day in enumerate(_ISO)],
+}
+
+
+@pytest.mark.parametrize("case", list(_NOT_DATES))
+def test_parse_dates_column_that_is_not_dates_is_refused(case: str) -> None:
+    result = _dates(_NOT_DATES[case])
+    assert result.exit_code == 1, result.output
+    doc = json.loads(result.stdout)
+    assert doc["code"] == "fit_parse_dates_not_dates"
+    assert doc["error"] == "--parse-dates column 2 was not read as dates."
+    assert doc["hint"] == (
+        "declare calendar dates with --date COLUMN[=FORMAT], or the column with --text."
+    )
+    assert (doc["flag"], doc["position"]) == ("--parse-dates", 2)
+    assert not Path("s.json").exists()
+
+
+@pytest.mark.parametrize(
+    ("cells", "extra", "kind"),
+    [
+        (_ISO, [], "datetime"),
+        ([f"{day} 10:00:00" for day in _ISO], [], "datetime"),
+        ([f"{day}T10:00:00Z" for day in _ISO], [], "datetime"),
+        ([""] * 40, [], "empty"),
+        ([], [], "empty"),
+        (
+            [*_ISO[:-1], "9999-12-31"],
+            ["--include-values", "--preserve-date", "when=9999-12-31"],
+            "datetime",
+        ),
+    ],
+    ids=["iso-dates", "naive", "zoned", "no-filled-cell", "header-only", "far-date-preserved"],
+)
+def test_parse_dates_column_that_is_dates_is_fitted(
+    cells: list[str], extra: list[str], kind: str
+) -> None:
+    result = _dates(cells, *extra)
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["columns"]["when"] == kind
+
+
+# case -> (header, declarations as (flag, column), the code, the digits of the sentence)
+_REFUSALS: dict[str, tuple[str, list[tuple[str, str]], str, str]] = {
+    "undeclared": ("MARKERa,MARKERb", [], "fit_columns_undeclared", "2"),
+    "header": ("MARKERa,MARKERa", [("--text", "MARKERa")], "fit_header_invalid", "1"),
+    "no-parse-column": (
+        "MARKERa,MARKERb",
+        [("--text", "MARKERa"), ("--text", "MARKERb"), ("--parse-dates", "MARKERgone")],
+        "fit_parse_dates_column_missing",
+        "",
+    ),
+    "not-dates": (
+        "MARKERa,MARKERb",
+        [("--text", "MARKERa"), ("--parse-dates", "MARKERb")],
+        "fit_parse_dates_not_dates",
+        "1",
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    "mode", [[], ["--json"], ["--verbose"]], ids=["default", "json", "verbose"]
+)
+@pytest.mark.parametrize("case", list(_REFUSALS))
+def test_no_name_or_cell_in_the_refusals(case: str, mode: list[str]) -> None:
+    header, declarations, code, digits = _REFUSALS[case]
+    Path("a.csv").write_text(f"{header}\n" + "MARKERcell,MARKERcell\n" * 30, encoding="utf-8")
+    args = [word for pair in declarations for word in pair]
+    result = runner.invoke(app, ["fit", "a.csv", "-o", "s.json", *args, *mode])
+    assert result.exit_code == 1, result.output
+    for stream in (result.stdout, result.stderr):
+        assert "MARKER" not in stream
+    if "--json" not in mode:
+        assert code in result.stderr
+        return
+    doc = json.loads(result.stdout)
+    assert doc["code"] == code
+    assert "".join(ch for ch in doc["error"] if ch.isdigit()) == digits
+
+
+@pytest.mark.parametrize("case", list(_REFUSALS))
+def test_the_refusals_carry_no_exception_context(case: str) -> None:
+    header, declarations, code, _digits = _REFUSALS[case]
+    Path("a.csv").write_text(f"{header}\n" + "MARKERcell,MARKERcell\n" * 30, encoding="utf-8")
+    declared = []
+    for flag, column in declarations:
+        if flag == "--text":
+            entry = declared_column(flag, 1, column)
+            assert entry is not None
+            declared.append(entry)
+    parse_dates = [column for flag, column in declarations if flag == "--parse-dates"]
+    with pytest.raises(FitSourceError) as refused:
+        fit_exact_snapshot(
+            Path("a.csv"), row_limit=1000, declared=declared, parse_dates=parse_dates
+        )
+    assert refused.value.code == code
+    assert refused.value.__cause__ is None
+    assert refused.value.__context__ is None
+
+
+def _setup_parity_rows(count: int, *, missing: bool) -> list[list[str]]:
+    rows = []
+    for i in range(count):
+        row = [
+            str((i * 37) % 901 - 300),
+            f"{((i * 53) % 9973) / 100:.2f}",
+            ["CA", "NY", "TX"][i % 3],
+            f"20{10 + i % 12:02d}-{1 + i % 12:02d}-{1 + i % 27:02d}",
+        ]
+        if missing:
+            row = ["" if (i + 1) % (11 + pos) == 0 else cell for pos, cell in enumerate(row)]
+        rows.append(row)
+    return rows
+
+
+@pytest.mark.parametrize("limit", [None, 150], ids=["whole", "sampled"])
+@pytest.mark.parametrize("missing", [False, True])
+def test_declared_fit_equals_the_setup_read(missing: bool, limit: int | None) -> None:
+    _write_csv(Path("t.csv"), "n,amount,state,day", _setup_parity_rows(400, missing=missing))
+    typed = ["--integer", "n", "--decimal", "amount=10,2", "--text", "state"]
+    extra = [] if limit is None else ["--rows", str(limit)]
+    docs: dict[str, dict[str, Any]] = {}
+    for name, flag in (("date", "--date"), ("parsed", "--parse-dates")):
+        result = runner.invoke(
+            app, ["fit", "t.csv", "-o", f"{name}.json", *typed, flag, "day", *extra]
+        )
+        assert result.exit_code == 0, result.output
+        docs[name] = json.loads(Path(f"{name}.json").read_text(encoding="utf-8"))
+    setup = _sniffed_fit(Path("t.csv"), limit or 1_000_000).snapshot
+    # The setup read does not parse dates, so `day` has its own comparison below.
+    expected = dict(setup["columns"], day=docs["parsed"]["columns"]["day"])
+    assert docs["date"] == dict(setup, columns=expected)

@@ -1,8 +1,9 @@
 """The exact-mode fit behind `decoy fit` and `decoy init <csv> --preset generate`.
 
 The steps (sample the CSV, or all of it when it is under the row limit; scan for code columns;
-build the `distribution-snapshot/v2` document) are shared, so both commands fit identically
-when nothing is declared. `init`'s typed parse is in `_scaffold.py`.
+build the `distribution-snapshot/v2` document) are shared. The two typed parses are not: `fit`
+reads every column as its declaration says, and the setup read of `init`, in `_scaffold.py`,
+types columns from their cells.
 `read_fit_csv` is the one `pandas.read_csv` call of the fit path; the DP mode in `cli/fit/`
 reads through it too.
 """
@@ -202,6 +203,102 @@ def _declared_cell_error(
     )
 
 
+def _header_error(
+    header: Sequence[str], declared: Sequence[DeclaredColumn], parse_dates: Sequence[str]
+) -> FitSourceError | None:
+    """The refusal for a header the declarations do not cover, else None.
+
+    Every column is declared by exactly one flag, so no column type comes from a cell. Counts
+    only: the header of a file with no header row is its first record, which is data.
+    """
+    from decoy_engine.safe_output import SafeText
+
+    from decoy.ui.output import error_context
+
+    filled = [name for name in header if name.strip()]
+    # A name nobody can type, and every repeat of one: neither can be declared by name.
+    invalid = len(header) - len(set(filled))
+    if invalid:
+        return FitSourceError(
+            cast(
+                "SafeText",
+                SafeText.literal_template(
+                    "the CSV header has {count} empty or repeated column name(s).",
+                    counts={"count": count_slot(invalid)},
+                ),
+            ),
+            "fit_header_invalid",
+            hint=cast(
+                "SafeText", SafeText.const("give every column its own name in the header row.")
+            ),
+            context=error_context(invalid_names=invalid, column_count=len(header)),
+        )
+    missing_declared = _declared_missing_error(declared, header)
+    if missing_declared is not None:
+        return missing_declared
+    if not set(parse_dates) <= set(header):
+        return FitSourceError(
+            _missing_columns_text("--parse-dates"), "fit_parse_dates_column_missing"
+        )
+    named = {d.column for d in declared} | set(parse_dates)
+    undeclared = sum(1 for name in header if name not in named)
+    if not undeclared:
+        return None
+    return FitSourceError(
+        cast(
+            "SafeText",
+            SafeText.literal_template(
+                "{count} source column(s) not declared.",
+                counts={"count": count_slot(undeclared)},
+            ),
+        ),
+        "fit_columns_undeclared",
+        hint=cast(
+            "SafeText",
+            SafeText.const(
+                "declare each with --integer, --decimal, --date or --text; name a "
+                "date-and-time column in --parse-dates."
+            ),
+        ),
+        context=error_context(undeclared_count=undeclared, column_count=len(header)),
+    )
+
+
+def _not_dates_error(
+    parse_dates: Sequence[str], snapshot: Mapping[str, Any]
+) -> FitSourceError | None:
+    """The refusal for a `--parse-dates` column the date parse left as something else.
+
+    The kind is the engine's own verdict, so no date test is added here: `empty` is a column
+    with no filled cell.
+    """
+    from decoy_engine.safe_output import SafeText
+
+    from decoy.ui.output import error_context
+
+    for position, name in enumerate(parse_dates, start=1):
+        if snapshot["columns"][name]["kind"] not in ("datetime", "empty"):
+            return FitSourceError(
+                cast(
+                    "SafeText",
+                    SafeText.literal_template(
+                        "--parse-dates column {position} was not read as dates.",
+                        counts={"position": count_slot(position)},
+                    ),
+                ),
+                "fit_parse_dates_not_dates",
+                hint=cast(
+                    "SafeText",
+                    SafeText.const(
+                        "declare calendar dates with --date COLUMN[=FORMAT], or the column "
+                        "with --text."
+                    ),
+                ),
+                context=error_context(flag=token_text("--parse-dates"), position=position),
+            )
+    return None
+
+
 @dataclass(frozen=True)
 class ExactFit:
     snapshot: dict[str, Any]
@@ -209,11 +306,13 @@ class ExactFit:
     rows_total: int
 
 
-def read_fit_csv(source: Any, **kwargs: Any) -> Any:
-    """The one CSV read of the fit path: a caller-named file with its own parse flags."""
+def read_fit_csv(source: Any, *, dtype: Any, **kwargs: Any) -> Any:
+    """The one CSV read of the fit path: a caller-named file with its own parse flags.
+
+    `dtype` has no default, so every caller states how its columns are typed."""
     import pandas as pd
 
-    return pd.read_csv(source, **kwargs)
+    return pd.read_csv(source, dtype=dtype, **kwargs)
 
 
 @contextlib.contextmanager
@@ -318,6 +417,17 @@ class _Sample:
 def _unreadable(source: object) -> FitSourceError:
     # No str(exc): a pandas parse error can quote a source cell.
     return FitSourceError(unreadable_text(source))
+
+
+def _read_header(source: Path) -> list[str]:
+    """The names in the first record, as written: the one the full read takes them from."""
+    header: list[str] | None = None
+    with contextlib.suppress(Exception), strict_csv():
+        first = read_fit_csv(source, header=None, nrows=1, dtype=str, na_filter=False)
+        header = first.iloc[0].tolist()
+    if header is None:
+        raise _unreadable(source)
+    return header
 
 
 def _sample_source(source: Path, row_limit: int) -> _Sample:
@@ -470,10 +580,13 @@ def fit_exact_snapshot(
 ) -> ExactFit:
     """Fit the exact (non-DP) snapshot of `source`. Raises `FitSourceError`.
 
+    Every column of the header must be named in `declared` or `parse_dates`; no column is typed
+    from its cells, and the header is checked before a data row is read.
+
     `numeric_bins` sets the finest bin width a plain fit may use (the range divided by N), so a
     fit can write fewer bins; `None` keeps the engine default. `preserve_values_by_column` (column
     to ISO dates) records the exact count of each declared date; it needs `include_values`.
-    A column in `declared` is read as text and cast by its declared type, never inferred.
+    A column in `declared` is read as text and cast by its declared type.
     """
     if numeric_bins is not None:
         from decoy_engine.quality import MAX_NUMERIC_BINS, check_numeric_bins
@@ -492,6 +605,10 @@ def fit_exact_snapshot(
             bad_bins = None
         if bad_bins is not None:  # raised outside the except block: no exception context
             raise bad_bins
+    header = _read_header(source)
+    header_error = _header_error(header, declared, parse_dates)
+    if header_error is not None:
+        raise header_error
     sample = _sample_source(source, row_limit)
     read_target = sample.target
     read_failed = False
@@ -501,26 +618,24 @@ def fit_exact_snapshot(
             # A declared number or date is not a code; declared text still can be.
             typed = [d.column for d in declared if d.flag != "--text"]
             text_codes = _scan_code_columns(read_target, [*parse_dates, *typed])
+            # Every column is in this map or in `parse_dates`, so none is typed by pandas. The
+            # map is passed as built: an empty one is still a map.
             df = read_fit_csv(
                 read_target,
                 parse_dates=list(parse_dates) or False,
                 index_col=False,
-                dtype={c: str for c in [*text_codes, *(d.column for d in declared)]} or None,
+                dtype={d.column: str for d in declared},
             )
     except Exception:
         read_failed = True
     if read_failed:
         raise _unreadable(source)
 
-    declared_error = _declared_missing_error(declared, df.columns) or _declared_cell_error(
-        declared, df, sample.kept
-    )
-    if declared_error is not None:
-        raise declared_error
-
-    missing = [c for c in parse_dates if c not in df.columns]
-    if missing:
-        raise FitSourceError(_missing_columns_text("--parse-dates"))
+    if list(df.columns) != header:  # the header checks ran on a file since replaced
+        raise FitSourceError(csv_changed_text(), "fit_source_changed")
+    cell_error = _declared_cell_error(declared, df, sample.kept)
+    if cell_error is not None:
+        raise cell_error
 
     if preserve_values_by_column:
         # A `--date` column is skipped on purpose: its declared cast already stored dates.
@@ -528,7 +643,7 @@ def fit_exact_snapshot(
             df, [c for c in preserve_values_by_column if c in set(parse_dates)]
         )
 
-    return _snapshot_frame(
+    fitted = _snapshot_frame(
         df,
         source_label=source.name,
         rows_total=sample.rows_total,
@@ -540,3 +655,7 @@ def fit_exact_snapshot(
         preserve_values_by_column=preserve_values_by_column,
         numeric_bins=numeric_bins,
     )
+    dates_error = _not_dates_error(parse_dates, fitted.snapshot)
+    if dates_error is not None:
+        raise dates_error
+    return fitted

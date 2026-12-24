@@ -18,8 +18,8 @@
    "reason": "existing run-time type inference at 1.x row 0; typed replacements delete it, never add",
    "max": 2
   },
-  "decoy/cli/gen/_fit.py::read_fit_csv::read_csv:no-dtype": {
-   "reason": "existing run-time type inference at 1.x row 0; typed replacements delete it, never add",
+  "decoy/cli/gen/_scaffold.py::_sniffed_fit::dtype=None": {
+   "reason": "setup-time read of `decoy init --preset generate`, which types columns from their cells",
    "max": 1
   },
   "decoy/cli/io/_targets.py::_write_table::Table.from_pandas:no-schema": {

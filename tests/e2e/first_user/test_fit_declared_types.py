@@ -21,6 +21,7 @@ from typer.testing import CliRunner, Result
 from decoy.__main__ import app
 from decoy._row_sample import sample_positions
 from decoy.cli.gen import FIT_SAMPLE_SEED
+from decoy.cli.gen._scaffold import _sniffed_fit
 
 runner = CliRunner()
 _ERROR_SCHEMA = (
@@ -76,14 +77,6 @@ _ALL_DECLARED = [
 ]
 
 
-@pytest.mark.parametrize("missing", [False, True])
-def test_declared_columns_match_todays_snapshot(tmp_path: Path, missing: bool) -> None:
-    src = _write(tmp_path / "t.csv", _mixed_columns(_ROWS, missing=missing))
-    today = _snapshot(src, tmp_path / "today.json", "--parse-dates", "day")
-    declared = _snapshot(src, tmp_path / "declared.json", *_ALL_DECLARED)
-    assert declared == today
-
-
 def test_long_decimal_reads_the_correctly_rounded_value(tmp_path: Path) -> None:
     from decoy_engine import distribution_snapshot_document
 
@@ -108,7 +101,9 @@ def test_long_decimal_reads_the_correctly_rounded_value(tmp_path: Path) -> None:
     assert declared["columns"]["d"]["stats"]["max"] == 6129548024747903.0
 
 
-def test_fifteen_digit_decimals_match_todays_snapshot(tmp_path: Path) -> None:
+def test_fifteen_digit_decimals_match_the_default_parser(tmp_path: Path) -> None:
+    from decoy_engine import distribution_snapshot_document
+
     rng = random.Random(3)
     cells: list[str] = []
     for i in range(_ROWS):
@@ -121,11 +116,14 @@ def test_fifteen_digit_decimals_match_todays_snapshot(tmp_path: Path) -> None:
             cells.append(f"{digits[:3]}.{digits[3:]}")
     assert all(len(c.replace("-", "").replace(".", "")) == 15 for c in cells)
     src = _write(tmp_path / "t.csv", {"d": cells})
-    today = _snapshot(src, tmp_path / "today.json", "--include-values")
+    # The setup read takes no `--include-values`, so its parser is run here directly.
+    typed = distribution_snapshot_document(
+        pd.read_csv(src), source_label="t.csv", include_values=True
+    )
     declared = _snapshot(
         src, tmp_path / "declared.json", "--include-values", "--decimal", "d=38,18"
     )
-    assert declared == today
+    assert declared == json.loads(json.dumps(typed))
 
 
 def test_declared_fit_is_deterministic_under_rows(tmp_path: Path) -> None:
@@ -134,14 +132,17 @@ def test_declared_fit_is_deterministic_under_rows(tmp_path: Path) -> None:
     declared = _snapshot(src, first, "--rows", "50", *_ALL_DECLARED)
     _snapshot(src, second, "--rows", "50", *_ALL_DECLARED)
     assert first.read_bytes() == second.read_bytes()
-    today = _snapshot(src, tmp_path / "t.json", "--rows", "50", "--parse-dates", "day")
-    assert declared == today
+    # The setup read samples the same rows. It does not parse dates, so `day` is left out.
+    setup = _sniffed_fit(src, 50).snapshot["columns"]
+    for name in ("n", "amount", "state"):
+        assert declared["columns"][name] == json.loads(json.dumps(setup[name]))
 
 
 def test_text_declaration_keeps_leading_zeros(tmp_path: Path) -> None:
     src = _write(tmp_path / "t.csv", {"zip": ["00501", "02138", "10001"] * 40})
     as_text = _snapshot(src, tmp_path / "text.json", "--text", "zip")
-    assert as_text == _snapshot(src, tmp_path / "today.json")  # today already keeps it a code
+    # The setup read keeps a zero-padded column a code.
+    assert as_text == json.loads(json.dumps(_sniffed_fit(src, 1000).snapshot))
     assert as_text["columns"]["zip"]["kind"] != "numeric"
     as_number = _snapshot(src, tmp_path / "int.json", "--integer", "zip")
     assert as_number["columns"]["zip"]["kind"] == "numeric"

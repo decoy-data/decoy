@@ -124,6 +124,7 @@ FIT_READER = "read_fit_csv"
 FIT_READER_CALLERS = frozenset(
     {
         ("cli/fit/_command.py", "fit"),
+        ("cli/gen/_fit.py", "_read_header"),
         ("cli/gen/_fit.py", "_sample_source"),
         ("cli/gen/_fit.py", "_scan_code_columns"),
         ("cli/gen/_fit.py", "fit_exact_snapshot"),

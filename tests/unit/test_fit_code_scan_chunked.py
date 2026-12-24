@@ -32,9 +32,9 @@ def test_the_text_read_is_chunked(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     declared = (declared_column("--text", 1, "zip"), declared_column("--integer", 1, "n"))
     _fit.fit_exact_snapshot(src, row_limit=1000, declared=declared)
 
-    # The row-count pass also reads text, but only the first column (`usecols`); the code scan
+    # The header read (`nrows`) and the row-count pass (`usecols`) also read text; the code scan
     # reads every column and so is the one that must not return a whole frame.
-    scans = [c for c in calls if c.get("dtype") is str and "usecols" not in c]
+    scans = [c for c in calls if c.get("dtype") is str and "usecols" not in c and "nrows" not in c]
     assert len(scans) == 1
     chunksize = scans[0].get("chunksize")
     assert isinstance(chunksize, int)

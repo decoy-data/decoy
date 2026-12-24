@@ -2,20 +2,30 @@
 
 from __future__ import annotations
 
+import ast
 import builtins
+import inspect
 import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-import pandas as pd
 import pytest
+from tests.sentry._ratchet import load_allowlist
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from decoy.cli.fit import _command
 from decoy.cli.fit._args import _FitUsageError, _parse_declared
-from decoy.cli.gen import FitSourceError, _declared, _fit, declared_column, fit_exact_snapshot
+from decoy.cli.gen import (
+    FitSourceError,
+    _declared,
+    _fit,
+    _scaffold,
+    declared_column,
+    fit_exact_snapshot,
+)
 from decoy.cli.gen._declared import FLAG_FORMATS
 
 runner = CliRunner()
@@ -144,26 +154,130 @@ def test_every_flag_builds_a_valid_engine_spec() -> None:
             validate_format_spec(dict(entry.spec))
 
 
-def test_no_declaration_is_todays_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    src = tmp_path / "t.csv"
-    pd.DataFrame({"zip": ["00501", "02138"], "d": ["2024-01-01", "2024-02-01"]}).to_csv(
-        src, index=False
-    )
-    calls: list[dict[str, object]] = []
+def _spy_reads(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """The keywords of every read of the exact fit, from the command and from the fit itself."""
+    calls: list[dict[str, Any]] = []
     real = _fit.read_fit_csv
 
-    def spy(source: object, **kwargs: object) -> object:
+    def spy(source: object, **kwargs: Any) -> Any:
         calls.append(kwargs)
         return real(source, **kwargs)
 
     monkeypatch.setattr(_fit, "read_fit_csv", spy)
-    fit_exact_snapshot(src, row_limit=1000, parse_dates=["d"])
+    monkeypatch.setattr(_command, "read_fit_csv", spy)
+    return calls
 
-    assert calls == [
-        {"chunksize": 100_000, "dtype": str, "index_col": False, "usecols": [0], "na_filter": True},
-        {"dtype": str, "index_col": False, "chunksize": 50_000},
-        {"parse_dates": ["d"], "index_col": False, "dtype": {"zip": str}},
+
+_HEADER_REFUSALS = {
+    "undeclared": ([("--integer", "a")], [], "fit_columns_undeclared"),
+    "declared-missing": (
+        [("--integer", "a"), ("--text", "b"), ("--text", "gone")],
+        [],
+        "fit_declared_column_missing",
+    ),
+    "parse-dates-missing": (
+        [("--integer", "a"), ("--text", "b")],
+        ["gone"],
+        "fit_parse_dates_column_missing",
+    ),
+}
+
+
+@pytest.mark.parametrize("case", list(_HEADER_REFUSALS))
+def test_refusal_reads_only_the_header(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    declarations, parse_dates, code = _HEADER_REFUSALS[case]
+    src = tmp_path / "t.csv"
+    # The second record is over-wide: any read past the header would call the file unreadable.
+    src.write_text("a,b\n1,x,extra,extra\n", encoding="utf-8")
+    declared = []
+    for flag, column in declarations:
+        entry = declared_column(flag, 1, column)
+        assert entry is not None
+        declared.append(entry)
+    calls = _spy_reads(monkeypatch)
+    with pytest.raises(FitSourceError) as refused:
+        fit_exact_snapshot(src, row_limit=1000, declared=declared, parse_dates=parse_dates)
+    assert refused.value.code == code
+    assert [call.get("nrows") for call in calls] == [1]
+
+
+@pytest.mark.parametrize(
+    ("header", "row", "flags"),
+    [
+        (
+            ["zip", "n", "amount", "day", "seen"],
+            "00501,1,1.50,2024-01-01,2024-01-01 10:00:00",
+            [
+                *["--text", "zip", "--integer", "n", "--decimal", "amount=10,2"],
+                *["--date", "day", "--parse-dates", "seen"],
+            ],
+        ),
+        (
+            ["day", "seen"],
+            "2024-01-01,2024-01-01 10:00:00",
+            ["--parse-dates", "day", "--parse-dates", "seen"],
+        ),
+    ],
+    ids=["mixed-flags", "every-column-parse-dates"],
+)
+def test_declared_fit_never_reads_untyped(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    header: list[str],
+    row: str,
+    flags: list[str],
+) -> None:
+    src = tmp_path / "t.csv"
+    src.write_text("\n".join([",".join(header), row, row]) + "\n", encoding="utf-8")
+    calls = _spy_reads(monkeypatch)
+    result = runner.invoke(app, ["fit", str(src), "-o", str(tmp_path / "s.json"), *flags])
+    assert result.exit_code == 0, result.output
+    typed = [c for c in calls if c.get("dtype") is not str]
+    assert typed, calls
+    for call in typed:
+        assert isinstance(call["dtype"], dict), call
+        assert {*call["dtype"], *(call.get("parse_dates") or [])} == set(header), call
+
+
+def test_header_changed_before_the_parse(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    src = tmp_path / "t.csv"
+    src.write_text("a\n1\n", encoding="utf-8")
+    real = _fit.read_fit_csv
+    reads: list[object] = []
+
+    def swap_after_the_first(source: object, **kwargs: Any) -> Any:
+        result = real(source, **kwargs)
+        if not reads:
+            src.write_text("a,late\n1,2\n", encoding="utf-8")
+        reads.append(source)
+        return result
+
+    monkeypatch.setattr(_fit, "read_fit_csv", swap_after_the_first)
+    out = tmp_path / "s.json"
+    result = runner.invoke(app, ["fit", str(src), "-o", str(out), "--integer", "a", "--json"])
+    assert result.exit_code == 1, result.output
+    assert json.loads(result.stdout)["code"] == "fit_source_changed"
+    assert not out.exists()
+
+
+def test_the_setup_read_keeps_its_counted_shape() -> None:
+    """The sentry counts a literal `dtype=None`: folding the two reads into one `or None` would
+    take the scaffold's guess off the record."""
+    tree = ast.parse(inspect.getsource(_scaffold._sniffed_fit))
+    dtypes = [
+        keyword.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "read_fit_csv"
+        for keyword in node.keywords
+        if keyword.arg == "dtype"
     ]
+    literal_none = [v for v in dtypes if isinstance(v, ast.Constant) and v.value is None]
+    assert (len(dtypes), len(literal_none)) == (2, 1)
+    keys = set(load_allowlist("runtime-inference"))
+    assert "decoy/cli/gen/_scaffold.py::_sniffed_fit::dtype=None" in keys
+    assert not {key for key in keys if key.startswith("decoy/cli/gen/_fit.py::")}
 
 
 @pytest.mark.parametrize(
@@ -207,11 +321,11 @@ def test_epsilon_refuses_each_declaration_flag(tmp_path: Path, flag: str, operan
     assert doc["error"] == f"--epsilon and {flag} are mutually exclusive."
 
 
-def test_no_declaration_never_imports_declared_casting(
+def test_a_parse_dates_only_fit_never_imports_declared_casting(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     src = tmp_path / "t.csv"
-    src.write_text("a\n1\n", encoding="utf-8")
+    src.write_text("a\n2024-01-01\n", encoding="utf-8")
     imported: list[str] = []
     real = builtins.__import__
 
@@ -228,5 +342,5 @@ def test_no_declaration_never_imports_declared_casting(
         return real(name, globals, locals, fromlist, level)
 
     monkeypatch.setattr(builtins, "__import__", spy)
-    fit_exact_snapshot(src, row_limit=1000)
+    fit_exact_snapshot(src, row_limit=1000, parse_dates=["a"])
     assert "decoy_engine.declared_casting" not in imported

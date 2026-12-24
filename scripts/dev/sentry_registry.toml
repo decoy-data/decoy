@@ -143,6 +143,9 @@ consumer = "tests/sentry/layout/test_no_pandas_import.py"
 [[sentry]]
 id = "runtime-inference"
 baseline = "tests/sentry/baselines/runtime-inference.json"
+approved_growth = [
+  { key = "decoy/cli/gen/_scaffold.py::_sniffed_fit::dtype=None", decision = "owner 2026-12-24 decoy init --preset generate keeps its setup-time read at 1.0" },
+]
 kind = "json"
 consumer = "tests/sentry/layout/test_no_runtime_inference.py"
 

@@ -553,15 +553,27 @@ def test_plain_numeric_bins_edges_of_the_range_are_accepted(tmp_path: Path, bins
     assert result.exit_code == 0, result.output
 
 
-def test_plain_fit_keeps_both_values_of_a_true_false_column(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("extra", "counts", "other"),
+    [
+        ([], {"False": 30}, 1),
+        (["--include-values"], {"False": 30, "True": 1}, 0),
+    ],
+    ids=["default", "include-values"],
+)
+def test_a_rare_true_false_value_is_kept_only_with_include_values(
+    tmp_path: Path, extra: list[str], counts: dict[str, int], other: int
+) -> None:
+    """A true/false column is declared `--text`, so the 10-row floor of text applies to it."""
     src = tmp_path / "flags.csv"
     pd.DataFrame({"active": [True] + [False] * 30, "n": range(31)}).to_csv(src, index=False)
     out = tmp_path / "snap.json"
-    result = runner.invoke(app, ["fit", str(src), "-o", str(out)])
+    flags = ["--text", "active", "--integer", "n", *extra]
+    result = runner.invoke(app, ["fit", str(src), "-o", str(out), *flags])
     assert result.exit_code == 0, result.output
     stats = json.loads(out.read_text(encoding="utf-8"))["columns"]["active"]["stats"]
-    counts = {str(t["value"]): t["count"] for t in stats["top_values"]}
-    assert counts == {"False": 30, "True": 1}
+    assert {str(t["value"]): t["count"] for t in stats["top_values"]} == counts
+    assert stats["other_count"] == other
 
 
 def test_plain_large_numeric_bins_release_no_bin_under_ten_rows(tmp_path: Path) -> None:
