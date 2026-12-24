@@ -457,7 +457,7 @@ def _forbid(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr("typer.prompt", boom)
     monkeypatch.setattr("typer.confirm", boom)
-    monkeypatch.setattr("decoy.cli.gen._scaffold.fit_exact_snapshot", boom)
+    monkeypatch.setattr("decoy.cli.gen._scaffold._sniffed_fit", boom)
 
 
 # The fixed refusal text: a bare "link" would also match the test's own paths.

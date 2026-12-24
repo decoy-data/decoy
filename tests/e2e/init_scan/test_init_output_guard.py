@@ -52,7 +52,7 @@ def test_the_wizard_refuses_an_input_typed_at_its_prompt(workdir: Path) -> None:
 
 def test_generate_refuses_a_second_input_that_is_the_snapshot(workdir: Path) -> None:
     (workdir / "people.snapshot.json").write_text("{}")
-    with mock.patch("decoy.cli.gen._scaffold.fit_exact_snapshot") as fit:
+    with mock.patch("decoy.cli.gen._scaffold._sniffed_fit") as fit:
         result = _init(
             "people.csv", "people.snapshot.json", "--preset", "generate", "--yes", "-o",
             "pipeline.yaml",
@@ -127,14 +127,14 @@ def test_the_wizard_does_not_replace_a_file_made_after_the_confirmation(workdir:
 def test_generate_does_not_replace_a_file_made_during_the_fit(workdir: Path, late: str) -> None:
     from decoy.cli.gen import _scaffold
 
-    real_fit = _scaffold.fit_exact_snapshot
+    real_fit = _scaffold._sniffed_fit
 
     def fit_then_race(*args, **kwargs):  # type: ignore[no-untyped-def]
         fitted = real_fit(*args, **kwargs)
         (workdir / late).write_text("theirs\n")
         return fitted
 
-    with mock.patch("decoy.cli.gen._scaffold.fit_exact_snapshot", fit_then_race):
+    with mock.patch("decoy.cli.gen._scaffold._sniffed_fit", fit_then_race):
         result = _init("people.csv", "--preset", "generate", "-o", "pipeline.yaml")
     assert result.exit_code == 1
     assert (workdir / late).read_text() == "theirs\n"

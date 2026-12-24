@@ -1,7 +1,8 @@
 """The exact-mode fit behind `decoy fit` and `decoy init <csv> --preset generate`.
 
-One function reads the CSV (whole, or a seeded sample spread across it when it is over the row
-limit) and builds the `distribution-snapshot/v2` document, so both commands fit identically.
+The steps (sample the CSV, or all of it when it is under the row limit; scan for code columns;
+build the `distribution-snapshot/v2` document) are shared, so both commands fit identically
+when nothing is declared. `init`'s typed parse is in `_scaffold.py`.
 `read_fit_csv` is the one `pandas.read_csv` call of the fit path; the DP mode in `cli/fit/`
 reads through it too.
 """
@@ -307,55 +308,21 @@ def _read_far_dates_as_calendar(df: pd.DataFrame, columns: Iterable[str]) -> Non
             df[name] = pd.Series(days, index=df.index, dtype=object)
 
 
-def fit_exact_snapshot(
-    source: Path,
-    *,
-    row_limit: int,
-    parse_dates: Sequence[str] = (),
-    joint_pairs: Sequence[tuple[str, str]] | None = None,
-    include_values: bool = False,
-    contingency_top_k: int | None = None,
-    fanout_columns: Sequence[str] = (),
-    numeric_bins: int | None = None,
-    preserve_values_by_column: Mapping[str, Sequence[str]] | None = None,
-    declared: Sequence[DeclaredColumn] = (),
-) -> ExactFit:
-    """Fit the exact (non-DP) snapshot of `source`. Raises `FitSourceError`.
+@dataclass(frozen=True)
+class _Sample:
+    target: Path | io.StringIO  # the path, or the sampled records as CSV text
+    kept: Any  # the file positions of the sampled records, None for a whole file
+    rows_total: int  # 0 for a whole file
 
-    `numeric_bins` sets the finest bin width a plain fit may use (the range divided by N), so a
-    fit can write fewer bins; `None` keeps the engine default. `preserve_values_by_column` (column
-    to ISO dates) records the exact count of each declared date; it needs `include_values`.
-    A column in `declared` is read as text and cast by its declared type, never inferred.
-    """
-    if numeric_bins is not None:
-        from decoy_engine.quality import MAX_NUMERIC_BINS, check_numeric_bins
-        from decoy_engine.quality.snapshot import DistributionSnapshotError
 
-        # The ceiling is the engine's; the floor of 2 is the DP fit's, kept on the plain fit.
-        try:
-            if numeric_bins < 2:
-                raise ValueError
-            check_numeric_bins(numeric_bins)
-        except (ValueError, DistributionSnapshotError):
-            bad_bins = FitSourceError(
-                _numeric_bins_text(MAX_NUMERIC_BINS), "fit_numeric_bins_invalid"
-            )
-        else:
-            bad_bins = None
-        if bad_bins is not None:  # raised outside the except block: no exception context
-            raise bad_bins
+def _unreadable(source: object) -> FitSourceError:
+    # No str(exc): a pandas parse error can quote a source cell.
+    return FitSourceError(unreadable_text(source))
+
+
+def _sample_source(source: Path, row_limit: int) -> _Sample:
+    """Count the records of `source` and, over `row_limit`, pick the sampled ones."""
     import numpy as np
-    from decoy_engine import distribution_snapshot_document
-    from decoy_engine.quality.snapshot import DEFAULT_CONTINGENCY_TOP_K, DistributionSnapshotError
-    from decoy_engine.reasons.quality import (
-        CONTINGENCY_TOP_K_INVALID,
-        CONTINGENCY_TOP_K_KIND_UNSUPPORTED,
-        FANOUT_COLUMN_UNKNOWN,
-    )
-
-    def unreadable() -> FitSourceError:
-        # No str(exc): a pandas parse error can quote a source cell.
-        return FitSourceError(unreadable_text(source))
 
     # Every read uses `index_col=False`: with pandas' default, a record wider than the header
     # silently turns the first column into the index and shifts every value one column left.
@@ -401,7 +368,7 @@ def fit_exact_snapshot(
         except Exception:
             read_failed = True
         if read_failed:
-            raise unreadable()
+            raise _unreadable(source)
     read_target: Any = source
     if kept is not None:
         if seen != rows_total:
@@ -413,47 +380,46 @@ def fit_exact_snapshot(
         sample_writer.writerows(kept_rows)
         sample_text.seek(0)
         read_target = sample_text
-    read_failed = False
-    text_codes: list[str] = []
-    try:
-        with strict_csv():
-            # Default missing-value rules, as the final parse applies them: `NA` and blank are
-            # missing. This text read is the only extra read, in chunks so the whole
-            # file's text is never held; the typed parse below needs the code columns known first.
-            with read_fit_csv(
-                read_target, dtype=str, index_col=False, chunksize=_CODE_SCAN_CHUNK
-            ) as code_chunks:
-                # A declared number or date is not a code; declared text still can be.
-                typed = [d.column for d in declared if d.flag != "--text"]
-                text_codes = _zero_padded_code_columns(code_chunks, [*parse_dates, *typed])
-            if hasattr(read_target, "seek"):
-                read_target.seek(0)
-            df = read_fit_csv(
-                read_target,
-                parse_dates=list(parse_dates) or False,
-                index_col=False,
-                dtype={c: str for c in [*text_codes, *(d.column for d in declared)]} or None,
-            )
-    except Exception:
-        read_failed = True
-    if read_failed:
-        raise unreadable()
+    return _Sample(read_target, kept, rows_total)
 
-    declared_error = _declared_missing_error(declared, df.columns) or _declared_cell_error(
-        declared, df, kept
+
+def _scan_code_columns(read_target: Path | io.StringIO, skip: Sequence[str]) -> list[str]:
+    """The zero-padded code columns outside `skip`; `read_target` is left at its start.
+
+    Runs inside the caller's `strict_csv()`."""
+    # Default missing-value rules, as the final parse applies them: `NA` and blank are
+    # missing. This text read is the only extra read, in chunks so the whole
+    # file's text is never held; the typed parse needs the code columns known first.
+    with read_fit_csv(
+        read_target, dtype=str, index_col=False, chunksize=_CODE_SCAN_CHUNK
+    ) as code_chunks:
+        codes = _zero_padded_code_columns(code_chunks, skip)
+    if isinstance(read_target, io.StringIO):
+        read_target.seek(0)
+    return codes
+
+
+def _snapshot_frame(
+    df: pd.DataFrame,
+    *,
+    source_label: str,
+    rows_total: int,
+    padded_code_columns: list[str],
+    include_values: bool = False,
+    joint_pairs: Sequence[tuple[str, str]] | None = None,
+    contingency_top_k: int | None = None,
+    fanout_columns: Sequence[str] = (),
+    preserve_values_by_column: Mapping[str, Sequence[str]] | None = None,
+    numeric_bins: int | None = None,
+) -> ExactFit:
+    """The snapshot of the frame read, with the engine's caller-fixable refusals mapped."""
+    from decoy_engine import distribution_snapshot_document
+    from decoy_engine.quality.snapshot import DEFAULT_CONTINGENCY_TOP_K, DistributionSnapshotError
+    from decoy_engine.reasons.quality import (
+        CONTINGENCY_TOP_K_INVALID,
+        CONTINGENCY_TOP_K_KIND_UNSUPPORTED,
+        FANOUT_COLUMN_UNKNOWN,
     )
-    if declared_error is not None:
-        raise declared_error
-
-    missing = [c for c in parse_dates if c not in df.columns]
-    if missing:
-        raise FitSourceError(_missing_columns_text("--parse-dates"))
-
-    if preserve_values_by_column:
-        # A `--date` column is skipped on purpose: its declared cast already stored dates.
-        _read_far_dates_as_calendar(
-            df, [c for c in preserve_values_by_column if c in set(parse_dates)]
-        )
 
     # Detection and the snapshot see exactly the rows read above.
     # No profile_row_cap: it profiles head rows only, and a sensitive column can start late.
@@ -462,12 +428,12 @@ def fit_exact_snapshot(
     try:
         snapshot = distribution_snapshot_document(
             df,
-            source_label=source.name,
+            source_label=source_label,
             include_values=include_values,
             joint_columns=list(joint_pairs) if joint_pairs else None,
             contingency_top_k=contingency_top_k or DEFAULT_CONTINGENCY_TOP_K,
             fanout_columns=list(fanout_columns),
-            padded_code_columns=text_codes,
+            padded_code_columns=padded_code_columns,
             preserve_values_by_column=preserve_values_by_column,
             **bins_kwargs,
         )
@@ -487,3 +453,90 @@ def fit_exact_snapshot(
     if preserve_refused:  # raised outside the except block: no exception context
         raise FitSourceError(_preserve_date_text(), "fit_preserve_date_invalid")
     return ExactFit(snapshot, rows_used=len(df), rows_total=rows_total or len(df))
+
+
+def fit_exact_snapshot(
+    source: Path,
+    *,
+    row_limit: int,
+    parse_dates: Sequence[str] = (),
+    joint_pairs: Sequence[tuple[str, str]] | None = None,
+    include_values: bool = False,
+    contingency_top_k: int | None = None,
+    fanout_columns: Sequence[str] = (),
+    numeric_bins: int | None = None,
+    preserve_values_by_column: Mapping[str, Sequence[str]] | None = None,
+    declared: Sequence[DeclaredColumn] = (),
+) -> ExactFit:
+    """Fit the exact (non-DP) snapshot of `source`. Raises `FitSourceError`.
+
+    `numeric_bins` sets the finest bin width a plain fit may use (the range divided by N), so a
+    fit can write fewer bins; `None` keeps the engine default. `preserve_values_by_column` (column
+    to ISO dates) records the exact count of each declared date; it needs `include_values`.
+    A column in `declared` is read as text and cast by its declared type, never inferred.
+    """
+    if numeric_bins is not None:
+        from decoy_engine.quality import MAX_NUMERIC_BINS, check_numeric_bins
+        from decoy_engine.quality.snapshot import DistributionSnapshotError
+
+        # The ceiling is the engine's; the floor of 2 is the DP fit's, kept on the plain fit.
+        try:
+            if numeric_bins < 2:
+                raise ValueError
+            check_numeric_bins(numeric_bins)
+        except (ValueError, DistributionSnapshotError):
+            bad_bins = FitSourceError(
+                _numeric_bins_text(MAX_NUMERIC_BINS), "fit_numeric_bins_invalid"
+            )
+        else:
+            bad_bins = None
+        if bad_bins is not None:  # raised outside the except block: no exception context
+            raise bad_bins
+    sample = _sample_source(source, row_limit)
+    read_target = sample.target
+    read_failed = False
+    text_codes: list[str] = []
+    try:
+        with strict_csv():
+            # A declared number or date is not a code; declared text still can be.
+            typed = [d.column for d in declared if d.flag != "--text"]
+            text_codes = _scan_code_columns(read_target, [*parse_dates, *typed])
+            df = read_fit_csv(
+                read_target,
+                parse_dates=list(parse_dates) or False,
+                index_col=False,
+                dtype={c: str for c in [*text_codes, *(d.column for d in declared)]} or None,
+            )
+    except Exception:
+        read_failed = True
+    if read_failed:
+        raise _unreadable(source)
+
+    declared_error = _declared_missing_error(declared, df.columns) or _declared_cell_error(
+        declared, df, sample.kept
+    )
+    if declared_error is not None:
+        raise declared_error
+
+    missing = [c for c in parse_dates if c not in df.columns]
+    if missing:
+        raise FitSourceError(_missing_columns_text("--parse-dates"))
+
+    if preserve_values_by_column:
+        # A `--date` column is skipped on purpose: its declared cast already stored dates.
+        _read_far_dates_as_calendar(
+            df, [c for c in preserve_values_by_column if c in set(parse_dates)]
+        )
+
+    return _snapshot_frame(
+        df,
+        source_label=source.name,
+        rows_total=sample.rows_total,
+        include_values=include_values,
+        joint_pairs=joint_pairs,
+        contingency_top_k=contingency_top_k,
+        fanout_columns=fanout_columns,
+        padded_code_columns=text_codes,
+        preserve_values_by_column=preserve_values_by_column,
+        numeric_bins=numeric_bins,
+    )

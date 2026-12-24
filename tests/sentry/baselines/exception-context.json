@@ -53,10 +53,10 @@
   "decoy/cli/ci.py::check::0": {
    "reason": "existing raise-from-None inside an except block at the B2 base; hoist is V2 corrective work"
   },
-  "decoy/cli/gen/_fit.py::fit_exact_snapshot::0": {
+  "decoy/cli/gen/_fit.py::_snapshot_frame::0": {
    "reason": "existing raise-from-None inside an except block at the B2 base; hoist is V2 corrective work"
   },
-  "decoy/cli/gen/_fit.py::fit_exact_snapshot::1": {
+  "decoy/cli/gen/_fit.py::_snapshot_frame::1": {
    "reason": "existing raise-from-None inside an except block at the B2 base; hoist is V2 corrective work"
   },
   "decoy/cli/init.py::_init::0": {
@@ -95,5 +95,9 @@
   "decoy/distribution/lock.py::exclusive::0": {
    "reason": "existing raise-from-None inside an except block at the B2 base; hoist is V2 corrective work"
   }
+ },
+ "moved_from": {
+  "decoy/cli/gen/_fit.py::_snapshot_frame::0": "decoy/cli/gen/_fit.py::fit_exact_snapshot::0",
+  "decoy/cli/gen/_fit.py::_snapshot_frame::1": "decoy/cli/gen/_fit.py::fit_exact_snapshot::1"
  }
 }

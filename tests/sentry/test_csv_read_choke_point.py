@@ -122,7 +122,13 @@ def test_allowlist_has_reasons_and_unique_identities() -> None:
 # covers the one pandas call inside it; this pins who may reach that call.
 FIT_READER = "read_fit_csv"
 FIT_READER_CALLERS = frozenset(
-    {("cli/fit/_command.py", "fit"), ("cli/gen/_fit.py", "fit_exact_snapshot")}
+    {
+        ("cli/fit/_command.py", "fit"),
+        ("cli/gen/_fit.py", "_sample_source"),
+        ("cli/gen/_fit.py", "_scan_code_columns"),
+        ("cli/gen/_fit.py", "fit_exact_snapshot"),
+        ("cli/gen/_scaffold.py", "_sniffed_fit"),
+    }
 )
 
 

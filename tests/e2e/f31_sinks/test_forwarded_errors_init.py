@@ -158,7 +158,7 @@ def test_generate_scaffold_fit_failure_shows_a_label(work: Path) -> None:
 
     boom = FitSourceError(csv_changed_text())
     boom.args = (f"the CSV broke {CANARY}",)  # the sink reads the typed text, never `args`
-    with mock.patch("decoy.cli.gen._scaffold.fit_exact_snapshot", side_effect=boom):
+    with mock.patch("decoy.cli.gen._scaffold._sniffed_fit", side_effect=boom):
         as_json, human = _both(["init", "people.csv", "--preset", "generate", "-o", "g.yaml"])
     assert as_json.exit_code == human.exit_code == 1
     _clean(as_json, human)
@@ -192,7 +192,7 @@ def test_generate_scaffold_fit_and_resource_failures_show_their_typed_text(work:
         (ResourceError("--max-memory", "size"), "--max-memory must be a size such as 8GiB"),
     ]
     for boom, expected in cases:
-        with mock.patch("decoy.cli.gen._scaffold.fit_exact_snapshot", side_effect=boom):
+        with mock.patch("decoy.cli.gen._scaffold._sniffed_fit", side_effect=boom):
             as_json, human = _both(["init", "people.csv", "--preset", "generate", "-o", "g.yaml"])
         assert as_json.exit_code == human.exit_code == 1
         for result in (as_json, human):

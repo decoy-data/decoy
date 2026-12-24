@@ -8,6 +8,7 @@ either replace restores the old files or removes the new ones. Source patterns: 
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 from collections.abc import Collection, Sequence
@@ -24,7 +25,16 @@ from decoy._config_file import load_pipeline
 from decoy._resources import ResourceError, read_fit_max_rows
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.gen import _scaffold_text as _text
-from decoy.cli.gen._fit import FitSourceError, fit_exact_snapshot
+from decoy.cli.gen._fit import (
+    ExactFit,
+    FitSourceError,
+    _sample_source,
+    _scan_code_columns,
+    _snapshot_frame,
+    _unreadable,
+    read_fit_csv,
+    strict_csv,
+)
 from decoy.cli.io import side_file_name
 from decoy.cli.project import (
     confirm_overwrites,
@@ -194,6 +204,24 @@ def _new_folders(folder: Path) -> list[Path]:
     return missing[::-1]
 
 
+def _sniffed_fit(csv: Path, row_limit: int) -> ExactFit:
+    """The setup-time fit of `init`: the CSV's columns are typed from their cells."""
+    sample = _sample_source(csv, row_limit)
+    codes: list[str] = []
+    frame = None
+    # A parse error can quote a cell, so it is dropped here and refused below with no context.
+    with contextlib.suppress(Exception), strict_csv():
+        codes = _scan_code_columns(sample.target, [])
+        frame = read_fit_csv(
+            sample.target, index_col=False, dtype={c: str for c in codes} or None
+        )
+    if frame is None:
+        raise _unreadable(csv)
+    return _snapshot_frame(
+        frame, source_label=csv.name, rows_total=sample.rows_total, padded_code_columns=codes
+    )
+
+
 def scaffold_generate(
     state: OutputState, csv: Path, out: Path, *, yes: bool, inputs: Sequence[Path]
 ) -> None:
@@ -223,7 +251,7 @@ def scaffold_generate(
 
     failure: FitSourceError | ResourceError | None = None
     try:
-        fitted = fit_exact_snapshot(csv, row_limit=read_fit_max_rows())
+        fitted = _sniffed_fit(csv, read_fit_max_rows())
     except (FitSourceError, ResourceError) as exc:
         failure = exc
     if failure is not None:  # raised outside the except block: no exception context
