@@ -47,6 +47,18 @@ error: [fit_columns_undeclared] 5 source column(s) not declared.
 `undeclared_count` and `column_count`. A misspelled column name is reported first, as
 `fit_declared_column_missing` or `fit_parse_dates_column_missing`.
 
+### `fit_declared_cell_invalid`
+
+```text
+error: [fit_declared_cell_invalid] --decimal column 2 (amount) has cells that do not fit its declared type.
+```
+
+The number is the position of that flag on the command line, here the second `--decimal`, and
+the word in brackets is the column. `<withheld>` means the header name is not a short bare word
+(letters, digits, `_` and `-`), so find the column by the flag and position. Fix the cells, or
+declare the column with `--text`. `--json` adds `flag`, `position`, `column`, `invalid_cells`,
+`first_row` and `reason`.
+
 ### `fit_header_invalid`
 
 ```text
@@ -65,11 +77,13 @@ A column named in `--parse-dates` is not in the CSV header. Names are matched ex
 ### `fit_parse_dates_not_dates`
 
 ```text
-error: [fit_parse_dates_not_dates] --parse-dates column 1 was not read as dates.
+error: [fit_parse_dates_not_dates] --parse-dates column 1 (seen) was not read as dates.
 ```
 
 The column is stored as dates or not at all. The number is the position of that
-`--parse-dates` on the command line. Common causes: date-times where only some rows carry a
+`--parse-dates` on the command line, and the word in brackets is the column (`<withheld>` when
+the header name is not a short bare word). `--json` adds `flag`, `position` and `column`.
+Common causes: date-times where only some rows carry a
 fraction of a second, dates mixed with date-times, offsets that differ between rows, a date
 before 1677-09-22 or after 2262-04-11 without `--preserve-date`, or cells that are not dates.
 Declare calendar dates with `--date COLUMN[=FORMAT]`, or the column with `--text`.

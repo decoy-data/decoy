@@ -26,7 +26,8 @@ from decoy.cli.gen import (
     declared_column,
     fit_exact_snapshot,
 )
-from decoy.cli.gen._declared import FLAG_FORMATS
+from decoy.cli.gen._declared import FLAG_FORMATS, header_name
+from decoy.operands import Owned
 
 runner = CliRunner()
 
@@ -350,3 +351,26 @@ def test_a_parse_dates_only_fit_never_imports_declared_casting(
     monkeypatch.setattr(builtins, "__import__", spy)
     fit_exact_snapshot(src, row_limit=1000, parse_dates=["a"])
     assert "decoy_engine.declared_casting" not in imported
+
+
+def test_header_name_is_the_matching_header_cell_or_nothing() -> None:
+    header = ["amount", "Zip", "a\n"]
+    shown = header_name(header, "amount")
+    assert isinstance(shown, Owned) and shown == "amount"
+    for absent in ("amount\n", "zip", "a", "gone"):
+        assert header_name(header, absent) is None
+
+
+def test_header_name_is_the_only_owned_column_word() -> None:
+    """One `owned` call under the fit packages: a second one could mark an operand as shown."""
+    calls: list[str] = []
+    cli = Path(_fit.__file__).resolve().parents[1]
+    for path in sorted([*(cli / "fit").rglob("*.py"), *(cli / "gen").rglob("*.py")]):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if (isinstance(node, ast.Attribute) and node.attr == "owned") or (
+                isinstance(node, ast.Name) and node.id == "owned"
+            ):
+                calls.append(path.name)
+            if isinstance(node, ast.ImportFrom) and any(a.name == "owned" for a in node.names):
+                calls.append(path.name)
+    assert calls == ["_declared.py"]

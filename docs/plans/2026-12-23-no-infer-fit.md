@@ -751,6 +751,8 @@ Written first and run red (UD-8 and UD-12 are recorded and green before S4-P, an
 
 ### 18.9 Ticket S4-N: column names in fit messages
 
+N3 not built: the undeclared refusal stays count-only (owner decision, 2026-12-24).
+
 Kept out of S4-R for three reasons: it changes the operand record in `src/decoy/__main__.py`, which guards a different failure (an echoed operand); it is additive (context members, and message text is not a frozen surface), so it is not tied to the freeze; and the refusal must not wait for it.
 
 - **N1, operand parts.** One table in `decoy.cli.usage`, beside `date_flag_column` and `preserve_date_column`, keyed by command and option, maps each repeatable `fit` option to the function that returns the column parts of its operand (`--decimal`, `--date`, `--preserve-date`: text before the last `=`; `--dp-number`: text before the first `:`; `--joint`: both names; the rest: the operand). `_record_operands` records the parts with the whole operand. The table holds `fit` rows only: `--joint` on `decoy report fidelity` and every other command keep today's whole-operand record. Blast radius today: none found. No fit message passes a column through a name slot, and the success and warning lines print header names without the operand comparison, so no current output changes; the effect is on the messages N2 and N3 add. Guard `test_every_repeatable_fit_option_records_its_column`: walks the live command for every repeatable text option and fails on one without a row or whose sample column is not matched. Mutation: delete the `--decimal` row.

@@ -61,7 +61,7 @@ from decoy.cli.unmask import UNMASK_EPILOG
 from decoy.cli.unmask import unmask as unmask_command
 from decoy.cli.upgrade import UPGRADE_EPILOG
 from decoy.cli.upgrade import upgrade as upgrade_command
-from decoy.cli.usage import check_flag_rules
+from decoy.cli.usage import OPERAND_COLUMNS, check_flag_rules
 from decoy.cli.validate import validate_app
 from decoy.ui.output import (
     emit_crash_document,
@@ -221,6 +221,8 @@ def _record_operands(ctx: typer.Context) -> None:
     """
     if ctx.resilient_parsing:
         return
+    command = _command_path(ctx.parent, ctx.command)
+    columns: list[tuple[list[str], operands.Source]] = []
     for param in getattr(ctx.command, "params", ()):
         name = param.name
         if name not in ctx.params:
@@ -230,6 +232,12 @@ def _record_operands(ctx: typer.Context) -> None:
         if kind is None or getattr(param, "is_flag", False) or hasattr(param.type, "choices"):
             continue
         operands.record(ctx.params[name], kind)
+        column_of = OPERAND_COLUMNS.get((command, max(param.opts, key=len)))
+        if column_of is not None:
+            columns.append(([c for v in ctx.params[name] for c in column_of(v)], kind))
+    # After every whole operand, so the bounded record never drops one for a column part.
+    for parts, kind in columns:
+        operands.record(parts, kind)
     if not isinstance(ctx.command, TyperGroup):  # a group's rest is the sub-command words
         operands.record(ctx.args, operands.Source.COMMAND_LINE)
 

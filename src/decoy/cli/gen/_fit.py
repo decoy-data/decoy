@@ -31,7 +31,13 @@ from decoy._safe_messages import (
     token_text,
 )
 from decoy._safe_slots import count_slot
-from decoy.cli.gen._declared import DeclaredColumn, apply_declared, declared_failure_text
+from decoy.cli.gen._declared import (
+    DeclaredColumn,
+    apply_declared,
+    column_text,
+    declared_failure_text,
+    header_name,
+)
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -177,6 +183,7 @@ def _declared_cell_error(
     declared: Sequence[DeclaredColumn],
     df: MutableMapping[str, Any],
     kept: Sequence[int] | None,
+    header: Sequence[str],
 ) -> FitSourceError | None:
     """Cast the declared columns of `df`; the refusal for a cell that does not fit, else None.
 
@@ -189,13 +196,15 @@ def _declared_cell_error(
     if failure is None:
         return None
     first_row = failure.first_row if kept is None else int(kept[failure.first_row - 1]) + 1
+    shown = header_name(header, failure.column)
     return FitSourceError(
-        declared_failure_text(failure),
+        declared_failure_text(failure, shown),
         "fit_declared_cell_invalid",
         hint=cast("SafeText", SafeText.const("fix the cells, or declare the column with --text.")),
         context=error_context(
             flag=token_text(failure.flag),
             position=failure.position,
+            column=shown,
             invalid_cells=failure.invalid_cells,
             first_row=first_row,
             reason=token_text(failure.reason),
@@ -265,7 +274,7 @@ def _header_error(
 
 
 def _not_dates_error(
-    parse_dates: Sequence[str], snapshot: Mapping[str, Any]
+    parse_dates: Sequence[str], snapshot: Mapping[str, Any], header: Sequence[str]
 ) -> FitSourceError | None:
     """The refusal for a `--parse-dates` column the date parse left as something else.
 
@@ -278,11 +287,13 @@ def _not_dates_error(
 
     for position, name in enumerate(parse_dates, start=1):
         if snapshot["columns"][name]["kind"] not in ("datetime", "empty"):
+            shown = header_name(header, name)
             return FitSourceError(
                 cast(
                     "SafeText",
                     SafeText.literal_template(
-                        "--parse-dates column {position} was not read as dates.",
+                        "--parse-dates column {position} ({column}) was not read as dates.",
+                        texts={"column": column_text(shown)},
                         counts={"position": count_slot(position)},
                     ),
                 ),
@@ -294,7 +305,9 @@ def _not_dates_error(
                         "with --text."
                     ),
                 ),
-                context=error_context(flag=token_text("--parse-dates"), position=position),
+                context=error_context(
+                    flag=token_text("--parse-dates"), position=position, column=shown
+                ),
             )
     return None
 
@@ -635,7 +648,7 @@ def fit_exact_snapshot(
 
     if list(df.columns) != header:  # the header checks ran on a file since replaced
         raise FitSourceError(csv_changed_text(), "fit_source_changed")
-    cell_error = _declared_cell_error(declared, df, sample.kept)
+    cell_error = _declared_cell_error(declared, df, sample.kept, header)
     if cell_error is not None:
         raise cell_error
 
@@ -657,7 +670,7 @@ def fit_exact_snapshot(
         preserve_values_by_column=preserve_values_by_column,
         numeric_bins=numeric_bins,
     )
-    dates_error = _not_dates_error(parse_dates, fitted.snapshot)
+    dates_error = _not_dates_error(parse_dates, fitted.snapshot, header)
     if dates_error is not None:
         raise dates_error
     return fitted

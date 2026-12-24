@@ -16,7 +16,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING, Any, cast
 
-from decoy._safe_messages import token_text
+from decoy import operands
+from decoy._safe_messages import name_text, token_text
 from decoy._safe_slots import count_slot
 from decoy.cli.usage import date_flag_column
 
@@ -49,14 +50,16 @@ class DeclaredColumn:
 
 @dataclass(frozen=True)
 class DeclaredFailure:
-    """The first declared column with cells outside its type: a reason code and positions only,
-    never a cell. `first_row` counts records after the header from 1."""
+    """The first declared column with cells outside its type: a reason code, positions and the
+    declared `column` (the operand, so shown only through `header_name`), never a cell.
+    `first_row` counts records after the header from 1."""
 
     flag: str
     position: int
     reason: str
     invalid_cells: int
     first_row: int
+    column: str
 
 
 def declared_column(flag: str, position: int, operand: str) -> DeclaredColumn | None:
@@ -112,7 +115,7 @@ def apply_declared(
             values.append(outcome.value)
         if bad:
             row, reason = bad[0]
-            return DeclaredFailure(entry.flag, entry.position, reason, len(bad), row)
+            return DeclaredFailure(entry.flag, entry.position, reason, len(bad), row, entry.column)
         _store(frame, entry, values)
     return None
 
@@ -134,15 +137,32 @@ def _store(frame: MutableMapping[str, Any], entry: DeclaredColumn, values: list[
     frame[entry.column] = frame[entry.column].astype(dtype)
 
 
-def declared_failure_text(failure: DeclaredFailure) -> SafeText:
-    """The sentence of a cell refusal: the flag and the position of the declaration only."""
+def header_name(header: Sequence[str], name: str) -> operands.Owned | None:
+    """The header cell equal to `name`, marked as read from the file, else None.
+
+    The one way a fit refusal comes to show a column name: what is marked is the header's own
+    cell, never the operand, and the display rule still applies where it is shown.
+    """
+    for cell in header:
+        if cell == name:
+            return operands.owned(cell)
+    return None
+
+
+def column_text(shown: operands.Owned | None) -> SafeText:
+    """The word for a column in a sentence: `<withheld>` when there is none to show."""
+    return name_text(shown or "")
+
+
+def declared_failure_text(failure: DeclaredFailure, shown: operands.Owned | None) -> SafeText:
+    """The sentence of a cell refusal: the flag, the position of the declaration and the column."""
     from decoy_engine.safe_output import SafeText
 
     return cast(
         "SafeText",
         SafeText.literal_template(
-            "{flag} column {position} has cells that do not fit its declared type.",
-            texts={"flag": token_text(failure.flag)},
+            "{flag} column {position} ({column}) has cells that do not fit its declared type.",
+            texts={"flag": token_text(failure.flag), "column": column_text(shown)},
             counts={"position": count_slot(failure.position)},
         ),
     )

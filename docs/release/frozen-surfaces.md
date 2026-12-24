@@ -88,8 +88,10 @@ empty, blank or repeated; members `invalid_names`, `column_count`), with
 `fit_parse_dates_column_missing` (a `--parse-dates` column is not in the header), with
 `fit_columns_undeclared` (a header column has no declaration; members `undeclared_count`,
 `column_count`) or with `fit_parse_dates_not_dates` (a `--parse-dates` column with a filled cell
-was not read as dates; members `flag`, `position`). Each refusal exits 1, writes no snapshot and
-holds counts, flags and positions only.
+was not read as dates; members `flag`, `position`, `column`). Each refusal exits 1, writes no
+snapshot and holds counts, flags and positions only, except `column`: the header name of the
+declared column when it is a short bare word, else `<withheld>`. `fit_declared_cell_invalid`
+carries the same `column` member.
 
 No flag or exit code is added or removed, and the `--json` success shape and the snapshot format do
 not change. `decoy init <csv> --preset generate` and `--epsilon` are not affected. After 1.0,

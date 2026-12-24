@@ -2,6 +2,7 @@
 
 from decoy.cli.usage._flag_rules import (
     FLAG_RULES,
+    OPERAND_COLUMNS,
     REASON_CODES,
     FlagRule,
     FlagRuleRefusal,
@@ -15,6 +16,7 @@ from decoy.cli.usage._flag_rules import (
 
 __all__ = [
     "FLAG_RULES",
+    "OPERAND_COLUMNS",
     "REASON_CODES",
     "FlagRule",
     "FlagRuleRefusal",

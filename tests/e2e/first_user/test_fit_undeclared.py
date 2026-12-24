@@ -243,7 +243,7 @@ def test_parse_dates_column_that_is_not_dates_is_refused(case: str) -> None:
     assert result.exit_code == 1, result.output
     doc = json.loads(result.stdout)
     assert doc["code"] == "fit_parse_dates_not_dates"
-    assert doc["error"] == "--parse-dates column 2 was not read as dates."
+    assert doc["error"] == "--parse-dates column 2 (when) was not read as dates."
     assert doc["hint"] == (
         "declare calendar dates with --date COLUMN[=FORMAT], or the column with --text."
     )
@@ -316,8 +316,9 @@ _REFUSALS: dict[str, tuple[str, list[tuple[str, str]], str, str]] = {
         "",
     ),
     "not-dates": (
-        "MARKERa,MARKERb",
-        [("--text", "MARKERa"), ("--parse-dates", "MARKERb")],
+        # The declared name is not a bare word, so the refusal may not show it.
+        "MARKERa,MARKER b",
+        [("--text", "MARKERa"), ("--parse-dates", "MARKER b")],
         "fit_parse_dates_not_dates",
         "1",
     ),

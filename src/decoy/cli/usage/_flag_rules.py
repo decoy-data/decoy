@@ -18,7 +18,7 @@ nothing the user typed. `code` is the reason code of the `--json` document.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol
@@ -373,6 +373,40 @@ def date_flag_column(operand: str) -> str:
     `=`, or the whole operand when it has none."""
     column, equals, _ = operand.rpartition("=")
     return column if equals else operand
+
+
+def _whole_column(operand: str) -> tuple[str, ...]:
+    return (operand,)
+
+
+def _declared_column_parts(operand: str) -> tuple[str, ...]:
+    return (date_flag_column(operand),)
+
+
+def _dp_number_column(operand: str) -> tuple[str, ...]:
+    return (operand.partition(":")[0].strip(),)
+
+
+def _joint_columns(operand: str) -> tuple[str, ...]:
+    return tuple(part.strip() for part in operand.split(",") if part.strip())
+
+
+# The columns each repeatable option of a command names inside its operand, recorded with the
+# operand so a slot withholds a column name however it was typed. Keyed by command path and
+# option: `--joint` of `report fidelity` is not a row.
+OPERAND_COLUMNS: Mapping[tuple[str, str], Callable[[str], tuple[str, ...]]] = {
+    ("fit", "--parse-dates"): _whole_column,
+    ("fit", "--integer"): _whole_column,
+    ("fit", "--decimal"): _declared_column_parts,
+    ("fit", "--date"): _declared_column_parts,
+    ("fit", "--text"): _whole_column,
+    ("fit", "--joint"): _joint_columns,
+    ("fit", "--dp-number"): _dp_number_column,
+    ("fit", "--dp-flag"): _whole_column,
+    ("fit", "--dp-text"): _whole_column,
+    ("fit", "--fanout"): _whole_column,
+    ("fit", "--preserve-date"): _declared_column_parts,
+}
 
 
 # How a `covered` operand's value names a column; any other operand's value is the column.

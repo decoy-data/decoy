@@ -184,7 +184,7 @@ def test_bad_cell_is_refused_not_widened(
 
     assert (doc["flag"], doc["position"]) == (flag, 1)
     assert (doc["invalid_cells"], doc["first_row"], doc["reason"]) == (2, 7, reason)
-    assert doc["error"] == f"{flag} column 1 has cells that do not fit its declared type."
+    assert doc["error"] == f"{flag} column 1 (c) has cells that do not fit its declared type."
     assert doc["hint"] == "fix the cells, or declare the column with --text."
     assert not missing.exists()
     assert existing.read_text(encoding="utf-8") == "kept"
@@ -238,7 +238,8 @@ def test_declared_column_is_not_inferred(tmp_path: Path) -> None:
 
 
 _MARKER_CELL = "MARKERcell"
-_MARKER_COLUMN = "MARKERcolumn"
+# Not a bare word, so no refusal may show it.
+_MARKER_COLUMN = "MARKER column"
 
 
 @pytest.mark.parametrize(

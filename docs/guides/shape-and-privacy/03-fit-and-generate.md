@@ -78,9 +78,10 @@ What each declared cell may be:
 - A cell that does not fit stops the fit (exit 1, `fit_declared_cell_invalid`) and no
   snapshot is written. `--json` carries `flag`, `position`, `invalid_cells`, `first_row` and
   `reason`. `first_row` counts the CSV's records after the header from 1, not the lines of an
-  editor: a quoted value can span lines and blank lines are skipped. Neither the message nor
-  the JSON names the column or repeats a cell, so the column is named by its flag and position:
-  `--decimal column 2` is the second `--decimal` on the command line.
+  editor: a quoted value can span lines and blank lines are skipped. The message gives the
+  flag, the position of the declaration and the column name: `--decimal column 2 (amount)` is
+  the second `--decimal` on the command line. `--json` carries the name as `column`. A cell is
+  never repeated.
 - `--integer` and `--text` take the whole value as the column name. `--decimal` and `--date`
   split at the last `=`, so declare a date column whose name holds `=` with its format:
   `--date "a=b=%Y-%m-%d"`.
@@ -117,6 +118,12 @@ Limits, each with what to do about it:
   comma or name the column.
 - **A column that mixes numbers and text** is `--text`, and its cells are kept as written
   (`1.50`).
+- **Column names in messages.** Only a declared column is named, in the two refusals about its
+  cells (`fit_declared_cell_invalid`, `fit_parse_dates_not_dates`), and only when the header
+  name is a short bare word: at most 64 letters, digits, `_` and `-`, starting with a letter or
+  `_`. Any other name, such as one with a space, shows as `<withheld>`; use the flag and
+  position. Refusals for a missing, repeated or undeclared column name none. In a file with no
+  header row the first record is the header, so a declared value from it can be named.
 - **Sampling.** With `--rows`, only the sampled records are read, so a bad cell or a value
   that is not a date outside the sample is not seen.
 - **`decoy init <csv> --preset generate` still takes types from the cells.** It is a setup
