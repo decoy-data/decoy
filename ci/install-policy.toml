@@ -20,7 +20,7 @@ route = [
   { workflow = "ci.yml", job = "layers-gate", gates = ["lock-env"] },
   { workflow = "ci.yml", job = "fresh-install-smoke", gates = ["lock-env", "constrained-wheel"] },
   { workflow = "ci.yml", job = "ci-template-lint", gates = ["ci-tools", "tool-binary"] },
-  { workflow = "hygiene.yml", job = "hygiene", gates = ["lock-env", "constrained-wheel"] },
+  { workflow = "hygiene.yml", job = "hygiene", gates = ["lock-env"] },
   { workflow = "release-smoke.yml", job = "fresh-install", gates = ["lock-env", "constrained-wheel", "drift-canary"] },
   { workflow = "regen-diagrams.yml", job = "regenerate", gates = ["lock-env"] },
 ]

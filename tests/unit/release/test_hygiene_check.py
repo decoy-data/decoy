@@ -153,7 +153,7 @@ def test_ratchet_allows_equal_flags_rise_and_demands_write_back_on_fall():
         "on 2 lines, the baseline allows 1"
     )
     fell = hc.compare(found[:1], base, lambda _k: True)
-    assert "fell from 2 to 1" in fell[0] and "hygiene_check.py baseline" in fell[0]
+    assert "fell from 2 to 1" in fell[0] and "hygiene_check.py shrink" in fell[0]
 
 
 def test_a_new_file_must_be_clean_and_a_gone_file_is_a_fall():
@@ -379,7 +379,7 @@ def test_a_tracked_dangling_symlink_is_checked_by_name_and_not_followed(repo):
     link = repo / "docs/handoffs/x.md"
     link.parent.mkdir()
     link.symlink_to("/nonexistent/target-with-Codex")
-    _git(repo, "add", "-A")
+    _git(repo, "add", "-f", "-A")  # the repo's own `.gitignore` hides the denied folder
     got = {(f.path, f.marker) for f in hc.tree_findings(repo, RULES)}
     assert ("docs/handoffs/x.md", "deny-path") in got
     assert not any(m != "deny-path" for p, m in got if p == "docs/handoffs/x.md")

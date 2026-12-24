@@ -131,8 +131,9 @@ def _glob_hits(parts: Sequence[str], pattern: str) -> bool:
     return any(fnmatch.fnmatchcase(name, pattern) for name in names)
 
 
-def denied_by(path: str, deny: Iterable[str]) -> bool:
-    parts = PurePosixPath(path).parts
+def denied_by(path: str, deny: Iterable[str], is_dir: bool = False) -> bool:
+    """True when a deny row matches the path. A directory member also matches its own `dir/` row."""
+    parts = (*PurePosixPath(path).parts, "") if is_dir else PurePosixPath(path).parts
     return any(_glob_hits(parts, row) for row in deny)
 
 
@@ -322,25 +323,25 @@ def baseline_entries(root: Path) -> dict[str, dict]:
         raise InputError(f"{BASELINE}: cannot be read ({type(err).__name__})") from None
 
 
-def archive_members(path: Path) -> list[str]:
-    """Repo-relative names of every member, whatever its type, never opened or followed.
+def archive_members(path: Path) -> list[tuple[str, bool]]:
+    """Repo-relative `(name, is_dir)` of every member, whatever its type, never opened or followed.
 
     An sdist keeps its files under one root folder; a wheel does not.
     """
     if zipfile.is_zipfile(path):
         with zipfile.ZipFile(path) as z:
-            return [n.rstrip("/") for n in z.namelist()]
+            return [(n.rstrip("/"), n.endswith("/")) for n in z.namelist()]
     with tarfile.open(path) as t:
-        names = [m.name for m in t.getmembers()]
-    return ["/".join(PurePosixPath(n).parts[1:]) for n in names if len(PurePosixPath(n).parts) > 1]
+        members = [(PurePosixPath(m.name).parts, m.isdir()) for m in t.getmembers()]
+    return [("/".join(parts[1:]), is_dir) for parts, is_dir in members if len(parts) > 1]
 
 
 def archive_findings(paths: Iterable[Path], rules: Rules) -> list[Finding]:
     return [
         Finding(name, "A", DENY_PATH, 0)
         for p in paths
-        for name in archive_members(p)
-        if denied_by(name, rules.deny)
+        for name, is_dir in archive_members(p)
+        if denied_by(name, rules.deny, is_dir)
     ]
 
 

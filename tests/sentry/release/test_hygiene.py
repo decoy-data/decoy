@@ -313,7 +313,7 @@ def test_at6_a_built_sdist_is_green_and_each_injected_member_turns_it_red(tmp_pa
         pytest.skip("hatchling is not installed; set HYGIENE_REQUIRE_SDIST to make this a failure")
     sdist = _build_sdist(tmp_path)
     members = hc.archive_members(sdist)
-    assert not any(n.startswith((".cl" + "aude", "docs/hand" + "offs")) for n in members)
+    assert not any(n.startswith((".cl" + "aude", "docs/hand" + "offs")) for n, _ in members)
     green = run(ROOT, "archive", str(sdist))
     assert green.returncode == 0 and green.stderr == ""
     for i, injected in enumerate((".cl" + "aude/x", HANDOFFS)):
