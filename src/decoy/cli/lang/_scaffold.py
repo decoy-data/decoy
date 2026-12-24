@@ -34,12 +34,12 @@ def expected_marks(config: Mapping[str, Any], review: Mapping[tuple[str, str], s
     column (the grammar puts a mark on `mask`, `keep` and group statements, never on a link). A
     table note `(table, "")` makes no mark.
     """
-    from decoy.lang import groups
+    from decoy.lang import group_heads
 
     count = 0
     for table in config["tables"]:
         reviewed = {column for owner, column in review if owner == table["name"] and column}
-        heads, inside = groups.group_heads(table.get("columns", []))
+        heads, inside = group_heads(table.get("columns", []))
         for column in table.get("columns", []):
             name = column["name"]
             if name in heads:

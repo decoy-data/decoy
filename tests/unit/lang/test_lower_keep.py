@@ -39,7 +39,7 @@ def _columns(*lines: str) -> list[dict[str, Any]]:
     return compile_text(_program(*lines)).config["tables"][0]["columns"]
 
 
-def _masked(name: str, provider: str, peers: list[str], **extra: Any) -> dict[str, Any]:
+def _masked(name: str, provider: str, peers: list[str], **extra: object) -> dict[str, Any]:
     return {
         "name": name,
         "strategy": "faker",

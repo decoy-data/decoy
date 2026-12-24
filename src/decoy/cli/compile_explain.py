@@ -428,7 +428,7 @@ def _extract_tables_info(raw: dict) -> list[dict]:
     keep (what a `keep` option means for the strategy, or None) and rationale. The rationale
     separates a declared strategy from none; Decoy does not assign strategies.
     """
-    from decoy.lang.groups import keep_note
+    from decoy.lang import keep_note
 
     tables = raw.get("tables") or []
     result = []

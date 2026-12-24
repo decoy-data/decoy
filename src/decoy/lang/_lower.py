@@ -278,7 +278,7 @@ def _table(
 
 
 def _group_keep(
-    statement: Any, lets: dict[str, nodes.Treatment]
+    statement: object, lets: dict[str, nodes.Treatment]
 ) -> tuple[frozenset[str], tuple[nodes.Value, ...]]:
     """The columns a `{...}` group keeps, and its `keep` entries that name no member."""
     if not (isinstance(statement, nodes.Mask) and statement.coherent):
