@@ -22,11 +22,13 @@ from typing import Any
 from decoy_engine import PipelineConfig
 
 from decoy.lang import _ast as nodes
+from decoy.lang import groups
 from decoy.lang._ast import plain
 from decoy.lang._codes import (
     COLUMN_REPEATED,
     GENERATOR_IN_MASKED_TABLE_CALL,
     GROUP_TOO_SMALL,
+    KEEP_NOT_IN_GROUP,
     LET_MODIFIED,
     LET_REPEATED,
     LET_SHADOWS_STRATEGY,
@@ -218,6 +220,8 @@ def _table(
                 problems.extend(error.diagnostics)
             continue
         is_link = isinstance(statement, nodes.Link)
+        kept, unknown = _group_keep(statement, lets)
+        problems.extend(diagnostic(KEEP_NOT_IN_GROUP, item.span) for item in unknown)
         for column in statement.columns:
             # A key column may have a link and a rule of its own; anything else is said once.
             earlier = linked if is_link else seen
@@ -249,8 +253,8 @@ def _table(
                 else:
                     entry = _column(column, statement, lets, path, spans)
                     if statement.coherent:
-                        others = [c.text for c in statement.columns if c.text != column.text]
-                        entry["coherent_with"] = others
+                        names = [c.text for c in statement.columns]
+                        entry = groups.lowered_member(entry, column.text, names, kept)
             except LangError as error:
                 problems.extend(error.diagnostics)
                 continue
@@ -261,7 +265,7 @@ def _table(
         if isinstance(statement, nodes.Link):
             links.append((name, statement))
         elif isinstance(statement, nodes.Mask) and statement.coherent:
-            if len(statement.columns) < 2:
+            if len(statement.columns) - len(kept) < 2:
                 problems.append(diagnostic(GROUP_TOO_SMALL, statement.span))
     if problems:
         raise LangError(problems)
@@ -271,6 +275,19 @@ def _table(
     shaped = {"transforms": transforms} if transforms else {}
     config["tables"].append({"name": name, **shaped, "columns": columns})
     config["targets"][name] = target
+
+
+def _group_keep(
+    statement: Any, lets: dict[str, nodes.Treatment]
+) -> tuple[frozenset[str], tuple[nodes.Value, ...]]:
+    """The columns a `{...}` group keeps, and its `keep` entries that name no member."""
+    if not (isinstance(statement, nodes.Mask) and statement.coherent):
+        return frozenset(), ()
+    try:
+        call = _resolve(statement.treatment, lets).call
+    except LangError:
+        return frozenset(), ()  # the column rule reports the strategy problem
+    return groups.keep_split(statement.columns, call)
 
 
 def _shaping(statement: nodes.Shaping, step: tuple[Any, ...], spans: SourceMap) -> dict[str, Any]:

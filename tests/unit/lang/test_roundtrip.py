@@ -437,3 +437,19 @@ def test_a_comment_after_a_column_named_as_does_not_start_a_shape() -> None:
     rules = ("keep a, b", "as # note:", ": hash in ids")
     columns = compile_text(_program(*rules)).config["tables"][0]["columns"]
     assert columns[-1]["name"] == "as"
+
+
+# --- GEO-KEEP G3 (AT-C2): an address group that keeps a column, from each end -------------------
+
+_CITY_GROUP = "{city, state, zip} : faker(composite_city_state_zip, dtype: %s, keep: [state])"
+
+
+@pytest.mark.parametrize("width", ["string", "large_string"])
+def test_a_keep_group_round_trips_with_one_width_on_every_member(width: str) -> None:
+    config = compile_text(_program(_CITY_GROUP % width)).config
+    columns = config["tables"][0]["columns"]
+    assert [c["dtype"] for c in columns] == [width] * 3
+    text = convert_config(config)
+    assert _CITY_GROUP % width in " ".join(text.split())
+    assert "keep state" not in text
+    assert compile_text(text).config == config

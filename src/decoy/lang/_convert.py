@@ -25,6 +25,7 @@ from decoy_engine.config import PipelineConfigError
 
 from decoy._display import Loc, shown
 from decoy.lang import _ast as nodes
+from decoy.lang import groups
 from decoy.lang._codes import (
     CONVERT_DIFFERS,
     CONVERT_EDGE,
@@ -255,11 +256,11 @@ def _mask_table(
     ]
     links = _links_of(name, config)
     columns = table.get("columns", [])
-    grouped: set[str] = set()
+    heads, inside = groups.group_heads(columns, path)
     for position, column in enumerate(columns):
         column_path = f"{path}.columns[{position}]"
         column_name = column["name"]
-        if column_name in grouped:
+        if column_name in inside and column_name not in heads:
             continue
         rule = {k: v for k, v in column.items() if k != "name"}
         previous = statements[-1] if statements else None
@@ -267,9 +268,8 @@ def _mask_table(
             {k: v for k, v in columns[position - 1].items() if k != "name"}
         )
         marked = column_name in reviewed
-        if column.get("coherent_with"):
-            members = [column_name, *column["coherent_with"]]
-            grouped.update(members)
+        if column_name in heads:
+            members = list(heads[column_name])
             treatment = _treatment(column, column_path)
             statements.append(
                 nodes.Mask(

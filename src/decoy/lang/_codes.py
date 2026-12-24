@@ -165,6 +165,12 @@ GROUP_TOO_SMALL = Code(
     "lang.group_too_small",
     lambda t, s: t.literal_template("a `{{...}}` group needs at least two columns", texts=s),
 )
+KEEP_NOT_IN_GROUP = Code(
+    "lang.keep_not_in_group",
+    lambda t, s: t.literal_template(
+        "`keep` names a column that is not in the `{{...}}` group", texts=s
+    ),
+)
 LET_REPEATED = Code(
     "lang.let_repeated", lambda t, s: t.literal_template("`{name}` is defined twice", texts=s)
 )
@@ -403,6 +409,7 @@ DESCRIPTORS: tuple[Code, ...] = (
     COLUMN_REPEATED,
     COLUMN_REPEATED_GENERATED,
     GROUP_TOO_SMALL,
+    KEEP_NOT_IN_GROUP,
     LET_REPEATED,
     LET_SHADOWS_STRATEGY,
     LET_MODIFIED,

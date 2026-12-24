@@ -37,6 +37,7 @@ CODES: dict[str, str] = {
     "lang.generator_arguments": "A generator was given more plain values than it takes",
     "lang.generator_in_masked_table": "A masked table defines a column with a generator",
     "lang.group_too_small": "`{...}` has one column",
+    "lang.keep_not_in_group": "`keep` names a column that is not in the group",
     "lang.let_modified": "A `let` name was given options or words",
     "lang.let_repeated": "A `let` name is defined twice",
     "lang.let_shadows_strategy": "A `let` has a strategy's name",
