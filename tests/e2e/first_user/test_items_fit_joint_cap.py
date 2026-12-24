@@ -40,6 +40,9 @@ def _cond_rows() -> tuple[list[str], list[str]]:
     return parents, kids
 
 
+_COND_FLAGS = ["--text", "parent", "--text", "kid"]
+
+
 def _cond_csv(folder: Path) -> Path:
     parents, kids = _cond_rows()
     path = folder / "cond.csv"
@@ -49,7 +52,10 @@ def _cond_csv(folder: Path) -> Path:
 
 def _fit(folder: Path, *extra: str) -> tuple[Result, Path]:
     out = folder / "cond.snapshot.json"
-    result = runner.invoke(app, ["fit", str(_cond_csv(folder)), "-o", str(out), *extra], env=_WIDE)
+    # A DP run declares its columns with its own flags and refuses these.
+    declare = [] if "--epsilon" in extra else _COND_FLAGS
+    args = ["fit", str(_cond_csv(folder)), "-o", str(out), *declare, *extra]
+    result = runner.invoke(app, args, env=_WIDE)
     return result, out
 
 
@@ -197,6 +203,8 @@ def _numeric_fit(folder: Path, *extra: str) -> tuple[Result, Path]:
     frame.to_csv(src, index=False)
     out = folder / "numeric.snapshot.json"
     args = ["fit", str(src), "-o", str(out), "--joint", "amount,kid", "--joint-max-cells", "26"]
+    # `i * 1.37` writes up to 17 significant digits, so the scale is wide.
+    args += ["--decimal", "amount=38,18", "--text", "kid"]
     return runner.invoke(app, [*args, *extra], env=_WIDE), out
 
 
@@ -300,9 +308,9 @@ def _flagged_fit(folder: Path, *extra: str) -> tuple[Result, dict[str, Any]]:
     src = folder / "flagged.csv"
     pd.DataFrame({"ssn": _SSNS, "kid": _KIDS}).to_csv(src, index=False)
     out = folder / "flagged.snapshot.json"
-    result = runner.invoke(
-        app, ["fit", str(src), "-o", str(out), "--joint", "ssn,kid", *extra], env=_WIDE
-    )
+    args = ["fit", str(src), "-o", str(out), "--joint", "ssn,kid"]
+    args += ["--text", "ssn", "--text", "kid"]
+    result = runner.invoke(app, [*args, *extra], env=_WIDE)
     assert result.exit_code == EXIT_OK, result.output
     return result, json.loads(out.read_text(encoding="utf-8"))
 

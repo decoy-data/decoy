@@ -37,6 +37,9 @@ def _flat(text: str) -> str:
     return " ".join(text.split())
 
 
+_SOURCE_FLAGS = ["--decimal", "amount=10,1", "--text", "state"]
+
+
 def _source_csv(folder: Path) -> Path:
     path = folder / "source.csv"
     pd.DataFrame(
@@ -50,7 +53,9 @@ def _source_csv(folder: Path) -> Path:
 
 def _snapshot(folder: Path) -> Path:
     snap = folder / "snap.json"
-    res = runner.invoke(app, ["fit", str(_source_csv(folder)), "--output", str(snap)])
+    res = runner.invoke(
+        app, ["fit", str(_source_csv(folder)), "--output", str(snap), *_SOURCE_FLAGS]
+    )
     assert res.exit_code == 0, res.output
     return snap
 
