@@ -61,7 +61,7 @@ def _spy_matches(monkeypatch: pytest.MonkeyPatch, *words: str) -> list[list[bool
     seen: list[list[bool]] = []
     real = entry.check_flag_rules
 
-    def spy(ctx: Any, command: str) -> None:
+    def spy(ctx: typer.Context, command: str) -> None:
         seen.append([operands.matches(word) for word in words])
         real(ctx, command)
 
