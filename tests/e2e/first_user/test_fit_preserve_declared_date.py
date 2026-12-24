@@ -49,6 +49,9 @@ def _mixed(*marks: tuple[int, str]) -> list[str]:
     return cells
 
 
+_ID_FLAGS = ["--integer", "id"]  # `_write`'s key column; `end` is declared per test
+
+
 def _write(path: Path, cells: list[str]) -> Path:
     pd.DataFrame({"id": range(len(cells)), "end": cells}).to_csv(path, index=False)
     return path
@@ -80,7 +83,7 @@ def test_preserve_date_accepts_a_declared_date_column(
     out = tmp_path / "snap.json"
     runs: list[tuple[str, bytes]] = []
     for flag in ("--parse-dates", "--date"):
-        result = _fit(src, out, flag, "end", *rows, *_preserve(*days))
+        result = _fit(src, out, *_ID_FLAGS, flag, "end", *rows, *_preserve(*days))
         assert result.exit_code == 0, result.output
         runs.append((result.stdout, out.read_bytes()))
         out.unlink()
@@ -93,7 +96,7 @@ def test_declared_format_column_takes_an_iso_placeholder(tmp_path: Path) -> None
         cells[i] = "12/31/9999"
     src = _write(tmp_path / "t.csv", cells)
     out = tmp_path / "snap.json"
-    result = _fit(src, out, "--date", "end=%m/%d/%Y", *_preserve(_FAR))
+    result = _fit(src, out, *_ID_FLAGS, "--date", "end=%m/%d/%Y", *_preserve(_FAR))
     assert result.exit_code == 0, result.output
     stats: dict[str, Any] = json.loads(out.read_text(encoding="utf-8"))["columns"]["end"]["stats"]
     assert stats["sentinels"] == [{"date": _FAR, "count": _ROWS // 4}]

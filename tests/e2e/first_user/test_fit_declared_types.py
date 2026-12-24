@@ -214,7 +214,7 @@ def test_a_bad_cell_outside_the_sample_is_not_seen(tmp_path: Path) -> None:
 def test_declared_column_missing_from_csv(tmp_path: Path, flag: str, operand: str) -> None:
     src = _write(tmp_path / "t.csv", {"c": ["1", "2"]})
     other = "also" + operand[len("gone") :]
-    result = _fit(src, tmp_path / "s.json", flag, operand, flag, other)
+    result = _fit(src, tmp_path / "s.json", flag, operand, flag, other, "--integer", "c")
     assert result.exit_code == 1, result.output
     doc = json.loads(result.stdout)
     assert doc["code"] == "fit_declared_column_missing"
