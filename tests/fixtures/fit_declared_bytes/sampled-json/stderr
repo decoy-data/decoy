@@ -1,0 +1,1 @@
+warning: snap.json holds real values of 5 sensitive column(s): n, amount, code, day, seen. Do not share or commit it.

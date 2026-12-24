@@ -1,0 +1,32 @@
+# Decoy generate scaffold.
+# Fitted from people.csv by `decoy init`; the shape comes from the snapshot beside this file.
+# NOTICE: column(s) "flag" hold category values from the CSV. p.yaml is written, but `decoy run` refuses it until you add `allow_real_categories: true` to those columns (the output may then repeat CSV values) or change their type (decoy explain generation).
+# Next: decoy run p.yaml  (add --rows 5 to preview first)
+
+version: 2
+global_settings:
+  seed: 42
+tables:
+- name: people
+  row_count: 400
+  generate_columns:
+  - name: n
+    type: statistical
+    snapshot_file: people.snapshot.json
+  - name: amount
+    type: statistical
+    snapshot_file: people.snapshot.json
+  - name: code
+    type: statistical
+    snapshot_file: people.snapshot.json
+  - name: flag
+    type: statistical
+    snapshot_file: people.snapshot.json
+  - name: day
+    type: statistical
+    snapshot_file: people.snapshot.json
+targets:
+  people:
+    type: file
+    format: csv
+    path: people.synthetic.csv

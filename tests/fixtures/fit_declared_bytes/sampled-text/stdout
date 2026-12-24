@@ -1,0 +1,2 @@
+OK snap.json
+  fitted on 200 of 300 rows; columns: n (numeric, 8.0% null), amount (numeric, 7.0% null), state (categorical, 8.5% null), code (freetext, 8.0% null), day (datetime, 7.0% null), seen (datetime, 7.0% null)

@@ -1,0 +1,341 @@
+{
+ "schema_version": "distribution-snapshot/v2",
+ "row_count": 200,
+ "columns": {
+  "n": {
+   "dtype": "float64",
+   "kind": "numeric",
+   "null_count": 16,
+   "non_null_count": 184,
+   "distinct_count": 184,
+   "stats": {
+    "min": 0.0,
+    "max": 899.0,
+    "mean": 435.684782608696,
+    "std": 262.747398040402,
+    "quantiles": {
+     "p05": 42.3,
+     "p25": 204.5,
+     "p50": 429.0,
+     "p75": 661.5,
+     "p95": 856.65
+    },
+    "bin_edges": [
+     0.0,
+     89.9,
+     179.8,
+     269.7,
+     359.6,
+     449.5,
+     539.4,
+     629.3,
+     719.2,
+     809.1,
+     899.0
+    ],
+    "bin_counts": [
+     20,
+     21,
+     20,
+     15,
+     22,
+     16,
+     19,
+     18,
+     15,
+     18
+    ],
+    "quantile_grid": {
+     "probs": [
+      0.05434782608695652,
+      0.11,
+      0.17,
+      0.23,
+      0.29,
+      0.35,
+      0.41,
+      0.47,
+      0.53,
+      0.59,
+      0.65,
+      0.71,
+      0.77,
+      0.83,
+      0.89,
+      0.9456521739130435
+     ],
+     "values": [
+      43.891304347826086,
+      92.25999999999999,
+      135.77,
+      185.63000000000002,
+      240.14,
+      303.2,
+      355.27,
+      405.02,
+      448.95000000000005,
+      504.94,
+      563.9,
+      624.86,
+      674.8199999999999,
+      733.0099999999999,
+      796.74,
+      849.4891304347825
+     ]
+    }
+   },
+   "cell_format": {
+    "decimal_places": 0
+   }
+  },
+  "amount": {
+   "dtype": "float64",
+   "kind": "numeric",
+   "null_count": 14,
+   "non_null_count": 186,
+   "distinct_count": 186,
+   "stats": {
+    "min": 0.0,
+    "max": 6.98,
+    "mean": 3.630860215054,
+    "std": 2.00128399644,
+    "quantiles": {
+     "p05": 0.3975,
+     "p25": 2.0175,
+     "p50": 3.605,
+     "p75": 5.3375,
+     "p95": 6.6975
+    },
+    "bin_edges": [
+     0.0,
+     0.698,
+     1.396,
+     2.094,
+     2.792,
+     3.49,
+     4.188,
+     4.886,
+     5.584,
+     6.282,
+     6.98
+    ],
+    "bin_counts": [
+     15,
+     17,
+     18,
+     18,
+     20,
+     19,
+     19,
+     19,
+     20,
+     21
+    ],
+    "quantile_grid": {
+     "probs": [
+      0.053763440860215055,
+      0.11,
+      0.17,
+      0.23,
+      0.29,
+      0.35,
+      0.41,
+      0.47,
+      0.53,
+      0.59,
+      0.65,
+      0.71,
+      0.77,
+      0.83,
+      0.89,
+      0.946236559139785
+     ],
+     "values": [
+      0.44623655913978505,
+      0.924,
+      1.3835000000000002,
+      1.862,
+      2.3255,
+      2.6399999999999997,
+      3.0409999999999995,
+      3.449,
+      3.781,
+      4.273,
+      4.6775,
+      5.0975,
+      5.449000000000001,
+      5.981,
+      6.2825,
+      6.63483870967742
+     ]
+    }
+   },
+   "cell_format": {
+    "decimal_places": 2
+   }
+  },
+  "state": {
+   "dtype": "object",
+   "kind": "categorical",
+   "null_count": 17,
+   "non_null_count": 183,
+   "distinct_count": 3,
+   "stats": {
+    "top_values": [
+     {
+      "value": "NY",
+      "count": 62
+     },
+     {
+      "value": "TX",
+      "count": 62
+     },
+     {
+      "value": "CA",
+      "count": 59
+     }
+    ],
+    "other_count": 0
+   },
+   "cell_format": {}
+  },
+  "code": {
+   "dtype": "object",
+   "kind": "freetext",
+   "null_count": 16,
+   "non_null_count": 184,
+   "distinct_count": 40,
+   "stats": {
+    "length": {
+     "min": 5,
+     "max": 5,
+     "mean": 5.0,
+     "std": 0.0
+    },
+    "length_bin_edges": [
+     5,
+     5
+    ],
+    "length_bin_counts": [
+     184
+    ]
+   },
+   "cell_format": {
+    "blank_count": 0,
+    "char_class": "digits"
+   }
+  },
+  "day": {
+   "dtype": "object",
+   "kind": "datetime",
+   "null_count": 14,
+   "non_null_count": 186,
+   "distinct_count": 90,
+   "stats": {
+    "min": "2010-01-04T00:00:00",
+    "max": "2021-12-27T00:00:00",
+    "year_bins": [
+     {
+      "start_year": 2010,
+      "end_year": 2010,
+      "count": 10
+     },
+     {
+      "start_year": 2011,
+      "end_year": 2011,
+      "count": 15
+     },
+     {
+      "start_year": 2012,
+      "end_year": 2012,
+      "count": 15
+     },
+     {
+      "start_year": 2013,
+      "end_year": 2013,
+      "count": 12
+     },
+     {
+      "start_year": 2014,
+      "end_year": 2014,
+      "count": 18
+     },
+     {
+      "start_year": 2015,
+      "end_year": 2015,
+      "count": 17
+     },
+     {
+      "start_year": 2016,
+      "end_year": 2016,
+      "count": 12
+     },
+     {
+      "start_year": 2017,
+      "end_year": 2017,
+      "count": 18
+     },
+     {
+      "start_year": 2018,
+      "end_year": 2018,
+      "count": 13
+     },
+     {
+      "start_year": 2019,
+      "end_year": 2019,
+      "count": 11
+     },
+     {
+      "start_year": 2020,
+      "end_year": 2020,
+      "count": 15
+     },
+     {
+      "start_year": 2021,
+      "end_year": 2021,
+      "count": 10
+     }
+    ],
+    "sentinels": [
+     {
+      "date": "9999-12-31",
+      "count": 20
+     }
+    ]
+   },
+   "cell_format": {
+    "resolution": "day"
+   }
+  },
+  "seen": {
+   "dtype": "datetime64[ns]",
+   "kind": "datetime",
+   "null_count": 14,
+   "non_null_count": 186,
+   "distinct_count": 186,
+   "stats": {
+    "min": "2024-01-01T00:00:00",
+    "max": "2024-12-27T23:05:00",
+    "year_bins": [
+     {
+      "start_year": 2024,
+      "end_year": 2024,
+      "count": 186
+     }
+    ]
+   },
+   "cell_format": {
+    "resolution": "minute"
+   }
+  }
+ },
+ "joints": [],
+ "value_policy": "raw",
+ "redacted_columns": [
+  "n",
+  "amount",
+  "code",
+  "day",
+  "seen"
+ ]
+}

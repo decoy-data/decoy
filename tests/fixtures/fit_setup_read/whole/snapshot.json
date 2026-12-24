@@ -1,0 +1,136 @@
+{
+ "schema_version": "distribution-snapshot/v2",
+ "row_count": 120,
+ "columns": {
+  "n": {
+   "dtype": "float64",
+   "kind": "numeric",
+   "null_count": 10,
+   "non_null_count": 110,
+   "distinct_count": 110,
+   "stats": {
+    "min": -1000.0,
+    "max": 2000.0,
+    "mean": null,
+    "std": null,
+    "quantiles": {},
+    "bin_edges": [
+     -1000.0,
+     2000.0
+    ],
+    "bin_counts": [
+     110
+    ],
+    "quantile_grid": null
+   },
+   "cell_format": {
+    "decimal_places": 0
+   }
+  },
+  "amount": {
+   "dtype": "float64",
+   "kind": "numeric",
+   "null_count": 10,
+   "non_null_count": 110,
+   "distinct_count": 110,
+   "stats": {
+    "min": -10.0,
+    "max": 20.0,
+    "mean": null,
+    "std": null,
+    "quantiles": {},
+    "bin_edges": [
+     -10.0,
+     20.0
+    ],
+    "bin_counts": [
+     110
+    ],
+    "quantile_grid": null
+   },
+   "cell_format": {
+    "decimal_places": 2
+   }
+  },
+  "code": {
+   "dtype": "object",
+   "kind": "freetext",
+   "null_count": 9,
+   "non_null_count": 111,
+   "distinct_count": 40,
+   "stats": {
+    "length": {
+     "min": 5,
+     "max": 5,
+     "mean": 5.0,
+     "std": 0.0
+    },
+    "length_bin_edges": [
+     5,
+     5
+    ],
+    "length_bin_counts": [
+     111
+    ]
+   },
+   "cell_format": {
+    "blank_count": 0,
+    "char_class": "digits"
+   }
+  },
+  "flag": {
+   "dtype": "object",
+   "kind": "categorical",
+   "null_count": 8,
+   "non_null_count": 112,
+   "distinct_count": 2,
+   "stats": {
+    "top_values": [
+     {
+      "value": "True",
+      "count": 75
+     },
+     {
+      "value": "False",
+      "count": 37
+     }
+    ],
+    "other_count": 0
+   },
+   "cell_format": {}
+  },
+  "day": {
+   "dtype": "object",
+   "kind": "freetext",
+   "null_count": 8,
+   "non_null_count": 112,
+   "distinct_count": 101,
+   "stats": {
+    "length": {
+     "min": 10,
+     "max": 10,
+     "mean": 10.0,
+     "std": 0.0
+    },
+    "length_bin_edges": [
+     10,
+     10
+    ],
+    "length_bin_counts": [
+     112
+    ]
+   },
+   "cell_format": {
+    "blank_count": 0
+   }
+  }
+ },
+ "joints": [],
+ "value_policy": "flagged-redacted/v2",
+ "redacted_columns": [
+  "n",
+  "amount",
+  "code",
+  "day"
+ ]
+}
