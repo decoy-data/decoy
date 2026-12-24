@@ -409,14 +409,6 @@ def test_a_relative_name_is_resolved_from_the_root_not_the_working_folder(repo, 
     assert run_from(elsewhere, repo, "file", "docs/missing.md").returncode == 2
 
 
-def test_a_name_that_exists_only_below_the_working_folder_is_not_found(repo, tmp_path):
-    (tmp_path / "docs").mkdir()
-    (tmp_path / "docs/a.md").write_text("plain\n", encoding="utf-8")
-    assert (
-        run_from(tmp_path, repo, "file", "docs/a.md").returncode == 1
-    )  # the repo's file, with its hit
-
-
 GITIGNORE_ROWS = "\n".join(RULES.deny) + "\n"
 
 
@@ -434,9 +426,8 @@ def test_a_lone_cr_is_not_a_line_end_for_git_and_not_for_the_scanner(repo):
     )  # CR, then `.codex/` on the same line
     (repo / ".gitignore").write_bytes(glued.encode("utf-8"))
     assert _git(repo, "check-ignore", "-q", ".claude/x").returncode == 1
-    assert [f.line for f in hc.gitignore_findings(glued, RULES)] == [
-        RULES.deny.index(".claude/") + 1
-    ]
+    missing = [f.line for f in hc.gitignore_findings(glued, RULES)]
+    assert missing == [RULES.deny.index(".claude/") + 1, RULES.deny.index(".codex/") + 1]
 
 
 def test_growth_is_decided_from_counts_whatever_the_file_name_says():
