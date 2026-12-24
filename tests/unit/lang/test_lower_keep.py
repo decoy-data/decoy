@@ -567,8 +567,9 @@ def test_a_decision_that_keeps_nothing_changes_both_paths(monkeypatch: pytest.Mo
     monkeypatch.setattr(
         groups, "decide_keep", lambda provider, listed, *rest, **kw: [False] * len(listed)
     )
-    columns = _columns("{city, state, zip} : faker(composite_city_state_zip, keep: [state])")
-    assert [c["strategy"] for c in columns] == ["faker"] * 3
+    with pytest.raises(LangError) as refused:
+        _columns("{city, state, zip} : faker(composite_city_state_zip, keep: [state])")
+    assert [d.code for d in refused.value.diagnostics] == ["lang.keep_not_in_group"]
     heads, _ = group_heads(_keep_columns())
     assert [group.kept for group in heads.values()] == [()]
 
