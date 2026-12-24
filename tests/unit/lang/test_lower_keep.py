@@ -1,8 +1,8 @@
-"""GEO-KEEP G3: `keep: [state]` in a `{...}` group statement, its explain record and its guides.
+"""`keep: [state]` in a `{...}` group statement, its explain record and its guides.
 
 The kept column is an ordinary `passthrough` entry that the group reads; only the masked members
-carry the group's call. AT-C1 to AT-C4, AT-C6 and AT-C7 need no new engine. AT-C5 runs the engine
-and is skipped until the pinned engine can keep a column.
+carry the group's call. Everything here but the run test needs no engine support for `keep`; the
+run test is skipped until the pinned engine can keep a column.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from decoy.cli.compile_explain import _extract_tables_info
 from decoy.cli.lang._scaffold import expected_marks
@@ -69,7 +70,7 @@ def _keep_columns(width: str = "string") -> list[dict[str, Any]]:
     ]
 
 
-# --- AT-C1: the two statements of the plan lower to the YAML form ------------------------------
+# --- the two address statements lower to the YAML form with a passthrough state ---------------
 
 
 def test_a_city_state_zip_group_keeps_the_state_as_a_passthrough_entry() -> None:
@@ -115,7 +116,7 @@ def test_a_let_can_carry_the_keep_option() -> None:
     assert compile_text(text).config["tables"][0]["columns"] == _keep_columns()
 
 
-# --- AT-C3: a keep name outside the group, and a group left too small --------------------------
+# --- a keep name outside the group, and a group left too small ---------------------------------
 
 
 def _codes(*lines: str) -> list[Any]:
@@ -154,7 +155,54 @@ def test_a_keep_option_on_a_plain_column_is_still_the_option() -> None:
     ]
 
 
-# --- AT-C4: explain shows the kept column and what `keep` means for each strategy --------------
+# --- a provider with no keep roles lowers exactly as it did before ------------------------------
+
+# The columns the compiler wrote for this statement before `keep` could move a column (taken
+# from the commit before the feature).
+_NAME_EMAIL_KEEP = [
+    {
+        "name": name,
+        "strategy": "faker",
+        "provider": "composite_name_email",
+        "provider_config": {"keep": ["email"]},
+        "coherent_with": [other for other in ("first_name", "last_name", "email") if other != name],
+    }
+    for name in ("first_name", "last_name", "email")
+]
+
+
+def test_keep_on_a_provider_without_keep_roles_is_left_alone() -> None:
+    line = "{first_name, last_name, email} : faker(composite_name_email, keep: [email])"
+    assert _columns(line) == _NAME_EMAIL_KEEP
+
+
+def test_keep_on_such_a_provider_names_no_diagnostic_for_a_stranger() -> None:
+    line = "{first_name, last_name} : faker(composite_name_email, keep: [county])"
+    assert [c["name"] for c in _columns(line)] == ["first_name", "last_name"]
+
+
+def test_a_config_with_keep_on_such_a_provider_converts_as_one_plain_group() -> None:
+    config = _config(_NAME_EMAIL_KEEP)
+    text = convert_config(config)
+    assert "{first_name, last_name, email} : faker(composite_name_email, keep: [email])" in text
+    assert compile_text(text).config["tables"][0]["columns"] == _NAME_EMAIL_KEEP
+
+
+# --- a keep entry that is not a name -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("entry", ['{token: "example"}', "[state]", "3", "true"])
+def test_a_keep_entry_that_is_not_a_name_is_refused_at_its_span(entry: str) -> None:
+    line = f"{{city, state, zip}} : faker(composite_city_state_zip, keep: [state, {entry}])"
+    (problem,) = _codes(line)
+    assert problem.code == "lang.keep_not_in_group"
+    assert problem.span is not None
+    assert "example" not in problem.message
+    written = _program(line).splitlines()[problem.span.line - 1]
+    assert written[problem.span.column - 1 :].startswith(entry[0])
+
+
+# --- explain shows the kept column and what `keep` means for each strategy ---------------------
 
 
 def _records(columns: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -185,11 +233,55 @@ def test_explain_says_truncate_keep_retains_part_of_the_input_value() -> None:
     assert "named columns" not in keep["meaning"]
 
 
+_CANARY = "SecretCanary"
+_UNVERIFIABLE = {
+    "passthrough": [{"name": "a", "strategy": "passthrough", "provider_config": {"keep": _CANARY}}],
+    "truncate": [
+        {"name": "a", "strategy": "truncate", "provider_config": {"length": 2, "keep": _CANARY}}
+    ],
+    "group-with-unknown-name": [
+        {**_keep_columns()[0], "provider_config": {"keep": [_CANARY]}},
+        {"name": "state", "strategy": "passthrough"},
+    ],
+    "other-provider": [
+        {
+            "name": "a",
+            "strategy": "faker",
+            "provider": "composite_name_email",
+            "provider_config": {"keep": [_CANARY]},
+        }
+    ],
+}
+
+
+@pytest.mark.parametrize("columns", _UNVERIFIABLE.values(), ids=_UNVERIFIABLE.keys())
+def test_explain_repeats_no_keep_text_it_cannot_verify(columns: list[dict[str, Any]]) -> None:
+    assert _CANARY not in str(_extract_tables_info(_config(columns)))
+
+
+@pytest.mark.parametrize("flags", [["--explain"], ["--explain", "--json"]])
+def test_compile_explain_prints_no_keep_text_it_cannot_verify(
+    tmp_path: Path, flags: list[str]
+) -> None:
+    from typer.testing import CliRunner
+
+    from decoy.__main__ import app
+
+    columns = [
+        {"name": "a", "strategy": "passthrough", "provider_config": {"keep": "SecretCanary"}}
+    ]
+    path = tmp_path / "p.yaml"
+    path.write_text(yaml.safe_dump(_config(columns)), encoding="utf-8")
+    result = CliRunner().invoke(app, ["validate", "compile", str(path), *flags])
+    assert "SecretCanary" not in result.output
+    assert "SecretCanary" not in (result.stderr or "")
+
+
 def test_a_column_without_keep_has_no_keep_record() -> None:
     assert _records([{"name": "id", "strategy": "hash", "namespace": "ids"}])["id"]["keep"] is None
 
 
-# --- AT-C6: one `?` mark for a reviewed column inside a keep group -----------------------------
+# --- one `?` mark for a reviewed column inside a keep group ------------------------------------
 
 
 @pytest.mark.parametrize("reviewed", [["state"], ["city"], ["city", "state", "zip"]])
@@ -210,7 +302,7 @@ def test_a_reviewed_kept_column_before_its_group_head_is_one_mark() -> None:
     assert expected_marks(config, review) == 1
 
 
-# --- AT-C5: the run keeps the state (needs an engine that supports `keep`) ---------------------
+# --- the run keeps the state (needs an engine that supports `keep`) ----------------------------
 
 
 def _engine_keeps_a_column() -> bool:
@@ -223,7 +315,7 @@ def test_a_run_keeps_the_state_and_counts_the_unknown_ones(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mask_secret: str
 ) -> None:
     if not _engine_keeps_a_column():
-        pytest.skip("the pinned engine has no `keep` for address groups yet (GEO-KEEP G2)")
+        pytest.skip("the pinned engine has no `keep` for address groups yet")
     from typer.testing import CliRunner
 
     from decoy.__main__ import app
@@ -247,29 +339,37 @@ def test_a_run_keeps_the_state_and_counts_the_unknown_ones(
     assert "Tex" not in line
 
 
-# --- AT-C7: every `.decoy` example of this feature in the guides compiles ----------------------
+# --- every `.decoy` example of this feature in the guides compiles -----------------------------
 
 
-def _keep_examples() -> list[tuple[str, str]]:
+def _group_examples() -> list[tuple[str, str]]:
     found = []
     for page in sorted(_GUIDES.glob("*.md")):
         text = page.read_text("utf-8")
         for kind, body in re.findall(r"```(decoy|decoy-mask)\n(.*?)```", text, re.DOTALL):
-            if "keep: [" in body:
+            if "composite_city_state_zip" in body:
                 found.append((page.name, body if kind == "decoy" else _program(*body.splitlines())))
     return found
 
 
 def test_the_guides_show_a_group_with_and_without_keep() -> None:
-    pages = {page for page, _ in _keep_examples()}
+    pages = {page for page, _ in _group_examples()}
     assert {"03-joins-and-groups.md", "cheat-sheet.md"} <= pages
+    programs = [program for _, program in _group_examples()]
+    assert any("keep: [state]" in p for p in programs)
+    assert any("keep" not in p for p in programs)
     page_03 = (_GUIDES / "03-joins-and-groups.md").read_text("utf-8")
     assert "composite_city_state_zip, dtype: string)" in page_03
     assert "keep: [state]" in page_03
 
 
-@pytest.mark.parametrize(("page", "program"), _keep_examples(), ids=lambda x: str(x)[:24])
+@pytest.mark.parametrize(("page", "program"), _group_examples(), ids=lambda x: str(x)[:24])
 def test_a_keep_example_in_a_guide_compiles(page: str, program: str) -> None:
     columns = compile_text(program).config["tables"][0]["columns"]
-    assert any(c["strategy"] == "passthrough" for c in columns)
-    assert any(c.get("provider_config", {}).get("keep") == ["state"] for c in columns)
+    keeps = [c.get("provider_config", {}).get("keep") for c in columns]
+    if "keep: [state]" in program:
+        assert keeps == [["state"], None, ["state"]]
+        assert [c["strategy"] for c in columns] == ["faker", "passthrough", "faker"]
+    else:
+        assert keeps == [None] * 3
+        assert {c["strategy"] for c in columns} == {"faker"}

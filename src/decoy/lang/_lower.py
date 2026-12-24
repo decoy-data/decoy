@@ -46,13 +46,12 @@ from decoy.lang._errors import Diagnostic, LangError, SourceMap, diagnostic, fai
 from decoy.lang._expressions import leading_call
 from decoy.lang._generate import generators, lower_generate
 from decoy.lang._hints import did_you_mean, fixed_hint, let_options_hint, syntax_hint
-from decoy.lang._links import CHILD_STRATEGY, relationships
+from decoy.lang._links import CHILD_STRATEGY, KEEP_STRATEGY, relationships
 from decoy.lang._safety import SAFETY_SYNTAX, lower_blocks
 from decoy.lang._shapes import lower_shape, strategy_shapes
 from decoy.lang._subset import SUBSET_SYNTAX, lower_subsets
 
 CONFIG_VERSION = 2
-KEEP_STRATEGY = "passthrough"
 # Column fields the language writes with its own syntax, never as a call option.
 COLUMN_SYNTAX = {
     "name": "the column name before `:`",

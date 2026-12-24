@@ -439,7 +439,7 @@ def test_a_comment_after_a_column_named_as_does_not_start_a_shape() -> None:
     assert columns[-1]["name"] == "as"
 
 
-# --- GEO-KEEP G3 (AT-C2): an address group that keeps a column, from each end -------------------
+# --- an address group that keeps a column round trips at each width ----------------------------
 
 _CITY_GROUP = "{city, state, zip} : faker(composite_city_state_zip, dtype: %s, keep: [state])"
 

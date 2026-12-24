@@ -620,7 +620,7 @@ def test_best_effort_delivery_is_refused_and_strict_converts() -> None:
     )
 
 
-# --- GEO-KEEP G3 (AT-C2): members of one group that declare different widths --------------------
+# --- members of one group that declare different widths ----------------------------------------
 
 
 def _keep_group(widths: dict[str, str]) -> dict:

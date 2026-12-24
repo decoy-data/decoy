@@ -27,6 +27,8 @@ from decoy.lang._errors import Diagnostic, SourceMap, diagnostic
 from decoy.lang._hints import check_table_hint, fixed_hint
 
 CHILD_STRATEGY = "from_parent"
+# What `keep column` lowers to, and what a kept group member is.
+KEEP_STRATEGY = "passthrough"
 # A link whose parent link already failed adds no second report.
 _ALREADY_REPORTED = ""
 

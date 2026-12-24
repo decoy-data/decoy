@@ -14,9 +14,12 @@ from typing import Any
 from decoy.lang import _ast as nodes
 from decoy.lang._codes import CONVERT_DIFFERS
 from decoy.lang._errors import ConvertError
+from decoy.lang._links import KEEP_STRATEGY
 
 KEEP_OPTION = "keep"
-KEPT_STRATEGY = "passthrough"
+# The providers whose output columns include a state the group can leave as it is. Any other
+# provider's `keep` option stays a plain option, exactly as it lowered before.
+KEEP_PROVIDERS = frozenset({"composite_city_state_zip", "composite_address"})
 _KEPT_FIELDS = frozenset({"name", "strategy", "dtype"})
 
 
@@ -26,15 +29,27 @@ _KEPT_FIELDS = frozenset({"name", "strategy", "dtype"})
 def keep_split(
     members: Sequence[nodes.Name], call: nodes.Call
 ) -> tuple[frozenset[str], tuple[nodes.Value, ...]]:
-    """The members a group's `keep: [...]` keeps, and the entries that name no member."""
+    """The members a group's `keep: [...]` keeps, and the entries that name no member.
+
+    An entry that is not a plain name (a list or a map) names no member. Only a provider in
+    `keep_supported` has this form; for any other the option is left alone."""
     listed: tuple[nodes.Value, ...] = ()
+    first = call.positional[0].value if call.positional else None
+    if not keep_supported(first):
+        return frozenset(), ()
     for option in call.options:
         if option.key.text == KEEP_OPTION and isinstance(option.value.value, tuple):
             listed = option.value.value
     names = {member.text for member in members}
-    kept = {item.value for item in listed if isinstance(item.value, str) and item.value in names}
-    unknown = tuple(item for item in listed if item.value not in names)
-    return frozenset(kept), unknown
+    named = [(item, isinstance(item.value, str) and item.value in names) for item in listed]
+    kept = {item.value for item, found in named if found}
+    return frozenset(kept), tuple(item for item, found in named if not found)
+
+
+def keep_supported(provider: object) -> bool:
+    """Whether `keep: [...]` on this provider keeps columns. The one decision that lowering,
+    conversion and `compile --explain` share."""
+    return isinstance(provider, str) and provider in KEEP_PROVIDERS
 
 
 def lowered_member(
@@ -46,7 +61,7 @@ def lowered_member(
     masked member lists the other masked members in `coherent_with`."""
     if name in kept:
         dtype = {"dtype": entry["dtype"]} if "dtype" in entry else {}
-        return {"name": name, "strategy": KEPT_STRATEGY, **dtype}
+        return {"name": name, "strategy": KEEP_STRATEGY, **dtype}
     entry["coherent_with"] = [m for m in members if m != name and m not in kept]
     return entry
 
@@ -56,6 +71,8 @@ def lowered_member(
 
 def _kept_names(column: Mapping[str, Any]) -> list[str]:
     config = column.get("provider_config")
+    if not keep_supported(column.get("provider")):
+        return []
     names = config.get(KEEP_OPTION) if isinstance(config, Mapping) else None
     if isinstance(names, list) and all(isinstance(n, str) for n in names):
         return list(names)
@@ -108,11 +125,11 @@ def _check_group(
             raise ConvertError(CONVERT_DIFFERS, f"{path}.columns[{head_at}].provider_config.keep")
     for name in kept:
         entry = columns[by_name[name]]
-        if not set(entry) <= _KEPT_FIELDS or entry.get("strategy") != KEPT_STRATEGY:
+        if not set(entry) <= _KEPT_FIELDS or entry.get("strategy") != KEEP_STRATEGY:
             raise ConvertError(CONVERT_DIFFERS, f"{path}.columns[{by_name[name]}]")
     for name in sorted(members, key=lambda m: by_name.get(m, -1)):
         if name in by_name and columns[by_name[name]].get("dtype") != head.get("dtype"):
             raise ConvertError(CONVERT_DIFFERS, f"{path}.columns[{by_name[name]}].dtype")
 
 
-__all__ = ["group_heads", "keep_split", "lowered_member"]
+__all__ = ["group_heads", "keep_split", "keep_supported", "lowered_member"]

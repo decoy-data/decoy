@@ -56,7 +56,7 @@ from decoy._safe_slots import path_slot
 from decoy.cli import gen
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.io import pipeline_argument, resolve_pipeline
-from decoy.ui.keep_note import keep_note
+from decoy.cli.lang import keep_note
 from decoy.ui.output import OutputMode, emit_error, emit_json, error_context, setup_output
 from decoy.ui.summary import column_draw, column_namespace
 from decoy.ui.table import make_table
@@ -455,7 +455,7 @@ def _extract_tables_info(raw: dict) -> list[dict]:
                     "draw": column_draw(col),
                     "namespace": column_namespace(col),
                     "vault": col.get("vault", False),
-                    "keep": keep_note(col, shown),
+                    "keep": keep_note(col, columns, shown),
                     "coherent_with": [shown(str(c)) for c in col.get("coherent_with") or []],
                     "rationale": rationale,
                 }

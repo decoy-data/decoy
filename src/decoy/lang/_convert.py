@@ -57,12 +57,11 @@ from decoy.lang._connectors import CONNECTORS, FORMATS, RENAMES
 from decoy.lang._errors import ConvertError, LangError, Span
 from decoy.lang._expressions import canonical_expression
 from decoy.lang._generate import generators
-from decoy.lang._links import CHILD_STRATEGY
+from decoy.lang._links import CHILD_STRATEGY, KEEP_STRATEGY
 from decoy.lang._lower import (
     BLOCK_SYNTAX,
     COLUMN_SYNTAX,
     CONFIG_VERSION,
-    KEEP_STRATEGY,
     SETTING_STATEMENTS,
     SETTING_SYNTAX,
     column_fields,
