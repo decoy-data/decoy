@@ -8,7 +8,6 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
 
 permissions:
   contents: read
@@ -23,10 +22,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Lock environment
+        uses: ./.github/actions/lock-env
+
+      # The acceptance test builds a real sdist, so hatchling must be present. The pin is the one
+      # packaging_tools/locks/build.lock holds; the dev lock constrains everything else.
+      - name: Install hatchling (pinned, constrained by the lock)
+        run: uv pip install --python "$DECOY_VENV/bin/python" -c requirements-dev.lock "hatchling==1.33.0"
 
       - name: Files hold no marker above the baseline
         run: python scripts/release/hygiene_check.py tree
 
       - name: .gitignore names every denied path
         run: python scripts/release/hygiene_check.py gitignore
+
+      # HYGIENE_REQUIRE_SDIST makes a missing hatchling a failure instead of a skip.
+      - name: Hygiene tests, sdist check included
+        env:
+          HYGIENE_REQUIRE_SDIST: "1"
+        run: pytest -q -rs tests/unit/release/test_hygiene_check.py tests/sentry/release/test_hygiene.py

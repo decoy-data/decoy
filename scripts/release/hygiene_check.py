@@ -7,7 +7,8 @@ the line text, so CI logs carry no content. Standard library only, so the CI job
 Modes:
     tree       every file git reports, compared with the baseline
     gitignore  every `paths.deny` row must be in `.gitignore`, compared with the baseline
-    baseline   write the baseline from the tree (the only way the baseline is made)
+    init       write the baseline from the tree; refused when the baseline exists
+    shrink     lower baseline counts to the current ones; refused when any count would rise
     archive    members of a wheel, sdist or bundle: the class A path check only
     file       named files, no baseline
     digest     sha256 of the rule file without `scan.exempt`
@@ -18,7 +19,9 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import hashlib
+import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -31,6 +34,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[2]
+RATCHET = "tests/sentry/_ratchet.py"
 RULES = "ci/hygiene.toml"
 BASELINE = "tests/sentry/baselines/hygiene.json"
 GITIGNORE = ".gitignore"
@@ -49,6 +53,10 @@ REASONS = {
     "B": "existing review history lines, swept by the content slices",
     "C": "existing owner text lines, swept by the content slices",
 }
+
+
+class InputError(Exception):
+    """A required input is missing, unreadable or outside the repository. The text names a path only."""
 
 
 @dataclass(frozen=True)
@@ -96,10 +104,15 @@ def load_rules(path: Path) -> Rules:
 
 
 def digest(path: Path) -> str:
-    """sha256 of the rule file without `scan.exempt`, the one row set that may differ per repo."""
+    """sha256 of the rule file without `scan.exempt`, the one row set that may differ per repo.
+
+    The encoding is canonical JSON (sorted keys, fixed separators). Both repos use this exact
+    function, so equal rule files give equal digests.
+    """
     doc = tomllib.loads(path.read_text(encoding="utf-8"))
     doc["scan"].pop("exempt", None)
-    return hashlib.sha256(json.dumps(doc, sort_keys=True).encode("utf-8")).hexdigest()
+    canonical = json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def _glob_hits(parts: Sequence[str], pattern: str) -> bool:
@@ -148,8 +161,8 @@ def scan(
             continue
         # `.gitignore` must name the denied paths, so a line equal to a deny row is not a marker.
         skip = set(rules.deny) if name == GITIGNORE else set()
-        for number, line in enumerate(text.splitlines(), 1):
-            if line.strip() in skip:
+        for number, line in enumerate(text.split("\n"), 1):
+            if _row(line) in skip:
                 continue
             out += [
                 Finding(name, m.cls, m.id, number) for m in rules.markers if m.pattern.search(line)
@@ -157,9 +170,14 @@ def scan(
     return out
 
 
+def _row(line: str) -> str:
+    """A `.gitignore` line as git reads it: trailing spaces go, leading spaces are part of the pattern."""
+    return line.rstrip(" ")
+
+
 def gitignore_findings(text: str, rules: Rules) -> list[Finding]:
     """One finding per deny row that `.gitignore` lacks; the line is the row's number."""
-    have = {line.strip() for line in text.splitlines()}
+    have = {_row(line) for line in text.split("\n")}
     return [
         Finding(GITIGNORE, "A", GITIGNORE_ROW, number)
         for number, row in enumerate(rules.deny, 1)
@@ -175,6 +193,14 @@ def counts(findings: Iterable[Finding]) -> dict[str, int]:
     return {key: len(value) for key, value in lines.items()}
 
 
+def entry_count(key: str, entry: dict) -> int:
+    """The count of one baseline entry. Only a real integer is a count: no bool, string or float."""
+    count = entry.get("count")
+    if type(count) is not int or count < 0:
+        raise InputError(f"{key.rpartition('::')[0]}: the baseline count is not a whole number")
+    return count
+
+
 def compare(
     findings: Sequence[Finding], entries: dict[str, dict], selected: Callable[[str], bool]
 ) -> list[str]:
@@ -183,8 +209,9 @@ def compare(
     problems: list[str] = []
     old_form = False
     for key in sorted({*now, *(k for k in entries if selected(k))}):
-        have, allowed = now.get(key, 0), int(entries.get(key, {}).get("count", 0))
-        path, marker = key.split("::")
+        have = now.get(key, 0)
+        allowed = entry_count(key, entries[key]) if key in entries else 0
+        path, _, marker = key.rpartition("::")
         if have > allowed:
             problems.append(f"{path}: {marker} on {have} lines, the baseline allows {allowed}")
             problems += [f.render() for f in findings if f.key == key]
@@ -192,7 +219,7 @@ def compare(
         elif have < allowed:
             problems.append(
                 f"{path}: {marker} fell from {allowed} to {have}; write the baseline back with "
-                "`python scripts/release/hygiene_check.py baseline`"
+                "`python scripts/release/hygiene_check.py shrink`"
             )
     if old_form:
         problems.append(OLD_FORM_HINT)
@@ -203,17 +230,23 @@ def _is_gitignore_key(key: str) -> bool:
     return key.endswith(f"::{GITIGNORE_ROW}")
 
 
-def baseline_doc(findings: Sequence[Finding]) -> dict:
+def baseline_doc(findings: Sequence[Finding], reasons: dict[str, str] | None = None) -> dict:
+    """The baseline for `findings`. An existing key keeps its recorded reason."""
     kind = {f.key: (GITIGNORE_ROW if f.marker == GITIGNORE_ROW else f.cls) for f in findings}
+    old = reasons or {}
     entries = {
-        key: {"reason": REASONS[kind[key]], "count": n}
+        key: {"reason": old.get(key, REASONS[kind[key]]), "count": n}
         for key, n in sorted(counts(findings).items())
     }
     return {"sentry_id": SENTRY_ID, "created_in": CREATED_IN, "entries": entries}
 
 
 def listed_files(root: Path) -> list[str]:
-    """Tracked files plus untracked files git does not ignore, so uncommitted work is seen."""
+    """Tracked files plus untracked files git does not ignore, so uncommitted work is seen.
+
+    A symlink is listed by name, dangling or not: the path check needs the name and never the
+    target. A tracked file deleted in the working tree, and a submodule folder, are left out.
+    """
     done = subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
         cwd=root,
@@ -221,18 +254,42 @@ def listed_files(root: Path) -> list[str]:
         capture_output=True,
     )
     names = {n for n in done.stdout.decode("utf-8").split("\0") if n}
-    return sorted(n for n in names if (root / n).is_file())
+    return sorted(n for n in names if (root / n).is_symlink() or (root / n).is_file())
 
 
 def disk_reader(root: Path) -> Callable[[str], str | None]:
+    """Text of a file, or None for a symlink, a binary file or a file that is not UTF-8.
+
+    A file that cannot be read at all is an input error, never an empty result.
+    """
+
     def read(name: str) -> str | None:
+        path = root / name
+        if path.is_symlink():
+            return None
         try:
-            data = (root / name).read_bytes()
-            return None if b"\0" in data else data.decode("utf-8")
-        except (OSError, UnicodeDecodeError):
+            data = path.read_bytes()
+        except OSError:
+            raise InputError(f"{name}: cannot be read") from None
+        if b"\0" in data:
+            return None
+        try:
+            return data.decode("utf-8")
+        except UnicodeDecodeError:
             return None
 
     return read
+
+
+def repo_relative(root: Path, target: str) -> str:
+    """A named input as a repo-relative posix path. `./a/../b` and an absolute path both resolve."""
+    path = Path(target)
+    path = path if path.is_absolute() else Path.cwd() / path
+    try:
+        rel = Path(os.path.normpath(path)).relative_to(os.path.normpath(root.absolute()))
+    except ValueError:
+        raise InputError(f"{target}: is outside the repository") from None
+    return rel.as_posix()
 
 
 def tree_findings(root: Path, rules: Rules) -> list[Finding]:
@@ -240,21 +297,42 @@ def tree_findings(root: Path, rules: Rules) -> list[Finding]:
 
 
 def gitignore_state(root: Path, rules: Rules) -> list[Finding]:
-    return gitignore_findings(disk_reader(root)(GITIGNORE) or "", rules)
+    """The deny rows `.gitignore` lacks. A missing `.gitignore` is an input error."""
+    path = root / GITIGNORE
+    if not path.is_file():
+        raise InputError(f"{GITIGNORE}: is missing")
+    text = disk_reader(root)(GITIGNORE)
+    if text is None:
+        raise InputError(f"{GITIGNORE}: is not UTF-8 text")
+    return gitignore_findings(text, rules)
 
 
 def baseline_entries(root: Path) -> dict[str, dict]:
-    return json.loads((root / BASELINE).read_text(encoding="utf-8"))["entries"]
+    """The baseline through the registered reader, the one that reads every other baseline."""
+    path = root / RATCHET
+    try:
+        spec = importlib.util.spec_from_file_location("_ratchet_for_hygiene", path)
+        if spec is None or spec.loader is None:
+            raise ImportError(path.name)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        return module.load_allowlist(SENTRY_ID, root)
+    except (OSError, ImportError, KeyError, ValueError) as err:
+        raise InputError(f"{BASELINE}: cannot be read ({type(err).__name__})") from None
 
 
 def archive_members(path: Path) -> list[str]:
-    """Repo-relative member names. An sdist keeps its files under one root folder; a wheel does not."""
+    """Repo-relative names of every member, whatever its type, never opened or followed.
+
+    An sdist keeps its files under one root folder; a wheel does not.
+    """
     if zipfile.is_zipfile(path):
         with zipfile.ZipFile(path) as z:
-            return [n for n in z.namelist() if not n.endswith("/")]
+            return [n.rstrip("/") for n in z.namelist()]
     with tarfile.open(path) as t:
-        names = [m.name for m in t.getmembers() if m.isfile()]
-    return ["/".join(PurePosixPath(n).parts[1:]) for n in names]
+        names = [m.name for m in t.getmembers()]
+    return ["/".join(PurePosixPath(n).parts[1:]) for n in names if len(PurePosixPath(n).parts) > 1]
 
 
 def archive_findings(paths: Iterable[Path], rules: Rules) -> list[Finding]:
@@ -272,10 +350,43 @@ def _report(problems: Sequence[str]) -> int:
     return 1 if problems else 0
 
 
+def _write_baseline(root: Path, findings: Sequence[Finding], reasons: dict[str, str]) -> int:
+    doc = baseline_doc(findings, reasons)
+    (root / BASELINE).write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n", "utf-8")
+    return len(doc["entries"])
+
+
+def _update_baseline(root: Path, rules: Rules, shrink: bool) -> int:
+    found = tree_findings(root, rules) + gitignore_state(root, rules)
+    target = root / BASELINE
+    if not shrink:
+        if target.exists():
+            print(f"{BASELINE}: exists; use `shrink` to lower it", file=sys.stderr)
+            return 2
+        print(f"wrote {_write_baseline(root, found, {})} baseline entries to {BASELINE}")
+        return 0
+    entries = baseline_entries(root)
+    grown = [p for p in compare(found, entries, lambda _k: True) if "fell from" not in p]
+    if grown:
+        return _report([*grown, "the baseline never grows: fix the hit, then run `shrink`"])
+    reasons = {k: str(e.get("reason", "")) for k, e in entries.items()}
+    print(f"shrank to {_write_baseline(root, found, reasons)} baseline entries in {BASELINE}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
+    """Exit 0 clean, 1 on findings, 2 when a required input cannot be read."""
+    try:
+        return _run(argv)
+    except InputError as err:
+        print(f"hygiene_check: {err}", file=sys.stderr)
+        return 2
+
+
+def _run(argv: list[str] | None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
-        "mode", choices=["tree", "gitignore", "baseline", "archive", "file", "digest"]
+        "mode", choices=["tree", "gitignore", "init", "shrink", "archive", "file", "digest"]
     )
     parser.add_argument("targets", nargs="*")
     parser.add_argument("--root", type=Path, default=ROOT)
@@ -289,16 +400,17 @@ def main(argv: list[str] | None = None) -> int:
         found = archive_findings([Path(t) for t in args.targets], rules)
         return _report([f.render() for f in found])
     if args.mode == "file":
-        return _report([f.render() for f in scan(args.targets, disk_reader(root), rules)])
+        names = [repo_relative(root, t) for t in args.targets]
+        for name in names:
+            if not ((root / name).is_symlink() or (root / name).is_file()):
+                raise InputError(f"{name}: is not a file")
+        return _report([f.render() for f in scan(names, disk_reader(root), rules)])
     if args.mode == "gitignore":
         found = gitignore_state(root, rules)
         return _report(compare(found, baseline_entries(root), _is_gitignore_key))
+    if args.mode in ("init", "shrink"):
+        return _update_baseline(root, rules, args.mode == "shrink")
     found = tree_findings(root, rules)
-    if args.mode == "baseline":
-        doc = baseline_doc(found + gitignore_state(root, rules))
-        (root / BASELINE).write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n", "utf-8")
-        print(f"wrote {len(doc['entries'])} baseline entries to {BASELINE}")
-        return 0
     return _report(compare(found, baseline_entries(root), lambda k: not _is_gitignore_key(k)))
 
 

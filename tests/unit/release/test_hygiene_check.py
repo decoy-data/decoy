@@ -6,13 +6,16 @@ written. The sentry that walks the real tree is `tests/sentry/release/test_hygie
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import io
 import json
+import os
 import shutil
 import subprocess
 import sys
 import tarfile
+import tomllib
 import zipfile
 from pathlib import Path
 
@@ -214,12 +217,13 @@ def test_archive_checks_paths_below_the_sdist_root_and_in_a_wheel(tmp_path):
     assert [f.path for f in hc.archive_findings([whl], RULES)] == ["decoy/.claude/x"]
 
 
-def _git(repo: Path, *args: str) -> None:
-    subprocess.run(
+def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
         ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
         cwd=repo,
-        check=True,
+        check=False,
         capture_output=True,
+        text=True,
     )
 
 
@@ -227,7 +231,6 @@ def _git(repo: Path, *args: str) -> None:
 def repo(tmp_path: Path) -> Path:
     (tmp_path / "ci").mkdir()
     shutil.copy(ROOT / "ci" / "hygiene.toml", tmp_path / "ci" / "hygiene.toml")
-    (tmp_path / "tests/sentry/baselines").mkdir(parents=True)
     (tmp_path / "docs").mkdir()
     (tmp_path / ".hidden").mkdir()
     (tmp_path / "docs/a.md").write_text("Codex\n", encoding="utf-8")
@@ -238,24 +241,14 @@ def repo(tmp_path: Path) -> Path:
 
 
 def run(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """The script as CI runs it: a subprocess whose working folder is the repo."""
     return subprocess.run(
         [sys.executable, str(SCRIPT), "--root", str(repo), *args],
         capture_output=True,
         text=True,
         check=False,
+        cwd=repo,
     )
-
-
-def test_baseline_then_tree_and_gitignore_are_green_and_a_new_line_is_red(repo):
-    done = run(repo, "baseline")
-    assert done.returncode == 0
-    doc = json.loads((repo / hc.BASELINE).read_text(encoding="utf-8"))
-    assert doc["sentry_id"] == "hygiene"
-    assert doc["entries"]["docs/a.md::agent-name"]["count"] == 1
-    assert run(repo, "tree").returncode == 0 and run(repo, "gitignore").returncode == 0
-    (repo / "docs/a.md").write_text("Codex\nCodex\n", encoding="utf-8")
-    red = run(repo, "tree")
-    assert red.returncode == 1 and "docs/a.md:2: class B agent-name" in red.stderr
 
 
 def test_the_walk_sees_a_tracked_file_under_a_dot_directory(repo):
@@ -270,3 +263,123 @@ def test_file_mode_reports_named_files_without_a_baseline(repo):
     assert run(repo, "file", "docs/a.md").returncode == 1
     (repo / "docs/b.md").write_text("plain\n", encoding="utf-8")
     assert run(repo, "file", "docs/b.md").returncode == 0
+
+
+# Cells for the first build's review findings, each red against that build.
+
+
+def test_the_digest_is_canonical_json_and_keeps_the_marker_class(tmp_path):
+    text = (ROOT / "ci" / "hygiene.toml").read_text(encoding="utf-8")
+    doc = tomllib.loads(text)
+    doc["scan"].pop("exempt")
+    canonical = json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    path = tmp_path / "a.toml"
+    path.write_text(text, encoding="utf-8")
+    assert hc.digest(path) == hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    assert all("class" in m for m in doc["marker"])
+
+
+def test_a_one_sided_rule_change_makes_the_peer_digest_differ(tmp_path):
+    text = (ROOT / "ci" / "hygiene.toml").read_text(encoding="utf-8")
+    peer = tmp_path / "peer.toml"
+    peer.write_text(text.replace('class = "C"', 'class = "B"', 1), encoding="utf-8")
+    assert hc.digest(peer) != hc.digest(ROOT / "ci" / "hygiene.toml")
+    peer.write_text(text.replace("Haiku|", "Haiku|Gemma|"), encoding="utf-8")
+    assert hc.digest(peer) != hc.digest(ROOT / "ci" / "hygiene.toml")
+
+
+@pytest.mark.parametrize("count", ["1", True, 1.0, -1, None])
+def test_a_count_must_be_a_whole_number(count):
+    with pytest.raises(hc.InputError):
+        hc.entry_count("docs/a.md::agent-name", {"count": count})
+
+
+def test_a_key_is_split_at_the_final_delimiter():
+    found = [hc.Finding("docs/a::b.md", "B", "agent-name", 1)]
+    problems = hc.compare(found, {}, lambda _k: True)
+    assert problems[0] == "docs/a::b.md: agent-name on 1 lines, the baseline allows 0"
+
+
+@pytest.mark.parametrize(
+    "spelling", ["docs/a.md", "./docs/a.md", "docs/../docs/a.md", "docs//a.md"]
+)
+def test_a_named_file_is_normalized_to_a_repo_relative_path(repo, spelling):
+    assert run(repo, "file", spelling).returncode == 1
+    assert hc.repo_relative(repo, str(repo / "docs/a.md")) == "docs/a.md"
+
+
+def test_a_missing_or_outside_named_file_is_an_error_not_a_clean_pass(repo):
+    gone = run(repo, "file", "docs/missing.md")
+    assert gone.returncode == 2 and "docs/missing.md" in gone.stderr
+    assert run(repo, "file", "../outside.md").returncode == 2
+    assert run(repo, "file", "docs").returncode == 2
+
+
+def test_a_missing_gitignore_is_an_error(repo):
+    (repo / ".gitignore").unlink()
+    with pytest.raises(hc.InputError):
+        hc.gitignore_state(repo, RULES)
+
+
+def test_a_binary_or_non_utf8_named_file_is_checked_by_name_only(repo):
+    (repo / "docs/b.bin").write_bytes(b"\xff\xfe Codex")
+    assert run(repo, "file", "docs/b.bin").returncode == 0
+    (repo / "docs/x-brief.md").write_bytes(b"\xff\xfe")
+    assert run(repo, "file", "docs/x-brief.md").returncode == 1
+
+
+def test_an_unreadable_file_is_an_error(repo):
+    (repo / "docs/a.md").chmod(0)
+    if os.access(repo / "docs/a.md", os.R_OK):
+        pytest.skip("the user can read a mode 0 file (running as root)")
+    with pytest.raises(hc.InputError):
+        hc.disk_reader(repo)("docs/a.md")
+
+
+def test_an_indented_gitignore_row_does_not_count_and_git_agrees(repo):
+    """Git reads leading spaces as part of the pattern, so `  .claude/` ignores nothing."""
+    exact = "\n".join(RULES.deny) + "\n"
+    assert hc.gitignore_findings(exact, RULES) == []
+    (repo / ".gitignore").write_text(exact, encoding="utf-8")
+    assert _git(repo, "check-ignore", "-q", ".claude/x").returncode == 0
+    indented = exact.replace(".claude/\n", "  .claude/\n")
+    assert [f.line for f in hc.gitignore_findings(indented, RULES)] == [
+        RULES.deny.index(".claude/") + 1
+    ]
+    (repo / ".gitignore").write_text(indented, encoding="utf-8")
+    assert _git(repo, "check-ignore", "-q", ".claude/x").returncode == 1
+
+
+def test_a_trailing_space_on_a_row_is_what_git_ignores(repo):
+    text = "\n".join(RULES.deny) + "\n"
+    assert hc.gitignore_findings(text.replace(".claude/\n", ".claude/  \n"), RULES) == []
+
+
+def test_archive_members_are_checked_by_name_whatever_their_type(tmp_path):
+    bad = tmp_path / "a.tar.gz"
+    with tarfile.open(bad, "w:gz") as t:
+        link = tarfile.TarInfo("decoy-1.0/docs/handoffs/x.md")
+        link.type, link.linkname = tarfile.SYMTYPE, "/nonexistent/target"
+        t.addfile(link)
+        folder = tarfile.TarInfo("decoy-1.0/.claude")
+        folder.type = tarfile.DIRTYPE
+        t.addfile(folder)
+        hard = tarfile.TarInfo("decoy-1.0/CLAUDE.md")
+        hard.type, hard.linkname = tarfile.LNKTYPE, "decoy-1.0/README.md"
+        t.addfile(hard)
+    names = {f.path for f in hc.archive_findings([bad], RULES)}
+    assert names == {"docs/handoffs/x.md", ".claude", "CLAUDE.md"}
+    whl = tmp_path / "a.whl"
+    with zipfile.ZipFile(whl, "w") as z:
+        z.writestr("decoy/.codex/", "")
+    assert [f.path for f in hc.archive_findings([whl], RULES)] == ["decoy/.codex"]
+
+
+def test_a_tracked_dangling_symlink_is_checked_by_name_and_not_followed(repo):
+    link = repo / "docs/handoffs/x.md"
+    link.parent.mkdir()
+    link.symlink_to("/nonexistent/target-with-Codex")
+    _git(repo, "add", "-A")
+    got = {(f.path, f.marker) for f in hc.tree_findings(repo, RULES)}
+    assert ("docs/handoffs/x.md", "deny-path") in got
+    assert not any(m != "deny-path" for p, m in got if p == "docs/handoffs/x.md")

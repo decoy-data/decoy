@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -32,7 +33,7 @@ _spec.loader.exec_module(hc)
 RULES = hc.load_rules(ROOT / hc.RULES)
 # The digest of the rule file without `scan.exempt`. The engine repo pins the same value, so a
 # pattern changed on one side only turns this red until the other side follows.
-RULE_DIGEST = "0cc22b4d45b31a26047c93a9775ae2d97afb20fb1d45955cac54f6f556d85f19"
+RULE_DIGEST = "4bec7c03bfbbe3db1b2f75498ca850409c9486dea8943bac44b0d9e2ebdee810"
 
 AGENT = "Co" + "dex"
 OWNER_TAG = "(ow" + "ner 2026-12-10)"
@@ -64,18 +65,33 @@ def test_every_baseline_reason_names_a_real_class():
     assert reasons <= set(hc.REASONS.values())
 
 
+# The files the registered baseline reader loads by path; a scratch repo needs its own copy.
+READER_FILES = (
+    "tests/sentry/_ratchet.py",
+    "tests/sentry/ratchet/_integrity.py",
+    "tests/sentry/ratchet/_bounds.py",
+    "tests/sentry/ratchet/_identity.py",
+    "tests/sentry/ratchet/_move_check.py",
+    "tests/sentry/layout/_moves.py",
+    "src/decoy/distribution/release_identity.py",
+    "scripts/dev/sentry_registry.toml",
+    hc.RULES,
+)
+
+
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
     """A scratch repo with the real rule file, a clean doc, a full `.gitignore` and its baseline."""
-    (tmp_path / "ci").mkdir()
-    shutil.copy(ROOT / hc.RULES, tmp_path / hc.RULES)
-    (tmp_path / "tests/sentry/baselines").mkdir(parents=True)
+    for rel in READER_FILES:
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / rel, tmp_path / rel)
+    (tmp_path / "tests/sentry/baselines").mkdir(parents=True, exist_ok=True)
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs/clean.md").write_text("A clean page.\n", encoding="utf-8")
     (tmp_path / ".gitignore").write_text("\n".join(RULES.deny) + "\n", encoding="utf-8")
     git(tmp_path, "init", "-q", "-b", "main")
     git(tmp_path, "add", "-A")
-    assert run(tmp_path, "baseline").returncode == 0
+    assert run(tmp_path, "init").returncode == 0
     return tmp_path
 
 
@@ -94,6 +110,7 @@ def run(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         check=False,
+        cwd=repo,
     )
 
 
@@ -153,10 +170,9 @@ def test_mutation_5_a_denied_path_in_a_built_sdist(repo, tmp_path):
 
 def test_mutation_6_a_baseline_count_raised_by_hand(repo):
     (repo / "docs/clean.md").write_text(f"{AGENT}\n", encoding="utf-8")
-    assert run(repo, "baseline").returncode == 0
     path = repo / hc.BASELINE
     doc = json.loads(path.read_text(encoding="utf-8"))
-    doc["entries"]["docs/clean.md::agent-name"]["count"] = 2
+    doc["entries"]["docs/clean.md::agent-name"] = {"reason": "raised by hand, no line", "count": 2}
     path.write_text(json.dumps(doc), encoding="utf-8")
     done = run(repo, "tree")
     assert done.returncode == 1
@@ -182,9 +198,77 @@ def test_seed_the_walk_sees_a_tracked_file_under_a_dot_directory(repo):
     assert ".notes/n.md:1: class B agent-name" in run(repo, "tree").stderr
 
 
-def test_a_sdist_built_without_ignored_files_passes_and_a_hand_added_member_fails(tmp_path):
-    """AT-6: hatchling leaves ignored files out, and the archive check is not vacuous."""
-    pytest.importorskip("hatchling")
+# Cells for the first build's review findings, each red against that build.
+
+
+def test_init_writes_once_and_is_refused_when_the_baseline_exists(repo):
+    done = run(repo, "init")
+    assert done.returncode == 2 and "exists" in done.stderr
+
+
+def test_shrink_refuses_growth_and_leaves_the_baseline_alone(repo):
+    before = (repo / hc.BASELINE).read_text(encoding="utf-8")
+    (repo / "docs/clean.md").write_text(f"{AGENT}\n", encoding="utf-8")
+    done = run(repo, "shrink")
+    assert done.returncode == 1 and "never grows" in done.stderr
+    assert (repo / hc.BASELINE).read_text(encoding="utf-8") == before
+
+
+def test_shrink_refuses_growth_hidden_behind_a_fall(repo):
+    (repo / "docs/a.md").write_text(f"{AGENT}\n{AGENT}\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    assert run(repo, "shrink").returncode == 1  # a.md is new and not in the baseline
+    path = repo / hc.BASELINE
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["entries"]["docs/a.md::agent-name"] = {"reason": "recorded for the test", "count": 2}
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    (repo / "docs/a.md").write_text(f"{AGENT}\n", encoding="utf-8")
+    (repo / "docs/clean.md").write_text(f"{AGENT}\n", encoding="utf-8")  # a new key in the same run
+    before = path.read_text(encoding="utf-8")
+    assert run(repo, "shrink").returncode == 1
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_shrink_writes_back_a_fall_and_the_tree_is_green_again(repo):
+    (repo / "docs/a.md").write_text(f"{AGENT}\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    path = repo / hc.BASELINE
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["entries"]["docs/a.md::agent-name"] = {"reason": "recorded for the test", "count": 3}
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    assert run(repo, "tree").returncode == 1  # the fall must be written back
+    assert run(repo, "shrink").returncode == 0
+    assert run(repo, "tree").returncode == 0
+    kept = json.loads(path.read_text(encoding="utf-8"))["entries"]["docs/a.md::agent-name"]
+    assert kept == {"reason": "recorded for the test", "count": 1}
+
+
+@pytest.mark.parametrize("count", ['"1"', "true", "1.5"])
+def test_a_baseline_count_that_is_not_a_whole_number_is_an_input_error(repo, count):
+    path = repo / hc.BASELINE
+    key = "docs/a.md::agent-name"
+    body = '{"sentry_id": "hygiene", "created_in": "X", "entries": '
+    body += f'{{"{key}": {{"reason": "a reason of enough length", "count": {count}}}}}}}'
+    path.write_text(body, encoding="utf-8")
+    assert run(repo, "tree").returncode == 2
+
+
+def test_a_missing_gitignore_is_an_input_error_not_an_empty_one(repo):
+    (repo / ".gitignore").unlink()
+    done = run(repo, "gitignore")
+    assert done.returncode == 2 and ".gitignore" in done.stderr
+
+
+def test_the_peer_rule_file_has_the_same_digest():
+    """Set `HYGIENE_PEER_RULES` to the engine checkout's `ci/hygiene.toml`; one side changed alone is red."""
+    peer = os.environ.get("HYGIENE_PEER_RULES")
+    if not peer:
+        pytest.skip("HYGIENE_PEER_RULES names the other repo's ci/hygiene.toml; it is not set")
+    assert hc.digest(Path(peer)) == hc.digest(ROOT / hc.RULES)
+
+
+def _build_sdist(tmp_path: Path) -> Path:
+    """An sdist of a scratch project that holds ignored files under a denied folder and path."""
     project = tmp_path / "proj"
     (project / "src/x").mkdir(parents=True)
     (project / "src/x/__init__.py").write_text("", encoding="utf-8")
@@ -196,7 +280,7 @@ def test_a_sdist_built_without_ignored_files_passes_and_a_hand_added_member_fail
     )
     (project / ".gitignore").write_text("\n".join(RULES.deny) + "\n", encoding="utf-8")
     (project / (".cl" + "aude")).mkdir()
-    (project / (".cl" + "aude/x")).write_text("", encoding="utf-8")
+    (project / (".cl" + "aude") / "x").write_text("", encoding="utf-8")
     (project / HANDOFFS).parent.mkdir(parents=True)
     (project / HANDOFFS).write_text("", encoding="utf-8")
     out = tmp_path / "out"
@@ -207,8 +291,32 @@ def test_a_sdist_built_without_ignored_files_passes_and_a_hand_added_member_fail
         capture_output=True,
     )
     (sdist,) = out.glob("*.tar.gz")
-    assert hc.archive_findings([sdist], RULES) == []
-    bad = tmp_path / "bad.tar.gz"
-    with tarfile.open(bad, "w:gz") as t:
-        t.add(project / HANDOFFS, arcname=f"x-1/{HANDOFFS}")
-    assert [f.path for f in hc.archive_findings([bad], RULES)] == [HANDOFFS]
+    return sdist
+
+
+def _with_member(sdist: Path, name: str, target: Path) -> Path:
+    """A copy of `sdist` with one more member under its root folder."""
+    with tarfile.open(sdist) as src, tarfile.open(target, "w:gz") as dst:
+        members = src.getmembers()
+        for m in members:
+            dst.addfile(m, src.extractfile(m) if m.isfile() else None)
+        root = members[0].name.split("/")[0]
+        dst.addfile(tarfile.TarInfo(f"{root}/{name}"))
+    return target
+
+
+def test_at6_a_built_sdist_is_green_and_each_injected_member_turns_it_red(tmp_path):
+    """AT-6: hatchling leaves ignored files out; a hand-added denied member fails and is named."""
+    if importlib.util.find_spec("hatchling") is None:
+        if os.environ.get("HYGIENE_REQUIRE_SDIST"):
+            pytest.fail("HYGIENE_REQUIRE_SDIST is set and hatchling is not installed")
+        pytest.skip("hatchling is not installed; set HYGIENE_REQUIRE_SDIST to make this a failure")
+    sdist = _build_sdist(tmp_path)
+    members = hc.archive_members(sdist)
+    assert not any(n.startswith((".cl" + "aude", "docs/hand" + "offs")) for n in members)
+    green = run(ROOT, "archive", str(sdist))
+    assert green.returncode == 0 and green.stderr == ""
+    for i, injected in enumerate((".cl" + "aude/x", HANDOFFS)):
+        red = run(ROOT, "archive", str(_with_member(sdist, injected, tmp_path / f"bad{i}.tar.gz")))
+        assert red.returncode == 1
+        assert f"{injected}:0: class A deny-path" in red.stderr
