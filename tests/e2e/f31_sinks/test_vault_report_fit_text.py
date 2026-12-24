@@ -102,7 +102,7 @@ def test_fit_joint_max_cells_names_the_bound_not_the_operand(tmp_path) -> None:
 def test_fit_unreadable_csv_names_an_ordinary_file(tmp_path) -> None:
     bad = tmp_path / "bad.csv"
     bad.write_text(f"a,b\n1,2,{CANARY}\n", encoding="utf-8")
-    human, js = _both(["fit", str(bad)])
+    human, js = _both(["fit", str(bad), "--text", "a", "--text", "b"])
     assert human.exit_code == js.exit_code == EXIT_INPUT
     assert _error_line(human) == "error: could not read the source file as a CSV."
     assert _json_error(js)["error"] == "could not read the source file as a CSV."
@@ -112,7 +112,7 @@ def test_fit_unreadable_csv_names_an_ordinary_file(tmp_path) -> None:
 def test_fit_unreadable_csv_with_a_refused_path_gets_the_fixed_line(tmp_path) -> None:
     bad = tmp_path / "bad[vault].csv"
     bad.write_text(f"a,b\n1,2,{CANARY}\n", encoding="utf-8")
-    human, js = _both(["fit", str(bad)])
+    human, js = _both(["fit", str(bad), "--text", "a", "--text", "b"])
     assert human.exit_code == js.exit_code == EXIT_INPUT
     assert _error_line(human) == "error: could not read the source file as a CSV."
     assert _json_error(js)["error"] == "could not read the source file as a CSV."
@@ -187,7 +187,7 @@ def test_fit_dp_omitted_columns_are_counted_with_a_typed_hint(tmp_path, monkeypa
 def test_fit_write_failure_names_the_reason_not_the_path(tmp_path) -> None:
     src = _csv(tmp_path / "s.csv")
     out = tmp_path / "missing_dir" / "snap.json"
-    human, js = _both(["fit", str(src), "--output", str(out)])
+    human, js = _both(["fit", str(src), "--output", str(out), "--integer", "a"])
     assert human.exit_code == js.exit_code == EXIT_RUNTIME
     line = _json_error(js)["error"]
     assert line.startswith("could not write the snapshot: ")

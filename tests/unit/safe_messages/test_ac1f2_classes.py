@@ -21,6 +21,7 @@ from decoy._resources import ResourceError
 from decoy._safe_messages import SinkMissError, message_of
 from decoy._source_positions import Position
 from decoy.cli.extras import secret_refusal_text
+from decoy.cli.gen import declared_column
 from decoy.cli.gen._fit import FitSourceError, _missing_columns_text, fit_exact_snapshot
 
 CANARY = "DECOY_CANARY_F31_2R8P"
@@ -241,6 +242,14 @@ def _csv(tmp_path: Path) -> Path:
     return path
 
 
+# `_csv`'s two columns, and the two of the unreadable files below.
+_CSV_DECLARED = (
+    declared_column("--integer", 1, "id"),
+    declared_column("--integer", 2, "ok_name"),
+)
+_BAD_DECLARED = (declared_column("--text", 1, "a"), declared_column("--text", 2, "b"))
+
+
 def test_missing_columns_are_not_echoed() -> None:
     text = _missing_columns_text("--parse-dates")
     assert _plain(text) == "--parse-dates column(s) not in the CSV."
@@ -248,11 +257,13 @@ def test_missing_columns_are_not_echoed() -> None:
 
 def test_a_fanout_column_and_the_bins_bound_are_typed(tmp_path: Path) -> None:
     with pytest.raises(FitSourceError) as bins:
-        fit_exact_snapshot(_csv(tmp_path), row_limit=100, numeric_bins=1)
+        fit_exact_snapshot(_csv(tmp_path), row_limit=100, numeric_bins=1, declared=_CSV_DECLARED)
     assert _plain(bins.value.message) == "--numeric-bins must be a whole number from 2 to 1000."
     assert bins.value.code == "fit_numeric_bins_invalid"
     with pytest.raises(FitSourceError) as fan:
-        fit_exact_snapshot(_csv(tmp_path), row_limit=100, fanout_columns=["nope"])
+        fit_exact_snapshot(
+            _csv(tmp_path), row_limit=100, fanout_columns=["nope"], declared=_CSV_DECLARED
+        )
     assert _plain(fan.value.message) == "--fanout column(s) not in the CSV."
 
 
@@ -264,7 +275,7 @@ def test_an_unreadable_csv_names_an_ordinary_file_as_typed_and_never_a_cell(
     path.write_text(f"a,b\n1,2,{CANARY}\n", encoding="utf-8")
     with strict_checks() if strict else contextlib.nullcontext():
         with pytest.raises(FitSourceError) as info:
-            fit_exact_snapshot(path, row_limit=100)
+            fit_exact_snapshot(path, row_limit=100, declared=_BAD_DECLARED)
     assert type(info.value.message) is SafeText
     assert str(info.value.message) == f"could not read {path} as a CSV."
     assert str(info.value) == str(info.value.message)
@@ -281,7 +292,7 @@ def test_an_unreadable_csv_with_a_refused_path_gets_the_fixed_line(
     path.write_text(f"a,b\n1,2,{CANARY}\n", encoding="utf-8")
     with strict_checks() if strict else contextlib.nullcontext():
         with pytest.raises(FitSourceError) as info:
-            fit_exact_snapshot(path, row_limit=100)
+            fit_exact_snapshot(path, row_limit=100, declared=_BAD_DECLARED)
     assert type(info.value.message) is SafeText
     assert str(info.value.message) == "could not read the source file as a CSV."
     assert CANARY not in str(info.value)

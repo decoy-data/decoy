@@ -74,6 +74,11 @@ def _dp_source_csv(tmp_path: Path) -> Path:
     return src
 
 
+# `_source_csv`'s columns; `joined` is text unless a test names it in --parse-dates.
+_NUMBER_FLAGS = ["--decimal", "amount=10,1", "--text", "state"]
+_SOURCE_FLAGS = [*_NUMBER_FLAGS, "--text", "joined"]
+
+
 def _source_csv(tmp_path: Path) -> Path:
     src = tmp_path / "source.csv"
     pd.DataFrame(
@@ -90,7 +95,7 @@ class TestFit:
     def test_fit_writes_snapshot(self, tmp_path: Path) -> None:
         src = _source_csv(tmp_path)
         out = tmp_path / "snapshot.json"
-        result = runner.invoke(app, ["fit", str(src), "--output", str(out)])
+        result = runner.invoke(app, ["fit", str(src), "--output", str(out), *_SOURCE_FLAGS])
         assert result.exit_code == 0, result.output
         snap = json.loads(out.read_text(encoding="utf-8"))
         assert snap["schema_version"] == "distribution-snapshot/v2"
@@ -101,7 +106,8 @@ class TestFit:
         src = _source_csv(tmp_path)
         out = tmp_path / "snapshot.json"
         result = runner.invoke(
-            app, ["fit", str(src), "--output", str(out), "--parse-dates", "joined"]
+            app,
+            ["fit", str(src), "--output", str(out), "--parse-dates", "joined", *_NUMBER_FLAGS],
         )
         assert result.exit_code == 0, result.output
         snap = json.loads(out.read_text(encoding="utf-8"))
@@ -111,7 +117,8 @@ class TestFit:
         src = _source_csv(tmp_path)
         out = tmp_path / "snapshot.json"
         result = runner.invoke(
-            app, ["fit", str(src), "--output", str(out), "--joint", "state,joined"]
+            app,
+            ["fit", str(src), "--output", str(out), "--joint", "state,joined", *_SOURCE_FLAGS],
         )
         assert result.exit_code == 0, result.output
         snap = json.loads(out.read_text(encoding="utf-8"))
@@ -135,7 +142,7 @@ class TestFit:
 
     def test_default_output_path(self, tmp_path: Path) -> None:
         src = _source_csv(tmp_path)
-        result = runner.invoke(app, ["fit", str(src)])
+        result = runner.invoke(app, ["fit", str(src), *_SOURCE_FLAGS])
         assert result.exit_code == 0, result.output
         assert (tmp_path / "source.snapshot.json").exists()
 
@@ -736,7 +743,8 @@ class TestFitGenerateLoop:
     def test_fit_then_generate(self, tmp_path: Path) -> None:
         src = _source_csv(tmp_path)
         snap_path = tmp_path / "snapshot.json"
-        assert runner.invoke(app, ["fit", str(src), "--output", str(snap_path)]).exit_code == 0
+        args = ["fit", str(src), "--output", str(snap_path), *_SOURCE_FLAGS]
+        assert runner.invoke(app, args).exit_code == 0
 
         cfg = {
             "version": 2,
@@ -798,7 +806,8 @@ class TestFitGenerateLoop:
         src = tmp_path / "zips.csv"
         src.write_text("zip\n" + "\n".join(zips) + "\n", encoding="utf-8")
         snap_path = tmp_path / "zips.snapshot.json"
-        assert runner.invoke(app, ["fit", str(src), "--output", str(snap_path)]).exit_code == 0
+        args = ["fit", str(src), "--output", str(snap_path), "--text", "zip"]
+        assert runner.invoke(app, args).exit_code == 0
         column = json.loads(snap_path.read_text(encoding="utf-8"))["columns"]["zip"]
         assert column["kind"] == "freetext"
         assert column["cell_format"]["char_class"] == "digits"
@@ -919,7 +928,7 @@ class TestFitDpArtifactShape:
     def test_non_dp_artifact_is_distribution_snapshot_v2(self, tmp_path: Path) -> None:
         src = _source_csv(tmp_path)
         out = tmp_path / "snapshot.json"
-        result = runner.invoke(app, ["fit", str(src), "--output", str(out)])
+        result = runner.invoke(app, ["fit", str(src), "--output", str(out), *_SOURCE_FLAGS])
         assert result.exit_code == 0, result.output
         written = json.loads(out.read_text(encoding="utf-8"))
         assert written["schema_version"] == "distribution-snapshot/v2"

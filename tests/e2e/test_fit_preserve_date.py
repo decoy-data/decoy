@@ -41,6 +41,10 @@ def _source(tmp_path: Path) -> Path:
     return src
 
 
+# `_source` writes `id` beside `end`; `end` is declared by --parse-dates in `_fit`.
+_FLAGS_BY_FILE = {"source.csv": ["--integer", "id"]}
+
+
 def _fit(src: Path, snap: Path, *extra: str) -> Result:
     return runner.invoke(
         app,
@@ -52,6 +56,7 @@ def _fit(src: Path, snap: Path, *extra: str) -> Result:
             "--parse-dates",
             "end",
             "--include-values",
+            *_FLAGS_BY_FILE.get(src.name, []),
             *extra,
         ],
     )

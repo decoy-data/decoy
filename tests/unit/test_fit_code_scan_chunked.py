@@ -11,7 +11,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from decoy.cli.gen import _fit
+from decoy.cli.gen import _fit, declared_column
 
 
 def _chunks(frame: pd.DataFrame, size: int) -> list[pd.DataFrame]:
@@ -29,7 +29,8 @@ def test_the_text_read_is_chunked(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
         return real(source, **kwargs)
 
     monkeypatch.setattr(_fit, "read_fit_csv", spy)
-    _fit.fit_exact_snapshot(src, row_limit=1000)
+    declared = (declared_column("--text", 1, "zip"), declared_column("--integer", 1, "n"))
+    _fit.fit_exact_snapshot(src, row_limit=1000, declared=declared)
 
     # The row-count pass also reads text, but only the first column (`usecols`); the code scan
     # reads every column and so is the one that must not return a whole frame.
