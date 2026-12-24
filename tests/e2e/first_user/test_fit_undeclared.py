@@ -14,8 +14,8 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner, Result
 
-from decoy._row_sample import sample_positions
 from decoy.__main__ import app
+from decoy._row_sample import sample_positions
 from decoy.cli.gen import FitSourceError, declared_column, fit_exact_snapshot
 from decoy.cli.gen._fit import FIT_SAMPLE_SEED
 from decoy.cli.gen._scaffold import _sniffed_fit
