@@ -162,13 +162,18 @@ def scan(
             continue
         # `.gitignore` must name the denied paths, so a line equal to a deny row is not a marker.
         skip = set(rules.deny) if name == GITIGNORE else set()
-        for number, line in enumerate(text.split("\n"), 1):
+        for number, line in enumerate(text_lines(text), 1):
             if _row(line) in skip:
                 continue
             out += [
                 Finding(name, m.cls, m.id, number) for m in rules.markers if m.pattern.search(line)
             ]
     return out
+
+
+def text_lines(text: str) -> list[str]:
+    """The one line reader: a line ends at LF or CRLF, as in git. A lone CR is part of its line."""
+    return text.replace("\r\n", "\n").split("\n")
 
 
 def _row(line: str) -> str:
@@ -178,7 +183,7 @@ def _row(line: str) -> str:
 
 def gitignore_findings(text: str, rules: Rules) -> list[Finding]:
     """One finding per deny row that `.gitignore` lacks; the line is the row's number."""
-    have = {_row(line) for line in text.split("\n")}
+    have = {_row(line) for line in text_lines(text)}
     return [
         Finding(GITIGNORE, "A", GITIGNORE_ROW, number)
         for number, row in enumerate(rules.deny, 1)
@@ -202,28 +207,51 @@ def entry_count(key: str, entry: dict) -> int:
     return count
 
 
+@dataclass(frozen=True)
+class Diff:
+    """Per-key integer comparison with the baseline: `(have, allowed)` for each key that moved."""
+
+    grown: dict[str, tuple[int, int]]
+    fell: dict[str, tuple[int, int]]
+
+
+def diff(now: dict[str, int], entries: dict[str, dict], selected: Callable[[str], bool]) -> Diff:
+    """Growth and falls decided from the counts alone, before any message exists."""
+    old = {key: entry_count(key, e) for key, e in entries.items()}
+    grown: dict[str, tuple[int, int]] = {}
+    fell: dict[str, tuple[int, int]] = {}
+    for key in sorted({*now, *(k for k in old if selected(k))}):
+        have, allowed = now.get(key, 0), old.get(key, 0)
+        if have > allowed:
+            grown[key] = (have, allowed)
+        elif have < allowed:
+            fell[key] = (have, allowed)
+    return Diff(grown, fell)
+
+
+def grown_problems(d: Diff, findings: Sequence[Finding]) -> list[str]:
+    problems: list[str] = []
+    for key, (have, allowed) in d.grown.items():
+        path, _, marker = key.rpartition("::")
+        problems.append(f"{path}: {marker} on {have} lines, the baseline allows {allowed}")
+        problems += [f.render() for f in findings if f.key == key]
+    if any(key.endswith("::owner-tag") for key in d.grown):
+        problems.append(OLD_FORM_HINT)
+    return problems
+
+
 def compare(
     findings: Sequence[Finding], entries: dict[str, dict], selected: Callable[[str], bool]
 ) -> list[str]:
     """Problems for the baseline keys `selected` picks: a count may fall and may never rise."""
-    now = counts(findings)
-    problems: list[str] = []
-    old_form = False
-    for key in sorted({*now, *(k for k in entries if selected(k))}):
-        have = now.get(key, 0)
-        allowed = entry_count(key, entries[key]) if key in entries else 0
+    d = diff(counts(findings), entries, selected)
+    problems = grown_problems(d, findings)
+    for key, (have, allowed) in d.fell.items():
         path, _, marker = key.rpartition("::")
-        if have > allowed:
-            problems.append(f"{path}: {marker} on {have} lines, the baseline allows {allowed}")
-            problems += [f.render() for f in findings if f.key == key]
-            old_form = old_form or marker == "owner-tag"
-        elif have < allowed:
-            problems.append(
-                f"{path}: {marker} fell from {allowed} to {have}; write the baseline back with "
-                "`python scripts/release/hygiene_check.py shrink`"
-            )
-    if old_form:
-        problems.append(OLD_FORM_HINT)
+        problems.append(
+            f"{path}: {marker} fell from {allowed} to {have}; write the baseline back with "
+            "`python scripts/release/hygiene_check.py shrink`"
+        )
     return problems
 
 
@@ -283,9 +311,9 @@ def disk_reader(root: Path) -> Callable[[str], str | None]:
 
 
 def repo_relative(root: Path, target: str) -> str:
-    """A named input as a repo-relative posix path. `./a/../b` and an absolute path both resolve."""
+    """A named input as a repo-relative posix path. A relative name is taken from the root, not the cwd."""
     path = Path(target)
-    path = path if path.is_absolute() else Path.cwd() / path
+    path = path if path.is_absolute() else root.absolute() / path
     try:
         rel = Path(os.path.normpath(path)).relative_to(os.path.normpath(root.absolute()))
     except ValueError:
@@ -367,9 +395,10 @@ def _update_baseline(root: Path, rules: Rules, shrink: bool) -> int:
         print(f"wrote {_write_baseline(root, found, {})} baseline entries to {BASELINE}")
         return 0
     entries = baseline_entries(root)
-    grown = [p for p in compare(found, entries, lambda _k: True) if "fell from" not in p]
-    if grown:
-        return _report([*grown, "the baseline never grows: fix the hit, then run `shrink`"])
+    d = diff(counts(found), entries, lambda _k: True)
+    if d.grown:
+        problems = grown_problems(d, found)
+        return _report([*problems, "the baseline never grows: fix the hit, then run `shrink`"])
     reasons = {k: str(e.get("reason", "")) for k, e in entries.items()}
     print(f"shrank to {_write_baseline(root, found, reasons)} baseline entries in {BASELINE}")
     return 0

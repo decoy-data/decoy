@@ -33,7 +33,7 @@ _spec.loader.exec_module(hc)
 RULES = hc.load_rules(ROOT / hc.RULES)
 # The digest of the rule file without `scan.exempt`. The engine repo pins the same value, so a
 # pattern changed on one side only turns this red until the other side follows.
-RULE_DIGEST = "4bec7c03bfbbe3db1b2f75498ca850409c9486dea8943bac44b0d9e2ebdee810"
+RULE_DIGEST = "f5532b5c15bb976e3ca256f6cbf9b65da526646897acb97a792416e0c26c79ab"
 
 AGENT = "Co" + "dex"
 OWNER_TAG = "(ow" + "ner 2026-12-10)"
@@ -253,6 +253,41 @@ def test_a_baseline_count_that_is_not_a_whole_number_is_an_input_error(repo, cou
     assert run(repo, "tree").returncode == 2
 
 
+def test_a_file_whose_name_says_fell_from_cannot_slip_growth_into_the_baseline(repo):
+    name = "docs/Why throughput fell from peak.md"
+    (repo / name).write_text("A page.\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    assert run(repo, "shrink").returncode == 0  # a clean new file adds no key
+    before = (repo / hc.BASELINE).read_bytes()
+    (repo / name).write_text(f"{AGENT}\n", encoding="utf-8")
+    for mode in ("shrink", "tree"):
+        done = run(repo, mode)
+        assert done.returncode == 1, mode
+        assert f"{name}: agent-name on 1 lines, the baseline allows 0" in done.stderr
+    assert (repo / hc.BASELINE).read_bytes() == before
+
+
+def test_both_modes_accept_a_crlf_gitignore_that_git_honors(repo):
+    crlf = ("\n".join(RULES.deny) + "\n").replace("\n", "\r\n")
+    (repo / ".gitignore").write_bytes(crlf.encode("utf-8"))
+    probe = subprocess.run(["git", "check-ignore", "-q", ".cl" + "aude/x"], cwd=repo, check=False)
+    assert probe.returncode == 0
+    assert run(repo, "tree").returncode == 0 and run(repo, "gitignore").returncode == 0
+
+
+def test_tree_mode_works_from_outside_the_checkout(repo, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    done = subprocess.run(
+        [sys.executable, str(SCRIPT), "--root", str(repo), "tree"],
+        cwd=outside,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0
+
+
 def test_a_missing_gitignore_is_an_input_error_not_an_empty_one(repo):
     (repo / ".gitignore").unlink()
     done = run(repo, "gitignore")
@@ -263,7 +298,9 @@ def test_the_peer_rule_file_has_the_same_digest():
     """Set `HYGIENE_PEER_RULES` to the engine checkout's `ci/hygiene.toml`; one side changed alone is red."""
     peer = os.environ.get("HYGIENE_PEER_RULES")
     if not peer:
-        pytest.skip("HYGIENE_PEER_RULES names the other repo's ci/hygiene.toml; it is not set")
+        pytest.skip(
+            "HYGIENE_PEER_RULES is not set; the cross-repo drift check runs from the release checklist"
+        )
     assert hc.digest(Path(peer)) == hc.digest(ROOT / hc.RULES)
 
 

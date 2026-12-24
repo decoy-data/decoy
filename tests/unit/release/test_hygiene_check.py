@@ -48,6 +48,7 @@ def hits(files: dict[str, str]) -> set[tuple[str, str]]:
         {"docs/a.md": "born mode with the owner bits forced"},
         {"src/x.py": "round 3 of the cipher, round = 2"},
         {"docs/a.md": "(decided 2026-12-10) a plain decision"},
+        {"docs/a.md": "the route owner calls it, and the owner calls `close()`"},
     ],
 )
 def test_known_false_hits_stay_green(files):
@@ -67,6 +68,7 @@ def test_known_false_hits_stay_green(files):
         ("(owner 2026-12-10)", "owner-tag"),
         ("Owner: me", "owner-tag"),
         ("the owner decision is open", "owner-addressed"),
+        ("the owner call is open", "owner-addressed"),
         ("ask for the owner", "owner-addressed"),
         ("Cam said so", "owner-name"),
         ("/home/cam/x", "owner-name"),
@@ -383,3 +385,65 @@ def test_a_tracked_dangling_symlink_is_checked_by_name_and_not_followed(repo):
     got = {(f.path, f.marker) for f in hc.tree_findings(repo, RULES)}
     assert ("docs/handoffs/x.md", "deny-path") in got
     assert not any(m != "deny-path" for p, m in got if p == "docs/handoffs/x.md")
+
+
+# Cells for the second review of the first build's findings.
+
+
+def run_from(cwd: Path, repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), "--root", str(repo), *args],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=cwd,
+    )
+
+
+@pytest.mark.parametrize("spelling", ["docs/a.md", "./docs/a.md", "docs/../docs/a.md"])
+def test_a_relative_name_is_resolved_from_the_root_not_the_working_folder(repo, tmp_path, spelling):
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    done = run_from(elsewhere, repo, "file", spelling)
+    assert done.returncode == 1 and "docs/a.md:1: class B agent-name" in done.stderr
+    assert run_from(elsewhere, repo, "file", "docs/missing.md").returncode == 2
+
+
+def test_a_name_that_exists_only_below_the_working_folder_is_not_found(repo, tmp_path):
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs/a.md").write_text("plain\n", encoding="utf-8")
+    assert (
+        run_from(tmp_path, repo, "file", "docs/a.md").returncode == 1
+    )  # the repo's file, with its hit
+
+
+GITIGNORE_ROWS = "\n".join(RULES.deny) + "\n"
+
+
+def test_a_crlf_gitignore_counts_its_rows_and_git_agrees(repo):
+    crlf = GITIGNORE_ROWS.replace("\n", "\r\n")
+    (repo / ".gitignore").write_bytes(crlf.encode("utf-8"))
+    assert _git(repo, "check-ignore", "-q", ".claude/x").returncode == 0
+    assert hc.gitignore_findings(crlf, RULES) == []
+    assert scan({".gitignore": crlf}) == []  # a CRLF row is still a row, not a marker
+
+
+def test_a_lone_cr_is_not_a_line_end_for_git_and_not_for_the_scanner(repo):
+    glued = GITIGNORE_ROWS.replace(
+        ".claude/\n", ".claude/\r"
+    )  # CR, then `.codex/` on the same line
+    (repo / ".gitignore").write_bytes(glued.encode("utf-8"))
+    assert _git(repo, "check-ignore", "-q", ".claude/x").returncode == 1
+    assert [f.line for f in hc.gitignore_findings(glued, RULES)] == [
+        RULES.deny.index(".claude/") + 1
+    ]
+
+
+def test_growth_is_decided_from_counts_whatever_the_file_name_says():
+    name = "docs/Why throughput fell from peak.md"
+    found = [hc.Finding(name, "B", "agent-name", 1)]
+    d = hc.diff(hc.counts(found), {}, lambda _k: True)
+    assert d.grown == {f"{name}::agent-name": (1, 0)} and d.fell == {}
+    base = {f"{name}::agent-name": {"count": 2}}
+    d = hc.diff(hc.counts(found), base, lambda _k: True)
+    assert d.grown == {} and d.fell == {f"{name}::agent-name": (1, 2)}
