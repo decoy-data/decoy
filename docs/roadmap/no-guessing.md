@@ -78,7 +78,7 @@ the order. Rows marked after V1 touch active V1 work and wait for V1 integration
 | 1 | OOC-QUARANTINE, then OOC-DATE-BUCKET and OOC-FROM-PARENT | Linked jobs run out of core with the same results and within budget. Includes the typed-date executor fix. | V1 | planned |
 | 2 | FK-CHUNKED-HASH-CHILD, FK-CHUNKED-NATIVE | Non-key columns of FK tables run native on the chunked lane. | V1, PER-COLUMN-ROUTING S1 | planned |
 | 3 | FF-NATIVE-SEAM with PER-COLUMN-ROUTING-S2 | The full-frame route calls the Rust kernels. | V1 | planned |
-| 4 | IO-ARROW-CSV | One bounded Arrow CSV reader with the declared dialect, compression and projection. Run reads move to it after parity. | V1 | planned |
+| 4 | IO-ARROW-CSV | One bounded Arrow CSV reader with the declared dialect, compression and projection. Run reads move to it after parity. Plan: `E:docs/plans/2026-12-24-io-arrow-csv.md` (slices S0 to S7; S0 and S1 are built and held until 1.0.0). | V1 | planned |
 | 4b | DETOKENIZE-ARROW | Reverse tokenize on Arrow across CSV, Parquet and fixed width. Atomic private publication. A token miss leaves the target unchanged. | row 4 | planned |
 | 5 | OUTPUT-SCHEMA | One declared output type per handler that compile, generation and every executor use. Replaces output type inference. | EXACT-PRODUCED-INTS, NO-OWN-VALUE S2, GEO-KEEP G2 | planned |
 | 6 | SEQ-RETIRE | Retire the sequential route in steps, with parity and budget checks on the same fixtures. The explicit spelling stays through 1.x with a warning. | row 1 and the OOC chain | planned |
