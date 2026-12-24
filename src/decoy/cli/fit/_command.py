@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 import typer
 
@@ -26,6 +26,8 @@ from decoy.cli.fit._args import (
     _parse_preserve_dates,
     _parse_rows,
 )
+from decoy.cli.fit._help import FIT_EPILOG as FIT_EPILOG
+from decoy.cli.fit._help import _dp_refused_hint, _dp_refused_line
 from decoy.cli.gen import (
     FIT_SAMPLE_SEED,
     FitSourceError,
@@ -43,92 +45,6 @@ from decoy.ui.theme import code, hint, success, warn
 if TYPE_CHECKING:
     from decoy._safe_messages import FallbackText, SafeText
     from decoy.ui.output import ErrorContext
-
-
-def _dp_refused_line() -> SafeText:
-    """Built when used, so importing the CLI loads no engine."""
-    from decoy_engine.safe_output import SafeText
-
-    return cast(
-        "SafeText",
-        SafeText.const(
-            "DP fit is not available on this install: it runs only on a certified platform and "
-            "package set."
-        ),
-    )
-
-
-def _dp_refused_hint() -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    return cast(
-        "SafeText",
-        SafeText.const(
-            "run decoy fit without --epsilon for an exact snapshot (add --include-values to "
-            "sample sensitive columns as categories; the file then holds real data). A DP "
-            "release needs a certified install; see decoy explain differential-privacy."
-        ),
-    )
-
-
-_FIT_EPILOG = """\
-Examples:
-
-  decoy fit customers.csv
-    Write customers.snapshot.json next to the source.
-
-  decoy fit customers.csv --output snapshot.json --parse-dates signup_date
-    Treat signup_date as a datetime column.
-
-  decoy fit orders.csv --integer quantity --decimal total=12,2 \\
-      --date placed=%d/%m/%Y --text zip
-    Declare column types. A declared column is read as text and cast by
-    its type, never guessed from its cells. A cell that does not fit
-    stops the fit and writes no snapshot.
-
-  decoy fit customers.csv --joint state,tier
-    Capture the (state, tier) contingency table so a statistical column
-    can use `condition_on`.
-
-  decoy fit customers.csv --joint state,tier --joint-max-cells 100
-    Keep up to 100 (state, tier) combinations instead of 25. When the
-    cap drops combinations, fit warns on stderr and in --json. Without
-    --include-values a raised cap needs both columns to be plain
-    categories.
-
-  decoy fit visits.csv --parse-dates end --include-values --preserve-date end=9999-12-31
-    Count the placeholder date 9999-12-31 exactly and keep it out of the
-    range of end. Give the generate column `preserve_values: ["9999-12-31"]`.
-    `--date end` works here in place of `--parse-dates end`.
-
-  decoy fit customers.csv --rows 100000
-    Fit on a seeded random sample of 100,000 rows spread across the whole
-    file (never the first 100,000). Without --rows the limit is the
-    `fit.max_rows` setting in settings.json, default 1,000,000. A file at
-    or under the limit uses every row. The summary and --json say how many
-    rows were used out of how many.
-
-  decoy fit visits.csv --fanout patient_id
-    Record how many visits each patient_id has (counts only). A reference
-    column with `distribution: fitted` and this snapshot then gives each
-    generated patient a visit count drawn from that shape. Not supported
-    with --epsilon.
-
-  decoy fit customers.csv --epsilon 1.0 --delta 1e-6 \\
-      --dp-number amount:0:500 --dp-text state --dp-flag is_active
-    Differentially private release (dps-marginal/v3), certified installs
-    only (see decoy explain differential-privacy): every declared
-    column is released under one (epsilon, delta) budget through OpenDP.
-    Every column MUST be declared with a carrier (--dp-number for a
-    numeric column plus its data-independent domain, --dp-text for a
-    categorical column, --dp-flag for a boolean column); an undeclared
-    source column is a usage error unless --dp-allow-omit is passed.
-    --epsilon requires --delta and is incompatible with --joint and
-    --parse-dates. A DP fit never samples: it uses every row, ignores the
-    `fit.max_rows` setting, and refuses --rows.
-
-See also: decoy run, decoy validate, decoy explain differential-privacy.
-"""
 
 
 def fit(
@@ -693,6 +609,3 @@ def fit(
         state.console.print(
             f"  DP release: {snapshot['dp']['schema']}, epsilon={epsilon}, delta={delta}"
         )
-
-
-FIT_EPILOG = _FIT_EPILOG
