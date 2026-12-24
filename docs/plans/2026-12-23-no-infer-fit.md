@@ -8,7 +8,7 @@ Author: planner. Date: 2026-12-23. Row: NO-INFER-FIT, order 12 of the 1.x no-gue
 
 Anchors: a path that starts with `src/decoy/` or `tests/` is in the CLI repo. `E:` is the pinned engine under `decoy_engine/`. "F06" is the engine's declared-casting contract (`E:declared_casting/`, `E:contracts/declared_casting.py`).
 
-This is 1.x work built ahead. Nothing in it merges before 1.0.0 ships. Open product decisions for this row are tracked outside this repo; S1 does not depend on them.
+This row was planned as 1.x work built ahead. By the decision recorded in section 18, the end of inference lands before the 1.0 freeze, so E0, the engine repin, S1, S2, S4-P, S4-M and S4-R are 1.0 work and merge in that order; S3 and S4-N stay 1.x. Where an earlier section says "1.x minor" for E0, S1 or S2, section 18 governs.
 
 ## 1. Goal and the pinned guarantee
 
@@ -552,3 +552,272 @@ Named, plus:  tests/unit/declared_casting (new test_timestamp_kernels.py), tests
 Guards:       tests/sentry/test_f06_declared_casting.py, test_f06_route_matrix.py, release/, test_reason_registry.py, test_module_size.py | tests/sentry (all)
 Mutations:    the TS-E rows of 17.8, rerun on the final head              | the TS-C rows of 17.8, rerun on the final head
 ```
+
+## 18. Slice S4: undeclared columns stop being inferred
+
+Rules consulted: dev-rules `README.md`, `00-universal.md`, `development-loop.md` (PLAN), `risk-and-exceptions.md`, `proportionality.md`, `refactoring.md`, `testing.md` (Test depth), `api-and-compatibility.md`, `documentation.md`, `security.md`, `cross-cutting-concerns.md`, `catalogs/recurring-defects.md`; CLI `docs/roadmap/no-guessing.md` ("The rule", row 12, end-state check 2), `docs/roadmap/post-1.0-plan.md` ("The rule", bucket "Before 1.0 freeze"), `docs/roadmap/releases-1x.md`, `docs/release/frozen-surfaces.md`, `docs/release/versioning.md`, `docs/roadmap/working-rules.md` 4.2.
+
+Risk: R2 (data handling, a refusal of commands that work today, a sentry baseline). Bucket: **before 1.0 freeze** (a new refusal of something that works today is a contract change, so it lands as 1.0 work). Bases: this branch at `45f59e54` (the S2 work merged with main, so it holds the narrowed inference scanner of 18.3), engine pin `decoy-engine==0.28.19`. "The S2 head" below means this commit.
+
+Decided, and not reopened here: `decoy fit` stops inferring before the freeze, in its smallest form (a count and the flags to add, as DP mode refuses today); a column name may be printed only after an exact check against the CSV header; `--parse-dates` stays as the path for date-and-time columns until `--timestamp` ships (S3); the four flags stay the way to declare, and a types file is not part of S4.
+
+**Merge order, all before the 1.0 freeze:** the engine release that holds E0, the CLI repin to it, S1, S2, then S4-M and S4-P (either order), then S4-R. S3 and S4-N stay 1.x and S4 does not wait for S3.
+
+**Lines of this plan and the roadmap that change in the commit that adds this section:**
+- the line under the title ("Nothing in it merges before 1.0.0 ships"): it now holds for S3 and S4-N only;
+- section 9 and 9.2: the contract class of E0, S1 and S2 changes from "1.x minor" to "before 1.0 freeze" (still additive); the S4 row points here; the sentence that S4 depends on S3 is struck (`--parse-dates` is the date-and-time path until S3);
+- `docs/roadmap/groups/generate.md:33`: "merges after 1.0.0" is replaced by the order above, and the row splits (18.10);
+- `docs/roadmap/no-guessing.md` row 12: "refused with the column name and the line to add" becomes "every undeclared column is refused with a count and the flags to add; the column name follows in S4-N".
+
+### 18.1 Goal and pinned guarantee
+
+**Goal.** In exact mode, `decoy fit` takes no column type from a cell. A column the user did not declare stops the fit before a data row is read.
+
+**The rule.** Every column of the CSV header is named by exactly one of `--integer`, `--decimal`, `--date`, `--text` or `--parse-dates`. The roadmap row says "an undeclared column that a learner needs as a number or date is refused". A CSV carries no types, so the fit cannot know which columns those are without reading cells, and reading cells to decide is the guess the program forbids. So every undeclared column is refused, and `--text` is how a user says "not a number, not a date". Naming a column in `--fanout`, `--joint` or `--preserve-date` does not declare it.
+
+**What ticket S4-R promises.**
+1. A header with one or more undeclared columns is refused: exit 1, code `fit_columns_undeclared`. The message gives the count and the flags to add. Only the header record is read. No snapshot is written or replaced.
+2. A header with an empty, whitespace-only or repeated name is refused: exit 1, `fit_header_invalid`, with a count. Such a column cannot be declared by name. Blank and whitespace-only lines above the header are not part of it: every read skips them, as today.
+3. A column named in `--parse-dates` is a declared date-and-time column. It is never stored as text: if it holds a filled cell and was not read as dates, the fit stops with `fit_parse_dates_not_dates` (exit 1, flag and position). The layout of the cells is still read from the cells (18.8).
+4. A command line that declares every column, whose header passes promise 2 and whose `--parse-dates` columns are read as dates (promise 3), writes the same snapshot bytes, stdout and exit code as on the S2 head.
+5. No refusal of this slice holds a cell, a command-line operand or a column name. Counts, flags and positions only.
+6. `decoy init <csv> --preset generate` writes the same snapshot and config bytes as before. It reads the CSV through its own setup-time read.
+7. DP mode (`--epsilon`) is unchanged: same reads, same codes, same exit codes.
+8. The typed read of the fit passes a type for every column it reads; UD-9 is the guard. The entry `decoy/cli/gen/_fit.py::read_fit_csv::read_csv:no-dtype` leaves `tests/sentry/baselines/runtime-inference.json`, and one entry for the scaffold's setup read replaces it. The sentry records where guessing is allowed; it does not prove the fit's map is complete (18.4).
+
+**What ticket S4-N promises** (names, 18.9). N1: a column part of a compound operand is recorded as an operand, so `--integer amount` and `--decimal amount=10,2` withhold the same word. N2: a fit refusal may show a column name only when the name equals a header cell exactly, is marked source-owned, and passes the display rule (a bare word of at most 64 characters). N3: the undeclared refusal lists the undeclared names under that rule, beside the count.
+
+### 18.2 Non-goals
+
+- No new flag. No `--types FILE`, no `--boolean`, no "all others are text" switch. A true or false column is declared `--text` (18.8).
+- No change to `--parse-dates` beyond promise 3, and no removal of it. No `--timestamp` (S3-C).
+- No change to the missing-cell rule (6.3): a blank cell and the pandas default tokens stay missing, in `--text` columns too.
+- No change to the zero-padded code check on `--text` columns (5.2 step 2). It sets no type.
+- No type flags on `decoy init`, and no printed suggestion of flags by `init`.
+- No change to `decoy report fidelity` or `decoy report integrity` (program row 13), to `decoy run`, or to the snapshot format.
+- No move of the fit reader off pandas (program row 4).
+- No support for a file without a header row. The first record is the header, as today.
+
+### 18.3 Current state (verified on the bases above)
+
+- **Where the fit infers.** One call: the typed parse in `fit_exact_snapshot` (`src/decoy/cli/gen/_fit.py:431-436`) passes `dtype` only for zero-padded code columns and declared columns, `or None`, so pandas types every other column. `read_fit_csv` forwards its keywords to `pandas.read_csv` (`:211-215`). The two text passes before it (`:384`, `:423`) and both DP reads (`src/decoy/cli/fit/_command.py:468`, `:569`, with the keywords set at `:451`) pass `dtype=str`.
+- **Who shares the reader.** `decoy fit` (`_command.py:537`) and the `init` scaffold, which calls `fit_exact_snapshot(csv, row_limit=read_fit_max_rows())` with no declaration (`src/decoy/cli/gen/_scaffold.py:226`). `decoy run` reads snapshot JSON only. The report verbs read through `cli/_sources.py::read_report_source`, a separate baseline entry. `scripts/qa/`, `examples/`, the journey (`tests/cli_journey.py`, `docs/qa/cli-v1-journey.md`) hold no `decoy fit` step.
+- **How DP mode refuses today** (`_command.py:479-493`; run on the S2 head): the header is read with `nrows=0`, the undeclared names are counted, and `decoy fit a.csv --epsilon 1 --delta 1e-6 --dp-number amount:0:500 --json` prints `{"command": "fit", "status": "error", "error": "4 source column(s) not declared for the DP release.", "code": "dp_columns_omitted", "hint": "declare each with --dp-number/--dp-flag/--dp-text, or pass --dp-allow-omit to release only the declared columns."}` and exits 1. Human mode prints `error: [dp_columns_omitted] ...` and a `hint:` line. The comment at `:481` gives the reason for a count: a header read from a headerless file is data.
+- **Today's bare fit.** `decoy fit a.csv` on a five-column file exits 0 and types all five columns from their cells. A header-only file exits 0 with every column `empty`. A zero-byte file exits 1 ("could not read"). A header `a,a,,b` exits 0 with the columns `a`, `a.1`, `Unnamed: 2`, `b`: pandas renames them. A header `a,b,` (a trailing comma) exits 0 with a third column `Unnamed: 2`. A raw header read (`header=None, nrows=1, dtype=str, na_filter=False`) returns the cells as written (`a`, `a`, the empty string, `b`) and strips a byte-order mark. Both it and the full read skip blank and whitespace-only lines above the header: a file that starts with a line of three spaces fits today with its real column names, and the raw read returns those names.
+- **`--parse-dates` today.** A column pandas cannot read as one layout stays text with no message: a 300-row probe gave `freetext` for an integer and a decimal column, `categorical` for a word column and for a column mixing `2026-01-02` with `03.04.2026`, and `datetime` for `MM/DD/YYYY` cells and timestamps. A column with no filled cell is `datetime64[ns]`, kind `empty`. A far date without `--preserve-date` leaves the column `categorical`. Measured on this head with 40-row columns: time-only cells (`10:05`) and four-digit years (`2004`) come out as `datetime`; ISO date-times where only some rows carry a fraction of a second come out `freetext`; ISO dates mixed with ISO date-times come out `categorical`.
+- **True or false columns.** Inferred: dtype `bool`, labels `True` and `False`, and both labels are stored whatever their counts. Declared `--text`: dtype `object`, labels as written (`true`, `false`), kind `categorical` in both, and the 10-row floor of text columns applies. Measured, one `True` in 31 rows: the guessed fit stores `False: 30, True: 1` with `other_count` 0; the `--text` fit stores `False: 30` with `other_count` 1, so the rare label is never generated. With both labels at 10 rows or more the counts are equal.
+- **Operands.** `_record_operands` records each option value whole (`src/decoy/__main__.py:215-235`). Probe: after `--integer amount`, a name slot for `amount` prints `<withheld>`; after `--decimal amount=10,2`, `--date placed=...`, `--preserve-date end=...`, `--dp-number amount:0:500` or `--joint state,tier`, the column part prints. A word wrapped by `operands.owned` skips the comparison (`src/decoy/operands/__init__.py:112-121`, `:152`) but still has to pass the display rule (`src/decoy/_safe_slots.py:49`, `src/decoy/_display.py:24`).
+- **Sentries.** On this head the inference scanner counts only the guessing site, not its callers, and the baseline holds 7 entries; the one for the fit is `read_fit_csv::read_csv:no-dtype`. An explicit `dtype=None` in a call is a counted site ("the caller chose to infer"); `cli/_sources.py::read_report_source::dtype=None` is the existing example. Any other `dtype=` value satisfies the scanner, a computed `x or None` and a partial map included. `tests/sentry/test_csv_read_choke_point.py` pins one pandas CSV site for the fit (`:90-93`) and its callers by file and function (`:124-126`). A new baseline key needs an `approved_growth` row in `scripts/dev/sentry_registry.toml`.
+- **Scratch build of the rule** (a copy of `src/`, with this head's scanner files): making `dtype` a required keyword of `read_fit_csv` and giving the scaffold a read with a literal `dtype=None` changed the scan by exactly two lines: the fit entry is stale, and `decoy/cli/gen/_scaffold.py::_sniffed_fit::dtype=None` is new. The baseline stays at 7 entries. With the header check added, the same copy gave the fit outputs of 18.5, and a fully declared run of a five-column file wrote the same bytes as the S2 head. The scaffold side of the copy is a stub: `decoy init` was not run on it.
+- **Sizes.** The CLI cap is 800 lines per file (`tests/sentry/layout/test_module_size.py:19`; the 600 and 700 figures are the engine's). `fit/_command.py` is 698, `gen/_fit.py` 489, `gen/_scaffold.py` 360, `fit/_args.py` 257.
+- **Measured cost of the rule** (a recording hook on `fit_exact_snapshot` that reads the header with the pandas read of 18.4 step 1, run over the 106 test files that mention fit, snapshots or presets: 3,154 passed): 309 calls reach the exact fit from `decoy fit` or directly. 263 of them would be refused as undeclared, 36 declare every column today, and 10 are unreadable files that fail today and keep failing the same way. No test header has an empty or repeated name. The 263 come from 55 call sites in 19 test files, 103 test functions (179 test ids) and 37 different fixture headers of one to five columns (calls by column count: 16, 88, 137, 14, 8). The files are 15 e2e files (`first_user/test_fit_rows.py` 137 calls through one helper at 3 sites, `first_user/test_items_privacy.py` 23, `first_user/test_fit_preserve_declared_date.py` 21, `first_user/test_items_generate.py` 13, `first_user/test_items_fit_joint_cap.py` 12, `test_fit_command.py` 9, `first_user/test_fit_declared_types.py` 9, `first_user/test_fit_fanout.py` 8, and seven more), the frozen `--json` shape run (`tests/e2e/release_freeze/write_shapes.py`, 2 calls) and 3 unit files (9 direct calls). 21 more calls come from the `init` scaffold (4 files) and need no declaration; 6 lines in 3 of those files name `decoy.cli.gen._scaffold.fit_exact_snapshot`. Documentation: 5 commands in the guide, 8 examples in the command epilog, 4 places that send a user to a bare fit (the DP refusal hint at `src/decoy/cli/fit/_command.py:67` with its copies in guide `04` line 50 and `06` line 13, and `src/decoy/cli/topics/_catalog.py:405`), the `fit/__init__.py:8` docstring, 6 commands in 4 rows of `docs/qa/cli-v1-checklist.md` (GEN-01, 02, 03, 06), 3 one-line synopses (`README.md:134`, `src/decoy/__main__.py:95` and `:615`) and one sentence in `src/decoy/cli/gen/_topic.py:21`. Dated records under `docs/records/` and `docs/archive/` are history and stay as written.
+
+### 18.4 Established solutions and design
+
+Read on 2026-12-24 (WebFetch of each page), in addition to section 3:
+
+| Source | What it does with a column nobody typed | What S4 takes |
+|---|---|---|
+| Polars `read_csv` ([page](https://docs.polars.io/api/python/stable/reference/api/polars.read_csv.html)) | `infer_schema`: "When `False`, the schema is not inferred and will be `pl.String` if not specified in `schema` or `schema_overrides`." | Not followed: text by default would turn a forgotten number column into categories with no message |
+| DuckDB `read_csv` ([page](https://duckdb.org/docs/2.0/data/csv/overview.html)) | `columns` gives names and types for the whole file: "Using this option disables auto detection of the schema." `all_varchar`: "Skip type detection and assume all columns are of type `VARCHAR`." | The whole-schema form: every column has a declared type |
+| PostgreSQL `COPY` ([page](https://www.postgresql.org/docs/current/sql-copy.html)) | Values must be "acceptable to the input function, of each attribute's data type", and "`COPY FROM` will raise an error if any line of the input file contains more or fewer columns than are expected." | Followed: the types come from a declaration made before the load, and a mismatch between file and declaration is an error, not a repair |
+| BigQuery CSV load ([page](https://docs.cloud.google.com/bigquery/docs/loading-data-cloud-storage-csv)) | "Supply the schema inline, in a schema definition file, or use schema auto-detect." Detection is an explicit switch | Detection is opt-in and separate; here it lives in `init`, a setup command |
+| In the codebase | DP mode: header first, count the undeclared columns, refuse before a data row (18.3). `read_csv_frame(dtype=...)` in `cli/_sources.py`: one reader, and a caller that keeps inference passes a literal `dtype=None` that the sentry counts | The refusal and its place in the flow; the reader shape |
+
+**Design followed.** A declared schema is required before the load (PostgreSQL, DuckDB `columns`); the check is DP mode's own. **Custom code:** the header check (about 45 lines). No parser, no registry.
+
+**Flow in `fit_exact_snapshot`** (the DP branch of the command is not touched):
+1. Read the header record as text (`header=None, nrows=1, dtype=str, na_filter=False`), inside `strict_csv()`. It is the first record the full read would use: blank and whitespace-only lines above it are skipped by both. An unreadable or empty file gives the existing "could not read".
+2. Check, in this order, and stop at the first failure: names empty or repeated (`fit_header_invalid`; `invalid_names` is the number of header cells that are empty or whitespace-only, plus the number of filled cells equal to an earlier cell, so `,,` counts 3, `a,a,,b` counts 2 and `a,b,` counts 1); a declared column not in the header (the existing `fit_declared_column_missing`, now before any data row); a `--parse-dates` column not in the header (the existing fixed text, now reachable, with the new code `fit_parse_dates_column_missing`); undeclared columns (`fit_columns_undeclared`). A typed name that is misspelled produces both a missing and an undeclared column, and the missing one is the useful message.
+3. Count and sample passes, as today.
+4. The code scan runs on the `--text` columns (every other column is skipped, as today).
+5. The typed parse passes `dtype` as a full map: every declared column as text. The map is passed as built, never `or None`: when every column is in `--parse-dates` it is an empty map. `--parse-dates` columns go to `parse_dates=`. The frame's column list must equal the header of step 1, else `fit_source_changed` (a file replaced between reads).
+6. `apply_declared`, then the snapshot, as today.
+7. For each `--parse-dates` column the snapshot's `kind` must be `datetime` or `empty`; otherwise `fit_parse_dates_not_dates`. The engine's own verdict is read, so the CLI adds no date test of its own. The command writes the file only after the function returns, so a refusal here writes nothing.
+
+**What moves for `init`** (ticket S4-P, then two lines in S4-R). `fit_exact_snapshot` is cut into three private steps that both callers use: the sample (count and select passes), the code scan, and the snapshot call with its error mapping (Extract Function; no statement changes). `gen/_scaffold.py` gains `_sniffed_fit(csv, row_limit)`: sample, code scan over all columns, the typed parse, snapshot. `scaffold_generate` calls `_sniffed_fit` in place of `fit_exact_snapshot`. In S4-P the reader and the baseline are untouched: `read_fit_csv` still forwards its keywords and its entry still stands for both callers.
+
+In S4-R `read_fit_csv` gains a required `dtype` keyword and passes it on, and the parse in `_sniffed_fit` takes this pinned shape, an `if` with two calls:
+
+```python
+if codes:
+    frame = read_fit_csv(target, dtype={c: str for c in codes}, index_col=False)
+else:
+    frame = read_fit_csv(target, dtype=None, index_col=False)
+```
+
+Both calls let pandas type the columns that are not codes. The scanner counts the second (the literal `None`), once, under the key of the function; that key is the record that `_sniffed_fit` guesses. The first call is not seen by the scanner. Folding the two into `dtype=codes or None` leaves no literal, the entry goes stale and the sentry fails, so the shape cannot drift silently.
+
+**What the sentry does and does not guard.** It fails on a new untyped `read_csv`, on a literal `dtype=None` in a function without an entry, and on a stale entry. It accepts any other `dtype=` value. So it does not prove that the fit's map covers every column; UD-9's read spy does that. And it does not see the scaffold's first call; the caller pin of the reader and UD-8 hold the scaffold in place.
+
+**Choke points.** (a) One CSV read on the fit path: `read_fit_csv`; guard `tests/sentry/test_csv_read_choke_point.py`, whose caller pin is rewritten to the new exact set of functions (the pandas site count stays 1). Mutation: a direct `pd.read_csv` in `_scaffold.py`. (b) No untyped read in `decoy fit`: enforced by the required `dtype` keyword and the full map; the guard is UD-9 (the sentry catches only a literal `None` or a missing keyword). Mutation: leave one declared column out of the map. (c) Every refusal of the header is built in one function, `_header_error`; guard UD-1 to UD-4. Mutation: return `None` from it.
+
+**Design notes.** No new module in S4-R; S4-P adds one for the help text (below). Principles: the header rule is one function with one caller; the two ways to type a sample (declared, sniffed) are two functions with one purpose each, not a switch argument. Where each fact lives: which columns are declared, `_header_error`; which calls may infer, the sentry baseline; the flags a user adds, the hint constant and the guide.
+
+**Ticket S4-P: two refactor commits, behavior-preserving, each green before the next.** They are their own R1 ticket so that the breaking diff of S4-R holds only the rule. No reason was found to keep them inside S4-R: neither needs the rule, and neither moves a baseline.
+- P1, Move Field: the epilog and the two DP refusal texts (about 95 lines) go from `fit/_command.py` to a new `fit/_help.py`; `_command.py` binds `FIT_EPILOG` from it. The 800 cap does not force this (698 lines today). The reason to change is the text: every flag slice edits it and S4 rewrites all eight exact-mode examples. Characterization: `decoy fit --help` is byte-equal before and after, `docs/cli-reference.md` is unchanged, `tests/unit/test_cli_surface.py` and `tests/unit/cli_split/test_fit_imports.py` pass unedited.
+- P2, Extract Function: the three steps above and `_sniffed_fit`. Characterization: UD-8's recorded `init` bytes (recorded before P2); every existing fit and init test passes unedited except the 6 lines that name the scaffold's call, and FD-12's read spy sees the same calls and keywords for an undeclared fit. Inference is still on for `decoy fit` after P2, and the sentry baseline and the reader's caller pin are as before except that the pin gains `_sniffed_fit`.
+
+Placement: `src/decoy/cli/fit/_help.py` sits in `src/decoy/cli/fit/` beside `_args.py` (CODEMAP row for the fit command package; 3 modules there, far from the 25 limit). New tests sit beside `tests/e2e/first_user/test_fit_declared_types.py` and in `tests/unit/test_fit_declared.py`.
+
+### 18.5 Behavior
+
+Outputs in the first five rows are from the scratch build; the `init` row is the design target, not a measurement. Every refusal exits before a snapshot file is created or replaced.
+
+| Command line | S2 head | After S4-R |
+|---|---|---|
+| `decoy fit a.csv` (5 columns, none declared) | exit 0, types guessed | exit 1. `error: [fit_columns_undeclared] 5 source column(s) not declared.` and `hint: declare each with --integer, --decimal, --date or --text; name a date-and-time column in --parse-dates.` |
+| the same with `--integer id --text zip --json` | exit 0 | exit 1. `{"command": "fit", "status": "error", "error": "3 source column(s) not declared.", "code": "fit_columns_undeclared", "hint": "...", "undeclared_count": 3, "column_count": 5}` |
+| every column declared | exit 0 | exit 0, same bytes (promise 4) |
+| header `a,a,,b` | exit 0, columns `a`, `a.1`, `Unnamed: 2`, `b` | exit 1. `the CSV header has 2 empty or repeated column name(s).` code `fit_header_invalid`, hint `give every column its own name in the header row.`, members `invalid_names`, `column_count` |
+| header `a,b,` (trailing comma) | exit 0, third column `Unnamed: 2`, kind `empty` | exit 1, `fit_header_invalid`, `invalid_names` 1 |
+| a blank or whitespace-only line above the header | skipped; the next record is the header | unchanged: skipped by the header read too |
+| header-only file | exit 0, kinds `empty` | undeclared: exit 1 as row 1. Declared: exit 0, kinds `empty` |
+| zero-byte file | exit 1, "could not read" | unchanged |
+| a declared column the CSV lacks | exit 1, `fit_declared_column_missing`, after the file was read | the same output, before any data row |
+| `--parse-dates nope` | exit 1, "could not read" | exit 1. `--parse-dates column(s) not in the CSV.` code `fit_parse_dates_column_missing` |
+| `--parse-dates end`, cells ISO dates with one `9999-12-31`, no `--preserve-date` | exit 0, `end` is `categorical` | exit 1. `--parse-dates column 1 was not read as dates.` code `fit_parse_dates_not_dates`, hint `declare calendar dates with --date COLUMN[=FORMAT], or the column with --text.`, members `flag`, `position` |
+| the same with `--include-values --preserve-date end=9999-12-31` | exit 0, `datetime` | unchanged |
+| `--parse-dates` on a column of words, long whole numbers, mixed layouts, mixed offsets, ISO date-times with and without a fraction, or ISO dates mixed with date-times | exit 0, text | exit 1, `fit_parse_dates_not_dates` |
+| `--parse-dates` on time-only cells (`10:05`) or four-digit years | exit 0, `datetime` | unchanged (18.8) |
+| `--parse-dates` on a column with no filled cell | exit 0, `empty` | unchanged |
+| a column named only in `--fanout` or `--joint` | exit 0 | exit 1, `fit_columns_undeclared` (it counts as undeclared) |
+| `--rows N` | sample, then guess | the header checks run before the count pass; a declared sampled fit is unchanged |
+| `--epsilon ...` | DP mode | unchanged, including `dp_columns_omitted` |
+| `decoy init a.csv --preset generate` | snapshot and config | same bytes |
+| a true or false column | kind `categorical`, dtype `bool`, labels `True`, `False`, both stored whatever their counts | declared `--text`: kind `categorical`, dtype `object`, labels as written; a label held by fewer than 10 rows is folded into `other_count` and never generated |
+| an all-digit column with a leading zero | text, by the code guess | `--text`: text, codes kept. `--integer`: numbers, zeros dropped. The user chooses |
+
+All new refusals are exit 1 (`EXIT_INPUT`), as `dp_columns_omitted` is. Human mode prints the sentence, the code and the hint; `--json` adds the members. No sentence holds a digit other than its count or position.
+
+### 18.6 Failure modes
+
+| Failure | What happens |
+|---|---|
+| A header cell reaches a message (a file with no header row makes its first record the header) | Cannot in S4-R: the refusals are constants plus a count. UD-3 plants marker names and cells and searches every stream |
+| The refusal fires after rows were read, or after an old snapshot was replaced | The check runs on the header record only, before the count pass; the command writes only after the fit returns. UD-1 and UD-2 |
+| A column is still typed from cells | The typed parse has no column without a `dtype` or a `parse_dates` entry. UD-9 spies every read and is the guard; the sentry adds only that a read without the keyword, or with a literal `None`, fails |
+| The header read and the full read disagree on which record is the header | Same reader, same options that pick the record; step 5 compares the two lists and UD-4 includes files with blank and whitespace-only lines above the header |
+| The file changes between the header read and the parse | `fit_source_changed`, by comparing the two column lists. UD-11 |
+| pandas renames a column, so a declared name no longer matches | Cannot: repeated and empty names are refused in step 2, and the lists are compared in step 5 |
+| `init` output moves with the refactor | UD-8 compares both files with bytes recorded before P2; it lands in S4-P |
+| A declared fit moves with the refactor or the rule | UD-12 compares snapshot, stdout and exit code with a recording made on the S2 head |
+| A user's existing script stops with exit 1 | Intended, and the stated break (18.10). The message carries the count and the flags |
+| The `--parse-dates` check refuses a fit that pandas read as dates | It reads the engine's `kind`, which is `datetime` for every dtype the date parse produces, and `empty` for a column with no filled cell. UD-6 covers zoned, naive, date-only and empty columns |
+
+### 18.7 Acceptance tests (S4-R)
+
+Written first and run red (UD-8 and UD-12 are recorded and green before S4-P, and must stay green). New file `tests/e2e/first_user/test_fit_undeclared.py`; unit cases in `tests/unit/test_fit_declared.py`.
+
+| Id | Test | Asserts | Mutation that turns it red |
+|---|---|---|---|
+| UD-1 | `test_undeclared_columns_are_refused_with_a_count` (parametrized: none declared; some declared; a column named only in `--fanout`; a header-only file; with `--rows 50`; default, `--json`, `--verbose`) | exit 1, code, `undeclared_count`, `column_count`, the hint names the four flags and `--parse-dates`; no snapshot file; an existing snapshot file is byte-unchanged | make `_header_error` return `None` |
+| UD-2 | `test_refusal_reads_only_the_header` (unit, read spy) | parametrized over the three header-time refusals (undeclared; a declared column the CSV lacks; a `--parse-dates` column the CSV lacks): one `read_fit_csv` call, with `nrows=1`; a file whose second record is over-wide is still refused with the header code, not as unreadable | run the check after the typed parse; leave `_declared_missing_error` after the parse |
+| UD-3 | `test_no_name_or_cell_in_the_refusals` (parametrized over the four new codes and the three output modes) | marker header names, marker cells and the typed column operands appear in no stream; `error` holds no digit but its count or position; the raised `FitSourceError` has `__cause__ is None and __context__ is None` | format a header name into the sentence |
+| UD-4 | `test_header_names_must_be_filled_and_distinct` (`a,a,,b` counts 2; `,,` counts 3; `a,b,` counts 1; a whitespace-only name between commas counts 1; accepted with exit 0: `A` beside `a`, and a declared file with blank or whitespace-only lines above its header) | exit 1, `fit_header_invalid`, `invalid_names` as stated, `column_count` right; the accepted cases keep their real column names | count only the empty names; count a repeated empty cell twice |
+| UD-5 | `test_declared_fit_equals_the_setup_read` (integer, two-digit decimal, text and ISO date columns, with and without missing cells, whole file and sampled) | the declared snapshot equals the one `_sniffed_fit` gives for the same file (with the date column compared against a `--parse-dates` run); this takes over the "today's run" side of FD-1 and FD-2 | give the scaffold's sample a different seed |
+| UD-6 | `test_parse_dates_column_is_dates_or_refused` (refused: a far date without `--preserve-date`, mixed offsets, words, whole numbers; accepted: ISO dates, naive and zoned timestamps, a column with no filled cell, a header-only file, a far date with `--preserve-date`) | exit 1 with `fit_parse_dates_not_dates` and the right `position`, or exit 0 with kind `datetime` or `empty`; no snapshot on refusal | accept kind `categorical` |
+| UD-7 | `test_missing_parse_dates_column_is_named_by_flag` | exit 1, `fit_parse_dates_column_missing`, not the "could not read" text | drop the check |
+| UD-8 | `test_generate_scaffold_bytes_are_unchanged` (a file with whole numbers, decimals, a zero-padded code, a true or false column, ISO dates and blanks; a second file over the row limit) | snapshot and config bytes equal two fixtures recorded on the S2 head under `tests/fixtures/fit_setup_read/` | read every column as text in `_sniffed_fit` |
+| UD-9 | `test_declared_fit_never_reads_untyped` (unit, read spy over a full `decoy fit`; two fixtures: mixed flags, and every column in `--parse-dates`) | every call has `dtype=str` or a `dict` that, with `parse_dates`, covers the header; `dtype` is never `None` (the second fixture passes an empty map) | leave one declared column out of the map (first fixture); `dtype=... or None` (second fixture) |
+| UD-10 | existing `tests/e2e/test_fit_command.py::TestFitDp*`, `tests/e2e/flag_rules/` | DP mode and the flag table are unchanged, with no edit to those tests | route DP through the header check |
+| UD-12 | `test_declared_fit_bytes_are_unchanged` (one fixture file: integer, two-digit decimal, text, a zero-padded `--text` code, a `--date` column with a far date under `--preserve-date` and `--include-values`, a `--parse-dates` timestamp column, blanks; run whole and with `--rows 200`; default and `--json`) | snapshot bytes, stdout, stderr and exit code equal the files recorded on the S2 head under `tests/fixtures/fit_declared_bytes/`; recorded and green before S4-P | skip `apply_declared` for the `--decimal` column; drop `index_col=False` from the typed parse |
+| UD-13 | `test_the_setup_read_keeps_its_counted_shape` (unit, AST of `_sniffed_fit`) and `test_runtime_inference_matches_the_baseline` | `_sniffed_fit` holds exactly two `read_fit_csv` calls, one with a literal `dtype=None`; the baseline holds the scaffold key and not the fit key | fold the two calls into `dtype=codes or None` |
+| UD-11 | `test_header_changed_before_the_parse` (unit, the reader swapped after the first call) | exit 1, `fit_source_changed` | drop the list comparison |
+
+**Existing tests that change outside S4-M**, each for a stated reason.
+- In S4-P: the 6 lines that name the scaffold's call (3 files).
+- In S4-R:
+  - `test_no_declaration_is_todays_path` (FD-12) is replaced by UD-9: an undeclared fit no longer has a path.
+  - The "today's run" side of FD-1 and FD-2 becomes UD-5 and UD-12.
+  - `tests/unit/test_fit_code_scan_chunked.py::test_the_text_read_is_chunked` counts the text reads without `usecols` and expects one; the header read is a second, so its filter also excludes calls with `nrows`.
+  - `test_default_fit_has_no_sentinel_block`: its far-date column moves from `--parse-dates` to `--date`.
+  - The zero-padded code cases that rely on the guess declare `--text`, and the guess is asserted on the `init` scaffold instead.
+  - `test_plain_fit_keeps_both_values_of_a_true_false_column`: its guarantee is withdrawn, not relabelled. With `--text`, one `True` in 31 rows is folded, so `{"False": 30, "True": 1}` cannot hold. The test is rewritten to state the new behavior (the rare label is in `other_count`; with `--include-values` both are kept), and the guarantee moves to the limits and the release note.
+- Every other affected test changes in S4-M and only by gaining declarations. That includes the files with blank or whitespace-only lines above the header (`test_blank_lines_do_not_shift_the_sampled_records`): they are ordinary three-column fits.
+
+### 18.8 Limits (stated in the guide, each with its remedy)
+
+- **A `--parse-dates` column.** Declared means: the user states the column holds dates or dates with times, and the fit refuses to store it as anything else. Still read from the cells: the layout (field order such as month-first or day-first, separators, fraction length, zone spelling). Remedy today for calendar dates: `--date COLUMN=FORMAT`. For date-and-time columns the limit stands until `--timestamp` (S3-C); `--parse-dates` then gets a note on stderr and is retired by its own decision. What the layout guess does on common shapes, each stated in the guide:
+  - Accepted though not a full date: time-only cells (`10:30`) are read as that time on the day the fit runs, so the snapshot differs from day to day; year-like cells (`2026`, `Jan 2026`, `2026Q1`, a four-digit whole number) are read as dates. Declare such a column `--text` or `--integer` unless that reading is wanted.
+  - Refused, with `--text` the only path until `--timestamp`: ISO date-times where some rows carry a fraction of a second and some do not; ISO dates mixed with date-times; offsets that differ between rows, as across a clock change; a far date without `--preserve-date`.
+- **Missing cells.** A blank and the tokens `NA`, `N/A`, `NULL`, `nan` and the rest of the pandas default list are missing in every column, `--text` included. A column whose real values include such a token (a country code `NA`) loses them. No remedy in S4; a declared token list would be an added flag.
+- **True or false columns** are text. The earlier guarantee that both values are always kept is withdrawn: a value held by fewer than 10 rows is folded into the other count and is never generated. Remedy: `--include-values`, which stores real values and marks the file as holding them. The owner accepted this consequence; no flag is added.
+- **Wide files.** One flag per column. A 60-column file is a 60-flag command and belongs in a script.
+- **Header.** The first record is the header; blank and whitespace-only lines above it are skipped. Names are matched exactly: no trimming, no case folding. Empty and repeated names are refused, which includes a header that ends in a comma (`a,b,`): remove the trailing comma or name the column.
+- **`init`.** `decoy init <csv> --preset generate` still takes types from the cells. It is a setup command and its files are the user's to review before a run.
+- **A column that mixes numbers and text** is `--text`, and its cells are kept as written (`1.50`), where the guess could store a number's cell as `1.5` in a large file.
+- **Sampling.** Under `--rows`, a bad cell or a non-date outside the sample is not seen, as for every fit check.
+
+### 18.9 Ticket S4-N: column names in fit messages
+
+Kept out of S4-R for three reasons: it changes the operand record in `src/decoy/__main__.py`, which guards a different failure (an echoed operand); it is additive (context members, and message text is not a frozen surface), so it is not tied to the freeze; and the refusal must not wait for it.
+
+- **N1, operand parts.** One table in `decoy.cli.usage`, beside `date_flag_column` and `preserve_date_column`, keyed by command and option, maps each repeatable `fit` option to the function that returns the column parts of its operand (`--decimal`, `--date`, `--preserve-date`: text before the last `=`; `--dp-number`: text before the first `:`; `--joint`: both names; the rest: the operand). `_record_operands` records the parts with the whole operand. The table holds `fit` rows only: `--joint` on `decoy report fidelity` and every other command keep today's whole-operand record. Blast radius today: none found. No fit message passes a column through a name slot, and the success and warning lines print header names without the operand comparison, so no current output changes; the effect is on the messages N2 and N3 add. Guard `test_every_repeatable_fit_option_records_its_column`: walks the live command for every repeatable text option and fails on one without a row or whose sample column is not matched. Mutation: delete the `--decimal` row.
+- **N2, verified names.** One function, `header_name(header, name)`, returns `operands.owned(cell)` for the header cell equal to `name`, else nothing. It is the only `owned` call under `src/decoy/cli/fit/` and `src/decoy/cli/gen/` for a column (guard: an AST count in the unit file; mutation: wrap a declared operand directly). `fit_declared_cell_invalid` and `fit_parse_dates_not_dates` gain a `column` member and the sentence reads `--decimal column 2 (amount) has cells ...`. `fit_declared_column_missing` and `fit_declared_duplicate_column` never show a name: the first is not in the header, the second is decided before the file is read.
+- **N3, the undeclared refusal** gains `undeclared`, the list of undeclared header names, and the hint names the first five. A name that is not a bare word shows as `<withheld>`; the count is always right.
+- **Limit, stated in the guide.** The names of undeclared columns come from the header record alone. For a file with no header row, the bare words of its first record are shown as names in the refusal and in its `--json` object. The success line and the snapshot keys show them today; a refusal does not, and DP mode counts for this reason. The display rule stops control characters, line breaks, flag-like and long cells, but a first-record cell that is itself a bare word (a short key or code) is shown. The owner has to accept this before S4-N is built; the fallback is to keep the undeclared refusal count-only and name only declared columns.
+- **Tests.** `tests/e2e/first_user/test_fit_message_names.py`: NM-1 a verified name is shown and equals the header cell (mutation: show the operand); NM-2 `--integer amount` and `--decimal amount=10,2` give the same output for a missing column, and neither shows the word (mutation: delete a table row); NM-3 a name with a space, a URL or 65 characters is `<withheld>` while the count stays (mutation: bypass the display rule); NM-4 marker cells of data rows appear in no stream (mutation: read names from the frame's first row); NM-5 each operand plus `"\n"` (recurring defect 1); NM-6 `test_first_record_of_a_headerless_file`: a file with no header row whose first record holds a bare word, a number, an email address, a word with a space and a 65-character word: only the bare word appears in any stream, the others are `<withheld>`, the count is 5, and no cell of a later row appears (mutation: mark every header cell owned and skip the display rule); NM-7 `decoy report fidelity --joint a,b` records and prints as before (mutation: key the table by option only).
+
+### 18.10 Slices, tickets, size, docs
+
+| Ticket | What | Repo | Risk | Playbook | Contract class | Blocked by |
+|---|---|---|---|---|---|---|
+| S4-M | Every test and documented command that reaches the exact fit declares every column. No `src/` change. Inference still runs, so the suite is green before and after | cli | R1 | refactor (tests and docs) | none: nothing user-visible moves | S1 and S2 merged |
+| S4-P | P1 and P2 of 18.4, with UD-8 and UD-12 recorded first. No behavior change, no baseline change | cli | R1 | refactor | none | S1 and S2 merged |
+| S4-R | The rule and its four refusals, the reader's `dtype` keyword, the baseline, the changed tests of 18.7, docs and changelog | cli | R2 | feature | before 1.0 freeze (breaking) | S4-M and S4-P |
+| S4-N | Operand parts and verified names (18.9) | cli | R2 | feature | 1.x minor (additive) | S4-R |
+
+**Why this cut.** The cost of the rule is the migration (55 call sites), not the rule (about 45 lines). Migrating first, while declared and guessed fits both work, keeps S4-M mechanical and provable by an unchanged green suite, and keeps S4-R a small diff in which every changed test has a reason listed above. One step that both adds the refusal and edits 19 test files would hide the few real expectation changes among the mechanical ones. The same holds for the refactor: with S4-P apart, the R2 diff is the header check, the full map, two scaffold lines, one baseline key and the tests of 18.7.
+
+**How S4-M stays reviewable.** One constant per fixture, beside its builder, holding that fixture's flags (37 headers, at most five columns each); the file's existing `_fit` helper appends it. No shared helper that derives types from the cells: it would rebuild the guess inside the tests and hide what a user now has to type. A site whose assertions do not hold with declarations on the S2 head is left for S4-R and listed in the hand-back; the known ones are in 18.7, and one more is expected: a fixture of 16-digit floats in `first_user/test_items_fit_joint_cap.py`, where a declared decimal gives a different quantile grid and joint, so its fixture or its expectation changes with a stated reason. A green suite shows nothing broke, not that every call is declared: S4-M ends by rerunning the recording hook, and its hand-back gives the count of calls still undeclared, each with its reason.
+
+**Size.** S4-M: about 200 changed test lines in 19 files, about 20 doc lines (guide commands, 4 checklist rows, `write_shapes.py`); stop and explain past 350. S4-P: `fit/_help.py` new, about 100 (moved); `fit/_command.py` 698 to about 605; `gen/_fit.py` 489 to about 500; `gen/_scaffold.py` 360 to about 385; UD-8 and UD-12 with their recorded files, about 120 test lines; stop and explain past 300 hand-written lines. S4-R: `gen/_fit.py` to about 550; about 70 new source lines, 300 test lines, 110 doc lines. Public names added: codes `fit_columns_undeclared`, `fit_header_invalid`, `fit_parse_dates_not_dates`, `fit_parse_dates_column_missing`; error members `undeclared_count`, `column_count`, `invalid_names`. No flag. Stop and explain past 800 hand-written lines. S4-N: about 90 source lines and 170 test lines; stop past 400.
+
+**Baselines and pins that move.** In S4-P: `FIT_READER_CALLERS` in `tests/sentry/test_csv_read_choke_point.py` gains `("cli/gen/_scaffold.py", "_sniffed_fit")` and the names of the extracted steps. In S4-R, at the rule commit: `runtime-inference.json` loses the fit entry and gains `decoy/cli/gen/_scaffold.py::_sniffed_fit::dtype=None`, 7 entries before and after. The added key takes an `approved_growth` row that cites the owner's decision that `decoy init --preset generate` keeps its setup-time read at 1.0, with that decision's date. The 2026-12-22 program rule is not the basis: it allows a suggestion that is marked for review, and the scaffold's snapshot carries no such mark. `csv-read-allow.json`, `pandas-imports.json`, `module-size.json`: unchanged.
+
+**Docs (S4-R).** `CHANGELOG.md`, under Changed, marked **Breaking**. `docs/guides/shape-and-privacy/03-fit-and-generate.md`: the "Declare column types" part becomes the rule, with a table for choosing a flag and the limits of 18.8. `06-troubleshooting.md`: one entry per new code; the `fit_header_invalid` entry names the trailing-comma header (`a,b,`) and its fix; the `fit_parse_dates_not_dates` entry lists the refused shapes of 18.8. The true or false statements that stop being true: `03-fit-and-generate.md:179` and `:422`, and `docs/guides/shape-and-privacy/README.md:68` ("a true/false column is kept as it is") are rewritten to the limit of 18.8. Text that sends a user to a bare fit gains "with a type flag for each column": the DP refusal hint (`src/decoy/cli/fit/_command.py:67`) and its copies in guide `04` line 50 and `06` line 13, and `src/decoy/cli/topics/_catalog.py:405`. The `src/decoy/cli/fit/__init__.py:8` docstring shows a declared command. `CODEMAP.md`: the fit package row names `_help.py` (in S4-P). `docs/cli-reference.md`, regenerated (help text only). `docs/release/frozen-surfaces.md`: a short section in the form of "Table identity admission". `docs/qa/cli-v1-checklist.md`: a GEN row for the bare-fit refusal. `README.md:134`, the root help synopsis and the `_topic.py` sentence say "with a type flag for each column". Roadmap: NO-INFER-FIT gets a 1.0 row in `docs/roadmap/groups/generate.md` for E0, S1, S2, S4-M, S4-P and S4-R, the Later row keeps S3 and S4-N, `docs/roadmap/no-guessing.md` row 12 takes the wording given at the top of this section, and the counts in `docs/ROADMAP.md` follow; the shipped log entry; this plan's status line.
+
+**Frozen surfaces.** Command and flag set: no flag added or removed; help text changes. `--json` success shape: unchanged; its fixture run in `write_shapes.py` gains declarations, and the regenerated `json-shapes.json` must show no difference. `--json` error object: three per-command members, which `decoy-error-v1` allows. Exit codes: no new integer. Snapshot format, YAML schema, engine reason registry: untouched. After 1.0, undoing the rule would be additive (a refusal becomes a success); adding it after 1.0 would be 2.0. That is why it lands now.
+
+**Release notes and migration line.** The notes must say, in these terms: "`decoy fit` no longer guesses column types. A command that ran before now stops with exit 1 and `fit_columns_undeclared` until every column of the CSV has one flag: `--integer COL` for whole numbers, `--decimal COL=PRECISION,SCALE` for decimals, `--date COL[=FORMAT]` for calendar dates, `--parse-dates COL` for dates with times, `--text COL` for everything else (codes, categories, true or false, free text). Snapshots written by earlier versions still load. A declared fit can differ from the earlier guessed one: a declared number refuses `1e3`, `.5`, a space or a word where the guess silently changed the column's type; a zero-padded column is what you declare it to be; a true or false column is text: it keeps its labels as written, and a value held by fewer than 10 rows is no longer kept or generated (before, both values were always kept); a column that mixes numbers and text keeps its cells as written under `--text` (`1.50`), where the guess could store `1.5`; a `--parse-dates` column that is not read as dates is refused instead of becoming text, which includes date-times with mixed fraction lengths or mixed offsets; a header with empty or repeated names, or one that ends in a comma, is refused. `decoy init <csv> --preset generate` is unchanged."
+
+**Recurring defect classes touched.** 3 (every new error is raised after the `except` block closes; UD-3); 5 (no scanner change; the plan relies on the literal `dtype=None` shape the scanner already counts); 9 (mutations rerun on the final head); 10 (the reader's caller pin lists exact file and function pairs); 10 again for the setup read (UD-13 pins the two-call shape); 11 (no count rises: one baseline key replaces another, with its approval row, and each moved pin is listed in the hand-back). Class 1 applies to S4-N (NM-5).
+
+```text
+Test scope S4-M
+  Tiers:      T0, T1
+  Named:      the 19 files of 18.3; tests/e2e/release_freeze
+  Guards:     tests/sentry (all)
+  Mutations:  none (no source change); the recording hook rerun at the end
+Test scope S4-P
+  Tiers:      T0, T1
+  Named:      UD-8, UD-12 (recorded before P1); decoy fit --help bytes; tests/unit/test_cli_surface.py tests/unit/cli_split
+  Plus:       tests/e2e/test_fit_command.py tests/e2e/first_user tests/e2e/init_scan tests/e2e/project_layout tests/unit/test_fit_declared.py
+  Guards:     tests/sentry (all)
+  Mutations:  the two of UD-8 and UD-12, on the final head
+Test scope S4-R
+  Tiers:      T0, T1, T3 at the gate: frozen surface, sentry baseline
+  Named:      tests/e2e/first_user/test_fit_undeclared.py, tests/unit/test_fit_declared.py, tests/unit/test_fit_code_scan_chunked.py
+  Plus:       tests/e2e/test_fit_command.py tests/e2e/first_user tests/e2e/flag_rules tests/e2e/init_scan tests/e2e/project_layout tests/e2e/f31_sinks tests/e2e/release_freeze tests/unit/test_cli_surface.py
+  Guards:     tests/sentry (all); scripts/dev/ratchet_check.py
+  Mutations:  every one in the table of 18.7, on the final head
+Test scope S4-N
+  Tiers:      T0, T1, T3 at the gate
+  Named:      tests/e2e/first_user/test_fit_message_names.py
+  Plus:       tests/e2e/f31_sinks tests/unit/safe_messages tests/e2e/first_user
+  Guards:     tests/sentry (all)
+  Mutations:  the seven of 18.9, on the final head
+```
+
+### 18.11 Not verified
+
+- The whole suite was not run under the recording hook (17,844 tests). The counts come from the 106 files a text search selected; a partial run of the full suite (about 5 percent) found no caller outside them.
+- The fixtures were not re-run with declarations for this section. That each of the 37 headers has a declaration under which its test's assertions hold is S4-M's work to show; the exceptions known so far are listed in 18.7 and 18.10.
+- The ratchet check was not run on the changed baseline. That an `approved_growth` row admits the new key, and that the row's wording is accepted, is checked by the builder first.
+- The scaffold side was not built: `decoy init` byte parity after P2, the claim that P2 alone moves no baseline entry, and the pinned two-call shape giving exactly one key with count 1 rest on the scanner's rules and a stub. UD-8 and UD-13 decide.
+- UD-12's fixture was not recorded. That `--rows` and `--preserve-date` on a `--date` column give stable bytes across two runs on the S2 head is assumed from the existing sampled-fit tests.
+- The `--parse-dates` shapes of 18.8 were measured on 40-row columns for time-only cells, four-digit years, mixed fractions and mixed date and date-time. `Jan 2026`, `2026Q1` and mixed offsets are taken from the plan review and from 17.4, not re-run here.
+- The mixed number-and-text difference (`1.50` against `1.5` in a large file) is taken from the plan review, not re-run here.
+- That no fit message uses a name slot today (the S4-N blast radius) was checked by search, not by a test.
+- Whether E0's engine release and the CLI repin can land before the freeze is a scheduling fact outside this plan.
