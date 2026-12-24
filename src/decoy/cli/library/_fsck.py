@@ -16,7 +16,7 @@ record. Checks:
 
 `repair` copies each corrupt object into `library/quarantine/` through the atomic writer and only
 then removes it (nothing is moved by a raw rename; G-ONE-ATOMIC-WRITER), deletes stale temp
-files, removes refs to missing records under the library lock, and rebuilds the index. A library
+files, removes refs to missing records (including those it just quarantined) under the library lock, and rebuilds the index. A library
 whose `LAYOUT` this version does not write is reported and never repaired.
 """
 
@@ -446,7 +446,10 @@ def repair(
             actions.append(Action(C.TEMP_DELETED.code, f.target))
     library = open_library(root, probe=probe)
     if library.degraded is None:
-        removed = _refs.remove_refs(library, list(before.dangling_refs))
+        # A ref to a corrupt record is only dangling once that record is quarantined, so the
+        # refs to drop are judged again after the quarantine step (QA-LIB-1).
+        dangling = check(root, now=now).dangling_refs if actions else before.dangling_refs
+        removed = _refs.remove_refs(library, list(dangling))
         actions += [Action(C.REF_REMOVED.code, p.relative_to(root).as_posix()) for p in removed]
         library.rebuild_index()
         actions.append(Action(C.INDEX_REBUILT.code, f"{LIBRARY}/{INDEX_FILE}"))
