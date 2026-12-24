@@ -159,7 +159,7 @@ def _spy_reads(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     calls: list[dict[str, Any]] = []
     real = _fit.read_fit_csv
 
-    def spy(source: object, **kwargs: Any) -> Any:
+    def spy(source: object, **kwargs: object) -> object:
         calls.append(kwargs)
         return real(source, **kwargs)
 
@@ -247,7 +247,7 @@ def test_header_changed_before_the_parse(tmp_path: Path, monkeypatch: pytest.Mon
     real = _fit.read_fit_csv
     reads: list[object] = []
 
-    def swap_after_the_first(source: object, **kwargs: Any) -> Any:
+    def swap_after_the_first(source: object, **kwargs: object) -> object:
         result = real(source, **kwargs)
         if not reads:
             src.write_text("a,late\n1,2\n", encoding="utf-8")

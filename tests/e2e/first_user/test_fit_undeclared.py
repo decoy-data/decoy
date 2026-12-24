@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
 from decoy.cli.gen import FitSourceError, declared_column, fit_exact_snapshot
@@ -216,7 +216,7 @@ def test_missing_parse_dates_column_is_named_by_flag() -> None:
     assert not Path("s.json").exists()
 
 
-def _dates(cells: list[str], *extra: str) -> Any:
+def _dates(cells: list[str], *extra: str) -> Result:
     """Fit a file whose second column is `cells`, both columns in `--parse-dates`."""
     lines = ["day,when", *(f"2024-01-{1 + i % 28:02d},{cell}" for i, cell in enumerate(cells))]
     Path("a.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")

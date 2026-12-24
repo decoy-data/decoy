@@ -306,7 +306,9 @@ class ExactFit:
     rows_total: int
 
 
-def read_fit_csv(source: Any, *, dtype: Any, **kwargs: Any) -> Any:
+def read_fit_csv(
+    source: Any, *, dtype: type[str] | Mapping[str, type[str]] | None, **kwargs: Any
+) -> Any:
     """The one CSV read of the fit path: a caller-named file with its own parse flags.
 
     `dtype` has no default, so every caller states how its columns are typed."""
