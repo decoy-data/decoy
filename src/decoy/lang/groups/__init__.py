@@ -8,7 +8,7 @@ this module, so they cannot disagree on who is in a group."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -31,15 +31,23 @@ _KEPT_FIELDS = frozenset({"name", "strategy", "dtype"})
 # --- lowering ----------------------------------------------------------------------------------
 
 
-def group_provider(call: nodes.Call) -> nodes.Value | None:
-    """The node that names a group's provider: its plain value, else its `provider:` option.
+@dataclass(frozen=True)
+class BoundProvider:
+    """The node that names a group's provider, and whether it was written as `provider: name`."""
+
+    node: nodes.Value
+    named: bool
+
+
+def group_provider(call: nodes.Call) -> BoundProvider | None:
+    """The provider a call names: its plain value, else its first `provider:` option.
 
     The one place that reads either spelling. Column emission and every group decision take the
     provider from here, so the two spellings cannot lower differently."""
     if call.positional:
-        return call.positional[0]
+        return BoundProvider(call.positional[0], named=False)
     named = [o.value for o in call.options if o.key.text == "provider"]
-    return named[0] if named else None
+    return BoundProvider(named[0], named=True) if named else None
 
 
 def keep_roles(provider: object) -> frozenset[str]:
@@ -47,29 +55,49 @@ def keep_roles(provider: object) -> frozenset[str]:
     return KEEP_ROLES.get(provider, frozenset()) if isinstance(provider, str) else frozenset()
 
 
+def decide_keep(
+    provider: object,
+    listed: Sequence[object],
+    candidates: Collection[str],
+    masked: Collection[str] = (),
+    is_kept: Callable[[str], bool] = lambda _name: True,
+) -> list[bool]:
+    """For each entry of a `keep` list, whether it is a kept role.
+
+    The one rule, used by lowering and by the reader of a finished config. An entry is kept when
+    it is a plain name, a keep role of the provider (`KEEP_ROLES`), one of the group's
+    `candidates`, not one of the `masked` peers, and `is_kept` agrees (the column is a
+    passthrough entry). Callers collect these inputs; none of them decides anything."""
+    roles = keep_roles(provider)
+    return [
+        isinstance(item, str)
+        and item in roles
+        and item in candidates
+        and item not in masked
+        and is_kept(item)
+        for item in listed
+    ]
+
+
 def keep_split(
     members: Sequence[nodes.Name], call: nodes.Call
 ) -> tuple[frozenset[str], tuple[nodes.Value, ...]]:
     """The members a group's `keep: [...]` keeps, and the entries that cannot be kept.
 
-    A kept entry is a member of the group that is one of the provider's keep roles. Any other
-    entry, including one that is not a plain name (a list or a map), is refused at its span. A
-    provider with no keep roles leaves the option alone."""
-    provider = group_provider(call)
-    roles = keep_roles(provider.value if provider is not None else None)
-    if not roles:
+    Any entry that is not kept, including one that is not a plain name (a list or a map), is
+    refused at its span. A provider with no keep roles leaves the option alone."""
+    bound = group_provider(call)
+    provider = bound.node.value if bound is not None else None
+    if not keep_roles(provider):
         return frozenset(), ()
     listed: tuple[nodes.Value, ...] = ()
     for option in call.options:
         if option.key.text == KEEP_OPTION and isinstance(option.value.value, tuple):
             listed = option.value.value
-    names = {member.text for member in members}
-    named = [
-        (item, isinstance(item.value, str) and item.value in names and item.value in roles)
-        for item in listed
-    ]
-    kept = {item.value for item, found in named if found}
-    return frozenset(kept), tuple(item for item, found in named if not found)
+    verdicts = decide_keep(provider, [item.value for item in listed], {m.text for m in members})
+    kept = {item.value for item, ok in zip(listed, verdicts, strict=True) if ok}
+    unknown = tuple(item for item, ok in zip(listed, verdicts, strict=True) if not ok)
+    return frozenset(kept), unknown
 
 
 def lowered_member(
@@ -98,14 +126,10 @@ class Group:
     kept: tuple[str, ...]
 
 
-def _keep_roles_listed(column: Mapping[str, Any], by_name: Mapping[str, int]) -> list[str]:
-    """The names in a column's `keep` list that are keep roles of its provider and exist."""
+def _keep_list(column: Mapping[str, Any]) -> list[object]:
     config = column.get("provider_config")
     names = config.get(KEEP_OPTION) if isinstance(config, Mapping) else None
-    if not isinstance(names, list):
-        return []
-    roles = keep_roles(column.get("provider"))
-    return [n for n in names if isinstance(n, str) and n in roles and n in by_name]
+    return names if isinstance(names, list) else []
 
 
 def group_heads(
@@ -130,16 +154,19 @@ def group_heads(
         name = column["name"]
         if name in inside or not column.get("coherent_with"):
             continue
-        listed = _keep_roles_listed(column, by_name)
-        kept = [n for n in listed if is_kept_column(columns[by_name[n]])]
         members = [name, *column["coherent_with"]]
+        listed = _keep_list(column)
+        inputs = (column.get("provider"), listed, by_name, set(members))
+        asked = [n for n, ok in zip(listed, decide_keep(*inputs), strict=True) if ok]
+        verdicts = decide_keep(*inputs, lambda n: is_kept_column(columns[by_name[n]]))
+        kept = [n for n, ok in zip(listed, verdicts, strict=True) if ok]
         if kept:
             wanted = {*members, *kept}
             members = [c["name"] for c in columns if c["name"] in wanted]
         heads[name] = Group(tuple(members), tuple(n for n in members if n in kept))
         inside.update(members)
         if path:
-            _check_group(columns, by_name, column, members, listed, path)
+            _check_group(columns, by_name, column, members, asked, path)
     return heads, inside
 
 
@@ -160,4 +187,13 @@ def _check_group(
             raise ConvertError(CONVERT_DIFFERS, f"{path}.columns[{by_name[name]}].dtype")
 
 
-__all__ = ["Group", "group_heads", "group_provider", "keep_roles", "keep_split", "lowered_member"]
+__all__ = [
+    "BoundProvider",
+    "Group",
+    "decide_keep",
+    "group_heads",
+    "group_provider",
+    "keep_roles",
+    "keep_split",
+    "lowered_member",
+]

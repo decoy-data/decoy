@@ -17,7 +17,7 @@ import yaml
 
 from decoy.cli.compile_explain import _extract_tables_info
 from decoy.cli.lang._scaffold import expected_marks
-from decoy.lang import LangError, compile_text, convert_config, lower_text
+from decoy.lang import LangError, compile_text, convert_config, emit_yaml, lower_text
 
 _GUIDES = Path(__file__).resolve().parents[3] / "docs" / "guides" / "decoy-language"
 
@@ -499,3 +499,105 @@ def test_a_keep_example_in_a_guide_compiles(page: str, program: str) -> None:
     else:
         assert keeps == [None] * 3
         assert {c["strategy"] for c in columns} == {"faker"}
+
+
+# --- one keep decision: lowering and the config reader call the same function -----------------
+
+# The state is written as a passthrough entry and is also still a masked peer of the other
+# members. Lowering never writes that shape: a kept role sits outside `coherent_with`.
+_KEPT_AND_MASKED = [
+    {
+        "name": name,
+        "strategy": "faker",
+        "provider": "composite_city_state_zip",
+        "coherent_with": [other for other in ("city", "state", "zip") if other != name],
+        "provider_config": {"keep": ["state"]},
+    }
+    for name in ("city", "zip")
+] + [
+    {
+        "name": "state",
+        "strategy": "passthrough",
+        "provider": "composite_city_state_zip",
+        "coherent_with": ["city", "zip"],
+    }
+]
+
+
+def test_a_role_that_is_also_a_masked_peer_is_not_kept() -> None:
+    from decoy.lang import group_heads
+
+    heads, _ = group_heads(_KEPT_AND_MASKED)
+    assert [group.kept for group in heads.values()] == [()]
+    assert all(record["keep"] is None for record in _records(_KEPT_AND_MASKED).values())
+
+
+@pytest.mark.parametrize("flags", _FLAGS)
+def test_compile_explain_gives_no_keep_note_for_a_kept_role_that_is_a_masked_peer(
+    tmp_path: Path, flags: list[str]
+) -> None:
+    output = _explain(tmp_path, _KEPT_AND_MASKED, flags)
+    assert "keeps state" not in output
+    assert "named columns" not in output
+
+
+def test_lowering_and_the_config_reader_call_the_same_decision(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from decoy.lang import group_heads, groups
+
+    seen: list[str] = []
+    real = groups.decide_keep
+
+    def spy(*args: object, **kwargs: object) -> list[bool]:
+        seen.append("call")
+        return real(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(groups, "decide_keep", spy)
+    _columns("{city, state, zip} : faker(composite_city_state_zip, keep: [state])")
+    after_lowering = len(seen)
+    group_heads(_keep_columns())
+    assert after_lowering > 0
+    assert len(seen) > after_lowering
+
+
+def test_a_decision_that_keeps_nothing_changes_both_paths(monkeypatch: pytest.MonkeyPatch) -> None:
+    from decoy.lang import group_heads, groups
+
+    monkeypatch.setattr(
+        groups, "decide_keep", lambda provider, listed, *rest, **kw: [False] * len(listed)
+    )
+    columns = _columns("{city, state, zip} : faker(composite_city_state_zip, keep: [state])")
+    assert [c["strategy"] for c in columns] == ["faker"] * 3
+    heads, _ = group_heads(_keep_columns())
+    assert [group.kept for group in heads.values()] == [()]
+
+
+# --- the option order of a column is the order the statement wrote ----------------------------
+
+# Captured from the compiler before keep existed; a rule that never mentions `keep` must keep
+# emitting the same text, since the YAML writer keeps insertion order.
+_NAMED_TEXT = """c:
+- name: email
+  strategy: faker
+  dtype: string
+  provider: person_email
+"""
+_POSITIONAL_TEXT = """c:
+- name: email
+  strategy: faker
+  provider: person_email
+  dtype: string
+"""
+
+
+@pytest.mark.parametrize(
+    ("call", "expected"),
+    [
+        ("faker(dtype: string, provider: person_email)", _NAMED_TEXT),
+        ("faker(person_email, dtype: string)", _POSITIONAL_TEXT),
+    ],
+)
+def test_a_provider_is_emitted_where_the_statement_wrote_it(call: str, expected: str) -> None:
+    columns = _columns("email : " + call)
+    assert emit_yaml({"c": columns}) == expected

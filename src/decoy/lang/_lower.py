@@ -390,9 +390,9 @@ def _treated(
             strategy=call.name.text,
         )
     provider = groups.group_provider(call)
-    if provider is not None:
-        out["provider"] = plain(provider)
-        spans[(*path, "provider")] = provider.span
+    if provider is not None and not provider.named:
+        out["provider"] = plain(provider.node)
+        spans[(*path, "provider")] = provider.node.span
     if treatment.namespace is not None:
         out["namespace"] = treatment.namespace.text
         spans[(*path, "namespace")] = treatment.namespace.span
@@ -404,8 +404,9 @@ def _treated(
         out["when"] = treatment.when.text
         spans[(*path, "when")] = treatment.when.span
     provider_config: dict[str, Any] = {}
-    # The named provider is already bound by `group_provider`; a second one is a repeat.
-    for option in [o for o in call.options if o.value is not provider]:
+    # A named provider is a column field like any other, so it lands at its own place in the
+    # option order; `group_provider` binds the first one, and a second is a repeat.
+    for option in call.options:
         key = option.key.text
         if key in COLUMN_SYNTAX:
             raise fail(OPTION_NOT_AS_OPTION, option.key.span, syntax_hint("column", key), key=key)
