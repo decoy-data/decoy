@@ -325,6 +325,13 @@ subset:
 """
 
 
+# The type flags of `patients.csv`, which `build_workspace` writes.
+_PATIENT_FLAGS = [
+    *["--integer", "patient_id", "--text", "full_name", "--text", "ssn"],
+    *["--text", MARKER_COL],
+]
+
+
 def build_workspace(root: Path) -> None:
     """Write the synthetic inputs: a parent and child table, one marker column and cell."""
     rows = [(i, f"Person {i}", f"000-00-000{i}", MARKER_VAL) for i in range(1, 6)]
@@ -451,7 +458,7 @@ def _steps() -> list[tuple[str, list[Any]]]:
         ("models install", ["models", "install", "ner", "--from", "wheels", "--yes"]),
         ("demo", ["demo"]),
         ("init", ["init", "--preset", "minimal", "-o", "minimal.yaml"]),
-        ("fit", ["fit", "patients.csv"]),
+        ("fit", ["fit", "patients.csv", *_PATIENT_FLAGS]),
         ("library list", ["library", "list", "--library", "lib"]),
         ("library show", ["library", "show", "sample-run/latest", "--library", "lib"]),
         (

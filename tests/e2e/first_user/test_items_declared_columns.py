@@ -176,7 +176,7 @@ def _degenerate_project(tmp_path: Path, top_values: list[dict[str, Any]]) -> Pat
     src = tmp_path / "source.csv"
     src.write_text("state\n" + "CA\nNY\nTX\nWA\n" * 25, encoding="utf-8")
     snap = tmp_path / "snap.json"
-    fit = runner.invoke(app, ["fit", str(src), "--output", str(snap)])
+    fit = runner.invoke(app, ["fit", str(src), "--output", str(snap), "--text", "state"])
     assert fit.exit_code == EXIT_OK, fit.output
     doc = json.loads(snap.read_text(encoding="utf-8"))
     doc["columns"]["state"]["stats"].update({"top_values": top_values, "other_count": 0})

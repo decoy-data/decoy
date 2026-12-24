@@ -252,7 +252,7 @@ def test_each_command_writes_only_where_the_guarantee_allows(world: World) -> No
     _assert_quiet(done)
     _assert_exact("detokenize", new, {tok_run / "tok.detokenized.csv"})
 
-    done, new = w.run("fit", str(w.source))
+    done, new = w.run("fit", str(w.source), "--text", "ssn", "--text", "email")
     assert done.returncode == 0, done.stdout + done.stderr
     _assert_quiet(done)
     _assert_exact("fit", new, {w.data / "people.snapshot.json"})

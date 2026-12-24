@@ -53,6 +53,9 @@ _TOKEN_COLUMNS = [
 _PRIOR = b"previous,good\n1,2\n"
 
 
+_SOURCE_FLAGS = ["--integer", "id", "--text", "ssn", "--text", "email"]  # `_source`'s columns
+
+
 def _source(tmp_path: Path, name: str = "in.csv") -> Path:
     src = tmp_path / name
     frame = pd.DataFrame(
@@ -406,7 +409,7 @@ def _artifact_cases(tmp_path: Path) -> dict[str, tuple[list[str], int]]:
         str(tmp_path / "artifact.out"),
     )
     return {
-        "fit": (["fit", src, "-o", art], 3),
+        "fit": (["fit", src, "-o", art, *_SOURCE_FLAGS], 3),
         "scan": (["scan", src, "--has-header", "-o", art], 3),
         "evidence": (["run", str(cfg), "--evidence-out", art], 3),
         "report_render": (["report", "render", str(ev), "-o", art], 1),
