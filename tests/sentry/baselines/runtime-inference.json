@@ -6,36 +6,8 @@
    "reason": "existing run-time type inference at 1.x row 0; typed replacements delete it, never add",
    "max": 1
   },
-  "decoy/api.py::_gate_in_memory_data::via:decoy.api._arrow_schema": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/api.py::_stage_data_sources::via:decoy.api._gate_in_memory_data": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/api.py::_stage_data_sources::via:decoy.api._stage_source_entry": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/api.py::_stage_source_entry::via:decoy.api._to_pa_table": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
   "decoy/api.py::_to_pa_table::Table.from_pandas:no-schema": {
    "reason": "existing run-time type inference at 1.x row 0; typed replacements delete it, never add",
-   "max": 1
-  },
-  "decoy/api.py::mask::via:decoy.api._stage_data_sources": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/api.py::mask::via:decoy.cli.run._execute._load_sources_from_config": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/api.py::scan::via:decoy.api._stage_source_entry": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
    "max": 1
   },
   "decoy/cli/_sources.py::read_report_source::dtype=None": {
@@ -46,124 +18,16 @@
    "reason": "existing run-time type inference at 1.x row 0; typed replacements delete it, never add",
    "max": 2
   },
-  "decoy/cli/demo.py::_demo::via:decoy.cli.demo._run_single_demo": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/cli/demo.py::_load_sources_from_config::via:decoy.cli._sources.read_source": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/cli/demo.py::_run_single_demo::via:decoy.cli.demo._run_v2_mask": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/cli/demo.py::_run_v2_mask::via:decoy.cli.demo._load_sources_from_config": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/cli/fit/_command.py::fit::via:decoy.cli.gen._fit.fit_exact_snapshot": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/cli/fit/_command.py::fit::via:decoy.cli.gen._fit.read_fit_csv": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 2
-  },
-  "decoy/cli/gen/_fit.py::fit_exact_snapshot::via:decoy.cli.gen._fit.read_fit_csv": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 3
-  },
   "decoy/cli/gen/_fit.py::read_fit_csv::read_csv:no-dtype": {
    "reason": "existing run-time type inference at 1.x row 0; typed replacements delete it, never add",
-   "max": 1
-  },
-  "decoy/cli/gen/_scaffold.py::scaffold_generate::via:decoy.cli.gen._fit.fit_exact_snapshot": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/cli/init.py::_init::via:decoy.cli.gen._scaffold.scaffold_generate": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/cli/io/_delivery.py::DeliverySink.deliver_outputs::via:decoy.cli.io._delivery.DeliverySink.write_outputs": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/cli/io/_delivery.py::DeliverySink.write_outputs::via:decoy.cli.io._targets.write_target": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/cli/io/_delivery.py::DeliverySink.write_outputs::via:decoy.cli.io._targets.write_targets": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
    "max": 1
   },
   "decoy/cli/io/_targets.py::_write_table::Table.from_pandas:no-schema": {
    "reason": "existing run-time type inference at 1.x row 0; typed replacements delete it, never add",
    "max": 1
   },
-  "decoy/cli/io/_targets.py::write_private_table::via:decoy.cli.io._targets._write_table": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/cli/io/_targets.py::write_table::via:decoy.cli.io._targets._write_table": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/cli/io/_targets.py::write_target::via:decoy.cli.io._targets.write_table": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/cli/io/_targets.py::write_targets::via:decoy.cli.io._targets.write_target": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/cli/report/_fidelity.py::_fidelity::via:decoy.cli._sources.read_report_source": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 2
-  },
-  "decoy/cli/report/_integrity.py::_integrity::via:decoy.cli._sources.read_report_source": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 2
-  },
-  "decoy/cli/run/__init__.py::run::via:decoy.cli.run._flow.execute": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/cli/run/_execute.py::_load_sources_from_config::via:decoy.cli._sources.read_source": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/cli/run/_flow.py::_phases::via:decoy.cli.run._prepare.prepare": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/cli/run/_flow.py::execute::via:decoy.cli.run._flow._phases": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/cli/run/_prepare.py::_stage_and_load::via:decoy.cli.run._execute._load_sources_from_config": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/cli/run/_prepare.py::prepare::via:decoy.cli.run._prepare._stage_and_load": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/cli/tokenize.py::detokenize::via:decoy.cli.io._targets.write_private_table": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
-  "decoy/cli/tokenize.py::tokenize::via:decoy.cli.run._execute._load_sources_from_config": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
-   "max": 1
-  },
   "decoy/cli/unmask.py::unmask::Table.from_pandas:no-schema": {
    "reason": "existing run-time type inference at 1.x row 0; typed replacements delete it, never add",
-   "max": 1
-  },
-  "decoy/cli/unmask.py::unmask::via:decoy.cli.io._targets.write_private_table": {
-   "reason": "existing caller of a function that infers a type, traced at 1.x row 0; removing the call or the callee deletes it, never add",
    "max": 1
   }
  }
