@@ -196,7 +196,7 @@ _NAMED = "provider: composite_city_state_zip, keep: %s, dtype: string"
 
 @pytest.mark.parametrize("keep", ["[state]", "[state, county]", '[state, {token: "example"}]'])
 def test_a_positional_and_a_named_provider_lower_the_same_way(keep: str) -> None:
-    def outcome(call: str) -> Any:
+    def outcome(call: str) -> tuple[str, object]:
         try:
             return ("config", _columns("{city, state, zip} : faker(" + call + ")"))
         except LangError as error:
