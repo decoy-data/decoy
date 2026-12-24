@@ -13,7 +13,7 @@ private version see [page 4](04-differential-privacy.md).
 ## Step 1: fit a snapshot
 
 ```bash
-decoy fit customers.csv --parse-dates signup_date --joint state,tier \
+decoy fit customers.csv --date signup_date --joint state,tier \
   --integer customer_id --text full_name --text email --text state --text tier \
   --decimal amount=12,2 --text is_active
 ```
@@ -129,7 +129,7 @@ cannot give back its exact count, and the placeholder would stretch the range of
 dates. Declare it at fit time:
 
 ```bash
-decoy fit visits.csv --parse-dates end --include-values --preserve-date end=9999-12-31 \
+decoy fit visits.csv --date end --include-values --preserve-date end=9999-12-31 \
   --text patient_id
 ```
 
@@ -161,7 +161,7 @@ the count is taken over the sampled rows.
 `fit --json` carries `rows_used` and `rows_total`. A file at or under the limit uses every row and gives the same snapshot as before.
 
 ```bash
-decoy fit customers.csv --rows 100000 --parse-dates signup_date \
+decoy fit customers.csv --rows 100000 --date signup_date \
   --integer customer_id --text full_name --text email --text state --text tier \
   --decimal amount=12,2 --text is_active
 ```
@@ -420,7 +420,7 @@ combinations carry over and impossible ones do not appear.
 1. Fit the pair:
 
    ```bash
-   decoy fit customers.csv --parse-dates signup_date --joint state,tier \
+   decoy fit customers.csv --date signup_date --joint state,tier \
      --integer customer_id --text full_name --text email --text state --text tier \
      --decimal amount=12,2 --text is_active
    ```

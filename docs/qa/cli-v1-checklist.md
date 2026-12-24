@@ -395,7 +395,7 @@ null shape and the generation catalog. Engine sections 12 and 13 own the generat
 | GEN-14 | `decoy list generate-types`; `decoy list faker-types`; `decoy list codesets`; `decoy list providers`; `decoy list templates` | 0, 0, 0, 0, 0 | The first four read the engine registries; the templates list shows one starter template each for healthcare, banking, insurance, retail, telecom and HR | 24s | |
 | GEN-15 | `decoy run gen-basic --mode generate` with `DECOY_MASTER_KEY` set; `decoy run gen-basic --mode generate` without it | 0, 0 | With a key, `global_settings.seed` does not change generated tables; without, the seeded path is used and the summary says which | 24o | |
 | GEN-16 | `decoy init gen-x --preset generate --json` | 0 | The written YAML carries no stale `mode:` text and validates | 24e | |
-| GEN-17 | `decoy fit data/t1.csv` | 1 | Refused with `fit_columns_undeclared`: the message gives the count of columns and the flags to add, names no column, and no snapshot is written | 24f | |
+| GEN-17 | `decoy fit data/t1.csv` | 1 | Refused with `fit_columns_undeclared`: the message gives the count of columns and the flags to add, names no column, and no snapshot is written | 24l | |
 
 ## 10. Evidence and reports
 
@@ -558,11 +558,11 @@ checks wait on them. Rows 6, 77, 89, 93 and 94 never hold a group (see "When a g
 | 24c | QA-SCAN-REDACT | SCAN-04 |
 | 24d | QA-SHUFFLE-DET | RUN-05 |
 | 24e | CLI-QA1 | PROJ-15, GATE-12, GATE-13, GATE-19, SCAN-01, SCAN-15, RUN-20, REV-08, GEN-16, EVD-05, EVD-06, EVD-12, EVD-13, CI-01, DOC-02, DOC-04, DOC-09, DOC-10 |
-| 24f | QA-FIT-REDACT | GEN-01, GEN-02, GEN-17 |
+| 24f | QA-FIT-REDACT | GEN-01, GEN-02 |
 | 24g | QA-DP-GATED | GEN-04 |
 | 24j | GEN-C2 | GEN-07 |
 | 24k | GEN-STRICT | GATE-15, GATE-16 |
-| 24l | GEN-FIT-SHAPE | GEN-09 |
+| 24l | GEN-FIT-SHAPE | GEN-09, GEN-17 |
 | 24m | GEN-UNIQUE | GEN-10 |
 | 24o | GEN-CLI | PROJ-05, GATE-13, GATE-14, GEN-11 to GEN-13, GEN-15, EVD-05, DOC-03 |
 | 24s | GEN-CATALOG | GEN-14 |
