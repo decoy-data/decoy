@@ -389,9 +389,10 @@ def _treated(
             fixed_hint("gen_options"),
             strategy=call.name.text,
         )
-    if call.positional:
-        out["provider"] = plain(call.positional[0])
-        spans[(*path, "provider")] = call.positional[0].span
+    provider = groups.group_provider(call)
+    if provider is not None:
+        out["provider"] = plain(provider)
+        spans[(*path, "provider")] = provider.span
     if treatment.namespace is not None:
         out["namespace"] = treatment.namespace.text
         spans[(*path, "namespace")] = treatment.namespace.span
@@ -407,6 +408,8 @@ def _treated(
         key = option.key.text
         if key in COLUMN_SYNTAX:
             raise fail(OPTION_NOT_AS_OPTION, option.key.span, syntax_hint("column", key), key=key)
+        if option.value is provider:
+            continue  # the named provider, already bound by `group_provider`
         if key in out:
             raise fail(OPTION_REPEATED, option.key.span, key=key)
         if key in column_fields():

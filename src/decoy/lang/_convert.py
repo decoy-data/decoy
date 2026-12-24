@@ -268,7 +268,7 @@ def _mask_table(
         )
         marked = column_name in reviewed
         if column_name in heads:
-            members = list(heads[column_name])
+            members = list(heads[column_name].members)
             treatment = _treatment(column, column_path)
             statements.append(
                 nodes.Mask(

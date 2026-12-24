@@ -26,11 +26,10 @@ from decoy.lang._convert import ConvertError, convert_config
 from decoy.lang._errors import Diagnostic, LangError, SourceMap, Span, diagnostic, render
 from decoy.lang._format import format_text
 from decoy.lang._hints import fixed_hint
-from decoy.lang._links import is_kept_column
 from decoy.lang._lower import lower
 from decoy.lang._parse import parse
 from decoy.lang._validate import validate
-from decoy.lang.groups import group_heads, keep_supported
+from decoy.lang.groups import group_heads
 
 __all__ = [
     "CODES",
@@ -45,8 +44,6 @@ __all__ = [
     "emit_yaml",
     "format_text",
     "group_heads",
-    "is_kept_column",
-    "keep_supported",
     "lower_text",
     "render",
 ]

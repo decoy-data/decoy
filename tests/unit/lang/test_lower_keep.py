@@ -144,9 +144,9 @@ def test_a_group_left_with_one_masked_member_is_too_small() -> None:
     assert [p.code for p in problems] == ["lang.group_too_small"]
 
 
-def test_a_group_that_keeps_every_member_is_too_small() -> None:
-    problems = _codes("{city, state} : faker(composite_city_state_zip, keep: [city, state])")
-    assert [p.code for p in problems] == ["lang.group_too_small"]
+def test_a_member_the_provider_cannot_keep_is_refused() -> None:
+    problems = _codes("{city, state, zip} : faker(composite_city_state_zip, keep: [city])")
+    assert [p.code for p in problems] == ["lang.keep_not_in_group"]
 
 
 def test_a_keep_option_on_a_plain_column_is_still_the_option() -> None:
@@ -208,6 +208,34 @@ def test_a_positional_and_a_named_provider_lower_the_same_way(keep: str) -> None
 def test_a_named_provider_still_keeps_the_state() -> None:
     columns = _columns("{city, state, zip} : faker(" + _NAMED % "[state]" + ")")
     assert [c["strategy"] for c in columns] == ["faker", "passthrough", "faker"]
+
+
+# --- the provider binding keeps its arity, duplicate and span rules -----------------------------
+
+
+@pytest.mark.parametrize(
+    ("call", "code"),
+    [
+        ("faker(composite_address, composite_address)", "lang.strategy_arguments"),
+        ("faker(composite_address, provider: composite_address)", "lang.option_repeated"),
+        ("faker(provider: composite_address, provider: composite_address)", "lang.option_repeated"),
+    ],
+    ids=["two-positional", "both-spellings", "named-twice"],
+)
+def test_the_provider_binding_keeps_its_errors_and_spans(call: str, code: str) -> None:
+    line = "{street_address, city, state, zip} : " + call
+    problems = _codes(line)  # one per group member, all the same refusal
+    assert {p.code for p in problems} == {code}
+    problem = problems[0]
+    assert problem.span is not None
+    written = _program(line).splitlines()[problem.span.line - 1]
+    # The error points at the second spelling: the extra plain value, or the repeated option.
+    starts = "composite_address" if code == "lang.strategy_arguments" else "provider"
+    assert written[problem.span.column - 1 :].startswith(starts)
+    assert (
+        written.index(starts, written.index("faker(")) < problem.span.column - 1
+        or starts == "provider"
+    )
 
 
 # --- a keep entry that is not a name -----------------------------------------------------------
@@ -335,6 +363,44 @@ def test_compile_explain_describes_a_real_address_group(tmp_path: Path, flags: l
         pytest.skip("the pinned engine has no `keep` for address groups yet")
     output = _explain(tmp_path, _keep_columns(), flags)
     assert "named columns" in output
+
+
+_COUNTRY_GROUP = [
+    {
+        "name": name,
+        "strategy": "faker",
+        "provider": "composite_city_state_zip",
+        "coherent_with": [other for other in ("city", "state", "zip") if other != name],
+        "provider_config": {"keep": ["country"]},
+    }
+    for name in ("city", "state", "zip")
+] + [{"name": "country", "strategy": "passthrough"}]
+
+
+def test_an_unrelated_passthrough_column_is_not_a_kept_member() -> None:
+    assert [r["keep"] for r in _records(_COUNTRY_GROUP).values()] == [None] * 4
+
+
+@pytest.mark.parametrize("flags", _FLAGS)
+def test_compile_explain_describes_no_group_note_for_an_unrelated_kept_name(
+    tmp_path: Path, flags: list[str]
+) -> None:
+    output = _explain(tmp_path, _COUNTRY_GROUP, flags)
+    assert "named columns" not in output
+    assert "keeps country" not in output
+
+
+def test_no_consumer_compares_a_strategy_to_the_passthrough_word() -> None:
+    """The role check lives in one place; explain and conversion ask it, they never copy it."""
+    import ast
+
+    src = Path(__file__).resolve().parents[3] / "src" / "decoy"
+    for rel in ("cli/lang/_keep.py", "lang/_convert.py", "lang/groups/__init__.py"):
+        tree = ast.parse((src / rel).read_text(encoding="utf-8"))
+        words = [
+            n for n in ast.walk(tree) if isinstance(n, ast.Constant) and n.value == "passthrough"
+        ]
+        assert words == [], rel
 
 
 def test_a_column_without_keep_has_no_keep_record() -> None:

@@ -168,7 +168,7 @@ GROUP_TOO_SMALL = Code(
 KEEP_NOT_IN_GROUP = Code(
     "lang.keep_not_in_group",
     lambda t, s: t.literal_template(
-        "`keep` names a column that is not in the `{{...}}` group", texts=s
+        "`keep` must name a column of the `{{...}}` group that the provider can keep", texts=s
     ),
 )
 LET_REPEATED = Code(

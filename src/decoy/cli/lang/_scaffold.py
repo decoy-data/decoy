@@ -43,7 +43,7 @@ def expected_marks(config: Mapping[str, Any], review: Mapping[tuple[str, str], s
         for column in table.get("columns", []):
             name = column["name"]
             if name in heads:
-                count += any(member in reviewed for member in heads[name])
+                count += any(member in reviewed for member in heads[name].members)
             elif name not in inside:
                 count += name in reviewed
     return count

@@ -33,13 +33,15 @@ def keep_note(
     value = config.get("keep") if isinstance(config, Mapping) else None
     if column.get("strategy") == "truncate":
         return {"names": [value], "meaning": _TRUNCATE} if value in _ENDS else None
-    # A group note needs a masked member with peers; a lone passthrough column is no group.
+    # A group note needs a masked member with peers. The group, and which of its columns are
+    # kept, is the language's own record of it (`group_heads`); this module decides nothing.
     if not isinstance(value, list) or not column.get("coherent_with"):
         return None
-    from decoy.lang import is_kept_column, keep_supported
+    from decoy.lang import group_heads
 
-    if is_kept_column(column) or not keep_supported(column.get("provider")):
-        return None
-    kept = {c.get("name") for c in columns if is_kept_column(c)}
-    names = [show(n) for n in value if isinstance(n, str) and n in kept]
-    return {"names": names, "meaning": _GROUP} if names else None
+    heads, _ = group_heads(columns)
+    for group in heads.values():
+        if column.get("name") in group.members and column.get("name") not in group.kept:
+            names = [show(n) for n in group.kept]
+            return {"names": names, "meaning": _GROUP} if names else None
+    return None

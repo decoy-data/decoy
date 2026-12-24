@@ -11,7 +11,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Added
 
-- **`keep: [state]` in an address group (GEO-KEEP G3).** `{city, state, zip} : faker(composite_city_state_zip, keep: [state], dtype: string)` keeps the state and draws the city and ZIP code from it. The kept column is written inside the braces and compiles to a `passthrough` entry; all members take one `dtype` (`string` or `large_string`). `decoy convert` writes the same form and refuses a group whose members declare different types. A `keep` name that is not in the group is refused with the new code `lang.keep_not_in_group`. `validate compile --explain` shows what `keep` means for each strategy, and the run card names the two new locality warnings by count. The engine side needs the release that holds GEO-KEEP G0 to G2.
+- **`keep: [state]` in an address group (GEO-KEEP G3).** `{city, state, zip} : faker(composite_city_state_zip, keep: [state], dtype: string)` keeps the state and draws the city and ZIP code from it. The kept column is written inside the braces and compiles to a `passthrough` entry; all members take one `dtype` (`string` or `large_string`). `decoy convert` writes the same form and refuses a group whose members declare different types. A `keep` name that is not in the group, or that the provider cannot keep (only `state` today), is refused with the new code `lang.keep_not_in_group`. `validate compile --explain` shows what `keep` means for each strategy, and the run card names the two new locality warnings by count. The engine side needs the release that holds GEO-KEEP G0 to G2.
 
 ### Changed
 

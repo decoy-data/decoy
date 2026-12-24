@@ -45,7 +45,7 @@ that is not on this page.
 | `lang.shape_wrong_family` | An `as` clause names a shape the strategy cannot read | The hint lists the shapes that fit |
 | `lang.column_repeated` | A column has two rules, or two links | Keep one |
 | `lang.group_too_small` | `{...}` has one column | A group needs at least two masked columns; a column named in `keep` does not count |
-| `lang.keep_not_in_group` | `keep: [...]` names a column that is not inside the braces | Put the column in the group, or remove it from `keep` |
+| `lang.keep_not_in_group` | `keep: [...]` names a column that is not inside the braces, or one the provider cannot keep (only `state` today) | Put the column in the group, or remove it from `keep` |
 | `lang.let_repeated` | A `let` name is defined twice | Rename one |
 | `lang.let_shadows_strategy` | A `let` has a strategy's name | Choose another name |
 | `lang.let_modified` | A `let` name was given options or words | Put them on the `let` line |
