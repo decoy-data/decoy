@@ -64,7 +64,7 @@ def fit(
     parse_dates: list[str] = typer.Option(
         [],
         "--parse-dates",
-        help="Column(s) to parse as datetimes (repeatable). CSV carries no dtype, so date columns must be named explicitly. Not supported with --epsilon.",
+        help="Column(s) of dates with times (repeatable). A column that is not read as dates stops the fit. Not supported with --epsilon.",
     ),
     integer: list[str] = typer.Option(
         [],
@@ -236,6 +236,10 @@ def fit(
     datetime year bins) plus any requested pairwise contingency tables, and
     writes the JSON artifact `type: statistical` generate columns reference
     via `snapshot_file`.
+
+    CSV carries no types, so every column of the header needs one of --integer,
+    --decimal, --date, --text or --parse-dates. A column with none stops the fit
+    before a data row is read.
 
     A file over the row limit (--rows, else the fit.max_rows setting, default
     1,000,000) is fitted on a seeded random sample spread across the whole file.

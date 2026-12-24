@@ -50,7 +50,7 @@ row's plan and are corrected here when the row merges, before the group's pass.
 
 ## Groups
 
-Sixteen groups, 208 checks.
+Sixteen groups, 209 checks.
 
 | # | Group | Ids | Roadmap group | Waits on rows |
 |---|---|---|---|---|
@@ -62,7 +62,7 @@ Sixteen groups, 208 checks.
 | 6 | [Delivery, run result, resume and connectors](#6-delivery-run-result-resume-and-connectors) | DLV-01 to DLV-12 | connect | 24t, 61, 62, 66 (61b, 64, 64b, 85, 86 and 87 are 1.x) |
 | 7 | [Keys and secrets](#7-keys-and-secrets) | KEY-01 to KEY-09 | mask | 24zb, 65, 73, 79 (79b and 83 are 1.x) |
 | 8 | [Unmask, tokenize and the vault](#8-unmask-tokenize-and-the-vault) | REV-01 to REV-12 | mask | 21, 24e, 24zh, 79 |
-| 9 | [Fit and generation](#9-fit-and-generation) | GEN-01 to GEN-16 | generate | 24e, 24f, 24g, 24j, 24l, 24m, 24o, 24s, 24w, 24x, 24y, 24zc |
+| 9 | [Fit and generation](#9-fit-and-generation) | GEN-01 to GEN-17 | generate | 24e, 24f, 24g, 24j, 24l, 24m, 24o, 24s, 24w, 24x, 24y, 24zc |
 | 10 | [Evidence and reports](#10-evidence-and-reports) | EVD-01 to EVD-13 | trust | 21, 24e, 24o, 37, 39, 65, 66 (70 and 72 are 1.x) |
 | 11 | [Exit codes and the output contract](#11-exit-codes-and-the-output-contract) | EXIT-01 to EXIT-09 | run | 17, 24a, 24zf, 61, 62, PRE-FREEZE |
 | 12 | [Local record library and job logs](#12-local-record-library-and-job-logs) | LIB-01 to LIB-10 | library | 34, 35, 37, 39, 40, 41 (30, 36, 38 and 42 are 1.x) |
@@ -384,7 +384,7 @@ null shape and the generation catalog. Engine sections 12 and 13 own the generat
 | GEN-03 | `decoy fit <big file> --text id --text code --text contact --text note --decimal amount=12,2` on a `mask-big` CSV larger than `fit.max_rows`, twice; then `decoy fit <big file> --rows 0 --text id --text code --text contact --text note --decimal amount=12,2` | 0, 1 | A seeded sample from the whole file, the same both times; `--rows 0` is refused | 24x | |
 | GEN-04 | `decoy fit data/t1.csv --epsilon 1 --delta 1e-6 --dp-text note --dp-allow-omit` on a default install; `decoy fit --help` | 3, 0 | A plain message and a next step; the help marks DP as gated | 24g | |
 | GEN-05 | **RC** for the release bundle cell. `decoy fit data/t1.csv --epsilon 1 --delta 1e-6 --dp-text note --dp-allow-omit` on the release bundle's certified runtime | 0 | Admitted; a real DP fit completes on the signed candidate, and the engine admits the bundle row | 24zc | |
-| GEN-06 | `decoy fit data/t1.csv --joint id,amount --joint-max-cells 100 --text id --text code --text contact --text note --decimal amount=12,2`; then `decoy fit data/t1.csv --joint <pair> --joint-max-cells 100 --text id --text code --text contact --text note --decimal amount=12,2` with a pair over the cap | 1, 0 | Refused with `contingency_top_k_kind_unsupported`; a truncated pair warns on stderr and `--json` gains `warnings` | 24w | |
+| GEN-06 | `decoy fit data/t1.csv --joint id,amount --joint-max-cells 100 --text id --text code --text contact --text note --decimal amount=12,2`; then `decoy fit data/t1.csv --joint <pair> --joint-max-cells 100 --text id --text code --text contact --text note --decimal amount=12,2` with a pair over the cap | 1, 1 | Both refused with `contingency_top_k_kind_unsupported`: `data/t1.csv` holds no pair of plain category columns, so no raised cap is accepted on it and the truncated-pair warning is not reached | 24w | |
 | GEN-07 | `decoy run gen-basic --mode generate` | 0 | Numeric columns are numeric; `derived` arithmetic on a `sequence` works | 24j | |
 | GEN-08 | `decoy run gen-basic --mode generate` with a `formula` of `round(a/3)` where `a` is a `sequence` | 0 | Numbers, no nulls. If it still yields nulls, the run must not exit 0 with only a warning | 24y | |
 | GEN-09 | Fit, generate, then `decoy report fidelity data/t1.csv <generated> --generate` | 0 | Null and blank rates carried over and scored; numbers keep source precision | 24l | |
@@ -395,6 +395,7 @@ null shape and the generation catalog. Engine sections 12 and 13 own the generat
 | GEN-14 | `decoy list generate-types`; `decoy list faker-types`; `decoy list codesets`; `decoy list providers`; `decoy list templates` | 0, 0, 0, 0, 0 | The first four read the engine registries; the templates list shows one starter template each for healthcare, banking, insurance, retail, telecom and HR | 24s | |
 | GEN-15 | `decoy run gen-basic --mode generate` with `DECOY_MASTER_KEY` set; `decoy run gen-basic --mode generate` without it | 0, 0 | With a key, `global_settings.seed` does not change generated tables; without, the seeded path is used and the summary says which | 24o | |
 | GEN-16 | `decoy init gen-x --preset generate --json` | 0 | The written YAML carries no stale `mode:` text and validates | 24e | |
+| GEN-17 | `decoy fit data/t1.csv` | 1 | Refused with `fit_columns_undeclared`: the message gives the count of columns and the flags to add, names no column, and no snapshot is written | 24f | |
 
 ## 10. Evidence and reports
 
@@ -557,7 +558,7 @@ checks wait on them. Rows 6, 77, 89, 93 and 94 never hold a group (see "When a g
 | 24c | QA-SCAN-REDACT | SCAN-04 |
 | 24d | QA-SHUFFLE-DET | RUN-05 |
 | 24e | CLI-QA1 | PROJ-15, GATE-12, GATE-13, GATE-19, SCAN-01, SCAN-15, RUN-20, REV-08, GEN-16, EVD-05, EVD-06, EVD-12, EVD-13, CI-01, DOC-02, DOC-04, DOC-09, DOC-10 |
-| 24f | QA-FIT-REDACT | GEN-01, GEN-02 |
+| 24f | QA-FIT-REDACT | GEN-01, GEN-02, GEN-17 |
 | 24g | QA-DP-GATED | GEN-04 |
 | 24j | GEN-C2 | GEN-07 |
 | 24k | GEN-STRICT | GATE-15, GATE-16 |

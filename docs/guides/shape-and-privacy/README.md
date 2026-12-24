@@ -65,7 +65,7 @@ The ones to know before you start:
   measures error against the source's full range. Still open. Blanks are
   scored after engine 0.19.0 (engine #438).
 - A plain snapshot keeps no text label, joint cell or year held by fewer than 10
-  rows (a true/false column is kept as it is), no exact largest or smallest
+  rows (true or false values included), no exact largest or smallest
   number, and no short note word for word. The labels it keeps are still real
   values.
 - On engine 0.19.0, generated columns with identical settings come out

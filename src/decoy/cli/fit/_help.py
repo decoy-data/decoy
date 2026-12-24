@@ -27,9 +27,10 @@ def _dp_refused_hint() -> SafeText:
     return cast(
         "SafeText",
         SafeText.const(
-            "run decoy fit without --epsilon for an exact snapshot (add --include-values to "
-            "sample sensitive columns as categories; the file then holds real data). A DP "
-            "release needs a certified install; see decoy explain differential-privacy."
+            "run decoy fit without --epsilon, with a type flag for each column, for an exact "
+            "snapshot (add --include-values to sample sensitive columns as categories; the "
+            "file then holds real data). A DP release needs a certified install; see decoy "
+            "explain differential-privacy."
         ),
     )
 
@@ -37,27 +38,31 @@ def _dp_refused_hint() -> SafeText:
 FIT_EPILOG = """\
 Examples:
 
-  decoy fit customers.csv \\
-      --integer id --text state --text tier --date signup_date
+  decoy fit customers.csv --date signup_date \\
+      --integer customer_id --text full_name --text email \\
+      --text state --text tier --decimal amount=12,2 --text is_active
     Write customers.snapshot.json next to the source.
 
   decoy fit customers.csv --output snapshot.json --parse-dates signup_date \\
-      --integer id --text state --text tier
+      --integer customer_id --text full_name --text email \\
+      --text state --text tier --decimal amount=12,2 --text is_active
     Treat signup_date as a datetime column.
 
   decoy fit orders.csv --integer quantity --decimal total=12,2 \\
       --date placed=%d/%m/%Y --text zip
-    Declare column types. A declared column is read as text and cast by
+    Declare every column. A declared column is read as text and cast by
     its type, never guessed from its cells. A cell that does not fit
     stops the fit and writes no snapshot.
 
-  decoy fit customers.csv --joint state,tier \\
-      --integer id --text state --text tier --date signup_date
+  decoy fit customers.csv --joint state,tier --date signup_date \\
+      --integer customer_id --text full_name --text email \\
+      --text state --text tier --decimal amount=12,2 --text is_active
     Capture the (state, tier) contingency table so a statistical column
     can use `condition_on`.
 
-  decoy fit customers.csv --joint state,tier --joint-max-cells 100 \\
-      --integer id --text state --text tier --date signup_date
+  decoy fit customers.csv --joint state,tier --joint-max-cells 100 --date signup_date \\
+      --integer customer_id --text full_name --text email \\
+      --text state --text tier --decimal amount=12,2 --text is_active
     Keep up to 100 (state, tier) combinations instead of 25. When the
     cap drops combinations, fit warns on stderr and in --json. Without
     --include-values a raised cap needs both columns to be plain
@@ -69,8 +74,9 @@ Examples:
     range of end. Give the generate column `preserve_values: ["9999-12-31"]`.
     `--date end` works here in place of `--parse-dates end`.
 
-  decoy fit customers.csv --rows 100000 \\
-      --integer id --text state --text tier --date signup_date
+  decoy fit customers.csv --rows 100000 --date signup_date \\
+      --integer customer_id --text full_name --text email \\
+      --text state --text tier --decimal amount=12,2 --text is_active
     Fit on a seeded random sample of 100,000 rows spread across the whole
     file (never the first 100,000). Without --rows the limit is the
     `fit.max_rows` setting in settings.json, default 1,000,000. A file at

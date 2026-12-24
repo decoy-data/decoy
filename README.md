@@ -131,7 +131,7 @@ presets are `minimal`, `hipaa`, `pci`, `gdpr` and `generate`. The file
 | `decoy convert <file>`           | Convert a pipeline between YAML and `.decoy`; the input's kind picks the direction. `-o FILE` writes the result. |
 | `decoy tokenize <path>`          | Replace each `strategy: tokenize` column with a deterministic surrogate. Record the mapping in a local vault. A mask secret is required. |
 | `decoy detokenize <path> <file>` | Reverse a tokenized file from its vault. Fails closed on a missing or wrong vault. |
-| `decoy fit <source.csv>`         | Fit a distribution snapshot of a CSV for `statistical` generate columns. Sensitive columns keep no cell values. |
+| `decoy fit <source.csv>`         | Fit a distribution snapshot of a CSV for `statistical` generate columns, with a type flag for each column. Sensitive columns keep no cell values. |
 | `decoy scan <path>...`           | Profile source files: distributions, PII candidates, cardinality hints. A CSV needs `--has-header` or `--no-header`. |
 | `decoy report show <evidence.json>` | The post-run surface: `show`, `verify`, `fidelity`, `integrity`, `diff` and `vault` over run artifacts. |
 | `decoy ci check [manifest]`      | Run the checks in a `decoy-ci/v1` manifest and write one value-free JSON, SARIF 2.1.0 or Markdown report. |

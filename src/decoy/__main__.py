@@ -92,7 +92,7 @@ Try one of:
   decoy unmask pipeline.yaml masked.csv   Recover fpe columns from a masked file.
   decoy tokenize pipeline.yaml --vault tokens.db   Reversible tokenization: mask tokenize columns + write a local vault.
   decoy detokenize pipeline.yaml tokenized.csv --vault tokens.db   Reverse a tokenized file from the local vault.
-  decoy fit source.csv             Fit a distribution snapshot for statistical generation.
+  decoy fit source.csv             Fit a snapshot for generation, with a type flag for each column.
   decoy init <name>                Scaffold a pipeline in the current project.
   decoy setup                      Set this box's max memory and threads for `decoy run`.
   decoy models list                Show which detector models can run here; `models install ner`.
@@ -612,7 +612,8 @@ class _GuardedGroup(TyperGroup):
 # The generation path in one place: `fit` is in the Generate panel, but `run` and the fidelity
 # report sit in other panels, so a user scanning the panels would not see the three together.
 _ROOT_EPILOG = (
-    "Generate synthetic data: decoy fit source.csv, then decoy run pipeline.yaml, then "
+    "Generate synthetic data: decoy fit source.csv with a type flag for each column, then "
+    "decoy run pipeline.yaml, then "
     "decoy report fidelity <source.csv> <synthetic.csv> --generate. "
     "Details: decoy explain generation."
 )

@@ -29,7 +29,7 @@ signup_date (datetime), is_active (categorical)
 | Flag | Use |
 |---|---|
 | `-o, --output PATH` | Where to write the snapshot. Default is `<source>.snapshot.json`. |
-| `--parse-dates COL` | Treat a column as dates. Repeatable. CSV has no types, so you must name date columns. |
+| `--parse-dates COL` | A column of dates with times. Repeatable. A column that is not read as dates stops the fit. Not allowed with `--epsilon`. |
 | `--integer COL` | Read a column as whole numbers. Repeatable. See [Declare column types](#declare-column-types). Not allowed with `--epsilon`. |
 | `--decimal COL=PRECISION,SCALE` | Read a column as exact decimals. Repeatable. Not allowed with `--epsilon`. |
 | `--date COL[=FORMAT]` | Read a column as calendar dates, `YYYY-MM-DD` or in the format you give. Repeatable. Not allowed with `--epsilon`. |
@@ -46,12 +46,25 @@ only (mode 0600).
 
 ### Declare column types
 
-Without a declaration, `fit` guesses a column's type from its cells. Declare it and the
-column is read as text and cast by that type, never guessed:
+CSV has no types, and `fit` does not guess them. Every column in the header needs exactly one of
+`--integer`, `--decimal`, `--date`, `--text` or `--parse-dates`. If any column has none, `fit`
+stops (exit 1, `fit_columns_undeclared`) before it reads a data row, says how many columns are
+left, and writes nothing. Naming a column in `--joint`, `--fanout` or `--preserve-date` does not
+declare it.
 
 ```bash
 decoy fit orders.csv --integer quantity --decimal total=12,2 --date placed=%d/%m/%Y --text zip
 ```
+
+| The column holds | Flag |
+|---|---|
+| Whole numbers you want to treat as numbers | `--integer COL` |
+| Numbers with a fraction | `--decimal COL=PRECISION,SCALE` |
+| Calendar dates | `--date COL` or `--date COL=FORMAT` |
+| Dates with times | `--parse-dates COL` |
+| Everything else: codes, ZIPs, account numbers, categories, true or false, free text | `--text COL` |
+
+What each declared cell may be:
 
 | Declaration | A cell may be |
 |---|---|
@@ -59,6 +72,7 @@ decoy fit orders.csv --integer quantity --decimal total=12,2 --date placed=%d/%m
 | `--decimal COL=PRECISION,SCALE` | A plain decimal with at most PRECISION digits (38 at most), at most SCALE of them after the point. Not `1e3`, `.5` or `5.`. |
 | `--date COL` | A real calendar date, `YYYY-MM-DD`. |
 | `--date COL=FORMAT` | A real calendar date in FORMAT: `%Y`, `%m` and `%d`, each once, with a separator between them, such as `%d/%m/%Y`. |
+| `--parse-dates COL` | A date, or a date with a time, in one layout for the whole column. See the limits below. |
 | `--text COL` | Any text. Codes keep their leading zeros. |
 
 - A cell that does not fit stops the fit (exit 1, `fit_declared_cell_invalid`) and no
@@ -67,21 +81,46 @@ decoy fit orders.csv --integer quantity --decimal total=12,2 --date placed=%d/%m
   editor: a quoted value can span lines and blank lines are skipped. Neither the message nor
   the JSON names the column or repeats a cell, so the column is named by its flag and position:
   `--decimal column 2` is the second `--decimal` on the command line.
-- A blank cell, `NA`, `NULL` and the other usual missing-value words are missing cells, as
-  for any column.
-- With `--rows`, only the sampled records are read, so a bad cell outside the sample is not
-  seen.
 - `--integer` and `--text` take the whole value as the column name. `--decimal` and `--date`
   split at the last `=`, so declare a date column whose name holds `=` with its format:
   `--date "a=b=%Y-%m-%d"`.
-- Each column takes one declaration, and a column named in `--parse-dates` takes none.
+- A column takes one flag only.
 - A `--date` column takes `--preserve-date`. Write that date as `YYYY-MM-DD`, whatever FORMAT
   the column has:
   `--date end=%d/%m/%Y --include-values --preserve-date end=9999-12-31`.
 - A date before 1677-09-22 or after 2262-04-11 is still a date. The snapshot's `dtype` label
   for that column is then `object`.
 - A decimal cell with more than 15 digits is read as the nearest number a snapshot can hold.
-  A fit without a declaration can differ there, by more than the last digit.
+
+Limits, each with what to do about it:
+
+- **`--parse-dates` reads the layout from the cells** (month first or day first, separators,
+  fraction length, zone spelling). For calendar dates, use `--date COL=FORMAT`, which guesses
+  nothing.
+  - Accepted although not a full date: a time alone (`10:30`) is read as that time on the day
+    the fit runs, so the snapshot differs from day to day. A year or a month (`2026`,
+    `Jan 2026`, `2026Q1`, a four-digit whole number) is read as a date. Declare such a column
+    `--text` or `--integer` unless that is what you want.
+  - Refused, so declare the column `--text`: date-times where only some rows carry a fraction
+    of a second, dates mixed with date-times, offsets that differ between rows (as across a
+    clock change), and a date outside the range above without `--preserve-date`.
+- **Missing values.** A blank cell, `NA`, `N/A`, `NULL`, `nan` and the other usual
+  missing-value words are missing in every column, `--text` included. A column whose real
+  values include such a word (the country code `NA`) loses them.
+- **True or false columns are text.** A value held by fewer than 10 rows is folded into the
+  other count and never generated. `--include-values` keeps it, and the file then holds real
+  data.
+- **Wide files** need one flag per column. Keep such a command in a script.
+- **The header is the first record.** Blank lines above it are skipped. Names are matched
+  exactly, with no trimming and no case folding. An empty or repeated name stops the fit
+  (`fit_header_invalid`), which includes a header that ends in a comma (`a,b,`): remove the
+  comma or name the column.
+- **A column that mixes numbers and text** is `--text`, and its cells are kept as written
+  (`1.50`).
+- **Sampling.** With `--rows`, only the sampled records are read, so a bad cell or a value
+  that is not a date outside the sample is not seen.
+- **`decoy init <csv> --preset generate` still takes types from the cells.** It is a setup
+  command: review the two files it writes before you run them.
 
 ### Placeholder dates
 
@@ -145,9 +184,9 @@ decoy fit customers.csv --rows 100000 --parse-dates signup_date \
 
 | Column kind | When | What is stored |
 |---|---|---|
-| numeric | Number columns | min, max, mean, standard deviation, five percentiles (5, 25, 50, 75, 95), and a 10-bucket histogram |
-| categorical | Text columns with 30 or fewer distinct values, and true/false columns | The 20 most common values with exact counts, plus one "other" count |
-| datetime | Columns named with `--parse-dates` | Earliest date, latest date, and a count per year |
+| numeric | Columns named with `--integer` or `--decimal` | min, max, mean, standard deviation, five percentiles (5, 25, 50, 75, 95), and a 10-bucket histogram |
+| categorical | Text columns with 30 or fewer distinct values, true or false columns included | The 20 most common values with exact counts, plus one "other" count |
+| datetime | Columns named with `--date` or `--parse-dates` | Earliest date, latest date, and a count per year |
 | freetext | Text columns with more than 30 distinct values | Text length statistics only. No content. |
 | joint | Pairs named with `--joint` | A table of how often each pair of values occurs |
 
@@ -181,8 +220,8 @@ A column the profiler does not flag keeps the common part of its values and
 drops the rare part:
 
 - A text category held by fewer than 10 rows is folded into `other_count`. The
-  generated file never holds it. A true/false column is kept as it is, because
-  its two values are public.
+  generated file never holds it. A true or false column is text, so the same
+  floor applies to it.
 - A number column's exact `min` and `max` are replaced. The ends are top and
   bottom coded, so the extreme 10 cells on each side do not set a bound.
 - Dates are stored as year ranges with at least 10 rows each. A lone old date
@@ -430,8 +469,8 @@ Measured results from [the QA record](../../records/2026-11-10-cli-qa-generation
 | A number column with a few fixed values (prices, ratings) | Four price points became 20,000 different values, none of them a real price. With a recorded cell format they keep two decimals but are still spread out: 3,585 values, 0.08% on a real price. | Do not fit it. Generate it as a `categorical` column with the values and weights written out. |
 | A column with blanks | Snapshots from older CLI versions dropped blanks (10% and 90% blank both came out 0%). Current `decoy fit` snapshots record the cell format and keep the blank rate. | See [blanks](#blanks). |
 | A date column | Only the year mix is kept. 66% January became 8%. | Generate dates another way if month or weekday matters. |
-| Codes with leading zeros (zip, account numbers) | Read as numbers; leading zeros are lost (10.9% of generated zips were short). | Not fixable at fit time today. Generate these with `faker` or a format rule. |
-| A text category held by fewer than 10 rows | Folded into `other_count`. It is not stored and not generated. A true/false column is kept as it is. | None needed. Use `--include-values` only if you must keep it. |
+| Codes with leading zeros (zip, account numbers) | Kept when the column is declared `--text`. Declared `--integer`, the zeros are dropped. | Declare codes with `--text`. |
+| A text category held by fewer than 10 rows | Folded into `other_count`. It is not stored and not generated. True or false values included. | None needed. Use `--include-values` only if you must keep it. |
 | A number column's largest or smallest value | Top and bottom coded: the extreme 10 cells on each side do not set `min` or `max`. | None needed. The generated range is a little narrower than the source. |
 | Short free text with 30 or fewer distinct values | Stored as free text: length shape only. Generated text is not the source text. | None needed. Generate the column another way if you need real-looking text. |
 

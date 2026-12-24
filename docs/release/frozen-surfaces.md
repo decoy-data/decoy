@@ -79,6 +79,24 @@ keys of `decoy.mask()` (`ConfigValidationError`) and the `source_label` of `deco
 or configured `decoy report integrity`; the generated-column `from_table` option is admitted like
 `reference_table`; no character is replaced. Readers of evidence and library records written earlier are unchanged.
 
+## `decoy fit` column declarations (NO-INFER-FIT, breaking, pre-release, 2026-12-24)
+
+Exact-mode `decoy fit` takes no column type from a cell. Every column of the CSV header is named
+by exactly one of `--integer`, `--decimal`, `--date`, `--text` or `--parse-dates`, and the header
+is checked before a data row is read. Each refusal exits 1, writes no snapshot and holds counts,
+flags and positions only:
+
+| Code | When | Members |
+|---|---|---|
+| `fit_header_invalid` | a header name is empty, blank or repeated | `invalid_names`, `column_count` |
+| `fit_parse_dates_column_missing` | a `--parse-dates` column is not in the header | none |
+| `fit_columns_undeclared` | a header column has no declaration | `undeclared_count`, `column_count` |
+| `fit_parse_dates_not_dates` | a `--parse-dates` column with a filled cell was not read as dates | `flag`, `position` |
+
+No flag or exit code is added or removed, and the `--json` success shape and the snapshot format do
+not change. `decoy init <csv> --preset generate` and `--epsilon` are not affected. After 1.0,
+undoing this rule would be additive; adding it after 1.0 would need a new MAJOR version.
+
 ## Lookups in a failed or findings `run` (F31)
 
 A `run` that fails, or that completes with findings (exit 4), prints no text derived from an

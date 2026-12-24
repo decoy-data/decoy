@@ -11,7 +11,7 @@ Status: current
 The default text for `dp_stack_uncertified` and `dp_platform_uncertified`. The
 engine code, platform and fingerprint print under `--verbose` and in `--json`.
 No data row was read. To get a snapshot without DP, run `decoy fit` without
-`--epsilon`.
+`--epsilon`, with a type flag for each column.
 
 ### `dp_stack_uncertified` (exit 3)
 
@@ -34,6 +34,45 @@ no longer match the ones that were checked. Run the command again.
 
 `could not read <file> as a CSV.` The text never repeats the parser's message,
 because that message can quote a cell. Check the file's encoding and quoting.
+
+### `fit_columns_undeclared`
+
+```text
+error: [fit_columns_undeclared] 5 source column(s) not declared.
+```
+
+`fit` does not guess column types. Give every column in the header one of `--integer`,
+`--decimal`, `--date`, `--text` or `--parse-dates`. See
+[Declare column types](03-fit-and-generate.md#declare-column-types). `--json` adds
+`undeclared_count` and `column_count`. A misspelled column name is reported first, as
+`fit_declared_column_missing` or `fit_parse_dates_column_missing`.
+
+### `fit_header_invalid`
+
+```text
+error: [fit_header_invalid] the CSV header has 1 empty or repeated column name(s).
+```
+
+A column with an empty, blank or repeated name cannot be declared. Give every column its own
+name in the header row. A header that ends in a comma, such as `a,b,`, has an empty last name:
+remove the comma or name the column. A file with no header row has its first record read as the
+header, so add a header row. `--json` adds `invalid_names` and `column_count`.
+
+### `fit_parse_dates_column_missing`
+
+A column named in `--parse-dates` is not in the CSV header. Names are matched exactly.
+
+### `fit_parse_dates_not_dates`
+
+```text
+error: [fit_parse_dates_not_dates] --parse-dates column 1 was not read as dates.
+```
+
+The column is stored as dates or not at all. The number is the position of that
+`--parse-dates` on the command line. Common causes: date-times where only some rows carry a
+fraction of a second, dates mixed with date-times, offsets that differ between rows, a date
+before 1677-09-22 or after 2262-04-11 without `--preserve-date`, or cells that are not dates.
+Declare calendar dates with `--date COLUMN[=FORMAT]`, or the column with `--text`.
 
 ### `dp_columns_omitted`
 

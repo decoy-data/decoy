@@ -18,7 +18,8 @@ Workflow:
 
   decoy init source.csv --preset generate -o pipeline.yaml
                     Fit the CSV and write a config plus its snapshot file. Or run
-                    `decoy fit source.csv` and write the config by hand.
+                    `decoy fit source.csv` with a type flag for each column and
+                    write the config by hand.
   decoy run pipeline.yaml --rows 5
                     Preview a few rows of every table. Nothing is written.
   decoy run pipeline.yaml

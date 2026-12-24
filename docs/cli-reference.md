@@ -12,7 +12,7 @@ Try one of:
   decoy unmask pipeline.yaml masked.csv   Recover fpe columns from a masked file.
   decoy tokenize pipeline.yaml --vault tokens.db   Reversible tokenization: mask tokenize columns + write a local vault.
   decoy detokenize pipeline.yaml tokenized.csv --vault tokens.db   Reverse a tokenized file from the local vault.
-  decoy fit source.csv             Fit a distribution snapshot for statistical generation.
+  decoy fit source.csv             Fit a snapshot for generation, with a type flag for each column.
   decoy init &lt;name&gt;                Scaffold a pipeline in the current project.
   decoy setup                      Set this box&#x27;s max memory and threads for `decoy run`.
   decoy models list                Show which detector models can run here; `models install ner`.
@@ -46,7 +46,7 @@ $ decoy [OPTIONS] COMMAND [ARGS]...
 * `--show-completion`: Show completion for the current shell, to copy it or customize the installation.
 * `--help`: Show this message and exit.
 
-Generate synthetic data: decoy fit source.csv, then decoy run pipeline.yaml, then decoy report fidelity <source.csv> <synthetic.csv> --generate. Details: decoy explain generation.
+Generate synthetic data: decoy fit source.csv with a type flag for each column, then decoy run pipeline.yaml, then decoy report fidelity <source.csv> <synthetic.csv> --generate. Details: decoy explain generation.
 
 **Commands**:
 
@@ -408,6 +408,10 @@ datetime year bins) plus any requested pairwise contingency tables, and
 writes the JSON artifact `type: statistical` generate columns reference
 via `snapshot_file`.
 
+CSV carries no types, so every column of the header needs one of --integer,
+--decimal, --date, --text or --parse-dates. A column with none stops the fit
+before a data row is read.
+
 A file over the row limit (--rows, else the fit.max_rows setting, default
 1,000,000) is fitted on a seeded random sample spread across the whole file.
 
@@ -430,7 +434,7 @@ $ decoy fit [OPTIONS] SOURCE
 **Options**:
 
 * `-o, --output PATH`: Where to write the snapshot JSON. Default: &lt;source&gt;.snapshot.json.
-* `--parse-dates TEXT`: Column(s) to parse as datetimes (repeatable). CSV carries no dtype, so date columns must be named explicitly. Not supported with --epsilon.
+* `--parse-dates TEXT`: Column(s) of dates with times (repeatable). A column that is not read as dates stops the fit. Not supported with --epsilon.
 * `--integer COLUMN`: Read COLUMN as whole numbers (repeatable). The column is never guessed from its cells; a cell such as 1.0 or a word stops the fit. Not supported with --epsilon.
 * `--decimal COLUMN=PRECISION,SCALE`: Read COLUMN as exact decimals with at most PRECISION digits (38 at most), SCALE of them after the point (repeatable). Not supported with --epsilon.
 * `--date COLUMN[=FORMAT]`: Read COLUMN as calendar dates, YYYY-MM-DD, or in FORMAT built from %Y, %m, %d and separators, such as %d/%m/%Y (repeatable). Not supported with --epsilon.
@@ -455,27 +459,31 @@ $ decoy fit [OPTIONS] SOURCE
 
 Examples:
 
-  decoy fit customers.csv \
-      --integer id --text state --text tier --date signup_date
+  decoy fit customers.csv --date signup_date \
+      --integer customer_id --text full_name --text email \
+      --text state --text tier --decimal amount=12,2 --text is_active
     Write customers.snapshot.json next to the source.
 
   decoy fit customers.csv --output snapshot.json --parse-dates signup_date \
-      --integer id --text state --text tier
+      --integer customer_id --text full_name --text email \
+      --text state --text tier --decimal amount=12,2 --text is_active
     Treat signup_date as a datetime column.
 
   decoy fit orders.csv --integer quantity --decimal total=12,2 \
       --date placed=%d/%m/%Y --text zip
-    Declare column types. A declared column is read as text and cast by
+    Declare every column. A declared column is read as text and cast by
     its type, never guessed from its cells. A cell that does not fit
     stops the fit and writes no snapshot.
 
-  decoy fit customers.csv --joint state,tier \
-      --integer id --text state --text tier --date signup_date
+  decoy fit customers.csv --joint state,tier --date signup_date \
+      --integer customer_id --text full_name --text email \
+      --text state --text tier --decimal amount=12,2 --text is_active
     Capture the (state, tier) contingency table so a statistical column
     can use `condition_on`.
 
-  decoy fit customers.csv --joint state,tier --joint-max-cells 100 \
-      --integer id --text state --text tier --date signup_date
+  decoy fit customers.csv --joint state,tier --joint-max-cells 100 --date signup_date \
+      --integer customer_id --text full_name --text email \
+      --text state --text tier --decimal amount=12,2 --text is_active
     Keep up to 100 (state, tier) combinations instead of 25. When the
     cap drops combinations, fit warns on stderr and in --json. Without
     --include-values a raised cap needs both columns to be plain
@@ -487,8 +495,9 @@ Examples:
     range of end. Give the generate column `preserve_values: ["9999-12-31"]`.
     `--date end` works here in place of `--parse-dates end`.
 
-  decoy fit customers.csv --rows 100000 \
-      --integer id --text state --text tier --date signup_date
+  decoy fit customers.csv --rows 100000 --date signup_date \
+      --integer customer_id --text full_name --text email \
+      --text state --text tier --decimal amount=12,2 --text is_active
     Fit on a seeded random sample of 100,000 rows spread across the whole
     file (never the first 100,000). Without --rows the limit is the
     `fit.max_rows` setting in settings.json, default 1,000,000. A file at

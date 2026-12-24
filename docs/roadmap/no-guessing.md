@@ -87,7 +87,7 @@ the order. Rows marked after V1 touch active V1 work and wait for V1 integration
 | 9 | EXPR-ENGINE rest, GEN-EXPR-ENGINE | `formula`, `derived`, `derived_aggregate`, `grouped_series` and `windowed_date` on DuckDB ([expr-engine.md](expr-engine.md)). | ARROW-MOVE, ORACLE-SPEC | planned |
 | 10 | KEYED-ID-NATIVE and the GEN program | Generation on Arrow and Rust. | NO-OWN-VALUE S3a, GEO-KEEP G2 | planned |
 | 11 | GEN-LEGACY-RETIRE | Delete the whole-table generator. | rows 9 and 10 | planned |
-| 12 | NO-INFER-FIT | `decoy fit` reads declared types. An undeclared column that a learner needs as a number or date is refused with the column name and the line to add. | none | planned |
+| 12 | NO-INFER-FIT | `decoy fit` reads declared types. Every undeclared column is refused with a count and the flags to add; the column name follows in S4-N. | none | planned |
 | 13 | NO-INFER-REPORTS | Report verbs and quality metrics use declared types. | row 4 | planned |
 | 14 | PROFILE-NATIVE | In-run routing and pre-scan use declarations or physical types. CSV stays text until declared. Reviewed setup suggestions and detector verdicts stay. | row 4 | planned |
 | 15 | POSTCHECK-ARROW | Post-mask validation, fidelity report, DP and attack checks and k-anonymity on Arrow or DuckDB. | row 5 | planned |

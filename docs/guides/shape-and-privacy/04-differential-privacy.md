@@ -47,7 +47,7 @@ platform. You do not build this environment yourself, and a normal
 
 ```text
 error: DP fit is not available on this install: it runs only on a certified platform and package set.
-  hint: run decoy fit without --epsilon for an exact snapshot (add --include-values to sample sensitive columns as categories; the file then holds real data). A DP release needs a certified install; see decoy explain differential-privacy.
+  hint: run decoy fit without --epsilon, with a type flag for each column, for an exact snapshot (add --include-values to sample sensitive columns as categories; the file then holds real data). A DP release needs a certified install; see decoy explain differential-privacy.
 ```
 
 The refusal comes before any data row is read: `fit` reads only the CSV header,

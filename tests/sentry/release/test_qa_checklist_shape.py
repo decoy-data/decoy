@@ -1,6 +1,6 @@
 """AT-Q1 to AT-Q8: the CLI QA checklist keeps its shape and names an exit code for each command.
 
-`docs/qa/cli-v1-checklist.md` lists 208 checks in 16 groups. This sentry fails on a table row with
+`docs/qa/cli-v1-checklist.md` lists 209 checks in 16 groups. This sentry fails on a table row with
 the wrong number of cells, an unknown or miscounted exit code, a broken id sequence, a wrong count,
 a row-index entry that names no check, a fixture value in a check cell, a DOC-05 that does not point
 at the journey, and a run template without the `Exit observed` column.
@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[3]
 CHECKLIST = ROOT / "docs" / "qa" / "cli-v1-checklist.md"
 RUN_TEMPLATE = ROOT / "docs" / "qa" / "cli-v1-run-template.md"
 
-EXPECTED_CHECKS = 208
+EXPECTED_CHECKS = 209
 EXPECTED_GROUPS = 16
 CHECK_HEADER = ("Id", "Command", "Exit", "Expected", "Rows", "Pass/fail")
 TEMPLATE_HEADER = ("Id", "Platform", "Exit observed", "Result", "Notes (value-free)")

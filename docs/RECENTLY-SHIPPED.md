@@ -11,6 +11,10 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-24
+
+- NO-INFER-FIT, 1.0 part, built and in review: `decoy fit` refuses every column that no flag declares, from the header alone, and a `--parse-dates` column that is not read as dates. `decoy init --preset generate` keeps its setup-time read. S3 and S4-N stay 1.x.
+
 ## 2026-12-22
 
 - Row ROUTE-OUTPUT-AGREE closed (2026-12-22). `--explain-plan` shows the initial route, and the run card route and the `native` block report what actually ran. Slices: E1 one route plan (engine #1095), E2 the result reports the route and backend that ran (engine #1102), E3 plan-only `explain_pipeline` (engine #1114), engine releases 0.28.18 and 0.28.19 (engine #1120, #1138), C1 the CLI reads the engine route view (CLI #696) and C2 `decoy run --explain-plan` prints the initial plan and stops (CLI #706).

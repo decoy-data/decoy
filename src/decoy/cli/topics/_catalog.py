@@ -402,9 +402,9 @@ def build_topics(transforms_body: Callable[[], str]) -> dict[str, Topic]:
             body=(
                 "DP fit is gated: it runs only on a certified platform and package set.\n"
                 "On any other install `decoy fit --epsilon` exits 3 before reading a data\n"
-                "row. Without --epsilon, `decoy fit` still works and withholds sensitive\n"
-                "column values by default and floors the other columns at 10 rows; add\n"
-                "--include-values to keep them.\n\n"
+                "row. Without --epsilon, `decoy fit` still works, with a type flag for each\n"
+                "column. It withholds sensitive column values by default and floors the\n"
+                "other columns at 10 rows; add --include-values to keep them.\n\n"
                 "`decoy fit` captures a distribution snapshot that `type: statistical`\n"
                 "generate columns sample from. --epsilon selects a second, disjoint mode\n"
                 "that fits a dps-marginal/v3 release through the engine's OpenDP-backed\n"
