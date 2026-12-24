@@ -167,6 +167,12 @@ def test_an_old_form_decision_row_gets_the_merge_main_hint():
     assert hc.OLD_FORM_HINT in hc.compare(found, {}, lambda _k: True)
 
 
+def test_the_hint_is_not_shown_for_a_problem_in_another_marker():
+    found = scan({"docs/a.md": "(owner 2026-12-10) x", "docs/b.md": "Codex"})
+    base = {"docs/a.md::owner-tag": {"count": 1}}
+    assert hc.OLD_FORM_HINT not in hc.compare(found, base, lambda _k: True)
+
+
 def test_a_line_with_two_hits_of_one_marker_counts_once():
     found = scan({"docs/a.md": "Codex and Claude"})
     assert hc.counts(found) == {"docs/a.md::agent-name": 1}

@@ -181,18 +181,20 @@ def compare(
     """Problems for the baseline keys `selected` picks: a count may fall and may never rise."""
     now = counts(findings)
     problems: list[str] = []
+    old_form = False
     for key in sorted({*now, *(k for k in entries if selected(k))}):
         have, allowed = now.get(key, 0), int(entries.get(key, {}).get("count", 0))
         path, marker = key.split("::")
         if have > allowed:
             problems.append(f"{path}: {marker} on {have} lines, the baseline allows {allowed}")
             problems += [f.render() for f in findings if f.key == key]
+            old_form = old_form or marker == "owner-tag"
         elif have < allowed:
             problems.append(
                 f"{path}: {marker} fell from {allowed} to {have}; write the baseline back with "
                 "`python scripts/release/hygiene_check.py baseline`"
             )
-    if problems and any(key.endswith("::owner-tag") for key in now):
+    if old_form:
         problems.append(OLD_FORM_HINT)
     return problems
 
