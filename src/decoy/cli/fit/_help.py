@@ -91,7 +91,8 @@ Examples:
     with --epsilon.
 
   decoy fit customers.csv --epsilon 1.0 --delta 1e-6 \\
-      --dp-number amount:0:500 --dp-text state --dp-flag is_active
+      --dp-number amount:0:500 --dp-text state --dp-flag is_active \\
+      --dp-allow-omit
     Differentially private release (dps-marginal/v3), certified installs
     only (see decoy explain differential-privacy): every declared
     column is released under one (epsilon, delta) budget through OpenDP.
