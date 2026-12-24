@@ -4,15 +4,11 @@
 language and, in the engine config, one entry per column: the masked members carry the call and
 `coherent_with`, and each kept column is a plain `passthrough` entry outside `coherent_with`.
 Lowering, conversion, the scaffold's mark count and `compile --explain` all read the group through
-this module, so they cannot disagree on who is in a group.
-
-The `keep` of an address group names columns that stay as they are. The `keep` of `truncate` is a
-word (`head` or `tail`) that says which end of the value stays. `keep_note` tells them apart.
-"""
+this module, so they cannot disagree on who is in a group."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from decoy.lang import _ast as nodes
@@ -22,12 +18,6 @@ from decoy.lang._errors import ConvertError
 KEEP_OPTION = "keep"
 KEPT_STRATEGY = "passthrough"
 _KEPT_FIELDS = frozenset({"name", "strategy", "dtype"})
-
-_GROUP_MEANING = (
-    "the named columns are preserved: they pass through unchanged and the masked members of the "
-    "group are drawn to agree with them"
-)
-_TRUNCATE_MEANING = "retains part of the input value: its first or last characters"
 
 
 # --- lowering ----------------------------------------------------------------------------------
@@ -125,20 +115,4 @@ def _check_group(
             raise ConvertError(CONVERT_DIFFERS, f"{path}.columns[{by_name[name]}].dtype")
 
 
-# --- explain -----------------------------------------------------------------------------------
-
-
-def keep_note(column: Mapping[str, Any], show: Callable[[str], str] = str) -> dict[str, Any] | None:
-    """What a column's `keep` option does, or None when it has none.
-
-    `names` holds the option's words or column names through `show`, the display rule."""
-    config = column.get("provider_config")
-    if not isinstance(config, Mapping) or KEEP_OPTION not in config:
-        return None
-    value = config[KEEP_OPTION]
-    names = [show(str(n)) for n in (value if isinstance(value, list) else [value])]
-    meaning = _TRUNCATE_MEANING if column.get("strategy") == "truncate" else _GROUP_MEANING
-    return {"names": names, "meaning": meaning}
-
-
-__all__ = ["group_heads", "keep_note", "keep_split", "lowered_member"]
+__all__ = ["group_heads", "keep_split", "lowered_member"]

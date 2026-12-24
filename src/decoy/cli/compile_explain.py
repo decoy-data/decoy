@@ -56,6 +56,7 @@ from decoy._safe_slots import path_slot
 from decoy.cli import gen
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.io import pipeline_argument, resolve_pipeline
+from decoy.ui.keep_note import keep_note
 from decoy.ui.output import OutputMode, emit_error, emit_json, error_context, setup_output
 from decoy.ui.summary import column_draw, column_namespace
 from decoy.ui.table import make_table
@@ -428,8 +429,6 @@ def _extract_tables_info(raw: dict) -> list[dict]:
     keep (what a `keep` option means for the strategy, or None) and rationale. The rationale
     separates a declared strategy from none; Decoy does not assign strategies.
     """
-    from decoy.lang import keep_note
-
     tables = raw.get("tables") or []
     result = []
     for table in tables:

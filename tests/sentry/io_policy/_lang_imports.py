@@ -39,8 +39,6 @@ IMPORT_PAIRS: dict[str, tuple[frozenset[str], str | None]] = {
         ),
         None,
     ),
-    # `compile --explain` says what a column's `keep` means; the helper is the language's group API.
-    "decoy.cli.compile_explain": (frozenset({"keep_note"}), "_extract_tables_info"),
     "decoy.ci.rule_codes": (frozenset({"CODES"}), "validation_codes"),
 }
 
