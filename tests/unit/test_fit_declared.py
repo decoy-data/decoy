@@ -95,6 +95,7 @@ def test_one_column_is_declared_once() -> None:
         ([("--integer", ["a"]), ("--decimal", ["a=5,2"])], []),
         ([("--text", ["a", "a"])], []),
         ([("--date", ["a"])], ["a"]),
+        ([], ["a", "a"]),
     ]
     for operands, parse_dates in cases:
         with pytest.raises(_FitUsageError) as refused:
@@ -113,6 +114,11 @@ def test_one_column_is_declared_once() -> None:
         (
             ["--parse-dates", "z", "--parse-dates", "a", "--date", "a"],
             "--date column 1 is already declared by --parse-dates column 2.",
+            ("--parse-dates", 2),
+        ),
+        (
+            ["--parse-dates", "z", "--parse-dates", "a", "--parse-dates", "a"],
+            "--parse-dates column 3 is already declared by --parse-dates column 2.",
             ("--parse-dates", 2),
         ),
     ],

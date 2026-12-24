@@ -133,7 +133,9 @@ def _parse_declared(
     """The `(flag, operands)` declarations, each column once across them and `--parse-dates`."""
     seen: dict[str, tuple[str, int]] = {}
     for position, column in enumerate(parse_dates, start=1):
-        seen.setdefault(column, ("--parse-dates", position))
+        if column in seen:
+            raise _duplicate_declaration("--parse-dates", position, seen[column])
+        seen[column] = ("--parse-dates", position)
     declared: list[DeclaredColumn] = []
     for flag, specs in operands:
         for position, spec in enumerate(specs, start=1):
