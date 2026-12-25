@@ -72,7 +72,15 @@ SMOKE_STEPS = (
     "slot_verify",
     "cleanup",
 )
-PUBLISHED_STEPS: tuple[str, ...] = ()
+# The published smoke: the set and the channel document are proved first, then the candidate
+# steps run on the downloaded set, then a second home installs online.
+PUBLISHED_STEPS = (
+    "published_set",
+    "channel_document",
+    *SMOKE_STEPS[:-1],
+    "online_install",
+    SMOKE_STEPS[-1],
+)
 # Targets the smoke refuses and the log never takes this cycle, with the reason (5.4, Q5).
 GATED_TARGETS = {
     "windows-x86_64": "Windows is gated off this cycle (decoy.distribution.targets) and "

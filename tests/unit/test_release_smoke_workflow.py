@@ -340,9 +340,19 @@ def test_sums_must_match_the_candidate_record_not_themselves(candidate_set, caps
 def test_swapped_bundle_after_candidate_compare_fails_install(
     candidate_set, capsys, monkeypatch
 ) -> None:
+    # The smoke prints none of the installer's text, so the reason is read from the child.
+    said: list[str] = []
+    real_run = subprocess.run
+
+    def keeping_run(*args, **kwargs):
+        done = real_run(*args, **kwargs)
+        said.append(done.stderr)
+        return done
+
+    monkeypatch.setattr(subprocess, "run", keeping_run)
     rc, summary, err = _run(candidate_set.argv, capsys)
     assert rc == 1 and summary["steps"]["install"] == "fail"
-    assert "checksum MISMATCH" not in err, "the unswapped fake bundle passes the checksum"
+    assert "checksum MISMATCH" not in said[-1], "the unswapped fake bundle passes the checksum"
     compare = smoke_candidate._Candidate.candidate
 
     def compare_then_swap(self) -> None:
@@ -359,7 +369,8 @@ def test_swapped_bundle_after_candidate_compare_fails_install(
         "install": "fail",
         "cleanup": "pass",
     }
-    assert "checksum MISMATCH" in err
+    assert "checksum MISMATCH" in said[-1]
+    assert "installer: exit status 1" in err and "checksum MISMATCH" not in err
 
 
 @needs_host

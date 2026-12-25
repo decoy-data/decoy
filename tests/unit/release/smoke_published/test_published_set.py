@@ -47,7 +47,7 @@ def test_one_changed_bundle_with_rewritten_sums(release, capsys) -> None:  # noq
     path.write_bytes(path.read_bytes() + b"x")
     sums = fx.path("SHA256SUMS")
     sums.write_text(sums.read_text().replace(old, hashlib.sha256(path.read_bytes()).hexdigest()))
-    _refused(release, capsys, "candidate_sidecar_invalid")
+    _refused(release, capsys, "candidate_set_mismatch")
 
 
 def test_a_substitute_set_signed_by_the_same_key(release, capsys) -> None:  # noqa: F811
@@ -65,7 +65,10 @@ def test_a_repacked_set_that_verifies_is_not_the_approved_one(release, capsys) -
     fx = release.fx
     path = fx.path(release.bundle)
     before = path.read_bytes()
-    write_tar(path, read_tar(path))
+    members = read_tar(path)
+    for info, _ in members:
+        info.mtime += 1
+    write_tar(path, members)
     assert path.read_bytes() != before
     fx.refresh("primaries")
     _refused(release, capsys, "smoke_published_mismatch")

@@ -45,6 +45,9 @@ with the candidate's own installer from a copy of the tarball, then runs `decoy 
 `decoy doctor --json`, `packaging_tools/smoke/native.yaml` (which must take the native route) and
 the bundled `minimal` template. It prints one `decoy-release-smoke/v1` summary on stdout for
 `scripts/release/record_smoke.py`. Exit 0 all passed, 1 a step failed, 2 usage.
+
+Published mode (`--from-published`) smokes what a user downloads from the public release; see
+`packaging_tools/smoke_published.py`.
 """
 
 from __future__ import annotations
@@ -267,6 +270,11 @@ def _install(
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    # Tested before the candidate flags: the published mode shares `--target` with them.
+    if "--from-published" in argv:
+        from packaging_tools.smoke_published import published_main
+
+        return published_main(argv, serve=_serve)
     if any(arg.split("=", 1)[0] in _CANDIDATE_FLAGS for arg in argv):
         from packaging_tools.smoke_candidate import candidate_main
 
