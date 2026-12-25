@@ -9,34 +9,6 @@
    "count": 1,
    "reason": "existing review history lines, swept by the content slices"
   },
-  "docs/RECENTLY-SHIPPED.md::agent-name": {
-   "count": 31,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/RECENTLY-SHIPPED.md::gate-round": {
-   "count": 3,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/RECENTLY-SHIPPED.md::owner-addressed": {
-   "count": 7,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/RECENTLY-SHIPPED.md::owner-tag": {
-   "count": 4,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/RECENTLY-SHIPPED.md::verdict": {
-   "count": 4,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/ROADMAP.md::owner-addressed": {
-   "count": 2,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/ROADMAP.md::owner-tag": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
   "docs/archive/2026-11-18-roadmap-before-split.md::agent-name": {
    "count": 5,
    "reason": "existing review history lines, swept by the content slices"
@@ -53,117 +25,17 @@
    "count": 1,
    "reason": "existing review history lines, swept by the content slices"
   },
-  "docs/roadmap/2.0-holding.md::owner-tag": {
-   "count": 3,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/corrective/cli-language.md::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/corrective/file-access.md::owner-addressed": {
-   "count": 2,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/corrective/leak.md::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/corrective/platform.md::owner-addressed": {
-   "count": 2,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
   "docs/roadmap/decisions.md::agent-name": {
    "count": 1,
    "reason": "existing review history lines, swept by the content slices"
   },
-  "docs/roadmap/decisions.md::owner-addressed": {
-   "count": 4,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/expr-engine.md::owner-tag": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/config.md::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/config.md::owner-tag": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
   "docs/roadmap/groups/connect.md::agent-name": {
-   "count": 4,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/connect.md::gate-round": {
    "count": 1,
    "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/connect.md::owner-tag": {
-   "count": 2,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/generate.md::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/generate.md::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/generate.md::owner-tag": {
-   "count": 11,
-   "reason": "existing owner text lines, swept by the content slices"
   },
   "docs/roadmap/groups/health.md::agent-name": {
-   "count": 3,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/health.md::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/health.md::owner-addressed": {
-   "count": 2,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/health.md::owner-tag": {
-   "count": 13,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/library.md::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/library.md::gate-round": {
    "count": 2,
    "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/library.md::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/library.md::owner-tag": {
-   "count": 3,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/library.md::verdict": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/mask.md::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/mask.md::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/mask.md::owner-tag": {
-   "count": 28,
-   "reason": "existing owner text lines, swept by the content slices"
   },
   "docs/roadmap/groups/release.md::agent-name": {
    "count": 2,
@@ -173,145 +45,17 @@
    "count": 1,
    "reason": "existing review history lines, swept by the content slices"
   },
-  "docs/roadmap/groups/release.md::owner-addressed": {
-   "count": 5,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/release.md::owner-tag": {
-   "count": 15,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
   "docs/roadmap/groups/run.md::agent-name": {
-   "count": 5,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/run.md::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/run.md::owner-tag": {
-   "count": 24,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/scan.md::agent-name": {
    "count": 1,
    "reason": "existing review history lines, swept by the content slices"
   },
-  "docs/roadmap/groups/scan.md::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/scan.md::owner-tag": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/scan.md::verdict": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/trust.md::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/trust.md::verdict": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/inbox.md::agent-name": {
-   "count": 3,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/inbox.md::owner-addressed": {
-   "count": 7,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/inbox.md::owner-tag": {
-   "count": 2,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/platform-parked.md::agent-name": {
+  "docs/roadmap/releases-1x.md::agent-name": {
    "count": 6,
    "reason": "existing review history lines, swept by the content slices"
   },
-  "docs/roadmap/platform-parked.md::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/platform-parked.md::owner-tag": {
-   "count": 3,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/platform-parked.md::verdict": {
-   "count": 2,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/post-1.0-plan.md::owner-addressed": {
-   "count": 3,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/post-1.0-plan.md::owner-tag": {
-   "count": 4,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/release-gates.md::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/release-gates.md::owner-tag": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/releases-1x.md::agent-name": {
-   "count": 9,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/releases-1x.md::gate-round": {
-   "count": 5,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/releases-1x.md::owner-addressed": {
-   "count": 8,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/releases-1x.md::owner-tag": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/releases-1x/section-2.md::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/releases-1x/section-3.md::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
   "docs/roadmap/row-detail.md::agent-name": {
-   "count": 12,
+   "count": 11,
    "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/row-detail.md::owner-addressed": {
-   "count": 4,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/row-detail.md::owner-tag": {
-   "count": 12,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/sources.md::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/roadmap/working-rules.md::agent-name": {
-   "count": 2,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/working-rules.md::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/working-rules.md::owner-tag": {
-   "count": 5,
-   "reason": "existing owner text lines, swept by the content slices"
   },
   "pyproject.toml::owner-addressed": {
    "count": 1,
