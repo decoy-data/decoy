@@ -371,6 +371,6 @@ def test_the_current_directory_is_a_usable_destination(release_pins, tmp_path, m
     here.mkdir()
     monkeypatch.chdir(here)
     release_evidence.write_sign_inputs(
-        Path("."), run_id=1, version="1.0.0", created_at=CREATED, live=None
+        Path(), run_id=1, version="1.0.0", created_at=CREATED, live=None
     )
     assert _files(here) == {"sign-inputs.json"}
