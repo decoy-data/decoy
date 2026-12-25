@@ -11,6 +11,10 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-25
+
+- Row GEO-KEEP closed (2026-12-25). Address masking can keep the state: `keep: [state]` on an address group keeps the source state and draws the city, ZIP code and street from it. Addresses come from the full GeoNames table, which changes masked output once. The memory that address masking uses no longer grows with the number of different addresses. Slices: engine #1142, #1143, #1148 and #1170 (releases 0.28.20 and 0.28.21), CLI #720 and the pin #727. Checked end to end on engine 0.28.21 on the Python path with 200,002 rows: each state is kept, no known address keeps its own street, city or ZIP code, two runs give the same output, and a row with an empty or unknown state is masked and counted in a warning.
+
 ## 2026-12-25: closed rows moved out of the group tables
 
 53 closed rows left their group tables on 2026-12-25. Each entry below is the row as it stood, so its
