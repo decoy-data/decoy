@@ -83,6 +83,12 @@ class ReleaseCode(enum.Enum):
     # release_evidence.py and release_inventory.py: what one run hands to the next.
     release_evidence_invalid = "release_evidence_invalid"
     release_inventory_mismatch = "release_inventory_mismatch"
+    # scripts/release/_rel_run.py and _rel_version.py: the dispatched run and its documents.
+    run_identity_mismatch = "run_identity_mismatch"
+    publish_prerelease_refused = "publish_prerelease_refused"
+    publish_version_refused = "publish_version_refused"
+    rollback_refused = "rollback_refused"
+    rollback_key_rotated = "rollback_key_rotated"
 
 
 _VALUES = frozenset(member.value for member in ReleaseCode)
