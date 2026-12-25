@@ -468,12 +468,47 @@ def check_stage_identity(stage: Path) -> None:
         raise StepFailed("release_identity_mismatch")
 
 
+def _internal_paths(tarball: Path) -> list[str]:
+    """One line per member of ``tarball`` that the release hygiene rule denies. The rule and the
+    archive reader are `scripts/release/hygiene_check.py`'s, so no pattern is repeated here."""
+    spec = importlib.util.spec_from_file_location(
+        "hygiene_check",
+        Path(__file__).resolve().parents[1] / "scripts" / "release" / "hygiene_check.py",
+    )
+    if spec is None or spec.loader is None:
+        raise StepFailed("bundle_internal_file")
+    checker = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = checker  # its dataclasses look their module up while it loads
+    spec.loader.exec_module(checker)
+    rules = checker.load_rules(REPO_ROOT / checker.RULES)
+    return [finding.render() for finding in checker.archive_findings([tarball], rules)]
+
+
+def _refuse_internal_paths(tarball: Path) -> None:
+    """Remove the archive and its checksum, and refuse, unless the rule was read and matched no
+    member. A finding names a path only, never file content."""
+    try:
+        found: list[str] | None = _internal_paths(tarball)
+    except (OSError, ValueError, KeyError, TypeError, tarfile.TarError):
+        found = None
+    if found == []:
+        return
+    tarball.unlink(missing_ok=True)
+    tarball.with_name(tarball.name + ".sha256").unlink(missing_ok=True)
+    for line in found or []:
+        print(line, file=sys.stderr, flush=True)
+    raise StepFailed("bundle_internal_file")
+
+
 def finish_bundle(stage: Path, *, out_dir: Path, private_key=None) -> dict[str, Path]:
     """Sign (optionally) and pack a stage into the deterministic ``.tar.gz`` with its ``.sha256``
     and ``.sig``. Version and target come from the stage's own ``manifest.json``.
 
     Without ``private_key`` (a dry/unsigned build) the manifest stays unsigned and no tarball
-    signature is produced -- useful for a local smoke that does its own signing."""
+    signature is produced -- useful for a local smoke that does its own signing.
+
+    Every release path packs here, so the packed archive is checked against ``ci/hygiene.toml``
+    before its checksum and signature are written."""
     check_stage_identity(stage)
     man_bytes = (stage / manifest_mod.MANIFEST_NAME).read_bytes()
     man = json.loads(man_bytes)
@@ -501,6 +536,7 @@ def finish_bundle(stage: Path, *, out_dir: Path, private_key=None) -> dict[str, 
         _deterministic_tar_gz(stage, tarball)
     finally:
         stage_sig.unlink(missing_ok=True)
+    _refuse_internal_paths(tarball)
     sha = manifest_mod.sha256_file(tarball)
     sha_path = tarball.with_name(tarball.name + ".sha256")
     sha_path.write_bytes(manifest_mod.checksum_line(sha, tarball.name))
