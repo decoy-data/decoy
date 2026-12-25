@@ -58,17 +58,6 @@ def _code(error: ValueError) -> StepFailed:
     return StepFailed(text if text in _CODES else "release_tool_failed")
 
 
-def _git_text(tail: list[str]) -> str:
-    git = shutil.which("git")
-    if git is None:
-        raise StepFailed("release_tool_failed")
-    # The checkout is the working directory: `_run_tool` accepts these two shapes only there.
-    done = _rel_inputs._run_tool([git, *tail], cwd=_rel_inputs.ROOT)
-    if done.returncode != 0:
-        raise StepFailed("release_tool_failed")
-    return str(done.stdout).strip()
-
-
 def _check_statement_committed(root: Path) -> None:
     """The rotation statement is read from disk and embedded in the signed set, so when it exists
     it must be a committed file of this checkout, not an untracked or ignored one."""
@@ -80,7 +69,7 @@ def _check_statement_committed(root: Path) -> None:
     except ValueError:
         raise StepFailed("release_identity_mismatch") from None
     status = ["status", "--porcelain", "--untracked-files=all", "--ignored", "--", str(relative)]
-    if _git_text(status):
+    if _rel_inputs.git_text(status):
         raise StepFailed("release_identity_mismatch")
 
 
@@ -88,10 +77,10 @@ def _resolve_identity() -> SetIdentity:
     """The identity of the checkout: its commit, which must have no tracked change, the engine tag
     of `pyproject.toml` and the engine commit of the dev lock."""
     root = _rel_inputs.ROOT
-    head = _git_text(["rev-parse", "--verify", "HEAD"])
+    head = _rel_inputs.git_text(["rev-parse", "--verify", "HEAD"])
     if len(head) != _SHA40_LEN or not all(c in "0123456789abcdef" for c in head):
         raise StepFailed("release_identity_mismatch")
-    if _git_text(["status", "--porcelain", "--untracked-files=no"]):
+    if _rel_inputs.git_text(["status", "--porcelain", "--untracked-files=no"]):
         raise StepFailed("release_identity_mismatch")
     _check_statement_committed(root)
     return SetIdentity(

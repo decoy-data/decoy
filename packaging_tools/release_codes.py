@@ -71,3 +71,9 @@ class ReleaseCode(enum.Enum):
     # scripts/release/_rel_chain.py and _rel_key.py: the version chain and the signing key.
     version_chain_mismatch = "version_chain_mismatch"
     sign_key_mismatch = "sign_key_mismatch"
+    # scripts/release/rel_commands/preflight.py: may this tag run build a release.
+    release_ref_refused = "release_ref_refused"
+    release_off_main = "release_off_main"
+    # packaging_tools/release_net.py and scripts/release/_rel_host.py.
+    release_fetch_failed = "release_fetch_failed"
+    publish_release_conflict = "publish_release_conflict"

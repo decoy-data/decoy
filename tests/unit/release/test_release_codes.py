@@ -22,9 +22,11 @@ WALKED = (
     "packaging_tools/smoke_install.py",
     "packaging_tools/_verified_install.py",
     "packaging_tools/build_bundle.py",
+    "packaging_tools/release_net.py",
     "packaging_tools/smoke_*.py",
     "packaging_tools/smoke/*.py",
     "scripts/release/_rel_*.py",
+    "scripts/release/rel_commands/*.py",
 )
 # Files that raise their codes as `ValueError("<code>")` instead of `StepFailed`.
 VALUE_ERROR_FILES = {"candidate.py", "release_expectations.py"}
