@@ -208,3 +208,36 @@ def test_a_missing_token_a_missing_brief_and_a_wrong_inbox_each_refuse_with_78(b
     assert box.run([str(box.root / "nope.md"), *args[1:]], env).returncode == 78
     assert box.run(local, {**env, "QA_INBOX": "/elsewhere"}).returncode == 78
     assert not (box.root / "out" / "args").exists()
+
+
+SETTINGS_DIR = ".cl" + "aude"  # in two parts, so this file names no tool folder
+MANAGED = "/etc/" + "claude-code/managed-settings.json"
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        f"home/{SETTINGS_DIR}/settings.json",
+        f"home/{SETTINGS_DIR}/settings.local.json",
+        "managed-settings.json",
+    ],
+)
+def test_an_agent_settings_file_refuses_before_the_agent(box: Box, rel: str) -> None:
+    """Each of the three settings paths is refused; the same box without the file runs the agent."""
+    text = box.script.read_text()
+    moved = {'home=$(dirname "$inbox")\n': f"home={box.root / 'home'}\n"}
+    moved[MANAGED] = str(box.root / "managed-settings.json")
+    for old, new in moved.items():
+        assert old in text, old
+        text = text.replace(old, new)
+    box.script.write_text(text)
+    args, env = linux_call()
+    local = box.local(args, "/opt/qa")
+    planted = box.root / rel
+    planted.parent.mkdir(parents=True, exist_ok=True)
+    planted.write_text("{}\n")
+    done = box.run(local, env)
+    assert done.returncode == 78 and b"an agent settings file exists" in done.stderr
+    assert not (box.root / "out" / "args").exists()
+    planted.unlink()
+    assert box.run(local, env).returncode == 0

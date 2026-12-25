@@ -9,8 +9,8 @@ The CLI gets the refusal after R-c and the repin. SUB-RUN later replaces the ref
 
 **CLI-DIALECT, CLI-FMT, CONFIG-EXPLICIT (rows 19 to 22).** UX map Q20 (run-confirmed) and section
 3.9. Decided (2026-11-05 night): "explicit config is important." Today `has_header` is optional with
-default true (`E:config/_sources.py:95-101`). The parked CLI branch `claude/enterprise-hardening`
-(archive tag `archive/claude/enterprise-hardening`, `17bb5006`) has a fixed-width writer that stays
+default true (`E:config/_sources.py:95-101`). The parked CLI enterprise-hardening work
+(kept under an archive tag at `17bb5006`) has a fixed-width writer that stays
 parked; fixed-width output is V1 through CLI-FMT.
 
 **CI lanes (rows 1 to 5).** Plan `P:docs/plans/2026-11-05-ci-lanes.md` (merged as platform #187,
@@ -180,52 +180,7 @@ can trail S3. F44 known SBOM follow-ups: `sbom.sh` line 96 `cd` stderr can name 
 CLI root `version` is not checked in the completeness check; lock-mode refusal prints lock package
 names (open question).
 
-## REPO-CLEANUP branch holds
+## Branch dispositions
 
-Row: REPO-CLEANUP (`docs/roadmap/groups/health.md`). This table holds the dispositions that were in the
-retired branch register. The `branch-analysis` and `branch-prune` tools read it to find
-branches that stay on the remote until a maintainer releases them (class K-owner). Each row is one repo
-and one full branch name. Repo is `engine` or `cli`. Disposition is one of:
-
-- `keep`: an explicit keep. The branch stays until a maintainer releases it.
-- `hold`: an unresolved compare, fold, replay or conditional retire decision. The branch stays until
-  the named decision is made and recorded here.
-- `release`: the register's unconditional retire. No hold; the branch is deleted or archived by the
-  normal rules.
-
-The citing text in this table never counts as a roadmap citation of a branch. A hold is released by
-changing its row to `release` in a reviewed PR that records the decision in the reason cell.
-Platform branches are out of scope; the platform half of a shared branch name is not listed. Platform
-branches are in the platform pause record. The live list of every branch in every repo, with a category
-and a suggested action for each, is `BRANCH-LIST.md` in the private vault (kept current from branch-watch).
-
-Not on the remote on 2026-12-25 (their rows below stay as the record): engine
-`feat/file-access-policy`, `feat/file-access-integrated-wip`, `feat/file-access-sink-coverage`,
-`feat/f13-e1-file-secret-permissions`, `plan/b6-vault-crypto-remediation`, `plan/cdf-exact-arithmetic`
-and the `sharp-goodall`, `laughing-galileo` and `youthful-ride` rows; CLI `plan/f43-ci-integration` and
-the `eager-clarke` row.
-
-| Repo | Branch | Disposition | Owner | Reason |
-|---|---|---|---|---|
-| engine | `claude/sharp-goodall-ikag71` | hold | REPO-CLEANUP | superseded A-4 draft (PR #333, closed); per-branch check first, then delete |
-| engine | `feat/file-access-policy` | hold | REPO-CLEANUP | superseded A-4 work; cleanup candidate, check before delete |
-| engine | `feat/file-access-integrated-wip` | hold | REPO-CLEANUP | superseded A-4 work; cleanup candidate, check before delete |
-| engine | `feat/file-access-sink-coverage` | hold | REPO-CLEANUP | superseded A-4 work; cleanup candidate, check before delete |
-| engine | `claude/laughing-galileo-h18woa` | hold | REPO-CLEANUP | superseded A-4 work; cleanup candidate, check before delete |
-| engine | `claude/youthful-ride-0azacx` | hold | REPO-CLEANUP | earlier copy of the native-release workflow (`e780df30`); compare with #353, then retire |
-| engine | `claude/v2-warehouse-sources-and-tokenization-vault` | hold | WAREHOUSE.1, WAREHOUSE.2 | warehouse connectors (home F01 and F02, fold into them); high lost-work risk; drop the tokenize and vault halves only when both rows are re-planned (`releases-1x.md` still-to-do item 2) |
-| engine | `fix/faker-40-31-migration` | hold | REPO-CLEANUP | mimesis rebinding regression tests (`e68b66c1`), no merge base; replay by patch after R1 (D-4) |
-| engine | `feat/b6-batch-vault-writer-engine` | hold | REPO-CLEANUP | B-6 batch vault writer (`e3c539d6`); to be decided: fold into the B-6 core chain or retire |
-| engine | `feat/f13-e1-file-secret-permissions` | release | REPO-CLEANUP | shipped inside A-4 (`37f43e47`) |
-| engine | `plan/b6-vault-crypto-remediation` | hold | REPO-CLEANUP | B-6 crypto plan (`91488afb`); retire after B-6 core merges |
-| engine | `plan/cdf-exact-arithmetic` | release | REPO-CLEANUP | built as #363 (`f89f4ab7`) |
-| engine | `plan/slice0` | hold | REPO-CLEANUP | slice 0 plans (`3a49b782`); retire after slice 0 merges |
-| engine | `plan/route-coverage-ph2` | keep | REPO-CLEANUP | route-coverage phase 2, post-V1 (`864c2352`) |
-| engine | `claude/optimistic-feynman-m5cfy5` | keep | REPO-CLEANUP | route-coverage phase 2 (`2086fc73`) |
-| engine | `claude/blissful-goldberg-mkwpdk` | keep | REPO-CLEANUP | route-coverage phase 2 (`e1f96acb`); 5 high findings from the phase 2 review are open; high lost-work risk, do not delete |
-| engine | `plan/v2-3.3-enforcement-search` | keep | ANON.4 | holds commits its feat branch lacks (`releases-1x.md` still-to-do item 1); fold at the ANON.4 plan review |
-| engine | `plan/v2-3.5-risk-utility-report` | keep | ANON.6 | holds commits its feat branch lacks (`releases-1x.md` still-to-do item 1); fold at the ANON.6 plan review |
-| cli | `claude/eager-clarke-14deh1` | hold | REPO-CLEANUP | stale rename branch (`7bdbdf97`), superseded by rows 16 and 56; retire after the CLI half |
-| cli | `claude/vibrant-feynman-1khw1v` | hold | REPO-CLEANUP | CLI pre-scan and post-scan work (`8fa00fb2`); a maintainer compares it with the re-cut CLI slices |
-| cli | `feat/f26-local-cleanup` | keep | REPO-CLEANUP | F26 CLI half, PR #68; parked until F22 |
-| cli | `plan/f43-ci-integration` | release | REPO-CLEANUP | F43 plan; built as #69 |
+Row: REPO-CLEANUP (`docs/roadmap/groups/health.md`). Which branches stay until a maintainer releases
+them is recorded in the private companion repo, where the branch tools read it.

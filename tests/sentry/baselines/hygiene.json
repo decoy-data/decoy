@@ -1,34 +1,6 @@
 {
  "created_in": "RELEASE-HYGIENE-S1",
  "entries": {
-  "docs/roadmap/decisions.md::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/connect.md::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/health.md::agent-name": {
-   "count": 2,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/groups/run.md::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/releases-1x.md::agent-name": {
-   "count": 6,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/roadmap/row-detail.md::agent-name": {
-   "count": 10,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "scripts/qa/image/qa-entry.sh::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
   "tests/sentry/layout/_no_infer_scan.py::owner-tag": {
    "count": 1,
    "reason": "existing owner text lines, swept by the content slices"
