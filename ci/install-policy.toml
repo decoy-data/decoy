@@ -3,7 +3,7 @@
 # .github/actions against it. Every exception carries a reason. The drift canary, the engine sites
 # and the write scope are ratchets: the test pins their sizes, so growing one needs a reviewed change.
 
-consumers = ["pytest", "ruff", "decoy", "scripts/build_docs.py", "actionlint", "check-jsonschema"]
+consumers = ["pytest", "ruff", "decoy", "scripts/build_docs.py", "actionlint", "check-jsonschema", "scripts/release/release_pipeline.py"]
 
 # Approved install route per job. `gates` run in this order and each must precede every consumer.
 #   lock-env: the lock-env action          constrained-wheel: wheel installed with -c dev lock
@@ -23,6 +23,9 @@ route = [
   { workflow = "hygiene.yml", job = "hygiene", gates = ["lock-env"] },
   { workflow = "release-smoke.yml", job = "fresh-install", gates = ["lock-env", "constrained-wheel", "drift-canary"] },
   { workflow = "regen-diagrams.yml", job = "regenerate", gates = ["lock-env"] },
+  { workflow = "release.yml", job = "preflight", gates = ["lock-env"] },
+  { workflow = "release.yml", job = "build", gates = ["lock-env", "release-locks"] },
+  { workflow = "release.yml", job = "sign", gates = ["lock-env"] },
 ]
 
 [locks]

@@ -1,0 +1,130 @@
+# The release tag run. A `v*` tag push in the canonical repository builds the three bundle stages,
+# signs one release set after a reviewer approves the `native-release` Environment, and uploads it
+# as a workflow artifact. This run publishes nothing: no write scope, no App token, no release.
+# tests/sentry/release/workflow/test_release_workflow.py holds this file to those rules.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: >-
+      github.repository == 'decoy-data/decoy' && !github.event.repository.fork &&
+      github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/lock-env
+      # Checkout can re-point a local tag, and preflight compares local refs only.
+      - name: Fetch the tag again from origin
+        run: git fetch --no-tags --force origin "+refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
+      - name: preflight
+        run: python scripts/release/release_pipeline.py preflight
+
+  build:
+    needs: [preflight]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            runner: ubuntu-24.04
+          - target: linux-aarch64
+            runner: ubuntu-24.04-arm
+          - target: macos-arm64
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/lock-env
+      - name: Install the build tools from their lock
+        run: |
+          uv pip install --python "$DECOY_VENV/bin/python" --require-hashes --only-binary :all: --no-deps -r packaging_tools/locks/build.lock
+      - name: fetch-inputs
+        run: python scripts/release/release_pipeline.py fetch-inputs --target "$TARGET" --out "$RUNNER_TEMP/inputs"
+      - name: build-stage
+        run: python scripts/release/release_pipeline.py build-stage --target "$TARGET" --inputs "$RUNNER_TEMP/inputs" --out "$RUNNER_TEMP/built"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: stage-${{ matrix.target }}
+          path: ${{ runner.temp }}/built/stage-${{ matrix.target }}.tar
+          retention-days: 90
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: wheel-${{ matrix.target }}
+          path: ${{ runner.temp }}/built/*.whl
+          retention-days: 90
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: evidence-${{ matrix.target }}
+          path: |
+            ${{ runner.temp }}/built/manifest.json
+            ${{ runner.temp }}/built/sbom.cdx.json
+          retention-days: 90
+          if-no-files-found: error
+
+  sign:
+    needs: [build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: native-release
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/lock-env
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: stage-*
+          path: ${{ runner.temp }}/stages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: wheel-*
+          path: ${{ runner.temp }}/wheels
+      # Every network read of this job, before the step that holds the key.
+      - name: sign-inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/release/release_pipeline.py sign-inputs --out "$RUNNER_TEMP/sign-inputs"
+      - name: sign-set
+        env:
+          DECOY_RELEASE_KEY_PEM: ${{ secrets.DECOY_RELEASE_KEY_PEM }}
+        run: python scripts/release/release_pipeline.py sign-set --stages "$RUNNER_TEMP/stages" --wheels "$RUNNER_TEMP/wheels" --inputs "$RUNNER_TEMP/sign-inputs" --out "$RUNNER_TEMP/release-set"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-set
+          path: ${{ runner.temp }}/release-set
+          retention-days: 90
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: evidence-channel
+          path: ${{ runner.temp }}/sign-inputs
+          retention-days: 90
+          if-no-files-found: error
