@@ -1,6 +1,6 @@
 # DPS-CLI: rewire `decoy fit` to the typed-carrier DP API
 
-Status: PLAN v2 (revised 2026-07-24) — build-ready.
+Status: record, v2 (revised 2026-07-24), built.
 Roadmap item: cross-repo ROADMAP §DPS, loop item 2 (CLI half; platform scoped separately, decided 2026-07-24).
 
 ## Context

@@ -2,7 +2,7 @@
 
 License superseded 2026-11-12: FSL-1.1-ALv2 (decided); the BUSL-1.1 text below is the earlier decision.
 
-**Status:** draft. Needs an independent plan review before any build. Authored early so the `§CLI-LAUNCH` pre-release lane is
+**Status:** plan, a draft. Needs an independent plan review before any build. Authored early so the `§CLI-LAUNCH` pre-release lane is
 build-ready; the build itself runs after the V1 completion point.
 **Date:** 2026-10-22
 **Scope:** how the `decoy` CLI (with the Rust engine) is packaged, distributed,
