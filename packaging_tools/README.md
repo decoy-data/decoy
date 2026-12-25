@@ -77,8 +77,10 @@ sign a bundle: `finish_bundle` signs only a stage that carries `sbom.cdx.json`, 
 `_rel_inputs.stage` adds it. The one supported way to a signed bundle is `_rel_inputs.stage`, then
 `finish_bundle`.
 
-`finish_bundle` also checks the packed archive against `ci/hygiene.toml`. A bundle that holds a
-denied path is removed and refused with `bundle_internal_file`; the denied paths go to stderr.
+`finish_bundle` also checks the packed archive against `ci/hygiene.toml`. Every member's path is
+checked. The text of the files this repo ships (the root files and the `decoy*` packages, not the
+interpreter or third-party packages) is checked for markers too. A bundle with a hit is removed and
+refused with `bundle_internal_file`; each hit goes to stderr as a path, a rule and a line number.
 
 **What the licence check is.** `packaging_tools/licences.toml` holds a review record for each
 platform wheel, and for each pure wheel that shows vendored copyleft code or a copyleft NOTICE

@@ -1,4 +1,4 @@
-"""The public docs scanner: rule matching, the baseline ratchet, archive members and the modes.
+"""The public docs scanner: rule matching, archive members and the modes.
 
 This file holds marker text on purpose (it is exempt in `ci/hygiene.toml`), so the cases read as
 written. The sentry that walks the real tree is `tests/sentry/release/test_hygiene.py`.
@@ -151,47 +151,17 @@ def test_gitignore_findings_name_each_missing_row():
     assert hc.gitignore_findings("\n".join(RULES.deny), RULES) == []
 
 
-def test_ratchet_allows_equal_flags_rise_and_demands_write_back_on_fall():
-    found = scan({"docs/a.md": "Codex\nCodex again\n"})
-    base = {"docs/a.md::agent-name": {"count": 2}}
-    assert hc.compare(found, base, lambda _k: True) == []
-    assert hc.compare(found, {"docs/a.md::agent-name": {"count": 1}}, lambda _k: True)[0].endswith(
-        "on 2 lines, the baseline allows 1"
-    )
-    fell = hc.compare(found[:1], base, lambda _k: True)
-    assert "fell from 2 to 1" in fell[0] and "hygiene_check.py shrink" in fell[0]
-
-
-def test_a_new_file_must_be_clean_and_a_gone_file_is_a_fall():
-    found = scan({"docs/new.md": "Codex"})
-    assert hc.compare(found, {}, lambda _k: True)
-    assert (
-        "fell from 1 to 0"
-        in hc.compare([], {"docs/gone.md::agent-name": {"count": 1}}, lambda _k: True)[0]
-    )
-
-
-def test_an_old_form_decision_row_gets_the_merge_main_hint():
-    found = scan({"docs/a.md": f"{OLD_TAG} x"})
-    assert hc.OLD_FORM_HINT in hc.compare(found, {}, lambda _k: True)
-
-
-def test_the_hint_is_not_shown_for_a_problem_in_another_marker():
-    found = scan({"docs/a.md": f"{OLD_TAG} x", "docs/b.md": "Codex"})
-    base = {"docs/a.md::owner-tag": {"count": 1}}
-    assert hc.OLD_FORM_HINT not in hc.compare(found, base, lambda _k: True)
-
-
-def test_a_line_with_two_hits_of_one_marker_counts_once():
-    found = scan({"docs/a.md": "Codex and Claude"})
-    assert hc.counts(found) == {"docs/a.md::agent-name": 1}
-
-
 def test_findings_never_carry_line_text():
-    secret = "Codex PASSWORD-hunter2"
-    found = scan({"docs/a.md": secret})
-    text = " ".join(f.render() for f in found) + " ".join(hc.compare(found, {}, lambda _k: True))
-    assert "hunter2" not in text and "PASSWORD" not in text
+    found = scan({"docs/a.md": "Codex PASSWORD-hunter2"})
+    text = " ".join(f.render() for f in found)
+    assert found and "hunter2" not in text and "PASSWORD" not in text
+
+
+def test_an_old_form_owner_tag_prints_the_form_to_write(repo):
+    (repo / "docs/a.md").write_text(f"{OLD_TAG} x\n", encoding="utf-8")
+    assert hc.OLD_FORM_HINT in run(repo, "file", "docs/a.md").stderr
+    (repo / "docs/a.md").write_text("Codex\n", encoding="utf-8")
+    assert hc.OLD_FORM_HINT not in run(repo, "file", "docs/a.md").stderr
 
 
 def test_digest_ignores_exempt_rows_and_sees_a_pattern_change(tmp_path):
@@ -271,7 +241,7 @@ def test_file_mode_reports_named_files_without_a_baseline(repo):
     assert run(repo, "file", "docs/b.md").returncode == 0
 
 
-# Input handling, the shrink-only writer and archive member names.
+# Input handling and archive member names.
 
 
 def test_the_digest_is_canonical_json_and_keeps_the_marker_class(tmp_path):
@@ -292,18 +262,6 @@ def test_a_one_sided_rule_change_makes_the_peer_digest_differ(tmp_path):
     assert hc.digest(peer) != hc.digest(ROOT / "ci" / "hygiene.toml")
     peer.write_text(text.replace("Haiku|", "Haiku|Gemma|"), encoding="utf-8")
     assert hc.digest(peer) != hc.digest(ROOT / "ci" / "hygiene.toml")
-
-
-@pytest.mark.parametrize("count", ["1", True, 1.0, -1, None])
-def test_a_count_must_be_a_whole_number(count):
-    with pytest.raises(hc.InputError):
-        hc.entry_count("docs/a.md::agent-name", {"count": count})
-
-
-def test_a_key_is_split_at_the_final_delimiter():
-    found = [hc.Finding("docs/a::b.md", "B", "agent-name", 1)]
-    problems = hc.compare(found, {}, lambda _k: True)
-    assert problems[0] == "docs/a::b.md: agent-name on 1 lines, the baseline allows 0"
 
 
 @pytest.mark.parametrize(
@@ -434,11 +392,98 @@ def test_a_lone_cr_is_not_a_line_end_for_git_and_not_for_the_scanner(repo):
     assert missing == [RULES.deny.index(".claude/") + 1, RULES.deny.index(".codex/") + 1]
 
 
-def test_growth_is_decided_from_counts_whatever_the_file_name_says():
-    name = "docs/Why throughput fell from peak.md"
-    found = [hc.Finding(name, "B", "agent-name", 1)]
-    d = hc.diff(hc.counts(found), {}, lambda _k: True)
-    assert d.grown == {f"{name}::agent-name": (1, 0)} and d.fell == {}
-    base = {f"{name}::agent-name": {"count": 2}}
-    d = hc.diff(hc.counts(found), base, lambda _k: True)
-    assert d.grown == {} and d.fell == {f"{name}::agent-name": (1, 2)}
+# Markers inside archives: only the files this repo ships.
+
+SITE = "python/lib/python3.12/site-packages"
+MARKED = "# Codex wrote this\n"
+
+
+def _tar(path: Path, members: dict[str, str | bytes]) -> Path:
+    with tarfile.open(path, "w:gz") as t:
+        for name, body in members.items():
+            data = body.encode() if isinstance(body, str) else body
+            info = tarfile.TarInfo(f"decoy-1.0/{name}")
+            info.size = len(data)
+            t.addfile(info, io.BytesIO(data))
+    return path
+
+
+def _marked(findings) -> set[str]:
+    return {f.path for f in findings}
+
+
+def test_a_wheel_member_with_a_marker_is_found(tmp_path):
+    whl = tmp_path / "a.whl"
+    with zipfile.ZipFile(whl, "w") as z:
+        z.writestr("decoy/a.py", "x = 1\n" + MARKED)
+    (found,) = hc.archive_findings([whl], RULES)
+    assert (found.path, found.marker, found.line) == ("decoy/a.py", "agent-name", 2)
+
+
+def test_a_bundle_is_read_only_where_this_repo_wrote_it(tmp_path):
+    ours = [
+        "decoy",
+        "NOTICE",
+        "python/bin/decoy",
+        f"{SITE}/decoy/a.py",
+        f"{SITE}/decoy_engine/a.py",
+        f"{SITE}/decoy_engine_native/a.py",
+        f"{SITE}/decoy_cli-1.0.dist-info/METADATA",
+        f"{SITE}/decoy_engine-1.0.dist-info/METADATA",
+    ]
+    theirs = [
+        "python/lib/python3.12/os.py",
+        f"{SITE}/numpy/a.py",
+        f"{SITE}/numpy-2.0.dist-info/METADATA",
+        f"{SITE}/decoys/a.py",
+        f"{SITE}/decoy_engine_native-1.0.dist-info/sboms/x.cyclonedx.json",
+        "THIRD_PARTY_LICENSES/x-1.0/LICENSE",
+        "manifest.json",
+        "sbom.cdx.json",
+        "LICENCE_REVIEW.json",
+    ]
+    members = {name: MARKED for name in [*ours, *theirs]}
+    members["BUNDLE_INFO.json"] = "{}\n"
+    bundle = _tar(tmp_path / "b.tar.gz", members)
+    assert _marked(hc.archive_findings([bundle], RULES)) == set(ours)
+
+
+def test_without_the_bundle_mark_every_member_is_read(tmp_path):
+    sdist = _tar(tmp_path / "s.tar.gz", {"python/x.py": MARKED, "manifest.json": MARKED})
+    assert _marked(hc.archive_findings([sdist], RULES)) == {"python/x.py", "manifest.json"}
+
+
+def test_an_sdist_or_a_wheel_that_holds_the_bundle_mark_is_still_read_whole(tmp_path):
+    members = {"BUNDLE_INFO.json": "{}", "manifest.json": MARKED}
+    sdist = _tar(tmp_path / "s.tar.gz", {"PKG-INFO": "", **members})
+    wheel = tmp_path / "a.whl"
+    with zipfile.ZipFile(wheel, "w") as z:
+        for name, body in members.items():
+            z.writestr(name, body)
+    for archive in (sdist, wheel):
+        assert _marked(hc.archive_findings([archive], RULES)) == {"manifest.json"}
+
+
+def test_a_denied_path_in_a_third_party_package_is_still_refused(tmp_path):
+    bundle = _tar(tmp_path / "b.tar.gz", {"BUNDLE_INFO.json": "{}", f"{SITE}/numpy/CLAUDE.md": ""})
+    assert [f.marker for f in hc.archive_findings([bundle], RULES)] == ["deny-path"]
+
+
+def test_archive_members_that_are_not_text_or_are_exempt_are_skipped(tmp_path):
+    sdist = _tar(
+        tmp_path / "s.tar.gz",
+        {
+            "bin/a.so": b"Codex\x00",
+            "bin/latin1.txt": b"Codex \xff",
+            "data/x.csv": MARKED,
+            "ci/hygiene.toml": MARKED,
+            "docs/x.csv": MARKED,
+        },
+    )
+    assert _marked(hc.archive_findings([sdist], RULES)) == {"docs/x.csv"}
+
+
+def test_an_unreadable_archive_is_exit_two(tmp_path, capsys):
+    bad = tmp_path / "a.tar.gz"
+    bad.write_bytes(b"not an archive")
+    assert hc.main(["archive", str(bad)]) == 2

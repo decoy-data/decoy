@@ -1,4 +1,4 @@
-"""`finish_bundle` refuses a bundle that holds a path `ci/hygiene.toml` denies, and leaves nothing
+"""`finish_bundle` refuses a bundle that holds a hit of `ci/hygiene.toml`, and leaves nothing
 behind that could be published."""
 
 from __future__ import annotations
@@ -21,16 +21,25 @@ TARGET = "linux-x86_64"
 TOP = f"decoy-{VERSION}-{TARGET}"
 # Spelled in parts: the written name would itself be a hit of the hygiene rule.
 DENIED = "python/lib/python3.12/site-packages/decoy/AGEN" + "TS.md"
+MARKER = "Co" + "dex"
+OURS = "python/lib/python3.12/site-packages/decoy/notes.py"
+THEIRS = "python/lib/python3.12/site-packages/numpy/notes.py"
 
 
-def _stage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, denied: bool) -> Path:
-    """A sealed stage. With ``denied`` the install step also leaves the file, so the manifest and the
-    licence receipt cover it and only the hygiene rule can refuse the stage."""
+def _stage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, denied: bool, marked: str = ""
+) -> Path:
+    """A sealed stage. With ``denied`` or ``marked`` the install step also leaves a file, so the
+    manifest and the licence receipt cover it and only the hygiene rule can refuse the stage."""
 
     def install(cmd: list[str], env: dict[str, str] | None = None) -> None:
         fake_install(cmd, env)
         if denied:
             (Path(cmd[0]).parents[2] / DENIED).write_text("x\n", encoding="utf-8")
+        if marked:
+            path = Path(cmd[0]).parents[2] / marked
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"# {MARKER}\n", encoding="utf-8")
 
     monkeypatch.setattr(build_bundle, "_run", install)
     wheels = tmp_path / "wheels"
@@ -72,6 +81,25 @@ def test_a_clean_bundle_is_packed_and_signed(tmp_path, monkeypatch) -> None:
         stage, out_dir=tmp_path / "out", private_key=Ed25519PrivateKey.generate()
     )
     assert done["tarball"].is_file() and done["sig"].is_file()
+
+
+@pytest.mark.parametrize("ours", [OURS, "python/bin/decoy"], ids=["package", "script"])
+def test_a_marker_in_our_own_file_is_refused(tmp_path, monkeypatch, capsys, ours) -> None:
+    stage = _stage(tmp_path, monkeypatch, denied=False, marked=ours)
+    out = tmp_path / "out"
+
+    with pytest.raises(StepFailed) as err:
+        build_bundle.finish_bundle(stage, out_dir=out)
+
+    assert err.value.code == "bundle_internal_file"
+    assert f"{ours}:1: class B agent-name" in capsys.readouterr().err
+    assert list(out.iterdir()) == []
+
+
+def test_a_marker_in_a_third_party_package_is_not_ours(tmp_path, monkeypatch) -> None:
+    stage = _stage(tmp_path, monkeypatch, denied=False, marked=THEIRS)
+    done = build_bundle.finish_bundle(stage, out_dir=tmp_path / "out")
+    assert done["tarball"].is_file()
 
 
 # A rule file that is absent, is not TOML, or holds a marker that does not compile.
