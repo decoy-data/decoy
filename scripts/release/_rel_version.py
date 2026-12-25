@@ -199,7 +199,12 @@ def resign_due(live: channel_document.Live, *, now: dt.datetime | None = None) -
 
 
 def expired(live: channel_document.Live, *, now: dt.datetime | None = None) -> bool:
-    return _time_left(live, now) <= dt.timedelta(0)
+    """The clients' rule, `version_document.check_fresh`."""
+    try:
+        vd.check_fresh(_payload(live), now=now)
+    except ValueError:
+        return True
+    return False
 
 
 def write_signed(data: bytes, out: Path, key: Ed25519PrivateKey) -> None:
@@ -211,7 +216,11 @@ def write_signed(data: bytes, out: Path, key: Ed25519PrivateKey) -> None:
 def _folder_digest(files: Mapping[str, bytes]) -> str:
     """SHA-256 of the canonical JSON that maps every file name to its SHA-256."""
     names = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
-    return hashlib.sha256(signing.canonical_bytes(names)).hexdigest()
+    try:
+        return hashlib.sha256(signing.canonical_bytes(names)).hexdigest()
+    except UnicodeError:
+        pass  # a file name that is not UTF-8, refused below
+    raise release_evidence.refused()
 
 
 def _check(inputs: DocInputs) -> None:

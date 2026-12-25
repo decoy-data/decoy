@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 from pathlib import Path
 
 import pytest
-from packaging_tools import channel_document, release_net
+from packaging_tools import channel_document, release_evidence, release_inventory, release_net
 from packaging_tools.release_expectations import PriorChannel
 from packaging_tools.verified_install import StepFailed
 from tests.unit.release._sign_fixture import private_pem
@@ -368,9 +369,8 @@ def test_sign_doc_refuses_substituted_inputs(
     assert calls == [] and not (out.exists() and list(out.iterdir()))
 
 
-@pytest.mark.parametrize("resealed", [False, True], ids=["as-is", "resealed"])
 def test_another_genuine_live_document_of_the_same_release_is_refused(
-    release_pins, channel, tmp_path, monkeypatch, capfd, resealed: bool
+    release_pins, channel, tmp_path, monkeypatch, capfd
 ) -> None:
     """Two renewals of one release share the inventory. An older one, with fewer yanks, must not
     take the place of the one that was prepared."""
@@ -384,8 +384,7 @@ def test_another_genuine_live_document_of_the_same_release_is_refused(
     printed = _outputs(capfd)
     (inputs / "prior" / "version.json").write_bytes(older)
     (inputs / "prior" / "version.json.sig").write_bytes(signature(older, release_pins.k1))
-    if resealed:
-        assert fix.folder_digest(inputs) != printed["inputs_sha256"]
+    assert fix.folder_digest(inputs) != printed["inputs_sha256"]
     assert _sign(inputs, printed, out, "resign") == 1
     assert capfd.readouterr().err == "release_pipeline: release_evidence_invalid\n"
     assert calls == [] and not out.exists()
@@ -571,3 +570,46 @@ def test_any_changed_file_of_the_folder_is_refused(
     assert _sign(inputs, printed, out, "rollback", "1.0.0") == 1
     assert capfd.readouterr().err == "release_pipeline: release_evidence_invalid\n"
     assert calls == [] and not out.exists()
+
+
+@pytest.mark.parametrize(
+    ("left", "gone"),
+    [(dt.timedelta(seconds=1), False), (dt.timedelta(0), True)],
+    ids=["one-second-left", "the-instant"],
+)
+def test_the_notice_uses_the_one_expiry_rule(release_pins, left: dt.timedelta, gone: bool) -> None:
+    live = _live(release_pins, "1.0.0")
+    expires = NOW + dt.timedelta(days=30)
+    assert fix.rel_version.expired(live, now=expires - left) is gone
+
+
+def test_a_folder_name_that_is_not_utf8_is_refused_as_evidence(
+    release_pins, channel, tmp_path, monkeypatch, capfd
+) -> None:
+    """Linux allows such a name. The reader is replaced, as macOS does not."""
+    _old, _new, calls = channel
+    real = release_evidence.read_tree
+    monkeypatch.setattr(release_evidence, "read_tree", lambda d: real(d) | {"\udcff": b""})
+    inputs = tmp_path / "inputs"
+    inputs.mkdir()
+    (inputs / "version.json").write_bytes(b"{}")
+    assert _sign(inputs, ("0" * 64, "0" * 64), tmp_path / "channel", "resign") == 1
+    assert capfd.readouterr().err == "release_pipeline: release_evidence_invalid\n"
+    assert calls == []
+
+
+@pytest.mark.parametrize("cell", ["inventory-version", "document-latest"])
+def test_the_target_must_be_the_asked_release(release_pins, tmp_path, cell: str) -> None:
+    """The inventory's version and the sealed document's `latest` are both compared with the
+    version asked for."""
+    sealed = _sealed("1.0.0" if cell == "inventory-version" else "1.0.1")
+    listed = "1.0.1" if cell == "inventory-version" else "1.0.0"
+    inventory = release_inventory.Inventory(
+        listed, {"version.json": hashlib.sha256(sealed).hexdigest()}
+    )
+    signer = signing.fingerprint(release_pins.pem(release_pins.k1))
+    inputs = fix.rel_version.DocInputs("publish", "1.0.0", signer, None, sealed, inventory)
+    with pytest.raises(ValueError) as caught:
+        fix.rel_version.write_doc_inputs(tmp_path / "inputs", inputs)
+    refusal(caught.value, "release_inventory_mismatch")
+    assert not (tmp_path / "inputs").exists()

@@ -101,3 +101,16 @@ def test_a_missing_file_is_refused(
         del table[base + name]
 
     _refused(monkeypatch, release_pins, released, tmp_path, capfd, drop)
+
+
+def test_another_releases_files_at_the_targets_address_are_refused(
+    release_pins, released, tmp_path, monkeypatch, capfd
+) -> None:
+    """A correctly signed set of another version passes `from_release`, so its version is compared."""
+    _old, new = released
+
+    def swap(table: dict, base: str) -> None:
+        for name in fix.FILES:
+            table[base + name] = new.path(name).read_bytes()
+
+    _refused(monkeypatch, release_pins, released, tmp_path, capfd, swap)
