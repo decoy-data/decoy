@@ -204,7 +204,9 @@ def test_a_tag_run_older_than_sixty_days_gets_no_write(
     release_pins, tmp_path, monkeypatch, key_loads, extra: int, passes: bool
 ) -> None:
     """GitHub keeps the files of the run for 90 days, so 30 are left for a second attempt."""
-    age = dt.timedelta(days=60, seconds=extra)
+    # The tool reads the real clock, and `NOW` is as old as the test session: up to an hour.
+    late = dt.datetime.now(tz=dt.timezone.utc).replace(microsecond=0) - NOW
+    age = dt.timedelta(days=60, seconds=extra) - late
     run, _old, new = _world(release_pins, tmp_path, monkeypatch, run_age=age)
     _publish(run, new)
     if passes:
