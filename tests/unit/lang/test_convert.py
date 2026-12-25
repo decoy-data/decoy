@@ -12,7 +12,7 @@ from tests.unit.lang._twins import TWINS, program_of
 
 from decoy._display import shown_namespace
 from decoy.lang import ConvertError, compile_text, convert_config
-from decoy.lang._codes import CONVERT_INVALID
+from decoy.lang._codes import CONVERT_DIFFERS, CONVERT_INVALID
 from decoy.lang._convert import typed
 from decoy.templates import get_template, template_names
 
@@ -618,3 +618,53 @@ def test_best_effort_delivery_is_refused_and_strict_converts() -> None:
     assert typed(parse_pipeline_config(back).model_dump()) == typed(
         parse_pipeline_config(strict).model_dump()
     )
+
+
+# --- members of one group that declare different widths ----------------------------------------
+
+
+def _keep_group(widths: dict[str, str]) -> dict:
+    provider = "composite_city_state_zip"
+    masked = {"strategy": "faker", "provider": provider, "provider_config": {"keep": ["state"]}}
+    return _config(
+        [
+            {"name": "city", **masked, "dtype": widths["city"], "coherent_with": ["zip"]},
+            {"name": "state", "strategy": "passthrough", "dtype": widths["state"]},
+            {"name": "zip", **masked, "dtype": widths["zip"], "coherent_with": ["city"]},
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    ("widths", "path"),
+    [
+        (
+            {"city": "string", "state": "large_string", "zip": "string"},
+            "tables[0].columns[1].dtype",
+        ),
+        (
+            {"city": "large_string", "state": "large_string", "zip": "string"},
+            "tables[0].columns[2].dtype",
+        ),
+    ],
+    ids=["wide-kept-state", "wide-first-member"],
+)
+def test_a_keep_group_with_mixed_widths_is_refused_before_anything_is_printed(
+    monkeypatch: pytest.MonkeyPatch, widths: dict[str, str], path: str
+) -> None:
+    def tripwire(*_args: object, **_kwargs: object) -> str:
+        raise AssertionError("the printer ran")
+
+    monkeypatch.setattr("decoy.lang._convert.print_program", tripwire)
+    with pytest.raises(ConvertError) as caught:
+        convert_config(_keep_group(widths))
+    assert caught.value.code == CONVERT_DIFFERS
+    assert caught.value.path == path
+
+
+def test_a_kept_column_that_is_not_a_plain_passthrough_is_refused() -> None:
+    config = _keep_group({"city": "string", "state": "string", "zip": "string"})
+    config["tables"][0]["columns"][1]["when"] = "zip == '1'"
+    with pytest.raises(ConvertError) as caught:
+        convert_config(config)
+    assert caught.value.path == "tables[0].columns[1]"

@@ -17,6 +17,7 @@
   "lang.generator_arguments",
   "lang.generator_in_masked_table",
   "lang.group_too_small",
+  "lang.keep_not_in_group",
   "lang.let_modified",
   "lang.let_repeated",
   "lang.let_shadows_strategy",

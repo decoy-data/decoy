@@ -86,6 +86,7 @@ pipeline {
 | `provider`, `provider_config` | The first value and the options of the call |
 | `namespace`, `deterministic`, `vault`, `when` | `in`, `deterministic`, `vaulted`, `when` after the call; `deterministic: false` on a `faker` rule is `positional`, which the engine refuses |
 | `coherent_with` | `{a, b} : rule` |
+| `provider_config: {keep: [state]}` on the masked members, and a `passthrough` entry for `state` | `{city, state, zip} : faker(..., keep: [state])`. The kept column goes inside the braces |
 | `tables[].transforms[]` | `where`, `name = ...`, `sort by`, `limit`, `dedupe`, `drop` |
 | `relationships` and `strategy: from_parent` | `child <- table.key orphans <policy>` |
 | `tables[].generate_columns[]`, `row_count` | `generate <table> rows N { name = generator(...) }` |
@@ -105,6 +106,7 @@ pipeline {
 | `quarantine` with `enabled: false` | Writing `quarantine(...)` turns it on; leave the block out instead |
 | A `null` where a value is expected | The language has no spelling for it |
 | An expression with `**`, `%`, `&` or attribute access | The language holds the engine's closed expression forms only |
+| An address group whose members declare different `dtype` values | One `dtype` is written for the whole group, so the group has no `.decoy` form |
 
 A refusal is exit 1 with the code `lang.not_convertible` and a reason that names the block, never
 a value from your file. Nothing is written, and `-o` leaves an existing file as it was.

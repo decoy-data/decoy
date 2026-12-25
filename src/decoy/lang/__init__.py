@@ -29,6 +29,7 @@ from decoy.lang._hints import fixed_hint
 from decoy.lang._lower import lower
 from decoy.lang._parse import parse
 from decoy.lang._validate import validate
+from decoy.lang.groups import group_heads
 
 __all__ = [
     "CODES",
@@ -42,6 +43,7 @@ __all__ = [
     "convert_config",
     "emit_yaml",
     "format_text",
+    "group_heads",
     "lower_text",
     "render",
 ]

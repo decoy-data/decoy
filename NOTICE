@@ -23,6 +23,11 @@ python-stdnum 2.2 is under the GNU Lesser General Public License, version 2.1 or
 later. Decoy does not modify it. Its licence text is in its dist-info folder, and
 its source is at https://github.com/arthurdejong/python-stdnum.
 
+The engine's address data (the US city, state and ZIP code table) is derived from the GeoNames
+postal code data, https://www.geonames.org, which is licensed under Creative Commons Attribution
+4.0 (https://creativecommons.org/licenses/by/4.0/). Decoy filtered it to the 50 states and DC,
+kept four columns, and converted it to Parquet.
+
 certifi is under the Mozilla Public License 2.0. Its source is at
 https://github.com/certifi/python-certifi.
 

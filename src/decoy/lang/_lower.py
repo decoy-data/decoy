@@ -22,11 +22,13 @@ from typing import Any
 from decoy_engine import PipelineConfig
 
 from decoy.lang import _ast as nodes
+from decoy.lang import groups
 from decoy.lang._ast import plain
 from decoy.lang._codes import (
     COLUMN_REPEATED,
     GENERATOR_IN_MASKED_TABLE_CALL,
     GROUP_TOO_SMALL,
+    KEEP_NOT_IN_GROUP,
     LET_MODIFIED,
     LET_REPEATED,
     LET_SHADOWS_STRATEGY,
@@ -44,13 +46,12 @@ from decoy.lang._errors import Diagnostic, LangError, SourceMap, diagnostic, fai
 from decoy.lang._expressions import leading_call
 from decoy.lang._generate import generators, lower_generate
 from decoy.lang._hints import did_you_mean, fixed_hint, let_options_hint, syntax_hint
-from decoy.lang._links import CHILD_STRATEGY, relationships
+from decoy.lang._links import CHILD_STRATEGY, KEEP_STRATEGY, relationships
 from decoy.lang._safety import SAFETY_SYNTAX, lower_blocks
 from decoy.lang._shapes import lower_shape, strategy_shapes
 from decoy.lang._subset import SUBSET_SYNTAX, lower_subsets
 
 CONFIG_VERSION = 2
-KEEP_STRATEGY = "passthrough"
 # Column fields the language writes with its own syntax, never as a call option.
 COLUMN_SYNTAX = {
     "name": "the column name before `:`",
@@ -218,6 +219,8 @@ def _table(
                 problems.extend(error.diagnostics)
             continue
         is_link = isinstance(statement, nodes.Link)
+        kept, unknown = _group_keep(statement, lets)
+        problems.extend(diagnostic(KEEP_NOT_IN_GROUP, item.span) for item in unknown)
         for column in statement.columns:
             # A key column may have a link and a rule of its own; anything else is said once.
             earlier = linked if is_link else seen
@@ -249,8 +252,8 @@ def _table(
                 else:
                     entry = _column(column, statement, lets, path, spans)
                     if statement.coherent:
-                        others = [c.text for c in statement.columns if c.text != column.text]
-                        entry["coherent_with"] = others
+                        names = [c.text for c in statement.columns]
+                        entry = groups.lowered_member(entry, column.text, names, kept)
             except LangError as error:
                 problems.extend(error.diagnostics)
                 continue
@@ -261,7 +264,7 @@ def _table(
         if isinstance(statement, nodes.Link):
             links.append((name, statement))
         elif isinstance(statement, nodes.Mask) and statement.coherent:
-            if len(statement.columns) < 2:
+            if len(statement.columns) - len(kept) < 2:
                 problems.append(diagnostic(GROUP_TOO_SMALL, statement.span))
     if problems:
         raise LangError(problems)
@@ -271,6 +274,19 @@ def _table(
     shaped = {"transforms": transforms} if transforms else {}
     config["tables"].append({"name": name, **shaped, "columns": columns})
     config["targets"][name] = target
+
+
+def _group_keep(
+    statement: object, lets: dict[str, nodes.Treatment]
+) -> tuple[frozenset[str], tuple[nodes.Value, ...]]:
+    """The columns a `{...}` group keeps, and its `keep` entries that name no member."""
+    if not (isinstance(statement, nodes.Mask) and statement.coherent):
+        return frozenset(), ()
+    try:
+        call = _resolve(statement.treatment, lets).call
+    except LangError:
+        return frozenset(), ()  # the column rule reports the strategy problem
+    return groups.keep_split(statement.columns, call)
 
 
 def _shaping(statement: nodes.Shaping, step: tuple[Any, ...], spans: SourceMap) -> dict[str, Any]:
@@ -373,9 +389,10 @@ def _treated(
             fixed_hint("gen_options"),
             strategy=call.name.text,
         )
-    if call.positional:
-        out["provider"] = plain(call.positional[0])
-        spans[(*path, "provider")] = call.positional[0].span
+    provider = groups.group_provider(call)
+    if provider is not None and not provider.named:
+        out["provider"] = plain(provider.node)
+        spans[(*path, "provider")] = provider.node.span
     if treatment.namespace is not None:
         out["namespace"] = treatment.namespace.text
         spans[(*path, "namespace")] = treatment.namespace.span
@@ -387,6 +404,8 @@ def _treated(
         out["when"] = treatment.when.text
         spans[(*path, "when")] = treatment.when.span
     provider_config: dict[str, Any] = {}
+    # A named provider is a column field like any other, so it lands at its own place in the
+    # option order; `group_provider` binds the first one, and a second is a repeat.
     for option in call.options:
         key = option.key.text
         if key in COLUMN_SYNTAX:

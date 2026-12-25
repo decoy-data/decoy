@@ -73,6 +73,12 @@ guess                 : faker(person_phone) ?
 keep id, tier
 ```
 
+An address group can keep its state; the state is written inside the braces:
+
+```decoy-mask
+{city, state, zip} : faker(composite_city_state_zip, keep: [state], dtype: string)
+```
+
 A text column that a date or number strategy reads says how, after the names:
 `dob as date("%m/%d/%Y") : date_shift(min_days: -30, max_days: 30) in dates`,
 `age as integer : top_code(upper: 89)`, `pay as decimal(precision: 12, scale: 2) : bucketize(width: 100)`.
