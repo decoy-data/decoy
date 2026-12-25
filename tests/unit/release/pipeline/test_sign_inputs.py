@@ -40,7 +40,7 @@ class Command:
         monkeypatch.setenv("GH_TOKEN", "t0ken")
 
     def run(self, tag: str, live: FakeGet) -> tuple[int, str]:
-        def get_json(path: str, *, token: str | None = None) -> Any:
+        def get_json(path: str, *, token: str | None = None) -> object:
             self.asked.append((path, token))
             return self.answer
 

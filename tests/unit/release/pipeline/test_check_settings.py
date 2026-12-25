@@ -70,7 +70,7 @@ ARGV = ["check-settings", "--bypass-user-id", "11"]
 def run(monkeypatch, capsys, answers: dict[str, Any], token: str = "t0ken") -> tuple[int, str, str]:
     asked: list[tuple[str, str | None]] = []
 
-    def get_json(path: str, *, token: str | None = None) -> Any:
+    def get_json(path: str, *, token: str | None = None) -> object:
         asked.append((path, token))
         found = answers.get(path)
         if isinstance(found, BaseException):

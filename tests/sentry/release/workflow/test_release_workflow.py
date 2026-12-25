@@ -28,7 +28,6 @@ ROOT = Path(__file__).resolve().parents[4]
 WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
 PIPELINE = "python scripts/release/release_pipeline.py"
 LOCK_ENV = "./.github/actions/lock-env"
-ALLOWED_ACTIONS = ("actions/checkout", "actions/upload-artifact", "actions/download-artifact")
 PINNED = re.compile(r"([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+)@[0-9a-f]{40}")
 KEY_ENV = {"DECOY_RELEASE_KEY_PEM": "${{ secrets.DECOY_RELEASE_KEY_PEM }}"}
 TOKEN_ENV = {"GH_TOKEN": "${{ github.token }}"}
@@ -118,46 +117,56 @@ def _head(doc: dict[str, Any]) -> list[str]:
     return found
 
 
+def _each(doc: dict[str, Any], key: str) -> tuple[Any, ...]:
+    return tuple(body.get(key) for body in doc["jobs"].values())
+
+
+# For each rule, the value of one job key in `preflight`, `build` and `sign`.
+JOB_KEYS = (
+    ("edges", "needs", (None, ["preflight"], ["build"])),
+    ("runner", "runs-on", ("ubuntu-24.04", "${{ matrix.runner }}", "ubuntu-24.04")),
+    ("timeout", "timeout-minutes", (10, 60, 45)),
+    ("scope", "permissions", (None, {"contents": "read"}, {"contents": "read", "actions": "read"})),
+    ("environment", "environment", (None, None, "native-release")),
+    ("job env", "env", (None, {"TARGET": "${{ matrix.target }}"}, None)),
+)
+ALLOWED_JOB_KEYS = frozenset(k for _, k, _ in JOB_KEYS) | {"if", "strategy", "steps"}
+
+
 def _jobs(doc: dict[str, Any]) -> list[str]:
     jobs = doc["jobs"]
-    if list(jobs) != ["preflight", "build", "sign"]:
+    if list(jobs) != list(ORDER):
         return ["job ids"]
-    preflight, build, sign = jobs["preflight"], jobs["build"], jobs["sign"]
-    found = []
-    edges = (preflight.get("needs"), build.get("needs"), sign.get("needs"))
-    if edges != (None, ["preflight"], ["build"]):
-        found.append("edges")
-    if " ".join(str(preflight.get("if", "")).split()) != ADMIT:
+    found = [rule for rule, key, wanted in JOB_KEYS if _each(doc, key) != wanted]
+    if " ".join(str(jobs["preflight"].get("if", "")).split()) != ADMIT:
         found.append("admission")
-    if "if" in build or "if" in sign or any("if" in step for _, step in _steps(doc)):
+    if "if" in jobs["build"] or "if" in jobs["sign"]:
         found.append("condition")
-    if build.get("strategy") != {"fail-fast": False, "matrix": {"include": LEGS}}:
+    if jobs["build"].get("strategy") != {"fail-fast": False, "matrix": {"include": LEGS}}:
         found.append("matrix")
-    runners = (preflight.get("runs-on"), build.get("runs-on"), sign.get("runs-on"))
-    if runners != ("ubuntu-24.04", "${{ matrix.runner }}", "ubuntu-24.04"):
-        found.append("runner")
-    if [jobs[j].get("timeout-minutes") for j in jobs] != [10, 60, 45]:
-        found.append("timeout")
-    scopes = (preflight.get("permissions"), build.get("permissions"), sign.get("permissions"))
-    if scopes != (None, {"contents": "read"}, {"contents": "read", "actions": "read"}):
-        found.append("scope")
-    environments = [jobs[j].get("environment") for j in jobs]
-    if environments != [None, None, "native-release"]:
-        found.append("environment")
-    allowed = {"needs", "if", "strategy", "runs-on", "timeout-minutes", "permissions"}
-    if any(set(body) - allowed - {"environment", "steps", "env"} for body in jobs.values()):
+    if any(set(body) - ALLOWED_JOB_KEYS for body in jobs.values()):
         found.append("extra job key")
     if "continue-on-error" in json.dumps(doc, default=str):
         found.append("continue-on-error")
-    if [jobs[j].get("env") for j in jobs] != [None, {"TARGET": "${{ matrix.target }}"}, None]:
-        found.append("job env")
+    return found + _step_shape(doc)
+
+
+def _step_shape(doc: dict[str, Any]) -> list[str]:
+    """The steps of each job are exactly `ORDER`, so no action can be added or moved. A step
+    with a name runs a command, and a step without one is the action `ORDER` names."""
+    found = []
+    steps = [step for _, step in _steps(doc)]
+    if any("if" in step for step in steps):
+        found.append("condition")
     # A `shell`, `if` or `working-directory` on a step could hide or move a command.
-    if any(set(step) - {"name", "uses", "run", "with", "env"} for _, step in _steps(doc)):
+    if any(set(step) - {"name", "uses", "run", "with", "env"} for step in steps):
         found.append("extra step key")
+    if any("name" in step and "uses" in step for step in steps):
+        found.append("named action")
     holders = [(job, s.get("name"), s["env"]) for job, s in _steps(doc) if "env" in s]
     if holders != [("sign", "sign-inputs", TOKEN_ENV), ("sign", "sign-set", KEY_ENV)]:
         found.append("step env")
-    for job, body in jobs.items():
+    for job, body in doc["jobs"].items():
         labels = [s.get("name") or str(s.get("uses", "")).split("@")[0] for s in body["steps"]]
         if labels != ORDER[job]:
             found.append("step order")
@@ -173,9 +182,7 @@ def _actions(doc: dict[str, Any]) -> list[str]:
         pinned = PINNED.fullmatch(uses)
         if pinned is None:
             found.append("unpinned action")
-        elif pinned.group(1) not in ALLOWED_ACTIONS:
-            found.append("unlisted action")
-        elif pinned.group(1) == "actions/checkout":
+        elif pinned.group(1) == CHECKOUT:
             wanted = {"persist-credentials": False}
             if job in ("preflight", "sign"):
                 wanted["fetch-depth"] = 0
@@ -207,17 +214,22 @@ def _work(doc: dict[str, Any]) -> list[str]:
     for job, body in doc["jobs"].items():
         if [s["run"].strip() for s in body["steps"] if "run" in s] != RUNS.get(job):
             found.append("run commands")
+    return found + _artifacts(doc)
+
+
+def _artifacts(doc: dict[str, Any]) -> list[str]:
+    found = []
     uploads = set()
     downloads = []
     for job, step in _steps(doc):
         uses, args = str(step.get("uses", "")), step.get("with") or {}
-        if uses.startswith("actions/upload-artifact@"):
+        if uses.startswith(f"{UP}@"):
             uploads.add((job, args.get("name"), str(args.get("path", "")).strip()))
-            if args.get("retention-days") != 90 or args.get("if-no-files-found") != "error":
+            if (args.get("retention-days"), args.get("if-no-files-found")) != (90, "error"):
                 found.append("upload settings")
             if set(args) - {"name", "path", "retention-days", "if-no-files-found"}:
                 found.append("upload settings")
-        if uses.startswith("actions/download-artifact@"):
+        if uses.startswith(f"{DOWN}@"):
             downloads.append(args)
             if job != "sign":
                 found.append("download")
@@ -284,6 +296,9 @@ SEEDS = {
     "downloads after signing": lambda d: d["jobs"]["sign"]["steps"].sort(
         key=lambda s: str(s.get("uses", "")).startswith("actions/download-artifact")
     ),
+    "action on a command step": lambda d: _step(d, "sign", "name", "sign-set").update(
+        {"uses": f"softprops/action-gh-release@{'a' * 40}"}
+    ),
     "release command": lambda d: _step(d, "sign", "name", "sign-set").update(
         {"run": "gh release create v1.0.0"}
     ),
@@ -299,8 +314,9 @@ RULES = {
     "dropped edge": "edges",
     "always": "condition",
     "write scope": "scope",
-    "app token": "unlisted action",
-    "release action": "unlisted action",
+    "app token": "step order",
+    "release action": "step order",
+    "action on a command step": "named action",
     "wider upload": "upload set",
     "moving tag": "unpinned action",
     "continue on error": "continue-on-error",

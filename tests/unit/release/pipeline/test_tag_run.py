@@ -100,6 +100,7 @@ class TagRun:
         rel = load_rel("_rel_inputs")
         inputs = rel.ReleaseInputs("native-v0.1.0", "0.1.0", "3.12.16", ner_model(rel))
         monkeypatch.setattr(rel, "read_inputs", lambda *a, **k: inputs)
+        self.inputs = inputs
         self.ctl = tmp_path / "tag-ctl"
         self.ctl.mkdir()
         (self.ctl / "installed").write_text(VERSION + "\n", encoding="utf-8")
@@ -107,6 +108,13 @@ class TagRun:
             shutil.copy(ROOT / name, self.root / name)
         self.archives: dict[str, bytes] = {}
         self.policy_urls: dict[str, str] = {}
+        self._write_inputs(rel)
+        self._fake_tools(rel, pins, monkeypatch)
+        self.pipeline = load_rel("release_pipeline")
+
+    def _write_inputs(self, rel) -> None:
+        """The locks, the interpreter archives and the install policy of the checkout."""
+        tmp_path = self.tmp
         locks = self.root / "packaging_tools" / "locks"
         locks.mkdir(parents=True)
         policy = ["[locks]"]
@@ -141,6 +149,8 @@ class TagRun:
         git(self.root, "add", "-A")
         git(self.root, "commit", "-q", "-m", "tag run inputs")
 
+    def _fake_tools(self, rel, pins, monkeypatch) -> None:
+        """The network, the wheel build and `pip`."""
         by_url = {url: self.archives[t] for t, url in self.policy_urls.items()}
         monkeypatch.setattr(fetch_ci_binary, "download", lambda url, **_: by_url[url])
         monkeypatch.setattr(
@@ -148,7 +158,7 @@ class TagRun:
             "pinned_runtime_sha256",
             lambda target, **_: hashlib.sha256(self.archives[target]).hexdigest(),
         )
-        assets = Assets(pins, inputs)
+        assets = Assets(pins, self.inputs)
         monkeypatch.setattr(release_net, "ReleaseAssets", lambda: assets)
 
         def engine_source(*, dev_lock: Path, dest: Path) -> Path:
@@ -180,7 +190,6 @@ class TagRun:
         monkeypatch.setattr(build_bundle, "_run", install)
         monkeypatch.setenv("GITHUB_REF_NAME", TAG)
         monkeypatch.setenv("GITHUB_RUN_ID", "4242")
-        self.pipeline = load_rel("release_pipeline")
 
     def fetched(self, target: str) -> Path:
         return self.tmp / "jobs" / target / "inputs"
