@@ -404,7 +404,7 @@ Mutations:    the five in 16.6, rerun on the final head
 
 ## 17. Slice S3: a declared timestamp format
 
-Rules consulted: dev-rules `README.md`, `00-universal.md`, `development-loop.md` (PLAN), `risk-and-exceptions.md`, `testing.md` (Test depth), `api-and-compatibility.md`, `cross-cutting-concerns.md`, `reuse-first.md`, `catalogs/recurring-defects.md`; engine `CLAUDE.md`, `docs/declared-casting.md`, `docs/compatibility-contract.md` (3.3 derivation labels and format ids, 3.4 and 3.6 on the three experimental names); CLI `docs/roadmap/post-1.0-plan.md` ("The rule"), `docs/roadmap/no-guessing.md`.
+Rules consulted: dev-rules `README.md`, `00-universal.md`, `development-loop.md` (PLAN), `risk-and-exceptions.md`, `testing.md` (Test depth), `api-and-compatibility.md`, `cross-cutting-concerns.md`, `reuse-first.md`, `catalogs/recurring-defects.md`; engine repository rules, `docs/declared-casting.md`, `docs/compatibility-contract.md` (3.3 derivation labels and format ids, 3.4 and 3.6 on the three experimental names); CLI `docs/roadmap/post-1.0-plan.md` ("The rule"), `docs/roadmap/no-guessing.md`.
 
 Risk: R2 (a parser in the engine, a new CLI flag, data handling). Bucket: 1.x minor, additive in both repos. Bases: the engine tree at version `0.28.19` with slice E0, and the CLI S1 head. `E:` is `src/decoy_engine/` in the engine repo. The product choices are decided: naive, `Z` and numeric offsets; one to six fraction digits of any length within a column; a new `--timestamp` flag with the ISO `T` default; catalog-only engine scope; far timestamps refused by the fit. A rare layout is a stated limit in the documentation, not a feature (17.2).
 
@@ -751,7 +751,7 @@ Written first and run red (UD-8 and UD-12 are recorded and green before S4-P, an
 
 ### 18.9 Ticket S4-N: column names in fit messages
 
-N3 not built: the undeclared refusal stays count-only (owner decision, 2026-12-24).
+N3 not built: the undeclared refusal stays count-only (decided 2026-12-24).
 
 Kept out of S4-R for three reasons: it changes the operand record in `src/decoy/__main__.py`, which guards a different failure (an echoed operand); it is additive (context members, and message text is not a frozen surface), so it is not tied to the freeze; and the refusal must not wait for it.
 
