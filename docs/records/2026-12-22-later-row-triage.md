@@ -235,7 +235,7 @@ scan: 8 rows, Keep 7, Fix 1, Archive 0, Refactor 0
 | 70 | none | Keep | Slot 1.11. Plan branch on the remote. |
 | 72 | none | Keep | Slot 1.2. Engine #335 is still open. |
 | ANON | none | Keep | Slot 1.10. The six feature branches and drafts are on the remote. |
-| 78 | 1 | Fix | The left list starts with the engine release and CLI repin; both E1 and E2 are in engine 0.28.20, which the CLI pins. 78-C1 is what is left. |
+| 78 | 1 | Fix | The left list starts with the engine release and CLI repin; both E1 and E2 are in engine 0.28.20, which the CLI pins. Remove only those two; 78-C1 and the upgrade preflight and `decoy upgrade --bundle` moved from row 88 are still left. |
 | SRC-OUT-COMPARE | none | Keep | Placed item with a slot. The backlog item FB-020 points to the same work. |
 
 trust: 7 rows, Keep 6, Fix 1, Archive 0, Refactor 0

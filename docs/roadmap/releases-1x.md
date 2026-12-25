@@ -76,7 +76,7 @@ now a 1.x item with INTL-IDS.1 and INTL-IDS.2. It changes the capability rows an
 in its own 1.x minor ([Flagged items](#flagged-items)).
 
 After 1.0.0, each item goes through the normal dev loop ([working-rules.md](working-rules.md)): a plan
-review where the plan has no recorded GO, the port or rebase, the gates, then the merge. An item that
+review where the plan has no recorded pass, the port or rebase, the gates, then the merge. An item that
 changes a default, an output, a run-metadata hash or a frozen surface needs a new decision first.
 The decisions made so far are in [Decided 2026-11-22](#decided-2026-11-22).
 
@@ -170,10 +170,10 @@ Size is added lines, source / tests, against the merge base.
 
 | Id | Branch, PR | State | Conflicts | Plan and code review | Size | Dark |
 |---|---|---|---|---|---|---|
-| INTL-IDS.1 | `feat/v1plus-p2.1-check-digit-schemes`, #671; 9 ahead, 93 behind | built, merge main and review | 0 | plan rev 2 and code passed review with concerns. Visible CI green; ruff, mypy, regression, layers and prove-regression were skipped (draft), so their result is unknown | 177 / 334; S, 1 slice | yes |
-| INTL-IDS.2 | `feat/v1plus-p2.3-national-id-generators`, no PR; 10 ahead, 331 behind | built, port to current main | 5 files, 1 source (`execution/native/_draw_sites_provider_backed.py`); the rest are generated or ledger files | plan rev 2 and code passed review with concerns (4 P2 handled). Last CI 2026-11-06 | 617 / 658 (includes old INTL-IDS.1 commits); S | no (new providers a config can name) |
+| INTL-IDS.1 | `feat/v1plus-p2.1-check-digit-schemes`, #671; 9 ahead, 93 behind | built, merge main and review | 0 | plan rev 2 and code passed review with notes. Visible CI green; ruff, mypy, regression, layers and prove-regression were skipped (draft), so their result is unknown | 177 / 334; S, 1 slice | yes |
+| INTL-IDS.2 | `feat/v1plus-p2.3-national-id-generators`, no PR; 10 ahead, 331 behind | built, port to current main | 5 files, 1 source (`execution/native/_draw_sites_provider_backed.py`); the rest are generated or ledger files | plan rev 2 and code passed review, notes handled. Last CI 2026-11-06 | 617 / 658 (includes old INTL-IDS.1 commits); S | no (new providers a config can name) |
 | INTL-IDS.3 | no PR; 4 ahead, 331 behind | built, port to the current default branch; 1.x (1.6), since FAKER-MIGRATE closed without it (decided 2026-12-03) | 3 files, no source | n/a | 354 / 336; S | no (changes capability rows) |
-| EDGE-CASES.1 | `feat/v2-5.4-edge-case-providers`, no PR; 8 ahead, 329 behind | built, port to current main | 6 files, 1 source (the same draw-site catalog file as INTL-IDS.2) | plan rev 3; code passed review with concerns (3 advisory P2). Not run: a second review and the full suite | 862 / 707; S | no |
+| EDGE-CASES.1 | `feat/v2-5.4-edge-case-providers`, no PR; 8 ahead, 329 behind | built, port to current main | 6 files, 1 source (the same draw-site catalog file as INTL-IDS.2) | plan rev 3; code passed review with advisory notes. Not run: a second review and the full suite | 862 / 707; S | no |
 
 What each does. INTL-IDS.1 adds nine national check-digit schemes (gb_nhs, ca_sin, in_aadhaar, au_tfn,
 de_idnr, fr_nir, es_dni, es_nie, it_codice_fiscale) to `checksums.validate` and `calc_check_digit`
@@ -213,10 +213,10 @@ lands second rebases.
 
 | Id | Branch, PR | State | Conflicts | Plan and code review | Size | Dark |
 |---|---|---|---|---|---|---|
-| MASK-KEEP.1 | `feat/v1plus-p3.1-email-keep-domain`, no PR; 6 ahead, 318 behind | built, port to current main | 20 files, 7 source. `execution/_distribution_behavior.py` moved to `contracts/distribution_behavior.py` (engine #611), so one edit has no target | plan rev 2 and code passed review with concerns (2 P2, 4 P3). No CI run ever | 887 / 1319; M | no |
-| MASK-KEEP.2 | `feat/v1plus-p3.3-card-keep-bin`, no PR; 10 ahead, 318 behind | built, port to current main | 6 files, 3 source | plan rev 2 and code passed review with concerns (2 P2, 5 P3 fixed, one P3 declined) | 383 / 1100; S to M | no |
-| MASK-KEEP.3 | `feat/v1plus-p3.4-ip-keep-prefix`, no PR; 9 ahead, 318 behind | built, port to current main | 19 files, 6 source | plan rev 2 passed with concerns; code review findings (2 P1) fixed; no re-review recorded | 713 / 1643; M | no |
-| DATE-ENTITY.1 | `feat/v2-2.1-entity-date-offset`, no PR; 6 ahead, 318 behind | built, port to current main | 19 files, 8 source; touches the chunked and multi-table paths that 1.0 changed | plan rev 2 passed; code review finding (1 P1) fixed, "awaiting re-review" | 965 / 1776; M to L | no |
+| MASK-KEEP.1 | `feat/v1plus-p3.1-email-keep-domain`, no PR; 6 ahead, 318 behind | built, port to current main | 20 files, 7 source. `execution/_distribution_behavior.py` moved to `contracts/distribution_behavior.py` (engine #611), so one edit has no target | plan rev 2 and code passed review with notes. No CI run ever | 887 / 1319; M | no |
+| MASK-KEEP.2 | `feat/v1plus-p3.3-card-keep-bin`, no PR; 10 ahead, 318 behind | built, port to current main | 6 files, 3 source | plan rev 2 and code passed review; notes fixed, one declined | 383 / 1100; S to M | no |
+| MASK-KEEP.3 | `feat/v1plus-p3.4-ip-keep-prefix`, no PR; 9 ahead, 318 behind | built, port to current main | 19 files, 6 source | plan rev 2 passed with notes; code review findings fixed; no re-review recorded | 713 / 1643; M | no |
+| DATE-ENTITY.1 | `feat/v2-2.1-entity-date-offset`, no PR; 6 ahead, 318 behind | built, port to current main | 19 files, 8 source; touches the chunked and multi-table paths that 1.0 changed | plan rev 2 passed; code review finding fixed, "awaiting re-review" | 965 / 1776; M to L | no |
 
 What each does. MASK-KEEP.1 is an opt-in email mask that keeps the domain or its class (free mail or
 corporate). MASK-KEEP.2 is a `keep_bin` option on Luhn checksum FPE: the card BIN stays and the output
@@ -235,7 +235,7 @@ Landing steps:
    2026-12-11; they were in 1.9). They share the reason registry, draw-site and sentry churn.
    MASK-KEEP.2 and INTL-IDS.1 both touch `transforms/_fpe_checksum.py`; whichever lands second rebases.
 2. MASK-KEEP.1: its first CI run (the branch has never had one).
-3. MASK-KEEP.3: a re-review after the P1 fix (none is recorded). Check that the residual-PII verifier
+3. MASK-KEEP.3: a re-review after the fix (none is recorded). Check that the residual-PII verifier
    output does not change for configs that do not use `ip_prefix`.
 4. DATE-ENTITY.1 stays in 1.9: port, re-run against the current chunked and multi-table routes, then the re-review
    the branch is waiting for.
@@ -263,12 +263,12 @@ CI passed on every PR head (against old bases). No PR has a review or a comment 
 
 | Id | Branch, PR | State | Conflicts | Plan and code review | Size (cumulative) | Dark |
 |---|---|---|---|---|---|---|
-| ANON.1 | `feat/v2-3.1-generalization-hierarchies`, #672; 10 ahead, 93 behind | built, merge main and review | 0 | plan rev 2: findings (1 P1, then 1 P1) folded in. No passed plan recorded | 1162 / 1323; S | yes |
-| ANON.2 | `feat/v2-3.2-anonymity-metrics`, #673; 27 ahead | built, merge main and review | 0 | plan rev 3: findings (2 P1, 8 P2, then 2 P1, 2 P2) folded in. No passed plan recorded. The plan links a stale CLI branch | 2290 / 2676; S | yes |
-| ANON.3 | `feat/v2-3.3a-anonymity-models`, #687; 32 ahead | built, port to current main | 2: `.importlinter`, `tests/sentry/layout/test_import_layers.py` | V2-3.3 plan rev 3: findings (3 P1, 5 P2) folded in. No passed plan for this half | 2752 / 3063; S to M | yes |
+| ANON.1 | `feat/v2-3.1-generalization-hierarchies`, #672; 10 ahead, 93 behind | built, merge main and review | 0 | plan rev 2: review findings folded in. No passed plan recorded | 1162 / 1323; S | yes |
+| ANON.2 | `feat/v2-3.2-anonymity-metrics`, #673; 27 ahead | built, merge main and review | 0 | plan rev 3: review findings folded in. No passed plan recorded. The plan links a stale CLI branch | 2290 / 2676; S | yes |
+| ANON.3 | `feat/v2-3.3a-anonymity-models`, #687; 32 ahead | built, port to current main | 2: `.importlinter`, `tests/sentry/layout/test_import_layers.py` | V2-3.3 plan rev 3: review findings folded in. No passed plan for this half | 2752 / 3063; S to M | yes |
 | ANON.4 | `feat/v2-3.3-enforcement-search`, #689; 41 ahead | built, port to current main | the same 2 (from ANON.3) | plan rev 3; code-review gaps fixed in `5b339739`. No passed review recorded | 3546 / 4783; M | yes |
 | ANON.5 | `feat/v2-3.4-microaggregation`, #690; 45 ahead | built, port to current main | the same 2 | plan header says "revision 1 (awaiting plan review)" but a code-review fix commit exists (2026-11-07); header is stale. No passed plan | 4049 / 5574; S | yes |
-| ANON.6 | `feat/v2-3.5-risk-utility-report`, #694; 54 ahead | built, port to current main without the freeze edits (decision 1) | 5: `.importlinter`, `docs/frozen-surfaces.md`, `compat_corpus/regenerate.py`, `compat_corpus/test_compat_corpus.py`, `test_import_layers.py`. The port drops the edits to the last three, so 2 are left | plan rev 4: findings (1 P1, 5 P2); code review record 2026-11-12. Not passed | 4790 / 7515; M | yes, once the freeze edits are dropped |
+| ANON.6 | `feat/v2-3.5-risk-utility-report`, #694; 54 ahead | built, port to current main without the freeze edits (decision 1) | 5: `.importlinter`, `docs/frozen-surfaces.md`, `compat_corpus/regenerate.py`, `compat_corpus/test_compat_corpus.py`, `test_import_layers.py`. The port drops the edits to the last three, so 2 are left | plan rev 4: passed review with notes; code review record 2026-11-12. Not passed | 4790 / 7515; M | yes, once the freeze edits are dropped |
 | ANON.7 | not built (V2-3.1b) | not built | n/a | no plan found | config for hierarchies; size not known | no |
 | ANON.8 | not built (V2-3.3 slice 2) | not built | n/a | outlined in the V2-3.3 plan | config keys, planner, reason codes; M (estimate) | no |
 | ANON.9 | not built (V2-3.5 slice 2) | not built | n/a | outlined in the V2-3.5 plan | evidence and CLI wiring; M (estimate) | no |
@@ -325,9 +325,9 @@ A second stack: main, COPULA.1 (#703), COPULA.2 (#705). COPULA.3 was built on an
 
 | Id | Branch, PR | State | Conflicts | Plan and code review | Size | Dark |
 |---|---|---|---|---|---|---|
-| COPULA.1 | `feat/v2-4.2-copula-foundations`, #703; 6 ahead, 73 behind | built, merge main and review | 0 | plan `plan/v2-4.2-4.3-gaussian-copula` rev 3: findings (4 P1, then 3 P1), decisions folded in. No passed plan | 905 / 5115; S | yes |
+| COPULA.1 | `feat/v2-4.2-copula-foundations`, #703; 6 ahead, 73 behind | built, merge main and review | 0 | plan `plan/v2-4.2-4.3-gaussian-copula` rev 3: review findings and the decisions on them folded in. No passed plan | 905 / 5115; S | yes |
 | COPULA.2 | `feat/v2-4.2-4.3-gaussian-copula`, #705; 24 ahead | built, port to current main | 2, both list appends (`scripts/dev/sentry_registry.toml`, `tests/sentry/secret_material_census.json`); keep both sides | same plan | 1656 / 6645 (cumulative); S | yes |
-| COPULA.3 | `feat/v2-4.4-copula-quality-report`, no PR; 20 ahead, 329 behind | built, port to current main | 3 (`CODEMAP.md`, `docs/methodology-registry.yaml`, the census file), plus the rebase onto COPULA.2 | plan rev 2 (rev 1 findings: 2 P1, 6 P2, 3 P3); code review and re-review recorded 2026-11-08 | 2686 / 8153 cumulative; about 4 quality modules of its own; M | yes |
+| COPULA.3 | `feat/v2-4.4-copula-quality-report`, no PR; 20 ahead, 329 behind | built, port to current main | 3 (`CODEMAP.md`, `docs/methodology-registry.yaml`, the census file), plus the rebase onto COPULA.2 | plan rev 2 (revised after review of rev 1); code review and re-review recorded 2026-11-08 | 2686 / 8153 cumulative; about 4 quality modules of its own; M | yes |
 | COPULA.4 | not built (V2-4.1) | not needed: standalone model kept (decision 5) | n/a | none; `distribution-snapshot/v1` does not change | n/a | n/a |
 | COPULA.5 | not built (V2-4.5 or DPS-4) | not built | n/a | route chosen at the COPULA.5 plan, after a survey (decision 2) | not sized | no |
 | COPULA.6 | not built | not built | n/a | no plan. The copula plan adds no config key and no strategy, so a config cannot reach the copula until this is planned | not sized | no |

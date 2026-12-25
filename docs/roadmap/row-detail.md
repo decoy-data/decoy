@@ -197,7 +197,7 @@ The citing text in this table never counts as a roadmap citation of a branch. A 
 changing its row to `release` in a reviewed PR that records the decision in the reason cell.
 Platform branches are out of scope; the platform half of a shared branch name is not listed. Platform
 branches are in the platform pause record. The live list of every branch in every repo, with a category
-and a suggested action for each, is `BRANCH-LIST.md` in the private vault.
+and a suggested action for each, is `BRANCH-LIST.md` in the private vault (kept current from branch-watch).
 
 Not on the remote on 2026-12-25 (their rows below stay as the record): engine
 `feat/file-access-policy`, `feat/file-access-integrated-wip`, `feat/file-access-sink-coverage`,

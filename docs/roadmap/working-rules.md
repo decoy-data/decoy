@@ -11,7 +11,8 @@ Moved here whole from the roadmap on 2026-11-18. Section numbers in the text (3,
 Every row runs the dev loop in `~/dev-rules/development-loop.md` (FRAME, PLAN, build, gate, merge,
 DOCUMENT), with risk from `~/dev-rules/risk-and-exceptions.md` and tests from
 `~/dev-rules/testing.md`. The PLAN names the behavior, the failure modes and the acceptance tests
-first. Plans and code each pass two independent reviews before merge. A merge needs both passed,
+first. A plan passes a design review first and then an independent second review. Code gets two independent
+reviews. A merge needs both passed,
 0 V1 findings, a clean trial merge, the head re-verified, a plain squash PR, never `--admin` or
 force. Test depth: T0 the touched file's tests per edit, T1 impact-selected per commit, T2 on the
 exact merge head; the full suite runs only on an escalation trigger from `testing.md` (registry,
