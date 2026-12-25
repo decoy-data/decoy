@@ -231,7 +231,7 @@ explicit-config rules and value-free errors. Engine sections 01 and 04 own the r
 | GATE-01 | `decoy validate mask-basic`, then `decoy validate pipelines/mask-basic/pipeline.yaml` | 0, 0 | Config, compile and preflight all pass | 23 | |
 | GATE-02 | `decoy validate mask-basic` and `decoy run mask-basic --mask-secret env:QA_SECRET` on a CSV source with no `has_header` | 1, 1 | `validate` and `run` both refuse with `source_file.has_header_required`; no run folder is made | 19, 22 | |
 | GATE-03 | `decoy validate mask-basic` on a headerless CSV with both `column_names` and `column_names_file`; then `decoy validate mask-basic` with neither | 1, 1 | Refused at validate in both cases | 22 | |
-| GATE-04 | `decoy validate mask-basic` with a source column not listed under `columns:` | 1 | Refused at validate; the column is named | 22 | |
+| GATE-04 | `decoy validate mask-basic` with a source column not listed under `columns:` | 1 | Refused at validate with `source_file.undeclared_column`; the source is named. The column header is not printed, because a header can hold data (a misdeclared headerless file) | 22 | |
 | GATE-05 | `decoy validate mask-basic` with a declared column missing from the source | 1 | Refused at validate, never exit 3 at run | 24b | |
 | GATE-06 | `decoy validate mask-basic` with `fpe` and no namespace | 1 | Refused at validate | 24b | |
 | GATE-07 | `decoy validate mask-basic` with a DP release with no labels for a sampled column | 1 | Refused at validate, not at run with `statistical_stats_degenerate` | 24b | |
