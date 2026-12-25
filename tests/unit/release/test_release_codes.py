@@ -21,13 +21,22 @@ WALKED = (
     "packaging_tools/release_expectations.py",
     "packaging_tools/smoke_install.py",
     "packaging_tools/_verified_install.py",
+    "packaging_tools/channel_document.py",
+    "packaging_tools/release_evidence.py",
+    "packaging_tools/release_inventory.py",
     "packaging_tools/build_bundle.py",
     "packaging_tools/smoke_*.py",
     "packaging_tools/smoke/*.py",
     "scripts/release/_rel_*.py",
 )
 # Files that raise their codes as `ValueError("<code>")` instead of `StepFailed`.
-VALUE_ERROR_FILES = {"candidate.py", "release_expectations.py"}
+VALUE_ERROR_FILES = {
+    "candidate.py",
+    "release_expectations.py",
+    "channel_document.py",
+    "release_evidence.py",
+    "release_inventory.py",
+}
 SHAPE = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)+")
 _FAIL_LINE = re.compile(r"\bFAIL (\w+)")
 

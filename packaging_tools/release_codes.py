@@ -71,3 +71,9 @@ class ReleaseCode(enum.Enum):
     # scripts/release/_rel_chain.py and _rel_key.py: the version chain and the signing key.
     version_chain_mismatch = "version_chain_mismatch"
     sign_key_mismatch = "sign_key_mismatch"
+    # channel_document.py: the live channel document and the served channel files.
+    channel_unreadable = "channel_unreadable"
+    channel_document_mismatch = "channel_document_mismatch"
+    # release_evidence.py and release_inventory.py: what one run hands to the next.
+    release_evidence_invalid = "release_evidence_invalid"
+    release_inventory_mismatch = "release_inventory_mismatch"

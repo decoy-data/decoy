@@ -84,7 +84,7 @@ def _check_statement_committed(root: Path) -> None:
         raise StepFailed("release_identity_mismatch")
 
 
-def _resolve_identity() -> SetIdentity:
+def resolve_identity() -> SetIdentity:
     """The identity of the checkout: its commit, which must have no tracked change, the engine tag
     of `pyproject.toml` and the engine commit of the dev lock."""
     root = _rel_inputs.ROOT
@@ -210,7 +210,7 @@ def sign_set(
     except release_identity.ReleaseIdentityError:
         raise StepFailed("release_identity_mismatch") from None
     version = _rel_chain.version_from_tag(tag)
-    who = _resolve_identity()
+    who = resolve_identity()
     if who != ids:
         raise StepFailed("release_identity_mismatch")
     try:
