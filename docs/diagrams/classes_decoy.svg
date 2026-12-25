@@ -316,7 +316,7 @@
 <text xml:space="preserve" text-anchor="middle" x="4351.85" y="-2100.95" font-family="Times,serif" font-size="14.00" fill="green">validation</text>
 </g>
 <!-- decoy.ci.contracts._Strict -->
-<g id="node359" class="node">
+<g id="node357" class="node">
 <title>decoy.ci.contracts._Strict</title>
 <polygon fill="none" stroke="black" points="4783.25,-2461.12 4783.25,-2536.88 4980.75,-2536.88 4980.75,-2461.12 4783.25,-2461.12"/>
 <text xml:space="preserve" text-anchor="start" x="4858.38" y="-2519.57" font-family="Times,serif" font-size="14.00">_Strict</text>
@@ -1716,7 +1716,7 @@
 <text xml:space="preserve" text-anchor="start" x="21691.75" y="-1950.33" font-family="Times,serif" font-size="14.00"> </text>
 </g>
 <!-- decoy.cli.library._policy._Strict -->
-<g id="node357" class="node">
+<g id="node359" class="node">
 <title>decoy.cli.library._policy._Strict</title>
 <polygon fill="none" stroke="black" points="22303.25,-2219 22303.25,-2294.75 22500.75,-2294.75 22500.75,-2219 22303.25,-2219"/>
 <text xml:space="preserve" text-anchor="start" x="22378.38" y="-2277.45" font-family="Times,serif" font-size="14.00">_Strict</text>
@@ -2285,26 +2285,26 @@
 <polyline fill="none" stroke="black" points="26625.88,-551.88 26884.12,-551.88"/>
 <text xml:space="preserve" text-anchor="start" x="26752.75" y="-534.58" font-family="Times,serif" font-size="14.00"> </text>
 </g>
-<!-- decoy.cli.manifest._error.ManifestError -->
-<g id="node123" class="node">
-<title>decoy.cli.manifest._error.ManifestError</title>
-<polygon fill="none" stroke="black" points="26902,-535.25 26902,-628.25 27020,-628.25 27020,-535.25 26902,-535.25"/>
-<text xml:space="preserve" text-anchor="start" x="26910" y="-610.95" font-family="Times,serif" font-size="14.00" fill="red">ManifestError</text>
-<polyline fill="none" stroke="black" points="26902,-603 27020,-603"/>
-<text xml:space="preserve" text-anchor="start" x="26913" y="-585.7" font-family="Times,serif" font-size="14.00" fill="red">kind : str</text>
-<text xml:space="preserve" text-anchor="start" x="26913" y="-568.45" font-family="Times,serif" font-size="14.00" fill="red">message : str</text>
-<polyline fill="none" stroke="black" points="26902,-560.5 27020,-560.5"/>
-<text xml:space="preserve" text-anchor="start" x="26958.75" y="-543.2" font-family="Times,serif" font-size="14.00" fill="red"> </text>
-</g>
 <!-- decoy.ci.manifest.ManifestError -->
-<g id="node124" class="node">
+<g id="node123" class="node">
 <title>decoy.ci.manifest.ManifestError</title>
-<polygon fill="none" stroke="black" points="27038.25,-543.88 27038.25,-619.62 27175.75,-619.62 27175.75,-543.88 27038.25,-543.88"/>
-<text xml:space="preserve" text-anchor="start" x="27056" y="-602.33" font-family="Times,serif" font-size="14.00" fill="red">ManifestError</text>
-<polyline fill="none" stroke="black" points="27038.25,-594.38 27175.75,-594.38"/>
-<text xml:space="preserve" text-anchor="start" x="27046.25" y="-577.08" font-family="Times,serif" font-size="14.00" fill="red">reason_code : str</text>
-<polyline fill="none" stroke="black" points="27038.25,-569.12 27175.75,-569.12"/>
-<text xml:space="preserve" text-anchor="start" x="27104.75" y="-551.83" font-family="Times,serif" font-size="14.00" fill="red"> </text>
+<polygon fill="none" stroke="black" points="26902.25,-543.88 26902.25,-619.62 27039.75,-619.62 27039.75,-543.88 26902.25,-543.88"/>
+<text xml:space="preserve" text-anchor="start" x="26920" y="-602.33" font-family="Times,serif" font-size="14.00" fill="red">ManifestError</text>
+<polyline fill="none" stroke="black" points="26902.25,-594.38 27039.75,-594.38"/>
+<text xml:space="preserve" text-anchor="start" x="26910.25" y="-577.08" font-family="Times,serif" font-size="14.00" fill="red">reason_code : str</text>
+<polyline fill="none" stroke="black" points="26902.25,-569.12 27039.75,-569.12"/>
+<text xml:space="preserve" text-anchor="start" x="26968.75" y="-551.83" font-family="Times,serif" font-size="14.00" fill="red"> </text>
+</g>
+<!-- decoy.cli.manifest._error.ManifestError -->
+<g id="node124" class="node">
+<title>decoy.cli.manifest._error.ManifestError</title>
+<polygon fill="none" stroke="black" points="27058,-535.25 27058,-628.25 27176,-628.25 27176,-535.25 27058,-535.25"/>
+<text xml:space="preserve" text-anchor="start" x="27066" y="-610.95" font-family="Times,serif" font-size="14.00" fill="red">ManifestError</text>
+<polyline fill="none" stroke="black" points="27058,-603 27176,-603"/>
+<text xml:space="preserve" text-anchor="start" x="27069" y="-585.7" font-family="Times,serif" font-size="14.00" fill="red">kind : str</text>
+<text xml:space="preserve" text-anchor="start" x="27069" y="-568.45" font-family="Times,serif" font-size="14.00" fill="red">message : str</text>
+<polyline fill="none" stroke="black" points="27058,-560.5 27176,-560.5"/>
+<text xml:space="preserve" text-anchor="start" x="27114.75" y="-543.2" font-family="Times,serif" font-size="14.00" fill="red"> </text>
 </g>
 <!-- decoy.lang._ast.Mask -->
 <g id="node125" class="node">
@@ -2807,22 +2807,8 @@
 <polyline fill="none" stroke="black" points="34038.12,-543.25 34153.88,-543.25"/>
 <text xml:space="preserve" text-anchor="start" x="34093.75" y="-525.95" font-family="Times,serif" font-size="14.00"> </text>
 </g>
-<!-- decoy.cli.io._pipelines.PipelineRef -->
-<g id="node166" class="node">
-<title>decoy.cli.io._pipelines.PipelineRef</title>
-<polygon fill="none" stroke="black" points="34172.12,-509.38 34172.12,-654.12 34353.88,-654.12 34353.88,-509.38 34172.12,-509.38"/>
-<text xml:space="preserve" text-anchor="start" x="34222.12" y="-636.83" font-family="Times,serif" font-size="14.00">PipelineRef</text>
-<polyline fill="none" stroke="black" points="34172.12,-628.88 34353.88,-628.88"/>
-<text xml:space="preserve" text-anchor="start" x="34180.12" y="-611.58" font-family="Times,serif" font-size="14.00">given_as : str</text>
-<text xml:space="preserve" text-anchor="start" x="34180.12" y="-594.33" font-family="Times,serif" font-size="14.00">name : str | None</text>
-<text xml:space="preserve" text-anchor="start" x="34180.12" y="-577.08" font-family="Times,serif" font-size="14.00">only_member : bool</text>
-<text xml:space="preserve" text-anchor="start" x="34180.12" y="-559.83" font-family="Times,serif" font-size="14.00">project : Project | None</text>
-<text xml:space="preserve" text-anchor="start" x="34180.12" y="-542.58" font-family="Times,serif" font-size="14.00">yaml : Path</text>
-<polyline fill="none" stroke="black" points="34172.12,-534.62 34353.88,-534.62"/>
-<text xml:space="preserve" text-anchor="start" x="34260.75" y="-517.33" font-family="Times,serif" font-size="14.00"> </text>
-</g>
 <!-- decoy.ci.contracts.PipelineRef -->
-<g id="node167" class="node">
+<g id="node166" class="node">
 <title>decoy.ci.contracts.PipelineRef</title>
 <polygon fill="none" stroke="black" points="5441.88,-2201.75 5441.88,-2312 5730.12,-2312 5730.12,-2201.75 5441.88,-2201.75"/>
 <text xml:space="preserve" text-anchor="start" x="5545.12" y="-2294.7" font-family="Times,serif" font-size="14.00">PipelineRef</text>
@@ -2838,6 +2824,20 @@
 <title>decoy.ci.contracts.PipelineRef&#45;&gt;decoy.ci.contracts._Strict</title>
 <path fill="none" stroke="black" d="M5531.58,-2312.46C5504.14,-2337.04 5469.08,-2364.34 5433,-2381.5 5289.87,-2449.58 5107.08,-2478.15 4992.24,-2489.96"/>
 <polygon fill="none" stroke="black" points="4992.11,-2486.45 4982.5,-2490.93 4992.8,-2493.42 4992.11,-2486.45"/>
+</g>
+<!-- decoy.cli.io._pipelines.PipelineRef -->
+<g id="node167" class="node">
+<title>decoy.cli.io._pipelines.PipelineRef</title>
+<polygon fill="none" stroke="black" points="34172.12,-509.38 34172.12,-654.12 34353.88,-654.12 34353.88,-509.38 34172.12,-509.38"/>
+<text xml:space="preserve" text-anchor="start" x="34222.12" y="-636.83" font-family="Times,serif" font-size="14.00">PipelineRef</text>
+<polyline fill="none" stroke="black" points="34172.12,-628.88 34353.88,-628.88"/>
+<text xml:space="preserve" text-anchor="start" x="34180.12" y="-611.58" font-family="Times,serif" font-size="14.00">given_as : str</text>
+<text xml:space="preserve" text-anchor="start" x="34180.12" y="-594.33" font-family="Times,serif" font-size="14.00">name : str | None</text>
+<text xml:space="preserve" text-anchor="start" x="34180.12" y="-577.08" font-family="Times,serif" font-size="14.00">only_member : bool</text>
+<text xml:space="preserve" text-anchor="start" x="34180.12" y="-559.83" font-family="Times,serif" font-size="14.00">project : Project | None</text>
+<text xml:space="preserve" text-anchor="start" x="34180.12" y="-542.58" font-family="Times,serif" font-size="14.00">yaml : Path</text>
+<polyline fill="none" stroke="black" points="34172.12,-534.62 34353.88,-534.62"/>
+<text xml:space="preserve" text-anchor="start" x="34260.75" y="-517.33" font-family="Times,serif" font-size="14.00"> </text>
 </g>
 <!-- decoy.cli.io._pipelines.PipelineToken -->
 <g id="node168" class="node">
@@ -2937,18 +2937,19 @@
 <!-- decoy.cli.gate._run.PreRunCheckError -->
 <g id="node175" class="node">
 <title>decoy.cli.gate._run.PreRunCheckError</title>
-<polygon fill="none" stroke="black" points="36168.88,-492.12 36168.88,-671.38 36625.12,-671.38 36625.12,-492.12 36168.88,-492.12"/>
-<text xml:space="preserve" text-anchor="start" x="36329.12" y="-654.08" font-family="Times,serif" font-size="14.00" fill="red">PreRunCheckError</text>
-<polyline fill="none" stroke="black" points="36168.88,-646.12 36625.12,-646.12"/>
-<text xml:space="preserve" text-anchor="start" x="36359.88" y="-628.83" font-family="Times,serif" font-size="14.00" fill="red">code</text>
-<text xml:space="preserve" text-anchor="start" x="36359.88" y="-611.58" font-family="Times,serif" font-size="14.00" fill="red">error_kind</text>
-<text xml:space="preserve" text-anchor="start" x="36359.88" y="-594.33" font-family="Times,serif" font-size="14.00" fill="red">exit_code</text>
-<text xml:space="preserve" text-anchor="start" x="36359.88" y="-577.08" font-family="Times,serif" font-size="14.00" fill="red">extra</text>
-<text xml:space="preserve" text-anchor="start" x="36359.88" y="-559.83" font-family="Times,serif" font-size="14.00" fill="red">messages</text>
-<polyline fill="none" stroke="black" points="36168.88,-551.88 36625.12,-551.88"/>
-<text xml:space="preserve" text-anchor="start" x="36176.88" y="-534.58" font-family="Times,serif" font-size="14.00" fill="red">context_members(): ErrorContext</text>
-<text xml:space="preserve" text-anchor="start" x="36176.88" y="-517.33" font-family="Times,serif" font-size="14.00" fill="red">from_findings(findings: list[GateFinding]): PreRunCheckError</text>
-<text xml:space="preserve" text-anchor="start" x="36176.88" y="-500.07" font-family="Times,serif" font-size="14.00" fill="red">from_result(result: GateResult): PreRunCheckError</text>
+<polygon fill="none" stroke="black" points="36168.88,-483.5 36168.88,-680 36625.12,-680 36625.12,-483.5 36168.88,-483.5"/>
+<text xml:space="preserve" text-anchor="start" x="36329.12" y="-662.7" font-family="Times,serif" font-size="14.00" fill="red">PreRunCheckError</text>
+<polyline fill="none" stroke="black" points="36168.88,-654.75 36625.12,-654.75"/>
+<text xml:space="preserve" text-anchor="start" x="36301" y="-637.45" font-family="Times,serif" font-size="14.00" fill="red">code</text>
+<text xml:space="preserve" text-anchor="start" x="36301" y="-620.2" font-family="Times,serif" font-size="14.00" fill="red">error_kind</text>
+<text xml:space="preserve" text-anchor="start" x="36301" y="-602.95" font-family="Times,serif" font-size="14.00" fill="red">exit_code</text>
+<text xml:space="preserve" text-anchor="start" x="36301" y="-585.7" font-family="Times,serif" font-size="14.00" fill="red">extra</text>
+<text xml:space="preserve" text-anchor="start" x="36301" y="-568.45" font-family="Times,serif" font-size="14.00" fill="red">messages</text>
+<text xml:space="preserve" text-anchor="start" x="36301" y="-551.2" font-family="Times,serif" font-size="14.00" fill="red">summary_code : NoneType</text>
+<polyline fill="none" stroke="black" points="36168.88,-543.25 36625.12,-543.25"/>
+<text xml:space="preserve" text-anchor="start" x="36176.88" y="-525.95" font-family="Times,serif" font-size="14.00" fill="red">context_members(): ErrorContext</text>
+<text xml:space="preserve" text-anchor="start" x="36176.88" y="-508.7" font-family="Times,serif" font-size="14.00" fill="red">from_findings(findings: list[GateFinding]): PreRunCheckError</text>
+<text xml:space="preserve" text-anchor="start" x="36176.88" y="-491.45" font-family="Times,serif" font-size="14.00" fill="red">from_result(result: GateResult): PreRunCheckError</text>
 </g>
 <!-- decoy.cli.run._pre_scan.PreScanFindingView -->
 <g id="node176" class="node">
