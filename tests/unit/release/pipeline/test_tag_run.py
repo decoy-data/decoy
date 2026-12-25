@@ -76,8 +76,8 @@ class Assets:
         self.files: dict[str, bytes] = {}
         sums = ""
         for platform in NATIVE_PLATFORM.values():
-            name = f"decoy_engine_native-0.1.0-cp312-cp312-{platform}.whl"
-            self.files[name] = wheel_bytes("decoy-engine-native", "0.1.0")
+            name = f"decoy_engine_native-0.2.0-cp312-cp312-{platform}.whl"
+            self.files[name] = wheel_bytes("decoy-engine-native", "0.2.0")
             sums += f"{hashlib.sha256(self.files[name]).hexdigest()}  {name}\n"
         self.files["SHA256SUMS"] = sums.encode()
         signature = pins.k1.sign(self.files["SHA256SUMS"])
@@ -98,7 +98,7 @@ class TagRun:
         run = build_run(tmp_path, pins, monkeypatch)
         self.run, self.root, self.tmp = run, run.root, tmp_path
         rel = load_rel("_rel_inputs")
-        inputs = rel.ReleaseInputs("native-v0.1.0", "0.1.0", "3.12.16", ner_model(rel))
+        inputs = rel.ReleaseInputs("native-v0.2.0", "0.2.0", "3.12.16", ner_model(rel))
         monkeypatch.setattr(rel, "read_inputs", lambda *a, **k: inputs)
         self.inputs = inputs
         self.ctl = tmp_path / "tag-ctl"

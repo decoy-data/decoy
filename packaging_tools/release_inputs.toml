@@ -13,8 +13,8 @@ first_release = "1.0.0"
 # The engine's native companion wheels: the release tag they come from and the version inside it.
 # The tag does not exist until the first native release (owner step R0); fetch-inputs refuses
 # until then.
-native_tag = "native-v0.1.0"
-native_version = "0.1.0"
+native_tag = "native-v0.2.0"
+native_version = "0.2.0"
 
 # The bundled CPython (python-build-standalone), one patch version for all three targets.
 python = "3.12.16"
