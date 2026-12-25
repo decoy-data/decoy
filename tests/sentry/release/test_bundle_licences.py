@@ -57,7 +57,7 @@ NO_DECISION = PERMISSIVE | {
 # Decisions not made yet. A component may cite one before its `[[decision]]` row
 # exists; the build refuses it until then. Once the row exists the component must pass the rule
 # like any other, so this set only ever shrinks.
-PENDING_DECISIONS = frozenset({"BUNDLE-COPYLEFT-4"})
+PENDING_DECISIONS: frozenset[str] = frozenset()
 _PIN = re.compile(r"^([A-Za-z0-9_.-]+)==([^\s\\]+)", re.MULTILINE)
 _TOKEN = re.compile(r"[A-Za-z0-9.+-]+")
 

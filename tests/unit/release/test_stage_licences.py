@@ -495,9 +495,9 @@ def test_a_pure_wheel_row_that_cites_a_decision_the_owner_has_not_made_is_refuse
     _refused(wheels, _toml([(wheel, [component])], tmp_path, decisions=[other]))
 
 
-def test_the_committed_pure_wheel_rows_wait_for_the_owner_decision():
-    """botocore and setuptools cite BUNDLE-COPYLEFT-4. The gate refuses their components until the
-    owner's `[[decision]]` row lists the exact tuple, and then passes them."""
+def test_the_committed_pure_wheel_rows_pass_only_with_their_decision():
+    """botocore and setuptools cite BUNDLE-COPYLEFT-4. Its `[[decision]]` row lists each exact
+    tuple, so their components pass; without the row the gate refuses each one."""
     data = sl.tomllib.loads(sl.LICENCES_TOML.read_text(encoding="utf-8"))
     approved = sl.read_decisions(data)
     pure = [r for r in data["wheel"] if r["filename"].endswith("-py3-none-any.whl")]
@@ -506,8 +506,9 @@ def test_the_committed_pure_wheel_rows_wait_for_the_owner_decision():
         name, version, _ = sl.wheel_identity(Path(row["filename"]))
         for c in row["components"]:
             assert c["decision"] == "BUNDLE-COPYLEFT-4", c
-            cleared = sl.component_cleared(name, version, c, approved)
-            assert cleared == ("BUNDLE-COPYLEFT-4" in approved), c
+            assert sl.component_cleared(name, version, c, approved), c
+            without = {k: v for k, v in approved.items() if k != "BUNDLE-COPYLEFT-4"}
+            assert not sl.component_cleared(name, version, c, without), c
 
 
 # --- the stage keeps each wheel's own notices ----------------------------------------------------
