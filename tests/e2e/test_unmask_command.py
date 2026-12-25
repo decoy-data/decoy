@@ -194,9 +194,32 @@ class TestUnmaskRoundTrip:
         out = tmp_path / "recovered.parquet"
         result = runner.invoke(app, ["unmask", str(cfg_path), str(source), "--output", str(out)])
         assert result.exit_code == 0, result.output
-        restored = pq.read_table(out)
+        restored = pq.ParquetFile(out).read()
         assert restored.column("big").to_pylist() == [big, None, 3]
         assert restored.column("big").type == pa.int64()
+
+    def test_passes_the_engine_refusal_code_through(self, tmp_path: Path) -> None:
+        """A footer the exact read cannot check (here pandas metadata that is not JSON) exits as
+        an input error with the engine's own code, and writes no restored file."""
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        cfg_path = _run_mask(tmp_path)
+        masked = pa.Table.from_pandas(
+            pd.read_csv(tmp_path / "masked.csv", dtype=str), preserve_index=False
+        )
+        broken = masked.replace_schema_metadata({b"pandas": b"not json"})
+        source = tmp_path / "masked_in.parquet"
+        pq.write_table(broken, source)
+
+        out = tmp_path / "recovered.parquet"
+        result = runner.invoke(
+            app, ["unmask", str(cfg_path), str(source), "--output", str(out), "--json"]
+        )
+        assert result.exit_code == EXIT_INPUT, result.output
+        body = json.loads(result.output.strip().splitlines()[-1])
+        assert body.get("code") == "source_column_unrepresentable", result.output
+        assert not out.exists()
 
     def test_json_report(self, tmp_path: Path) -> None:
         cfg_path = _run_mask(tmp_path)

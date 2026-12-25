@@ -494,7 +494,10 @@ def read_file(path: Path, fmt: str, layout: Mapping[str, Any] | None, *, table: 
     if fmt == "parquet":
         import pyarrow.parquet as pq
 
-        return table_to_frame(pq.read_table(path))
+        # One file, opened as bytes: a path lets PyArrow read a `key=value` parent folder as a
+        # Hive partition and add a column the file does not hold.
+        with path.open("rb") as handle:
+            return table_to_frame(pq.read_table(handle))
     if fmt == "fixed_width" and layout is not None:
         from decoy_engine import read_fixed_width
 

@@ -505,9 +505,34 @@ class TestFormats:
 
         result = runner.invoke(app, ["detokenize", str(cfg), str(tokenized), "--vault", str(vault)])
         assert result.exit_code == 0, result.output
-        restored = pq.read_table(tmp_path / "tokenized.detokenized.parquet")
+        restored = pq.ParquetFile(tmp_path / "tokenized.detokenized.parquet").read()
         assert restored.column("big").to_pylist() == [big, None, 3]
         assert restored.column("big").type == pa.int64()
+
+    def test_detokenize_passes_the_engine_refusal_code_through(self, tmp_path: Path) -> None:
+        """A footer the exact read cannot check (here pandas metadata that is not JSON) exits as
+        an input error with the engine's own code, and writes no restored file."""
+        import json
+
+        import pyarrow.parquet as pq
+
+        cfg = _pipeline(
+            tmp_path, _TOKENIZE_COLS, out_name="tokenized.parquet", out_format="parquet"
+        )
+        vault = tmp_path / "tokens.db"
+        assert runner.invoke(app, ["tokenize", str(cfg), "--vault", str(vault)]).exit_code == 0
+        tokenized = tmp_path / "tokenized.parquet"
+        table = pq.read_table(tokenized)
+        broken = table.replace_schema_metadata({b"pandas": b"not json"})
+        pq.write_table(broken, tokenized)
+
+        result = runner.invoke(
+            app, ["detokenize", str(cfg), str(tokenized), "--vault", str(vault), "--json"]
+        )
+        assert result.exit_code == EXIT_INPUT, result.output
+        body = json.loads(result.output.strip().splitlines()[-1])
+        assert body.get("code") == "source_column_unrepresentable", result.output
+        assert not (tmp_path / "tokenized.detokenized.parquet").exists()
 
     def test_detokenize_unreadable_target_fails_closed(self, tmp_path: Path) -> None:
         """A file that is not readable in its claimed format fails closed with a
