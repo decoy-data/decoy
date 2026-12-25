@@ -21,7 +21,7 @@ KINDS = frozenset({"json", "from_scan", "from_file"})
 ROW_KEYS = frozenset({"id", "baseline", "kind", "consumer", "approved_growth", "split"})
 MIN_REASON = 15
 PLACEHOLDERS = frozenset({"todo", "tbd", "fixme", "xxx", "n/a", "none"})
-_DECISION_TEXT = "not a dated owner decision"
+_DECISION_TEXT = "not a dated decision (decided YYYY-MM-DD <text>)"
 _RELEASE_IDENTITY = "src/decoy/distribution/release_identity.py"
 
 
@@ -286,7 +286,7 @@ def is_dated_owner_decision(text: object) -> bool:
 
 
 def decision_problem(text: object) -> str | None:
-    """``None`` for an acceptable dated owner decision, else the fixed text."""
+    """``None`` for an acceptable dated decision, else the fixed text."""
     if not is_dated_owner_decision(text) or weak_reason(str(text).split(" ", 2)[2]):
         return _DECISION_TEXT
     return None

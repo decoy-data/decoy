@@ -529,7 +529,7 @@ S3 runs these probes (P-1 to P-11) for real, on the Dell in a container and on t
 ## 11. Decisions and open questions
 
 - Q5 (added 2026-11-20, rev 3): install Podman on the Dell and Tart plus one pinned macOS 15 base image (about 25 GB) on the Mac mini. No new spend. Answered: yes, decided 2026-11-20. Tart 2.42.0 installed on the Mac from the checksummed release (FSL-1.1, internal use allowed).
-- Owner decision, 2026-11-20 evening, in the owner's words: "I don't care how long it is, I want QA on the whole product and I want them to be able to interact like a human QA/tester would so that we get actual good feedback on how it performs before we expose V1." Applied: the 8,000-line program ceiling is removed (section 9), section 5.9 maps every V1 feature group to a layer, L3 charters carry no step lists (5.3), and findings have `usability`, `docs` and `performance` kinds next to `bug` (5.6).
+- Decided 2026-11-20 evening: length does not matter; QA covers the whole product, and testers can interact like a human QA tester would, so that there is good feedback on how it performs before V1 is exposed. Applied: the 8,000-line program ceiling is removed (section 9), section 5.9 maps every V1 feature group to a layer, L3 charters carry no step lists (5.3), and findings have `usability`, `docs` and `performance` kinds next to `bug` (5.6).
 - Q4 (added 2026-11-20, rev 3): model access for testers. Answered 2026-11-20: use the agent subscription, not the API. Testers run the agent CLI in local containers and Tart guests. Setup step: run `the agent CLI's token setup command` once and give the token to the orchestrator as a file on the devbox, at the path and modes in 10a.4.
 
 | Id | Question | Recommendation |
@@ -547,11 +547,11 @@ None. No product surface changes. The tooling reads the exit registry and schema
 
 | Slice | Dates and estimate | Contents | Risk | Review |
 |---|---|---|---|---|
-| S0 | 2026-11-21, 1 day, 5 files, 300 lines | merge this plan; add the roadmap row, current method, checklist pointer and CODEMAP rows | R1 docs | Codex |
+| S0 | 2026-11-21, 1 day, 5 files, 300 lines | merge this plan; add the roadmap row, current method, checklist pointer and CODEMAP rows | R1 docs | code review |
 | S1a | 2026-11-22 to 2026-11-25, 4 days, 11 files, 1,200 lines (actual about 27 files, 3,500 lines; re-baselined 2026-11-20) | add `io.py`, corpus manifest and tools, matrices, `allpairspy`, surface registry and AT-1, AT-6 and AT-8; run M3 on the final head | R2 data and atomic writes | two reviews |
 | S1b | 2026-11-26 to 2026-12-01, 6 days, 15 files, 1,700 lines | add the shared sweep, I1 to I7, `findings.py`, `repro.py`, AT-2 to AT-5, AT-7, AT-9 and AT-11 to AT-13; run M1, M2 and M4 on the final head | R2 oracle and publication controls | two reviews |
 | S2 | 2026-11-22 to 2026-11-30, 9 days, 48 files, about 4,150 lines (file list below; an estimate, not a cap) | add five charters, checklist, doc-walk and triager briefs, finding template, the launcher and `sandbox/` package, the topology descriptor, the Squid and pf configs, the tester image, entrypoint and `qa-submit`, `nodes.md`, the CODEMAP row, the `KINDS` and `EVENTS` registries and `write_event` in `findings.py`, the release-probe upgrade step, `submission.py` and the `workflow-candidate` type, AT-7 additions, AT-10, AT-14, AT-15, AT-16 and AT-17; delete the setup script and its test; run M5 to M8 on the final head. Starts its `findings.py` work after S1b (#360) merges | R2 credentials, isolation and egress | two reviews |
-| S3 | 2026-12-02 to 2026-12-03, 2 days, 1 record | run the dry run on Linux and macOS; run the sandbox probes P-1 to P-10 (10a.6) on the Dell and the Mac; build S and M on both systems and L on Linux; run a 10-cell matrix smoke and one 30-minute charter; triage one finding | R2 operational proof | Codex reads the record |
+| S3 | 2026-12-02 to 2026-12-03, 2 days, 1 record | run the dry run on Linux and macOS; run the sandbox probes P-1 to P-10 (10a.6) on the Dell and the Mac; build S and M on both systems and L on Linux; run a 10-cell matrix smoke and one 30-minute charter; triage one finding | R2 operational proof | review of the record |
 | Reserve | 2026-12-04, 1 day | correct dry-run failures only; defer new scope | same as the failed slice | required review for the changed slice |
 
 S2 file list. Line counts are estimates of added or changed lines:

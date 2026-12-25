@@ -20,11 +20,14 @@ import tomllib
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from subprocess import DEVNULL
 from typing import Any, Protocol
 
 ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+# The repo root for `packaging_tools`, and this directory for the sibling `_rel_*` modules.
+for _entry in (str(ROOT), str(Path(__file__).resolve().parent)):
+    if _entry not in sys.path:
+        sys.path.insert(0, _entry)
 
 from packaging.requirements import Requirement  # noqa: E402
 from packaging.utils import (  # noqa: E402
@@ -194,13 +197,38 @@ def _pip_download(a: Sequence[str]) -> bool:
 # Read-only shapes of the checkout's own state. They run with the checkout as the working directory.
 _GIT_READS = (["rev-parse", "--verify", "HEAD"], ["status", "--porcelain", "--untracked-files=no"])
 _GIT_PATH_STATUS = ["status", "--porcelain", "--untracked-files=all", "--ignored", "--"]
+_GIT_FIRST_PARENTS = ["rev-list", "--first-parent", "refs/remotes/origin/main"]
+_PIN_AT = ":src/decoy/distribution/release_key.pub.pem"
+
+
+def _release_tag(tag: str) -> bool:
+    import _rel_chain  # it imports this module, so the import waits for the first call
+
+    try:
+        _rel_chain.version_from_tag(tag)
+    except StepFailed:
+        return False
+    return True
+
+
+def _tag_read(rest: list[str]) -> bool:
+    """The peeled commit of a release tag, or the pinned key file as that tag holds it."""
+    if len(rest) == 3 and rest[:2] == ["rev-parse", "--verify"]:
+        ref, end = rest[2], "^{commit}"
+    elif len(rest) == 2 and rest[0] == "show":
+        ref, end = rest[1], _PIN_AT
+    else:
+        return False
+    if not (ref.startswith("refs/tags/") and ref.endswith(end)):
+        return False
+    return _release_tag(ref[len("refs/tags/") : -len(end)])
 
 
 def _git_read(tail: Sequence[str]) -> bool:
-    """A read-only look at the checkout's own state: the two fixed shapes, or the status of one
-    named path with untracked and ignored files included."""
+    """A read-only look at the checkout: its state, the status of one named path with untracked
+    and ignored files included, the first-parent line of main, or a release tag."""
     rest = list(tail)
-    if rest in _GIT_READS:
+    if rest in _GIT_READS or rest == _GIT_FIRST_PARENTS or _tag_read(rest):
         return True
     return len(rest) == 6 and rest[:5] == _GIT_PATH_STATUS and _path(rest[5])
 
@@ -316,11 +344,44 @@ def _run_tool(
     text: bool = True,
 ) -> subprocess.CompletedProcess[Any]:
     """Run one release tool. The result is returned unchecked. ``text=False`` returns the raw
-    stdout bytes, for a caller that compares them exactly."""
+    stdout bytes, for a caller that compares them exactly. No child text is passed on: a tool can
+    quote a path or a credential URL, so a failure prints its base name and exit code only."""
     env = _env_for(argv, bundled_python, cwd)
     if env is None:
         raise StepFailed("release_tool_refused")
-    return subprocess.run(list(argv), env=env, cwd=cwd, stdout=subprocess.PIPE, text=text)
+    # stderr is dropped at the boundary: it is never decoded, so no byte in it can fail the step.
+    done = subprocess.run(
+        list(argv), env=env, cwd=cwd, stdout=subprocess.PIPE, stderr=DEVNULL, text=text
+    )
+    if done.returncode != 0:
+        build_bundle.report_exit(argv[0], done.returncode)
+    return done
+
+
+def git_text(tail: Sequence[str]) -> str:
+    """The output of one accepted read of the checkout, without its trailing newline."""
+    return _git_bytes(tail).decode("utf-8").strip()
+
+
+def tag_pin(version: str) -> str:
+    """The release key file as the tag ``v<version>`` holds it, byte for byte as text. The prior
+    rule compares those exact bytes, so nothing is stripped or translated."""
+    try:
+        return _git_bytes(["show", f"refs/tags/v{version}{_PIN_AT}"]).decode("ascii")
+    except UnicodeDecodeError:
+        pass  # refused below
+    raise StepFailed("release_tool_failed")
+
+
+def _git_bytes(tail: Sequence[str]) -> bytes:
+    git = shutil.which("git")
+    if git is None:
+        raise StepFailed("release_tool_failed")
+    # The checkout is the working directory: `_run_tool` accepts the read shapes only there.
+    done = _run_tool([git, *tail], cwd=ROOT, text=False)
+    if done.returncode != 0:
+        raise StepFailed("release_tool_failed")
+    return bytes(done.stdout)
 
 
 # ---------------------------------------------------------------- native companion custody

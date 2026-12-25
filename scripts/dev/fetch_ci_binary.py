@@ -102,8 +102,9 @@ def safe_tree_members(tar: tarfile.TarFile, prefix: str, root: Path) -> list[tar
     return chosen
 
 
-def fetch_tree(entry: dict[str, str], dest: Path) -> Path:
-    """Whole-archive mode: verify the digest, check every member, then extract the `member` tree."""
+def fetch_tree(entry: dict[str, str], dest: Path, keep: Path | None = None) -> Path:
+    """Whole-archive mode: verify the digest, check every member, then extract the `member` tree.
+    `keep` also writes the verified archive bytes there, once the tree is extracted."""
     blob = download(entry["url"])
     digest = hashlib.sha256(blob).hexdigest()
     if digest != entry["sha256"]:
@@ -118,6 +119,9 @@ def fetch_tree(entry: dict[str, str], dest: Path) -> Path:
         members = safe_tree_members(tar, prefix, dest)
         dest.mkdir(parents=True, exist_ok=True)
         tar.extractall(dest, members=members, filter="data")
+    if keep is not None:
+        keep.parent.mkdir(parents=True, exist_ok=True)
+        keep.write_bytes(blob)
     return dest / prefix.rstrip("/")
 
 

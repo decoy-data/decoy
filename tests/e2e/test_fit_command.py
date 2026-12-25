@@ -336,7 +336,7 @@ class TestFitDpFlagGrammar:
             assert _map_flag_token(token) is None
 
     def test_dp_read_boxing_is_row_independent_at_the_csv_seam(self, tmp_path: Path) -> None:
-        """Codex P1 regression: pandas dtype inference at the CSV read must not
+        """Regression: pandas dtype inference at the CSV read must not
         let one row reinterpret another. `01` infers as int 1 -> "1" -> True
         when a column is all-numeric, but as the string "01" -> null once any
         row forces the column to strings. DP mode reads every column as raw
@@ -360,7 +360,7 @@ class TestFitDpFlagGrammar:
 
     def test_dp_number_columns_pass_through_as_raw_strings(self, tmp_path: Path) -> None:
         """Number columns reach the engine as raw string lexemes so its per-cell
-        decode_number (float(cell)) canonicalizes each independently. Codex's
+        decode_number (float(cell)) canonicalizes each independently. The
         counterexample: a large integer must not be reboxed when another row is
         added. pd.to_numeric would pick int64 for the all-integer column and
         float64 once a decimal row appears, changing the released f64 for the

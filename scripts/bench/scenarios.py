@@ -32,7 +32,7 @@ KEY_BYTES = 32
 
 SIZES: dict[str, int] = {"1k": 1_000, "1M": 1_000_000, "10M": 10_000_000, "100M": 100_000_000}
 TIMED_RUNS = 5  # timed invocations per attempt, after one untimed warmup
-TIMEOUT_SECONDS = 2 * 60 * 60  # owner question Q4, recommended option A
+TIMEOUT_SECONDS = 2 * 60 * 60  # question Q4, answered: recommended option A
 HIGH_VARIANCE_RATIO = 1.5  # max over min wall time above this sets `high_variance`
 
 
@@ -264,7 +264,7 @@ SCENARIOS: dict[str, Scenario] = {
         ),
     )
 }
-# MASK-CSV (owner question Q5) is not defined here: it needs a CSV fixture writer and typed
+# MASK-CSV (question Q5) is not defined here: it needs a CSV fixture writer and typed
 # CSV guards, and the owner has not decided whether V1 keeps it.
 
 

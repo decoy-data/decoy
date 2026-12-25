@@ -26,9 +26,9 @@ SIGNING_PRINCIPAL = "decoy-release@trydecoy.com"
 
 # Layout of every artifact URL: <ARTIFACT_BASE>/v<version>/<name>.
 ARTIFACT_BASE = "https://github.com/decoy-data/decoy/releases/download"
-# A GitHub origin for artifacts is refused unless this names a dated owner decision.
+# A GitHub origin for artifacts is refused unless this names a dated decision.
 ARTIFACT_HOST_EXCEPTION: str | None = (
-    "owner 2026-11-18: V1 bundles are GitHub Release assets of decoy-data/decoy, "
+    "decided 2026-11-18: V1 bundles are GitHub Release assets of decoy-data/decoy, "
     "a dated exception to the 2026-11-12 static site plus CDN decision"
 )
 
@@ -36,13 +36,14 @@ ARTIFACT_HOST_EXCEPTION: str | None = (
 WEB_COMMIT_IDENTITY = ("ckeep", "decoy@trydecoy.com", "ckeep", "decoy@trydecoy.com")
 
 _GITHUB_APEXES = ("github.com", "githubusercontent.com", "github.io")
-# The one registry of GitHub-hosted artifact bases: exact base -> the exact dated owner decision
+# The one registry of GitHub-hosted artifact bases: exact base -> the exact dated decision
 # that allows it. A GitHub-hosted base absent from here, or paired with any other text, is refused.
 APPROVED_GITHUB_BASES: dict[str, str | None] = {ARTIFACT_BASE: ARTIFACT_HOST_EXCEPTION}
-# `owner YYYY-MM-DD <text>`, with an optional colon after the date. The one grammar for a dated
-# owner decision for ratchet `approved_growth` (the sentry ratchet loads `is_dated_owner_decision`
-# from this file). Artifact bases do not use it: they match the exact registered pair above.
-_DECISION = re.compile(r"owner (\d{4}-\d{2}-\d{2}):? (.{10,})")
+# `decided YYYY-MM-DD <text>`, with an optional colon after the date.
+# The one grammar for a dated decision for ratchet `approved_growth` (the sentry ratchet
+# loads `is_dated_owner_decision` from this file). Artifact bases do not use it: they match the
+# exact registered pair above.
+_DECISION = re.compile(r"decided (\d{4}-\d{2}-\d{2}):? (.{10,})")
 
 
 class ReleaseIdentityError(ValueError):
@@ -60,7 +61,7 @@ def _is_github_host(host: str) -> bool:
 
 
 def is_dated_owner_decision(text: object) -> bool:
-    """True for `owner YYYY-MM-DD[:] <text>` with a real calendar date and at least 10 text chars."""
+    """True for `decided YYYY-MM-DD[:] <text>`: a real calendar date and at least 10 text chars."""
     if not isinstance(text, str):
         return False
     match = _DECISION.fullmatch(text)

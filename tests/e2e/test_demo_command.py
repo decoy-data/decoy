@@ -176,7 +176,7 @@ def test_demo_secret_is_random_per_folder_and_flagged_in_the_pipeline(tmp_path: 
 
 
 def test_demo_with_relative_out_dir_does_not_double_resolve(tmp_path: Path):
-    """Dennis launch-readiness audit (2026-06-02) BLOCKER regression pin.
+    """Regression pin (2026-06-02).
 
     Pre-fix: `decoy demo --dir decoy_demo` left `out_dir` as a relative
     Path. `_build_pipeline_yaml` wrote `decoy_demo/customers.csv` into

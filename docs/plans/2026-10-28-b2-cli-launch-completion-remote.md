@@ -1,10 +1,10 @@
 # B-2 CLI-LAUNCH packaging: completion plan + remediation addendum
 
-Status: plan (§4 code residual DISPATCHABLE now; §5 release ACTIVATION blocked on owner decisions + release infra, see §7).
+Status: plan (§4 code residual DISPATCHABLE now; §5 release ACTIVATION blocked on open decisions by the product owner + release infra, see §7).
 Feature: F44 (signed distribution, containers, SBOM, upgrade recovery).
-Tier: R2 (security-sensitive supply-chain surface + a consequential public distribution). Plan gate chain: Dennis -> Codex.
-Branches: CLI `claude/youthful-ride-0azacx` (repo `decoy`, 6 ahead / 1 behind) + engine `claude/youthful-ride-0azacx` (additive release workflow, ~40 behind).
-Author: orchestrator (local). Created: 2026-10-28.
+Tier: R2 (security-sensitive supply-chain surface + a consequential public distribution).
+Branches: CLI `claude/.../youthful-ride-0azacx` (repo `decoy`, 6 ahead / 1 behind) + engine `claude/.../youthful-ride-0azacx` (additive release workflow, ~40 behind).
+Created: 2026-10-28.
 
 Rules consulted: `~/dev-rules/00-universal.md`, `~/dev-rules/development-loop.md`,
 `~/dev-rules/risk-and-exceptions.md`, `~/dev-rules/security.md`,
@@ -20,20 +20,20 @@ swap, native loud-refusal self-check, verified install + rollback, single-flight
 `decoy upgrade` + startup update-notice. Engine side: a tag-triggered signed
 native-companion release workflow (additive). Smoke: linux-x86_64 only, all pass.
 
-The hard DESIGN churn is resolved: the 3 Codex NO-GO rounds were all on the installer's
-version-dir promotion, a self-reinforcing in-place-mutation patch loop that only broke when
-the owner forced the design back to the plan's atomic-swap primitive in round 4. Round 5
-sits on the correct primitive.
+The hard DESIGN churn is resolved: it was all on the installer's
+version-dir promotion, a self-reinforcing in-place-mutation patch loop that only broke when the design
+went back to the plan's atomic-swap primitive. The design
+now sits on the correct primitive.
 
-## 2. Mandated primitive (PIN it, so no future round regresses)
+## 2. Mandated primitive (PIN it, so no later change regresses)
 
 NEVER mutate a `versions/<v>/` directory in place. Install/upgrade = stage a FRESH version
 dir, then ONE atomic `os.replace` symlink flip; rollback = flip the symlink back. FORBID
 delete-then-replace and move-aside/backup/restore in-place mutation (both the Python
 installer and the `install.sh`/`install.ps1` shells). This is the design decision that
-ended the NO-GO loop; it is now a hard constraint, not an implementation choice.
+ended the patch loop; it is now a hard constraint, not an implementation choice.
 
-## 3. Adversarial acceptance set (enumerated from what the rounds discovered)
+## 3. Adversarial acceptance set (enumerated from what was discovered)
 
 The security surface is wide; the acceptance must pin every class a round surfaced:
 - Signed-bundle + checksum + signature verification BEFORE extraction; tamper/bad-sig =
@@ -100,10 +100,10 @@ sidecar.
 
 - Rebase: CLI 1 behind (trivial); engine ~40 behind (additive workflow file, expected-low
   conflict, must still rebase) -- and RE-RUN engine CI on the rebased engine branch before the
-  re-gate; do not assume low-conflict across ~40 commits.
+  next check; do not assume low-conflict across ~40 commits.
 - Before landing: re-run BOTH repos' applicable checks on the FINAL rebased SHAs (fresh CLI
   verification, not only engine CI), gather the §3 acceptance evidence, then a fresh
-  Dennis -> Codex implementation gate on those SHAs.
+  implementation review on those SHAs.
 - Keep the `release_key.pub.pem` placeholder behavior (hard-refuse upgrade when unpinned)
   until a real key exists (§7).
 
@@ -128,7 +128,7 @@ durability (fsync ordering of the swap) is not claimed by the inspected code.
 re-enable checklist); macOS Intel; the final engine-pin cut (awaits D-4 launch engine);
 containers/SBOM (F44 Phase 3).
 
-## 7. Owner decisions that BLOCK dispatch (needs Cam)
+## 7. Open decisions that BLOCK dispatch
 
 A remote worker cannot decide these, and the RELEASE-OPS residual (§5) cannot start without
 them: (a) signing-key custody store + rotation policy; (b) the download host; (c) release
@@ -147,6 +147,6 @@ can override the CLI placeholder -- so "ships nothing releasable" is NOT an enfo
 property of the placeholder key; it is a property of §4 excluding the triggers. Without a key
 override the placeholder CLI still refuses `upgrade` before network access, as defence in
 depth.) So the dispatchable slice is: rebase CLI + engine onto current main, re-run both
-repos' checks on the final SHAs, fresh Dennis -> Codex on those SHAs against the pinned §2
+repos' checks on the final SHAs, fresh review on those SHAs against the pinned §2
 primitive + §3 acceptance, then land. This also arrests the engine branch's growing
 40-commit drift. All release ACTIVATION stays in §5, blocked on §7(a)-(f).

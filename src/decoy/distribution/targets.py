@@ -9,10 +9,10 @@ Targets intentionally NOT in the advertised matrix at launch (both refuse with a
 message rather than running bits the host cannot complete a lifecycle on):
 
 - **macOS Intel (x86_64):** not in the native wheel matrix. Rosetta-on-arm64 or adding
-  the target are a Cam decision.
+  the target needs a separate decision.
 - **Windows (x86_64):** GATED OFF this cycle. The managed-runtime model is POSIX-shaped
   (a `current` symlink swap + a `python/bin/python3` launcher), and the Windows install/
-  upgrade/rollback lifecycle could not be verified end to end in this remediation cycle
+  upgrade/rollback lifecycle could not be verified end to end this cycle
   (no Windows runner available). Per the launch rule we refuse rather than advertise an
   unrunnable path. See `docs/distribution/decisions/2026-10-26-windows-target-gated.md`.
   Removing it here is the single lever: `make_version_document` iterates this dict, so no

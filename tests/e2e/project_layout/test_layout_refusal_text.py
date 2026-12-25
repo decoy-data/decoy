@@ -92,7 +92,7 @@ def test_a_nul_flag_path_names_the_flag_in_fixed_prose(tmp_path: Path) -> None:
     assert any("the --result path (it has a NUL byte)" in m for m in messages)
 
 
-# --- a table key or a config name is a name, never a path (AC1f1 round 2) ---------------------
+# --- a table key or a config name is a name, never a path (AC1f1) -----------------------------
 
 JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl"
 

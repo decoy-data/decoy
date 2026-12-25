@@ -12,7 +12,7 @@ OSS.1 commit 2 (2026-06-02) rewrote the two surviving examples to V2
 shape and hard-deleted the two V1-only files (`graph_example.yaml` per
 the clean-break rule; `fixed_width_example.yaml` because V2 has no
 fixed-width source format, so the example could not be made to
-validate -- Dennis spec D1 default of "keep at root, validate" was
+validate -- the spec D1 default of "keep at root, validate" was
 impossible to honor for that one).
 
 A new `examples/*.yaml` file must validate against `PipelineConfig`

@@ -74,7 +74,7 @@ direction still catches it. Each direction was mutated against the seed it alone
 
 ## Review r1 and fixes
 
-Cold review `reviews/x0a-cli-r1` @ `00c2c31`: GO-WITH-FIXES, 1 MEDIUM (F1), 6 LOW V2-LOG.
+Findings from the review at `00c2c31` (`reviews/x0a-cli-r1`): 1 MEDIUM (F1), 6 LOW V2-LOG.
 
 | Finding | Class | Fix commit | Pinning test (red first on `35c3df6`) |
 |---|---|---|---|

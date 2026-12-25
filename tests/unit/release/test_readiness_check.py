@@ -42,7 +42,7 @@ IDENTITY = {
     "g7.sha256sums_sha256": DIGEST,
 }
 SIGNOFF = {
-    "signoff.owner": "Cam",
+    "signoff.owner": "A. Signer",
     "signoff.date": "2026-12-05",
     "signoff.decision": "go",
 }

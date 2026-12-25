@@ -5,12 +5,12 @@ Status: proposal
 This is a stub, not a plan. It is not ready for review or for a builder. The plan author turns it
 into a full plan (`docs/plans/`, `plan-lint plan` OK) and that plan is reviewed alone.
 
-Starting text: section 9 of revision 2 (`git show b63dd820:docs/plans/2026-12-10-1-2-secrets-keys-proof.md`), with the Dennis round 1 fixes H1 and H6 (c, d)
-already in it. Index and round 2 map: [1.2a plan](../2026-12-10-1-2a-secret-stores-params.md).
+Starting text: section 9 of revision 2 (`git show b63dd820:docs/plans/2026-12-10-1-2-secrets-keys-proof.md`), with fixes H1 and H6 (c, d)
+already in it. Index and finding map: [1.2a plan](../2026-12-10-1-2a-secret-stores-params.md).
 
 ## Simpler behavior already chosen
 
-1. **The caller chooses the format. The file's own tag never does (decided, owner 2026-12-10).** Every command opens a token
+1. **The caller chooses the format. The file's own tag never does (decided 2026-12-10).** Every command opens a token
    vault as version 2 with the mask secret. A version 1 vault is opened only with an explicit
    `--legacy-vault` option, which prints a warning that the file has no tamper check. A file
    whose tag says 1 and that is opened without the option is refused. This is a named behavior
@@ -22,7 +22,7 @@ already in it. Index and round 2 map: [1.2a plan](../2026-12-10-1-2a-secret-stor
 3. **Version refusals print fixed text.** No value read from the database is put in a message
    (today `C:src/decoy/cli/_token_vault.py:274-285` prints the stored version).
 
-## Open V1 findings the plan must answer (Codex round 2)
+## Open V1 findings the plan must answer
 
 | # | Finding | Required answer |
 |---|---|---|
@@ -39,6 +39,6 @@ already in it. Index and round 2 map: [1.2a plan](../2026-12-10-1-2a-secret-stor
 - After a re-seal, the vault's sealing key and the key era that made a stored token can differ
   (the engine returns a stored token before it derives one, `_tokenize.py:219`). Say which one
   each recorded field means. Sub-plan 1.2c reads this.
-- Owner questions Q10 (MAC by default) and Q11 (cipher) from revision 2.
+- Questions Q10 (MAC by default) and Q11 (cipher) from revision 2.
 
 Depends on: nothing in 1.2a. Size: about 3 slices (TV-E1, TV-C1, TV-C2).

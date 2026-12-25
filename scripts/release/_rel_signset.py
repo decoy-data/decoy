@@ -27,7 +27,7 @@ import _rel_key
 import sbom_checks
 from packaging_tools import build_bundle, candidate, make_version_document, sign_release
 from packaging_tools.licence_receipt import check_review_receipt
-from packaging_tools.release_codes import ReleaseCode
+from packaging_tools.release_codes import registered
 from packaging_tools.release_expectations import (
     PriorChannel,
     ReleaseExpectations,
@@ -42,7 +42,6 @@ from decoy.distribution import targets as targets_mod
 from decoy.distribution import version_document as vd
 
 _SHA40_LEN = 40
-_CODES = frozenset(member.value for member in ReleaseCode)
 _CANDIDATE_FILES = (
     candidate.CANDIDATE_NAME,
     candidate.CANDIDATE_NAME + ".sig",
@@ -54,19 +53,7 @@ _CANDIDATE_FILES = (
 def _code(error: ValueError) -> StepFailed:
     """A `ValueError("<code>")` from `packaging_tools` as the refusal of this pass. Text that is
     not a registered code is dropped, because it could carry a value."""
-    text = str(error)
-    return StepFailed(text if text in _CODES else "release_tool_failed")
-
-
-def _git_text(tail: list[str]) -> str:
-    git = shutil.which("git")
-    if git is None:
-        raise StepFailed("release_tool_failed")
-    # The checkout is the working directory: `_run_tool` accepts these two shapes only there.
-    done = _rel_inputs._run_tool([git, *tail], cwd=_rel_inputs.ROOT)
-    if done.returncode != 0:
-        raise StepFailed("release_tool_failed")
-    return str(done.stdout).strip()
+    return StepFailed(registered(str(error)) or "release_tool_failed")
 
 
 def _check_statement_committed(root: Path) -> None:
@@ -80,18 +67,18 @@ def _check_statement_committed(root: Path) -> None:
     except ValueError:
         raise StepFailed("release_identity_mismatch") from None
     status = ["status", "--porcelain", "--untracked-files=all", "--ignored", "--", str(relative)]
-    if _git_text(status):
+    if _rel_inputs.git_text(status):
         raise StepFailed("release_identity_mismatch")
 
 
-def _resolve_identity() -> SetIdentity:
+def resolve_identity() -> SetIdentity:
     """The identity of the checkout: its commit, which must have no tracked change, the engine tag
     of `pyproject.toml` and the engine commit of the dev lock."""
     root = _rel_inputs.ROOT
-    head = _git_text(["rev-parse", "--verify", "HEAD"])
+    head = _rel_inputs.git_text(["rev-parse", "--verify", "HEAD"])
     if len(head) != _SHA40_LEN or not all(c in "0123456789abcdef" for c in head):
         raise StepFailed("release_identity_mismatch")
-    if _git_text(["status", "--porcelain", "--untracked-files=no"]):
+    if _rel_inputs.git_text(["status", "--porcelain", "--untracked-files=no"]):
         raise StepFailed("release_identity_mismatch")
     _check_statement_committed(root)
     return SetIdentity(
@@ -169,13 +156,6 @@ def _open_stages(
     return stages
 
 
-def _sign(path: Path, key, *, raw: bool = True) -> None:
-    """The `.sig` (unless ``raw`` is false: `finish_bundle` made a bundle's) and the `.sshsig`."""
-    if raw:
-        sign_release.sign_file(path, key)
-    sign_release.sshsig_file(path, path.with_name(path.name + ".sshsig"), key)
-
-
 def _stated(tag: str, expected: ReleaseExpectations, out: Path) -> None:
     """Link 7, then the three identity fields of the stored record equal the expectations."""
     _rel_chain.check_version(tag, candidate=out / candidate.CANDIDATE_NAME)
@@ -210,7 +190,7 @@ def sign_set(
     except release_identity.ReleaseIdentityError:
         raise StepFailed("release_identity_mismatch") from None
     version = _rel_chain.version_from_tag(tag)
-    who = _resolve_identity()
+    who = resolve_identity()
     if who != ids:
         raise StepFailed("release_identity_mismatch")
     try:
@@ -265,11 +245,9 @@ def sign_set(
         (out / "version.json").write_bytes(document)
         (out / "install.sh").write_bytes(installer.encode("utf-8"))
         for target in sorted(candidate.release_targets()):
-            _sign(out / targets_mod.bundle_name(version, target), key, raw=False)
+            sign_release.sign_pair(out / targets_mod.bundle_name(version, target), key, raw=False)
         for name in ("version.json", "install.sh", *sbom_names.values()):
-            _sign(out / name, key)
-            digest = manifest_mod.sha256_file(out / name)
-            (out / f"{name}.sha256").write_bytes(manifest_mod.checksum_line(digest, name))
+            sign_release.write_sidecars(out / name, key)
         candidate.write(
             out,
             cli_version=version,
@@ -278,7 +256,7 @@ def sign_set(
             engine_commit=who.engine_commit,
         )
         _stated(tag, expected, out)
-        _sign(out / candidate.CANDIDATE_NAME, key)
+        sign_release.sign_pair(out / candidate.CANDIDATE_NAME, key)
         candidate.verify_release_set(out, expected=expected, artifact_base=base)
         shutil.rmtree(work, ignore_errors=True)  # inside the guard: an interrupt here cleans up too
     except BaseException as error:

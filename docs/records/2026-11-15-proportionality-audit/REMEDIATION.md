@@ -211,17 +211,17 @@ errors). Remove the ones that pin an incidental fact.
 | E2 | Both repos: in-code constant, `baselines/*.json`, `sentry_registry.toml` row, `_baseline_sources.SOURCES` | Every allowlist is kept four times; keys are `file::function::call::ordinal`, so a code move needs `moved_from` edits | Make the JSON the only source | H |
 | E3 | `ET:sentry/test_physical_seam_disconnection.py:290` | "`execution/` byte-identical to origin/main" with ~720 lines of permitted-diff allowlist; every change to `execution/` must enrol | Keep the import-direction tests at lines 165-212, delete the diff gate | H |
 | E4 | `CT:sentry/layout/test_codemap_paths.py:23` | `KINDS` pins every CODEMAP row title verbatim | Keep the path-exists test, drop `KINDS` | H |
-| E5 | `CT:sentry/layout/test_module_size.py:22` | Exact line counts for four legacy files, edited for diffs such as 882 to 879 | Use a ceiling. This reverses the owner rule of 2026-11-10 for legacy files, so it needs an owner decision | H |
+| E5 | `CT:sentry/layout/test_module_size.py:22` | Exact line counts for four legacy files, edited for diffs such as 882 to 879 | Use a ceiling. This reverses the owner rule of 2026-11-10 for legacy files, so the owner must decide | H |
 | E6 | Six CLI files, for example `CT:sentry/defects/test_exit_code_owner.py:58` | Per-guard baseline header pins repeat `test_baseline_registry.py:46` | Delete the six | H |
 | E7 | `ET:sentry/test_perf_claim_provenance.py:20`, `test_wave_b_no_registry_version_literal.py` | A forward-looking guard with nothing to guard, and one tied to a finished migration | Delete both | M |
 | E8 | `ET:sentry/ci_scan/`, `CT:sentry/tooling/` | ~2,100 lines of bespoke shell parser, vendored across both repos, to check that CI installs use lock files; it polices 503 lines of workflow YAML | Replace with a plain scan for an install with no lock | M |
 
 ## 9. Package F: comment and docstring history
 
-**What it is.** Comments and docstrings that record task ids, review rounds, dates and reviewer
+**What it is.** Comments and docstrings that record task ids, review passes, dates and reviewer
 names, or that are several times longer than the function they describe.
 
-**Why it is bad.** Both `CLAUDE.md` files already forbid it. A reader must get through review
+**Why it is bad.** Both repos' instruction files already forbid it. A reader must get through review
 history to find the invariant. The history is also stale: `E:providers_v2/_real_registry.py:1-18`
 says "Default at S7 close: EMPTY" above a populated set. Version control already holds it.
 
@@ -240,7 +240,7 @@ Worst cases: `E:execution/_chunked_fk.py:82` (121-line docstring, 16-line body),
 
 **Recommended solution.** Two steps, in this order.
 
-1. Add a guard that fails on new history markers in comments (task ids, review rounds, dates,
+1. Add a guard that fails on new history markers in comments (task ids, review passes, dates,
    reviewer names), with a baseline of today's files. This stops growth while other rows keep
    adding code.
 2. Sweep the baseline down package by package. Keep the sentence that states the invariant and
@@ -366,14 +366,14 @@ unless a V1 row already owns the file.
 | K1 | `decoy/docs/diagrams` | Three SVGs (12k lines) committed after every source push: 14 of 49 commits | Publish as a CI artifact |
 | K2 | `decoy/docs/plans` | At least 10 of 21 plans are shipped work | Archive per `dev-rules/documentation.md` |
 | K3 | `decoy-engine/docs/plans` | 304 plans, at least 125 with a terminal status; the archive holds 18 | Archive |
-| K4 | Shipped state | Recorded in `ROADMAP.md`, `RECENTLY-SHIPPED.md`, `docs/roadmap/`, `docs/records/` and `docs/archive/shipped-*.md` | Owner decision: one place |
+| K4 | Shipped state | Recorded in `ROADMAP.md`, `RECENTLY-SHIPPED.md`, `docs/roadmap/`, `docs/records/` and `docs/archive/shipped-*.md` | To be decided by the owner: one place |
 
 ## 15. Guards to add so it does not grow back
 
 The audit's main lesson is that two of the most widespread forms were already forbidden in
 prose and were broken throughout. Each of these is a scanner with a baseline of today's sites:
 
-1. **Comment history.** Task ids, review rounds, dates and reviewer names in comments and
+1. **Comment history.** Task ids, review passes, dates and reviewer names in comments and
    docstrings (package F, step 1).
 2. **Re-export shims.** A private module that imports a name only to re-export it.
 3. **No production caller.** A source module or public name referenced only from tests.

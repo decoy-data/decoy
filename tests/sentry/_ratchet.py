@@ -6,13 +6,13 @@ exactly one baseline path. ``check`` compares the working tree with a base commi
 findings; an empty list means the ratchet holds. An entry that carries a numeric ceiling
 (``max``, ``count`` or ``sites``, each on its own) may keep or lower it, never raise or drop it (see
 ``max_raised``); one that carries a ``min`` may keep or raise it, never lower or drop it (see
-``min_lowered``). An owner-approved raise or lowering names the key in an ``approved_growth`` row
+``min_lowered``). An approved raise or lowering names the key in an ``approved_growth`` row
 that is new in the diff. The keys of a ``GUARD_KEYS`` baseline are guards: dropping one needs the
 same approval (see ``ratchet/_bounds.py``). Messages carry ids, paths and keys only. ``load_allowlist`` is the one reader a
 sentry uses for its allowlist: the registered baseline JSON, which is the only copy.
 
 Growth has one recorded path: a registry row may list ``approved_growth`` entries, each an exact
-key and a dated owner decision ``owner YYYY-MM-DD <text>``. Ported from decoy-engine
+key and a dated decision ``decided YYYY-MM-DD <text>``. Ported from decoy-engine
 ``tests/sentry/_ratchet.py`` (``DECISION``, ``parse_approvals`` and the stale-row check) and its
 ``scripts/dev/sentry_registry.toml`` rows. A listed key may be added; a pattern, a bad decision, or
 a key the baseline does not hold is a finding.
@@ -39,6 +39,7 @@ import json
 import subprocess
 import sys
 import tomllib
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
@@ -89,6 +90,10 @@ _int_field = _moves_check().int_field
 
 def _decision_ok(text: object) -> bool:
     return bool(_integrity().is_dated_owner_decision(text))
+
+
+def _recorded(_decision: object) -> bool:
+    return True
 
 
 _GLOB_CHARS = frozenset("*?[]")
@@ -147,7 +152,11 @@ def parse_split_ids(text: str) -> frozenset[str]:
 
 
 def _approval_rows(
-    sid: str, items: object, label: str, out: dict[str, dict[str, str]]
+    sid: str,
+    items: object,
+    label: str,
+    out: dict[str, dict[str, str]],
+    accepts: Callable[[object], bool] = _decision_ok,
 ) -> list[str]:
     """Parse one id's ``{ key, decision }`` rows into ``out``: the one parser for both locations
     (``approved_growth`` and ``[retired_growth]``). Returns findings for bad rows."""
@@ -159,9 +168,9 @@ def _approval_rows(
             findings.append(f"{sid}: {label} row has no key")
         elif _GLOB_CHARS & set(key):
             findings.append(f"{sid}: {label} key {key} is a pattern; list exact keys")
-        elif not _decision_ok(decision):
+        elif not accepts(decision):
             findings.append(
-                f"{sid}: {label} for {key} needs a decision 'owner YYYY-MM-DD <text of 10+ chars>'"
+                f"{sid}: {label} for {key} needs a decision 'decided YYYY-MM-DD <text of 10+ chars>'"
             )
         elif key in out.get(sid, {}):
             findings.append(f"{sid}: {label} key {key} appears twice")
@@ -170,22 +179,26 @@ def _approval_rows(
     return findings
 
 
-def parse_approvals(text: str) -> tuple[dict[str, dict[str, str]], list[str]]:
+def parse_approvals(
+    text: str, accepts: Callable[[object], bool] = _decision_ok
+) -> tuple[dict[str, dict[str, str]], list[str]]:
     """``{sentry id: {key: decision}}`` from ``approved_growth`` rows, and findings for bad rows.
 
     A row is ``{ key, decision }``; the key compares exactly (no glob or prefix) and the decision
-    must name a dated owner decision. Growth of a baseline passes only through a row here.
+    must name a dated decision. Growth of a baseline passes only through a row here.
     """
     out: dict[str, dict[str, str]] = {}
     findings: list[str] = []
     for row in tomllib.loads(text).get("sentry", []):
         findings += _approval_rows(
-            row.get("id", ""), row.get("approved_growth", []), "approved_growth", out
+            row.get("id", ""), row.get("approved_growth", []), "approved_growth", out, accepts
         )
     return out, findings
 
 
-def parse_retired_growth(text: str) -> tuple[dict[str, dict[str, str]], list[str]]:
+def parse_retired_growth(
+    text: str, accepts: Callable[[object], bool] = _decision_ok
+) -> tuple[dict[str, dict[str, str]], list[str]]:
     """``{old id: {key: decision}}`` from the ``[retired_growth]`` table, rows as in ``approved_growth``."""
     table = tomllib.loads(text).get("retired_growth", {})
     if not isinstance(table, dict):
@@ -196,7 +209,7 @@ def parse_retired_growth(text: str) -> tuple[dict[str, dict[str, str]], list[str
         if not isinstance(items, list):
             findings.append(f"{sid}: retired_growth must be an array of {{ key, decision }}")
         else:
-            findings += _approval_rows(sid, items, "retired_growth", out)
+            findings += _approval_rows(sid, items, "retired_growth", out, accepts)
     return out, findings
 
 
@@ -402,8 +415,11 @@ def check(root: Path, base_ref: str, slice_name: str | None = None) -> tuple[lis
     base_names = helper.table_names(base_doc)
     dec = helper.decisions(doc)
     retired = helper.fresh(dec["retired"], base_names["retired"], helper.decision_problem)
+    # A base row counts as already recorded whatever its wording: a grammar change must not turn
+    # an old approval into a fresh one that could excuse new growth.
     base_all = bounds.merged(
-        parse_approvals(base_text or "")[0], parse_retired_growth(base_text or "")[0]
+        parse_approvals(base_text or "", _recorded)[0],
+        parse_retired_growth(base_text or "", _recorded)[0],
     )
     report: list[str] = helper.new_decisions(dec, base_names, approvals, base_all)
     report += [

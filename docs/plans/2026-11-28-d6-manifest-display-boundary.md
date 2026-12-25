@@ -2,34 +2,34 @@ Status: plan, revision 5
 
 Changelog, revision 5 (build): an ordinary `?`/`#` share whose line holds an `@` fails closed (step 4, row 65), because the shown `//host` followed by the rest of the line read as suspect on a second pass (A4); the sentry has no `sentry_registry.toml` row (section 5).
 
-Changelog, revision 4 (Codex round 2, edits 1 to 7). Rows 51 to 64 trace authority ambiguity, project refusals, pointer components, opaque envelopes, default export, valid fixtures and the isolated R4 seed.
+Changelog, revision 4 (edits 1 to 7). Rows 51 to 64 trace authority ambiguity, project refusals, pointer components, opaque envelopes, default export, valid fixtures and the isolated R4 seed.
 
 # D6-manifest redesign: one display boundary for report output (PR #416)
 
 Slice 24zk D6-manifest, worktree `wt-prop-shims-d6m`, base head `c708039bf`. Risk R3 (credential leak).
-Revision 3: applies Codex plan review round 1 (`~/scratch/codex-d6m-plan.out`, final section,
-edits 1 to 6 plus the row fixes). Revision 2 applied Dennis round 1 (`~/scratch/d6m-dennis-r1.md`).
+Revision 3: applies
+edits 1 to 6 plus the row fixes.
 Rules consulted: 00-universal.md, risk-and-exceptions.md, development-loop.md (PLAN), testing.md,
 cross-cutting-concerns.md, architecture.md, workspace-and-vcs.md.
 
 ## Earlier changes (revision 3)
 
-- Codex 1: one span rule for userinfo. The last `@` on the line decides, and a host is shown only
+- Edit 1: one span rule for userinfo. The last `@` on the line decides, and a host is shown only
   when every surveyed parser would agree on it; otherwise `(remote location)` (section 1, step 3).
   Bare `//` references use the same rule when the first segment holds `@`, or holds `:` with an
   `@` later (step 4). Explicit normalization of a collapsed `scheme:/` (step 2). Backtick added to
   the closers. An unchanged share is rescanned from its authority (step 5). Survey in section 4.
-- Codex 2: components are displayed before they are composed: table keys in field names, digest
+- Edit 2: components are displayed before they are composed: table keys in field names, digest
   previews only for canonical digests, evidence file names taken after display (section 4, "Built
   clean").
-- Codex 3: `library show` uses the field policy from the engine's evidence `path_fields`. Default
+- Edit 3: `library show` uses the field policy from the engine's evidence `path_fields`. Default
   `library export` is tracked as separate V1 row `ENGINE-EXPORT-REMOTE-PATH` (section 8).
-- Codex 4: public `render_html`/`render_markdown` keep their dict input and run it through
+- Edit 4: public `render_html`/`render_markdown` keep their dict input and run it through
   `display_manifest`. The 19 direct test calls are not ported. Collision suffix rule names a free
   suffix (rows 41, 42).
-- Codex 5: sentry rewritten with exact forwarders and clean producers; renderer rule scoped to
+- Edit 5: sentry rewritten with exact forwarders and clean producers; renderer rule scoped to
   functions; green baseline plus attributable red per seed (section 5).
-- Codex 6: valid success fixtures, separate refusal fixtures, two different manifests for both
+- Edit 6: valid success fixtures, separate refusal fixtures, two different manifests for both
   diffs, presence assertions next to absence checks, A4 positives only at admitted boundaries.
 - Rows: 5 and 6 traced through step 2; 12 split (path field vs text); 15 now fails closed; 17 and 18
   re-traced; 30 keeps its backtick. New rows 36 to 50. Test placement table added (section 6).
@@ -134,7 +134,7 @@ Two entry points:
 | 33 | `file:///data/x.csv`, `file://nas/x.csv` | `(remote location)`, `file://nas` |
 | 34 | `//server/share/payroll#2026.csv` (path field) | `//server` |
 | 35 | two row_counts keys `https://a:1@h/x`, `https://b:2@h/y` | `https://h`, `https://h (2)` |
-| 36 | `postgresql://admin:2024#Secret word@db.example/prod` (text and path field) | `(remote location)` (Codex 1) |
+| 36 | `postgresql://admin:2024#Secret word@db.example/prod` (text and path field) | `(remote location)` (edit 1) |
 | 37 | `//u:12/ss@h/x` (text and path field) | `(remote location)` (suspect: `:` then `@`; `/` in `U`) |
 | 38 | malformed row count under key `//u:PW@host/t` (`exc.message`, `str(exc)`) | `` `row_counts.//host` must be an integer `` |
 | 39 | verify, recorded fingerprint `https://bob:2024@db/x`, file changed | `(recorded (not a digest), current sha256:<first 9 hex>...)` |
@@ -168,7 +168,7 @@ Two entry points:
 Trace notes. Rows 1 to 35 were re-traced against steps 1 to 6; all keep their revision 2 result
 except row 12 (now split by entry point, same placeholder), row 15 (fails closed: a password with
 whitespace cannot be told from `host:port text@host`), and row 26 (example changed to an entry key,
-where the field name is built from the displayed key). Rows 36 and 45 are Codex's ambiguous
+where the field name is built from the displayed key). Rows 36 and 45 are the ambiguous
 credentials: `U` holds `#` or `/`, so no host is shown, and nothing from the line up to the host
 survives. Row 37 is suspect because its first segment holds `:` and an `@` follows.
 
@@ -353,9 +353,9 @@ Pieces in `safe_url.py`:
 Pieces in `evidence.py`:
 - `evidence_location_fields()` (cached): `location_fields(kind_spec("evidence").path_fields,
   "/payload/")`, read lazily from the pinned engine, so `scan_baseline.path` is included and the
-  list has one owner (Codex 3). `display_manifest(manifest) -> DisplayCopy` replaces
+  list has one owner (edit 3). `display_manifest(manifest) -> DisplayCopy` replaces
   `redact_manifest_paths`; `manifest_hash_ok(manifest) -> bool`; `digest_preview(value, width)`.
-- **Built clean** (Codex 2): `_field(group, table, leaf)` joins `display_text(table)` into every
+- **Built clean** (edit 2): `_field(group, table, leaf)` joins `display_text(table)` into every
   field name (`_check_fields` prefix, both `_malformed` table sites, `_stored_files`, so resolver
   refusals too). `ManifestError.__init__` runs `display_text` on the message before
   `super().__init__`, so `exc.message` and `str(exc)` match (second layer only). Verify builds path
@@ -390,9 +390,9 @@ Choke point:
   `render_manifest_card`, `_render_manifest_compare`, `_render_data_diff`) take a `DisplayCopy` and
   check `isinstance` at entry. Public `render_html(manifest: Mapping[str, Any])` and
   `render_markdown(...)` keep their documented dict input: a `DisplayCopy` passes through, anything
-  else goes through `display_manifest` first (Codex 4). Commands build the copy once and pass it.
+  else goes through `display_manifest` first (edit 4). Commands build the copy once and pass it.
   The row-counts table moves into `render_manifest_card`, so terminal and JSON read the same copy.
-- `library show` (Codex 3): `shown = display_copy(record_without_unreadable_payload,
+- `library show` (edit 3): `shown = display_copy(record_without_unreadable_payload,
   fields)` over the whole envelope. Start with an empty field policy. For a known, readable
   record use `location_fields(spec.path_fields, "/")` from `kind_spec(kind)`. For opaque or newer
   records omit payload first and use the empty policy. Read every printed field, including the
@@ -526,7 +526,7 @@ class as row 22).
 ## V2-LOG (recorded, not built in this slice)
 
 - A target with no `type` given to `build_manifest` directly loses the fingerprint of
-  `//.../output#2026.csv` (round 7; the pinned engine requires an explicit type).
+  `//.../output#2026.csv` (the pinned engine requires an explicit type).
 - `user:pw@host` with no scheme and no `//` is not redacted (a rule would also hit
   `mailto:ops@example.com` and `12:30@lunch`).
 - S1 is quadratic on long letter runs before `:`; add a prefilter on `:/` and `//` before scanning.
@@ -536,8 +536,7 @@ class as row 22).
 - Rows 46 and 49 swallow an email on the same line as a URL; a later rule could stop at a sentence
   boundary once a corpus of real warnings shows it is safe.
 
-## Revision 4 review
+## Open gates
 
-GO for the #416 plan at c708039bf. Rows 51 to 64 were traced against the CLI and engine
-contracts. A7 remains an implementation gate on the test nodes. The engine V1 in section 8
-stays open outside #416 until default export passes its record-content assertions.
+Rows 51 to 64 were traced against the CLI and engine contracts. A7 remains an implementation gate on the test nodes. The engine V1 in section 8 stays open outside
+#416 until default export passes its record-content assertions.

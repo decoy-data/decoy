@@ -288,8 +288,8 @@ def exit_code_for(exc: BaseException) -> int:
     if isinstance(exc, DecoyError) and getattr(exc, "code", None) in capacity_codes():
         return EXIT_CAPACITY
 
-    # The literal moves here when the reason-code ratchet allows a 1:1 re-home (owner decision
-    # pending), so the constant stays in `cli/run/_errors.py` for now.
+    # The literal moves here when the reason-code ratchet allows a 1:1 re-home (not yet
+    # decided), so the constant stays in `cli/run/_errors.py` for now.
     from decoy.cli.run._errors import config_caused_generation_codes
 
     if isinstance(exc, GenerationError) and exc.code in config_caused_generation_codes():

@@ -11,7 +11,7 @@ The release unit is the CLI 1.0.0 release candidate. Its identity is the CLI com
 and commit, and the SHA-256 of the signed set's `SHA256SUMS`. The readiness instance records `cli_sha`,
 `engine_tag` and `engine_commit` at G3 and `sha256sums_sha256` at G5, and all four again at G7.
 
-## Gate table
+## Gates
 
 | Step | What | Evidence | Holds when |
 |---|---|---|---|
@@ -125,6 +125,50 @@ The two scripts are not executable files; run them through Python.
 5. Run GEN-05 on the verified G5 Linux x86_64 bundle. BLD-06 also runs the wheel runbook
    (`docs/release/fresh-install-smoke.md`) from the G3 SHA. Keep its wheel evidence in the dated QA record.
 
+## Published smoke
+
+The row 94 release runs this smoke after G8, when the GitHub release is public and before the website
+pull request is merged. It repeats after each renewal and each rollback, with the new update document.
+It tests what a user downloads: `--from-published` reads all 36 files of the public release, refuses a
+set that is not the approved one, installs it offline, then installs again in a second clean home where
+the installer downloads the bundle itself.
+
+You need the `release-evidence` folder that was stored with the release record (step 7 of
+[the release runbook](runbook.md)) and the four `version.json` files of the website pull request.
+EVIDENCE is the full path of that folder. WORK is the full path of an empty folder on that machine.
+BRANCH is the branch of the pull request. TAG is the tag of the release that the update document
+names: for a rollback, that is the older release. The website repository is private, so log in with
+`gh auth login` first. Run the first block on each platform: `linux-x86_64`, `linux-aarch64` and `macos-arm64`. A Linux arm64
+container on an Apple silicon Mac is a valid `linux-aarch64` host.
+
+```
+cd WORK
+git clone --branch TAG https://github.com/decoy-data/decoy decoy-tag
+gh repo clone decoy-data/decoy-web web-pr -- --depth 1 --branch BRANCH
+cd decoy-tag && bash scripts/dev/bootstrap.sh && source .venv/bin/activate
+python -m packaging_tools.smoke_install --from-published --evidence EVIDENCE --target TARGET --version-doc WORK/web-pr/src/cli/version.json > WORK/summary.json
+```
+
+The smoke must exit 0. A failed step prints `FAIL <code>` and no output of the installer. For a red
+smoke, see "A red published smoke" in [the release runbook](runbook.md). Copy each
+`summary.json`, and the `web-pr/src/cli/version.json` that the smoke used, to the machine that has your
+checkout of `main`. SUMMARY and DOCUMENT are the full paths of those copies. The document must be the
+same file on all three platforms. Record each summary from the top folder of that checkout, and commit
+the changed log:
+
+```
+python scripts/release/record_smoke.py SUMMARY --candidate EVIDENCE/candidate.json --run URL_OR_HOST
+```
+
+When the three rows are in `docs/release/smoke-log.md`, run the gate:
+
+```
+python scripts/release/record_smoke.py --published-gate --candidate EVIDENCE/candidate.json --channel DOCUMENT
+```
+
+It must exit 0. It passes only when each platform has a `published` row for this candidate and this
+exact update document, so rows from an earlier renewal do not count.
+
 ## Rollback and retries
 
 The release gates publish nothing, so a failed gate leaves no public artifact. Candidate bundles stay
@@ -137,9 +181,13 @@ CLI version and protected tag (for example `1.0.1` and `v1.0.1`). Restart at G1 
 certifies the replacement CLI version in both profiles, even for a CLI-only change. G2 repins and sets every
 version source. Repeat G3 to G8 under the replacement identity, including version-specific records and
 criteria. A runner-only retry can reuse the unchanged tag. The readiness instance names the exact final set.
+If `1.0.0` never went live, G2 also sets `first_release` in `packaging_tools/release_inputs.toml` to the
+replacement version, before the tag. [The release runbook](runbook.md#the-first-release-cannot-be-used)
+says how to make sure that the update channel was never live.
 
 Commits after G3 (smoke-log rows, the readiness instance) are records and are not part of the released code.
 Publication, the post-release signal and the version-document rollback belong to the publish row (94).
+[The release runbook](runbook.md) has those steps.
 
 After the GA flip there is no way back to pre-GA. If a G4 finding needs a breaking engine change after the D-4
 tag, the engine compatibility contract applies in full: the fix ships with a shim, or the owner decides to cut

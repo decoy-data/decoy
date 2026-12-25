@@ -201,6 +201,26 @@ def sshsig_file(path: str | Path, out: str | Path, key: Ed25519PrivateKey) -> No
             Path(tmpout).unlink(missing_ok=True)
 
 
+def sign_pair(path: str | Path, key: Ed25519PrivateKey, *, raw: bool = True) -> None:
+    """The `.sig` and `.sshsig` of one file, beside it. ``raw`` false keeps the `.sig` that is
+    already there (a bundle's) and adds the `.sshsig` only."""
+    path = Path(path)
+    if raw:
+        sign_file(path, key)
+    sshsig_file(path, path.with_name(path.name + ".sshsig"), key)
+
+
+def write_sidecars(path: str | Path, key: Ed25519PrivateKey) -> None:
+    """The `.sig`, `.sshsig` and `.sha256` of one served file, beside it. A release set and the
+    update channel take their sidecars from here."""
+    from decoy.distribution import manifest
+
+    path = Path(path)
+    sign_pair(path, key)
+    digest = manifest.sha256_file(path)
+    write_atomic(path.with_name(path.name + ".sha256"), manifest.checksum_line(digest, path.name))
+
+
 def allowed_signers_line(public_pem: str) -> str:
     """The one ``allowed_signers`` line for ``public_pem``, UTF-8 with a final LF. The committed
     signer file and `sshsig_verify` both use it, so the two cannot describe different keys."""
@@ -271,13 +291,14 @@ def sshsig_verify(path: str | Path, sig_path: str | Path, public_pem: str) -> bo
     return run.returncode == 0
 
 
-def _write_atomic(out: str | Path, text: str) -> None:
-    """Write ``out`` through a temp file in its directory so a failure leaves nothing behind."""
+def write_atomic(out: str | Path, data: bytes) -> None:
+    """Write ``out``, mode 0644, through a temp file in its directory: a write that fails leaves
+    ``out`` as it was and nothing beside it. The one writer of a public build-host file."""
     out = Path(out)
     fd, tmp = tempfile.mkstemp(dir=out.parent, prefix=out.name + ".", suffix=".tmp")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(text)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
         os.chmod(tmp, 0o644)
         os.replace(tmp, out)
     except BaseException:
@@ -320,7 +341,8 @@ def render_installer(template: str, public_pem: str) -> str:
 
 def _cmd_inject_keys(args: argparse.Namespace) -> int:
     template = Path(args.infile).read_text(encoding="utf-8")
-    _write_atomic(args.out, render_installer(template, public_key_pem(_key_file(args.key))))
+    installer = render_installer(template, public_key_pem(_key_file(args.key)))
+    write_atomic(args.out, installer.encode("utf-8"))
     return 0
 
 
@@ -328,7 +350,7 @@ def _cmd_write_allowed_signers(args: argparse.Namespace) -> int:
     """Public-key-only: derive the signer file from the committed PEM beside it. No key arguments
     and no environment override. The text is computed before anything is replaced."""
     text = expected_signers_text()
-    _write_atomic(pair_paths()[1], text)
+    write_atomic(pair_paths()[1], text.encode("utf-8"))
     return 0
 
 
@@ -558,7 +580,7 @@ def _cmd_rotation(args: argparse.Namespace) -> int:
     # statement. A statement it would refuse (a revoked backup key, say) is never written.
     if key_rotation.check_release_pins(new_main, backup_pem, wire):
         return _rotation_refusal([key_rotation.ROTATION_INVALID])
-    _write_atomic(key_rotation.statement_path(), wire.decode("utf-8"))
+    write_atomic(key_rotation.statement_path(), wire)
     sys.stdout.write(f"rotation: wrote the statement for epoch {args.epoch}\n")
     return 0
 

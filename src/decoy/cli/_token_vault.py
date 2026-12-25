@@ -8,7 +8,7 @@ implementation of that writer: a SQLite file that persists the
 `(namespace, plaintext) -> token` mapping and, for the reverse verb, looks a
 plaintext back up by `(namespace, token)`.
 
-Established methodology (CLAUDE.md core rule). There is NO hand-rolled crypto
+Established methodology. There is NO hand-rolled crypto
 here: the engine owns the token derivation (HKDF-SHA256 `derive`, see
 `decoy_engine/execution/_strategies/_tokenize.py`) and the NFC normalization of
 the plaintext key; this store only persists exactly what the engine hands to

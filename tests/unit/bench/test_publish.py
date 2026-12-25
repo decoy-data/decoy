@@ -707,7 +707,7 @@ def test_the_module_has_the_documented_constants():
     assert attempt_doc and ROUTE
 
 
-# --- review round 1: values that must not reach the file --------------------------------------
+# --- values that must not reach the file ------------------------------------------------------
 
 
 def one_cell(tmp_path, scenario="MASK", **options):

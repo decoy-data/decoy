@@ -176,6 +176,51 @@ class TestUnmaskRoundTrip:
         # Hash column is one-way: unchanged from the masked file.
         assert recovered["email"].tolist() == masked["email"].tolist()
 
+    def test_keeps_a_large_integer_beside_a_null_exact(self, tmp_path: Path) -> None:
+        """An unrelated nullable int64 column in a Parquet input is written back unchanged:
+        reading it through pandas would round 2**53 + 1 to 2**53."""
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        big = 2**53 + 1
+        cfg_path = _run_mask(tmp_path)
+        masked = pd.read_csv(tmp_path / "masked.csv", dtype=str)
+        table = pa.Table.from_pandas(masked, preserve_index=False).append_column(
+            "big", pa.array([big, None, 3], type=pa.int64())
+        )
+        source = tmp_path / "masked_in.parquet"
+        pq.write_table(table, source)
+
+        out = tmp_path / "recovered.parquet"
+        result = runner.invoke(app, ["unmask", str(cfg_path), str(source), "--output", str(out)])
+        assert result.exit_code == 0, result.output
+        restored = pq.ParquetFile(out).read()
+        assert restored.column("big").to_pylist() == [big, None, 3]
+        assert restored.column("big").type == pa.int64()
+
+    def test_passes_the_engine_refusal_code_through(self, tmp_path: Path) -> None:
+        """A footer the exact read cannot check (here pandas metadata that is not JSON) exits as
+        an input error with the engine's own code, and writes no restored file."""
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        cfg_path = _run_mask(tmp_path)
+        masked = pa.Table.from_pandas(
+            pd.read_csv(tmp_path / "masked.csv", dtype=str), preserve_index=False
+        )
+        broken = masked.replace_schema_metadata({b"pandas": b"not json"})
+        source = tmp_path / "masked_in.parquet"
+        pq.write_table(broken, source)
+
+        out = tmp_path / "recovered.parquet"
+        result = runner.invoke(
+            app, ["unmask", str(cfg_path), str(source), "--output", str(out), "--json"]
+        )
+        assert result.exit_code == EXIT_INPUT, result.output
+        body = json.loads(result.output.strip().splitlines()[-1])
+        assert body.get("code") == "source_column_unrepresentable", result.output
+        assert not out.exists()
+
     def test_json_report(self, tmp_path: Path) -> None:
         cfg_path = _run_mask(tmp_path)
         out = tmp_path / "recovered.csv"
@@ -590,7 +635,7 @@ def _multitable_cfg(tmp_path: Path) -> tuple[Path, Path]:
 
 
 class TestUnmaskSummaryIsCompleteCensus:
-    """Class-level guard (dennis + Codex two-model gate): the human summary
+    """Class-level guard: the human summary
     must be a COMPLETE census -- every real column entry lands in exactly one
     surfaced bucket, and absent tables are reported apart from columns. The
     original fix closed only `reversed_unverified`; `vault_miss` and

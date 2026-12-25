@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 from packaging_tools import _verified_install as vi
 from packaging_tools import candidate as cand
-from packaging_tools import smoke_install as smoke
+from packaging_tools import smoke_candidate as smoke
 
 ROOT = Path(__file__).resolve().parents[3]
 _SPEC = importlib.util.spec_from_file_location(

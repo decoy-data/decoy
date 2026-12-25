@@ -1,4 +1,4 @@
-"""C2a-1 review round 1, last gaps: AT-48 (what an interrupt leaves), AT-83 (errors after
+"""C2a-1: AT-48 (what an interrupt leaves), AT-83 (errors after
 delivery, the tail and the spies), the UsageRefusal handler on the strict route, AT-42 order."""
 
 from __future__ import annotations

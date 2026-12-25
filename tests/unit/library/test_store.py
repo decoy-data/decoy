@@ -297,7 +297,7 @@ def test_run_child_helper_reaches_the_library(root: Path) -> None:
     assert out.strip() == "True" and len(object_files(root)) == 1
 
 
-# -- review round 1 on #206, item 1: one id rule ------------------------------------------------
+# -- #206: one id rule --------------------------------------------------------------------------
 
 
 def test_resolve_uses_the_one_id_rule(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -7,7 +7,7 @@ Date: 2026-11-14. Inputs: engine `docs/qa/README.md` and `docs/qa/01` to `18` at
 
 Owner rule (2026-11-11, standing): QA runs only on a feature group that is V1 complete, meaning
 every roadmap row it depends on is closed. A row counts as closed only when its State starts
-with MERGED or DONE; DEFERRED rows (9, 55) are out of V1 by owner decision. The roadmap says
+with MERGED or DONE; DEFERRED rows (9, 55) are out of V1 (decided by the owner). The roadmap says
 every row in section 5.3 ships in CLI 1.0, so Phase 2 and Phase 3 rows (groups H and I) count as
 V1 dependencies.
 

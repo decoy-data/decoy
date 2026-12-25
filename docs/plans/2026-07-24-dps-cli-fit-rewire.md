@@ -1,7 +1,7 @@
 # DPS-CLI: rewire `decoy fit` to the typed-carrier DP API
 
-Status: PLAN v2 (Opus-authored, Codex-reviewed + revised 2026-07-24) — build-ready.
-Owner item: cross-repo ROADMAP §DPS, loop item 2 (CLI half; platform scoped separately per Cam 2026-07-24).
+Status: PLAN v2 (revised 2026-07-24) — build-ready.
+Roadmap item: cross-repo ROADMAP §DPS, loop item 2 (CLI half; platform scoped separately, decided 2026-07-24).
 
 ## Context
 
@@ -52,11 +52,11 @@ writes a `distribution-snapshot/v1` via `compute_distribution_snapshot`.
 
 ## Design decisions
 
-Each is marked **[RECOMMEND]** with alternatives. Codex plan-review
+Each is marked **[RECOMMEND]** with alternatives. Review
 (2026-07-24) resolved the earlier open questions and required the fail-closed
 corrections below; this section reflects the post-review design.
 
-### D0 — DP mode is explicit and fail-closed (Codex REVISE)
+### D0 — DP mode is explicit and fail-closed
 
 The command has two modes: non-DP (`compute_distribution_snapshot`,
 `distribution-snapshot/v1`) and DP (`fit_dp_snapshot`, `dps-marginal/v3`).
@@ -93,7 +93,7 @@ So the CLI must not guess carriers. Options:
 
 Plan builds **A now**, leaves **B** as a fast follow (same parsed structure).
 Rejecting C. **Duplicate or conflicting declarations for one column are a usage
-error** (Codex) — never silently overwritten by flag order.
+error** — never silently overwritten by flag order.
 
 ### D2 — `delta` handling [RECOMMEND]
 
@@ -103,7 +103,7 @@ the operator did not choose. Error clearly if `--epsilon` is present and
 `--delta` is absent. `--numeric-bins` optional (engine default), surfaced as a
 flag for parity with the engine knob.
 
-### D3 — Undeclared columns / M1 seam (error by default, Codex)
+### D3 — Undeclared columns / M1 seam (error by default)
 
 `fit_dp_snapshot` releases only declared columns; the rest are omitted. The CLI
 makes omission deliberate and fails closed by default:
@@ -111,7 +111,7 @@ makes omission deliberate and fails closed by default:
 - If `omitted` is non-empty, it is a **usage error by default** that lists every
   omitted column and tells the operator to declare them or pass `--dp-allow-omit`.
 - `--dp-allow-omit` opts into proceeding, still printing the itemized omission
-  notice (stderr + JSON result). Codex plan-review chose error-by-default over
+  notice (stderr + JSON result). Error-by-default was chosen over
   warn-and-proceed: silently dropping a column the operator expected to release
   is the foot-gun; make the omission an explicit, acknowledged choice. An omitted
   column is never released under a non-DP path by this command (D0 keeps the two
@@ -123,7 +123,7 @@ makes omission deliberate and fails closed by default:
 Unchanged from today: `--epsilon` + `--joint` remains a usage error (joint DP
 needs composition accounting not in scope). Keep the existing guard.
 
-### D5 — Error surfaces and exit codes (Codex)
+### D5 — Error surfaces and exit codes
 
 Surface ALL FOUR engine exception families, `code` and `message` as separate
 JSON fields (not one concatenated string):
@@ -143,7 +143,7 @@ Generation-time verification (`_checks_dp.py`) failures surface later, through
 `PlanCompileError` in `decoy run`, not here; the e2e test must prove that path
 is engaged (the receipt is accepted before generation).
 
-### D6 — CSV dtype and the flag carrier (data-independent, Codex REVISE)
+### D6 — CSV dtype and the flag carrier (data-independent)
 
 CSV carries no dtype, so a `--dp-flag` column is read as strings by pandas, and
 `decode_flag` rejects strings — so a raw CSV flag column would drop entirely to
@@ -167,14 +167,14 @@ together with `--parse-dates` is a usage error (rejected before the CSV is read)
 Without `--parse-dates`, a date-looking column declared `--dp-text` is ordinary
 categorical text — valid. There is no data-driven "is this a datetime" check.
 
-## Certified-fit host wiring (Cam decision 2026-07-24: certify the CLI env)
+## Certified-fit host wiring (decided 2026-07-24: certify the CLI env)
 
 The engine's DP fit is gated on a certified proof stack — a fingerprint over the
 COMPLETE installed distribution set (`quality/dp_provenance.py`). A CLI install
 adds typer/rich/shellingham, changing the fingerprint, so a CLI environment is
 uncertified by design and `fit_dp_snapshot` fail-closes with
 `dp_stack_uncertified`. The engine explicitly deferred this "host wiring" to this
-item. Cam chose **option A: certify the CLI's own locked environment** (over an
+item. The decision is **option A: certify the CLI's own locked environment** (over an
 isolated fit subprocess). Implications for this build:
 
 - The CLI ships and is developed against a **pinned lock** (`uv.lock`) that
@@ -187,7 +187,7 @@ isolated fit subprocess). Implications for this build:
   row to the engine's `_CERTIFIED_STACKS` manifest (`quality/dp_provenance.py`).
   This is a **security-sensitive change to the engine** (asserting a stack is
   trustworthy for the DP guarantee) — it must be EARNED by the test-flight
-  passing on that exact env, and reviewed as such (dennis + Codex) alongside the
+  passing on that exact env, and reviewed as such alongside the
   CLI code, not rubber-stamped.
 - The CLI then calls `fit_dp_snapshot` directly; on any host whose lock differs
   from the certified CLI lock, the fit still fail-closes with the D5
@@ -199,7 +199,7 @@ isolated fit subprocess). Implications for this build:
 This certification sub-task is part of item 2 and gates a *functional* `decoy fit
 --epsilon`. Build order below sequences it.
 
-## Prerequisite — engine version floor (Codex)
+## Prerequisite — engine version floor
 
 decoy-engine is at `0.4.0`, and so was the OLD (pre-DPS-CODEC) engine: the CLI's
 `decoy-engine>=0.4.0` floor would let a resolver install a 0.4.0 that lacks
@@ -217,21 +217,21 @@ Pre-GA, breaking allowed. `decoy fit --epsilon E` WITHOUT the new required flags
 (`--delta`, at least one carrier declaration) now errors with guidance instead
 of running the old mechanism; every DP-only option without `--epsilon` errors
 (D0). Update the command help/epilog and `decoy explain differential-privacy`.
-No migration shim (pre-GA hard-delete rule, CLI CLAUDE.md).
+No migration shim (pre-GA hard-delete rule, CLI engineering rules).
 
 ## Test strategy
 
 - **Land the assertion first**: `decoy fit --epsilon --delta <carriers>` produces
   a `dps-marginal/v3` artifact (not the removed path), and today's
   `--epsilon`-only invocation errors.
-- **Mode selection is fail-closed** (Codex): a DP-only option without `--epsilon`
+- **Mode selection is fail-closed**: a DP-only option without `--epsilon`
   (each of `--delta`, a carrier, `--numeric-bins`, an omit flag) errors and NEVER
   enters the non-DP branch; `--epsilon` with no carriers errors; `--epsilon` with
   `--parse-dates` errors BEFORE the CSV is read; `--epsilon`+`--joint` errors.
 - **Declaration validation**: a bad `--dp-number COL:LO:HI` spec errors; a
   reversed/non-finite domain errors; duplicate/conflicting declarations for one
   column error (not last-wins).
-- **Data-independence of the flag map** (Codex): unsupported flag tokens map to
+- **Data-independence of the flag map**: unsupported flag tokens map to
   null with NO error/warning/count; and adding one row does not reinterpret prior
   flag/text cells (a boxing-invariance assertion at the CLI seam).
 - **Omission**: omitted columns error by default listing them; `--dp-allow-omit`
@@ -243,7 +243,7 @@ No migration shim (pre-GA hard-delete rule, CLI CLAUDE.md).
   right exit class.
 - **Artifact shape**: assert both the non-DP `distribution-snapshot/v1` and the
   DP `dp.schema == dps-marginal/v3`.
-- **End-to-end** (the real proof), constrained per Codex: run on the certified
+- **End-to-end** (the real proof), constrained: run on the certified
   proof stack (else `fit_dp_snapshot` rightly raises `dp_stack_uncertified`);
   declare `global_settings.dp` with a sufficient ceiling; avoid
   `allow_real_categories`/`high_cardinality`/`condition_on`; exercise
@@ -251,7 +251,7 @@ No migration shim (pre-GA hard-delete rule, CLI CLAUDE.md).
   assert declared columns appear with correct dtypes (bool flag, numeric within
   domain, text categories) but NOT exact noisy counts (production noise is
   unseeded).
-- Regenerate `docs/cli-reference.md` for `fit` (barry, at DOCUMENT).
+- Regenerate `docs/cli-reference.md` for `fit` (at DOCUMENT).
 
 ## Build order
 
@@ -260,7 +260,7 @@ No migration shim (pre-GA hard-delete rule, CLI CLAUDE.md).
    engine 0.5.0 editable + CLI `[dev]`, and produce the pinned `uv.lock`. (The
    current 3.13 env was a scratch; it cannot be certified.)
 2. Land the failing assertion (broken import + new-contract test) — RED.
-3. **Parse + validate ALL declarations BEFORE reading the CSV** (Codex): carrier
+3. **Parse + validate ALL declarations BEFORE reading the CSV**: carrier
    flags → `column_schema`, domain finite/ordered, carrier valid, no duplicates,
    `--epsilon`/`--delta`/`--parse-dates`/`--joint` mode rules (D0). Declared-column
    handling is fixed before pandas ever infers a dtype.
@@ -274,9 +274,9 @@ No migration shim (pre-GA hard-delete rule, CLI CLAUDE.md).
    engine's `_CERTIFIED_STACKS` (a security-sensitive engine-main change, earned
    by that test-flight passing, reviewed as such).
 8. Tests green (unit + the real certified fit→run→generate e2e), mypy/ruff, then
-   dennis → Codex gate on BOTH the CLI code and the engine certified-manifest row.
+   review on BOTH the CLI code and the engine certified-manifest row.
 
-## Open questions — RESOLVED by Codex plan-review (2026-07-24)
+## Open questions — RESOLVED (2026-07-24)
 
 1. **Typed flags now**, config-file as a fast follow; reject duplicate/conflicting
    declarations.
@@ -288,9 +288,9 @@ No migration shim (pre-GA hard-delete rule, CLI CLAUDE.md).
    `delta` nor the carrier/domain declarations can be inferred), and reject every
    DP-only option when `--epsilon` is absent.
 
-## Platform (out of scope here, per Cam 2026-07-24)
+## Platform (out of scope here, decided 2026-07-24)
 
 decoy-platform has no engine/DP import in `src`; there is nothing to "wire" yet.
 Deliver a separate short finding + options doc for platform DP integration (how
 platform would reach `fit_dp_snapshot` — SDK call vs `decoy` subprocess vs job
-worker) and let Cam scope it as its own item.
+worker) and let the product owner scope it as its own item.

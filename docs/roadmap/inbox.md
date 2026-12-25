@@ -18,8 +18,8 @@ Triage empties this page. Each item gets exactly one outcome:
 
 ## Untriaged
 
-- 2026-12-23, structure review pass 2 ([record](../records/2026-12-23-structure-review-pass-2.md)): public engine names with no production caller in the engine, CLI or platform: `E:phase.py` (585 lines, listed as a frozen surface), `validation.validate_config`, `plan.validate.validate_plan`, `progress.StructuredEventsSink`, the V1 graph codes in `E:validation_result.py`, the v2 vault reader (`E:vault/_v2_reader.py`, nothing writes v2) and `register_faker_provider_v2` (also in the 2026-11-22 freeze-surface item below). Owner question: delete before the 1.0 freeze, or keep through 1.x. A removal after 1.0 is a 2.0 break, so this meets the freeze test if the answer is delete.
-- 2026-12-23, structure review pass 2: the CLI decides output bytes that the engine does not own: lossless integer coercion and the CSV type rules in `C:cli/io/_targets.py` (ported from the platform). Owner question: move the table writer into the engine, or keep the CLI choke point in [working-rules.md](working-rules.md) and close this. OUTPUT-SCHEMA and PANDAS-DEP-DROP touch the same code.
+- 2026-12-23, structure review pass 2 ([record](../records/2026-12-23-structure-review-pass-2.md)): public engine names with no production caller in the engine, CLI or platform: `E:phase.py` (585 lines, listed as a frozen surface), `validation.validate_config`, `plan.validate.validate_plan`, `progress.StructuredEventsSink`, the V1 graph codes in `E:validation_result.py`, the v2 vault reader (`E:vault/_v2_reader.py`, nothing writes v2) and `register_faker_provider_v2` (also in the 2026-11-22 freeze-surface item below). Open question: delete before the 1.0 freeze, or keep through 1.x. A removal after 1.0 is a 2.0 break, so this meets the freeze test if the answer is delete.
+- 2026-12-23, structure review pass 2: the CLI decides output bytes that the engine does not own: lossless integer coercion and the CSV type rules in `C:cli/io/_targets.py` (ported from the platform). Open question: move the table writer into the engine, or keep the CLI choke point in [working-rules.md](working-rules.md) and close this. OUTPUT-SCHEMA and PANDAS-DEP-DROP touch the same code.
 - 2026-12-23, structure review pass 2 (low confidence, callers not traced): two quarantine sinks, plaintext JSONL in `E:quarantine.py` under `quarantine:` and the encrypted sink in `E:declared_casting/` under `protected_quarantine:`. Check whether OOC-QUARANTINE should leave one.
 - 2026-12-23, checklist reconciliation ([record](../records/2026-12-23-cli-qa-checklist-reconciliation.md)): with one object file under `.decoy/library/objects/` corrupted, `decoy library fsck` exits 4 with `object_corrupt` but `decoy library path` still reports `mode: normal`. The checklist (LIB-03) expected degraded mode. Decide which is intended.
 - 2026-12-23, checklist reconciliation: the scan scaffold's comment says "use keep to leave the values alone", but `column : keep` is refused with `lang.unknown_strategy` (`passthrough` works; `keep` is a statement). Make the comment show the form that works.
@@ -34,19 +34,19 @@ Triage empties this page. Each item gets exactly one outcome:
 - 2026-11-22, V2-LOG, DELIV C0 (CLI #378): in `CREATE_ONCE`, an interrupt between REPLACED and the restore leaves a collision window; an existing hard-link collision is adopted through `_same_file`. `publish_local_targets` is about 80 lines with a nested `try` (moved code).
 - 2026-11-22, V2-LOG, platform: docs and comments mention engine names that engine #760 removed (`FlagPauseSignal`, `get_default_executor`, `VALIDATION_CODES`): `api/models.py:2960`, `notifications/router.py:53` and `docs/architecture/*`.
 - 2026-11-22, V2-LOG: a route-table sentry for the engine route docs (DOC-DRIFT-ROUTES Q1, recommended answer applied). `run_mask_chunked` defaults `native_threads` to 1 (ENGINE-THREADS-DEFAULT Q1).
-- 2026-11-24, V2-LOG, FREEZE-OUTPUT O2 (CLI #403, Codex R2): a DataFrame CSV target follows `os.linesep` (`_targets.py`, pandas writer), so Windows writes CRLF where Linux and macOS write LF. Windows is outside the V1 support tier; pin the line terminator when Windows lands.
-- 2026-11-22, code-quality handoff ([handoff](../handoffs/2026-11-22-code-quality-audit-and-pre-merge-checks.md)): run one full read-only quality audit at V1 alpha, beside QA, and triage its findings with QA's; a delta pass on the alpha-to-release diff before REL-GATE. Candidate for release-gates R1.
+- 2026-11-24, V2-LOG, FREEZE-OUTPUT O2 (CLI #403, review): a DataFrame CSV target follows `os.linesep` (`_targets.py`, pandas writer), so Windows writes CRLF where Linux and macOS write LF. Windows is outside the V1 support tier; pin the line terminator when Windows lands.
+- 2026-11-22, code-quality handoff (not in this repository): run one full read-only quality audit at V1 alpha, beside QA, and triage its findings with QA's; a delta pass on the alpha-to-release diff before REL-GATE. Candidate for release-gates R1.
 - 2026-11-22, code-quality handoff section 4: a narrow freeze-surface audit now (public names, reason codes, flags, exit codes, `--json` shapes, config keys, env vars, stored formats) for anything rows 24zj and FREEZE-SURFACE miss.
-- 2026-11-22, code-quality handoff section 5: standard pre-merge checks in the dev loop (`/simplify` and `/code-review` on every PR diff, `/security-review` and a Windows checklist by area) and a `lintdebt` ratchet step in `gates.sh` for both repos. Owner questions in section 6.
-- 2026-11-22, 1.x program ([releases-1x.md](releases-1x.md)): six owner decisions (the `risk-utility-report/v1` tag, the copula DP route, the Faker locales compatibility call, Q15 for F01, the copula snapshot, dark landing). Listed there, not repeated here.
+- 2026-11-22, code-quality handoff section 5: standard pre-merge checks in the dev loop (`/simplify` and `/code-review` on every PR diff, `/security-review` and a Windows checklist by area) and a `lintdebt` ratchet step in `gates.sh` for both repos. Open questions in section 6.
+- 2026-11-22, 1.x program ([releases-1x.md](releases-1x.md)): six decisions (the `risk-utility-report/v1` tag, the copula DP route, the Faker locales compatibility call, Q15 for F01, the copula snapshot, dark landing). Listed there, not repeated here.
 - 2026-11-18, carried from draft CLI #321 (not on main before): freeze, proportionality audit C9: `DateShiftStrategy`, a V1 class never built (two helpers are used); if it is exported, remove it before the freeze. FREEZE-SURFACE holds C10, C16 and J2 but not C9.
 - 2026-11-18, carried from CLI #321, outside review (docs PR #319): freeze, drop Python 3.10 and move the certified DP profile to a supported version. Dropping an interpreter after 1.0 refuses an install that works.
 - 2026-11-18, carried from CLI #321, outside review: broken today, a generated sequential id came out negative and a date column came out as lorem text; the fidelity report scored that column 1.000, and the run card and the report disagree. A reproduced function break is a 1.0 row.
 - 2026-11-18, carried from CLI #321, outside review: broken today, `examples/mask_example.yaml` fails `decoy validate`, and `decoy init --preset generate` fails on the demo's own CSV (EXAMPLES-FIX).
 - 2026-11-18, carried from CLI #321, outside review: broken today, the README gives the wrong output location and exit-code meanings (README-FIX). Row 92 (REL-DOCS) may fix it first.
-- 2026-11-21, language write-up (owner: go with recommended): `decoy validate` on a `.decoy` file shows an engine schema error with the config path but no line number, while `compile_text` has the line. Fix inside row DECOY-LANG.
+- 2026-11-21, language write-up (decided: go with recommended): `decoy validate` on a `.decoy` file shows an engine schema error with the config path but no line number, while `compile_text` has the line. Fix inside row DECOY-LANG.
 - 2026-11-21, language write-up: check that the guide's `date_shift(min_days: -30, max_days: 30)` examples (02-masking.md, cheat-sheet.md, agent-card.md) still compile now that DATE-SHIFT-FORMAT requires `date_format` on text dates; fix the guide in that row if not.
-- 2026-11-21, language write-up: `decoy validate` accepts an S3 target that `decoy run` refuses. Cloud buckets are out of 1.0 (owner 2026-11-21), so this goes with row 64 CLI-CLOUD.
+- 2026-11-21, language write-up: `decoy validate` accepts an S3 target that `decoy run` refuses. Cloud buckets are out of 1.0 (decided 2026-11-21), so this goes with row 64 CLI-CLOUD.
 - 2026-11-18, engine #695 review (FAKER-MIGRATE S1): masking with Faker `address_city` (and the
   reflected `city`) in locale `it_IT` is not deterministic across processes. The same seed and key
   give different output under different `PYTHONHASHSEED` values, on the real `run_pipeline` route,
@@ -54,12 +54,12 @@ Triage empties this page. Each item gets exactly one outcome:
   its order follows the string hash. en_US is stable. Likely blocks 1.0 (broken today: same-seed
   masking must be reproducible). Separately, unseeded module-level `random` makes `passport_*` and
   some es_ES, es_MX, uk_UA, sv_SE, th and el_GR providers non-reproducible in generation.
-- 2026-11-28, V2-LOG, FIXED-LIST-NULL (PARQUET-FIXEDLIST-NULL S1, planner probe): no CLI source (CSV, Parquet, fixed width, DuckDB, Postgres, cloud) can deliver a null fixed-size list to the CLI Parquet writers. DuckDB refuses the write. Not V1. Moved to 2.0 by the owner on 2026-12-04: see [2.0-holding.md](2.0-holding.md).
-- 2026-11-28, V2-LOG, F25 G7-3 (Fable advisor review): target anchoring, a runtime audit hook (9.1 to 9.3), about 100 fault-matrix cells, and a rerun of mutations G47, G48, G50 to G55 and G14 to G33. Not V1: no caller changes the working directory mid-run, and the static scanner covers the current code.
+- 2026-11-28, V2-LOG, FIXED-LIST-NULL (PARQUET-FIXEDLIST-NULL S1, planner probe): no CLI source (CSV, Parquet, fixed width, DuckDB, Postgres, cloud) can deliver a null fixed-size list to the CLI Parquet writers. DuckDB refuses the write. Not V1. Moved to 2.0, decided 2026-12-04: see [2.0-holding.md](2.0-holding.md).
+- 2026-11-28, V2-LOG, F25 G7-3 (design review): target anchoring, a runtime audit hook (9.1 to 9.3), about 100 fault-matrix cells, and a rerun of mutations G47, G48, G50 to G55 and G14 to G33. Not V1: no caller changes the working directory mid-run, and the static scanner covers the current code.
 - 2026-11-28, V2-LOG, E1 r4: mutation witness notes (M4 R8 lone newline, M5, H2).
 - 2026-11-28, V2-LOG, E1 rev 5: percent-encoded URLs in name positions (X15, N1) pass `approve_name`. This is an edge case. The CLI d6 plan rows 57 to 60 need their example values edited before the repin.
 - 2026-11-28, V2-LOG, E1 G3: the sentry checks field-list membership, not the class. A misclassified future pointer could pass.
-- 2026-11-28, V2-LOG, TEST-SPEED: the baseline-ids slice (stopped-running, `ran_sha`, failing-id expiry) moved here. Codex G1 r2 findings 1 to 3 are design input.
+- 2026-11-28, V2-LOG, TEST-SPEED: the baseline-ids slice (stopped-running, `ran_sha`, failing-id expiry) moved here. Findings 1 to 3 of its plan review are design input.
 - 2026-11-28, V2-LOG, E1 export: the judge header ref keys use `local_form`. The CLI grammar bounds them today.
 - 2026-11-28, V2-LOG, E1 export: `holds_refused` skips the placeholder at path positions only. A re-export lists the name placeholder as unstripped again.
 - 2026-11-28, V2-LOG, E1 export: the text `(remote location)` also shows for refused names that are not locations (run_id, warning column).
@@ -73,9 +73,9 @@ Triage empties this page. Each item gets exactly one outcome:
 - 2026-11-28, V2-LOG, PUSH-GATE: the plan header says plugin main has no `devloop/` folder, which is stale. The AT32, AT33 and B6 narrowing of `check_base_pushes` is unverified. Rerun `mutations.sh` with the venv.
 - 2026-11-28, V2-LOG, RUN-STATUS plan V2: (A) validate the goal block in `project.py` at load; (B) the I10 replay waits for S2 event mode; (C) a per-repo label for the I2 shipped-log match; (D) headless `snapshot.build` reads the questions page after the invariants; (E) count dispatch `started_at` as I12 activity.
 - 2026-11-28, V2-LOG, DASH-GOAL B5: the security review flags the write token that every page carries (CSRF and DNS rebinding). The threat model is a local, single-user LAN. Later, consider a Host allowlist (192.168.4.55, localhost) and a per-session token.
-- 2026-11-28, V2-LOG, DASH-GOAL Codex r1 edge cases (deferred under the owner's no-edge-case rule): an unpaired surrogate in a goal title gives a 500 (fix it in the shared line normalizer). A non-UTF-8 group filename drops the goal (keep the filename bytes). `view.py` and `test_controls.py` are past 900 lines.
+- 2026-11-28, V2-LOG, DASH-GOAL edge cases from review (deferred under the no-edge-case rule): an unpaired surrogate in a goal title gives a 500 (fix it in the shared line normalizer). A non-UTF-8 group filename drops the goal (keep the filename bytes). `view.py` and `test_controls.py` are past 900 lines.
 - 2026-11-28, V2-LOG, RUN-STATUS S1: a damaged slice file turns every check UNCHECKED. Limit that to the checks that read the damaged slice.
-- 2026-11-28, V2-LOG, RUN-STATUS S1: events-unreadable stays open until the owner closes it. Consider a transient form.
+- 2026-11-28, V2-LOG, RUN-STATUS S1: events-unreadable stays open until a person closes it. Consider a transient form.
 - 2026-11-28, V2-LOG, RUN-STATUS S1: a cache of merged PRs would cut cold-cache GraphQL calls for a long DONE history.
 - 2026-11-28, V2-LOG, RUN-STATUS S1: the I7 last-run head fallback is not built. An open PR with no slice head reads unchecked.
 - 2026-11-28, V2-LOG, RUN-STATUS S1: `state_cli`, `evidence`, `board.close_row_checked` and the `slices.py` overlap check still raise on a damaged slice file.
@@ -109,14 +109,14 @@ Carried from the old open-questions list:
   had. With `deterministic: true`, or with `hash`, the orphan got a distinct value. Possible safety
   item (a wrong join reported as success); needs a repro on the pinned engine before triage.
 
-- 2026-11-19, owner question during DECOY-LANG: a fixed-width `layout` can only be written inline
+- 2026-11-19, open question during DECOY-LANG: a fixed-width `layout` can only be written inline
   in the pipeline file; there is no way to keep it in a separate file, as `column_names_file` does
   for a headerless CSV. Idea: an engine source option `layout_file` (and the same on a fixed-width
   target), read where `column_names_file` is read. YAML and `.decoy` would both get it with no
   language change, since options pass through. The engine's fixed-width notes already name a COBOL
   copybook import as a separate later step; this is the plain-file form of the same need. Engine
   work, additive; likely Later.
-- 2026-12-17, owner, docs examples review (decoy-web #49, #50): CSV quoting as an option on input and output. A CSV target quotes every text field today (`"C001","REDACTED"`). Idea: a quoting option on `csv(...)` sources and targets (for example all, minimal, none), so a user can read and write unquoted files. The engine has an unused `convert_quoting_mode` helper (`E:src/decoy_engine/internal/fs.py`) with these names. Owner wants it for V1.
+- 2026-12-17, docs examples review (decoy-web #49, #50): CSV quoting as an option on input and output. A CSV target quotes every text field today (`"C001","REDACTED"`). Idea: a quoting option on `csv(...)` sources and targets (for example all, minimal, none), so a user can read and write unquoted files. The engine has an unused `convert_quoting_mode` helper (`E:src/decoy_engine/internal/fs.py`) with these names. Wanted for V1.
 
 ## Freeze candidates (decide before REL-GATE)
 
@@ -125,35 +125,35 @@ FREEZE-OUTPUT (run) and FAKER-MIGRATE (mask). The default-on choices (F11, F38, 
 aggregates, the sibling FK key) stay opt-in and are listed in [2.0-holding.md](2.0-holding.md). The
 experimental tier is the 1.0 row EXPERIMENTAL-TIER (release). Nothing is left to triage here.
 
-## Engine speed and route record (promoted 2026-11-19, owner)
+## Engine speed and route record (promoted, decided 2026-11-19)
 
 The section 9 lines of `E:docs/records/2026-11-19-engine-speed-and-route-completeness.md` (engine
-#715). The owner took the recommended answers on 2026-11-19, so each line is placed. Nothing is left
+#715). The recommended answers were taken on 2026-11-19, so each line is placed. Nothing is left
 to triage here.
 
-- NONFK-OOM (M1): promoted 2026-11-19 (owner). 1.0 row NONFK-OOM, [run](groups/run.md).
-- NATIVE-MISSING-WARN (M3): promoted 2026-11-19 (owner). 1.0 row NATIVE-MISSING-WARN, [run](groups/run.md).
-- GEN-WINDOWED-BATCH (F1): promoted 2026-11-19 (owner). 1.0 row GEN-WINDOWED-BATCH, [generate](groups/generate.md).
-- ENGINE-THREADS-DEFAULT (F3): promoted 2026-11-19 (owner). 1.0 row ENGINE-THREADS-DEFAULT, [run](groups/run.md).
-- FAKER-NATIVE-WIDEN (C1): promoted 2026-11-19 (owner). 1.0 row, made firm V1 on 2026-11-22, [mask](groups/mask.md).
-- GEN-VECTOR-STREAMS (C2): promoted 2026-11-19 (owner). Later row, 1.0.x, [generate](groups/generate.md).
-- TEXT-REDACT-RUST-SPLICE (C3), FPE-CHECKSUM-NATIVE (C5): promoted 2026-11-19 (owner). Later rows, 1.0.x, [mask](groups/mask.md).
-- LARGE-STRING-CAST and UF-DOMAIN (C4): promoted 2026-11-19 (owner). 1.0 row, V1 if a slot is free, else 1.0.x, [mask](groups/mask.md).
-- RUN-STREAM M1 scope: promoted 2026-11-19 (owner). Added to row 63a, [run](groups/run.md).
-- DOC-DRIFT-ROUTES: promoted 2026-11-19 (owner). 1.0 row DOC-DRIFT-ROUTES, [run](groups/run.md).
+- NONFK-OOM (M1): promoted (decided 2026-11-19). 1.0 row NONFK-OOM, [run](groups/run.md).
+- NATIVE-MISSING-WARN (M3): promoted (decided 2026-11-19). 1.0 row NATIVE-MISSING-WARN, [run](groups/run.md).
+- GEN-WINDOWED-BATCH (F1): promoted (decided 2026-11-19). 1.0 row GEN-WINDOWED-BATCH, [generate](groups/generate.md).
+- ENGINE-THREADS-DEFAULT (F3): promoted (decided 2026-11-19). 1.0 row ENGINE-THREADS-DEFAULT, [run](groups/run.md).
+- FAKER-NATIVE-WIDEN (C1): promoted (decided 2026-11-19). 1.0 row, made firm V1 on 2026-11-22, [mask](groups/mask.md).
+- GEN-VECTOR-STREAMS (C2): promoted (decided 2026-11-19). Later row, 1.0.x, [generate](groups/generate.md).
+- TEXT-REDACT-RUST-SPLICE (C3), FPE-CHECKSUM-NATIVE (C5): promoted (decided 2026-11-19). Later rows, 1.0.x, [mask](groups/mask.md).
+- LARGE-STRING-CAST and UF-DOMAIN (C4): promoted (decided 2026-11-19). 1.0 row, V1 if a slot is free, else 1.0.x, [mask](groups/mask.md).
+- RUN-STREAM M1 scope: promoted (decided 2026-11-19). Added to row 63a, [run](groups/run.md).
+- DOC-DRIFT-ROUTES: promoted (decided 2026-11-19). 1.0 row DOC-DRIFT-ROUTES, [run](groups/run.md).
 
-## Open owner questions
+## Open questions
 
 Carried whole from the old section 5.6.
 
-- First-user QA (2026-11-08, [report](../records/2026-11-08-cli-qa-first-user.md)), answered by the owner
+- First-user QA (2026-11-08, [report](../records/2026-11-08-cli-qa-first-user.md)), answered
   the same day with the recommended options: scan values redacted by default (row 24c); gate catches
   run-time config errors with exit 1 (row 24b); `shuffle` must be deterministic (row 24d); QA bugs are
   V1 (row 24e). The QA wizard asks (data-aware presets, multi-table, color, `--no-input`) go to
   INIT-WIZARD (row 32b). Suggested new commands (`secret generate`, `ci init`, `subset init`,
   `report summary`, `run --dry-run`, help panels, `relationships detect`) are V1-nice-to-have,
   triaged after the critical path; FK detection across files is SCAN-MULTI. The uncovered-column
-  finding is CONFIG-EXPLICIT E2 (row 22, owner rule 2026-11-05).
+  finding is CONFIG-EXPLICIT E2 (row 22, rule decided 2026-11-05).
 
 - The other open H-1 questions (Q3 answered: after CLI V1).
 - Phase 1 tracks questions still open from `PHASE1-TRACKS.md`: Q9 (fate of `feat/f25-protected-scratch`;

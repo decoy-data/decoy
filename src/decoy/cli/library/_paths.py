@@ -1,6 +1,6 @@
 """Where the library lives (`resolve_root`), the names inside it, and the Windows path budget.
 
-Root order (plan 4.1 with PROJECT-LAYOUT LIB-A; re-FRAME owner answers Q1 to Q3): `--library
+Root order (plan 4.1 with PROJECT-LAYOUT LIB-A; re-FRAME): `--library
 DIR`, then `DECOY_LIBRARY` (`off` turns records off for the process), then the project root's
 `.decoy/` from `decoy.cli.io.find_project`, the one project-root finder. The walk starts at the
 pipeline YAML's folder for `run`, at the `--emit-config` folder then the `--config` folder for

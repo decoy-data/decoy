@@ -56,7 +56,7 @@ def _runtime_failure():
     return mock.patch("decoy_engine.run_pipeline", side_effect=RuntimeError("boom"))
 
 
-# -- finding 1: one failure document for the library, the --result file and the envelope -------
+# -- one failure document for the library, the --result file and the envelope ------------------
 
 
 def test_a_failed_run_writes_one_document_that_names_no_config_operand(tmp_path: Path) -> None:
@@ -91,7 +91,7 @@ def test_a_successful_human_run_still_names_the_result_file(tmp_path: Path, monk
     assert "Result: human.json" in result.stdout
 
 
-# -- finding 2: an ordinary file name never changes a status word -----------------------------
+# -- an ordinary file name never changes a status word ----------------------------------------
 
 
 def test_an_ordinary_result_name_keeps_the_written_status(tmp_path: Path) -> None:
@@ -103,7 +103,7 @@ def test_an_ordinary_result_name_keeps_the_written_status(tmp_path: Path) -> Non
     assert _body(result)["result_status"]["file"] == "written"
 
 
-# -- finding 6: a failure envelope names published outputs relative to their folder ---------------
+# -- a failure envelope names published outputs relative to their folder --------------------------
 
 
 def test_a_failure_after_publication_names_outputs_relative_to_the_run_folder(
@@ -147,7 +147,7 @@ def test_a_failure_after_publication_names_outputs_relative_to_the_run_folder(
     assert (where["project"], where["pipeline"]) == ("config_dir_marker", "member_path")
 
 
-# -- finding 5: a notify host and the config path stay out of streams and the event ------------
+# -- a notify host and the config path stay out of streams and the event -----------------------
 
 
 @pytest.mark.parametrize("mode", [["--json"], []], ids=["json", "human"])
@@ -187,7 +187,7 @@ def test_a_successful_notification_keeps_the_config(tmp_path: Path, monkeypatch)
     assert sent[0]["config"] == str(cfg)
 
 
-# -- finding 3: init hides a default made from the input file the user named -------------------
+# -- init hides a default made from the input file the user named ------------------------------
 
 
 def _init(tmp_path: Path, monkeypatch, csv: str | None):
@@ -216,7 +216,7 @@ def test_init_still_shows_a_template_default(tmp_path: Path, monkeypatch) -> Non
     assert "press Enter to keep the value you gave" not in result.stdout
 
 
-# -- finding 4: a positional file that would not read is named by its role ---------------------
+# -- a positional file that would not read is named by its role --------------------------------
 
 
 @pytest.mark.parametrize("mode", [["--json"], []], ids=["json", "human"])

@@ -5,17 +5,17 @@
   "ci/engine_logging.py::decoy_engine.internal.logging": {
    "reason": "Silences the engine's cwd-relative file logger during `decoy ci` and restores its singleton; the engine has no public logging configuration (only the `Logger` protocol).",
    "count": 1,
-   "removal": "Engine exports a public logging opt-out (docs/handoffs/inputs/cli-needs-engine-public-api.md #1); then delete this entry."
+   "removal": "Engine exports a public logging opt-out (docs/roadmap/engine-api-needs.md #1); then delete this entry."
   },
   "ci/engine_logging.py::decoy_engine.internal.logging._LOGGER_INSTANCE": {
    "reason": "Silences the engine's cwd-relative file logger during `decoy ci` and restores its singleton; the engine has no public logging configuration (only the `Logger` protocol).",
    "count": 3,
-   "removal": "Engine exports a public logging opt-out (docs/handoffs/inputs/cli-needs-engine-public-api.md #1); then delete this entry."
+   "removal": "Engine exports a public logging opt-out (docs/roadmap/engine-api-needs.md #1); then delete this entry."
   },
   "ci/engine_logging.py::decoy_engine.internal.logging.get_logger": {
    "reason": "Silences the engine's cwd-relative file logger during `decoy ci` and restores its singleton; the engine has no public logging configuration (only the `Logger` protocol).",
    "count": 1,
-   "removal": "Engine exports a public logging opt-out (docs/handoffs/inputs/cli-needs-engine-public-api.md #1); then delete this entry."
+   "removal": "Engine exports a public logging opt-out (docs/roadmap/engine-api-needs.md #1); then delete this entry."
   }
  }
 }

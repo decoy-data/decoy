@@ -628,7 +628,7 @@ def test_ts_sample_fail_leaves_no_scratch(tmp_path: Path, monkeypatch: pytest.Mo
     assert scratch_dirs(root) == []
 
 
-# Codex R1 blocker 1: a header that looks like data is named by position in the scan core, so
+# A header that looks like data is named by position in the scan core, so
 # rules must never be matched to columns by those names.
 def _data_like_header(tmp_path: Path, first: str, second: str, first_strategy: str) -> Path:
     raw = config(tmp_path, pre_scan={"on_findings": "fail"})
@@ -670,7 +670,7 @@ def test_matching_header_is_still_judged(tmp_path: Path) -> None:
     assert _run(cfg).exit_code == 0
 
 
-# Codex R1 blocker 2: a capacity failure inside the engine's table profiler keeps exit 5.
+# A capacity failure inside the engine's table profiler keeps exit 5.
 def test_profiler_memory_error_exits_5(tmp_path: Path) -> None:
     cfg = write_pipeline(tmp_path, pre_scan={})
     with mock.patch(PROFILER, side_effect=MemoryError()):

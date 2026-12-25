@@ -54,7 +54,7 @@ CHECK_SINKS = frozenset({"add_pass", "add_warn", "add_fail"})
 
 WHY = (
     "plain error text not yet typed at its source, recorded when the legacy text ratchet landed "
-    "(F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, "
+    "(F31 AC1h S0, decided 2026-12-15); type the text and delete this entry, "
     "never raise it"
 )
 

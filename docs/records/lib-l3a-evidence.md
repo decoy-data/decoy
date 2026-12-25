@@ -3,7 +3,9 @@
 Slice L3a of the LIB plan (`plan/local-record-library:docs/plans/2026-11-05-local-record-library.md`,
 revision 7, section L3a-cli with the amendment of 2026-11-12, and sections 4.16 and 4.17). This
 is the evidence half only. The run-result half waits on RESULT C1a and C1b (roadmap row 62, in
-progress). Branch `claude/inspiring-hopper-bb38t6` from main `4e6d60b`.
+progress). Branch `inspiring-hopper-bb38t6` from main `4e6d60b`.
+
+Branch names here are shortened: each is the end of the full ref name.
 
 ## Environment
 
@@ -173,7 +175,7 @@ built, once. Its one caller is `_result._store_record`, called from `_write_file
 - **Not covered.** L3-payload-from-finish on a `findings` run (exit 4) has no cell: it needs a
   post-validate fixture and uses the same `_write_file` path as the cells that exist.
 
-## Mutations at the final head (`057cc05d`, Codex round 2 fix)
+## Mutations at the final head (`057cc05d`, second fix pass)
 
 Each mutation applied once by exact string replace, the 5 test files below run
 (55 tests with the guard file), the file restored. Cells are
@@ -204,7 +206,7 @@ The `ML3-fail` first try (`raise` in the `OSError` handler only) survived, becau
 unwritable-library cells fail through the layout and library errors, not `OSError`. The mutation
 that makes the whole failure return raise is red.
 
-## Output guard (Codex round 2)
+## Output guard (second fix pass)
 
 The resolved library root is one more destination in `resolved_output_collisions`
 (`OutputPlacement.library`, set once by `output_placement` in `cli/run/_context.py`). A `--result`,
@@ -214,7 +216,7 @@ Cells: `tests/e2e/library/test_library_output_guard.py` (unset env, relative `DE
 absolute `DECOY_LIBRARY`; at the root and inside it; the relative `r.json` case; `--no-library`
 leaves the root free).
 
-## Revision 8 (Codex round 3): one output inventory, one containment rule
+## Revision 8: one output inventory, one containment rule
 
 Code head `95f390b3`. The mutations below ran on that tree (the record commit changes only this
 file). Each was applied once by exact string replace, the test set run, the file restored. The set is

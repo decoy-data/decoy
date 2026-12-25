@@ -10,8 +10,8 @@ the exact CLI helper functions `decoy run` / `decoy scan` call
 (config loading, source loading, mask-secret validation, output writing) so
 `import decoy; decoy.mask(...)` walks the SAME engine path as the CLI --
 same determinism, same keyed-secret fail-closed gate -- never a
-reimplementation of masking or scanning. See CLAUDE.md: "the CLI is a thin
-wrapper around decoy-engine; all data logic lives in the engine."
+reimplementation of masking or scanning. See CONTRIBUTING.md, "Engineering rules":
+data behavior belongs in the engine.
 
     decoy.mask(...)  wraps decoy_engine.run_pipeline  (the call `decoy run`
                       makes for non-chunked runs).
@@ -43,6 +43,7 @@ from decoy.cli._sources import (
     CSV_DIALECT_KEYS,
     csv_file_source,
     resolved_source_config,
+    table_to_frame,
 )
 from decoy.cli.extras import UnsupportedCloudEndpointError
 from decoy.cli.io import (
@@ -680,6 +681,11 @@ def mask(
 
         # Before the quarantine file or any table is published.
         refuse_missing_targets(config_dict, result.outputs)
+        # The returned frames are built here too, so a conversion refusal cannot follow a
+        # published target.
+        outputs: dict[str, Any] = {
+            name: table_to_frame(table) for name, table in result.outputs.items()
+        }
         route = _native_gate.classify_route(result.quality_metrics)
         # Stage 2 (approach 2): assert --native's/`native=True`'s
         # compiled-kernel evidence BEFORE either write point (this is the
@@ -694,16 +700,6 @@ def mask(
         for tmp_path in tmp_paths:
             tmp_path.unlink(missing_ok=True)
 
-    from decoy_engine import generated_table_to_pandas
-
-    # Plain to_pandas() widens a generated int column holding a null to float64 (1 becomes 1.0).
-    generated = {
-        t.get("name") for t in tables_list if isinstance(t, dict) and t.get("generate_columns")
-    }
-    outputs = {
-        name: generated_table_to_pandas(table) if name in generated else table.to_pandas()
-        for name, table in result.outputs.items()
-    }
     if len(outputs) == 1:
         return next(iter(outputs.values()))
     return outputs

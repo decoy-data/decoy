@@ -112,7 +112,7 @@ used the updated code (`store_baseline`, the `--steps` operand check, the proven
 | 35 | SHA shape check dropped in `provenance_problems` | `test_a_write_with_a_malformed_sha_is_refused_before_any_lookup` (3) |
 | 36 | write refusal raised inside the `except` of `store_baseline` | `test_a_refused_write_carries_no_exception_context` |
 
-Mutation 29 is the AT-5 rename cell (Dennis r1 MEDIUM-1). The same cell is to be carried to the engine copy of
+Mutation 29 is the AT-5 rename cell (MEDIUM-1). The same cell is to be carried to the engine copy of
 `test_gates_baseline_file.py` when D6, D7 and D10 are carried back.
 
 The first attempt at mutation 4 put the inserted line at the wrong indent and failed on a syntax error; it
@@ -122,7 +122,7 @@ was redone with the right indent and the table row is from the redo.
 
 - T0 per edit on the touched tests (devbox venv, `pytest-one`).
 - T1 on a VM (`vm-run cli`): `tests/unit/scripts`, `tests/unit/test_dev_bootstrap_gates.py`, `tests/sentry`:
-  734 passed in 208 s on the head after the merge of `origin/main` and fix rounds 1 and 2 (727 after round 1, 714 before). `ruff check src tests scripts/dev` and `ruff format --check` on the touched files: clean.
+  734 passed in 208 s on the head after the merge of `origin/main` and two fix passes (727 after the first, 714 before). `ruff check src tests scripts/dev` and `ruff format --check` on the touched files: clean.
 - Mac (bash 3.2.57, `GATES_TEST_BASH=/bin/bash`, own folder `~/decoy/acct2-cli-baseline`, venv `venv-cli-mac`
   with `decoy` resolved through `PYTHONPATH=src`): `tests/unit/scripts`, `test_dev_bootstrap_gates.py`,
   `test_bash32_compat.py`: 189 passed.
@@ -174,7 +174,7 @@ Other differences, all forced by the above or by bash 3.2:
 - The reporter exits 1 only for a refused write, after printing the whole EVIDENCE block; `gates.sh` accepts
   that code only together with `--write-baseline`.
 
-## Fix round 1 (Codex r1, Dennis r1)
+## First fix pass
 
 - `--baseline-file` and `--write-baseline` exit 2 with `gates: FLAG needs a file operand` when the operand is
   missing or the next token starts with `-` (an empty path is the same case).
@@ -187,7 +187,7 @@ Other differences, all forced by the above or by bash 3.2:
 - The duplicate `Found N errors` regex in the reporter is gone.
 - `origin/main` was merged (`cb24259`); the only conflict was the `CODEMAP.md` table, both rows kept.
 
-## Fix round 2 (Dennis r2)
+## Second fix pass
 
 - Head provenance, as the promote flows need it. A stored file records `head_sha == main_sha` by construction,
   and a carry moves both. The reader accepts `head_sha == main_sha` (when `main_sha` is unknown the staleness

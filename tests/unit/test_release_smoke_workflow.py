@@ -35,6 +35,7 @@ import yaml
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from packaging_tools import candidate as cand
+from packaging_tools import smoke_candidate
 from packaging_tools import smoke_install as smoke
 from packaging_tools.sign_release import pinned_forms
 
@@ -98,7 +99,7 @@ def test_release_smoke_workflow_does_not_publish() -> None:
     ``twine upload`` (run body) or invoking ``pypa/gh-action-pypi-publish``
     (uses entry) is not.
 
-    Dennis M1 follow-up (2026-06-02, FC-2/OSS.1 merge clearance):
+    Follow-up (2026-06-02, FC-2/OSS.1):
     pre-fix this test only scanned ``run:`` bodies; a step that uses
     the trusted-publish action via ``uses:`` (no ``run:`` body) would
     have slipped past. Now both surfaces gate.
@@ -218,12 +219,12 @@ def test_candidate_mode_requires_dist_and_native_state(candidate_set, capsys) ->
     assert smoke.main(candidate_set.argv[:2]) == 2
     assert candidate_set.temp_roots == []
     assert "--from-dist" in capsys.readouterr().err
-    assert smoke.native_route_ok(
+    assert smoke_candidate.native_route_ok(
         json.dumps({"native_route": {"applicable": True, "state": "native"}})
     )
     for route in ({"applicable": True, "state": "unified_slice"}, {"applicable": True}, None):
-        assert not smoke.native_route_ok(json.dumps({"native_route": route}))
-    assert not smoke.native_route_ok("not json")
+        assert not smoke_candidate.native_route_ok(json.dumps({"native_route": route}))
+    assert not smoke_candidate.native_route_ok("not json")
 
 
 def test_run_outputs_are_the_written_files_under_the_work_dir(tmp_path) -> None:
@@ -237,7 +238,7 @@ def test_run_outputs_are_the_written_files_under_the_work_dir(tmp_path) -> None:
         outputs = [{"table": "accounts", "path": str(p)} for p in paths]
         return json.dumps({"status": status, "outputs": outputs})
 
-    assert smoke.run_outputs(payload(written), work) == [written.resolve()]
+    assert smoke_candidate.run_outputs(payload(written), work) == [written.resolve()]
     outside = tmp_path / "masked.csv"
     outside.write_text("id\n")
     for stdout in (
@@ -249,12 +250,12 @@ def test_run_outputs_are_the_written_files_under_the_work_dir(tmp_path) -> None:
         json.dumps({"status": "ok", "outputs": [{"path": 3}]}),
         "not json",
     ):
-        assert smoke.run_outputs(stdout, work) is None, stdout
+        assert smoke_candidate.run_outputs(stdout, work) is None, stdout
 
 
 def test_native_smoke_pipeline_uses_every_native_strategy() -> None:
     # The CLI holds no copy of the engine's native rules; the smoke fixture pins its own list.
-    config = yaml.safe_load(smoke.NATIVE_PIPELINE.read_text(encoding="utf-8"))
+    config = yaml.safe_load(smoke_candidate.NATIVE_PIPELINE.read_text(encoding="utf-8"))
     strategies = {c["strategy"] for c in config["tables"][0]["columns"]}
     assert strategies == {
         "passthrough",
@@ -275,7 +276,7 @@ EXTRA_STEPS = ("models", "ner", "geo", "imports", "date_shift", "mimesis", "slot
 @pytest.fixture(autouse=True)
 def _extra_steps_pass(monkeypatch) -> None:
     for step in EXTRA_STEPS:
-        monkeypatch.setattr(smoke._Candidate, step, lambda self: None)
+        monkeypatch.setattr(smoke_candidate._Candidate, step, lambda self: None)
 
 
 def test_windows_and_foreign_targets_are_usage_errors(candidate_set, capsys) -> None:
@@ -304,14 +305,14 @@ def test_failed_step_still_removes_the_temp_root(candidate_set, capsys) -> None:
 def test_a_temp_root_left_behind_fails_the_cleanup_step(candidate_set, capsys, monkeypatch) -> None:
     # Every other step passed; the summary itself must still say red, or a recorder fed
     # only the summary would take the run.
-    monkeypatch.setattr(smoke._Candidate, "install", lambda self: None)
+    monkeypatch.setattr(smoke_candidate._Candidate, "install", lambda self: None)
     pem = candidate_set.pubkey.read_text()
     monkeypatch.setattr(
-        smoke._Candidate,
+        smoke_candidate._Candidate,
         "_bundle_python",
         lambda self, code: pem if "release_key" in code else "0.27.0\n",
     )
-    monkeypatch.setattr(smoke._Candidate, "_decoy", _fake_decoy([]))
+    monkeypatch.setattr(smoke_candidate._Candidate, "_decoy", _fake_decoy([]))
     monkeypatch.setattr(smoke.shutil, "rmtree", lambda *args, **kwargs: None)
     rc, summary, err = _run(candidate_set.argv, capsys)
     assert (rc, summary["steps"]["cleanup"]) == (1, "fail")
@@ -339,16 +340,26 @@ def test_sums_must_match_the_candidate_record_not_themselves(candidate_set, caps
 def test_swapped_bundle_after_candidate_compare_fails_install(
     candidate_set, capsys, monkeypatch
 ) -> None:
+    # The smoke prints none of the installer's text, so the reason is read from the child.
+    said: list[str] = []
+    real_run = subprocess.run
+
+    def keeping_run(*args, **kwargs):
+        done = real_run(*args, **kwargs)
+        said.append(done.stderr)
+        return done
+
+    monkeypatch.setattr(subprocess, "run", keeping_run)
     rc, summary, err = _run(candidate_set.argv, capsys)
     assert rc == 1 and summary["steps"]["install"] == "fail"
-    assert "checksum MISMATCH" not in err, "the unswapped fake bundle passes the checksum"
-    compare = smoke._Candidate.candidate
+    assert "checksum MISMATCH" not in said[-1], "the unswapped fake bundle passes the checksum"
+    compare = smoke_candidate._Candidate.candidate
 
     def compare_then_swap(self) -> None:
         compare(self)
         (self.copy / f"decoy-{VERSION}-{HOST}.tar.gz").write_bytes(b"swapped after the compare")
 
-    monkeypatch.setattr(smoke._Candidate, "candidate", compare_then_swap)
+    monkeypatch.setattr(smoke_candidate._Candidate, "candidate", compare_then_swap)
     rc, summary, err = _run(candidate_set.argv, capsys)
     assert rc == 1
     assert summary["steps"] == {
@@ -358,7 +369,8 @@ def test_swapped_bundle_after_candidate_compare_fails_install(
         "install": "fail",
         "cleanup": "pass",
     }
-    assert "checksum MISMATCH" in err
+    assert "checksum MISMATCH" in said[-1]
+    assert "installer: exit status 1" in err and "checksum MISMATCH" not in err
 
 
 @needs_host
@@ -397,8 +409,8 @@ def test_placeholder_key_or_env_override_is_refused(candidate_set, capsys, monke
         installer.write_text(original, encoding="utf-8")
     _seal(candidate_set.dist)
 
-    monkeypatch.setattr(smoke._Candidate, "install", lambda self: None)
-    monkeypatch.setattr(smoke._Candidate, "_bundle_python", lambda self, code: other_pem)
+    monkeypatch.setattr(smoke_candidate._Candidate, "install", lambda self: None)
+    monkeypatch.setattr(smoke_candidate._Candidate, "_bundle_python", lambda self, code: other_pem)
     rc, summary, err = _run(candidate_set.argv, capsys)
     assert (rc, summary["steps"]["bundle_key"]) == (1, "fail")
     assert "smoke_placeholder_key" in err
@@ -448,11 +460,13 @@ def test_green_summary_names_every_step_and_the_candidate(
     candidate_set, capsys, monkeypatch
 ) -> None:
     for step in ("install", "version", "doctor", "native", "template"):
-        monkeypatch.setattr(smoke._Candidate, step, lambda self: None)
+        monkeypatch.setattr(smoke_candidate._Candidate, step, lambda self: None)
     pem = candidate_set.pubkey.read_text()
     answers = {True: pem, False: "0.27.0\n"}
     monkeypatch.setattr(
-        smoke._Candidate, "_bundle_python", lambda self, code: answers["release_key" in code]
+        smoke_candidate._Candidate,
+        "_bundle_python",
+        lambda self, code: answers["release_key" in code],
     )
     rc, summary, _ = _run(candidate_set.argv, capsys)
     record = cand.read_candidate(candidate_set.dist / cand.CANDIDATE_NAME)
@@ -494,10 +508,10 @@ def _fake_decoy(seen: list[dict], **bad):
 
 @needs_host
 def test_steps_after_install_fail_on_a_wrong_answer(candidate_set, capsys, monkeypatch) -> None:
-    monkeypatch.setattr(smoke._Candidate, "install", lambda self: None)
+    monkeypatch.setattr(smoke_candidate._Candidate, "install", lambda self: None)
     pem = candidate_set.pubkey.read_text()
     monkeypatch.setattr(
-        smoke._Candidate,
+        smoke_candidate._Candidate,
         "_bundle_python",
         lambda self, code: pem if "release_key" in code else "0.27.0\n",
     )
@@ -513,13 +527,13 @@ def test_steps_after_install_fail_on_a_wrong_answer(candidate_set, capsys, monke
         ({"template_rc": 1}, "template", "smoke_template_failed"),
     ]
     for bad, step, code in cases:
-        monkeypatch.setattr(smoke._Candidate, "_decoy", _fake_decoy([], **bad))
+        monkeypatch.setattr(smoke_candidate._Candidate, "_decoy", _fake_decoy([], **bad))
         rc, summary, err = _run(candidate_set.argv, capsys)
         assert (rc, summary["steps"][step], err.split()[-1]) == (1, "fail", code), bad
         assert not candidate_set.temp_roots[-1].exists()
 
     seen: list[dict] = []
-    monkeypatch.setattr(smoke._Candidate, "_decoy", _fake_decoy(seen))
+    monkeypatch.setattr(smoke_candidate._Candidate, "_decoy", _fake_decoy(seen))
     assert _run(candidate_set.argv, capsys)[0] == 0
     assert seen
 
@@ -532,15 +546,15 @@ def test_installed_decoy_gets_none_of_the_callers_decoy_settings(
     # outside its temp root.
     for name in ("DECOY_LIBRARY", "DECOY_PROJECT", "DECOY_OTEL_ENDPOINT", "XDG_CONFIG_HOME"):
         monkeypatch.setenv(name, "/elsewhere")
-    monkeypatch.setattr(smoke._Candidate, "install", lambda self: None)
+    monkeypatch.setattr(smoke_candidate._Candidate, "install", lambda self: None)
     pem = candidate_set.pubkey.read_text()
     monkeypatch.setattr(
-        smoke._Candidate,
+        smoke_candidate._Candidate,
         "_bundle_python",
         lambda self, code: pem if "release_key" in code else "0.27.0\n",
     )
     seen: list[dict] = []
-    monkeypatch.setattr(smoke._Candidate, "_decoy", _fake_decoy(seen))
+    monkeypatch.setattr(smoke_candidate._Candidate, "_decoy", _fake_decoy(seen))
     assert _run(candidate_set.argv, capsys)[0] == 0
     root = str(candidate_set.temp_roots[-1])
     for env in seen:
@@ -724,10 +738,10 @@ def _mutate(text: str, old: str, new: str) -> str:
     return text.replace(old, new)
 
 
-_ENGINE_BASH = '.smoke/bin/pip install "git+https://github.com/decoy-data/decoy-engine@v0.28.19"'
+_ENGINE_BASH = '.smoke/bin/pip install "git+https://github.com/decoy-data/decoy-engine@v0.28.21"'
 _ENGINE_PS = (
     "Step { .\\.smoke\\Scripts\\pip.exe install "
-    '"git+https://github.com/decoy-data/decoy-engine@v0.28.19" }'
+    '"git+https://github.com/decoy-data/decoy-engine@v0.28.21" }'
 )
 _RUN_BASH = "../.smoke/bin/decoy run --no-native pipeline.yaml"
 _RUN_PS = "Step { ..\\.smoke\\Scripts\\decoy.exe run --no-native pipeline.yaml }"
@@ -800,7 +814,7 @@ def test_runbook_guards_reject_a_broken_cell(language: str, name: str, old: str,
 
 
 def test_runbook_engine_spec_drift_is_rejected() -> None:
-    text = RUNBOOK.read_text(encoding="utf-8").replace("@v0.28.19", "@v0.0.0")
+    text = RUNBOOK.read_text(encoding="utf-8").replace("@v0.28.21", "@v0.0.0")
     assert _bash_problems(text, _engine_spec())
     assert _powershell_problems(text, _engine_spec())
 

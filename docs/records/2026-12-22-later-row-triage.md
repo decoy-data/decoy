@@ -1,6 +1,8 @@
-Status: record (2026-12-22). REPO-CLEANUP R2a. Base: CLI main b2d9a9cb618437e5c95309ed8ffca0ec090df0ec. Engine main 8e17f91a5c149e6db5f5a9f18a7a05e52be6cd06. Inventory: 2026-12-22T17:15:32Z.
+Status: record (2026-12-22, part 2 added 2026-12-25). Fix lines applied to the roadmap on 2026-12-25. Archive lines applied on 2026-12-25 for INIT-DDL, INIT-EXPLAIN and PATTERN-GEN; DELTA-RUNS stays on the roadmap (decided 2026-12-25). REPO-CLEANUP R2a and R2b. Base: CLI main b2d9a9cb618437e5c95309ed8ffca0ec090df0ec. Engine main 8e17f91a5c149e6db5f5a9f18a7a05e52be6cd06. Inventory: 2026-12-22T17:15:32Z.
 
-# Later row triage: run, mask and generate
+# Later row triage
+
+## Part 1 (R2a): run, mask and generate
 
 Part of REPO-CLEANUP (`docs/plans/2026-12-16-repo-cleanup.md`, sections 5.2 and 6). This record has one line for each row of the `## Later (1.x)` and `## Maintenance` tables in `docs/roadmap/groups/run.md`, `mask.md` and `generate.md`, read at the CLI base commit in the header. It changes no roadmap file. A later slice (R3) applies it.
 
@@ -105,3 +107,147 @@ mask: 20 rows, Keep 17, Fix 3, Archive 0, Refactor 0
 | GEN-FAKER-POOL | none | Keep | Run-path audit row placed in the speed program, step 5. It waits on BEHAVIOR-VERSION unless the plan proves equal bytes. |
 
 generate: 9 rows, Keep 6, Fix 2, Archive 1, Refactor 0
+
+# Part 2 (R2b): the other seven group files
+
+Read on 2026-12-25 at CLI main 536f1b8b42338c62e732660dd5357fece0a31ca9 with the row changes made the same day (closed rows out of the tables, row states refreshed), and engine main 15e3babf6fcfbcb3ba4849c5664020ad3ab97658. Branch facts are from `git ls-remote` of the three repos on that day. Method and dispositions are as above. The 1.0.1 rows 89 and 6 are covered because the index counts them as Later. This part only proposes; no roadmap row was changed from it.
+
+## config (docs/roadmap/groups/config.md)
+
+| Row | Signals | Disposition | Reason |
+|---|---|---|---|
+| LANG-SIDECAR | 1 | Fix | State says PLANNED. Plan 1.1c replaced the sidecar with one fingerprint field: its engine half merged (engine #1047); the CLI half (FP-C1) is not in the CLI source. Update the item and state. |
+| RUN-PARAMS | none | Keep | Plan in pipeline-parameterization.md. Slot 1.2. |
+| VALIDATE-SECRET | none | Keep | No plan. Slot 1.1 through the CLI theme "Command surface and refusal consistency"; the corrective line points back here. `validate` still has no `--mask-secret`. |
+| PIPE-PARAMS | 1 | Fix | State says PLANNED; engine slice PP-E1 is open as engine #1050 and parked on the board. Slot 1.1. |
+| OPTIONAL-TABLES | none | Keep | Placed item with a slot. The backlog line points back here. |
+| INIT-RULES | 1 | Fix | State says PLANNED; engine slice E1 is open as engine #1053 and parked on the board. Slot 1.1. |
+| PROJECT-LAYOUT | none | Keep | Slot 1.2. Slice L1 sits in the INIT-RULES plan. |
+| INIT-DDL | 3, 5 | Archive | No plan, release not set. The row builds on backlog item X-16 (generate from a schema), which covers SQL DDL. Target: that item in feature-backlog.md. |
+| INIT-EXPLAIN | 5 | Archive | No plan, release not set, no row depends on it. Target: feature-backlog.md. |
+| INIT-FK-KEYS-E1b | 1 | Fix | State says NOT STARTED; a slice is open as engine #1051 and parked on the board. INIT-RULES E2 depends on it, so it stays a row. |
+
+config: 10 rows, Keep 4, Fix 4, Archive 2, Refactor 0
+
+## connect (docs/roadmap/groups/connect.md)
+
+| Row | Signals | Disposition | Reason |
+|---|---|---|---|
+| 64 | none | Keep | Engine plan branch plan/cli-cloud is on the remote. Slot 1.1. No later slice found in the shipped log. |
+| 64b | none | Keep | Slot 1.5. |
+| 82 | 1 | Fix | State says 82-E3b is held as draft engine #684 and lists "E3b merge" as left; engine #1043 (several rules per nested column) merged on 2026-12-10. Update the left list. |
+| AVRO-ORC | none | Keep | Slot 1.8. The built branch is on the remote. |
+| WAREHOUSE | none | Keep | Slot 1.5. Both warehouse branches and the DuckDB plans branch are on the remote. |
+| 86 | none | Keep | Slot in section 4. Draft engine #667 is still open, as the row says. |
+| 87 | none | Keep | Slot 1.8. Plan branch on the remote. |
+| CSV-TARGET-DIALECT | none | Keep | Placed item with a slot. |
+| CSV-SOURCE-ENCODING | none | Keep | Placed item with a slot. |
+| SRC-PREFIX | none | Keep | Slot 1.1. The backlog line points back here. |
+| CLOUD-CHUNKED | none | Keep | Slot 1.4. No plan yet. |
+
+connect: 11 rows, Keep 10, Fix 1, Archive 0, Refactor 0
+
+## health (docs/roadmap/groups/health.md)
+
+| Row | Signals | Disposition | Reason |
+|---|---|---|---|
+| STRUCTURE-REVIEW | 2 | Fix | The record links point at branch docs/tnr-audit-records, which is not on the remote; engine PR #820 has merged and the records are on engine main. Re-point the record link. The routing end-state plan branch is on the remote. |
+| TNR-PLAN | 1, 2 | Fix | The record links point at branch docs/tnr-audit-records, which is not on the remote; engine PR #820 has merged and the records are on engine main. Re-point the plan cell. |
+| TNR-ROUTES | 1, 2 | Fix | The record links point at branch docs/tnr-audit-records, which is not on the remote; engine PR #820 has merged and the records are on engine main. Re-point the plan cell. |
+| TNR-DESCRIPTORS | 1, 2 | Fix | The record links point at branch docs/tnr-audit-records, which is not on the remote; engine PR #820 has merged and the records are on engine main. Re-point the plan cell. ENGINE-ARCH finding 2 is the same work; the row already says to build them as one. |
+| TNR-REDACT-CATALOG | 1, 2 | Fix | The record links point at branch docs/tnr-audit-records, which is not on the remote; engine PR #820 has merged and the records are on engine main. Re-point the plan cell. |
+| TNR-LIFECYCLE | 1, 2 | Fix | The record links point at branch docs/tnr-audit-records, which is not on the remote; engine PR #820 has merged and the records are on engine main. Re-point the plan cell. |
+| TNR-TEST-SIZE | 1, 2 | Fix | The record links point at branch docs/tnr-audit-records, which is not on the remote; engine PR #820 has merged and the records are on engine main. Re-point the plan cell. |
+| TNR-API-MANIFEST | 1, 2 | Fix | The record links point at branch docs/tnr-audit-records, which is not on the remote; engine PR #820 has merged and the records are on engine main. Re-point the plan cell. |
+| TNR-REL-FALLBACK | 1, 2 | Fix | The record links point at branch docs/tnr-audit-records, which is not on the remote; engine PR #820 has merged and the records are on engine main. Re-point the plan cell. |
+| TNR-OOC-PASS | none | Keep | Plan stub on main. Placed as fill in post-1.0-plan.md. |
+| TNR-CHECK-TABLE | none | Keep | Plan stub on main. Placed as fill. |
+| TNR-POSTCHECK-ONE | none | Keep | Plan stub on main. Placed as fill. |
+| TNR-REASON-CATALOG | none | Keep | Plan stub on main. Placed as fill. |
+| TNR-STAGE-DIR | none | Keep | Plan stub on main. Placed as fill; waits on a corrective theme. |
+| TNR-CLI-PUBLISH | none | Keep | Plan stub on main. Placed as fill; waits on a corrective theme. |
+| TNR-CLI-RUN-STATE | none | Keep | Plan stub on main. Placed as fill. |
+| TNR-CLI-COMMANDS | none | Keep | Plan stub on main. Placed as fill. |
+| RATCHET-BURNDOWN | 1, 2 | Fix | State says the other slices are not recorded as merged; the shipped log has BD-E3 (engine #957), BD-E4 (#1011) and MK-E1 (#872). The plan path is not on engine main and branch plan/ratchet-burndown is not on the remote. |
+| 24ze | none | Keep | Plan branch on the remote. The row's wait was on the proportionality rows: 24zi, 24zj and 24zk have closed, 24zl is open. |
+| 24zl | none | Keep | Engine slices E-G2a, E-G2b and E-G3 and CLI slice C-G2 have no merge on record. |
+| ENGINE-ARCH | none | Keep | Findings record is on main. Slot 1.0.x with the Maintenance rows. Only finding 2 and part of finding 4 overlap TNR rows. |
+| SEC-SCANS | none | Keep | The handoff is on its branch. Slot 1.0.x with the Maintenance rows. Which scans gate CI is still to be decided. |
+| TNR-DEAD-PRIVATE | none | Keep | Plan stub on main. Slot 1.0.x. |
+| 46 | none | Keep | Slot 1.0.x with the Maintenance rows. The CLI now has a module size census test; check what is left when the row is picked up. |
+| 47 | 2 | Fix | The path `C:src/decoy/cli/distribution/installer.py` does not exist; the file is `src/decoy/distribution/installer.py` (755 lines, under the 800 cap). |
+| 48 | none | Keep | Slot 1.0.x. No handoff yet. |
+| 49 | none | Keep | Slot 1.0.x. No handoff yet. |
+| 50 | none | Keep | Slot 1.0.x. No handoff yet. |
+| 51 | none | Keep | Slot 1.0.x. No handoff yet. |
+| 52 | none | Keep | Slot 1.0.x. No handoff yet. |
+| 53 | none | Keep | Slot 1.0.x. The vibrant-feynman branch it waits on is on the remote. |
+| 54 | none | Keep | Slot 1.0.x. Waits on each file's blocker. |
+
+health: 32 rows, Keep 21, Fix 11, Archive 0, Refactor 0
+
+## library (docs/roadmap/groups/library.md)
+
+| Row | Signals | Disposition | Reason |
+|---|---|---|---|
+| 36 | 1, 4 | Fix | State says NOT STARTED; slice L2-cli (`decoy scan --save`) merged as CLI #595 on 2026-12-10, and plan 1.1a names it as row 36. Confirm and close the row. |
+| 38 | 1 | Fix | State says it waits on the rows in After; L1c and SAMPLE have closed. Slot 1.3. |
+| 42 | 1 | Fix | State says it waits on the rows in After; L3a has merged (CLI #309, #367). Slot 1.3. |
+| REPORT-LIBRARY | none | Keep | Slot 1.1 through the CLI theme "Library and records"; the corrective line points back here. |
+
+library: 4 rows, Keep 1, Fix 3, Archive 0, Refactor 0
+
+## release (docs/roadmap/groups/release.md)
+
+| Row | Signals | Disposition | Reason |
+|---|---|---|---|
+| 89 | none | Keep | Slot 1.0.1. |
+| 6 | none | Keep | Slot 1.0.1. The Windows lane record is on main. |
+| REL-WEB-CHECKS | none | Keep | Has a plan on branch plan/rel-web. Follows 94 CLI-REL. |
+| 90a | none | Keep | Slot 1.3. |
+| PIP-NATIVE-EXTRA | none | Keep | On request (decided 2026-12-22), named in post-1.0-plan.md. |
+| DOCTOR-NATIVE | none | Keep | Slot 1.3 through the release theme "installer, doctor and update check". `doctor` still has no companion row. |
+| 24zr | none | Keep | Slot 1.0.x. |
+
+release: 7 rows, Keep 7, Fix 0, Archive 0, Refactor 0
+
+## scan (docs/roadmap/groups/scan.md)
+
+| Row | Signals | Disposition | Reason |
+|---|---|---|---|
+| 30 | none | Keep | Slot 1.2. CLI #595 merged the library scan records the state refers to. |
+| 31 | none | Keep | Slot 1.12. |
+| 32 | none | Keep | Slot 1.2. |
+| 80 | none | Keep | Slot 1.12. Plan branch on the remote. |
+| 29 | 1 | Fix | State says it waits on LIB L2; L2 merged (CLI #595). `--compare` now sits in plan stub 1.1f. Update what it waits on. Slot 1.1. |
+| 32c | none | Keep | Slot 1.1. Engine #1049 (slice M-A of plan 1.1a) is open and parked on the board. |
+| SCAN-DELIMITER | none | Keep | Placed item with a slot. |
+| DRIFT-LIGHT | none | Keep | Slot 1.2. |
+
+scan: 8 rows, Keep 7, Fix 1, Archive 0, Refactor 0
+
+## trust (docs/roadmap/groups/trust.md)
+
+| Row | Signals | Disposition | Reason |
+|---|---|---|---|
+| 68 | none | Keep | Slot 1.10 and 1.11. |
+| 69 | none | Keep | Slot 1.10. Plan branch on the remote. |
+| 70 | none | Keep | Slot 1.11. Plan branch on the remote. |
+| 72 | none | Keep | Slot 1.2. Engine #335 is still open. |
+| ANON | none | Keep | Slot 1.10. The six feature branches and drafts are on the remote. |
+| 78 | 1 | Fix | The left list starts with the engine release and CLI repin; both E1 and E2 are in engine 0.28.20, which the CLI pins. Remove only those two; 78-C1 and the upgrade preflight and `decoy upgrade --bundle` moved from row 88 are still left. |
+| SRC-OUT-COMPARE | none | Keep | Placed item with a slot. The backlog item FB-020 points to the same work. |
+
+trust: 7 rows, Keep 6, Fix 1, Archive 0, Refactor 0
+
+## Added since part 1 (docs/roadmap/groups/mask.md)
+
+| Row | Signals | Disposition | Reason |
+|---|---|---|---|
+| OUTPUT-CASE | none | Keep | Added 2026-12-24. Slot 1.1. No plan yet. |
+
+mask additions: 1 row, Keep 1
+
+## Count check
+
+Part 2 has 80 lines: Keep 57, Fix 21, Archive 2, Refactor 0. Part 1 has 65 lines, two of them for rows that have since left their tables (ORACLE-SPEC and 24r). 65 - 2 + 80 = 143 rows in the Later, 1.0.1 and Maintenance tables of all ten group files, which matches the index count before the archive lines were applied, 128 Later and 15 Maintenance rows.

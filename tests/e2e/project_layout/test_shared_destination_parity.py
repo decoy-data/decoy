@@ -139,7 +139,7 @@ def test_equal_targets_refuse_before_a_duckdb_relation_is_acquired(
 def test_validate_compile_refuses_a_shared_destination_before_writing_its_plan(
     tmp_path: Path, json_mode: bool
 ) -> None:
-    # T-C12 (Codex r1): compile reads the raw mapping and never ran the schema, so equal targets
+    # T-C12: compile reads the raw mapping and never ran the schema, so equal targets
     # compiled cleanly and `--output` wrote a plan for a config run and validate refuse.
     root = _project(tmp_path)
     cfg = _write(root, "pipelines/orders/pipeline.yaml", _two_tables(root, "m.csv", "m.csv"))

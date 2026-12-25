@@ -37,7 +37,7 @@ Everything else is **V1+**: medium and large behavior-preserving refactors, and 
 a hot lane (roadmap rule 5.2.2: `C:cli/run/_execute.py`, `_flow.py`, `_errors.py`, `_render.py`,
 `_evidence.py`, `_notify.py`, `C:cli/scan.py`).
 
-Each V1 package still runs the dev loop (PLAN, double gate). The PLAN re-checks lanes: this
+Each V1 package still runs the dev loop (PLAN, two reviews). The PLAN re-checks lanes: this
 report used the lanes the roadmap names, not the live branch list.
 
 "Confirmed" in a State column means the line was re-read for this report and says what is
@@ -75,7 +75,7 @@ C before REL-GATE, G as soon as a builder is free, E and F as filler between row
 | A6 | ED-4 | No shim: `E:generation/_window_admission.py:177`, `E:generation/statistical/_sample.py:503-504`, `E:profile/_serialize.py:153`. Shim, unguarded: `E:generation/_pinned_compile.py:196`. Shim, guarded: `E:_reference_date.py:37` | `datetime.fromisoformat` rejects a trailing "Z" on Python 3.10 | One `parse_iso_instant` in `E:internal/pandas_compat.py`; use at all five | First line confirmed |
 | A7 | ED-5 | `E:quality/dp.py:148-163` vs `E:plan/_checks_dp.py:111-114` | Run-time check does `float(epsilon)` first, so `True` and `"0.5"` pass; the plan check refuses bool | One epsilon and delta validator used by both | Confirmed at `dp.py:152` |
 | A8 | ED-6 | `E:profiling/model_pack/loader.py:186` vs `:90` | `DECOY_ML_DISABLED` is honored only for exactly `1`; the signature flag in the same file takes a strict true or false set and refuses anything else | Parse both with the strict set. Fold into C7 | Reported |
-| A9 | EC-6 | Refuse: `E:providers_v2/identifiers/_ein.py`, `_ndc.py`, `_npi.py`, `_ssn.py`. Accept: `_cusip.py`, `_iban.py`, `_icd10.py`, `_pan.py` (`generate_random` in each) | All declare `supported_locales=("en_US",)`; only four raise `UNSUPPORTED_LOCALE` | Owner decision: refuse in all, or drop the gate. GEN-PROVIDERS (row 24p) exposes these to generation, so settle it there | Confirmed by search |
+| A9 | EC-6 | Refuse: `E:providers_v2/identifiers/_ein.py`, `_ndc.py`, `_npi.py`, `_ssn.py`. Accept: `_cusip.py`, `_iban.py`, `_icd10.py`, `_pan.py` (`generate_random` in each) | All declare `supported_locales=("en_US",)`; only four raise `UNSUPPORTED_LOCALE` | To be decided by the owner: refuse in all, or drop the gate. GEN-PROVIDERS (row 24p) exposes these to generation, so settle it there | Confirmed by search |
 | A10 | ED-2 | `E:transforms/derived.py:208`, `E:generators/_formula.py:206` vs `E:kernel/_scalar.py:14` | `pd.NA` and `NaT` count as non-null in the first two; the kernel says `pd.NA` must count as missing | Check whether a nullable-dtype cell can reach them. Related to row 24y (formula reads a sequence column) | Reported |
 | A11 | EN-5 | `E:execution/out_of_core/_route_policy.py:216-245` vs `E:execution/_sequential_order.py:18-60` | Out-of-core ordering treats a self-FK as a cycle (`OUT_OF_CORE_RELATIONSHIP_CYCLE`); sequential skips self-edges | Check whether out-of-core refuses a self-FK earlier. If not, a self-referencing table fails only on the large route | Reported |
 | A12 | EC-27 | `E:generation/_plan_entry.py:179-251` (has `@entry_point` and `file_access`), `:254-289`, `:292-323`, `:326-350` (do not) | Three of four public generation entries lack the file-access entry decoration | Check against `tests/sentry/test_file_access_entry_points.py`; a gap is a policy hole, not a cleanup | Reported |
@@ -179,7 +179,7 @@ C before REL-GATE, G as soon as a builder is free, E and F as filler between row
 |---|---|---|---|---|
 | G1 | EP-3 | The draw-site catalog stores `file:line`, so every edit that shifts a line in generation code edits the catalog (seen in `937d9e53`, `1e8739ae`, `24796b0f`, `45533490`, `6bdd4840`, `cfef8a6e`) | `E:execution/native/_draw_sites_gen.py:21-376` (16 `call_site` strings) | Key by `module:function` or a `# DRAW-SITE <id>` marker checked by the pinned test |
 | G2 | EP-5 | Every engine release hand-edits two 64-hex fingerprints; releases are daily (rule 5.2.4) | `E:quality/dp_provenance.py:273` (`_CERTIFIED_STACKS`) | `scripts/release/cut-release.sh` writes the row; keep `tests/sentry/test_dp_lock_row.py` |
-| G3 | EP-6 | Every new reason code hand-bumps `REGISTRY_VERSION` | `E:reasons/_registry.py:27` | Already planned: REG-RELEASE E2 (row 8), waiting on owner question R1 |
+| G3 | EP-6 | Every new reason code hand-bumps `REGISTRY_VERSION` | `E:reasons/_registry.py:27` | Already planned: REG-RELEASE E2 (row 8), waiting on the answer from the owner to question R1 |
 
 ---
 

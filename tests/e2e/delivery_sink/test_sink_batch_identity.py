@@ -458,7 +458,7 @@ def test_guard_a_second_undo_after_an_interrupt_between_two_restores_finishes_th
     assert (out / "b.csv").read_bytes() == b"old-b.csv"
 
 
-# --- Codex round 1: edges the redesign still had ---------------------------------------------
+# --- edges the redesign still had ------------------------------------------------------------
 
 
 @posix

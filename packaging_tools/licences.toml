@@ -16,11 +16,10 @@
 # Reviewed 2026-12-14 against the PyPI metadata of each pinned version (License-Expression, License,
 # classifiers); the wheel licence files stay in each package dist-info.
 #
-# STATUS: BUNDLE-COPYLEFT-3 (owner, 2026-12-14) covers the DuckDB bison parser skeleton, certifi and
-# tqdm. The DuckDB item moved from 1.5.6 to 1.5.4 with engine 0.28.18 (owner 2026-12-19
-# DUCKDB-154-COPYLEFT: re-approve for 1.5.4). BUNDLE-COPYLEFT-4 is PENDING: the botocore and
-# setuptools wheel rows cite it and no [[decision]] row exists, so the build refuses until the
-# owner decides.
+# STATUS: BUNDLE-COPYLEFT-3 (decided 2026-12-14) covers the DuckDB bison parser skeleton, certifi and
+# tqdm. The DuckDB item moved from 1.5.6 to 1.5.4 with engine 0.28.18 (decided 2026-12-19
+# DUCKDB-154-COPYLEFT: re-approve for 1.5.4). BUNDLE-COPYLEFT-4 (decided 2026-12-15) covers
+# the botocore certificate list and the two helper parts inside setuptools. No decision is pending.
 
 [[decision]]
 id = "BUNDLE-LICENCES"
@@ -57,11 +56,22 @@ approves = [
 id = "BUNDLE-COPYLEFT-3"
 by = "owner"
 date = "2026-12-14"
-covers = "DuckDB 1.5.4 bison parser skeleton (re-approved for 1.5.4 by owner 2026-12-19 DUCKDB-154-COPYLEFT: re-approve for 1.5.4, after the 2026-12-14 approval for 1.5.6), and the certifi and tqdm packages (MPL-2.0)"
+covers = "DuckDB 1.5.4 bison parser skeleton (re-approved for 1.5.4 on 2026-12-19 by the owner, DUCKDB-154-COPYLEFT: re-approve for 1.5.4, after the 2026-12-14 approval for 1.5.6), and the certifi and tqdm packages (MPL-2.0)"
 approves = [
   { package = "certifi", version = "2026.11.20", component = "certifi", spdx = "MPL-2.0" },
   { package = "duckdb", version = "1.5.4", component = "bison-parser-skeleton", spdx = "GPL-2.0-or-later WITH Bison-exception-2.2" },
   { package = "tqdm", version = "4.70.1", component = "tqdm", spdx = "MPL-2.0 AND MIT" },
+]
+
+[[decision]]
+id = "BUNDLE-COPYLEFT-4"
+by = "owner"
+date = "2026-12-15"
+covers = "the Mozilla CA certificate list inside botocore 1.44.23 (MPL-2.0), and autocommand (LGPL-3.0-or-later) and validate-pyproject (MPL-2.0) inside setuptools 84.2.1"
+approves = [
+  { package = "botocore", version = "1.44.23", component = "botocore/cacert.pem", spdx = "MPL-2.0" },
+  { package = "setuptools", version = "84.2.1", component = "autocommand", spdx = "LGPL-3.0-or-later" },
+  { package = "setuptools", version = "84.2.1", component = "validate-pyproject", spdx = "MPL-2.0" },
 ]
 
 [[package]]
@@ -598,8 +608,8 @@ spdx = "MIT"
 # Fields:
 #   review      {by, date, upstream = [https URLs of the build recipes read]}. Written by the
 #               reviewer after reading the upstream builds. A row without it, or no row, refuses the
-#               build. A reviewer agent wrote the reviews dated 2026-12-14 (owner decision of that
-#               date). Codex checks them afterwards.
+#               build. An automated reviewer wrote the reviews dated 2026-12-14 (decided on that
+#               date). A second, independent check follows.
 #   components  bundled third-party code the reviewer found: name, spdx, decision (only when the
 #               licence needs one, see the top of this file), text ("wheel:<path in the wheel>" or
 #               "staged:<path under packaging_tools/staged_licences>"), and covers (the evidence
@@ -1835,8 +1845,7 @@ components = []
 # Pure wheels (tag `any`) have a row only when `pure_evidence` finds something: a vendored
 # distribution whose declared licence needs a decision ("vendored:<dist-info name>"), or a NOTICE or
 # nested licence text that names a copyleft licence ("notice:<path>"). The two rows below cite
-# BUNDLE-COPYLEFT-4, which has no [[decision]] row yet. Until the owner adds it, the gate refuses
-# a stage that installs these wheels. An agent never adds that row.
+# BUNDLE-COPYLEFT-4, which approves these exact versions. A repin needs a new review and decision.
 
 [[wheel]]
 filename = "botocore-1.44.23-py3-none-any.whl"

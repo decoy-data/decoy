@@ -54,7 +54,7 @@ class AllowedInternal:
 # One entry per (file, full symbol) with the exact occurrence count: a new symbol, or one more
 # reference (import or access) to an allowed symbol, fails until reviewed and listed here.
 # A bare use of a name already imported under an entry is the same reviewed symbol.
-_NEEDS = "docs/handoffs/inputs/cli-needs-engine-public-api.md"
+_NEEDS = "docs/roadmap/engine-api-needs.md"
 ALLOWLIST: tuple[AllowedInternal, ...] = tuple(
     AllowedInternal(*key.split("::"), e["count"], e["reason"], e["removal"])
     for key, e in load_allowlist("engine-internal-allow").items()
@@ -347,7 +347,7 @@ def test_cli_does_not_import_engine_internals() -> None:
     assert not problems, (
         "The CLI reaches into engine internals (not a public surface; the engine may "
         "move them without notice). Use the public export, or if none exists list the "
-        "needed symbol in docs/handoffs/inputs/cli-needs-engine-public-api.md and add an "
+        "needed symbol in docs/roadmap/engine-api-needs.md and add an "
         "ALLOWLIST entry with a removal note:\n  - " + "\n  - ".join(problems)
     )
 
@@ -491,7 +491,7 @@ def test_allowlist_excuses_exactly_its_file_and_ref(tmp_path: Path) -> None:
     assert len(left) == 1 and left[0].startswith("other.py:1"), left
 
 
-# --- remediation round 1: red-first controls ------------------------------------------
+# --- red-first controls ---------------------------------------------------------------
 
 
 def test_allowlist_does_not_cover_a_new_symbol_in_an_allowlisted_file(tmp_path: Path) -> None:
@@ -599,7 +599,7 @@ def test_scopes_and_expression_shapes_the_scan_must_cover(tmp_path: Path) -> Non
         assert _scan(tmp_path, source) == expected, source
 
 
-# --- remediation round 2: red-first controls ------------------------------------------
+# --- red-first controls ---------------------------------------------------------------
 
 _IMPORT_DE = "import decoy_engine\n"
 
@@ -780,7 +780,7 @@ def test_alias_chains_resolve_and_a_chain_past_the_round_cap_fails_closed(
     assert "unstable alias chain" in _scan(tmp_path, reverse)
 
 
-# --- remediation round 3: red-first controls ------------------------------------------
+# --- red-first controls ---------------------------------------------------------------
 
 _TRY = "try:\n    pass\nexcept {} as e:\n    pass\n"
 

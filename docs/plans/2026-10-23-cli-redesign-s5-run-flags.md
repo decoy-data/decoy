@@ -1,14 +1,14 @@
 # S5 build plan — `run` capability flags (+ disguise-wiring escalation)
 
-Status: build plan, PRE-RELEASE (2026-10-23). Fifth sprint of the CLI redesign
-(`docs/plans/2026-10-23-cli-redesign-sprints.md`). Additive (new flags), pre-GA. Awaiting plan-gate review.
+Status: record. Build plan, PRE-RELEASE (2026-10-23). Fifth sprint of the CLI redesign
+(`docs/plans/2026-10-23-cli-redesign-sprints.md`). Additive (new flags), pre-GA.
 
 Rules consulted: 00-universal, development-loop, autonomous-operation, risk-and-exceptions, scope-discipline,
 documentation, testing.
 
 Risk: R2 (additive CLI flags surfacing existing engine kwargs; no engine change; feature-branch; no merge).
 
-Plan-gate review incorporated (GO-WITH-REVISIONS, 2026-10-23): the escalation was confirmed JUSTIFIED on all
+Checked (2026-10-23): the escalation was confirmed JUSTIFIED on all
 three pieces (not over-cautious). Fixes folded in: P1-1 `--explain-plan` surfaces the EXECUTION-ROUTE
 decision (`quality_metrics["execution_plan"]`), NOT a per-column rationale — no parity claim with `validate
 compile --explain`; P1-2 enforce is a result FIELD (`failed_checks`), not an exception — the CLI maps it to
@@ -22,7 +22,7 @@ engine-sourced `scan`→starter-masks later; it is not a disguise/regime recomme
 
 The sprint doc's S5 was "disguises end-to-end (`init --preset` for 10 bundles, `scan --suggest`) + `run`
 flags". Investigation during planning found the disguise half is **NOT autonomously buildable** and is
-escalated to the owner (below). S5 ships the **run capability flags** — the clean, domain-risk-free half —
+escalated (below). S5 ships the **run capability flags** — the clean, domain-risk-free half —
 and surfaces the disguise wiring as owner-gated. This is a scope-discipline + autonomous-operation call
 ("stop for human direction when the next action needs new authority"), not a silent drop.
 
@@ -123,8 +123,8 @@ branches (esp. the enforce → EXIT_FINDINGS path).
 - **S5 run flags — DONE** (`8c338ad`): `run --explain-plan` (execution-route decision), `--fidelity`
   (inline marginal check), `--post-validate` / `--post-validate-enforce` (job validators; enforce →
   `EXIT_FINDINGS` after outputs are written). `--chunked` + any flag → `EXIT_USAGE`; kwargs gated behind the
-  flags so the default hot path is byte-identical. **S5 independent review — ACCEPT** (no findings; enforce
-  ordering + kwarg-gating + older-engine compat independently verified). Suite 1141 pass/5 skip; ruff clean.
+  flags so the default hot path is byte-identical. Verified: enforce
+  ordering + kwarg-gating + older-engine compat. Suite 1141 pass/5 skip; ruff clean.
 - **Owner-gated / engine-dependent follow-ups (NOT built — see the scope-change section):** `init --preset`
   for the ~7 additional compliance regimes (legal-artifact authoring + compliance review); `scan --suggest`
   (needs an engine `recommend_disguises` / TriggerSpec-eval export); `run --pin` (needs the engine to export

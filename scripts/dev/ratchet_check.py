@@ -5,7 +5,7 @@ Usage: ratchet_check.py [--root DIR] [--base REF] [--slice NAME]
   --slice  a newly registered baseline's created_in must equal NAME
 The logic lives in tests/sentry/_ratchet.py so the unit tests and this gate step share it.
 A key may not be added, except a key the registry lists under that baseline's `approved_growth`
-(an exact key plus a dated `owner YYYY-MM-DD ...` decision; stale or malformed rows fail).
+(an exact key plus a dated `decided YYYY-MM-DD ...` decision; stale or malformed rows fail).
 The checker in the checkout is part of the change under review, so a head that weakens it would
 excuse its own growth. After the head run, the checker as it was at the base commit runs against
 the same checkout and base; its failure fails this command too. A base without the checker

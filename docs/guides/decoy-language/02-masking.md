@@ -43,7 +43,7 @@ A masked column picks its value one of two ways. `decoy run` and `decoy validate
 | Draw | Meaning |
 |---|---|
 | by value | Equal source values give equal output, in any row order and in any subset of rows. The mask secret decides the output, so the run needs one. |
-| by position | The row position selects the draw. No masking strategy draws this way in engine 0.28.19; the label stays in the output for a draw that would. |
+| by position | The row position selects the draw. No masking strategy draws this way in engine 0.28.21; the label stays in the output for a draw that would. |
 
 A plain `faker` rule draws by value. With no explicit namespace or binding, columns using the same provider, locale, pool size and provider settings share a namespace. For example, two default `person_first_name` columns can agree across tables. Give them distinct namespaces to keep their mappings separate. Output never prints a namespace. `decoy run --json` and `validate compile --explain` show `ns#` and 8 hex characters of its SHA-256 instead, so columns that share a namespace show the same value.
 

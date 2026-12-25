@@ -79,14 +79,14 @@ Choke point: `cli/io/_config.py` (or `cli/gate/`) `load_config_mapping(path) -> 
 Choke points: keep `emit_json` as the one stdout emitter (route _multi.py:471 and schema.py:91 through it); add `write_json_artifact(path, doc, *, indent=2)` next to `write_local_target` for artifact files. Guard test: no `sys.stdout.write(json.dumps` in src/decoy/cli; shrink baseline for artifact-file dumps.
 
 ### CX-4  Process exit  -- ALREADY-OWNED, S
-Owner: cli/exit_codes.py (EXIT_OK 0, USAGE 1, WARNINGS 2, RUNTIME 3, FINDINGS 4, CAPACITY 5), guard tests/unit/test_exit_codes.py:52-72.
+Owning code: cli/exit_codes.py (EXIT_OK 0, USAGE 1, WARNINGS 2, RUNTIME 3, FINDINGS 4, CAPACITY 5), guard tests/unit/test_exit_codes.py:52-72.
 `typer.Exit`: 201 calls in 27 files. Literal integers: one, `__main__.py:165` `raise typer.Exit(1)`, plus `__main__.py:206` `typer.Exit()` (0, fine). The guard regex (test_exit_codes.py:61) is `typer\.Exit\(code=\d|sys\.exit\(\d`, so it does not match the positional form `typer.Exit(1)`; that is why it passes. It also does not match `SystemExit`. All other sites use `EXIT_*` or a variable assigned from them (ci.py:196-205, validate.py:160-163, demo.py:587, run/_errors.py:128-156, fit.py:662).
 Not covered: distribution/first_install.py:53,81, layout_point.py:20,22, verify_extracted.py:61-70, selfcheck.py:96 return literal 0/1/2 from standalone stdlib `main()` scripts (the install scripts call them). Acceptable, but the docs should say so.
 Action: change `__main__.py:165` to `EXIT_USAGE`; widen the regex to `typer\.Exit\(\s*(code=)?\d` and `SystemExit\(\d`.
 
 ### CX-5  Environment variables  -- CENTRALIZE (light), M
 `os.environ.get`: 16 calls in 6 files. Reads: DECOY_NO_UPDATE_CHECK (_update_check.py:42), CI (:48), DECOY_VERSION_URL (:100), DECOY_DEBUG (__main__.py:141), NO_COLOR (ui/output.py:47), DECOY_OTEL_ENDPOINT/HEADERS (cli/run/_notify.py:32, :59), DECOY_NOTIFY_* (:132-138), DECOY_HOME and DECOY_BIN_DIR (distribution/layout.py:33, :101), DECOY_RELEASE_PUBKEY_FILE (distribution/release_key.py:46), DECOY_MAX_MEMORY and DECOY_THREADS (_resources.py:32-33, resolved at :310 with flag > env > settings file > auto).
-Owner: `_resources.resolve()` is a real resolver but only for memory and threads. No general settings module.
+Owning code: `_resources.resolve()` is a real resolver but only for memory and threads. No general settings module.
 Inconsistent truthiness, all read:
 - DECOY_NO_UPDATE_CHECK: set and not "0" (_update_check.py:42-43).
 - DECOY_DEBUG: exactly "1" (__main__.py:141).
@@ -119,7 +119,7 @@ Choke point: `distribution/_http.py::fetch(url, *, timeout)` used by upgrade, in
 `hashlib.sha256`, 6 calls in 4 files. Two file hashers: cli/evidence.py:100-114 `hash_file` (returns `sha256:<hex>`, 64 KiB chunks) and distribution/manifest.py:96-101 `sha256_file` (returns hex, `_CHUNK`). The rest hash short strings with distinct purposes (ci/contracts.py:232 finding fingerprint, cli/io/_layout.py:242 6-hex name suffix, cli/evidence.py:140 canonical manifest hash, distribution/manifest.py:104 bytes): FINE. Note the evidence docstring says it matches "decoy-platform/api/evidence/hashing.py", so that form is a cross-repo contract. Home: evidence.hash_file calls `distribution.manifest.sha256_file` (or both call a `_hashing.py`). Engine does not export a file hasher (checked `__all__`).
 
 ### CX-10  Direct pandas.read_csv  -- ALREADY-OWNED, S
-Owner: cli/_sources.py (moving to cli/io), guard tests/sentry/test_csv_read_choke_point.py (AST watch for read_csv, read_parquet, `pd.read_*`, polars, pyarrow readers) with shrink-only baseline csv-read-allow.json. Stragglers, all allowlisted with a reason: cli/demo.py:153 (bundled sample), cli/gen/_fit.py:48 `read_fit_csv`, cli/scan.py:304-312 `_load_csv_with_sampling` (and a fixed-width twin). No unlisted straggler.
+Owning code: cli/_sources.py (moving to cli/io), guard tests/sentry/test_csv_read_choke_point.py (AST watch for read_csv, read_parquet, `pd.read_*`, polars, pyarrow readers) with shrink-only baseline csv-read-allow.json. Stragglers, all allowlisted with a reason: cli/demo.py:153 (bundled sample), cli/gen/_fit.py:48 `read_fit_csv`, cli/scan.py:304-312 `_load_csv_with_sampling` (and a fixed-width twin). No unlisted straggler.
 
 ### CX-11  uuid and secrets ids  -- FINE
 uuid4: cli/io/_layout.py:387 `mint_invocation_id` (the owner, named in its docstring), notify.py:237 (webhook delivery id, different concept), cli/evidence.py:328 `run_id if run_id is not None else str(uuid4())` (straggler: should call `mint_invocation_id`, otherwise an evidence manifest built without an id gets an id unrelated to any run folder; UNVERIFIED which callers pass None). secrets.token_hex: _atomic.py:524, :731, _private_file.py:107, cli/run/_vault.py:72, all temp/backup name suffixes. No other id generation found.

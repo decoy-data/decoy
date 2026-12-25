@@ -115,7 +115,7 @@ def csv_config(tmp_path: Path) -> dict:
 def test_mask_native_false_falls_back_silently(
     eligible_parquet_config: dict, tmp_path: Path, force_absent_companion: None
 ):
-    """M4 regression (dennis round 2): the ordinary absent-companion case
+    """Regression: the ordinary absent-companion case
     must NEVER raise/emit a `UserWarning` -- a caller running with
     warnings-as-errors would otherwise get an exception from a normal
     `mask()` call. `pytest.warns` isn't used here (it expects at least one
@@ -141,7 +141,7 @@ def test_mask_native_true_uses_shared_gate_absent_companion(
 def test_mask_native_true_refuses_absent_companion_before_a_missing_source_error(
     tmp_path: Path, force_absent_companion: None
 ):
-    """M4 regression (dennis round 2/3): the gate must win a race against an
+    """Regression: the gate must win a race against an
     UNRELATED config error (here, a source file that does not exist) --
     Stage 1's refusal happens before `_load_sources_from_config` ever tries
     to open it, so the caller sees the native-companion reason, not a

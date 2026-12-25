@@ -113,7 +113,7 @@ def test_journey_doc_shape() -> None:
 @pytest.mark.parametrize(
     ("text", "fragment"),
     [
-        (_step_block("\n**Owner:** me\n"), "unknown label"),
+        (_step_block("\n**Assignee:** me\n"), "unknown label"),
         (_step_block(exit_value="0 extra"), "Exit must be"),
         (_step_block(exit_value="0,1"), "Exit must be"),
         (_step_block("\n**Stage:** mask\n"), "appears twice"),

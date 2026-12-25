@@ -65,3 +65,35 @@ pipeline {
 ```
 
 The braces make one group: each row gets a name and an email that belong together.
+
+### Addresses, and keeping the state
+
+An address group replaces a city, a state and a ZIP code with one real combination, so the ZIP
+code always belongs to the city and state next to it.
+
+```decoy-mask
+{city, state, zip} : faker(composite_city_state_zip, dtype: string)
+```
+
+Say `keep: [state]` when the state has to stay as it is, for example when a report counts rows
+by state:
+
+```decoy-mask
+{city, state, zip} : faker(composite_city_state_zip, keep: [state], dtype: string)
+```
+
+The state still belongs to the group. It is written inside the braces, and it is never masked.
+The city and ZIP code come from that state, and a masked city is never the row's own city.
+`composite_address` takes `keep: [state]` the same way and adds a street address.
+
+- `keep` here names columns of the group that stay as they are. It is not the `keep` of
+  `truncate`, where `keep: tail` says which end of a value stays.
+- Name every column of the group with the same `dtype`: `string` or `large_string`. The
+  compiler gives that one type to each member, the kept one too.
+- `keep: [state]` draws from the state as it is written. `TX` and `Texas` are two different
+  keys, so the same Texas customer can get a different address within Texas under each spelling.
+- A null state, or one the address table does not know (`Tex`, `AE`), keeps its value. The city
+  and ZIP code for that row come from the whole table, and the run reports how many rows it was.
+- A text input that holds the literal `N/A` in the state column keeps that text when the file is
+  typed (Parquet, Arrow). A CSV reader treats `N/A` as an empty cell by default, and the
+  state then stays empty.

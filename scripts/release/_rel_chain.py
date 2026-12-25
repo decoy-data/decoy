@@ -25,29 +25,33 @@ from pathlib import Path
 
 import _rel_inputs
 from packaging.utils import InvalidWheelFilename, canonicalize_name, parse_wheel_filename
-from packaging.version import InvalidVersion, Version
 from packaging_tools import candidate as candidate_mod
 from packaging_tools.verified_install import StepFailed
 
-_TAG = re.compile(r"v([0-9]+\.[0-9]+\.[0-9]+(?:rc[0-9]+)?)")
 _CLI_DIST = candidate_mod.CLI_ROOT
 _INSTALLED = re.compile(rb"decoy ([0-9][0-9A-Za-z.]*)\n")
 _STAGE_FILES = ("BUNDLE_INFO.json", "manifest.json")
 
 
 def version_from_tag(tag: str) -> str:
-    """Link 1. `vX.Y.Z` or `vX.Y.ZrcN`, and the text is the canonical form of its own version."""
-    match = _TAG.fullmatch(tag)
-    if match is None:
+    """Link 1. `v` and then a release version (`candidate.is_release_version`)."""
+    if not (tag.startswith("v") and candidate_mod.is_release_version(tag[1:])):
         raise StepFailed("version_chain_mismatch")
-    text = match.group(1)
-    try:
-        canonical = str(Version(text))
-    except InvalidVersion:
-        raise StepFailed("version_chain_mismatch") from None
-    if canonical != text:
-        raise StepFailed("version_chain_mismatch")
-    return text
+    return tag[1:]
+
+
+def tagged_commit(tag: str) -> str:
+    """The commit the local tag ``tag`` names."""
+    version_from_tag(tag)  # the grammar, before the name reaches git
+    return _rel_inputs.git_text(["rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}"])
+
+
+def require_on_main(commit: str) -> None:
+    """``commit`` was once the head of main. First parents only: a commit that came in through a
+    merge never was."""
+    main = ["rev-list", "--first-parent", "refs/remotes/origin/main"]
+    if commit not in _rel_inputs.git_text(main).splitlines():
+        raise StepFailed("release_off_main")
 
 
 def _tree_pyproject(tree: Path, expected: str) -> bool:

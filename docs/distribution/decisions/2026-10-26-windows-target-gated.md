@@ -9,7 +9,7 @@
 
 The signed self-hosted distribution (`install.sh`, `install.ps1`, `decoy upgrade`) was
 built for four targets: `linux-x86_64`, `linux-aarch64`, `macos-arm64`, and
-`windows-x86_64`. The cross-model Codex gate found that the Windows path cannot complete
+`windows-x86_64`. It was found that the Windows path cannot complete
 its lifecycle:
 
 - `install.ps1` moved the quarantined bundle into place and then executed the bundled
@@ -38,7 +38,7 @@ unrunnable advertised path. Concretely:
   document advertises **no** Windows artifact; `build_bundle` refuses a target outside the
   matrix, so no Windows bundle can be produced; and `install.sh` / `install.ps1` refuse at
   target detection.
-- The Codex-flagged Windows bugs were **also fixed at the source** in `install.ps1` so the
+- The Windows bugs found were **also fixed at the source** in `install.ps1` so the
   path is correct for the day Windows is re-enabled (not merely bypassed): the interpreter
   path is recomputed AFTER promotion, the declared-version/target identity check runs
   before any deletion, and bytecode writing is disabled. That body is retained but inert

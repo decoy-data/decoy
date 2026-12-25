@@ -16,7 +16,7 @@ engine section that owns the behaviour is named in the group's notes.
 
 It is not a roadmap and tracks no work. Results go to a dated record (see "Recording a run").
 A check that fails becomes a roadmap row in `docs/ROADMAP.md`, as the 2026-11-08 QA findings did.
-Triage (owner 2026-11-21): each failed check is given a severity and assigned to V1 remediation or a 1.x row. Format, code-correctness and architecture findings are fixed before any new 1.x feature (see `docs/ROADMAP.md` section 1).
+Triage (decided 2026-11-21): each failed check is given a severity and assigned to V1 remediation or a 1.x row. Format, code-correctness and architecture findings are fixed before any new 1.x feature (see `docs/ROADMAP.md` section 1).
 
 Agent testers, the shared test corpus and the invariant oracle that run beside these checks are
 described in [beta-program.md](beta-program.md) (roadmap row QA-BETA).
@@ -43,7 +43,7 @@ Some rows never hold a group, although checks cite them:
 - Rows marked DEFERRED or PARKED by the owner are out of V1.
 - A row in a Maintenance table never holds a group: it merges at any time and gates no release
   (rows 24ze, 46, 47 and 53 today).
-- Moved to 1.x QA (owner 2026-11-22): SCAN-08 (row 29), SCAN-09 and LIB-04 (rows 30 and 36), DLV-03 and the best-effort half of DLV-02 (row 61b), and the exit 6 trigger in EXIT-02. These checks stay in this file, marked **1.x**, and run when their 1.x release is built. Marked on 2026-12-23, because their rows are now Later rows: INST-16 (row 90a), INST-18 (78), SCAN-10 (31), SCAN-11 (32), SCAN-14 (80), SCAN-16 (81), DLV-07 (85), DLV-08 (64), DLV-09 (64b), DLV-10 (86), DLV-11 (87), KEY-08 (83), KEY-09 (79b), EVD-08 (72), EVD-09 (70), LIB-06 (38) and LIB-10 (42). The distribution families of row 24q (normal, lognormal, exponential, poisson, beta, zipf) have no check yet; one is added with their 1.x row. V1 QA does not wait on these rows.
+- Moved to 1.x QA (decided 2026-11-22): SCAN-08 (row 29), SCAN-09 and LIB-04 (rows 30 and 36), DLV-03 and the best-effort half of DLV-02 (row 61b), and the exit 6 trigger in EXIT-02. These checks stay in this file, marked **1.x**, and run when their 1.x release is built. Marked on 2026-12-23, because their rows are now Later rows: INST-16 (row 90a), INST-18 (78), SCAN-10 (31), SCAN-11 (32), SCAN-14 (80), SCAN-16 (81), DLV-07 (85), DLV-08 (64), DLV-09 (64b), DLV-10 (86), DLV-11 (87), KEY-08 (83), KEY-09 (79b), EVD-08 (72), EVD-09 (70), LIB-06 (38) and LIB-10 (42). The distribution families of row 24q (normal, lognormal, exponential, poisson, beta, zipf) have no check yet; one is added with their 1.x row. V1 QA does not wait on these rows.
 
 A check whose surface is not built yet is marked **Not built.** Its command names come from the
 row's plan and are corrected here when the row merges, before the group's pass.
@@ -332,7 +332,7 @@ Today the CLI runs with `delivery_mode="in_place"` (`src/decoy/cli/exit_codes.py
 
 Open points:
 
-- Exit 6 is 1.x (row 61b, owner 2026-11-22), so DLV-03 runs in 1.x QA: no child exits 6 in V1. CLI #270 already ranks it
+- Exit 6 is 1.x (row 61b, decided 2026-11-22), so DLV-03 runs in 1.x QA: no child exits 6 in V1. CLI #270 already ranks it
   in `PRECEDENCE` and keeps it in the `run --all` summary.
 
 ## 7. Keys and secrets
@@ -637,7 +637,7 @@ Rows no check covers:
 
 - 9 (X0a-h): DEFERRED off the V1 path by the owner.
 - 74 (F26): V1 keeps only the engine arena sweep, which the engine checklist covers. The `decoy cleanup`
-  command is row 74b (1.x, owner 2026-11-22); its checks are written for 1.x QA, and its overlap with
+  command is row 74b (1.x, decided 2026-11-22); its checks are written for 1.x QA, and its overlap with
   LIB-08 is settled there.
 - LANG-SIDECAR (DECOY-LANG S7, 1.x): its sidecar check is written for 1.x QA.
 - 92a (this checklist).

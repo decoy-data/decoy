@@ -492,14 +492,29 @@ def test_subset_with_a_missing_source_is_a_coded_refusal(flag: list[str], tmp_pa
         assert result.output.count("source_file.file_not_found") == 1
 
 
-def test_a_malformed_source_is_a_coded_value_free_refusal(tmp_path: Path) -> None:
-    (tmp_path / "people.csv").write_bytes(b"\xff\xfe\x00zz_marker\n1\n")
+# Not UTF-8, and no NUL: the engine refuses a NUL byte before it decodes the text.
+_NOT_UTF8 = b"\xff\xfezz_marker\n1\n"
+_NUL_BYTE = b"\xff\xfe\x00zz_marker\n1\n"
+
+
+@pytest.mark.parametrize(
+    ("data", "code"),
+    [
+        (_NOT_UTF8, "chunked_passthrough_value_unrepresentable"),
+        (_NUL_BYTE, "source_file.nul_byte"),
+    ],
+    ids=["not_utf8", "nul_byte"],
+)
+def test_a_malformed_source_is_a_coded_value_free_refusal(
+    data: bytes, code: str, tmp_path: Path
+) -> None:
+    (tmp_path / "people.csv").write_bytes(data)
     config = _subset_config(tmp_path, _PLAIN)
     result = runner.invoke(app, ["subset", str(config), "--dry-run", "--json"])
     assert result.exit_code == 1
     assert "internal error" not in result.output
     assert "zz_marker" not in result.output and "people.csv" not in result.output
-    assert json.loads(result.output)["code"] == "chunked_passthrough_value_unrepresentable"
+    assert json.loads(result.output)["code"] == code
 
 
 # ---------------------------------------------------------------- AT-C4
@@ -533,7 +548,8 @@ def _tokenize_config(tmp_path: Path) -> Path:
 
 _BROKEN = {
     "missing": ("source_file.file_not_found", None),
-    "malformed": ("chunked_passthrough_value_unrepresentable", b"\xff\xfe\x00zz_marker\n1\n"),
+    "malformed": ("chunked_passthrough_value_unrepresentable", _NOT_UTF8),
+    "nul_byte": ("source_file.nul_byte", _NUL_BYTE),
 }
 
 

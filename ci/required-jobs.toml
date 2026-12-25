@@ -1,9 +1,15 @@
 # Jobs that must be green on a pull request head before it merges. The lane sentry
 # (tests/sentry/tooling/test_ci_lanes.py) checks every entry against the workflows. Same format as
 # the engine's ci/required-jobs.toml. The reported tier is not listed: it is every scheduled job
-# outside the merge tier, derived from the workflows (today the release-smoke drift canary).
+# outside the merge tier, derived from the workflows (the release-smoke drift canary and the two
+# channel-watch jobs).
 schema = 1
 
 [[merge]]
 workflow = "ci.yml"
 jobs = ["ruff", "pytest", "layers-gate", "fresh-install-smoke", "ci-template-lint", "shape-changelog"]
+
+# The public docs hygiene check runs from its own workflow so it also runs on pushes to main.
+[[merge]]
+workflow = "hygiene.yml"
+jobs = ["hygiene"]

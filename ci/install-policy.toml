@@ -3,7 +3,7 @@
 # .github/actions against it. Every exception carries a reason. The drift canary, the engine sites
 # and the write scope are ratchets: the test pins their sizes, so growing one needs a reviewed change.
 
-consumers = ["pytest", "ruff", "decoy", "scripts/build_docs.py", "actionlint", "check-jsonschema"]
+consumers = ["pytest", "ruff", "decoy", "scripts/build_docs.py", "actionlint", "check-jsonschema", "scripts/release/release_pipeline.py"]
 
 # Approved install route per job. `gates` run in this order and each must precede every consumer.
 #   lock-env: the lock-env action          constrained-wheel: wheel installed with -c dev lock
@@ -20,8 +20,19 @@ route = [
   { workflow = "ci.yml", job = "layers-gate", gates = ["lock-env"] },
   { workflow = "ci.yml", job = "fresh-install-smoke", gates = ["lock-env", "constrained-wheel"] },
   { workflow = "ci.yml", job = "ci-template-lint", gates = ["ci-tools", "tool-binary"] },
+  { workflow = "hygiene.yml", job = "hygiene", gates = ["lock-env"] },
   { workflow = "release-smoke.yml", job = "fresh-install", gates = ["lock-env", "constrained-wheel", "drift-canary"] },
   { workflow = "regen-diagrams.yml", job = "regenerate", gates = ["lock-env"] },
+  { workflow = "release.yml", job = "preflight", gates = ["lock-env"] },
+  { workflow = "release.yml", job = "build", gates = ["lock-env", "release-locks"] },
+  { workflow = "release.yml", job = "sign", gates = ["lock-env"] },
+  { workflow = "release.yml", job = "admit", gates = ["lock-env"] },
+  { workflow = "release.yml", job = "verify-set", gates = ["lock-env"] },
+  { workflow = "release.yml", job = "prepare", gates = ["lock-env"] },
+  { workflow = "release.yml", job = "sign-doc", gates = ["lock-env"] },
+  { workflow = "release.yml", job = "publish", gates = ["lock-env"] },
+  { workflow = "channel-watch.yml", job = "due", gates = ["lock-env"] },
+  { workflow = "channel-watch.yml", job = "alarm", gates = ["lock-env"] },
 ]
 
 [locks]
@@ -50,6 +61,12 @@ workflow = "regen-diagrams.yml"
 job = ""
 scopes = ["contents"]
 reason = "commit regenerated SVGs to main"
+
+[[write_scope]]
+workflow = "release.yml"
+job = "publish"
+scopes = ["contents"]
+reason = "create the GitHub release that hosts the bundles; the one exact entry kept for the release workflow (decided 2026-11-28)"
 
 # Release binaries a job may download. The archive sha256 is checked before anything is extracted;
 # a mismatch fails the job. Value from the project's own checksums file for the release.

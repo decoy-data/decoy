@@ -203,7 +203,7 @@ class Built:
         self.py = make_interpreter_archive(tmp_path, tmp_path / "ctl")
         pin_archive(monkeypatch, self.py)
         self.inputs = self.rel.ReleaseInputs(
-            "native-v0.1.0", "0.1.0", "3.12.16", ner_model(self.rel)
+            "native-v0.2.0", "0.2.0", "3.12.16", ner_model(self.rel)
         )
 
     def stage(self, out: str = "out") -> Path:

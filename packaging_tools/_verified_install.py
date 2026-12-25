@@ -3,7 +3,7 @@
 `verified_install` runs the four steps that decide a candidate may be installed: the set matches
 `candidate.json`, the version document is signed and names the set, both installers pin the
 release key, and the candidate's own installer lays the bundle down from a verified copy. The
-release smoke (`smoke_install.candidate_main`) and the benchmark release run share it, so neither
+release smoke (`smoke_candidate.candidate_main`) and the benchmark release run share it, so neither
 can measure or smoke a bundle the other would refuse. Its root is removed on every exit path.
 """
 
@@ -96,7 +96,7 @@ class VerifiedInstall:
             payload = vd.parse_document(data)
             # A local-bundle install skips the document, so this is the only check that a
             # real install would not refuse it as expired.
-            vd.check_fresh(payload)
+            self.check_freshness(payload)
         except (OSError, ValueError):
             raise StepFailed("smoke_version_document_invalid")
         version = self.record["cli_version"]
@@ -121,6 +121,13 @@ class VerifiedInstall:
             named.add(name)
         if named != tarballs or self.target not in artifacts:
             raise StepFailed("smoke_version_document_invalid")
+
+    def check_freshness(self, payload: dict) -> None:
+        """Refuse an expired document. The published smoke overrides this when a later document
+        was selected and checked."""
+        from decoy.distribution import version_document as vd
+
+        vd.check_fresh(payload)
 
     def installer_key(self) -> None:
         from decoy.distribution.release_key import PLACEHOLDER_MARKER
@@ -155,8 +162,8 @@ class VerifiedInstall:
             text=True,
         )
         if run.returncode != 0:
-            lines = run.stderr.strip().splitlines()
-            err(f"installer: {lines[-1] if lines else 'no output'}")
+            # Never the installer's own text: a failed download puts the URL there.
+            err(f"installer: exit status {run.returncode}")
             raise StepFailed("smoke_install_failed")
 
     def _env(self, **extra: str) -> dict:
@@ -260,15 +267,18 @@ def _remove_root(root: Path) -> None:
 
 
 @contextlib.contextmanager
-def verified_install(install: VerifiedInstall, steps: dict[str, str]) -> Iterator[bool]:
-    """Run `INSTALL_STEPS` on ``install``, yield whether all passed, then remove its root.
+def verified_install(
+    install: VerifiedInstall, steps: dict[str, str], *, first: tuple[str, ...] = ()
+) -> Iterator[bool]:
+    """Run ``first`` and then `INSTALL_STEPS` on ``install``, yield whether all passed, then
+    remove its root.
 
     A false value means a step failed and the installed bundle must not be used. The root, which
     holds the install and any mask secret, is removed on every exit path. When it is still there
     afterwards, ``steps["cleanup"]`` is ``fail``, so no caller can report success over a left secret.
     """
     try:
-        yield all(run_step(install, step, steps) for step in INSTALL_STEPS)
+        yield all(run_step(install, step, steps) for step in (*first, *INSTALL_STEPS))
     finally:
         _remove_root(install.root)
         left = install.root.exists()

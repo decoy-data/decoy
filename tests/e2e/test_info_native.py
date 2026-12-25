@@ -110,7 +110,7 @@ def test_info_abi_actual_is_sanitized_before_display(monkeypatch: pytest.MonkeyP
 
 
 def test_info_version_is_sanitized_before_display(monkeypatch: pytest.MonkeyPatch):
-    """L1 regression (dennis round 2): `version` is untrusted distribution
+    """Regression: `version` is untrusted distribution
     metadata too (`importlib.metadata.version` on a hostile/malformed
     installed distribution), not just `abi_actual`."""
     hostile_version = ("v" * 10_000) + "\x00"

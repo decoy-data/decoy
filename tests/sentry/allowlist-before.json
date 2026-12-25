@@ -36,9 +36,9 @@
   "cli/gen/_fit.py::read_fit_csv": {"reason": "A caller-named file with its own parse flags; not a declared source.", "sites": 1}
  },
  "engine-internal-allow": {
-  "ci/engine_logging.py::decoy_engine.internal.logging": {"count": 1, "reason": "Silences the engine's cwd-relative file logger during `decoy ci` and restores its singleton; the engine has no public logging configuration (only the `Logger` protocol).", "removal": "Engine exports a public logging opt-out (docs/handoffs/inputs/cli-needs-engine-public-api.md #1); then delete this entry."},
-  "ci/engine_logging.py::decoy_engine.internal.logging._LOGGER_INSTANCE": {"count": 3, "reason": "Silences the engine's cwd-relative file logger during `decoy ci` and restores its singleton; the engine has no public logging configuration (only the `Logger` protocol).", "removal": "Engine exports a public logging opt-out (docs/handoffs/inputs/cli-needs-engine-public-api.md #1); then delete this entry."},
-  "ci/engine_logging.py::decoy_engine.internal.logging.get_logger": {"count": 1, "reason": "Silences the engine's cwd-relative file logger during `decoy ci` and restores its singleton; the engine has no public logging configuration (only the `Logger` protocol).", "removal": "Engine exports a public logging opt-out (docs/handoffs/inputs/cli-needs-engine-public-api.md #1); then delete this entry."}
+  "ci/engine_logging.py::decoy_engine.internal.logging": {"count": 1, "reason": "Silences the engine's cwd-relative file logger during `decoy ci` and restores its singleton; the engine has no public logging configuration (only the `Logger` protocol).", "removal": "Engine exports a public logging opt-out (docs/roadmap/engine-api-needs.md #1); then delete this entry."},
+  "ci/engine_logging.py::decoy_engine.internal.logging._LOGGER_INSTANCE": {"count": 3, "reason": "Silences the engine's cwd-relative file logger during `decoy ci` and restores its singleton; the engine has no public logging configuration (only the `Logger` protocol).", "removal": "Engine exports a public logging opt-out (docs/roadmap/engine-api-needs.md #1); then delete this entry."},
+  "ci/engine_logging.py::decoy_engine.internal.logging.get_logger": {"count": 1, "reason": "Silences the engine's cwd-relative file logger during `decoy ci` and restores its singleton; the engine has no public logging configuration (only the `Logger` protocol).", "removal": "Engine exports a public logging opt-out (docs/roadmap/engine-api-needs.md #1); then delete this entry."}
  },
  "engine-reason-code-copies": {
   "_mask_secret.py::secret_file_permissions_unsafe": {"count": 1, "reason": "Legacy copy of an engine reason code; import the engine constant, then delete this entry."},
@@ -104,7 +104,7 @@
   "sample-run": {"reason": "L3b-cli writes sample-run records and adds the canary fixture."}
  },
  "library-writer-allow": {
-  "_config_file.py": {"reason": "Pipeline file suffix, not the project folder (owner decision 2026-11-20, W3 exception).", "sites": 1},
+  "_config_file.py": {"reason": "Pipeline file suffix, not the project folder (decided 2026-11-20, W3 exception).", "sites": 1},
   "cli/io/_project.py": {"reason": "DECOY_DIR, the one home of the project folder name; the library imports it from decoy.cli.io (re-FRAME placement map).", "sites": 1},
   "distribution/layout.py": {"reason": "The managed runtime home ~/.decoy (versions, current, cache); swapped on upgrade and never a record library (plan 4.1).", "sites": 1}
  },

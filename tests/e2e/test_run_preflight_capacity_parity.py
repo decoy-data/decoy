@@ -4,7 +4,7 @@ agree -- preflight INSUFFICIENT <=> run raises + exits EXIT_CAPACITY. Real
 derivation on both sides (real files, real `evaluate_capacity`), not a
 mocked verdict standing in for either command.
 
-ROUND-4 (engine `fix/ooc-preflight-overreject-recalibration`): the
+Engine `fix/ooc-preflight-overreject-recalibration`: the
 build-floor gate is now advisory, so it can no longer produce a mutual
 INSUFFICIENT/EXIT_CAPACITY refusal at all -- the former 300k-row build-floor
 case now yields a mutual WARNING instead (`test_build_floor_case_now_warns_
@@ -170,7 +170,7 @@ class TestParity:
     def test_build_floor_case_now_warns_on_both_sides(
         self, tmp_path: Path, low_threshold_both_commands
     ) -> None:
-        # ROUND-4: this 300k-row shape used to be a mutual hard refusal
+        # This 300k-row shape used to be a mutual hard refusal
         # (`out_of_core_insufficient_memory`) at a 1 MiB detected ceiling
         # (floored to the 64 MiB `_MIN_BUDGET_BYTES` minimum). It is now
         # mutual-advisory -- but AT that exact 64 MiB cap the ~65 MB floor

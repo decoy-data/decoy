@@ -272,7 +272,7 @@ def test_run_rejects_v1_masking_rules_shape(tmp_path: Path):
 
 
 class TestExitCodeDispatch:
-    """Audit H10 (2026-06-12): run/demo previously collapsed every
+    """Before 2026-06-12, run/demo collapsed every
     exception into EXIT_RUNTIME(3), so callers could not distinguish a
     bad config from an engine crash. Typed engine config errors now exit
     EXIT_INPUT(1) per the exit_codes.py contract."""

@@ -66,7 +66,7 @@ LOCAL_HOSTS = {
 }
 
 # The machine id of each Linux class that V1 measures: a LOCAL_HOSTS key. The 64 GiB class is
-# gone: the Dell's WSL2 VM holds 43 GiB and GCP test VMs are not allowed (owner, 2026-12-08).
+# gone: the Dell's WSL2 VM holds 43 GiB and GCP test VMs are not allowed (decided 2026-12-08).
 _CLASS_MACHINE = {"Small": "dell-5820-wsl2", "Medium": "dell-5820-wsl2"}
 # The only machine ids the publisher shows on the page.
 PUBLISHED_MACHINE_IDS = frozenset(_CLASS_MACHINE.values())

@@ -80,7 +80,7 @@ PERMISSIVE = frozenset(
         "Zlib",
     }
 )
-# Licences a reviewed row may carry with no owner decision: the permissive set above and the ids the
+# Licences a reviewed row may carry with no decision from the owner: the permissive set above and the ids the
 # reviewer recorded on wheel and runtime components. `tests/sentry/release/test_bundle_licences.py`
 # keeps a literal copy and fails when the two differ, so a widening is a visible edit.
 NO_DECISION = PERMISSIVE | frozenset(
@@ -411,14 +411,24 @@ def reviewed_row(rows: list[dict], filename: str, sha256: str) -> dict | None:
     return exact[0] if exact else None
 
 
-def pinned_runtime_sha256(target: str, *, policy: Path = INSTALL_POLICY) -> str:
-    """The sha256 of the python-build-standalone archive pinned for ``target`` (the
-    `python-<target>` entry of `[[binary_tool]]` in the install policy)."""
+def runtime_entry(target: str, *, policy: Path = INSTALL_POLICY) -> dict | None:
+    """The one `python-<target>` entry of `[[binary_tool]]` in the install policy, the
+    python-build-standalone archive pinned for ``target``. None unless there is exactly one
+    with a sha256; each caller refuses with its own code. The one lookup of the fetch, the
+    stage and the licence receipt."""
     entries = tomllib.loads(policy.read_text(encoding="utf-8")).get("binary_tool", [])
-    pinned = [e.get("sha256") for e in entries if e.get("name") == f"python-{target}"]
-    if len(pinned) != 1 or not isinstance(pinned[0], str):
+    found = [e for e in entries if e.get("name") == f"python-{target}"]
+    if len(found) != 1 or not isinstance(found[0].get("sha256"), str):
+        return None
+    return found[0]
+
+
+def pinned_runtime_sha256(target: str, *, policy: Path = INSTALL_POLICY) -> str:
+    """The sha256 of the archive pinned for ``target``."""
+    entry = runtime_entry(target, policy=policy)
+    if entry is None:
         raise StepFailed("bundle_legal_file_missing")
-    return pinned[0]
+    return entry["sha256"]
 
 
 def check_runtime_record(

@@ -526,6 +526,7 @@ def detokenize(
     from decoy_engine import parse_pipeline_config
     from decoy_engine.config import PipelineConfigError
     from decoy_engine.errors import ConfigError
+    from decoy_engine.execution import ExecutionError
     from decoy_engine.plan import PlanCompileError
 
     try:
@@ -607,14 +608,21 @@ def detokenize(
     # format when the input is that target file, the suffix rule for any other path. CSV is
     # read all-text so a token matches the vault byte-for-byte; Parquet columns are already
     # typed (tokens are strings), so no dtype coercion.
+    inexact: ExecutionError | None = None
     try:
         df = read_file(tokenized, in_format, in_layout, table=target_table)
+    except ExecutionError as exc:
+        inexact = exc
     except Exception as exc:
         # Coded + value-free: a read failure here is a wrong or corrupt file, not a
         # leakable cell value. Surface the expected format only -- never the raw
         # codec error, which a CSV/Parquet decoder can echo file bytes into.
         _emit_error(vault_text.detokenize_unreadable(tokenized, in_format))
         raise typer.Exit(code=EXIT_INPUT) from exc
+    if inexact is not None:
+        # The engine's coded, value-free refusal of a column it cannot convert exactly.
+        _emit_error(refusal_message(inexact), code=inexact.code)
+        raise typer.Exit(code=EXIT_INPUT)
 
     # A declared tokenize column absent from the file would be left unreversed
     # while the run reports success; fail closed like a token miss instead.

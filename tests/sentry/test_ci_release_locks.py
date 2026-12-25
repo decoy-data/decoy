@@ -2,7 +2,8 @@
 
 The three interpreters are `[[binary_tool]]` entries, the third-party wheels of each target come
 from a hashed lock in packaging_tools/locks, and a hosted job that downloads or installs from one
-must do it with hashes and wheels only. The route-per-job check for `release.yml` is S0a4's.
+must do it with hashes and wheels only. The route-per-job check for `release.yml` is in
+`tests/sentry/release/workflow/test_release_routes.py`.
 """
 
 from __future__ import annotations
@@ -37,16 +38,20 @@ GOOD = (
 )
 
 
+# Not a job of the real `release.yml`: the scanner takes the first route that matches.
+JOB = "synthetic"
+
+
 def _release_policy() -> dict:
     policy = copy.deepcopy(POLICY)
     policy["route"].append(
-        {"workflow": "release.yml", "job": "build", "gates": ["tool-binary", "release-locks"]}
+        {"workflow": "release.yml", "job": JOB, "gates": ["tool-binary", "release-locks"]}
     )
     return policy
 
 
 def _scan(*steps: str) -> list[str]:
-    wf = {"jobs": {"build": {"steps": [{"run": s} for s in steps]}}}
+    wf = {"jobs": {JOB: {"steps": [{"run": s} for s in steps]}}}
     return scan_workflow(wf, policy=_release_policy(), name="release.yml")
 
 
@@ -147,7 +152,7 @@ def test_seeded_download_bypasses_are_found(label: str, run: str, expected: str)
 def test_the_download_gate_counts_toward_the_route_order() -> None:
     assert _has(_scan(GOOD, FETCH), "out of the registered order")
     policy = _release_policy()
-    wf = {"jobs": {"build": {"steps": [{"run": FETCH}, {"run": "pytest"}]}}}
+    wf = {"jobs": {JOB: {"steps": [{"run": FETCH}, {"run": "pytest"}]}}}
     found = scan_workflow(wf, policy=policy, name="release.yml")
     assert _has(found, "before release-locks")
 
@@ -190,7 +195,7 @@ def test_a_registered_lock_that_is_missing_or_unregistered_is_found(tmp_path: Pa
     assert any("not registered" in f for f in release_lock_findings(root, POLICY))
 
 
-# Round 1 review findings.
+# Lock shapes the check must accept or refuse.
 BUILD = f"pip install --require-hashes --only-binary :all: --no-deps -r {LOCKS}/build.lock"
 RUNTIME = BUILD.replace("build.lock", "runtime-linux-x86_64.lock")
 
@@ -229,7 +234,7 @@ def test_a_dry_run_earns_no_gate_credit(label: str, run: str) -> None:
 
 @pytest.mark.parametrize("run", [GOOD, BUILD, RUNTIME])
 def test_continue_on_error_on_the_gate_step_is_found(run: str) -> None:
-    wf = {"jobs": {"build": {"steps": [{"run": FETCH}, {"run": run, "continue-on-error": True}]}}}
+    wf = {"jobs": {JOB: {"steps": [{"run": FETCH}, {"run": run, "continue-on-error": True}]}}}
     found = scan_workflow(wf, policy=_release_policy(), name="release.yml")
     assert _has(found, "continue-on-error"), found
 
@@ -263,7 +268,7 @@ def test_a_malformed_pin_or_digest_is_found(
     assert any(expected in f for f in release_lock_findings(root, POLICY)), label
 
 
-# Round 2 review findings: allowlist the command shape, no credit under masking, parse locks like pip.
+# Allowlist the command shape, no credit under masking, parse locks like pip.
 @pytest.mark.parametrize(
     "run",
     [
@@ -295,14 +300,14 @@ def test_an_unpinned_download_with_a_valued_global_option_is_found() -> None:
 @pytest.mark.parametrize("run", [GOOD, BUILD, RUNTIME])
 def test_job_level_continue_on_error_or_if_on_the_gate_job_is_found(run: str) -> None:
     for key, value in (("continue-on-error", True), ("continue-on-error", "${{ x }}"), ("if", "x")):
-        wf = {"jobs": {"build": {key: value, "steps": [{"run": FETCH}, {"run": run}]}}}
+        wf = {"jobs": {JOB: {key: value, "steps": [{"run": FETCH}, {"run": run}]}}}
         found = scan_workflow(wf, policy=_release_policy(), name="release.yml")
         assert _has(found, "the job that supplies release-locks"), (key, found)
 
 
 def test_a_step_if_or_a_truthy_string_continue_on_error_on_the_gate_step_is_found() -> None:
     for extra in ({"if": "always()"}, {"continue-on-error": "${{ matrix.x }}"}):
-        wf = {"jobs": {"build": {"steps": [{"run": FETCH}, {"run": GOOD, **extra}]}}}
+        wf = {"jobs": {JOB: {"steps": [{"run": FETCH}, {"run": GOOD, **extra}]}}}
         found = scan_workflow(wf, policy=_release_policy(), name="release.yml")
         assert _has(found, "the step that supplies release-locks"), extra
 

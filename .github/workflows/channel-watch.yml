@@ -1,0 +1,41 @@
+# The daily look at the live update document. Installs refuse a document that has expired, so
+# someone must renew it in time: dispatch release.yml with mode `resign` (docs/release/runbook.md).
+# `due` is red with less than 17 days left. `alarm` is red with 10 days or less, the same limit as
+# the alarm that runs outside GitHub. A document that cannot be read or verified is red in both.
+name: channel-watch
+
+on:
+  schedule:
+    - cron: '23 14 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  due:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/lock-env
+      - name: check-channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/release/release_pipeline.py check-channel --fail-below 17d
+
+  alarm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/lock-env
+      - name: check-channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/release/release_pipeline.py check-channel --fail-below 10d1s

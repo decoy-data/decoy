@@ -1,17 +1,17 @@
 # Decoy CLI interface redesign — pre-release capability audit & command-surface plan
 
 Status: writeup / design, PRE-RELEASE (2026-10-23). Not build-ready: this settles the SHAPE of the whole
-CLI surface. A per-slice build plan + the normal gate chain (Codex plan-gate -> build -> dennis -> Codex
-final) come before any code. Breaking CLI change, acceptable under the CLI's pre-GA "hard delete"
+CLI surface. A per-slice build plan and its independent plan review come
+before any code; code review follows the build. Breaking CLI change, acceptable under the CLI's pre-GA "hard delete"
 convention (no migration shims).
 
 Scope: CLI surface only. No `decoy-engine` behavior change (one small engine export is noted and already
 tracked elsewhere). The CLI owns command surface, terminal UX, exit codes, packaged templates, and example
-configs; data behavior stays in the engine (AGENTS.md role split).
+configs; data behavior stays in the engine (repo role split).
 
 Rules consulted: 00-universal, documentation, api-and-compatibility, scope-discipline, risk-and-exceptions.
 
-Relationship to existing docs: this is the umbrella **PRE-RELEASE CLI CAPABILITY AUDIT (Cam 2026-10-23)**
+Relationship to existing docs: this is the umbrella **PRE-RELEASE CLI CAPABILITY AUDIT (decided 2026-10-23)**
 that `docs/plans/2026-10-23-validate-consolidation-writeup.md` and
 `docs/plans/2026-09-30-cli-source-format-dispatch.md` call out as the thing that "sets the whole command
 surface." Those two remain the build slices for the `validate` gate and the file-format contract; this doc
@@ -35,7 +35,7 @@ Two forces make now the moment:
    validators) are **not surfaced in the CLI at all**, while four near-duplicate commands surface the same
    "compile a plan" capability.
 
-The deliverable of the build work this plan gates is: one coherent, discoverable, scriptable surface, with
+The deliverable of the build work that follows this plan is: one coherent, discoverable, scriptable surface, with
 one generated source of truth that README and root help derive from.
 
 ## 2. Method
@@ -199,7 +199,7 @@ decoy schema                   PipelineConfig JSON Schema (alias of `show schema
 
 ```
 decoy doctor                   Engine / deps / native-companion health.
-decoy history ...              OPTIONAL local run log (folds project+catalog+jobs). See owner decision D3.
+decoy history ...              OPTIONAL local run log (folds project+catalog+jobs). See decision D3.
 ```
 
 ### Subcommand shape (where a verb owns a cluster)
@@ -243,7 +243,7 @@ subcommand set. Every former capability keeps a door (§8); the doors just stop 
   `--no-input`. Full-word long flags for everything; single-letter only for the common few.
 - **Exit codes:** keep the six-code contract verbatim (0 OK / 1 USAGE / 3 RUNTIME / 4 FINDINGS /
   5 CAPACITY). `2 EXIT_DEPRECATED_SHIM` (the legacy `forge` entry) is a hard-delete candidate pre-GA
-  (owner decision D4). The aggregated `validate` precedence is settled in the consolidation writeup.
+  (decision D4). The aggregated `validate` precedence is settled in the consolidation writeup.
 - **Help:** examples lead every command's help; no-args -> concise help; "did you mean" on typos; a support
   URL in top-level help; `explain` cross-links. README table + root-help list are **generated from / checked
   against** `docs/cli-reference.md` so the three surfaces can never diverge again.
@@ -289,9 +289,9 @@ subcommand set. Every former capability keeps a door (§8); the doors just stop 
   `decoy_engine.__all__` (today lazy/private). That's an additive engine export, tracked as its own slice;
   the rest of this plan is pure CLI-side.
 
-## 10. Owner decisions before build
+## 10. Decisions before build
 
-RESOLVED 2026-10-23 (Cam): all six locked to the recommended option ("go with recommended"). This section
+RESOLVED 2026-10-23: all six locked to the recommended option. This section
 is kept as the decision record; the build sequences against these in
 `docs/plans/2026-10-23-cli-redesign-sprints.md`. The locked choices: D1 one `run` (mode inferred, no
 `mask`/`generate` aliases); D2 rename to `scan` (STORM stays the engine profiler + keeps the animation);
@@ -322,7 +322,7 @@ D3 drop `project`/`catalog`/`jobs`, CLI goes stateless and `report` is file-firs
 
 ## 11. Phasing & acceptance sketch
 
-This plan gates a sequence of small build slices, each with its own plan + the standard gate chain. The two
+This plan covers a sequence of small build slices, each with its own plan + the standard review. The two
 in-flight slices slot in unchanged:
 1. **`validate` gate** — `docs/plans/2026-10-23-validate-consolidation-writeup.md` (fold preflight+compile
    under `validate`; this plan additionally moves `distribution` -> `report fidelity`).

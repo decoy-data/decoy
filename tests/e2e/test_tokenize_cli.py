@@ -32,7 +32,7 @@ runner = CliRunner()
 
 # A throwaway >=32-byte mask secret (64 hex chars = 32 bytes), written to a file
 # and referenced via `file:` so every tokenize run is keyed. tokenize REQUIRES a
-# mask secret (B-1 BLOCKER): without one the tokens derive from the public job
+# mask secret (B-1): without one the tokens derive from the public job
 # seed and are forgeable offline, so the fixture always supplies one.
 _MASK_SECRET_HEX = "a" * 64
 
@@ -288,7 +288,7 @@ class TestFailClosed:
         assert "namespace" in result.output
 
     def test_tokenize_without_secret_fails_closed(self, tmp_path: Path) -> None:
-        """B-1 BLOCKER: no mask secret (flag or YAML) is a coded refusal, not an
+        """B-1: no mask secret (flag or YAML) is a coded refusal, not an
         unkeyed run -- a seed-keyed token is offline-forgeable (see
         TestSecretRequired), so tokenize must never produce one."""
         cfg = _pipeline(tmp_path, _TOKENIZE_COLS, with_secret=False)
@@ -433,7 +433,7 @@ class TestFailClosed:
 
 class TestSecretRequired:
     def test_seed_only_forgery_no_longer_reproduces_the_token(self, tmp_path: Path) -> None:
-        """The regression for the B-1 BLOCKER. An attacker holding only the
+        """The regression for B-1. An attacker holding only the
         tokenized output plus the config (public seed 42, no vault) recomputes the
         token the UNKEYED path would have produced:
         `tok_ + derive(job_seed, namespace, NFC(plaintext))[:32]`. With a real
@@ -484,6 +484,55 @@ class TestFormats:
         assert result.exit_code == 0, result.output
         recovered = pd.read_parquet(tmp_path / "tokenized.detokenized.parquet")
         assert list(recovered["email"]) == ["a@x.com", "b@y.com", "a@x.com"]
+
+    def test_detokenize_keeps_a_large_integer_beside_a_null_exact(self, tmp_path: Path) -> None:
+        """An unrelated nullable int64 column in the Parquet file is written back unchanged:
+        reading it through pandas would round 2**53 + 1 to 2**53."""
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        big = 2**53 + 1
+        cfg = _pipeline(
+            tmp_path, _TOKENIZE_COLS, out_name="tokenized.parquet", out_format="parquet"
+        )
+        vault = tmp_path / "tokens.db"
+        result = runner.invoke(app, ["tokenize", str(cfg), "--vault", str(vault)])
+        assert result.exit_code == 0, result.output
+        tokenized = tmp_path / "tokenized.parquet"
+        table = pq.read_table(tokenized)
+        table = table.append_column("big", pa.array([big, None, 3], type=pa.int64()))
+        pq.write_table(table, tokenized)
+
+        result = runner.invoke(app, ["detokenize", str(cfg), str(tokenized), "--vault", str(vault)])
+        assert result.exit_code == 0, result.output
+        restored = pq.ParquetFile(tmp_path / "tokenized.detokenized.parquet").read()
+        assert restored.column("big").to_pylist() == [big, None, 3]
+        assert restored.column("big").type == pa.int64()
+
+    def test_detokenize_passes_the_engine_refusal_code_through(self, tmp_path: Path) -> None:
+        """A footer the exact read cannot check (here pandas metadata that is not JSON) exits as
+        an input error with the engine's own code, and writes no restored file."""
+        import json
+
+        import pyarrow.parquet as pq
+
+        cfg = _pipeline(
+            tmp_path, _TOKENIZE_COLS, out_name="tokenized.parquet", out_format="parquet"
+        )
+        vault = tmp_path / "tokens.db"
+        assert runner.invoke(app, ["tokenize", str(cfg), "--vault", str(vault)]).exit_code == 0
+        tokenized = tmp_path / "tokenized.parquet"
+        table = pq.read_table(tokenized)
+        broken = table.replace_schema_metadata({b"pandas": b"not json"})
+        pq.write_table(broken, tokenized)
+
+        result = runner.invoke(
+            app, ["detokenize", str(cfg), str(tokenized), "--vault", str(vault), "--json"]
+        )
+        assert result.exit_code == EXIT_INPUT, result.output
+        body = json.loads(result.output.strip().splitlines()[-1])
+        assert body.get("code") == "source_column_unrepresentable", result.output
+        assert not (tmp_path / "tokenized.detokenized.parquet").exists()
 
     def test_detokenize_unreadable_target_fails_closed(self, tmp_path: Path) -> None:
         """A file that is not readable in its claimed format fails closed with a

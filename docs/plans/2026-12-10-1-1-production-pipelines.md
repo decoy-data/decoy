@@ -4,7 +4,7 @@ Status: plan
 
 Rules consulted: dev-rules `README.md`, `00-universal.md`, `risk-and-exceptions.md`, `development-loop.md` (PLAN, Proportion, REMEDIATE round cap), `testing.md` (Test depth), `architecture.md`, `cross-cutting-concerns.md`, `proportionality.md`, `reuse-first.md`, `scope-discipline.md`, `api-and-compatibility.md`, `release-and-rollback.md`; CLI `CODEMAP.md` ("Where Things Go").
 
-Owner: Cam. Author: planner (Architect role). Date: 2026-12-10. Revision 5 (at the review cap: Codex round 2 on this sub-plan, NO-GO on `a3cd02b00`). Bases: CLI `origin/main` `c893f958`, engine `origin/main` `696a0b5c0` (0.28.14, the version the CLI pins in `pyproject.toml:164`).
+Date: 2026-12-10. Revision 5. Bases: CLI `origin/main` `c893f958`, engine `origin/main` `696a0b5c0` (0.28.14, the version the CLI pins in `pyproject.toml:164`).
 
 Roadmap source: CLI branch `origin/docs/roadmap-1x-sections` (in review), `docs/roadmap/releases-1x/section-1.md` and `docs/roadmap/groups/*.md`.
 
@@ -25,13 +25,13 @@ The 1.1 program is six documents. Each plan is reviewed alone.
 | stub 1.1e | `docs/plans/stubs/1-1e-cloud-pipelines.md` | 64 CLI-CLOUD | not planned |
 | stub 1.1f | `docs/plans/stubs/1-1f-scan-baselines.md` | 29 SCAN-MULTI S3-cli | not planned |
 
-**The cloud lane left 1.1a.** Three review rounds each found new blocking defects in it. The rule applied: a cloud-specific slice stays only if a `## 1.0` roadmap row needs it to close. None does: row 64 is in the "Later (1.x)" table of `docs/roadmap/groups/connect.md`. So EC3, EC4, REL-C, CC2a, CC2b, CC3, CC4, EC5 and CC5, their invariants, tests, named changes and the owner's GCP decision are in the stub, with the findings a full cloud plan must answer.
+**The cloud lane left 1.1a.** It kept showing new blocking defects. The rule applied: a cloud-specific slice stays only if a `## 1.0` roadmap row needs it to close. None does: row 64 is in the "Later (1.x)" table of `docs/roadmap/groups/connect.md`. So EC3, EC4, REL-C, CC2a, CC2b, CC3, CC4, EC5 and CC5, their invariants, tests, named changes and the owner's GCP decision are in the stub, with the findings a full cloud plan must answer.
 
-**The saved baseline left 1.1a too (route b).** Two rounds on this sub-plan each found new blocking defects in it. The rule applied: it stays only if a `## 1.0` roadmap row needs `--save` or `--compare`. None does: rows 29 and 36 are in the "Later (1.x)" tables of `docs/roadmap/groups/scan.md` and `library.md`. So S3a, SB-E1 and S3b, with `--save-scan`, `--compare` and the preflight check, are in stub 1.1f. The stub records the design direction for the full plan: one baseline file per pipeline in the project, pinned by `sha256`, with no refs and no prune path.
+**The saved baseline left 1.1a too (route b).** This sub-plan kept showing new blocking defects in it. The rule applied: it stays only if a `## 1.0` roadmap row needs `--save` or `--compare`. None does: rows 29 and 36 are in the "Later (1.x)" tables of `docs/roadmap/groups/scan.md` and `library.md`. So S3a, SB-E1 and S3b, with `--save-scan`, `--compare` and the preflight check, are in stub 1.1f. The stub records the design direction for the full plan: one baseline file per pipeline in the project, pinned by `sha256`, with no refs and no prune path.
 
-What stays is row 36, `decoy scan --save`: a scan record in the library, with no baseline, no ref and no pipeline that depends on it. One finding of round 2 touches it, and section 8 closes that class by construction.
+What stays is row 36, `decoy scan --save`: a scan record in the library, with no baseline, no ref and no pipeline that depends on it. One finding touches it, and section 8 closes that class by construction.
 
-Codex round 2 findings on this file, each mapped:
+Findings on this file, each mapped:
 
 | Finding | Closed by |
 |---|---|
@@ -464,11 +464,11 @@ All additive.
 | `scan-set/v1` record | none | L2 | L2-load-envelope |
 | Engine public names | the four NER exports | M-A | the public-API snapshot |
 
-## 21. Owner questions
+## 21. Questions
 
 Nothing is locked until the release is called. The plan is written for the recommended answers.
 
-**Answered 2026-12-10 (owner, 1-1-OQ-BATCH): accept every recommended answer below and in plans 1.1b, 1.1c and 1.1d.**
+**Answered 2026-12-10 (decided, 1-1-OQ-BATCH): accept every recommended answer below and in plans 1.1b, 1.1c and 1.1d.**
 
 - **OQ-3. Close row 41.** The wiring is merged (CLI #216). **Recommended: close it after PG1.**
 - **OQ-4. TARGET-DUP-REFUSE.** Main refuses already, and did before 1.0. **Recommended: close the item with the P0 scenario; no warn slice, no move to 1.0.**
@@ -491,10 +491,10 @@ Notes from review that do not block. "Applied" means this revision changed the t
 | The section 8 example used `on_drift: fail` with no `sha256` | moved with the baseline to stub 1.1f |
 | P0 forbade a scenario whose witness fails on main, while PG1 told P0 to record one without its witness | applied: the P0 rule holds; section 4 says what PG1 does |
 | The named output table left out the scheme names of INTL-IDS.1 | applied: N19 |
-| Dennis round 1 and Codex round 2 V2-LOG items that were about cloud | moved with the cloud lane to stub 1.1e |
+| V2-LOG items that were about cloud | moved with the cloud lane to stub 1.1e |
 | The fill items of the corrective backlog are not placed | logged: section 11, last row |
 | A redacted or cloud-aware scan record | logged: stub 1.1e, finding 5 |
-| Round 1 and round 2 notes about the baseline, refs and `--compare` | moved to stub 1.1f |
+| Notes about the baseline, refs and `--compare` | moved to stub 1.1f |
 
 ## 23. Pre-mortem
 

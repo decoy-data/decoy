@@ -2,7 +2,7 @@ Status: record
 
 # The seed and the mask key: one thing to learn for masking (2026-12-09)
 
-Owner, 2026-12-09: a user who masks data should not have to choose both a seed number and a mask
+Decided 2026-12-09: a user who masks data should not have to choose both a seed number and a mask
 key, and the same person should get the same fake name on every run. This must be addressed in V1.
 This record states the problem, what the code does today, the proposed change and what is not yet
 known. It is the input for the plan of row KEY-ONE ([mask](../roadmap/groups/mask.md)). No code
@@ -159,11 +159,11 @@ already set the flag.
 - How established tools set this default. From memory, not checked for this record: tools in this
   field differ, with some making consistent (value-keyed) output a per-column opt-in and others
   making it the default under an environment key. The plan must survey them and cite the pattern
-  it follows, per the established-methodology rule in both repos' `CLAUDE.md`.
+  it follows, per the established-methodology rule in both repos' instruction files.
 
 ## The four questions, answered
 
-The first version of this record left four calls open. The owner asked for them to be reviewed and
+The first version of this record left four calls open. At the request of the owner they were reviewed and
 answered on 2026-12-09. The answers below set the scope of row KEY-ONE. Where an answer changes the
 proposal table above, the answer wins.
 

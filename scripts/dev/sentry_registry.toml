@@ -1,7 +1,7 @@
 # Binds each sentry id to exactly one baseline file under tests/sentry/baselines/.
 # scripts/dev/ratchet_check.py compares every baseline with its merge-base copy and fails
-# when keys are added. A row may list `approved_growth` entries (exact key plus a dated owner
-# decision, `owner YYYY-MM-DD <text>`); only a listed key may be added without failing.
+# when keys are added. A row may list `approved_growth` entries (exact key plus a dated
+# decision, `decided YYYY-MM-DD <text>`); only a listed key may be added without failing.
 # A new sentry adds its row here in the slice that introduces it.
 #
 # kind says where the sentry's allowlist comes from:
@@ -14,7 +14,7 @@
 # baseline may carry a top-level `split_from`. Leave it off any row whose ceiling does not add
 # (a module size `max`): one oversize exception must never become several.
 # A row takes only `id`, `baseline`, `kind`, `consumer`, `approved_growth` and `split`. The tables
-# at the end hold dated owner decisions (`"<id or path>" = "owner YYYY-MM-DD <15+ chars>"`).
+# at the end hold dated decisions (`"<id or path>" = "decided YYYY-MM-DD <15+ chars>"`).
 # `sentry-limits` records the scalar caps (`max`) and floors (`min`) the sentries compare against.
 # Its keys are guards: dropping one needs an `approved_growth` row, and retiring the id needs a
 # `[retired]` decision plus one `[retired_growth]` row per old key (`"<id>" = [{ key, decision }]`).
@@ -159,7 +159,7 @@ consumer = "tests/sentry/io_policy/test_canonical_json.py"
 id = "library-writer-allow"
 baseline = "tests/sentry/baselines/library-writer-allow.json"
 approved_growth = [
-  { key = "_config_file.py", decision = "owner 2026-11-20 W3 pipeline file suffix allow entry" },
+  { key = "_config_file.py", decision = "decided 2026-11-20 W3 pipeline file suffix allow entry" },
 ]
 kind = "json"
 consumer = "tests/sentry/io_policy/test_library_writer.py"
@@ -198,18 +198,18 @@ consumer = "tests/sentry/defects/test_kind_canary.py"
 id = "one-error-emitter"
 baseline = "tests/sentry/baselines/one-error-emitter.json"
 approved_growth = [
-  { key = "__main__.py::_root::b2f1d2b2f3a5", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
-  { key = "cli/ci.py::check::05437ff1a7a8", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
-  { key = "cli/ci.py::check::1af312bc376c", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
-  { key = "cli/ci.py::check::2cf8a25a9d29", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
-  { key = "cli/ci.py::check::3fef7632dfbb", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
-  { key = "cli/ci.py::check::61fbfe08edfd", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
-  { key = "cli/ci.py::check::b4ef47e3d22f", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
-  { key = "cli/ci.py::check::e3f0dc10bccf", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
-  { key = "cli/ci.py::_refuse::9c9b2919e345", decision = "owner 2026-11-24 standing: re-home after the F31 AC1h S0 sink edit; same site" },
-  { key = "cli/preflight/_render.py::_emit_preflight_result::6c0f825ad862", decision = "owner 2026-11-24 standing: re-home after the F31 AC1h S0 sink edit; same site" },
-  { key = "cli/validate.py::_emit_gate::a7cbc89a087a", decision = "owner 2026-11-24 standing: re-home after the F31 AC1h S0 sink edit; same site" },
-  { key = "cli/validate.py::_emit_result::81f07bbf860c", decision = "owner 2026-11-24 standing: re-home after the F31 AC1h S0 sink edit; same site" },
+  { key = "__main__.py::_root::b2f1d2b2f3a5", decision = "decided 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
+  { key = "cli/ci.py::check::05437ff1a7a8", decision = "decided 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
+  { key = "cli/ci.py::check::1af312bc376c", decision = "decided 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
+  { key = "cli/ci.py::check::2cf8a25a9d29", decision = "decided 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
+  { key = "cli/ci.py::check::3fef7632dfbb", decision = "decided 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
+  { key = "cli/ci.py::check::61fbfe08edfd", decision = "decided 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
+  { key = "cli/ci.py::check::b4ef47e3d22f", decision = "decided 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
+  { key = "cli/ci.py::check::e3f0dc10bccf", decision = "decided 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
+  { key = "cli/ci.py::_refuse::9c9b2919e345", decision = "decided 2026-11-24 standing: re-home after the F31 AC1h S0 sink edit; same site" },
+  { key = "cli/preflight/_render.py::_emit_preflight_result::6c0f825ad862", decision = "decided 2026-11-24 standing: re-home after the F31 AC1h S0 sink edit; same site" },
+  { key = "cli/validate.py::_emit_gate::a7cbc89a087a", decision = "decided 2026-11-24 standing: re-home after the F31 AC1h S0 sink edit; same site" },
+  { key = "cli/validate.py::_emit_result::81f07bbf860c", decision = "decided 2026-11-24 standing: re-home after the F31 AC1h S0 sink edit; same site" },
 ]
 kind = "from_scan"
 
@@ -311,6 +311,7 @@ consumer = "tests/sentry/test_lint_debt.py"
 split = true
 
 [retired]
+"hygiene" = "decided 2026-12-10 the last entry is swept, so the release hygiene check is strict (release hygiene plan)"
 
 [retired_files]
 

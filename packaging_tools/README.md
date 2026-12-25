@@ -19,6 +19,9 @@ carries only the verify side, in `decoy.distribution`.
 | `install/install.ps1`      | Windows installer (gated off this cycle; not shipped -- kept corrected for re-enablement) |
 | `install/uninstall.sh`     | POSIX uninstaller                                                 |
 | `smoke_install.py`         | end-to-end acceptance smoke                                       |
+| `channel_document.py`      | the live update channel: the one reader, the prior rule, the served files |
+| `release_evidence.py`      | the sign-inputs and evidence formats one release run hands to the next |
+| `release_inventory.py`     | the 36 names of a release set with their digests                  |
 
 ## Signing + key custody
 
@@ -74,6 +77,11 @@ sign a bundle: `finish_bundle` signs only a stage that carries `sbom.cdx.json`, 
 `_rel_inputs.stage` adds it. The one supported way to a signed bundle is `_rel_inputs.stage`, then
 `finish_bundle`.
 
+`finish_bundle` also checks the packed archive against `ci/hygiene.toml`. Every member's path is
+checked. The text of the files this repo ships (the root files and the `decoy*` packages, not the
+interpreter or third-party packages) is checked for markers too. A bundle with a hit is removed and
+refused with `bundle_internal_file`; each hit goes to stderr as a path, a rule and a line number.
+
 **What the licence check is.** `packaging_tools/licences.toml` holds a review record for each
 platform wheel, and for each pure wheel that shows vendored copyleft code or a copyleft NOTICE
 (`stage_licences.pure_evidence`): a human read the upstream build recipes for the exact bytes (filename and sha256)
@@ -85,7 +93,7 @@ prints the evidence for a reviewer.
 
 **The approval rule.** A component or package passes when every SPDX token of its licence is in
 `stage_licences.NO_DECISION` (permissive). Any other licence needs `decision = "<id>"`, and the
-`[[decision]]` row of that id lists the exact (package, version, component, spdx) the owner approved.
+`[[decision]]` row of that id lists the exact (package, version, component, spdx) approved by the owner.
 An agent never adds a decision the owner did not give. A row that needs a decision and has none
 refuses the build.
 
@@ -142,7 +150,7 @@ are only read. The run folder is removed on success (`--keep` keeps it) and logg
 The rollback-on-injected-failure path
 is asserted by the installer unit test.
 
-## Open lane decisions (flag to Cam)
+## Open lane decisions (for the owner)
 
 - **Windows signature tooling.** install.ps1 verifies Ed25519 via `openssl` on PATH
   (Git-for-Windows ships it) and refuses if absent. A bundled/pinned `minisign` is the

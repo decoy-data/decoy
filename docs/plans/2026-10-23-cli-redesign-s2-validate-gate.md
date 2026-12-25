@@ -1,9 +1,9 @@
 # S2 build plan — the `validate` pre-run gate
 
-Status: build plan, PRE-RELEASE (2026-10-23). Second sprint of the CLI redesign
+Status: record. Build plan, PRE-RELEASE (2026-10-23). Second sprint of the CLI redesign
 (`docs/plans/2026-10-23-cli-redesign-sprints.md`). Operationalizes the design writeup
 `docs/plans/2026-10-23-validate-consolidation-writeup.md` (which this adopts) and extends it to also fold the
-top-level `plan` command. Breaking, pre-GA hard delete. Awaiting plan-gate review before DEVELOP.
+top-level `plan` command. Breaking, pre-GA hard delete.
 
 Rules consulted: 00-universal, development-loop, autonomous-operation, risk-and-exceptions, documentation,
 api-and-compatibility, reuse-first, scope-discipline, testing.
@@ -12,7 +12,7 @@ Risk: R2. Breaking surface change + a real behavior change (new default `validat
 layers; exit-code aggregation). Pre-GA, feature-branch, reversible, no engine behavior change, no merge to
 main. No R3 side effect.
 
-Plan-gate review incorporated (GO-WITH-REVISIONS, 2026-10-23): findings 1-8 folded in below. The two
+Changes 1-8 (2026-10-23) folded in below. The two
 load-bearing corrections: (F1) the `plan` fold must carry `--profile/--no-profile` or it silently drops the
 profiled full-check path — `validate compile` now takes those flags, making the fold lossless; (F2) code 2
 is NOT unused — `_WARN_EXIT = 2` is already returned by `validate`/`preflight` under `--fail-on-warning`
@@ -220,7 +220,7 @@ No merge to main.
 - **S2b default aggregator — DONE** (commit `8effa4e`): bare `decoy validate CONFIG` runs the gate via a
   dependency-free `_DefaultCommandGroup` (hidden `_gate`, excluded from help/reference/completion); one
   grouped report + one `--json` envelope; exit-code precedence verified live.
-- **S2 independent review — ACCEPT-WITH-FOLLOWUPS**, P1 remediated: **P1-1** (the `validate compile
+- **S2 follow-ups**, P1 remediated: **P1-1** (the `validate compile
   --no-profile` dishonest skip set — a regression that marked the structural `fk_plan_ordering` skipped and
   three unverifiable checks passed) is FIXED by passing `no_profile=True` to `compile_plan` so the engine
   emits its own honest skip set `{basic_uniqueness_pre_flight, pool_capacity_pre_flight,
@@ -234,7 +234,7 @@ No merge to main.
   - *P2-2* — `EXIT_WARNINGS` (2) collides with Typer/Click's own parse-layer exit 2 (bad option, path not
     found, no-args), so a script keying `==2` cannot distinguish "clean-but-warnings" from a malformed
     invocation. Pre-existing CLI-wide (EXIT_USAGE=1 already disagrees with Typer's parse-layer 2). Options:
-    document the overlap, or remap Click `UsageError` -> `EXIT_USAGE(1)`. Owner call.
+    document the overlap, or remap Click `UsageError` -> `EXIT_USAGE(1)`. Needs a decision.
   - *P2-3* — `_DefaultCommandGroup` UX: options must FOLLOW the config path (`validate pipeline.yaml --json`,
     not `validate --json pipeline.yaml`), and a typo'd subcommand becomes a "path not found" rather than a
     "did you mean". Acceptable pre-GA; a clearer unknown-option/subcommand message would be a polish item.

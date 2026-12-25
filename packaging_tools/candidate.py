@@ -6,7 +6,7 @@ names the release (CLI version and commit, engine tag and commit) and holds the 
 `SHA256SUMS`, so a smoke summary and the readiness instance can be tied to exactly these bytes.
 
     python -m packaging_tools.candidate --dist DIR --cli-version 1.0.0 --cli-sha SHA \\
-        --engine-tag v0.28.19 --engine-commit SHA
+        --engine-tag v0.28.21 --engine-commit SHA
 
 `read_candidate` is the one strict reader the smoke and `scripts/release/record_smoke.py` use,
 and the smoke summary's schema and step names live here so both sides read the same ones.
@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from packaging.utils import canonicalize_name
+from packaging.version import InvalidVersion, Version
 
 from decoy.distribution import installer, release_identity, release_key, signing, verify_extracted
 from decoy.distribution import key_rotation as key_rotation_mod
@@ -71,6 +72,15 @@ SMOKE_STEPS = (
     "slot_verify",
     "cleanup",
 )
+# The published smoke: the set and the channel document are proved first, then the candidate
+# steps run on the downloaded set, then a second home installs online.
+PUBLISHED_FIRST_STEPS = ("published_set", "channel_document")
+PUBLISHED_STEPS = (
+    *PUBLISHED_FIRST_STEPS,
+    *SMOKE_STEPS[:-1],
+    "online_install",
+    SMOKE_STEPS[-1],
+)
 # Targets the smoke refuses and the log never takes this cycle, with the reason (5.4, Q5).
 GATED_TARGETS = {
     "windows-x86_64": "Windows is gated off this cycle (decoy.distribution.targets) and "
@@ -88,6 +98,24 @@ _PATTERNS = {
 CLI_ROOT = "decoy-cli"
 SBOM_SPEC_VERSION = "1.6"  # the CycloneDX version `scripts/release/sbom.sh` writes and checks
 _SUMS_LINE = re.compile(r"([0-9a-f]{64})  ([A-Za-z0-9][A-Za-z0-9._+-]*)")
+
+
+def is_release_version(version: str) -> bool:
+    """True for ``X.Y.Z`` and ``X.Y.ZrcN`` written in canonical form: the one rule for what may be
+    released, shared by the tag (`_rel_chain.version_from_tag`) and the release tools."""
+    try:
+        parsed = Version(version)
+    except (InvalidVersion, TypeError):
+        return False
+    plain = (
+        parsed.epoch == 0 and parsed.post is None and parsed.dev is None and parsed.local is None
+    )
+    return (
+        plain
+        and len(parsed.release) == 3
+        and (parsed.pre is None or parsed.pre[0] == "rc")
+        and str(parsed) == version
+    )
 
 
 def sbom_name(version: str, target: str) -> str:

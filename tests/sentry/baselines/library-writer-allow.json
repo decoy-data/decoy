@@ -4,7 +4,7 @@
  "entries": {
   "_config_file.py": {
    "sites": 1,
-   "reason": "Pipeline file suffix, not the project folder (owner decision 2026-11-20, W3 exception)."
+   "reason": "Pipeline file suffix, not the project folder (decided 2026-11-20, W3 exception)."
   },
   "cli/io/_project.py": {
    "sites": 1,

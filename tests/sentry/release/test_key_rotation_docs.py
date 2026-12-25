@@ -93,6 +93,11 @@ def steps(body: str) -> dict[int, str]:
     return {int(n): text for n, text in zip(parts[1::2], parts[2::2], strict=True)}
 
 
+def test_no_step_pauses_a_schedule_that_does_not_exist() -> None:
+    text = RUNBOOK.read_text(encoding="utf-8")
+    assert "RELEASE_RESIGN_PAUSED" not in text and "weekly" not in text
+
+
 @pytest.fixture(scope="module")
 def runbook() -> str:
     return RUNBOOK.read_text(encoding="utf-8")
@@ -174,10 +179,9 @@ def step_digests(text: str) -> list[tuple[str, int, str]]:
 
 
 # A digest change is the review trigger: re-check AT-UK3-1 C2-V1, C3-V1 and C4-V1 (the freeze,
-# the pause and the queue check, the 11 a, 11 b, 11 c order, publish only in step 13, the resume
-# and the key cleanup) against the new text, then update the digest.
+# the queue check, the 11 a, 11 b, 11 c order, publish only in step 13 and the key cleanup) against the new text, then update the digest.
 STEP_DIGESTS: list[tuple[str, int, str]] = [
-    ("Ceremony", 1, "f1e79a2b141f93500c4697f159973045180c0377453e4864bbc32635507cd9ab"),
+    ("Ceremony", 1, "94cbbd835cb1dc728b0c7beb96ebe1cd1280dd85527fbefc8a6777479ec16ed5"),
     ("Ceremony", 2, "0aa6d178a3d93e4603583524c9420c954a28b7f48e561a81d427f88191ea0eff"),
     ("Ceremony", 3, "271424fb9e409b5a53750344cf819b66091f2a22bd88de6520addf18add5ad0c"),
     ("Ceremony", 4, "16bd3451ecf008f605d029ad21252d03a1d9dcc8eee1a5fea7a7b45757a04422"),
@@ -186,11 +190,11 @@ STEP_DIGESTS: list[tuple[str, int, str]] = [
     ("Ceremony", 7, "7a689e06b0746d120cb3cbbfd5b8c8950ac5c90bc35de5d80ef1718fa18c87c9"),
     ("Ceremony", 8, "6537f880311a82357cb17b7bb1cfa84a2a04c62528b0a6cb4c7482109af9b5c4"),
     ("Ceremony", 9, "d0f80f3fc437497369d7387e738b7829dbf65fd4b09388194482c8989842ff0f"),
-    ("Ceremony", 10, "a3601c3b8b1fa262e73dacfb636b23e6cddfce8589a12b49a2cb4c89675f545e"),
-    ("Ceremony", 11, "58a4122c42112083bb50dec6afe08462d597f2074909118aeb8ea9aec5767f90"),
-    ("Ceremony", 12, "0c1c8d30566183717431806a7ddda046b16c5299a43f9017a30cd8562188551a"),
-    ("Ceremony", 13, "73d66f8ecd1a3f49a4ec1a5d70dfaccef4296e7de286bba786fb9c878315028c"),
-    ("Ceremony", 14, "408e67ffec3cf1fa6c63e8f6ca5db11d7e8fb1a1c8f05f2eb949c44b4dc3ef68"),
+    ("Ceremony", 10, "f0c79939137248ab410ce356192e98e55a1875c74b3c8abc1b87f673e7a0af81"),
+    ("Ceremony", 11, "e69634a1c0f81c981b6bf5d4cda02534cbf582953e4d82515bfeb6c42881c17e"),
+    ("Ceremony", 12, "beffcd8fb645040c348c168462c4e42bd9178e1e77382adf4bd3e4c8238962c2"),
+    ("Ceremony", 13, "612913b61cb39c2f9a3eb9719a372e829bc6a2f3f0e3f2a86e35c63ed187bb67"),
+    ("Ceremony", 14, "6354af55df975a6f1d22a509e1f9c5bd1b68bf32ee2668068d094564a01055b9"),
     ("Recovery release", 1, "14d9613e0a2fc66b791d270e6e892f6c83b72dba6e9e03c577dbb98b6db0af75"),
     ("Recovery release", 2, "417f2699b832b20bfa88228482eac3605ca01e441d05a9c8835148acec555cdc"),
     ("Recovery release", 3, "da357e704213ae223bb6327b2af2ea3b59b4f998d8cf4bb3c267223fb78271cc"),
@@ -198,7 +202,7 @@ STEP_DIGESTS: list[tuple[str, int, str]] = [
     ("Recovery release", 5, "77f9576f8513cf6a9191776b3375b01326ca202ef709dd342533b5ccf74ea5d9"),
     ("Recovery release", 6, "0a905ed32d1e4b2f04b69694718baa2a8cb33812f7d47a075db601423bb82ac2"),
     ("Recovery release", 7, "a08b4531a704fd60930ae3292f97e5dfa98f7f6dd6b5bfbd4398c3122e8ba946"),
-    ("Recovery release", 8, "7d68b047f198ec714f74486aeac8da8162b21883198702d6cb091fc882b1833d"),
+    ("Recovery release", 8, "e1396128b9e31c303be1d97bc895a8f5c9f2f9463102c8fcd79e0afa361c1674"),
 ]
 
 
@@ -229,8 +233,8 @@ def _mutations(text: str) -> dict[str, str]:
     s11b = re.search(r"    b\. CLI: merge.*?(?=    c\. CLI:)", st[11], re.S)
     s11c = re.search(r"    c\. CLI: run.*", st[11], re.S)
     assert s11b and s11c
-    pause = "   a. Pause the schedule:\n      `gh variable set RELEASE_RESIGN_PAUSED --body true --repo <CLI repo>`\n"
-    delete14 = "    `gh variable delete RELEASE_RESIGN_PAUSED --repo <CLI repo>`.\n"
+    no_dispatch = "   a. Start no `publish`, `resign` or `rollback` dispatch until step 13.\n"
+    delete14 = "14. Delete `~/decoy-ceremony/K2.key` from the workstation"
     k3_sentence = "Delete\n   `~/decoy-ceremony/K3.key` from the workstation, if the verify steps did not already. "
     check = "--status $s --limit 1000"
     return {
@@ -247,10 +251,14 @@ def _mutations(text: str) -> dict[str, str]:
                 "13. Lift the freeze.",
             ),
             "12. All six checks must pass:",
-            "12. Dispatch `publish`, approve `sign-doc` and `publish` and publish the retained set. All six checks must pass:",
+            "12. Dispatch `publish`, approve `sign-doc` and `publish`. All six checks must pass:",
         ),
-        "pause dropped": _replace_once(text, pause, ""),
-        "step 14 resume dropped": _replace_once(text, delete14, ""),
+        "dispatch freeze dropped": _replace_once(text, no_dispatch, ""),
+        "K2.key delete dropped": _replace_once(text, delete14, "14. Stop at the workstation"),
+        "prior digest dropped": _replace_once(text, "Add `rotation_prior_sha256`", "Add nothing"),
+        "floor dropped": _replace_once(
+            text, "Set `min_supported` to the version", "Note the version"
+        ),
         "K3.key delete dropped": _replace_once(text, k3_sentence, ""),
         "recovery step 3 commands joined": _replace_once(
             text,
@@ -270,7 +278,7 @@ def test_seeded_runbook_drift_changes_a_digest(runbook: str) -> None:
 
 def test_a_removed_or_renumbered_step_changes_the_digests(runbook: str) -> None:
     body = section(runbook, "Ceremony")
-    assert step_digests(runbook.replace(body, body.replace("\n14. Turn", "\n15. Turn"))) != (
+    assert step_digests(runbook.replace(body, body.replace("\n14. Delete", "\n15. Delete"))) != (
         STEP_DIGESTS
     )
 

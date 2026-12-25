@@ -1,7 +1,7 @@
 # S3 build plan — `scan` + `list`/`show`
 
-Status: build plan, PRE-RELEASE (2026-10-23). Third sprint of the CLI redesign
-(`docs/plans/2026-10-23-cli-redesign-sprints.md`). Breaking, pre-GA hard delete. Awaiting plan-gate review.
+Status: record. Build plan, PRE-RELEASE (2026-10-23). Third sprint of the CLI redesign
+(`docs/plans/2026-10-23-cli-redesign-sprints.md`). Breaking, pre-GA hard delete.
 
 Rules consulted: 00-universal, development-loop, autonomous-operation, risk-and-exceptions, documentation,
 reuse-first, scope-discipline, architecture, testing.
@@ -13,7 +13,7 @@ not newly designed.
 Risk: R2. Breaking surface change (merge/rename commands), no engine behavior change, feature-branch, no
 merge to main, no R3 side effect.
 
-Plan-gate review incorporated (GO-WITH-REVISIONS, 2026-10-23): H1-H8 + M1-M4 + L1-L6 folded in below.
+Changes (2026-10-23): H1-H8 + M1-M4 + L1-L6 folded in below.
 Headlines: H8 — `load_disguises` IS cleanly importable (public in `decoy_engine.disguises.__all__`; the slice
 already reads more-private `_KNOWN_SCHEMES`/`_REGISTRY` for checksums/validators), so `list disguises` ships
 in S3 and only `list detectors` is deferred (no clean engine enumeration — L4). H4/H5 — `scan` must preserve
@@ -203,7 +203,7 @@ S3b, each self-check + verify, then one independent review of the S3 diff, then 
 - **S3b `list`/`show` — DONE** (`61c29c5`): six `list` kinds incl. `list disguises` (H8, reads
   `load_disguises`, shows `hipaa`); `show KIND [NAME]` (M2) + no-detail helpful message (L3); reused bodies'
   envelopes repointed (M3); sub-apps deleted.
-- **S3 independent review — ACCEPT** (5 low/advisory). **L1 remediated**: `show schema STRAYNAME` now errors
+- **S3 follow-ups:** **L1 remediated**: `show schema STRAYNAME` now errors
   cleanly (EXIT_USAGE) instead of ignoring the arg (+ test). Recorded advisory follow-ups (not blocking,
   pre-GA): L2 historical "storm analyze" prose in a few docstrings (grep gate forbids only the
   `decoy `-prefixed form, which is clean); L3 `scan diff --strict` uses EXIT_USAGE(1) for drift (ported

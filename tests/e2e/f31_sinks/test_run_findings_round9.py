@@ -1,4 +1,4 @@
-"""Round 9 of the F31 `decoy run` output: stored records, withheld leaves, reports and origin tags.
+"""F31 `decoy run` output: stored records, withheld leaves, reports and origin tags.
 
 Rules consulted: universal, development-loop, testing, cross-cutting-concerns.
 

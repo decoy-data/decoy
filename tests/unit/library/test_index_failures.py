@@ -1,4 +1,4 @@
-"""Index failures after the lock is taken, and the one lock file (review round 1 on #209).
+"""Index failures after the lock is taken, and the one lock file (#209).
 
 The index is a cache (plan 4.4): a SQLite error after `BEGIN IMMEDIATE` must never escape as a
 raw `sqlite3.Error`, a corrupt index is reset and rebuilt, and "a failed index update never fails

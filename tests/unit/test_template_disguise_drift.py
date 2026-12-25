@@ -1,6 +1,6 @@
 """Template <-> disguise legal-correspondence drift guard.
 
-Product rule (audit H12 direction, 2026-06-12): an engine disguise is
+Product rule (decided 2026-06-12): an engine disguise is
 the canonical legal artifact for its regulation, versioned on a date.
 A CLI template that claims a compliance regime must be DERIVED from the
 engine disguise of a specific version and must keep its field masks

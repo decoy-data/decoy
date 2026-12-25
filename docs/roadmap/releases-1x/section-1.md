@@ -39,7 +39,7 @@ In order:
 
 ## The speed program (1.0.x and 1.1)
 
-Owner goal, 2026-12-10: every mask strategy and every generate provider runs native or on a fast
+Goal decided 2026-12-10: every mask strategy and every generate provider runs native or on a fast
 path on every route. Two strategy-by-route tables track it: one for the mask strategies, one for the
 generate providers. Each table has one row per strategy or provider and one column per route.
 
@@ -60,32 +60,33 @@ KEYED-ID-NATIVE, WHOLE-COLUMN-KERNELS, TOKENIZE-BATCH,
 NESTED-JSON-NATIVE, LARGE-STRING-DISPATCH, ARROW-MOVE and EXPR-ENGINE ([mask](../groups/mask.md));
 GEN-VECTOR-DRAWS, GEN-EXPR-ENGINE and GEN-PER-COLUMN-REST ([generate](../groups/generate.md)). The plans
 decide which rows each takes. Until then these rows keep the release "1.x". WHOLE-COLUMN-PREPASS
-([run](../groups/run.md)) is also speed work, but it keeps its own slot: a 1.0.x patch (owner
+([run](../groups/run.md)) is also speed work, but it keeps its own slot: a 1.0.x patch (decided
 2026-11-23).
 
 The rule for every speed release still holds: same input, same seed, same output. A row that cannot
-keep the output bytes identical goes back to the owner (GEN-VECTOR-DRAWS already says its random
+keep the output bytes identical needs a new decision (GEN-VECTOR-DRAWS already says its random
 draws change bytes).
 
 ## 1.1: run in production pipelines
 
-Theme: the owner's 1.0 goal is "use in production pipelines". Most pipelines read and write cloud
+Theme: the decided 1.0 goal is "use in production pipelines". Most pipelines read and write cloud
 storage, and need a failed run to restart without redoing finished tables.
 
 | Row or item | Group | What is left | Slices |
 |---|---|---|---|
 | 64 CLI-CLOUD | [connect](../groups/connect.md) | EC2b to EC5, REL-C, CC1 to CC5 | about 9 |
-| 85 F23 resume, CLI half | [run](../groups/run.md) | engine release, then C0, C1, C2a, C2b, C3 | 5 |
+| 85 F23 resume, CLI half | [run](../groups/run.md) | R2 to R5 (RE1 and R1 are merged) | 4 |
 | SEAM-REASONS | [run](../groups/run.md) | not planned; PER-COLUMN-ROUTING moved to 1.0 and the first decline reason ships inside 1.0 row ROUTE-LABEL-TRUTH (decided 2026-11-22) | about 2 |
-| 36 L2-cli, then 29 SCAN-MULTI S3-cli | [library](../groups/library.md), [scan](../groups/scan.md) | moved from 1.0 (decided 2026-11-22); plans written | about 2 |
+| 36 L2-cli, then 29 SCAN-MULTI S3-cli | [library](../groups/library.md), [scan](../groups/scan.md) | moved from 1.0 (decided 2026-11-22); 36 is merged (CLI #595); 29 has `--emit-config` in the SCAN-MULTI plan and a stub for `--compare` | 29 not re-sized |
 | 32c SCAN-ML-MD | [scan](../groups/scan.md) | moved from 1.0: md as an opt-in model, the small model stays the default; M-2a3, M-2b re-cut, M-3 | about 3 |
-| LANG-SIDECAR | [config](../groups/config.md) | DECOY-LANG S7, moved from 1.0 (decided 2026-11-22) | 1 |
+| LANG-SIDECAR | [config](../groups/config.md) | DECOY-LANG S7 CLI half (engine half merged, #1047), moved from 1.0 (decided 2026-11-22) | 1 |
 | BEHAVIOR-VERSION | [releases-1x.md](../releases-1x.md) | one behavior-version key for generation, detection and profiling (not three keys). No key means 1.0 behavior; `decoy init` writes the newest version. Additive, so not a 1.0 row. Not planned | about 2 |
 | PIPE-PARAMS | [config](../groups/config.md) | step 1 `--param NAME=VALUE` and step 2 `--param-file`, in YAML and `.decoy`; moved from 1.2 (decided 2026-12-11); CLIENT-KEYS and RUN-PARAMS in 1.2 build on it. The [slice plan](../../plans/2026-12-10-1-2a-secret-stores-params.md) was written for 1.2 and its release split is superseded: a re-plan of the 1.1 lane is pending, so the row is not ready to build | not sized |
-| MASK-KEEP.1 to .3 | [mask](../groups/mask.md) | built on branches; port as one lane (email domain, card BIN, IP prefix); moved from 1.9 (decided 2026-12-11) | about 4 |
+| MASK-KEEP.1 to .3 | [mask](../groups/mask.md) | card BIN (.2) is merged; .1 and .3 are built on branches, port them (email domain, IP prefix); moved from 1.9 (decided 2026-12-11) | about 3 |
 | SRC-PREFIX | [connect](../groups/connect.md) | a folder, glob or cloud prefix of Parquet part files read as one table; moved from 1.2 (decided 2026-12-14) because warehouse exports write many part files; plan it with the WAREHOUSE.1 multi-part reader design (strict schema match across parts, fixed part order, bounded memory); needs row 64 for cloud paths | not sized |
 | INIT-RULES | [config](../groups/config.md) | user rule files override the `decoy init` suggestions (global, client, then pipeline; the nearer source wins); the row already said 1.1, now listed in this table (2026-12-14) | not sized |
-| 82-E3b (fill) | [connect](../groups/connect.md) | port #684 | 1 |
+| OUTPUT-CASE | [mask](../groups/mask.md) | a column option for the letter case of masked or generated text; placed in 1.1 (decided 2026-12-24); no plan yet | not sized |
+| 82-E3b (fill) | [connect](../groups/connect.md) | merged (engine #1043) | 0 |
 | INTL-IDS.1 (fill) | [mask](../groups/mask.md) | merge #671 | 1 |
 | TARGET-DUP-REFUSE (fill) | [releases-1x.md](../releases-1x.md) | two tables written to one target: warn at compile (a new refusal would break configs valid today). Pending check, see below | 1 |
 
@@ -94,7 +95,7 @@ built, and no other release blocks it. PIPE-PARAMS must land before CLIENT-KEYS.
 MASK-KEEP moves to 1.2 as fill; PIPE-PARAMS stays.
 
 Moved out on 2026-12-10: 64b CLI-DB-SRC (about 5 slices, with its Postgres CI lane) goes to 1.5,
-because the owner put the database sources in Section 2. Nothing moved back in its place. 1.1 was the
+because the database sources were put in Section 2. Nothing moved back in its place. 1.1 was the
 largest minor.
 
 Other fill: job-outcome notifications ([run](../groups/run.md)); the corrective-backlog minor on the subset signal in `decoy.mask()` and `decoy tokenize`.
@@ -109,7 +110,7 @@ Depends on: 1.0 rows 61 (CLI delivery) and 59 (F22).
 
 ## The benchmark sweep (end of Section 1)
 
-Two benchmarks run (owner, decided 2026-12-11). The step 3a launch benchmark runs before the speed
+Two benchmarks run (decided 2026-12-11). The step 3a launch benchmark runs before the speed
 work, after QA and before V1 is complete. It measures V1 as shipped, fills the website tables, and makes
 no strategy-by-route claims. The step 6 final sweep, described here, is gated on the speed work being
 complete. It does not wait for 1.1 rows that are not speed work. The final sweep measures every mask
