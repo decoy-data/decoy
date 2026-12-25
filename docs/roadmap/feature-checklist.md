@@ -4,8 +4,8 @@ Status: plan
 
 Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Path shorthand (`E:`, `C:`, `P:`, vault) is defined there.
 
-V1 = the 29 Council-V1 features (20 full, 9 reduced `V1*`) from the LLM Council scope doc (owner's
-notes); contracts in the MASTER feature specification (owner's notes). Status is from the 2026-10-27
+V1 = the 29 Council-V1 features (20 full, 9 reduced `V1*`) from the LLM Council scope doc (private
+notes); contracts in the MASTER feature specification (private notes). Status is from the 2026-10-27
 code audit; "merged" means a slice landed, not that the contract is met. Engine and CLI halves run in
 the CLI V1 track; platform halves are parked.
 

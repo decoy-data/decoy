@@ -1,6 +1,6 @@
 # S3 build plan — `scan` + `list`/`show`
 
-Status: build plan, PRE-RELEASE (2026-10-23). Third sprint of the CLI redesign
+Status: record. Build plan, PRE-RELEASE (2026-10-23). Third sprint of the CLI redesign
 (`docs/plans/2026-10-23-cli-redesign-sprints.md`). Breaking, pre-GA hard delete.
 
 Rules consulted: 00-universal, development-loop, autonomous-operation, risk-and-exceptions, documentation,
