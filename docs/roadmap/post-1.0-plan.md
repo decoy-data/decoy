@@ -81,7 +81,7 @@ Decided 2026-11-22 (scope cut): rows 36, 29 and 32c, F09 rotation and remap (79b
 |---|---|---|
 | 1.0.1 | 89 WIN-FEAS and 6 WIN-RUNNER: Windows support, no code signing (decided 2026-12-04) | [release](groups/release.md) |
 | 1.1 | 36 L2-cli, then 29 SCAN-MULTI S3-cli | [library](groups/library.md), [scan](groups/scan.md) |
-| 1.1 | LANG-SIDECAR (DECOY-LANG S7, compiled-YAML sidecar) | [config](groups/config.md) |
+| 1.1 | LANG-SIDECAR (DECOY-LANG S7, compiled pipeline fingerprint in run evidence) | [config](groups/config.md) |
 | 1.1 | INIT-RULES (user rule files override `decoy init` suggestions; `decoy rules`) | [config](groups/config.md) |
 | 1.1 | 32c SCAN-ML-MD as an opt-in model (the small model stays the default) | [scan](groups/scan.md) |
 | 1.1, speed program (was 1.2) | RUST-DATE-TEXT | [mask](groups/mask.md) |
