@@ -72,6 +72,7 @@ SMOKE_STEPS = (
     "slot_verify",
     "cleanup",
 )
+PUBLISHED_STEPS: tuple[str, ...] = ()
 # Targets the smoke refuses and the log never takes this cycle, with the reason (5.4, Q5).
 GATED_TARGETS = {
     "windows-x86_64": "Windows is gated off this cycle (decoy.distribution.targets) and "
