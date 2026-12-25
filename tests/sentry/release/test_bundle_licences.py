@@ -57,7 +57,7 @@ NO_DECISION = PERMISSIVE | {
 # Decisions not made yet. A component may cite one before its `[[decision]]` row
 # exists; the build refuses it until then. Once the row exists the component must pass the rule
 # like any other, so this set only ever shrinks.
-PENDING_DECISIONS = frozenset({"BUNDLE-COPYLEFT-4"})
+PENDING_DECISIONS: frozenset[str] = frozenset()
 _PIN = re.compile(r"^([A-Za-z0-9_.-]+)==([^\s\\]+)", re.MULTILINE)
 _TOKEN = re.compile(r"[A-Za-z0-9.+-]+")
 
@@ -186,6 +186,7 @@ def test_every_decision_is_the_owners_and_every_tuple_of_it_is_used() -> None:
         "BUNDLE-LICENCES-2",
         "BUNDLE-EIGEN-MPL",
         "BUNDLE-COPYLEFT-3",
+        "BUNDLE-COPYLEFT-4",
     }
     unused = {t for ts in decisions(ALLOWLIST).values() for t in ts} - used_tuples(ALLOWLIST)
     assert unused == set()
