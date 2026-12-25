@@ -139,6 +139,10 @@ pipeline {
   value. `orphans` is required: `preserve`, `remap`, `warn` or `fail`. The parent key needs a
   namespace, or put `in <namespace>` on the link.
 - `{a, b, c} : faker(<composite provider>)` keeps those columns consistent within a row.
+- `{city, state, zip} : faker(composite_city_state_zip, keep: [state], dtype: string)` keeps the
+  state as it is and draws city and ZIP from it. The kept column sits inside the braces and every
+  member declares the same `dtype`. This `keep` names columns; the `keep` of `truncate` is `head`
+  or `tail`.
 
 ## Generating a table: `generate <table> rows <N> to <target> { }`
 

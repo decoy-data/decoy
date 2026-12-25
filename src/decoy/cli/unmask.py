@@ -22,7 +22,7 @@ from decoy import _mask_secret, _mask_secret_guidance
 from decoy._atomic import AtomicWriteError
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
 from decoy._safe_messages import coded_failure
-from decoy.cli._sources import read_file
+from decoy.cli._sources import read_file, refusal_message
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.extras import refusal_text, secret_refusal_text
 from decoy.cli.io import (
@@ -212,11 +212,18 @@ def unmask(
         _emit_error(coded_failure(exc))
         raise typer.Exit(code=EXIT_INPUT)
 
+    inexact: ExecutionError | None = None
     try:
         df = read_file(masked, in_format, in_layout, table=target_table)
+    except ExecutionError as exc:
+        inexact = exc
     except Exception as exc:
         # The type only: a parse error can quote a cell, and the path is not ours to print.
         _emit_error(vault_text.unmask_unreadable(exc))
+        raise typer.Exit(code=EXIT_INPUT)
+    if inexact is not None:
+        # The engine's coded, value-free refusal of a column it cannot convert exactly.
+        _emit_error(refusal_message(inexact), code=inexact.code)
         raise typer.Exit(code=EXIT_INPUT)
 
     declared = [

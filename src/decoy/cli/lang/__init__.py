@@ -7,6 +7,7 @@ loads the compiler or `lark`.
 
 from decoy.cli.lang._convert import CONVERT_EPILOG, convert_command
 from decoy.cli.lang._fmt import FMT_EPILOG, fmt_command
+from decoy.cli.lang._keep import keep_note
 from decoy.cli.lang._scaffold import decoy_scaffold
 
 __all__ = [
@@ -15,4 +16,5 @@ __all__ = [
     "convert_command",
     "decoy_scaffold",
     "fmt_command",
+    "keep_note",
 ]

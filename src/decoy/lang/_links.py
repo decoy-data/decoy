@@ -13,6 +13,7 @@ upward when that column is itself a foreign key.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from decoy.lang import _ast as nodes
@@ -27,6 +28,15 @@ from decoy.lang._errors import Diagnostic, SourceMap, diagnostic
 from decoy.lang._hints import check_table_hint, fixed_hint
 
 CHILD_STRATEGY = "from_parent"
+# What `keep column` lowers to, and what a kept group member is.
+KEEP_STRATEGY = "passthrough"
+
+
+def is_kept_column(column: Mapping[str, Any]) -> bool:
+    """Whether an engine column entry is a kept one: the role a group's `keep` gives a column."""
+    return column.get("strategy") == KEEP_STRATEGY
+
+
 # A link whose parent link already failed adds no second report.
 _ALREADY_REPORTED = ""
 

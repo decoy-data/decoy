@@ -27,7 +27,15 @@ IMPORT_PAIRS: dict[str, tuple[frozenset[str], str | None]] = {
     OWNER: (frozenset({"lower_text", "LangError"}), None),
     "decoy.cli.lang": (
         frozenset(
-            {"format_text", "convert_config", "emit_yaml", "ConvertError", "LangError", "render"}
+            {
+                "format_text",
+                "convert_config",
+                "emit_yaml",
+                "ConvertError",
+                "LangError",
+                "render",
+                "group_heads",
+            }
         ),
         None,
     ),
