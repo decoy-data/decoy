@@ -4,6 +4,9 @@ Status: parked
 
 Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Path shorthand (`E:`, `C:`, `P:`, vault) is defined there. Moved here whole from the roadmap on 2026-11-18; section and row numbers are the old roadmap's.
 
+The track to Platform V1 is now [platform-v1.md](platform-v1.md) (decided 2026-12-25). This page keeps the
+rows written before the pause; its triage row PT-1 re-checks each one against platform main.
+
 Decided 2026-11-05: "finish out in flight platform work, document completely, pause platform
 development. Focus on CLI/engine through the entire roadmap, then once CLI V1 is out, we can work
 platform v1." Restart trigger: CLI V1 has shipped.

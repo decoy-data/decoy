@@ -31,7 +31,7 @@ Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Path shorthand (`E:`, `C:`, `P
 - Review item (not adopted): a threat model for the CLI installer and upgrade boundary and the local
   token vault.
 
-**R2 = Platform V1** (parked).
+**R2 = Platform V1** (track: [platform-v1.md](platform-v1.md); row PF-2 restates these gates).
 
 - PREGA-AU automatic-update and recovery run.
 - Section AUDIT at a frozen commit and a filled release-readiness instance green on the local gates;
