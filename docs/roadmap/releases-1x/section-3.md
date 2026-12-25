@@ -70,7 +70,7 @@ dates. Was 1.7. The masks that keep part of a value (MASK-KEEP) moved to 1.1 on 
 
 | Row or item | Group | What is left | Slices |
 |---|---|---|---|
-| 81 F16, with 24zt | [mask](../groups/mask.md) | E2b (engine #642), E1, E3, release, C1, C2 | 5 |
+| 81 F16, with 24zt | [mask](../groups/mask.md) | E1, E3, release, C1, C2 (E2b is merged) | 4 |
 | DATE-ENTITY.1 | [mask](../groups/mask.md) | port and re-review | about 3 |
 
 Moved on 2026-12-11: MASK-KEEP.1 to .3 to 1.1.
@@ -105,7 +105,7 @@ Was 1.10, "evidence you can hand to an auditor".
 
 | Row | Group | What is left | Slices |
 |---|---|---|---|
-| 78 F10 | [trust](../groups/trust.md) | release and repin, then 78-C1 | 2 |
+| 78 F10 | [trust](../groups/trust.md) | 78-C1 | 1 |
 | 70 F32 remainder | [trust](../groups/trust.md) | E1b to E3, C0, C1, C1b | 6 |
 | 68 F36, slice 4 registry | [trust](../groups/trust.md) | after F32 E1b (registry chain order, decided 2026-11-03) | 1 |
 
@@ -136,7 +136,7 @@ Was 1.11, "nested data and application-ready databases".
 
 | Row or item | Group | What is left | Slices |
 |---|---|---|---|
-| 82 F07 | [connect](../groups/connect.md) | E2b, E4a, E4b, E5 (E3b lands in 1.1) | 4 |
+| 82 F07 | [connect](../groups/connect.md) | E2b, E4a, E4b, E5 (E3b is merged) | 4 |
 | NESTED-NATIVE | [connect](../groups/connect.md) | plan with row 82; the fail-closed refusal is 1.0 row NESTED-FREEZE (b) | about 3 |
 
 Moved on 2026-12-10: row 86 F01 moved to Section 4. Nothing moved back in its place.

@@ -97,7 +97,7 @@ Engine branches unless marked. "Plan branch" is the `plan/` branch of the same n
 | V1P-2.3 | `feat/v1plus-p2.3-national-id-generators` | none | INTL-IDS.2 |
 | V1P-2.4 | `feat/v1plus-p2.4-faker-locales` | none | INTL-IDS.3 |
 | V1P-3.1 | `feat/v1plus-p3.1-email-keep-domain` | none | MASK-KEEP.1 |
-| V1P-3.3 | `feat/v1plus-p3.3-card-keep-bin` | none | MASK-KEEP.2 |
+| V1P-3.3 | `feat/v1plus-p3.3-card-keep-bin` | #1041 (merged) | MASK-KEEP.2 |
 | V1P-3.4 | `feat/v1plus-p3.4-ip-keep-prefix` | none | MASK-KEEP.3 |
 | V1P-4.1 | `feat/v1plus-p4.1-avro-orc` | none | AVRO-ORC.1 |
 | V1P-4.2 | not built | none | AVRO-ORC.2 |
@@ -118,7 +118,7 @@ Engine branches unless marked. "Plan branch" is the `plan/` branch of the same n
 | V2-4.5 or DPS-4 (DP on the joint model) | not built | none | COPULA.5 |
 | (no old name) copula config and CLI wiring | not built | none | COPULA.6 |
 | V2-5.4 | `feat/v2-5.4-edge-case-providers` | none | EDGE-CASES.1 |
-| F07 82-E3b | `feat/f07-e3b` | #684 (draft) | 82-E3b (row 82) |
+| F07 82-E3b | `feat/f07-e3b` | #684 (draft), merged as #1043 | 82-E3b (row 82) |
 | native nested column masking | CLI `docs/roadmap-native-nested-mask` | CLI #385 (closed, folded into #386) | NESTED-NATIVE |
 | F01 E0 | `feat/f01-e0` | #667 (draft) | 86-E0 (row 86) |
 | V2 warehouse, engine half | `claude/v2-warehouse-sources-and-tokenization-vault` | none | WAREHOUSE.1 |
@@ -214,7 +214,7 @@ lands second rebases.
 | Id | Branch, PR | State | Conflicts | Plan and code review | Size | Dark |
 |---|---|---|---|---|---|---|
 | MASK-KEEP.1 | `feat/v1plus-p3.1-email-keep-domain`, no PR; 6 ahead, 318 behind | built, port to current main | 20 files, 7 source. `execution/_distribution_behavior.py` moved to `contracts/distribution_behavior.py` (engine #611), so one edit has no target | plan rev 2 and code passed review with notes. No CI run ever | 887 / 1319; M | no |
-| MASK-KEEP.2 | `feat/v1plus-p3.3-card-keep-bin`, no PR; 10 ahead, 318 behind | built, port to current main | 6 files, 3 source | plan rev 2 and code passed review; notes fixed, one declined | 383 / 1100; S to M | no |
+| MASK-KEEP.2 | `feat/v1plus-p3.3-card-keep-bin`, ported in #1041 | merged: engine #1041 and #1046 (2026-12-10) | 6 files, 3 source | plan rev 2 and code passed review; notes fixed, one declined | 383 / 1100; S to M | no |
 | MASK-KEEP.3 | `feat/v1plus-p3.4-ip-keep-prefix`, no PR; 9 ahead, 318 behind | built, port to current main | 19 files, 6 source | plan rev 2 passed with notes; code review findings fixed; no re-review recorded | 713 / 1643; M | no |
 | DATE-ENTITY.1 | `feat/v2-2.1-entity-date-offset`, no PR; 6 ahead, 318 behind | built, port to current main | 19 files, 8 source; touches the chunked and multi-table paths that 1.0 changed | plan rev 2 passed; code review finding fixed, "awaiting re-review" | 965 / 1776; M to L | no |
 
@@ -231,9 +231,9 @@ DATE-ENTITY.1 (candidate X-21).
 
 Landing steps:
 
-1. Port the three MASK-KEEP branches as one lane, in the order .1, .2, .3, in release 1.1 (decided
+1. MASK-KEEP.2 is merged. Port the .1 and .3 branches, in that order, in release 1.1 (decided
    2026-12-11; they were in 1.9). They share the reason registry, draw-site and sentry churn.
-   MASK-KEEP.2 and INTL-IDS.1 both touch `transforms/_fpe_checksum.py`; whichever lands second rebases.
+   INTL-IDS.1 touches `transforms/_fpe_checksum.py`, which MASK-KEEP.2 changed, so it rebases.
 2. MASK-KEEP.1: its first CI run (the branch has never had one).
 3. MASK-KEEP.3: a re-review after the fix (none is recorded). Check that the residual-PII verifier
    output does not change for configs that do not use `ip_prefix`.
@@ -303,7 +303,7 @@ Landing steps:
 
 | Id | Branch, PR | State | Conflicts | Plan and code review | Size | Dark |
 |---|---|---|---|---|---|---|
-| 82-E3b | `feat/f07-e3b`, #684; 20 ahead, 14 behind | built, port to current main | 5 files, 3 source (plan checks moved on main) | plan `E:plan/f07-path-discovery` rev 3; review findings fixed, with no 1.0 findings left. CI: one failure (companion wheel, Linux 3.11 aarch64), cause not read | 2202 / 1307; S | no (new `rules` key) |
+| 82-E3b | `feat/f07-e3b`, #684; 20 ahead, 14 behind | merged: engine #1043 (2026-12-10) | 5 files, 3 source (plan checks moved on main) | plan `E:plan/f07-path-discovery` rev 3; review findings fixed, with no 1.0 findings left. CI: one failure (companion wheel, Linux 3.11 aarch64), cause not read | 2202 / 1307; S | no (new `rules` key) |
 | NESTED-NATIVE | none (candidate from CLI #385) | not built | n/a | no plan | not sized | no |
 
 82-E3b lets a `nested` column carry `provider_config.rules`, a list of `{target, strategy,
@@ -313,10 +313,8 @@ column can only pass through or be dropped. Its first step, from #385, was to co
 native struct, list or map column fails closed. That refusal half is now 1.0 row NESTED-FREEZE (b) in
 [connect](groups/connect.md) (decision 7). NESTED-NATIVE keeps the masking half, in 1.x.
 
-Landing steps: merge main into #684, fix the 5 conflicts, re-run CI (read the aarch64 failure), merge in
-1.1. Before the merge, check that every `target` in the branch fits the closed path subset of 1.0 row
-NESTED-FREEZE (a). NESTED-NATIVE needs a plan; it uses the same path selector as X-02 and F07, so plan it with the rest
-of row 82 for 1.13 (1.11 before 2026-12-10).
+82-E3b is merged (engine #1043). NESTED-NATIVE needs a plan; it uses the same path selector as X-02
+and F07, so plan it with the rest of row 82 for 1.13 (1.11 before 2026-12-10).
 
 ### Joint-distribution generation
 
@@ -651,9 +649,9 @@ Where each theme goes, and the counts by bucket, are in the [placement table](re
 
 ## Not verified
 
-- The ahead and behind counts are from 2026-11-22. An audit on 2026-12-10 found that none of the built
-  1.x work is merged: the drafts and branches date from 2026-11-06 to 2026-11-22 and are 410 to 670
-  commits behind main.
+- The ahead and behind counts are from 2026-11-22. Since the audit of 2026-12-10, MASK-KEEP.2 and
+  82-E3b have merged. That audit found that none of the built 1.x work was merged: the drafts and
+  branches date from 2026-11-06 to 2026-11-22 and are 410 to 670 commits behind main.
 - No branch was tested or built against current main. Branches with no PR have no recent CI: MASK-KEEP,
   AVRO-ORC.1 and DATE-ENTITY.1 have no CI run at all; INTL-IDS.2, INTL-IDS.3 and EDGE-CASES.1 only runs
   from 2026-11-06 and 2026-11-07.
