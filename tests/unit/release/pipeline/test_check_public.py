@@ -136,8 +136,17 @@ def test_the_command_checks_the_public_files(monkeypatch, capsys, approved, site
         ({"version": "1.0.1"}, "publish_digest_mismatch"),
         ({"channel": "/none"}, "release_evidence_invalid"),
         ({"channel_sha256": "0" * 64}, "release_evidence_invalid"),
+        ({"channel_sha256": ""}, "release_evidence_invalid"),
+        ({"inputs_sha256": ""}, "release_evidence_invalid"),
     ],
-    ids=["another-digest", "another-version", "unused-channel", "unused-digest"],
+    ids=[
+        "another-digest",
+        "another-version",
+        "unused-channel",
+        "unused-digest",
+        "empty-channel-digest",
+        "empty-inputs-digest",
+    ],
 )
 def test_the_command_refuses_before_any_read(
     monkeypatch, capsys, approved, site, changes, code

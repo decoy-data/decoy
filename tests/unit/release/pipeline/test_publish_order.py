@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import pytest
 from packaging_tools import release_net
+from packaging_tools.verified_install import StepFailed
 from tests.unit.release._rel_loader import load_rel
 from tests.unit.release.pipeline._fake_host import FakeHost
 from tests.unit.release.pipeline._publish_fixture import (
@@ -21,12 +22,19 @@ from tests.unit.release.pipeline._publish_fixture import (
 BUNDLE = "decoy-1.0.0-linux-x86_64.tar.gz"
 
 
-def _publish(approved: Approved, host: RecordingHost, site: PublicSite, version: str = VERSION):
+def _publish(
+    approved: Approved,
+    host: RecordingHost,
+    site: PublicSite,
+    version: str = VERSION,
+    before_write=None,
+):
     load_rel("_rel_publish").publish_set(
         host,
         directory=approved.fx.dist,
         inventory=approved.inventory,
         version=version,
+        before_write=before_write or (lambda: host.calls.append(("guard", ""))),
         get=site.get,
         sleep=site.sleep,
     )
@@ -40,11 +48,11 @@ def run(approved):
 
 def _expected(names: list[str], uploads: list[str]) -> list[tuple[str, str]]:
     return (
-        [("list", "")]
+        [("list", ""), ("guard", "")]
         + [("put", name) for name in uploads]
         + [("list", "")]
         + [("origin", name) for name in names]
-        + [("list", ""), ("seal", "")]
+        + [("list", ""), ("guard", ""), ("seal", "")]
         + [("get", name) for name in names]
     )
 
@@ -135,6 +143,21 @@ def test_one_byte_changed_in_public_stops_at_once(run, name: str) -> None:
     assert [url.rsplit("/", 1)[1] for url in site.urls].count(name) == 1
     assert site.urls[-1].endswith("/" + name)
     assert site.slept == []
+
+
+@pytest.mark.parametrize("fails_at", [1, 2], ids=["before-the-first-write", "before-the-seal"])
+def test_a_guard_that_refuses_stops_the_next_write(run, fails_at: int) -> None:
+    approved, host, site = run
+    asked: list[int] = []
+
+    def guard() -> None:
+        asked.append(1)
+        if len(asked) == fails_at:
+            raise StepFailed("publish_version_refused")
+
+    refused("publish_version_refused", lambda: _publish(approved, host, site, before_write=guard))
+    assert host.steps("seal") == [] and site.urls == []
+    assert len(host.steps("put")) == (0 if fails_at == 1 else 36)
 
 
 def _largest(approved: Approved) -> int:

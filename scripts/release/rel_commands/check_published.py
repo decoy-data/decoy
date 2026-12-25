@@ -24,7 +24,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
 def run(args: argparse.Namespace) -> int:
     if args.inventory is None:
         inventory = _rel_version.load_signed(args)[0].inventory
-    elif args.channel is not None or args.inputs_sha256 or args.channel_sha256:
+    elif (args.channel, args.inputs_sha256, args.channel_sha256) != (None, None, None):
         raise release_evidence.refused()  # they would not be checked
     else:
         inventory = release_inventory.load_inventory(args.inventory, sha256=args.inventory_sha256)
