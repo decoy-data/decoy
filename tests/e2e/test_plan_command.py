@@ -44,7 +44,7 @@ def _good_config() -> dict:
                 "columns": [
                     {
                         "name": "email",
-                        "strategy": "faker_email",
+                        "strategy": "faker",
                         "provider": "person_email",
                         "backend_type": "faker",
                         "backend_version": "stub-0",
