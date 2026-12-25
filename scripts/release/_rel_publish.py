@@ -26,7 +26,6 @@ Sleep = Callable[[float], None]
 
 PUBLIC_RETRIES = 6
 RETRY_SECONDS = 20.0
-_ASSET_LIMIT = 1024 * 1024 * 1024
 
 
 def publish_set(
@@ -41,6 +40,7 @@ def publish_set(
     """Put the set in `directory` on the host as release `v<version>`, seal it and check it."""
     _require_version(inventory, version)
     release_inventory.check_files(directory, inventory)
+    _require_readable_sizes(directory, inventory)
     missing = _rel_host.missing_names(host.list(version), inventory.files)
     if not host.sealed(version):
         _complete_draft(host, directory, inventory, missing)
@@ -65,6 +65,12 @@ def _require_version(inventory: release_inventory.Inventory, version: str) -> No
     """A correctly signed inventory of another release is not the one that was asked for."""
     if inventory.version != version:
         raise StepFailed("publish_digest_mismatch")
+
+
+def _require_readable_sizes(directory: Path, inventory: release_inventory.Inventory) -> None:
+    """A release sealed with a file the public read cannot take could never pass its check."""
+    if any((Path(directory) / n).stat().st_size > release_net.ASSET_LIMIT for n in inventory.files):
+        raise StepFailed("publish_asset_unavailable")
 
 
 def _require_bytes(data: bytes, digest: str) -> None:
@@ -94,7 +100,7 @@ def _public_bytes(url: str, get: Get, sleep: Sleep) -> bytes:
         if attempt:
             sleep(RETRY_SECONDS)
         try:
-            data = get(url, hosts=release_net.ASSET_HOSTS, limit=_ASSET_LIMIT)
+            data = get(url, hosts=release_net.ASSET_HOSTS, limit=release_net.ASSET_LIMIT)
         except StepFailed:
             continue
         if data is not None:

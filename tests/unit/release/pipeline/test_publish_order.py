@@ -4,6 +4,7 @@ are uploaded."""
 from __future__ import annotations
 
 import pytest
+from packaging_tools import release_net
 from tests.unit.release._rel_loader import load_rel
 from tests.unit.release.pipeline._publish_fixture import (
     UNLISTED,
@@ -133,6 +134,25 @@ def test_one_byte_changed_in_public_stops_at_once(run, name: str) -> None:
     assert [url.rsplit("/", 1)[1] for url in site.urls].count(name) == 1
     assert site.urls[-1].endswith("/" + name)
     assert site.slept == []
+
+
+def _largest(approved: Approved) -> int:
+    return max(approved.fx.path(name).stat().st_size for name in approved.inventory.files)
+
+
+def test_a_file_the_public_read_cannot_take_reaches_no_host(run, monkeypatch) -> None:
+    """A release sealed with such a file could never pass the public check."""
+    approved, host, site = run
+    monkeypatch.setattr(release_net, "ASSET_LIMIT", _largest(approved) - 1)
+    refused("publish_asset_unavailable", lambda: _publish(approved, host, site))
+    assert host.calls == [] and site.urls == []
+
+
+def test_a_file_of_exactly_the_limit_is_published(run, monkeypatch) -> None:
+    approved, host, site = run
+    monkeypatch.setattr(release_net, "ASSET_LIMIT", _largest(approved))
+    _publish(approved, host, site)
+    assert host.sealed(VERSION)
 
 
 @pytest.mark.parametrize("version", ["1.0.1", "1.0.0rc1", "v1.0.0", "1.0.0\n", ""])

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from packaging_tools import release_inventory
+from packaging_tools import release_inventory, release_net
 from packaging_tools.verified_install import StepFailed
 from tests.unit.release._set_fixture import SetFixture, make_set
 from tests.unit.release.pipeline._fake_host import FakeHost
@@ -97,7 +97,7 @@ class PublicSite:
     def get(self, url: str, *, hosts: frozenset[str], limit: int, token: str | None = None):
         name = url.rsplit("/", 1)[1]
         assert url == release_identity.artifact_url(self.version, name)
-        assert limit >= 512 * 1024 * 1024
+        assert limit == release_net.ASSET_LIMIT
         self.urls.append(url)
         self.hosts.add(hosts)
         self.tokens.add(token)
