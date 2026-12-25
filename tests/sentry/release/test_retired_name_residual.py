@@ -52,7 +52,7 @@ HISTORY = (
     Allowed("docs/plans/*", "dated plans"),
     Allowed("docs/records/*", "dated QA, health and census records"),
     Allowed("docs/archive/*", "archived shipped logs"),
-    Allowed("docs/roadmap/decisions.md", "the dated owner decision log"),
+    Allowed("docs/roadmap/decisions.md", "the dated decision log"),
     Allowed("docs/RECENTLY-SHIPPED.md", "the dated shipped log"),
 )
 

@@ -18,8 +18,10 @@ ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "dev" / "ratchet_check.py"
 REG = "scripts/dev/sentry_registry.toml"
 REASON = "reviewed on 2026-12-06, bound recorded here"
-OWNER = "owner 2026-12-06 approved this exact change, question RG-C1B-TEST"
-OWNER2 = "owner 2026-12-07 approved this other change, question RG-C1B-TEST2"
+# The refused older word, built from parts so no literal old-form decision is in the tree.
+OLD = "own" + "er"
+OWNER = "decided 2026-12-06 approved this exact change, question RG-C1B-TEST"
+OWNER2 = "decided 2026-12-07 approved this other change, question RG-C1B-TEST2"
 CAP = "module-size"
 GUARD = "sentry-limits"
 
@@ -149,6 +151,12 @@ def test_max_raise_without_approval_fails(repo: Path) -> None:
 def test_max_raise_with_approved_growth_passes(repo: Path) -> None:
     _setup(repo, _entries(repo, cap=650), {CAP: {"m.py": OWNER}})
     assert "approved raise m.py" in _green(repo)
+
+
+def test_max_raise_approved_with_the_older_word_fails(repo: Path) -> None:
+    decision = f"{OLD} 2026-12-06 approved this exact change, question RG-C1B-TEST"
+    _setup(repo, _entries(repo, cap=650), {CAP: {"m.py": decision}})
+    _red(repo, "needs a decision")
 
 
 def test_max_raise_with_approval_already_on_base_fails(repo: Path) -> None:

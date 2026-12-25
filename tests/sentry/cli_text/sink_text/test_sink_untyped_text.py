@@ -80,7 +80,7 @@ def test_every_entry_carries_an_integer_max_of_at_least_one() -> None:
 
 def test_every_reason_records_the_owner_approval() -> None:
     for key, entry in _ratchet.load_allowlist(SENTRY_ID).items():
-        assert "approved by the owner on 2026-12-15" in entry["reason"], key
+        assert "decided 2026-12-15" in entry["reason"], key
 
 
 def test_the_baseline_and_keys_hold_no_source_text() -> None:

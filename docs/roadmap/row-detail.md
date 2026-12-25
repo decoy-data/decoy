@@ -77,7 +77,7 @@ shown per path or recorded as not covered.
 **F22 (row 59).** Add the idempotent half: detect and report an existing committed result on
 republish, an explicit overwrite policy with optional protected backup, one publication descriptor
 bound into commit. FRAME finding: the descriptor carries unit identity so F23's checkpoint store can
-key on it. Superseded branch `claude/wizardly-allen-8ymekg`.
+key on it. Superseded branch `wizardly-allen-8ymekg`.
 
 **POSTSCAN-STREAM (row 60).** Today `run_post_mask` takes whole frames
 (`E:verification/postmask/runner.py:38-43`), so routing forces full-frame

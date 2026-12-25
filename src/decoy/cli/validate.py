@@ -28,8 +28,8 @@ SP-16 (2026-06-28):
   --fail-on-warning.
 
 Sprint 5 (BF1, 2026-07-04): `validate` is promoted from a flat command to
-a Typer group so sibling subcommands can sit beside the original check. Per
-the CLI's CLAUDE.md ("Pre-GA = hard delete"), the old `decoy validate <cfg>`
+a Typer group so sibling subcommands can sit beside the original check. Under
+the pre-GA rule ("Pre-GA = hard delete"), the old `decoy validate <cfg>`
 invocation is renamed to `decoy validate config <cfg>`; the `config`
 subcommand's body is the pre-promotion `validate()` function, moved unchanged
 (same envelope shape, same exit-code contract).

@@ -104,7 +104,7 @@
   "sample-run": {"reason": "L3b-cli writes sample-run records and adds the canary fixture."}
  },
  "library-writer-allow": {
-  "_config_file.py": {"reason": "Pipeline file suffix, not the project folder (owner decision 2026-11-20, W3 exception).", "sites": 1},
+  "_config_file.py": {"reason": "Pipeline file suffix, not the project folder (decided 2026-11-20, W3 exception).", "sites": 1},
   "cli/io/_project.py": {"reason": "DECOY_DIR, the one home of the project folder name; the library imports it from decoy.cli.io (re-FRAME placement map).", "sites": 1},
   "distribution/layout.py": {"reason": "The managed runtime home ~/.decoy (versions, current, cache); swapped on upgrade and never a record library (plan 4.1).", "sites": 1}
  },

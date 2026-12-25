@@ -161,7 +161,7 @@ def _approval_rows(
             findings.append(f"{sid}: {label} key {key} is a pattern; list exact keys")
         elif not _decision_ok(decision):
             findings.append(
-                f"{sid}: {label} for {key} needs a decision 'owner YYYY-MM-DD <text of 10+ chars>'"
+                f"{sid}: {label} for {key} needs a decision 'decided YYYY-MM-DD <text of 10+ chars>'"
             )
         elif key in out.get(sid, {}):
             findings.append(f"{sid}: {label} key {key} appears twice")
