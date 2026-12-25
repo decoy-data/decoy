@@ -22,21 +22,32 @@ from decoy.distribution import release_key as pin
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
+def committed_pin() -> str:
+    """The committed main pin, from the `decoy` of the checkout this script is in. A placeholder
+    or another checkout's package is refused. The one pin check of the release scripts."""
+    # The pin must come from the checkout this script is in, however the imports resolved.
+    if not candidate.own_package(_REPO_ROOT):
+        raise StepFailed("candidate_rotation_mismatch")
+    placeholder = False
+    try:
+        return pin.committed_main_pem()
+    except pin.NoPinnedKeyError:
+        placeholder = True
+    except (OSError, ValueError):
+        pass
+    # Raised outside the `except` block, so the refusal keeps no cause or context.
+    if placeholder:
+        raise StepFailed("preflight_placeholder_key")
+    raise StepFailed("sign_key_mismatch")
+
+
 def release_key() -> Ed25519PrivateKey:
     """The release private key, after its public half is shown to be the committed main pin."""
     try:
         release_identity.validate()
     except release_identity.ReleaseIdentityError:
         raise StepFailed("release_identity_mismatch") from None
-    # The pin must come from the checkout this script is in, however the imports resolved.
-    if not candidate.own_package(_REPO_ROOT):
-        raise StepFailed("candidate_rotation_mismatch")
-    try:
-        pinned = pin.committed_main_pem()
-    except pin.NoPinnedKeyError:
-        raise StepFailed("preflight_placeholder_key") from None
-    except (OSError, ValueError):
-        raise StepFailed("sign_key_mismatch") from None
+    pinned = committed_pin()
     try:
         pinned_raw = signing.raw_public_bytes(pinned)  # the pin parses before any private read
     except (ValueError, UnsupportedAlgorithm):

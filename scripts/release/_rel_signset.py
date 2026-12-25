@@ -27,7 +27,7 @@ import _rel_key
 import sbom_checks
 from packaging_tools import build_bundle, candidate, make_version_document, sign_release
 from packaging_tools.licence_receipt import check_review_receipt
-from packaging_tools.release_codes import ReleaseCode
+from packaging_tools.release_codes import registered
 from packaging_tools.release_expectations import (
     PriorChannel,
     ReleaseExpectations,
@@ -42,7 +42,6 @@ from decoy.distribution import targets as targets_mod
 from decoy.distribution import version_document as vd
 
 _SHA40_LEN = 40
-_CODES = frozenset(member.value for member in ReleaseCode)
 _CANDIDATE_FILES = (
     candidate.CANDIDATE_NAME,
     candidate.CANDIDATE_NAME + ".sig",
@@ -54,19 +53,7 @@ _CANDIDATE_FILES = (
 def _code(error: ValueError) -> StepFailed:
     """A `ValueError("<code>")` from `packaging_tools` as the refusal of this pass. Text that is
     not a registered code is dropped, because it could carry a value."""
-    text = str(error)
-    return StepFailed(text if text in _CODES else "release_tool_failed")
-
-
-def _git_text(tail: list[str]) -> str:
-    git = shutil.which("git")
-    if git is None:
-        raise StepFailed("release_tool_failed")
-    # The checkout is the working directory: `_run_tool` accepts these two shapes only there.
-    done = _rel_inputs._run_tool([git, *tail], cwd=_rel_inputs.ROOT)
-    if done.returncode != 0:
-        raise StepFailed("release_tool_failed")
-    return str(done.stdout).strip()
+    return StepFailed(registered(str(error)) or "release_tool_failed")
 
 
 def _check_statement_committed(root: Path) -> None:
@@ -80,18 +67,18 @@ def _check_statement_committed(root: Path) -> None:
     except ValueError:
         raise StepFailed("release_identity_mismatch") from None
     status = ["status", "--porcelain", "--untracked-files=all", "--ignored", "--", str(relative)]
-    if _git_text(status):
+    if _rel_inputs.git_text(status):
         raise StepFailed("release_identity_mismatch")
 
 
-def _resolve_identity() -> SetIdentity:
+def resolve_identity() -> SetIdentity:
     """The identity of the checkout: its commit, which must have no tracked change, the engine tag
     of `pyproject.toml` and the engine commit of the dev lock."""
     root = _rel_inputs.ROOT
-    head = _git_text(["rev-parse", "--verify", "HEAD"])
+    head = _rel_inputs.git_text(["rev-parse", "--verify", "HEAD"])
     if len(head) != _SHA40_LEN or not all(c in "0123456789abcdef" for c in head):
         raise StepFailed("release_identity_mismatch")
-    if _git_text(["status", "--porcelain", "--untracked-files=no"]):
+    if _rel_inputs.git_text(["status", "--porcelain", "--untracked-files=no"]):
         raise StepFailed("release_identity_mismatch")
     _check_statement_committed(root)
     return SetIdentity(
@@ -210,7 +197,7 @@ def sign_set(
     except release_identity.ReleaseIdentityError:
         raise StepFailed("release_identity_mismatch") from None
     version = _rel_chain.version_from_tag(tag)
-    who = _resolve_identity()
+    who = resolve_identity()
     if who != ids:
         raise StepFailed("release_identity_mismatch")
     try:
