@@ -328,8 +328,9 @@ def _diff(a: Path, b: Path, *args: str) -> Any:
 
 def _data_level(a: Path, b: Path) -> dict[str, Any]:
     result = _diff(a, b)
-    assert result.exit_code == 0, result.output
     payload = json.loads(result.stdout)
+    differs = payload["any_change"] or payload["any_data_change"]
+    assert result.exit_code == (4 if differs else 0), result.output
     assert payload["data_level"] == "compared", payload
     return {"change": payload["any_data_change"], "deltas": payload["table_deltas"]}
 

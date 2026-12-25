@@ -333,6 +333,8 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     human_line: _result.HumanLine | None = None
     if is_capacity:
         human_line = _result.HumanLine(_capacity_line(error_text))
+    elif isinstance(exc, PreRunCheckError) and code is None and exc.summary_code:
+        human_line = _result.HumanLine(_coded_line(error_text, exc.summary_code))
     elif pre_run or verdict:
         human_line = _result.HumanLine(error_text)
     _result.finish_error(
@@ -357,6 +359,19 @@ def _capacity_line(error_text: SafeText | FallbackText) -> SafeText | FallbackTe
     if isinstance(error_text, str):  # a FallbackText: a plain sentence with no typed form
         return error_text
     return typed(SafeText.literal_template("capacity: {text}", texts={"text": error_text}))
+
+
+def _coded_line(error_text: SafeText | FallbackText, code: str) -> SafeText | FallbackText:
+    """`[code] <text>`, the form every other command's error line has."""
+    from decoy_engine.safe_output import SafeText
+
+    if isinstance(error_text, str):  # a FallbackText, as in `_capacity_line`
+        return error_text
+    return typed(
+        SafeText.literal_template(
+            "[{code}] {text}", texts={"code": token_text(code), "text": error_text}
+        )
+    )
 
 
 def _early(ctx: RunContext) -> bool:

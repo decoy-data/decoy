@@ -182,12 +182,13 @@ def test_a2_every_surface_shows_the_display_copy(tmp_path: Path, project: bool, 
             assert rc_key in doc
 
     other = str(plain) if not project else e
-    diff_json = _invoke(["report", "diff", other, e, "--json"])
+    differs = 0 if project else 4  # a project compares the manifest with itself
+    diff_json = _invoke(["report", "diff", other, e, "--json"], differs)
     _absent(sentinels, diff_json, "diff --json")
     if not project:
         deltas = json.loads(diff_json)["row_count_deltas"]
         assert rc_key in [d["table"] for d in deltas]
-    _absent(sentinels, _invoke(["report", "diff", other, e]), "diff")
+    _absent(sentinels, _invoke(["report", "diff", other, e], differs), "diff")
     for args in (["report", "verify", e], ["report", "verify", e, "--json"]):
         result = runner.invoke(app, args, env=_ENV)
         _absent(sentinels, result.output, "verify")
@@ -320,7 +321,7 @@ def test_row_50_diff_previews_only_canonical_digests(tmp_path: Path) -> None:
     for name, manifest in (("old.json", old), ("new.json", new)):
         paths.append(tmp_path / name)
         paths[-1].write_text(json.dumps(manifest), encoding="utf-8")
-    text = _invoke(["report", "diff", str(paths[0]), str(paths[1])])
+    text = _invoke(["report", "diff", str(paths[0]), str(paths[1])], 4)
     assert "bob" not in text and "2024" not in text
     assert "(not a digest)" in text
     assert "sha256:" + "1" * 16 + "..." in text

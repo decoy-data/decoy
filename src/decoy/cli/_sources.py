@@ -447,14 +447,20 @@ def gate_report_source(
 
 
 def read_report_source(
-    path: Path, config_dict: dict[str, Any], config_dir: Path, table: str | None = None
+    path: Path,
+    config_dict: dict[str, Any],
+    config_dir: Path,
+    table: str | None = None,
+    *,
+    as_text: bool = False,
 ) -> Any:
     """Read the `--source` file of a report verb, with its declared dialect when it has one.
 
     The declared dialect applies when `table` names a `format: csv` source of `config_dict`
     (the table `gate_report_source` selected), or, with no `table`, when a csv source resolves
     to this very file. Any other file, or no config, reads with the default dialect. Pandas
-    dtypes are kept, so the scores are the ones the verbs gave before.
+    dtypes are kept, so the scores are the ones the verbs gave before; `as_text` reads every
+    cell as its text.
     """
     target = path.resolve()
     for name, src in (config_dict.get("sources") or {}).items():
@@ -463,8 +469,13 @@ def read_report_source(
         if name == table or (
             table is None and resolve_path(src["path"], config_dir).resolve() == target
         ):
-            return read_csv_frame(name, {**src, "path": str(target)}, config_dir, dtype=None)
+            declared = {**src, "path": str(target)}
+            if as_text:
+                return read_csv_frame(name, declared, config_dir, dtype=str)
+            return read_csv_frame(name, declared, config_dir, dtype=None)
     # The user's own path is relative to the current folder, never to the config directory.
+    if as_text:
+        return read_csv_frame(path.stem, csv_file_source(target), config_dir, dtype=str)
     return read_csv_frame(path.stem, csv_file_source(target), config_dir, dtype=None)
 
 

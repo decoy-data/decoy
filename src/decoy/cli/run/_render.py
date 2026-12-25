@@ -61,6 +61,14 @@ def _seed_warnings(raw_cfg: dict | None, *, key_in_effect: bool) -> list[dict]:
     return [{"code": SEED_IGNORED_WITH_MASTER_KEY}]
 
 
+def _seeding_fact(config: dict, *, keyed: bool) -> str:
+    """What decided the generated tables: the master key, or the config's seed."""
+    if keyed:
+        return "master key and --key-label"
+    seed = (config.get("global_settings") or {}).get("seed")
+    return "default seed" if seed is None else f"seed {seed}"
+
+
 def subset_summary_line(metrics: dict | None) -> str | None:
     """The one human line for the engine's subset record; None when the config has no block."""
     if not metrics:
@@ -311,6 +319,8 @@ def finish(ctx: RunContext, disclosure: Disclosure) -> None:
         facts.append(("Sink", ctx._sink_fact))
     if generation is not None:
         facts.append(("Generation", _generation_fact(generation)))
+    if not restricted and _has_kind(ctx.raw_cfg, "generate_columns"):
+        facts.append(("Seeding", _seeding_fact(ctx.config_dict, keyed=ctx.resolver is not None)))
     if draws:
         facts.append(("Draws", draw_fact(draws)))
     if ctx.notify_channels:

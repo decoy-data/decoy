@@ -73,8 +73,8 @@ runtime failure to a different alert."""
 
 EXIT_FINDINGS: int = 4
 """The CLI ran cleanly but found data issues. Used by data-validation /
-integrity verbs (`decoy report integrity` is the first; future verbs that
-audit data rather than execute it will reuse this code). The fix is in the
+integrity verbs (`decoy report integrity` is the first; `decoy report diff` uses it
+when the two runs differ). The fix is in the
 data being checked, not in the CLI or the user's invocation. Pattern source:
 semgrep's exit-code split (0 pass, 1 findings, 2 error). Distinct from
 EXIT_INPUT (the user gave bad input) and EXIT_RUNTIME (the CLI crashed)."""

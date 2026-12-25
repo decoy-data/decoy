@@ -96,7 +96,6 @@ See also: decoy validate, decoy validate config, decoy scan.
 # the declared config (provider exists, namespaces consistent, etc.) but do not
 # change any decisions.
 _RATIONALE_DECLARED = "declared in pipeline config"
-_RATIONALE_NONE = "no strategy declared"
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
@@ -225,7 +224,7 @@ def compile(
     from decoy_engine import __version__ as engine_version
     from decoy_engine.profile import profile_from_json
 
-    from decoy.cli.gate import compile_plan, validated_dump
+    from decoy.cli.gate import compile_plan, unknown_strategy_findings, validated_dump
 
     # Resolve the profile. --profile loads a pre-computed Profile and runs the
     # full check set; otherwise no-profile mode (the default) uses the empty
@@ -274,6 +273,11 @@ def compile(
         _compile_error(state, config_path, exc, raw)
         raise typer.Exit(code=EXIT_INPUT)
 
+    unknown = unknown_strategy_findings(validated)
+    if unknown:
+        _simple_error(state, config_path, _findings_text(unknown), code=unknown[0].code)
+        raise typer.Exit(code=EXIT_INPUT)
+
     # --output: also write the frozen plan artifact (absorbs the old `plan` command).
     if out is not None:
         try:
@@ -293,6 +297,7 @@ def compile(
     checks_passed = list(plan.plan_compile.checks_passed)
     checks_skipped = list(plan.plan_compile.checks_skipped)
     warning_count = len(plan.plan_compile.warnings)
+    relationships = _shown_relationships(validated)
 
     if state.mode is OutputMode.json:
         payload: dict = {
@@ -309,6 +314,8 @@ def compile(
         }
         if out is not None:
             payload["artifact"] = {"path": str(out), "format": out_format}
+        if relationships:
+            payload["relationships"] = relationships
         if explain:
             payload["tables"] = tables_info
             payload["ordering"] = [
@@ -333,6 +340,7 @@ def compile(
     state.console.print(accent(f"Compile: {config_path.name}"))
     state.console.print()
 
+    _render_relationships(state, relationships)
     if explain:
         _render_explain(state, tables_info, plan, generation)
     else:
@@ -442,9 +450,7 @@ def _extract_tables_info(raw: dict) -> list[dict]:
         for col in columns:
             if not isinstance(col, dict):
                 continue
-            declared = str(col.get("strategy") or "none")
-            strategy = shown(declared)
-            rationale = _RATIONALE_DECLARED if declared != "none" else _RATIONALE_NONE
+            strategy = shown(str(col["strategy"]))
             col_records.append(
                 {
                     "name": shown(str(col.get("name", "?"))),
@@ -457,7 +463,7 @@ def _extract_tables_info(raw: dict) -> list[dict]:
                     "vault": col.get("vault", False),
                     "keep": keep_note(col, columns, shown),
                     "coherent_with": [shown(str(c)) for c in col.get("coherent_with") or []],
-                    "rationale": rationale,
+                    "rationale": _RATIONALE_DECLARED,
                 }
             )
         result.append({"name": tname, "columns": col_records})
@@ -493,6 +499,42 @@ def _shown_generation(info: dict | None) -> dict | None:
             for n in info["order"]
         ],
     }
+
+
+def _shown_relationships(config: dict) -> list[dict]:
+    """Each declared relationship's parent, children and orphan policy, names display-safe."""
+
+    def end(side: dict) -> dict:
+        return {
+            "table": shown(str(side["table"])),
+            "columns": [shown(str(c)) for c in side["columns"]],
+        }
+
+    return [
+        {
+            "parent": end(relationship["parent"]),
+            "children": [end(child) for child in relationship["children"]],
+            "orphan_policy": str(relationship["orphan_policy"]),
+        }
+        for relationship in config.get("relationships") or []
+    ]
+
+
+def _render_relationships(state, relationships: list[dict]) -> None:
+    """One line per parent and child pair: `parent(columns) -> child(columns)`."""
+    if not relationships:
+        return
+    state.console.print(accent("Relationships:"))
+    for relationship in relationships:
+        parent = relationship["parent"]
+        for child in relationship["children"]:
+            line = (
+                f"  {parent['table']}({', '.join(parent['columns'])}) -> "
+                f"{child['table']}({', '.join(child['columns'])})  "
+                f"orphans: {relationship['orphan_policy']}"
+            )
+            state.console.print(line, markup=False, highlight=False, soft_wrap=True)
+    state.console.print()
 
 
 def _render_explain(state, tables_info: list[dict], plan, generation: dict | None) -> None:

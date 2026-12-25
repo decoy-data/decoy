@@ -270,8 +270,8 @@ def test_compile_explain_json_quiet_mode(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _config_with_undeclared_column() -> dict:
-    """Config with one column that has no strategy declared (strategy omitted)."""
+def _config_with_strategy_none() -> dict:
+    """Config with one column whose strategy is `none`."""
     return {
         "version": 2,
         "global_settings": {"seed": 42},
@@ -281,7 +281,6 @@ def _config_with_undeclared_column() -> dict:
                 "name": "customers",
                 "columns": [
                     {"name": "email", "strategy": "faker", "provider": "person_email"},
-                    # `none` is the strategy for "nothing declared"; the schema requires the key
                     {"name": "internal_id", "strategy": "none"},
                 ],
             }
@@ -290,37 +289,13 @@ def _config_with_undeclared_column() -> dict:
     }
 
 
-def test_compile_explain_undeclared_column_rationale(tmp_path: Path) -> None:
-    """Columns with no declared strategy must report 'no strategy declared'.
-
-    A column that omits 'strategy' gets strategy='none'. The rationale must
-    honestly say 'no strategy declared' -- NOT 'declared in pipeline config'
-    (which would be false: nothing was declared for that column).
-    """
+def test_compile_explain_refuses_the_strategy_named_none(tmp_path: Path) -> None:
+    """`none` is no registered strategy and `decoy run` refuses it, so compile does too."""
     config_path = tmp_path / "pipeline.yaml"
-    _write_yaml(config_path, _config_with_undeclared_column())
+    _write_yaml(config_path, _config_with_strategy_none())
     result = runner.invoke(app, ["validate", "compile", str(config_path), "--explain", "--json"])
-    assert result.exit_code == 0, result.output
-    payload = _json.loads(result.stdout)
-
-    cols = payload["tables"][0]["columns"]
-    email_col = next(c for c in cols if c["name"] == "email")
-    id_col = next(c for c in cols if c["name"] == "internal_id")
-
-    # Declared column: rationale must mention 'config'
-    assert "config" in email_col["rationale"].lower(), (
-        f"email (strategy=faker) rationale must mention 'config'. Got: {email_col['rationale']!r}"
-    )
-
-    # Undeclared column: rationale must say 'no strategy declared', NOT 'config'
-    assert "no strategy declared" in id_col["rationale"].lower(), (
-        f"internal_id (no strategy) rationale must say 'no strategy declared'. "
-        f"Got: {id_col['rationale']!r}"
-    )
-    assert "pipeline config" not in id_col["rationale"].lower(), (
-        f"internal_id (no strategy) must not say 'declared in pipeline config'. "
-        f"Got: {id_col['rationale']!r}"
-    )
+    assert result.exit_code == 1, result.output
+    assert _json.loads(result.stdout)["code"] == "mask.unknown_strategy"
 
 
 def test_compile_non_utf8_config_errors_cleanly(tmp_path: Path) -> None:
