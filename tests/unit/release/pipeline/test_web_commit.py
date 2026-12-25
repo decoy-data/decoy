@@ -252,15 +252,18 @@ def test_a_checkout_that_is_not_on_main_is_refused(web, tmp_path, cell: str) -> 
 def test_the_checkout_configuration_cannot_redirect_or_widen_a_push(web, tmp_path) -> None:
     trap = tmp_path / "trap" / "decoy-data" / "decoy-web.git"
     git(tmp_path, "clone", "-q", "--bare", str(web.origin), str(trap))
-    prefix = (tmp_path / "origin").as_uri()
-    git(web.checkout, "config", f"url.{(tmp_path / 'trap').as_uri()}.pushInsteadOf", prefix)
+    # A repository with no `main`: a read sent there would not find the checkout's commit.
+    git(trap, "update-ref", "-d", "refs/heads/main")
+    prefix, rewrite = (tmp_path / "origin").as_uri(), f"url.{(tmp_path / 'trap').as_uri()}"
+    git(web.checkout, "config", f"{rewrite}.insteadOf", prefix)
+    git(web.checkout, "config", f"{rewrite}.pushInsteadOf", prefix)
     git(web.checkout, "config", "push.followTags", "true")
     git(web.checkout, "tag", "-a", "v9.9.9", "-m", "local tag", "HEAD")
     _write_site(web)
     _commit(web)
     assert web.branches() == {"main", BRANCH}
     assert git(web.origin, "tag") == ""
-    git(trap, "branch", BRANCH, "main")
+    git(trap, "fetch", "-q", str(web.origin), f"{BRANCH}:{BRANCH}")
     _rel().remove_branch(web.checkout, BRANCH, TOKEN)
     assert web.branches() == {"main"}
     assert BRANCH in git(trap, "branch", "--list", BRANCH)
