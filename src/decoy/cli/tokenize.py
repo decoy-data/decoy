@@ -526,6 +526,7 @@ def detokenize(
     from decoy_engine import parse_pipeline_config
     from decoy_engine.config import PipelineConfigError
     from decoy_engine.errors import ConfigError
+    from decoy_engine.execution import ExecutionError
     from decoy_engine.plan import PlanCompileError
 
     try:
@@ -609,6 +610,10 @@ def detokenize(
     # typed (tokens are strings), so no dtype coercion.
     try:
         df = read_file(tokenized, in_format, in_layout, table=target_table)
+    except ExecutionError as exc:
+        # The engine's coded, value-free refusal of a column it cannot convert exactly.
+        _emit_error(refusal_message(exc), code=exc.code)
+        raise typer.Exit(code=EXIT_INPUT) from None
     except Exception as exc:
         # Coded + value-free: a read failure here is a wrong or corrupt file, not a
         # leakable cell value. Surface the expected format only -- never the raw

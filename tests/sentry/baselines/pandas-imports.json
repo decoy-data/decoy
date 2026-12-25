@@ -18,14 +18,6 @@
    "reason": "existing pandas use at 1.x row 0; the 1.x removal rows delete it, never add",
    "max": 1
   },
-  "decoy/api.py::mask::.to_pandas": {
-   "reason": "existing pandas use at 1.x row 0; the 1.x removal rows delete it, never add",
-   "max": 1
-  },
-  "decoy/cli/_sources.py::read_file::import pandas": {
-   "reason": "existing pandas use at 1.x row 0; the 1.x removal rows delete it, never add",
-   "max": 1
-  },
   "decoy/cli/_sources.py::read_source::.from_pandas": {
    "reason": "existing pandas use at 1.x row 0; the 1.x removal rows delete it, never add",
    "max": 2
