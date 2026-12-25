@@ -289,7 +289,7 @@ _FIT_CODE = "fk_sequential_fit_unverified"
 
 
 def test_the_engine_registers_the_fit_warning_code() -> None:
-    """The pinned engine (0.28.19) sends the code; a pin without it fails here, not as a skip."""
+    """The pinned engine sends the code; a pin without it fails here, not as a skip."""
     from decoy_engine import reasons
 
     assert reasons.is_registered(_FIT_CODE)

@@ -94,6 +94,7 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 - [INTL-IDS] International identifiers: see the row in [groups/mask.md](groups/mask.md) (INTL-IDS.1 planned for 1.1, .2 and .3 for 1.6) {imp: M, size: M, wave: 1}
 - [X-08] Region disguises and detectors: disguises for UK GDPR, PIPEDA, LGPD, APPI and DPDP, and detectors for the non-US identifiers (sources: groups/mask.md#candidates) {imp: M, size: L, wave: 3, needs: INTL-IDS}
 - [MASK-KEEP] Masks that keep part of a value: see the row in [groups/mask.md](groups/mask.md) (planned for 1.1) {imp: H, size: M, wave: 1}
+- [OUTPUT-CASE] Letter case of output text: see the row in [groups/mask.md](groups/mask.md) (planned for 1.1) {imp: M, size: M, wave: 1}
 - [DATE-ENTITY] Per-entity date shift: see the row in [groups/mask.md](groups/mask.md) (planned for 1.9) {imp: M, size: M, wave: 2, needs: 79b}
 - [X-13] Time-series and event masking: noise for numeric series and masks that keep event order and gaps (sources: groups/mask.md#candidates) {imp: L, size: L, wave: 3}
 - [F08] Coherent free-text identities: a name in a note masks to the same value as the structured column, opt-in (sources: 2.0-holding.md#F08; post-1.0-plan.md) {imp: M, size: L, wave: 3}

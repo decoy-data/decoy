@@ -1,0 +1,1930 @@
+{
+ "created_in": "RELEASE-HYGIENE-S1",
+ "entries": {
+  ".aiignore::deny-path": {
+   "count": 1,
+   "reason": "class A path, removed whole by the path slice"
+  },
+  ".gitignore::gitignore-row": {
+   "count": 19,
+   "reason": "deny rows are added to .gitignore by the path slice"
+  },
+  "AGENTS.md::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "AGENTS.md::agent-role": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "AGENTS.md::deny-path": {
+   "count": 1,
+   "reason": "class A path, removed whole by the path slice"
+  },
+  "CHANGELOG.md::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "CHANGELOG.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "CLAUDE.md::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "CLAUDE.md::deny-path": {
+   "count": 1,
+   "reason": "class A path, removed whole by the path slice"
+  },
+  "CODEMAP.md::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "LICENSING.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "NOTICE::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/RECENTLY-SHIPPED.md::agent-name": {
+   "count": 31,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/RECENTLY-SHIPPED.md::gate-round": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/RECENTLY-SHIPPED.md::owner-addressed": {
+   "count": 7,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/RECENTLY-SHIPPED.md::owner-tag": {
+   "count": 4,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/RECENTLY-SHIPPED.md::verdict": {
+   "count": 4,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/ROADMAP.md::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/ROADMAP.md::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/archive/2026-11-18-roadmap-before-split.md::agent-name": {
+   "count": 29,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/archive/2026-11-18-roadmap-before-split.md::gate-round": {
+   "count": 8,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/archive/2026-11-18-roadmap-before-split.md::owner-addressed": {
+   "count": 24,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/archive/2026-11-18-roadmap-before-split.md::owner-name": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/archive/2026-11-18-roadmap-before-split.md::owner-tag": {
+   "count": 59,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/archive/2026-11-18-roadmap-before-split.md::verdict": {
+   "count": 5,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/archive/shipped-2026-10-11-to-2026-10-24.md::agent-name": {
+   "count": 84,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/archive/shipped-2026-10-11-to-2026-10-24.md::agent-role": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/archive/shipped-2026-10-11-to-2026-10-24.md::gate-round": {
+   "count": 42,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/archive/shipped-2026-10-11-to-2026-10-24.md::owner-name": {
+   "count": 14,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/archive/shipped-2026-10-11-to-2026-10-24.md::verdict": {
+   "count": 7,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/archive/shipped-programs-history.md::agent-name": {
+   "count": 5,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/archive/shipped-programs-history.md::owner-name": {
+   "count": 4,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/archive/shipped-up-to-2026-10-11.md::agent-name": {
+   "count": 63,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/archive/shipped-up-to-2026-10-11.md::gate-round": {
+   "count": 44,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/archive/shipped-up-to-2026-10-11.md::owner-name": {
+   "count": 21,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/archive/shipped-up-to-2026-10-11.md::verdict": {
+   "count": 8,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/ci-evidence/verification.md::agent-name": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/distribution/cli-launch-packaging-report.md::agent-name": {
+   "count": 10,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/distribution/cli-launch-packaging-report.md::gate-round": {
+   "count": 5,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/distribution/cli-launch-packaging-report.md::owner-name": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/distribution/decisions/2026-10-26-windows-target-gated.md::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/distribution/decisions/2026-10-26-windows-target-gated.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/handoffs/2026-11-08-init-wizard-spec-review-handoff.md::deny-path": {
+   "count": 1,
+   "reason": "class A path, removed whole by the path slice"
+  },
+  "docs/handoffs/2026-11-08-init-wizard-spec-review-handoff.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/handoffs/2026-11-18-roadmap-strategy.md::deny-path": {
+   "count": 1,
+   "reason": "class A path, removed whole by the path slice"
+  },
+  "docs/handoffs/2026-11-18-roadmap-strategy.md::owner-addressed": {
+   "count": 3,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/handoffs/2026-11-19-engine-physical-seam.md::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/handoffs/2026-11-19-engine-physical-seam.md::deny-path": {
+   "count": 1,
+   "reason": "class A path, removed whole by the path slice"
+  },
+  "docs/handoffs/2026-11-19-engine-physical-seam.md::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/handoffs/2026-11-19-engine-physical-seam.md::owner-name": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/handoffs/2026-11-22-code-quality-audit-and-pre-merge-checks.md::agent-name": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/handoffs/2026-11-22-code-quality-audit-and-pre-merge-checks.md::deny-path": {
+   "count": 1,
+   "reason": "class A path, removed whole by the path slice"
+  },
+  "docs/handoffs/2026-11-22-code-quality-audit-and-pre-merge-checks.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/handoffs/2026-11-22-code-quality-audit-and-pre-merge-checks.md::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/handoffs/2026-11-22-code-quality-session-summary.md::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/handoffs/2026-11-22-code-quality-session-summary.md::deny-path": {
+   "count": 1,
+   "reason": "class A path, removed whole by the path slice"
+  },
+  "docs/handoffs/2026-11-22-code-quality-session-summary.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/handoffs/2026-12-09-key-one.md::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/handoffs/2026-12-09-key-one.md::deny-path": {
+   "count": 1,
+   "reason": "class A path, removed whole by the path slice"
+  },
+  "docs/handoffs/2026-12-09-key-one.md::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/handoffs/2026-12-09-pipeline-parameterization.md::deny-path": {
+   "count": 1,
+   "reason": "class A path, removed whole by the path slice"
+  },
+  "docs/handoffs/inputs/cli-needs-engine-public-api.md::deny-path": {
+   "count": 1,
+   "reason": "class A path, removed whole by the path slice"
+  },
+  "docs/overnight-dev/findings/oss-4c-dennis-review-2026-06-02.md::agent-name": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/overnight-dev/findings/oss-4c-dennis-review-2026-06-02.md::deny-path": {
+   "count": 1,
+   "reason": "class A path, removed whole by the path slice"
+  },
+  "docs/plans/2026-07-24-dps-cli-fit-rewire.md::agent-name": {
+   "count": 18,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-07-24-dps-cli-fit-rewire.md::owner-name": {
+   "count": 5,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-07-24-oom-checker-cli-v1.md::agent-name": {
+   "count": 4,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-07-24-oom-checker-cli-v1.md::owner-name": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-09-24-cli-native-packaging-default-on.md::agent-name": {
+   "count": 6,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-09-24-cli-native-packaging-default-on.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-09-24-cli-native-packaging-default-on.md::owner-name": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-09-30-cli-source-format-dispatch.md::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-09-30-cli-source-format-dispatch.md::gate-round": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-09-30-cli-source-format-dispatch.md::owner-name": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-22-cli-distribution-and-packaging-spec.md::agent-name": {
+   "count": 4,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-22-cli-distribution-and-packaging-spec.md::gate-round": {
+   "count": 4,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-22-cli-distribution-and-packaging-spec.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-22-cli-distribution-and-packaging-spec.md::owner-name": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-cli-interface-redesign.md::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-cli-interface-redesign.md::gate-round": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-cli-interface-redesign.md::owner-addressed": {
+   "count": 3,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-cli-interface-redesign.md::owner-name": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-cli-redesign-s1-foundations.md::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-cli-redesign-s1-foundations.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-cli-redesign-s1-foundations.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-cli-redesign-s2-validate-gate.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-cli-redesign-s2-validate-gate.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-cli-redesign-s2-validate-gate.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-cli-redesign-s3-scan-list-show.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-cli-redesign-s3-scan-list-show.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-cli-redesign-s4-report-stateless.md::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-cli-redesign-s4-report-stateless.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-cli-redesign-s4-report-stateless.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-cli-redesign-s5-run-flags.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-cli-redesign-s5-run-flags.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-cli-redesign-s5-run-flags.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-cli-redesign-s6-query.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-cli-redesign-s6-query.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-cli-redesign-sprints.md::agent-name": {
+   "count": 4,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-cli-redesign-sprints.md::gate-round": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-validate-consolidation-writeup.md::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-validate-consolidation-writeup.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-validate-consolidation-writeup.md::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-23-validate-consolidation-writeup.md::owner-name": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-24-cli-duckdb-in-source.md::agent-name": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-24-cli-duckdb-in-source.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-24-cli-duckdb-in-source.md::owner-name": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-24-cli-duckdb-in-source.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-28-b1-cli-tokenize-completion-remote.md::agent-name": {
+   "count": 6,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-28-b1-cli-tokenize-completion-remote.md::gate-round": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-28-b1-cli-tokenize-completion-remote.md::verdict": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-28-b2-cli-launch-completion-remote.md::agent-name": {
+   "count": 5,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-28-b2-cli-launch-completion-remote.md::gate-round": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-28-b2-cli-launch-completion-remote.md::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-28-b2-cli-launch-completion-remote.md::owner-name": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-28-b2-cli-launch-completion-remote.md::verdict": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-30-init-wizard-spec.md::agent-name": {
+   "count": 4,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-30-init-wizard-spec.md::owner-addressed": {
+   "count": 13,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-10-30-init-wizard-spec.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-06-validate-always.md::agent-name": {
+   "count": 6,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-06-validate-always.md::owner-addressed": {
+   "count": 4,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-06-validate-always.md::owner-tag": {
+   "count": 3,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-07-init-wizard.md::agent-name": {
+   "count": 5,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-07-init-wizard.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-07-init-wizard.md::owner-addressed": {
+   "count": 8,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-07-init-wizard.md::owner-name": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-07-init-wizard.md::owner-tag": {
+   "count": 5,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-07-init-wizard.md::verdict": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-08-init-wizard-phase-1a.md::agent-name": {
+   "count": 7,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-08-init-wizard-phase-1a.md::owner-addressed": {
+   "count": 7,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-08-init-wizard-phase-1a.md::owner-name": {
+   "count": 4,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-08-init-wizard-phase-1a.md::owner-tag": {
+   "count": 3,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-08-init-wizard-phase-1a.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-19-decoy-language-commands.md::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-19-decoy-language-commands.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-19-decoy-language-commands.md::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-19-decoy-language-commands.md::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-19-decoy-language-completion.md::agent-name": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-19-decoy-language-completion.md::owner-addressed": {
+   "count": 6,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-19-decoy-language-completion.md::verdict": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-19-decoy-language.md::owner-tag": {
+   "count": 3,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-20-qa-beta-program.md::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-20-qa-beta-program.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-22-native-missing-warn-c1.md::agent-name": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-22-native-missing-warn-c1.md::owner-name": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-22-native-missing-warn-c1.md::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-23-dup-freeze-cl4.md::agent-name": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-23-dup-freeze-cl4.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-23-dup-freeze-cl4.md::owner-name": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-23-dup-freeze-cl4.md::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-23-dup-freeze-cl4.md::verdict": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-23-freeze-output-o2.md::agent-name": {
+   "count": 4,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-23-freeze-output-o2.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-23-freeze-output-o2.md::owner-name": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-23-freeze-output-o2.md::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-23-freeze-output-o2.md::verdict": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-25-cli-split-fit.md::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-25-cli-split-fit.md::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-25-prop-shims-d6-manifest.md::agent-name": {
+   "count": 6,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-25-prop-shims-d6-manifest.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-28-d6-manifest-display-boundary.md::agent-name": {
+   "count": 15,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-11-28-d6-manifest-display-boundary.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-02-cli-split-preflight.md::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-03-94-s0a2.md::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-03-94-s0a2.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-03-94-s0a2.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-03-94-s0a2.md::owner-name": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-03-94-s0a2.md::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-1-production-pipelines.md::agent-name": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-1-production-pipelines.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-1-production-pipelines.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-1-production-pipelines.md::owner-name": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-1-production-pipelines.md::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-1-production-pipelines.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-1b-resume.md::agent-name": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-1b-resume.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-1b-resume.md::owner-name": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-1b-resume.md::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-1b-resume.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-1c-evidence-sidecar.md::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-1c-evidence-sidecar.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-1c-evidence-sidecar.md::owner-name": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-1c-evidence-sidecar.md::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-1c-evidence-sidecar.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-1d-behavior-version.md::agent-name": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-1d-behavior-version.md::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-1d-behavior-version.md::owner-name": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-1d-behavior-version.md::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-1d-behavior-version.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-2a-secret-stores-params.md::agent-name": {
+   "count": 9,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-2a-secret-stores-params.md::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-2a-secret-stores-params.md::owner-name": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-2a-secret-stores-params.md::owner-tag": {
+   "count": 3,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-1-2a-secret-stores-params.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-release-hygiene.md::agent-name": {
+   "count": 38,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-release-hygiene.md::agent-role": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-release-hygiene.md::gate-round": {
+   "count": 11,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-release-hygiene.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-release-hygiene.md::owner-name": {
+   "count": 10,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-release-hygiene.md::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-10-release-hygiene.md::verdict": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-16-repo-cleanup.md::agent-name": {
+   "count": 4,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-16-repo-cleanup.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-16-synthea-prodsim.md::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-16-synthea-prodsim.md::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/2026-12-16-synthea-prodsim.md::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/stubs/1-1e-cloud-pipelines.md::agent-name": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/stubs/1-1e-cloud-pipelines.md::gate-round": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/stubs/1-1e-cloud-pipelines.md::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/stubs/1-1f-scan-baselines.md::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/stubs/1-1f-scan-baselines.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/stubs/1-1f-scan-baselines.md::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/stubs/1-2b-token-vault-mac.md::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/stubs/1-2b-token-vault-mac.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/stubs/1-2b-token-vault-mac.md::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/stubs/1-2c-rotation-and-key-id.md::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/stubs/1-2c-rotation-and-key-id.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/stubs/1-2c-rotation-and-key-id.md::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/stubs/1-2d-evidence-and-signing.md::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/stubs/1-2d-evidence-and-signing.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/stubs/1-2e-scan-baseline-and-drift.md::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/plans/stubs/1-2e-scan-baseline-and-drift.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/stubs/1-2e-scan-baseline-and-drift.md::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/stubs/tnr-dead-private.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/plans/stubs/tnr-reason-catalog.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/qa/cli-v1-checklist.md::owner-tag": {
+   "count": 4,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/records/2026-11-02-f13-cli-mask-secret.md::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-02-f13-cli-v1-fixes-round-2.md::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-02-f13-cli-v1-fixes-round-2.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-02-f30-c1a-build.md::agent-name": {
+   "count": 6,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-02-f30-c1a-build.md::gate-round": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-04-x0a-cli-registry.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-06-ci-l1-build.md::agent-name": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-07-atomic-output-build.md::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-07-atomic-output-build.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-07-atomic-output-build.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-07-cli-dialect-build.md::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-07-cli-dialect-build.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-07-cli-dialect-build.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-07-cli-fmt-a2-build.md::agent-name": {
+   "count": 5,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-07-cli-fmt-b-build.md::agent-name": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-07-cli-fmt-b-build.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-07-validate-always-p2-build.md::agent-name": {
+   "count": 7,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-08-cli-baseline-build.md::agent-name": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-08-cli-baseline-build.md::gate-round": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-10-cli-qa-generation-distribution-models.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/records/2026-11-12-ci-l1b-build.md::agent-name": {
+   "count": 6,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-12-ci-l1b-build.md::gate-round": {
+   "count": 4,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-12-ci-l1b-build.md::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/records/2026-11-12-ci-l1b-build.md::verdict": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-12-duplication-census/REMEDIATION.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-12-duplication-census/REMEDIATION.md::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/records/2026-11-12-duplication-census/cli.md::owner-tag": {
+   "count": 3,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/records/2026-11-12-duplication-census/engine-hashing-rng-serialization.md::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/records/2026-11-12-f30-c1b-build.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-12-f30-c1b-build.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/records/2026-11-14-config-explicit-c1a-build.md::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-14-config-explicit-c1a-build.md::gate-round": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-14-config-explicit-c1a-build.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-14-qa-readiness-map.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/records/2026-11-15-proportionality-audit/REMEDIATION.md::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-15-proportionality-audit/REMEDIATION.md::gate-round": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-15-proportionality-audit/REMEDIATION.md::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/records/2026-11-18-1.0-scope-triage.md::owner-addressed": {
+   "count": 10,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/records/2026-11-18-win-lane.md::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-11-18-win-lane.md::owner-addressed": {
+   "count": 3,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/records/2026-12-09-seed-and-mask-key.md::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-12-09-seed-and-mask-key.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/records/2026-12-09-seed-and-mask-key.md::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/records/2026-12-10-enterprise-readiness-reconciliation.md::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-12-10-enterprise-readiness-reconciliation.md::owner-addressed": {
+   "count": 4,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/records/2026-12-10-enterprise-readiness-reconciliation.md::owner-tag": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/records/2026-12-10-enterprise-readiness-reconciliation.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/2026-12-23-structure-review-pass-2.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/records/lib-l1b2-evidence.md::owner-addressed": {
+   "count": 6,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/records/lib-l3a-evidence.md::agent-name": {
+   "count": 4,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/lib-l4b-evidence.md::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/lib-l4b-evidence.md::gate-round": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/lib-l4b-evidence.md::owner-addressed": {
+   "count": 8,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/records/lib-reframe-2026-11-11.md::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/records/lib-reframe-2026-11-11.md::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/release/gates.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/release/release-readiness.md::owner-name": {
+   "count": 5,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/release/smoke-log.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/2.0-holding.md::owner-tag": {
+   "count": 3,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/corrective/cli-language.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/corrective/file-access.md::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/corrective/leak.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/corrective/platform.md::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/decisions.md::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/decisions.md::owner-addressed": {
+   "count": 4,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/expr-engine.md::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/config.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/config.md::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/connect.md::agent-name": {
+   "count": 4,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/connect.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/connect.md::owner-tag": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/generate.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/generate.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/generate.md::owner-tag": {
+   "count": 11,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/health.md::agent-name": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/health.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/health.md::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/health.md::owner-tag": {
+   "count": 13,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/library.md::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/library.md::gate-round": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/library.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/library.md::owner-tag": {
+   "count": 3,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/library.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/mask.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/mask.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/mask.md::owner-tag": {
+   "count": 28,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/release.md::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/release.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/release.md::owner-addressed": {
+   "count": 5,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/release.md::owner-tag": {
+   "count": 15,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/run.md::agent-name": {
+   "count": 5,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/run.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/run.md::owner-tag": {
+   "count": 24,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/scan.md::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/scan.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/scan.md::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/scan.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/trust.md::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/groups/trust.md::verdict": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/inbox.md::agent-name": {
+   "count": 3,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/inbox.md::owner-addressed": {
+   "count": 7,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/inbox.md::owner-tag": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/platform-parked.md::agent-name": {
+   "count": 6,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/platform-parked.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/platform-parked.md::owner-tag": {
+   "count": 3,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/platform-parked.md::verdict": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/post-1.0-plan.md::owner-addressed": {
+   "count": 3,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/post-1.0-plan.md::owner-tag": {
+   "count": 4,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/release-gates.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/release-gates.md::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/releases-1x.md::agent-name": {
+   "count": 9,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/releases-1x.md::gate-round": {
+   "count": 5,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/releases-1x.md::owner-addressed": {
+   "count": 8,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/releases-1x.md::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/releases-1x/section-2.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/releases-1x/section-3.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/row-detail.md::agent-name": {
+   "count": 12,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/row-detail.md::owner-addressed": {
+   "count": 4,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/row-detail.md::owner-tag": {
+   "count": 12,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/sources.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/roadmap/working-rules.md::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/working-rules.md::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/roadmap/working-rules.md::owner-tag": {
+   "count": 5,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "docs/superpowers/plans/2026-06-26-cli-capability-adds.md::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/superpowers/plans/2026-06-26-cli-capability-adds.md::agent-role": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "docs/superpowers/plans/2026-06-26-cli-capability-adds.md::deny-path": {
+   "count": 1,
+   "reason": "class A path, removed whole by the path slice"
+  },
+  "docs/superpowers/plans/2026-06-26-cli-capability-adds.md::owner-name": {
+   "count": 4,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "packaging_tools/README.md::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "packaging_tools/README.md::owner-name": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "packaging_tools/install/install.ps1::owner-name": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "packaging_tools/install/install.sh::owner-name": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "packaging_tools/licences.toml::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "packaging_tools/licences.toml::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "packaging_tools/licences.toml::owner-tag": {
+   "count": 3,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "packaging_tools/stage_licences.py::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "pyproject.toml::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "scripts/bench/_limits.py::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "scripts/bench/_publish_checks.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "scripts/bench/scenarios.py::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "scripts/dev/sentry_registry.toml::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "scripts/dev/sentry_registry.toml::owner-tag": {
+   "count": 13,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "scripts/qa/image/qa-entry.sh::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "src/decoy/api.py::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "src/decoy/cli/_token_vault.py::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "src/decoy/cli/demo.py::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "src/decoy/cli/exit_codes.py::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "src/decoy/cli/gate/_layers.py::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "src/decoy/cli/library/_errors.py::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "src/decoy/cli/library/_export.py::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "src/decoy/cli/library/_exporting.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "src/decoy/cli/library/_paths.py::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "src/decoy/cli/library/_run_records.py::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "src/decoy/cli/preflight/_capacity.py::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "src/decoy/cli/preflight/_capacity.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "src/decoy/cli/report/__init__.py::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "src/decoy/cli/run/_errors.py::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "src/decoy/cli/validate.py::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "src/decoy/distribution/installer.py::owner-name": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "src/decoy/distribution/release_identity.py::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "src/decoy/distribution/release_identity.py::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "src/decoy/distribution/selfcheck.py::owner-name": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "src/decoy/distribution/targets.py::owner-name": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/e2e/cli_fmt/test_credential_paths.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/delivery_sink/test_sink_batch_fixes.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/delivery_sink/test_sink_batch_identity.py::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/delivery_sink/test_sink_batch_round2.py::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/delivery_sink/test_sink_batch_round2.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/delivery_sink/test_sink_remediation.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/delivery_sink/test_sink_round2.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/delivery_sink/test_sink_round3.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/f31_canary/tables.toml::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/e2e/f31_sinks/test_compile_explain_names.py::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/first_user/test_fit_rows.py::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/e2e/init_scan/test_scaffold.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/init_scan/test_scaffold_sources.py::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/library/test_library_export.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/library/test_library_export.py::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/e2e/library/test_library_l4b_review.py::gate-round": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/library/test_library_ref_review.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/library/test_scan_save.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/library/test_scan_save.py::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/e2e/pre_scan_run/test_run_pre_scan.py::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/project_layout/test_shared_destination_parity.py::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/run_stream/test_chunked_on_pipeline.py::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/test_demo_command.py::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/test_fit_command.py::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/test_info_native.py::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/test_input_refusals.py::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/test_mask_api_native.py::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/test_plan_command.py::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/test_preflight_capacity.py::agent-name": {
+   "count": 6,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/test_preflight_capacity.py::gate-round": {
+   "count": 4,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/test_run_native.py::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/test_unmask_command.py::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/e2e/test_validate_gate.py::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/sentry/_ratchet.py::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/sentry/allowlist-before.json::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/sentry/baselines/f31-canary-exceptions.json::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/sentry/baselines/library-writer-allow.json::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/sentry/cli_text/sink_text/_sink_text.py::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/sentry/cli_text/sink_text/test_sink_untyped_text.py::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/sentry/defects/test_kind_canary.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/sentry/io_policy/outbound/test_outbound_choke_point.py::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/sentry/io_policy/test_library_fs.py::gate-round": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/sentry/io_policy/test_library_writer.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/sentry/io_policy/test_library_writer.py::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/sentry/layout/_no_infer_scan.py::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/sentry/ratchet/_integrity.py::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/sentry/ratchet/test_bounds.py::owner-tag": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/sentry/ratchet/test_integrity.py::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/sentry/ratchet/test_integrity.py::owner-tag": {
+   "count": 4,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/sentry/ratchet/test_moved_keys.py::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/sentry/release/test_bundle_licences.py::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/sentry/release/test_decision_grammar.py::owner-tag": {
+   "count": 9,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/sentry/release/test_journey_ids.py::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/sentry/release/test_retired_name_residual.py::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/sentry/run/test_no_subset_edit.py::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/sentry/run/test_no_subset_edit.py::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/sentry/test_otel_closed.py::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/sentry/test_ratchet_check.py::owner-tag": {
+   "count": 4,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/sentry/test_report_raw_value_isolation.py::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/sentry/test_scan_reader.py::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/unit/bench/test_fixtures.py::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/bench/test_publish.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/distribution/test_release_pins_and_custody.py::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/distribution/test_sign_release_rotation.py::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/library/test_facade.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/library/test_fsck_codes.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/library/test_fsck_links.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/library/test_fsck_review.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/library/test_index_failures.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/library/test_object_names.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/library/test_paths.py::owner-addressed": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/unit/library/test_policy.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/library/test_read_safety.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/library/test_refs.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/library/test_scratch_review.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/library/test_store.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/qa/test_passes.py::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/qa/test_runner.py::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/qa/test_runner.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/qa/test_runner_r2.py::agent-name": {
+   "count": 5,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/qa/test_runner_r2.py::gate-round": {
+   "count": 6,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/release/test_readiness_check.py::owner-name": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/unit/release/test_release_identity.py::owner-addressed": {
+   "count": 2,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/unit/release/test_release_identity.py::owner-tag": {
+   "count": 4,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/unit/test_atomic.py::gate-round": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/test_bundled_examples.py::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/test_display.py::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/test_distribution.py::agent-name": {
+   "count": 4,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/test_distribution.py::owner-name": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
+  "tests/unit/test_gate_layers.py::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/test_native_gate.py::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/test_outbound.py::agent-name": {
+   "count": 2,
+   "reason": "existing review history lines, swept by the content slices"
+  },
+  "tests/unit/test_release_smoke_workflow.py::agent-name": {
+   "count": 1,
+   "reason": "existing review history lines, swept by the content slices"
+  }
+ },
+ "sentry_id": "hygiene"
+}
