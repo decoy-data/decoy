@@ -100,6 +100,28 @@ def test_an_extra_fetch_by_the_online_installer_fails(release, capsys, monkeypat
 
 
 @needs_installer
+def test_an_online_install_that_lays_nothing_down_fails(release, capsys, monkeypatch) -> None:  # noqa: F811
+    # Every expected download happens, then the online installer exits 0 without installing.
+    old = "# 3) quarantine-extract"
+    release.patch_installer(monkeypatch, old, '[ -z "${DECOY_LOCAL_BUNDLE:-}" ] && exit 0\n' + old)
+    _online_failed(release, capsys)
+
+
+@needs_installer
+def test_the_installer_gets_no_curl_configuration_of_the_caller(
+    release,  # noqa: F811
+    capsys,
+    monkeypatch,
+) -> None:
+    monkeypatch.setenv("CURL_HOME", str(release.tmp))
+    old = "need mktemp\n"
+    new = old + '[ -z "${CURL_HOME:-}" ] || die "curl configuration"\n'
+    release.patch_installer(monkeypatch, old, new)
+    rc, _, err = run_smoke(release.argv(), capsys)
+    assert rc == 0, err
+
+
+@needs_installer
 def test_any_fetch_by_the_offline_installer_fails(release, capsys, monkeypatch) -> None:  # noqa: F811
     old = "need mktemp\n"
     new = old + "curl -LsSf https://example.invalid/extra -o /dev/null 2>/dev/null || true\n"

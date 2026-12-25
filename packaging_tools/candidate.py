@@ -74,9 +74,9 @@ SMOKE_STEPS = (
 )
 # The published smoke: the set and the channel document are proved first, then the candidate
 # steps run on the downloaded set, then a second home installs online.
+PUBLISHED_FIRST_STEPS = ("published_set", "channel_document")
 PUBLISHED_STEPS = (
-    "published_set",
-    "channel_document",
+    *PUBLISHED_FIRST_STEPS,
     *SMOKE_STEPS[:-1],
     "online_install",
     SMOKE_STEPS[-1],

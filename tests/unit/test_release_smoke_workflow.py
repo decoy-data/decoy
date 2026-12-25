@@ -456,6 +456,21 @@ def test_version_document_whose_sha256_disagrees_with_the_tarball_is_refused(
 
 
 @needs_host
+def test_the_engine_probe_keeps_only_a_version(candidate_set, capsys, monkeypatch) -> None:
+    monkeypatch.setattr(smoke_candidate._Candidate, "install", lambda self: None)
+    pem = candidate_set.pubkey.read_text()
+    said = "warning: token=CREDENTIAL-SENTINEL\n0.27.0\n"
+    monkeypatch.setattr(
+        smoke_candidate._Candidate,
+        "_bundle_python",
+        lambda self, code: pem if "release_key" in code else said,
+    )
+    rc, summary, err = _run(candidate_set.argv, capsys)
+    assert (rc, summary["steps"]["bundle_key"], summary["engine_version"]) == (1, "fail", "")
+    assert "smoke_engine_version" in err and "CREDENTIAL-SENTINEL" not in err
+
+
+@needs_host
 def test_green_summary_names_every_step_and_the_candidate(
     candidate_set, capsys, monkeypatch
 ) -> None:

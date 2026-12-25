@@ -6,6 +6,9 @@ import json
 import os
 import shlex
 import shutil
+import subprocess
+import tempfile
+from pathlib import Path
 
 import pytest
 from packaging_tools import smoke_install
@@ -15,7 +18,6 @@ from tests.unit.release.smoke_published._published_fixture import (
     script,
 )
 
-pytestmark = needs_installer
 SENTINEL = "https://user:CREDENTIAL-SENTINEL@example.invalid/x"
 
 
@@ -44,6 +46,7 @@ def _silent(release, capsys, argv: list[str]) -> dict:  # noqa: F811
     return json.loads(out)
 
 
+@needs_installer
 @pytest.mark.parametrize("mode", ["published", "local"])
 def test_the_offline_install(release, capsys, monkeypatch, mode: str) -> None:  # noqa: F811
     _failing_tar(release, monkeypatch, "true")
@@ -52,8 +55,51 @@ def test_the_offline_install(release, capsys, monkeypatch, mode: str) -> None:  
     assert summary["steps"]["install"] == "fail"
 
 
+@needs_installer
 def test_the_online_install(release, capsys, monkeypatch) -> None:  # noqa: F811
     _failing_tar(release, monkeypatch, '[ -n "${DECOY_VERSION_URL:-}" ]')
     summary = _silent(release, capsys, release.argv())
     assert summary["steps"]["install"] == "pass"
     assert summary["steps"]["online_install"] == "fail"
+
+
+def _build_smoke_stubs(monkeypatch, work: Path) -> None:
+    """Stand-ins for the build steps of the synthetic smoke, which need a real CPython. The
+    installer and the launcher are real children that write the sentinel and fail."""
+    said = f"echo {SENTINEL}; echo {SENTINEL} >&2; exit 1\n"
+
+    def source(root: Path) -> Path:
+        (root / "source" / "examples").mkdir(parents=True)
+        (root / "source" / "examples" / "generate_example.yaml").write_text("x: 1\n")
+        return root / "source"
+
+    def bundle(python_archive, wheels, out: Path, version: str, key, source) -> None:
+        out.mkdir()
+        name = f"decoy-{version}-linux-x86_64.tar.gz"
+        (out / name).write_bytes(bytes(5_000_002))
+        (out / f"{name}.sig").write_text("sig\n")
+
+    def install(install_sh, *, home, bindir: Path, version_url, pub, extra_env=None):
+        script(bindir / "decoy", said)
+        return subprocess.run(["sh", "-c", said], capture_output=True, text=True)
+
+    monkeypatch.setattr(smoke_install, "_stage_source", source)
+    monkeypatch.setattr(smoke_install, "_stage_wheels", lambda wheels, root: root)
+    monkeypatch.setattr(smoke_install, "_build_cli_wheel", lambda *a: None)
+    monkeypatch.setattr(smoke_install, "_run_build_bundle", bundle)
+    monkeypatch.setattr(smoke_install, "_make_version_doc", lambda *a: None)
+    monkeypatch.setattr(smoke_install, "_make_no_native_bundle", lambda root, dist, key: dist)
+    monkeypatch.setattr(smoke_install, "_install", install)
+    monkeypatch.setattr(tempfile, "tempdir", str(work))
+
+
+def test_the_build_smoke_prints_no_child_output(tmp_path, capsys, monkeypatch) -> None:
+    work = tmp_path / "work"
+    work.mkdir()
+    _build_smoke_stubs(monkeypatch, work)
+    argv = ["--python-archive", str(tmp_path / "a"), "--wheels", str(tmp_path / "w")]
+    assert smoke_install.main(argv) == 1
+    out, err = capsys.readouterr()
+    assert "[FAIL] case1.install -- exit status 1" in out
+    assert "case5.upgrade" in out
+    assert "CREDENTIAL-SENTINEL" not in out + err

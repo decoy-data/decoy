@@ -24,6 +24,7 @@ from packaging_tools._verified_install import (
 from packaging_tools._verified_install import (
     err as _err,
 )
+from packaging_tools.candidate import is_release_version
 from packaging_tools.sign_release import pem_body as _pem_body
 from packaging_tools.smoke_extras import ExtraChecks, run_outputs
 
@@ -94,7 +95,8 @@ class _Candidate(VerifiedInstall, ExtraChecks):
         if pem is None or _pem_body(pem) != _pem_body(self.pub_pem):
             raise StepFailed("smoke_placeholder_key")
         engine = self._bundle_python("import decoy_engine; print(decoy_engine.__version__)")
-        if not engine:
+        # The summary repeats this, so only a version may pass, never other output of the child.
+        if not engine or not is_release_version(engine.strip()):
             raise StepFailed("smoke_engine_version")
         self.engine_version = engine.strip()
 

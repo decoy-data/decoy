@@ -215,6 +215,21 @@ def test_committed_seven_cell_rows_are_kept_and_read_as_local(repo, capsys) -> N
     assert _gate(repo, capsys)[0] == 0
 
 
+def test_the_gate_counts_only_written_rows_of_the_table(repo, capsys) -> None:
+    log = repo / "smoke-log.md"
+    rows = "".join(
+        f"| 2026-12-04 | {'a' * 40} | v0.27.0 | {t} | {SUMS[:16]} | mac-mini | - "
+        f"| published | {DIGEST[:16]} |\n"
+        for t in TARGETS
+    )
+    heading = "## Release candidate smoke\n"
+    log.write_text(log.read_text().replace(heading, heading + "\n" + rows))
+    git(repo, "commit", "-q", "-am", "rows above the table")
+    assert _gate(repo, capsys)[0] == 1
+    log.write_text(log.read_text() + rows.replace("2026-12-04", "-").replace("mac-mini", "-/-"))
+    assert _gate(repo, capsys)[0] == 1
+
+
 def test_the_gate_refuses_an_edited_log(repo, capsys) -> None:
     log = repo / "smoke-log.md"
     log.write_text(log.read_text() + "a note under the table\n")

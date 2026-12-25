@@ -40,8 +40,6 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 _FILE_LIMIT = 1024 * 1024 * 1024
 # The flags of the other two modes, refused so that a mixed command line runs neither.
 _REFUSED = ("--from-dist", "--candidate", "--pubkey", "--python-archive", "--wheels")
-# The steps that run before `candidate.INSTALL_STEPS`: they decide what may reach an installer.
-_FIRST = ("published_set", "channel_document")
 _DOCUMENT = candidate.VERSION_DOCUMENT
 _SIG, _SSHSIG, _ = candidate.SIDECARS
 Serve = Callable[[Path], AbstractContextManager[str]]
@@ -154,6 +152,8 @@ class _Published(_Candidate):
 
     def _env(self, **extra: str) -> dict:
         env = super()._env(**extra)
+        # A curl configuration of the caller's could add a transfer that is not recorded.
+        env.pop("CURL_HOME", None)
         if self._shim is not None:
             env["PATH"] = f"{self._shim}{os.pathsep}{env.get('PATH', os.defpath)}"
             # A caller's ZDOTDIR would otherwise receive a PATH line that names the temp root.
@@ -216,6 +216,17 @@ class _Published(_Candidate):
             raise StepFailed("smoke_online_install_failed")
         if not downloads_expected(set(record.read_text(encoding="utf-8").split()), bundle):
             raise StepFailed("smoke_online_install_failed")
+        # An installer that exits 0 without laying anything down installed nothing.
+        launcher = None
+        with contextlib.suppress(StepFailed):
+            launcher = self._executable("online", "bin", "decoy")
+        if launcher is None:
+            raise StepFailed("smoke_online_install_failed")
+        answer = subprocess.run(
+            [str(launcher), "--version"], cwd=self.root, env=env, capture_output=True, text=True
+        )
+        if answer.returncode != 0 or answer.stdout.strip() != f"decoy {self.release_version}":
+            raise StepFailed("smoke_online_install_failed")
 
 
 def _usage_problem(args: argparse.Namespace, host: str | None) -> str | None:
@@ -243,9 +254,10 @@ def _usage_problem(args: argparse.Namespace, host: str | None) -> str | None:
 
 
 def _run(run: _Published, steps: dict[str, str]) -> None:
-    with verified_install(run, steps, first=_FIRST) as installed:
+    first = candidate.PUBLISHED_FIRST_STEPS
+    with verified_install(run, steps, first=first) as installed:
         # `cleanup`, the last step, is decided after the root is removed.
-        done = len(_FIRST) + len(candidate.INSTALL_STEPS)
+        done = len(first) + len(candidate.INSTALL_STEPS)
         if installed:
             all(run_step(run, step, steps) for step in candidate.PUBLISHED_STEPS[done:-1])
 

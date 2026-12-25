@@ -334,19 +334,15 @@ def main(argv: list[str] | None = None) -> int:
         home = root / "home"
         bindir = root / "bin"
         r = _install(install_sh, home=home, bindir=bindir, version_url=vurl, pub=pub)
-        check(
-            "case1.install",
-            r.returncode == 0,
-            r.stderr.strip().splitlines()[-1] if r.returncode else "",
-        )
+        # No check prints a child's text: a failed download puts the URL in it.
+        check("case1.install", r.returncode == 0, f"exit status {r.returncode}")
         launcher = bindir / "decoy"
         if launcher.exists():
             ver = subprocess.run(
                 [str(launcher), "--version"], env=_bundle_env(), capture_output=True, text=True
             )
-            check(
-                "case1.version", ver.returncode == 0 and "0.1.0" in ver.stdout, ver.stdout.strip()
-            )
+            answered = ver.returncode == 0 and "0.1.0" in ver.stdout
+            check("case1.version", answered, f"exit status {ver.returncode}")
             rundir = root / "run"
             rundir.mkdir()
             shutil.copy(source / "examples" / "generate_example.yaml", rundir / "gen.yaml")
@@ -360,9 +356,8 @@ def main(argv: list[str] | None = None) -> int:
             # A run writes into out/<pipeline>/<run id>/; the payload names the files it wrote.
             outputs = run_outputs(run.stdout, rundir) if run.returncode == 0 else None
             produced = any(path.name == "customers.csv" for path in outputs or [])
-            check(
-                "case1.run", produced, "customers.csv produced" if produced else run.stderr[-200:]
-            )
+            detail = "customers.csv produced" if produced else f"exit status {run.returncode}"
+            check("case1.run", produced, detail)
         else:
             check("case1.version", False, "no launcher")
             check("case1.run", False, "no launcher")
@@ -479,13 +474,9 @@ def _run_upgrade_cases(bindir: Path, doc_url: str, check) -> None:
         [str(launcher), "upgrade", "--url", doc_url], env=env, capture_output=True, text=True
     )
     ver = subprocess.run([str(launcher), "--version"], env=env, capture_output=True, text=True)
-    check(
-        "case5.upgrade",
-        up.returncode == 0 and "0.2.0" in ver.stdout,
-        (up.stdout + up.stderr).strip().splitlines()[-1]
-        if up.returncode or "0.2.0" not in ver.stdout
-        else "0.1.0 -> 0.2.0",
-    )
+    upgraded = up.returncode == 0 and "0.2.0" in ver.stdout
+    detail = "0.1.0 -> 0.2.0" if upgraded else f"exit status {up.returncode}"
+    check("case5.upgrade", upgraded, detail)
     # The rollback-on-injected-failure path is covered deterministically by the unit
     # test tests/unit/test_distribution.py::test_installer_rolls_back_on_post_swap_failure
     # (a real signed bundle + an injected post-swap failure -> current rolls back).

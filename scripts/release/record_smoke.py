@@ -135,15 +135,21 @@ def _is_row(line: str) -> bool:
     return line.startswith("| ") and line.endswith(" |") and len(_cells(line)) in ROW_CELLS
 
 
+def _table_rows(text: str) -> list[str] | None:
+    """The lines of the canonical table after its separator, or None when there is no table."""
+    table = text.split(CANONICAL_HEADING, 1)[1].splitlines()
+    separator = next((i for i, line in enumerate(table) if line.startswith("|---")), None)
+    return None if separator is None else [line for line in table[separator + 1 :] if line]
+
+
 def check_log(current: str, committed: str) -> None:
     """Refuse unless ``current`` is ``committed`` plus canonical rows, with that table last."""
     if not current.startswith(committed) or not committed.endswith("\n"):
         raise Refused("smoke_log_edited", "committed text changed")
     if committed.count(CANONICAL_HEADING) != 1:
         raise Refused("smoke_log_edited", "canonical table missing")
-    table = committed.split(CANONICAL_HEADING, 1)[1].splitlines()
-    separator = next((i for i, line in enumerate(table) if line.startswith("|---")), None)
-    if separator is None or not all(_is_row(line) for line in table[separator + 1 :] if line):
+    rows = _table_rows(committed)
+    if rows is None or not all(map(_is_row, rows)):
         raise Refused("smoke_log_edited", "canonical table is not the last section")
     if not all(_is_row(line) for line in current[len(committed) :].splitlines()):
         raise Refused("smoke_log_edited", "uncommitted lines are not rows")
@@ -192,14 +198,20 @@ def published_gate(args: argparse.Namespace) -> None:
     check_log(current, committed_text(log, args.base_ref))
     wanted = [record["cli_sha"], record["engine_tag"], record["sha256sums_sha256"][:16]]
     found = set()
-    for line in current.split(CANONICAL_HEADING, 1)[1].splitlines():
+    for line in _table_rows(current) or []:
         cells = _cells(line) if _is_row(line) else []
-        if len(cells) == 9 and cells[7:] == ["published", channel]:
+        if len(cells) == 9 and cells[7:] == ["published", channel] and _written(cells):
             if [cells[1], cells[2], cells[4]] == wanted:
                 found.add(cells[3])
     missing = sorted(PLATFORMS - found)
     if missing:
         raise Refused("smoke_not_green", f"no published row for {', '.join(missing)}")
+
+
+def _written(cells: list[str]) -> bool:
+    """True when a row names a date and a run, as every row `record` writes does."""
+    run = cells[5]
+    return bool(_DATE.fullmatch(cells[0]) and (_URL.fullmatch(run) or _LABEL.fullmatch(run)))
 
 
 def _usage(args: argparse.Namespace) -> str | None:

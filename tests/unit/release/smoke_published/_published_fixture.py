@@ -4,8 +4,8 @@ The release set is `_set_fixture.make_set` under the production artifact base, s
 throwaway keys of `release_pins`. `release_net` is replaced by a reader of that set, and `curl`
 on `PATH` is a script that serves the same files for the production URLs, so the committed
 `install.sh` runs for real and nothing leaves the machine. The set's bundles hold a shell
-script as their interpreter, so the installer's own Python steps succeed without doing
-anything, and the smoke steps that need an installed decoy are no-ops.
+script as their interpreter, so the installer's own Python steps succeed and only a launcher
+is written. The smoke steps that need an installed decoy are no-ops.
 """
 
 from __future__ import annotations
@@ -123,6 +123,22 @@ class Published:
         shutil.copyfile(self.fx.path("candidate.json"), self.evidence / "candidate.json")
 
 
+_INTERPRETER = r"""case "$*" in
+  *"first_install --probe"*) ;;
+  *decoy.distribution.first_install*)
+    mkdir -p "$DECOY_BIN_DIR"
+    printf '#!/bin/sh\necho decoy 1.0.0\n' > "$DECOY_BIN_DIR/decoy"
+    chmod 755 "$DECOY_BIN_DIR/decoy" ;;
+esac
+"""
+
+
+def _installs_a_launcher(stage: Path) -> None:
+    """The bundle's interpreter stands in for `first_install`: it writes a launcher that
+    answers `--version`."""
+    script(stage / "python" / "bin" / "python3", _INTERPRETER)
+
+
 def publish(tmp_path: Path, release_pins, monkeypatch, *, created: dt.datetime = NOW) -> Published:
     checkout = tmp_path / "checkout"
     checkout.mkdir()
@@ -133,6 +149,8 @@ def publish(tmp_path: Path, release_pins, monkeypatch, *, created: dt.datetime =
     fx = make_set(tmp_path, release_pins, base=release_identity.ARTIFACT_BASE)
     policy = document_policy(created, PriorChannel.first_release())
     fx.serial, fx.generated = policy.serial, policy.generated
+    for target in TARGETS:
+        fx.make_bundle(target, mutate=_installs_a_launcher)
     fx.refresh("primaries")
 
     inputs = tmp_path / "inputs"
