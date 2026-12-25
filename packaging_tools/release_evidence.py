@@ -37,9 +37,10 @@ from packaging_tools.release_expectations import (
 SIGN_SCHEMA = "decoy-release-sign-inputs/v1"
 EVIDENCE_SCHEMA = "decoy-release-evidence/v1"
 _HEAD = "sign-inputs.json"
-_PRIOR = "prior/version.json"
+_PRIOR_DIR = "prior/"
+_PRIOR = _PRIOR_DIR + "version.json"
 _PRIOR_SIG = _PRIOR + ".sig"
-_SIGNER = "prior/signer.pub.pem"
+_SIGNER = _PRIOR_DIR + "signer.pub.pem"
 _SIGN_DIR = "sign-inputs/"
 _RUN = "run.json"
 _BUILD_FILES = ("manifest.json", "sbom.cdx.json")
@@ -99,41 +100,43 @@ class Evidence:
         return ReleaseExpectations(self.version, self.identity, policy, self.manifests, self.sboms)
 
 
-def _invalid() -> ValueError:
+def refused() -> ValueError:
+    """The one place ``release_evidence_invalid`` is made. Raise it outside an ``except`` block."""
     return ValueError("release_evidence_invalid")
 
 
-def _read_tree(root: Path, prefix: str = "") -> dict[str, bytes]:
+def _walk(root: Path, prefix: str = "") -> dict[str, bytes]:
     """Every regular file under ``root`` by its relative path. A link, a special file or an empty
     directory is refused, so an exact comparison of the names covers the whole tree."""
     files: dict[str, bytes] = {}
     with os.scandir(root) as entries:
         found = list(entries)
     if prefix and not found:
-        raise _invalid()
+        raise refused()
     for entry in found:
         if entry.is_dir(follow_symlinks=False):
-            files |= _read_tree(Path(entry.path), f"{prefix}{entry.name}/")
+            files |= _walk(Path(entry.path), f"{prefix}{entry.name}/")
         elif entry.is_file(follow_symlinks=False):
             files[prefix + entry.name] = Path(entry.path).read_bytes()
         else:
-            raise _invalid()
+            raise refused()
     return files
 
 
-def _tree(root: Path) -> dict[str, bytes]:
+def read_tree(root: Path) -> dict[str, bytes]:
+    """`_walk` over ``root``, with every failure as the one refusal."""
     try:
-        return _read_tree(Path(root))
+        return _walk(Path(root))
     except (OSError, ValueError, RecursionError):
         pass  # refused below
-    raise _invalid()
+    raise refused()
 
 
-def _write_tree(out: Path, files: Mapping[str, bytes]) -> None:
+def write_tree(out: Path, files: Mapping[str, bytes]) -> None:
     """Put ``files`` at ``out``, where nothing may exist yet, not even an empty directory or a
     link, in one rename: a write that stops half way leaves nothing, so it can be run again."""
     if os.path.lexists(out):
-        raise _invalid()
+        raise refused()
     staged = None
     try:
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -149,7 +152,7 @@ def _write_tree(out: Path, files: Mapping[str, bytes]) -> None:
     finally:
         if staged is not None:
             shutil.rmtree(staged, ignore_errors=True)
-    raise _invalid()
+    raise refused()
 
 
 def _record(data: bytes, schema: str, fields: set[str]) -> dict[str, Any]:
@@ -157,15 +160,15 @@ def _record(data: bytes, schema: str, fields: set[str]) -> dict[str, Any]:
     release version and a creation time in the document's time format."""
     value = candidate_mod.strict_json(data)
     if not isinstance(value, dict) or set(value) != fields or value["schema"] != schema:
-        raise _invalid()
+        raise refused()
     run_id, version = value["run_id"], value["version"]
     if type(run_id) is not int or run_id < 1:
-        raise _invalid()
+        raise refused()
     if type(version) is not str or not candidate_mod.is_release_version(version):
-        raise _invalid()
+        raise refused()
     created = value["created_at"]
     if type(created) is not str or _time(created).strftime(vd.TIME_FORMAT) != created:
-        raise _invalid()
+        raise refused()
     return value
 
 
@@ -173,38 +176,58 @@ def _time(text: str) -> _dt.datetime:
     return _dt.datetime.strptime(text, vd.TIME_FORMAT).replace(tzinfo=_dt.timezone.utc)
 
 
-def _head(files: Mapping[str, bytes]) -> tuple[dict[str, Any], str | None]:
-    """The checked `sign-inputs.json` and the old signer key, with the file set it implies."""
+def prior_files(live: channel_document.Live | None) -> dict[str, bytes]:
+    """The `prior/` folder of a live document by relative name. None has no folder."""
+    if live is None:
+        return {}
+    files = {_PRIOR: live.document, _PRIOR_SIG: live.signature}
+    if live.signer_pem is not None:
+        files[_SIGNER] = live.signer_pem.encode("ascii")
+    return files
+
+
+def prior_from_files(files: Mapping[str, bytes]) -> channel_document.Live | None:
+    """The live document in the `prior/` names of ``files``, authenticated again, or None when
+    there are none. Other names are the caller's to check."""
+    found = {name for name in files if name.startswith(_PRIOR_DIR)}
+    if not found:
+        return None
+    if found - {_SIGNER} != {_PRIOR, _PRIOR_SIG}:
+        raise refused()
+    document, signature = files[_PRIOR], files[_PRIOR_SIG]
+    signer = None
+    if _SIGNER in found:
+        if not files[_SIGNER].isascii():
+            raise refused()
+        signer = files[_SIGNER].decode("ascii")
+    prior = channel_document.authenticate_prior(document, signature, previous_pem=signer)
+    # A signer file beside a document the committed key signed is a file too many.
+    if signer is not None and vd.verify_document(
+        document,
+        signature.decode("ascii").strip(),
+        expected_public_pem=candidate_mod.committed_pins().main_pem,
+    ):
+        raise refused()
+    return channel_document.Live(document, signature, signer, prior)
+
+
+def _head(files: Mapping[str, bytes]) -> dict[str, Any]:
+    """The checked `sign-inputs.json`."""
     try:
         head = _record(files[_HEAD], SIGN_SCHEMA, _SIGN_FIELDS)
         first = head["first_release"]
-        signer = files[_SIGNER].decode("ascii") if _SIGNER in files else None
-        wanted = {_HEAD}
-        if first is False:
-            wanted |= {_PRIOR, _PRIOR_SIG} | ({_SIGNER} if signer is not None else set())
-        elif first is not True or not channel_document.is_first_release(head["version"]):
-            raise _invalid()
-        if set(files) == wanted:
-            return head, signer
+        if first is False or (first is True and channel_document.is_first_release(head["version"])):
+            return head
     except (ValueError, KeyError, TypeError, RecursionError):
         pass  # refused below
-    raise _invalid()
+    raise refused()
 
 
 def _sign_inputs(files: Mapping[str, bytes]) -> SignInputs:
-    head, signer = _head(files)
-    live = None
-    if not head["first_release"]:
-        document, signature = files[_PRIOR], files[_PRIOR_SIG]
-        prior = channel_document.authenticate_prior(document, signature, previous_pem=signer)
-        # A signer file beside a document the committed key signed is a file too many.
-        if signer is not None and vd.verify_document(
-            document,
-            signature.decode("ascii").strip(),
-            expected_public_pem=candidate_mod.committed_pins().main_pem,
-        ):
-            raise _invalid()
-        live = channel_document.Live(document, signature, signer, prior)
+    head = _head(files)
+    live = prior_from_files(files)
+    if (live is None) is not head["first_release"] or set(files) != {_HEAD, *prior_files(live)}:
+        raise refused()
     return SignInputs(head["run_id"], head["version"], _time(head["created_at"]), live)
 
 
@@ -218,13 +241,7 @@ def _sign_files(
         "created_at": created_at,
         "first_release": live is None,
     }
-    files = {_HEAD: signing.canonical_bytes(head)}
-    if live is not None:
-        files[_PRIOR] = live.document
-        files[_PRIOR_SIG] = live.signature
-        if live.signer_pem is not None:
-            files[_SIGNER] = live.signer_pem.encode("ascii")
-    return files
+    return {_HEAD: signing.canonical_bytes(head)} | prior_files(live)
 
 
 def write_sign_inputs(
@@ -240,14 +257,14 @@ def write_sign_inputs(
     if live is None and not channel_document.is_first_release(version):
         channel_document.refuse_unreadable()
     if created_at.utcoffset() != _dt.timedelta(0):
-        raise _invalid()
+        raise refused()
     files = _sign_files(run_id, version, created_at.strftime(vd.TIME_FORMAT), live)
     _sign_inputs(files)  # nothing is written that the loader would refuse
-    _write_tree(Path(out), files)
+    write_tree(Path(out), files)
 
 
 def load_sign_inputs(directory: Path) -> SignInputs:
-    return _sign_inputs(_tree(directory))
+    return _sign_inputs(read_tree(directory))
 
 
 def _evidence_names(sign_files: Mapping[str, bytes]) -> set[str]:
@@ -269,7 +286,7 @@ def _evidence(files: Mapping[str, bytes]) -> Evidence:
     inputs = _sign_inputs(sign_files)
     try:
         if set(files) != _evidence_names(sign_files):
-            raise _invalid()
+            raise refused()
         run = _record(files[_RUN], EVIDENCE_SCHEMA, _RUN_FIELDS)
         approved = files[candidate_mod.CANDIDATE_NAME]
         record = candidate_mod.check_candidate(candidate_mod.strict_json(approved))
@@ -283,7 +300,7 @@ def _evidence(files: Mapping[str, bytes]) -> Evidence:
             == (who.cli_sha, who.engine_tag, who.engine_commit)
         )
         if not agrees:
-            raise _invalid()
+            raise refused()
         targets = sorted(candidate_mod.release_targets())
         return Evidence(
             inputs.run_id,
@@ -297,7 +314,7 @@ def _evidence(files: Mapping[str, bytes]) -> Evidence:
         )
     except (ValueError, KeyError, TypeError, RecursionError):
         pass  # refused below
-    raise _invalid()
+    raise refused()
 
 
 def write_evidence(
@@ -311,7 +328,7 @@ def write_evidence(
     """Write the evidence of one run. ``build`` maps each release target to its unpacked
     `evidence-<target>` directory and ``candidate`` is the approved `candidate.json`."""
     if set(build) != candidate_mod.release_targets():
-        raise _invalid()
+        raise refused()
     created = sign_inputs.created_at.strftime(vd.TIME_FORMAT)
     sign_files = _sign_files(sign_inputs.run_id, sign_inputs.version, created, sign_inputs.live)
     run = {
@@ -326,9 +343,9 @@ def write_evidence(
     files = {_RUN: signing.canonical_bytes(run)}
     files |= {_SIGN_DIR + name: data for name, data in sign_files.items()}
     for target, directory in build.items():
-        found = _tree(directory)
+        found = read_tree(directory)
         if set(found) != set(_BUILD_FILES):
-            raise _invalid()
+            raise refused()
         files[f"manifests/{target}.json"] = found[_BUILD_FILES[0]]
         files[f"sboms/{target}.cdx.json"] = found[_BUILD_FILES[1]]
     approved = None
@@ -337,11 +354,11 @@ def write_evidence(
     except OSError:
         pass  # refused below
     if approved is None:
-        raise _invalid()
+        raise refused()
     files[candidate_mod.CANDIDATE_NAME] = approved
     _evidence(files)  # nothing is written that the loader would refuse
-    _write_tree(Path(out), files)
+    write_tree(Path(out), files)
 
 
 def load_evidence(directory: Path) -> Evidence:
-    return _evidence(_tree(directory))
+    return _evidence(read_tree(directory))

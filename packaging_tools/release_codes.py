@@ -91,6 +91,12 @@ class ReleaseCode(enum.Enum):
     # scripts/release/_rel_publish.py: the publish order and the public byte check.
     publish_digest_mismatch = "publish_digest_mismatch"
     publish_asset_unavailable = "publish_asset_unavailable"
+    # scripts/release/_rel_run.py and _rel_version.py: the dispatched run and its documents.
+    run_identity_mismatch = "run_identity_mismatch"
+    publish_prerelease_refused = "publish_prerelease_refused"
+    publish_version_refused = "publish_version_refused"
+    rollback_refused = "rollback_refused"
+    rollback_key_rotated = "rollback_key_rotated"
 
 
 _VALUES = frozenset(member.value for member in ReleaseCode)

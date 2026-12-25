@@ -24,10 +24,11 @@ _DIGEST = re.compile(r"[0-9a-f]{64}")
 _SIG, _SSHSIG, _ = candidate.SIDECARS
 _RECORD = candidate.CANDIDATE_NAME
 # The files of a set that `SHA256SUMS` does not list.
-_UNLISTED = (candidate.SUMS_NAME, _RECORD, _RECORD + _SIG, _RECORD + _SSHSIG)
+UNLISTED = (candidate.SUMS_NAME, _RECORD, _RECORD + _SIG, _RECORD + _SSHSIG)
 
 
-def _mismatch() -> ValueError:
+def mismatch() -> ValueError:
+    """The one place ``release_inventory_mismatch`` is made."""
     return ValueError("release_inventory_mismatch")
 
 
@@ -53,7 +54,7 @@ def _inventory(version: object, files: object) -> Inventory:
         or set(files) != set(candidate.expected_release_set(version, candidate.release_targets()))
         or not all(isinstance(v, str) and _DIGEST.fullmatch(v) for v in files.values())
     ):
-        raise _mismatch()
+        raise mismatch()
     return Inventory(version, files)
 
 
@@ -66,7 +67,7 @@ def _digests(directory: Path) -> dict[str, str]:
             return {name: manifest_mod.sha256_file(Path(directory) / name) for name in found}
     except OSError:
         pass  # refused below
-    raise _mismatch()
+    raise mismatch()
 
 
 def write_inventory(dist: Path, out: Path) -> str:
@@ -75,18 +76,18 @@ def write_inventory(dist: Path, out: Path) -> str:
     so bytes that changed after the caller's own check are refused."""
     found = _digests(dist)
     try:
-        inventory = from_release({name: (Path(dist) / name).read_bytes() for name in _UNLISTED})
+        inventory = from_release({name: (Path(dist) / name).read_bytes() for name in UNLISTED})
     except OSError:
         inventory = None
     if inventory is None or found != dict(inventory.files):
-        raise _mismatch()
+        raise mismatch()
     data = inventory.to_bytes()
     try:
         sign_release.write_atomic(out, data)
         return hashlib.sha256(data).hexdigest()
     except OSError:
         pass  # refused below
-    raise _mismatch()
+    raise mismatch()
 
 
 def load_inventory(path: Path, *, sha256: str) -> Inventory:
@@ -103,7 +104,7 @@ def load_inventory(path: Path, *, sha256: str) -> Inventory:
                 return _inventory(value["version"], value["files"])
     except (OSError, ValueError, KeyError, TypeError, RecursionError):
         pass  # refused below
-    raise _mismatch()
+    raise mismatch()
 
 
 def from_release(files: Mapping[str, bytes]) -> Inventory:
@@ -113,7 +114,7 @@ def from_release(files: Mapping[str, bytes]) -> Inventory:
     32 digests."""
     public_pem = candidate.committed_pins().main_pem
     try:
-        if set(files) == set(_UNLISTED) and channel_document.signed_by(
+        if set(files) == set(UNLISTED) and channel_document.signed_by(
             files[_RECORD], files[_RECORD + _SIG], files[_RECORD + _SSHSIG], public_pem
         ):
             record = candidate.check_candidate(candidate.strict_json(files[_RECORD]))
@@ -121,15 +122,22 @@ def from_release(files: Mapping[str, bytes]) -> Inventory:
             listing = candidate.parse_sums(sums.decode("utf-8"))
             if hashlib.sha256(sums).hexdigest() == record["sha256sums_sha256"] and not set(
                 listing
-            ) & set(_UNLISTED):
-                own = {name: hashlib.sha256(files[name]).hexdigest() for name in _UNLISTED}
+            ) & set(UNLISTED):
+                own = {name: hashlib.sha256(files[name]).hexdigest() for name in UNLISTED}
                 return _inventory(record["cli_version"], listing | own)
     except (OSError, ValueError, KeyError, TypeError, RecursionError):
         pass  # refused below
-    raise _mismatch()
+    raise mismatch()
 
 
 def check_files(directory: Path, inventory: Inventory) -> None:
     """Refuse ``directory`` unless it holds exactly the inventory's files with its bytes."""
     if _digests(directory) != dict(inventory.files):
-        raise _mismatch()
+        raise mismatch()
+
+
+def check_sealed(inventory: Inventory, version: str, sealed: bytes) -> None:
+    """Refuse unless ``inventory`` is of ``version`` and ``sealed`` is its `version.json`."""
+    name = candidate.VERSION_DOCUMENT
+    if inventory.version != version or inventory.files[name] != hashlib.sha256(sealed).hexdigest():
+        raise mismatch()
