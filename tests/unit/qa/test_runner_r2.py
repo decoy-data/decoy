@@ -1,4 +1,4 @@
-"""AT-28, review rounds 2 and 3: the output gate, the key scan, the pass identity and the replay
+"""AT-28: the output gate, the key scan, the pass identity and the replay
 binary of the matrix runner. The helpers and the `world` fixture are in `test_runner.py`."""
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ from tests.unit.qa.test_runner import world as _world
 
 world = _world  # the fixture, shared with `test_runner.py`
 
-# Review round 2 (Codex R2 at bfc20c7e) --------------------------------------------------------
+# Regressions, first group ---------------------------------------------------------------------
 
 
 def manifest(stamp: str, rows: int = 1) -> bytes:
@@ -175,7 +175,7 @@ def test_a_checker_that_raises_blocks_the_cell_instead_of_passing_it(world, monk
     assert runner.run_matrix(world, runlist(MASK, entry(0)), good(world)) == {"mask-000": "blocked"}
 
 
-# Review round 3 (Codex R3 at 609b1f4e) --------------------------------------------------------
+# Regressions, second group --------------------------------------------------------------------
 
 
 def test_r3_1_a_direct_replay_runs_the_verified_binary_not_the_first_decoy_on_path(
@@ -263,7 +263,7 @@ def test_r3_4_a_planted_marker_in_a_passthrough_column_is_not_a_pass_secret() ->
     assert runner.secrets_of(needles) == (b"real-pass-secret",)
 
 
-# Review round 4 (Codex R4 at b8d126dd) --------------------------------------------------------
+# Regressions, third group ---------------------------------------------------------------------
 
 RUN = "out/pipeline/20260101T000000000000Z-0a0b0c0d"
 
@@ -327,7 +327,7 @@ def test_r4_2_a_delivered_parquet_is_scanned_next_to_an_empty_same_name_file(
     assert checks._secret_scan(ex, {}, [b"pass-secret-0042"])
 
 
-# Review round 6 (Codex R6 at 5a21398a) --------------------------------------------------------
+# Regressions, fourth group --------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("sibling", ["out/other/20260101T000000000000Z-0a0b0c0d", "out/other"])
@@ -355,7 +355,7 @@ def test_r6_an_empty_or_pipeline_only_sibling_under_out_is_misplaced_output(
     assert ("I4", "misplaced-output") in {(v.invariant, v.kind) for v in found}
 
 
-# Review round 7 (Codex R7 at eb88af83) --------------------------------------------------------
+# Regressions, fifth group ---------------------------------------------------------------------
 
 
 def test_r7_1_the_layout_inventory_covers_a_real_one_table_run(world, tmp_path) -> None:

@@ -306,7 +306,7 @@ def test_report_diff_require_data_hard_fails_on_missing(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 # D6b: a referenced output file EXISTS but is corrupt/unreadable.
 #
-# Regression for the final-gate finding: the data-level boundary caught only a
+# Regression: the data-level boundary caught only a
 # missing parquet READER (RuntimeError), so a corrupt parquet raised
 # ArrowInvalid (a ValueError) straight out of `report diff --json`, crashing
 # with a traceback and producing no JSON. A present-but-unreadable file must

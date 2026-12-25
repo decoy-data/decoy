@@ -435,7 +435,7 @@ def test_documented_commands_run(tmp_path):
     assert (root / "sbom.cdx.json").is_file()
 
 
-# --- round 2: run-time isolation (class A) -----------------------------------
+# --- run-time isolation ------------------------------------------------------
 
 _SHA = "ab" * 32
 
@@ -606,7 +606,7 @@ def test_cdpath_does_not_redirect_or_pollute_the_script_directory(tmp_path):
     assert out.is_file()
 
 
-# --- round 2: arguments and project metadata ----------------------------------
+# --- arguments and project metadata -------------------------------------------
 
 
 def test_extra_positional_arguments_are_refused(tmp_path):
@@ -664,7 +664,7 @@ def test_missing_project_metadata_fails_closed(tmp_path, how):
     assert not out.exists()
 
 
-# --- round 2: checker versus parser (class B) ----------------------------------
+# --- checker versus parser -----------------------------------------------------
 
 _GRAMMAR = "non-public source or unsupported requirement"
 # Every separator str.splitlines() honours beyond "\n", plus non-printable / non-ASCII text.

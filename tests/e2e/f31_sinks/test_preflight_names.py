@@ -1,4 +1,4 @@
-"""AC1d round 2: a credential URL in a name position never reaches a check, a location or a loader error.
+"""AC1d: a credential URL in a name position never reaches a check, a location or a loader error.
 
 Each case plants a URL with a user and a password where the config or the program puts a word of
 its own: the connector in a `.decoy` file, and a `sources` key. The password must be absent from
@@ -72,7 +72,7 @@ def test_a_source_key_with_credentials_is_withheld_in_names_and_locations(
     as_json, human = _both(["validate", "preflight", str(config)])
     for result in (as_json, human):
         assert PW not in result.output
-    # A credential source key is refused where it enters (round 11), so no check names it.
+    # A credential source key is refused where it enters, so no check names it.
     doc = json.loads(as_json.output)
     assert as_json.exit_code != 0 and "config.table_name_refused" in as_json.output
     assert not [c for c in doc.get("checks", []) if c["name"].startswith("source.")]
@@ -156,7 +156,7 @@ def test_a_format_mismatch_under_a_target_key_is_withheld(tmp_path: Path) -> Non
     as_json, human = _both(["validate", str(config)])
     for result in (as_json, human):
         assert PW not in result.output
-    # The credential key is refused at load (round 11), before any format or suffix check.
+    # The credential key is refused at load, before any format or suffix check.
     assert "config.table_name_refused" in as_json.output, as_json.output
 
 
@@ -208,7 +208,7 @@ def test_a_namespace_key_in_convert_is_withheld(tmp_path: Path) -> None:
 
 
 def test_a_source_keyed_bearer_is_withheld_in_the_message(tmp_path: Path) -> None:
-    """Finding 4: the typed message slot applies the same rule as the location."""
+    """The typed message slot applies the same rule as the location."""
     key = "Bearer abcdef.abcdefghijklmnop"
     config = _config(
         tmp_path, key, {"type": "file", "path": "missing.csv", "format": "csv", "has_header": True}

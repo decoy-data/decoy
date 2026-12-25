@@ -7,7 +7,7 @@ only chooses the records, hands over their raw verified envelopes (`Library.get(
 a typed view) in link order (every link target before the record that links to it), names the
 refs, and writes the lines through the atomic writer's user-path form (0600).
 
-Owner decision (2026-11-12): the codec's behavior is accepted. A default export withholds the
+Decided 2026-11-12: the codec's behavior is accepted. A default export withholds the
 records this version cannot strip (an unknown kind, or a payload with fields this version does
 not know) and names them in the header's `withheld_records`; `--keep-paths` exports every record
 byte for byte. Scratch is never read. Job logs do not exist until L5b, so `--include-logs`

@@ -5,7 +5,7 @@ read a `scan_schema` key (subscript, `.get`, `in`, or a comparison against it) o
 `records.decode`, which is how a `scan-set` record envelope would be opened. Writing the key
 into a dict literal (the `--json` envelope) is not a read.
 
-One exact-file exemption, for `records.decode` only (owner decision 2026-11-11, LIB L1b.2):
+One exact-file exemption, for `records.decode` only (decided 2026-11-11, LIB L1b.2):
 `cli/library/_store.py`, the record library's one reader (`Library.get`). It returns the engine's
 typed record for every kind and verifies the id rule; it never reads a `scan_schema` key, which
 stays an offender there too. Any other library module or file that decodes is still red.

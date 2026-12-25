@@ -1,7 +1,7 @@
-"""C2b fix round 2: one resolved record per batch entry, owner-only stages, the commit order,
+"""C2b: one resolved record per batch entry, owner-only stages, the commit order,
 interrupts after the commit, the writers' destination rules and a withheld `--integrity-out`.
 
-Each case names the Codex round-1 finding it pins (F1 to F7). They use only the stage's own
+Each case names the defect it pins (F1 to F7). They use only the stage's own
 surface (`BatchStage`) or a CLI run, so they read the same on any head.
 """
 

@@ -18,7 +18,7 @@ old integrity check group, and `vault info` into this one noun. The relocated
 bodies are reused verbatim; their engine deps stay lazy-imported inside each
 body.
 
-RAW-VALUE ISOLATION (Dennis review note, cli-first-capability-guide.md L534-538):
+RAW-VALUE ISOLATION (cli-first-capability-guide.md L534-538):
 
   Reports build from evidence-safe data only. The manifest already excludes
   raw row values (strategy names + fingerprints + metadata only), so rendering

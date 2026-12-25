@@ -542,7 +542,7 @@ def test_a_refused_replace_off_windows_is_a_plain_write_failure(
     assert caught.value.code == _atomic.ATOMIC_WRITE_FAILED
 
 
-# -- review round 2 on #206: only a sharing or lock violation is busy ---------------------------
+# -- #206: only a sharing or lock violation is busy ---------------------------------------------
 
 
 @pytest.mark.parametrize("winerror", [32, 33])  # ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION

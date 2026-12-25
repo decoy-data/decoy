@@ -119,7 +119,7 @@ def test_a_symlinked_policy_file_is_refused(root: Path, tmp_path: Path) -> None:
     assert caught.value.fields == ()
 
 
-# -- review round 1 on #206, item 4: the one marker reader --------------------------------------
+# -- #206: the one marker reader ----------------------------------------------------------------
 
 
 def test_the_policy_is_read_by_the_one_owned_yaml_reader(

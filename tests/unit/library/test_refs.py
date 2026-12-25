@@ -365,7 +365,7 @@ def test_a_ref_held_open_on_windows(root: Path) -> None:
     assert caught.value.code == LIBRARY_BUSY
 
 
-# -- review round 1 on #206 ---------------------------------------------------------------------
+# -- #206 ---------------------------------------------------------------------------------------
 
 
 def test_a_staging_failure_is_never_reported_as_busy(

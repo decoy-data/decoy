@@ -286,7 +286,7 @@ def is_dated_owner_decision(text: object) -> bool:
 
 
 def decision_problem(text: object) -> str | None:
-    """``None`` for an acceptable dated owner decision, else the fixed text."""
+    """``None`` for an acceptable dated decision, else the fixed text."""
     if not is_dated_owner_decision(text) or weak_reason(str(text).split(" ", 2)[2]):
         return _DECISION_TEXT
     return None

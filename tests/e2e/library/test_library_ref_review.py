@@ -1,4 +1,4 @@
-"""`decoy library ref` and the command group's one error path (review round 1 on #215).
+"""`decoy library ref` and the command group's one error path (#215).
 
 - V1 1: a ref never points at a record of another kind: `library ref scan-set/main <a
   sample-run id>` exits 1 with `ref_kind_mismatch` and writes no ref file; a committed ref that
@@ -7,9 +7,9 @@
   would have replaced outside the library is unchanged.
 - V1 3: a ref read through a linked `refs/<kind>` or scope folder is refused; the outside file
   is never reported as a ref.
-- DESIGN 4: `path`, `fsck`, `list`, `show`, `diff` and `ref` share one root, error and exit
+- `path`, `fsck`, `list`, `show`, `diff` and `ref` share one root, error and exit
   path: the same library error exits with the same code from each, through the one emitter.
-- DESIGN 5: `_resolve` uses `_paths.record_prefix`, the one id-prefix rule.
+- `_resolve` uses `_paths.record_prefix`, the one id-prefix rule.
 """
 
 from __future__ import annotations
@@ -127,7 +127,7 @@ def test_a_ref_read_through_a_linked_folder_is_refused(
         assert "library_path_unsafe" in result.output, args
 
 
-# -- DESIGN 4 -------------------------------------------------------------------------------------
+# -- one root, error and exit path ----------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -180,7 +180,7 @@ def test_a_json_error_is_one_error_object(project: Path, stored: list[str]) -> N
     assert doc["command"] == "library list" and doc["status"] == "error"
 
 
-# -- DESIGN 5 -------------------------------------------------------------------------------------
+# -- one id-prefix rule ---------------------------------------------------------------------------
 
 
 def test_resolve_has_no_second_prefix_rule() -> None:

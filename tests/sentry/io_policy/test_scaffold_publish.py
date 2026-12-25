@@ -4,7 +4,7 @@ The snapshot and the config are one unit. A second write path in `cli/gen/_scaff
 direct `write_text`, `write_local_target`, `open(..., "w")`) could leave a half scaffold, so the
 module may call only `publish_init_files` (the init choke point, which runs the output guard
 and then `publish_local_targets`) to put bytes on disk, and must call it.
-Scope (owner rule 2026-11-06): the spellings a person would write by habit.
+Scope (decided 2026-11-06): the spellings a person would write by habit.
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
-"""Round-2 regressions: a file the command line names that is not usable exits 1, one JSON object.
+"""Regressions: a file the command line names that is not usable exits 1, one JSON object.
 
 The general rule is pinned by `tests/sentry/cli_text/test_parameter_exit_matrix.py`; these are the
-specific commands Codex found exiting 2, printing a URL credential or printing nothing under
+specific commands that exited 2, printing a URL credential or printing nothing under
 `--json`.
 """
 
@@ -146,7 +146,7 @@ def test_a_url_credential_in_the_ci_manifest_argument_is_not_echoed() -> None:
     assert "MARKER_CI_SECRET_7" not in result.stdout
 
 
-# Every spelling of a locator with a credential that Codex found, one per round, plus the plain
+# Every spelling of a locator with a credential that has slipped through, plus the plain
 # forms. The echo rule (`decoy.safe_url.echoable_operand`) shows only an operand that exists on disk,
 # so none of these may show; the marker is the password.
 HOSTILE = [

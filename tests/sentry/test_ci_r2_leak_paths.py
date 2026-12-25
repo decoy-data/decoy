@@ -1,4 +1,4 @@
-"""A10 round 2: the leak paths a stdout/stderr/report scan cannot see.
+"""A10: the leak paths a stdout/stderr/report scan cannot see.
 
 Real-process regressions (a harness drives the real CLI after seeding the failure that a
 real engine or filesystem produces): engine FILE logs, hostile `--output` and

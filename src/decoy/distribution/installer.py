@@ -27,7 +27,7 @@ command is refused rather than queued, so one process can never reclaim the slot
 just made live. ``current`` may point at a ``<version>+<build>`` repair slot; the slot name
 is internal and every user-facing value is the semantic version (`layout.slot_version`).
 
-A ``versions/<version>`` directory is never replaced in place (Cam decision): a first or
+A ``versions/<version>`` directory is never replaced in place: a first or
 different-version install renames the bits into the absent ``versions/<version>``, and a
 same-version repair stages them into a distinct ``versions/<version>+<build>`` and flips
 to that, leaving the live runtime untouched until the flip. The flip is the one atomic

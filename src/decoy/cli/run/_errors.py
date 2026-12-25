@@ -239,7 +239,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
             exc, _mask_secret_guidance.RUN, getattr(ctx, "config_dict", None)
         )
 
-    # PII egress guard (dennis sprint-5 BLOCKER): the raw engine error
+    # PII egress guard: the raw engine error
     # can quote source-row cell values verbatim (see the comment above),
     # so it MUST NOT ride into an outbound notification, which is POSTed
     # to a third-party webhook / Slack / email. Only the exception TYPE

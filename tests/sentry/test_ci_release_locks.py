@@ -190,7 +190,7 @@ def test_a_registered_lock_that_is_missing_or_unregistered_is_found(tmp_path: Pa
     assert any("not registered" in f for f in release_lock_findings(root, POLICY))
 
 
-# Round 1 review findings.
+# Lock shapes the check must accept or refuse.
 BUILD = f"pip install --require-hashes --only-binary :all: --no-deps -r {LOCKS}/build.lock"
 RUNTIME = BUILD.replace("build.lock", "runtime-linux-x86_64.lock")
 
@@ -263,7 +263,7 @@ def test_a_malformed_pin_or_digest_is_found(
     assert any(expected in f for f in release_lock_findings(root, POLICY)), label
 
 
-# Round 2 review findings: allowlist the command shape, no credit under masking, parse locks like pip.
+# Allowlist the command shape, no credit under masking, parse locks like pip.
 @pytest.mark.parametrize(
     "run",
     [

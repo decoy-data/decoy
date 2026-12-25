@@ -1,6 +1,6 @@
 """RUN-STREAM S2a: `decoy run --chunked` is the strict stream of the one `run_pipeline` call.
 
-AT-S2b to AT-S2h, AT-S2j and AT-S2m of the plan (17.5, with the Codex folds of 17.14 and 17.15).
+AT-S2b to AT-S2h, AT-S2j and AT-S2m of the plan (17.5, with the changes in 17.14 and 17.15).
 The digest pin (AT-S2a) is `test_chunked_unified.py`; the read-failure, route-label and progress
 cells (AT-S2i, S2k, S2l) are the existing tests that moved onto this route.
 """

@@ -98,7 +98,7 @@ def test_release_smoke_workflow_does_not_publish() -> None:
     ``twine upload`` (run body) or invoking ``pypa/gh-action-pypi-publish``
     (uses entry) is not.
 
-    Dennis M1 follow-up (2026-06-02, FC-2/OSS.1 merge clearance):
+    Follow-up (2026-06-02, FC-2/OSS.1):
     pre-fix this test only scanned ``run:`` bodies; a step that uses
     the trusted-publish action via ``uses:`` (no ``run:`` body) would
     have slipped past. Now both surfaces gate.

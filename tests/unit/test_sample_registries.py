@@ -1,5 +1,5 @@
 """One owner each for target formats, user-chosen file names and the project library root
-(SAMPLE SC1 review fixes): SAMPLE and result building consume them, never copy them."""
+(SAMPLE SC1): SAMPLE and result building consume them, never copy them."""
 
 from __future__ import annotations
 

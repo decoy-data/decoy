@@ -1,4 +1,4 @@
-"""fsck codes have one registry (review round 1 on #210, DESIGN 8).
+"""fsck codes have one registry (#210).
 
 `decoy.cli.library._fsck_codes` holds every finding, warning and note fsck prints and every
 repair action, each with its level and the one repair it allows; check and repair derive their
