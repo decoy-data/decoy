@@ -1,6 +1,6 @@
 # S2 build plan — the `validate` pre-run gate
 
-Status: build plan, PRE-RELEASE (2026-10-23). Second sprint of the CLI redesign
+Status: record. Build plan, PRE-RELEASE (2026-10-23). Second sprint of the CLI redesign
 (`docs/plans/2026-10-23-cli-redesign-sprints.md`). Operationalizes the design writeup
 `docs/plans/2026-10-23-validate-consolidation-writeup.md` (which this adopts) and extends it to also fold the
 top-level `plan` command. Breaking, pre-GA hard delete.

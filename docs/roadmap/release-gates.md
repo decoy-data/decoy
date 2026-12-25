@@ -18,8 +18,8 @@ Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Path shorthand (`E:`, `C:`, `P
 - **GA-confidentiality freeze (audit packets 11 to 20):** 11.1 and the 12.1 residue land before the
   pre-GA to GA flip (rows 11, 13). 12.2 is closed on the full-frame path; chunked and native paths were
   read, not run. 20.1 is overstated ([findings-register.md](findings-register.md)).
-- **R1-c** signing key and license review (owner and counsel); needed for the first signed
-  release, not before. Engine, native companion and CLI are FSL-1.1-ALv2 (owner decision
+- **R1-c** signing key and license review (maintainer and counsel); needed for the first signed
+  release, not before. Engine, native companion and CLI are FSL-1.1-ALv2 (decided
   2026-11-10); counsel confirms the licensor entity (Decoy Labs LLC is a placeholder until
   the LLC is formed) and a contributor license agreement. Platform `LICENSE-COMMERCIAL.md`, decoy-web
   no LICENSE file.
@@ -27,7 +27,7 @@ Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Path shorthand (`E:`, `C:`, `P
   a filled `release-readiness.md` instance; claims and license checkpoint; docs honesty; local gates
   and the worker-bootstrap gates (R1-d).
 - **Experimental tier:** decide whether the `decoy library` commands ship labelled experimental or frozen
-  (row EXPERIMENTAL-TIER; the Python API and custom providers are already labelled, owner 2026-11-18).
+  (row EXPERIMENTAL-TIER; the Python API and custom providers are already labelled, decided 2026-11-18).
 - Review item (not adopted): a threat model for the CLI installer and upgrade boundary and the local
   token vault.
 
