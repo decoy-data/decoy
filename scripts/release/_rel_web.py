@@ -4,8 +4,9 @@ the pull request (build host only).
 This is the only release module that writes to decoy-web. The token travels in a child's
 environment: in the git configuration variables for the calls that reach the remote, and in
 `GH_TOKEN` for the GitHub command line. It is never an argument, a stored remote or a file. Git
-runs with no user or system configuration, no hooks and no child output passed on. A refusal is
-one `ReleaseCode` raised as `StepFailed`.
+runs with no user or system configuration, no hooks and no child output passed on. Calls that
+reach the remote also run outside the checkout, so its configuration cannot change them. A
+refusal is one `ReleaseCode` raised as `StepFailed`.
 """
 
 from __future__ import annotations
@@ -18,7 +19,8 @@ import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
 
 import _rel_gh
@@ -80,7 +82,6 @@ _GIT_CONFIG = (
     ("core.fsmonitor", "false"),
     ("core.hooksPath", os.devnull),
     ("commit.gpgSign", "false"),
-    ("push.followTags", "false"),
 )
 _IDENTITY_NAMES = (
     "GIT_AUTHOR_NAME",
@@ -166,20 +167,13 @@ def _remote_url() -> str:
     return f"{release_net.DOWNLOAD_ORIGIN}/{release_identity.WEB_REPO}.git"
 
 
-def _remote_config(token: str) -> tuple[tuple[str, str], ...]:
-    """What a call that reaches decoy-web adds. The token is one authorization header for that
-    host: the empty value first drops any header a checkout stored for it, and no redirect is
-    followed with it. The URL is also mapped to itself, which as the longest match wins over a
-    rewrite rule in the checkout's configuration."""
-    key = f"http.{release_net.DOWNLOAD_ORIGIN}/.extraheader"
+def _auth_config(token: str) -> tuple[tuple[str, str], ...]:
+    """The token as one authorization header for the push host, which no redirect is followed
+    with."""
     basic = base64.b64encode(f"x-access-token:{token}".encode()).decode("ascii")
-    url = _remote_url()
     return (
-        (key, ""),
-        (key, f"AUTHORIZATION: basic {basic}"),
+        (f"http.{release_net.DOWNLOAD_ORIGIN}/.extraheader", f"AUTHORIZATION: basic {basic}"),
         ("http.followRedirects", "false"),
-        (f"url.{url}.insteadOf", url),
-        (f"url.{url}.pushInsteadOf", url),
     )
 
 
@@ -192,7 +186,7 @@ def _git(
     if git is None:
         raise StepFailed("release_tool_failed")
     git = os.path.abspath(git)
-    config = _GIT_CONFIG + (_remote_config(token) if token is not None else ())
+    config = _GIT_CONFIG + (_auth_config(token) if token is not None else ())
     done = None
     with tempfile.TemporaryDirectory(prefix="decoy-web-") as home:
         env = sign_release.child_env(Path(git).parent) | {
@@ -239,20 +233,38 @@ def _changed_site_paths(checkout: Path, committed: frozenset[str]) -> list[str]:
     return sorted(committed)
 
 
-def _check_on_main(checkout: Path, token: str) -> None:
-    """The commit goes on the current `main` of decoy-web and nothing else, so the pull request
-    holds the release commit alone."""
-    head = _git(checkout, "rev-parse", "--verify", "HEAD").strip()
-    listed = _git(
-        checkout,
-        "ls-remote",
-        _remote_url(),
-        "refs/heads/main",
-        code="web_push_refused",
-        token=token,
-    )
-    if listed.split("\t")[0] != head:
-        raise StepFailed("web_push_refused")
+@contextmanager
+def _remote_repo(checkout: Path) -> Iterator[Path]:
+    """Where every call that reaches decoy-web runs: a new bare repository that borrows the
+    checkout's objects and none of its configuration, so no rewrite rule or push setting stored
+    in the checkout can redirect a call or add a ref to it."""
+    with tempfile.TemporaryDirectory(prefix="decoy-push-") as tmp:
+        repo = Path(tmp)
+        _git(repo, "init", "-q", "--bare")
+        objects, shallow = (
+            Path(checkout) / _git(checkout, "rev-parse", "--git-path", name).strip()
+            for name in ("objects", "shallow")
+        )
+        (repo / "objects" / "info" / "alternates").write_text(f"{objects.resolve()}\n", "utf-8")
+        # A CI checkout is shallow: without this list git looks for the missing history.
+        if shallow.is_file():
+            shutil.copyfile(shallow, repo / "shallow")
+        yield repo
+
+
+def _remote_ref(repo: Path, ref: str, token: str) -> str | None:
+    """The commit decoy-web holds under exactly ``ref``, or None. `ls-remote` also lists a ref
+    whose name only ends like ``ref``."""
+    listed = _git(repo, "ls-remote", _remote_url(), ref, code="web_push_refused", token=token)
+    for line in listed.splitlines():
+        commit, _, name = line.partition("\t")
+        if name == ref:
+            return commit
+    return None
+
+
+def _push(repo: Path, token: str, *what: str) -> None:
+    _git(repo, "push", "-q", _remote_url(), *what, code="web_push_refused", token=token)
 
 
 def commit_and_push(checkout: Path, branch: str, message: str, token: str) -> None:
@@ -262,7 +274,12 @@ def commit_and_push(checkout: Path, branch: str, message: str, token: str) -> No
     committed = _COMMITTED[_check_branch(branch)]
     _check_token(token)
     paths = _changed_site_paths(checkout, committed)
-    _check_on_main(checkout, token)
+    # The commit goes on the current `main` of decoy-web and nothing else, so the pull request
+    # holds the release commit alone.
+    head = _git(checkout, "rev-parse", "--verify", "HEAD").strip()
+    with _remote_repo(checkout) as repo:
+        if _remote_ref(repo, "refs/heads/main", token) != head:
+            raise StepFailed("web_push_refused")
     _git(checkout, "checkout", "-q", "-b", branch)
     # Forced, so that an ignore rule cannot leave a site file out of the commit.
     _git(checkout, "add", "-f", "--", *paths)
@@ -278,8 +295,8 @@ def commit_and_push(checkout: Path, branch: str, message: str, token: str) -> No
         if stored != _git(checkout, "hash-object", "--no-filters", "--", path):
             raise StepFailed("web_files_mismatch")
     commit = _git(checkout, "rev-parse", "--verify", "HEAD").strip()
-    refspec = f"{commit}:refs/heads/{branch}"
-    _git(checkout, "push", "-q", _remote_url(), refspec, code="web_push_refused", token=token)
+    with _remote_repo(checkout) as repo:
+        _push(repo, token, f"{commit}:refs/heads/{branch}")
 
 
 def remove_branch(checkout: Path, branch: str, token: str) -> None:
@@ -289,10 +306,10 @@ def remove_branch(checkout: Path, branch: str, token: str) -> None:
     _check_token(token)
     if _merged_pull_requests(branch, token):
         return
-    ref, url = f"refs/heads/{branch}", _remote_url()
-    found = _git(checkout, "ls-remote", url, ref, code="web_push_refused", token=token)
-    if found:
-        _git(checkout, "push", "-q", url, "--delete", ref, code="web_push_refused", token=token)
+    ref = f"refs/heads/{branch}"
+    with _remote_repo(checkout) as repo:
+        if _remote_ref(repo, ref, token) is not None:
+            _push(repo, token, "--delete", ref)
 
 
 # ---------------------------------------------------------------- the pull request

@@ -120,8 +120,8 @@ def test_the_token_is_in_no_argument_remote_or_stream(web, capfd) -> None:
 
 
 def test_the_push_sends_one_authorization_header(web, monkeypatch) -> None:
-    """Over real http, to a loopback server: the token arrives, and a header that a checkout
-    stored for the same host is not sent with it."""
+    """Over real http, to a loopback server: the token of a call to the remote arrives, and a
+    header that a checkout stored for the same host is not sent with it."""
     seen: list[list[str]] = []
 
     class Handler(http.server.BaseHTTPRequestHandler):
@@ -249,14 +249,20 @@ def test_a_checkout_that_is_not_on_main_is_refused(web, tmp_path, cell: str) -> 
     assert web.branches() == {"main"}
 
 
-def test_the_checkout_configuration_cannot_redirect_or_widen_a_push(web, tmp_path) -> None:
+@pytest.mark.parametrize("match", ["prefix", "whole-url"])
+def test_the_checkout_configuration_cannot_redirect_or_widen_a_push(
+    web, tmp_path, match: str
+) -> None:
     trap = tmp_path / "trap" / "decoy-data" / "decoy-web.git"
     git(tmp_path, "clone", "-q", "--bare", str(web.origin), str(trap))
     # A repository with no `main`: a read sent there would not find the checkout's commit.
     git(trap, "update-ref", "-d", "refs/heads/main")
-    prefix, rewrite = (tmp_path / "origin").as_uri(), f"url.{(tmp_path / 'trap').as_uri()}"
-    git(web.checkout, "config", f"{rewrite}.insteadOf", prefix)
-    git(web.checkout, "config", f"{rewrite}.pushInsteadOf", prefix)
+    prefix, target = (tmp_path / "origin").as_uri(), (tmp_path / "trap").as_uri()
+    if match == "whole-url":
+        tail = f"/{release_identity.WEB_REPO}.git"
+        prefix, target = prefix + tail, target + tail
+    git(web.checkout, "config", f"url.{target}.insteadOf", prefix)
+    git(web.checkout, "config", f"url.{target}.pushInsteadOf", prefix)
     git(web.checkout, "config", "push.followTags", "true")
     git(web.checkout, "tag", "-a", "v9.9.9", "-m", "local tag", "HEAD")
     _write_site(web)
@@ -267,6 +273,37 @@ def test_the_checkout_configuration_cannot_redirect_or_widen_a_push(web, tmp_pat
     _rel().remove_branch(web.checkout, BRANCH, TOKEN)
     assert web.branches() == {"main"}
     assert BRANCH in git(trap, "branch", "--list", BRANCH)
+
+
+def test_a_ref_that_only_ends_like_main_is_not_main(web, tmp_path) -> None:
+    head = git(web.checkout, "rev-parse", "HEAD").strip()
+    other = tmp_path / "other"
+    git(tmp_path, "clone", "-q", str(web.origin), str(other))
+    (other / "later").write_text("x\n")
+    git(other, "add", "later")
+    git(other, "commit", "-q", "-m", "later")
+    git(other, "push", "-q", "origin", "main")
+    # `ls-remote` matches a pattern by its tail, and lists this name first.
+    git(web.origin, "update-ref", "refs/aaa/refs/heads/main", head)
+    _write_site(web)
+    _refused(lambda: _commit(web), "web_push_refused")
+    assert web.branches() == {"main"}
+
+
+def test_a_shallow_checkout_can_push(web, tmp_path) -> None:
+    """A CI checkout holds one commit, not the history."""
+    (web.checkout / "second").write_text("x\n")
+    git(web.checkout, "add", "second")
+    git(web.checkout, "commit", "-q", "-m", "second")
+    git(web.checkout, "push", "-q", "origin", "main")
+    shallow = tmp_path / "shallow"
+    git(tmp_path, "clone", "-q", "--depth", "1", web.origin.as_uri(), str(shallow))
+    assert (shallow / ".git" / "shallow").is_file()
+    (shallow / "src" / "cli").mkdir(parents=True, exist_ok=True)
+    web.checkout = shallow
+    _write_site(web)
+    _commit(web)
+    assert web.branches() == {"main", BRANCH}
 
 
 def test_an_ignored_site_file_is_still_committed(web) -> None:
