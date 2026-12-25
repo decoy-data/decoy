@@ -325,10 +325,6 @@
    "count": 1,
    "reason": "existing review history lines, swept by the content slices"
   },
-  "src/decoy/api.py::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
   "src/decoy/cli/_token_vault.py::agent-name": {
    "count": 1,
    "reason": "existing review history lines, swept by the content slices"
@@ -337,71 +333,11 @@
    "count": 1,
    "reason": "existing review history lines, swept by the content slices"
   },
-  "src/decoy/cli/exit_codes.py::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "src/decoy/cli/gate/_layers.py::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "src/decoy/cli/library/_errors.py::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "src/decoy/cli/library/_export.py::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "src/decoy/cli/library/_exporting.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "src/decoy/cli/library/_paths.py::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "src/decoy/cli/library/_run_records.py::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "src/decoy/cli/preflight/_capacity.py::agent-name": {
-   "count": 2,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "src/decoy/cli/preflight/_capacity.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "src/decoy/cli/report/__init__.py::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "src/decoy/cli/run/_errors.py::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
   "src/decoy/cli/validate.py::agent-name": {
    "count": 1,
    "reason": "existing review history lines, swept by the content slices"
   },
-  "src/decoy/distribution/installer.py::owner-name": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "src/decoy/distribution/release_identity.py::owner-addressed": {
-   "count": 2,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
   "src/decoy/distribution/release_identity.py::owner-tag": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "src/decoy/distribution/selfcheck.py::owner-name": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "src/decoy/distribution/targets.py::owner-name": {
    "count": 1,
    "reason": "existing owner text lines, swept by the content slices"
   },

@@ -7,7 +7,7 @@ so no `OSError` is chained as `__cause__` or `__context__`.
 
 Codes the engine registry holds are imported from `decoy_engine.reasons`, never copied
 (tests/sentry/test_engine_reason_code_copies.py). The library-only codes below are CLI constants
-(re-FRAME owner answer Q4): they are printed, never written into a job-log event.
+(re-FRAME): they are printed, never written into a job-log event.
 """
 
 from __future__ import annotations

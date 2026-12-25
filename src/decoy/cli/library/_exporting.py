@@ -6,7 +6,7 @@ link order. It refuses while any entry is unexplained (`library_unexplained_entr
 it cannot verify would otherwise be silently missing from an export that reports success. The
 destination is checked by `_fs.write_export`, the one checked write for a path the user names.
 
-An export is always closed (review round 3 on #219), as a dependency closure is in package
+An export is always closed (#219), as a dependency closure is in package
 managers and `git bundle`: every link of every record in the file resolves inside the file.
 
 - `--kind`, `--since` and `--ref` choose the starting records only. `closure` then adds every

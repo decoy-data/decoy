@@ -1,6 +1,6 @@
 """Native-present self-check for the managed runtime: a loud refusal, never a slow path.
 
-The launch rule (readiness report + ROADMAP, Cam 2026-10-22): every bundle ships the
+The launch rule (readiness report + ROADMAP, decided 2026-10-22): every bundle ships the
 platform-matched native companion, native is on by default, and a missing or
 ABI-mismatched companion is a LOUD refusal at install and at first run -- never a
 silent drop to the pandas oracle. The engine itself treats the companion as an

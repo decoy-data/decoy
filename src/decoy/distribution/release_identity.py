@@ -26,7 +26,7 @@ SIGNING_PRINCIPAL = "decoy-release@trydecoy.com"
 
 # Layout of every artifact URL: <ARTIFACT_BASE>/v<version>/<name>.
 ARTIFACT_BASE = "https://github.com/decoy-data/decoy/releases/download"
-# A GitHub origin for artifacts is refused unless this names a dated owner decision.
+# A GitHub origin for artifacts is refused unless this names a dated decision.
 ARTIFACT_HOST_EXCEPTION: str | None = (
     "owner 2026-11-18: V1 bundles are GitHub Release assets of decoy-data/decoy, "
     "a dated exception to the 2026-11-12 static site plus CDN decision"
@@ -36,7 +36,7 @@ ARTIFACT_HOST_EXCEPTION: str | None = (
 WEB_COMMIT_IDENTITY = ("ckeep", "decoy@trydecoy.com", "ckeep", "decoy@trydecoy.com")
 
 _GITHUB_APEXES = ("github.com", "githubusercontent.com", "github.io")
-# The one registry of GitHub-hosted artifact bases: exact base -> the exact dated owner decision
+# The one registry of GitHub-hosted artifact bases: exact base -> the exact dated decision
 # that allows it. A GitHub-hosted base absent from here, or paired with any other text, is refused.
 APPROVED_GITHUB_BASES: dict[str, str | None] = {ARTIFACT_BASE: ARTIFACT_HOST_EXCEPTION}
 # `decided YYYY-MM-DD <text>`, or the older `owner YYYY-MM-DD <text>`, with an optional colon after
