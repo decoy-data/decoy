@@ -142,6 +142,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Fixed
 
+- **A `decoy run` refused before it starts shows the reason code (QA-GEN-1).** The plain-text error line now begins with `[code]`, as other commands do, and a summary that ends in a period no longer gets a second one. The `--json` object is unchanged apart from that period; its codes are in `messages`.
 - **`out/` and `out/<pipeline>/` are created owner-only (QA-CONFIG-2).** Before, they were created 0755 under a usual umask, which showed the run ids and the pipeline name to other users of the machine. Both are now 0700. A folder that already exists keeps its mode.
 - **`decoy validate` and `validate compile` refuse an unknown strategy name (QA-CONFIG-1).** Before, both passed and only `decoy run` refused it, at execution. All three now exit 1 with `mask.unknown_strategy` and the table and column. An FK child column takes its value from the parent, so its name is not checked.
 - **`decoy validate` refuses a malformed `mask_secret_ref` (QA-CONFIG-4).** Before, `validate` passed a reference such as `bogus:x` or `env:` and only `decoy run` refused it. `validate` now exits 1 with `bad_secret_ref` or `secret_provider_unknown`. It checks the shape of the reference and does not read the secret.
