@@ -50,7 +50,7 @@ Each feature line ends with `{imp: H|M|L, size: S|M|L|XL, wave: 1|2|3|2.0, needs
 | `wave` | Build priority, independent of release. 1 is built first, 2 next, 3 later. 2.0 needs a compatibility break under [post-1.0-plan.md](post-1.0-plan.md). An item can be wave 1 and still have a later release, or none. Ship order comes from the release tables in [releases-1x.md](releases-1x.md) and `releases-1x/section-*.md`. |
 | `needs` | Items that must ship first. |
 
-Wave 1 has 44 items, wave 2 has 68, wave 3 has 96, and 2 items are tagged 2.0. The importance counts are 37 H, 94 M and 79 L (decided 2026-12-11).
+Wave 1 has 45 items, wave 2 has 68, wave 3 has 98, and 2 items are tagged 2.0. The importance counts are 37 H, 96 M and 80 L (tags decided 2026-12-11, counted 2026-12-25).
 
 How the tags were set:
 

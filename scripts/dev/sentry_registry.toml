@@ -273,12 +273,6 @@ kind = "json"
 consumer = "tests/sentry/release/test_old_org_refs.py"
 
 [[sentry]]
-id = "hygiene"
-baseline = "tests/sentry/baselines/hygiene.json"
-kind = "json"
-consumer = "tests/sentry/release/test_hygiene.py"
-
-[[sentry]]
 id = "serial-resources"
 baseline = "tests/sentry/baselines/serial-resources.json"
 kind = "json"
@@ -314,6 +308,7 @@ consumer = "tests/sentry/test_lint_debt.py"
 split = true
 
 [retired]
+"hygiene" = "decided 2026-12-10 the last entry is swept, so the release hygiene check is strict (release hygiene plan)"
 
 [retired_files]
 
