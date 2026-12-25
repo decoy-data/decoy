@@ -7,9 +7,11 @@ one and the current second.
 
 `sign-doc-inputs` hands the offline signer one folder (`decoy-release-doc-inputs/v1`):
 `doc-inputs.json` (mode, target version and the fingerprint of the key the target was signed
-with), the sealed `version.json`, `inventory.json` and the `prior/` folder of the live document.
-The inventory is loaded by the digest the signer is given, the prior is authenticated again and
-the target key must still be the committed main key. This module opens no connection.
+with), the sealed `version.json`, `inventory.json`, the `prior/` folder of the live document and,
+for a rollback, `current.json`, the sealed document of the live release. The signer is given the
+digest of the whole folder and checks it before it reads any file as data: the live document
+alone would pass as long as it is one the key once signed. The prior is then authenticated again
+and the target key must still be the committed main key. This module opens no connection.
 """
 
 from __future__ import annotations
@@ -17,11 +19,13 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import tempfile
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 import _rel_inputs  # noqa: F401  (puts the repo root on sys.path)
+import _rel_signset
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from packaging.version import Version
 from packaging_tools import (
@@ -34,7 +38,6 @@ from packaging_tools import (
 from packaging_tools.release_expectations import PriorChannel, document_policy
 from packaging_tools.verified_install import StepFailed
 
-from decoy.distribution import manifest as manifest_mod
 from decoy.distribution import signing
 from decoy.distribution import version_document as vd
 
@@ -46,8 +49,8 @@ RESIGN_WINDOW = dt.timedelta(days=17)
 _HEAD = "doc-inputs.json"
 _SEALED = candidate.VERSION_DOCUMENT
 _INVENTORY = "inventory.json"
+_CURRENT = "current.json"
 _FIELDS = {"schema", "mode", "version", "signer"}
-_SIG, _SSHSIG, _SHA256 = candidate.SIDECARS
 
 
 @dataclass(frozen=True)
@@ -60,6 +63,8 @@ class DocInputs:
     live: channel_document.Live | None
     sealed: bytes
     inventory: release_inventory.Inventory
+    # The sealed document of the live release, for a rollback only.
+    current: bytes | None = None
 
 
 def current_signer() -> str:
@@ -90,9 +95,12 @@ def _build(
     now: dt.datetime | None,
     *,
     also_yanked: tuple[str, ...] = (),
+    floor: int = 0,
 ) -> bytes:
-    """The next document: the release fields of ``release`` and the policy of the live one."""
+    """The next document: the release fields of ``release`` and the policy of the live one. The
+    serial also passes ``floor``, the serial of the sealed document it is checked against."""
     prior = live.prior if live else PriorChannel.first_release()
+    prior = replace(prior, serial=max(prior.serial, floor))
     policy = document_policy(now or dt.datetime.now(tz=dt.timezone.utc), prior)
     return vd.canonical_document_bytes(
         vd.build_document(
@@ -120,7 +128,7 @@ def publish_document(
         vd.compare_versions(latest, _payload(live)["latest"]) <= 0 or latest in live.prior.yanked
     ):
         raise StepFailed("publish_version_refused")
-    return _build(target, live, now)
+    return _build(target, live, now, floor=target["serial"])
 
 
 def resign_document(live: channel_document.Live, *, now: dt.datetime | None = None) -> bytes:
@@ -143,7 +151,17 @@ def rollback_document(
         or vd.compare_versions(version, served["latest"]) >= 0
     ):
         raise StepFailed("rollback_refused")
-    return _build(target, live, now, also_yanked=(served["latest"],))
+    # `min_supported` is the target's sealed value, not the live one (settled in the release
+    # plan): a live floor above the target would otherwise block the rollback itself.
+    return _build(target, live, now, also_yanked=(served["latest"],), floor=target["serial"])
+
+
+def _refuse_stale(live: channel_document.Live, current: bytes) -> None:
+    """A published document has a higher serial than the sealed one of the release it names, so a
+    lower one is a copy that is out of date, for example from a cache."""
+    sealed = vd.parse_document(current)
+    if sealed["latest"] != _payload(live)["latest"] or live.prior.serial < sealed["serial"]:
+        channel_document.refuse_mismatch()
 
 
 def next_document(
@@ -151,36 +169,49 @@ def next_document(
     *,
     live: channel_document.Live | None,
     sealed: bytes,
+    current: bytes | None = None,
     now: dt.datetime | None = None,
 ) -> bytes:
-    """The bytes to sign for ``mode``, or its refusal. No key is involved."""
+    """The bytes to sign for ``mode``, or its refusal. No key is involved. A rollback also needs
+    ``current``, the sealed document of the live release."""
     if mode == PUBLISH:
         return publish_document(live, sealed, now=now)
     live = _require_live(live)
     if mode == RESIGN:
         if not channel_document.same_release(_payload(live), vd.parse_document(sealed)):
             channel_document.refuse_mismatch()
+        _refuse_stale(live, sealed)
         return resign_document(live, now=now)
+    if current is None:
+        raise release_evidence.refused()
+    _refuse_stale(live, current)
     return rollback_document(live, sealed, now=now)
+
+
+def _time_left(live: channel_document.Live, now: dt.datetime | None) -> dt.timedelta:
+    expires = dt.datetime.strptime(_payload(live)["expires"], vd.TIME_FORMAT)
+    return expires.replace(tzinfo=dt.timezone.utc) - (now or dt.datetime.now(tz=dt.timezone.utc))
 
 
 def resign_due(live: channel_document.Live, *, now: dt.datetime | None = None) -> bool:
     """True when the live document has less than `RESIGN_WINDOW` left."""
-    expires = dt.datetime.strptime(_payload(live)["expires"], vd.TIME_FORMAT)
-    now = now or dt.datetime.now(tz=dt.timezone.utc)
-    return expires.replace(tzinfo=dt.timezone.utc) - now < RESIGN_WINDOW
+    return _time_left(live, now) < RESIGN_WINDOW
+
+
+def expired(live: channel_document.Live, *, now: dt.datetime | None = None) -> bool:
+    return _time_left(live, now) <= dt.timedelta(0)
 
 
 def write_signed(data: bytes, out: Path, key: Ed25519PrivateKey) -> None:
     """`version.json` and its three sidecars into the existing folder ``out``."""
-    path = out / _SEALED
-    sign_release.write_atomic(path, data)
-    sign_release.sign_file(path, key)
-    sign_release.sshsig_file(path, out / (_SEALED + _SSHSIG), key)
-    digest = hashlib.sha256(data).hexdigest()
-    sign_release.write_atomic(
-        out / (_SEALED + _SHA256), manifest_mod.checksum_line(digest, _SEALED)
-    )
+    sign_release.write_atomic(out / _SEALED, data)
+    _rel_signset.write_sidecars(out / _SEALED, key)
+
+
+def _folder_digest(files: Mapping[str, bytes]) -> str:
+    """SHA-256 of the canonical JSON that maps every file name to its SHA-256."""
+    names = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+    return hashlib.sha256(signing.canonical_bytes(names)).hexdigest()
 
 
 def _check(inputs: DocInputs) -> None:
@@ -197,11 +228,12 @@ def _check(inputs: DocInputs) -> None:
         channel_document.refuse_unreadable()
 
 
-def write_doc_inputs(out: Path, inputs: DocInputs) -> str:
-    """Write the folder ``out``, which must not exist, and return the inventory digest. Inputs the
-    signer would refuse are refused here, before anyone is asked to approve."""
+def write_doc_inputs(out: Path, inputs: DocInputs) -> tuple[str, str]:
+    """Write the folder ``out``, which must not exist, and return the inventory digest and the
+    folder digest. Inputs the signer would refuse are refused here, before anyone is asked to
+    approve."""
     _check(inputs)
-    next_document(inputs.mode, live=inputs.live, sealed=inputs.sealed)
+    next_document(inputs.mode, live=inputs.live, sealed=inputs.sealed, current=inputs.current)
     head = {
         "schema": SCHEMA,
         "mode": inputs.mode,
@@ -212,14 +244,18 @@ def write_doc_inputs(out: Path, inputs: DocInputs) -> str:
     files[_HEAD] = signing.canonical_bytes(head)
     files[_SEALED] = inputs.sealed
     files[_INVENTORY] = inputs.inventory.to_bytes()
+    if inputs.current is not None:
+        files[_CURRENT] = inputs.current
     release_evidence.write_tree(out, files)
-    return hashlib.sha256(files[_INVENTORY]).hexdigest()
+    return hashlib.sha256(files[_INVENTORY]).hexdigest(), _folder_digest(files)
 
 
-def load_doc_inputs(directory: Path, *, inventory_sha256: str) -> DocInputs:
-    """The folder `write_doc_inputs` wrote, with exactly those files. ``inventory_sha256`` comes
-    from the job that made the folder, not from the folder."""
+def load_doc_inputs(directory: Path, *, inventory_sha256: str, inputs_sha256: str) -> DocInputs:
+    """The folder `write_doc_inputs` wrote. Both digests come from the job that made it, not from
+    the folder. The folder digest is checked before any file is read as data."""
     files = release_evidence.read_tree(directory)
+    if _folder_digest(files) != inputs_sha256:
+        raise release_evidence.refused()
     head = None
     try:
         head = candidate.strict_json(files[_HEAD])
@@ -235,13 +271,21 @@ def load_doc_inputs(directory: Path, *, inventory_sha256: str) -> DocInputs:
         raise release_evidence.refused()
     live = release_evidence.prior_from_files(files)
     wanted = {_HEAD, _SEALED, _INVENTORY, *release_evidence.prior_files(live)}
+    if head["mode"] == ROLLBACK:
+        wanted.add(_CURRENT)
     if set(files) != wanted:
         raise release_evidence.refused()
     inventory = release_inventory.load_inventory(
         Path(directory) / _INVENTORY, sha256=inventory_sha256
     )
     inputs = DocInputs(
-        head["mode"], head["version"], head["signer"], live, files[_SEALED], inventory
+        head["mode"],
+        head["version"],
+        head["signer"],
+        live,
+        files[_SEALED],
+        inventory,
+        files.get(_CURRENT),
     )
     _check(inputs)
     return inputs

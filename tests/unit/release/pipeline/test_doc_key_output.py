@@ -66,7 +66,7 @@ def test_sign_doc_is_offline_and_leaks_no_key(
     live = fix.live_bytes(fix.sealed_of(live_source), age_days=age, **fields)
     inventory, _ = fix.inventory_of(target, tmp_path / "verified.json")
     inputs, out = tmp_path / "inputs", tmp_path / "channel"
-    digest = fix.raw_doc_inputs(
+    digest, folder = fix.raw_doc_inputs(
         inputs,
         mode=mode,
         version=version,
@@ -74,6 +74,7 @@ def test_sign_doc_is_offline_and_leaks_no_key(
         live=fix.live_of(live, release_pins.k1),
         sealed=fix.sealed_of(target),
         inventory=inventory,
+        current=fix.sealed_of(new) if mode == "rollback" else None,
     )
     calls: list[int] = []
     real = fix.rel_key.release_key
@@ -86,6 +87,7 @@ def test_sign_doc_is_offline_and_leaks_no_key(
     capfd.readouterr()
     offline = Offline(monkeypatch)
     argv = ["sign-doc", "--inputs", str(inputs), "--inventory-sha256", digest, "--mode", mode]
+    argv += ["--inputs-sha256", folder]
     argv += ["--out", str(out)] + ([] if mode == "resign" else ["--version", version])
     status = fix.pipeline.main(argv)
     seen = capfd.readouterr()
@@ -99,6 +101,7 @@ def test_sign_doc_is_offline_and_leaks_no_key(
     for env in offline.children:
         assert env is not None, "a child must not inherit the caller's environment"
         assert "DECOY_RELEASE_KEY_PEM" not in env
+        assert not [s for s in _secrets(release_pins.k1) if s in "\n".join(env.values())]
     text = seen.out + seen.err
     for root in (inputs, out, private_tmp):
         text += fix.tree_text(root) if root.exists() else ""

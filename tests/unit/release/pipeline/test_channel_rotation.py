@@ -93,6 +93,7 @@ def test_the_first_new_key_publish_passes(
     printed = dict(line.split("=", 1) for line in capfd.readouterr().out.splitlines())
     assert (inputs / "prior" / "signer.pub.pem").read_text() == release_pins.pem(release_pins.k1)
     argv = ["--inputs", str(inputs), "--inventory-sha256", printed["inventory_sha256"]]
+    argv += ["--inputs-sha256", printed["inputs_sha256"]]
     argv += ["--mode", "publish", "--version", "1.0.1", "--out", str(out)]
     assert _run("sign_doc", argv) == 0
     checked = channel_document.check_channel_files(out, sealed=fix.sealed_of(patch))
@@ -183,3 +184,35 @@ def test_after_a_second_rotation_a_first_epoch_target_is_refused(
         _run("sign_doc_inputs", argv, previous_pin=_pin_at_tag(release_pins))
     assert caught.value.code == "rollback_key_rotated"
     assert key_calls == []
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "doc-inputs.json",
+        "version.json",
+        "inventory.json",
+        "prior/version.json",
+        "prior/version.json.sig",
+        "prior/signer.pub.pem",
+    ],
+)
+def test_any_changed_file_of_an_old_key_folder_is_refused(
+    release_pins, tmp_path, monkeypatch, capfd, key_calls, name: str
+) -> None:
+    _old, live = _first_rotation(release_pins, tmp_path, monkeypatch)
+    patch = fix.make_release(tmp_path / "new", release_pins, version="1.0.1", key=release_pins.k2)
+    monkeypatch.setattr(release_net, "get", fix.public_table(live=live, live_key=release_pins.k1))
+    inputs = tmp_path / "inputs"
+    signer = signing.fingerprint(release_pins.pem(release_pins.k2))
+    argv = _publish_argv(tmp_path, patch, signer, inputs)
+    capfd.readouterr()
+    assert _run("sign_doc_inputs", argv, previous_pin=_pin_at_tag(release_pins)) == 0
+    printed = dict(line.split("=", 1) for line in capfd.readouterr().out.splitlines())
+    (inputs / name).write_bytes((inputs / name).read_bytes() + b"\n")
+    argv = ["--inputs", str(inputs), "--inventory-sha256", printed["inventory_sha256"]]
+    argv += ["--inputs-sha256", printed["inputs_sha256"], "--mode", "publish"]
+    argv += ["--version", "1.0.1", "--out", str(tmp_path / "channel")]
+    with pytest.raises(ValueError, match="release_evidence_invalid"):
+        _run("sign_doc", argv)
+    assert key_calls == [] and not (tmp_path / "channel").exists()

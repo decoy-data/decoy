@@ -163,6 +163,13 @@ def _sign(path: Path, key, *, raw: bool = True) -> None:
     sign_release.sshsig_file(path, path.with_name(path.name + ".sshsig"), key)
 
 
+def write_sidecars(path: Path, key) -> None:
+    """The `.sig`, `.sshsig` and `.sha256` of one served file."""
+    _sign(path, key)
+    digest = manifest_mod.sha256_file(path)
+    path.with_name(path.name + ".sha256").write_bytes(manifest_mod.checksum_line(digest, path.name))
+
+
 def _stated(tag: str, expected: ReleaseExpectations, out: Path) -> None:
     """Link 7, then the three identity fields of the stored record equal the expectations."""
     _rel_chain.check_version(tag, candidate=out / candidate.CANDIDATE_NAME)
@@ -254,9 +261,7 @@ def sign_set(
         for target in sorted(candidate.release_targets()):
             _sign(out / targets_mod.bundle_name(version, target), key, raw=False)
         for name in ("version.json", "install.sh", *sbom_names.values()):
-            _sign(out / name, key)
-            digest = manifest_mod.sha256_file(out / name)
-            (out / f"{name}.sha256").write_bytes(manifest_mod.checksum_line(digest, name))
+            write_sidecars(out / name, key)
         candidate.write(
             out,
             cli_version=version,

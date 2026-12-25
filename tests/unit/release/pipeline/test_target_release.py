@@ -42,7 +42,8 @@ def test_the_target_is_read_from_the_public_release_alone(
     assert all(
         hosts == release_net.ASSET_HOSTS for url, hosts, _ in table.calls if url.startswith(base)
     )
-    digest = capfd.readouterr().out.splitlines()[-1].removeprefix("inventory_sha256=")
+    printed = dict(line.split("=", 1) for line in capfd.readouterr().out.splitlines())
+    digest = printed["inventory_sha256"]
     inventory = release_inventory.load_inventory(tmp_path / "in" / "inventory.json", sha256=digest)
     release_inventory.check_files(old.dist, inventory)
 

@@ -3,13 +3,15 @@
 `publish` takes the sealed document, the inventory and the signer fingerprint of `check-run`.
 `resign` (the live release) and `rollback` (`--version`) read their target from the public
 release: `from_release` rebuilds the inventory from the signed candidate, so this works after the
-run's artifacts expire. It writes the folder `sign-doc` reads and prints `changed=` and
-`inventory_sha256=` for the job outputs.
+run's artifacts expire. A rollback also reads the sealed document of the live release. It writes
+the folder `sign-doc` reads and prints `changed=`, `inventory_sha256=` (for the publish job) and
+`inputs_sha256=` (the whole folder, for `sign-doc`) as job outputs.
 """
 
 from __future__ import annotations
 
 import argparse
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -30,6 +32,7 @@ from decoy.distribution import version_document as vd
 _FILE_LIMIT = key_rotation.PRE_VERIFY_LIMIT
 _PUBLISH_ONLY = ("inventory", "inventory_sha256", "sealed", "signer")
 _SIG, _SSHSIG, _ = candidate.SIDECARS
+_EXPIRED_NOTICE = "release_pipeline: notice: the live channel document has expired\n"
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -122,17 +125,27 @@ def run(args: argparse.Namespace, previous_pin: Callable[[str], str] | None = No
         if live is None:
             channel_document.refuse_unreadable()
         version = vd.parse_document(live.document)["latest"]
+        if _rel_version.expired(live):  # renewing it is what this mode is for
+            sys.stderr.write(_EXPIRED_NOTICE)
+    current = None
     if args.mode == _rel_version.PUBLISH:
         inventory = release_inventory.load_inventory(args.inventory, sha256=args.inventory_sha256)
         sealed, signer = _sealed_file(args.sealed), args.signer
     else:
         sealed, inventory = _public_target(version, previous_pin)
         signer = _rel_version.current_signer()  # `from_release` checked both signatures with it
-    digest = _rel_version.write_doc_inputs(
+    if args.mode == _rel_version.ROLLBACK:
+        if live is None:
+            channel_document.refuse_unreadable()
+        latest = vd.parse_document(live.document)["latest"]
+        current, listed = _public_target(latest, previous_pin)
+        release_inventory.check_sealed(listed, latest, current)
+    inventory_digest, inputs_digest = _rel_version.write_doc_inputs(
         args.out,
-        _rel_version.DocInputs(args.mode, version, signer, live, sealed, inventory),
+        _rel_version.DocInputs(args.mode, version, signer, live, sealed, inventory, current),
     )
     changed = args.mode != _rel_version.RESIGN or _rel_version.resign_due(live)
     print(f"changed={'true' if changed else 'false'}")
-    print(f"inventory_sha256={digest}")
+    print(f"inventory_sha256={inventory_digest}")
+    print(f"inputs_sha256={inputs_digest}")
     return 0

@@ -8,10 +8,11 @@ from pathlib import Path
 
 import pytest
 from packaging_tools import channel_document, release_net
+from packaging_tools.release_expectations import PriorChannel
 from packaging_tools.verified_install import StepFailed
 from tests.unit.release._sign_fixture import private_pem
 from tests.unit.release.pipeline import _doc_fixture as fix
-from tests.unit.release.pipeline._channel_fixture import NOW, document, refusal
+from tests.unit.release.pipeline._channel_fixture import NOW, document, refusal, signature
 
 from decoy.distribution import signing
 from decoy.distribution import version_document as vd
@@ -39,7 +40,7 @@ def _live(release_pins, latest: str, *, serial: int = 100, **over):
 def test_the_serial_rises(release_pins, mode: str, prior: int, expected: int) -> None:
     live = _live(release_pins, "1.0.1", serial=prior)
     sealed = {"publish": "1.0.2", "resign": "1.0.1", "rollback": "1.0.0"}[mode]
-    built = fix.rel_version.next_document(mode, live=live, sealed=_sealed(sealed), now=NOW)
+    built = _next(mode, live, _sealed(sealed))
     assert json.loads(built)["serial"] == expected
 
 
@@ -93,9 +94,16 @@ def test_rollback_takes_the_target_and_yanks_the_version_being_left(release_pins
     assert doc["message"] == "m"
 
 
+def _next(mode: str, live, sealed: bytes, *, now=NOW, current: bytes | None = None) -> bytes:
+    """`next_document`, with the sealed document of the live release for a rollback."""
+    if mode == "rollback" and current is None:
+        current = _sealed("1.0.2" if live is None else json.loads(live.document)["latest"])
+    return fix.rel_version.next_document(mode, live=live, sealed=sealed, current=current, now=now)
+
+
 def _refuses(mode: str, live, sealed: bytes, code: str) -> None:
     with pytest.raises((StepFailed, ValueError)) as caught:
-        fix.rel_version.next_document(mode, live=live, sealed=sealed, now=NOW)
+        _next(mode, live, sealed)
     refusal(caught.value, code)
 
 
@@ -194,8 +202,12 @@ def _outputs(capfd) -> dict[str, str]:
     return dict(line.split("=", 1) for line in capfd.readouterr().out.splitlines())
 
 
-def _sign(inputs: Path, digest: str, out: Path, mode: str, version: str | None = None) -> int:
-    argv = ["sign-doc", "--inputs", str(inputs), "--inventory-sha256", digest]
+def _sign(inputs: Path, digests, out: Path, mode: str, version: str | None = None) -> int:
+    """``digests`` is what `sign-doc-inputs` printed, or the pair `raw_doc_inputs` returned."""
+    if isinstance(digests, dict):
+        digests = digests["inventory_sha256"], digests["inputs_sha256"]
+    argv = ["sign-doc", "--inputs", str(inputs), "--inventory-sha256", digests[0]]
+    argv += ["--inputs-sha256", digests[1]]
     argv += ["--mode", mode, "--out", str(out)]
     return fix.pipeline.main(argv + (["--version", version] if version else []))
 
@@ -230,10 +242,11 @@ def test_each_mode_signs_the_four_files(
         argv += ["--version", "1.0.0"] if mode == "rollback" else []
     assert _inputs_command(monkeypatch, release_pins, (old, new), live, argv) == 0
     printed = _outputs(capfd)
-    assert printed["changed"] == "true" and set(printed) == {"changed", "inventory_sha256"}
+    assert printed["changed"] == "true"
+    assert set(printed) == {"changed", "inventory_sha256", "inputs_sha256"}
     assert calls == []
     version = {"publish": "1.0.1", "resign": None, "rollback": "1.0.0"}[mode]
-    assert _sign(inputs, printed["inventory_sha256"], out, mode, version) == 0
+    assert _sign(inputs, printed, out, mode, version) == 0
     assert capfd.readouterr().out == "changed=true\n"
     assert calls == [1]
     assert sorted(p.name for p in out.iterdir()) == [
@@ -259,7 +272,7 @@ def test_a_resign_that_is_not_due_writes_changed_false(
     assert _inputs_command(monkeypatch, release_pins, (new,), live, argv) == 0
     printed = _outputs(capfd)
     assert printed["changed"] == "false"
-    assert _sign(inputs, printed["inventory_sha256"], out, "resign") == 0
+    assert _sign(inputs, printed, out, "resign") == 0
     assert capfd.readouterr().out == "changed=false\n"
     assert calls == [] and not out.exists()
 
@@ -289,7 +302,7 @@ def test_a_refused_mode_loads_no_key(
     )
     inventory, _ = fix.inventory_of(target, tmp_path / "verified.json")
     inputs, out = tmp_path / "inputs", tmp_path / "channel"
-    digest = fix.raw_doc_inputs(
+    digests = fix.raw_doc_inputs(
         inputs,
         mode=mode,
         version=version,
@@ -297,49 +310,107 @@ def test_a_refused_mode_loads_no_key(
         live=fix.live_of(data, release_pins.k1),
         sealed=fix.sealed_of(target),
         inventory=inventory,
+        current=fix.sealed_of(new) if mode == "rollback" else None,
     )
-    assert _sign(inputs, digest, out, mode, None if mode == "resign" else version) == 1
+    assert _sign(inputs, digests, out, mode, None if mode == "resign" else version) == 1
     assert capfd.readouterr().err == f"release_pipeline: {code}\n"
     assert calls == [] and not out.exists()
 
 
 @pytest.mark.parametrize(
-    ("over", "code"),
+    ("cell", "code"),
     [
-        ({"mode": "rollback"}, "release_evidence_invalid"),
-        ({"version": "1.0.0"}, "release_evidence_invalid"),
-        ({"version": None}, "release_evidence_invalid"),
-        ({"digest": "0" * 64}, "release_inventory_mismatch"),
-        ({"sealed": b"other"}, "release_inventory_mismatch"),
-        ({"signer": "0" * 64}, "rollback_key_rotated"),
-        ({"extra": True}, "release_evidence_invalid"),
-        ({"out": True}, "release_evidence_invalid"),
+        ("mode", "release_evidence_invalid"),
+        ("version", "release_evidence_invalid"),
+        ("no-version", "release_evidence_invalid"),
+        ("inventory-digest", "release_inventory_mismatch"),
+        ("folder-digest", "release_evidence_invalid"),
+        ("sealed", "release_evidence_invalid"),
+        ("sealed-resealed", "release_inventory_mismatch"),
+        ("signer", "release_evidence_invalid"),
+        ("signer-resealed", "rollback_key_rotated"),
+        ("extra-file", "release_evidence_invalid"),
+        ("old-out", "release_evidence_invalid"),
     ],
-    ids=["mode", "version", "no-version", "digest", "sealed", "signer", "extra-file", "old-out"],
 )
 def test_sign_doc_refuses_substituted_inputs(
-    release_pins, channel, tmp_path, monkeypatch, capfd, over: dict, code: str
+    release_pins, channel, tmp_path, monkeypatch, capfd, cell: str, code: str
 ) -> None:
+    """A `-resealed` cell rewrites the folder's own list too, and the job is given the new folder
+    digest, so only the check behind it can refuse."""
     old, new, calls = channel
     live = fix.live_bytes(fix.sealed_of(old))
     inputs, out = tmp_path / "inputs", tmp_path / "channel"
     argv = _publish_argv(tmp_path, release_pins, new, inputs)
     assert _inputs_command(monkeypatch, release_pins, (new,), live, argv) == 0
-    digest = _outputs(capfd)["inventory_sha256"]
-    if "sealed" in over:
+    printed = _outputs(capfd)
+    inventory, folder = printed["inventory_sha256"], printed["inputs_sha256"]
+    head = json.loads((inputs / "doc-inputs.json").read_bytes())
+    if cell.startswith("sealed"):
         (inputs / "version.json").write_bytes(fix.sealed_of(old))
-    if "signer" in over:
-        head = json.loads((inputs / "doc-inputs.json").read_bytes()) | {"signer": over["signer"]}
+    if cell.startswith("signer"):
+        head["signer"] = "0" * 64
         (inputs / "doc-inputs.json").write_bytes(signing.canonical_bytes(head))
-    if "extra" in over:
+    if cell.endswith("resealed"):
+        folder = fix.folder_digest(inputs)
+    if cell == "extra-file":
         (inputs / "candidate.json").write_bytes(b"{}")
-    if "out" in over:
+    if cell == "old-out":
         out.mkdir()
-    mode = over.get("mode", "publish")
-    version = over.get("version", "1.0.1")
-    assert _sign(inputs, over.get("digest", digest), out, mode, version) == 1
+    if cell == "inventory-digest":
+        inventory = "0" * 64
+    if cell == "folder-digest":
+        folder = "0" * 64
+    mode = "rollback" if cell == "mode" else "publish"
+    version = {"version": "1.0.0", "no-version": None}.get(cell, "1.0.1")
+    assert _sign(inputs, (inventory, folder), out, mode, version) == 1
     assert capfd.readouterr().err == f"release_pipeline: {code}\n"
     assert calls == [] and not (out.exists() and list(out.iterdir()))
+
+
+@pytest.mark.parametrize("resealed", [False, True], ids=["as-is", "resealed"])
+def test_another_genuine_live_document_of_the_same_release_is_refused(
+    release_pins, channel, tmp_path, monkeypatch, capfd, resealed: bool
+) -> None:
+    """Two renewals of one release share the inventory. An older one, with fewer yanks, must not
+    take the place of the one that was prepared."""
+    _old, new, calls = channel
+    sealed = json.loads(fix.sealed_of(new))["serial"]
+    live = fix.live_bytes(fix.sealed_of(new), serial=sealed + 200, age_days=20, yanked=("0.9.0",))
+    older = fix.live_bytes(fix.sealed_of(new), serial=sealed + 100, age_days=25)
+    inputs, out = tmp_path / "inputs", tmp_path / "channel"
+    argv = ["--mode", "resign", "--out", str(inputs)]
+    assert _inputs_command(monkeypatch, release_pins, (new,), live, argv) == 0
+    printed = _outputs(capfd)
+    (inputs / "prior" / "version.json").write_bytes(older)
+    (inputs / "prior" / "version.json.sig").write_bytes(signature(older, release_pins.k1))
+    if resealed:
+        assert fix.folder_digest(inputs) != printed["inputs_sha256"]
+    assert _sign(inputs, printed, out, "resign") == 1
+    assert capfd.readouterr().err == "release_pipeline: release_evidence_invalid\n"
+    assert calls == [] and not out.exists()
+
+
+def test_a_publish_over_a_live_serial_ahead_of_the_clock_is_signed(
+    release_pins, channel, tmp_path, monkeypatch, capfd
+) -> None:
+    """The tag run and the dispatch both take the live serial plus one, so the new document must
+    also pass the sealed serial."""
+    old, _new, calls = channel
+    ahead = int(NOW.timestamp()) + 100_000
+    patch = fix.make_release(
+        tmp_path / "patch", release_pins, version="1.0.2", prior=PriorChannel(ahead, (), "")
+    )
+    assert json.loads(fix.sealed_of(patch))["serial"] == ahead + 1
+    live = fix.live_bytes(fix.sealed_of(old), serial=ahead)
+    inputs, out = tmp_path / "inputs", tmp_path / "channel"
+    argv = _publish_argv(tmp_path, release_pins, patch, inputs)
+    assert _inputs_command(monkeypatch, release_pins, (patch,), live, argv) == 0
+    printed = _outputs(capfd)
+    assert _sign(inputs, printed, out, "publish", "1.0.2") == 0, capfd.readouterr().err
+    served = channel_document.check_channel_files(out, sealed=fix.sealed_of(patch))
+    assert json.loads(served.files["version.json"])["serial"] == ahead + 2
+    assert calls == [1]
 
 
 @pytest.mark.parametrize(
@@ -388,3 +459,115 @@ def test_sign_doc_inputs_refuses_and_writes_nothing(
     assert _inputs_command(monkeypatch, release_pins, (old, new), live, argv) == 1
     assert capfd.readouterr().err == f"release_pipeline: {code}\n"
     assert calls == [] and not inputs.exists()
+
+
+# ---------------------------------------------------------------- stale and expired live documents
+
+
+@pytest.mark.parametrize("mode", ["resign", "rollback"])
+def test_a_live_document_older_than_its_release_is_refused(release_pins, mode: str) -> None:
+    """A copy from a cache can name a release with a serial below that release's sealed one."""
+    current = _sealed("1.0.1")  # serial 7
+    sealed = current if mode == "resign" else _sealed("1.0.0")
+    with pytest.raises(ValueError) as caught:
+        _next(mode, _live(release_pins, "1.0.1", serial=6), sealed, current=current)
+    refusal(caught.value, "channel_document_mismatch")
+    built = _next(mode, _live(release_pins, "1.0.1", serial=7), sealed, current=current)
+    assert json.loads(built)["serial"] > 7
+
+
+@pytest.mark.parametrize("mode", ["publish", "rollback"])
+def test_the_serial_passes_the_sealed_document_too(release_pins, mode: str) -> None:
+    live = _live(release_pins, "1.0.1", serial=100)
+    version = "1.0.2" if mode == "publish" else "1.0.0"
+    sealed = document(latest=version, serial=EPOCH + 1000, artifacts=ARTIFACTS)
+    assert json.loads(_next(mode, live, sealed))["serial"] == EPOCH + 1001
+
+
+@pytest.mark.parametrize(
+    ("mode", "version"), [("resign", None), ("rollback", "1.0.0")], ids=["resign", "rollback"]
+)
+def test_the_commands_refuse_a_stale_live_document(
+    release_pins, channel, tmp_path, monkeypatch, capfd, mode: str, version: str | None
+) -> None:
+    old, new, calls = channel
+    stale = fix.live_bytes(fix.sealed_of(new), serial=100, age_days=20)
+    inputs = tmp_path / "inputs"
+    argv = ["--mode", mode, "--out", str(inputs)]
+    argv += ["--version", version] if version else []
+    assert _inputs_command(monkeypatch, release_pins, (old, new), stale, argv) == 1
+    assert capfd.readouterr().err == "release_pipeline: channel_document_mismatch\n"
+    assert not inputs.exists()
+
+    target = new if mode == "resign" else old
+    inventory, _ = fix.inventory_of(target, tmp_path / "verified.json")
+    digests = fix.raw_doc_inputs(
+        inputs,
+        mode=mode,
+        version=target.version,
+        signer=signing.fingerprint(release_pins.pem(release_pins.k1)),
+        live=fix.live_of(stale, release_pins.k1),
+        sealed=fix.sealed_of(target),
+        inventory=inventory,
+        current=fix.sealed_of(new) if mode == "rollback" else None,
+    )
+    assert _sign(inputs, digests, tmp_path / "channel", mode, version) == 1
+    assert capfd.readouterr().err == "release_pipeline: channel_document_mismatch\n"
+    assert calls == [] and not (tmp_path / "channel").exists()
+
+
+def test_an_expired_live_document_is_renewed_with_a_notice(
+    release_pins, channel, tmp_path, monkeypatch, capfd
+) -> None:
+    _old, new, calls = channel
+    live = fix.live_bytes(fix.sealed_of(new), age_days=45)
+    inputs, out = tmp_path / "inputs", tmp_path / "channel"
+    argv = ["--mode", "resign", "--out", str(inputs)]
+    assert _inputs_command(monkeypatch, release_pins, (new,), live, argv) == 0
+    seen = capfd.readouterr()
+    assert seen.err == "release_pipeline: notice: the live channel document has expired\n"
+    printed = dict(line.split("=", 1) for line in seen.out.splitlines())
+    assert printed["changed"] == "true"
+    assert _sign(inputs, printed, out, "resign") == 0
+    channel_document.check_channel_files(out, sealed=fix.sealed_of(new))
+    assert calls == [1]
+
+
+def test_a_live_document_in_date_prints_no_notice(
+    release_pins, channel, tmp_path, monkeypatch, capfd
+) -> None:
+    _old, new, _calls = channel
+    live = fix.live_bytes(fix.sealed_of(new), age_days=20)
+    argv = ["--mode", "resign", "--out", str(tmp_path / "inputs")]
+    assert _inputs_command(monkeypatch, release_pins, (new,), live, argv) == 0
+    assert capfd.readouterr().err == ""
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "doc-inputs.json",
+        "version.json",
+        "inventory.json",
+        "current.json",
+        "prior/version.json",
+        "prior/version.json.sig",
+    ],
+)
+@pytest.mark.parametrize("change", ["edited", "removed"])
+def test_any_changed_file_of_the_folder_is_refused(
+    release_pins, channel, tmp_path, monkeypatch, capfd, name: str, change: str
+) -> None:
+    old, new, calls = channel
+    live = fix.live_bytes(fix.sealed_of(new), age_days=20)
+    inputs, out = tmp_path / "inputs", tmp_path / "channel"
+    argv = ["--mode", "rollback", "--version", "1.0.0", "--out", str(inputs)]
+    assert _inputs_command(monkeypatch, release_pins, (old, new), live, argv) == 0
+    printed = _outputs(capfd)
+    if change == "edited":
+        (inputs / name).write_bytes((inputs / name).read_bytes() + b"\n")
+    else:
+        (inputs / name).unlink()
+    assert _sign(inputs, printed, out, "rollback", "1.0.0") == 1
+    assert capfd.readouterr().err == "release_pipeline: release_evidence_invalid\n"
+    assert calls == [] and not out.exists()

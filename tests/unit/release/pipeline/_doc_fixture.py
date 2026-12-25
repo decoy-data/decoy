@@ -22,7 +22,7 @@ from tests.unit.release._rel_loader import load_rel
 from tests.unit.release._set_fixture import ENGINE_COMMIT, ENGINE_TAG, SetFixture, make_set
 from tests.unit.release.pipeline._channel_fixture import NOW, FakeGet, signature
 
-from decoy.distribution import release_identity
+from decoy.distribution import release_identity, signing
 from decoy.distribution import version_document as vd
 
 rel_inputs = load_rel("_rel_inputs")
@@ -102,13 +102,14 @@ def inventory_of(fx: SetFixture, out: Path) -> tuple[release_inventory.Inventory
 def live_bytes(
     sealed: bytes,
     *,
-    serial: int = 100,
+    serial: int | None = None,
     age_days: float = 0,
     yanked: tuple[str, ...] = (),
     message: str = "",
     **fields: object,
 ) -> bytes:
-    """A channel document with the release fields of ``sealed``, or the ones given."""
+    """A channel document with the release fields of ``sealed``, or the ones given. A published
+    document has a higher serial than the sealed one of its release, the default here."""
     source = json.loads(sealed) | fields
     generated = (NOW - dt.timedelta(days=age_days)).strftime(vd.TIME_FORMAT)
     return vd.canonical_document_bytes(
@@ -116,7 +117,7 @@ def live_bytes(
             latest=source["latest"],
             min_supported=source["min_supported"],
             artifacts=source["artifacts"],
-            serial=serial,
+            serial=source["serial"] + 10 if serial is None else serial,
             yanked=list(yanked),
             message=message,
             generated=generated,
@@ -196,18 +197,30 @@ def raw_doc_inputs(
     live: channel_document.Live | None,
     sealed: bytes,
     inventory: release_inventory.Inventory,
-) -> str:
+    current: bytes | None = None,
+) -> tuple[str, str]:
     """The doc-inputs folder written directly, past the writer's own refusals, so a test can hand
-    `sign-doc` something it must refuse by itself. Returns the inventory digest."""
-    files = release_evidence.prior_files(live)
+    `sign-doc` something it must refuse by itself. Returns the inventory and folder digests."""
     head = {"schema": "decoy-release-doc-inputs/v1", "mode": mode, "version": version}
-    files["doc-inputs.json"] = json.dumps(
-        head | {"signer": signer}, sort_keys=True, separators=(",", ":")
-    ).encode()
+    files = release_evidence.prior_files(live)
+    files["doc-inputs.json"] = signing.canonical_bytes(head | {"signer": signer})
     files["version.json"] = sealed
     files["inventory.json"] = inventory.to_bytes()
+    if current is not None:
+        files["current.json"] = current
     release_evidence.write_tree(out, files)
-    return hashlib.sha256(files["inventory.json"]).hexdigest()
+    return hashlib.sha256(files["inventory.json"]).hexdigest(), folder_digest(out)
+
+
+def folder_digest(folder: Path) -> str:
+    """The digest of a doc-inputs folder as it is now: SHA-256 of the canonical JSON that maps
+    every file name to its SHA-256. Someone who can rewrite the folder can compute it too."""
+    names = {
+        p.relative_to(folder).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in folder.rglob("*")
+        if p.is_file()
+    }
+    return hashlib.sha256(signing.canonical_bytes(names)).hexdigest()
 
 
 def tree_text(root: Path) -> str:
