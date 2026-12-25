@@ -30,6 +30,7 @@ RECORD = {
 }
 CHANNEL = b'{"serial": 2}'
 DIGEST = hashlib.sha256(CHANNEL).hexdigest()
+CANDIDATE = hashlib.sha256(json.dumps(RECORD).encode()).hexdigest()
 TARGETS = sorted(cand.release_targets())
 
 
@@ -44,13 +45,14 @@ def _summary(**changes) -> dict:
         "seconds": 1.0,
         "source": "published",
         "channel_sha256": DIGEST,
+        "candidate_sha256": CANDIDATE,
     }
     summary.update(changes)
     return {k: v for k, v in summary.items() if v is not None}
 
 
 def _local(**changes) -> dict:
-    local = {"source": None, "channel_sha256": None}
+    local = {"source": None, "channel_sha256": None, "candidate_sha256": None}
     local["steps"] = dict.fromkeys(cand.SMOKE_STEPS, "pass")
     return _summary(**(local | changes))
 
@@ -128,6 +130,10 @@ def test_a_new_row_has_nine_cells(repo, capsys, summary: dict, tail: list[str]) 
         _summary(channel_sha256=DIGEST + "\n"),
         _summary(channel_sha256=1),
         _local(channel_sha256=DIGEST),
+        _summary(candidate_sha256=None),
+        _summary(candidate_sha256=CANDIDATE.upper()),
+        _summary(candidate_sha256=1),
+        _local(candidate_sha256=CANDIDATE),
     ],
     ids=[
         "case",
@@ -140,6 +146,10 @@ def test_a_new_row_has_nine_cells(repo, capsys, summary: dict, tail: list[str]) 
         "newline",
         "int",
         "local-with-channel",
+        "no-candidate",
+        "upper-candidate",
+        "int-candidate",
+        "local-with-candidate",
     ],
 )
 def test_loose_source_and_channel_fields_are_refused(repo, capsys, summary: dict) -> None:
@@ -161,6 +171,21 @@ def test_loose_source_and_channel_fields_are_refused(repo, capsys, summary: dict
 def test_a_row_needs_every_step_of_its_source(repo, capsys, summary: dict) -> None:
     rc, err = _record(repo, summary, capsys)
     assert (rc, err.split()[0]) == (1, "smoke_not_green")
+
+
+@pytest.mark.parametrize(
+    "other",
+    [json.dumps(RECORD | {"cli_sha": "e" * 40}), "not json"],
+    ids=["another-commit", "not-read-before-the-digest"],
+)
+def test_a_published_row_is_bound_to_the_candidate_the_smoke_ran(repo, capsys, other: str) -> None:
+    """The same versions and sums, but not the bytes the smoke ran with."""
+    before = (repo / "smoke-log.md").read_text()
+    (repo.parent / "candidate.json").write_text(other)
+    rc, err = _record(repo, _summary(), capsys)
+    assert (rc, err.split()[0]) == (1, "smoke_candidate_mismatch")
+    assert "not the one the smoke ran" in err
+    assert (repo / "smoke-log.md").read_text() == before
 
 
 def _rows(repo, capsys, *summaries: dict) -> None:

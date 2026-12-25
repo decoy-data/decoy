@@ -35,7 +35,7 @@ BACKOFF_SECONDS = (5.0, 15.0)
 _REDIRECTS = frozenset({301, 302, 303, 307, 308})
 _MAX_REDIRECTS = 5
 _JSON_LIMIT = 16 * 1024 * 1024
-_ASSET_LIMIT = 1024 * 1024 * 1024
+ASSET_LIMIT = 1024 * 1024 * 1024  # the largest asset the release tooling reads
 _PAGE_SIZE = 100
 _MAX_PAGES = 20
 _ASSET_PART = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
@@ -209,7 +209,7 @@ class ReleaseAssets:
         if repo not in _INPUT_REPOS or not all(map(_ASSET_PART.fullmatch, (tag, name))):
             raise StepFailed("release_fetch_failed")
         url = f"{DOWNLOAD_ORIGIN}/{repo}/releases/download/{tag}/{name}"
-        data = get(url, hosts=ASSET_HOSTS, limit=_ASSET_LIMIT)
+        data = get(url, hosts=ASSET_HOSTS, limit=ASSET_LIMIT)
         if data is None:
             raise FileNotFoundError
         dest.write_bytes(data)

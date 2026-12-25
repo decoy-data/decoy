@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 
 from packaging_tools import candidate as cand
+from packaging_tools import release_net
 from tests.unit.release._set_fixture import read_tar, write_tar
 from tests.unit.release.smoke_published._published_fixture import (
     git,
@@ -38,6 +39,8 @@ def test_a_good_set_passes(release, capsys) -> None:  # noqa: F811
     record = cand.read_candidate(release.fx.path("candidate.json"))
     assert summary["sha256sums_sha256"] == record["sha256sums_sha256"]
     assert (summary["cli_version"], len(release.installs)) == ("1.0.0", 2)
+    approved = release.fx.path("candidate.json").read_bytes()
+    assert summary["candidate_sha256"] == hashlib.sha256(approved).hexdigest()
 
 
 def test_one_changed_bundle_with_rewritten_sums(release, capsys) -> None:  # noqa: F811
@@ -98,3 +101,17 @@ def test_a_wrong_checkout(release, capsys) -> None:  # noqa: F811
 def test_damaged_evidence_is_refused_with_its_own_code(release, capsys) -> None:  # noqa: F811
     (release.evidence / "run.json").write_text("{}")
     _refused(release, capsys, "release_evidence_invalid")
+
+
+def test_every_download_uses_the_tooling_asset_limit(release, capsys, monkeypatch) -> None:  # noqa: F811
+    monkeypatch.setattr(release_net, "ASSET_LIMIT", 123_456_789)
+    limits: set[int] = set()
+    fake = release_net.get
+
+    def get(url: str, **kwargs):
+        limits.add(kwargs["limit"])
+        return fake(url, **kwargs)
+
+    monkeypatch.setattr(release_net, "get", get)
+    assert run_smoke(release.argv(), capsys)[0] == 0
+    assert limits == {123_456_789}
