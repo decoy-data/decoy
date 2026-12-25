@@ -76,7 +76,7 @@ def _view(state_dir: Path, state: dict, tag: str, rest: list[str]) -> None:
                 else None,
             }
         )
-    print(json.dumps({"assets": assets, "isDraft": release["draft"]}))
+    sys.stdout.write(json.dumps({"assets": assets, "isDraft": release["draft"]}))
 
 
 def _download(state_dir: Path, state: dict, tag: str, rest: list[str]) -> None:
@@ -113,7 +113,7 @@ def main(state_dir: Path, argv: list[str]) -> int:
             raise FakeGhError("failed, with SENTINEL-gh-output")
         _VERBS[verb](state_dir, state, tag, rest)
     except FakeGhError as err:
-        print(err, file=sys.stderr)
+        sys.stderr.write(f"{err}\n")
         return 1
     save(state_dir, state)
     return 0
