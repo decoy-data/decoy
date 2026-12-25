@@ -181,7 +181,7 @@ connect: 11 rows, Keep 10, Fix 1, Archive 0, Refactor 0
 | 50 | none | Keep | Slot 1.0.x. No handoff yet. |
 | 51 | none | Keep | Slot 1.0.x. No handoff yet. |
 | 52 | none | Keep | Slot 1.0.x. No handoff yet. |
-| 53 | none | Keep | Slot 1.0.x. The branch it waits on, claude/vibrant-feynman-1khw1v, is on the remote. |
+| 53 | none | Keep | Slot 1.0.x. The vibrant-feynman branch it waits on is on the remote. |
 | 54 | none | Keep | Slot 1.0.x. Waits on each file's blocker. |
 
 health: 32 rows, Keep 21, Fix 11, Archive 0, Refactor 0
