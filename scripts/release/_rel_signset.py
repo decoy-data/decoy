@@ -156,13 +156,6 @@ def _open_stages(
     return stages
 
 
-def _sign(path: Path, key, *, raw: bool = True) -> None:
-    """The `.sig` (unless ``raw`` is false: `finish_bundle` made a bundle's) and the `.sshsig`."""
-    if raw:
-        sign_release.sign_file(path, key)
-    sign_release.sshsig_file(path, path.with_name(path.name + ".sshsig"), key)
-
-
 def _stated(tag: str, expected: ReleaseExpectations, out: Path) -> None:
     """Link 7, then the three identity fields of the stored record equal the expectations."""
     _rel_chain.check_version(tag, candidate=out / candidate.CANDIDATE_NAME)
@@ -252,7 +245,7 @@ def sign_set(
         (out / "version.json").write_bytes(document)
         (out / "install.sh").write_bytes(installer.encode("utf-8"))
         for target in sorted(candidate.release_targets()):
-            _sign(out / targets_mod.bundle_name(version, target), key, raw=False)
+            sign_release.sign_pair(out / targets_mod.bundle_name(version, target), key, raw=False)
         for name in ("version.json", "install.sh", *sbom_names.values()):
             sign_release.write_sidecars(out / name, key)
         candidate.write(
@@ -263,7 +256,7 @@ def sign_set(
             engine_commit=who.engine_commit,
         )
         _stated(tag, expected, out)
-        _sign(out / candidate.CANDIDATE_NAME, key)
+        sign_release.sign_pair(out / candidate.CANDIDATE_NAME, key)
         candidate.verify_release_set(out, expected=expected, artifact_base=base)
         shutil.rmtree(work, ignore_errors=True)  # inside the guard: an interrupt here cleans up too
     except BaseException as error:

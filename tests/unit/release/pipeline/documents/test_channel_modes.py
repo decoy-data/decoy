@@ -43,11 +43,13 @@ def test_the_serial_rises(release_pins, mode: str, prior: int, expected: int) ->
 
 
 def test_publish_takes_the_release_from_the_sealed_document(release_pins) -> None:
-    live = _live(release_pins, "1.0.1", artifacts=OTHER, yanked=("0.9.0",), message="keep me")
-    sealed = _sealed("1.0.2", min_supported="0.5.0", message="stale", yanked=("9.9.9",))
+    live = _live(
+        release_pins, "1.0.1", artifacts=OTHER, yanked=("0.9.0", "0.9.5"), message="keep me"
+    )
+    sealed = _sealed("1.0.2", min_supported="0.5.0", message="stale", yanked=("0.9.0",))
     doc = json.loads(fix.rel_version.publish_document(live, sealed, now=NOW))
     assert (doc["latest"], doc["min_supported"], doc["artifacts"]) == ("1.0.2", "0.5.0", ARTIFACTS)
-    assert (doc["yanked"], doc["message"]) == (["0.9.0"], "keep me")
+    assert (doc["yanked"], doc["message"]) == (["0.9.0", "0.9.5"], "keep me")
     assert doc["generated"] == NOW.strftime(vd.TIME_FORMAT)
     assert doc["expires"] == (NOW + dt.timedelta(days=30)).strftime(vd.TIME_FORMAT)
 
@@ -215,3 +217,15 @@ def test_the_target_must_be_the_asked_release(release_pins, tmp_path, cell: str)
         fix.rel_version.write_doc_inputs(tmp_path / "inputs", inputs)
     refusal(caught.value, "release_inventory_mismatch")
     assert not (tmp_path / "inputs").exists()
+
+
+@pytest.mark.parametrize("cell", ["stale", "missing"])
+def test_publish_never_drops_a_yank_the_tag_run_saw(release_pins, cell: str) -> None:
+    """The sealed document carries the yanks of the live one at tag time. A later read that lacks
+    one of them, or finds nothing, is out of date."""
+    version = "1.0.2" if cell == "stale" else "1.0.0"
+    sealed = _sealed(version, yanked=("0.9.0",))
+    live = _live(release_pins, "1.0.1") if cell == "stale" else None
+    _refuses("publish", live, sealed, "channel_document_mismatch")
+    healthy = _live(release_pins, "0.9.9", yanked=("0.9.0",))
+    assert json.loads(_next("publish", healthy, sealed))["yanked"] == ["0.9.0"]

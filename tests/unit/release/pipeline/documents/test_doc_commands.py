@@ -405,3 +405,46 @@ def test_a_folder_name_that_is_not_utf8_is_refused_as_evidence(
     assert _sign(inputs, ("0" * 64, "0" * 64), tmp_path / "channel", "resign") == 1
     assert capfd.readouterr().err == "release_pipeline: release_evidence_invalid\n"
     assert calls == []
+
+
+@pytest.mark.parametrize("cell", ["stale", "missing", "healthy"])
+def test_the_commands_keep_the_sealed_yanks(
+    release_pins, channel, tmp_path, monkeypatch, capfd, cell: str
+) -> None:
+    old, _new, calls = channel
+    version = "1.0.0" if cell == "missing" else "1.0.2"
+    patch = fix.make_release(
+        tmp_path / "patch",
+        release_pins,
+        version=version,
+        prior=PriorChannel(70, ("0.9.0",), ""),
+    )
+    yanked = ("0.9.0",) if cell == "healthy" else ()
+    live = None if cell == "missing" else fix.live_bytes(fix.sealed_of(old), yanked=yanked)
+    inputs, out = tmp_path / "inputs", tmp_path / "channel"
+    argv = _publish_argv(tmp_path, release_pins, patch, inputs)
+    status = _inputs_command(monkeypatch, release_pins, (patch,), live, argv)
+    if cell == "healthy":
+        assert status == 0
+        assert _sign(inputs, _outputs(capfd), out, "publish", version) == 0
+        served = channel_document.check_channel_files(out, sealed=fix.sealed_of(patch))
+        assert json.loads(served.files["version.json"])["yanked"] == ["0.9.0"]
+        assert calls == [1]
+        return
+    assert status == 1
+    assert capfd.readouterr().err == "release_pipeline: channel_document_mismatch\n"
+    assert not inputs.exists()
+    # The signer refuses the same inputs by itself.
+    inventory, _ = fix.inventory_of(patch, tmp_path / "again.json")
+    digests = fix.raw_doc_inputs(
+        inputs,
+        mode="publish",
+        version=version,
+        signer=signing.fingerprint(release_pins.pem(release_pins.k1)),
+        live=None if live is None else fix.live_of(live, release_pins.k1),
+        sealed=fix.sealed_of(patch),
+        inventory=inventory,
+    )
+    assert _sign(inputs, digests, out, "publish", version) == 1
+    assert capfd.readouterr().err == "release_pipeline: channel_document_mismatch\n"
+    assert calls == [] and not out.exists()

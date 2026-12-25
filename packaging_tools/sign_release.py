@@ -201,14 +201,22 @@ def sshsig_file(path: str | Path, out: str | Path, key: Ed25519PrivateKey) -> No
             Path(tmpout).unlink(missing_ok=True)
 
 
+def sign_pair(path: str | Path, key: Ed25519PrivateKey, *, raw: bool = True) -> None:
+    """The `.sig` and `.sshsig` of one file, beside it. ``raw`` false keeps the `.sig` that is
+    already there (a bundle's) and adds the `.sshsig` only."""
+    path = Path(path)
+    if raw:
+        sign_file(path, key)
+    sshsig_file(path, path.with_name(path.name + ".sshsig"), key)
+
+
 def write_sidecars(path: str | Path, key: Ed25519PrivateKey) -> None:
     """The `.sig`, `.sshsig` and `.sha256` of one served file, beside it. A release set and the
     update channel take their sidecars from here."""
     from decoy.distribution import manifest
 
     path = Path(path)
-    sign_file(path, key)
-    sshsig_file(path, path.with_name(path.name + ".sshsig"), key)
+    sign_pair(path, key)
     digest = manifest.sha256_file(path)
     write_atomic(path.with_name(path.name + ".sha256"), manifest.checksum_line(digest, path.name))
 

@@ -118,7 +118,8 @@ def publish_document(
     live: channel_document.Live | None, sealed: bytes, *, now: dt.datetime | None = None
 ) -> bytes:
     """The sealed release over the live yanks and message. A pre-release, a version that is not
-    newer than the live one and a yanked version are refused."""
+    newer than the live one and a yanked version are refused. So is a live document, or none, that
+    lacks a yank the sealed one carries: the tag run saw it, so this read is out of date."""
     target = vd.parse_document(sealed)
     latest = target["latest"]
     if Version(latest).is_prerelease:
@@ -127,6 +128,8 @@ def publish_document(
         vd.compare_versions(latest, _payload(live)["latest"]) <= 0 or latest in live.prior.yanked
     ):
         raise StepFailed("publish_version_refused")
+    if not set(target["yanked"]) <= set(live.prior.yanked if live else ()):
+        channel_document.refuse_mismatch()
     return _build(target, live, now, floor=target["serial"])
 
 
@@ -151,7 +154,8 @@ def rollback_document(
     ):
         raise StepFailed("rollback_refused")
     # `min_supported` is the target's sealed value, not the live one (settled in the release
-    # plan): a live floor above the target would otherwise block the rollback itself.
+    # plan), so it can come out lower than the live floor. A target below that floor is already
+    # refused above.
     return _build(target, live, now, also_yanked=(served["latest"],), floor=target["serial"])
 
 
@@ -206,7 +210,7 @@ def expired(live: channel_document.Live, *, now: dt.datetime | None = None) -> b
     return False
 
 
-def write_signed(data: bytes, out: Path, key: Ed25519PrivateKey) -> None:
+def _write_signed(data: bytes, out: Path, key: Ed25519PrivateKey) -> None:
     """`version.json` and its three sidecars into the existing folder ``out``."""
     sign_release.write_atomic(out / _SEALED, data)
     sign_release.write_sidecars(out / _SEALED, key)
@@ -303,6 +307,6 @@ def sign_channel(data: bytes, sealed: bytes, out: Path, key: Ed25519PrivateKey) 
     """Sign ``data`` and put the four files in ``out`` only when they pass the served-file check
     against ``sealed``. The files are the checked bytes."""
     with tempfile.TemporaryDirectory(prefix="decoy-channel-") as tmp:
-        write_signed(data, Path(tmp), key)
+        _write_signed(data, Path(tmp), key)
         checked = channel_document.check_channel_files(Path(tmp), sealed=sealed)
     release_evidence.write_tree(out, checked.files)
