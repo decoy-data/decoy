@@ -1,7 +1,7 @@
 """`preflight`: may this tag run build a release?
 
 It reads the `GITHUB_*` run facts and the checkout, and refuses at the first fact that is wrong.
-It holds no key and makes no network call. Each comparison is exact equality.
+It reads no private key and makes no network call. Each comparison is exact equality.
 """
 
 from __future__ import annotations
@@ -11,10 +11,10 @@ import os
 
 import _rel_chain
 import _rel_inputs
+import _rel_key
 from packaging_tools.verified_install import StepFailed
 
 from decoy.distribution import release_identity
-from decoy.distribution import release_key as pin
 
 _MAIN_REF = "refs/remotes/origin/main"
 
@@ -39,8 +39,5 @@ def run(args: argparse.Namespace) -> int:
     if head not in _rel_inputs.git_text(["rev-list", "--first-parent", _MAIN_REF]).splitlines():
         raise StepFailed("release_off_main")
     _rel_chain.check_version(tag, tree=_rel_inputs.ROOT)  # links 2 and 3
-    try:
-        pin.committed_main_pem()
-    except pin.NoPinnedKeyError:
-        raise StepFailed("preflight_placeholder_key") from None
+    _rel_key.committed_pin()  # a placeholder pin is refused; no private key is read
     return 0

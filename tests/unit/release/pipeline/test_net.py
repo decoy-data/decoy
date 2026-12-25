@@ -216,6 +216,16 @@ def test_an_error_carries_no_credential(server, capfd) -> None:
     assert SECRET not in out + err
 
 
+def test_no_credential_header_reaches_a_redirect_target(server) -> None:
+    """`get` takes a token and no headers, so a credential has one way in and it stops at the
+    first host."""
+    with pytest.raises(TypeError):
+        _get(server, headers={"Cookie": SECRET})
+    server.routes[f"{ASSETS_PATH}/x"] = [(302, {"Location": server.url("/g")}, b"")]
+    _failed(release_net.get_json, f"{ASSETS_PATH}/x", token=SECRET)
+    assert [path for path, _ in server.seen] == [f"{ASSETS_PATH}/x"]
+
+
 def test_get_json_reads_only_the_cli_repository(server) -> None:
     server.routes[f"{ASSETS_PATH}/actions/runs/1"] = [(200, {}, b'{"id": 1}')]
     assert release_net.get_json(f"{ASSETS_PATH}/actions/runs/1") == {"id": 1}
@@ -233,8 +243,10 @@ def test_get_json_reads_only_the_cli_repository(server) -> None:
     assert len(server.seen) == before
 
 
-def test_get_json_refuses_a_body_that_is_not_json(server) -> None:
-    server.routes[f"{ASSETS_PATH}/x"] = [(200, {}, b"<html>")]
+@pytest.mark.parametrize("body", [b"<html>", b"null", b""], ids=["html", "null", "empty"])
+def test_get_json_refuses_a_body_that_is_not_an_answer(server, body: bytes) -> None:
+    """None is a 404 and nothing else: a caller may create a release on it."""
+    server.routes[f"{ASSETS_PATH}/x"] = [(200, {}, body)]
     _failed(release_net.get_json, f"{ASSETS_PATH}/x")
 
 
@@ -268,6 +280,8 @@ def test_asset_names_refuses_a_wrong_shape(server, release: bytes, page: bytes) 
     server.routes[f"{ASSETS_PATH}/releases/tags/v1.0.0"] = [(200, {}, release)]
     server.routes[f"{ASSETS_PATH}/releases/7/assets?per_page=100&page=1"] = [(200, {}, page)]
     _failed(release_net.asset_names, "1.0.0")
+    # A bad release answer asks for no asset page at all.
+    assert len(server.seen) == (2 if release == b'{"id": 7}' else 1)
 
 
 def test_asset_names_of_an_absent_release_is_refused(server) -> None:

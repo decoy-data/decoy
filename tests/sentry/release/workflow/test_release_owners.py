@@ -1,7 +1,10 @@
 """AT-OW: the release tooling has one owner for the network and one for `gh`.
 
-Under `scripts/release/` and `packaging_tools/`, only `release_net.py` imports a network client.
-The smoke harnesses may import `http.server` for their loopback hosts. Only `_rel_gh.py` names
+Under `scripts/release/` and `packaging_tools/`, only `release_net.py` uses a network client.
+References are found by the scanner of `tests/sentry/io_policy/outbound` (import aliases,
+`urllib.request` through a parent import, `asyncio` connections, literal dynamic imports). On top of
+it, no other file imports a server or TLS module, except
+the smoke harnesses, which may import `http.server` for their loopback hosts. Only `_rel_gh.py` names
 the `gh` program. The scan targets the spellings a person would write; a module name built at run
 time is not seen.
 """
@@ -12,6 +15,7 @@ import ast
 from pathlib import Path
 
 import pytest
+from tests.sentry.io_policy.outbound.test_outbound_choke_point import network_sites
 
 ROOT = Path(__file__).resolve().parents[4]
 TOPS = ("scripts/release", "packaging_tools")
@@ -45,12 +49,6 @@ def _is_network(name: str) -> bool:
     return any(name == net or name.startswith(net + ".") for net in NETWORK)
 
 
-def _dotted(node: ast.expr) -> str:
-    if isinstance(node, ast.Attribute):
-        return f"{_dotted(node.value)}.{node.attr}"
-    return node.id if isinstance(node, ast.Name) else ""
-
-
 def network_uses(source: str) -> set[str]:
     """The network modules one file imports or names through its parent package."""
     found: set[str] = set()
@@ -65,9 +63,6 @@ def network_uses(source: str) -> set[str]:
             else:
                 joined = (f"{node.module}.{alias.name}" for alias in node.names)
                 found.update(name for name in joined if _is_network(name))
-        # `import urllib.parse` binds `urllib`, through which `urllib.request` is reachable.
-        elif isinstance(node, ast.Attribute) and _dotted(node) in NETWORK:
-            found.add(_dotted(node))
     return found
 
 
@@ -91,12 +86,14 @@ def sources(root: Path = ROOT) -> dict[str, str]:
 
 
 def network_findings(files: dict[str, str]) -> list[str]:
-    return [
-        f"{path}: {name}"
-        for path, source in sorted(files.items())
-        if path != NET_OWNER
-        for name in sorted(network_uses(source) - LOOPBACK.get(path, frozenset()))
-    ]
+    found: list[str] = []
+    for path, source in sorted(files.items()):
+        if path == NET_OWNER:
+            continue
+        imported = network_uses(source) - LOOPBACK.get(path, frozenset())
+        found += [f"{path}: {name}" for name in sorted(imported)]
+        found += [f"{path}: a call in {scope}" for scope in sorted(network_sites(source, path))]
+    return found
 
 
 def gh_findings(files: dict[str, str]) -> list[str]:
@@ -106,6 +103,7 @@ def gh_findings(files: dict[str, str]) -> list[str]:
 def test_only_the_network_reader_opens_a_connection() -> None:
     files = sources()
     assert network_uses(files[NET_OWNER]), "the owner must be seen by the scan"
+    assert network_sites(files[NET_OWNER], NET_OWNER), "and by the shared reference scan"
     assert set(LOOPBACK) <= set(files)
     assert network_findings(files) == []
 
@@ -130,6 +128,10 @@ def test_only_the_gh_runner_names_gh() -> None:
         "import requests",
         "def f():\n    import ssl",
         "import urllib.parse\nurllib.request.urlopen(url)",
+        "import asyncio\nasyncio.open_connection(host, 443)",
+        "from asyncio import open_connection as oc\noc(host, 443)",
+        "import importlib\nimportlib.import_module('socket')",
+        "MOD = 'urllib.request'\n__import__(MOD)",
     ],
 )
 def test_a_second_opener_is_found(source: str) -> None:
@@ -141,6 +143,7 @@ def test_a_loopback_server_may_not_become_a_client() -> None:
     path = "packaging_tools/smoke_install.py"
     assert network_findings({path: "import http.server"}) == []
     assert network_findings({path: "import urllib.request"}) == [f"{path}: urllib.request"]
+    assert network_findings({path: "import asyncio\nasyncio.open_connection(h, 1)"})
 
 
 @pytest.mark.parametrize(

@@ -77,3 +77,12 @@ class ReleaseCode(enum.Enum):
     # packaging_tools/release_net.py and scripts/release/_rel_host.py.
     release_fetch_failed = "release_fetch_failed"
     publish_release_conflict = "publish_release_conflict"
+
+
+_VALUES = frozenset(member.value for member in ReleaseCode)
+
+
+def registered(text: str) -> str | None:
+    """`text` when it is a registered code, else None. The one test of whether the text of an
+    exception may be shown: any other text could carry a value."""
+    return text if text in _VALUES else None

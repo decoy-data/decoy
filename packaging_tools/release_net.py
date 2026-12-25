@@ -42,6 +42,7 @@ _ASSET_PART = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
 _API_PATH = re.compile(
     rf"/repos/{re.escape(release_identity.CLI_REPO)}/[A-Za-z0-9._~/-]*(\?[A-Za-z0-9._~=&-]*)?"
 )
+_API_HEADERS = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
 _sleep = time.sleep
 
 
@@ -138,40 +139,42 @@ def _read(
     raise ValueError
 
 
-def get(
+def _fetch(
     url: str,
-    *,
     hosts: frozenset[str],
     limit: int,
-    token: str | None = None,
-    headers: dict[str, str] | None = None,
+    token: str | None,
+    headers: dict[str, str],
 ) -> bytes | None:
-    """The bytes at `url`, or None for a 404. `hosts` are the hosts a redirect may name."""
+    """`_read` with every failure as the one refusal. `headers` follow a redirect, so they are
+    fixed values of this module and never a credential."""
     try:
-        return _read(url, hosts, limit, headers or {}, token)
+        return _read(url, hosts, limit, headers, token)
     except (OSError, ValueError, http.client.HTTPException):
         pass
     # Raised outside the `except` block, so the refusal keeps no cause or context.
     raise StepFailed("release_fetch_failed")
 
 
+def get(url: str, *, hosts: frozenset[str], limit: int, token: str | None = None) -> bytes | None:
+    """The bytes at `url`, or None for a 404. `hosts` are the hosts a redirect may name."""
+    return _fetch(url, hosts, limit, token, {})
+
+
 def get_json(path: str, *, token: str | None = None) -> Any | None:
-    """The decoded answer of the GitHub API for a path under the CLI repository, or None."""
+    """The decoded answer of the GitHub API for a path under the CLI repository. None means a
+    404 and nothing else: a body of JSON `null` is refused."""
     if not _API_PATH.fullmatch(path) or ".." in path:
         raise StepFailed("release_fetch_failed")
-    data = get(
-        API_ORIGIN + path,
-        hosts=frozenset(),
-        limit=_JSON_LIMIT,
-        token=token,
-        headers={"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"},
-    )
+    data = _fetch(API_ORIGIN + path, frozenset(), _JSON_LIMIT, token, _API_HEADERS)
     if data is None:
         return None
     try:
-        return json.loads(data)
+        answer = json.loads(data)
     except (ValueError, RecursionError):
-        pass
+        answer = None
+    if answer is not None:
+        return answer
     raise StepFailed("release_fetch_failed")
 
 

@@ -20,6 +20,7 @@ import tomllib
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from subprocess import DEVNULL
 from typing import Any, Protocol
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -348,10 +349,10 @@ def _run_tool(
     env = _env_for(argv, bundled_python, cwd)
     if env is None:
         raise StepFailed("release_tool_refused")
+    # stderr is dropped at the boundary: it is never decoded, so no byte in it can fail the step.
     done = subprocess.run(
-        list(argv), env=env, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=text
+        list(argv), env=env, cwd=cwd, stdout=subprocess.PIPE, stderr=DEVNULL, text=text
     )
-    done.stderr = None  # captured so it is not inherited, then dropped
     if done.returncode != 0:
         build_bundle.report_exit(argv[0], done.returncode)
     return done

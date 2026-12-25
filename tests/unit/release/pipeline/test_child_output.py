@@ -49,6 +49,15 @@ def test_run_tool_still_returns_stdout_on_success(tmp_path, capfd) -> None:
     assert capfd.readouterr() == ("", "")
 
 
+@pytest.mark.parametrize("code", [0, 1], ids=["success", "failure"])
+def test_run_tool_never_decodes_stderr(tmp_path, capfd, code: int) -> None:
+    rel = load_rel("_rel_inputs")
+    body = f"import os, sys; print('ok'); os.write(2, b'\\xff\\xfe'); sys.exit({code})"
+    stub = _script(tmp_path / "python3", body)
+    done = rel._run_tool([str(stub), "--version"], bundled_python=stub)
+    assert (done.returncode, done.stdout) == (code, "ok\n")
+
+
 def test_build_bundle_run_prints_the_tool_and_the_exit_code_only(tmp_path, capfd) -> None:
     stub = _script(tmp_path / "noisy-tool", NOISY)
     with pytest.raises(subprocess.CalledProcessError):

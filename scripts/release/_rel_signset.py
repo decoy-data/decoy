@@ -27,7 +27,7 @@ import _rel_key
 import sbom_checks
 from packaging_tools import build_bundle, candidate, make_version_document, sign_release
 from packaging_tools.licence_receipt import check_review_receipt
-from packaging_tools.release_codes import ReleaseCode
+from packaging_tools.release_codes import registered
 from packaging_tools.release_expectations import (
     PriorChannel,
     ReleaseExpectations,
@@ -42,7 +42,6 @@ from decoy.distribution import targets as targets_mod
 from decoy.distribution import version_document as vd
 
 _SHA40_LEN = 40
-_CODES = frozenset(member.value for member in ReleaseCode)
 _CANDIDATE_FILES = (
     candidate.CANDIDATE_NAME,
     candidate.CANDIDATE_NAME + ".sig",
@@ -54,8 +53,7 @@ _CANDIDATE_FILES = (
 def _code(error: ValueError) -> StepFailed:
     """A `ValueError("<code>")` from `packaging_tools` as the refusal of this pass. Text that is
     not a registered code is dropped, because it could carry a value."""
-    text = str(error)
-    return StepFailed(text if text in _CODES else "release_tool_failed")
+    return StepFailed(registered(str(error)) or "release_tool_failed")
 
 
 def _check_statement_committed(root: Path) -> None:

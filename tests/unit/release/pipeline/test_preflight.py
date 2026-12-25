@@ -7,12 +7,14 @@ The command reads the run facts from the `GITHUB_*` variables and the checkout t
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from packaging_tools.verified_install import StepFailed
 from tests.unit.release._rel_loader import load_rel
 
 from decoy.distribution import release_identity, release_key
@@ -215,6 +217,15 @@ def test_a_placeholder_pin_is_refused(released) -> None:
     _refused(run.at("v1.0.0", base), "preflight_placeholder_key")
 
 
+def test_a_decoy_of_another_checkout_is_refused(released, monkeypatch) -> None:
+    """The pin is read through the imported `decoy`, so that must be this checkout's."""
+    from packaging_tools import candidate
+
+    run, base = released
+    monkeypatch.setattr(candidate, "own_package", lambda expected_root=None: False)
+    _refused(run.at("v1.0.0", base), "candidate_rotation_mismatch")
+
+
 def test_the_new_git_shapes_are_exact(released) -> None:
     """Only the three forms, only for a release tag, and only in the checkout."""
     run, base = released
@@ -226,8 +237,13 @@ def test_the_new_git_shapes_are_exact(released) -> None:
         ["rev-list", "--first-parent", "refs/remotes/origin/main"],
         ["show", f"refs/tags/v1.0.0rc1:{pin_path}"],
     ]
+    git = shutil.which("git")
+    assert git
     for tail in accepted:
         assert inputs._git_read(tail), tail
+        with pytest.raises(StepFailed) as caught:
+            inputs._run_tool([git, *tail], cwd=run.repo.parent)
+        assert caught.value.args == ("release_tool_refused",), tail
     refused = [
         ["rev-parse", "--verify", "refs/tags/main^{commit}"],
         ["rev-parse", "--verify", "refs/tags/v1.0.0"],

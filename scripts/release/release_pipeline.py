@@ -23,12 +23,11 @@ for _entry in (str(_HERE), str(_HERE.parents[1])):
     if _entry not in sys.path:
         sys.path.insert(0, _entry)
 
-from packaging_tools.release_codes import ReleaseCode  # noqa: E402
+from packaging_tools.release_codes import ReleaseCode, registered  # noqa: E402
 from packaging_tools.verified_install import StepFailed  # noqa: E402
 
 COMMANDS_DIR = _HERE / "rel_commands"
 _PROG = "release_pipeline"
-_CODES = frozenset(member.value for member in ReleaseCode)
 
 
 class _Parser(argparse.ArgumentParser):
@@ -45,8 +44,8 @@ def _commands() -> dict[str, str]:
 
 def _refusal(error: BaseException) -> str:
     """The line for a failure: the code when it is a registered refusal, else the type alone."""
-    if isinstance(error, (StepFailed, ValueError)) and str(error) in _CODES:
-        return str(error)
+    if isinstance(error, (StepFailed, ValueError)) and (code := registered(str(error))):
+        return code
     return f"{ReleaseCode.release_tool_failed.value} ({type(error).__name__})"
 
 
