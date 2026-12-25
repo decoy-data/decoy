@@ -2,7 +2,7 @@ Status: plan
 
 # DECOY-LANG: a small language for writing Decoy pipelines
 
-Date: 2026-11-19. Scope: CLI repo only. No engine behavior changes. The language is in scope for 1.0 (owner, 2026-11-19).
+Date: 2026-11-19. Scope: CLI repo only. No engine behavior changes. The language is in scope for 1.0 (decided 2026-11-19).
 
 This is the broad plan. It says what the language covers, how it should read, how the compiler
 works, and the order to build it in. Each group in section 4 gets its own short design pass before
@@ -495,7 +495,7 @@ test says by how much. It can never be ahead of it or disagree with it.
 | D3 | Which file is committed to a project | The `.decoy` file; compiled YAML goes with run outputs |
 | D4 | Release bucket | After 1.0 (it adds, breaks nothing); can ship earlier behind an experimental flag |
 | D5 | Review marker `?` | Yes, timed with the wizard work |
-| D6 | Does `decoy init` default to `.decoy` | **Direction (owner, 2026-11-19):** yes, after 1.0 and once the language has earned it. Pipelines become code first: a `.decoy` file is what a project writes and commits, and the wizard is the quick route for simple pipelines. YAML stays as the compiled form the engine reads and as a supported input. The bar is in section 14 |
+| D6 | Does `decoy init` default to `.decoy` | **Direction (decided 2026-11-19):** yes, after 1.0 and once the language has earned it. Pipelines become code first: a `.decoy` file is what a project writes and commits, and the wizard is the quick route for simple pipelines. YAML stays as the compiled form the engine reads and as a supported input. The bar is in section 14 |
 
 ## 13. Risks
 
@@ -509,6 +509,6 @@ test says by how much. It can never be ahead of it or disagree with it.
 
 ## 14. Before pipelines become code first
 
-Direction (owner, 2026-11-19): after 1.0, a `.decoy` file is the main way to write a pipeline, and
+Direction (decided 2026-11-19): after 1.0, a `.decoy` file is the main way to write a pipeline, and
 `decoy init` is the quick route for simple ones. What that waits for is the milestone table in
 [2026-11-19-decoy-language-completion.md](2026-11-19-decoy-language-completion.md).

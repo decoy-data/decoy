@@ -19,7 +19,7 @@ finding locations, and what a run record stores. Nothing in it is built.
 
 ## Change log
 
-Revision 3 answers Dennis plan review round 2.
+Revision 3 changes:
 
 | Finding | Answer | Section |
 |---|---|---|
@@ -45,7 +45,7 @@ Revision 3 answers Dennis plan review round 2.
 | F20 | Every named mutation is rerun on the final head of its slice. | Slices; acceptance |
 | F21 | S6 checks that the built wheel contains `decoy/templates/*.decoy`. | S6 acceptance |
 
-Revision 2 answered round 1. Revision 3 keeps those answers except where the table above
+Revision 3 keeps the answers of revision 2 except where the table above
 changes slice ownership or a shared mechanism.
 
 ## What exists
@@ -590,7 +590,7 @@ New machinery and its reason: `_source_positions.py` (the walker must sit below 
 - The init default change breaks the QA journey document; S6 updates
   `docs/qa/cli-v1-journey.md` with the journey tests.
 - `src/decoy/lang/` is still being changed by another builder on
-  `claude/sweet-einstein-u3104u`. S1 starts from main after that branch merges, never on top of
+  `claude/.../sweet-einstein-u3104u`. S1 starts from main after that branch merges, never on top of
   it.
 
 ## Placement
@@ -784,11 +784,11 @@ S7:
   help example), `src/decoy/lang/_convert.py` (`review`). `_init_inference.py` does not
   change. The wizard's questions, inference and flow stay frozen (decisions.md, 2026-11-19).
 
-## Owner questions
+## Decisions
 
-Owner answered all five on 2026-11-19: each recommendation below is the decision.
+All five were decided on 2026-11-19: each recommendation below is the decision.
 
-| # | Question | Decision (owner 2026-11-19) |
+| # | Question | Decision (decided 2026-11-19) |
 |---|---|---|
 | O1 | Is `decoy fmt` named `fmt` or `format`? | `fmt`, as in `go fmt` and `terraform fmt` |
 | O2 | Does a run record keep the compiled YAML beside the `.decoy` hash? | Yes: it is what the engine ran, and it makes a record readable without the compiler. Built as an owner-only sidecar that the manifest names and hashes, because the manifest holds no config values |

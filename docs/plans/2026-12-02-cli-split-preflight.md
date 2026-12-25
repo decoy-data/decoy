@@ -150,7 +150,7 @@ Commits (Conventional Commits, short, final line `cam`, no body unless it explai
 
 ## Tests
 
-Per the vault `10_Projects/decoy/TEST-RUNBOOK.md`. Builder: T0 per edit, T1 per commit and on the final head (impact selection: every test importing `decoy.cli.preflight` or `decoy.cli.validate` or `decoy.cli.gate`, the AT-2 list, `tests/sentry/`, `tests/unit/cli_split/`), lint, format, mypy, `ratchet_check.py`. AT-1 golden run on the final head. Orchestrator: one full suite (T3) on the merge head, diffed against the saved main baseline. Gate: Codex review of the PR diff.
+Per the vault `10_Projects/decoy/TEST-RUNBOOK.md`. Builder: T0 per edit, T1 per commit and on the final head (impact selection: every test importing `decoy.cli.preflight` or `decoy.cli.validate` or `decoy.cli.gate`, the AT-2 list, `tests/sentry/`, `tests/unit/cli_split/`), lint, format, mypy, `ratchet_check.py`. AT-1 golden run on the final head. Orchestrator: one full suite (T3) on the merge head, diffed against the saved main baseline. Gate: review of the PR diff.
 
 ## Conflicts with in-flight work
 

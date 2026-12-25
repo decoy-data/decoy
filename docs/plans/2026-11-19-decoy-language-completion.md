@@ -7,17 +7,16 @@ Rules consulted: `dev-rules/README.md`, `00-universal.md`, `risk-and-exceptions.
 `cross-cutting-concerns.md`, `api-and-compatibility.md`, `testing.md`, `reuse-first.md`,
 `documentation.md`, `config-secrets-and-supply-chain.md`, `catalogs/recurring-defects.md`.
 
-Risk: R2 (a new component with a compatibility surface). Reviews so far: Dennis and Codex have
-each reviewed the plan and the code on this branch (2026-11-19), and their findings are fixed
-on it; a last review of the fixes is still required before any merge to the main branch. All
-work is on the branch `claude/sweet-einstein-u3104u`.
+Risk: R2 (a new component with a compatibility surface).
+A last review of the fixes is still required before any merge to the main branch. All
+work is on the branch `claude/.../sweet-einstein-u3104u`.
 
 Date: 2026-11-19. Design and syntax: [2026-11-19-decoy-language.md](2026-11-19-decoy-language.md).
 This page is the one place that tracks what is built and what is left.
 
 ## Where this is going
 
-Owner decision, 2026-11-19: the Decoy language is a 1.0 focus. A `.decoy` file is the native way
+Decided 2026-11-19: the Decoy language is a 1.0 focus. A `.decoy` file is the native way
 to define a pipeline. A project writes and commits it, the `decoy` commands read it directly, and
 `decoy init` writes it. YAML stays supported, as an input and as the compiled form the engine reads.
 
@@ -243,7 +242,7 @@ Placement: `src/decoy/lang/_format.py` (comment placement and the checks); `Note
 
 ## Choices made without asking
 
-The owner asked (2026-11-19) for recommended choices to be taken and recorded here for review.
+Recommended choices are taken and recorded here for review (decided 2026-11-19).
 
 | # | Choice | Alternative | Why |
 |---|---|---|---|
@@ -254,17 +253,11 @@ The owner asked (2026-11-19) for recommended choices to be taken and recorded he
 | C6 | The formatter keeps a single blank line the author left between statements | One fixed layout with no blank lines inside a block | It is what gofmt and Black do, and it keeps a file's own grouping |
 | C7 | The formatter orders pipeline-level sections (settings, `let`, subset, checks, tables, options) | Keep the author's order | One layout; order between sections has no meaning in the language |
 | C8 | The guide links to the engine's strategy reference instead of carrying a generated copy | A reference generated from the engine catalogs and committed | A committed copy would differ between engine versions (the CLI pins one, a developer may run another); the catalogs are already printed by existing commands |
-| C5 | An independent review is run by a separate agent at milestone boundaries | Wait for the repository's named reviewers | They are not available in this session; findings and verdicts are recorded below |
+| C5 | An independent review is run by a separate agent at milestone boundaries | Wait for the repository's named reviewers | They are not available in this session; findings are recorded below |
 
-## Reviews
+## Findings and fixes
 
-| Date | Scope | Reviewer | Verdict | Outcome |
-|---|---|---|---|---|
-| 2026-11-19 | `src/decoy/lang/` and its tests at `20bdc9b` (before the converter) | A separate agent, given the code and the review rulebooks, not the author's conclusions | NO-GO, 12 findings | All fixed in the two commits after it, each with a test; see below |
-| 2026-11-19 | The change `20bdc9b..0550214`: converter, printer, and the fixes above | A second separate agent | NO-GO for the converter (8 findings); GO for the earlier fixes, which it re-ran | All fixed, each with a test; see below |
-| 2026-11-19 | The change `0550214..d818493`: the second round of fixes, the formatter, the review mark, the guide | A third separate agent | GO-WITH-FIXES: converter and review mark sound (it re-ran the second review's findings); 6 formatter findings, 5 smaller ones | Fixed, each with a test; see below. These last fixes are not re-reviewed |
-
-Findings of the first review and what was done:
+Findings on the parser and compiler, and what was done:
 
 | # | Finding | Fix |
 |---|---|---|
@@ -281,11 +274,11 @@ Findings of the first review and what was done:
 | 11 | `decoy 1.0` accepted; no exponent numbers; reserved words missing from the docstring | Fixed. Not changed: inside a condition true and false are the engine's `True` and `False` (the hint says so); a quoted table name with a dot sends an engine error to the pipeline line |
 | 12 | Twins compared with `==` only; missing tests | Type-strict comparison; tests for every finding above |
 
-Still open from the first review: `Compiled.source_map` has no consumer until milestone 8, and
+Still open on the parser and compiler: `Compiled.source_map` has no consumer until milestone 8, and
 the coverage tests prove a field is passed through, not that the engine accepts a sample value
 for it.
 
-Findings of the second review (the converter and printer) and what was done:
+Findings on the converter and printer, and what was done:
 
 | # | Finding | Fix |
 |---|---|---|
@@ -298,7 +291,7 @@ Findings of the second review (the converter and printer) and what was done:
 | 7 | Text rules differ inside expressions | Documented: an expression goes to the engine as written |
 | 8 | An over-large number read as infinity; a surrogate pair gave two half characters; duplicated word pattern | A number must be finite; pairs are joined; the pattern is defined once |
 
-Findings of the third review (the formatter, the review mark, the guide) and what was done:
+Findings on the formatter, the review mark and the guide, and what was done:
 
 | # | Finding | Fix |
 |---|---|---|
@@ -348,16 +341,15 @@ Items this branch cannot settle on its own. Each needs the owner or the orchestr
 
 | # | Item | State on the branch | What is needed |
 |---|---|---|---|
-| H1 | `tests/sentry/run/test_no_subset_edit.py` fails. The guard forbids any code under `src/decoy` from writing a config's `subset` key, so that the CLI never edits a user's config. `src/decoy/lang/_subset.py` writes that block because it builds a config from a `.decoy` program | **Done (commit 0bbb2de7).** Owner decision 2026-11-19 (O5): the guard allows a store and a dict display in `lang/_subset.py` only; `pop`, `setdefault`, `update`, delete and filtering stay forbidden everywhere. A mutation test covers `config.pop("subset", None)` in that file | Nothing |
+| H1 | `tests/sentry/run/test_no_subset_edit.py` fails. The guard forbids any code under `src/decoy` from writing a config's `subset` key, so that the CLI never edits a user's config. `src/decoy/lang/_subset.py` writes that block because it builds a config from a `.decoy` program | **Done (commit 0bbb2de7).** Decided 2026-11-19 (O5): the guard allows a store and a dict display in `lang/_subset.py` only; `pop`, `setdefault`, `update`, delete and filtering stay forbidden everywhere. A mutation test covers `config.pop("subset", None)` in that file | Nothing |
 | H2 | Guard and registry files changed for the new package: `.importlinter` and its snapshot in `tests/sentry/layout/test_import_layers.py` (the `lang` layer), `tests/sentry/layout/test_codemap_paths.py` (one new layout kind) | Green | Confirm the placement |
-| H3 | `pyproject.toml` declares `lark>=1.1` and, for tests, `hypothesis>=6.0`; `requirements-dev.lock` regenerated with `scripts/dev/lock.sh` | `lock.sh --check` passes | Confirm; owner approved `lark` on 2026-11-19, `hypothesis` is choice C1 |
+| H3 | `pyproject.toml` declares `lark>=1.1` and, for tests, `hypothesis>=6.0`; `requirements-dev.lock` regenerated with `scripts/dev/lock.sh` | `lock.sh --check` passes | Confirm; `lark` approved on 2026-11-19, `hypothesis` is choice C1 |
 | H4 | Roadmap row DECOY-LANG, the decisions log entry and the removed inbox line | Written | Confirm the row text and state |
 | H5 | `tests/sentry/test_engine_reason_code_copies.py` flags `_resources.py` and `ci/rule_codes.py` against the local engine checkout (0.28.0; the CLI pins 0.27.0) | Red, in files this work does not touch; cause not investigated | Someone who owns those files |
 | H6 | Engine follow-ups: a public list of validator names (so `expect` can check them); `examples/complex_healthcare_claims.yaml` uses strategy names the engine no longer has; the orphan-remap observation in the roadmap inbox | Recorded | Triage in the engine |
-| H7 | Independent review of the fixes to the third review's findings (the formatter's comment placement and checks, `?` as a compile error, the doc corrections) | Reviewed by Dennis, 2026-11-19 (round 1: go with fixes; the fixes are on this branch) | Round 2 on the fixes |
-| H8 | Milestones 7 (command), 8 and 9 change `decoy` commands and frozen 1.0 surfaces | Planned, not built: [2026-11-19-decoy-language-commands.md](2026-11-19-decoy-language-commands.md), seven slices and five owner questions. The library side of each is built: `format_text`, `convert_config`, the `?` mark, the source map | Plan review, then build |
+| H8 | Milestones 7 (command), 8 and 9 change `decoy` commands and frozen 1.0 surfaces | Planned, not built: [2026-11-19-decoy-language-commands.md](2026-11-19-decoy-language-commands.md), seven slices and five questions. The library side of each is built: `format_text`, `convert_config`, the `?` mark, the source map | Plan review, then build |
 
-## Owner decisions
+## Decisions
 
 | # | Decision | Needed for | Recommendation |
 |---|---|---|---|

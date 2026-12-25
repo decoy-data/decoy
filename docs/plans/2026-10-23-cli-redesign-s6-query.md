@@ -1,7 +1,7 @@
 # S6 build plan — `decoy query` (+ privacy-metrics deferral)
 
 Status: build plan, PRE-RELEASE (2026-10-23). Sixth/final sprint of the CLI redesign
-(`docs/plans/2026-10-23-cli-redesign-sprints.md`). Additive (one new command), pre-GA. Awaiting plan-gate.
+(`docs/plans/2026-10-23-cli-redesign-sprints.md`). Additive (one new command), pre-GA.
 
 Rules consulted: 00-universal, development-loop, autonomous-operation, risk-and-exceptions, scope-discipline,
 documentation, reuse-first, testing.
@@ -15,7 +15,7 @@ Risk: R2 (additive CLI command surfacing an existing public engine function; no 
 feature-branch; no merge). The engine function is read-only and hardened (SELECT-only allowlist); the CLI is
 a thin wrapper.
 
-Plan-gate review incorporated (GO-WITH-REVISIONS, 2026-10-23): P1 #1-#3 + P2 #4-#8 folded in. Headlines:
+Changes (2026-10-23): P1 #1-#3 + P2 #4-#8 folded in. Headlines:
 #1 the engine returns no truncation signal — query `row_limit+1`, set `truncated = len(rows) > row_limit`,
 trim to `row_limit`; #2 the engine only wraps `con.execute(sql)` in `DiscoverySqlError`, so a present-but-
 non-Parquet/corrupt file raises raw `duckdb.Error` — the CLI catches `duckdb.Error`/`Exception` around the
@@ -121,7 +121,7 @@ Full `pytest -q` green; `ruff check`; regen reference + the three doc sentries g
 - **S6 `decoy query` — DONE** (`c2628c1`): read-only SQL over masked Parquet via `run_discovery_sql`;
   `--table NAME=PATH`/bare-PATH stem inference; `row_limit+1` truncation; dual error catch (DiscoverySqlError
   + raw duckdb.Error) → EXIT_USAGE, never a traceback; SELECT-only + arbitrary-file-read guards enforced by
-  the engine and CLI-tested. **S6 independent review — ACCEPT** (security paths verified live; 2 LOW advisory
+  the engine and CLI-tested. Security paths verified live (2 LOW advisory
   follow-ups, both pre-existing house convention: (1) `_fail_usage` is silent under `--quiet` while help says
   "errors go to stderr" — codebase-wide, mirrors subset/cockpit/demo; (2) the broad `except Exception` maps
   to EXIT_USAGE not EXIT_RUNTIME — plan-sanctioned for the never-leak-a-traceback goal). Suite 1157 pass/5

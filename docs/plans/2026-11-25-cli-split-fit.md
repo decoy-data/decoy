@@ -5,7 +5,7 @@ Status: plan
 Row: CLI-SPLIT (`docs/roadmap/groups/health.md`, PR #410), slice S3 of 3. S1 is `cli/report.py` (PR #411), S2 is `cli/preflight.py` (`docs/plans/2026-11-25-cli-split-preflight.md`).
 
 Base: `origin/main` at `d6b9e4c7`. `src/decoy/cli/fit.py` is 811 lines there. All line numbers below are from that commit.
-Risk: R1 (a move of private code with the public import path kept; no tool change). One Codex review. The test tier is still a full suite, because moved code and shared baselines are escalation triggers (see Test tier).
+Risk: R1 (a move of private code with the public import path kept; no tool change). One review. The test tier is still a full suite, because moved code and shared baselines are escalation triggers (see Test tier).
 Rules consulted: `00-universal.md`, `risk-and-exceptions.md`, `development-loop.md` (PLAN), `refactoring.md`, `architecture.md` (layout), `proportionality.md`, `testing.md` (Test depth), `workspace-and-vcs.md` (commit messages).
 
 Pattern: S1 (PR #411) and S2. S3 uses the `split_from` ratchet map that S1 adds. It adds no tool code of its own.
@@ -21,7 +21,7 @@ The change moves code and nothing else. After it:
 
 Non-goals (recorded follow-ups, not blockers):
 
-- No function body changes. `fit` stays one 556-line function (L253-808) with its nested helpers `_emit_error`, `_emit_dp_refused` and `_unreadable`. Extract Function on it is a separate row (see Owner decisions).
+- No function body changes. `fit` stays one 556-line function (L253-808) with its nested helpers `_emit_error`, `_emit_dp_refused` and `_unreadable`. Extract Function on it is a separate row (see Decisions).
 - No lint-debt fixes, no renames. The two `except Exception` blocks (L597, L686) stay as they are.
 - The `dp_numeric_domain_invalid` and `row_count` string copies stay. Their engine-reason-code entries move unchanged.
 
@@ -243,7 +243,7 @@ Commits (Conventional Commits, last line `cam`, no body unless it explains why):
 
 The branch merges squashed. Commits 1 and 2 can leave sentries red until commit 3. The head is what gets gated.
 
-## Owner decisions
+## Decisions
 
 None needed for this slice. One follow-up to schedule:
 

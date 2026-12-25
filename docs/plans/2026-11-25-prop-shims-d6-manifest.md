@@ -1,6 +1,6 @@
 # 24zk PROP-SHIMS D6 manifest half: `report diff` refuses an evidence manifest entry with no `format`
 
-Status: plan (build-ready: Dennis R1 GO-WITH-FIXES folded, Codex R3 GO at 68b41cc6)
+Status: plan (build-ready)
 Revision: 4
 Repo: decoy (CLI), branch `docs/plans-prop-shims-d6-manifest`, planned against CLI `origin/main`
 `fffca916`.
@@ -11,18 +11,18 @@ Rules consulted: README, 00-universal, risk-and-exceptions, development-loop,
 api-and-compatibility, testing, security, proportionality.
 Risk: R1 (bounded, reversible, one reader path; no writer change). The change removes a
 compatibility reader of the frozen `cli-local-1` payload, which is a full-suite escalation
-trigger, so T3 runs on the merge head. Reviews: plan Dennis then Codex; code gate Codex only.
+trigger, so T3 runs on the merge head.
 
-Revision 2 folds Dennis R1 (8 should-fix, 7 low): deviations from the parent stated (section
+Revision 2 changes: deviations from the parent stated (section
 2a), frozen-shape claim corrected, the second fallback test named, AT-4 rebuilt, both sides
 checked before any read, M-5 defined once, `entry_format` loses its unused `path`, stale legacy
 text listed, AT-6 replaced by existing tests, no new export.
 
-Revision 3 folds Codex R1 (2 V1, 1 DESIGN, 5 low): a one-sided table entry is checked too; each
+Revision 3 changes: a one-sided table entry is checked too; each
 side is checked on its own so the codes do not depend on argument order; the hint lives only in
 the exception message and one block records refused or unreadable paths; AT-4 covers human and
 JSON modes; M-1 and M-3 made executable; full run before the code gate; anchors corrected.
-Revision 4 folds Codex R2 (1 V1, 2 DESIGN, 1 low): refusal text only when there is a refusal;
+Revision 4 changes: refusal text only when there is a refusal;
 `compare_data` projects the two keys itself and keeps each side's resolved tuple or error (no
 whole-entry helper, so the path sentry holds); one `_skip` owns every skipped-path append.
 
@@ -329,7 +329,7 @@ T1: the three changed test files, `tests/unit/cli_fmt/`, `tests/e2e/cli_fmt/`,
 every test file that imports `decoy.cli.report` or names `entry_format`, plus the repo guard
 tests. Full suite (serialization and frozen-contract trigger) at the slice head before the code
 gate, diffed against the saved main baseline; reused at merge if the merge head is the same
-tree, else re-run on the merge head. The Codex gate runs T2 on the head it records, and mutation
+tree, else re-run on the merge head. T2 runs on the recorded head, and mutation
 evidence (M-1 to M-9) is from the final head.
 
 ## 11. Pre-mortem

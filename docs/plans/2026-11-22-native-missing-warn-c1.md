@@ -2,13 +2,13 @@ Status: plan
 
 # NATIVE-MISSING-WARN C1: the CLI prints the engine's native fallback notice
 
-Owner: Cam. Author: Opus plan agent. Date: 2026-11-22. Roadmap row: NATIVE-MISSING-WARN (`docs/roadmap/groups/run.md:23`). Parent plan: engine `docs/plans/2026-11-21-native-missing-warn.md` on `plan/native-missing-warn` (`fc1f40b5e`, revision 3), section 3.2 and the AT-C tests in section 7. This file fills in that section. Where the two differ, the parent's guarantee (G1 to G5) wins, and each difference is named in section 7.
+Date: 2026-11-22. Roadmap row: NATIVE-MISSING-WARN (`docs/roadmap/groups/run.md:23`). Parent plan: engine `docs/plans/2026-11-21-native-missing-warn.md` on `plan/native-missing-warn` (`fc1f40b5e`, revision 3), section 3.2 and the AT-C tests in section 7. This file fills in that section. Where the two differ, the parent's guarantee (G1 to G5) wins, and each difference is named in section 7.
 
-Rules consulted: dev-rules `README.md`, `00-universal.md`, `risk-and-exceptions.md`, `development-loop.md` (PLAN, Proportion), `cross-cutting-concerns.md`, `api-and-compatibility.md`, `proportionality.md`, `testing.md` (test depth), `security.md` (value-free output), `workspace-and-vcs.md` (commit messages), `catalogs/recurring-defects.md`. CLI `CLAUDE.md`, `CODEMAP.md` "Where Things Go" (rows "`decoy run` internals" and "Private shared ... primitives"), `tests/fixtures/release_freeze/json-shapes.json`.
+Rules consulted: dev-rules `README.md`, `00-universal.md`, `risk-and-exceptions.md`, `development-loop.md` (PLAN, Proportion), `cross-cutting-concerns.md`, `api-and-compatibility.md`, `proportionality.md`, `testing.md` (test depth), `security.md` (value-free output), `workspace-and-vcs.md` (commit messages), `catalogs/recurring-defects.md`. CLI engineering rules, `CODEMAP.md` "Where Things Go" (rows "`decoy run` internals" and "Private shared ... primitives"), `tests/fixtures/release_freeze/json-shapes.json`.
 
 Read at CLI `origin/main` `2dfc0233`. Engine API read at tag `v0.28.3`. C1 builds after the CLI re-pin to `decoy-engine==0.28.3` merges (separate PR). Until then `pyproject.toml:151` pins 0.28.2.
 
-Risk: R1. One advisory stderr line and one removed pre-run hint. No output bytes, exit code, result document or `--json` member changes. Plan review: one round. Code gate: Codex. Tests: T0 and T1, then the T2 set. No full-suite trigger.
+Risk: R1. One advisory stderr line and one removed pre-run hint. No output bytes, exit code, result document or `--json` member changes. Tests: T0 and T1, then the T2 set. No full-suite trigger.
 
 ## 1. Engine API used (v0.28.3)
 
@@ -156,7 +156,7 @@ None. `json-shapes.json` is unchanged (AT-C1, `test_json_shapes.py`). Exit codes
 
 ### 6.4 Slices
 
-One slice, C1, CLI, R1, Codex gate, after the 0.28.3 re-pin merges.
+One slice, C1, CLI, R1, after the 0.28.3 re-pin merges.
 
 ### 6.5 Pre-mortem
 
