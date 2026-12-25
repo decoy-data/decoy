@@ -18,7 +18,7 @@ Row plan: engine `docs/plans/2026-11-05-scan-multi-fk-discovery.md` on engine br
 | SB-E1 | engine | not needed under the direction below: `bind_baseline` already reads a bare `scan-set/v1` file |
 | S3b | CLI | `decoy scan --config PIPELINE --compare`, and the preflight check of the baseline |
 
-Also moved: named changes N11, N18 and N20; open questions OQ-7, OQ-12 and OQ-17; the P0 scenarios `preflight_with_baseline` and `scan_diff_strict_drift`; tests SC-1 to SC-5, SA-1 to SA-4 and SB-1.
+Also moved: named changes N11, N18 and N20; questions OQ-7, OQ-12 and OQ-17; the P0 scenarios `preflight_with_baseline` and `scan_diff_strict_drift`; tests SC-1 to SC-5, SA-1 to SA-4 and SB-1.
 
 ## Design direction for the full plan: the simplest store
 

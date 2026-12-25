@@ -1023,7 +1023,7 @@ outside that bar and outside the guarantee in 1.4 are recorded as follow-ups.
   check, never waived by `-y` (AT-W22).
 - **Builders re-litigate scope.** Sections 1.2, 1.3 and 1.5.
 
-## 18. Open questions
+## 18. Questions
 
 None blocking. Every choice above takes the recommended option under the standing V1 rule.
 

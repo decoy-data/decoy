@@ -160,7 +160,7 @@ test-strength on the file-first `report show`/`diff` and the relocated commands.
   deleted the orphan `cli/storm.py`/`cli/vault.py` stubs (pre-GA hard delete; evidence.py correctly kept as
   a real helper); #4 deduped the missing-output-file note. **Recorded tech-debt follow-up (#3):** `report.py`
   is ~2344 lines (7 verbs + compare helpers + renderers); no CLI module-size gate exists, but per the CLI
-  the engineering rule "command handlers are short" it should later split into a `report/` package (one module per verb
+  engineering rule "command handlers are short" it should later split into a `report/` package (one module per verb
   + a shared `_compare.py`). Not done now — a sizeable refactor out of proportion to the loop; logged for a
   cleanup pass.
 

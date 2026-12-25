@@ -1,7 +1,7 @@
 # Decoy CLI interface redesign — pre-release capability audit & command-surface plan
 
 Status: writeup / design, PRE-RELEASE (2026-10-23). Not build-ready: this settles the SHAPE of the whole
-CLI surface. A per-slice build plan comes
+CLI surface. A per-slice build plan and the review chain (independent plan review, build, code review) come
 before any code. Breaking CLI change, acceptable under the CLI's pre-GA "hard delete"
 convention (no migration shims).
 

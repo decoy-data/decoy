@@ -1,7 +1,7 @@
 # CLI check consolidation: `decoy validate` as the single pre-run gate (writeup)
 
 Status: writeup / design, PRE-RELEASE (decided 2026-10-23). Not build-ready: this settles the SHAPE; a full
-build plan comes before any code.
+build plan and the review chain (independent plan review, build, code review) come before any code.
 Scope: CLI surface only (no engine behavior change). Breaking CLI change, acceptable under the CLI's pre-GA
 "hard delete" convention.
 
@@ -72,7 +72,7 @@ So: the default checks the entire job; the subcommands are opt-in when you only 
   advisory capacity warning exits 0 unless `--fail-on-warning`.
 - `validate distribution` is unaffected and is NOT invoked by the default.
 - Removed top-level `preflight`/`compile` invocations fail with a clear "moved to `decoy validate ...`" usage
-  error (or are simply gone, per the hard-delete decision - open decision).
+  error (or are simply gone, per the hard-delete decision - needs a decision).
 
 ## Decisions before build
 - Does `decoy validate` default to running preflight's filesystem/capacity layer (heavier), or only the fast

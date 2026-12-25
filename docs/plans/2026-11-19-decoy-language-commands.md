@@ -590,7 +590,7 @@ New machinery and its reason: `_source_positions.py` (the walker must sit below 
 - The init default change breaks the QA journey document; S6 updates
   `docs/qa/cli-v1-journey.md` with the journey tests.
 - `src/decoy/lang/` is still being changed by another builder on
-  `sweet-einstein-u3104u`. S1 starts from main after that branch merges, never on top of
+  `claude/.../sweet-einstein-u3104u`. S1 starts from main after that branch merges, never on top of
   it.
 
 ## Placement

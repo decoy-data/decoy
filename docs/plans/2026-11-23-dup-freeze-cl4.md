@@ -127,7 +127,7 @@ Design notes: one new frozen dataclass, `HumanLine`, so the human form can diffe
 
 Established solutions: none needed. The slice reuses the repo's owner map, emitter, `report_error` and `env_int`.
 
-## 6. Open question: the `capacity:` label
+## 6. Question: the `capacity:` label
 
 Today `run` prints `capacity: <msg>` for a capacity failure and `error: <msg>` otherwise. `emit_error` prints `error: [code] <msg>`. `tests/e2e/test_run_capacity.py:76,87` assert `"capacity:"` in the output.
 

@@ -12,7 +12,7 @@ parent-doc test path reconciled (F6); root-help consistency test given a real ne
 Rules consulted: 00-universal, development-loop, autonomous-operation, risk-and-exceptions, documentation,
 api-and-compatibility, scope-discipline, testing.
 
-Risk: R2. Breaking surface change, but pre-GA, feature-branch (`happy-fermi-44osad`), reversible,
+Risk: R2. Breaking surface change, but pre-GA, feature-branch (`happy-fermi-44osad` under the `claude/...` prefix), reversible,
 no engine/data-semantics change, no merge to main (PO-gated). No R3 side effect.
 
 ## Guarantee (what this sprint promises)
@@ -160,7 +160,8 @@ Failure modes: the allowlists becoming a dumping ground — keep them short and 
 
 ## Loop handoff
 
-Build slices A->B->C TDD, each self-check + verify + independent review, then
+Stops for an independent review of this plan against the redesign/sprint docs + rulebooks before DEVELOP.
+Then build slices A->B->C TDD, each self-check + verify + independent review, then
 DOCUMENT (reconcile this plan's status + the sprint doc). No merge to main.
 
 ## Build status (2026-10-23)

@@ -39,6 +39,6 @@ Starting text: sections 6 and 8 (item 3) of revision 2 (`git show b63dd820:docs/
   1.2a's PP-E1 in writer order.
 - The manifest fields go through the EV-0 registry of 1.2d when it exists, or directly if 1.2c
   lands first (`evidence.py` is at 771 of 800 lines; check before adding).
-- Open questions Q3 (`key_version` on the Plan: no) and Q9 (`key_id` is a key check value).
+- Questions Q3 (`key_version` on the Plan: no) and Q9 (`key_id` is a key check value).
 
 Depends on: 1.2a (parameters, for the per-client case). Size: about 6 slices, 4 without remap apply.

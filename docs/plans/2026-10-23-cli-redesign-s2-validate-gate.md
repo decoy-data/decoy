@@ -234,7 +234,7 @@ No merge to main.
   - *P2-2* — `EXIT_WARNINGS` (2) collides with Typer/Click's own parse-layer exit 2 (bad option, path not
     found, no-args), so a script keying `==2` cannot distinguish "clean-but-warnings" from a malformed
     invocation. Pre-existing CLI-wide (EXIT_USAGE=1 already disagrees with Typer's parse-layer 2). Options:
-    document the overlap, or remap Click `UsageError` -> `EXIT_USAGE(1)`. Open decision.
+    document the overlap, or remap Click `UsageError` -> `EXIT_USAGE(1)`. Needs a decision.
   - *P2-3* — `_DefaultCommandGroup` UX: options must FOLLOW the config path (`validate pipeline.yaml --json`,
     not `validate --json pipeline.yaml`), and a typo'd subcommand becomes a "path not found" rather than a
     "did you mean". Acceptable pre-GA; a clearer unknown-option/subcommand message would be a polish item.

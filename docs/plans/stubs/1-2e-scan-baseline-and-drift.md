@@ -47,7 +47,7 @@ Starting text: sections 12, 13 and 14 of revision 2 (`git show b63dd820:docs/pla
   at run start is a named change with its own boundary cell.
 - `RunResult` forbids unknown keys: `scan_baseline`, `drift` and `structure` need one engine
   slice, after 1.2a's PP-E1 in writer order.
-- Open question Q15 (`on_drift: fail` starts to stop runs).
+- Question Q15 (`on_drift: fail` starts to stop runs).
 - Row 36 (1.1) for the library-path case; row 87 (1.8) for cloud inputs.
 
 Depends on: 1.2a only for the run order (parameters and key admission come first). Size: about 6

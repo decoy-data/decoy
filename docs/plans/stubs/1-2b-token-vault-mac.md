@@ -39,6 +39,6 @@ already in it. Index and finding map: [1.2a plan](../2026-12-10-1-2a-secret-stor
 - After a re-seal, the vault's sealing key and the key era that made a stored token can differ
   (the engine returns a stored token before it derives one, `_tokenize.py:219`). Say which one
   each recorded field means. Sub-plan 1.2c reads this.
-- Open questions Q10 (MAC by default) and Q11 (cipher) from revision 2.
+- Questions Q10 (MAC by default) and Q11 (cipher) from revision 2.
 
 Depends on: nothing in 1.2a. Size: about 3 slices (TV-E1, TV-C1, TV-C2).

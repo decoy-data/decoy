@@ -30,10 +30,10 @@ the first cut; `query`/`run --pin` fast-follow; `report fidelity --privacy` gate
 
 **MERGED to main 2026-10-23 (merge `2d4496e`; main green at `6288d70`).** S1–S5 shipped; **S6 `decoy
 query` was HELD OUT** (reverted) because two HIGH security
-defects reproduced before merge, rooted in the engine's `run_discovery_sql` (a stacked-write bypass via a string-embedded `--`,
+defects were reproduced before merge, rooted in the engine's `run_discovery_sql` (a stacked-write bypass via a string-embedded `--`,
 and arbitrary file read via `read_text()`); `query` returns after the engine validator is hardened and
 released. Each slice was built on branch
-`happy-fermi-44osad`; the ship branch `cli-overhaul-ship-s1-s5` added the query revert, four
+`happy-fermi-44osad` (under the `claude/...` prefix); the ship branch `cli-overhaul-ship-s1-s5` added the query revert, four
 security/robustness fixes found late (scan `--output -` leak, `report diff` corrupt-file
 crash, a YAML-parse secret-leak class across all config commands, the drift-sentry default-handler gap),
 the CHANGELOG, and a post-merge CI-smoke fix (the S3b `list`/`show` rename had not reached the smoke

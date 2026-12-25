@@ -193,4 +193,4 @@ One slice, CLI repo. About 55 source lines, net small (one `to_csv` call moves i
 - The builder edits the target-writes sentry to accept any descriptor name. AT-O11 seeds fail on that.
 - `.zst` goldens differ by `zstandard` presence. The goldens are written from pyarrow's frame, which needs no extra.
 
-No open question. The 0600 member mode follows the private-output rule already in force.
+No question to decide. The 0600 member mode follows the private-output rule already in force.

@@ -31,7 +31,7 @@ Row plan: engine `docs/plans/2026-11-12-cli-cloud.md` on engine branch `plan/cli
 - Named changes N1 (S3 targets), N2 (S3 and GCS sources), N3 (GCS targets), N15 (scratch sweep at run start).
 - P0 scenario `scratch_dead_arena`, and the budgets of the cloud slices.
 - Decision OQ-10 (2026-12-10): "GCP is allowed for development but not for running tests." One recorded manual check on a real GCS bucket is allowed, with the `decoy-test-ops` service account and a small bucket that is deleted after. The suites and CI never run on GCP.
-- Open question OQ-1: a cloud run cannot resume. Plan 1.1b refuses resume for any cloud source or target.
+- Question OQ-1: a cloud run cannot resume. Plan 1.1b refuses resume for any cloud source or target.
 - The cloud cell of resume test R-B6 (an S3 source with a local target leaves no store): it runs on the head that has both CC3 and the resume activation slice.
 
 ## Findings the full plan must answer

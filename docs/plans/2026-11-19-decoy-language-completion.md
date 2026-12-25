@@ -9,7 +9,7 @@ Rules consulted: `dev-rules/README.md`, `00-universal.md`, `risk-and-exceptions.
 
 Risk: R2 (a new component with a compatibility surface).
 A last review of the fixes is still required before any merge to the main branch. All
-work is on the branch `sweet-einstein-u3104u`.
+work is on the branch `claude/.../sweet-einstein-u3104u`.
 
 Date: 2026-11-19. Design and syntax: [2026-11-19-decoy-language.md](2026-11-19-decoy-language.md).
 This page is the one place that tracks what is built and what is left.
@@ -291,7 +291,7 @@ Findings of the second pass (the converter and printer) and what was done:
 | 7 | Text rules differ inside expressions | Documented: an expression goes to the engine as written |
 | 8 | An over-large number read as infinity; a surrogate pair gave two half characters; duplicated word pattern | A number must be finite; pairs are joined; the pattern is defined once |
 
-Findings of the third review (the formatter, the review mark, the guide) and what was done:
+Findings of the third pass (the formatter, the review mark, the guide) and what was done:
 
 | # | Finding | Fix |
 |---|---|---|

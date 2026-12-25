@@ -4,7 +4,7 @@ Status: shipped (merged via PR #64)
 Feature: F09 (cross-job identity domains), CLI surface, single-operator local.
 Tier: R2 (security-sensitive: a reversible PII vault, cleartext at rest).
 (NOT crypto-MAJOR: token derivation is engine-owned; the CLI side is SQLite persistence + file perms, no crypto design.)
-Branch to continue: `bold-mendel-q1d3ot` (repo `decoy`, tip `3640ddc`).
+Branch to continue: `bold-mendel-q1d3ot` under the `claude/...` prefix (repo `decoy`, tip `3640ddc`).
 Executor: remote worker.
 Created: 2026-10-28.
 
@@ -170,7 +170,7 @@ file): the `_token_vault.py` docstring says "engine 0.15.0" while the pin floor 
 ## 8. Remote-worker scope (phase 0) and hand-back
 
 Phase 0 = the three fixes + their tests + the honest-at-rest doc note (vault AND
-recovered output), on `bold-mendel-q1d3ot`. No engine edit, no pin change, no
+recovered output), on `claude/.../bold-mendel-q1d3ot`. No engine edit, no pin change, no
 rebase.
 
 **Install the engine for tests (access caveat).** Runtime AND tests import

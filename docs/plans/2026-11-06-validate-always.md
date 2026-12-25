@@ -58,7 +58,7 @@ Non-goals (a finding here is a follow-up, not a blocker):
 - Value-free text inside gate messages beyond the one capacity message in M3. VALUE-FREE-ERRORS owns
   the rest and lands on the gate's one config site (section 9).
 - The run result document. RESULT records gate findings later (FU-3).
-- A skip flag (Q3, owner: none).
+- A skip flag (Q3, decided: none).
 
 ## 2. Measured today
 
@@ -180,7 +180,7 @@ and stderr line. No library applies.
 - **`GateFinding` carries `extra: str | None = None`** (H1a). The config and compile layers call
   `translate_ner_unavailable` (`extras.py:172`) once and keep its `.extra`, so `run` can emit
   `error_kind: "missing_extra"` and `extra` as it does today.
-- **The unique-column finding becomes a skip (Q1, owner).** In the aggregate gate a
+- **The unique-column finding becomes a skip (Q1, decided).** In the aggregate gate a
   `cardinality_mode: unique` column turns the compile layer into the warning
   `compile.needs_profile`. `decoy validate compile --no-profile` keeps its error.
 - **Route value, not a user flag (M2).** `GateRoute` is an enum with `PLAIN` and `CHUNKED`. `run`
@@ -245,7 +245,7 @@ Each names the mutation that turns it red; red-first evidence is an assertion fa
 
 - AT-1 (stop before read): missing source, `decoy run`: exit 1, stderr names
   `sources.customers.path`, no target file, `read_source` never called. Replaces the exit-3
-  expectation at `test_run_command.py:344` (Q2, owner). Mutation: gate after the read.
+  expectation at `test_run_command.py:344` (Q2, decided). Mutation: gate after the read.
 - AT-2 (compile error before read): a config whose no-profile compile fails: exit 1 with the
   compile `code`; spy shows no read. Mutation: drop the compile layer from `run_gate_on_config`.
 - AT-3 (capacity, plain): the T8 fan-in topology: `decoy run --json` exits 5 with
@@ -308,7 +308,7 @@ Retargeted tests (M4). Each keeps its assertion and moves its lookup site only:
 | `tests/e2e/test_ci_unexpected_failures.py:70` | patches `("decoy.cli.validate", "run_gate")` | patches `("decoy.cli.gate", "run_gate")` | patch where the adapter looks it up |
 | `tests/unit/test_ci_rule_codes.py:357-367` canary leak test | builds `cli_validate._GateFinding` / `GateResult` and patches `cli_validate.run_gate` | builds `decoy.cli.gate.GateFinding` / `GateResult` and patches `("decoy.cli.gate", "run_gate")` | keep the rule-id and leak assertions aimed at the adapter's lookup site |
 | `tests/e2e/test_validate_gate.py:295-296` | patches `validate_mod._run_compile_layer`, `_run_preflight_layer` | patches the same names on `decoy.cli.gate._layers` | same short-circuit assertion, new lookup site |
-| `tests/e2e/test_run_command.py:331-344` | missing source exits 3 | becomes AT-1 (exit 1) | Q2, owner-approved contract change |
+| `tests/e2e/test_run_command.py:331-344` | missing source exits 3 | becomes AT-1 (exit 1) | Q2, approved contract change |
 
 Size (L3): no hard-coded line-count test. File sizes are evidence in each part's gate record, and
 the LAYOUT C2 size ratchet holds `run.py` at its allowlisted value once C2 lands.
@@ -461,7 +461,7 @@ pattern, the T8 capacity topology fixture, the X0a ratchet and sentry registry.
   the gate, not with a skip flag.
 - The bounded profile in `_check_capacity` slows large runs. It reads at most 10k rows per file
   source, and `run_pipeline` repeats the same call. P2 records wall time for a 1M-row CSV and a
-  1M-row Parquet run before and after; more than 10 percent slower is reported.
+  1M-row Parquet run before and after; more than 10 percent slower is reported to the product owner.
 - An unexpected compile crash in the gate exits 1 where the same crash inside `run_pipeline` exits
   3. Accepted, as `decoy validate` behaves today; FU-4.
 - A script that greps `decoy validate config` output for `target_file.would_overwrite` breaks.
@@ -469,7 +469,7 @@ pattern, the T8 capacity topology fixture, the X0a ratchet and sentry registry.
 - `ci check` output drifts after the move beyond 11d. The CI suite runs with only the retargets in
   section 7.
 
-## 13. Questions (owner)
+## 13. Questions
 
 - **Q1 (answered, decided 2026-11-06, recommended).** The aggregate `decoy validate` reports a
   `cardinality_mode: unique` config as a warning (`compile.needs_profile`);

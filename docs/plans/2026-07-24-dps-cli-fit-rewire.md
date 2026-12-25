@@ -293,4 +293,4 @@ No migration shim (pre-GA hard-delete rule, CLI engineering rules).
 decoy-platform has no engine/DP import in `src`; there is nothing to "wire" yet.
 Deliver a separate short finding + options doc for platform DP integration (how
 platform would reach `fit_dp_snapshot` — SDK call vs `decoy` subprocess vs job
-worker) and scope it as its own item.
+worker) and let the product owner scope it as its own item.

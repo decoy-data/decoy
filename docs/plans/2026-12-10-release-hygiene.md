@@ -13,7 +13,7 @@ The marker list and the denied paths have one home, `ci/hygiene.toml`. This file
 Decided 2026-12-10, in three steps on the same day. The last step replaces the first two.
 
 1. No AI workflow file is public. The two instruction files, the two tool folders, agent hooks and settings, briefs, prompts and handoffs move to a private companion repo. It is checked out next to the public repo at a fixed path.
-2. AI review history leaves plans and records. That covers verdicts, tables of gate results, the numbering of review passes, and the names of agents and models. The design text stays. The history goes to the companion repo.
+2. AI review history leaves plans and records. That covers verdicts, tables of gate results, review passes, and the names of agents and models. The design text stays. The history goes to the companion repo.
 3. Owner tags become neutral. `(owner DATE)` and `Owner: ...` become `(decided DATE)`. Text addressed to the owner is removed.
 4. One required CI check on every PR to main refuses all three classes. The same rule feeds `.gitignore` (paths only) and the wheel, sdist and install contents check.
 5. Git history stays. The repos stay public. Only the current main must be clean, and stay clean.
@@ -133,7 +133,7 @@ Cloud sessions that clone from GitHub will not have the files. The dev loop runs
 
 `ci/hygiene.toml` in each repo. The CLI copy is the source. The two files must be equal except for the lines of `scan.exempt`, which is the one declared difference. The scanner prints a digest of the file with `scan.exempt` removed (`hygiene_check.py digest`), and each repo's sentry test pins the digest of the other repo's file, so a change on one side is red until the other side follows.
 
-The file holds `schema = 1`; `[paths] deny`, the class A gitignore-style globs; one `[[marker]]` row per marker, with the ids `agent-name`, `verdict`, `gate-round` and `agent-role` (class B, review history) and `owner-tag`, `owner-addressed` and `owner-name` (class C, owner text); and `[scan]` with `data` (`*.csv`, `*.tsv`, `*.jsonl`, `*.parquet`, `*.lock`: outside `docs/`, these file types get the class A path check only) and `exempt`. `exempt` is per repo, the only lines that may differ between the two repos: the rule file, `tests/unit/release/test_hygiene_check.py` and, in the CLI only, `docs/roadmap/branch-register.md` (removed by REPO-CLEANUP, settled Q5). The globs and patterns are not repeated here; read `ci/hygiene.toml`.
+The file holds `schema = 1`; `[paths] deny`, the class A gitignore-style globs; one `[[marker]]` row per marker, with the ids `agent-name`, `verdict`, `gate-round` and `agent-role` (class B, review history) and `owner-tag`, `owner-addressed` and `owner-name` (class C, owner text); and `[scan]` with `data` (`*.csv`, `*.tsv`, `*.jsonl`, `*.parquet`, `*.lock`: outside `docs/`, these file types get the class A path check only) and `exempt`. `exempt` is per repo, the only lines that may differ between the two repos: the rule file, `tests/unit/release/test_hygiene_check.py` and, in the CLI only, `docs/roadmap/branch-register.md` (removed by REPO-CLEANUP, settled Q5); `ci/hygiene.toml` holds the current list. The globs and patterns are not repeated here; read `ci/hygiene.toml`.
 
 Three false-positive fixes are in these patterns:
 
@@ -301,7 +301,7 @@ The check changes how every agent writes. These land in S0, before the check is 
 
 | Place | Change |
 |---|---|
-| `decoy-internal/rules/public-docs.md` (new) | The rule in full: no agent or model names; no verdicts, tables of gate results or numbered review passes; `(decided DATE)` for a dated decision; no text addressed to a person; no local paths. Review status, gate results and open questions go to the companion repo and the dev board. |
+| `decoy-internal/rules/public-docs.md` (new) | The rule in full: no agent or model names; no verdicts, tables of gate results or review passes; `(decided DATE)` for a dated decision; no text addressed to a person; no local paths. Review status, gate results and open questions go to the companion repo and the dev board. |
 | `~/dev-rules/documentation.md` | One DO and one DON'T that point at that rule for public repos. |
 | Vault `LOCAL-BUILDER-BRIEF.md` and the loop prompt in `orchestrator-loop.md` | The rule, the scanner command, and the new handoff path. |
 | The reviewer and docs-writer agent definitions in the user folder; the second tool's review, fix and docs prompts | Review results and notes are written to `decoy-internal/<repo>/review-history/`, never into the plan or record. |
@@ -310,7 +310,7 @@ The check changes how every agent writes. These land in S0, before the check is 
 | `rules_gate` | Runs `hygiene_check.py file` on each plan it lints and feeds findings back at write time. |
 | Each repo's `CONTRIBUTING.md` | One short public paragraph: documents state decisions and designs, not who reviewed them. |
 
-Code comments follow the same rule. dev-rules `documentation.md` already bans task ids, reviewer names and review-pass numbers in comments. The check makes that rule hold.
+Code comments follow the same rule. dev-rules `documentation.md` already bans task ids, reviewer names and review passes in comments. The check makes that rule hold.
 
 ## 9. Order and slices
 
@@ -590,7 +590,7 @@ No decision is open. One may arise in G2: if `ARTIFACT_HOST_EXCEPTION` is on the
 
 ## Appendix: the patterns behind the section 6 numbers
 
-For a fresh count, group `git grep -I -c -E PATTERN origin/main` hits by path prefix. Exclude `scan.data` file types only outside `docs/`. For `.gitignore`, skip only the exact deny rows described in 5.2.
+For a fresh count, group `git grep -I -c -P PATTERN origin/main` hits by path prefix. Exclude `scan.data` file types only outside `docs/`. For `.gitignore`, skip only the exact deny rows described in 5.2.
 
 - Class B: the class B patterns in `ci/hygiene.toml`, joined with `|`.
 - Class C: the class C patterns in `ci/hygiene.toml`, joined with `|`.

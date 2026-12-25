@@ -47,7 +47,7 @@ Starting text: sections 4 (EV-0), 10 and 11 of revision 2 (`git show b63dd820:do
   here: extend the engine `EvidencePayload` (`E:src/decoy_engine/records/_payloads.py:126`, it
   forbids extra fields) and its export rules in an engine slice, release it, then add the CLI
   section. A default run must still store, read and export both library records.
-- Open questions Q12 (signing needs a configured post-scan) and Q13 (owner-only PEM key in 1.2).
+- Questions Q12 (signing needs a configured post-scan) and Q13 (owner-only PEM key in 1.2).
 
 Depends on: nothing in 1.2a. Size: about 8 slices (EV-0, two verifier, three producer, two
 inventory), plus the producer-facts slice.

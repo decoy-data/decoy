@@ -43,4 +43,4 @@ A5b:
 
 ## Gates
 
-A5a is an engine slice (merges under the standing Rust rule and ships in the Phase A paired release). A5b is a CLI slice: merge needs explicit approval, after CI is back and after the engine release it depends on.
+A5a is an engine slice (merges under the standing Rust rule and ships in the Phase A paired release). A5b is a CLI slice: merge needs the product owner's approval, after CI is back and after the engine release it depends on.

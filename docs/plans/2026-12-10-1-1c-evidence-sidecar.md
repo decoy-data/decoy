@@ -26,9 +26,9 @@ The row plan is slice S7 of `docs/plans/2026-11-19-decoy-language-commands.md` (
 | V1-6: the in-place tail and stream destinations such as `/dev/stdout` | 2.2: the field is set in the one manifest builder, so every route and destination that writes a manifest has it. Test F-3 |
 | V1-7: the sidecar name passes 255 bytes for a 240-byte manifest name | no file name |
 | V1-8: "an earlier bundle still verifies" promised more than verify can give | the promise is gone with the file. Section 2.5 says what is promised |
-| V1-1: `decoy convert` can refuse a pipeline that `decoy run --out-dir` ran, because it applies the project-layout checks | 2.4: `decoy convert` takes `--out-dir` and selects its gate layers with the same function `decoy run` uses for that flag. Test F-9 |
-| V1-2: the stdout checksum depends on the reviewer's output encoding | 2.1 and 2.4: the documented check is the file that `decoy convert -o` writes, which is explicit UTF-8 (`src/decoy/cli/lang/_shared.py:109`). Stdout is not part of the contract. Test F-1 |
-| V1-3: one manifest can name two pipeline revisions, because the evidence builder reopens the path | 2.2: both fingerprints come from the bytes prepare parsed and are carried to the builder; a `.decoy` run never reopens the pipeline path. Test F-10 |
+| Second set, V1-1: `decoy convert` can refuse a pipeline that `decoy run --out-dir` ran, because it applies the project-layout checks | 2.4: `decoy convert` takes `--out-dir` and selects its gate layers with the same function `decoy run` uses for that flag. Test F-9 |
+| Second set, V1-2: the stdout checksum depends on the reviewer's output encoding | 2.1 and 2.4: the documented check is the file that `decoy convert -o` writes, which is explicit UTF-8 (`src/decoy/cli/lang/_shared.py:109`). Stdout is not part of the contract. Test F-1 |
+| Second set, V1-3: one manifest can name two pipeline revisions, because the evidence builder reopens the path | 2.2: both fingerprints come from the bytes prepare parsed and are carried to the builder; a `.decoy` run never reopens the pipeline path. Test F-10 |
 | DESIGN: the disclosure decision belongs beside the lowering code; use `decoy.lang.emit_yaml` | 2.1 uses `emit_yaml`. The disclosure decision is a requirement on the later row (section 11) |
 
 ## 1. Goal and today
@@ -201,7 +201,7 @@ Logged notes:
 | No further design note or V2-LOG item | nothing to log |
 | N12 named only the success case; `ci check` findings carry a safe message and the manifest location | applied: N12 is one manifest key, and no public `ci check` output changes |
 
-## 12. Open question
+## 12. Question
 
 - **OQ-14.** 1.1 ships the fingerprint only; the YAML copy is a later row. Options: (a) as written; (b) hold LANG-SIDECAR out of 1.1 until the file sidecar is planned; (c) plan the file sidecar now, about 3 more slices and the eight answers of section 11. **Recommended: (a).** It gives the reviewer a check today with about 75 lines and no new file.
 

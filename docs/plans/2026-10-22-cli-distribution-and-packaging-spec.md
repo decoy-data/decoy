@@ -2,7 +2,7 @@
 
 License superseded 2026-11-12: FSL-1.1-ALv2 (decided); the BUSL-1.1 text below is the earlier decision.
 
-**Status:** draft. Authored early so the `§CLI-LAUNCH` pre-release lane is
+**Status:** draft. Needs an independent plan review before any build. Authored early so the `§CLI-LAUNCH` pre-release lane is
 build-ready; the build itself runs after the V1 completion point.
 **Date:** 2026-10-22
 **Scope:** how the `decoy` CLI (with the Rust engine) is packaged, distributed,
@@ -13,7 +13,7 @@ installed, and updated for the engine/CLI/web launch.
 **Rules consulted:** universal, development-loop, risk-and-exceptions,
 release-and-rollback, config-secrets-and-supply-chain, security,
 api-and-compatibility, documentation (read during planning). This is a scoping
-spec; each build slice below opens its own PLAN
+spec; each build slice below opens its own PLAN (with an independent plan review)
 before implementation.
 
 ## Goal and non-goals
@@ -206,7 +206,7 @@ default that silently turns an unsafe/degraded operation on).
 
 S1-S3 are the critical path to a first installable bundle; S4-S5 deliver the
 update channel; S6 ships the docs. Each slice runs the full dev loop (plan +
-build, review, CI) before merge.
+independent plan review, build, code review, CI) before merge.
 
 ## Release and rollback
 
