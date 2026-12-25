@@ -23,8 +23,10 @@ There is no Windows code signing. The goal as decided:
 "CLI V1 is going to be a finished, working Decoy application available for download on the website
 and use in production pipelines." On Windows (2026-11-18): "would be ideal if possible."
 
-**Platform V1** comes after. It is the paid self-hosted product and is PARKED until CLI V1 ships
-([roadmap/platform-parked.md](roadmap/platform-parked.md)). Decided: "Platform is paid, so we don't need to release that at the same time as Decoy
+**Platform V1** comes after. It is the paid self-hosted product. Its track to V1 is
+[roadmap/platform-v1.md](roadmap/platform-v1.md): cleanup, then triage, then audit, then a reformed
+roadmap (decided 2026-12-25). The rows written before the pause are in
+[roadmap/platform-parked.md](roadmap/platform-parked.md) until triage has re-checked them. Decided: "Platform is paid, so we don't need to release that at the same time as Decoy
 CLI."
 
 **1.0 scope is cut** (2026-11-18, [record](records/2026-11-18-1.0-scope-triage.md)). 1.0 is the rows in the 1.0 tables of the group files below and nothing else. This replaces the 2026-11-05 rule that every track row ships in 1.0. The additive rows move to 1.x.
@@ -134,7 +136,7 @@ Engine fast-path gaps are due in early 2027 (decided 2026-11-22; the date moved 
 Build order inside 1.0 follows each row's After column and the sequencing rules in
 [roadmap/working-rules.md](roadmap/working-rules.md). The release rows (90 to 94) come last.
 
-Platform V1 is parked until CLI V1 ships: [roadmap/platform-parked.md](roadmap/platform-parked.md).
+Platform V1 has its own track, in four phases: [roadmap/platform-v1.md](roadmap/platform-v1.md). Its rows from before the pause: [roadmap/platform-parked.md](roadmap/platform-parked.md).
 
 ## 5. Linked roadmap documents
 
@@ -143,7 +145,8 @@ Platform V1 is parked until CLI V1 ships: [roadmap/platform-parked.md](roadmap/p
 | [roadmap/groups/](roadmap/groups/) | one file per feature group: its 1.0, Later and Maintenance rows |
 | [roadmap/inbox.md](roadmap/inbox.md) | untriaged items and open questions |
 | [roadmap/working-rules.md](roadmap/working-rules.md) | how work moves, develop correctly, sequencing rules |
-| [roadmap/platform-parked.md](roadmap/platform-parked.md) | Platform V1, parked, with its rows for the restart |
+| [roadmap/platform-v1.md](roadmap/platform-v1.md) | the Platform V1 track: cleanup, triage, audit and reform rows |
+| [roadmap/platform-parked.md](roadmap/platform-parked.md) | the platform rows written before the pause, kept until triage re-checks them |
 | [roadmap/post-1.0-plan.md](roadmap/post-1.0-plan.md) | the compatibility rule: what breaks the contract (2.0) and what does not (1.x) |
 | [roadmap/2.0-holding.md](roadmap/2.0-holding.md) | 2.0: accepted breaks, items that are 2.0 only if built the breaking way, and what is fixed for the life of 1.x |
 | [roadmap/releases-1x.md](roadmap/releases-1x.md) | the 1.x program: old V1+ and V2 work with 1.x ids, categories, landing steps and decisions; the five 1.x sections and the order of releases 1.1 to 1.13 (per-release detail in [roadmap/releases-1x/](roadmap/releases-1x/section-1.md), one file per section) |
