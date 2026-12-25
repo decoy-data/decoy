@@ -37,8 +37,8 @@ def test_new_output_folders_are_owner_only(tmp_path: Path) -> None:
 
 def test_existing_output_folders_keep_their_mode(tmp_path: Path) -> None:
     (tmp_path / "out" / "mask").mkdir(parents=True)
-    os.chmod(tmp_path / "out", 0o775)
-    os.chmod(tmp_path / "out" / "mask", 0o750)
+    (tmp_path / "out").chmod(0o775)
+    (tmp_path / "out" / "mask").chmod(0o750)
 
     out, _ = prepare_out(tmp_path)
     folder = name_dir(out, "mask")

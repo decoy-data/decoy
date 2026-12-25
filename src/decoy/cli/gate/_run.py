@@ -162,7 +162,7 @@ def _summary(count: int, first: GateFinding) -> SafeText:
     )
     # A summary that ends its own sentence gets no second period.
     closed = not first.location and render(head).endswith(".")
-    stop = SafeText.const("" if closed else ".")
+    stop = SafeText.const("") if closed else SafeText.const(".")
     return cast(
         "SafeText",
         SafeText.literal_template(

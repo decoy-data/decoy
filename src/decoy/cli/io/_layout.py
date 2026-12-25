@@ -216,10 +216,6 @@ def check_path_budget(name_dir: Path, rel: str, *, run_folder: bool = True) -> N
 
 # --- the out/ folder ---------------------------------------------------------------------
 
-# For the folders Decoy makes. `mkdir` leaves the mode of one that already exists alone, so a
-# folder the user shares on purpose stays shared.
-_OWNER_ONLY = 0o700
-
 
 def prepare_out(root: Path) -> tuple[Path, tuple[LayoutWarning, ...]]:
     """`<root>/out/` made, kept inside the project, with its `.gitignore` holding `*`.
@@ -229,7 +225,7 @@ def prepare_out(root: Path) -> tuple[Path, tuple[LayoutWarning, ...]]:
     Raises `LayoutError`, or `OSError` when `out/` cannot be made.
     """
     out = root / "out"
-    out.mkdir(mode=_OWNER_ONLY, exist_ok=True)
+    out.mkdir(mode=0o700, exist_ok=True)  # an existing folder keeps its mode
     physical = out.resolve()
     if not _inside(physical, root.resolve()) or _same_dir(physical, root):
         raise OUTPUT_PATH_ESCAPES.error(path=out, base=root)
@@ -263,7 +259,7 @@ def pipeline_folder(root: Path, name: str) -> Path:
 def name_dir(out: Path, name: str) -> Path:
     """`out/<name>/` made and kept inside the physical `out/`. Raises `LayoutError`."""
     folder = out / name
-    folder.mkdir(mode=_OWNER_ONLY, exist_ok=True)
+    folder.mkdir(mode=0o700, exist_ok=True)
     physical = folder.resolve()
     if not _inside(physical, out) or _same_dir(physical, out):
         raise OUTPUT_PATH_ESCAPES.error(path=folder, base=out)
