@@ -83,6 +83,9 @@ class ReleaseCode(enum.Enum):
     # release_evidence.py and release_inventory.py: what one run hands to the next.
     release_evidence_invalid = "release_evidence_invalid"
     release_inventory_mismatch = "release_inventory_mismatch"
+    # scripts/release/_rel_publish.py: the publish order and the public byte check.
+    publish_digest_mismatch = "publish_digest_mismatch"
+    publish_asset_unavailable = "publish_asset_unavailable"
 
 
 _VALUES = frozenset(member.value for member in ReleaseCode)
