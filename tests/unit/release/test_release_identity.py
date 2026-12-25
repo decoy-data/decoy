@@ -45,7 +45,7 @@ def test_artifact_origin_rule(base):
         "decided 2026-13-40 bad date here",
         "2026-11-18 x" * 3,
         "decided 2026-11-18: xxxxxxxxxx",
-        f"{OLD} 2026-11-18: V1 bundles are GitHub Release assets",
+        (ri.ARTIFACT_HOST_EXCEPTION or "").replace("decided", OLD, 1),
         (ri.ARTIFACT_HOST_EXCEPTION or "") + " ",
     ],
 )

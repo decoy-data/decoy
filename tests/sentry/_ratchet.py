@@ -39,6 +39,7 @@ import json
 import subprocess
 import sys
 import tomllib
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
@@ -89,6 +90,10 @@ _int_field = _moves_check().int_field
 
 def _decision_ok(text: object) -> bool:
     return bool(_integrity().is_dated_owner_decision(text))
+
+
+def _recorded(_decision: object) -> bool:
+    return True
 
 
 _GLOB_CHARS = frozenset("*?[]")
@@ -147,7 +152,11 @@ def parse_split_ids(text: str) -> frozenset[str]:
 
 
 def _approval_rows(
-    sid: str, items: object, label: str, out: dict[str, dict[str, str]]
+    sid: str,
+    items: object,
+    label: str,
+    out: dict[str, dict[str, str]],
+    accepts: Callable[[object], bool] = _decision_ok,
 ) -> list[str]:
     """Parse one id's ``{ key, decision }`` rows into ``out``: the one parser for both locations
     (``approved_growth`` and ``[retired_growth]``). Returns findings for bad rows."""
@@ -159,7 +168,7 @@ def _approval_rows(
             findings.append(f"{sid}: {label} row has no key")
         elif _GLOB_CHARS & set(key):
             findings.append(f"{sid}: {label} key {key} is a pattern; list exact keys")
-        elif not _decision_ok(decision):
+        elif not accepts(decision):
             findings.append(
                 f"{sid}: {label} for {key} needs a decision 'decided YYYY-MM-DD <text of 10+ chars>'"
             )
@@ -170,7 +179,9 @@ def _approval_rows(
     return findings
 
 
-def parse_approvals(text: str) -> tuple[dict[str, dict[str, str]], list[str]]:
+def parse_approvals(
+    text: str, accepts: Callable[[object], bool] = _decision_ok
+) -> tuple[dict[str, dict[str, str]], list[str]]:
     """``{sentry id: {key: decision}}`` from ``approved_growth`` rows, and findings for bad rows.
 
     A row is ``{ key, decision }``; the key compares exactly (no glob or prefix) and the decision
@@ -180,12 +191,14 @@ def parse_approvals(text: str) -> tuple[dict[str, dict[str, str]], list[str]]:
     findings: list[str] = []
     for row in tomllib.loads(text).get("sentry", []):
         findings += _approval_rows(
-            row.get("id", ""), row.get("approved_growth", []), "approved_growth", out
+            row.get("id", ""), row.get("approved_growth", []), "approved_growth", out, accepts
         )
     return out, findings
 
 
-def parse_retired_growth(text: str) -> tuple[dict[str, dict[str, str]], list[str]]:
+def parse_retired_growth(
+    text: str, accepts: Callable[[object], bool] = _decision_ok
+) -> tuple[dict[str, dict[str, str]], list[str]]:
     """``{old id: {key: decision}}`` from the ``[retired_growth]`` table, rows as in ``approved_growth``."""
     table = tomllib.loads(text).get("retired_growth", {})
     if not isinstance(table, dict):
@@ -196,7 +209,7 @@ def parse_retired_growth(text: str) -> tuple[dict[str, dict[str, str]], list[str
         if not isinstance(items, list):
             findings.append(f"{sid}: retired_growth must be an array of {{ key, decision }}")
         else:
-            findings += _approval_rows(sid, items, "retired_growth", out)
+            findings += _approval_rows(sid, items, "retired_growth", out, accepts)
     return out, findings
 
 
@@ -402,8 +415,11 @@ def check(root: Path, base_ref: str, slice_name: str | None = None) -> tuple[lis
     base_names = helper.table_names(base_doc)
     dec = helper.decisions(doc)
     retired = helper.fresh(dec["retired"], base_names["retired"], helper.decision_problem)
+    # A base row counts as already recorded whatever its wording: a grammar change must not turn
+    # an old approval into a fresh one that could excuse new growth.
     base_all = bounds.merged(
-        parse_approvals(base_text or "")[0], parse_retired_growth(base_text or "")[0]
+        parse_approvals(base_text or "", _recorded)[0],
+        parse_retired_growth(base_text or "", _recorded)[0],
     )
     report: list[str] = helper.new_decisions(dec, base_names, approvals, base_all)
     report += [

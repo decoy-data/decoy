@@ -4,6 +4,8 @@ Status: record
 
 The whole text of `docs/ROADMAP.md` as it stood before it was split into a short index, group files, working rules, the parked platform page and the inbox. Nobody edits this file. Closed rows, the merge list (5.1) and the merged groundwork (5.7) live only here and in the shipped log. Links are relative to `docs/`, where the file used to be.
 
+Branch names here are shortened: each is the end of the full ref name.
+
 ---
 
 # Decoy Roadmap: CLI V1 first, then Platform V1

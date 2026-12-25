@@ -1,5 +1,7 @@
 # LIB re-FRAME against current main (2026-11-11)
 
+Branch names here are shortened: each is the end of the full ref name.
+
 Step 0 of the LIB build handoff (roadmap rows 34 to 42). No production code is in this record's
 branch. It maps the plan (`plan/local-record-library:docs/plans/2026-11-05-local-record-library.md`,
 revision 7) onto CLI `main` at `1d53eda` and engine 0.22.0 (the pinned release; registry 1.22.0).

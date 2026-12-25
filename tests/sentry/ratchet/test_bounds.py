@@ -166,6 +166,14 @@ def test_max_raise_with_approval_already_on_base_fails(repo: Path) -> None:
     _red(repo, "max raised or dropped for key(s): m.py")
 
 
+def test_a_base_approval_in_the_older_word_is_not_fresh_when_reworded(repo: Path) -> None:
+    older = OWNER.replace("decided", OLD, 1)
+    _setup(repo, _entries(repo), {CAP: {"m.py": older}})
+    _commit(repo)
+    _setup(repo, _entries(repo, cap=650), {CAP: {"m.py": OWNER}})
+    _red(repo, "max raised or dropped for key(s): m.py")
+
+
 def test_reworded_base_approval_does_not_exempt_a_raise(repo: Path) -> None:
     _setup(repo, _entries(repo), {CAP: {"m.py": OWNER}})
     _commit(repo)

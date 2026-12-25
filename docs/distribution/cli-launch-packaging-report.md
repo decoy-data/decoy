@@ -1,5 +1,7 @@
 # CLI launch packaging -- implementation report (CLI-LAUNCH / RW-B, R1)
 
+Branch names here are shortened: each is the end of the full ref name.
+
 **Status:** built, tested, pushed to branch `youthful-ride-0azacx` (engine + CLI).
 Not merged (the orchestrator gates: a first review, then an independent second one). Risk tier R2 (supply-chain /
 release machinery): independent review required, no author self-certification.

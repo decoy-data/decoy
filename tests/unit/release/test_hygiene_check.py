@@ -40,6 +40,10 @@ def hits(files: dict[str, str]) -> set[tuple[str, str]]:
     return {(f.path, f.marker) for f in scan(files)}
 
 
+# An old-form tag, built from parts so no literal one is in the tree.
+OLD_TAG = "(own" + "er 2026-12-10)"
+
+
 @pytest.mark.parametrize(
     "files",
     [
@@ -65,7 +69,7 @@ def test_known_false_hits_stay_green(files):
         ("a plan gate result", "gate-round"),
         ("review round 2", "gate-round"),
         ("a slice runner", "agent-role"),
-        ("(owner 2026-12-10)", "owner-tag"),
+        (OLD_TAG, "owner-tag"),
         ("Owner: me", "owner-tag"),
         ("the owner decision is open", "owner-addressed"),
         ("the owner call is open", "owner-addressed"),
@@ -168,12 +172,12 @@ def test_a_new_file_must_be_clean_and_a_gone_file_is_a_fall():
 
 
 def test_an_old_form_decision_row_gets_the_merge_main_hint():
-    found = scan({"docs/a.md": "(owner 2026-12-10) x"})
+    found = scan({"docs/a.md": f"{OLD_TAG} x"})
     assert hc.OLD_FORM_HINT in hc.compare(found, {}, lambda _k: True)
 
 
 def test_the_hint_is_not_shown_for_a_problem_in_another_marker():
-    found = scan({"docs/a.md": "(owner 2026-12-10) x", "docs/b.md": "Codex"})
+    found = scan({"docs/a.md": f"{OLD_TAG} x", "docs/b.md": "Codex"})
     base = {"docs/a.md::owner-tag": {"count": 1}}
     assert hc.OLD_FORM_HINT not in hc.compare(found, base, lambda _k: True)
 

@@ -5,6 +5,8 @@ revision 7, section L3a-cli with the amendment of 2026-11-12, and sections 4.16 
 is the evidence half only. The run-result half waits on RESULT C1a and C1b (roadmap row 62, in
 progress). Branch `inspiring-hopper-bb38t6` from main `4e6d60b`.
 
+Branch names here are shortened: each is the end of the full ref name.
+
 ## Environment
 
 - OS: Linux 6.18.44 (x86_64), ext4, run as uid 0 in a container.
