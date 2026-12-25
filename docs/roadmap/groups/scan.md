@@ -4,15 +4,13 @@ Status: current
 
 Part of the roadmap: [ROADMAP.md](../../ROADMAP.md). Path shorthand (`E:`, `C:`, `P:`, vault) is defined there.
 
-Rows keep their number from the pre-split track. A row number or section number that is not in a group file is a closed row or old section in the [snapshot](../../archive/2026-11-18-roadmap-before-split.md).
+Rows keep their number from the pre-split track. A row number or section number that is not in a group file is a closed row (see the [shipped log](../../RECENTLY-SHIPPED.md)) or an old section in the [snapshot](../../archive/2026-11-18-roadmap-before-split.md).
 
 ## 1.0
 
 Blocks the 1.0 release.
 
-| # | Item | Repo | State | Branch, plan or handoff | After |
-|---|---|---|---|---|---|
-| 16 | NAME-REMOVAL E1 (engine part of the NAME-REMOVAL), registry 1.7.0 | engine | CLOSED (E1 MERGED: engine #610, 2026-11-17, removes the two retired route tombstones from the reason registry; engine plan dated 2026-11-16) | NAME-REMOVAL re-cut plan (an identifier kept in the pre-split snapshot) `dfe7cc6a` | SUB-STOP |
+No 1.0 row is open. Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md).
 
 QA pass 2026-12-07 (record `docs/records/qa-scan-2026-12-07.md` on CLI branch `qa/scan-2026-12-07`): CLI 9 of 17 pass, 8 are 1.x or not built. Engine 14 of 15 pass, 1 is 1.x. No finding filed. Mac only.
 
@@ -37,7 +35,7 @@ Non-breaking ideas, so 1.x by rule. A candidate becomes a row in the table above
 
 | Item | Source | Why it does not break |
 |---|---|---|
-| DETECT-PROFILES: Detection settings profiles: named sets of detection settings (detectors, overrides, thresholds, ML on or off) that a pipeline picks by name. | owner, 2026-11-05 | New optional config key; pipelines without it are unchanged. |
+| DETECT-PROFILES: Detection settings profiles: named sets of detection settings (detectors, overrides, thresholds, ML on or off) that a pipeline picks by name. | decided 2026-11-05 | New optional config key; pipelines without it are unchanged. |
 | Value-based FK discovery (SCAN-MULTI plan section 7; DuckDB #14 is the same idea) | Post-V1 on demand (old list) | New scan option; declared relationships keep priority. |
 | X-09 Secrets detection | Expansion candidates X-01 to X-25 | New detector. |
 | 14 Relationship (PK and FK) discovery (same idea as value-based FK discovery) | DuckDB opportunities (vault `v2/duckdb/`, platform `plan/v2-duckdb-plans`) | See above. |
@@ -54,6 +52,6 @@ None.
 ## Notes carried from the track
 
 SCAN-MULTI plan: `E:docs/plans/2026-11-05-scan-multi-fk-discovery.md` on engine branch
-`plan/scan-multi` `9b7cd9ab`. Dennis GO-WITH-FIXES; in a fix round. No FK inference in V1 (users
+`plan/scan-multi` `9b7cd9ab`; review fixes were in progress. No FK inference in V1 (users
 declare relationships; value-based FK discovery is parked for 1.x, as a minor release; [post-1.0-plan.md](../post-1.0-plan.md)). Columns with no PII default to
 `redact` in the starter YAML.

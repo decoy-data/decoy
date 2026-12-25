@@ -1,6 +1,6 @@
 # S5 build plan — `run` capability flags (+ disguise-wiring escalation)
 
-Status: build plan, PRE-RELEASE (2026-10-23). Fifth sprint of the CLI redesign
+Status: record. Build plan, PRE-RELEASE (2026-10-23). Fifth sprint of the CLI redesign
 (`docs/plans/2026-10-23-cli-redesign-sprints.md`). Additive (new flags), pre-GA.
 
 Rules consulted: 00-universal, development-loop, autonomous-operation, risk-and-exceptions, scope-discipline,

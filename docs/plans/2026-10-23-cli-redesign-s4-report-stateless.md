@@ -1,6 +1,6 @@
 # S4 build plan — `report` consolidation + stateless CLI (D3)
 
-Status: build plan, PRE-RELEASE (2026-10-23). Fourth (largest) sprint of the CLI redesign
+Status: record. Build plan, PRE-RELEASE (2026-10-23). Fourth (largest) sprint of the CLI redesign
 (`docs/plans/2026-10-23-cli-redesign-sprints.md`). Breaking, pre-GA hard delete.
 
 Rules consulted: 00-universal, development-loop, autonomous-operation, risk-and-exceptions, documentation,
