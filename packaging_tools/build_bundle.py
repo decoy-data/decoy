@@ -35,6 +35,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
@@ -485,16 +486,14 @@ def _internal_paths(tarball: Path) -> list[str]:
 
 
 def _refuse_internal_paths(tarball: Path) -> None:
-    """Remove the archive and its checksum, and refuse, unless the rule was read and matched no
-    member. A finding names a path only, never file content."""
+    """Refuse unless the rule was read and matched no member of ``tarball``. A finding names a
+    path only, never file content."""
     try:
         found: list[str] | None = _internal_paths(tarball)
-    except (OSError, ValueError, KeyError, TypeError, tarfile.TarError):
+    except Exception:  # an unread rule, whatever the reason, is never a pass
         found = None
     if found == []:
         return
-    tarball.unlink(missing_ok=True)
-    tarball.with_name(tarball.name + ".sha256").unlink(missing_ok=True)
     for line in found or []:
         print(line, file=sys.stderr, flush=True)
     raise StepFailed("bundle_internal_file")
@@ -507,8 +506,8 @@ def finish_bundle(stage: Path, *, out_dir: Path, private_key=None) -> dict[str, 
     Without ``private_key`` (a dry/unsigned build) the manifest stays unsigned and no tarball
     signature is produced -- useful for a local smoke that does its own signing.
 
-    Every release path packs here, so the packed archive is checked against ``ci/hygiene.toml``
-    before its checksum and signature are written."""
+    Every release path packs here, so the archive is checked against ``ci/hygiene.toml`` before
+    it takes its release name and before its checksum and signature are written."""
     check_stage_identity(stage)
     man_bytes = (stage / manifest_mod.MANIFEST_NAME).read_bytes()
     man = json.loads(man_bytes)
@@ -524,19 +523,24 @@ def finish_bundle(stage: Path, *, out_dir: Path, private_key=None) -> dict[str, 
     out_dir.mkdir(parents=True, exist_ok=True)
     tarball = out_dir / targets_mod.bundle_name(man["version"], man["target"])
     # The signature lives only in the archive. A stage that kept one would put it into a later
-    # unsigned archive, and an old detached .sig would sit beside the new tarball.
+    # unsigned archive. Outputs of an earlier run go too, so a refusal leaves nothing to publish.
     stage_sig = stage / manifest_mod.MANIFEST_SIG_NAME
     stage_sig.unlink(missing_ok=True)
-    tarball.with_name(tarball.name + ".sig").unlink(missing_ok=True)
-    try:
-        if private_key is not None:
-            from packaging_tools.sign_release import sign_bytes
+    for suffix in ("", ".sha256", ".sig"):
+        tarball.with_name(tarball.name + suffix).unlink(missing_ok=True)
+    # Packed aside under the same name: the release name only ever holds a checked archive.
+    with tempfile.TemporaryDirectory(dir=out_dir) as scratch:
+        packed = Path(scratch) / tarball.name
+        try:
+            if private_key is not None:
+                from packaging_tools.sign_release import sign_bytes
 
-            stage_sig.write_text(sign_bytes(man_bytes, private_key) + "\n", encoding="utf-8")
-        _deterministic_tar_gz(stage, tarball)
-    finally:
-        stage_sig.unlink(missing_ok=True)
-    _refuse_internal_paths(tarball)
+                stage_sig.write_text(sign_bytes(man_bytes, private_key) + "\n", encoding="utf-8")
+            _deterministic_tar_gz(stage, packed)
+        finally:
+            stage_sig.unlink(missing_ok=True)
+        _refuse_internal_paths(packed)
+        packed.replace(tarball)
     sha = manifest_mod.sha256_file(tarball)
     sha_path = tarball.with_name(tarball.name + ".sha256")
     sha_path.write_bytes(manifest_mod.checksum_line(sha, tarball.name))

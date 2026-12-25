@@ -74,10 +74,27 @@ def test_a_clean_bundle_is_packed_and_signed(tmp_path, monkeypatch) -> None:
     assert done["tarball"].is_file() and done["sig"].is_file()
 
 
-def test_a_missing_rule_file_refuses_the_bundle(tmp_path, monkeypatch) -> None:
+# A rule file that is absent, is not TOML, or holds a marker that does not compile.
+BROKEN_RULES = {
+    "missing": None,
+    "not-toml": "[paths\n",
+    "bad-pattern": "[paths]\ndeny = []\n[scan]\ndata = []\nexempt = []\n"
+    "[[marker]]\nid = 'x'\nclass = 'B'\npattern = '('\n",
+}
+
+
+@pytest.mark.parametrize("rules", BROKEN_RULES.values(), ids=BROKEN_RULES.keys())
+def test_an_unread_rule_file_refuses_the_bundle(tmp_path, monkeypatch, rules) -> None:
     stage = _stage(tmp_path, monkeypatch, denied=False)
-    monkeypatch.setattr(build_bundle, "REPO_ROOT", tmp_path / "no-checkout")
+    checkout = tmp_path / "checkout"
+    (checkout / "ci").mkdir(parents=True)
+    if rules is not None:
+        (checkout / "ci" / "hygiene.toml").write_text(rules, encoding="utf-8")
+    monkeypatch.setattr(build_bundle, "REPO_ROOT", checkout)
     out = tmp_path / "out"
+    out.mkdir()
+    # An archive of an earlier run must not stay under the release name either.
+    (out / f"{TOP}.tar.gz").write_bytes(b"stale")
 
     with pytest.raises(StepFailed) as err:
         build_bundle.finish_bundle(stage, out_dir=out)
