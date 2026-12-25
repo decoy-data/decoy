@@ -33,15 +33,31 @@ from decoy.distribution import release_identity, signing
 SITE_DIR = "src/cli"
 
 
-def _with_sidecars(name: str) -> tuple[str, ...]:
-    return (name, *(name + suffix for suffix in candidate.SIDECARS))
+# The names come from the one function that makes release file names. With no targets it lists
+# only the files whose names carry no version.
+_NAMES = candidate.expected_release_set("0.0.0", frozenset())
+
+
+def _with_sidecars(primary: str) -> tuple[str, ...]:
+    return tuple(n for n, rule in _NAMES.items() if primary in (n, rule.of))
 
 
 _CHANNEL = _with_sidecars(candidate.VERSION_DOCUMENT)
 _INSTALLER = _with_sidecars(candidate.INSTALLERS[0])
-_SITE_PATHS = frozenset(f"{SITE_DIR}/{name}" for name in (*_CHANNEL, *_INSTALLER))
 
-_BRANCH = r"release/cli-(?:publish|resign|rollback)-[1-9][0-9]*-[1-9][0-9]*"
+
+def _paths(names: tuple[str, ...]) -> frozenset[str]:
+    return frozenset(f"{SITE_DIR}/{name}" for name in names)
+
+
+# What a run of each mode commits: only a publish may change the installer.
+_COMMITTED = {
+    "publish": _paths(_CHANNEL + _INSTALLER),
+    "resign": _paths(_CHANNEL),
+    "rollback": _paths(_CHANNEL),
+}
+
+_BRANCH = r"release/cli-(publish|resign|rollback)-[1-9][0-9]*-[1-9][0-9]*"
 _REPO = re.escape(release_identity.WEB_REPO)
 _PR_URL = re.compile(rf"https://github\.com/{_REPO}/pull/[1-9][0-9]*")
 _TITLE = "chore(cli): update the CLI site files for {version}"
@@ -64,6 +80,7 @@ _GIT_CONFIG = (
     ("core.fsmonitor", "false"),
     ("core.hooksPath", os.devnull),
     ("commit.gpgSign", "false"),
+    ("push.followTags", "false"),
 )
 _IDENTITY_NAMES = (
     "GIT_AUTHOR_NAME",
@@ -131,11 +148,13 @@ def stage_site_files(
 # ---------------------------------------------------------------- git
 
 
-def _check_branch(branch: str) -> None:
+def _check_branch(branch: str) -> str:
     """The one gate on a branch name: nothing but the `release/cli-*` shape of a run is ever
-    created, pushed or deleted."""
-    if not re.fullmatch(_BRANCH, branch):
+    created, pushed or deleted. Returns the mode the name carries."""
+    found = re.fullmatch(_BRANCH, branch)
+    if found is None:
         raise StepFailed("web_push_refused")
+    return found.group(1)
 
 
 def _check_token(token: str) -> None:
@@ -147,12 +166,21 @@ def _remote_url() -> str:
     return f"{release_net.DOWNLOAD_ORIGIN}/{release_identity.WEB_REPO}.git"
 
 
-def _auth_config(token: str) -> tuple[tuple[str, str], ...]:
-    """The token as one authorization header for the push host. The empty value first drops any
-    header a checkout stored for that host, and no redirect is followed with it."""
+def _remote_config(token: str) -> tuple[tuple[str, str], ...]:
+    """What a call that reaches decoy-web adds. The token is one authorization header for that
+    host: the empty value first drops any header a checkout stored for it, and no redirect is
+    followed with it. The URL is also mapped to itself, which as the longest match wins over a
+    rewrite rule in the checkout's configuration."""
     key = f"http.{release_net.DOWNLOAD_ORIGIN}/.extraheader"
     basic = base64.b64encode(f"x-access-token:{token}".encode()).decode("ascii")
-    return ((key, ""), (key, f"AUTHORIZATION: basic {basic}"), ("http.followRedirects", "false"))
+    url = _remote_url()
+    return (
+        (key, ""),
+        (key, f"AUTHORIZATION: basic {basic}"),
+        ("http.followRedirects", "false"),
+        (f"url.{url}.insteadOf", url),
+        (f"url.{url}.pushInsteadOf", url),
+    )
 
 
 def _git(
@@ -164,7 +192,7 @@ def _git(
     if git is None:
         raise StepFailed("release_tool_failed")
     git = os.path.abspath(git)
-    config = _GIT_CONFIG + (_auth_config(token) if token is not None else ())
+    config = _GIT_CONFIG + (_remote_config(token) if token is not None else ())
     done = None
     with tempfile.TemporaryDirectory(prefix="decoy-web-") as home:
         env = sign_release.child_env(Path(git).parent) | {
@@ -197,33 +225,47 @@ def _nul_fields(text: str) -> list[str]:
     return [field for field in text.split("\0") if field]
 
 
-def _present_site_paths(checkout: Path) -> list[str]:
-    """The site files of ``checkout``, after refusing every change outside them: an untracked,
-    staged or modified file elsewhere, and a site path that is gone or not a regular file."""
+def _changed_site_paths(checkout: Path, committed: frozenset[str]) -> list[str]:
+    """``committed`` in order, after refusing every change outside it (untracked, staged or
+    modified) and any of its paths that is gone or not a regular file."""
     target = _site_dir(checkout)
     status = _git(checkout, "status", "--porcelain", "--no-renames", "--untracked-files=all", "-z")
-    changed = {entry[3:] for entry in _nul_fields(status)}
-    present = []
-    for path in sorted(_SITE_PATHS):
-        file = target / Path(path).name
-        if file.is_file() and not file.is_symlink():
-            present.append(path)
-        elif path in changed or os.path.lexists(file):
-            raise StepFailed("web_files_mismatch")
-    if not changed <= _SITE_PATHS:
+    if not {entry[3:] for entry in _nul_fields(status)} <= committed:
         raise StepFailed("web_files_mismatch")
-    return present
+    for path in committed:
+        file = target / Path(path).name
+        if file.is_symlink() or not file.is_file():
+            raise StepFailed("web_files_mismatch")
+    return sorted(committed)
+
+
+def _check_on_main(checkout: Path, token: str) -> None:
+    """The commit goes on the current `main` of decoy-web and nothing else, so the pull request
+    holds the release commit alone."""
+    head = _git(checkout, "rev-parse", "--verify", "HEAD").strip()
+    listed = _git(
+        checkout,
+        "ls-remote",
+        _remote_url(),
+        "refs/heads/main",
+        code="web_push_refused",
+        token=token,
+    )
+    if listed.split("\t")[0] != head:
+        raise StepFailed("web_push_refused")
 
 
 def commit_and_push(checkout: Path, branch: str, message: str, token: str) -> None:
-    """Commit the changed site files of ``checkout`` on the new branch ``branch`` under
-    `release_identity.WEB_COMMIT_IDENTITY`, then push that branch to decoy-web."""
-    _check_branch(branch)
+    """Commit the site files of the branch's mode on the new branch ``branch`` under
+    `release_identity.WEB_COMMIT_IDENTITY`, then push that one commit to decoy-web. ``checkout``
+    must be on the current `main`."""
+    committed = _COMMITTED[_check_branch(branch)]
     _check_token(token)
-    present = _present_site_paths(checkout)
+    paths = _changed_site_paths(checkout, committed)
+    _check_on_main(checkout, token)
     _git(checkout, "checkout", "-q", "-b", branch)
     # Forced, so that an ignore rule cannot leave a site file out of the commit.
-    _git(checkout, "add", "-f", "--", *present)
+    _git(checkout, "add", "-f", "--", *paths)
     if not _nul_fields(_git(checkout, "diff", "--cached", "--name-only", "-z")):
         raise StepFailed("web_files_mismatch")
     _git(checkout, "commit", "-q", "-m", message)
@@ -231,14 +273,13 @@ def commit_and_push(checkout: Path, branch: str, message: str, token: str) -> No
     if tuple(identity.removesuffix("\n").split("\0")) != release_identity.WEB_COMMIT_IDENTITY:
         raise StepFailed("web_commit_identity_mismatch")
     # A repository attribute can convert a file on its way in: compare what was committed.
-    for path in present:
-        committed = _git(checkout, "rev-parse", "--verify", f"HEAD:{path}")
-        if committed != _git(checkout, "hash-object", "--no-filters", "--", path):
+    for path in paths:
+        stored = _git(checkout, "rev-parse", "--verify", f"HEAD:{path}")
+        if stored != _git(checkout, "hash-object", "--no-filters", "--", path):
             raise StepFailed("web_files_mismatch")
-    ref = f"refs/heads/{branch}"
-    _git(
-        checkout, "push", "-q", _remote_url(), f"{ref}:{ref}", code="web_push_refused", token=token
-    )
+    commit = _git(checkout, "rev-parse", "--verify", "HEAD").strip()
+    refspec = f"{commit}:refs/heads/{branch}"
+    _git(checkout, "push", "-q", _remote_url(), refspec, code="web_push_refused", token=token)
 
 
 def remove_branch(checkout: Path, branch: str, token: str) -> None:

@@ -98,11 +98,12 @@ def test_the_token_is_in_no_argument_remote_or_stream(web, capfd) -> None:
     _commit(web)
     calls = web.git_calls()
     pushes = [call for call in calls if "push" in call["argv"]]
+    remote = [call for call in calls if call["argv"][0] in ("push", "ls-remote")]
     assert len(pushes) == 1
     for call in calls:
         assert not any(secret in arg for arg in call["argv"] for secret in SECRETS)
         holds = any(secret in value for value in call["env"].values() for secret in SECRETS)
-        assert holds == (call in pushes), call["argv"]
+        assert holds == (call in remote), call["argv"]
         assert set(call["env"]) - {"LC_CTYPE", "__CF_USER_TEXT_ENCODING"} <= {
             "PATH",
             "LANG",
@@ -114,8 +115,8 @@ def test_the_token_is_in_no_argument_remote_or_stream(web, capfd) -> None:
     out, err = capfd.readouterr()
     assert not any(secret in config + out + err for secret in SECRETS)
     url = f"{release_net.DOWNLOAD_ORIGIN}/{release_identity.WEB_REPO}.git"
-    ref = f"refs/heads/{BRANCH}"
-    assert pushes[0]["argv"] == ["push", "-q", url, f"{ref}:{ref}"]
+    commit = git(web.origin, "rev-parse", f"refs/heads/{BRANCH}").strip()
+    assert pushes[0]["argv"] == ["push", "-q", url, f"{commit}:refs/heads/{BRANCH}"]
 
 
 def test_the_push_sends_one_authorization_header(web, monkeypatch) -> None:
@@ -175,7 +176,7 @@ def test_a_branch_outside_the_release_names_is_refused(web, branch: str) -> None
 
 @pytest.mark.parametrize("mode", ["publish", "resign", "rollback"])
 def test_each_mode_has_a_branch(web, mode: str) -> None:
-    _write_site(web, [f"src/cli/{name}" for name in CHANNEL])
+    _write_site(web, SITE if mode == "publish" else [f"src/cli/{name}" for name in CHANNEL])
     _commit(web, f"release/cli-{mode}-9-2")
     assert web.branches() == {"main", f"release/cli-{mode}-9-2"}
 
@@ -211,6 +212,58 @@ def test_a_checkout_with_other_changes_is_not_committed(web, tmp_path, cell: str
         return
     _refused(lambda: _commit(web), "web_files_mismatch")
     assert web.branches() == {"main"}
+
+
+@pytest.mark.parametrize("mode", ["resign", "rollback"])
+@pytest.mark.parametrize("cell", ["installer", "staged-installer"])
+def test_a_resign_or_rollback_never_commits_the_installer(web, mode: str, cell: str) -> None:
+    _write_site(web, [f"src/cli/{name}" for name in CHANNEL])
+    (web.checkout / "src" / "cli" / "install.sh").write_text("left over\n")
+    if cell == "staged-installer":
+        git(web.checkout, "add", "src/cli/install.sh")
+    _refused(lambda: _commit(web, f"release/cli-{mode}-9-2"), "web_files_mismatch")
+    assert web.branches() == {"main"}
+
+
+def test_a_publish_without_all_eight_files_is_not_committed(web) -> None:
+    _write_site(web, [f"src/cli/{name}" for name in CHANNEL])
+    _refused(lambda: _commit(web), "web_files_mismatch")
+    assert web.branches() == {"main"}
+
+
+@pytest.mark.parametrize("cell", ["ahead", "behind"])
+def test_a_checkout_that_is_not_on_main_is_refused(web, tmp_path, cell: str) -> None:
+    if cell == "ahead":
+        (web.checkout / "feature").write_text("unrelated work\n")
+        git(web.checkout, "add", "feature")
+        git(web.checkout, "commit", "-q", "-m", "unrelated")
+    else:
+        other = tmp_path / "other"
+        git(tmp_path, "clone", "-q", str(web.origin), str(other))
+        (other / "later").write_text("x\n")
+        git(other, "add", "later")
+        git(other, "commit", "-q", "-m", "later")
+        git(other, "push", "-q", "origin", "main")
+    _write_site(web)
+    _refused(lambda: _commit(web), "web_push_refused")
+    assert web.branches() == {"main"}
+
+
+def test_the_checkout_configuration_cannot_redirect_or_widen_a_push(web, tmp_path) -> None:
+    trap = tmp_path / "trap" / "decoy-data" / "decoy-web.git"
+    git(tmp_path, "clone", "-q", "--bare", str(web.origin), str(trap))
+    prefix = (tmp_path / "origin").as_uri()
+    git(web.checkout, "config", f"url.{(tmp_path / 'trap').as_uri()}.pushInsteadOf", prefix)
+    git(web.checkout, "config", "push.followTags", "true")
+    git(web.checkout, "tag", "-a", "v9.9.9", "-m", "local tag", "HEAD")
+    _write_site(web)
+    _commit(web)
+    assert web.branches() == {"main", BRANCH}
+    assert git(web.origin, "tag") == ""
+    git(trap, "branch", BRANCH, "main")
+    _rel().remove_branch(web.checkout, BRANCH, TOKEN)
+    assert web.branches() == {"main"}
+    assert BRANCH in git(trap, "branch", "--list", BRANCH)
 
 
 def test_an_ignored_site_file_is_still_committed(web) -> None:
