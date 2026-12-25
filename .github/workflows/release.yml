@@ -1,16 +1,46 @@
-# The release tag run. A `v*` tag push in the canonical repository builds the three bundle stages,
-# signs one release set after a reviewer approves the `native-release` Environment, and uploads it
-# as a workflow artifact. This run publishes nothing: no write scope, no App token, no release.
-# tests/sentry/release/workflow/test_release_workflow.py holds this file to those rules.
+# The release workflow. It has two triggers.
+#
+# A `v*` tag push in the canonical repository builds the three bundle stages, signs one release set
+# after a reviewer approves the `native-release` Environment, and uploads it as a workflow
+# artifact. That run publishes nothing.
+#
+# A dispatch on main does one of three things. `publish` takes the set of a tag run and the
+# `SHA256SUMS` digest a person approved, publishes it on GitHub and opens the website pull request.
+# `resign` renews the live update document. `rollback` points it at an older release. Each signs one
+# new update document, and only the `publish` job can write.
+#
+# docs/release/runbook.md says how to run it. tests/sentry/release/workflow/ holds this file to
+# those rules.
 name: release
 
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: publish a signed release, resign the live update document, or rollback to an older release
+        type: choice
+        options: [publish, resign, rollback]
+        required: true
+      version:
+        description: publish and rollback only. The version without the "v", for example 1.0.0
+        type: string
+        required: false
+      run_id:
+        description: publish only. The number of the tag run, from its web address
+        type: string
+        required: false
+      sums_sha256:
+        description: publish only. The approved SHA-256 of SHA256SUMS (sha256sums_sha256 in candidate.json)
+        type: string
+        required: false
 
 permissions:
   contents: read
 
+# One release run at a time, tag runs and dispatches together. GitHub keeps one waiting run and
+# replaces an older waiting one, so start the next run only after this one has ended.
 concurrency:
   group: release
   cancel-in-progress: false
@@ -128,3 +158,274 @@ jobs:
           path: ${{ runner.temp }}/sign-inputs
           retention-days: 90
           if-no-files-found: error
+
+  # The dispatch jobs. Inputs reach a command only as environment variables, never as text in `run`.
+  admit:
+    if: >-
+      github.repository == 'decoy-data/decoy' && github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      tag_commit: ${{ steps.admit.outputs.tag_commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/lock-env
+      - name: admit
+        id: admit
+        env:
+          MODE: ${{ inputs.mode }}
+          VERSION: ${{ inputs.version }}
+          RUN_ID: ${{ inputs.run_id }}
+          SUMS_SHA256: ${{ inputs.sums_sha256 }}
+        run: >-
+          python scripts/release/release_pipeline.py admit --mode "$MODE" --version "$VERSION"
+          --run-id "$RUN_ID" --sums-sha256 "$SUMS_SHA256" >> "$GITHUB_OUTPUT"
+
+  # In a checkout of the tagged commit, because the set is checked with the pins of that commit.
+  verify-set:
+    needs: [admit]
+    if: needs.admit.result == 'success' && inputs.mode == 'publish'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      inventory_sha256: ${{ steps.check-run.outputs.inventory_sha256 }}
+      signer_fingerprint: ${{ steps.check-run.outputs.signer_fingerprint }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.admit.outputs.tag_commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/lock-env
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: evidence-*
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/run
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-set
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/run/release-set
+      - name: check-run
+        id: check-run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          RUN_ID: ${{ inputs.run_id }}
+          SUMS_SHA256: ${{ inputs.sums_sha256 }}
+        run: >-
+          python scripts/release/release_pipeline.py check-run --run-id "$RUN_ID" --version "$VERSION"
+          --sums-sha256 "$SUMS_SHA256" --artifacts "$RUNNER_TEMP/run" --out "$RUNNER_TEMP/checked"
+          >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: verified-inventory
+          path: ${{ runner.temp }}/checked/verified
+          retention-days: 90
+          if-no-files-found: error
+      # Every later smoke of this release needs this folder. Keep a copy with the release record.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-evidence
+          path: ${{ runner.temp }}/checked/evidence
+          retention-days: 90
+          if-no-files-found: error
+
+  # Every network read of the new update document, before the job that holds the key. `verify-set` is
+  # skipped in two modes, and a plain condition would then skip this job and all after it.
+  prepare:
+    needs: [admit, verify-set]
+    if: >-
+      !cancelled() && needs.admit.result == 'success' && (needs.verify-set.result == 'success' ||
+      (inputs.mode != 'publish' && needs.verify-set.result == 'skipped'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.sign-doc-inputs.outputs.changed }}
+      version: ${{ steps.sign-doc-inputs.outputs.version }}
+      inventory_sha256: ${{ steps.sign-doc-inputs.outputs.inventory_sha256 }}
+      inputs_sha256: ${{ steps.sign-doc-inputs.outputs.inputs_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/lock-env
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: inputs.mode == 'publish'
+        with:
+          name: verified-inventory
+          path: ${{ runner.temp }}/verified
+      - name: sign-doc-inputs
+        id: sign-doc-inputs
+        env:
+          MODE: ${{ inputs.mode }}
+          VERSION: ${{ inputs.version }}
+          INVENTORY_SHA256: ${{ needs.verify-set.outputs.inventory_sha256 }}
+          SIGNER: ${{ needs.verify-set.outputs.signer_fingerprint }}
+        run: >-
+          python scripts/release/release_pipeline.py sign-doc-inputs --mode "$MODE"
+          --out "$RUNNER_TEMP/doc-inputs" ${VERSION:+--version "$VERSION"}
+          ${INVENTORY_SHA256:+--inventory "$RUNNER_TEMP/verified/inventory.json"
+          --inventory-sha256 "$INVENTORY_SHA256" --sealed "$RUNNER_TEMP/verified/version.json"
+          --signer "$SIGNER"} >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: doc-inputs
+          path: ${{ runner.temp }}/doc-inputs
+          retention-days: 90
+          if-no-files-found: error
+
+  sign-doc:
+    needs: [prepare]
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: native-release
+    permissions:
+      contents: read
+    outputs:
+      channel_sha256: ${{ steps.sign-doc.outputs.channel_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/lock-env
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: doc-inputs
+          path: ${{ runner.temp }}/doc-inputs
+      - name: sign-doc
+        id: sign-doc
+        env:
+          DECOY_RELEASE_KEY_PEM: ${{ secrets.DECOY_RELEASE_KEY_PEM }}
+          MODE: ${{ inputs.mode }}
+          VERSION: ${{ inputs.version }}
+          INVENTORY_SHA256: ${{ needs.prepare.outputs.inventory_sha256 }}
+          INPUTS_SHA256: ${{ needs.prepare.outputs.inputs_sha256 }}
+        run: >-
+          python scripts/release/release_pipeline.py sign-doc --inputs "$RUNNER_TEMP/doc-inputs"
+          --inventory-sha256 "$INVENTORY_SHA256" --inputs-sha256 "$INPUTS_SHA256"
+          --mode "$MODE" ${VERSION:+--version "$VERSION"} --out "$RUNNER_TEMP/channel-files"
+          >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: channel-files
+          path: ${{ runner.temp }}/channel-files
+          retention-days: 90
+          if-no-files-found: error
+
+  # The one job that can write: to the releases of this repository with its own token, and to
+  # decoy-web with an App token that ends with the job.
+  publish:
+    needs: [prepare, sign-doc]
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' && needs.sign-doc.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: native-release
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/lock-env
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: doc-inputs
+          path: ${{ runner.temp }}/doc-inputs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: channel-files
+          path: ${{ runner.temp }}/channel-files
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: inputs.mode == 'publish'
+        with:
+          name: release-set
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/release-set
+      - name: publish-assets
+        if: inputs.mode == 'publish'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          INVENTORY_SHA256: ${{ needs.prepare.outputs.inventory_sha256 }}
+          INPUTS_SHA256: ${{ needs.prepare.outputs.inputs_sha256 }}
+          CHANNEL_SHA256: ${{ needs.sign-doc.outputs.channel_sha256 }}
+        run: >-
+          python scripts/release/release_pipeline.py publish-assets --version "$VERSION"
+          --directory "$RUNNER_TEMP/release-set" --inputs "$RUNNER_TEMP/doc-inputs"
+          --inventory-sha256 "$INVENTORY_SHA256" --inputs-sha256 "$INPUTS_SHA256"
+          --channel "$RUNNER_TEMP/channel-files" --channel-sha256 "$CHANNEL_SHA256"
+      - name: check-published
+        if: inputs.mode != 'publish'
+        env:
+          VERSION: ${{ inputs.version || needs.prepare.outputs.version }}
+          INVENTORY_SHA256: ${{ needs.prepare.outputs.inventory_sha256 }}
+          INPUTS_SHA256: ${{ needs.prepare.outputs.inputs_sha256 }}
+          CHANNEL_SHA256: ${{ needs.sign-doc.outputs.channel_sha256 }}
+        run: >-
+          python scripts/release/release_pipeline.py check-published --version "$VERSION"
+          --inputs "$RUNNER_TEMP/doc-inputs"
+          --inventory-sha256 "$INVENTORY_SHA256" --inputs-sha256 "$INPUTS_SHA256"
+          --channel "$RUNNER_TEMP/channel-files" --channel-sha256 "$CHANNEL_SHA256"
+      # After the public check: no website credential exists before the release is right.
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app-token
+        with:
+          client-id: ${{ vars.DECOY_WEB_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DECOY_WEB_APP_KEY }}
+          owner: decoy-data
+          repositories: decoy-web
+          permission-contents: write
+          permission-pull-requests: write
+      # The commit must sit on the current main of decoy-web, so the clone comes last.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: decoy-data/decoy-web
+          ref: main
+          token: ${{ steps.app-token.outputs.token }}
+          path: decoy-web
+          fetch-depth: 0
+          persist-credentials: false
+      - name: open-web-pr
+        id: open-web-pr
+        env:
+          WEB_TOKEN: ${{ steps.app-token.outputs.token }}
+          INVENTORY_SHA256: ${{ needs.prepare.outputs.inventory_sha256 }}
+          INPUTS_SHA256: ${{ needs.prepare.outputs.inputs_sha256 }}
+          CHANNEL_SHA256: ${{ needs.sign-doc.outputs.channel_sha256 }}
+        run: >-
+          python scripts/release/release_pipeline.py open-web-pr --inputs "$RUNNER_TEMP/doc-inputs"
+          --inventory-sha256 "$INVENTORY_SHA256" --inputs-sha256 "$INPUTS_SHA256"
+          --channel "$RUNNER_TEMP/channel-files" --channel-sha256 "$CHANNEL_SHA256"
+          --release-set "$RUNNER_TEMP/release-set"
+          --checkout "$GITHUB_WORKSPACE/decoy-web"
+      # Only when the step above failed or was stopped, so a finished pull request keeps its branch.
+      - name: web-cleanup
+        if: >-
+          (failure() || cancelled()) && (steps.open-web-pr.outcome == 'failure' ||
+          steps.open-web-pr.outcome == 'cancelled')
+        env:
+          WEB_TOKEN: ${{ steps.app-token.outputs.token }}
+          MODE: ${{ inputs.mode }}
+        run: python scripts/release/release_pipeline.py web-cleanup --mode "$MODE"
