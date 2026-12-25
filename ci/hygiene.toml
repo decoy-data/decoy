@@ -59,5 +59,4 @@ exempt = [
   "ci/hygiene.toml",
   "tests/unit/release/test_hygiene_check.py",
   "tests/sentry/baselines/hygiene.json",
-  "docs/roadmap/branch-register.md",
 ]

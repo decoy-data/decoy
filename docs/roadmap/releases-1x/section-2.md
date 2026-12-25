@@ -61,9 +61,9 @@ Policy items (findings E6, E7 and E8). They cost no slices in a minor:
 - Windows signing is decided (decided 2026-12-04). Windows ships in 1.0.1 without a code-signing
   certificate. The install docs explain how to check the Ed25519 bundle signature. There is no new
   decision.
-- Open question for the owner: reconsider the row 90a image check (a public image that refuses to run
+- Open question: reconsider the row 90a image check (a public image that refuses to run
   without a valid license, decided 2026-11-08) against the licence FAQ. Row 90a does not change until
-  the owner decides.
+  that is decided.
 - The minor where the connector SDK leaves the experimental tier: to decide.
 
 Moved out on 2026-12-10: CHUNK-PARALLEL went to the speed program in Section 1, because all speed work
