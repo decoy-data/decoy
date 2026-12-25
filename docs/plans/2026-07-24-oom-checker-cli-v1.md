@@ -1,8 +1,8 @@
 # Plan: OOM checker, CLI-first v1
 
-Status: PLAN v2 (Opus-authored 2026-07-24, Codex plan-reviewed REVISE -> revised; build-ready). The
-"Codex plan-review revisions" section at the end OVERRIDES the body where they conflict; read it as the spec.
-Scope decision: Cam chose CLI-first v1 (2026-07-24). Platform reconciliation + generate-path
+Status: PLAN v2 (2026-07-24, revised; build-ready). The
+"Plan revisions" section at the end OVERRIDES the body where they conflict; read it as the spec.
+Scope decision: CLI-first v1 (decided 2026-07-24). Platform reconciliation + generate-path
 sizing are tracked fast-follows, NOT in this plan. No dependency on the paused GCP calibration.
 
 ## Context
@@ -160,9 +160,9 @@ non-FK single-table sizing are explicitly "not checked (v1)".
 - Distinct-key cardinality signal; non-FK single-table byte check.
 - Recalibrating the engine constants (`_BUILD_FLOOR_BYTES_PER_ROW` etc.) once the sweep resumes.
 
-## Codex plan-review revisions (2026-07-24) — REQUIRED, override the body on conflict
+## Plan revisions (2026-07-24) — REQUIRED, override the body on conflict
 
-Codex verdict REVISE. Each finding and the corrected spec:
+Each finding and the corrected spec:
 
 ### R1 (P1) — one pure evaluator shared by BOTH gates (anti-drift)
 Factor a PURE capacity evaluator out of `enforce_ooc_memory_preflight`:

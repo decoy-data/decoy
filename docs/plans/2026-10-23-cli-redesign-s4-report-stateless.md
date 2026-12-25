@@ -1,7 +1,7 @@
 # S4 build plan — `report` consolidation + stateless CLI (D3)
 
 Status: build plan, PRE-RELEASE (2026-10-23). Fourth (largest) sprint of the CLI redesign
-(`docs/plans/2026-10-23-cli-redesign-sprints.md`). Breaking, pre-GA hard delete. Awaiting plan-gate review.
+(`docs/plans/2026-10-23-cli-redesign-sprints.md`). Breaking, pre-GA hard delete.
 
 Rules consulted: 00-universal, development-loop, autonomous-operation, risk-and-exceptions, documentation,
 reuse-first, scope-discipline, architecture, data-and-migrations, testing.
@@ -14,9 +14,9 @@ commands' argument contract from run-id to file path). No engine behavior change
 main; no R3 side effect. `data-and-migrations` consulted because D3 removes a persisted store (`.decoy/`
 DuckDB catalog) — but pre-GA, local-only, no migration owed (hard delete). **Residual-risk note (#8):**
 existing `.decoy/` dirs are left INERT on disk (not cleaned); a dev with past run history loses CLI access
-to it; no recovery is owed (pre-GA hard-delete, consistent with both CLAUDE.md files).
+to it; no recovery is owed (pre-GA hard-delete, consistent with both repos' engineering rules).
 
-Plan-gate review incorporated (GO-WITH-REVISIONS, 2026-10-23): P1 #1-#4 + P2 #5-#8 folded in. Headline
+Changes (2026-10-23): P1 #1-#4 + P2 #5-#8 folded in. Headline
 (#1): `report diff` and `report compare` are NOT one operation — `compare` is manifest/fingerprint-level
 (pipeline + per-table input/output fingerprint add/remove/change + row-count deltas + warnings; manifest
 dicts only, succeeds with output files gone) while `diff` is data-level (reads the CSV/Parquet, needs
@@ -155,12 +155,12 @@ test-strength on the file-first `report show`/`diff` and the relocated commands.
 - **S4b consolidate — DONE** (`8f5991f`): `report {show,render,verify,fidelity,integrity,diff,vault}`;
   evidence/vault sub-apps + storm group gone; validate purely pre-run; `report diff` lossless superset
   (manifest always + data-when-present + `--require-data`). Verified live.
-- **S4 independent review — ACCEPT-WITH-FOLLOWUPS** (0 blocking). Remediated now: #1 added the union-card
+- **S4 follow-ups.** Remediated now: #1 added the union-card
   test (`report show` asserts Input/Output fingerprints + Masking strategies + Row counts together); #2
   deleted the orphan `cli/storm.py`/`cli/vault.py` stubs (pre-GA hard delete; evidence.py correctly kept as
   a real helper); #4 deduped the missing-output-file note. **Recorded tech-debt follow-up (#3):** `report.py`
   is ~2344 lines (7 verbs + compare helpers + renderers); no CLI module-size gate exists, but per the CLI
-  CLAUDE.md "command handlers are short" it should later split into a `report/` package (one module per verb
+  engineering rule "command handlers are short" it should later split into a `report/` package (one module per verb
   + a shared `_compare.py`). Not done now — a sizeable refactor out of proportion to the loop; logged for a
   cleanup pass.
 

@@ -24,7 +24,7 @@ check digits (`E:transforms/fpe.py`, `E:providers_v2/identifiers/_cusip.py`,
 **Done when.** Each item is deleted, or moved to its owner, or has a written reason to stay. Tests that used
 a deleted helper use the production entry point.
 
-**Boundaries.** Private names only. Public names with no caller are an owner question in the roadmap inbox.
+**Boundaries.** Private names only. Public names with no caller are a question for the product owner, in the roadmap inbox.
 No output change. A check-digit copy is replaced only where the registry function is proven
 byte-equal on that copy's inputs.
 

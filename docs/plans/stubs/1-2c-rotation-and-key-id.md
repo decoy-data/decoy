@@ -6,7 +6,7 @@ This is a stub, not a plan. It is not ready for review or for a builder. The pla
 into a full plan (`docs/plans/`, `plan-lint plan` OK) and that plan is reviewed alone.
 
 Starting text: sections 6 and 8 (item 3) of revision 2 (`git show b63dd820:docs/plans/2026-12-10-1-2-secrets-keys-proof.md`), and the gated F09 plan
-`E:plan/f09-domain-version`. Index and round 2 map: [1.2a plan](../2026-12-10-1-2a-secret-stores-params.md).
+`E:plan/f09-domain-version`. Index and finding map: [1.2a plan](../2026-12-10-1-2a-secret-stores-params.md).
 
 ## Simpler behavior already chosen
 
@@ -17,10 +17,10 @@ Starting text: sections 6 and 8 (item 3) of revision 2 (`git show b63dd820:docs/
 2. **`key_id` names the run's mask key and nothing else.** It does not claim which key made a
    token that a vault already held. A tokenize domain is marked vault-authoritative and carries
    the vault id.
-3. **Remap apply is not in 1.2** (revision 2 Q2, F09 Q7; decided, owner 2026-12-10): the domain version, the evidence and the
+3. **Remap apply is not in 1.2** (revision 2 Q2, F09 Q7; decided 2026-12-10): the domain version, the evidence and the
    preview stay; `apply_remap` and `decoy remap` move to 1.4.
 
-## Open V1 findings the plan must answer (Codex round 2)
+## Open V1 findings the plan must answer
 
 | # | Finding | Required answer |
 |---|---|---|
@@ -31,7 +31,7 @@ Starting text: sections 6 and 8 (item 3) of revision 2 (`git show b63dd820:docs/
 
 ## Also carry
 
-- Dennis round 1 B1: one key check. `PreparedSecret.key_check_value(label, context)` is a thin
+- B1: one key check. `PreparedSecret.key_check_value(label, context)` is a thin
   wrapper over `E:src/decoy_engine/internal/crypto.py:61` with `prepared.mask_key`; the label
   `decoy-evidence-key-id/v1` is registered in `DERIVATION_LABELS`; the re-anchor pass rewrites
   F09 section 4.1 and cell VH-12.
@@ -39,6 +39,6 @@ Starting text: sections 6 and 8 (item 3) of revision 2 (`git show b63dd820:docs/
   1.2a's PP-E1 in writer order.
 - The manifest fields go through the EV-0 registry of 1.2d when it exists, or directly if 1.2c
   lands first (`evidence.py` is at 771 of 800 lines; check before adding).
-- Owner questions Q3 (`key_version` on the Plan: no) and Q9 (`key_id` is a key check value).
+- Questions Q3 (`key_version` on the Plan: no) and Q9 (`key_id` is a key check value).
 
 Depends on: 1.2a (parameters, for the per-client case). Size: about 6 slices, 4 without remap apply.

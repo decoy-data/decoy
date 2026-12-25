@@ -4,7 +4,7 @@ Status: plan
 
 Rules consulted: dev-rules `README.md`, `00-universal.md`, `risk-and-exceptions.md`, `development-loop.md` (PLAN, REMEDIATE round cap), `testing.md` (Test depth), `architecture.md`, `cross-cutting-concerns.md`, `proportionality.md`, `reuse-first.md`, `scope-discipline.md`, `api-and-compatibility.md`, `release-and-rollback.md`; CLI `CODEMAP.md` ("Where Things Go").
 
-Owner: Cam. Author: planner (Architect role). Date: 2026-12-10. Revision 3 of this file (at the review cap: Codex round 2, NO-GO on `a3cd02b00`, two V1; round 1 findings 2 and 3 are closed). Bases: CLI `origin/main` `c893f958`, engine `origin/main` `696a0b5c0` (0.28.14).
+Date: 2026-12-10. Revision 3 of this file. Bases: CLI `origin/main` `c893f958`, engine `origin/main` `696a0b5c0` (0.28.14).
 
 Reviewed alone. Sibling documents: 1.1a `docs/plans/2026-12-10-1-1-production-pipelines.md` (the shared proof P0, the release REL-A and the file order), 1.1b, 1.1c.
 
@@ -12,15 +12,15 @@ Anchors: a path that starts with `src/decoy/` or `tests/` is in the CLI repo. `E
 
 ## 0. The design in one paragraph, and what it answers
 
-Owner direction, 2026-12-10: generation and date levers that change output bytes land after 1.0 behind this key. 1.1 itself changes no behavior, so 1.1 lists one version, `"1.0"`. Revision 1 built the machinery for a second version (a new plan format, a new snapshot format, fit and generate checks) with no behavior to drive it, and four of the five findings were defects in that unused machinery. This revision has two parts. **Part A is what 1.1 builds: the key, the closed list with one entry, the refusal of an unknown value, and the line `decoy init` writes. A value equal to `"1.0"` is left out of the hash and of the plan, at the one compile entry every caller reaches, so it changes no hash and no artifact. The text a user or `decoy init` wrote keeps it.** Part B is a written contract: what the first lever that adds a second version must build and prove. A guard test stops a second version from landing without it.
+Direction, decided 2026-12-10: generation and date levers that change output bytes land after 1.0 behind this key. 1.1 itself changes no behavior, so 1.1 lists one version, `"1.0"`. Revision 1 built the machinery for a second version (a new plan format, a new snapshot format, fit and generate checks) with no behavior to drive it, and four of the five findings were defects in that unused machinery. This revision has two parts. **Part A is what 1.1 builds: the key, the closed list with one entry, the refusal of an unknown value, and the line `decoy init` writes. A value equal to `"1.0"` is left out of the hash and of the plan, at the one compile entry every caller reaches, so it changes no hash and no artifact. The text a user or `decoy init` wrote keeps it.** Part B is a written contract: what the first lever that adds a second version must build and prove. A guard test stops a second version from landing without it.
 
-| Codex round 2 finding | Closed by |
+| Finding (second set) | Closed by |
 |---|---|
 | V1-1: the raw compiler accepts an unsupported version; platform admission calls `compile_pinned_plan_with_generation` with a parsed dict and passes neither `GlobalSettings` nor `compile_pinned_plan` | A.2: the version is resolved, and an explicit `"1.0"` is dropped from the mapping, inside the shared `compile_plan` (`E:plan/_compile.py:124`), before the hash and before any snapshot read. Every compile caller reaches it. Tests BV-4, BV-5 on the direct call and on the entry the platform calls |
 | V1-2: `.decoy` conversion drops the key that `init` promises, because the converter renders from a normalized dump | A.1 and A.3: the model's own dump keeps an authored key. Only the hash function and `compile_plan` leave `"1.0"` out. Test BV-7 reads the authored text after conversion and after a path-adjusted `init` |
 | V2-LOG: fixing the DP release id does not make two independent certified fits byte-identical | A.4: snapshot byte equality is stated for one frozen release replayed, not for two fits |
 
-| Codex round 1 finding | Closed by |
+| Finding (first set) | Closed by |
 |---|---|
 | V1-1: an explicit `"1.0"` changes a second field of a generate plan, `generation.config_json` (`E:plan/_generation.py:460`) | A.1 and A.2: `"1.0"` is dropped from the mapping at `compile_plan`, before it is hashed or embedded. So the config hash, the embedded hash and the generation payload are those of the no-key config. Test BV-4, on a mask plan and a generate plan |
 | V1-2: the snapshot contract left out `distribution-snapshot/v1` against `/v2` and the date encodings | 1.1 writes no new snapshot format. Part B, item B3, states what the first lever must cover, with the files |
@@ -197,7 +197,7 @@ New: the registry module `E:behavior/` (a tuple, `resolve` and `without_default`
 Established solutions. Searches run on 2026-12-10: "dbt behavior change flags", "Rust editions guide edition key Cargo.toml", "Stripe API versioning pinned version".
 
 - Rust editions (doc.rust-lang.org/edition-guide/editions): one key per crate; a missing key means 2015; `cargo new` writes the newest edition. This is the model: one key, a missing key means the first version, the scaffold writes the newest.
-- dbt behavior change flags (docs.getdbt.com/reference/global-configs/behavior-changes): one flag per change. Not taken: the owner asked for one key. Kept as the fallback if one version proves too coarse.
+- dbt behavior change flags (docs.getdbt.com/reference/global-configs/behavior-changes): one flag per change. Not taken: the direction is one key. Kept as the fallback if one version proves too coarse.
 - Stripe API versions (docs.stripe.com/api/versioning): an account is pinned at its first call; a newer version is opt-in.
 - A format number that old readers refuse (Part B): the engine's own plan reader already works this way.
 
@@ -219,10 +219,10 @@ BV-10 (tests-only, on main), then BV-E1, then REL-A, then BV-C1 (section 5).
 | Old-reader tests must run against the pinned old reader; writer tests belong to the writer's slice; BV-C1 needs the repin | applied: BV-10 is characterization on main; B9; section 11 |
 | The order L2, BV-C1, S3a moves with the release | applied: BV-C1 goes after REL-A (plan 1.1a, 14.3) |
 | GEN-POOL-WIDEN is named as the coordinator gave it; it is not on the roadmap branch | logged |
-| Round 2: fixing the DP release id cannot make two certified fits byte-identical | applied: A.4 scopes snapshot equality to one frozen release |
+| Fixing the DP release id cannot make two certified fits byte-identical | applied: A.4 scopes snapshot equality to one frozen release |
 | The order with S3a | moot: S3a is in stub 1.1f; BV-C1 is the only 1.1 writer of `init.py` |
 
-## 13. Owner questions
+## 13. Questions
 
 - **OQ-5.** The key is `global_settings.behavior_version`; values are release names; a version exists only for a release that changed behavior. **Recommended: as written.**
 - **OQ-15.** An explicit `"1.0"` is left out of the hash and the plan, so it hashes like no key; the authored text keeps it. The other option hashes it; then `decoy init` gives a new project a different config hash than a hand-written config, and the generate plan carries the key twice. **Recommended: leave it out of the hash and the plan.**

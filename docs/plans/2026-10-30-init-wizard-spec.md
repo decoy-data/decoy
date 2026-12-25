@@ -2,7 +2,7 @@
 
 Status: plan
 
-Version: v3, 2026-11-08. Created 2026-10-30 (v1); revised 2026-11-08 after a UX review with the owner
+Version: v3, 2026-11-08. Created 2026-10-30 (v1); revised 2026-11-08 after a UX review
 (v2, section 18 records what was settled); revised again 2026-11-08 to apply the spec review (v3).
 Promotion into real scope is a planner decision. Items marked **OPEN** are undecided; section 22 lists
 the ones that need the owner.
@@ -20,8 +20,8 @@ wizard can scaffold), engine config models in `decoy_engine/config/`, and the en
 ## Changes in v3 (2026-11-08)
 
 v3 applies the spec review `10_Projects/decoy/handoffs/phase1/init-wizard/init-wizard-spec-review-2026-11-08.md`
-in the vault (reviewer claudeworkerbee, agent-task T0128; bases engine `b5b1ad16`, CLI `ec209ec6`).
-The owner's standing rule for V1 is "take the recommended option", so every recommendation is applied
+in the vault (bases engine `b5b1ad16`, CLI `ec209ec6`).
+The standing rule for V1 is "take the recommended option", so every recommendation is applied
 as written. Summary by review item:
 
 - **H1** quarantine holds unmasked rows: the prompt says so, the default path moves to
@@ -35,16 +35,16 @@ as written. Summary by review item:
   re-marked when a keyed strategy is added later; there is no seed fallback (5.10).
 - **H5** confirming a relationship enforces a `join_safe` key strategy and one shared namespace (5.5).
 - **H6** section 0 states what this spec supersedes and adopts the 2026-11-07 plan's settled shapes
-  and owner answers.
+  and answers.
 - **H7** and phasing: Phase 1 splits into 1a and 1b; Phase 1a needs an engine repin (17).
 - **M1-M11, L1-L8**: folded into the sections they name (map in section 0.3).
 - **Engine gaps** (16) and **open decisions** (19) take the review's recommendations. Section mode is
   now a separate verb, `decoy edit <section> <pipeline>` (19.1).
 - The hot-fix of today's `decoy init` is done: CLI #114 merged it on 2026-11-08 (section 21).
 
-### Round 1 fixes (2026-11-08)
+### Fixes, first set (2026-11-08)
 
-Dennis round 1 on v3 (NO-GO, 2 HIGH, 6 MEDIUM, 8 LOW), applied in place:
+Applied to v3 in place:
 
 - **HIGH-1** Phase 1a lists its prerequisites: SCAN-MULTI S3-engine (`starter_config`) with the
   2026-11-07 plan's E1 `column_entry`, SCAN-MULTI S3a.1 (`cli/_scaffold_yaml.render`, G-ONE-EMITTER),
@@ -67,12 +67,12 @@ Dennis round 1 on v3 (NO-GO, 2 HIGH, 6 MEDIUM, 8 LOW), applied in place:
   test outcomes and a hand-kept-list mutation (15); 1a local CSV includes TSV and other delimiters
   (17); `decoy-init-draft/v1` with a strict loader (10); 16.8 preferred in the same engine release
   (16); user-typed values allowed, data-derived values restricted (4.5).
-- **Owner answers on section 22** (2026-11-08): field review keys, no-terminal refusal and the
+- **Answers on section 22** (2026-11-08): field review keys, no-terminal refusal and the
   flagged-only default are decided (18). The findings review command home stays open (22).
 
-### Round 2 fixes (2026-11-08)
+### Fixes, second set (2026-11-08)
 
-Dennis round 2 findings are applied in place:
+Applied in place:
 
 - **HIGH-1** the no-terminal behavior is a three-row rule that distinguishes default mode,
   `decoy init FILE`, and explicit one-shot flags. Section 15 has one test per row, and the Phase 1a
@@ -100,13 +100,13 @@ Dennis round 2 findings are applied in place:
 
 - This spec supersedes spec v2 (the same file at CLI #111) in full.
 - It does not replace the reviewed plan `docs/plans/2026-11-07-init-wizard.md` on CLI branch
-  `plan/init-wizard` (two Dennis rounds, a Codex confirm, owner answers Q1-Q3 on 2026-11-07). That plan
+  `plan/init-wizard` (with answers Q1-Q3 on 2026-11-07). That plan
   is the implementation basis. The Phase 1a plan is a revision of it, not a new plan.
 - Where v2 re-invented a shape the 2026-11-07 plan had already settled, v3 takes the plan's shape. Where
   this spec adds steps the plan did not cover (Goal, Sources dialects, the strategy tree, Checks,
   Quality, Output, Secrets, navigation, drafts), the plan revision adds them.
 
-### 0.2 Shapes and owner answers adopted from the 2026-11-07 plan
+### 0.2 Shapes and answers adopted from the 2026-11-07 plan
 
 | Shape or decision | Source in the 2026-11-07 plan | Used here in |
 |---|---|---|
@@ -115,9 +115,9 @@ Dennis round 2 findings are applied in place:
 | Comment-preserving editor `src/decoy/cli/wizard/_yaml_edit.py` (`apply_edits(text, edits)`), with its span rule, refusals and checks before replace | 4.7, W3.1 | 8, 12 |
 | `join_safe` key rule: relationship key columns need a `join_safe` strategy. The catalog fact `join_safe` exists (E0, #400), and E1's `apply_review` owns the `config.key_column_not_join_safe` check and ships in the Phase 1a engine release | 4.6, E0, E1 | 5.5 |
 | Strategy catalog `strategy_catalog()` (part E0, merged as engine #400) | 4.6, E0 | 4.4, 5.4 |
-| Post-scan findings review is `decoy init --review-findings PIPELINE --report FILE` for now (owner Q1, 2026-11-07; the final command home is open, 22) | 4.1, 9 Q1 | 3, 22 |
-| A rejected finding persists as `post_scan.dismissed` (owner Q2, 2026-11-07); the field belongs to SCAN-ML | 9 Q2, 12 | 3, 5.7 |
-| `unlisted: confirm` is allowed in an answers file (owner Q3, 2026-11-07) | 9 Q3 | 11 |
+| Post-scan findings review is `decoy init --review-findings PIPELINE --report FILE` for now (Q1, decided 2026-11-07; the final command home is open, 22) | 4.1, 9 Q1 | 3, 22 |
+| A rejected finding persists as `post_scan.dismissed` (Q2, decided 2026-11-07); the field belongs to SCAN-ML | 9 Q2, 12 | 3, 5.7 |
+| `unlisted: confirm` is allowed in an answers file (Q3, decided 2026-11-07) | 9 Q3 | 11 |
 | Answers file format `decoy-init-answers/v1`, strict loader | 4.4, 12 | 11 |
 | `--no-input` and `--fail-on-warning` flags; `--json`, `-q` and `--no-input` are explicit one-shot modes that never prompt, while `--answers` supplies the non-interactive wizard answers | 4.1, AT-W4 as amended by this spec | 3, 11, 14, 15 |
 | One emitter for new files: `cli/_scaffold_yaml.render` with G-ONE-EMITTER. Its single owner is SCAN-MULTI S3a.1; it is not on CLI main yet, so it is a Phase 1a prerequisite (17). One gate path (`decoy.cli.gate`, G-ONE-GATE) and atomic writes through `src/decoy/_atomic.py` are on main | 10, 13 | 9, 10, 12 |
@@ -157,7 +157,7 @@ Dennis round 2 findings are applied in place:
 | Phasing (17) | 17 |
 | Open decisions 19.1-19.7 | 19 (and 3, 4.4, 8, 10, 5.2, 5.6) |
 | Hot-fix | 21 |
-| Dennis round 1 (HIGH-1 to LOW-8) | Round 1 fixes list above |
+| First set (HIGH-1 to LOW-8) | First set of fixes above |
 
 ## 1. Summary
 
@@ -209,7 +209,7 @@ decoy init [INPUT_FILE]                       project mode (existing positional 
 decoy init --resume                           continue an interrupted project-mode run
 decoy init --answers FILE                     build without prompts from a saved answers file
 decoy init --review-findings PIPELINE --report FILE
-                                              post-scan findings review (owner Q1, 2026-11-07)
+                                              post-scan findings review (Q1, decided 2026-11-07)
 decoy edit <section> <pipeline>               section mode
 decoy edit --list-sections                    print section names
 ```
@@ -649,7 +649,7 @@ choices. Checks ships in Phase 1b.
 
 1. **Post-scan integrity** (`post_scan.integrity`): check the output for leftover sensitive data, broken
    keys and policy violations. Report only. Default on. Findings are reviewed later with
-   `decoy init --review-findings`, and a rejected finding persists as `post_scan.dismissed` (owner Q2,
+   `decoy init --review-findings`, and a rejected finding persists as `post_scan.dismissed` (Q2, decided
    2026-11-07; SCAN-ML owns the field).
 2. **Validators:** a checklist of suggested validators, all pre-selected, plus "add another…".
    Suggestions:
@@ -1288,7 +1288,7 @@ the one gate path `decoy.cli.gate`. It does not re-implement any rule.
   Every prompt has an answers-file key, using the same names as the YAML blocks plus wizard-only
   choices (review mode, bulk strategy). `--answers FILE` builds without prompts; missing required
   answers fail with a message naming the key path, never the value.
-- `unlisted: confirm` is allowed in an answers file (owner Q3, 2026-11-07): it accepts every suggestion
+- `unlisted: confirm` is allowed in an answers file (Q3, decided 2026-11-07): it accepts every suggestion
   the file does not list, in a file the user wrote.
 - The answers file is written only when asked: `--save-answers FILE`, or `a` on the Review screen.
 - No-terminal behavior follows this table. "Default mode" means none of the explicit one-shot flags
@@ -1590,7 +1590,7 @@ dependencies on SCAN-ML.
 Settled 2026-10-30: one flow with skippable stops, a skipped-items list at the end, multi-select goal,
 per-table scan prompt, single-section editing that touches only that block.
 
-Settled 2026-11-07 (owner answers on the 2026-11-07 plan): Q1 post-scan review is
+Settled 2026-11-07 (answers on the 2026-11-07 plan): Q1 post-scan review is
 `decoy init --review-findings` (revisit the spelling before release); Q2 a rejected finding persists as
 `post_scan.dismissed`; Q3 `unlisted: confirm` is allowed in answers files.
 
@@ -1607,10 +1607,10 @@ Settled 2026-11-08 (UX review):
 6. Checks and Quality are two separate steps.
 7. The answers file is written only when asked.
 
-Settled 2026-11-08 (spec review, recommended options taken under the owner's standing V1 rule): the
+Settled 2026-11-08 (spec review, recommended options taken under the standing V1 rule): the
 items in section 19 and the review items mapped in section 0.3.
 
-Settled 2026-11-08 (owner answers on v3 section 22):
+Settled 2026-11-08 (answers on v3 section 22):
 
 1. Field review keys are the v2 keys: Enter, `r`, `o`, `k`, `d`, `b`, `q` (4.2).
 2. With no terminal and no answers file, default-mode bare init, preset init and `init FILE` refuse
@@ -1647,7 +1647,7 @@ Settled 2026-11-08 (owner answers on v3 section 22):
 - `src/decoy/cli/init.py`, `src/decoy/cli/_init_inference.py`: existing prompts and inference.
 - `decoy explain keys`: seed, mask secret and master key semantics.
 - The 2026-11-07 plan `docs/plans/2026-11-07-init-wizard.md` (CLI branch `plan/init-wizard`): Prompter,
-  mark index, editor, catalog, key rule, answers format, owner answers Q1-Q3.
+  mark index, editor, catalog, key rule, answers format, answers Q1-Q3.
 - The SCAN-ML plan on engine branch `plan/scan-ml`: M4 adds `config_sha256` to `PostMaskReport`, and
   C2a stamps it for `decoy report integrity --config` and `decoy run --integrity-out`.
 - The SCAN-MULTI plan on engine branch `plan/scan-multi`: `starter_config`, its safe field-record

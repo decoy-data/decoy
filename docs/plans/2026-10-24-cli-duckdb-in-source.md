@@ -1,7 +1,7 @@
 # Build plan, DuckDB-in CLI source (B-1 slice)
 
 Status: record (2026-10-24). Part of B-1 (CLI redesign adoption). Additive, pre-GA, CLI-repo-only.
-BUILT and gated: dennis GO; Codex GO-WITH-CHANGES with findings remediated (reserved-word / case-variant
+BUILT, with these fixes (reserved-word / case-variant
 quoting, default-schema-only lookup, malformed-tables crash guard, view-trust scope note, multi-table
 and reserved-word tests). Pending the final merge to main.
 
@@ -29,7 +29,7 @@ not by inventing a new source format.
 The engine already ships the database-input pattern: `decoy_engine.connectors.postgres_snapshot.
 snapshot_tables_to_parquet`, a read-only DuckDB ATTACH that exports structured relations to an **atomic
 Parquet set**, then the normal file-based masking runs over that Parquet unchanged. The platform DuckDB-IO
-plan states the governing principle (Cam 2026-10-22): "Decoy's database support envelope is exactly what
+plan states the governing principle (decided 2026-10-22): "Decoy's database support envelope is exactly what
 DuckDB offers natively... Keep database acquisition/publication in narrow, typed primitives... **Reuse
 file-based masking unchanged. Do not force database operations into a file-stream protocol.**" S6
 `decoy query` uses the same lean: DuckDB over Parquet via the public read-only `run_discovery_sql`.
@@ -122,7 +122,7 @@ and the typed-error mappings.
   change; typed errors → `EXIT_USAGE` (no tracebacks); the source DB is never written; temp files cleaned.
 - Raw-SQL projection (`--duckdb-sql`) recorded as a deferred follow-up; no engine/`_sources.py` change.
 
-## Open questions for the plan gate
+## Open questions
 
 1. **Flag token syntax.** `--duckdb-source TABLE=DB_PATH` (relation name == table name) vs. an explicit
    relation selector (`TABLE=DB_PATH#RELATION`) for when the DB relation name differs from the pipeline table
@@ -140,8 +140,8 @@ and the typed-error mappings.
 
 ## Loop handoff
 
-Plan-gate (dennis + Codex) before DEVELOP, focused on the 5 questions above and the premise correction. On
-GO: Sonnet builds slice 1 then slice 2, self-check + verify, independent review, DOCUMENT. No merge to main
+Review before DEVELOP, focused on the 5 questions above and the premise correction. Then
+build slice 1 then slice 2, self-check + verify, independent review, DOCUMENT. No merge to main
 (orchestrator runs the gates and merges). A cloud worker cannot post the Slack pre-push flag, that step is
 the orchestrator's.
 

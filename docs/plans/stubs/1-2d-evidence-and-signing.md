@@ -6,7 +6,7 @@ This is a stub, not a plan. It is not ready for review or for a builder. The pla
 into a full plan (`docs/plans/`, `plan-lint plan` OK) and that plan is reviewed alone.
 
 Starting text: sections 4 (EV-0), 10 and 11 of revision 2 (`git show b63dd820:docs/plans/2026-12-10-1-2-secrets-keys-proof.md`), and the gated F33 plan
-`E:plan/f33-v1`. Index and round 2 map: [1.2a plan](../2026-12-10-1-2a-secret-stores-params.md).
+`E:plan/f33-v1`. Index and finding map: [1.2a plan](../2026-12-10-1-2a-secret-stores-params.md).
 
 ## Simpler behavior already chosen
 
@@ -26,7 +26,7 @@ Starting text: sections 4 (EV-0), 10 and 11 of revision 2 (`git show b63dd820:do
 4. **A core section owns the checksum.** In the EV-0 registry one core section owns
    `manifest_hash` and the other hash-strip fields. An extension section cannot claim them.
 
-## Open V1 findings the plan must answer (Codex round 2)
+## Open V1 findings the plan must answer
 
 | # | Finding | Required answer |
 |---|---|---|
@@ -37,7 +37,7 @@ Starting text: sections 4 (EV-0), 10 and 11 of revision 2 (`git show b63dd820:do
 
 ## Also carry
 
-- Dennis round 1 H7 (one publish owner) and H8 (`_FIELDS` built from the registry; `key_id`
+- H7 (one publish owner) and H8 (`_FIELDS` built from the registry; `key_id`
   checked against `signature_key_id`).
 - One owner-only file helper in `C:src/decoy/_private_file.py` for the mask secret and the
   signing key. No private key file in either repo; tests make keys at run time.
@@ -47,7 +47,7 @@ Starting text: sections 4 (EV-0), 10 and 11 of revision 2 (`git show b63dd820:do
   here: extend the engine `EvidencePayload` (`E:src/decoy_engine/records/_payloads.py:126`, it
   forbids extra fields) and its export rules in an engine slice, release it, then add the CLI
   section. A default run must still store, read and export both library records.
-- Owner questions Q12 (signing needs a configured post-scan) and Q13 (owner-only PEM key in 1.2).
+- Questions Q12 (signing needs a configured post-scan) and Q13 (owner-only PEM key in 1.2).
 
 Depends on: nothing in 1.2a. Size: about 8 slices (EV-0, two verifier, three producer, two
 inventory), plus the producer-facts slice.

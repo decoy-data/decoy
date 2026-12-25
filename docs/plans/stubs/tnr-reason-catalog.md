@@ -70,7 +70,7 @@ alphabet.
 **Open questions for the plan.**
 
 - Does any code have a summary that repeats the code on purpose, as frozen text?
-- Does the size census allow a data-table exemption, or does that need an owner decision under
+- Does the size census allow a data-table exemption, or does that need a decision by the product owner under
   RATCHET-GROWTH?
 
 **Still owed by the full plan.** The "Rules consulted" line, the established-solutions search, the
