@@ -44,9 +44,6 @@ HISTORY_ROOTS = (
     "docs/plans/",
     "docs/records/",
     "docs/archive/",
-    "docs/superpowers/plans/",
-    "docs/overnight-dev/findings/",
-    "docs/handoffs/",
     "docs/roadmap/decisions.md",
     "docs/RECENTLY-SHIPPED.md",
 )
@@ -55,11 +52,6 @@ HISTORY = (
     Allowed("docs/plans/*", "dated plans"),
     Allowed("docs/records/*", "dated QA, health and census records"),
     Allowed("docs/archive/*", "archived shipped logs"),
-    Allowed("docs/superpowers/plans/*", "a dated plan in the old plan folder"),
-    Allowed("docs/overnight-dev/findings/*", "a dated review finding"),
-    Allowed(
-        "docs/handoffs/[0-9][0-9][0-9][0-9]-*", "dated handoffs; a new undated file is not history"
-    ),
     Allowed("docs/roadmap/decisions.md", "the dated owner decision log"),
     Allowed("docs/RECENTLY-SHIPPED.md", "the dated shipped log"),
 )

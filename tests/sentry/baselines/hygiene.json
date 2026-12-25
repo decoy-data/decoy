@@ -1,43 +1,11 @@
 {
  "created_in": "RELEASE-HYGIENE-S1",
  "entries": {
-  ".aiignore::deny-path": {
-   "count": 1,
-   "reason": "class A path, removed whole by the path slice"
-  },
-  ".gitignore::gitignore-row": {
-   "count": 19,
-   "reason": "deny rows are added to .gitignore by the path slice"
-  },
-  "AGENTS.md::agent-name": {
-   "count": 2,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "AGENTS.md::agent-role": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "AGENTS.md::deny-path": {
-   "count": 1,
-   "reason": "class A path, removed whole by the path slice"
-  },
   "CHANGELOG.md::agent-name": {
    "count": 1,
    "reason": "existing review history lines, swept by the content slices"
   },
   "CHANGELOG.md::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "CLAUDE.md::agent-name": {
-   "count": 2,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "CLAUDE.md::deny-path": {
-   "count": 1,
-   "reason": "class A path, removed whole by the path slice"
-  },
-  "CODEMAP.md::agent-name": {
    "count": 1,
    "reason": "existing review history lines, swept by the content slices"
   },
@@ -168,94 +136,6 @@
   "docs/distribution/decisions/2026-10-26-windows-target-gated.md::gate-round": {
    "count": 1,
    "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/handoffs/2026-11-08-init-wizard-spec-review-handoff.md::deny-path": {
-   "count": 1,
-   "reason": "class A path, removed whole by the path slice"
-  },
-  "docs/handoffs/2026-11-08-init-wizard-spec-review-handoff.md::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/handoffs/2026-11-18-roadmap-strategy.md::deny-path": {
-   "count": 1,
-   "reason": "class A path, removed whole by the path slice"
-  },
-  "docs/handoffs/2026-11-18-roadmap-strategy.md::owner-addressed": {
-   "count": 3,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/handoffs/2026-11-19-engine-physical-seam.md::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/handoffs/2026-11-19-engine-physical-seam.md::deny-path": {
-   "count": 1,
-   "reason": "class A path, removed whole by the path slice"
-  },
-  "docs/handoffs/2026-11-19-engine-physical-seam.md::owner-addressed": {
-   "count": 2,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/handoffs/2026-11-19-engine-physical-seam.md::owner-name": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/handoffs/2026-11-22-code-quality-audit-and-pre-merge-checks.md::agent-name": {
-   "count": 3,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/handoffs/2026-11-22-code-quality-audit-and-pre-merge-checks.md::deny-path": {
-   "count": 1,
-   "reason": "class A path, removed whole by the path slice"
-  },
-  "docs/handoffs/2026-11-22-code-quality-audit-and-pre-merge-checks.md::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/handoffs/2026-11-22-code-quality-audit-and-pre-merge-checks.md::owner-tag": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/handoffs/2026-11-22-code-quality-session-summary.md::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/handoffs/2026-11-22-code-quality-session-summary.md::deny-path": {
-   "count": 1,
-   "reason": "class A path, removed whole by the path slice"
-  },
-  "docs/handoffs/2026-11-22-code-quality-session-summary.md::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/handoffs/2026-12-09-key-one.md::agent-name": {
-   "count": 2,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/handoffs/2026-12-09-key-one.md::deny-path": {
-   "count": 1,
-   "reason": "class A path, removed whole by the path slice"
-  },
-  "docs/handoffs/2026-12-09-key-one.md::owner-addressed": {
-   "count": 2,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/handoffs/2026-12-09-pipeline-parameterization.md::deny-path": {
-   "count": 1,
-   "reason": "class A path, removed whole by the path slice"
-  },
-  "docs/handoffs/inputs/cli-needs-engine-public-api.md::deny-path": {
-   "count": 1,
-   "reason": "class A path, removed whole by the path slice"
-  },
-  "docs/overnight-dev/findings/oss-4c-dennis-review-2026-06-02.md::agent-name": {
-   "count": 3,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/overnight-dev/findings/oss-4c-dennis-review-2026-06-02.md::deny-path": {
-   "count": 1,
-   "reason": "class A path, removed whole by the path slice"
   },
   "docs/plans/2026-07-24-dps-cli-fit-rewire.md::agent-name": {
    "count": 18,
@@ -1395,22 +1275,6 @@
   },
   "docs/roadmap/working-rules.md::owner-tag": {
    "count": 5,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "docs/superpowers/plans/2026-06-26-cli-capability-adds.md::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/superpowers/plans/2026-06-26-cli-capability-adds.md::agent-role": {
-   "count": 2,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "docs/superpowers/plans/2026-06-26-cli-capability-adds.md::deny-path": {
-   "count": 1,
-   "reason": "class A path, removed whole by the path slice"
-  },
-  "docs/superpowers/plans/2026-06-26-cli-capability-adds.md::owner-name": {
-   "count": 4,
    "reason": "existing owner text lines, swept by the content slices"
   },
   "packaging_tools/README.md::owner-addressed": {

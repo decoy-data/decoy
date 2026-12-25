@@ -54,7 +54,7 @@ class AllowedInternal:
 # One entry per (file, full symbol) with the exact occurrence count: a new symbol, or one more
 # reference (import or access) to an allowed symbol, fails until reviewed and listed here.
 # A bare use of a name already imported under an entry is the same reviewed symbol.
-_NEEDS = "docs/handoffs/inputs/cli-needs-engine-public-api.md"
+_NEEDS = "docs/roadmap/engine-api-needs.md"
 ALLOWLIST: tuple[AllowedInternal, ...] = tuple(
     AllowedInternal(*key.split("::"), e["count"], e["reason"], e["removal"])
     for key, e in load_allowlist("engine-internal-allow").items()
@@ -347,7 +347,7 @@ def test_cli_does_not_import_engine_internals() -> None:
     assert not problems, (
         "The CLI reaches into engine internals (not a public surface; the engine may "
         "move them without notice). Use the public export, or if none exists list the "
-        "needed symbol in docs/handoffs/inputs/cli-needs-engine-public-api.md and add an "
+        "needed symbol in docs/roadmap/engine-api-needs.md and add an "
         "ALLOWLIST entry with a removal note:\n  - " + "\n  - ".join(problems)
     )
 

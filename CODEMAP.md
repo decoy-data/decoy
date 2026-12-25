@@ -92,7 +92,7 @@ One row per kind of module. Path cells are checked by `tests/sentry/layout/test_
 | Task | Start Here |
 |---|---|
 | Current roadmap (all repos) | [docs/ROADMAP.md](docs/ROADMAP.md); shipped log [docs/RECENTLY-SHIPPED.md](docs/RECENTLY-SHIPPED.md) |
-| CLI role guide | [AGENTS.md](AGENTS.md) (summary) |
+| Engineering rules | [CONTRIBUTING.md](CONTRIBUTING.md#engineering-rules) |
 | User guide: data shape, fit and generate, fidelity reports, differential privacy | [docs/guides/shape-and-privacy/README.md](docs/guides/shape-and-privacy/README.md) |
 | Command registration | `src/decoy/__main__.py` |
 | Run command | `src/decoy/cli/run/` (options in `__init__.py`, phases in `_prepare.py`, `_execute.py`, `_errors.py`, `_render.py`) |
