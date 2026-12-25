@@ -125,6 +125,43 @@ The two scripts are not executable files; run them through Python.
 5. Run GEN-05 on the verified G5 Linux x86_64 bundle. BLD-06 also runs the wheel runbook
    (`docs/release/fresh-install-smoke.md`) from the G3 SHA. Keep its wheel evidence in the dated QA record.
 
+## Published smoke
+
+The row 94 release runs this smoke after G8, when the GitHub release is public and before the website
+pull request is merged. It repeats after each renewal and each rollback, with the new update document.
+It tests what a user downloads: `--from-published` reads all 36 files of the public release, refuses a
+set that is not the approved one, installs it offline, then installs again in a second clean home where
+the installer downloads the bundle itself.
+
+You need the `release-evidence` files of the `publish` run (see [the release runbook](runbook.md)) and
+the four `version.json` files of the website pull request. BRANCH is the branch of that pull request.
+Run the first block on each platform: `linux-x86_64`, `linux-aarch64` and `macos-arm64`. A Linux arm64
+container on an Apple silicon Mac is a valid `linux-aarch64` host.
+
+```
+git clone --branch v1.0.0 https://github.com/decoy-data/decoy decoy-tag
+git clone --depth 1 --branch BRANCH https://github.com/decoy-data/decoy-web web-pr
+gh run download PUBLISH_RUN --repo decoy-data/decoy --name release-evidence --dir evidence
+cd decoy-tag && bash scripts/dev/bootstrap.sh && source .venv/bin/activate
+python -m packaging_tools.smoke_install --from-published --evidence ../evidence --target TARGET --version-doc ../web-pr/src/cli/version.json > ../summary.json
+```
+
+The smoke must exit 0. A failed step prints `FAIL <code>` and no output of the installer. Then record
+each summary from a checkout of `main`, and commit the changed log:
+
+```
+python scripts/release/record_smoke.py summary.json --candidate evidence/candidate.json --run URL_OR_HOST
+```
+
+When the three rows are in `docs/release/smoke-log.md`, run the gate:
+
+```
+python scripts/release/record_smoke.py --published-gate --candidate evidence/candidate.json --channel web-pr/src/cli/version.json
+```
+
+It must exit 0. It passes only when each platform has a `published` row for this candidate and this
+exact update document, so rows from an earlier renewal do not count.
+
 ## Rollback and retries
 
 The release gates publish nothing, so a failed gate leaves no public artifact. Candidate bundles stay
@@ -140,6 +177,7 @@ criteria. A runner-only retry can reuse the unchanged tag. The readiness instanc
 
 Commits after G3 (smoke-log rows, the readiness instance) are records and are not part of the released code.
 Publication, the post-release signal and the version-document rollback belong to the publish row (94).
+[The release runbook](runbook.md) has those steps.
 
 After the GA flip there is no way back to pre-GA. If a G4 finding needs a breaking engine change after the D-4
 tag, the engine compatibility contract applies in full: the fix ships with a shim, or the owner decides to cut

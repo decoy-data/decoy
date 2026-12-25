@@ -44,11 +44,10 @@ The signer commands in this runbook exist and are tested: `keygen`, `backup-chec
 `inject-keys`, `write-allowed-signers` and `check-keys` in `packaging_tools/sign_release.py`. The install side
 (`decoy upgrade`, `install.sh --replace`) is built.
 
-The release workflow of the CLI-REL row (S0) is not merged. The job names `sign`, `sign-doc` and
-`publish`, the `native-release` approvals and the `RELEASE_RESIGN_PAUSED` variable in steps 1,
-11, 13 and 14 are what that workflow must provide. The first rotation cannot run until it
-exists. Until then, read those lines as the contract for it. Where a step says "CLI-REL", do
-what that workflow does once it is merged.
+The release workflow is `.github/workflows/release.yml`. Its jobs `sign`, `sign-doc` and `publish`
+wait for a `native-release` approval. It has no schedule: a person starts every re-sign.
+[The release runbook](../release/runbook.md) says how to start each run and what to do when one
+fails.
 
 ## First provisioning
 
@@ -86,7 +85,7 @@ No key changes yet. You can stop at any step.
 
 1. Freeze publishing until step 13. In the CLI repository, approve no `native-release`
    deployment of the `sign-doc` or `publish` job. That covers the `publish`, `resign` and
-   `rollback` dispatches and the weekly `resign` run. Merge no decoy-web version pull request.
+   `rollback` dispatches. Merge no decoy-web version pull request.
    Signing is not frozen: the `sign` job of a CLI `v*` tag run and the engine `sign-publish`
    job of a `native-v*` tag run are approved in step 11. On the approval page, check the ref of
    the run. During the freeze, approve a tag ref and never `main`.
@@ -95,21 +94,19 @@ No key changes yet. You can stop at any step.
    publish a fresh one under K1 first, if K1 can still sign.
 
    Then clear the `release` concurrency group. The tag run of step 11 c shares it with every
-   dispatch and with the weekly `resign` run.
+   dispatch.
 
-   a. Pause the schedule:
-      `gh variable set RELEASE_RESIGN_PAUSED --body true --repo <CLI repo>`
-   b. Start no `publish`, `resign` or `rollback` dispatch until step 13.
-   c. Let each open `release.yml` run finish, or cancel it with `gh run cancel <id>`. Do not
+   a. Start no `publish`, `resign` or `rollback` dispatch until step 13.
+   b. Let each open `release.yml` run finish, or cancel it with `gh run cancel <id>`. Do not
       leave a run waiting for an approval.
-   d. Check that the group is empty. The check filters by status, so an open run of any age is
+   c. Check that the group is empty. The check filters by status, so an open run of any age is
       counted:
 
 ```
 for s in queued waiting pending requested in_progress; do gh run list --repo <CLI repo> --workflow release.yml --status $s --limit 1000 --json databaseId --jq length; done
 ```
 
-   The command must print `0` five times. Write the date and "frozen, resign paused" in the log.
+   The command must print `0` five times. Write the date and "frozen" in the log.
 2. On the release workstation, make K2 in the ceremony directory:
 
 ```
@@ -177,29 +174,35 @@ gh secret set DECOY_RELEASE_KEY_PEM --env native-release --repo <CLI repo> < ~/d
    Write "CLI store K2" in the log.
 9. Set the engine store with the same command for the engine repository. Write "engine store
    K2" in the log.
-10. Merge both pull requests.
+10. Merge both pull requests. From here until step 11 b, the channel watch and the alarm are red,
+    because `main` pins K2 and the live document is signed by K1. That is expected.
 
 ### Verify under K2
 
 Publishing is still frozen. When a check fails, fix its input and repeat steps 11 and 12 from
 the failed part, with the next companion version or the next CLI patch tag. A tag is never
-reused. If step 12 cannot pass on the same day, stage check f first, then delete
-`~/decoy-ceremony/K2.key`. Both stores already hold the key, and the other checks need only
-`K2.pub`.
+reused. If step 12 cannot pass on the same day, delete `~/decoy-ceremony/K2.key`. Both stores
+already hold the key, and the other checks need only `K2.pub`.
 
 11. Sign the candidate set, companion first. These are CLI-REL steps R1 and R2.
     a. Engine: push the tag `native-v<companion version>` at the step 10 merge commit and
        approve its `sign-publish` deployment. That job must pass `assert-key-matches` and
        `verify-signatures` under the committed K2 pin before it creates the release.
-    b. CLI: merge a pull request that sets `native_tag` and `native_version` in
-       `packaging_tools/release_inputs.toml` to that companion.
-    c. CLI: run the step 1 d check again (five times `0`). Then push the next `v*` tag at the
+    b. CLI: merge a pull request that sets the version of the next tag and changes
+       `packaging_tools/release_inputs.toml`. Set `native_tag` and `native_version` to that
+       companion.
+       Set `min_supported` to the version of the next tag. Add `rotation_prior_sha256`, the
+       SHA-256 of the live K1 document:
+       `curl -LsSf https://trydecoy.com/cli/version.json | sha256sum`.
+       The tag build reads these values from the tagged commit, so a later change has no effect.
+       The live document must not change again before step 13.
+    c. CLI: run the step 1 c check again (five times `0`). Then push the next `v*` tag at the
        11 b merge commit and approve the `sign` deployment of that tag run. Never do c before
        b: a companion pinned before 11 b is signed by K1, so `fetch-inputs` refuses it under
-       the committed K2 pin.
+       the committed K2 pin. Without the digest of 11 b, `sign-inputs` refuses the live document.
 12. All six checks must pass:
-    a. Both signers hold K2: the `sign` job of the 11 c run passed
-       `sign --assert-published`, and the engine `sign-publish` job of 11 a passed
+    a. Both signers hold K2: the `sign` job of the 11 c run passed (`sign-set` refuses a key that
+       is not the committed pin), and the engine `sign-publish` job of 11 a passed
        `assert-key-matches`.
     b. `check-keys` on the candidate `install.sh` prints `release keys ok`. The installer, the
        package pins, the statement and the backup pin agree.
@@ -211,25 +214,17 @@ reused. If step 12 cannot pass on the same day, stage check f first, then delete
        `src/decoy/distribution/key_rotation.json` exactly.
     e. The companion `SHA256SUMS.sig` verifies under the committed K2 pin, and it is the
        companion the CLI pins.
-    f. Retained releases. For each older version that must stay installable with `--version`
-       or reachable by a `rollback`, build its bundle again with
-       `packaging_tools.build_bundle.finish_bundle` under K2. That signs the inner manifest and
-       packs the tarball again, so the digest changes. Stage the tarball, its `.sha256`, its
-       `.sig` and the tag `version.json` (built with the new digest and signed under K2) in
-       `~/decoy-ceremony/retained/`. Verify each under `K2.pub`. Publish none of it before step
-       13. A new detached `.sig` alone is not enough, because the installer verifies the inner
-       manifest with the resolved key. For versions you do not keep, raise `min_supported` to
-       the first K2 release.
+    f. The `min_supported` value of the candidate `version.json` is the 11 b value. A published
+       release cannot change, so every older release keeps its K1 signatures. After step 13 an
+       older release cannot be installed and is never a `rollback` target.
 
 ### Publish
 
-13. Lift the freeze. Dispatch `publish` with the version and run id of the 11 c run. Approve its
-    `sign-doc` and `publish` deployments. Publish the retained set staged in 12 f. Merge the
-    decoy-web pull request after the published smoke. On a scratch install that pins K1,
-    `decoy upgrade --check` must exit 0 and report the new version.
-14. Turn the weekly `resign` back on:
-    `gh variable delete RELEASE_RESIGN_PAUSED --repo <CLI repo>`.
-    Delete `~/decoy-ceremony/K2.key` from the workstation, if step 12 did not already. Fill the
+13. Lift the freeze. Dispatch `publish` with the version and run id of the 11 c run, and with the
+    `sha256sums_sha256` value of the candidate that passed step 12. Approve its `sign-doc` and
+    `publish` deployments. Merge the decoy-web pull request after the published smoke. On a
+    scratch install that pins K1, `decoy upgrade --check` must exit 0 and report the new version.
+14. Delete `~/decoy-ceremony/K2.key` from the workstation, if step 12 did not already. Fill the
     log: epoch, fingerprints of K1, K2 and B, and the date.
 
 ## Stop and resume
@@ -240,10 +235,10 @@ twice is harmless. When the log is unclear, run steps 8 and 9 again from
 
 | Stopped | State | What still works | Resume |
 |---|---|---|---|
-| Before step 8 | No store changed | Everything, under K1 | Continue. Or give up: close the pull requests, delete `K2.key`, unfreeze and delete `RELEASE_RESIGN_PAUSED`. A statement that was never published uses no epoch number |
+| Before step 8 | No store changed | Everything, under K1 | Continue. Or give up: close the pull requests, delete `K2.key` and lift the freeze. A statement that was never published uses no epoch number |
 | After 8, before 9 | CLI store K2, engine store K1, `main` pins K1 | Installs. Nothing publishes: the CLI signer refuses a key that is not the committed pin | Run step 9 |
 | After 9, before 10 | Both stores K2, `main` pins K1 | Installs. Both signers refuse | Run step 10 |
-| After 10, a step 12 check fails | Stores and pins K2. No CLI release is published. A K2 companion release may exist that no install reads | Installs, until the live K1 document expires (step 1 keeps 7 days) | Stage 12 f, then delete `~/decoy-ceremony/K2.key` if the fix takes more than the day. Fix the input and repeat 11 and 12 from the failed part with the next tag. Do not publish a partial set |
+| After 10, a step 12 check fails | Stores and pins K2. No CLI release is published. A K2 companion release may exist that no install reads | Installs, until the live K1 document expires (step 1 keeps 7 days) | Delete `~/decoy-ceremony/K2.key` if the fix takes more than the day. Fix the input and repeat 11 and 12 from the failed part with the next tag. Do not publish a partial set |
 | `K2.key` lost before step 10 | A store may hold a key nobody else has | Installs | Start again at step 2 with a new key and the same epoch, then steps 3 to 9 |
 | `rotation` run twice on the offline checkout | The working tree statement names K2, the pin is still K1 | Nothing is written: `rotation: the committed statement does not name the committed main key` | `git restore src/decoy/distribution/key_rotation.json` (delete the file on a first rotation), then step 5 |
 
@@ -303,8 +298,7 @@ python -m packaging_tools.sign_release rotation --backup-key-file ~/decoy-ceremo
 7. Publish. Say on the download page and in the release notes that every existing install must
    run the latest installer with `--replace`. It keeps settings. `decoy upgrade` on an old
    install refuses with `upgrade_rotation_invalid` and prints the same installer hint.
-8. Lift the freeze and clean up, as in Ceremony step 14:
-   `gh variable delete RELEASE_RESIGN_PAUSED --repo <CLI repo>`. Delete
+8. Lift the freeze and clean up, as in Ceremony step 14. Delete
    `~/decoy-ceremony/K3.key` from the workstation, if the verify steps did not already. Fill the
    rotation log.
 

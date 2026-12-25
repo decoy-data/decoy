@@ -1,0 +1,361 @@
+# Release runbook
+
+Status: current
+
+This page says how to release the Decoy CLI, renew the update document, go back to an older
+release, and clean up after a run that stopped half way. It is for one person who does not write
+code. Do the steps in order. Each step says what to do, what you must see, and what to do if you
+see something else.
+
+**The one rule: if you see something that is not on this page, stop.** A stopped release harms
+nobody. Users see a new release only after you merge the website pull request.
+
+## Words on this page
+
+- **Tag run**: the run that starts when a `v*` tag is pushed. It builds and signs. It publishes
+  nothing.
+- **Dispatch**: a run that you start with a button. It has three modes: `publish`, `resign` and
+  `rollback`.
+- **Update document**: the small signed file `version.json` on `trydecoy.com`. Every install reads
+  it to find the newest release. It expires after 30 days, so someone must renew it.
+- **Serial**: a number in the update document. Each new document has a higher one.
+- **Website pull request**: the change to `decoy-data/decoy-web` that puts a new update document
+  on the site.
+- **Approve**: the run stops and waits for you. Open the run, click **Review deployments**, select
+  `native-release`, then click **Approve and deploy**.
+- **Code**: a failed step prints one line, for example `release_pipeline: publish_release_conflict`.
+  The section "What a code means" lists them.
+
+Run every command from the top folder of an up-to-date checkout of `main`. Prepare it once with
+`bash scripts/dev/bootstrap.sh`, then run `source .venv/bin/activate`.
+
+Start one `release` run at a time. GitHub keeps only one waiting run and cancels an older one that
+waits.
+
+## First setup (R0, one time)
+
+1. In `decoy-data/decoy`, open **Settings > Environments** and create `native-release`.
+   - Turn on **Required reviewers** and add yourself.
+   - Turn off **Allow administrators to bypass configured protection rules**.
+   - Under **Deployment branches and tags**, select **Selected branches and tags**. Add the branch
+     `main` and the tag `v*`. Add nothing else.
+2. In that Environment, add the secret `DECOY_RELEASE_KEY_PEM`.
+   [The key rotation runbook](../distribution/key-rotation.md) says how to make the key.
+   Do not add it as a repository secret or an organization secret.
+3. Open **Settings > Rules > Rulesets** and create a **tag** ruleset.
+   - Target `refs/tags/v*`. Set it to **Active**.
+   - Turn on **Restrict creations**, **Restrict updates** and **Restrict deletions**.
+   - Under **Bypass list**, add one user: the person who pushes release tags. Select **Always**.
+4. Open **Settings > General** and turn on immutable releases.
+5. Create a GitHub App in the `decoy-data` organization.
+   - Give it two repository permissions: **Contents: Read and write** and **Pull requests: Read and
+     write**. Turn off the webhook.
+   - Install it on `decoy-web` only.
+   - In the `native-release` Environment of `decoy-data/decoy`, add the App's private key as the
+     secret `DECOY_WEB_APP_KEY`. Add its Client ID as the **variable** `DECOY_WEB_APP_CLIENT_ID`.
+6. Commit the release public key in both repositories.
+7. In `decoy-data/decoy-engine`, push the tag `native-v0.2.0` and approve its run. You must see a
+   release with that name. The CLI build downloads its companion files from there.
+8. Install the alarm (the section "The alarm") and send one test alarm.
+9. Find your user number, then check the settings:
+
+```
+gh api users/YOUR_LOGIN --jq .id
+GH_TOKEN=$(gh auth token) python scripts/release/release_pipeline.py check-settings --bypass-user-id YOUR_NUMBER
+```
+
+You must see no output from the second command. If you see `unsafe setting: NAME`, correct that
+setting and run the command again:
+
+| Name | What to correct |
+|---|---|
+| `environment_reviewer` | step 1, required reviewers |
+| `environment_admin_bypass` | step 1, administrator bypass |
+| `environment_refs` | step 1, the branch and tag list |
+| `environment_key` | step 2, the key is not in the Environment |
+| `repository_secret`, `organization_secret` | step 2, the key is also in a second place. Delete it there |
+| `tag_ruleset` | step 3, or the user number is wrong |
+| `immutable_releases` | step 4 |
+
+If every name is listed, your `gh` login cannot read the settings. Log in as an administrator.
+
+## Rehearsal (R1)
+
+Do this once before the first release. It publishes nothing.
+
+1. Do steps 1 to 4 of "Release a version" with the tag `v1.0.0rc1`.
+2. Click **Re-run all jobs** on that tag run once. Write in the table below what the second upload
+   does. The expected result is a failure, because a file with that name exists.
+3. Dispatch `publish` with the version `1.0.0rc1`. You must see `verify-set` pass. Then you must see
+   `prepare` stop with `publish_prerelease_refused`. A test version is never published.
+4. Try the GitHub release commands in a private scratch repository that has one tag. Run
+   `gh release create` with `--verify-tag --draft`, then `gh release view`, `upload`, `download` and
+   `edit --draft=false`. Each must find the draft by its tag.
+5. Try the website access of the App. The commands need the App's private key file, so run them on
+   your own machine, then delete the key file. They push one test branch and open one test pull
+   request from a folder that is not a repository, as the release does.
+
+```
+CLIENT_ID=the-client-id KEY_FILE=/full/path/of/the-private-key-file
+b64() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+field() { python3 -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"; }
+now=$(date +%s)
+claims=$(printf '{"alg":"RS256","typ":"JWT"}' | b64).$(printf '{"iat":%s,"exp":%s,"iss":"%s"}' $((now - 60)) $((now + 540)) "$CLIENT_ID" | b64)
+jwt=$claims.$(printf %s "$claims" | openssl dgst -sha256 -sign "$KEY_FILE" | b64)
+api=https://api.github.com
+id=$(curl -sf -H "Authorization: Bearer $jwt" $api/repos/decoy-data/decoy-web/installation | field id)
+token=$(curl -sf -X POST -H "Authorization: Bearer $jwt" $api/app/installations/$id/access_tokens | field token)
+cd "$(mktemp -d)" && git clone -q https://github.com/decoy-data/decoy-web web
+git -C web commit -q --allow-empty -m "test: release rehearsal"
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$token" | openssl base64 -A)"
+git -C web push https://github.com/decoy-data/decoy-web.git HEAD:refs/heads/release/cli-publish-1-1
+mkdir empty && cd empty
+GH_TOKEN=$token gh pr create --repo decoy-data/decoy-web --base main --head release/cli-publish-1-1 --title "test: release rehearsal" --body "Close this."
+```
+
+   You must see the web address of a pull request. Close it and delete its branch. If the push
+   fails, check the App's permissions and that it is installed on `decoy-web`.
+
+| Rehearsal step | Date | Result |
+|---|---|---|
+| 2, second attempt of a tag run | not done | |
+| 3, publish of a test version is refused | not done | |
+| 4, draft release commands | not done | |
+| 5, website push and pull request with the App | not done | |
+| Test alarm arrived (the section "The alarm") | not done | |
+
+## Release a version (R2 to R5)
+
+The checks of [the release gates](gates.md) come first. Use `1.0.0` below as the example version.
+
+1. Ask the person who pushes tags to push `v1.0.0` at the frozen commit of `main`.
+   You must see a new run in **Actions > release**.
+2. Compare the tag with `main`. Open
+   `https://github.com/decoy-data/decoy/compare/main...v1.0.0`. You must see that there is nothing
+   to compare. If you see any commit or file, reject the approval and stop: the tag is not on
+   `main`, and a tag runs the workflow file of its own commit.
+3. When the three `build` jobs are green, approve `sign`. You must see the whole run green, with
+   the files `release-set` and `evidence-channel` at the bottom of its page.
+4. Get the approved digest. The run number is the last number in the web address of the run.
+
+```
+gh run download RUN_NUMBER --repo decoy-data/decoy --name release-set --dir release-set
+python3 -c 'import json; print(json.load(open("release-set/candidate.json"))["sha256sums_sha256"])'
+```
+
+   You must see 64 letters and digits. Finish the release gates on this set of files. Then write
+   down the run number and this digest. They name the exact files that you approve.
+5. Publish within 90 days of the tag run, because GitHub then deletes its files. **This is the step
+   that you cannot undo.** Open **Actions > release > Run workflow**.
+   - Branch: `main`. Mode: `publish`. Version: `1.0.0`, without the `v`.
+   - `run_id`: the run number. `sums_sha256`: the digest.
+6. The jobs `admit`, `verify-set` and `prepare` must be green. Then approve `sign-doc`. When it is
+   green, approve `publish`.
+   You must see `publish` green, and a line with the web address of the website pull request.
+   If a job is red, go to "When a run fails".
+7. On the page of the dispatch run, download the file `release-evidence`. Store it with the release
+   record. GitHub deletes its copy after 90 days, and every later test of this release needs it.
+8. Do not merge the website pull request yet. Run the published smoke on the three platforms with
+   the files of that pull request. [The release gates](gates.md#published-smoke) have the commands.
+   All three must pass, and the gate command there must exit with 0.
+9. Merge the website pull request. Do it soon after step 6, because the update document in it
+   expires 30 days after it was signed. On the first release only, the channel watch and the alarm
+   are red from step 6 until this merge.
+10. Wait for the site to update. Then run this command with the serial from the pull request:
+
+```
+python scripts/release/release_pipeline.py check-channel --min-serial SERIAL
+```
+
+   You must see the serial and the days left. If you see `channel_serial_behind`, wait ten minutes
+   and run it again. If it still fails after an hour, open the website's deployment page.
+11. For the first release only: remove the "not published yet" notices and set `prelaunch` to
+    false. Those two changes are in the docs and the website.
+
+## Renew the update document (`resign`)
+
+Do this when the channel watch or the alarm says so. When the document expires, installs and
+upgrades refuse it. Nothing else changes for users.
+
+1. Open **Actions > release > Run workflow**. Branch: `main`. Mode: `resign`. Leave the other boxes
+   empty.
+2. If 17 days or more are left, the run ends green after `prepare`. There is nothing to do.
+3. Approve `sign-doc`. When it is green, approve `publish`.
+4. Open the website pull request. You must see changes only in the four files whose names start with
+   `version.json`.
+5. Run the published smoke with the new files on the three platforms, as for a release. Then merge
+   the pull request.
+6. Do step 10 of "Release a version". The renewal is finished when that command passes. A green run
+   or a merged pull request is not enough.
+
+## Go back to an older release (`rollback`)
+
+Use this when the newest release is bad and an older one is good. New installs and upgrades then
+get the older release. The bad version is marked "do not use". Its files stay on GitHub, because a
+published release cannot change.
+
+1. Open **Actions > release > Run workflow**. Branch: `main`. Mode: `rollback`. Version: the older
+   version, for example `1.0.0`. Leave the other two boxes empty.
+2. Approve `sign-doc`. When it is green, approve `publish`.
+3. Open the website pull request. The title must name the older version.
+4. Run the published smoke with the new files, from a checkout of the older tag. Use the
+   `release-evidence` files of the older release. Then merge the pull request.
+5. Do step 10 of "Release a version".
+
+You cannot go back to a release that was signed with a replaced key, to a version marked "do not
+use", or to one below the oldest supported version. In those cases publish a new, higher version.
+
+## When a run fails
+
+1. Open the red job and read its last line. Find the code in the next section.
+2. Look at **Releases** in `decoy-data/decoy`. Note if the version is absent, **Draft** or published.
+3. Look at the open pull requests of `decoy-data/decoy-web`.
+
+In almost every case you start the same dispatch again with the same values. Use **Run workflow**,
+not **Re-run jobs**: a second attempt can stop because its files exist. A new run never overwrites or
+deletes a file. It continues from what is on GitHub:
+
+| What is on GitHub | What a new `publish` run does |
+|---|---|
+| No release | Starts from the beginning |
+| A draft with some correct files | Uploads the files that are missing |
+| A draft with all files | Reads each one back, then publishes |
+| The published release with the correct files | Checks the files, then opens the website pull request |
+| Anything else | Stops with `publish_release_conflict` |
+
+### A half-uploaded file
+
+You see `release_tool_failed` or `publish_release_conflict` in `publish-assets`, and the release is a
+**Draft**. An upload was cut off.
+
+1. Open **Releases**, find the draft and click the pencil.
+2. Find the file with no size, or the one that the upload stopped at. Click the X beside it. Click
+   **Save draft**. If you cannot tell which file it is, use the next section.
+3. Start the same dispatch again.
+
+### A conflicting draft
+
+You see `publish_release_conflict`, and the release is a **Draft**. The draft holds a file that is
+not in the approved set, a file with other content, or there are two drafts for one version.
+
+1. Make sure that the word **Draft** is beside the release. If it is not there, stop. Go to "A wrong
+   byte after publishing".
+2. Delete the draft, or both drafts. **Delete only the release, never the tag.**
+3. Start the same dispatch again. It uploads all files again.
+
+### A wrong byte after publishing
+
+You see `publish_digest_mismatch`, `publish_asset_unavailable` or `publish_release_conflict`, and the
+release is **published**. Users are safe: the website still points at the previous release.
+
+1. Wait 30 minutes. Start the same dispatch again. It uploads nothing and reads every file again.
+2. If it is green, GitHub was slow. Continue as usual.
+3. If it fails again, do not merge a website pull request for this version. The release cannot be
+   repaired, because published files never change. Release the next patch version, for example
+   `1.0.1`. Ask GitHub support to look at the bad file.
+
+If the release is still a **Draft** when you see `publish_digest_mismatch`, treat it as a conflicting
+draft.
+
+### A rotated key
+
+You see `rollback_key_rotated`. The target was signed with a key that is no longer in use. You
+cannot publish it, renew it or go back to it. Release a new version with the new key.
+
+You see `sign_key_mismatch`. The key in the `native-release` Environment is not the one that `main`
+names. A key change is half finished. Read "Stop and resume" in
+[the key rotation runbook](../distribution/key-rotation.md) and finish it first.
+
+You see `channel_unreadable` during a key change. That is expected between its steps 10 and 11 b.
+
+### A website branch without a pull request
+
+A run that fails while it opens the pull request removes its own branch. If the machine was lost, the
+branch stays. In `decoy-data/decoy-web`, open **Branches**. Delete a branch whose name starts with
+`release/cli-` and that has no pull request. Then start the same dispatch again. An old branch does
+not block a new run.
+
+### Two website pull requests
+
+Merge only the newest one, with the highest serial. Close the others and delete their branches. An
+older one that is merged later puts an old document on the site, and installs refuse it.
+
+### A waiting run disappeared
+
+GitHub cancels an older waiting run when a newer one arrives. Nothing was changed. Start it again
+when no other `release` run is open.
+
+## What a code means
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `dispatch_input_refused` | A box is empty, has an extra value or a typing error | Compare the boxes with the steps on this page |
+| `version_chain_mismatch` | The version is not written like `1.0.0`, or the tag and the code have different versions | Correct the box. On a tag run, a new tag is necessary |
+| `release_ref_refused` | The run did not start from `main`, or the tag moved | Start it from `main`. If a tag moved, stop and find out who moved it |
+| `release_off_main` | The tagged commit was never the newest commit of `main` | Do not use this tag. Make a new version |
+| `run_identity_mismatch` | The run number, version and digest do not belong together | Copy the three values again from the tag run |
+| `candidate_set_mismatch`, `release_evidence_invalid`, `release_inventory_mismatch` | A file changed or is missing between two jobs | Start the dispatch again. If it fails twice, stop |
+| `publish_prerelease_refused` | A test version, such as `1.0.0rc1` | Test versions are never published |
+| `publish_version_refused` | The live version is the same or newer, the version is marked "do not use", or the live document changed during the run | Read the live version on the site. If another run ended in between, start again |
+| `rollback_refused` | The target is not older, is marked "do not use" or is below the oldest supported version | Select another version |
+| `rollback_key_rotated`, `sign_key_mismatch` | A key changed | See "A rotated key" |
+| `channel_unreadable` | The live document cannot be read, or its signature is wrong | Open `https://trydecoy.com/cli/version.json`. If the site is down, wait. If the document opens and the code stays, stop: treat it as a leaked key until you know more |
+| `channel_document_mismatch` | The live document and the release do not agree, or an old copy was read | Wait ten minutes and start again. If it fails twice, stop |
+| `channel_renewal_due` | The document expires soon | Do "Renew the update document" today |
+| `channel_serial_behind` | The site still has the old document | Wait for the website, or merge its pull request |
+| `publish_release_conflict` | GitHub holds other files for this version | See "A conflicting draft" |
+| `publish_digest_mismatch` | A file on GitHub has other content | See "A wrong byte after publishing" |
+| `publish_asset_unavailable` | A file cannot be read from GitHub | Start the dispatch again |
+| `publish_asset_oversize` | A file is larger than 1 GiB. Nothing was uploaded | The build is wrong. A new version is necessary |
+| `web_push_refused` | `decoy-web` refused the branch, or its `main` changed at that moment | Start again. If it fails twice, check the App (first setup, step 5) |
+| `web_files_mismatch`, `web_commit_identity_mismatch` | The website files are not the approved ones, or they did not change | Start again. If it fails twice, stop |
+| `release_fetch_failed` | GitHub did not answer | Wait and start again |
+| `release_tool_failed`, `release_tool_refused` | A tool failed, or the version has no tag. The tool's text is not shown, because it can hold a secret | Look at the state on GitHub first, then start again |
+
+## The channel watch
+
+The workflow `channel-watch` runs each day. The job `due` is red when less than 17 days are left. The
+job `alarm` is red when 10 days or less are left. Both are red when the document cannot be read.
+If a job is red, renew the update document.
+
+Before the first release both are green, because there is no document yet.
+
+## The alarm
+
+GitHub can delay or stop a daily workflow, and it sends the e-mail to one person only. So a second
+check runs outside GitHub, on a machine that is always on. It sends a message to Slack.
+
+1. On that machine, make a checkout of `decoy-data/decoy` for the alarm alone. Run
+   `bash scripts/dev/bootstrap.sh` in it.
+2. Save this text as `channel-alarm.sh` in a folder outside the checkout. Make it executable with
+   `chmod +x channel-alarm.sh`.
+
+```bash
+#!/usr/bin/env bash
+# Usage: channel-alarm.sh CHECKOUT NOTIFY
+# NOTIFY is the program that posts its last argument to Slack.
+checkout=$1 notify=$2
+if cd "$checkout" && git pull --quiet --ff-only --tags &&
+  .venv/bin/python scripts/release/release_pipeline.py check-channel --fail-below 10d1s; then
+  if [ "$(date -u +%u)" = 1 ]; then "$notify" manual "Decoy update channel ok"; fi
+else
+  "$notify" manual "Decoy update channel ALARM. Open the release runbook, section: Renew the update document"
+fi
+```
+
+3. Run `crontab -e` and add one line. Write the full paths of the script, the checkout and the
+   notification program:
+
+```
+17 15 * * * /FULL/PATH/channel-alarm.sh /FULL/PATH/decoy /FULL/PATH/notify
+```
+
+4. Send one test alarm. Give the script a folder that does not exist:
+   `/FULL/PATH/channel-alarm.sh /no-such-folder /FULL/PATH/notify`. The message must arrive in
+   Slack. Write the date in the rehearsal table. The first setup is not finished before that.
+5. Each Monday the message "Decoy update channel ok" must arrive. The notification program does not
+   report a failed post. So **if the Monday message is missing, the alarm is broken**: run the script
+   by hand and read what it prints.
+6. On an alarm, renew the update document the same day. The alarm comes each day until the new
+   document is on the site.
