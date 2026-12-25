@@ -41,7 +41,11 @@ def run(args: argparse.Namespace) -> int:
     data = _rel_version.next_document(
         inputs.mode, live=inputs.live, sealed=inputs.sealed, current=inputs.current
     )
-    if inputs.mode == _rel_version.RESIGN and not _rel_version.resign_due(inputs.live):
+    if (
+        inputs.mode == _rel_version.RESIGN
+        and inputs.live
+        and not _rel_version.resign_due(inputs.live)
+    ):
         print("changed=false")
         return 0
     if os.path.lexists(args.out):

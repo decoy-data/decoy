@@ -77,16 +77,17 @@ def _refuse_revoked_target(
     key committed at the target's tag. Any other set the committed key did not sign is left to
     `from_release`."""
     record = candidate.CANDIDATE_NAME
-    signed = [listing.get(name) for name in (record, record + _SIG, record + _SSHSIG)]
-    if None in signed:
+    names = (record, record + _SIG, record + _SSHSIG)
+    if not all(name in listing for name in names):
         return
+    data, signature, sshsig = (listing[name] for name in names)
     pins = candidate.committed_pins()
     try:
-        if channel_document.signed_by(*signed, pins.main_pem):
+        if channel_document.signed_by(data, signature, sshsig, pins.main_pem):
             return
         old = previous_pin(version)
         revoked = channel_document.revoked_by_statement(old, pins.backup_pem)
-        revoked = revoked and channel_document.signed_by(*signed, old)
+        revoked = revoked and channel_document.signed_by(data, signature, sshsig, old)
     except ValueError:
         return
     if revoked:
@@ -144,7 +145,7 @@ def run(args: argparse.Namespace, previous_pin: Callable[[str], str] | None = No
         args.out,
         _rel_version.DocInputs(args.mode, version, signer, live, sealed, inventory, current),
     )
-    changed = args.mode != _rel_version.RESIGN or _rel_version.resign_due(live)
+    changed = args.mode != _rel_version.RESIGN or live is None or _rel_version.resign_due(live)
     print(f"changed={'true' if changed else 'false'}")
     print(f"inventory_sha256={inventory_digest}")
     print(f"inputs_sha256={inputs_digest}")
