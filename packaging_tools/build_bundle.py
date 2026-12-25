@@ -92,8 +92,16 @@ PYTHONDONTWRITEBYTECODE=1 exec "$here/python/bin/python3" -I -B -m decoy "$@"
 PIP_ENV: dict[str, str] = {"PIP_CONFIG_FILE": os.devnull}
 
 
+def report_exit(tool: str, code: int) -> None:
+    """The one line about a failed build tool: its base name and exit code, and nothing it wrote."""
+    print(f"release tool: {Path(tool).name} exit {code}", file=sys.stderr, flush=True)
+
+
 def _run(cmd: list[str], env: dict[str, str] | None = None) -> None:
-    subprocess.run(cmd, check=True, env=env)
+    done = subprocess.run(cmd, env=env, capture_output=True)  # captured, then dropped
+    if done.returncode != 0:
+        report_exit(cmd[0], done.returncode)
+        raise subprocess.CalledProcessError(done.returncode, Path(cmd[0]).name)
 
 
 def _extract_interpreter(python_archive: Path, stage: Path, target: str) -> None:

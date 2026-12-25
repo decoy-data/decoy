@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from packaging.utils import canonicalize_name
+from packaging.version import InvalidVersion, Version
 
 from decoy.distribution import installer, release_identity, release_key, signing, verify_extracted
 from decoy.distribution import key_rotation as key_rotation_mod
@@ -88,6 +89,24 @@ _PATTERNS = {
 CLI_ROOT = "decoy-cli"
 SBOM_SPEC_VERSION = "1.6"  # the CycloneDX version `scripts/release/sbom.sh` writes and checks
 _SUMS_LINE = re.compile(r"([0-9a-f]{64})  ([A-Za-z0-9][A-Za-z0-9._+-]*)")
+
+
+def is_release_version(version: str) -> bool:
+    """True for ``X.Y.Z`` and ``X.Y.ZrcN`` written in canonical form: the one rule for what may be
+    released, shared by the tag (`_rel_chain.version_from_tag`) and the release tools."""
+    try:
+        parsed = Version(version)
+    except (InvalidVersion, TypeError):
+        return False
+    plain = (
+        parsed.epoch == 0 and parsed.post is None and parsed.dev is None and parsed.local is None
+    )
+    return (
+        plain
+        and len(parsed.release) == 3
+        and (parsed.pre is None or parsed.pre[0] == "rc")
+        and str(parsed) == version
+    )
 
 
 def sbom_name(version: str, target: str) -> str:
