@@ -153,6 +153,10 @@ The kept labels are still real values, so a category column still needs
 `allow_real_categories: true`. `--include-values` keeps every value, with the
 old content.
 
+A withheld free-text column still generates. Its snapshot entry holds length
+statistics only, with or without `--include-values`, so `decoy run` writes filler
+text of those lengths and does not refuse it.
+
 To sample a withheld column as categories, re-run with `--include-values`. The
 file then holds real data and `fit` warns on stderr with the column names. A
 differentially private release (`--epsilon`) never holds real values, but it

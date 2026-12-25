@@ -379,7 +379,7 @@ null shape and the generation catalog. Engine sections 12 and 13 own the generat
 
 | Id | Command | Exit | Expected | Rows | Pass/fail |
 |---|---|---|---|---|---|
-| GEN-01 | `decoy fit data/t1.csv`; check `data/t1.snapshot.json` exists, then run the marker sweep over it | 0 | `value_policy: flagged-redacted/v1` and `redacted_columns`; flagged columns keep no values, a number keeps one range, a date keeps years; withheld column names printed; sweep clean | 24f | |
+| GEN-01 | `decoy fit data/t1.csv`; check `data/t1.snapshot.json` exists, then run the marker sweep over it | 0 | `value_policy: flagged-redacted/v1` and `redacted_columns`; flagged columns keep no values, a number keeps one range, a date keeps years; withheld column names printed; sweep clean. A withheld free-text column still generates: `decoy run` writes filler text of the recorded lengths and is not refused, because a free-text column never holds cell values | 24f | |
 | GEN-02 | `decoy fit data/t1.csv --include-values` | 0 | Values kept; a warning says the file now holds real data | 24f | |
 | GEN-03 | `decoy fit <big file>` on a file larger than `fit.max_rows`, twice; then `decoy fit <big file> --rows 0` | 0, 1 | A seeded sample from the whole file, the same both times; `--rows 0` is refused | 24x | |
 | GEN-04 | `decoy fit data/t1.csv --epsilon 1 --delta 1e-6 --dp-text note --dp-allow-omit` on a default install; `decoy fit --help` | 3, 0 | A plain message and a next step; the help marks DP as gated | 24g | |
