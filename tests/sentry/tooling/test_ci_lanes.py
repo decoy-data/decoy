@@ -261,11 +261,16 @@ def test_ci_cron_is_daily() -> None:
     assert crons and all(c.split()[2:] == ["*", "*", "*"] for c in crons), crons
 
 
-# --- item 15: the drift canary is the one reported, unrequired scheduled lane -------------
+# --- item 15: the reported, unrequired scheduled lanes ------------------------------------
 
 
 def test_drift_canary_is_reported_once_and_not_required() -> None:
-    assert lanes.reported(TREE) == [("release-smoke.yml", "fresh-install")]
+    # With the drift canary, the two daily watches of the update channel.
+    assert lanes.reported(TREE) == [
+        ("channel-watch.yml", "due"),
+        ("channel-watch.yml", "alarm"),
+        ("release-smoke.yml", "fresh-install"),
+    ]
     t = seeded()
     t.required["merge"].append({"workflow": "release-smoke.yml", "jobs": ["fresh-install"]})
     assert has(lanes.findings(t), "not one reported, unrequired lane")

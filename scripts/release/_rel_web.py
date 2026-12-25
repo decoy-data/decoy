@@ -16,11 +16,10 @@ import hashlib
 import json
 import os
 import re
-import shutil
-import subprocess
 import tempfile
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 
 import _rel_gh
@@ -131,19 +130,40 @@ def _write_and_compare(target: Path, files: Mapping[str, bytes]) -> bool:
         return False
 
 
+@dataclass(frozen=True)
+class StagedFiles:
+    """What `stage_site_files` checked: the mode and the SHA-256 of each file by its path in
+    decoy-web. `commit_and_push` commits these bytes or nothing."""
+
+    mode: str
+    files: Mapping[str, str]
+
+
 def stage_site_files(
-    checkout: Path, *, channel: ChannelFiles, installer: Path | None, inventory: Inventory
-) -> None:
-    """Write the site files into ``checkout`` and compare them byte for byte. ``channel`` is what
-    `channel_document.check_channel_files` returned. ``installer`` is the checked release set of a
-    publish, and None for a re-sign or a rollback, which leave `install.sh` as it is."""
+    checkout: Path,
+    *,
+    mode: str,
+    channel: ChannelFiles,
+    installer: Path | None,
+    inventory: Inventory,
+) -> StagedFiles:
+    """Write the site files into ``checkout``, compare them byte for byte and return their record.
+    ``channel`` is what `channel_document.check_channel_files` returned. ``installer`` is the
+    checked release set of a publish, and None for a re-sign or a rollback, which leave
+    `install.sh` as it is."""
     files = dict(channel.files)
-    if set(files) != set(_CHANNEL):
+    if (
+        set(files) != set(_CHANNEL)
+        or mode not in _COMMITTED
+        or (installer is not None) is not (mode == "publish")
+    ):
         raise StepFailed("web_files_mismatch")
     if installer is not None:
         files |= _installer_files(installer, inventory)
     if not _write_and_compare(_site_dir(checkout), files):
         raise StepFailed("web_files_mismatch")
+    digests = {f"{SITE_DIR}/{n}": hashlib.sha256(data).hexdigest() for n, data in files.items()}
+    return StagedFiles(mode, digests)
 
 
 # ---------------------------------------------------------------- git
@@ -177,42 +197,31 @@ def _auth_config(token: str) -> tuple[tuple[str, str], ...]:
     )
 
 
+def _git_bytes(
+    checkout: Path, *args: str, code: str = "release_tool_failed", token: str | None = None
+) -> bytes:
+    """The output of one git command in ``checkout``. A failure is ``code``, with nothing from
+    git. Only a call that is given ``token`` carries it."""
+    config = _GIT_CONFIG + (_auth_config(token) if token is not None else ())
+    env = {
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_CONFIG_COUNT": str(len(config)),
+    }
+    env |= dict(zip(_IDENTITY_NAMES, release_identity.WEB_COMMIT_IDENTITY))
+    for index, (key, value) in enumerate(config):
+        env |= {f"GIT_CONFIG_KEY_{index}": key, f"GIT_CONFIG_VALUE_{index}": value}
+    output = _rel_gh.run_with_token("git", args, env=env, cwd=checkout)
+    if output is None:
+        raise StepFailed(code)
+    return output
+
+
 def _git(
     checkout: Path, *args: str, code: str = "release_tool_failed", token: str | None = None
 ) -> str:
-    """The output of one git command in ``checkout``. A failure is ``code``, with nothing from
-    git. Only a call that is given ``token`` carries it."""
-    git = shutil.which("git")
-    if git is None:
-        raise StepFailed("release_tool_failed")
-    git = os.path.abspath(git)
-    config = _GIT_CONFIG + (_auth_config(token) if token is not None else ())
-    done = None
-    with tempfile.TemporaryDirectory(prefix="decoy-web-") as home:
-        env = sign_release.child_env(Path(git).parent) | {
-            "HOME": home,
-            "GIT_CONFIG_GLOBAL": os.devnull,
-            "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_TERMINAL_PROMPT": "0",
-            "GIT_CONFIG_COUNT": str(len(config)),
-        }
-        env |= dict(zip(_IDENTITY_NAMES, release_identity.WEB_COMMIT_IDENTITY))
-        for index, (key, value) in enumerate(config):
-            env |= {f"GIT_CONFIG_KEY_{index}": key, f"GIT_CONFIG_VALUE_{index}": value}
-        try:
-            done = subprocess.run(
-                [git, *args],
-                env=env,
-                cwd=checkout,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-            )
-        except (OSError, ValueError):
-            pass  # refused below
-    if done is None or done.returncode != 0:
-        raise StepFailed(code)
-    return done.stdout.decode("utf-8", errors="replace")
+    return _git_bytes(checkout, *args, code=code, token=token).decode("utf-8", errors="replace")
 
 
 def _nul_fields(text: str) -> list[str]:
@@ -234,13 +243,18 @@ def _changed_site_paths(checkout: Path, committed: frozenset[str]) -> list[str]:
 
 
 @contextmanager
-def _remote_repo(checkout: Path) -> Iterator[Path]:
-    """Where every call that reaches decoy-web runs: a new bare repository that borrows the
-    checkout's objects and none of its configuration, so no rewrite rule or push setting stored
-    in the checkout can redirect a call or add a ref to it."""
+def _empty_repo() -> Iterator[Path]:
+    """Where every call that reaches decoy-web runs: a new bare repository, so no rewrite rule or
+    push setting stored in a checkout can redirect a call or add a ref to it."""
     with tempfile.TemporaryDirectory(prefix="decoy-push-") as tmp:
-        repo = Path(tmp)
-        _git(repo, "init", "-q", "--bare")
+        _git(Path(tmp), "init", "-q", "--bare")
+        yield Path(tmp)
+
+
+@contextmanager
+def _remote_repo(checkout: Path) -> Iterator[Path]:
+    """An `_empty_repo` that borrows the objects of ``checkout`` and none of its configuration."""
+    with _empty_repo() as repo:
         objects = Path(checkout) / _git(checkout, "rev-parse", "--git-path", "objects").strip()
         (repo / "objects" / "info" / "alternates").write_text(f"{objects.resolve()}\n", "utf-8")
         yield repo
@@ -261,12 +275,18 @@ def _push(repo: Path, token: str, *what: str) -> None:
     _git(repo, "push", "-q", _remote_url(), *what, code="web_push_refused", token=token)
 
 
-def commit_and_push(checkout: Path, branch: str, message: str, token: str) -> None:
-    """Commit the site files of the branch's mode on the new branch ``branch`` under
-    `release_identity.WEB_COMMIT_IDENTITY`, then push that one commit to decoy-web. ``checkout``
+def commit_and_push(
+    checkout: Path, branch: str, message: str, token: str, *, staged: StagedFiles
+) -> None:
+    """Commit the files of ``staged`` on the new branch ``branch`` under
+    `release_identity.WEB_COMMIT_IDENTITY`, then push that one commit to decoy-web. The branch
+    must be of the mode that was staged, and the commit must hold the staged bytes. ``checkout``
     must be on the current `main`."""
-    committed = _COMMITTED[_check_branch(branch)]
+    mode = _check_branch(branch)
     _check_token(token)
+    committed = _COMMITTED[mode]
+    if staged.mode != mode or set(staged.files) != committed:
+        raise StepFailed("web_files_mismatch")
     paths = _changed_site_paths(checkout, committed)
     # The commit goes on the current `main` of decoy-web and nothing else, so the pull request
     # holds the release commit alone.
@@ -283,17 +303,18 @@ def commit_and_push(checkout: Path, branch: str, message: str, token: str) -> No
     identity = _git(checkout, "log", "-1", "--format=%an%x00%ae%x00%cn%x00%ce")
     if tuple(identity.removesuffix("\n").split("\0")) != release_identity.WEB_COMMIT_IDENTITY:
         raise StepFailed("web_commit_identity_mismatch")
-    # A repository attribute can convert a file on its way in: compare what was committed.
+    # The file can have changed since it was staged, and a repository attribute can convert it on
+    # its way in. So the committed bytes are compared, not the file.
     for path in paths:
-        stored = _git(checkout, "rev-parse", "--verify", f"HEAD:{path}")
-        if stored != _git(checkout, "hash-object", "--no-filters", "--", path):
+        blob = _git_bytes(checkout, "cat-file", "blob", f"HEAD:{path}")
+        if hashlib.sha256(blob).hexdigest() != staged.files[path]:
             raise StepFailed("web_files_mismatch")
     commit = _git(checkout, "rev-parse", "--verify", "HEAD").strip()
     with _remote_repo(checkout) as repo:
         _push(repo, token, f"{commit}:refs/heads/{branch}")
 
 
-def remove_branch(checkout: Path, branch: str, token: str) -> None:
+def remove_branch(branch: str, token: str) -> None:
     """Delete this run's branch from decoy-web. A branch with a merged pull request is kept, and
     a branch that was never pushed is nothing to do."""
     _check_branch(branch)
@@ -301,7 +322,7 @@ def remove_branch(checkout: Path, branch: str, token: str) -> None:
     if _merged_pull_requests(branch, token):
         return
     ref = f"refs/heads/{branch}"
-    with _remote_repo(checkout) as repo:
+    with _empty_repo() as repo:
         if _remote_ref(repo, ref, token) is not None:
             _push(repo, token, "--delete", ref)
 

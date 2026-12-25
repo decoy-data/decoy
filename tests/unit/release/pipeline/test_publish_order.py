@@ -6,6 +6,7 @@ from __future__ import annotations
 import pytest
 from packaging_tools import release_net
 from tests.unit.release._rel_loader import load_rel
+from tests.unit.release.pipeline._fake_host import FakeHost
 from tests.unit.release.pipeline._publish_fixture import (
     UNLISTED,
     VERSION,
@@ -43,7 +44,7 @@ def _expected(names: list[str], uploads: list[str]) -> list[tuple[str, str]]:
         + [("put", name) for name in uploads]
         + [("list", "")]
         + [("origin", name) for name in names]
-        + [("seal", "")]
+        + [("list", ""), ("seal", "")]
         + [("get", name) for name in names]
     )
 
@@ -144,8 +145,34 @@ def test_a_file_the_public_read_cannot_take_reaches_no_host(run, monkeypatch) ->
     """A release sealed with such a file could never pass the public check."""
     approved, host, site = run
     monkeypatch.setattr(release_net, "ASSET_LIMIT", _largest(approved) - 1)
-    refused("publish_asset_unavailable", lambda: _publish(approved, host, site))
+    refused("publish_asset_oversize", lambda: _publish(approved, host, site))
     assert host.calls == [] and site.urls == []
+
+
+@pytest.mark.parametrize(
+    ("change", "code"),
+    [("extra", "publish_release_conflict"), ("gone", "publish_asset_unavailable")],
+)
+def test_a_draft_that_changes_during_the_read_back_is_not_sealed(
+    run, tmp_path, monkeypatch, change: str, code: str
+) -> None:
+    approved, host, site = run
+    last = sorted(approved.inventory.files)[-1]
+    other = tmp_path / "other"
+    other.write_bytes(b"other bytes")
+    read = host.read_origin
+
+    def read_origin(version: str, name: str) -> bytes:
+        data = read(version, name)
+        if name == last and change == "extra":
+            FakeHost.put_new(host, version, "install.ps1", other)
+        elif name == last:
+            del host._files[version][name]
+        return data
+
+    monkeypatch.setattr(host, "read_origin", read_origin)
+    refused(code, lambda: _publish(approved, host, site))
+    assert host.steps("seal") == [] and site.urls == []
 
 
 def test_a_file_of_exactly_the_limit_is_published(run, monkeypatch) -> None:

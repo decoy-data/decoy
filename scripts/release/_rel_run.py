@@ -29,6 +29,13 @@ from decoy.distribution import version_document as vd
 _WORKFLOW = ".github/workflows/release.yml"
 
 
+def site_branch(mode: str) -> str:
+    """The decoy-web branch of this run and attempt. The attempt is in the name, so a branch that
+    a lost runner left behind cannot block the next one. `_rel_web` checks the form."""
+    run, attempt = (os.environ.get(f"GITHUB_RUN_{name}", "") for name in ("ID", "ATTEMPT"))
+    return f"release/cli-{mode}-{run}-{attempt}"
+
+
 def _require_run(
     answer: object, run_id: int, version: str, head: str, created: dt.datetime
 ) -> None:
@@ -72,7 +79,7 @@ def check_run(
     _rel_chain.version_from_tag(tag)  # the grammar, before the name reaches git or a path
     if os.path.lexists(out):
         raise release_evidence.refused()
-    tagged = _rel_inputs.git_text(["rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}"])
+    tagged = _rel_chain.tagged_commit(tag)
     head = _rel_inputs.git_text(["rev-parse", "--verify", "HEAD"])
     inputs = release_evidence.load_sign_inputs(Path(artifacts) / "evidence-channel")
     if tagged != head or (inputs.run_id, inputs.version) != (run_id, version):

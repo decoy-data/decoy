@@ -4,8 +4,8 @@
 `resign` (the live release) and `rollback` (`--version`) read their target from the public
 release: `from_release` rebuilds the inventory from the signed candidate, so this works after the
 run's artifacts expire. A rollback also reads the sealed document of the live release. It writes
-the folder `sign-doc` reads and prints `changed=`, `inventory_sha256=` (for the publish job) and
-`inputs_sha256=` (the whole folder, for `sign-doc`) as job outputs.
+the folder `sign-doc` reads and prints as job outputs `changed=`, `version=` (the target, which a
+re-sign has no input for), `inventory_sha256=` and `inputs_sha256=` (the whole folder).
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import _rel_chain
+import _rel_inputs
 import _rel_version
 from packaging_tools import (
     candidate,
@@ -26,7 +27,7 @@ from packaging_tools import (
 )
 from packaging_tools.verified_install import StepFailed
 
-from decoy.distribution import key_rotation, release_identity
+from decoy.distribution import key_rotation
 from decoy.distribution import version_document as vd
 
 _FILE_LIMIT = key_rotation.PRE_VERIFY_LIMIT
@@ -60,11 +61,7 @@ def _public_files(version: str) -> dict[str, bytes]:
     left out, and the inventory check refuses the set."""
     files: dict[str, bytes] = {}
     for name in (*release_inventory.UNLISTED, candidate.VERSION_DOCUMENT):
-        data = release_net.get(
-            release_identity.artifact_url(version, name),
-            hosts=release_net.ASSET_HOSTS,
-            limit=_FILE_LIMIT,
-        )
+        data = release_net.public_asset(version, name, limit=_FILE_LIMIT)
         if data is not None:
             files[name] = data
     return files
@@ -85,10 +82,12 @@ def _refuse_revoked_target(
     try:
         if channel_document.signed_by(data, signature, sshsig, pins.main_pem):
             return
+        if key_rotation.committed_previous(pins.backup_pem) is None:
+            return  # no key was ever revoked
         old = previous_pin(version)
         revoked = channel_document.revoked_by_statement(old, pins.backup_pem)
         revoked = revoked and channel_document.signed_by(data, signature, sshsig, old)
-    except ValueError:
+    except (ValueError, StepFailed):  # a tag without a readable key file names no revoked key
         return
     if revoked:
         raise StepFailed("rollback_key_rotated")
@@ -116,7 +115,9 @@ def _sealed_file(path: Path) -> bytes:
     raise release_inventory.mismatch()
 
 
-def run(args: argparse.Namespace, previous_pin: Callable[[str], str] | None = None) -> int:
+def run(
+    args: argparse.Namespace, previous_pin: Callable[[str], str] | None = _rel_inputs.tag_pin
+) -> int:
     """``previous_pin`` maps a version to the release key committed at its tag. It is used only
     after a key rotation; without it that case is refused."""
     _check_options(args)
@@ -147,6 +148,7 @@ def run(args: argparse.Namespace, previous_pin: Callable[[str], str] | None = No
     )
     changed = args.mode != _rel_version.RESIGN or live is None or _rel_version.resign_due(live)
     print(f"changed={'true' if changed else 'false'}")
+    print(f"version={version}")
     print(f"inventory_sha256={inventory_digest}")
     print(f"inputs_sha256={inputs_digest}")
     return 0

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+
 import pytest
 from packaging_tools import channel_document, sign_release
 from packaging_tools.verified_install import StepFailed
@@ -45,23 +47,53 @@ def _refused(call, code: str) -> None:
 
 
 def test_publish_stages_the_eight_files(web, release) -> None:
-    _rel().stage_site_files(
-        web.checkout, channel=release.channel, installer=release.dist, inventory=release.inventory
+    record = _rel().stage_site_files(
+        web.checkout,
+        mode="publish",
+        channel=release.channel,
+        installer=release.dist,
+        inventory=release.inventory,
     )
     wanted = {name: (release.dist / name).read_bytes() for name in INSTALLER}
     wanted |= dict(release.channel.files)
     assert _staged(web) == wanted
+    digests = {f"src/cli/{n}": hashlib.sha256(data).hexdigest() for n, data in wanted.items()}
+    assert (record.mode, record.files) == ("publish", digests)
     assert wanted["version.json"] != (release.dist / "version.json").read_bytes()
 
 
 def test_a_resign_stages_the_four_document_files_only(web, release) -> None:
     _rel().stage_site_files(
-        web.checkout, channel=release.channel, installer=None, inventory=release.inventory
+        web.checkout,
+        mode="resign",
+        channel=release.channel,
+        installer=None,
+        inventory=release.inventory,
     )
     staged = _staged(web)
     assert set(staged) == {*CHANNEL, "install.sh"}
     assert staged["install.sh"] == b"old installer\n"
     assert {name: staged[name] for name in CHANNEL} == dict(release.channel.files)
+
+
+@pytest.mark.parametrize(
+    ("mode", "installer"),
+    [("publish", False), ("resign", True), ("rollback", True), ("other", False)],
+)
+def test_only_a_publish_takes_an_installer(web, release, mode: str, installer: bool) -> None:
+    """A publish without one would keep the old `install.sh`."""
+    before = _staged(web)
+    _refused(
+        lambda: _rel().stage_site_files(
+            web.checkout,
+            mode=mode,
+            channel=release.channel,
+            installer=release.dist if installer else None,
+            inventory=release.inventory,
+        ),
+        "web_files_mismatch",
+    )
+    assert _staged(web) == before
 
 
 @pytest.mark.parametrize("name", INSTALLER)
@@ -73,6 +105,7 @@ def test_one_changed_installer_byte_stops_before_any_write(web, release, name: s
     _refused(
         lambda: _rel().stage_site_files(
             web.checkout,
+            mode="publish",
             channel=release.channel,
             installer=release.dist,
             inventory=release.inventory,
@@ -91,7 +124,11 @@ def test_a_staged_file_that_differs_by_one_byte_is_refused(web, release, monkeyp
     monkeypatch.setattr(sign_release, "write_atomic", damaging)
     _refused(
         lambda: _rel().stage_site_files(
-            web.checkout, channel=release.channel, installer=None, inventory=release.inventory
+            web.checkout,
+            mode="resign",
+            channel=release.channel,
+            installer=None,
+            inventory=release.inventory,
         ),
         "web_files_mismatch",
     )
@@ -132,6 +169,7 @@ def test_another_file_set_or_place_is_refused(web, release, tmp_path, cell: str)
     _refused(
         lambda: _rel().stage_site_files(
             checkout,
+            mode="publish",
             channel=channel_document.ChannelFiles(files),
             installer=installer,
             inventory=release.inventory,

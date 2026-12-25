@@ -18,6 +18,7 @@ import ssl
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 from typing import IO, Any
 from urllib.parse import urljoin, urlsplit
@@ -162,6 +163,22 @@ def _fetch(
 def get(url: str, *, hosts: frozenset[str], limit: int, token: str | None = None) -> bytes | None:
     """The bytes at `url`, or None for a 404. `hosts` are the hosts a redirect may name."""
     return _fetch(url, hosts, limit, token, {})
+
+
+def public_asset(
+    version: str,
+    name: str,
+    *,
+    limit: int | None = None,
+    read: Callable[..., bytes | None] | None = None,
+) -> bytes | None:
+    """One file of the public CLI release ``version``, or None for a 404. The one reader of a
+    public CLI asset. ``read`` stands in for `get`."""
+    return (read or get)(
+        release_identity.artifact_url(version, name),
+        hosts=ASSET_HOSTS,
+        limit=ASSET_LIMIT if limit is None else limit,
+    )
 
 
 def get_json(path: str, *, token: str | None = None) -> Any | None:

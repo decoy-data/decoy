@@ -22,7 +22,7 @@ import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 import _rel_inputs  # noqa: F401  (puts the repo root on sys.path)
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -66,6 +66,10 @@ class DocInputs:
     current: bytes | None = None
 
 
+def utc_now() -> dt.datetime:
+    return dt.datetime.now(tz=dt.timezone.utc)
+
+
 def current_signer() -> str:
     """The fingerprint of the committed main key."""
     return signing.fingerprint(candidate.committed_pins().main_pem)
@@ -100,7 +104,7 @@ def _build(
     serial also passes ``floor``, the serial of the sealed document it is checked against."""
     prior = live.prior if live else PriorChannel.first_release()
     prior = replace(prior, serial=max(prior.serial, floor))
-    policy = document_policy(now or dt.datetime.now(tz=dt.timezone.utc), prior)
+    policy = document_policy(now or utc_now(), prior)
     return vd.canonical_document_bytes(
         vd.build_document(
             latest=release["latest"],
@@ -112,6 +116,19 @@ def _build(
             generated=policy.generated,
         )
     )
+
+
+def _refuse_version() -> NoReturn:
+    raise StepFailed("publish_version_refused")
+
+
+def require_unmoved(
+    prepared: channel_document.Live | None, live: channel_document.Live | None
+) -> None:
+    """The live document is still the one the new document was built from. Another one means that
+    a second update went live since, and the new serial can be too low or drop a yank."""
+    if (prepared and prepared.document) != (live and live.document):
+        _refuse_version()
 
 
 def publish_document(
@@ -127,7 +144,7 @@ def publish_document(
     if live is not None and (
         vd.compare_versions(latest, _payload(live)["latest"]) <= 0 or latest in live.prior.yanked
     ):
-        raise StepFailed("publish_version_refused")
+        _refuse_version()
     if not set(target["yanked"]) <= set(live.prior.yanked if live else ()):
         channel_document.refuse_mismatch()
     return _build(target, live, now, floor=target["serial"])
@@ -191,14 +208,15 @@ def next_document(
     return rollback_document(live, sealed, now=now)
 
 
-def _time_left(live: channel_document.Live, now: dt.datetime | None) -> dt.timedelta:
+def time_left(live: channel_document.Live, now: dt.datetime | None = None) -> dt.timedelta:
+    """How long clients will still accept the live document."""
     expires = dt.datetime.strptime(_payload(live)["expires"], vd.TIME_FORMAT)
-    return expires.replace(tzinfo=dt.timezone.utc) - (now or dt.datetime.now(tz=dt.timezone.utc))
+    return expires.replace(tzinfo=dt.timezone.utc) - (now or utc_now())
 
 
 def resign_due(live: channel_document.Live, *, now: dt.datetime | None = None) -> bool:
     """True when the live document has less than `RESIGN_WINDOW` left."""
-    return _time_left(live, now) < RESIGN_WINDOW
+    return time_left(live, now) < RESIGN_WINDOW
 
 
 def expired(live: channel_document.Live, *, now: dt.datetime | None = None) -> bool:

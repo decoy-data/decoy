@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from packaging_tools import release_net
 from tests.unit.release._rel_loader import load_rel
+from tests.unit.release._stage_fixture import ROOT
 from tests.unit.release.pipeline._publish_fixture import (
     VERSION,
     Approved,
@@ -96,6 +97,18 @@ def test_another_version_is_refused_before_any_read(approved, site) -> None:
         lambda: _check(approved, site.get, site.sleep, version="1.0.1"),
     )
     assert site.urls == []
+
+
+def test_both_readers_of_a_public_asset_are_one(monkeypatch) -> None:
+    """`_rel_publish` and the published smoke read through `release_net.public_asset`."""
+    seen = []
+    monkeypatch.setattr(release_net, "get", lambda url, **kwargs: seen.append((url, kwargs)))
+    assert release_net.public_asset(VERSION, "install.sh") is None
+    url = release_identity.artifact_url(VERSION, "install.sh")
+    assert seen == [(url, {"hosts": release_net.ASSET_HOSTS, "limit": release_net.ASSET_LIMIT})]
+    for path in ("scripts/release/_rel_publish.py", "packaging_tools/smoke_published.py"):
+        text = (ROOT / path).read_text(encoding="utf-8")
+        assert "release_net.public_asset(" in text and "ASSET_HOSTS" not in text, path
 
 
 def _command(monkeypatch, approved: Approved, site: PublicSite, **changes: str) -> int:

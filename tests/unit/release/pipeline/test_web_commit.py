@@ -4,8 +4,14 @@ decoy-web, and the token is in no argument, remote or stream."""
 from __future__ import annotations
 
 import base64
+import hashlib
 import http.server
+import os
+import shutil
+import subprocess
 import threading
+from contextlib import contextmanager
+from urllib.parse import urlsplit
 
 import pytest
 from packaging_tools import release_net
@@ -14,6 +20,7 @@ from tests.unit.release._rel_loader import load_rel
 from tests.unit.release.pipeline._web_fixture import (
     BRANCH,
     CHANNEL,
+    REAL_GIT,
     SITE,
     TOKEN,
     git,
@@ -47,8 +54,20 @@ def _refused(call, code: str) -> None:
     assert caught.value.__cause__ is None and caught.value.__context__ is None
 
 
-def _commit(web, branch: str = BRANCH, token: str = TOKEN) -> None:
-    _rel().commit_and_push(web.checkout, branch, MESSAGE, token)
+def _record(web, mode: str = "publish"):
+    """The record of the site files as they are now in the checkout, as staging returns it."""
+    names = SITE if mode == "publish" else [f"src/cli/{name}" for name in CHANNEL]
+    files = {}
+    for name in names:
+        path = web.checkout / name
+        files[name] = hashlib.sha256(path.read_bytes() if path.is_file() else b"").hexdigest()
+    return _rel().StagedFiles(mode, files)
+
+
+def _commit(web, branch: str = BRANCH, token: str = TOKEN, staged=None) -> None:
+    mode = next((m for m in ("resign", "rollback") if f"cli-{m}-" in branch), "publish")
+    staged = staged or _record(web, mode)
+    _rel().commit_and_push(web.checkout, branch, MESSAGE, token, staged=staged)
 
 
 def _origin_main(web) -> str:
@@ -119,16 +138,47 @@ def test_the_token_is_in_no_argument_remote_or_stream(web, capfd) -> None:
     assert pushes[0]["argv"] == ["push", "-q", url, f"{commit}:refs/heads/{BRANCH}"]
 
 
-def test_the_push_sends_one_authorization_header(web, monkeypatch) -> None:
-    """Over real http, to a loopback server: the token of a call to the remote arrives, and a
-    header that a checkout stored for the same host is not sent with it."""
-    seen: list[list[str]] = []
+def _backend(handler, root) -> None:
+    """Answer one request with `git http-backend`, as a git host does."""
+    parts = urlsplit(handler.path)
+    body = handler.rfile.read(int(handler.headers.get("Content-Length") or 0))
+    env = {
+        "PATH": os.environ["PATH"],
+        "GIT_PROJECT_ROOT": str(root),
+        "GIT_HTTP_EXPORT_ALL": "1",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "REQUEST_METHOD": handler.command,
+        "PATH_INFO": parts.path,
+        "QUERY_STRING": parts.query,
+        "CONTENT_TYPE": handler.headers.get("Content-Type", ""),
+        "CONTENT_LENGTH": str(len(body)),
+        "HTTP_CONTENT_ENCODING": handler.headers.get("Content-Encoding", ""),
+        "GIT_PROTOCOL": handler.headers.get("Git-Protocol", ""),
+    }
+    done = subprocess.run([REAL_GIT, "http-backend"], input=body, env=env, capture_output=True)
+    head, _, answer = done.stdout.partition(b"\r\n\r\n")
+    fields = dict(line.split(": ", 1) for line in head.decode().split("\r\n"))
+    handler.send_response(int(fields.pop("Status", "200").split()[0]))
+    for name, value in fields.items():
+        handler.send_header(name, value)
+    handler.send_header("Content-Length", str(len(answer)))
+    handler.end_headers()
+    handler.wfile.write(answer)
+
+
+@contextmanager
+def _http(answer):
+    """A loopback server. Yields its origin and the (method, path, Authorization) it saw."""
+    seen: list[tuple[str, str, list[str]]] = []
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self) -> None:
-            seen.append(self.headers.get_all("Authorization") or [])
-            self.send_response(404)
-            self.end_headers()
+            path = urlsplit(self.path).path
+            seen.append((self.command, path, self.headers.get_all("Authorization") or []))
+            answer(self)
+
+        do_POST = do_GET
 
         def log_message(self, *args: object) -> None:
             pass
@@ -136,15 +186,54 @@ def test_the_push_sends_one_authorization_header(web, monkeypatch) -> None:
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        origin = f"http://127.0.0.1:{server.server_port}"
-        monkeypatch.setattr(release_net, "DOWNLOAD_ORIGIN", origin)
-        git(web.checkout, "config", f"http.{origin}/.extraheader", "AUTHORIZATION: basic b3RoZXI=")
-        _write_site(web)
-        _refused(lambda: _commit(web), "web_push_refused")
+        yield f"http://127.0.0.1:{server.server_port}", seen
     finally:
         server.shutdown()
         server.server_close()
-    assert seen == [[f"basic {SECRETS[1]}"]]
+
+
+def test_a_push_over_http_sends_one_authorization_header_each_time(
+    web, tmp_path, monkeypatch
+) -> None:
+    """Through the push and the delete: the token arrives with every request, and a header that
+    the checkout stored for the same host is never sent with it."""
+    git(web.origin, "config", "http.receivepack", "true")
+    with _http(lambda handler: _backend(handler, tmp_path / "origin")) as (origin, seen):
+        monkeypatch.setattr(release_net, "DOWNLOAD_ORIGIN", origin)
+        git(web.checkout, "config", f"http.{origin}/.extraheader", "AUTHORIZATION: basic b3RoZXI=")
+        _write_site(web)
+        _commit(web)
+        assert web.branches() == {"main", BRANCH}
+        _rel().remove_branch(BRANCH, TOKEN)
+    assert web.branches() == {"main"}
+    pushes = [path for method, path, _ in seen if method == "POST"]
+    assert sum(path.endswith("/git-receive-pack") for path in pushes) == 2
+    assert {tuple(sent) for _, _, sent in seen} == {(f"basic {SECRETS[1]}",)}
+
+
+@pytest.mark.parametrize("call", ["push", "delete"])
+def test_a_redirect_is_not_followed(web, tmp_path, monkeypatch, call: str) -> None:
+    """The second host is a working copy of the repository, and it sees no request at all."""
+    git(web.origin, "config", "http.receivepack", "true")
+    with _http(lambda handler: _backend(handler, tmp_path / "origin")) as (other, reached):
+
+        def redirect(handler) -> None:
+            handler.send_response(302)
+            handler.send_header("Location", other + handler.path)
+            handler.send_header("Content-Length", "0")
+            handler.end_headers()
+
+        with _http(redirect) as (origin, asked):
+            monkeypatch.setattr(release_net, "DOWNLOAD_ORIGIN", origin)
+            _write_site(web)
+            run = (
+                (lambda: _commit(web))
+                if call == "push"
+                else (lambda: _rel().remove_branch(BRANCH, TOKEN))
+            )
+            _refused(run, "web_push_refused")
+    assert len(asked) == 1 and reached == []
+    assert web.branches() == {"main"}
 
 
 def test_a_commit_by_another_committer_is_not_pushed(web) -> None:
@@ -169,7 +258,7 @@ def test_a_commit_by_another_committer_is_not_pushed(web) -> None:
 def test_a_branch_outside_the_release_names_is_refused(web, branch: str) -> None:
     _write_site(web)
     _refused(lambda: _commit(web, branch), "web_push_refused")
-    _refused(lambda: _rel().remove_branch(web.checkout, branch, TOKEN), "web_push_refused")
+    _refused(lambda: _rel().remove_branch(branch, TOKEN), "web_push_refused")
     assert web.git_calls() == [] and web.gh_calls() == []
     assert web.branches() == {"main"}
 
@@ -207,7 +296,8 @@ def test_a_checkout_with_other_changes_is_not_committed(web, tmp_path, cell: str
         inner = web.checkout / "plain"
         inner.mkdir()
         _refused(
-            lambda: _rel().commit_and_push(inner, BRANCH, MESSAGE, TOKEN), "web_files_mismatch"
+            lambda: _rel().commit_and_push(inner, BRANCH, MESSAGE, TOKEN, staged=_record(web)),
+            "web_files_mismatch",
         )
         return
     _refused(lambda: _commit(web), "web_files_mismatch")
@@ -270,7 +360,7 @@ def test_the_checkout_configuration_cannot_redirect_or_widen_a_push(
     assert web.branches() == {"main", BRANCH}
     assert git(web.origin, "tag") == ""
     git(trap, "fetch", "-q", str(web.origin), f"{BRANCH}:{BRANCH}")
-    _rel().remove_branch(web.checkout, BRANCH, TOKEN)
+    _rel().remove_branch(BRANCH, TOKEN)
     assert web.branches() == {"main"}
     assert BRANCH in git(trap, "branch", "--list", BRANCH)
 
@@ -329,7 +419,7 @@ def test_a_refused_push_is_named_and_prints_nothing(web, capfd) -> None:
 def test_an_empty_token_starts_no_git(web) -> None:
     _write_site(web)
     _refused(lambda: _commit(web, token=""), "release_tool_refused")
-    _refused(lambda: _rel().remove_branch(web.checkout, BRANCH, ""), "release_tool_refused")
+    _refused(lambda: _rel().remove_branch(BRANCH, ""), "release_tool_refused")
     assert web.git_calls() == [] and web.gh_calls() == []
 
 
@@ -342,7 +432,7 @@ def test_remove_branch_deletes_this_runs_branch(web) -> None:
     _pushed(web)
     other = "release/cli-resign-1-1"
     git(web.origin, "branch", other, "main")
-    _rel().remove_branch(web.checkout, BRANCH, TOKEN)
+    _rel().remove_branch(BRANCH, TOKEN)
     assert web.branches() == {"main", other}
     listing = ["pr", "list", "--repo", "decoy-data/decoy-web", "--head", BRANCH]
     assert web.gh_calls() == [[*listing, "--state", "merged", "--json", "number"]]
@@ -351,7 +441,7 @@ def test_remove_branch_deletes_this_runs_branch(web) -> None:
 def test_a_branch_with_a_merged_pull_request_is_kept(web) -> None:
     _pushed(web)
     web.fake_gh(merged='[{"number": 7}]')
-    _rel().remove_branch(web.checkout, BRANCH, TOKEN)
+    _rel().remove_branch(BRANCH, TOKEN)
     assert web.branches() == {"main", BRANCH}
 
 
@@ -359,10 +449,37 @@ def test_a_branch_with_a_merged_pull_request_is_kept(web) -> None:
 def test_an_unreadable_answer_deletes_nothing(web, answer: str) -> None:
     _pushed(web)
     web.fake_gh(merged=answer)
-    _refused(lambda: _rel().remove_branch(web.checkout, BRANCH, TOKEN), "release_tool_failed")
+    _refused(lambda: _rel().remove_branch(BRANCH, TOKEN), "release_tool_failed")
     assert web.branches() == {"main", BRANCH}
 
 
 def test_remove_branch_of_a_branch_never_pushed_does_nothing(web) -> None:
-    _rel().remove_branch(web.checkout, BRANCH, TOKEN)
+    _rel().remove_branch(BRANCH, TOKEN)
+    assert web.branches() == {"main"}
+
+
+def test_a_publish_branch_needs_a_publish_record(web) -> None:
+    """The four files of a re-sign on a publish branch would ship the old installer."""
+    _write_site(web)
+    _refused(lambda: _commit(web, staged=_record(web, "resign")), "web_files_mismatch")
+    short = _rel().StagedFiles("publish", _record(web, "resign").files)
+    _refused(lambda: _commit(web, staged=short), "web_files_mismatch")
+    full = _rel().StagedFiles("rollback", _record(web).files)
+    _refused(lambda: _commit(web, staged=full), "web_files_mismatch")
+    assert web.branches() == {"main"} and web.git_calls() == []
+
+
+@pytest.mark.parametrize("name", ["install.sh", "version.json"])
+def test_a_file_changed_after_staging_is_not_pushed(web, name: str) -> None:
+    _write_site(web)
+    staged = _record(web)
+    (web.checkout / "src" / "cli" / name).write_text("changed after staging\n")
+    _refused(lambda: _commit(web, staged=staged), "web_files_mismatch")
+    assert web.branches() == {"main"}
+
+
+def test_a_branch_is_removed_without_a_checkout(web) -> None:
+    _pushed(web)
+    shutil.rmtree(web.checkout)
+    _rel().remove_branch(BRANCH, TOKEN)
     assert web.branches() == {"main"}

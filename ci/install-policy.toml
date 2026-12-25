@@ -26,6 +26,13 @@ route = [
   { workflow = "release.yml", job = "preflight", gates = ["lock-env"] },
   { workflow = "release.yml", job = "build", gates = ["lock-env", "release-locks"] },
   { workflow = "release.yml", job = "sign", gates = ["lock-env"] },
+  { workflow = "release.yml", job = "admit", gates = ["lock-env"] },
+  { workflow = "release.yml", job = "verify-set", gates = ["lock-env"] },
+  { workflow = "release.yml", job = "prepare", gates = ["lock-env"] },
+  { workflow = "release.yml", job = "sign-doc", gates = ["lock-env"] },
+  { workflow = "release.yml", job = "publish", gates = ["lock-env"] },
+  { workflow = "channel-watch.yml", job = "due", gates = ["lock-env"] },
+  { workflow = "channel-watch.yml", job = "alarm", gates = ["lock-env"] },
 ]
 
 [locks]
@@ -54,6 +61,12 @@ workflow = "regen-diagrams.yml"
 job = ""
 scopes = ["contents"]
 reason = "commit regenerated SVGs to main"
+
+[[write_scope]]
+workflow = "release.yml"
+job = "publish"
+scopes = ["contents"]
+reason = "create the GitHub release that hosts the bundles; the one exact entry kept for the release workflow (decided 2026-11-28)"
 
 # Release binaries a job may download. The archive sha256 is checked before anything is extracted;
 # a mismatch fails the job. Value from the project's own checksums file for the release.

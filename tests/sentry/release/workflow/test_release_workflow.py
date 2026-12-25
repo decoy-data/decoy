@@ -1,8 +1,9 @@
 """AT-W1: what `.github/workflows/release.yml` may do, read from the file itself.
 
-A `v*` tag push builds three bundles and signs one set after approval. The run publishes nothing:
-no write scope, no App token, no release. One step reads the signing key. `findings` checks the
-real file, and each seeded copy must fail with its own rule.
+A `v*` tag push builds three bundles and signs one set after approval, and publishes nothing. A
+dispatch on main signs an update document and publishes. `findings` compares the real file with
+`_release_spec.py`, job by job and step by step, and each seeded copy must fail with its own rule.
+`test_dispatch_workflow.py` holds the rules that say which job runs when.
 
 The preflight job fetches the tag from origin again before `preflight`. `actions/checkout` can
 re-point a local tag, and `preflight` compares local refs only, so without that fetch a moved tag
@@ -21,77 +22,24 @@ from typing import Any
 
 import pytest
 import yaml
-
-from decoy.distribution import release_identity
+from tests.sentry.release.workflow import _release_spec as spec
 
 ROOT = Path(__file__).resolve().parents[4]
 WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
-PIPELINE = "python scripts/release/release_pipeline.py"
-LOCK_ENV = "./.github/actions/lock-env"
 PINNED = re.compile(r"([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+)@[0-9a-f]{40}")
-KEY_ENV = {"DECOY_RELEASE_KEY_PEM": "${{ secrets.DECOY_RELEASE_KEY_PEM }}"}
-TOKEN_ENV = {"GH_TOKEN": "${{ github.token }}"}
-ADMIT = (
-    f"github.repository == '{release_identity.CLI_REPO}' && !github.event.repository.fork && "
-    "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
-)
-FETCH_TAG = 'git fetch --no-tags --force origin "+refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"'
-LEGS = [
-    {"target": "linux-x86_64", "runner": "ubuntu-24.04"},
-    {"target": "linux-aarch64", "runner": "ubuntu-24.04-arm"},
-    {"target": "macos-arm64", "runner": "macos-15"},
-]
-RUNS = {
-    "preflight": [FETCH_TAG, f"{PIPELINE} preflight"],
-    "build": [
-        'uv pip install --python "$DECOY_VENV/bin/python" --require-hashes --only-binary :all: '
-        "--no-deps -r packaging_tools/locks/build.lock",
-        f'{PIPELINE} fetch-inputs --target "$TARGET" --out "$RUNNER_TEMP/inputs"',
-        f'{PIPELINE} build-stage --target "$TARGET" --inputs "$RUNNER_TEMP/inputs" '
-        '--out "$RUNNER_TEMP/built"',
-    ],
-    "sign": [
-        f'{PIPELINE} sign-inputs --out "$RUNNER_TEMP/sign-inputs"',
-        f'{PIPELINE} sign-set --stages "$RUNNER_TEMP/stages" --wheels "$RUNNER_TEMP/wheels" '
-        '--inputs "$RUNNER_TEMP/sign-inputs" --out "$RUNNER_TEMP/release-set"',
-    ],
+# The rule each job key belongs to. Any key not named here is "job keys".
+RULES_BY_KEY = {
+    "if": "condition",
+    "needs": "edges",
+    "runs-on": "runner",
+    "timeout-minutes": "timeout",
+    "permissions": "scope",
+    "environment": "environment",
+    "env": "job env",
+    "strategy": "matrix",
+    "outputs": "outputs",
 }
-CHECKOUT, UP, DOWN = (
-    "actions/checkout",
-    "actions/upload-artifact",
-    "actions/download-artifact",
-)
-# Every step of every job, in order: its name, or for an unnamed step its action.
-ORDER = {
-    "preflight": [CHECKOUT, LOCK_ENV, "Fetch the tag again from origin", "preflight"],
-    "build": [
-        CHECKOUT,
-        LOCK_ENV,
-        "Install the build tools from their lock",
-        "fetch-inputs",
-        "build-stage",
-        UP,
-        UP,
-        UP,
-    ],
-    "sign": [CHECKOUT, LOCK_ENV, DOWN, DOWN, "sign-inputs", "sign-set", UP, UP],
-}
-TEMP = "${{ runner.temp }}"
-UPLOADS = {
-    ("build", "stage-${{ matrix.target }}", f"{TEMP}/built/stage-${{{{ matrix.target }}}}.tar"),
-    ("build", "wheel-${{ matrix.target }}", f"{TEMP}/built/*.whl"),
-    (
-        "build",
-        "evidence-${{ matrix.target }}",
-        f"{TEMP}/built/manifest.json\n{TEMP}/built/sbom.cdx.json",
-    ),
-    ("sign", "release-set", f"{TEMP}/release-set"),
-    ("sign", "evidence-channel", f"{TEMP}/sign-inputs"),
-}
-DOWNLOADS = [
-    {"pattern": "stage-*", "path": f"{TEMP}/stages"},
-    {"pattern": "wheel-*", "path": f"{TEMP}/wheels"},
-]
+STEP_KEYS = {"name", "uses", "run", "with", "env", "id", "if"}
 
 
 def load() -> dict[str, Any]:
@@ -99,17 +47,29 @@ def load() -> dict[str, Any]:
     return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
 
 
-def _steps(doc: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
-    return [(job, step) for job, body in doc["jobs"].items() for step in body["steps"]]
+def _words(text: object) -> str:
+    return " ".join(str(text).split())
+
+
+def _triggers(doc: dict[str, Any]) -> object:
+    """The `on` block with the free text of the inputs left out."""
+    found = copy.deepcopy(doc.get(True))  # YAML 1.1 reads the key `on` as True
+    dispatch = found.get("workflow_dispatch") if isinstance(found, dict) else None
+    if isinstance(dispatch, dict) and set(dispatch) == {"inputs"}:
+        found["workflow_dispatch"] = {
+            name: {k: v for k, v in body.items() if k != "description"}
+            for name, body in dispatch["inputs"].items()
+        }
+    return found
 
 
 def _head(doc: dict[str, Any]) -> list[str]:
     found = []
-    # YAML 1.1 reads the key `on` as True.
-    if doc.get(True) != {"push": {"tags": ["v*"]}}:
+    if _triggers(doc) != spec.TRIGGERS:
         found.append("trigger")
     if doc.get("permissions") != {"contents": "read"}:
         found.append("top permissions")
+    # One group for the tag run and every dispatch: one release run at a time.
     if doc.get("concurrency") != {"group": "release", "cancel-in-progress": False}:
         found.append("concurrency")
     if set(doc) - {"name", True, "permissions", "concurrency", "jobs"}:
@@ -117,140 +77,82 @@ def _head(doc: dict[str, Any]) -> list[str]:
     return found
 
 
-def _each(doc: dict[str, Any], key: str) -> tuple[Any, ...]:
-    return tuple(body.get(key) for body in doc["jobs"].values())
-
-
-# For each rule, the value of one job key in `preflight`, `build` and `sign`.
-JOB_KEYS = (
-    ("edges", "needs", (None, ["preflight"], ["build"])),
-    ("runner", "runs-on", ("ubuntu-24.04", "${{ matrix.runner }}", "ubuntu-24.04")),
-    ("timeout", "timeout-minutes", (10, 60, 45)),
-    ("scope", "permissions", (None, {"contents": "read"}, {"contents": "read", "actions": "read"})),
-    ("environment", "environment", (None, None, "native-release")),
-    ("job env", "env", (None, {"TARGET": "${{ matrix.target }}"}, None)),
-)
-# The exact keys of each job, so a job gains none unnoticed.
-SHAPES = (
-    "if runs-on steps timeout-minutes",
-    "env needs permissions runs-on steps strategy timeout-minutes",
-    "environment needs permissions runs-on steps timeout-minutes",
-)
-
-
-def _jobs(doc: dict[str, Any]) -> list[str]:
-    jobs = doc["jobs"]
-    if list(jobs) != list(ORDER):
-        return ["job ids"]
-    found = [rule for rule, key, wanted in JOB_KEYS if _each(doc, key) != wanted]
-    if " ".join(str(jobs["preflight"].get("if", "")).split()) != ADMIT:
-        found.append("admission")
-    if "if" in jobs["build"] or "if" in jobs["sign"]:
-        found.append("condition")
-    if jobs["build"].get("strategy") != {"fail-fast": False, "matrix": {"include": LEGS}}:
-        found.append("matrix")
-    if tuple(" ".join(sorted(body)) for body in jobs.values()) != SHAPES:
-        found.append("job keys")
-    if "continue-on-error" in json.dumps(doc, default=str):
-        found.append("continue-on-error")
-    return found + _step_shape(doc)
-
-
-def _step_shape(doc: dict[str, Any]) -> list[str]:
-    """The steps of each job are exactly `ORDER`, so no action can be added or moved. A step
-    with a name runs a command, and a step without one is the action `ORDER` names."""
+def _job(body: dict[str, Any], wanted: dict[str, Any]) -> list[str]:
     found = []
-    steps = [step for _, step in _steps(doc)]
-    if any("if" in step for step in steps):
-        found.append("condition")
-    # A `shell`, `if` or `working-directory` on a step could hide or move a command.
-    if any(set(step) - {"name", "uses", "run", "with", "env"} for step in steps):
-        found.append("extra step key")
-    if any("name" in step and "uses" in step for step in steps):
-        found.append("named action")
-    holders = [(job, s.get("name"), s["env"]) for job, s in _steps(doc) if "env" in s]
-    if holders != [("sign", "sign-inputs", TOKEN_ENV), ("sign", "sign-set", KEY_ENV)]:
-        found.append("step env")
-    for job, body in doc["jobs"].items():
-        labels = [s.get("name") or str(s.get("uses", "")).split("@")[0] for s in body["steps"]]
-        if labels != ORDER[job]:
-            found.append("step order")
+    for key in sorted((set(body) | set(wanted)) - {"steps"}):
+        have, want = body.get(key), wanted.get(key)
+        if key == "if" and have is not None:
+            have = _words(have)
+        if have != want:
+            found.append(RULES_BY_KEY.get(key, "job keys"))
     return found
 
 
-def _actions(doc: dict[str, Any]) -> list[str]:
+def _label(step: dict[str, Any]) -> str:
+    return str(step.get("name") or str(step.get("uses", "")).split("@")[0])
+
+
+def _step(step: dict[str, Any], wanted: spec.Step) -> list[str]:
     found = []
-    for job, step in _steps(doc):
-        uses = step.get("uses")
-        if uses is None or uses == LOCK_ENV:
-            continue
-        pinned = PINNED.fullmatch(uses)
-        if pinned is None:
-            found.append("unpinned action")
-        elif pinned.group(1) == CHECKOUT:
-            wanted = {"persist-credentials": False}
-            if job in ("preflight", "sign"):
-                wanted["fetch-depth"] = 0
-            if step.get("with") != wanted:
-                found.append("checkout")
+    if set(step) - STEP_KEYS:  # `shell` or `working-directory` could hide or move a command
+        found.append("extra step key")
+    if "name" in step and "uses" in step:
+        found.append("named action")
+    if "uses" in step and step["uses"] != spec.LOCK_ENV and not PINNED.fullmatch(step["uses"]):
+        found.append("unpinned action")
+    if _words(step.get("run", "")) != wanted.run:
+        found.append("run commands")
+    if _words(step.get("if", "")) != wanted.condition:
+        found.append("step condition")
+    if step.get("env", {}) != wanted.env:
+        found.append("step env")
+    if step.get("id", "") != wanted.id:
+        found.append("step id")
+    args = {k: v.strip() if isinstance(v, str) else v for k, v in step.get("with", {}).items()}
+    if args != wanted.args:
+        kind = wanted.label.rsplit("/", 1)[-1].removesuffix("-artifact")
+        found.append(f"{kind} settings")
     return found
 
 
 def _secrets(doc: dict[str, Any]) -> list[str]:
-    """The key is named once, in the env of the `sign-set` step, and the token once."""
+    """Each secret is named once, on its own step, whatever the rest of the file says."""
     found = []
-    rest = copy.deepcopy(doc)
-    for job, step in _steps(rest):
-        env = step.get("env")
-        if (job, step.get("name"), env) == ("sign", "sign-set", KEY_ENV):
-            del step["env"]
-        elif (job, step.get("name"), env) == ("sign", "sign-inputs", TOKEN_ENV):
-            del step["env"]
-    text = json.dumps({str(k): v for k, v in rest.items()})
-    if re.search(r"\bsecrets\b", text):
-        found.append("secret outside the sign-set step")
-    if re.search(r"github\.token|GITHUB_TOKEN", text):
-        found.append("token outside the sign-inputs step")
-    return found
-
-
-def _work(doc: dict[str, Any]) -> list[str]:
-    found = []
-    for job, body in doc["jobs"].items():
-        if [s["run"].strip() for s in body["steps"] if "run" in s] != RUNS.get(job):
-            found.append("run commands")
-    return found + _artifacts(doc)
-
-
-def _artifacts(doc: dict[str, Any]) -> list[str]:
-    found = []
-    uploads = set()
-    downloads = []
-    for job, step in _steps(doc):
-        uses, args = str(step.get("uses", "")), step.get("with") or {}
-        if uses.startswith(f"{UP}@"):
-            uploads.add((job, args.get("name"), str(args.get("path", "")).strip()))
-            if (args.get("retention-days"), args.get("if-no-files-found")) != (90, "error"):
-                found.append("upload settings")
-            if set(args) - {"name", "path", "retention-days", "if-no-files-found"}:
-                found.append("upload settings")
-        if uses.startswith(f"{DOWN}@"):
-            downloads.append(args)
-            if job != "sign":
-                found.append("download")
-    if uploads != UPLOADS:
-        found.append("upload set")
-    if downloads != DOWNLOADS:
-        found.append("download")
+    text = json.dumps({str(k): v for k, v in doc.items()})
+    holders = {
+        "DECOY_RELEASE_KEY_PEM": {("sign", "sign-set"), ("sign-doc", "sign-doc")},
+        "DECOY_WEB_APP_KEY": {("publish", spec.APP_TOKEN)},
+    }
+    count = 0
+    for name, places in holders.items():
+        reads = {
+            (job, _label(step))
+            for job, body in doc["jobs"].items()
+            for step in body["steps"]
+            if f"secrets.{name}" in json.dumps(step)
+        }
+        count += len(places)
+        if reads != places:
+            found.append("secret outside its step")
+    if len(re.findall(r"\bsecrets\b", text)) != count:
+        found.append("secret outside its step")
     return found
 
 
 def findings(doc: dict[str, Any]) -> list[str]:
-    head = _head(doc)
-    jobs = _jobs(doc)
-    if "job ids" in jobs:
-        return head + jobs
-    return head + jobs + _actions(doc) + _secrets(doc) + _work(doc)
+    found = _head(doc)
+    if list(doc["jobs"]) != list(spec.JOBS):
+        return [*found, "job ids"]
+    if "continue-on-error" in json.dumps(doc, default=str):
+        found.append("continue-on-error")
+    for job, body in doc["jobs"].items():
+        found += _job(body, spec.JOBS[job])
+        steps, wanted = body["steps"], spec.STEPS[job]
+        if [_label(step) for step in steps] != [w.label for w in wanted]:
+            found.append("step order")
+        for step, want in zip(steps, wanted, strict=False):
+            found += _step(step, want)
+    return found + _secrets(doc)
 
 
 def test_the_real_workflow_has_no_finding() -> None:
@@ -258,86 +160,138 @@ def test_the_real_workflow_has_no_finding() -> None:
 
 
 def test_the_tag_is_fetched_from_origin_again_before_preflight() -> None:
-    runs = [s["run"].strip() for s in load()["jobs"]["preflight"]["steps"] if "run" in s]
-    assert runs.index(FETCH_TAG) < runs.index(f"{PIPELINE} preflight")
+    runs = [_words(s["run"]) for s in load()["jobs"]["preflight"]["steps"] if "run" in s]
+    assert runs.index(spec.FETCH_TAG) < runs.index(f"{spec.PIPELINE} preflight")
 
 
-def _step(doc: dict[str, Any], job: str, key: str, value: str) -> dict[str, Any]:
-    return next(s for s in doc["jobs"][job]["steps"] if str(s.get(key, "")).startswith(value))
+def _named(doc: dict[str, Any], job: str, label: str) -> dict[str, Any]:
+    return next(s for s in doc["jobs"][job]["steps"] if _label(s) == label)
 
 
 def _add_step(doc: dict[str, Any], job: str, uses: str) -> None:
     doc["jobs"][job]["steps"].append({"uses": f"{uses}@{'a' * 40}"})
 
 
+def _move_first(doc: dict[str, Any], job: str, label: str) -> None:
+    steps = doc["jobs"][job]["steps"]
+    steps.insert(0, steps.pop(steps.index(_named(doc, job, label))))
+
+
+APP = {"private-key": spec.APP_KEY}
+SECRET = "secret outside its step"
+# Seed name: (the rule it must break, the change).
 SEEDS = {
-    "trigger": lambda d: d[True].update({"pull_request": None}),
-    "secret at workflow level": lambda d: d.update({"env": dict(KEY_ENV)}),
-    "secret at job level": lambda d: d["jobs"]["sign"].update({"env": dict(KEY_ENV)}),
-    "secret on another step": lambda d: _step(d, "sign", "name", "sign-inputs")["env"].update(
-        KEY_ENV
+    "pull request trigger": ("trigger", lambda d: d[True].update({"pull_request": None})),
+    "schedule": ("trigger", lambda d: d[True].update({"schedule": [{"cron": "0 0 * * 1"}]})),
+    "one more input": (
+        "trigger",
+        lambda d: d[True]["workflow_dispatch"]["inputs"].update({"force": {"type": "boolean"}}),
     ),
-    "all secrets": lambda d: _step(d, "build", "run", PIPELINE).update(
-        {"env": {"X": "${{ toJSON(secrets) }}"}}
+    "cancelled runs": ("concurrency", lambda d: d["concurrency"].update({"group": "x"})),
+    "secret at workflow level": (SECRET, lambda d: d.update({"env": dict(spec.KEY_ENV)})),
+    "secret at job level": (
+        SECRET,
+        lambda d: d["jobs"]["sign"].update({"env": dict(spec.KEY_ENV)}),
     ),
-    "inherited secrets": lambda d: d["jobs"]["build"].update({"secrets": "inherit"}),
-    "no environment": lambda d: d["jobs"]["sign"].pop("environment"),
-    "dropped edge": lambda d: d["jobs"]["sign"].pop("needs"),
-    "always": lambda d: d["jobs"]["sign"].update({"if": "always()"}),
-    "write scope": lambda d: d["jobs"]["sign"]["permissions"].update({"contents": "write"}),
-    "app token": lambda d: _add_step(d, "sign", "actions/create-github-app-token"),
-    "release action": lambda d: _add_step(d, "sign", "softprops/action-gh-release"),
-    "wider upload": lambda d: _step(d, "sign", "uses", "actions/upload-artifact")["with"].update(
-        {"path": TEMP}
+    "secret on another step": (
+        SECRET,
+        lambda d: _named(d, "sign", "sign-inputs")["env"].update(spec.KEY_ENV),
     ),
-    "moving tag": lambda d: _step(d, "build", "uses", "actions/checkout").update(
-        {"uses": "actions/checkout@v7"}
+    "App key at job level": (SECRET, lambda d: d["jobs"]["publish"].update({"env": APP})),
+    "App key on another step": (
+        SECRET,
+        lambda d: _named(d, "publish", "open-web-pr")["env"].update(APP),
     ),
-    "continue on error": lambda d: d["jobs"]["build"].update({"continue-on-error": True}),
-    "job environment variable": lambda d: d["jobs"]["build"]["env"].update({"BASH_ENV": "x"}),
-    "shell override": lambda d: _step(d, "build", "run", PIPELINE).update({"shell": "bash {0}"}),
-    "extra step variable": lambda d: _step(d, "build", "run", PIPELINE).update({"env": {"X": "1"}}),
-    "no key on the key step": lambda d: _step(d, "sign", "name", "sign-set").update({"env": {}}),
-    "downloads after signing": lambda d: d["jobs"]["sign"]["steps"].sort(
-        key=lambda s: str(s.get("uses", "")).startswith("actions/download-artifact")
+    "release key in the publish job": (
+        SECRET,
+        lambda d: _named(d, "publish", "publish-assets")["env"].update(spec.KEY_ENV),
     ),
-    "action on a command step": lambda d: _step(d, "sign", "name", "sign-set").update(
-        {"uses": f"softprops/action-gh-release@{'a' * 40}"}
+    "all secrets": (
+        SECRET,
+        lambda d: _named(d, "build", "fetch-inputs").update(
+            {"env": {"X": "${{ toJSON(secrets) }}"}}
+        ),
     ),
-    "extra job key": lambda d: d["jobs"]["sign"].update({"container": "x"}),
-    "release command": lambda d: _step(d, "sign", "name", "sign-set").update(
-        {"run": "gh release create v1.0.0"}
+    "inherited secrets": (SECRET, lambda d: d["jobs"]["build"].update({"secrets": "inherit"})),
+    "no environment": ("environment", lambda d: d["jobs"]["sign"].pop("environment")),
+    "no environment on sign-doc": (
+        "environment",
+        lambda d: d["jobs"]["sign-doc"].pop("environment"),
     ),
-}
-RULES = {
-    "trigger": "trigger",
-    "secret at workflow level": "secret outside the sign-set step",
-    "secret at job level": "secret outside the sign-set step",
-    "secret on another step": "secret outside the sign-set step",
-    "all secrets": "secret outside the sign-set step",
-    "inherited secrets": "secret outside the sign-set step",
-    "no environment": "environment",
-    "dropped edge": "edges",
-    "always": "condition",
-    "write scope": "scope",
-    "app token": "step order",
-    "release action": "step order",
-    "action on a command step": "named action",
-    "wider upload": "upload set",
-    "moving tag": "unpinned action",
-    "continue on error": "continue-on-error",
-    "job environment variable": "job env",
-    "shell override": "extra step key",
-    "extra step variable": "step env",
-    "no key on the key step": "step env",
-    "downloads after signing": "step order",
-    "extra job key": "job keys",
-    "release command": "run commands",
+    "dropped edge": ("edges", lambda d: d["jobs"]["sign"].pop("needs")),
+    "always": ("condition", lambda d: d["jobs"]["sign"].update({"if": "always()"})),
+    "write scope": (
+        "scope",
+        lambda d: d["jobs"]["sign"]["permissions"].update({"contents": "write"}),
+    ),
+    "write scope on sign-doc": (
+        "scope",
+        lambda d: d["jobs"]["sign-doc"]["permissions"].update({"contents": "write"}),
+    ),
+    "app token": ("step order", lambda d: _add_step(d, "sign", spec.APP_TOKEN)),
+    "release action": ("step order", lambda d: _add_step(d, "sign", "softprops/action-gh-release")),
+    "token before the public check": (
+        "step order",
+        lambda d: _move_first(d, "publish", spec.APP_TOKEN),
+    ),
+    "wider App token": (
+        "create-github-app-token settings",
+        lambda d: _named(d, "publish", spec.APP_TOKEN)["with"].pop("repositories"),
+    ),
+    "wider upload": (
+        "upload settings",
+        lambda d: _named(d, "sign", spec.UP)["with"].update({"path": spec.TEMP}),
+    ),
+    "stored credentials": (
+        "checkout settings",
+        lambda d: _named(d, "publish", spec.CHECKOUT)["with"].pop("persist-credentials"),
+    ),
+    "moving tag": (
+        "unpinned action",
+        lambda d: _named(d, "build", spec.CHECKOUT).update({"uses": "actions/checkout@v7"}),
+    ),
+    "continue on error": (
+        "continue-on-error",
+        lambda d: d["jobs"]["build"].update({"continue-on-error": True}),
+    ),
+    "job environment variable": (
+        "job env",
+        lambda d: d["jobs"]["build"]["env"].update({"BASH_ENV": "x"}),
+    ),
+    "shell override": (
+        "extra step key",
+        lambda d: _named(d, "build", "fetch-inputs").update({"shell": "bash {0}"}),
+    ),
+    "extra step variable": (
+        "step env",
+        lambda d: _named(d, "build", "fetch-inputs").update({"env": {"X": "1"}}),
+    ),
+    "no key on the key step": (
+        "step env",
+        lambda d: _named(d, "sign", "sign-set").update({"env": {}}),
+    ),
+    "downloads after signing": ("step order", lambda d: _move_first(d, "sign", "sign-set")),
+    "action on a command step": (
+        "named action",
+        lambda d: _named(d, "sign", "sign-set").update(
+            {"uses": f"softprops/action-gh-release@{'a' * 40}"}
+        ),
+    ),
+    "extra job key": ("job keys", lambda d: d["jobs"]["sign"].update({"container": "x"})),
+    "release command": (
+        "run commands",
+        lambda d: _named(d, "sign", "sign-set").update({"run": "gh release create v1.0.0"}),
+    ),
+    "public check skipped": (
+        "step condition",
+        lambda d: _named(d, "publish", "check-published").update({"if": "false"}),
+    ),
 }
 
 
 @pytest.mark.parametrize("seed", sorted(SEEDS))
 def test_each_seeded_copy_fails_its_own_rule(seed: str) -> None:
+    rule, change = SEEDS[seed]
     doc = load()
-    SEEDS[seed](doc)
-    assert RULES[seed] in findings(doc), seed
+    change(doc)
+    assert rule in findings(doc), seed

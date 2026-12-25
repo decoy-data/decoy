@@ -308,7 +308,10 @@ def test_tool_installs_are_pinned_and_constrained() -> None:
 
 def test_policy_ratchets_reasons_and_canary() -> None:
     assert sorted(s["kind"] for s in POLICY["engine_site"]) == ["drift-canary"]
-    assert len(POLICY["write_scope"]) == 1, "write-scope allowlist is a ratchet at 1"
+    # A ratchet: the exact set, so a new write scope is a reviewed change here too.
+    scopes = {(w["workflow"], w["job"]): w["scopes"] for w in POLICY["write_scope"]}
+    assert scopes == {("regen-diagrams.yml", ""): ["contents"], ("release.yml", "publish"): ["contents"]}  # fmt: skip
+    assert len(POLICY["write_scope"]) == len(scopes)
     assert policy_findings(POLICY) == []
     stripped = copy.deepcopy(POLICY)
     stripped["write_scope"][0]["reason"] = ""

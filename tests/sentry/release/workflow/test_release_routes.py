@@ -18,6 +18,11 @@ GATES = {
     "preflight": ["lock-env"],
     "build": ["lock-env", "release-locks"],
     "sign": ["lock-env"],
+    "admit": ["lock-env"],
+    "verify-set": ["lock-env"],
+    "prepare": ["lock-env"],
+    "sign-doc": ["lock-env"],
+    "publish": ["lock-env"],
 }
 LOCK = "packaging_tools/locks/build.lock"
 PYTHON = '"$DECOY_VENV/bin/python"'

@@ -102,6 +102,34 @@ def test_the_first_new_key_publish_passes(
     assert key_calls == [1]
 
 
+def test_the_command_reads_the_old_pin_from_the_live_tag(
+    release_pins, tmp_path, monkeypatch, capfd
+) -> None:
+    """As the workflow runs it, with no reader handed in. The tag holds the old key file."""
+    fix.make_checkout(tmp_path, monkeypatch, tags=())
+    root = tmp_path / "checkout"
+    pin = root / "src" / "decoy" / "distribution" / "release_key.pub.pem"
+    pin.parent.mkdir(parents=True)
+    pin.write_text(release_pins.pem(release_pins.k1), encoding="utf-8")
+    fix.git(root, "add", "-A")
+    fix.git(root, "commit", "-q", "-m", "pin")
+    fix.git(root, "tag", "v1.0.0")
+    _old, live = _first_rotation(release_pins, tmp_path, monkeypatch)
+    patch = fix.make_release(
+        tmp_path / "new",
+        release_pins,
+        version="1.0.1",
+        key=release_pins.k2,
+        prior=PriorChannel(60, ("0.9.0",), ""),
+    )
+    monkeypatch.setattr(release_net, "get", fix.public_table(live=live, live_key=release_pins.k1))
+    inputs = tmp_path / "inputs"
+    signer = signing.fingerprint(release_pins.pem(release_pins.k2))
+    argv = ["sign-doc-inputs", *_publish_argv(tmp_path, patch, signer, inputs)]
+    assert fix.pipeline.main(argv) == 0, capfd.readouterr().err
+    assert (inputs / "prior" / "signer.pub.pem").read_text() == release_pins.pem(release_pins.k1)
+
+
 @pytest.mark.parametrize("cell", ["no-previous-pin", "other-digest", "not-revoked"])
 def test_the_dispatch_commands_apply_the_one_prior_rule(
     release_pins, tmp_path, monkeypatch, cell: str, key_calls
