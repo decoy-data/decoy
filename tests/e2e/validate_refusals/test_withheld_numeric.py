@@ -45,3 +45,19 @@ def test_the_warning_follows_the_withholding(tmp_path: Path, flags: list[str], w
     found = [m for m in json.loads(result.stdout)["messages"] if m["code"] == CODE]
     assert bool(found) is warns
     assert all(m["severity"] == "warning" for m in found)
+
+
+def test_a_snapshot_with_a_malformed_withheld_list_still_validates(tmp_path: Path) -> None:
+    rows = "".join(f"{100000000 + i * 7919}\n" for i in range(200))
+    (tmp_path / "num.csv").write_text("ssn\n" + rows, encoding="utf-8")
+    fit = decoy("fit", tmp_path / "num.csv", "--output", tmp_path / "num.json")
+    assert fit.exit_code == 0, fit.output
+    snapshot = json.loads((tmp_path / "num.json").read_text(encoding="utf-8"))
+    snapshot["redacted_columns"] = 1
+    (tmp_path / "num.json").write_text(json.dumps(snapshot), encoding="utf-8")
+    (tmp_path / "gen.yaml").write_text(_CONFIG, encoding="utf-8")
+
+    result = decoy("validate", tmp_path / "gen.yaml", "--json")
+
+    assert result.exit_code == 0, result.output
+    assert CODE not in [m["code"] for m in json.loads(result.stdout)["messages"]]

@@ -1,6 +1,11 @@
 """The pre-run gate shared by `decoy validate`, `decoy ci check` and `decoy run`."""
 
-from decoy.cli.gate._config_rules import unknown_strategy_findings
+from decoy.cli.gate._config_rules import (
+    fk_parents,
+    group_heads_by_member,
+    registered_strategies,
+    unknown_strategy_findings,
+)
 from decoy.cli.gate._layers import (
     GateFinding,
     GateResult,
@@ -49,11 +54,14 @@ __all__ = [
     "config_failure_text",
     "early_schema_findings",
     "finding_message",
+    "fk_parents",
     "gate_exit_code",
+    "group_heads_by_member",
     "layout_findings",
     "model_finding",
     "parse_pipeline_yaml",
     "problem_text",
+    "registered_strategies",
     "run_config_gate",
     "run_config_only_checks",
     "run_gate",

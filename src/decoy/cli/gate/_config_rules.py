@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import base64
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, cast
 
 from decoy._display import Loc
@@ -15,9 +15,6 @@ from decoy.cli.gate._layers import GateFinding
 if TYPE_CHECKING:
     from decoy_engine.plan import Plan
     from decoy_engine.safe_output import SafeText
-
-# Wired by the FK relationship, so it has no handler in `strategy_catalog()`.
-_FK_STRATEGY = "from_parent"
 
 
 def secret_ref_findings(raw: dict[str, Any]) -> list[GateFinding]:
@@ -44,43 +41,69 @@ def secret_ref_findings(raw: dict[str, Any]) -> list[GateFinding]:
     ]
 
 
-def _fk_child_columns(config: dict[str, Any]) -> set[tuple[str, str]]:
+def fk_parents(config: Mapping[str, Any]) -> dict[tuple[str, str], tuple[str, str]]:
+    """Each FK child column, and the parent column whose masking it takes."""
     return {
-        (child["table"], column)
+        (child["table"], column): (relationship["parent"]["table"], parent_column)
         for relationship in config.get("relationships") or []
         for child in relationship.get("children") or []
-        for column in child.get("columns") or []
+        for column, parent_column in zip(
+            child["columns"], relationship["parent"]["columns"], strict=False
+        )
     }
+
+
+def group_heads_by_member(columns: Sequence[Mapping[str, Any]]) -> dict[str, Mapping[str, Any]]:
+    """Each column of a coherent group, and the column that declares the group. The run draws a
+    group together, so a member's own `strategy` text may never be looked up."""
+    return {
+        name: head
+        for head in reversed(columns)  # the first declaring column wins
+        if head.get("coherent_with")
+        for name in (head["name"], *head["coherent_with"])
+    }
+
+
+def registered_strategies() -> frozenset[str]:
+    """The names in the engine's public `strategy_catalog()`, the ones safe to print."""
+    from decoy_engine import strategy_catalog
+
+    return frozenset(info.name for info in strategy_catalog())
 
 
 def unknown_strategy_findings(config: dict[str, Any]) -> list[GateFinding]:
     """One refusal per column whose strategy the engine does not register.
 
     The schema leaves `strategy` an open string and only execution looks the name up. An FK
-    child takes its value from the parent, so the run never looks its name up, nor does this.
-    The name is not echoed: it is text the user typed where a value could land."""
-    from decoy_engine import strategy_catalog
+    child takes its value from the parent, and a coherent group is drawn together, so neither is
+    checked here. The name is not echoed: it is text the user typed where a value could land."""
     from decoy_engine.reasons import config as config_reasons
     from decoy_engine.safe_output import SafeText
 
-    known = {info.name for info in strategy_catalog()} | {_FK_STRATEGY}
-    children = _fk_child_columns(config)
+    known = registered_strategies()
+    children = fk_parents(config)
     text = cast(
         "SafeText",
         SafeText.const("unknown strategy name. See `decoy list strategies` for the names."),
     )
-    return [
-        GateFinding(
-            "config",
-            "error",
-            str(config_reasons.MASK_UNKNOWN_STRATEGY),
-            text,
-            Loc.of("tables", table["name"], "columns", column["name"], "strategy"),
+    findings: list[GateFinding] = []
+    for table in config.get("tables") or []:
+        columns = table.get("columns") or []
+        grouped = group_heads_by_member(columns)
+        findings.extend(
+            GateFinding(
+                "config",
+                "error",
+                str(config_reasons.MASK_UNKNOWN_STRATEGY),
+                text,
+                Loc.of("tables", table["name"], "columns", column["name"], "strategy"),
+            )
+            for column in columns
+            if column["strategy"] not in known
+            and column["name"] not in grouped
+            and (table["name"], column["name"]) not in children
         )
-        for table in config.get("tables") or []
-        for column in table.get("columns") or []
-        if column["strategy"] not in known and (table["name"], column["name"]) not in children
-    ]
+    return findings
 
 
 def withheld_numeric_warnings(plan: Plan) -> list[GateFinding]:
@@ -102,7 +125,8 @@ def withheld_numeric_warnings(plan: Plan) -> list[GateFinding]:
         if (
             spec["kind"] != "numeric"
             or not str(document.get("value_policy", "")).startswith("flagged-redacted")
-            or spec["source_column"] not in (document.get("redacted_columns") or [])
+            or not isinstance(withheld := document.get("redacted_columns"), list)
+            or spec["source_column"] not in withheld
         ):
             continue
         findings.append(

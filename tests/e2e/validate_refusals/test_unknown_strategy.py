@@ -1,8 +1,8 @@
 """An unknown strategy name is refused at validate and compile, not only at run.
 
-The known names are the engine's public `strategy_catalog()` plus `from_parent`. An FK child
-column takes its value from the parent, so the run never looks its name up and neither does
-this check. The message names the table and column by location and never echoes the name.
+The known names are the engine's public `strategy_catalog()`. An FK child column takes its value
+from the parent, and a member of a coherent group is drawn with its group, so the run never looks
+those names up and neither does this check. The message names the table and column by location and never echoes the name.
 
 Mutation: dropping the check turns the refusal tests red; checking FK child columns too turns
 the relationship test red.
@@ -87,5 +87,44 @@ def test_an_fk_child_column_is_not_looked_up(tmp_path: Path) -> None:
     cfg = write(tmp_path, keyed)
 
     for command in (["validate"], ["validate", "compile"], ["run", "--no-native"]):
+        result = decoy(*command, cfg)
+        assert result.exit_code == 0, result.output
+
+
+def test_from_parent_without_a_relationship_is_refused(tmp_path: Path) -> None:
+    def orphan(cfg: dict[str, Any]) -> None:
+        cfg["tables"][0]["columns"][1]["strategy"] = "from_parent"
+
+    result = decoy("validate", write(tmp_path, orphan), "--json")
+
+    assert result.exit_code == 1, result.output
+    assert CODE in [m["code"] for m in json.loads(result.stdout)["messages"]]
+
+
+@pytest.mark.usefixtures("mask_secret")
+def test_a_coherent_group_member_is_not_looked_up(tmp_path: Path) -> None:
+    (tmp_path / "who.csv").write_text(
+        "first_name,last_name,email\nAda,Low,a@example.invalid\n", encoding="utf-8"
+    )
+
+    def group(cfg: dict[str, Any]) -> None:
+        cfg["global_settings"]["mask_secret_ref"] = "env:DECOY_TEST_MASK_SECRET"
+        cfg["sources"]["t1"] = csv_source(tmp_path / "who.csv")
+        names = ["first_name", "last_name", "email"]
+        cfg["tables"][0]["columns"] = [
+            {
+                "name": name,
+                "strategy": "inherited_name" if name == "last_name" else "faker",
+                "provider": "composite_name_email",
+                "namespace": "who",
+                "deterministic": True,
+                "coherent_with": [other for other in names if other != name],
+            }
+            for name in names
+        ]
+
+    cfg = write(tmp_path, group)
+
+    for command in (["validate"], ["run", "--no-native"]):
         result = decoy(*command, cfg)
         assert result.exit_code == 0, result.output
