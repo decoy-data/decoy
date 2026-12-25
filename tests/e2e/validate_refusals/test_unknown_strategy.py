@@ -1,8 +1,8 @@
 """An unknown strategy name is refused at validate and compile, not only at run.
 
 The known names are the engine's public `strategy_catalog()`. An FK child column takes its value
-from the parent, and a member of a coherent group is drawn with its group, so the run never looks
-those names up and neither does this check. The message names the table and column by location and never echoes the name.
+from the parent, and a composite column is drawn by its provider, so the run never looks those
+names up and neither does this check. The message names the table and column by location and never echoes the name.
 
 Mutation: dropping the check turns the refusal tests red; checking FK child columns too turns
 the relationship test red.
@@ -128,3 +128,31 @@ def test_a_coherent_group_member_is_not_looked_up(tmp_path: Path) -> None:
     for command in (["validate"], ["run", "--no-native"]):
         result = decoy(*command, cfg)
         assert result.exit_code == 0, result.output
+
+
+@pytest.mark.usefixtures("mask_secret")
+def test_a_lone_composite_column_is_not_looked_up(tmp_path: Path) -> None:
+    (tmp_path / "who.csv").write_text(
+        "first_name,last_name,email\nAda,Low,a@example.invalid\n", encoding="utf-8"
+    )
+
+    def lone(cfg: dict[str, Any]) -> None:
+        cfg["global_settings"]["mask_secret_ref"] = "env:DECOY_TEST_MASK_SECRET"
+        cfg["sources"]["t1"] = csv_source(tmp_path / "who.csv")
+        cfg["tables"][0]["columns"] = [
+            {
+                "name": "first_name",
+                "strategy": "from_parent",
+                "provider": "composite_name_email",
+                "namespace": "who",
+                "deterministic": True,
+            },
+            {"name": "last_name", "strategy": "passthrough"},
+            {"name": "email", "strategy": "passthrough"},
+        ]
+
+    cfg = write(tmp_path, lone)
+
+    result = decoy("validate", cfg)
+
+    assert result.exit_code == 0, result.output

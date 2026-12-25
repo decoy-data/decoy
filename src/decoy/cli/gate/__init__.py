@@ -1,8 +1,8 @@
 """The pre-run gate shared by `decoy validate`, `decoy ci check` and `decoy run`."""
 
 from decoy.cli.gate._config_rules import (
+    composite_columns,
     fk_parents,
-    group_heads_by_member,
     registered_strategies,
     unknown_strategy_findings,
 )
@@ -51,12 +51,12 @@ __all__ = [
     "check_static_before_acquire",
     "compile_plan",
     "compile_warning_text",
+    "composite_columns",
     "config_failure_text",
     "early_schema_findings",
     "finding_message",
     "fk_parents",
     "gate_exit_code",
-    "group_heads_by_member",
     "layout_findings",
     "model_finding",
     "parse_pipeline_yaml",

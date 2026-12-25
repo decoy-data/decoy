@@ -41,27 +41,25 @@ def secret_ref_findings(raw: dict[str, Any]) -> list[GateFinding]:
     ]
 
 
-def fk_parents(config: Mapping[str, Any]) -> dict[tuple[str, str], tuple[str, str]]:
-    """Each FK child column, and the parent column whose masking it takes."""
-    return {
-        (child["table"], column): (relationship["parent"]["table"], parent_column)
-        for relationship in config.get("relationships") or []
-        for child in relationship.get("children") or []
-        for column, parent_column in zip(
-            child["columns"], relationship["parent"]["columns"], strict=False
-        )
-    }
+def fk_parents(config: Mapping[str, Any]) -> dict[tuple[str, str], list[tuple[str, str]]]:
+    """Each FK child column, and the parent columns it is declared against, in config order."""
+    parents: dict[tuple[str, str], list[tuple[str, str]]] = {}
+    for relationship in config.get("relationships") or []:
+        parent = relationship["parent"]
+        for child in relationship.get("children") or []:
+            for column, source in zip(child["columns"], parent["columns"], strict=False):
+                parents.setdefault((child["table"], column), []).append((parent["table"], source))
+    return parents
 
 
-def group_heads_by_member(columns: Sequence[Mapping[str, Any]]) -> dict[str, Mapping[str, Any]]:
-    """Each column of a coherent group, and the column that declares the group. The run draws a
-    group together, so a member's own `strategy` text may never be looked up."""
-    return {
-        name: head
-        for head in reversed(columns)  # the first declaring column wins
-        if head.get("coherent_with")
-        for name in (head["name"], *head["coherent_with"])
-    }
+def composite_columns(columns: Sequence[Mapping[str, Any]]) -> set[str]:
+    """The columns a composite provider draws, by the engine's `composite_` naming rule. The run
+    routes them by provider, so their own `strategy` text is never looked up."""
+    drawn: set[str] = set()
+    for column in columns:
+        if str(column.get("provider") or "").startswith("composite_"):
+            drawn.update((column["name"], *(column.get("coherent_with") or ())))
+    return drawn
 
 
 def registered_strategies() -> frozenset[str]:
@@ -75,8 +73,8 @@ def unknown_strategy_findings(config: dict[str, Any]) -> list[GateFinding]:
     """One refusal per column whose strategy the engine does not register.
 
     The schema leaves `strategy` an open string and only execution looks the name up. An FK
-    child takes its value from the parent, and a coherent group is drawn together, so neither is
-    checked here. The name is not echoed: it is text the user typed where a value could land."""
+    child takes its value from the parent, and a composite column is drawn by its provider, so
+    neither is checked here. The name is not echoed: it is text the user typed where a value could land."""
     from decoy_engine.reasons import config as config_reasons
     from decoy_engine.safe_output import SafeText
 
@@ -89,7 +87,7 @@ def unknown_strategy_findings(config: dict[str, Any]) -> list[GateFinding]:
     findings: list[GateFinding] = []
     for table in config.get("tables") or []:
         columns = table.get("columns") or []
-        grouped = group_heads_by_member(columns)
+        composite = composite_columns(columns)
         findings.extend(
             GateFinding(
                 "config",
@@ -100,7 +98,7 @@ def unknown_strategy_findings(config: dict[str, Any]) -> list[GateFinding]:
             )
             for column in columns
             if column["strategy"] not in known
-            and column["name"] not in grouped
+            and column["name"] not in composite
             and (table["name"], column["name"]) not in children
         )
     return findings
