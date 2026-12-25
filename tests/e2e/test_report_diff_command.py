@@ -38,6 +38,7 @@ import json as _json
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 from typer.testing import CliRunner
 
@@ -148,7 +149,7 @@ def test_report_diff_row_count_delta(tmp_path: Path) -> None:
         ["report", "diff", str(ev_a), str(ev_b), "--json"],
         catch_exceptions=False,
     )
-    assert result.exit_code == 0
+    assert result.exit_code == 4, result.output
     data = _json.loads(result.stdout)
     assert data["any_data_change"] is True
     assert "table_deltas" in data
@@ -175,7 +176,7 @@ def test_report_diff_column_level_deltas(tmp_path: Path) -> None:
         ["report", "diff", str(ev_a), str(ev_b), "--json"],
         catch_exceptions=False,
     )
-    assert result.exit_code == 0
+    assert result.exit_code == 4, result.output
     data = _json.loads(result.stdout)
     assert data["any_data_change"] is True
     by_table = {d["table"]: d for d in data["table_deltas"]}
@@ -204,7 +205,7 @@ def test_report_diff_json_structure(tmp_path: Path) -> None:
         ["report", "diff", str(ev_a), str(ev_b), "--json"],
         catch_exceptions=False,
     )
-    assert result.exit_code == 0
+    assert result.exit_code == 4, result.output
     data = _json.loads(result.stdout)
     assert data["command"] == "report diff"
     assert data["status"] == "ok"
@@ -411,7 +412,7 @@ def test_report_diff_reports_pipeline_fingerprint_change(tmp_path: Path) -> None
         ["report", "diff", str(ev_a), str(ev_b), "--json"],
         catch_exceptions=False,
     )
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == 4, result.output
     data = _json.loads(result.stdout)
     assert data["pipeline_fingerprint_changed"] is True
 
@@ -451,7 +452,7 @@ def test_report_diff_different_shows_data_change(tmp_path: Path) -> None:
         ["report", "diff", str(ev_a), str(ev_b), "--json"],
         catch_exceptions=False,
     )
-    assert result.exit_code == 0
+    assert result.exit_code == 4, result.output
     data = _json.loads(result.stdout)
     assert data["any_data_change"] is True
 
@@ -474,7 +475,7 @@ def test_report_diff_json_has_no_min_max_mean(tmp_path: Path) -> None:
         ["report", "diff", str(ev_a), str(ev_b), "--json"],
         catch_exceptions=False,
     )
-    assert result.exit_code == 0
+    assert result.exit_code == 4, result.output
     raw_json = result.stdout
     assert "min_delta" not in raw_json, "min_delta must not appear in report diff output"
     assert "max_delta" not in raw_json, "max_delta must not appear in report diff output"
@@ -499,7 +500,7 @@ def test_report_diff_human_readable_renders_column_table(tmp_path: Path) -> None
         ["report", "diff", str(ev_a), str(ev_b)],
         catch_exceptions=False,
     )
-    assert result.exit_code == 0
+    assert result.exit_code == 4, result.output
     output = result.output
     assert "email" in output
     assert "data changes detected" in output.lower() or "column" in output.lower()
@@ -518,3 +519,17 @@ def test_report_diff_help_is_file_first() -> None:
     assert "manifest" in low
     assert "run-id" not in low and "catalog run id" not in low
     assert "workspace" not in low
+
+
+@pytest.mark.parametrize("flags", [[], ["--json"], ["--quiet"]], ids=["human", "json", "quiet"])
+def test_report_diff_exits_4_on_a_difference_and_0_without_one(
+    tmp_path: Path, flags: list[str]
+) -> None:
+    """A CI step can gate on the exit code. Mutation: always returning 0 turns this red."""
+    ev_a, _ = _write_evidence_for_output(tmp_path, "_a", "email\nA@B.com\n", row_count=1)
+    ev_b, _ = _write_evidence_for_output(tmp_path, "_b", "email\nC@D.com\nE@F.com\n", row_count=2)
+
+    changed = runner.invoke(app, ["report", "diff", str(ev_a), str(ev_b), *flags])
+    same = runner.invoke(app, ["report", "diff", str(ev_a), str(ev_a), *flags])
+
+    assert (changed.exit_code, same.exit_code) == (4, 0), changed.output + same.output
