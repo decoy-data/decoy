@@ -18,7 +18,7 @@ from tests.e2e.validate_refusals._project import decoy, write
 @pytest.mark.parametrize(
     ("ref", "code"),
     [
-        ("bogus:CANARYREF", "bad_secret_ref"),
+        ("bogus:CANARYREF", "secret_provider_unknown"),
         ("env:", "bad_secret_ref"),
         ("file:", "bad_secret_ref"),
         ("CANARYREF", "bad_secret_ref"),

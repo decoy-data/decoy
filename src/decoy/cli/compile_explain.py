@@ -96,7 +96,6 @@ See also: decoy validate, decoy validate config, decoy scan.
 # the declared config (provider exists, namespaces consistent, etc.) but do not
 # change any decisions.
 _RATIONALE_DECLARED = "declared in pipeline config"
-_RATIONALE_NONE = "no strategy declared"
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
@@ -451,9 +450,7 @@ def _extract_tables_info(raw: dict) -> list[dict]:
         for col in columns:
             if not isinstance(col, dict):
                 continue
-            declared = str(col.get("strategy") or "none")
-            strategy = shown(declared)
-            rationale = _RATIONALE_DECLARED if declared != "none" else _RATIONALE_NONE
+            strategy = shown(str(col["strategy"]))
             col_records.append(
                 {
                     "name": shown(str(col.get("name", "?"))),
@@ -466,7 +463,7 @@ def _extract_tables_info(raw: dict) -> list[dict]:
                     "vault": col.get("vault", False),
                     "keep": keep_note(col, columns, shown),
                     "coherent_with": [shown(str(c)) for c in col.get("coherent_with") or []],
-                    "rationale": rationale,
+                    "rationale": _RATIONALE_DECLARED,
                 }
             )
         result.append({"name": tname, "columns": col_records})

@@ -67,7 +67,7 @@ def unknown_strategy_findings(config: dict[str, Any]) -> list[GateFinding]:
     children = _fk_child_columns(config)
     text = cast(
         "SafeText",
-        SafeText.const("unknown strategy name. See `decoy explain strategies` for the names."),
+        SafeText.const("unknown strategy name. See `decoy list strategies` for the names."),
     )
     return [
         GateFinding(
@@ -90,7 +90,7 @@ def withheld_numeric_warnings(plan: Plan) -> list[GateFinding]:
     compile pinned in the plan, so no file is read here."""
     from decoy_engine.safe_output import SafeText
 
-    generation = plan.generation
+    generation = getattr(plan, "generation", None)
     if generation is None:
         return []
     findings: list[GateFinding] = []
