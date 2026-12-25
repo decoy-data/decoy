@@ -99,6 +99,10 @@ class ReleaseCode(enum.Enum):
     publish_version_refused = "publish_version_refused"
     rollback_refused = "rollback_refused"
     rollback_key_rotated = "rollback_key_rotated"
+    # scripts/release/_rel_web.py: the decoy-web commit and its branch.
+    web_commit_identity_mismatch = "web_commit_identity_mismatch"
+    web_files_mismatch = "web_files_mismatch"
+    web_push_refused = "web_push_refused"
 
 
 _VALUES = frozenset(member.value for member in ReleaseCode)
