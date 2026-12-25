@@ -299,6 +299,13 @@ def test_a_failed_command_gives_the_code_and_no_output(gh, capfd, verb: str) -> 
     assert "SENTINEL" not in "".join(capfd.readouterr())
 
 
+def test_a_release_whose_tag_is_gone_is_not_published(gh) -> None:
+    gh.seed(("a", b"bytes"))
+    gh.set(tags=[])
+    assert _code(_host().seal, VERSION) == "release_tool_failed"
+    assert gh.releases()[0]["draft"] is True
+
+
 _BAD_VIEWS = {
     "text": "SENTINEL",
     "list": "[]",
@@ -366,7 +373,7 @@ def test_the_exact_argument_log(gh, tmp_path) -> None:
         view,
         ["release", "download", TAG, "--pattern", "a", "--dir", ".", *REPO],
         view,
-        ["release", "edit", TAG, "--draft=false", *REPO],
+        ["release", "edit", TAG, "--tag", TAG, "--verify-tag", "--draft=false", *REPO],
     ]
     for entry in gh.log():
         assert entry["token"] == TOKEN
@@ -385,6 +392,9 @@ def test_the_exact_argument_log(gh, tmp_path) -> None:
         "release create v1.0.0 --draft --title v1.0.0 --notes ",
         "release create v1.0.0 --verify-tag --draft --title v1.0.0 --notes  --target main",
         "release edit v1.0.0 --draft=true",
+        "release edit v1.0.0 --draft=false",
+        "release edit v1.0.0 --verify-tag --draft=false",
+        "release edit v1.0.0 --tag v2.0.0 --verify-tag --draft=false",
         "api repos/decoy-data/decoy/releases",
     ],
 )

@@ -89,6 +89,10 @@ def _download(state_dir: Path, state: dict, tag: str, rest: list[str]) -> None:
 
 def _edit(state_dir: Path, state: dict, tag: str, rest: list[str]) -> None:
     _, release = _release(state, tag)
+    # As in `gh`: the check reads the `--tag` option, and does nothing without it.
+    if "--verify-tag" in rest and "--tag" in rest:
+        if rest[rest.index("--tag") + 1] not in state["tags"]:
+            raise FakeGhError("tag does not exist")
     if "--draft=false" in rest:
         release["draft"] = False
 

@@ -45,7 +45,7 @@ def allowed_commands(tag: str) -> tuple[re.Pattern[str], ...]:
             rf"release create {exact} --verify-tag --draft --title {exact} --notes ",
             rf"release upload {exact} {_NAME}",
             rf"release download {exact} --pattern {_NAME} --dir \.",
-            rf"release edit {exact} --draft=false",
+            rf"release edit {exact} --tag {exact} --verify-tag --draft=false",
         )
     )
 
@@ -135,7 +135,9 @@ class GitHubHost(HostAdapter):
             raise _failed()
         if not release.draft:
             refuse_conflict()
-        self._gh("edit", tag, "--draft=false")
+        # GitHub makes a missing tag again when it publishes, on a commit nobody checked. `gh`
+        # looks for the tag only when it is also given as an option.
+        self._gh("edit", tag, "--tag", tag, "--verify-tag", "--draft=false")
 
     def sealed(self, version: str) -> bool:
         release = self._find(_tag(version))
