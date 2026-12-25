@@ -147,7 +147,10 @@ def _fetch(
     headers: dict[str, str],
 ) -> bytes | None:
     """`_read` with every failure as the one refusal. `headers` follow a redirect, so they are
-    fixed values of this module and never a credential."""
+    fixed values of this module and never a credential. An empty token is refused: it would become
+    an anonymous read, and GitHub hides drafts from those."""
+    if token == "":
+        raise StepFailed("release_fetch_failed")
     try:
         return _read(url, hosts, limit, headers, token)
     except (OSError, ValueError, http.client.HTTPException):

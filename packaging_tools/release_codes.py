@@ -77,6 +77,12 @@ class ReleaseCode(enum.Enum):
     # packaging_tools/release_net.py and scripts/release/_rel_host.py.
     release_fetch_failed = "release_fetch_failed"
     publish_release_conflict = "publish_release_conflict"
+    # channel_document.py: the live channel document and the served channel files.
+    channel_unreadable = "channel_unreadable"
+    channel_document_mismatch = "channel_document_mismatch"
+    # release_evidence.py and release_inventory.py: what one run hands to the next.
+    release_evidence_invalid = "release_evidence_invalid"
+    release_inventory_mismatch = "release_inventory_mismatch"
 
 
 _VALUES = frozenset(member.value for member in ReleaseCode)

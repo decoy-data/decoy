@@ -17,7 +17,8 @@ from packaging_tools.verified_install import StepFailed
 
 class HostAdapter(Protocol):
     def list(self, version: str) -> dict[str, str]:
-        """Name to SHA-256 of every file of the release, a draft included."""
+        """Name to SHA-256 of every file of the release, a draft included. An empty map means the
+        host confirmed that there is no file. A failed lookup raises."""
         ...
 
     def put_new(self, version: str, name: str, path: Path) -> None:

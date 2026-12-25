@@ -19,6 +19,9 @@ carries only the verify side, in `decoy.distribution`.
 | `install/install.ps1`      | Windows installer (gated off this cycle; not shipped -- kept corrected for re-enablement) |
 | `install/uninstall.sh`     | POSIX uninstaller                                                 |
 | `smoke_install.py`         | end-to-end acceptance smoke                                       |
+| `channel_document.py`      | the live update channel: the one reader, the prior rule, the served files |
+| `release_evidence.py`      | the sign-inputs and evidence formats one release run hands to the next |
+| `release_inventory.py`     | the 36 names of a release set with their digests                  |
 
 ## Signing + key custody
 

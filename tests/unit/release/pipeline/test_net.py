@@ -352,3 +352,8 @@ def test_the_retry_rule_equals_the_one_of_fetch_ci_binary() -> None:
     answers = [other._transient(err) for err in cases]
     assert [release_net._transient(err) for err in cases] == answers
     assert True in answers and False in answers
+
+
+def test_an_empty_token_is_refused_before_any_request(server) -> None:
+    _failed(_get, server, token="")
+    assert not server.seen

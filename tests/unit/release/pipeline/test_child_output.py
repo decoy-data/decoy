@@ -85,7 +85,7 @@ def test_run_gh_fails_with_nothing_from_the_child(tmp_path, monkeypatch, capfd) 
     assert _no_child_text(capfd) == ""
 
 
-def test_run_gh_gives_the_child_three_variables(tmp_path, monkeypatch, capfd) -> None:
+def test_run_gh_gives_the_child_a_fixed_environment(tmp_path, monkeypatch, capfd) -> None:
     body = "import json, os; print(json.dumps([dict(os.environ), os.getcwd()]))"
     _fake_gh(tmp_path, monkeypatch, body)
     monkeypatch.setenv("DECOY_RELEASE_KEY_PEM", "never-inherited")
@@ -97,7 +97,7 @@ def test_run_gh_gives_the_child_three_variables(tmp_path, monkeypatch, capfd) ->
         gh.run_gh(["release", "view", "v1.0.0"], token="tok", allowed=VIEW, cwd=tmp_path)
     )
     added_by_the_child = {"LC_CTYPE", "__CF_USER_TEXT_ENCODING"}
-    assert set(env) - added_by_the_child == {"PATH", "HOME", "GH_TOKEN"}
+    assert set(env) - added_by_the_child == {"PATH", "LC_ALL", "LANG", "HOME", "GH_TOKEN"}
     assert env["GH_TOKEN"] == "tok" and env["HOME"] != os.environ["HOME"]
     assert not Path(env["HOME"]).exists()
     assert Path(cwd).resolve() == tmp_path.resolve()
@@ -130,3 +130,13 @@ def test_run_gh_without_gh_fails(tmp_path, monkeypatch) -> None:
     with pytest.raises(StepFailed) as caught:
         gh.run_gh(["release", "view", "v1.0.0"], token="t", allowed=VIEW)
     assert caught.value.args == ("release_tool_failed",)
+
+
+def test_run_gh_refuses_an_empty_token(tmp_path, monkeypatch) -> None:
+    marker = tmp_path / "ran"
+    _fake_gh(tmp_path, monkeypatch, f"open({str(marker)!r}, 'w').close()")
+    gh = load_rel("_rel_gh")
+    with pytest.raises(StepFailed) as caught:
+        gh.run_gh(["release", "view", "v1.0.0"], token="", allowed=VIEW)
+    assert caught.value.args == ("release_tool_refused",)
+    assert not marker.exists()
