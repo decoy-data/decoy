@@ -10,7 +10,7 @@ The CLI gets the refusal after R-c and the repin. SUB-RUN later replaces the ref
 **CLI-DIALECT, CLI-FMT, CONFIG-EXPLICIT (rows 19 to 22).** UX map Q20 (run-confirmed) and section
 3.9. Decided (2026-11-05 night): "explicit config is important." Today `has_header` is optional with
 default true (`E:config/_sources.py:95-101`). The parked CLI enterprise-hardening work
-(kept under an archive tag at `17bb5006`) has a fixed-width writer that stays
+(kept under an archive tag at `11edd7bd`) has a fixed-width writer that stays
 parked; fixed-width output is V1 through CLI-FMT.
 
 **CI lanes (rows 1 to 5).** Plan `P:docs/plans/2026-11-05-ci-lanes.md` (merged as platform #187,

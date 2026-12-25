@@ -153,7 +153,7 @@ Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Path shorthand (`E:`, `C:`, `P
   dormant scheduler code is to be finished and activated, never deleted (still dormant). DuckDB opportunities added to V2.
 - **2026-10-31.** Pre-release, no backwards compatibility; no migration for seed-keyed vaults; two
   engine releases (R-a, R-b); R1-c key generated offline by hand; SBOM tool CycloneDX; CLI
-  enterprise-hardening work (`17bb5006`) parked.
+  enterprise-hardening work (`11edd7bd`) parked.
 - **2026-10-30.** V1 threat model: self-hosted, single org, engine process trusted; in scope are
   accidental leaks of values or paths into exceptions, logs, reprs, results and reports; hostile
   in-process hardening is V2. Slice 0 before F31. F25 before F22. F13 preflight stays in Phase 1.
