@@ -87,11 +87,14 @@ def test_each_mode_signs_the_four_files(
     assert _inputs_command(monkeypatch, release_pins, (old, new), live, argv) == 0
     printed = _outputs(capfd)
     assert printed["changed"] == "true"
-    assert set(printed) == {"changed", "inventory_sha256", "inputs_sha256"}
+    assert set(printed) == {"changed", "version", "inventory_sha256", "inputs_sha256"}
+    # The later jobs of a re-sign have no version input, so they take it from here.
+    assert printed["version"] == latest
     assert calls == []
     version = {"publish": "1.0.1", "resign": None, "rollback": "1.0.0"}[mode]
     assert _sign(inputs, printed, out, mode, version) == 0
-    assert capfd.readouterr().out == "changed=true\n"
+    said = _outputs(capfd)
+    assert said == {"changed": "true", "channel_sha256": fix.folder_digest(out)}
     assert calls == [1]
     assert sorted(p.name for p in out.iterdir()) == [
         "version.json",

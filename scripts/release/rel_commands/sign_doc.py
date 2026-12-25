@@ -2,7 +2,8 @@
 
 It reads only the folder `sign-doc-inputs` wrote, anchored by the folder and inventory digests of
 that job, and checks everything again before it loads the key. A `resign` that is not due writes nothing
-and loads no key. It prints `changed=`.
+and loads no key. It prints `changed=` and, for signed files, `channel_sha256=`, their digest as a
+set for the publish job.
 """
 
 from __future__ import annotations
@@ -50,6 +51,7 @@ def run(args: argparse.Namespace) -> int:
         return 0
     if os.path.lexists(args.out):
         raise release_evidence.refused()
-    _rel_version.sign_channel(data, inputs.sealed, args.out, _rel_key.release_key())
+    digest = _rel_version.sign_channel(data, inputs.sealed, args.out, _rel_key.release_key())
     print("changed=true")
+    print(f"channel_sha256={digest}")
     return 0

@@ -16,8 +16,6 @@ from packaging_tools.verified_install import StepFailed
 
 from decoy.distribution import release_identity
 
-_MAIN_REF = "refs/remotes/origin/main"
-
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
     """No options: the run facts come from the variables GitHub sets."""
@@ -30,14 +28,11 @@ def run(args: argparse.Namespace) -> int:
     )
     if repository != release_identity.CLI_REPO or event != "push" or ref != f"refs/tags/{tag}":
         raise StepFailed("release_ref_refused")
-    _rel_chain.check_version(tag)  # link 1: the grammar, before the name reaches git
-    tagged = _rel_inputs.git_text(["rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}"])
+    tagged = _rel_chain.tagged_commit(tag)
     head = _rel_inputs.git_text(["rev-parse", "--verify", "HEAD"])
     if not tagged == head == sha:
         raise StepFailed("release_ref_refused")
-    # First parents only: a commit that came in through a merge was never the head of main.
-    if head not in _rel_inputs.git_text(["rev-list", "--first-parent", _MAIN_REF]).splitlines():
-        raise StepFailed("release_off_main")
-    _rel_chain.check_version(tag, tree=_rel_inputs.ROOT)  # links 2 and 3
+    _rel_chain.require_on_main(head)
+    _rel_chain.check_version(tag, tree=_rel_inputs.ROOT)  # links 1 to 3
     _rel_key.committed_pin()  # a placeholder pin is refused; no private key is read
     return 0

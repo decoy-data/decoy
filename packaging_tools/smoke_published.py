@@ -120,11 +120,7 @@ class _Published(_Candidate):
             raise StepFailed("smoke_published_mismatch")
         self.dist.mkdir()
         for name in sorted(names):
-            data = release_net.get(
-                release_identity.artifact_url(self.release_version, name),
-                hosts=release_net.ASSET_HOSTS,
-                limit=release_net.ASSET_LIMIT,
-            )
+            data = release_net.public_asset(self.release_version, name)
             if data is None:
                 raise StepFailed("smoke_download_failed")
             (self.dist / name).write_bytes(data)

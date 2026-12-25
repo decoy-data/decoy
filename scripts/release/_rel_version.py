@@ -16,13 +16,14 @@ and the target key must still be the committed main key. This module opens no co
 
 from __future__ import annotations
 
+import argparse
 import datetime as dt
 import hashlib
 import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 import _rel_inputs  # noqa: F401  (puts the repo root on sys.path)
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -45,6 +46,9 @@ MODES = (PUBLISH, RESIGN, ROLLBACK)
 SCHEMA = "decoy-release-doc-inputs/v1"
 # A live document with this long left, or longer, is not renewed.
 RESIGN_WINDOW = dt.timedelta(days=17)
+# GitHub keeps the files of a tag run for 90 days. A publish that starts by this age leaves 30 of
+# them for a second attempt, which downloads the same files.
+PUBLISH_WINDOW = dt.timedelta(days=60)
 _HEAD = "doc-inputs.json"
 _SEALED = candidate.VERSION_DOCUMENT
 _INVENTORY = "inventory.json"
@@ -64,6 +68,10 @@ class DocInputs:
     inventory: release_inventory.Inventory
     # The sealed document of the live release, for a rollback only.
     current: bytes | None = None
+
+
+def utc_now() -> dt.datetime:
+    return dt.datetime.now(tz=dt.timezone.utc)
 
 
 def current_signer() -> str:
@@ -100,7 +108,7 @@ def _build(
     serial also passes ``floor``, the serial of the sealed document it is checked against."""
     prior = live.prior if live else PriorChannel.first_release()
     prior = replace(prior, serial=max(prior.serial, floor))
-    policy = document_policy(now or dt.datetime.now(tz=dt.timezone.utc), prior)
+    policy = document_policy(now or utc_now(), prior)
     return vd.canonical_document_bytes(
         vd.build_document(
             latest=release["latest"],
@@ -112,6 +120,27 @@ def _build(
             generated=policy.generated,
         )
     )
+
+
+def _refuse_version() -> NoReturn:
+    raise StepFailed("publish_version_refused")
+
+
+def require_unmoved(
+    prepared: channel_document.Live | None, live: channel_document.Live | None
+) -> None:
+    """The live document is still the one the new document was built from. Another one means that
+    a second update went live since, and the new serial can be too low or drop a yank."""
+    if (prepared and prepared.document) != (live and live.document):
+        _refuse_version()
+
+
+def require_recent_run(sealed: bytes) -> None:
+    """The tag run that signed ``sealed`` is young enough to publish. The document's `generated`
+    is the creation time of that run, which `check-run` compared with the GitHub answer."""
+    generated = dt.datetime.strptime(vd.parse_document(sealed)["generated"], vd.TIME_FORMAT)
+    if utc_now() - generated.replace(tzinfo=dt.timezone.utc) > PUBLISH_WINDOW:
+        raise StepFailed("publish_run_too_old")
 
 
 def publish_document(
@@ -127,7 +156,7 @@ def publish_document(
     if live is not None and (
         vd.compare_versions(latest, _payload(live)["latest"]) <= 0 or latest in live.prior.yanked
     ):
-        raise StepFailed("publish_version_refused")
+        _refuse_version()
     if not set(target["yanked"]) <= set(live.prior.yanked if live else ()):
         channel_document.refuse_mismatch()
     return _build(target, live, now, floor=target["serial"])
@@ -191,20 +220,21 @@ def next_document(
     return rollback_document(live, sealed, now=now)
 
 
-def _time_left(live: channel_document.Live, now: dt.datetime | None) -> dt.timedelta:
+def time_left(live: channel_document.Live, now: dt.datetime | None = None) -> dt.timedelta:
+    """How long clients will still accept the live document."""
     expires = dt.datetime.strptime(_payload(live)["expires"], vd.TIME_FORMAT)
-    return expires.replace(tzinfo=dt.timezone.utc) - (now or dt.datetime.now(tz=dt.timezone.utc))
+    return expires.replace(tzinfo=dt.timezone.utc) - (now or utc_now())
 
 
 def resign_due(live: channel_document.Live, *, now: dt.datetime | None = None) -> bool:
     """True when the live document has less than `RESIGN_WINDOW` left."""
-    return _time_left(live, now) < RESIGN_WINDOW
+    return time_left(live, now) < RESIGN_WINDOW
 
 
 def expired(live: channel_document.Live, *, now: dt.datetime | None = None) -> bool:
     """The clients' rule, `version_document.check_fresh`."""
     try:
-        vd.check_fresh(_payload(live), now=now)
+        vd.check_fresh(_payload(live), now=now or utc_now())
     except ValueError:
         return True
     return False
@@ -303,10 +333,42 @@ def load_doc_inputs(directory: Path, *, inventory_sha256: str, inputs_sha256: st
     return inputs
 
 
-def sign_channel(data: bytes, sealed: bytes, out: Path, key: Ed25519PrivateKey) -> None:
+def sign_channel(data: bytes, sealed: bytes, out: Path, key: Ed25519PrivateKey) -> str:
     """Sign ``data`` and put the four files in ``out`` only when they pass the served-file check
-    against ``sealed``. The files are the checked bytes."""
+    against ``sealed``. The files are the checked bytes. Returns their folder digest."""
     with tempfile.TemporaryDirectory(prefix="decoy-channel-") as tmp:
         _write_signed(data, Path(tmp), key)
         checked = channel_document.check_channel_files(Path(tmp), sealed=sealed)
     release_evidence.write_tree(out, checked.files)
+    return _folder_digest(checked.files)
+
+
+def add_signed_arguments(
+    parser: argparse.ArgumentParser, *, instead_of_inputs: str | None = None
+) -> None:
+    """The options of `load_signed`: two folders, and the digests their jobs gave out.
+    ``instead_of_inputs`` names an option a caller takes in place of the two folders."""
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--inputs", type=Path)
+    if instead_of_inputs is not None:
+        source.add_argument(instead_of_inputs, type=Path)
+    parser.add_argument("--channel", type=Path)
+    parser.add_argument("--inventory-sha256", required=True)
+    for name in ("--inputs-sha256", "--channel-sha256"):
+        parser.add_argument(name)
+
+
+def load_signed(args: argparse.Namespace) -> tuple[DocInputs, channel_document.ChannelFiles]:
+    """What `sign-doc-inputs` prepared and what `sign-doc` signed from it, each only with the
+    digest of the job that made it. The three commands of the publish job start here, so no
+    upload, seal or website credential comes before a check of everything the job needs. Another
+    genuine document of the same release would pass the signature checks alone."""
+    if args.channel is None:
+        raise release_evidence.refused()
+    inputs = load_doc_inputs(
+        args.inputs, inventory_sha256=args.inventory_sha256, inputs_sha256=args.inputs_sha256
+    )
+    channel = channel_document.check_channel_files(args.channel, sealed=inputs.sealed)
+    if _folder_digest(channel.files) != args.channel_sha256:
+        channel_document.refuse_mismatch()
+    return inputs, channel

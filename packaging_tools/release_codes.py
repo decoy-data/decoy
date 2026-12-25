@@ -57,6 +57,8 @@ class ReleaseCode(enum.Enum):
     smoke_online_install_failed = "smoke_online_install_failed"
     # build_bundle.py: the files a bundle carries at its root.
     bundle_legal_file_missing = "bundle_legal_file_missing"
+    # build_bundle.py: a packed bundle holds a path `ci/hygiene.toml` denies, or the rule is unread.
+    bundle_internal_file = "bundle_internal_file"
     # scripts/release/_rel_inputs.py: the pinned release inputs and the one subprocess boundary.
     release_tool_refused = "release_tool_refused"
     release_tool_failed = "release_tool_failed"
@@ -79,6 +81,8 @@ class ReleaseCode(enum.Enum):
     # scripts/release/rel_commands/preflight.py: may this tag run build a release.
     release_ref_refused = "release_ref_refused"
     release_off_main = "release_off_main"
+    # scripts/release/rel_commands/check_settings.py: the live repository settings.
+    release_settings_unsafe = "release_settings_unsafe"
     # packaging_tools/release_net.py and scripts/release/_rel_host.py.
     release_fetch_failed = "release_fetch_failed"
     publish_release_conflict = "publish_release_conflict"
@@ -91,12 +95,23 @@ class ReleaseCode(enum.Enum):
     # scripts/release/_rel_publish.py: the publish order and the public byte check.
     publish_digest_mismatch = "publish_digest_mismatch"
     publish_asset_unavailable = "publish_asset_unavailable"
+    publish_asset_oversize = "publish_asset_oversize"
     # scripts/release/_rel_run.py and _rel_version.py: the dispatched run and its documents.
     run_identity_mismatch = "run_identity_mismatch"
     publish_prerelease_refused = "publish_prerelease_refused"
     publish_version_refused = "publish_version_refused"
+    publish_run_too_old = "publish_run_too_old"
     rollback_refused = "rollback_refused"
     rollback_key_rotated = "rollback_key_rotated"
+    # scripts/release/_rel_web.py: the decoy-web commit and its branch.
+    web_commit_identity_mismatch = "web_commit_identity_mismatch"
+    web_files_mismatch = "web_files_mismatch"
+    web_push_refused = "web_push_refused"
+    # scripts/release/rel_commands/admit.py and check_channel.py: the inputs of a dispatched run
+    # and the daily watch of the live channel document.
+    dispatch_input_refused = "dispatch_input_refused"
+    channel_renewal_due = "channel_renewal_due"
+    channel_serial_behind = "channel_serial_behind"
 
 
 _VALUES = frozenset(member.value for member in ReleaseCode)

@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import pytest
 from packaging_tools import release_net
+from packaging_tools.verified_install import StepFailed
 from tests.unit.release._rel_loader import load_rel
+from tests.unit.release.pipeline._fake_host import FakeHost
 from tests.unit.release.pipeline._publish_fixture import (
     UNLISTED,
     VERSION,
@@ -20,12 +22,19 @@ from tests.unit.release.pipeline._publish_fixture import (
 BUNDLE = "decoy-1.0.0-linux-x86_64.tar.gz"
 
 
-def _publish(approved: Approved, host: RecordingHost, site: PublicSite, version: str = VERSION):
+def _publish(
+    approved: Approved,
+    host: RecordingHost,
+    site: PublicSite,
+    version: str = VERSION,
+    before_write=None,
+):
     load_rel("_rel_publish").publish_set(
         host,
         directory=approved.fx.dist,
         inventory=approved.inventory,
         version=version,
+        before_write=before_write or (lambda: host.calls.append(("guard", ""))),
         get=site.get,
         sleep=site.sleep,
     )
@@ -39,11 +48,11 @@ def run(approved):
 
 def _expected(names: list[str], uploads: list[str]) -> list[tuple[str, str]]:
     return (
-        [("list", "")]
+        [("list", ""), ("guard", "")]
         + [("put", name) for name in uploads]
         + [("list", "")]
         + [("origin", name) for name in names]
-        + [("seal", "")]
+        + [("list", ""), ("guard", ""), ("seal", "")]
         + [("get", name) for name in names]
     )
 
@@ -136,6 +145,21 @@ def test_one_byte_changed_in_public_stops_at_once(run, name: str) -> None:
     assert site.slept == []
 
 
+@pytest.mark.parametrize("fails_at", [1, 2], ids=["before-the-first-write", "before-the-seal"])
+def test_a_guard_that_refuses_stops_the_next_write(run, fails_at: int) -> None:
+    approved, host, site = run
+    asked: list[int] = []
+
+    def guard() -> None:
+        asked.append(1)
+        if len(asked) == fails_at:
+            raise StepFailed("publish_version_refused")
+
+    refused("publish_version_refused", lambda: _publish(approved, host, site, before_write=guard))
+    assert host.steps("seal") == [] and site.urls == []
+    assert len(host.steps("put")) == (0 if fails_at == 1 else 36)
+
+
 def _largest(approved: Approved) -> int:
     return max(approved.fx.path(name).stat().st_size for name in approved.inventory.files)
 
@@ -144,8 +168,34 @@ def test_a_file_the_public_read_cannot_take_reaches_no_host(run, monkeypatch) ->
     """A release sealed with such a file could never pass the public check."""
     approved, host, site = run
     monkeypatch.setattr(release_net, "ASSET_LIMIT", _largest(approved) - 1)
-    refused("publish_asset_unavailable", lambda: _publish(approved, host, site))
+    refused("publish_asset_oversize", lambda: _publish(approved, host, site))
     assert host.calls == [] and site.urls == []
+
+
+@pytest.mark.parametrize(
+    ("change", "code"),
+    [("extra", "publish_release_conflict"), ("gone", "publish_asset_unavailable")],
+)
+def test_a_draft_that_changes_during_the_read_back_is_not_sealed(
+    run, tmp_path, monkeypatch, change: str, code: str
+) -> None:
+    approved, host, site = run
+    last = sorted(approved.inventory.files)[-1]
+    other = tmp_path / "other"
+    other.write_bytes(b"other bytes")
+    read = host.read_origin
+
+    def read_origin(version: str, name: str) -> bytes:
+        data = read(version, name)
+        if name == last and change == "extra":
+            FakeHost.put_new(host, version, "install.ps1", other)
+        elif name == last:
+            del host._files[version][name]
+        return data
+
+    monkeypatch.setattr(host, "read_origin", read_origin)
+    refused(code, lambda: _publish(approved, host, site))
+    assert host.steps("seal") == [] and site.urls == []
 
 
 def test_a_file_of_exactly_the_limit_is_published(run, monkeypatch) -> None:

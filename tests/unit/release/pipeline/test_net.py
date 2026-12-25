@@ -290,12 +290,12 @@ def test_asset_names_of_an_absent_release_is_refused(server) -> None:
 
 def test_release_assets_writes_one_file(server, tmp_path) -> None:
     repo = release_identity.ENGINE_REPO
-    server.routes[f"/{repo}/releases/download/native-v0.1.0/SHA256SUMS"] = [(200, {}, b"sums")]
-    release_net.ReleaseAssets().fetch(repo, "native-v0.1.0", "SHA256SUMS", tmp_path / "s")
+    server.routes[f"/{repo}/releases/download/native-v0.2.0/SHA256SUMS"] = [(200, {}, b"sums")]
+    release_net.ReleaseAssets().fetch(repo, "native-v0.2.0", "SHA256SUMS", tmp_path / "s")
     assert (tmp_path / "s").read_bytes() == b"sums"
     assert server.seen[-1][1] is None
     with pytest.raises(FileNotFoundError):
-        release_net.ReleaseAssets().fetch(repo, "native-v0.1.0", "absent", tmp_path / "a")
+        release_net.ReleaseAssets().fetch(repo, "native-v0.2.0", "absent", tmp_path / "a")
     assert not (tmp_path / "a").exists()
 
 

@@ -152,8 +152,13 @@ jobs:
       - name: Install the build frontend (pinned, constrained by the lock)
         run: uv pip install --python "$DECOY_VENV/bin/python" -c requirements-dev.lock "build==1.2.2"
 
-      - name: Build wheel
-        run: $DECOY_VENV/bin/python -m build --wheel
+      # Both are built from the checkout, so the wheel smoked below does not depend on the sdist.
+      - name: Build wheel and sdist
+        run: $DECOY_VENV/bin/python -m build --sdist --wheel
+
+      # Neither archive may hold a path ci/hygiene.toml denies.
+      - name: Check the built archives for internal files
+        run: $DECOY_VENV/bin/python scripts/release/hygiene_check.py archive dist/*
 
       - name: Create clean install venv
         # A fresh venv, never activated -- steps call into it by path so
@@ -246,6 +251,9 @@ jobs:
 
       - name: actionlint (GitHub Actions template)
         run: actionlint integrations/github-actions/decoy-ci.yml
+
+      - name: actionlint (release workflows)
+        run: actionlint .github/workflows/release.yml .github/workflows/channel-watch.yml
 
       - name: GitLab CI schema (GitLab template)
         run: check-jsonschema --builtin-schema vendor.gitlab-ci integrations/gitlab/decoy-ci.yml

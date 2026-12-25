@@ -19,8 +19,6 @@ import _rel_host
 from packaging_tools import release_inventory, release_net
 from packaging_tools.verified_install import StepFailed
 
-from decoy.distribution import release_identity
-
 Get = Callable[..., "bytes | None"]
 Sleep = Callable[[float], None]
 
@@ -34,16 +32,22 @@ def publish_set(
     directory: Path,
     inventory: release_inventory.Inventory,
     version: str,
+    before_write: Callable[[], None],
     get: Get,
     sleep: Sleep,
 ) -> None:
-    """Put the set in `directory` on the host as release `v<version>`, seal it and check it."""
+    """Put the set in `directory` on the host as release `v<version>`, seal it and check it.
+    ``before_write`` raises when the approval no longer holds. It is asked before the first write
+    and again just before the seal, because the uploads and the read-back are slow. A release that
+    is already sealed gets no write, so it is not asked."""
     _require_version(inventory, version)
     release_inventory.check_files(directory, inventory)
     _require_readable_sizes(directory, inventory)
     missing = _rel_host.missing_names(host.list(version), inventory.files)
     if not host.sealed(version):
+        before_write()
         _complete_draft(host, directory, inventory, missing)
+        before_write()
         host.seal(version)
     elif missing:
         _rel_host.refuse_conflict()
@@ -57,8 +61,7 @@ def check_public(
     a failed read is tried again; other bytes are refused at once."""
     _require_version(inventory, version)
     for name, digest in sorted(inventory.files.items()):
-        url = release_identity.artifact_url(version, name)
-        _require_bytes(_public_bytes(url, get, sleep), digest)
+        _require_bytes(_public_bytes(version, name, get, sleep), digest)
 
 
 def _require_version(inventory: release_inventory.Inventory, version: str) -> None:
@@ -70,7 +73,7 @@ def _require_version(inventory: release_inventory.Inventory, version: str) -> No
 def _require_readable_sizes(directory: Path, inventory: release_inventory.Inventory) -> None:
     """A release sealed with a file the public read cannot take could never pass its check."""
     if any((Path(directory) / n).stat().st_size > release_net.ASSET_LIMIT for n in inventory.files):
-        raise StepFailed("publish_asset_unavailable")
+        raise StepFailed("publish_asset_oversize")
 
 
 def _require_bytes(data: bytes, digest: str) -> None:
@@ -85,22 +88,30 @@ def _complete_draft(
     missing: list[str],
 ) -> None:
     """Upload the missing names, then require that the host holds the whole set and serves every
-    file of it with the approved bytes."""
+    file of it with the approved bytes. The read-back is slow, so the draft is listed again as the
+    last act before the caller seals it."""
     version = inventory.version
     for name in missing:
         host.put_new(version, name, Path(directory) / name)
-    if _rel_host.missing_names(host.list(version), inventory.files):
-        raise StepFailed("publish_asset_unavailable")
+    _require_whole_draft(host, inventory)
     for name, digest in sorted(inventory.files.items()):
         _require_bytes(host.read_origin(version, name), digest)
+    _require_whole_draft(host, inventory)
 
 
-def _public_bytes(url: str, get: Get, sleep: Sleep) -> bytes:
+def _require_whole_draft(
+    host: _rel_host.HostAdapter, inventory: release_inventory.Inventory
+) -> None:
+    if _rel_host.missing_names(host.list(inventory.version), inventory.files):
+        raise StepFailed("publish_asset_unavailable")
+
+
+def _public_bytes(version: str, name: str, get: Get, sleep: Sleep) -> bytes:
     for attempt in range(PUBLIC_RETRIES + 1):
         if attempt:
             sleep(RETRY_SECONDS)
         try:
-            data = get(url, hosts=release_net.ASSET_HOSTS, limit=release_net.ASSET_LIMIT)
+            data = release_net.public_asset(version, name, read=get)
         except StepFailed:
             continue
         if data is not None:

@@ -50,11 +50,11 @@ def _no_wheel_notice_check(monkeypatch):
 
 
 REAL_RUN = subprocess.run
-TAG = "native-v0.1.0"
-INPUTS_ARGS = (TAG, "0.1.0", "3.12.16")
-X86 = "decoy_engine_native-0.1.0-cp312-cp312-manylinux_2_28_x86_64.whl"
-ARM = "decoy_engine_native-0.1.0-cp312-cp312-manylinux_2_28_aarch64.whl"
-MAC = "decoy_engine_native-0.1.0-cp312-cp312-macosx_11_0_arm64.whl"
+TAG = "native-v0.2.0"
+INPUTS_ARGS = (TAG, "0.2.0", "3.12.16")
+X86 = "decoy_engine_native-0.2.0-cp312-cp312-manylinux_2_28_x86_64.whl"
+ARM = "decoy_engine_native-0.2.0-cp312-cp312-manylinux_2_28_aarch64.whl"
+MAC = "decoy_engine_native-0.2.0-cp312-cp312-macosx_11_0_arm64.whl"
 # The platform tags each target downloads and matches, written out here and not read from the module.
 PLATFORMS = {
     "linux-x86_64": [f"manylinux_2_{n}_x86_64" for n in range(17, 29)] + ["manylinux2014_x86_64"],
@@ -294,10 +294,10 @@ def test_wheel_closure_custody(rel, inputs, tmp_path, monkeypatch):
     [
         ["decoy_engine_other-0.1.0-cp312-cp312-manylinux_2_28_x86_64.whl"],
         [ARM],
-        ["decoy_engine_native-0.1.0-cp311-cp311-manylinux_2_28_x86_64.whl"],
+        ["decoy_engine_native-0.2.0-cp311-cp311-manylinux_2_28_x86_64.whl"],
         ["decoy_engine_native-0.1.1-cp312-cp312-manylinux_2_28_x86_64.whl"],
-        ["decoy_engine_native-0.1.0-cp312-cp312-manylinux_2_28_x86_64.manylinux2014_x86_64.whl"],
-        [X86, "decoy_engine_native-0.1.0-cp312-cp312-manylinux_2_17_x86_64.whl"],
+        ["decoy_engine_native-0.2.0-cp312-cp312-manylinux_2_28_x86_64.manylinux2014_x86_64.whl"],
+        [X86, "decoy_engine_native-0.2.0-cp312-cp312-manylinux_2_17_x86_64.whl"],
     ],
 )
 def test_native_match_refuses(rel, inputs, tmp_path, unmatched):
@@ -448,7 +448,7 @@ def test_stage_install_is_offline_and_pinned(rel, inputs, tmp_path, monkeypatch)
     (call,) = installs
     py = str(stage / "python" / "bin" / "python3")
     assert call["argv"][:7] == [py, "-I", "-m", "pip", "install", "--isolated", "--no-index"]
-    assert "decoy-engine-native==0.1.0" in call["argv"]
+    assert "decoy-engine-native==0.2.0" in call["argv"]
     assert "decoy-cli[all,otel]==1.0.0" in call["argv"]
     assert MODEL_PIN in call["argv"]
     assert call["env"]["PIP_CONFIG_FILE"] == os.devnull
@@ -604,7 +604,7 @@ def test_run_tool_policy(rel, inputs, tmp_path, monkeypatch):
 
 def test_read_inputs_reads_the_committed_pins(rel):
     pins = rel.read_inputs()
-    assert (pins.native_tag, pins.native_version) == ("native-v0.1.0", "0.1.0")
+    assert (pins.native_tag, pins.native_version) == ("native-v0.2.0", "0.2.0")
     assert pins.python == "3.12.16"
 
 

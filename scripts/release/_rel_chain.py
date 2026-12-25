@@ -40,6 +40,20 @@ def version_from_tag(tag: str) -> str:
     return tag[1:]
 
 
+def tagged_commit(tag: str) -> str:
+    """The commit the local tag ``tag`` names."""
+    version_from_tag(tag)  # the grammar, before the name reaches git
+    return _rel_inputs.git_text(["rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}"])
+
+
+def require_on_main(commit: str) -> None:
+    """``commit`` was once the head of main. First parents only: a commit that came in through a
+    merge never was."""
+    main = ["rev-list", "--first-parent", "refs/remotes/origin/main"]
+    if commit not in _rel_inputs.git_text(main).splitlines():
+        raise StepFailed("release_off_main")
+
+
 def _tree_pyproject(tree: Path, expected: str) -> bool:
     try:
         with (tree / "pyproject.toml").open("rb") as fh:

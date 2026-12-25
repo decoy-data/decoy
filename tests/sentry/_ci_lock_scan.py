@@ -189,6 +189,11 @@ _SHAPE_DOWNLOAD_VALUES = {
     "--abi",
 }
 _PYTHON = re.compile(r"python[0-9.]*")
+# `lock-env` makes a venv with no pip, so a release job installs the build lock with uv, into that
+# venv and nothing else. `commands()` reduces the interpreter path to `python`, so the exact path
+# is read from the step's own text.
+_UV_INSTALL = 'uv pip install --python "$DECOY_VENV/bin/python" '
+_UV_HEAD = ["uv", "pip", "install", "--python", "python"]
 
 
 def _shape_option(
@@ -209,13 +214,16 @@ def _shape_option(
     return None
 
 
-def release_command_shape(cmd: list[str], registered: set[str]) -> str | None:
+def release_command_shape(cmd: list[str], registered: set[str], text: str = "") -> str | None:
     """`install` or `download` when `cmd` is exactly one allowed release-lock command, else None.
     An allowlist, not a parser of every pip option: `pip|python -m pip`, the verb straight after,
     then only --require-hashes, --no-deps, --only-binary :all:, (download only) -d/--platform/
     --python-version/--implementation/--abi with a value, and one `-r <registered lock>`. Each at
-    most once. Any global option, extra word or other flag makes the command not allowed."""
-    if len(cmd) > 3 and _PYTHON.fullmatch(base(cmd[0])) and cmd[1:3] == ["-m", "pip"]:
+    most once. Any global option, extra word or other flag makes the command not allowed. The one
+    other form is `install` through `_UV_INSTALL`, when the step's ``text`` starts with it."""
+    if cmd[: len(_UV_HEAD)] == _UV_HEAD and text.startswith(_UV_INSTALL):
+        i = 2
+    elif len(cmd) > 3 and _PYTHON.fullmatch(base(cmd[0])) and cmd[1:3] == ["-m", "pip"]:
         i = 3
     elif cmd and is_pip(base(cmd[0])):
         i = 1
@@ -224,6 +232,8 @@ def release_command_shape(cmd: list[str], registered: set[str]) -> str | None:
     if i >= len(cmd) or cmd[i] not in {"install", "download"}:
         return None
     verb, rest, seen, k = cmd[i], cmd[i + 1 :], [], 0
+    if cmd[: len(_UV_HEAD)] == _UV_HEAD:
+        rest = cmd[len(_UV_HEAD) :]
     while k < len(rest):
         used = _shape_option(rest, k, verb, registered)
         if used is None or used[0] in seen:
@@ -408,12 +418,18 @@ def _event_if(event: str | None, op: str) -> str:
     return f"github.event_name {op} '{event}'"
 
 
-def _release_command(cmd: list[str], policy: dict[str, Any]) -> tuple[bool, list[str], list[str]]:
+def _release_command(
+    cmd: list[str], policy: dict[str, Any], text: str
+) -> tuple[bool, list[str], list[str]]:
     """One command's release-lock handling: (handled, findings, gates). A command that names a
     release lock or runs `pip download` but is not an allowed shape is a finding and provides
     no gate; a `pip download` or such an install needs nothing further from the generic path."""
     registered = {v for k, v in policy["locks"].items() if k.startswith(RELEASE_LOCK_PREFIX)}
-    bad = _mentions_release_lock(cmd, policy) and not release_command_shape(cmd, registered)
+    # The uv form installs the build tools only, so it may name no other release lock.
+    if cmd[: len(_UV_HEAD)] == _UV_HEAD:
+        registered = {policy["locks"]["release_build"]}
+    shape = release_command_shape(cmd, registered, " ".join(code_lines(text)))
+    bad = _mentions_release_lock(cmd, policy) and not shape
     out = ["a release-lock command is not one of the allowed pip command shapes"] if bad else []
     gate, found = release_download_gate(cmd, policy)
     if gate:
@@ -459,7 +475,7 @@ def _step_findings(
             tool = cmd[list(map(base, cmd)).index(FETCH_SCRIPT) + 1 :][:1]
             if not tool or tool[0] not in {t["name"] for t in policy.get("binary_tool", [])}:
                 out.append(f"{FETCH_SCRIPT} names a tool the policy does not register")
-        handled, rel_out, rel_gates = _release_command(cmd, policy)
+        handled, rel_out, rel_gates = _release_command(cmd, policy, text)
         out += rel_out
         gates += rel_gates
         if handled:

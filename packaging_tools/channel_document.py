@@ -169,6 +169,15 @@ def read_live(get: Getter, *, previous_pin: Callable[[str], str] | None = None) 
     return Live(document, signature, previous_pem, prior)
 
 
+def check_live_sshsig(get: Getter, live: Live) -> None:
+    """The site also serves the SSHSIG of the live document. `install.sh` uses it on a host
+    without OpenSSL 3, so a watch that skips it can be green while those installs fail."""
+    sshsig = _fetch(get, vd.DEFAULT_URL + _SSHSIG, _SIGNATURE_LIMIT)
+    public_pem = live.signer_pem or candidate.committed_pins().main_pem
+    if sshsig is None or not signed_by(live.document, live.signature, sshsig, public_pem):
+        refuse_unreadable()
+
+
 def _read_channel(directory: Path) -> dict[str, bytes]:
     files: dict[str, bytes] = {}
     for name in (_NAME, *(_NAME + suffix for suffix in candidate.SIDECARS)):
