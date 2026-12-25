@@ -64,7 +64,7 @@ def test_the_committed_backup_pin_is_a_placeholder_or_a_key_the_release_check_ac
     assert release_key.BACKUP_PLACEHOLDER_MARKER == BACKUP_MARK
     if BACKUP_MARK in text:
         return
-    # The owner has committed the real key: it must be a one-file change that the release check
+    # The real key is committed: it must be a one-file change that the release check
     # accepts (UK2a relaxes this test so that commit does not have to touch it).
     from decoy.distribution import key_rotation
 
@@ -320,7 +320,7 @@ def test_gitattributes_keeps_key_files_byte_exact():
         assert (pattern, "text", "eol=lf") in rules, pattern
 
 
-# ---------------------------------------------------- unknown-OID keys never escape (Dennis M1)
+# ---------------------------------------------------- unknown-OID keys never escape
 def _unknown_oid_pem() -> str:
     import base64
 
@@ -377,7 +377,7 @@ def test_a_trust_state_with_an_unknown_oid_main_key_is_the_fixed_refusal(tmp_pat
         trust_state.read_trust_state(tmp_path)
 
 
-# ------------------------------------------- one loader behind both pins (Codex, class 8)
+# ------------------------------------------- one loader behind both pins
 MAIN_MARK = release_key.PLACEHOLDER_MARKER
 _KEYS = {
     "main": SimpleNamespace(

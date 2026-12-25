@@ -315,7 +315,7 @@ def test_profile_negative_control_sentinel_present_in_csv(sentinel_csv: Path) ->
 
 
 # ---------------------------------------------------------------------------
-# --rows: real row bounding (HIGH-1)
+# --rows: real row bounding
 # ---------------------------------------------------------------------------
 
 
@@ -377,7 +377,7 @@ def test_profile_default_rows_limits_row_count(large_csv: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# dtype inference for CSV (MEDIUM-1)
+# dtype inference for CSV
 # ---------------------------------------------------------------------------
 
 

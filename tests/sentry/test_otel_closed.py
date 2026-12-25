@@ -4,7 +4,7 @@ AST over `src/decoy`. `opentelemetry` is imported only by `src/decoy/telemetry.p
 it no span call omits `record_exception=False, set_status_on_exception=False`, status is a
 bare `StatusCode.ERROR`/`OK`, nothing records exceptions, events or links, installs a global
 provider, reads `OTEL_*` through the SDK, shuts the provider down, or sends through a
-`requests.Session` (which resolves redirects and reads the body, Codex f30r3 V1-1); every
+`requests.Session` (which resolves redirects and reads the body); every
 adapter `.send(` streams. Each rule has a seeded fixture under fixtures/otel_closed/.
 """
 

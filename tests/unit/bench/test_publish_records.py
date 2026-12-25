@@ -1,4 +1,4 @@
-"""PERF-GUIDE S3, orchestrator round 1: a recorded attempt must be exactly what the harness writes.
+"""PERF-GUIDE S3: a recorded attempt must be exactly what the harness writes.
 
 The publisher checks the whole record before it reduces anything: one warmup then five timed
 runs, one observed route, the candidate's identity on every invocation, positive input bytes.

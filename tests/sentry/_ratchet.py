@@ -6,13 +6,13 @@ exactly one baseline path. ``check`` compares the working tree with a base commi
 findings; an empty list means the ratchet holds. An entry that carries a numeric ceiling
 (``max``, ``count`` or ``sites``, each on its own) may keep or lower it, never raise or drop it (see
 ``max_raised``); one that carries a ``min`` may keep or raise it, never lower or drop it (see
-``min_lowered``). An owner-approved raise or lowering names the key in an ``approved_growth`` row
+``min_lowered``). An approved raise or lowering names the key in an ``approved_growth`` row
 that is new in the diff. The keys of a ``GUARD_KEYS`` baseline are guards: dropping one needs the
 same approval (see ``ratchet/_bounds.py``). Messages carry ids, paths and keys only. ``load_allowlist`` is the one reader a
 sentry uses for its allowlist: the registered baseline JSON, which is the only copy.
 
 Growth has one recorded path: a registry row may list ``approved_growth`` entries, each an exact
-key and a dated owner decision ``owner YYYY-MM-DD <text>``. Ported from decoy-engine
+key and a dated decision ``decided YYYY-MM-DD <text>``. Ported from decoy-engine
 ``tests/sentry/_ratchet.py`` (``DECISION``, ``parse_approvals`` and the stale-row check) and its
 ``scripts/dev/sentry_registry.toml`` rows. A listed key may be added; a pattern, a bad decision, or
 a key the baseline does not hold is a finding.
@@ -174,7 +174,7 @@ def parse_approvals(text: str) -> tuple[dict[str, dict[str, str]], list[str]]:
     """``{sentry id: {key: decision}}`` from ``approved_growth`` rows, and findings for bad rows.
 
     A row is ``{ key, decision }``; the key compares exactly (no glob or prefix) and the decision
-    must name a dated owner decision. Growth of a baseline passes only through a row here.
+    must name a dated decision. Growth of a baseline passes only through a row here.
     """
     out: dict[str, dict[str, str]] = {}
     findings: list[str] = []

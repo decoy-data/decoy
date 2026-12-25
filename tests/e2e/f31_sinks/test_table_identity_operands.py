@@ -1,4 +1,4 @@
-"""Round 11d: the identity rule at the operands the first round-11 pass left open.
+"""The identity rule at the operands `test_table_identity_admission.py` does not reach.
 
 Rules consulted: universal, testing, cross-cutting-concerns, recurring-defects.
 

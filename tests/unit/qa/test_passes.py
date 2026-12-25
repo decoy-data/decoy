@@ -442,7 +442,7 @@ def test_preflight_refuses_a_platform_the_sandbox_does_not_run(
         run_preflight(world, Node(world["tmp"]), token)
 
 
-# Codex R1 regressions ---------------------------------------------------------------------------
+# Regressions ------------------------------------------------------------------------------------
 
 
 def test_the_context_init_writes_names_the_testers_corpus_item(world: dict[str, Path]) -> None:
@@ -547,7 +547,7 @@ def test_the_runbook_names_the_real_preflight_command_and_a_private_token_folder
     assert "chmod 700 ~/.config/decoy-qa" in text
 
 
-# Codex R2 regressions ---------------------------------------------------------------------------
+# More regressions -------------------------------------------------------------------------------
 
 
 def two_item_spec(world: dict[str, Path]) -> passes.PassSpec:

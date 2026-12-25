@@ -10,8 +10,8 @@ the exact CLI helper functions `decoy run` / `decoy scan` call
 (config loading, source loading, mask-secret validation, output writing) so
 `import decoy; decoy.mask(...)` walks the SAME engine path as the CLI --
 same determinism, same keyed-secret fail-closed gate -- never a
-reimplementation of masking or scanning. See CLAUDE.md: "the CLI is a thin
-wrapper around decoy-engine; all data logic lives in the engine."
+reimplementation of masking or scanning. See CONTRIBUTING.md, "Engineering rules":
+data behavior belongs in the engine.
 
     decoy.mask(...)  wraps decoy_engine.run_pipeline  (the call `decoy run`
                       makes for non-chunked runs).

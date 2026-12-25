@@ -1,4 +1,4 @@
-"""fsck never follows a linked library folder out of the root (review round 1 on #210, item 5).
+"""fsck never follows a linked library folder out of the root (#210).
 
 Each cell plants a link from a library folder to a folder outside the root that holds a file
 fsck would act on (an old temp, a corrupt object, a dangling ref), runs check and repair, and

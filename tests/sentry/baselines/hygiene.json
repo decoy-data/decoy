@@ -325,10 +325,6 @@
    "count": 1,
    "reason": "existing review history lines, swept by the content slices"
   },
-  "src/decoy/api.py::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
   "src/decoy/cli/_token_vault.py::agent-name": {
    "count": 1,
    "reason": "existing review history lines, swept by the content slices"
@@ -337,208 +333,16 @@
    "count": 1,
    "reason": "existing review history lines, swept by the content slices"
   },
-  "src/decoy/cli/exit_codes.py::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "src/decoy/cli/gate/_layers.py::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "src/decoy/cli/library/_errors.py::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "src/decoy/cli/library/_export.py::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "src/decoy/cli/library/_exporting.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "src/decoy/cli/library/_paths.py::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "src/decoy/cli/library/_run_records.py::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "src/decoy/cli/preflight/_capacity.py::agent-name": {
-   "count": 2,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "src/decoy/cli/preflight/_capacity.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "src/decoy/cli/report/__init__.py::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "src/decoy/cli/run/_errors.py::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
   "src/decoy/cli/validate.py::agent-name": {
    "count": 1,
    "reason": "existing review history lines, swept by the content slices"
-  },
-  "src/decoy/distribution/installer.py::owner-name": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "src/decoy/distribution/release_identity.py::owner-addressed": {
-   "count": 2,
-   "reason": "existing owner text lines, swept by the content slices"
   },
   "src/decoy/distribution/release_identity.py::owner-tag": {
    "count": 1,
    "reason": "existing owner text lines, swept by the content slices"
   },
-  "src/decoy/distribution/selfcheck.py::owner-name": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "src/decoy/distribution/targets.py::owner-name": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "tests/e2e/cli_fmt/test_credential_paths.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/delivery_sink/test_sink_batch_fixes.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/delivery_sink/test_sink_batch_identity.py::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/delivery_sink/test_sink_batch_round2.py::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/delivery_sink/test_sink_batch_round2.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/delivery_sink/test_sink_remediation.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/delivery_sink/test_sink_round2.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/delivery_sink/test_sink_round3.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
   "tests/e2e/f31_canary/tables.toml::owner-addressed": {
    "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "tests/e2e/f31_sinks/test_compile_explain_names.py::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/first_user/test_fit_rows.py::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "tests/e2e/init_scan/test_scaffold.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/init_scan/test_scaffold_sources.py::agent-name": {
-   "count": 2,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/library/test_library_export.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/library/test_library_export.py::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "tests/e2e/library/test_library_l4b_review.py::gate-round": {
-   "count": 2,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/library/test_library_ref_review.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/library/test_scan_save.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/library/test_scan_save.py::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "tests/e2e/pre_scan_run/test_run_pre_scan.py::agent-name": {
-   "count": 2,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/project_layout/test_shared_destination_parity.py::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/run_stream/test_chunked_on_pipeline.py::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/test_demo_command.py::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/test_fit_command.py::agent-name": {
-   "count": 2,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/test_info_native.py::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/test_input_refusals.py::agent-name": {
-   "count": 2,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/test_mask_api_native.py::agent-name": {
-   "count": 2,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/test_plan_command.py::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/test_preflight_capacity.py::agent-name": {
-   "count": 6,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/test_preflight_capacity.py::gate-round": {
-   "count": 4,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/test_run_native.py::agent-name": {
-   "count": 2,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/test_unmask_command.py::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/e2e/test_validate_gate.py::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "tests/sentry/_ratchet.py::owner-addressed": {
-   "count": 2,
    "reason": "existing owner text lines, swept by the content slices"
   },
   "tests/sentry/allowlist-before.json::owner-addressed": {
@@ -561,32 +365,12 @@
    "count": 1,
    "reason": "existing owner text lines, swept by the content slices"
   },
-  "tests/sentry/defects/test_kind_canary.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/sentry/io_policy/outbound/test_outbound_choke_point.py::agent-name": {
-   "count": 2,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/sentry/io_policy/test_library_fs.py::gate-round": {
-   "count": 2,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/sentry/io_policy/test_library_writer.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/sentry/io_policy/test_library_writer.py::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
   "tests/sentry/layout/_no_infer_scan.py::owner-tag": {
    "count": 1,
    "reason": "existing owner text lines, swept by the content slices"
   },
   "tests/sentry/ratchet/_integrity.py::owner-addressed": {
-   "count": 2,
+   "count": 1,
    "reason": "existing owner text lines, swept by the content slices"
   },
   "tests/sentry/ratchet/test_bounds.py::owner-tag": {
@@ -605,10 +389,6 @@
    "count": 1,
    "reason": "existing owner text lines, swept by the content slices"
   },
-  "tests/sentry/release/test_bundle_licences.py::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
   "tests/sentry/release/test_decision_grammar.py::owner-tag": {
    "count": 9,
    "reason": "existing owner text lines, swept by the content slices"
@@ -621,161 +401,21 @@
    "count": 1,
    "reason": "existing owner text lines, swept by the content slices"
   },
-  "tests/sentry/run/test_no_subset_edit.py::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "tests/sentry/run/test_no_subset_edit.py::owner-tag": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "tests/sentry/test_otel_closed.py::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
   "tests/sentry/test_ratchet_check.py::owner-tag": {
    "count": 4,
    "reason": "existing owner text lines, swept by the content slices"
-  },
-  "tests/sentry/test_report_raw_value_isolation.py::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/sentry/test_scan_reader.py::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "tests/unit/bench/test_fixtures.py::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/bench/test_publish.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/distribution/test_release_pins_and_custody.py::agent-name": {
-   "count": 2,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/distribution/test_sign_release_rotation.py::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/library/test_facade.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/library/test_fsck_codes.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/library/test_fsck_links.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/library/test_fsck_review.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/library/test_index_failures.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/library/test_object_names.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/library/test_paths.py::owner-addressed": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "tests/unit/library/test_policy.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/library/test_read_safety.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/library/test_refs.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/library/test_scratch_review.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/library/test_store.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/qa/test_passes.py::agent-name": {
-   "count": 2,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/qa/test_runner.py::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/qa/test_runner.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/qa/test_runner_r2.py::agent-name": {
-   "count": 5,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/qa/test_runner_r2.py::gate-round": {
-   "count": 6,
-   "reason": "existing review history lines, swept by the content slices"
   },
   "tests/unit/release/test_readiness_check.py::owner-name": {
    "count": 1,
    "reason": "existing owner text lines, swept by the content slices"
   },
   "tests/unit/release/test_release_identity.py::owner-addressed": {
-   "count": 2,
+   "count": 1,
    "reason": "existing owner text lines, swept by the content slices"
   },
   "tests/unit/release/test_release_identity.py::owner-tag": {
    "count": 4,
    "reason": "existing owner text lines, swept by the content slices"
-  },
-  "tests/unit/test_atomic.py::gate-round": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/test_bundled_examples.py::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/test_display.py::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/test_distribution.py::agent-name": {
-   "count": 4,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/test_distribution.py::owner-name": {
-   "count": 1,
-   "reason": "existing owner text lines, swept by the content slices"
-  },
-  "tests/unit/test_gate_layers.py::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/test_native_gate.py::agent-name": {
-   "count": 2,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/test_outbound.py::agent-name": {
-   "count": 2,
-   "reason": "existing review history lines, swept by the content slices"
-  },
-  "tests/unit/test_release_smoke_workflow.py::agent-name": {
-   "count": 1,
-   "reason": "existing review history lines, swept by the content slices"
   }
  },
  "sentry_id": "hygiene"

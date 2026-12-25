@@ -92,7 +92,7 @@ def _runnable(kind: str) -> CanaryCase:
 
 
 def test_an_empty_placeholder_fixture_file_covers_nothing(tmp_path: Path) -> None:
-    """Review round 1 on #210, DESIGN 10: coverage comes from the case registry, never a file."""
+    """#210: coverage comes from the case registry, never a file."""
     (tmp_path / "test_canary_sample_run.py").write_text("", encoding="utf-8")
     rows = tuple(p for p in PENDING_ALLOWLIST if p.kind != "sample-run")
     found = findings(records.registered_kinds(), rows, CASES)

@@ -77,7 +77,7 @@ def test_the_opened_value_is_the_checked_value() -> None:
 
 
 def test_a_plain_start_loads_no_network_module() -> None:
-    """Dennis r1 M2: `decoy --version` must not import urllib.request, ssl or `_outbound`."""
+    """`decoy --version` must not import urllib.request, ssl or `_outbound`."""
     code = (
         "import sys\n"
         "from typer.testing import CliRunner\n"
@@ -92,7 +92,7 @@ def test_a_plain_start_loads_no_network_module() -> None:
 
 
 def test_purpose_and_rules_are_one_registry() -> None:
-    """Codex D2: the `Purpose` literal and the `_RULES` keys cannot drift apart."""
+    """The `Purpose` literal and the `_RULES` keys cannot drift apart."""
     import typing
 
     assert set(typing.get_args(_outbound.Purpose)) == set(_outbound._RULES)

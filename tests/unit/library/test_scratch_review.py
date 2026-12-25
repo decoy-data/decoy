@@ -1,11 +1,11 @@
-"""Scratch review fixes (review round 1 on #214).
+"""Scratch regressions (#214).
 
 V1 1: `delete_scratch` never follows a linked `scratch/` (or a link inside it) out of the
 scratch area: with `.decoy/scratch` linked to `library/`, deleting `scratch/objects` used to
 delete every record. All of it goes through `cli/library/_fs.py`; each cell plants the link and
 proves nothing outside changed.
 
-DESIGN 2: a library at any `--library DIR` gets `DIR/.gitignore` and `DIR/.gitattributes` once,
+A library at any `--library DIR` gets `DIR/.gitignore` and `DIR/.gitattributes` once,
 only when absent, from the one writer `decoy.cli.io` owns, and `prepare()` warnings reach the
 allocation's caller.
 """

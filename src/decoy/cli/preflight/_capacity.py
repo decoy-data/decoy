@@ -43,7 +43,7 @@ def _file_sources_missing_on_disk(raw: dict[str, Any], base_dir: Path) -> bool:
             path = base_dir / path
         if not path.is_file():
             return True
-        # Present but UN-OPENABLE counts too (Codex re-gate MEDIUM): a
+        # Present but UN-OPENABLE counts too: a
         # permission-denied file opens-then-fails, and `estimate_job_capacity`
         # -> `profile_source` opens the source, so with the broad catch removed
         # (R3) it would crash the command. Skip the estimate; Step 4's
@@ -89,7 +89,7 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
     "capacity: OK" here says nothing about that. See the module docstring's
     "OOM checker v1" note.
 
-    R3 (Codex P1-2): `estimate_job_capacity` returns a typed verdict
+    R3: `estimate_job_capacity` returns a typed verdict
     (`UNKNOWN` for expected indeterminacy) or raises. A plan the engine
     rejects (`PlanCompileError`) becomes a `capacity.plan_uncompilable` FAIL;
     any other exception is a real defect and propagates, since folding it
@@ -202,7 +202,7 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
         return
 
     if estimate.verdict is CapacityVerdict.FIT and estimate.warned:
-        # Round-4: FIT no longer means "clears the build-floor budget" -- it
+        # FIT no longer means "clears the build-floor budget" -- it
         # means "no hard impossibility detected". `warned=True` marks an
         # adverse build-floor prediction (relation-build only; excludes
         # resident inputs, accumulated outputs, and ingestion peak); render

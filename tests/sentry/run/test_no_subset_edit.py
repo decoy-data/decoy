@@ -5,7 +5,7 @@ change what the engine hashes and stamps. The scan fails on, anywhere under `src
 a store, delete or `pop`/`setdefault`/`update` of the key "subset", a dict display or a
 `dict(..., subset=...)` call that sets it, and a dict comprehension that filters it out. The one
 exemptions are two. The `--json` output dict, by file and function (`cli/run/_render.py`,
-`finish`). And, by file and node kind (owner decision, 2026-11-19), the Decoy language compiler
+`finish`). And, by file and node kind (decided 2026-11-19), the Decoy language compiler
 `lang/_subset.py`, which builds the `subset` block from `.decoy` source: there a store
 (`config["subset"] = ...`) or a dict display with the key is allowed. `pop`, `setdefault`,
 `update`, delete, `subset=` keywords and filtering comprehensions stay banned there too.
@@ -33,7 +33,7 @@ def _is_key(node: ast.AST | None) -> bool:
 
 # The one store of the key that is not a config edit: `--json` output, in `finish`.
 OUTPUT_OWNER = ("cli/run/_render.py", "finish")
-# The one file that builds a subset block from `.decoy` source (owner 2026-11-19). It may store
+# The one file that builds a subset block from `.decoy` source (decided 2026-11-19). It may store
 # the key and write a dict display with it, nothing else.
 BUILDER_FILE = "lang/_subset.py"
 

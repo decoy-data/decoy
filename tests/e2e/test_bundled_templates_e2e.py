@@ -1,6 +1,6 @@
 """Every bundled template must validate AND run, end to end.
 
-Audit H5 regression net (2026-06-12): 3 of the 5 shipped templates
+Regression net (2026-06-12): 3 of the 5 shipped templates
 (hipaa/pci/gdpr) crashed at `decoy run` with provider_not_poolable while
 `decoy validate` exited 0 -- the compliance starters were dead on
 arrival and nothing in CI exercised them against data. These cells

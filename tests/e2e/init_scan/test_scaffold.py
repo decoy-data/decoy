@@ -419,7 +419,7 @@ def test_the_url_predicate_reads_offset_zero_only() -> None:
     assert not is_uri("dir/s3://part") and not is_uri("people.csv")
 
 
-# --- review round 1 ------------------------------------------------------------------------------
+# --- regressions ---------------------------------------------------------------------------------
 
 
 def _all_text(result) -> str:

@@ -12,7 +12,7 @@ rebuilds nothing). Its envelope links one way to the evidence record of the same
 stored: an id hashes its links, so a later record can never be linked from an earlier one.
 
 A scan's record (`store_scan_set`, `decoy scan --save`) goes through the same write path, but it is
-opt-in: a plain `decoy scan` writes nothing (owner answer OQ-8, 2026-12-10).
+opt-in: a plain `decoy scan` writes nothing (decided 2026-12-10).
 
 Records are on by default (4.16): `--no-library` or `DECOY_LIBRARY=off` skips them. A store that
 fails never fails the run (4.17): `store_evidence` returns a coded outcome for the caller to warn

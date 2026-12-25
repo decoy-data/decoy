@@ -1,6 +1,6 @@
 """`decoy scan --save`: a scan as a value-free record in the library (1.1a L2, row 36).
 
-Saving is opt-in (owner answer OQ-8, 2026-12-10). A saved record keeps field names, so a delimited
+Saving is opt-in (decided 2026-12-10). A saved record keeps field names, so a delimited
 file is accepted only with declared names (`--no-header --column-names`, plan 8.2), and every
 check here runs before the scan reads a file. Cell text in these fixtures is a canary.
 """
@@ -413,7 +413,7 @@ def test_save_and_detail_together_keep_the_record_value_free(project: Path) -> N
     assert (project / DECOY_DIR / "scratch").is_dir()
 
 
-# -- review round 1 fixes ---------------------------------------------------------------
+# -- more regressions -------------------------------------------------------------------
 
 
 def test_a_url_in_the_library_env_is_refused_and_never_printed(project: Path) -> None:

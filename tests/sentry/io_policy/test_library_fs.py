@@ -2,7 +2,7 @@
 
 Following a link out of the library on delete, write or read was found four times (#210 repair,
 #214 scratch delete, #215 ref write, #219 prune and clean), and once more through checks that
-read the filesystem directly (#210 round 2: `Path.is_dir()` on `library/`, `is_file()` on an
+read the filesystem directly (#210: `Path.is_dir()` on `library/`, `is_file()` on an
 object, the SQLite index opened by path). The fix is one module that checks every path
 component with `lstat` and refuses anything outside the root; this sentry keeps every other
 module in the package, at any depth, from going around it.
@@ -279,8 +279,8 @@ def test_a_seeded_module_at_any_depth_fails_the_rule() -> None:
     assert found.get("_seeded3.py") == [(2, "open_private")]
 
 
-# Review round 2 on #210 (fix 1): the round-1 seeds that were dropped, and one seed per spelling
-# added in round 2. Each line in `bad` must be a hit; nothing in `fine` may be.
+# #210: the first seeds that were dropped, and one seed per spelling
+# added later. Each line in `bad` must be a hit; nothing in `fine` may be.
 SEEDED_ROUND2 = """
 import io
 import os
@@ -354,7 +354,7 @@ def test_the_scan_fires_on_every_round2_seed() -> None:
     ]
 
 
-# Review round 3 on #210: one seed for each registry spelling no seed exercised yet. Each is
+# #210: one seed for each registry spelling no seed exercised yet. Each is
 # planted alone in a module of the package and must fail the rule on its own.
 @pytest.mark.parametrize(
     ("source", "spelling"),

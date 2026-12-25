@@ -4,7 +4,7 @@ The CLI selects records, puts their raw verified envelopes in link order, adds t
 writes the codec's lines through the atomic writer; stripping, link remapping and ids are the
 codec's (`records.export_lines`).
 
-Owner decision (2026-11-12): accept the codec's behavior. A default export WITHHOLDS records this
+Decided 2026-11-12: accept the codec's behavior. A default export WITHHOLDS records this
 version cannot strip (an unknown kind, or a payload with fields this version does not know) and
 names them in the header's `withheld_records`; `--keep-paths` exports every record byte for byte.
 L4b-export-newer, -unknown and -closure are rewritten to that behavior; -import, -remap and
@@ -280,7 +280,7 @@ def test_export_refuses_an_unknown_ref(root: Path, tmp_path: Path) -> None:
     assert result.exit_code == EXIT_INPUT and not out.exists()
 
 
-# -- review round 3 on #219: filters choose starting records; the export is always closed -------
+# -- #219: filters choose starting records; the export is always closed -------------------------
 
 
 def _links_outside(lines: list[Any]) -> int:
