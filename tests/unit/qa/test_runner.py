@@ -454,7 +454,7 @@ def test_the_replay_refuses_an_index_that_does_not_match_its_case(world, tmp_pat
         runner.replay(case_file.stem, index, bundle(tmp_path) / "decoy", good(world))
 
 
-# Review round 1 (Codex R1 at 3e3b8e73) --------------------------------------------------------
+# Regressions -----------------------------------------------------------------------------------
 
 PAIR = ["mask-chunked-threads-output-equal"]
 

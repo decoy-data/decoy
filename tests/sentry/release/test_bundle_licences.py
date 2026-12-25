@@ -39,7 +39,7 @@ PERMISSIVE = frozenset(
         "Zlib",
     }
 )
-# What a row may carry with no owner decision: PERMISSIVE and the ids the reviewer recorded. This is a
+# What a row may carry with no separate decision: PERMISSIVE and the ids the reviewer recorded. This is a
 # literal copy of `stage_licences.NO_DECISION`; the two must match, so widening it is a visible edit.
 NO_DECISION = PERMISSIVE | {
     "BSD-3-Clause-LBNL",  # xsf (scipy)

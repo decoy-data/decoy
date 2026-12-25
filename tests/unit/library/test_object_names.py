@@ -1,4 +1,4 @@
-"""One object name-to-id rule (review round 1 on #210, DESIGN 7).
+"""One object name-to-id rule (#210).
 
 `_paths.object_entries` is the one walk of `objects/` and `_paths.id_from_name` the one rule from
 a fan folder and file name to a record id; the index, fsck and the store's prefix lookup all

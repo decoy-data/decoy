@@ -1,4 +1,4 @@
-"""AC1d round 4: the CI line comes from the raw key, and the raw key is never printed.
+"""AC1d: the CI line comes from the raw key, and the raw key is never printed.
 
 A target named `sales orders` is a valid key that the display rule withholds. The finding keeps
 its original segments privately, so `decoy ci check` still puts the annotation on the key's line.

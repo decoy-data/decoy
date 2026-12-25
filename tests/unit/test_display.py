@@ -1,4 +1,4 @@
-"""AC1d round 4: one display rule and a structured location, so no sink cuts a joined string.
+"""AC1d: one display rule and a structured location, so no sink cuts a joined string.
 
 A key can hold a dot or a comma, so a location is built from its segments. Each sink takes a `Loc`
 and refuses a plain string; the language diagnostics check each scalar once and each list element
@@ -121,14 +121,14 @@ def test_the_convert_error_text_and_diagnostic_show_the_checked_path() -> None:
     assert err.diagnostic.code == "lang.not_convertible"
 
 
-# -- F31 combined slice, Codex round 1 ------------------------------------------------------
+# -- F31 combined slice ---------------------------------------------------------------------
 
 BEARER = "Bearer abcdef.abcdefghijklmnop"
 TOKEN_KEY = "abcdef.abcdefghijklmnop"
 
 
 def test_name_slot_withholds_a_word_the_location_rule_withholds() -> None:
-    """Finding 4: one rule for slots and locations. Mutation: drop the `shown` check."""
+    """One rule for slots and locations. Mutation: drop the `shown` check."""
     from decoy_engine.safe_output import SafeText
 
     from decoy._safe_slots import name_slot
@@ -152,7 +152,7 @@ def test_name_slot_does_not_raise_under_the_strict_switch() -> None:
 
 @pytest.mark.parametrize("key", [TOKEN_KEY, f".{TOKEN_KEY}", f"[0]{TOKEN_KEY}"])
 def test_parse_consumes_a_declared_key_whole_before_its_punctuation(key: str) -> None:
-    """Finding 3 (b). Mutation: skip a leading `.` or `[n]` before the declared-name match."""
+    """Mutation: skip a leading `.` or `[n]` before the declared-name match."""
     config = {"sources": {key: {"type": "x"}}}
     loc = Loc.parse(f"sources.{key}.type", config)
     assert loc is not None and str(loc) == f"sources.{WITHHELD}.type"
@@ -161,7 +161,7 @@ def test_parse_consumes_a_declared_key_whole_before_its_punctuation(key: str) ->
 
 
 def test_one_tokenizer_serves_parse_and_the_config_place_walk() -> None:
-    """Finding 7: `config_place` builds its `Loc` through `Loc.tokenize`, not a copy of it."""
+    """`config_place` builds its `Loc` through `Loc.tokenize`, not a copy of it."""
     import inspect
 
     from decoy.cli.gate import _place

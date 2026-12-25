@@ -453,7 +453,7 @@ def test_missing_child_fields_fail():
     ]
 
 
-# Finding 3: both values must come from `auto`, not from a flag or a config.
+# Both values must come from `auto`, not from a flag or a config.
 
 
 @pytest.mark.parametrize("field", ["max_memory_source", "threads_source"])
@@ -463,7 +463,7 @@ def test_a_source_other_than_auto_fails(field):
     assert lim.check_resources(sc.CLASSES["Small"], resources, bundle) == [field]
 
 
-# Finding 4: values compare as JSON integers, so a float or a bool never equals an int.
+# Values compare as JSON integers, so a float or a bool never equals an int.
 
 
 def test_a_float_or_bool_child_value_fails():

@@ -182,7 +182,7 @@ class TestFourCapacityStates:
         # fixture. But the fixture IS out-of-core-compatible, and a real
         # `decoy run` (byte-estimate routing on by default) can ignore that
         # threshold and route it to out-of-core-FK regardless of size
-        # (Codex P1-1 gate finding) -- so preflight must not claim "not
+        # -- so preflight must not claim "not
         # applicable" here (a false "fine"). It renders the engine's
         # UNKNOWN verdict as "not checked" instead.
         config_path = _write_config(tmp_path)
@@ -232,7 +232,7 @@ class TestFourCapacityStates:
         assert "OK" in result.output
 
     def test_warned_exits_ok_not_capacity(self, tmp_path: Path, low_threshold) -> None:
-        # ROUND-4 (engine `fix/ooc-preflight-overreject-recalibration`): the
+        # Engine `fix/ooc-preflight-overreject-recalibration`: the
         # build-floor gate is now advisory, so this 300k-row parent -- large
         # enough to push its ~65 MB floor just over the ~64 MB cap (the
         # `_MIN_BUDGET_BYTES` 64 MiB budget's decimal cap), an over-cap advisory
@@ -271,7 +271,7 @@ class TestFourCapacityStates:
 
 
 class TestUnexpectedEstimatorExceptionPropagates:
-    """Codex P1-2 (item 2): an unexpected exception from
+    """An unexpected exception from
     `estimate_job_capacity` must PROPAGATE out of `decoy preflight` (R3),
     never degrade to a WARN that lets the command report a false pass.
 
@@ -317,7 +317,7 @@ class TestUnexpectedEstimatorExceptionPropagates:
 
 class TestJsonEnvelope:
     def test_warned_json_status_is_warn_not_fail(self, tmp_path: Path, low_threshold) -> None:
-        # ROUND-4: this 300k-row shape used to be a fail/INSUFFICIENT; the
+        # This 300k-row shape used to be a fail/INSUFFICIENT; the
         # build-floor gate is now advisory, so the JSON envelope reports a
         # "warn" status (both at the top-level `capacity` block and the
         # matching `checks` entry) with a null `code` (no refusal fired),
@@ -346,7 +346,7 @@ class TestJsonEnvelope:
         # TestRealFanInIsReachable` for a real 67-distinct-parent topology
         # that drives it). This test instead pins the CLI's rendering of a
         # PROPAGATED fan-in ExecutionError from `estimate_job_capacity` (the
-        # code path added alongside the engine's round-4 change) against a
+        # code path added alongside the engine's recalibration) against a
         # small, deterministic double of the estimator boundary.
         import decoy_engine.execution as engine_exec
         from decoy_engine import ExecutionError
@@ -400,8 +400,8 @@ class TestRelativeSourcePath:
         # `decoy run` does (R2). The sources exist under tmp_path, so Step 4
         # passes, capacity resolves the same files and reports OK, and the
         # overall exit is clean -- previously Step 4 resolved against CWD and
-        # could spuriously report the relative path missing (Codex re-gate
-        # MEDIUM: that asymmetry let a genuinely-missing source pass Step 4
+        # could spuriously report the relative path missing (that
+        # asymmetry let a genuinely-missing source pass Step 4
         # while capacity skipped it, exiting 0 on a job `decoy run` would fail).
         config_path = _write_config(tmp_path, relative_paths=True)
         result = _run_preflight(config_path, json_mode=True)
@@ -414,7 +414,7 @@ class TestRelativeSourcePath:
     def test_relative_source_missing_in_yaml_dir_fails_even_if_cwd_has_namesake(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # Regression (Codex re-gate MEDIUM, reproduced): a relative source that
+        # Regression: a relative source that
         # is MISSING in the YAML directory must FAIL Step 4 and produce a
         # non-zero exit, even when a same-named file exists in the process CWD.
         # Before the fix, Step 4 resolved against CWD (found the namesake ->
@@ -456,7 +456,7 @@ class TestUnreadableSource:
     def test_unreadable_source_does_not_crash_preflight(
         self, tmp_path: Path, low_threshold
     ) -> None:
-        # Regression (dennis + Codex re-gate MEDIUM): a source that exists but
+        # Regression: a source that exists but
         # is unreadable must NOT crash the command. The capacity guard skips it
         # (its `profile_source` read would raise, and the broad catch is gone
         # for R3), so preflight reports Step 4's readability `fail` cleanly and
@@ -481,7 +481,7 @@ class TestCorruptSource:
         # A source that opens fine but is not valid Parquet passes the on-disk
         # accessibility guard and fails when the estimator profiles it. Preflight
         # must render a clean capacity FAIL (non-zero exit), NOT crash on a raw
-        # pyarrow traceback with every finding discarded (Codex re-gate MEDIUM).
+        # pyarrow traceback with every finding discarded.
         config_path = _write_config(tmp_path)
         (tmp_path / "child.parquet").write_bytes(b"NOT_A_PARQUET_FILE_corrupt")
         result = _run_preflight(config_path, json_mode=True)

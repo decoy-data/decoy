@@ -635,7 +635,7 @@ def _multitable_cfg(tmp_path: Path) -> tuple[Path, Path]:
 
 
 class TestUnmaskSummaryIsCompleteCensus:
-    """Class-level guard (dennis + Codex two-model gate): the human summary
+    """Class-level guard: the human summary
     must be a COMPLETE census -- every real column entry lands in exactly one
     surfaced bucket, and absent tables are reported apart from columns. The
     original fix closed only `reversed_unverified`; `vault_miss` and

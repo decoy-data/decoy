@@ -288,7 +288,7 @@ def test_a_committed_statement_the_pinned_backup_did_not_sign_is_refused_without
     assert statement.revokes == {_fp(release_pins.k1), _fp(release_pins.k2)}
 
 
-# ------------------------------------------------------------------ Codex R1 regressions
+# ------------------------------------------------------------------ regressions
 def _private_pem(key: Ed25519PrivateKey) -> str:
     return key.private_bytes(
         serialization.Encoding.PEM,

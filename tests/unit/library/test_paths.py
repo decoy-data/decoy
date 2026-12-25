@@ -1,6 +1,6 @@
 """B1-resolve and B1-win-long-root: where the library lives, and the Windows path budget.
 
-The default root is the project root's `.decoy/` (PROJECT-LAYOUT LIB-A, owner answers Q1 to Q3
+The default root is the project root's `.decoy/` (PROJECT-LAYOUT LIB-A, recorded
 in docs/records/lib-reframe-2026-11-11.md), not the YAML's folder: `--library`, then
 `DECOY_LIBRARY`, then `find_project(start, explicit).root / ".decoy"`.
 """

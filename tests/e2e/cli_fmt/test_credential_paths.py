@@ -1,4 +1,4 @@
-"""A credential in a recorded path never reaches evidence output (PROP-SHIMS D6 review rounds).
+"""A credential in a recorded path never reaches evidence output (PROP-SHIMS D6).
 
 A legacy manifest can hold a URL or a `//user:pass@host/...` reference as a path. Every reader
 shows the display copy from `decoy.cli.evidence.display_manifest`, and the writer records only

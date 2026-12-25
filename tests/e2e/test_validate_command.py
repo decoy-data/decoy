@@ -218,7 +218,7 @@ def test_validate_emits_json_envelope_on_error(tmp_path: Path):
 
 
 class TestConfigOnlyPlanChecks:
-    """Audit H5 (2026-06-12): validate previously only schema-checked, so
+    """Before 2026-06-12, validate only schema-checked, so
     configs guaranteed to crash at `decoy run` exited 0 (the broken
     shipped templates validated green). validate now runs the engine's
     profile-free plan-compile checks."""

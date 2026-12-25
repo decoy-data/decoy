@@ -1,4 +1,4 @@
-"""C2b fix round 1: archive member names, the no-lock result, sync faults, AT-30 (A)."""
+"""C2b: archive member names, the no-lock result, sync faults, AT-30 (A)."""
 
 from __future__ import annotations
 

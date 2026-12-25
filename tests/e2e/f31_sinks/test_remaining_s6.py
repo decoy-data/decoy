@@ -1,6 +1,6 @@
 """F31 AC1h S6: ci refusals, the crash writer, the demo hint and the report target are typed text.
 
-Also the V1 blocker folded in: `decoy list` and `decoy show` never echo the operand a user typed
+Also: `decoy list` and `decoy show` never echo the operand a user typed
 (a secret or a credential URL) into stderr, stdout or any JSON member. Each refusal path is run
 with a canary operand in both output modes.
 """

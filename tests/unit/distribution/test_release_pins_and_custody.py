@@ -320,7 +320,7 @@ def test_gitattributes_keeps_key_files_byte_exact():
         assert (pattern, "text", "eol=lf") in rules, pattern
 
 
-# ---------------------------------------------------- unknown-OID keys never escape (Dennis M1)
+# ---------------------------------------------------- unknown-OID keys never escape
 def _unknown_oid_pem() -> str:
     import base64
 
@@ -377,7 +377,7 @@ def test_a_trust_state_with_an_unknown_oid_main_key_is_the_fixed_refusal(tmp_pat
         trust_state.read_trust_state(tmp_path)
 
 
-# ------------------------------------------- one loader behind both pins (Codex, class 8)
+# ------------------------------------------- one loader behind both pins
 MAIN_MARK = release_key.PLACEHOLDER_MARKER
 _KEYS = {
     "main": SimpleNamespace(

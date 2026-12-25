@@ -232,7 +232,7 @@ def test_date_columns_use_many_distinct_days(shape):
         assert pc.max(days).as_py() < fx.DATE_BASE_DAY + fx.DATE_SPAN_DAYS
 
 
-# --- reuse and concurrency (Codex round 1) --------------------------------------------------
+# --- reuse and concurrency ------------------------------------------------------------------
 
 
 def test_reuse_checks_the_callers_digest_pin(tmp_path):

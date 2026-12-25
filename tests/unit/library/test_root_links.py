@@ -1,4 +1,4 @@
-"""A linked `library/` folder or object file reaches nothing outside the root (#210 round 2, V1-A).
+"""A linked `library/` folder or object file reaches nothing outside the root (#210, V1-A).
 
 `Library._open` used `Path.is_dir()` and the index opened its SQLite file directly, so with
 `.decoy/library -> outside/` an existing `outside/index.sqlite` was replaced by a fresh database;

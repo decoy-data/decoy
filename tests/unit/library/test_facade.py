@@ -1,4 +1,4 @@
-"""The `library` commands go through the package facade (review round 1 on #210, DESIGN 9).
+"""The `library` commands go through the package facade (#210).
 
 CODEMAP: commands import `decoy.cli.library`, never its `_` modules. G-LIB-WRITER W1 holds that
 outside the package; this holds it for the command modules inside it (every module that imports

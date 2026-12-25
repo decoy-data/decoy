@@ -831,7 +831,7 @@ def test_activate_local_refuses_forged_bytecode_cache(tmp_path, monkeypatch, key
     )
     dest = layout.version_dir("0.1.0")
     # Substitute a forged bytecode cache into the retained runtime (the signed source is
-    # left untouched -- the exact bypass the Codex gate reproduced).
+    # left untouched -- the exact bypass once reproduced).
     pc = dest / "python" / "lib" / "__pycache__"
     pc.mkdir(parents=True)
     (pc / "evil.cpython-312.pyc").write_bytes(b"forged bytecode")
@@ -924,10 +924,10 @@ def test_install_sh_refuses_wrong_version_without_installing_anything(tmp_path, 
 
 
 # --------------- same-version repair: stage a FRESH slot + atomic flip, never in place ----
-# Cam decision (round 4): a same-version reinstall/repair NEVER mutates versions/<version>
+# A same-version reinstall/repair NEVER mutates versions/<version>
 # in place. It stages the fresh bits into a distinct versions/<version>+<build>, flips
-# `current` to it atomically, then reclaims the old dir. HIGH 1 (failed-restore loses a
-# runtime) and HIGH 2 (lost signal trap strands `current`) are eliminated BY CONSTRUCTION:
+# `current` to it atomically, then reclaims the old dir. A failed restore (losing
+# the runtime) and a lost signal trap (stranding `current`) are eliminated BY CONSTRUCTION:
 # there is no move-aside, backup, restore, or signal-trap recovery, because the live
 # versions/<version> is untouched until the single all-or-nothing flip.
 def _install_0_1_0(home, key, pub, serve):
@@ -1258,7 +1258,7 @@ def test_smoke_serve_binds_loopback_only():
     assert '("0.0.0.0"' not in src  # never binds all interfaces
 
 
-# ================================================= round 3 (Codex round-2 findings) =====
+# ================================================= regressions, second group ============
 
 
 # ----- HIGH 1: unsigned code must not shadow the signed runtime (import isolation) -------
@@ -1488,7 +1488,7 @@ def test_install_sh_interrupted_first_install_prints_runnable_recovery(tmp_path,
 def test_upgrade_check_version_is_read_only(tmp_path, monkeypatch, keypair):
     """`decoy upgrade --check --version <installed>` must NOT activate the local runtime
     (swap `current`, rewrite the launcher): `--check` reports only. Regression for the
-    round-2 local-before-network fast path having run AHEAD of the `--check` guard."""
+    local-before-network fast path having run AHEAD of the `--check` guard."""
     from decoy.cli import upgrade as upg
 
     key, pub = keypair
@@ -1543,7 +1543,7 @@ def test_upgrade_check_version_is_read_only(tmp_path, monkeypatch, keypair):
     assert launcher.read_text() == before_launcher  # launcher unchanged
 
 
-# ================================================= round 5 (Codex round-4 findings) =====
+# ================================================= regressions, third group =============
 
 # ----- HIGH 1: one single-flight lock serializes every runtime mutation ----------------
 _WORKER = """
@@ -1600,7 +1600,7 @@ def _assert_working_runtime(home: Path) -> str:
 def test_overlapping_repairs_are_single_flight_and_never_delete_the_live_slot(
     tmp_path, monkeypatch, keypair
 ):
-    """Deterministic A/B interleaving of the Codex repro. A flips to its repair slot and
+    """Deterministic A/B interleaving of the repro. A flips to its repair slot and
     parks in post-swap validation. While A is parked, B's repair, a local activation, and a
     prune are each REFUSED (single-flight) and delete nothing; A then completes. Without the
     lock, B's reclaim removed A's live slot plus the original runtime and A's own reclaim

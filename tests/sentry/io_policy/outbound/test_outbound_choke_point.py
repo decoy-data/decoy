@@ -153,7 +153,7 @@ def test_each_import_spelling_is_caught() -> None:
         "import ftplib\nftplib.FTP('h')",
         "import xmlrpc.client\nxmlrpc.client.ServerProxy('h')",
         "import asyncio\nasyncio.open_connection('h', 1)",
-        # Codex D1: keyword `name=` and the asyncio.streams spellings.
+        # Keyword `name=` and the asyncio.streams spellings.
         "import importlib\nimportlib.import_module(name='socket')",
         "from importlib import import_module as im\nim(name='socket')",
         "import importlib\nMOD = 'smtplib'\nimportlib.import_module(name=MOD)",
@@ -162,7 +162,7 @@ def test_each_import_spelling_is_caught() -> None:
         "from asyncio.streams import open_connection as oc\noc('h', 1)",
         "import asyncio.streams\nasyncio.streams.open_connection('h', 1)",
         "from asyncio import open_connection as oc\noc('h', 1)",
-        # Dennis r1 M1: the two survivors, reaching urllib through `_outbound` itself.
+        # Two cases that once survived, reaching urllib through `_outbound` itself.
         "from decoy import _outbound\n_outbound.urllib.request.urlopen('u')",
         "from decoy import _outbound\n_outbound._open(_outbound.urllib.request.build_opener(),"
         " _outbound.urllib.request.Request('u'), None)",

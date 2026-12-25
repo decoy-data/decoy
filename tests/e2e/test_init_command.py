@@ -129,7 +129,7 @@ def test_init_preset_generate_produces_generator_yaml(tmp_path: Path):
 # --- `params` field on ColumnConfig -- decoy_engine/src/decoy_engine/  ---
 # --- config/_tables.py).                                                ---
 #
-# Two-model-gate follow-up (2026-07-15): `PipelineConfig.model_validate`
+# Note (2026-07-15): `PipelineConfig.model_validate`
 # passing is a WEAKER property than the scaffold actually being runnable --
 # hash/fpe/date_shift also require a `namespace:` at RUNTIME (execution/
 # _strategies/_hash.py, _fpe.py, _date_shift.py raise `<strategy>_requires_
@@ -238,7 +238,7 @@ def test_init_scaffold_round_trips_date_shift_truncate_fpe(
 def test_init_scaffold_actually_runs_and_pan_stays_luhn_valid(
     csv_with_date_zip_pan_id: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """Two-model-gate HIGH finding: `PipelineConfig.model_validate` passing
+    """Regression: `PipelineConfig.model_validate` passing
     (the assertion above) is a WEAKER property than the scaffold being
     RUNNABLE. hash/fpe/date_shift additionally require `namespace:` at
     RUNTIME -- `ColumnConfig.namespace` defaults to None with no
@@ -249,7 +249,7 @@ def test_init_scaffold_actually_runs_and_pan_stays_luhn_valid(
 
     This test drives `decoy init` then a REAL `decoy run` on the generated
     config end to end via `CliRunner`, and additionally asserts the masked
-    PAN column is Luhn-valid (FPE HIGH finding: an fpe column with no
+    PAN column is Luhn-valid (an fpe column with no
     `provider_config` defaults `validate_luhn` False, so the checksum is
     never recomputed -- engine `_fpe.py`, `transforms/fpe.py`). It FAILS on
     the pre-namespace / pre-provider_config scaffold and PASSES after the

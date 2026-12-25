@@ -1,6 +1,6 @@
 """`decoy fit --rows`: a row limit with a seeded sample spread across the whole file.
 
-Owner decision 2026-11-10. A file over the limit is fitted on a random sample
+Decided 2026-11-10. A file over the limit is fitted on a random sample
 of N rows (fixed seed), never the first N. Sensitivity detection and the snapshot see the same
 sampled rows. The limit comes from `--rows`, else `fit.max_rows` in settings.json, else 1,000,000.
 A DP fit (`--epsilon`) never samples.

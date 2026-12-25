@@ -301,7 +301,7 @@ def test_scan_still_reads_a_local_layout(workdir) -> None:
     assert result.exit_code == 0, _text(result)
 
 
-# --- Codex R1 regressions ----------------------------------------------------------------------
+# --- regressions -------------------------------------------------------------------------------
 
 
 def test_an_explicit_format_makes_a_bare_token_an_input_not_a_name(workdir) -> None:
@@ -357,7 +357,7 @@ def test_scan_reports_a_missing_local_source(workdir) -> None:
     assert result.exit_code != 0 and "nope.csv" not in _text(result)
 
 
-# --- Dennis R2 regressions ---------------------------------------------------------------------
+# --- regressions -------------------------------------------------------------------------------
 
 
 def test_any_scan_flag_makes_a_bare_token_an_input(workdir) -> None:

@@ -1,6 +1,6 @@
 """Raw-value isolation sentry for ``decoy report`` (SP-18).
 
-Dennis review note (cli-first-capability-guide.md L534-538):
+Rule (cli-first-capability-guide.md L534-538):
   Reporting must build from evidence-safe data only. Do not render full scan
   profiles or raw diagnostic values into HTML/Markdown by default.
 
@@ -19,7 +19,7 @@ Renderer isolation (existing):
 Why: the renderers accept a manifest dict, not a directory. They cannot
 accidentally slurp up sibling files. This test proves that invariant holds.
 
-compare_data isolation (new -- SP-18b remediation):
+compare_data isolation (new -- SP-18b):
 compare_data READS the actual output files. Unlike the renderers, it has
 filesystem access. The sentry writes two output files each containing a
 UNIQUE SENTINEL value (a distinctive string and a distinctive numeric
@@ -185,7 +185,7 @@ def test_sentinel_actually_present_in_sibling_file(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# compare_data raw-value isolation sentry (SP-18b remediation)
+# compare_data raw-value isolation sentry (SP-18b)
 # ---------------------------------------------------------------------------
 
 # Two sentinels: a distinctive string and a distinctive numeric outlier.

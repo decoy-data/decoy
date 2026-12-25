@@ -1,4 +1,4 @@
-"""C2a-1 review round 1, second half: the acceptance cases the reviewers listed as weak or missing.
+"""C2a-1: acceptance cases that were weak or missing.
 
 V1.4 and V1.5 (receipt projection on every handler, the blocked-run report), V1.8 (the depth
 refusal text), the sink-open guard, and AT-12, 14b, 26, 27, 30/45, 36d, 42, 46/48, 50, 51, 59,
