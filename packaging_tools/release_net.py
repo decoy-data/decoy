@@ -181,6 +181,20 @@ def get_json(path: str, *, token: str | None = None) -> Any | None:
     raise StepFailed("release_fetch_failed")
 
 
+def get_pages(path: str, *, token: str | None = None) -> list[Any]:
+    """Every item of a paged listing under the CLI repository, read up to its first short page.
+    Anything else, a 404 included, is refused."""
+    items: list[Any] = []
+    for page in range(1, _MAX_PAGES + 1):
+        listed = get_json(f"{path}?per_page={_PAGE_SIZE}&page={page}", token=token)
+        if not isinstance(listed, list):
+            break
+        items.extend(listed)
+        if len(listed) < _PAGE_SIZE:
+            return items
+    raise StepFailed("release_fetch_failed")
+
+
 def asset_names(version: str) -> frozenset[str]:
     """Every asset name of the public release `v<version>`, over all pages."""
     repo = f"/repos/{release_identity.CLI_REPO}"
@@ -188,17 +202,10 @@ def asset_names(version: str) -> frozenset[str]:
     number = release.get("id") if isinstance(release, dict) else None
     if type(number) is not int:
         raise StepFailed("release_fetch_failed")
-    names: set[str] = set()
-    for page in range(1, _MAX_PAGES + 1):
-        listed = get_json(f"{repo}/releases/{number}/assets?per_page={_PAGE_SIZE}&page={page}")
-        if not isinstance(listed, list) or not all(
-            isinstance(asset, dict) and isinstance(asset.get("name"), str) for asset in listed
-        ):
-            break
-        names.update(asset["name"] for asset in listed)
-        if len(listed) < _PAGE_SIZE:
-            return frozenset(names)
-    raise StepFailed("release_fetch_failed")
+    listed = get_pages(f"{repo}/releases/{number}/assets")
+    if not all(isinstance(asset, dict) and isinstance(asset.get("name"), str) for asset in listed):
+        raise StepFailed("release_fetch_failed")
+    return frozenset(asset["name"] for asset in listed)
 
 
 class ReleaseAssets:
