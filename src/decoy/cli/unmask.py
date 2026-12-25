@@ -212,15 +212,18 @@ def unmask(
         _emit_error(coded_failure(exc))
         raise typer.Exit(code=EXIT_INPUT)
 
+    inexact: ExecutionError | None = None
     try:
         df = read_file(masked, in_format, in_layout, table=target_table)
     except ExecutionError as exc:
-        # The engine's coded, value-free refusal of a column it cannot convert exactly.
-        _emit_error(refusal_message(exc), code=exc.code)
-        raise typer.Exit(code=EXIT_INPUT) from None
+        inexact = exc
     except Exception as exc:
         # The type only: a parse error can quote a cell, and the path is not ours to print.
         _emit_error(vault_text.unmask_unreadable(exc))
+        raise typer.Exit(code=EXIT_INPUT)
+    if inexact is not None:
+        # The engine's coded, value-free refusal of a column it cannot convert exactly.
+        _emit_error(refusal_message(inexact), code=inexact.code)
         raise typer.Exit(code=EXIT_INPUT)
 
     declared = [
