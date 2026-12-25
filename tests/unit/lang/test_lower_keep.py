@@ -2,11 +2,12 @@
 
 The kept column is an ordinary `passthrough` entry that the group reads; only the masked members
 carry the group's call. Everything here but the run test needs no engine support for `keep`; the
-run test is skipped until the pinned engine can keep a column.
+run test needs an engine whose composite descriptors carry `keep_roles`.
 """
 
 from __future__ import annotations
 
+import csv
 import dataclasses
 import re
 from pathlib import Path
@@ -326,6 +327,21 @@ def _explain(tmp_path: Path, columns: list[dict[str, Any]], flags: list[str]) ->
     return result.output
 
 
+def _explain_refused(tmp_path: Path, columns: list[dict[str, Any]], flags: list[str]) -> str:
+    """The output of `validate compile` on a config the engine refuses with `composite_keep_invalid`."""
+    from typer.testing import CliRunner
+
+    from decoy.__main__ import app
+
+    path = tmp_path / "p.yaml"
+    path.write_text(yaml.safe_dump(_config(columns)), encoding="utf-8")
+    result = CliRunner().invoke(app, ["validate", "compile", str(path), *flags])
+    assert result.exit_code != 0, result.output
+    assert "composite_keep_invalid" in result.output
+    assert "Table:" not in result.output
+    return result.output
+
+
 @pytest.mark.parametrize("flags", _FLAGS)
 def test_compile_explain_prints_no_keep_text_it_cannot_verify(
     tmp_path: Path, flags: list[str]
@@ -352,7 +368,7 @@ def test_a_lone_passthrough_column_is_no_group_in_explain() -> None:
 def test_compile_explain_describes_no_group_for_a_lone_passthrough_column(
     tmp_path: Path, flags: list[str]
 ) -> None:
-    output = _explain(tmp_path, [_LONE_STATE], flags)
+    output = _explain_refused(tmp_path, [_LONE_STATE], flags)
     assert "named columns" not in output
     assert "keeps state" not in output
 
@@ -385,7 +401,7 @@ def test_an_unrelated_passthrough_column_is_not_a_kept_member() -> None:
 def test_compile_explain_describes_no_group_note_for_an_unrelated_kept_name(
     tmp_path: Path, flags: list[str]
 ) -> None:
-    output = _explain(tmp_path, _COUNTRY_GROUP, flags)
+    output = _explain_refused(tmp_path, _COUNTRY_GROUP, flags)
     assert "named columns" not in output
     assert "keeps country" not in output
 
@@ -455,11 +471,14 @@ def test_a_run_keeps_the_state_and_counts_the_unknown_ones(
     program = _program(_CITY_GROUP).replace('"b.csv"', '"out/b.csv"')
     (tmp_path / "p.decoy").write_text(program, encoding="utf-8")
 
-    result = CliRunner().invoke(app, ["run", "p.decoy"])
+    result = CliRunner().invoke(app, ["run", "p.decoy", "--mask-secret", mask_secret])
 
     assert result.exit_code == 0, result.output
-    out = (tmp_path / "out" / "b.csv").read_text(encoding="utf-8").splitlines()[1:]
-    assert [line.split(",")[1] for line in out] == [row[1] for row in rows]
+    # A relative target lands in a run folder under `out/`.
+    (written,) = (tmp_path / "out").glob("**/b.csv")
+    with written.open(newline="", encoding="utf-8") as handle:
+        out = list(csv.reader(handle))[1:]
+    assert [line[1] for line in out] == [row[1] for row in rows]
     (line,) = [x for x in result.output.splitlines() if "locality_keep_unknown_value" in x]
     assert re.search(r"rows=1\b", line)
     assert "Tex" not in line
@@ -536,7 +555,7 @@ def test_a_role_that_is_also_a_masked_peer_is_not_kept() -> None:
 def test_compile_explain_gives_no_keep_note_for_a_kept_role_that_is_a_masked_peer(
     tmp_path: Path, flags: list[str]
 ) -> None:
-    output = _explain(tmp_path, _KEPT_AND_MASKED, flags)
+    output = _explain_refused(tmp_path, _KEPT_AND_MASKED, flags)
     assert "keeps state" not in output
     assert "named columns" not in output
 
@@ -602,3 +621,15 @@ _POSITIONAL_TEXT = """c:
 def test_a_provider_is_emitted_where_the_statement_wrote_it(call: str, expected: str) -> None:
     columns = _columns("email : " + call)
     assert emit_yaml({"c": columns}) == expected
+
+
+def test_keep_roles_agree_with_the_engine_descriptors() -> None:
+    from decoy_engine.generation.composite import COMPOSITES
+
+    from decoy.lang.groups import keep_roles
+
+    assert {name: keep_roles(name) for name in COMPOSITES} == {
+        name: frozenset(d.keep_roles) for name, d in COMPOSITES.items()
+    }
+    assert keep_roles("composite_city_state_zip") == frozenset({"state"})
+    assert keep_roles("composite_address") == frozenset({"state"})

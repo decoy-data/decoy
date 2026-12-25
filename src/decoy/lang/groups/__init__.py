@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
+from functools import cache
 from typing import Any
 
 from decoy.lang import _ast as nodes
@@ -18,13 +19,20 @@ from decoy.lang._errors import ConvertError
 from decoy.lang._links import KEEP_STRATEGY, is_kept_column
 
 KEEP_OPTION = "keep"
-# For each provider, the group roles `keep` may leave as they are. The role names are the column
-# names the provider's group is made of. A provider not listed has no `keep` form: its `keep`
-# option stays a plain option, exactly as it lowered before.
-KEEP_ROLES: dict[str, frozenset[str]] = {
-    "composite_city_state_zip": frozenset({"state"}),
-    "composite_address": frozenset({"state"}),
-}
+
+
+@cache
+def _engine_keep_roles() -> dict[str, frozenset[str]]:
+    """For each provider, the group roles `keep` may leave as they are, read from the engine.
+
+    The engine owns the rule (`keep_roles` on its composite descriptors); reading it there means a
+    provider that gains a keep role needs no CLI edit. A provider with none has no `keep` form:
+    its `keep` option stays a plain option, exactly as it lowered before."""
+    from decoy_engine.generation.composite import COMPOSITES
+
+    return {n: frozenset(d.keep_roles) for n, d in COMPOSITES.items() if d.keep_roles}
+
+
 _KEPT_FIELDS = frozenset({"name", "strategy", "dtype"})
 
 
@@ -52,7 +60,11 @@ def group_provider(call: nodes.Call) -> BoundProvider | None:
 
 def keep_roles(provider: object) -> frozenset[str]:
     """The group roles `keep` may keep for this provider; empty when it has no `keep` form."""
-    return KEEP_ROLES.get(provider, frozenset()) if isinstance(provider, str) else frozenset()
+    return (
+        _engine_keep_roles().get(provider, frozenset())
+        if isinstance(provider, str)
+        else frozenset()
+    )
 
 
 def decide_keep(
@@ -65,7 +77,7 @@ def decide_keep(
     """For each entry of a `keep` list, whether it is a kept role.
 
     The one rule, used by lowering and by the reader of a finished config. An entry is kept when
-    it is a plain name, a keep role of the provider (`KEEP_ROLES`), one of the group's
+    it is a plain name, a keep role of the provider (`keep_roles`), one of the group's
     `candidates`, not one of the `masked` peers, and `is_kept` agrees (the column is a
     passthrough entry). Callers collect these inputs; none of them decides anything."""
     roles = keep_roles(provider)
