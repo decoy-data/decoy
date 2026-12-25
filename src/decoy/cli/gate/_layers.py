@@ -358,6 +358,12 @@ def _run_config_base(
     from decoy_engine.safe_output import SafeText
     from decoy_engine.subset import SubsetError, split_subset_config
 
+    from decoy.cli.gate._config_rules import secret_ref_findings
+
+    # Ahead of the schema, so a reference of the wrong type gets this refusal, not a schema one.
+    bad_ref = secret_ref_findings(raw)
+    if bad_ref:
+        return None, (), bad_ref
     validated, schema_refusals = validated_or_findings(raw)
     if validated is None:
         return None, (), schema_refusals
