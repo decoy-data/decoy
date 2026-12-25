@@ -77,7 +77,7 @@ storage, and need a failed run to restart without redoing finished tables.
 | 64 CLI-CLOUD | [connect](../groups/connect.md) | EC2b to EC5, REL-C, CC1 to CC5 | about 9 |
 | 85 F23 resume, CLI half | [run](../groups/run.md) | R2 to R5 (RE1 and R1 are merged) | 4 |
 | SEAM-REASONS | [run](../groups/run.md) | not planned; PER-COLUMN-ROUTING moved to 1.0 and the first decline reason ships inside 1.0 row ROUTE-LABEL-TRUTH (decided 2026-11-22) | about 2 |
-| 36 L2-cli, then 29 SCAN-MULTI S3-cli | [library](../groups/library.md), [scan](../groups/scan.md) | moved from 1.0 (decided 2026-11-22); 36 is merged (CLI #595); 29 has a plan stub only | about 1 |
+| 36 L2-cli, then 29 SCAN-MULTI S3-cli | [library](../groups/library.md), [scan](../groups/scan.md) | moved from 1.0 (decided 2026-11-22); 36 is merged (CLI #595); 29 has `--emit-config` in the SCAN-MULTI plan and a stub for `--compare` | 29 not re-sized |
 | 32c SCAN-ML-MD | [scan](../groups/scan.md) | moved from 1.0: md as an opt-in model, the small model stays the default; M-2a3, M-2b re-cut, M-3 | about 3 |
 | LANG-SIDECAR | [config](../groups/config.md) | DECOY-LANG S7 CLI half (engine half merged, #1047), moved from 1.0 (decided 2026-11-22) | 1 |
 | BEHAVIOR-VERSION | [releases-1x.md](../releases-1x.md) | one behavior-version key for generation, detection and profiling (not three keys). No key means 1.0 behavior; `decoy init` writes the newest version. Additive, so not a 1.0 row. Not planned | about 2 |

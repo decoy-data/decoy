@@ -105,7 +105,7 @@ Was 1.10, "evidence you can hand to an auditor".
 
 | Row | Group | What is left | Slices |
 |---|---|---|---|
-| 78 F10 | [trust](../groups/trust.md) | 78-C1 | 1 |
+| 78 F10 | [trust](../groups/trust.md) | 78-C1, the `decoy upgrade` preflight and `decoy upgrade --bundle` | 1 for 78-C1; upgrade work not sized |
 | 70 F32 remainder | [trust](../groups/trust.md) | E1b to E3, C0, C1, C1b | 6 |
 | 68 F36, slice 4 registry | [trust](../groups/trust.md) | after F32 E1b (registry chain order, decided 2026-11-03) | 1 |
 
