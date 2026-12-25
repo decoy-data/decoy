@@ -25,7 +25,6 @@ from pathlib import Path
 from typing import Any
 
 import _rel_inputs  # noqa: F401  (puts the repo root on sys.path)
-import _rel_signset
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from packaging.version import Version
 from packaging_tools import (
@@ -210,7 +209,7 @@ def expired(live: channel_document.Live, *, now: dt.datetime | None = None) -> b
 def write_signed(data: bytes, out: Path, key: Ed25519PrivateKey) -> None:
     """`version.json` and its three sidecars into the existing folder ``out``."""
     sign_release.write_atomic(out / _SEALED, data)
-    _rel_signset.write_sidecars(out / _SEALED, key)
+    sign_release.write_sidecars(out / _SEALED, key)
 
 
 def _folder_digest(files: Mapping[str, bytes]) -> str:

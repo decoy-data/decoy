@@ -201,6 +201,18 @@ def sshsig_file(path: str | Path, out: str | Path, key: Ed25519PrivateKey) -> No
             Path(tmpout).unlink(missing_ok=True)
 
 
+def write_sidecars(path: str | Path, key: Ed25519PrivateKey) -> None:
+    """The `.sig`, `.sshsig` and `.sha256` of one served file, beside it. A release set and the
+    update channel take their sidecars from here."""
+    from decoy.distribution import manifest
+
+    path = Path(path)
+    sign_file(path, key)
+    sshsig_file(path, path.with_name(path.name + ".sshsig"), key)
+    digest = manifest.sha256_file(path)
+    write_atomic(path.with_name(path.name + ".sha256"), manifest.checksum_line(digest, path.name))
+
+
 def allowed_signers_line(public_pem: str) -> str:
     """The one ``allowed_signers`` line for ``public_pem``, UTF-8 with a final LF. The committed
     signer file and `sshsig_verify` both use it, so the two cannot describe different keys."""
