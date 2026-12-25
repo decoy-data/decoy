@@ -134,6 +134,7 @@ def _write_tree(out: Path, files: Mapping[str, bytes]) -> None:
     write that stops half way leaves ``out`` as it was, so it can be run again."""
     staged = None
     try:
+        out = out.resolve()  # "." has no parent of its own to stage in
         out.parent.mkdir(parents=True, exist_ok=True)
         staged = Path(tempfile.mkdtemp(prefix=f".{out.name}.", dir=out.parent))
         for name, data in files.items():

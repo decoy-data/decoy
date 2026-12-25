@@ -364,3 +364,13 @@ def test_an_interrupted_write_leaves_nothing_and_a_retry_succeeds(
     assert list(out.parent.iterdir()) == []
     write()
     assert [p.name for p in out.parent.iterdir()] == [kind]
+
+
+def test_the_current_directory_is_a_usable_destination(release_pins, tmp_path, monkeypatch) -> None:
+    here = tmp_path / "here"
+    here.mkdir()
+    monkeypatch.chdir(here)
+    release_evidence.write_sign_inputs(
+        Path("."), run_id=1, version="1.0.0", created_at=CREATED, live=None
+    )
+    assert _files(here) == {"sign-inputs.json"}

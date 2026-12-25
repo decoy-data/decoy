@@ -11,14 +11,13 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 from decoy.distribution import manifest as manifest_mod
 from decoy.distribution import signing
-from packaging_tools import candidate, channel_document
+from packaging_tools import candidate, channel_document, sign_release
 
 SCHEMA = "decoy-release-inventory/v1"
 _DIGEST = re.compile(r"[0-9a-f]{64}")
@@ -70,25 +69,6 @@ def _digests(directory: Path) -> dict[str, str]:
     raise _mismatch()
 
 
-def _replace_file(out: Path, data: bytes) -> None:
-    """Write ``out`` through a file beside it, so a write that stops half way leaves ``out`` as it
-    was."""
-    staged = None
-    try:
-        handle, staged = tempfile.mkstemp(prefix=f".{out.name}.", dir=out.parent)
-        with os.fdopen(handle, "wb") as fh:
-            fh.write(data)
-        os.chmod(staged, 0o644)
-        os.replace(staged, out)
-        return
-    except OSError:
-        pass  # refused below
-    finally:
-        if staged is not None:
-            Path(staged).unlink(missing_ok=True)
-    raise _mismatch()
-
-
 def write_inventory(dist: Path, out: Path) -> str:
     """Write the inventory of the set in ``dist``, which the caller has verified, and return the
     digest of the file written."""
@@ -98,8 +78,12 @@ def write_inventory(dist: Path, out: Path) -> str:
     except (OSError, ValueError):
         version = None
     data = _inventory(version, files).to_bytes()
-    _replace_file(Path(out), data)
-    return hashlib.sha256(data).hexdigest()
+    try:
+        sign_release.write_atomic(out, data)
+        return hashlib.sha256(data).hexdigest()
+    except OSError:
+        pass  # refused below
+    raise _mismatch()
 
 
 def load_inventory(path: Path, *, sha256: str) -> Inventory:
