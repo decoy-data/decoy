@@ -123,6 +123,14 @@ CELLS = {
         "organization_secret",
         _set(ORG_SECRETS, "total_count", value=False),
     ),
+    "a bypass id that is not an integer": (
+        "tag_ruleset",
+        _set(RULESET, "bypass_actors", 0, "actor_id", value=11.0),
+    ),
+    "a ref count that is not an integer": (
+        "environment_refs",
+        _set(POLICIES, "total_count", value=2.0),
+    ),
     "another bypass user": ("tag_ruleset", _set(RULESET, "bypass_actors", 0, "actor_id", value=12)),
     "bypass through pull requests": (
         "tag_ruleset",

@@ -319,7 +319,9 @@ def test_another_targets_archive_is_refused(tag_run: TagRun, capfd) -> None:
     assert tag_run.run.key_calls == []
 
 
-@pytest.mark.parametrize("cell", ["url of another target", "platform of another target"])
+@pytest.mark.parametrize(
+    "cell", ["url of another target", "platform of another target", "no entry for the target"]
+)
 def test_a_wrong_interpreter_is_refused_before_anything_uses_it(
     tag_run: TagRun, capfd, cell: str
 ) -> None:
@@ -329,8 +331,13 @@ def test_a_wrong_interpreter_is_refused_before_anything_uses_it(
             text.replace(tag_run.policy_urls["linux-x86_64"], tag_run.policy_urls["linux-aarch64"]),
             encoding="utf-8",
         )
-    else:
+    elif cell == "platform of another target":
         (tag_run.ctl / "platform-linux-x86_64").write_text("linux-aarch64\n", encoding="utf-8")
+    else:
+        text = tag_run.policy.read_text(encoding="utf-8")
+        tag_run.policy.write_text(
+            text.replace('name = "python-linux-x86_64"', 'name = "other"'), encoding="utf-8"
+        )
     assert tag_run.fetch("linux-x86_64") == 1
     assert _last(capfd) == "release_pipeline: interpreter_target_mismatch"
     assert not (tag_run.fetched("linux-x86_64") / "closure").exists()

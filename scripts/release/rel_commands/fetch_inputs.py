@@ -25,10 +25,10 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def _interpreter_entry(policy: Path, target: str) -> dict[str, str]:
-    """``target``'s interpreter entry. Its URL must name the target's platform too, so a mixed-up
-    registry is refused before anything is downloaded."""
+    """``target``'s interpreter entry. Its URL must name the target's platform too, so a missing
+    or mixed-up entry is refused before anything is downloaded."""
     entry = stage_licences.runtime_entry(target, policy=policy)
-    if _rel_inputs.TARGET_TAGS[target].triple not in entry["url"]:
+    if entry is None or _rel_inputs.TARGET_TAGS[target].triple not in entry["url"]:
         raise StepFailed("interpreter_target_mismatch")
     return entry
 

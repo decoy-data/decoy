@@ -56,7 +56,8 @@ def _refs(read: _Read) -> bool:
         return False
     listed = read(f"{_ENV}/deployment-branch-policies?per_page=100")
     found = sorted((p["name"], p["type"]) for p in listed["branch_policies"])
-    return listed["total_count"] == 2 and found == [("main", "branch"), ("v*", "tag")]
+    total = listed["total_count"]
+    return type(total) is int and total == 2 and found == [("main", "branch"), ("v*", "tag")]
 
 
 def _environment_key(read: _Read) -> bool:
@@ -85,6 +86,7 @@ def _protects_tags(rule: Any, user_id: int) -> bool:
         and ref["exclude"] == []
         and {r["type"] for r in rule["rules"]} >= {"creation", "update", "deletion"}
         and actors == [("User", user_id, "always")]
+        and type(actors[0][1]) is int  # `11.0 == 11`
     )
 
 
