@@ -95,6 +95,8 @@ class GitHubHost(HostAdapter):
 
     def __init__(self, *, token: str) -> None:
         self._token = token
+        # Tags created or viewed here. A failed view of one of these never means "no release".
+        self._present: set[str] = set()
 
     def list(self, version: str) -> dict[str, str]:
         tag = _tag(version)
@@ -109,6 +111,7 @@ class GitHubHost(HostAdapter):
         release = self._find(tag)
         if release is None:
             self._gh("create", tag, "--verify-tag", "--draft", "--title", tag, "--notes", "")
+            self._present.add(tag)
         elif not release.draft:
             refuse_conflict()  # GitHub takes an upload to a release that is not immutable
         # `gh` names the asset after the file.
@@ -154,13 +157,14 @@ class GitHubHost(HostAdapter):
 
     def _find(self, tag: str) -> _Release | None:
         """The release or draft under `tag`, or None when neither lookup finds one."""
-        listed = self._listed(tag)
+        known = self._listed(tag) or tag in self._present
         try:
             answer = self._gh("view", tag, "--json", "isDraft,assets")
         except StepFailed:
-            if listed:
+            if known:
                 raise
             return None
+        self._present.add(tag)
         return _parsed(answer)
 
     def _sha256(self, tag: str, name: str, asset: dict[str, object]) -> str:
