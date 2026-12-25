@@ -62,6 +62,17 @@ def refuse_unreadable() -> NoReturn:
     raise ValueError("channel_unreadable")
 
 
+def refuse_mismatch() -> NoReturn:
+    """The one place ``channel_document_mismatch`` is raised. Call it outside an ``except`` block."""
+    raise ValueError("channel_document_mismatch")
+
+
+def same_release(served: Mapping[str, object], approved: Mapping[str, object]) -> bool:
+    """True when two parsed documents name the same release: ``latest``, ``min_supported`` and
+    ``artifacts``. The dates, serial, yanks and message differ between renewals."""
+    return all(served[k] == approved[k] for k in ("latest", "min_supported", "artifacts"))
+
+
 def is_first_release(version: str) -> bool:
     """True when the release part of ``version`` is `first_release` of the release inputs: the
     only versions that may be released over a channel with no document yet."""
@@ -84,7 +95,7 @@ def _prior_under(document: bytes, signature: bytes, public_pem: str) -> PriorCha
         return None
 
 
-def _revoked_by_statement(public_pem: str, backup_pem: str) -> bool:
+def revoked_by_statement(public_pem: str, backup_pem: str) -> bool:
     """True when a rotation statement is committed and it revokes the key ``public_pem``, which
     must be exactly that key's canonical PEM: a loader skips text around the block, and the PEM
     is copied into a release artifact."""
@@ -109,7 +120,7 @@ def authenticate_prior(
         prior is None
         and previous_pem is not None
         and _is_rotation_prior(data)
-        and _revoked_by_statement(previous_pem, pins.backup_pem)
+        and revoked_by_statement(previous_pem, pins.backup_pem)
     ):
         prior = _prior_under(data, signature, previous_pem)
     if prior is None:
@@ -191,7 +202,7 @@ def _served_matches(files: Mapping[str, bytes], sealed: bytes, public_pem: str) 
     vd.check_fresh(served)
     yanked = served["yanked"]
     return (
-        all(served[k] == approved[k] for k in ("latest", "min_supported", "artifacts"))
+        same_release(served, approved)
         and (data == sealed or served["serial"] > approved["serial"])
         and isinstance(yanked, list)
         and served["latest"] not in yanked
@@ -210,5 +221,5 @@ def check_channel_files(directory: Path, *, sealed: bytes) -> ChannelFiles:
     except (OSError, ValueError, KeyError, TypeError, RecursionError):
         ok = False
     if not ok:
-        raise ValueError("channel_document_mismatch")
+        refuse_mismatch()
     return ChannelFiles(files)
