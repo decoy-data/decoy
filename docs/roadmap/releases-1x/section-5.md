@@ -153,13 +153,14 @@ lane can run beside every other lane.
 The docs themes "Roadmap and shipped-log rows", "Changelog lines" and "Stale comments and docstrings"
 are not steps. They are done in the next roadmap pull request, the next release-notes pass, or on touch.
 
-### Not in a lane (11 items)
+### Not in a lane (13 items)
 
 - On request only: X-20 document redaction, X-21 DICOM, X-22 OCR, X-23 faces and plates, X-24 audio.
   Each is XL and importance L, and needs a user request and its own plan.
 - No step: DELTA-RUNS (H, XL; it waits until a customer asks, decided 2026-12-11), F28 local execution
   node (L, L), X-07 streaming and CDC (L, XL).
 - After Section 4: FB-004, F49 and GREENMASK-PARITY need row 86 or a database target.
+- From the roadmap (2026-12-25): PATTERN-GEN (M, S) and INIT-EXPLAIN (L, S). No step is set.
 
 ## Single notes
 

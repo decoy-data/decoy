@@ -19,13 +19,13 @@ Each item ends with a rank tag, a planner's first pass (2026-12-11):
 
 Items with a release slot say "(placed)" and link to the placement table in section 5. Items with no slot are grouped for release in [releases-1x/section-5.md](releases-1x/section-5.md). The slot is information, not a ranking. The `FB-nnn` ids are stable ids that only this file uses; other ids are 1.x ids or roadmap row ids. Items where `needs` is blank have no prerequisite in this file. The prerequisites of placed items are in the placement table.
 
-Items on this page: 212 (94 of them point at an existing roadmap row).
+Items on this page: 213 (94 of them point at an existing roadmap row).
 
 Counts per area:
 
 - Sources and formats: 20
 - Integrations and delivery: 22
-- Masking strategies: 15
+- Masking strategies: 16
 - Keys, vault and policy: 10
 - Generation and fit: 15
 - Privacy and evaluation: 10
@@ -129,8 +129,8 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 - [F48] Statistical synthesis backend: an optional model-based synthesis backend with its own evaluation (sources: groups/generate.md#F48) {imp: L, size: XL, wave: 3, needs: COPULA}
 - [X-15] Multi-table synthesis: synthesize a whole relational schema with realistic row counts per parent (sources: groups/generate.md#candidates) {imp: M, size: XL, wave: 3, needs: COPULA}
 - [X-16] Generate from a schema: build a starter generate config from SQL DDL, a dbt manifest, JSON Schema or OpenAPI (sources: groups/generate.md#candidates) {imp: H, size: M, wave: 3}
-  The SQL part was roadmap row INIT-DDL: `decoy init` reads a file of `CREATE TABLE` statements with keys, with no database and no data access, parses it with sqlglot, and writes the column types and foreign keys as a generate scaffold for review (decided 2026-12-16; moved here 2026-12-25).
-- [PATTERN-GEN] Values from a pattern: a generation provider that builds strings from a regular expression, for phone numbers, IDs and similar formats, with an established library (exrex, rstr or a Hypothesis `from_regex` style generator), a length cap and a seeded, deterministic draw (decided 2026-12-16; moved here from the roadmap 2026-12-25) {imp: M, size: S, wave: 3}
+  The SQL part was roadmap row INIT-DDL (engine and CLI, not started, after INIT-FK-KEYS): `decoy init` reads a file of `CREATE TABLE` statements with keys, with no database and no data access, parses it with sqlglot, and writes the column types and foreign keys as a generate scaffold for review (decided 2026-12-16, from the outside review of the EqualExperts `decoy` tool; moved here 2026-12-25).
+- [PATTERN-GEN] Values from a pattern (engine and CLI, not started): a generation provider that builds strings from a regular expression, for phone numbers, IDs and similar formats, with an established library (exrex, rstr or a Hypothesis `from_regex` style generator), a length cap and a seeded, deterministic draw (decided 2026-12-16, from the outside review of the EqualExperts `decoy` tool; moved here from the roadmap 2026-12-25) {imp: M, size: S, wave: 3}
 - [X-18] Sequential and event synthesis: synthetic event streams per entity such as transactions, logs and claims (sources: groups/generate.md#candidates) {imp: L, size: XL, wave: 3}
 - [F46] Reusable QA scenarios: a scenario compiler and case library for test data (sources: groups/generate.md#F46) {imp: L, size: L, wave: 3}
 - [FB-016] Certified DP stack for normal users: a differential-privacy fit works on a default install and on a supported Python, not only CPython 3.10 (sources: groups/generate.md#candidates; releases-1x/section-2.md#1.3) {imp: L, size: M, wave: 2}
@@ -189,7 +189,7 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 - [FB-027] Relationship discovery from values: find PK and FK relationships by value overlap and add a `relationships detect` command (sources: groups/scan.md#candidates; inbox.md#first-user QA) {imp: H, size: M, wave: 3}
 - [FB-028] Detector set version: record which detector set a scan ran with, so a better default can arrive as a named set (sources: groups/scan.md#candidates) {imp: M, size: S, wave: 2, needs: BEHAVIOR-VERSION}
 - [FB-051] Multi-table drift baseline in CI: the CI drift check accepts a multi-table baseline through a `table:` key in the drift manifest ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) {imp: M, size: S, wave: 2, needs: 29, 32}
-- [INIT-EXPLAIN] Help for init notes: a `decoy explain init` topic that explains each kind of note that `decoy init` prints, rendered from the engine legend (decided 2026-12-21; moved here from the roadmap 2026-12-25) {imp: L, size: S, wave: 3}
+- [INIT-EXPLAIN] Help for init notes (CLI, not started, started from and after INIT-REVIEW-QUIET): a `decoy explain init` topic that explains each kind of note that `decoy init` prints, rendered from the engine legend (decided 2026-12-21; moved here from the roadmap 2026-12-25) {imp: L, size: S, wave: 3}
 
 ## Local library and reports
 

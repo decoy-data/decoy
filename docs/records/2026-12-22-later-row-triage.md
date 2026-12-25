@@ -250,4 +250,4 @@ mask additions: 1 row, Keep 1
 
 ## Count check
 
-Part 2 has 80 lines: Keep 57, Fix 21, Archive 2, Refactor 0. Part 1 has 65 lines, two of them for rows that have since left their tables (ORACLE-SPEC and 24r). 65 - 2 + 80 = 143 rows in the Later, 1.0.1 and Maintenance tables of all ten group files, which matches the index count of 128 Later and 15 Maintenance rows.
+Part 2 has 80 lines: Keep 57, Fix 21, Archive 2, Refactor 0. Part 1 has 65 lines, two of them for rows that have since left their tables (ORACLE-SPEC and 24r). 65 - 2 + 80 = 143 rows in the Later, 1.0.1 and Maintenance tables of all ten group files, which matches the index count before the archive lines were applied, 128 Later and 15 Maintenance rows.
