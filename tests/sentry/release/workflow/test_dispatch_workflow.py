@@ -42,7 +42,7 @@ def _dispatch(mode: str) -> dict:
     return _context("workflow_dispatch", "refs/heads/main", mode)
 
 
-def _ran(doc: dict[str, Any], context: dict, **over: Any) -> set[str]:
+def _ran(doc: dict[str, Any], context: dict, **over: object) -> set[str]:
     over.setdefault("outputs", CHANGED)
     return {job for job, result in ex.simulate(doc, context, **over).items() if result != "skipped"}
 

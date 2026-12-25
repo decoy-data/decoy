@@ -156,7 +156,7 @@ class Step(NamedTuple):
     condition: str = ""
 
 
-def _checkout(**more: Any) -> Step:
+def _checkout(**more: object) -> Step:
     return Step(CHECKOUT, args={"persist-credentials": False, **more})
 
 

@@ -32,7 +32,7 @@ def _tokens(text: str) -> list[tuple[str, str]]:
     return found
 
 
-def _equal(left: Any, right: Any) -> bool:
+def _equal(left: object, right: object) -> bool:
     if isinstance(left, str) and isinstance(right, str):
         return left.lower() == right.lower()
     return bool(left == right)
@@ -52,27 +52,27 @@ class _Reader:
         if self._take(wanted) is None:
             raise ValueError(f"expected {wanted}")
 
-    def any_of(self) -> Any:
+    def any_of(self) -> object:
         value = self.all_of()
         while self._take("||"):
             right = self.all_of()
             value = value or right
         return value
 
-    def all_of(self) -> Any:
+    def all_of(self) -> object:
         value = self.compared()
         while self._take("&&"):
             right = self.compared()
             value = value and right
         return value
 
-    def compared(self) -> Any:
+    def compared(self) -> object:
         value = self.single()
         while found := self._take("==", "!="):
             value = _equal(value, self.single()) is (found == "==")
         return value
 
-    def single(self) -> Any:
+    def single(self) -> object:
         if self._take("!"):
             return not self.single()
         if self._take("("):
@@ -86,14 +86,14 @@ class _Reader:
             raise ValueError(f"unexpected {text}")
         return self._call(text) if self._take("(") else self._lookup(text)
 
-    def _call(self, name: str) -> Any:
+    def _call(self, name: str) -> object:
         given = []
         while not self._take(")"):
             given.append(self.any_of())
             self._take(",")
         return self.functions[name](*given)
 
-    def _lookup(self, name: str) -> Any:
+    def _lookup(self, name: str) -> object:
         root, *rest = name.split(".")
         value: Any = self.context[root]
         for part in rest:
@@ -101,7 +101,7 @@ class _Reader:
         return value
 
 
-def evaluate(text: str, context: Mapping[str, Any], functions: Functions | None = None) -> Any:
+def evaluate(text: str, context: Mapping[str, Any], functions: Functions | None = None) -> object:
     known = {"startsWith": lambda a, b: str(a).lower().startswith(str(b).lower())}
     reader = _Reader(text, context, {**known, **(functions or {})})
     value = reader.any_of()
