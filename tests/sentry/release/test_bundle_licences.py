@@ -186,6 +186,7 @@ def test_every_decision_is_the_owners_and_every_tuple_of_it_is_used() -> None:
         "BUNDLE-LICENCES-2",
         "BUNDLE-EIGEN-MPL",
         "BUNDLE-COPYLEFT-3",
+        "BUNDLE-COPYLEFT-4",
     }
     unused = {t for ts in decisions(ALLOWLIST).values() for t in ts} - used_tuples(ALLOWLIST)
     assert unused == set()
