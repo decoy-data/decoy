@@ -247,6 +247,9 @@ jobs:
       - name: actionlint (GitHub Actions template)
         run: actionlint integrations/github-actions/decoy-ci.yml
 
+      - name: actionlint (release workflow)
+        run: actionlint .github/workflows/release.yml
+
       - name: GitLab CI schema (GitLab template)
         run: check-jsonschema --builtin-schema vendor.gitlab-ci integrations/gitlab/decoy-ci.yml
 
