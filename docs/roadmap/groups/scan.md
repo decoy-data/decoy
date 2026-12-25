@@ -4,15 +4,13 @@ Status: current
 
 Part of the roadmap: [ROADMAP.md](../../ROADMAP.md). Path shorthand (`E:`, `C:`, `P:`, vault) is defined there.
 
-Rows keep their number from the pre-split track. A row number or section number that is not in a group file is a closed row or old section in the [snapshot](../../archive/2026-11-18-roadmap-before-split.md).
+Rows keep their number from the pre-split track. A row number or section number that is not in a group file is a closed row (see the [shipped log](../../RECENTLY-SHIPPED.md)) or an old section in the [snapshot](../../archive/2026-11-18-roadmap-before-split.md).
 
 ## 1.0
 
 Blocks the 1.0 release.
 
-| # | Item | Repo | State | Branch, plan or handoff | After |
-|---|---|---|---|---|---|
-| 16 | NAME-REMOVAL E1 (engine part of the NAME-REMOVAL), registry 1.7.0 | engine | CLOSED (E1 MERGED: engine #610, 2026-11-17, removes the two retired route tombstones from the reason registry; engine plan dated 2026-11-16) | NAME-REMOVAL re-cut plan (an identifier kept in the pre-split snapshot) `dfe7cc6a` | SUB-STOP |
+No 1.0 row is open. Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md).
 
 QA pass 2026-12-07 (record `docs/records/qa-scan-2026-12-07.md` on CLI branch `qa/scan-2026-12-07`): CLI 9 of 17 pass, 8 are 1.x or not built. Engine 14 of 15 pass, 1 is 1.x. No finding filed. Mac only.
 

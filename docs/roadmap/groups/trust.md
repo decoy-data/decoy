@@ -4,15 +4,13 @@ Status: current
 
 Part of the roadmap: [ROADMAP.md](../../ROADMAP.md). Path shorthand (`E:`, `C:`, `P:`, vault) is defined there.
 
-Rows keep their number from the pre-split track. A row number or section number that is not in a group file is a closed row or old section in the [snapshot](../../archive/2026-11-18-roadmap-before-split.md).
+Rows keep their number from the pre-split track. A row number or section number that is not in a group file is a closed row (see the [shipped log](../../RECENTLY-SHIPPED.md)) or an old section in the [snapshot](../../archive/2026-11-18-roadmap-before-split.md).
 
 ## 1.0
 
 Blocks the 1.0 release.
 
-| # | Item | Repo | State | Branch, plan or handoff | After |
-|---|---|---|---|---|---|
-| POSTMASK-FAIL-CLOSED | G8: the post-mask leak check fails closed (decided 2026-11-24). In `E:verification/postmask/residual_pii.py:240-274`, `_source_identity` returns None on any exception, so a failed identity comparison gives no signal. Fix: report an explicit comparison-failed error finding, and add a test that forces the comparison to raise. The finding came from the F34 FRAME (row 67, closed); see [row-detail.md](../row-detail.md), F34 | engine | CLOSED (engine #784, `1adadf34d`, 2026-11-29): the run asks one writer query once, over its own edges and registry, and passes the answer to every post-scan gate call. A passthrough skips the source comparison only when the query proves no other writer owns its column. The query fails closed on an input it cannot read, and a relationship that raises while it is built fails the standalone check with an error finding | none | none |
+No 1.0 row is open. Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md).
 
 QA pass 2026-12-07 (record `docs/records/qa-trust-2026-12-07.md` on CLI branch `qa/trust-2026-12-07`): CLI group 10 8 pass 2 fail 3 1.x, engine 18 11 pass. Findings QA-TRUST-1 and QA-TRUST-2 are filed. Mac only, low priority pass.
 
