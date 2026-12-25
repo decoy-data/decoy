@@ -16,7 +16,7 @@ Section 5 is what is left.
 The backlog items that deserved an earlier place moved into Sections 1 to 3 on 2026-12-11
 ([decisions.md](../decisions.md), "backlog items get release slots"). Section 5 holds the rest:
 
-- 49 feature items in lanes, and 11 more that are not in a lane yet, and
+- 49 feature items in lanes, and 13 more that are not in a lane yet, and
 - 10 corrective themes (about 120 items) that no scheduled row needs first.
 
 By importance the 49 are 2 H, 16 M and 31 L. The two H items (X-16 and FB-027) come later by the
@@ -153,13 +153,14 @@ lane can run beside every other lane.
 The docs themes "Roadmap and shipped-log rows", "Changelog lines" and "Stale comments and docstrings"
 are not steps. They are done in the next roadmap pull request, the next release-notes pass, or on touch.
 
-### Not in a lane (11 items)
+### Not in a lane (13 items)
 
 - On request only: X-20 document redaction, X-21 DICOM, X-22 OCR, X-23 faces and plates, X-24 audio.
   Each is XL and importance L, and needs a user request and its own plan.
 - No step: DELTA-RUNS (H, XL; it waits until a customer asks, decided 2026-12-11), F28 local execution
   node (L, L), X-07 streaming and CDC (L, XL).
 - After Section 4: FB-004, F49 and GREENMASK-PARITY need row 86 or a database target.
+- From the roadmap (2026-12-25): PATTERN-GEN (M, S) and INIT-EXPLAIN (L, S). No step is set.
 
 ## Single notes
 
