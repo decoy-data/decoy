@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -48,7 +49,7 @@ def _inventory(version: object, files: object) -> Inventory:
     ``version`` and every digest is 64 lower-case hex characters."""
     if (
         not isinstance(version, str)
-        or not channel_document.is_release_version(version)
+        or not candidate.is_release_version(version)
         or not isinstance(files, dict)
         or set(files) != set(candidate.expected_release_set(version, candidate.release_targets()))
         or not all(isinstance(v, str) and _DIGEST.fullmatch(v) for v in files.values())
@@ -69,6 +70,25 @@ def _digests(directory: Path) -> dict[str, str]:
     raise _mismatch()
 
 
+def _replace_file(out: Path, data: bytes) -> None:
+    """Write ``out`` through a file beside it, so a write that stops half way leaves ``out`` as it
+    was."""
+    staged = None
+    try:
+        handle, staged = tempfile.mkstemp(prefix=f".{out.name}.", dir=out.parent)
+        with os.fdopen(handle, "wb") as fh:
+            fh.write(data)
+        os.chmod(staged, 0o644)
+        os.replace(staged, out)
+        return
+    except OSError:
+        pass  # refused below
+    finally:
+        if staged is not None:
+            Path(staged).unlink(missing_ok=True)
+    raise _mismatch()
+
+
 def write_inventory(dist: Path, out: Path) -> str:
     """Write the inventory of the set in ``dist``, which the caller has verified, and return the
     digest of the file written."""
@@ -78,7 +98,7 @@ def write_inventory(dist: Path, out: Path) -> str:
     except (OSError, ValueError):
         version = None
     data = _inventory(version, files).to_bytes()
-    Path(out).write_bytes(data)
+    _replace_file(Path(out), data)
     return hashlib.sha256(data).hexdigest()
 
 

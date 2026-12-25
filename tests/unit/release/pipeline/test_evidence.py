@@ -319,3 +319,48 @@ def test_write_evidence_refuses_bad_inputs(release_pins, tmp_path, cell: str) ->
             identity=identity,
         )
     refusal(caught.value, "release_evidence_invalid")
+
+
+def _disk_full_after_one_write(monkeypatch) -> None:
+    real, done = Path.write_bytes, []
+
+    def write_bytes(self: Path, data) -> int:
+        if done:
+            raise OSError(28, "SENTINEL")
+        done.append(self)
+        return real(self, data)
+
+    monkeypatch.setattr(Path, "write_bytes", write_bytes)
+
+
+@pytest.mark.parametrize("kind", ["sign-inputs", "evidence"])
+def test_an_interrupted_write_leaves_nothing_and_a_retry_succeeds(
+    release_pins, tmp_path, kind: str
+) -> None:
+    run = _run(release_pins, tmp_path)
+    inputs = release_evidence.load_sign_inputs(run.inputs)
+    live = inputs.live
+    out = tmp_path / "out" / kind
+
+    def write() -> None:
+        if kind == "sign-inputs":
+            release_evidence.write_sign_inputs(
+                out, run_id=1, version="1.0.1", created_at=CREATED, live=live
+            )
+        else:
+            release_evidence.write_evidence(
+                out,
+                sign_inputs=inputs,
+                build=run.build,
+                candidate=run.candidate,
+                identity=IDENTITY,
+            )
+
+    with pytest.MonkeyPatch.context() as patched:
+        _disk_full_after_one_write(patched)
+        with pytest.raises(ValueError) as caught:
+            write()
+    refusal(caught.value, "release_evidence_invalid")
+    assert list(out.parent.iterdir()) == []
+    write()
+    assert [p.name for p in out.parent.iterdir()] == [kind]

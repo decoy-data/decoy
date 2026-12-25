@@ -4,8 +4,10 @@ refusal, and no failure can be read as a first release."""
 from __future__ import annotations
 
 import pytest
-from packaging_tools import channel_document
+from packaging_tools import candidate, channel_document
 from packaging_tools.release_expectations import PriorChannel
+from packaging_tools.verified_install import StepFailed
+from tests.unit.release._rel_loader import load_rel
 from tests.unit.release.pipeline._channel_fixture import (
     URL,
     FakeGet,
@@ -14,6 +16,7 @@ from tests.unit.release.pipeline._channel_fixture import (
     signature,
     site,
 )
+from tests.unit.release.test_release_codes import emitted_codes, walked_files
 
 
 def test_a_good_document_gives_its_policy(release_pins) -> None:
@@ -80,3 +83,46 @@ def test_every_failure_is_channel_unreadable(release_pins, cell: str) -> None:
 )
 def test_only_the_first_release_may_have_no_prior(version: str, expected: bool) -> None:
     assert channel_document.is_first_release(version) is expected
+
+
+@pytest.mark.parametrize(
+    "version",
+    [
+        "1.0.0",
+        "10.2.3rc4",
+        "1.0.0rc01",
+        "01.0.0",
+        "1.0.0a1",
+        "1.0.0.dev1",
+        "1.0",
+        "1.0.0 ",
+        "\u0661.0.0",
+    ],
+)
+def test_the_tag_and_the_channel_share_one_version_rule(version: str) -> None:
+    chain = load_rel("_rel_chain")
+    try:
+        chain.version_from_tag("v" + version)
+        tag_takes_it = True
+    except StepFailed:
+        tag_takes_it = False
+    assert tag_takes_it is candidate.is_release_version(version)
+    assert tag_takes_it is (version in ("1.0.0", "10.2.3rc4"))
+
+
+@pytest.mark.parametrize(
+    ("code", "owner"),
+    [
+        ("channel_unreadable", "channel_document.py"),
+        ("channel_document_mismatch", "channel_document.py"),
+        ("release_evidence_invalid", "release_evidence.py"),
+        ("release_inventory_mismatch", "release_inventory.py"),
+    ],
+)
+def test_each_code_is_raised_by_one_module(code: str, owner: str) -> None:
+    emitting = {
+        path.name
+        for path in walked_files()
+        if code in emitted_codes(path.read_text(encoding="utf-8"), value_error=True)
+    }
+    assert emitting == {owner}

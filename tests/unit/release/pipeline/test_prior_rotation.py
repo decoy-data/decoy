@@ -134,3 +134,28 @@ def test_the_tag_and_evidence_paths_give_the_same_answer(
     assert loaded is not None
     assert loaded.prior() == live.prior == PriorChannel(50, (), "old")
     assert (out / "prior" / "signer.pub.pem").read_text(encoding="utf-8") == previous
+
+
+def test_an_old_key_pem_with_extra_text_is_refused_and_never_written(
+    release_pins, tmp_path, monkeypatch
+) -> None:
+    """A PEM loader ignores text around the key block. That text must not reach an artifact."""
+    data, sig = _old(release_pins, tmp_path, monkeypatch)
+    previous = release_pins.pem(release_pins.k1)
+    padded = previous + "SENTINEL\n"
+    for read in (
+        lambda: channel_document.authenticate_prior(data, sig, previous_pem=padded),
+        lambda: channel_document.read_live(
+            site(data, release_pins.k1), previous_pin=lambda _v: padded
+        ),
+    ):
+        with pytest.raises(ValueError) as caught:
+            read()
+        refusal(caught.value, "channel_unreadable")
+    live = channel_document.read_live(site(data, release_pins.k1), previous_pin=lambda _v: previous)
+    out = tmp_path / "inputs"
+    release_evidence.write_sign_inputs(out, run_id=1, version="1.0.1", created_at=NOW, live=live)
+    (out / "prior" / "signer.pub.pem").write_text(padded, encoding="utf-8")
+    with pytest.raises(ValueError) as caught:
+        release_evidence.load_sign_inputs(out)
+    refusal(caught.value, "channel_unreadable")

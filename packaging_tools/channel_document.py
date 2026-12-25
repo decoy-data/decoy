@@ -17,10 +17,10 @@ import tomllib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import NoReturn, Protocol
 from urllib.parse import urlsplit
 
-from packaging.version import InvalidVersion, Version
+from packaging.version import Version
 
 from decoy.distribution import key_rotation, signing
 from decoy.distribution import manifest as manifest_mod
@@ -57,27 +57,15 @@ class ChannelFiles:
     files: Mapping[str, bytes]
 
 
-def is_release_version(version: str) -> bool:
-    """True for ``X.Y.Z`` and ``X.Y.ZrcN`` written in canonical form."""
-    try:
-        parsed = Version(version)
-    except (InvalidVersion, TypeError):
-        return False
-    plain = (
-        parsed.epoch == 0 and parsed.post is None and parsed.dev is None and parsed.local is None
-    )
-    return (
-        plain
-        and len(parsed.release) == 3
-        and (parsed.pre is None or parsed.pre[0] == "rc")
-        and str(parsed) == version
-    )
+def refuse_unreadable() -> NoReturn:
+    """The one place ``channel_unreadable`` is raised. Call it outside an ``except`` block."""
+    raise ValueError("channel_unreadable")
 
 
 def is_first_release(version: str) -> bool:
     """True when the release part of ``version`` is `first_release` of the release inputs: the
     only versions that may be released over a channel with no document yet."""
-    if not is_release_version(version):
+    if not candidate.is_release_version(version):
         return False
     first = tomllib.loads(RELEASE_INPUTS.read_text(encoding="utf-8"))["first_release"]
     return Version(version).release == Version(first).release
@@ -97,7 +85,13 @@ def _prior_under(document: bytes, signature: bytes, public_pem: str) -> PriorCha
 
 
 def _revoked_by_statement(public_pem: str, backup_pem: str) -> bool:
-    """True when a rotation statement is committed and it revokes the key ``public_pem``."""
+    """True when a rotation statement is committed and it revokes the key ``public_pem``, which
+    must be exactly that key's canonical PEM: a loader skips text around the block, and the PEM
+    is copied into a release artifact."""
+    try:
+        signing.require_canonical_pem(public_pem)
+    except ValueError:
+        return False
     previous = key_rotation.committed_previous(backup_pem)
     return previous is not None and signing.fingerprint_or_none(public_pem) in previous.revokes
 
@@ -119,7 +113,7 @@ def authenticate_prior(
     ):
         prior = _prior_under(data, signature, previous_pem)
     if prior is None:
-        raise ValueError("channel_unreadable")
+        refuse_unreadable()
     return prior
 
 
@@ -128,7 +122,7 @@ def _fetch(get: Getter, url: str, limit: int) -> bytes | None:
         return get(url, hosts=_HOSTS, limit=limit)
     except Exception:
         pass  # any reader failure is the one refusal below, with nothing of it kept
-    raise ValueError("channel_unreadable")
+    refuse_unreadable()
 
 
 def _previous_pem(
@@ -142,11 +136,11 @@ def _previous_pem(
         return None
     try:
         latest = json.loads(document)["latest"]
-        if is_release_version(latest):
+        if candidate.is_release_version(latest):
             return previous_pin(latest)
     except Exception:
         pass  # refused below
-    raise ValueError("channel_unreadable")
+    refuse_unreadable()
 
 
 def read_live(get: Getter, *, previous_pin: Callable[[str], str] | None = None) -> Live | None:
@@ -158,7 +152,7 @@ def read_live(get: Getter, *, previous_pin: Callable[[str], str] | None = None) 
         return None
     signature = _fetch(get, vd.DEFAULT_URL + _SIG, _SIGNATURE_LIMIT)
     if signature is None:
-        raise ValueError("channel_unreadable")
+        refuse_unreadable()
     previous_pem = _previous_pem(document, signature, previous_pin)
     prior = authenticate_prior(document, signature, previous_pem=previous_pem)
     return Live(document, signature, previous_pem, prior)

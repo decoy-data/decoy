@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 from pathlib import Path
 
@@ -147,3 +148,30 @@ def test_from_release_needs_exactly_the_listed_names(fx, tmp_path, cell: str) ->
         fx.rewrite_sums("".join(lines[1:]))
         shutil.copy(tmp_path / "sums", fx.path("SHA256SUMS"))
     _refused(lambda: release_inventory.from_release(_released(fx)))
+
+
+def test_an_interrupted_write_keeps_the_previous_inventory(fx, tmp_path, monkeypatch) -> None:
+    out = tmp_path / "out" / "inventory.json"
+    out.parent.mkdir()
+    out.write_bytes(b"previous")
+    real = Path.write_bytes
+
+    def half(self: Path, data) -> int:
+        real(self, data[: len(data) // 2])
+        raise OSError(28, "SENTINEL")
+
+    def full(*_args, **_kwargs) -> None:
+        raise OSError(28, "SENTINEL")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "write_bytes", half)
+        patched.setattr(os, "replace", full)
+        with pytest.raises((ValueError, OSError)) as caught:
+            release_inventory.write_inventory(fx.dist, out)
+    assert out.read_bytes() == b"previous"
+    assert [p.name for p in out.parent.iterdir()] == ["inventory.json"]
+    refusal(caught.value, "release_inventory_mismatch")
+    release_inventory.write_inventory(fx.dist, out)
+    assert release_inventory.load_inventory(
+        out, sha256=hashlib.sha256(out.read_bytes()).hexdigest()
+    ).files

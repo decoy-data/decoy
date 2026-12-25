@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import datetime as _dt
 import os
+import shutil
+import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -128,16 +130,23 @@ def _tree(root: Path) -> dict[str, bytes]:
 
 
 def _write_tree(out: Path, files: Mapping[str, bytes]) -> None:
-    """Write ``files`` into ``out``, which must be absent or an empty directory."""
+    """Put ``files`` at ``out``, which must be absent or an empty directory, in one rename: a
+    write that stops half way leaves ``out`` as it was, so it can be run again."""
+    staged = None
     try:
-        out.mkdir(parents=True, exist_ok=True)
-        if not any(out.iterdir()):
-            for name, data in files.items():
-                (out / name).parent.mkdir(parents=True, exist_ok=True)
-                (out / name).write_bytes(data)
-            return
+        out.parent.mkdir(parents=True, exist_ok=True)
+        staged = Path(tempfile.mkdtemp(prefix=f".{out.name}.", dir=out.parent))
+        for name, data in files.items():
+            (staged / name).parent.mkdir(parents=True, exist_ok=True)
+            (staged / name).write_bytes(data)
+        staged.chmod(0o755)
+        os.replace(staged, out)  # refused by the OS when ``out`` holds anything
+        return
     except OSError:
         pass  # refused below
+    finally:
+        if staged is not None:
+            shutil.rmtree(staged, ignore_errors=True)
     raise _invalid()
 
 
@@ -150,7 +159,7 @@ def _record(data: bytes, schema: str, fields: set[str]) -> dict[str, Any]:
     run_id, version = value["run_id"], value["version"]
     if type(run_id) is not int or run_id < 1:
         raise _invalid()
-    if type(version) is not str or not channel_document.is_release_version(version):
+    if type(version) is not str or not candidate_mod.is_release_version(version):
         raise _invalid()
     created = value["created_at"]
     if type(created) is not str or _time(created).strftime(vd.TIME_FORMAT) != created:
@@ -227,7 +236,7 @@ def write_sign_inputs(
     """Write the sign inputs. ``live`` is what `channel_document.read_live` returned; None is
     refused for any version that is not the first release. ``created_at`` is in UTC."""
     if live is None and not channel_document.is_first_release(version):
-        raise ValueError("channel_unreadable")
+        channel_document.refuse_unreadable()
     if created_at.utcoffset() != _dt.timedelta(0):
         raise _invalid()
     files = _sign_files(run_id, version, created_at.strftime(vd.TIME_FORMAT), live)
