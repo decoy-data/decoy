@@ -61,8 +61,10 @@ def test_a_changed_unlisted_file_is_refused(fx, tmp_path, name: str) -> None:
 
 
 @pytest.mark.parametrize("name", ["install.sh", "decoy-1.0.0-linux-x86_64.tar.gz", *UNLISTED])
-def test_a_set_that_changed_after_its_check_gets_no_inventory(fx, tmp_path, name: str) -> None:
-    fx.path(name).write_bytes(fx.path(name).read_bytes() + b"\n")
+def test_a_set_with_a_damaged_file_gets_no_inventory(fx, tmp_path, name: str) -> None:
+    data = bytearray(fx.path(name).read_bytes())
+    data[len(data) // 2] ^= 1
+    fx.path(name).write_bytes(bytes(data))
     out = tmp_path / "inventory.json"
     _refused(lambda: release_inventory.write_inventory(fx.dist, out))
     assert not out.exists()
@@ -162,20 +164,17 @@ def test_an_interrupted_write_keeps_the_previous_inventory(fx, tmp_path, monkeyp
     out = tmp_path / "out" / "inventory.json"
     out.parent.mkdir()
     out.write_bytes(b"previous")
-    real = Path.write_bytes
+    stopped: list[str] = []
 
-    def half(self: Path, data) -> int:
-        real(self, data[: len(data) // 2])
-        raise OSError(28, "SENTINEL")
-
-    def full(*_args, **_kwargs) -> None:
+    def full(_source, target, **_kwargs) -> None:
+        stopped.append(Path(target).name)
         raise OSError(28, "SENTINEL")
 
     with monkeypatch.context() as patched:
-        patched.setattr(Path, "write_bytes", half)
         patched.setattr(os, "replace", full)
         with pytest.raises((ValueError, OSError)) as caught:
             release_inventory.write_inventory(fx.dist, out)
+    assert stopped == ["inventory.json"]
     assert out.read_bytes() == b"previous"
     assert [p.name for p in out.parent.iterdir()] == ["inventory.json"]
     refusal(caught.value, "release_inventory_mismatch")
