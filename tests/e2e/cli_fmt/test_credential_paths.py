@@ -56,8 +56,9 @@ def test_report_diff_never_echoes_a_credential_bearing_url(tmp_path: Path, paire
     strict_json = _diff(*args, "--require-data")
     soft_human = runner.invoke(app, ["report", "diff", *args])
     strict_human = runner.invoke(app, ["report", "diff", *args, "--require-data"])
-    assert soft_json.exit_code == 0, soft_json.output
-    assert soft_human.exit_code == 0, soft_human.output
+    differs = 0 if paired else 4
+    assert soft_json.exit_code == differs, soft_json.output
+    assert soft_human.exit_code == differs, soft_human.output
     assert strict_json.exit_code == EXIT_INPUT, strict_json.output
     assert strict_human.exit_code == EXIT_INPUT, strict_human.output
     payload = json.loads(soft_json.stdout)

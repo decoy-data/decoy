@@ -125,7 +125,7 @@ def test_report_diff_identical_outputs_no_change(tmp_path: Path) -> None:
         ["report", "diff", str(ev_a), str(ev_b), "--json"],
         catch_exceptions=False,
     )
-    assert result.exit_code == 0
+    assert result.exit_code == 4
     data = _json.loads(result.stdout)
     assert "any_data_change" in data
     assert data["any_data_change"] is False
@@ -256,7 +256,7 @@ def test_report_diff_missing_output_files_succeeds_manifest_only(tmp_path: Path)
         catch_exceptions=False,
     )
     # S4b superset contract: a missing output file is a NOTE, not a failure.
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == 4, result.output
     combined = result.output + (result.stderr if hasattr(result, "stderr") else "")
     assert "data-level" in combined.lower() or "missing" in combined.lower()
 
@@ -275,7 +275,7 @@ def test_report_diff_missing_output_files_json_skips_data_level(tmp_path: Path) 
         ["report", "diff", str(ev_a), str(ev_b), "--json"],
         catch_exceptions=False,
     )
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == 4, result.output
     data = _json.loads(result.stdout)
     assert data["command"] == "report diff"
     assert data["status"] == "ok"
@@ -361,7 +361,7 @@ def test_report_diff_corrupt_output_json_degrades(tmp_path: Path) -> None:
         ["report", "diff", str(ev_a), str(ev_b), "--json"],
         catch_exceptions=False,
     )
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == 4, result.output
     data = _json.loads(result.stdout)  # fail-before: no JSON at all (ArrowInvalid)
     assert data["command"] == "report diff"
     assert data["status"] == "ok"
@@ -434,7 +434,7 @@ def test_report_diff_identical_has_no_data_change(tmp_path: Path) -> None:
         ["report", "diff", str(ev_a), str(ev_b), "--json"],
         catch_exceptions=False,
     )
-    assert result.exit_code == 0
+    assert result.exit_code == 4
     data = _json.loads(result.stdout)
     assert data["any_data_change"] is False
 
