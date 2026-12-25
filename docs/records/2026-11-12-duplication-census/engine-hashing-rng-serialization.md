@@ -164,7 +164,7 @@ the V2 helper for its 7 call sites and the unseeded helper for its 19).
 
 Sites: `hmac.new` 16 calls / 12 files / 9 packages; `hmac.compare_digest` 3 sites (see EX-6).
 
-Owner: `determinism/_hkdf.py` (RFC 5869) and `determinism/_derive.py` (`derive`, `derive_source`,
+Owning code: `determinism/_hkdf.py` (RFC 5869) and `determinism/_derive.py` (`derive`, `derive_source`,
 `derive_sources`, `derive_index`). HKDF is genuinely centralised: `context.py:351` was a divergent copy and was
 rewired to `hkdf_sha256` (docstring records QA Q11); every other HKDF caller imports `determinism._hkdf`
 (`keyprovider.py:40`, `_quarantine_local.py:34`, `provenance.py:119`, `_derive.py:51`). Secret lifetime for these

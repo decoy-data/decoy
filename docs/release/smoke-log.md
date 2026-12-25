@@ -4,7 +4,7 @@ Two tables. The canonical table at the end is the release record: one row per gr
 candidate-mode smoke (`packaging_tools/smoke_install.py --from-dist`) of a signed 1.0.0 bundle
 set on one supported platform. Rows are appended only by `scripts/release/record_smoke.py`,
 which refuses a red run, a summary that does not match `candidate.json`, and any edit to a row
-already committed. Release gate R1 counts only canonical rows.
+already committed. The R1 release gate counts only canonical rows.
 
 The wheel-smoke table records past green runs of `.github/workflows/release-smoke.yml`. That
 workflow builds the CLI wheel and installs it with pip, so it smokes a wheel, not the release

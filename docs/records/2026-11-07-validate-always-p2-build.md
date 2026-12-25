@@ -34,8 +34,8 @@ No planned edit stopped making sense. CLI-DIALECT, CLI-FMT and ATOMIC-OUTPUT onl
 - `run.py`: one YAML parse through `parse_pipeline_yaml`; a YAML syntax finding raises `PreRunCheckError` before the DE-02 guard; the gate runs after `--duckdb-source` staging and before `--mask-secret`, the native gate and any read; the handler gains one `PreRunCheckError` branch (exit code, `--json` members, no verbose hint). `_ConfigValidationError` and its exit-map entry are gone. Docstring gains the gate paragraph, so `docs/cli-reference.md` is regenerated (`python -m typer ... docs`).
 - `gate/_layers.py`: the chunked capacity finding carries route-specific text (L2); the check name comes from `preflight.CAPACITY_CHECK` (L1).
 - `preflight.py`: `CAPACITY_CHECK` constant replaces nine literals and two comparisons (885 lines, was 886).
-- Sentry `test_gate_single_entry.py`: the three `run.py` exemptions are deleted (test and baseline JSON); `yaml.*load*` (any `load` spelling) and `compile_plan(**kwargs)` are flagged and seeded (Dennis MEDIUM-2).
-- `test_validate_gate.py::test_corrupt_source_leaves_no_reader_text` now patches `decoy_engine.profile.profile_source` to raise with the marker (Dennis MEDIUM-1; a real pyarrow error never echoes file bytes, so the old fixture could not fail). It asserts the real finding code `capacity_source_unprofilable` (L4).
+- Sentry `test_gate_single_entry.py`: the three `run.py` exemptions are deleted (test and baseline JSON); `yaml.*load*` (any `load` spelling) and `compile_plan(**kwargs)` are flagged and seeded (MEDIUM-2).
+- `test_validate_gate.py::test_corrupt_source_leaves_no_reader_text` now patches `decoy_engine.profile.profile_source` to raise with the marker (MEDIUM-1; a real pyarrow error never echoes file bytes, so the old fixture could not fail). It asserts the real finding code `capacity_source_unprofilable` (L4).
 - `CHANGELOG.md` `### Changed` entry (L3, Q2 and every 11d change).
 
 File sizes: `run.py` 1730 (was 1757), `preflight.py` 885 (was 886), `validate.py` 411 (untouched), `gate/_run.py` 148, `gate/_layers.py` 348, `gate/__init__.py` 35, `test_run_validate_always.py` 500. No pin raised.
@@ -43,7 +43,7 @@ File sizes: `run.py` 1730 (was 1757), `preflight.py` 885 (was 886), `validate.py
 ## Exit-code and assertion changes
 
 - `tests/e2e/test_run_command.py::TestExitCodeDispatch::test_runtime_error_still_exits_runtime` (missing source, exit 3) became `test_missing_source_is_refused_by_the_gate` and asserts exit 1 (plan AT-1, Q2). The runtime-3 class is pinned by AT-14 in the new file. This is the only existing assertion that moved.
-- No other test was edited except the Dennis MEDIUM-1 fix above (a test that could not fail, made able to fail) and the sentry changes the plan names.
+- No other test was edited except the MEDIUM-1 fix above (a test that could not fail, made able to fail) and the sentry changes the plan names.
 
 ## Acceptance tests (new file `tests/e2e/test_run_validate_always.py`, 37 tests)
 
@@ -137,10 +137,10 @@ The T8 fan-in graph (67 parents, `orphan_policy: remap`) under `--chunked`: the 
 - AT-13 mutation. A second pass of the mutations on the exact final head if the record commit is not the final one.
 - Windows/macOS runs.
 
-## Gate round 1 fixes (orchestrator)
+## First fix pass (orchestrator)
 
 - Mac and VM full runs found two red cells the impact selection skipped: `test_source_csv_dialect.py::test_headerless_misfit_fails_closed[open_quote-True]` and `[late_quote-True]`. The gate's bounded profile (engine `profile_source`, 10,000 rows) now refuses an unterminated quote before the chunked engine runs, so those cells no longer reach it. Every assertion is kept; the two cells now expect the gate to stop the run and no target. A new `past_window_quote` cell puts the quote past the profile window and still requires the chunked engine to be reached, the same code and no target. `test_chunked_failure_after_chunk_one_writes_no_target` (row 61a) uses the past-window file, so it still proves a chunked failure after staged chunks publishes nothing.
-- Dennis M1: CHANGELOG now says the `capacity.source_unreadable` check (code `capacity_source_unprofilable`) prints the error type; it does not name the table.
-- Dennis L2: the `assert result.config is not None` in `gate/_run.py` is an explicit check that survives `python -O`.
-- V2-LOG from Dennis: L1 (`--duckdb-source` with list YAML refuses with `DuckDBSourceError`, FU-2), L3 (add `report.py:2146` and `subset.py:274` to FU-1), L4 (`ci/rule_codes.py:41` literal), L5 (human capacity refusal drops the old remediation lines).
-- Codex round 1 V1s ruled by the orchestrator as plan non-goals, not blockers: `--duckdb-source` staging before the gate is §1 non-goal FU-2 (the gate must see the staged file); a non-UTF-8 config exiting 3 is unchanged from main and is FU-7. The CHANGELOG, the `run` docstring and `docs/cli-reference.md` now say so instead of "before it reads any data".
+- M1: CHANGELOG now says the `capacity.source_unreadable` check (code `capacity_source_unprofilable`) prints the error type; it does not name the table.
+- L2: the `assert result.config is not None` in `gate/_run.py` is an explicit check that survives `python -O`.
+- V2-LOG: L1 (`--duckdb-source` with list YAML refuses with `DuckDBSourceError`, FU-2), L3 (add `report.py:2146` and `subset.py:274` to FU-1), L4 (`ci/rule_codes.py:41` literal), L5 (human capacity refusal drops the old remediation lines).
+- First-pass V1 findings ruled by the orchestrator as plan non-goals, not blockers: `--duckdb-source` staging before the gate is §1 non-goal FU-2 (the gate must see the staged file); a non-UTF-8 config exiting 3 is unchanged from main and is FU-7. The CHANGELOG, the `run` docstring and `docs/cli-reference.md` now say so instead of "before it reads any data".

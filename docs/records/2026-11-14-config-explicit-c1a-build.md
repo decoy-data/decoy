@@ -43,7 +43,7 @@ the engine's `prepare_declared_sources`. The CLI keeps its own readers.
 - `decoy.mask(data=<path>)` and its `has_header` keyword (AT-C10) are C1b, not here.
 - Not built, by ruling: the repin, `_config_load.py`, dump-site and path-copy edits (done earlier).
 
-## Fix round 1 (Dennis NO-GO)
+## First fix pass
 
 - Ruling on the spec conflict for `detokenize`: the route table line 228 wins ("validate and gate
   the config before reading the artifact; no declared source is opened"). The first build called
@@ -63,7 +63,7 @@ the engine's `prepare_declared_sources`. The CLI keeps its own readers.
 - The ambiguous `--source` refusal has the CLI-registry code `layout.report_source_ambiguous`.
   Subset prints an engine refusal's text without its leading code.
 
-## Fix round 4 (r13, static gate before DuckDB)
+## Fourth fix pass (r13, static gate before DuckDB)
 
 - `gate/_layers.py::run_static_gate` runs the config layer, then the compile layer, and
   `run_gate_on_config` calls it, so there is one ordering. `gate/_run.py::check_static_before_acquire`

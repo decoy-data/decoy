@@ -1,11 +1,11 @@
 # Decoy CLI — Capability Adds (C1) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development. Steps use checkbox (`- [ ]`) syntax.
-> On execution, save this plan into the CLI repo as `docs/superpowers/plans/2026-06-26-cli-capability-adds.md`.
+Status: plan
+Decided: 2026-06-26
 
 ## Context
 
-A review of the Decoy CLI (`/home/cam/vscode/decoy`, a thin Typer/Rich wrapper over `decoy-engine`)
+A review of the Decoy CLI (a thin Typer/Rich wrapper over `decoy-engine`)
 found one real capability gap and several smaller adds. A prior hygiene pass (branch
 `cli/hygiene-and-feature-docs`, commit `66d6233`) already fixed the doc-drift and feature-doc gaps.
 This plan covers the **buildable-now capability adds** plus a **dead-command removal**, and specs the
@@ -15,7 +15,7 @@ This plan covers the **buildable-now capability adds** plus a **dead-command rem
 supports (`run_pipeline`), ships a dead `replan` command, and lacks a schema-export + vault-inspect
 utility. These are small, high-signal improvements to the local workflow before the platform/MCP work.
 
-**Scope decisions (confirmed with Cam, 2026-06-26):**
+**Scope decisions (decided 2026-06-26):**
 - Build: **#1 mixed mask+generate run**, **#5 `decoy schema`**, **#7 `decoy vault info`**.
 - **Remove** the dead `replan` command (pre-GA hard delete).
 - Custom *faker* providers (#6a) — NOT in this round.
@@ -28,11 +28,11 @@ utility. These are small, high-signal improvements to the local workflow before 
 to expose the job-seed derivation that reading an (encrypted) vault requires. Each command stays a thin
 Typer wrapper that lazy-imports the engine and renders via the existing `decoy.ui` helpers.
 
-**Tech Stack:** Python 3.11 (dev venv already built this session at `/home/cam/vscode/decoy/.venv` via
+**Tech Stack:** Python 3.11 (dev venv already built this session at `.venv` via
 `uv`, with the local `decoy-engine` installed editable), Typer, Rich, pytest, the engine library.
 
 ## Global Constraints
-- **CLI stays thin** (CODEMAP/CLAUDE charter): no platform/auth/DB/data-semantics. Data behavior lives
+- **CLI stays thin** (CODEMAP charter): no platform/auth/DB/data-semantics. Data behavior lives
   in `decoy-engine`, not the CLI.
 - **Drift sentry:** any command/flag/help change requires regenerating the reference, or
   `tests/e2e/test_cli_surface.py` fails:
@@ -258,8 +258,6 @@ CLI task for each only once its engine dependency lands.
   engine `job_seed_for_config` is deterministic and matches the writer's seed.
 - After every task: `pytest -q` green (drift sentry included, reference regenerated), `ruff check` clean.
 
-## Execution Handoff — GATE-1
-Stops at **GATE-1 for Cam** (this plan). On approval: subagent-driven-development (TDD per task);
-Task 2 is the security/correctness-sensitive one (run-path rewrite) and warrants a focused review; Task
-4 spans both repos (engine export first, on a branch off engine `main` — do not disturb the in-flight
-`fix/v6-determinism-a2` working tree). Then dennis whole-branch review → GATE-2.
+## Execution order
+The work is test-driven, task by task. Task 2 (the run-path rewrite) is the sensitive one for security
+and correctness. Task 4 spans both repos: the engine export lands first, on a branch off engine `main`.

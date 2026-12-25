@@ -21,3 +21,23 @@ test_demo_dir/
 .hypothesis/
 *.key
 *.enc
+# Paths that never belong in this repo (ci/hygiene.toml, paths.deny).
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+AGENTS.override.md
+GEMINI.md
+.claude/
+.codex/
+.cursor/
+.cursorrules
+.aider*
+.aiignore
+.mcp.json
+.github/copilot-instructions.md
+docs/handoffs/
+docs/superpowers/
+docs/overnight-dev/
+**/*plangate*
+**/*-brief.md
+**/*-prompt.md

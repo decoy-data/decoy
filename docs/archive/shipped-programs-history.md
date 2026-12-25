@@ -23,7 +23,7 @@ The unified-slice lane is now D9-certified on the reference host (GCE n2-standar
 but that band is a relative regression check, not an absolute-safety limit (absolute
 peak ~1.8GB, far under the 6.5GiB host ceiling). This unblocks route activation (the
 cert was activation's governance gate). Cert artifact:
-`docs/product/release-1-validation-runs/2026-09-18-tb6-50m/`. dennis + Codex FINAL gated.
+`docs/product/release-1-validation-runs/2026-09-18-tb6-50m/`. Reviewed twice.
 
 Naming note: this program's "Phase 4/Phase 5" are DISTINCT from the older
 streaming/OOC efficiency work that was once also called "phases 4-5" (see the
@@ -41,16 +41,16 @@ streaming/OOC efficiency work that was once also called "phases 4-5" (see the
   pooled generation **~2.2M rows/s** (8x past the 267k-rows/s masking kernel), so
   those columns drop from ~10-23k rows/s per-row Faker to ~2.2M at N>=50k. Legacy 10
   types unchanged (global); unique-key types (email/uuid/ssn) stay per-row by design;
-  byte-identical where pooling declines. Codex plan+final GO + dennis APPROVE on both.
+  byte-identical where pooling declines. Both reviewed.
 - **D9 RSS overshoot PART 1 (native single-range pool fix): DONE + MERGED 2026-09-18
   (engine PR #161).** The native derive built the host-sized shared rayon pool even
   for single-range batches (whose per-thread runtime state scales with host cores),
   the core-dependent half of the D9 1M peak-RSS overshoot. `run_range_tasks` now runs
   a single range serially, never constructing the pool; >=2 ranges still use it.
   Byte-identical (thread-invariance parity tests). Dropped 1M peak RSS ~1.22x ->
-  ~1.18x. dennis APPROVE + Codex final GO. (PART 2, the pandas-reconstruction
-  remainder, is Cam-deferred; see the ROADMAP Phase-4 blocker.)
-- **Phase 0 (freeze decision + evidence): DONE, Cam-approved 2026-09-09.** Frozen
+  ~1.18x. (PART 2, the pandas-reconstruction
+  remainder, is deferred by the owner; see the ROADMAP Phase-4 blocker.)
+- **Phase 0 (freeze decision + evidence): DONE, approved on 2026-09-09 by the owner.** Frozen
   workloads, route inventory, acceptance matrix; Task 0.2 authoritative baseline on
   the reference host (GCP n2-standard-8), all 8 section-15 decisions locked.
 - **Phase 1 (optimize the Rust keyed-hash kernel): COMPLETE + MERGED (engine PR #129,
@@ -60,7 +60,7 @@ streaming/OOC efficiency work that was once also called "phases 4-5" (see the
   (flat). Hash kernel: 1,280 s baseline -> 299.7 s single-thread (~4.3x) -> 94.8 s at
   8 threads (**~13.5x** total).
 - **Phase 2 (compiled deterministic Faker pool selection, `derive_index_batch`):
-  COMPLETE + Cam-approved (engine PR #129).** Pool-index selection ~105k -> **~1.37M
+  COMPLETE + approved by the owner (engine PR #129).** Pool-index selection ~105k -> **~1.37M
   rows/s (~13x)**; 1M-tier total wall 60.9 s -> 13.1 s. (Pool BUILD time is separate
   and unchanged.)
 - **Phase 3.2 (native companion bundled in the production image + probe):
@@ -90,7 +90,7 @@ streaming/OOC efficiency work that was once also called "phases 4-5" (see the
   slice-3 DuckDB out-of-core FK shadow parity (wraps `run_fk_out_of_core` via the Task 4.2
   adapter); slice-4 bounded Group B/C payload operators; slice-5 generation ownership
   (5a generate-only, 5b-i mixed generate+mask, 5b-ii mixed generate-parent->mask-child FK
-  + stitch); slice-6 global full-frame path. All double-gated (dennis + Codex), main green.
+  + stitch); slice-6 global full-frame path. All reviewed twice, main green.
 - **Activation prerequisites: BOTH MERGED 2026-09-17.** The unified-slice exception boundary
   widened to reroute ANY unexpected error on an admitted job to the legacy route (engine
   PR #158 `4369f38c`), and the shared bench driver hardened to fail closed on missing per-rep
@@ -127,7 +127,7 @@ streaming/OOC efficiency work that was once also called "phases 4-5" (see the
   code_set, formula, nested-JSON, text/NER, and arbitrary-Python providers all remain
   on the pandas oracle.
 
-Bottom line: the Rust work is real, merged, byte-parity-clean, double-gated, and hit
+Bottom line: the Rust work is real, merged, byte-parity-clean, reviewed twice, and hit
 its headline target as a benchmarked capability. It becomes the shipped customer
 default only as Phase 4 (4.5+) activates it.
 
@@ -168,8 +168,8 @@ default only as Phase 4 (4.5+) activates it.
   closed the execution-SUBSTRATE tier mutmut had mis-scored (a `scripts/tq_mutate.py`
   post-processor re-adjudicates survivors); #115/#116 closed the last residuals plus
   the RI correctness fix (`_fk_keys.py`: equal-valued float and Decimal now mint the
-  same FK join token). All dennis- and Codex-approved. In-process-gradeable tier
-  COMPLETE. TQ PAUSED at diminishing returns (Cam 2026-07-28); spawn-boundary +
+  same FK join token). All approved. In-process-gradeable tier
+  COMPLETE. TQ PAUSED at diminishing returns (decided 2026-07-28); spawn-boundary +
   codeset_etl / plan / env-gated tiers DEFERRED to pre-release (engine tq-findings #15).
 - **§DPS Differential Privacy Synthesis: marginal DP SHIPPED 2026-07-24 (engine
   PR #110).** DPS-CODEC 0.5.0 + CLI cert-stack + `decoy fit` on `fit_dp_snapshot`;

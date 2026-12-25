@@ -8,7 +8,7 @@ Engine 0.22.0 and earlier stay Apache-2.0; 0.23.0 and later, including the 0.28.
 license ever disagree, the license wins.
 
 > TODO(counsel): review this page with the license before the first public release
-> (release gate R1-c). "Decoy Labs LLC" is the licensor name pending formation of the LLC.
+> (the R1-c release gate). "Decoy Labs LLC" is the licensor name pending formation of the LLC.
 
 ## The short version
 

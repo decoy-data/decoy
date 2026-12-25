@@ -2,7 +2,7 @@
 
 Branch `feat/f13-cli-mask-secret`, base `origin/main` `a5d36b4`. Plan: engine branch
 `plan/f13-slices-3-4` (`18847ac`), `docs/plans/2026-10-31-f13-slices-3-4-consumers.md` sections
-3.1-3.4, 10.4, 10.5, 13, plus the Dennis amendment (slice 4a-0 from B-6 S7b).
+3.1-3.4, 10.4, 10.5, 13, plus an amendment (slice 4a-0 from B-6 S7b).
 
 Environment: `scripts/dev/bootstrap.sh` venv, `requirements-dev.lock` sha256 `9b6fadd776bb6c84`
 (fresh, 63 pins), CPython 3.10.20, linux x86_64, `decoy-engine` 0.17.0 at `1132d29e`, typer

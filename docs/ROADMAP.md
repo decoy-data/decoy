@@ -61,8 +61,8 @@ built once in the engine and the CLI consumes it. No CLI-only fork of an engine 
 
 ## 3. How to use this roadmap
 
-The reasons and the day-to-day steps are in the handoff
-[handoffs/2026-11-18-roadmap-strategy.md](handoffs/2026-11-18-roadmap-strategy.md).
+The reasons are in the 2026-11-18 roadmap strategy handoff, which is not in this repository.
+The day-to-day steps follow.
 
 1. **New work enters through the inbox.** A finding, review note, QA result or idea is one line in
    [roadmap/inbox.md](roadmap/inbox.md). It is not a row until triage places it.

@@ -1,8 +1,6 @@
 # decoy plan
 
-Short-loop planning for the `decoy` CLI lives privately while the project is in pre-1.0 development; this file exists as a placeholder so contributors know where to look.
-
-Public-facing planning surfaces:
+The roadmap for every Decoy repo is [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 - [`CHANGELOG.md`](CHANGELOG.md): user-visible changes per release.
 - [GitHub Issues](https://github.com/decoy-data/decoy/issues): bug reports, feature requests, and short-horizon planning discussion.

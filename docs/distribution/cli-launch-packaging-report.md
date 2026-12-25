@@ -1,15 +1,15 @@
 # CLI launch packaging -- implementation report (CLI-LAUNCH / RW-B, R1)
 
 **Status:** built, tested, pushed to branch `claude/youthful-ride-0azacx` (engine + CLI).
-Not merged (the orchestrator gates: dennis then Codex). Risk tier R2 (supply-chain /
+Not merged (the orchestrator gates: a first review, then an independent second one). Risk tier R2 (supply-chain /
 release machinery): independent review required, no author self-certification.
 
-## Remediation round 4 (post round-3 Codex gate) -- SIMPLIFY the shell transaction
+## Fourth fix pass -- SIMPLIFY the shell transaction
 
-Round 3's cross-model Codex gate found that the shell installer's transactional promotion
+The third fix pass left a problem: that the shell installer's transactional promotion
 had grown a new bug each time it was hardened (round 2: destructive delete; round 3: a
 failed restore deleting the backup, and an EXIT-only trap that catchable signals skip).
-Per Cam's decision the fix this round is to **stop hardening the in-place replacement and
+By the owner's decision the fix here is to **stop hardening the in-place replacement and
 remove it entirely**: a `versions/<v>/` directory is NEVER mutated in place.
 
 - **Never replace a version dir in place (the primitive).** Every install, reinstall, and
@@ -54,12 +54,12 @@ remove it entirely**: a `versions/<v>/` directory is NEVER mutated in place.
   is nothing to recover there either. Windows stays gated off the advertised matrix.
 
 This supersedes round 2's HIGH 3 (the stage-beside/backup/restore mechanism described
-below) and renames its shell identity regression. Not merged; the orchestrator re-gates
-(dennis then Codex) on push.
+below) and renames its shell identity regression. Not merged; the orchestrator checks it again
+on push.
 
-## Remediation round 2 (post cross-model Codex gate)
+## Second fix pass
 
-The cross-model Codex gate found four HIGH and three MEDIUM defects; all were fixed at the
+Four HIGH and three MEDIUM defects were found; all were fixed at the
 source with named regressions (unit suite now 425 passed; lint clean on `src tests` and
 `packaging_tools`).
 
@@ -115,12 +115,12 @@ source with named regressions (unit suite now 425 passed; lint clean on `src tes
   isolates `DECOY_BIN_DIR` (and `DECOY_HOME`) for every installer test, so the suite never
   writes outside its temp dirs.
 
-Also folded in the two dennis LOWs: `decoy upgrade --version <local> --force` now routes to
+Also folded in two low-severity items: `decoy upgrade --version <local> --force` now routes to
 a real reinstall/repair (download + re-verify), not the local swap
 (`test_upgrade_force_local_reinstalls_not_swap`); and a pinned-path flipped-byte test
 asserts refusal specifically on SIGNATURE (`test_installer_pin_flipped_byte_refuses_on_signature`).
 
-Not merged; the orchestrator re-gates (dennis then Codex) on push.
+Not merged; the orchestrator checks it again on push.
 
 ## Remediation round 1 (post-gate)
 
@@ -246,7 +246,7 @@ earlier cases. Unit tests: `tests/unit/test_distribution.py` (30 cases) plus the
 unit suite (381 passed) and the sentry suite (29 passed) green. Surface drift guards
 regenerated (`docs/cli-reference.md`; `upgrade` added to the surface-omission allowlists).
 
-## Decisions that need Cam
+## Decisions that need the owner
 1. **Windows target (gated off this cycle).** `windows-x86_64` is off the advertised
    matrix until its install/upgrade/rollback lifecycle is verified end to end on a real
    Windows runner (no Windows/`pwsh` here). The re-enable checklist and the signature-
@@ -266,7 +266,7 @@ run/validate/scan/report/list/show/... no project/catalog/jobs). `decoy query` (
 of R1 as decided. The native wheel matrix was consumed, not rebuilt (a companion wheel was
 built locally only to feed the smoke).
 
-## Round 5 (Codex round-4 findings)
+## Fifth fix pass
 
 - **Single-flight installation lock.** Every runtime mutation (stage, flip, post-swap
   validation, rollback, reclaim, prune, local activation) runs under one `flock` on

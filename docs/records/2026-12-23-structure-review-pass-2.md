@@ -67,7 +67,7 @@ Private names only. Each was checked with a search of the engine, the CLI and th
 
 ## 4. Left for triage
 
-Three findings need an owner decision and are in the [inbox](../roadmap/inbox.md), not in a row:
+Three findings need a decision from the owner and are in the [inbox](../roadmap/inbox.md), not in a row:
 public engine names with no caller (a removal after 1.0 is a 2.0 break), which repo owns the CSV
 target writer, and the two quarantine sinks.
 

@@ -80,7 +80,7 @@ PERMISSIVE = frozenset(
         "Zlib",
     }
 )
-# Licences a reviewed row may carry with no owner decision: the permissive set above and the ids the
+# Licences a reviewed row may carry with no decision from the owner: the permissive set above and the ids the
 # reviewer recorded on wheel and runtime components. `tests/sentry/release/test_bundle_licences.py`
 # keeps a literal copy and fails when the two differ, so a widening is a visible edit.
 NO_DECISION = PERMISSIVE | frozenset(

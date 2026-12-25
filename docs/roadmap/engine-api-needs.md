@@ -1,6 +1,6 @@
 # CLI needs from the engine's public API
 
-For the orchestrator. The CLI must not import `decoy_engine.internal.*` or engine `_private`
+The CLI must not import `decoy_engine.internal.*` or engine `_private`
 names (sentry: `tests/sentry/test_engine_internal_boundary.py`). Checked against the pinned
 engine (0.15.1, `requirements-dev.lock`) and engine `origin/main` (545d913): none of the
 following has a public equivalent. Each is allowlisted in the sentry until it does.

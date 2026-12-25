@@ -6,7 +6,7 @@ Branch `feat/atomic-output`, from CLI main `ff82bc9`. Plan: `p05-atomic-output-b
 
 ## Placement
 
-- `src/decoy/_atomic.py` holds `staged_local_target`, `staged_private_target` and `describe`. After gate round 2 every write (`write_atomic`, `write_local_target`, both staged forms) runs through one core, `_staged`; the `mkstemp`, `_write_and_sync`, `_move_into_place` and `_write` duplicate is deleted.
+- `src/decoy/_atomic.py` holds `staged_local_target`, `staged_private_target` and `describe`. After the second fix pass every write (`write_atomic`, `write_local_target`, both staged forms) runs through one core, `_staged`; the `mkstemp`, `_write_and_sync`, `_move_into_place` and `_write` duplicate is deleted.
 - `src/decoy/cli/io/_compression.py` (new, 62 lines): the suffix table, `split_compression`, `is_archive_csv`, `csv_compression`. No table write call.
 - `src/decoy/cli/io/_targets.py` stages in `_write_table` (behind the public `write_table` and the owner-only `write_private_table`) and in `write_chunked_output`.
 
@@ -50,9 +50,9 @@ Each mutation turned the named test red; the full table is in the builder report
 - (Resolved in round 2: `write_atomic` and `CREATE_ONCE` now share `_create_temp` through `_staged`.)
 - `_atomic.py` over 400 lines (462 after round 2): split staging from the record writer.
 
-## Gate round 1
+## First fix pass
 
-Dennis NO-GO on one HIGH, two MEDIUM.
+One HIGH and two MEDIUM findings.
 
 - H1: a stdout redirected to a regular file stats as a regular file, so the staged path replaced it (Linux) or failed at the temp create (macOS). Fixed at the classification: a user-given absolute path under `/dev/` or `/proc/` is written through before any stat. Tests: `test_a_redirected_stdout_is_written_through_not_replaced` (subprocess, stdout to a file, bytes written, inode unchanged; red on the old head on the VM and on the Mac) and the pipe case.
 - H1 correction: the first fix wrote through everything under `/dev/` and `/proc/`, which skipped staging and the 0600 rule for `/dev/shm`. Only the fd aliases (`/dev/stdin|stdout|stderr`, `/dev/fd/N`, `/proc/self/fd/N`) now match, anchored; real FIFOs and devices elsewhere are still caught by the stat check. Tests: `/dev/shm` is staged (private ends 0600), near-misses are not aliases. Mutation: the prefix rule (`startswith`) turns the `/dev/shm` test red.
@@ -62,7 +62,7 @@ Dennis NO-GO on one HIGH, two MEDIUM.
 
 V2-LOG, left as is: the second temp-create path (`write_atomic`, `CREATE_ONCE`); `_atomic.py` size; a KeyboardInterrupt during the temp chmod can leave an empty hidden temp; ENOSPC raised inside the writer block is not mapped to `atomic_write_failed`.
 
-## Gate round 2 (Codex DESIGN and Windows)
+## Second fix pass (design and Windows)
 
 - One core. `write_atomic`, `CREATE_ONCE`, `write_local_target` and both staged forms share `_create_temp`, `_publish`, `_staged` and `_sync_directories`. `CREATE_ONCE` keeps its no-clobber move (`os.link`, or `os.rename` on Windows) inside `_publish`. Existing mocked fault tests in `tests/unit/test_atomic.py` pass unchanged: no patch was retargeted and no assertion was touched. Retargets: none.
 - Privacy by entry point. The `private` boolean is gone. `staged_local_target(path)` keeps an old output's bits; `staged_private_target(path)` publishes 0600. `write_table` and `write_private_table` (exported from `decoy.cli.io`) wrap one `_write_table` core that takes the stager. `write_chunked_output` lost its flag (no private chunked caller). `unmask` and `detokenize` call `write_private_table`. The writer sentry gained: the two public writers pass a real stager to `_write_table`; `cli/unmask.py` and `cli/tokenize.py` may not reference `write_table`, `write_targets` or `write_chunked_output` (seeded red cases for four import spellings).

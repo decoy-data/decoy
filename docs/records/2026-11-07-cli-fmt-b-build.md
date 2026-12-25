@@ -6,7 +6,7 @@ Status: record
 
 Final base: Part A2 head `4153c99` (rebased on Part A `b0b716e`), `origin/main` `05bf840`. The build started on the old A2 head `16e82b1` (Part A `1586b29`). GCP VM `cli` slot 6, venv `venv-cli-vmrun`, Python 3.10.22, engine 0.19.0, ruff 0.15.14 (mypy is not installed in that venv; the repo has no mypy gate). No repin.
 
-Rebase note: B's commits were replayed with `git rebase --onto 4153c99 16e82b1`. The rebase changed only imports, the `qualified_scopes=False` flag on the read sentry's `_owns_csv` call, and the conflict resolutions in `tokenize.py`, `unmask.py` and `CHANGELOG.md` (A's import names and A's changelog bullet kept, B's added). No logic changed. The original mutation run (M1 to M16) was on the pre-rebase code, which was B at `d1c1a08` over the old A2; the post-rebase heads are listed under Gate round 1.
+Rebase note: B's commits were replayed with `git rebase --onto 4153c99 16e82b1`. The rebase changed only imports, the `qualified_scopes=False` flag on the read sentry's `_owns_csv` call, and the conflict resolutions in `tokenize.py`, `unmask.py` and `CHANGELOG.md` (A's import names and A's changelog bullet kept, B's added). No logic changed. The original mutation run (M1 to M16) was on the pre-rebase code, which was B at `d1c1a08` over the old A2; the post-rebase heads are listed under First fix pass (low-severity items).
 
 ## Reader table
 
@@ -59,9 +59,9 @@ Finding: the undecodable-CSV case in AT-B12 does not exercise `DecoyError`. With
 
 ## Gates
 
-`gates.sh --keep-going --baseline` on the rebased head `ffc2e4a`: sentry 529 passed, tests 764 passed (1 skipped), failing ids branch 0 baseline 0. Final head: see Gate round 1.
+`gates.sh --keep-going --baseline` on the rebased head `ffc2e4a`: sentry 529 passed, tests 764 passed (1 skipped), failing ids branch 0 baseline 0. Final head: see First fix pass (low-severity items).
 
-## Gate round 1 (Dennis GO with LOWs)
+## First fix pass (low-severity items)
 
 Fixes, one commit `fix(CLI-FMT): fail closed on unreadable layouts and wrong-format unmask input` plus the export commit:
 
@@ -75,9 +75,9 @@ Fixes, one commit `fix(CLI-FMT): fail closed on unreadable layouts and wrong-for
 
 Mutations on the new code ran on head `9b6a407`. Gates on `9b6a407` (VM slot 6, `gates.sh --keep-going --baseline`): ruff pass, sentry 532 passed, tests 772 passed (1 skipped), failing ids branch 0 baseline 0 branch-only 0.
 
-## Gate round 1, Codex
+## First fix pass, second review
 
-Codex NO-GO on one V1: a fixed-width manifest entry whose `layout` is any truthy non-mapping (`true`, `5`, `"x"`, `[1]`) raised `TypeError` out of `report diff`. Fixed at the source in `_unreadable` (non-empty `Mapping` required). Tests now cover `5`, `true`, `"x"`, `[1]` and `{}` through the soft path and `--require-data` (`test_unreadable_entries_are_value_free`) and `entry_format` (unit). Mutation N3 (`not layout` again) turns both red. Raw exceptions kept in traceback chains in detokenize and unmask (`raise ... from exc`) stay as they were: V2-LOG.
+One V1 defect: a fixed-width manifest entry whose `layout` is any truthy non-mapping (`true`, `5`, `"x"`, `[1]`) raised `TypeError` out of `report diff`. Fixed at the source in `_unreadable` (non-empty `Mapping` required). Tests now cover `5`, `true`, `"x"`, `[1]` and `{}` through the soft path and `--require-data` (`test_unreadable_entries_are_value_free`) and `entry_format` (unit). Mutation N3 (`not layout` again) turns both red. Raw exceptions kept in traceback chains in detokenize and unmask (`raise ... from exc`) stay as they were: V2-LOG.
 
 Gates on the code head after this fix (VM slot 6, `gates.sh --keep-going --baseline`): ruff pass, sentry 532 passed, tests 775 passed (1 skipped), failing ids branch 0 baseline 0 branch-only 0. The commit after that head only adds this line.
 

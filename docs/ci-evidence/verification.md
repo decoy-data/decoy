@@ -3,10 +3,10 @@
 Baseline: `main` @ `1ee6e1d1dd1e1864163a39a614d87a06962d0e1a` (merge-base re-verified before the PR).
 Engine: `decoy-engine==0.15.1`, stamp `e6ded7e249f4bcd87ac76c12263ff8a3acfd9aae`
 (built from the `v0.15.1` tag; never engine `main`). Python 3.12.3 primary, 3.10.20 spot run.
-The Codex -> Opus-4.8 Dennis -> owner code gates run on the pushed commit; nothing here is a
+The two code reviews and then the owner gate run on the pushed commit; nothing here is a
 verdict from them.
 
-## 0. Worker-confirm (Dennis L4)
+## 0. Worker-confirm
 
 At the pinned engine `fd51be10` the plan's anchors hold exactly: `decoy_engine/plan/_errors.py`
 `PlanCompileError` is lines 24-47 (`__init__(code, path|None, message)`),
@@ -157,7 +157,7 @@ drivers, so the flags are belt-and-braces; the execution test has a negative con
 ## 4. Not run / known limits
 
 - No live GitHub Actions or GitLab run of the templates; no SARIF upload (by design).
-- Codex / Dennis / owner gates are pending on the pushed commit.
+- Code review and owner gates are pending on the pushed commit.
 - The vendored SARIF schema is not byte-compared with the OASIS-hosted file (host unreachable).
 - Python 3.11 was only compile-checked; 3.10 and 3.12 ran the suites.
 - F12 runner, F16 policy-ID findings, F18 includes, a packaged Marketplace action and platform export

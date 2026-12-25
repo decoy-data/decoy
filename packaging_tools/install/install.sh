@@ -461,7 +461,7 @@ TARGET=$(detect_target)
 [ -n "$TARGET" ] || die "unsupported platform ($(uname -s)/$(uname -m)). Supported: linux-x86_64, linux-aarch64, macos-arm64. (macOS Intel and Windows are not supported at launch.)"
 info "target: $TARGET"
 
-# First-install-only bootstrap (Cam decision). This script lays down a FRESH runtime and
+# First-install-only bootstrap (a decision by the owner). This script lays down a FRESH runtime and
 # REFUSES to replace an existing one: it never moves aside, deletes, or overwrites a
 # managed runtime, so it has no backup/restore/signal-trap recovery to get wrong. All
 # same-version repair and every upgrade go through `decoy upgrade`, which stages a fresh
