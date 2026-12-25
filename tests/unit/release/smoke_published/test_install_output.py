@@ -11,7 +11,8 @@ import tempfile
 from pathlib import Path
 
 import pytest
-from packaging_tools import smoke_install
+from packaging_tools import smoke_candidate, smoke_install
+from packaging_tools._verified_install import StepFailed
 from tests.unit.release.smoke_published._published_fixture import (
     needs_installer,
     release,  # noqa: F401
@@ -103,3 +104,22 @@ def test_the_build_smoke_prints_no_child_output(tmp_path, capsys, monkeypatch) -
     assert "[FAIL] case1.install -- exit status 1" in out
     assert "case5.upgrade" in out
     assert "CREDENTIAL-SENTINEL" not in out + err
+
+
+def test_the_engine_probe_keeps_only_a_version(monkeypatch) -> None:
+    """The summary repeats the engine version, so other output of that child must not pass."""
+    pem = "-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n"
+    said = f"warning: {SENTINEL}\n0.27.0\n"
+    monkeypatch.setattr(
+        smoke_candidate._Candidate,
+        "_bundle_python",
+        lambda self, code: pem if "release_key" in code else said,
+    )
+    run = smoke_candidate._Candidate.__new__(smoke_candidate._Candidate)
+    run.pub_pem, run.engine_version = pem, ""
+    with pytest.raises(StepFailed) as caught:
+        run.bundle_key()
+    assert (caught.value.code, run.engine_version) == ("smoke_engine_version", "")
+    said = "0.27.0\n"
+    run.bundle_key()
+    assert run.engine_version == "0.27.0"
