@@ -3,10 +3,10 @@ Status: plan
 # After 1.0: what ships in 1.x and what waits for 2.0
 
 Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Path shorthand (`E:`, `C:`, `P:`, vault) is defined there.
-In short (owner, 2026-11-18): anything that does not break the contract is 1.x; anything that breaks it is 2.0.
-Owner, 2026-11-22: the labels v1+ and V2 are retired. Work built or planned on a branch under them is 1.x, scheduled in [releases-1x.md](releases-1x.md).
+In short (decided 2026-11-18): anything that does not break the contract is 1.x; anything that breaks it is 2.0.
+Decided 2026-11-22: the labels v1+ and V2 are retired. Work built or planned on a branch under them is 1.x, scheduled in [releases-1x.md](releases-1x.md).
 This page holds the rule. The items it used to list moved on 2026-11-18: see "Where the items are" below.
-This page replaces `out-of-scope.md`. Owner direction, 2026-11-16.
+This page replaces `out-of-scope.md`. Direction decided 2026-11-16.
 
 ## The rule
 
@@ -67,13 +67,13 @@ done. The rule is in [releases-1x.md](releases-1x.md). The release field of a sl
 
 ## Named 1.x speed slots
 
-Owner 2026-11-19: work from the engine speed and route record `E:docs/records/2026-11-19-engine-speed-and-route-completeness.md` (engine #715) that had no row became named slots.
+Decided 2026-11-19: work from the engine speed and route record `E:docs/records/2026-11-19-engine-speed-and-route-completeness.md` (engine #715) that had no row became named slots.
 Each slot is a row in the Later table of its group file, tagged with its release. The rule for every
 1.x speed release: same input, same seed, same output. A slot that cannot keep the output bytes
-identical is not 1.x and goes back to the owner. The release notes and the proof manifest carry the
+identical is not 1.x and needs a new decision. The release notes and the proof manifest carry the
 before and after numbers.
 
-Owner 2026-11-22 (scope cut): rows 36, 29 and 32c, F09 rotation and remap (79b), F25 quotas (58b), the GEN-TYPES distribution families (24qb), DELIV best-effort (61b), F26 `decoy cleanup` (74b) and the DECOY-LANG sidecar (LANG-SIDECAR) moved from 1.0 to the slots below. They are not speed slots, but they keep the same rule: a 1.0 config or run keeps its result.
+Decided 2026-11-22 (scope cut): rows 36, 29 and 32c, F09 rotation and remap (79b), F25 quotas (58b), the GEN-TYPES distribution families (24qb), DELIV best-effort (61b), F26 `decoy cleanup` (74b) and the DECOY-LANG sidecar (LANG-SIDECAR) moved from 1.0 to the slots below. They are not speed slots, but they keep the same rule: a 1.0 config or run keeps its result.
 
 (decided 2026-11-22): the speed slots below that were 1.0.x or 1.1 (GEN-VECTOR-STREAMS, TEXT-REDACT-RUST-SPLICE, FPE-CHECKSUM-NATIVE, PER-COLUMN-ROUTING) moved into 1.0, and FAKER-NATIVE-WIDEN, LARGE-STRING-CAST and UF-DOMAIN are firm 1.0. Engine fast-path gaps are due in early 2027 (decided 2026-12-02; was 2026-12-15). SEAM-REASONS stays a candidate; its first decline reason ships inside ROUTE-LABEL-TRUTH.
 
@@ -121,10 +121,10 @@ bucket tag. The tags are a first pass. These are the counts:
 | before 1.0 freeze | 2 (now in FREEZE-OUTPUT and FREEZE-SURFACE) |
 | 2.0 | 0 |
 | V1 (entry says it stays V1 or was kept V1) | 16 |
-| check (needs an owner answer or a fact) | 10 |
+| check (needs a decision or a fact) | 10 |
 | n/a (index rows and notes) | 9 |
 
-## Owner questions
+## Open questions
 
 1. Reason codes (audit B9): 68 of 69 platform codes and others are unreferenced in the engine and CLI. Record the platform
    consumer, or remove the code before the freeze?
@@ -136,6 +136,6 @@ bucket tag. The tags are a first pass. These are the counts:
 4. Which public renames belong in "Before 1.0 freeze" for the detection taxonomy split and the F22 names?
 5. Does the platform API count as contract? The rule above lists the CLI and the engine. The backlog's platform entries are
    tagged for that reading (patch unless named otherwise).
-6. The ten `check` entries in the vault file (`grep '\[check:'`) each name the owner question or the missing fact.
+6. The ten `check` entries in the vault file (`grep '\[check:'`) each name the open question or the missing fact.
 7. Platform V2 plan feature 1 (reversible tokenization vault, de-tokenize half) waits on an auth-model decision: who may
    de-tokenize, under what policy, with what key custody.
