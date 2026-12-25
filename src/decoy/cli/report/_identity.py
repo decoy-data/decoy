@@ -3,8 +3,11 @@
 The engine's residual check starts from its detectors, which need about half of a column to
 match before they look at it, so a partly unmasked column passes. This compares the two files
 as text, cell by cell, whatever the detectors found. `redact` writes one known text, so a
-surviving source cell under it cannot be intended and is a fail. Under any other strategy, or
-with a `when` condition, an unchanged cell can be, so it is a warning. `passthrough` columns (a
+surviving source cell under it cannot be intended and is a fail. Under any other strategy, with
+a `when` condition, or on an FK child, an unchanged cell can be, so it is a warning.
+
+A cell the CSV reader takes as missing (empty, `NA`, `NULL` and the like) is not compared,
+which is how `decoy run` reads it too. `passthrough` columns (a
 column a group keeps is one) are not compared. A finding holds names and counts, no cell.
 """
 
@@ -14,30 +17,71 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from typing import Any, Literal
 
+from decoy.cli.gate import fk_parents, group_heads_by_member, registered_strategies
+
 DETECTOR_ID = "source_identity"
 # What `redact` writes when the column sets no `redact_with`.
 _DEFAULT_REDACTION = "REDACTED"
 
 
 def _written_text(column: Mapping[str, Any]) -> str | None:
-    """The one text `redact` puts in every cell, or None for another strategy. A source cell
-    that already holds it is equal to the output without being a leak."""
+    """The one text `redact` puts in every cell, or None when it writes no text or the column
+    has another strategy. A source cell that already holds it is equal without being a leak."""
     if column.get("strategy") != "redact":
         return None
     settings = column.get("provider_config")
-    value = settings.get("redact_with") if isinstance(settings, Mapping) else None
-    return _DEFAULT_REDACTION if value is None else str(value)
+    if not isinstance(settings, Mapping):
+        return _DEFAULT_REDACTION
+    value = settings.get("redact_with", _DEFAULT_REDACTION)
+    return None if value is None else str(value)
 
 
-def _counts(source: Sequence[Any], masked: Sequence[Any], written: str | None) -> tuple[int, int]:
-    """(cells compared, cells equal). Empty and missing source cells hold nothing to leak."""
-    compared = same = 0
-    for before, after in zip(source, masked, strict=True):
-        if not isinstance(before, str) or before in ("", written):
+def _held(cell: object, written: str | None) -> bool:
+    """Whether a cell holds something to leak. Empty and missing cells do not."""
+    return isinstance(cell, str) and cell not in ("", written)
+
+
+def _counts(
+    source: Sequence[object], masked: Sequence[object], written: str | None
+) -> tuple[int, int]:
+    """(cells compared, cells equal), row against row."""
+    pairs = [(a, b) for a, b in zip(source, masked, strict=True) if _held(a, written)]
+    return len(pairs), sum(a == b for a, b in pairs)
+
+
+def _surviving(
+    source: Sequence[object], masked: Sequence[object], written: str | None
+) -> tuple[int, int]:
+    """(cells compared, source texts still present), for files whose rows do not line up."""
+    originals = {a for a in source if _held(a, written)}
+    held = [b for b in masked if _held(b, written)]
+    return len(held), sum(b in originals for b in held)
+
+
+def _effective_columns(
+    config: Mapping[str, Any], table: str
+) -> list[tuple[str, Mapping[str, Any], bool]]:
+    """(column name, the column entry that decides its masking, inherited) for `table`.
+
+    An FK child takes its parent column's entry and a member of a coherent group whose own
+    strategy is not registered takes the group head's."""
+    tables = {t.get("name"): t.get("columns") or [] for t in config.get("tables") or []}
+    columns = tables.get(table, [])
+    known = registered_strategies()
+    heads = group_heads_by_member(columns)
+    parents = fk_parents(config)
+    out: list[tuple[str, Mapping[str, Any], bool]] = []
+    for column in columns:
+        name = column["name"]
+        parent = parents.get((table, name))
+        if parent is not None:
+            entry = next((c for c in tables.get(parent[0], []) if c.get("name") == parent[1]), None)
+            if entry is not None:
+                out.append((name, entry, True))
             continue
-        compared += 1
-        same += before == after
-    return compared, same
+        deciding = column if column.get("strategy") in known else heads.get(name, column)
+        out.append((name, deciding, False))
+    return out
 
 
 def source_identity_findings(
@@ -49,25 +93,29 @@ def source_identity_findings(
 ) -> list[dict[str, Any]]:
     """Report entries (the engine's residual finding shape) for `table`.
 
-    `source` and `masked` map each column of the two files to its cells, read as text. Columns
-    of different lengths do not line up by row, which the policy check reports, so they are
-    not compared."""
+    `source` and `masked` map each column of the two files to its cells, read as text. Only a
+    registered strategy name reaches a finding. When the rows do not line up, which the policy
+    check reports, only an unconditional `redact` column is checked, by value."""
     from decoy_engine.verification.postmask import ResidualPIIFinding
 
-    columns = next(
-        (t.get("columns") or [] for t in config.get("tables") or [] if t.get("name") == table), []
-    )
+    known = registered_strategies()
     findings: list[dict[str, Any]] = []
-    for column in columns:
-        name, strategy = column.get("name"), column.get("strategy")
-        if strategy == "passthrough" or name not in source or name not in masked:
+    for name, entry, inherited in _effective_columns(config, table):
+        strategy = entry.get("strategy")
+        if strategy not in known or strategy == "passthrough":
             continue
-        if len(source[name]) != len(masked[name]):
+        if name not in source or name not in masked:
             continue
-        compared, same = _counts(source[name], masked[name], _written_text(column))
+        certain = strategy == "redact" and not entry.get("when") and not inherited
+        written = _written_text(entry)
+        if len(source[name]) == len(masked[name]):
+            compared, same = _counts(source[name], masked[name], written)
+        elif certain:
+            compared, same = _surviving(source[name], masked[name], written)
+        else:
+            continue
         if not same:
             continue
-        certain = strategy == "redact" and not column.get("when")
         severity: Literal["fail", "warning"] = "fail" if certain else "warning"
         if any(
             f.get("table") == table
@@ -85,7 +133,7 @@ def source_identity_findings(
             configured_strategy=strategy,
             sample_match_count=same,
             message=(
-                f"{same} of {compared} non-empty output cells equal their source cell under "
+                f"{same} of {compared} non-empty output cells equal a source cell under "
                 f"strategy {strategy!r}."
             ),
             source_identity_rate=same / compared,
