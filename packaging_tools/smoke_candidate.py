@@ -25,6 +25,7 @@ from packaging_tools._verified_install import (
 from packaging_tools._verified_install import (
     err as _err,
 )
+from packaging_tools.candidate import is_release_version
 from packaging_tools.sign_release import pem_body as _pem_body
 from packaging_tools.smoke_extras import ExtraChecks, run_outputs
 
@@ -103,7 +104,8 @@ class _Candidate(VerifiedInstall, ExtraChecks):
         # The summary repeats the version, so it comes from the approved tag and the child's
         # answer only has to agree with it.
         approved = self.record["engine_tag"]
-        if not engine or f"v{engine.strip()}" != approved:
+        said = (engine or "").strip()
+        if f"v{said}" != approved or not is_release_version(said):
             raise StepFailed("smoke_engine_version")
         self.engine_version = approved.removeprefix("v")
 
