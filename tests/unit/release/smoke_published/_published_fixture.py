@@ -223,7 +223,11 @@ def prepare(release: Published, monkeypatch) -> Published:
     def asset_names(version: str) -> frozenset[str]:
         assert version == VERSION
         found = release.names
-        return frozenset(os.listdir(release.fx.dist) if found is None else found)
+        return (
+            frozenset(p.name for p in release.fx.dist.iterdir())
+            if found is None
+            else frozenset(found)
+        )
 
     def get(url: str, *, hosts: frozenset[str], limit: int, token: str | None = None):
         assert token is None and hosts == release_net.ASSET_HOSTS and url.startswith(prefix)
