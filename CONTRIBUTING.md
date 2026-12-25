@@ -65,6 +65,8 @@ A green local run on Python 3.12 is the bar before requesting review.
 - The CLI is a thin Typer/Rich wrapper around `decoy-engine`. It owns the command surface, terminal output, exit codes, packaged templates and example configs. Data behavior belongs in the engine.
 - Library code does not know its callers. The single-file graph-builder helper lives in this repo, and the engine stays narrow.
 - Before general availability, delete what is replaced. Breaking changes need no migration adapters.
+- A source module stays at or under 800 lines. `tests/sentry/layout/test_module_size.py` enforces the cap.
+- Validation never mutates what it checks.
 - Comments explain why, not what. Command handlers are short. Comment a flag or default only when its reason is not obvious.
 - Use established methodology for non-trivial domain work (crypto, foreign key preservation, synthesis strategies and the like). Survey how established tools or standards solve the problem before you design, and cite the source pattern in the module docstring. Most of this code lives in the engine; the rule also covers CLI code that touches data semantics.
 
