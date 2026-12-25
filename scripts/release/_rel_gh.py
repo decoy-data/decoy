@@ -7,6 +7,7 @@ success, and a failure carries nothing from the child, which can quote a token o
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -31,7 +32,7 @@ def run_gh(
     gh = shutil.which("gh")
     if gh is None:
         raise StepFailed("release_tool_failed")
-    gh = str(Path(gh).resolve())
+    gh = os.path.abspath(gh)  # not resolved: a package shim picks its program by its own name
     with tempfile.TemporaryDirectory(prefix="decoy-gh-") as home:
         env = {"PATH": f"{Path(gh).parent}:/usr/bin:/bin", "HOME": home, "GH_TOKEN": token}
         try:

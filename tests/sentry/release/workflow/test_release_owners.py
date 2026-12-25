@@ -45,6 +45,12 @@ def _is_network(name: str) -> bool:
     return any(name == net or name.startswith(net + ".") for net in NETWORK)
 
 
+def _dotted(node: ast.expr) -> str:
+    if isinstance(node, ast.Attribute):
+        return f"{_dotted(node.value)}.{node.attr}"
+    return node.id if isinstance(node, ast.Name) else ""
+
+
 def network_uses(source: str) -> set[str]:
     """The network modules one file imports or names through its parent package."""
     found: set[str] = set()
@@ -59,6 +65,9 @@ def network_uses(source: str) -> set[str]:
             else:
                 joined = (f"{node.module}.{alias.name}" for alias in node.names)
                 found.update(name for name in joined if _is_network(name))
+        # `import urllib.parse` binds `urllib`, through which `urllib.request` is reachable.
+        elif isinstance(node, ast.Attribute) and _dotted(node) in NETWORK:
+            found.add(_dotted(node))
     return found
 
 
@@ -120,6 +129,7 @@ def test_only_the_gh_runner_names_gh() -> None:
         "import socket",
         "import requests",
         "def f():\n    import ssl",
+        "import urllib.parse\nurllib.request.urlopen(url)",
     ],
 )
 def test_a_second_opener_is_found(source: str) -> None:
