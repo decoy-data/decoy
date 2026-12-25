@@ -1,6 +1,6 @@
 # Plan: OOM checker, CLI-first v1
 
-Status: PLAN v2 (2026-07-24, revised; build-ready). The
+Status: record, v2 (2026-07-24, revised), built. The
 "Plan revisions" section at the end OVERRIDES the body where they conflict; read it as the spec.
 Scope decision: CLI-first v1 (decided 2026-07-24). Platform reconciliation + generate-path
 sizing are tracked fast-follows, NOT in this plan. No dependency on the paused GCP calibration.
