@@ -16,7 +16,7 @@ Section 5 is what is left.
 The backlog items that deserved an earlier place moved into Sections 1 to 3 on 2026-12-11
 ([decisions.md](../decisions.md), "backlog items get release slots"). Section 5 holds the rest:
 
-- 49 feature items in lanes, and 11 more that are not in a lane yet, and
+- 49 feature items in lanes, and 13 more that are not in a lane yet, and
 - 10 corrective themes (about 120 items) that no scheduled row needs first.
 
 By importance the 49 are 2 H, 16 M and 31 L. The two H items (X-16 and FB-027) come later by the

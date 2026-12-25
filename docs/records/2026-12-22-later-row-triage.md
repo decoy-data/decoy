@@ -1,4 +1,4 @@
-Status: record (2026-12-22, part 2 added 2026-12-25). Fix lines applied to the roadmap on 2026-12-25. REPO-CLEANUP R2a and R2b. Base: CLI main b2d9a9cb618437e5c95309ed8ffca0ec090df0ec. Engine main 8e17f91a5c149e6db5f5a9f18a7a05e52be6cd06. Inventory: 2026-12-22T17:15:32Z.
+Status: record (2026-12-22, part 2 added 2026-12-25). Fix lines applied to the roadmap on 2026-12-25. Archive lines applied on 2026-12-25 for INIT-DDL, INIT-EXPLAIN and PATTERN-GEN; DELTA-RUNS stays on the roadmap (decided 2026-12-25). REPO-CLEANUP R2a and R2b. Base: CLI main b2d9a9cb618437e5c95309ed8ffca0ec090df0ec. Engine main 8e17f91a5c149e6db5f5a9f18a7a05e52be6cd06. Inventory: 2026-12-22T17:15:32Z.
 
 # Later row triage
 
