@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import csv
 import dataclasses
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,7 @@ import pytest
 import yaml
 
 from decoy.cli.compile_explain import _extract_tables_info
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.lang._scaffold import expected_marks
 from decoy.lang import LangError, compile_text, convert_config, emit_yaml, lower_text
 
@@ -336,9 +338,15 @@ def _explain_refused(tmp_path: Path, columns: list[dict[str, Any]], flags: list[
     path = tmp_path / "p.yaml"
     path.write_text(yaml.safe_dump(_config(columns)), encoding="utf-8")
     result = CliRunner().invoke(app, ["validate", "compile", str(path), *flags])
-    assert result.exit_code != 0, result.output
-    assert "composite_keep_invalid" in result.output
-    assert "Table:" not in result.output
+    assert result.exit_code == EXIT_INPUT, result.output
+    if "--json" in flags:
+        body = json.loads(result.output)
+        assert body["status"] == "error"
+        assert body["code"] == "composite_keep_invalid"
+        assert "tables" not in body
+    else:
+        assert "composite_keep_invalid" in result.output
+        assert "Table:" not in result.output
     return result.output
 
 
@@ -474,8 +482,10 @@ def test_a_run_keeps_the_state_and_counts_the_unknown_ones(
     result = CliRunner().invoke(app, ["run", "p.decoy", "--mask-secret", mask_secret])
 
     assert result.exit_code == 0, result.output
-    # A relative target lands in a run folder under `out/`.
-    (written,) = (tmp_path / "out").glob("**/b.csv")
+    # A relative target lands in this run's folder, the one `LATEST` names.
+    (latest,) = (tmp_path / "out").glob("*/LATEST")
+    run_folder = latest.parent / latest.read_text(encoding="utf-8").strip()
+    written = run_folder / "out" / "b.csv"
     with written.open(newline="", encoding="utf-8") as handle:
         out = list(csv.reader(handle))[1:]
     assert [line[1] for line in out] == [row[1] for row in rows]
