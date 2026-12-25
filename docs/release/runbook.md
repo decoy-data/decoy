@@ -93,23 +93,30 @@ Do this once before the first release. It publishes nothing.
    second upload does. The expected result is a failure, because a file with that name exists. A
    failed second attempt makes the whole run red, and a red run cannot be published. So never do
    this on the tag run of a real release.
-4. Try the GitHub release commands in a private scratch repository. They make the repository, one
-   tag and one throwaway file. Your `gh` login must be allowed to create repositories.
+4. Try the GitHub release commands in a new private scratch repository. The script makes a repository
+   with a name that nobody uses, one tag and one throwaway file, and it stops at the first command
+   that fails. Your `gh` login must be allowed to create repositories. Save the text as
+   `rehearsal.sh`, then run `bash rehearsal.sh`.
 
-```
-gh repo create decoy-data/release-adapter-scratch --private --add-readme
+```bash
+set -eu
+repo=decoy-data/release-adapter-scratch-$(date +%Y%m%d%H%M%S)
 cd "$(mktemp -d)"
-gh repo clone decoy-data/release-adapter-scratch scratch
-git -C scratch tag v0.0.1 && git -C scratch push origin v0.0.1
-echo test > throwaway.txt && mkdir download
-gh release create v0.0.1 --repo decoy-data/release-adapter-scratch --verify-tag --draft --title v0.0.1 --notes ""
-gh release upload v0.0.1 throwaway.txt --repo decoy-data/release-adapter-scratch
-gh release view v0.0.1 --repo decoy-data/release-adapter-scratch --json isDraft,assets
-gh release download v0.0.1 --repo decoy-data/release-adapter-scratch --pattern throwaway.txt --dir download
-cmp throwaway.txt download/throwaway.txt && echo "same file"
-gh release edit v0.0.1 --repo decoy-data/release-adapter-scratch --tag v0.0.1 --verify-tag --draft=false
-gh release view v0.0.1 --repo decoy-data/release-adapter-scratch --json isDraft
-gh repo archive decoy-data/release-adapter-scratch --yes
+gh repo create "$repo" --private --add-readme
+gh repo clone "$repo" scratch
+git -C scratch tag v0.0.1
+git -C scratch push origin v0.0.1
+echo test > throwaway.txt
+mkdir download
+gh release create v0.0.1 --repo "$repo" --verify-tag --draft --title v0.0.1 --notes ""
+gh release upload v0.0.1 throwaway.txt --repo "$repo"
+gh release view v0.0.1 --repo "$repo" --json isDraft,assets
+gh release download v0.0.1 --repo "$repo" --pattern throwaway.txt --dir download
+cmp throwaway.txt download/throwaway.txt
+echo "same file"
+gh release edit v0.0.1 --repo "$repo" --tag v0.0.1 --verify-tag --draft=false
+gh release view v0.0.1 --repo "$repo" --json isDraft
+gh repo archive "$repo" --yes
 ```
 
    The first `view` must show `"isDraft":true` and a `digest` for the file. You must then see
@@ -328,20 +335,25 @@ Do this when `1.0.0` is signed or public but cannot be used, and the website nev
 document. The tools accept a missing update document for one version only, and that version is written
 in the code. Without this change the new tag run stops with `channel_unreadable`.
 
-1. Make sure that the update document was never live:
+1. Make sure that the update document was never live. The website repository is private, so log in
+   with `gh auth login` first. Run this in an empty folder:
 
 ```
 curl -s -o /dev/null -w '%{http_code}\n' https://trydecoy.com/cli/version.json
-gh pr list --repo decoy-data/decoy-web --state merged --limit 1000 --json headRefName --jq '.[].headRefName | select(startswith("release/cli-"))'
+gh repo clone decoy-data/decoy-web web &&
+  git -C web log --full-history --oneline origin/main -- src/cli/version.json &&
+  echo "history read"
 ```
 
-   You must see `404` and nothing else. If you see another number or any branch name, stop. An update
-   document was live, so this section is not for you, and the change below would be wrong.
+   You must see exactly two lines after the messages of the clone: `404` and `history read`. If you
+   see another number, any commit, or no `history read`, stop. An update document was live, or you
+   cannot know. This section is then not for you, and the change below would be wrong.
 2. In the pull request that sets the new version, for example `1.0.1`, change one more line. In
    `packaging_tools/release_inputs.toml`, set `first_release = "1.0.1"`.
 3. Merge that pull request **before** the tag. The tag build reads the line from its own commit.
-4. Do the release gates again for the new version. Then push the new tag and start at step 1 of
-   "Release a version".
+4. Do the release gates again for the new version, up to and including the freeze (G3) and the checks
+   before the candidate (G4). The new tag is pushed once, at G5: that is step 1 of "Release a
+   version". The later gates run on the files of that tag run, as step 4 there says.
 
 ### A rotated key
 

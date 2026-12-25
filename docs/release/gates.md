@@ -150,18 +150,20 @@ python -m packaging_tools.smoke_install --from-published --evidence EVIDENCE --t
 ```
 
 The smoke must exit 0. A failed step prints `FAIL <code>` and no output of the installer. For a red
-smoke, see "A red published smoke" in [the release runbook](runbook.md). Copy each `summary.json` to
-the machine that has your checkout of `main`. Record each one from the top folder of that checkout, and
-commit the changed log:
+smoke, see "A red published smoke" in [the release runbook](runbook.md). Copy each
+`summary.json`, and the `web-pr/src/cli/version.json` that the smoke used, to the machine that has your
+checkout of `main`. SUMMARY and DOCUMENT are the full paths of those copies. The document must be the
+same file on all three platforms. Record each summary from the top folder of that checkout, and commit
+the changed log:
 
 ```
-python scripts/release/record_smoke.py WORK/summary.json --candidate EVIDENCE/candidate.json --run URL_OR_HOST
+python scripts/release/record_smoke.py SUMMARY --candidate EVIDENCE/candidate.json --run URL_OR_HOST
 ```
 
 When the three rows are in `docs/release/smoke-log.md`, run the gate:
 
 ```
-python scripts/release/record_smoke.py --published-gate --candidate EVIDENCE/candidate.json --channel WORK/web-pr/src/cli/version.json
+python scripts/release/record_smoke.py --published-gate --candidate EVIDENCE/candidate.json --channel DOCUMENT
 ```
 
 It must exit 0. It passes only when each platform has a `published` row for this candidate and this

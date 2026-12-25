@@ -10,6 +10,7 @@ import pytest
 from packaging_tools import candidate, channel_document
 from tests.unit.release._rel_loader import load_rel
 from tests.unit.release._sign_fixture import private_pem
+from tests.unit.release.conftest import release_inputs_naming
 from tests.unit.release.pipeline._channel_fixture import NOW, write_channel
 from tests.unit.release.pipeline._web_fixture import CHANNEL, INSTALLER
 from tests.unit.release.pipeline.dispatch import _runner as runner
@@ -398,13 +399,8 @@ def test_the_first_release_needs_no_live_document(
 ) -> None:
     """1.0.1 is the replacement of a 1.0.0 that never went live. Its release commit names it as
     `first_release`, and nothing else changes."""
-    if version != "1.0.0":
-        text = channel_document.RELEASE_INPUTS.read_text(encoding="utf-8")
-        changed = text.replace('first_release = "1.0.0"', f'first_release = "{version}"')
-        assert changed != text
-        path = tmp_path / "release_inputs.toml"
-        path.write_text(changed, encoding="utf-8")
-        monkeypatch.setattr(channel_document, "RELEASE_INPUTS", path)
+    path = release_inputs_naming(version, tmp_path / "release_inputs.toml")
+    monkeypatch.setattr(channel_document, "RELEASE_INPUTS", path)
     run, first = _first(release_pins, tmp_path, monkeypatch, version)
     fix.write_artifacts(first, tmp_path / "art")
     _publish(run, first, version=version)
