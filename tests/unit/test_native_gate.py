@@ -102,7 +102,7 @@ def test_sanitize_abi_strips_non_printable():
 
 @pytest.mark.parametrize("bad", [2, 2.5, b"decoy-native-abi-2", ["abi"], {"abi": 2}, object()])
 def test_sanitize_abi_non_string_returns_bounded_marker(bad):
-    """dennis re-verify MEDIUM-2: `abi_actual`/`version` come from the
+    """`abi_actual`/`version` come from the
     companion's own `abi_version()` call, which is untrusted on a broken
     install. A non-string must yield a fixed marker, never a TypeError, so
     `decoy info` / `decoy preflight` can still diagnose the install."""
@@ -281,7 +281,7 @@ def test_require_rejects_generate_config_before_dispatch():
 
 def test_require_never_probes_when_not_a_candidate(monkeypatch):
     """Stage 0 rejects before Stage 1's companion probe ever runs. `_boom`
-    is actually installed (L1 fix, Codex round 3): a prior version of this
+    is actually installed: a prior version of this
     test defined it but never wired it in, so it proved nothing about
     probing -- only that the chunked+require combo raises, which the
     dedicated `test_require_rejects_chunked_before_dispatch` already

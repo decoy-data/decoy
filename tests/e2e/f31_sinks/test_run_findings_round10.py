@@ -1,4 +1,4 @@
-"""Round 10 of the F31 `decoy run` output: one restricted output entry on every run route.
+"""The F31 `decoy run` output: one restricted output entry on every run route.
 
 Rules consulted: universal, testing, cross-cutting-concerns.
 
@@ -21,7 +21,7 @@ from tests.e2e.f31_sinks.test_run_findings_round9 import _leaky_config, _library
 runner = CliRunner()
 
 
-# The credential-table-key runs that stood here (round 10) are refusal tests now: a key that
+# The credential-table-key runs that stood here are refusal tests now: a key that
 # fails the name rule never reaches a run. See `test_table_identity_admission.py`, which also
 # resolves the restricted target and implicit-report lookups of an admitted name.
 

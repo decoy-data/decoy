@@ -244,7 +244,7 @@ def test_the_library_package_exists_and_is_scanned() -> None:
 
 
 def test_allowlist_is_three_with_reasons() -> None:
-    # `_config_file.py` is the pipeline file suffix, added by owner decision 2026-11-20.
+    # `_config_file.py` is the pipeline file suffix (decided 2026-11-20).
     assert {e.file for e in LITERAL_ALLOWLIST} == {
         "distribution/layout.py",
         "cli/io/_project.py",
@@ -332,7 +332,7 @@ def test_stale_and_raised_literal_counts_are_red() -> None:
     assert any("2 literal(s)" in f for f in findings({**files, "cli/io/_project.py": doubled}))
 
 
-# -- W4: the folder name used to build a path outside the library (review round 1 on #205) ----
+# -- W4: the folder name used to build a path outside the library (#205) ----------------------
 
 _STRUCTURAL_BYPASS = """
 from decoy._atomic import WriteMode, write_atomic

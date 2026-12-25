@@ -192,7 +192,7 @@ def test_no_profile_json_envelope_reports_skipped(tmp_path: Path) -> None:
 
 
 def test_no_profile_rejects_unique_cardinality_mode(tmp_path: Path) -> None:
-    """H2 (Dennis slice 4-6 review): --no-profile is incompatible with
+    """--no-profile is incompatible with
     cardinality_mode: unique because the pool-capacity pre-flight check
     cannot run without profile data; the runtime failure mode is severe."""
     config = {

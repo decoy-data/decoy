@@ -162,7 +162,7 @@ def test_integrity_quiet_suppresses_stdout(clean_pair: tuple[Path, Path]):
 
 
 class TestExitFourReachable:
-    """Audit H6/C1 (2026-06-12): with the pre-fix engine, the old
+    """Regression (2026-06-12): with the pre-fix engine, the old
     integrity verb could never exit 4 in the no-config path -- residual-PII
     findings capped at 'warning' and real output==source leaks on
     faker-family strategies classified 'info'. The README's documented

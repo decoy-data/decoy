@@ -809,7 +809,7 @@ def test_activate_local_version_is_a_swap_not_a_download(tmp_path, monkeypatch, 
     assert layout.version_dir("0.2.0").is_dir()  # the version we rolled back FROM is kept
 
 
-# -------------------------------------------------------- HIGH 1: bytecode cache bypass
+# -------------------------------------------------------- bytecode cache bypass
 def test_activate_local_refuses_forged_bytecode_cache(tmp_path, monkeypatch, keypair):
     """A retained runtime with a substituted ``.pyc`` must REFUSE activation. Python's
     timestamp-based cache invalidation would otherwise load the forged bytecode in place
@@ -831,7 +831,7 @@ def test_activate_local_refuses_forged_bytecode_cache(tmp_path, monkeypatch, key
     )
     dest = layout.version_dir("0.1.0")
     # Substitute a forged bytecode cache into the retained runtime (the signed source is
-    # left untouched -- the exact bypass the Codex gate reproduced).
+    # left untouched -- the exact bypass once reproduced).
     pc = dest / "python" / "lib" / "__pycache__"
     pc.mkdir(parents=True)
     (pc / "evil.cpython-312.pyc").write_bytes(b"forged bytecode")
@@ -839,7 +839,7 @@ def test_activate_local_refuses_forged_bytecode_cache(tmp_path, monkeypatch, key
         installer.activate_local_version("0.1.0", home=layout.decoy_home(), run_self_check=False)
 
 
-# ------------------------------------------- HIGH 2: wrong-version/target replacement
+# ------------------------------------------- wrong-version/target replacement
 def test_installer_target_mismatch_refuses_without_touching_dest(tmp_path, monkeypatch, keypair):
     """A validly-signed bundle for ANOTHER platform served at this target's URL must be
     refused BEFORE any deletion, leaving the retained versions/<version> intact."""
@@ -924,10 +924,10 @@ def test_install_sh_refuses_wrong_version_without_installing_anything(tmp_path, 
 
 
 # --------------- same-version repair: stage a FRESH slot + atomic flip, never in place ----
-# Cam decision (round 4): a same-version reinstall/repair NEVER mutates versions/<version>
+# A same-version reinstall/repair NEVER mutates versions/<version>
 # in place. It stages the fresh bits into a distinct versions/<version>+<build>, flips
-# `current` to it atomically, then reclaims the old dir. HIGH 1 (failed-restore loses a
-# runtime) and HIGH 2 (lost signal trap strands `current`) are eliminated BY CONSTRUCTION:
+# `current` to it atomically, then reclaims the old dir. A failed restore (losing
+# the runtime) and a lost signal trap (stranding `current`) are eliminated BY CONSTRUCTION:
 # there is no move-aside, backup, restore, or signal-trap recovery, because the live
 # versions/<version> is untouched until the single all-or-nothing flip.
 def _install_0_1_0(home, key, pub, serve):
@@ -985,7 +985,7 @@ def test_same_version_repair_stages_fresh_slot_and_reclaims(tmp_path, monkeypatc
 
 
 def test_same_version_staging_failure_before_flip_preserves_runtime(tmp_path, monkeypatch, keypair):
-    """HIGH 1 regression: an injected failure DURING staging (before the flip) leaves the
+    """Regression: an injected failure DURING staging (before the flip) leaves the
     existing runtime live and untouched. Nothing was moved aside, so there is nothing to
     restore and nothing to lose."""
     key, pub = keypair
@@ -1014,7 +1014,7 @@ def test_same_version_staging_failure_before_flip_preserves_runtime(tmp_path, mo
 
 
 def test_same_version_flip_is_atomic_never_missing_current(tmp_path, monkeypatch, keypair):
-    """HIGH 2 regression: the only state change a repair makes live is the single atomic
+    """Regression: the only state change a repair makes live is the single atomic
     `current` flip, so an interruption (INT/TERM/HUP/KILL) at the flip boundary leaves
     EITHER the old runtime live (flip not reached) OR the new one (flip done) -- never a
     missing `current`. No signal trap is needed because there is no dangling-`current`
@@ -1114,7 +1114,7 @@ def test_failed_first_install_leaves_no_live_runtime_and_keeps_bits(tmp_path, mo
     assert layout.version_dir("0.1.0", home).is_dir()
 
 
-# ----------------------------------------------------- HIGH 4: Windows gated off matrix
+# ----------------------------------------------------- Windows gated off matrix
 def test_windows_gated_off_advertised_matrix():
     """Windows is removed from the advertised matrix this cycle: it is not a supported
     target and the host does not resolve to one (loud refusal), so no Windows artifact is
@@ -1258,10 +1258,10 @@ def test_smoke_serve_binds_loopback_only():
     assert '("0.0.0.0"' not in src  # never binds all interfaces
 
 
-# ================================================= round 3 (Codex round-2 findings) =====
+# ================================================= regressions, second group ============
 
 
-# ----- HIGH 1: unsigned code must not shadow the signed runtime (import isolation) -------
+# ----- unsigned code must not shadow the signed runtime (import isolation) ---------------
 def test_managed_launches_pass_import_isolation_flag():
     """Every managed-interpreter invocation -- the shipped bundle launcher AND the install-
     and activation-time verifier/self-checks -- must pass `-I` (isolated mode) alongside
@@ -1406,11 +1406,11 @@ def test_import_isolation_runs_bundle_decoy_and_blocks_hostile_cwd_and_pythonpat
     assert pp_marker.exists(), "the PYTHONPATH plant is not real; the isolation test is vacuous"
 
 
-# ----- HIGH 1 + HIGH 2: the SHELL installer is first-install-only (refuse-and-redirect) ---
+# ----- the SHELL installer is first-install-only (refuse-and-redirect) --------------------
 def test_install_sh_refuses_when_already_installed(tmp_path, keypair):
     """install.sh never replaces an existing runtime: it is a first-install bootstrap that
     REFUSES when a managed runtime is already present and redirects repair/upgrade to
-    `decoy upgrade`. This eliminates HIGH 1 (a failed restore losing a runtime) and HIGH 2
+    `decoy upgrade`. This eliminates a failed restore (losing a runtime) and
     (a lost signal trap stranding `current`) BY CONSTRUCTION -- with no in-place
     replacement there is no backup/restore and no promotion window to interrupt. The refusal
     happens before any download or extraction, so the live runtime is left exactly as it was
@@ -1488,7 +1488,7 @@ def test_install_sh_interrupted_first_install_prints_runnable_recovery(tmp_path,
 def test_upgrade_check_version_is_read_only(tmp_path, monkeypatch, keypair):
     """`decoy upgrade --check --version <installed>` must NOT activate the local runtime
     (swap `current`, rewrite the launcher): `--check` reports only. Regression for the
-    round-2 local-before-network fast path having run AHEAD of the `--check` guard."""
+    local-before-network fast path having run AHEAD of the `--check` guard."""
     from decoy.cli import upgrade as upg
 
     key, pub = keypair
@@ -1543,9 +1543,9 @@ def test_upgrade_check_version_is_read_only(tmp_path, monkeypatch, keypair):
     assert launcher.read_text() == before_launcher  # launcher unchanged
 
 
-# ================================================= round 5 (Codex round-4 findings) =====
+# ================================================= regressions, third group =============
 
-# ----- HIGH 1: one single-flight lock serializes every runtime mutation ----------------
+# ----- one single-flight lock serializes every runtime mutation ------------------------
 _WORKER = """
 import pathlib, sys, time
 from decoy.distribution import installer, release_key
@@ -1600,7 +1600,7 @@ def _assert_working_runtime(home: Path) -> str:
 def test_overlapping_repairs_are_single_flight_and_never_delete_the_live_slot(
     tmp_path, monkeypatch, keypair
 ):
-    """Deterministic A/B interleaving of the Codex repro. A flips to its repair slot and
+    """Deterministic A/B interleaving of the repro. A flips to its repair slot and
     parks in post-swap validation. While A is parked, B's repair, a local activation, and a
     prune are each REFUSED (single-flight) and delete nothing; A then completes. Without the
     lock, B's reclaim removed A's live slot plus the original runtime and A's own reclaim

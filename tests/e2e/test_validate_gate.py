@@ -325,7 +325,7 @@ def test_gate_failed_compile_check_exits_usage(
 
 
 def test_gate_unique_column_is_a_warning_not_an_error(tmp_path: Path) -> None:
-    """AT-4 (owner Q1): the aggregate gate skips the compile for a unique column with a
+    """AT-4: the aggregate gate skips the compile for a unique column with a
     warning; `--fail-on-warning` blocks it; `validate compile --no-profile` keeps its error."""
     cfg = _unique_column_config(tmp_path)
     ok = _gate(cfg, "--json")

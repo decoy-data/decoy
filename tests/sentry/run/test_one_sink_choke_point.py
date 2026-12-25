@@ -18,7 +18,7 @@ Rules, from the RUN-STREAM plan (section 8):
 * Every read-failure case of `decoy run --chunked` has a plain-run twin (AT-S2i).
 
 Covered shapes are the ones a person writes by habit. `eval`, `importlib.import_module` with a
-computed name and a `**kwargs` variable built elsewhere are deliberate evasion (V2-LOG).
+computed name and a `**kwargs` variable built elsewhere are deliberate evasion (out of scope).
 """
 
 from __future__ import annotations

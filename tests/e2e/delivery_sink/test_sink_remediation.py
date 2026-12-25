@@ -1,4 +1,4 @@
-"""C2a-1 review round 1: the cases the first review found missing, each against rev 6.8 section 19.
+"""C2a-1: cases that were missing, each against rev 6.8 section 19.
 
 19.1 locks on the strict route only, 19.2 a withheld run, 19.3 the vault fact, 19.4 the report
 path, 19.5 attempt names, 19.6 the collision inventory, 19.7 the depth limit, plus the current

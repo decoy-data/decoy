@@ -32,7 +32,7 @@ runner = CliRunner()
 
 # A throwaway >=32-byte mask secret (64 hex chars = 32 bytes), written to a file
 # and referenced via `file:` so every tokenize run is keyed. tokenize REQUIRES a
-# mask secret (B-1 BLOCKER): without one the tokens derive from the public job
+# mask secret (B-1): without one the tokens derive from the public job
 # seed and are forgeable offline, so the fixture always supplies one.
 _MASK_SECRET_HEX = "a" * 64
 
@@ -288,7 +288,7 @@ class TestFailClosed:
         assert "namespace" in result.output
 
     def test_tokenize_without_secret_fails_closed(self, tmp_path: Path) -> None:
-        """B-1 BLOCKER: no mask secret (flag or YAML) is a coded refusal, not an
+        """B-1: no mask secret (flag or YAML) is a coded refusal, not an
         unkeyed run -- a seed-keyed token is offline-forgeable (see
         TestSecretRequired), so tokenize must never produce one."""
         cfg = _pipeline(tmp_path, _TOKENIZE_COLS, with_secret=False)
@@ -433,7 +433,7 @@ class TestFailClosed:
 
 class TestSecretRequired:
     def test_seed_only_forgery_no_longer_reproduces_the_token(self, tmp_path: Path) -> None:
-        """The regression for the B-1 BLOCKER. An attacker holding only the
+        """The regression for B-1. An attacker holding only the
         tokenized output plus the config (public seed 42, no vault) recomputes the
         token the UNKEYED path would have produced:
         `tok_ + derive(job_seed, namespace, NFC(plaintext))[:32]`. With a real

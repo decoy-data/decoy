@@ -26,7 +26,7 @@ the exception propagate).
 See docs/plans/2026-09-24-cli-native-packaging-default-on.md, approach
 sections 2-4, for the full design this module implements.
 
-Known, accepted gap (post-build-time correction, remediation round 1): admission
+Known, accepted gap (post-build-time correction): admission
 gates a table's companion dependency PER OPERATOR (`native_kernel_availability()`
 -- a companion missing only the additive raw-hex symbol still runs hash /
 categorical / bucket_perturb natively and declines only group_key). That

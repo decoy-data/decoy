@@ -2,7 +2,7 @@
 
 A FIFO, a symlink or an oversized file at an object path is refused, and none of them hangs a
 read (`decoy.cli.io.read_small_file`: `lstat` first, a no-follow non-blocking open, the opened
-descriptor judged). Review round 1 on #205, item 1.
+descriptor judged). From #205.
 """
 
 from __future__ import annotations

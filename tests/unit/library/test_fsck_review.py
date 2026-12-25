@@ -1,4 +1,4 @@
-"""fsck and repair on a damaged library: review round 1 on #210, items 1, 2, 3, 4 and 6.
+"""fsck and repair on a damaged library: #210, cases 1, 2, 3, 4 and 6.
 
 - 1: a FIFO at `index.sqlite` hangs neither check nor repair; it is a finding.
 - 2: one unreadable entry (LAYOUT, a log, a fan folder, an object, a FIFO object) is its own

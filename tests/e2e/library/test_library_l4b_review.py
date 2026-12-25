@@ -1,4 +1,4 @@
-"""`library prune`, `clean` and `export` review fixes (review round 1 on #219).
+"""`library prune`, `clean` and `export` regressions (#219).
 
 Every link cell plants the link, runs the command and proves nothing outside the root changed;
 each delete goes through `cli/library/_fs.py`.
@@ -13,7 +13,7 @@ each delete goes through `cli/library/_fs.py`.
 - V1 5: `export --ref` with `--kind` or `--since` is a usage error.
 - V1 6: a record this version cannot verify (a newer envelope major) makes export fail closed.
 - V1 7: an unreadable refs folder is a coded refusal, never an internal error.
-- DESIGN 9: prune and export share one link-closure walk, `_index.reachable`.
+- prune and export share one link-closure walk, `_index.reachable`.
 """
 
 from __future__ import annotations
@@ -264,7 +264,7 @@ def test_an_unreadable_refs_folder_is_a_coded_refusal(
     assert "library_unexplained_entries" in result.output
 
 
-# -- DESIGN 9 -------------------------------------------------------------------------------------
+# -- one link-closure walk ------------------------------------------------------------------------
 
 
 def test_prune_and_export_share_one_closure_walk(
@@ -286,7 +286,7 @@ def test_prune_and_export_share_one_closure_walk(
     assert len(calls) == 2
 
 
-# -- review round 2 on #219 -----------------------------------------------------------------------
+# -- more cases on #219 ---------------------------------------------------------------------------
 
 
 def test_an_export_whose_record_links_to_a_missing_record_refuses(

@@ -46,7 +46,7 @@ def test_explain_withholds_a_credential_table_and_column(tmp_path: Path) -> None
     as_json, human = _both(["validate", "compile", str(config), "--explain"])
     for result in (as_json, human):
         assert PW not in result.output, result.output
-    # A credential table name never reaches a compile: it is refused where it enters (round 11).
+    # A credential table name never reaches a compile: it is refused where it enters.
     assert "config.table_name_refused" in as_json.output and as_json.exit_code != 0
 
 
@@ -76,11 +76,11 @@ def test_a_profile_that_does_not_parse_prints_no_parser_text(tmp_path: Path) -> 
         assert "did not parse as a Profile JSON" in result.output
 
 
-# -- Codex round 1 on the combined slice ----------------------------------------------------
+# -- the combined slice ---------------------------------------------------------------------
 
 
 def test_a_credential_in_strategy_is_withheld_in_both_outputs(tmp_path: Path) -> None:
-    """Finding 7. Mutation: show `col.get("strategy")` raw."""
+    """Mutation: show `col.get("strategy")` raw."""
     config = _config(tmp_path, "customers", "email")
     doc = yaml.safe_load(config.read_text(encoding="utf-8"))
     doc["tables"][0]["columns"][0]["strategy"] = URL
@@ -125,7 +125,7 @@ def _generate_config(tmp_path: Path) -> Path:
 
 
 def test_two_withheld_columns_keep_their_own_reference_row(tmp_path: Path) -> None:
-    """Finding 8: only `customer.id` references `ids`; the `supplier.id` row stays blank."""
+    """Only `customer.id` references `ids`; the `supplier.id` row stays blank."""
     result = runner.invoke(
         app, ["validate", "compile", str(_generate_config(tmp_path)), "--explain"]
     )
@@ -136,7 +136,7 @@ def test_two_withheld_columns_keep_their_own_reference_row(tmp_path: Path) -> No
 
 
 def test_an_empty_array_profile_keeps_the_json_error_envelope(tmp_path: Path) -> None:
-    """Finding 9. Mutation: drop `TypeError` from the profile handler."""
+    """Mutation: drop `TypeError` from the profile handler."""
     config = _config(tmp_path, "customers", "email")
     profile = tmp_path / "profile.json"
     profile.write_text("[]", encoding="utf-8")
@@ -151,7 +151,7 @@ def test_an_empty_array_profile_keeps_the_json_error_envelope(tmp_path: Path) ->
 def test_a_compile_warning_prints_no_engine_prose(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Finding 1: the engine's warning text names a group; only a fixed line and a count show.
+    """The engine's warning text names a group; only a fixed line and a count show.
 
     Mutation: print `plan.plan_compile.warnings` items again."""
     import decoy.cli.gate as gate
@@ -173,7 +173,7 @@ def test_a_compile_warning_prints_no_engine_prose(
 
 
 def test_a_schema_error_under_a_dotted_source_key_never_prints_the_key(tmp_path: Path) -> None:
-    """Finding 3 (a): `validate compile` hands the config to the schema boundary."""
+    """`validate compile` hands the config to the schema boundary."""
     key = "abcdef.abcdefghijklmnop"
     config = _config(tmp_path, key, "email")
     doc = yaml.safe_load(config.read_text(encoding="utf-8"))

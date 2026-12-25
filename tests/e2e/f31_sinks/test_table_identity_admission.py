@@ -1,4 +1,4 @@
-"""Round 11: a table identity is admitted once, where it enters the CLI.
+"""A table identity is admitted once, where it enters the CLI.
 
 Rules consulted: universal, testing, cross-cutting-concerns, recurring-defects.
 

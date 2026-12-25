@@ -16,7 +16,7 @@ the count can only shrink. It scans all of ``src/`` except the exact files in ``
 - any of those names passed as a value (``frame.apply(pd.to_numeric)``), as ``<name>:by-reference``;
 - a call to, or reference to, a function defined in a ``SETUP_TIME`` file, as
   ``via:<module.qualname>``. Nothing else is traced: a caller of a scanned helper that holds a
-  site is not counted. Owner rule 2026-12-23: typing the helper clears every caller, so only the
+  site is not counted. Decided 2026-12-23: typing the helper clears every caller, so only the
   guessing site is a debt and a new caller of it adds nothing.
 
 An explicit ``None`` counts as missing, and so does an argument hidden behind ``*args``.

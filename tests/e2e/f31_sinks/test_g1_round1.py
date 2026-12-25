@@ -1,4 +1,4 @@
-"""F31 G1 round 1: four leaks the first review found, each from its reproduction."""
+"""F31 G1: four leaks, each from its reproduction."""
 
 from __future__ import annotations
 

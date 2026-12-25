@@ -303,7 +303,7 @@ def test_a_variable_token_finding_shows_its_loader_position() -> None:
     assert finding.loader_position == {"line": 4, "column": 7}
 
 
-# -- F31 combined slice, Codex round 1: engine prose never reaches a finding ----------------
+# -- F31 combined slice: engine prose never reaches a finding -------------------------------
 
 _CANARY = "DECOY_CANARY_F31_5Z7T"
 _CRED_URL = f"https://user:{_CANARY}@example.org/data"
@@ -322,7 +322,7 @@ def _missing_sources_config(table: str) -> dict[str, Any]:
 def test_a_schema_refusal_that_names_a_credential_table_prints_no_engine_prose(
     tmp_path: Path,
 ) -> None:
-    """Finding 2. Mutation: put `p.text` back in `schema_findings`."""
+    """Mutation: put `p.text` back in `schema_findings`."""
     result = run_gate_on_config(_missing_sources_config(_CRED_URL), tmp_path / "p.yaml")
     assert result.findings, "the config must be refused"
     for finding in result.findings:
@@ -338,7 +338,7 @@ def test_a_schema_refusal_shows_its_code_and_a_fixed_summary(tmp_path: Path) -> 
 
 
 def test_the_schema_boundary_takes_the_config() -> None:
-    """Finding 3 (a): `schema_findings` has no default for the config."""
+    """`schema_findings` has no default for the config."""
     import inspect
 
     from decoy.cli.gate._layers import schema_findings

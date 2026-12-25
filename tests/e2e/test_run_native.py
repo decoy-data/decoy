@@ -284,7 +284,7 @@ def test_default_run_with_broken_companion_refuses(tmp_path: Path, monkeypatch: 
 def test_default_run_with_unusable_kernel_prints_the_fallback_warning(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """Owner rule (ROUTE-LABEL-TRUTH rev6-A): a default run whose blanket probe is healthy but
+    """Rule (ROUTE-LABEL-TRUTH rev6-A): a default run whose blanket probe is healthy but
     whose per-kernel probe is not runs on Python and says so. The engine decides; the CLI
     prints the registered summary."""
     from decoy_engine import reasons
@@ -343,7 +343,7 @@ def test_broken_companion_refuses_even_a_job_that_would_not_use_native(
 def test_no_native_broken_companion_does_not_affect_a_live_vault_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """`vault_active` wiring (M1/L5 remediation, dennis round 2): under `--no-native` a broken
+    """`vault_active` wiring: under `--no-native` a broken
     companion must not block a `--vault` run -- admission always declines a
     live vault writer regardless of companion health, so this job was never
     going to touch native either way. (`vault_active`'s unit-level behavior in isolation is covered by
@@ -428,7 +428,7 @@ def test_native_require_refuses_broken_companion(tmp_path: Path, monkeypatch: py
 
 
 def test_native_require_refuses_a_live_vault_writer(tmp_path: Path):
-    """M4 regression (dennis round 2/3): `--native --vault` must refuse with
+    """Regression: `--native --vault` must refuse with
     its own coded error (`native_require_vault_active`) before any run --
     admission always declines a live vault writer, so this combination
     could never show compiled-kernel evidence."""

@@ -1,7 +1,7 @@
 """AT-H2 (identity half): the artifact origin rule of `release_identity`.
 
 A GitHub origin for `ARTIFACT_BASE` is refused unless `ARTIFACT_HOST_EXCEPTION` names a dated
-owner decision. The shipped values pass. The signing commands that refuse before `release_key()`
+decision. The shipped values pass. The signing commands that refuse before `release_key()`
 arrive with S0a2; they call `release_identity.validate()`.
 """
 

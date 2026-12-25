@@ -222,8 +222,8 @@ def build_run_event(
     pass an already-redacted, non-PII summary here (e.g. the exception
     TYPE name), NOT a raw engine error string -- engine exceptions can
     quote source-row cell values verbatim. `decoy run`'s failure path
-    passes `type(exc).__name__` for exactly this reason (sprint-5 BLOCKER
-    remediation); the raw error stays on local stdout / stderr only.
+    passes `label_of(exc)`, never the raw error, for this reason: the raw
+    error can quote data.
     """
     if occurred_at is None:
         occurred_at = datetime.now(timezone.utc)

@@ -42,7 +42,7 @@ def test_scan_help_includes_examples(tmp_path: Path):
 
 
 def test_scan_fields_non_utf8_scan_prints_clean_error(tmp_path: Path):
-    """QA 2026-06-04 scan-validate-cli F1 (HIGH): a non-UTF-8 scan file must
+    """Regression (2026-06-04): a non-UTF-8 scan file must
     produce a clean usage error, not an unhandled UnicodeDecodeError traceback
     (which would also corrupt --json output). UnicodeDecodeError is a
     ValueError, not an OSError, so it is normalised inside _load_scan_dict."""
