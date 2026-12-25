@@ -23,9 +23,11 @@ import secrets
 from pathlib import Path
 
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 import yaml
-from tests.csv_sources import csv_source
+from tests.csv_sources import csv_source, file_source
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 from typer.testing import CliRunner
 
@@ -98,6 +100,50 @@ def mask_config_path(tmp_path: Path, sample_csv: Path) -> Path:
 # --------------------------------------------------------------------------
 # decoy.mask -- basic behavior
 # --------------------------------------------------------------------------
+
+
+def test_mask_returns_a_large_integer_beside_a_null_exactly(tmp_path: Path, mask_secret: str):
+    """A nullable int64 column keeps every digit in the returned frame: plain `to_pandas()`
+    would read it as float64 and round 2**53 + 1 down to 2**53."""
+    big = 2**53 + 1
+    # A Parquet file written by Arrow alone has no pandas footer, so the conversion decides.
+    source = tmp_path / "in.parquet"
+    pq.write_table(pa.table({"n": pa.array([big, None, 3], type=pa.int64())}), source)
+    config = {
+        "version": 2,
+        "global_settings": {"seed": 42, "mask_secret_ref": mask_secret},
+        "sources": {"t": file_source(source, "parquet")},
+        "tables": [{"name": "t", "columns": [{"name": "n", "strategy": "passthrough"}]}],
+        "targets": {
+            "t": {"type": "file", "format": "parquet", "path": str(tmp_path / "o.parquet")}
+        },
+    }
+    out = decoy.mask(None, config)
+
+    # `int()` of a float64 cell shows the rounding that `==` against a Python int hides.
+    assert int(out["n"].iloc[0]) == big
+    assert out["n"].isna().tolist() == [False, True, False]
+    assert int(out["n"].iloc[2]) == 3
+
+
+def test_mask_conversion_refusal_comes_before_any_target_is_written(
+    tmp_path: Path, mask_secret: str, monkeypatch: pytest.MonkeyPatch
+):
+    """The returned frames are built before delivery, so a refusal leaves no output file."""
+
+    def refuse(_table):
+        raise RuntimeError("conversion refused")
+
+    monkeypatch.setattr("decoy.api.table_to_frame", refuse)
+    target = tmp_path / "masked.csv"
+    config = {
+        "version": 2,
+        "global_settings": {"seed": 42, "mask_secret_ref": mask_secret},
+        "tables": [{"name": "t", "columns": [{"name": "n", "strategy": "passthrough"}]}],
+    }
+    with pytest.raises(RuntimeError, match="conversion refused"):
+        decoy.mask(pd.DataFrame({"n": ["a", "b"]}), config, out=str(target))
+    assert not target.exists()
 
 
 def test_mask_dataframe_in_memory_roundtrip(

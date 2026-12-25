@@ -468,6 +468,19 @@ def read_report_source(
     return read_csv_frame(path.stem, csv_file_source(target), config_dir, dtype=None)
 
 
+def table_to_frame(table: pa.Table) -> object:
+    """An Arrow table as a `pandas.DataFrame` (typed `object`) with every integer exact.
+
+    The one place the CLI turns Arrow into pandas. Plain `to_pandas()` and `pd.read_parquet()`
+    read an integer column that holds a null as float64, which rounds a value past 2**53. The
+    engine's `table_to_pandas_exact` keeps such a column as a nullable integer and raises its
+    own coded refusal for a table it cannot read exactly; that refusal is not caught here.
+    """
+    from decoy_engine import table_to_pandas_exact
+
+    return table_to_pandas_exact(table)
+
+
 def read_file(path: Path, fmt: str, layout: Mapping[str, Any] | None, *, table: str) -> Any:
     """Read one whole file whose format is already decided; returns a `pandas.DataFrame`.
 
@@ -479,9 +492,9 @@ def read_file(path: Path, fmt: str, layout: Mapping[str, Any] | None, *, table: 
         # Absolute, so `resolve_path` does not join a relative path onto its own folder.
         return read_csv_frame(table, csv_file_source(path.resolve()), path.parent, dtype=str)
     if fmt == "parquet":
-        import pandas as pd
+        import pyarrow.parquet as pq
 
-        return pd.read_parquet(path)
+        return table_to_frame(pq.read_table(path))
     if fmt == "fixed_width" and layout is not None:
         from decoy_engine import read_fixed_width
 
