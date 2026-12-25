@@ -14,7 +14,7 @@ Engine fast-path gaps are due in early 2027 (decided 2026-11-22; the date moved 
 
 | # | Item | Repo | State | Branch, plan or handoff | After |
 |---|---|---|---|---|---|
-| GEO-KEEP | `keep: [state]` address masking, plus the full GeoNames table (decided 2026-12-12). Slices G0 to G3. It lands after MASK-VALUE-KEYED S3, which merged on 2026-12-20 | engine, CLI | PARTLY MERGED. G0 (engine #1142), G1 (engine #1143), G2 (engine #1148) and G3, the CLI `.decoy` form (CLI #720, 2026-12-25). A memory fix for the kept-state draw also merged (engine #1170, 2026-12-25). Left: engine 0.28.21 and the CLI pin to it | none | MASK-VALUE-KEYED S3 (merged) |
+| GEO-KEEP | `keep: [state]` address masking, plus the full GeoNames table (decided 2026-12-12). Slices G0 to G3. It lands after MASK-VALUE-KEYED S3, which merged on 2026-12-20 | engine, CLI | PARTLY MERGED. G0 (engine #1142), G1 (engine #1143), G2 (engine #1148) and G3, the CLI `.decoy` form (CLI #720, 2026-12-25). A memory fix for all address masking also merged (engine #1170, 2026-12-25). Left: engine 0.28.21 and the CLI pin to it | none | MASK-VALUE-KEYED S3 (merged) |
 
 Row 79 is split (decided 2026-11-22). 1.0 holds only the authenticated, versioned vault header and the tamper refusal, because the vault format freezes at 1.0. The domain-version object, rotation and remap are row 79b in Later, slot 1.2.
 
