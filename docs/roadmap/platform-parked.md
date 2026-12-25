@@ -30,7 +30,7 @@ track.
 | Operator set-password (pre-V1 recovery command) | Reviewed on `961eec5a`; value-free fix pushed | `feat/operator-set-password-r2` `83ebb404` |
 | X0a-h H6: trusted merge check | Reviewed on `2c1bd451`, findings open; uncommitted edits in its worktree | `feat/x0a-h-h6-merge-check` `2c1bd451` |
 | X0a-h H1 (signed-off growth), H2 (ratchet integrity), H4 (gate hygiene) | handoffs written (status plan); not built | `p05-x0ah-h1/h2/h4-build-handoff.md` |
-| X1a part A: OWNED_MODELS registry | plan double green; builder in progress, not pushed | `feat/x1a-owned-models` (local, `~/vscode/wt-x1a`) |
+| X1a part A: OWNED_MODELS registry | plan passed; builder in progress, not pushed | `feat/x1a-owned-models` (local, `~/vscode/wt-x1a`) |
 | Parallel tests (xdist) | 41 VM failures being fixed; local head ahead of origin | `feat/parallel-tests` origin `2804b2af`, local `28507dce` |
 | `plan/x0a-h` | redundant (diff to main empty; #181 merged) | `plan/x0a-h` `0a8d55d2` |
 
