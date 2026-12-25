@@ -1,7 +1,7 @@
 """`decoy report integrity --config` compares every masked column with its source.
 
 The detectors need about half of a column to match before they look at it, so a partly unmasked
-column went unreported. A source cell that survives under `redact` or `hash` is a fail (exit 4);
+column went unreported. A source cell that survives under `redact` is a fail (exit 4);
 under any other masking strategy it is a warning, because an unchanged cell can be legitimate
 there. `passthrough` columns are not findings. No cell value appears in any output.
 
@@ -37,6 +37,7 @@ def _source_rows() -> list[dict[str, str]]:
             "ref": str(7000 + i),
             "code": str(100000000 + i),
             "amount": str(i),
+            "note": f"canary note {i}",
         }
         for i in range(ROWS)
     ]
@@ -57,6 +58,7 @@ def _project(root: Path, **column_overrides: dict[str, Any]) -> tuple[Path, Path
         "ref": {"name": "ref", "strategy": "redact"},
         "code": {"name": "code", "strategy": "fpe", "namespace": "codes"},
         "amount": {"name": "amount", "strategy": "passthrough"},
+        "note": {"name": "note", "strategy": "passthrough"},
     }
     columns.update(column_overrides)
     cfg = {
@@ -167,13 +169,13 @@ def test_a_source_cell_equal_to_the_redaction_text_is_not_a_finding(tmp_path: Pa
 
 
 def test_redact_with_a_when_condition_is_a_warning(tmp_path: Path) -> None:
-    contact = {"name": "contact", "strategy": "redact", "when": "amount < 20"}
-    cfg, masked = _project(tmp_path, contact=contact)
+    note = {"name": "note", "strategy": "redact", "when": "amount == '1'"}
+    cfg, masked = _project(tmp_path, note=note)
 
     code, report, output = _integrity(cfg, masked)
 
     assert code == 0, output
-    (finding,) = _identity(report, "contact")
+    (finding,) = _identity(report, "note")
     assert finding["severity"] == "warning"
 
 

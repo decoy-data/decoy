@@ -140,7 +140,7 @@ def _integrity(
     policy_validation) that `post_scan: {integrity: true}` runs inside a
     pipeline; this verb runs the same checks standalone. With --config it also
     compares every masked column with the source: a source cell left under
-    redact or hash fails, under another masking strategy it warns.
+    redact fails, under another masking strategy it warns.
 
     Distinct from `report verify` (manifest fingerprint-drift): integrity is
     post-mask residual-PII / FK / policy on a masked file plus --source.
@@ -229,9 +229,11 @@ def _integrity(
         )
         report["config_sha256"] = config_sha
         if config_path is not None:
+            before = read_report_source(source, config_dict, source_dir, gated, as_text=True)
+            after = read_report_source(masked, {}, Path.cwd(), as_text=True)
             unmasked = source_identity_findings(
-                read_report_source(source, config_dict, source_dir, gated, dtype=str),
-                read_report_source(masked, {}, Path.cwd(), dtype=str),
+                {str(name): before[name].tolist() for name in before.columns},
+                {str(name): after[name].tolist() for name in after.columns},
                 table_name,
                 config_dict,
                 report.get("residual_pii") or [],

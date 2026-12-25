@@ -2,9 +2,9 @@
 
 The engine's residual check starts from its detectors, which need about half of a column to
 match before they look at it, so a partly unmasked column passes. This compares the two files
-as text, cell by cell, whatever the detectors found. Under `redact` and `hash` a surviving
-source cell cannot be legitimate, so it is a fail. Under any other strategy, or with a `when`
-condition, an unchanged cell can be intended, so it is a warning. `passthrough` columns (a
+as text, cell by cell, whatever the detectors found. `redact` writes one known text, so a
+surviving source cell under it cannot be intended and is a fail. Under any other strategy, or
+with a `when` condition, an unchanged cell can be, so it is a warning. `passthrough` columns (a
 column a group keeps is one) are not compared. A finding holds names and counts, no cell.
 """
 
@@ -15,7 +15,6 @@ from dataclasses import asdict
 from typing import Any
 
 DETECTOR_ID = "source_identity"
-_DESTROYS_WHOLE_CELL = frozenset({"redact", "hash"})
 # What `redact` writes when the column sets no `redact_with`.
 _DEFAULT_REDACTION = "REDACTED"
 
@@ -41,46 +40,41 @@ def _counts(source: Sequence[Any], masked: Sequence[Any], written: str | None) -
     return compared, same
 
 
-def _already_reported(found: Sequence[Mapping[str, Any]], severity: str) -> bool:
-    """True when the engine's finding on this column already says at least as much."""
-    return any(
-        f.get("severity") in ("fail", "error")
-        or (severity == "warning" and (f.get("source_identity_rate") or 0) > 0)
-        for f in found
-    )
-
-
 def source_identity_findings(
-    source: Any,
-    masked: Any,
+    source: Mapping[str, Sequence[object]],
+    masked: Mapping[str, Sequence[object]],
     table: str,
     config: Mapping[str, Any],
     reported: Sequence[Mapping[str, Any]],
 ) -> list[dict[str, Any]]:
     """Report entries (the engine's residual finding shape) for `table`.
 
-    `source` and `masked` are the two files read as text. Frames of different lengths do not
-    line up by row, which the policy check reports, so nothing is compared then."""
+    `source` and `masked` map each column of the two files to its cells, read as text. Columns
+    of different lengths do not line up by row, which the policy check reports, so they are
+    not compared."""
     from decoy_engine.verification.postmask import ResidualPIIFinding
 
-    if len(source) != len(masked):
-        return []
     columns = next(
         (t.get("columns") or [] for t in config.get("tables") or [] if t.get("name") == table), []
     )
     findings: list[dict[str, Any]] = []
     for column in columns:
         name, strategy = column.get("name"), column.get("strategy")
-        if strategy == "passthrough" or name not in source.columns or name not in masked.columns:
+        if strategy == "passthrough" or name not in source or name not in masked:
             continue
-        compared, same = _counts(list(source[name]), list(masked[name]), _written_text(column))
+        if len(source[name]) != len(masked[name]):
+            continue
+        compared, same = _counts(source[name], masked[name], _written_text(column))
         if not same:
             continue
-        certain = strategy in _DESTROYS_WHOLE_CELL and not column.get("when")
-        severity = "fail" if certain else "warning"
-        here = [f for f in reported if f.get("table") == table and f.get("column") == name]
-        if _already_reported(here, severity):
-            continue
+        severity = "fail" if strategy == "redact" and not column.get("when") else "warning"
+        if any(
+            f.get("table") == table
+            and f.get("column") == name
+            and f.get("severity") in ("fail", "error")
+            for f in reported
+        ):
+            continue  # the engine already fails this column
         finding = ResidualPIIFinding(
             table=table,
             column=name,
