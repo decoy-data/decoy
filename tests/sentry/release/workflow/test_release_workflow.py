@@ -57,6 +57,26 @@ RUNS = {
         '--inputs "$RUNNER_TEMP/sign-inputs" --out "$RUNNER_TEMP/release-set"',
     ],
 }
+CHECKOUT, UP, DOWN = (
+    "actions/checkout",
+    "actions/upload-artifact",
+    "actions/download-artifact",
+)
+# Every step of every job, in order: its name, or for an unnamed step its action.
+ORDER = {
+    "preflight": [CHECKOUT, LOCK_ENV, "Fetch the tag again from origin", "preflight"],
+    "build": [
+        CHECKOUT,
+        LOCK_ENV,
+        "Install the build tools from their lock",
+        "fetch-inputs",
+        "build-stage",
+        UP,
+        UP,
+        UP,
+    ],
+    "sign": [CHECKOUT, LOCK_ENV, DOWN, DOWN, "sign-inputs", "sign-set", UP, UP],
+}
 TEMP = "${{ runner.temp }}"
 UPLOADS = {
     ("build", "stage-${{ matrix.target }}", f"{TEMP}/built/stage-${{{{ matrix.target }}}}.tar"),
@@ -134,9 +154,13 @@ def _jobs(doc: dict[str, Any]) -> list[str]:
     # A `shell`, `if` or `working-directory` on a step could hide or move a command.
     if any(set(step) - {"name", "uses", "run", "with", "env"} for _, step in _steps(doc)):
         found.append("extra step key")
-    holders = [(job, step.get("name")) for job, step in _steps(doc) if "env" in step]
-    if holders != [("sign", "sign-inputs"), ("sign", "sign-set")]:
+    holders = [(job, s.get("name"), s["env"]) for job, s in _steps(doc) if "env" in s]
+    if holders != [("sign", "sign-inputs", TOKEN_ENV), ("sign", "sign-set", KEY_ENV)]:
         found.append("step env")
+    for job, body in jobs.items():
+        labels = [s.get("name") or str(s.get("uses", "")).split("@")[0] for s in body["steps"]]
+        if labels != ORDER[job]:
+            found.append("step order")
     return found
 
 
@@ -157,10 +181,6 @@ def _actions(doc: dict[str, Any]) -> list[str]:
                 wanted["fetch-depth"] = 0
             if step.get("with") != wanted:
                 found.append("checkout")
-    for body in doc["jobs"].values():
-        uses = [str(s.get("uses", "")) for s in body["steps"]]
-        if not uses or not uses[0].startswith("actions/checkout@") or uses[1] != LOCK_ENV:
-            found.append("checkout and lock-env come first")
     return found
 
 
@@ -260,6 +280,10 @@ SEEDS = {
     "job environment variable": lambda d: d["jobs"]["build"]["env"].update({"BASH_ENV": "x"}),
     "shell override": lambda d: _step(d, "build", "run", PIPELINE).update({"shell": "bash {0}"}),
     "extra step variable": lambda d: _step(d, "build", "run", PIPELINE).update({"env": {"X": "1"}}),
+    "no key on the key step": lambda d: _step(d, "sign", "name", "sign-set").update({"env": {}}),
+    "downloads after signing": lambda d: d["jobs"]["sign"]["steps"].sort(
+        key=lambda s: str(s.get("uses", "")).startswith("actions/download-artifact")
+    ),
     "release command": lambda d: _step(d, "sign", "name", "sign-set").update(
         {"run": "gh release create v1.0.0"}
     ),
@@ -283,6 +307,8 @@ RULES = {
     "job environment variable": "job env",
     "shell override": "extra step key",
     "extra step variable": "step env",
+    "no key on the key step": "step env",
+    "downloads after signing": "step order",
     "release command": "run commands",
 }
 

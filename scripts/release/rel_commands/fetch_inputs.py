@@ -10,12 +10,11 @@ from __future__ import annotations
 import argparse
 import tomllib
 from pathlib import Path
-from typing import Any
 from urllib.parse import urlsplit
 
 import _rel_inputs
 import _rel_key
-from packaging_tools import release_net
+from packaging_tools import release_net, stage_licences
 from packaging_tools.verified_install import StepFailed
 from scripts.dev import fetch_ci_binary
 
@@ -25,21 +24,22 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out", required=True, type=Path)
 
 
-def _interpreter_entry(policy: dict[str, Any], target: str) -> dict[str, str]:
-    """The one `[[binary_tool]]` entry of ``target``'s interpreter. Its name and its URL must both
-    be the target's, so a mixed-up registry is refused before anything is downloaded."""
-    found = [t for t in policy["binary_tool"] if t["name"] == f"python-{target}"]
-    if len(found) != 1 or _rel_inputs.TARGET_TAGS[target].triple not in found[0]["url"]:
+def _interpreter_entry(policy: Path, target: str) -> dict[str, str]:
+    """``target``'s interpreter entry. Its URL must name the target's platform too, so a mixed-up
+    registry is refused before anything is downloaded."""
+    entry = stage_licences.runtime_entry(target, policy=policy)
+    if _rel_inputs.TARGET_TAGS[target].triple not in entry["url"]:
         raise StepFailed("interpreter_target_mismatch")
-    return found[0]
+    return entry
 
 
 def run(args: argparse.Namespace) -> int:
     target, root = args.target, _rel_inputs.ROOT
     inputs = _rel_inputs.read_inputs()
     public_pem = _rel_key.committed_pin()
-    policy = tomllib.loads((root / "ci" / "install-policy.toml").read_text(encoding="utf-8"))
-    entry = _interpreter_entry(policy, target)
+    policy_file = root / "ci" / "install-policy.toml"
+    entry = _interpreter_entry(policy_file, target)
+    locks = tomllib.loads(policy_file.read_text(encoding="utf-8"))["locks"]
     out = _rel_inputs._fresh_dir(args.out)
     archive = out / "archive" / urlsplit(entry["url"]).path.rsplit("/", 1)[-1]
     tree = fetch_ci_binary.fetch_tree(entry, out, keep=archive)
@@ -47,7 +47,7 @@ def run(args: argparse.Namespace) -> int:
     _rel_inputs._check_interpreter(tree / "bin" / "python3", target, inputs)
     _rel_inputs.download_closure(
         target=target,
-        lock=root / policy["locks"][f"release_{target.replace('-', '_')}"],
+        lock=root / locks[f"release_{target.replace('-', '_')}"],
         dest=out / "closure",
         inputs=inputs,
         python_src=tree,

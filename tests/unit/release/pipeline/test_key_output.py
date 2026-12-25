@@ -64,6 +64,8 @@ class Signing:
 
 @pytest.fixture
 def signing(tmp_path, release_pins, monkeypatch) -> Signing:
+    monkeypatch.setenv("GITHUB_REF_NAME", "v1.0.0")
+    monkeypatch.setenv("GITHUB_RUN_ID", "4242")
     return Signing(build_run(tmp_path, release_pins, monkeypatch), tmp_path)
 
 
@@ -136,6 +138,24 @@ def test_a_missing_input_is_refused_before_the_key(
         shutil.rmtree(signing.stages / "stage-0")
     else:
         shutil.rmtree(signing.wheels)
+    assert signing.command() == 1
+    assert capfd.readouterr().err.splitlines()[-1] == f"release_pipeline: {code}"
+    assert signing.run.key_calls == []
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "code"),
+    [
+        ("GITHUB_RUN_ID", "4243", "release_ref_refused"),
+        ("GITHUB_RUN_ID", "", "release_ref_refused"),
+        ("GITHUB_REF_NAME", "v1.0.0rc1", "release_ref_refused"),
+        ("GITHUB_REF_NAME", "", "version_chain_mismatch"),
+    ],
+)
+def test_sign_inputs_of_another_run_or_tag_are_refused_before_the_key(
+    signing: Signing, monkeypatch, capfd, name: str, value: str, code: str
+) -> None:
+    monkeypatch.setenv(name, value)
     assert signing.command() == 1
     assert capfd.readouterr().err.splitlines()[-1] == f"release_pipeline: {code}"
     assert signing.run.key_calls == []

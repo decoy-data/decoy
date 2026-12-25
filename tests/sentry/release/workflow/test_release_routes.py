@@ -95,6 +95,7 @@ def test_the_exact_uv_form_earns_the_gate() -> None:
         ("a global option", INSTALL.replace("uv pip", "uv -q pip")),
         ("a second interpreter", INSTALL + " --python /tmp/python"),
         ("a download", INSTALL.replace("pip install", "pip download")),
+        ("a runtime lock", INSTALL.replace("build.lock", "runtime-linux-x86_64.lock")),
         ("masked", INSTALL + " || true"),
         ("an environment prefix", "DECOY_VENV=/tmp/v " + INSTALL),
     ],

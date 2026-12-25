@@ -33,7 +33,10 @@ def safe() -> dict[str, Any]:
             "name": "native-release",
             "can_admins_bypass": False,
             "protection_rules": [
-                {"type": "required_reviewers", "reviewers": [{"type": "User", "reviewer": {}}]},
+                {
+                    "type": "required_reviewers",
+                    "reviewers": [{"type": "User", "reviewer": {"id": 5}}],
+                },
                 {"type": "branch_policy"},
             ],
             "deployment_branch_policy": {
@@ -61,6 +64,9 @@ def safe() -> dict[str, Any]:
     }
 
 
+ARGV = ["check-settings", "--bypass-user-id", "11"]
+
+
 def run(monkeypatch, capsys, answers: dict[str, Any], token: str = "t0ken") -> tuple[int, str, str]:
     asked: list[tuple[str, str | None]] = []
 
@@ -73,7 +79,7 @@ def run(monkeypatch, capsys, answers: dict[str, Any], token: str = "t0ken") -> t
 
     monkeypatch.setattr(release_net, "get_json", get_json)
     monkeypatch.setenv("GH_TOKEN", token)
-    code = load_rel("release_pipeline").main(["check-settings"])
+    code = load_rel("release_pipeline").main(ARGV)
     seen = capsys.readouterr()
     assert all(sent == token and token for _, sent in asked)
     assert "t0ken" not in seen.out + seen.err
@@ -104,6 +110,23 @@ CELLS = {
     "empty reviewers": (
         "environment_reviewer",
         _set(ENV, "protection_rules", 0, "reviewers", value=[]),
+    ),
+    "a reviewer without an identity": (
+        "environment_reviewer",
+        _set(ENV, "protection_rules", 0, "reviewers", 0, "reviewer", value={}),
+    ),
+    "protected branches too": (
+        "environment_refs",
+        _set(ENV, "deployment_branch_policy", "protected_branches", value=True),
+    ),
+    "a truth value as a count": (
+        "organization_secret",
+        _set(ORG_SECRETS, "total_count", value=False),
+    ),
+    "another bypass user": ("tag_ruleset", _set(RULESET, "bypass_actors", 0, "actor_id", value=12)),
+    "bypass through pull requests": (
+        "tag_ruleset",
+        _set(RULESET, "bypass_actors", 0, "bypass_mode", value="pull_request"),
     ),
     "admin bypass on": ("environment_admin_bypass", _set(ENV, "can_admins_bypass", value=True)),
     "admin bypass absent": ("environment_admin_bypass", _set(ENV, "can_admins_bypass", drop=True)),
@@ -215,3 +238,8 @@ def test_without_a_token_nothing_is_read(monkeypatch, capsys) -> None:
     code, out, err = run(monkeypatch, capsys, safe(), token="")
     assert (code, out) == (1, "")
     assert err.splitlines() == ["release_pipeline: release_settings_unsafe"]
+
+
+def test_the_bypass_user_must_be_named(monkeypatch, capsys) -> None:
+    monkeypatch.setenv("GH_TOKEN", "t0ken")
+    assert load_rel("release_pipeline").main(["check-settings"]) == 2

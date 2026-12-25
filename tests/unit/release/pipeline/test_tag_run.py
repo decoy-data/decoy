@@ -179,6 +179,7 @@ class TagRun:
         monkeypatch.setattr(rel, "build_wheels", build_wheels)
         monkeypatch.setattr(build_bundle, "_run", install)
         monkeypatch.setenv("GITHUB_REF_NAME", TAG)
+        monkeypatch.setenv("GITHUB_RUN_ID", "4242")
         self.pipeline = load_rel("release_pipeline")
 
     def fetched(self, target: str) -> Path:

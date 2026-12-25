@@ -425,6 +425,9 @@ def _release_command(
     release lock or runs `pip download` but is not an allowed shape is a finding and provides
     no gate; a `pip download` or such an install needs nothing further from the generic path."""
     registered = {v for k, v in policy["locks"].items() if k.startswith(RELEASE_LOCK_PREFIX)}
+    # The uv form installs the build tools only, so it may name no other release lock.
+    if cmd[: len(_UV_HEAD)] == _UV_HEAD:
+        registered = {policy["locks"]["release_build"]}
     shape = release_command_shape(cmd, registered, " ".join(code_lines(text)))
     bad = _mentions_release_lock(cmd, policy) and not shape
     out = ["a release-lock command is not one of the allowed pip command shapes"] if bad else []

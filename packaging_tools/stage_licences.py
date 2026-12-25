@@ -411,14 +411,20 @@ def reviewed_row(rows: list[dict], filename: str, sha256: str) -> dict | None:
     return exact[0] if exact else None
 
 
-def pinned_runtime_sha256(target: str, *, policy: Path = INSTALL_POLICY) -> str:
-    """The sha256 of the python-build-standalone archive pinned for ``target`` (the
-    `python-<target>` entry of `[[binary_tool]]` in the install policy)."""
+def runtime_entry(target: str, *, policy: Path = INSTALL_POLICY) -> dict:
+    """The one `python-<target>` entry of `[[binary_tool]]` in the install policy: the
+    python-build-standalone archive pinned for ``target``. The one lookup of the fetch, the
+    stage and the licence receipt."""
     entries = tomllib.loads(policy.read_text(encoding="utf-8")).get("binary_tool", [])
-    pinned = [e.get("sha256") for e in entries if e.get("name") == f"python-{target}"]
-    if len(pinned) != 1 or not isinstance(pinned[0], str):
+    found = [e for e in entries if e.get("name") == f"python-{target}"]
+    if len(found) != 1 or not isinstance(found[0].get("sha256"), str):
         raise StepFailed("bundle_legal_file_missing")
-    return pinned[0]
+    return found[0]
+
+
+def pinned_runtime_sha256(target: str, *, policy: Path = INSTALL_POLICY) -> str:
+    """The sha256 of the archive pinned for ``target``."""
+    return runtime_entry(target, policy=policy)["sha256"]
 
 
 def check_runtime_record(
