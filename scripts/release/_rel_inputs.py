@@ -360,14 +360,28 @@ def _run_tool(
 
 def git_text(tail: Sequence[str]) -> str:
     """The output of one accepted read of the checkout, without its trailing newline."""
+    return _git_bytes(tail).decode("utf-8").strip()
+
+
+def tag_pin(version: str) -> str:
+    """The release key file as the tag ``v<version>`` holds it, byte for byte as text. The prior
+    rule compares those exact bytes, so nothing is stripped or translated."""
+    try:
+        return _git_bytes(["show", f"refs/tags/v{version}{_PIN_AT}"]).decode("ascii")
+    except UnicodeDecodeError:
+        pass  # refused below
+    raise StepFailed("release_tool_failed")
+
+
+def _git_bytes(tail: Sequence[str]) -> bytes:
     git = shutil.which("git")
     if git is None:
         raise StepFailed("release_tool_failed")
     # The checkout is the working directory: `_run_tool` accepts the read shapes only there.
-    done = _run_tool([git, *tail], cwd=ROOT)
+    done = _run_tool([git, *tail], cwd=ROOT, text=False)
     if done.returncode != 0:
         raise StepFailed("release_tool_failed")
-    return str(done.stdout).strip()
+    return bytes(done.stdout)
 
 
 # ---------------------------------------------------------------- native companion custody

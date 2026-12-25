@@ -72,9 +72,7 @@ SCANNED = (
     ".github/workflows/release-smoke.yml",
 )
 CONSUMERS = SCANNED[-2:]
-PENDING = {
-    ".github/workflows/release.yml": "S0a4",
-}
+PENDING: dict[str, str] = {}
 IDENTITY_NAMES = frozenset(
     {
         "CLI_REPO",

@@ -74,6 +74,8 @@ class ReleaseCode(enum.Enum):
     # scripts/release/rel_commands/preflight.py: may this tag run build a release.
     release_ref_refused = "release_ref_refused"
     release_off_main = "release_off_main"
+    # scripts/release/rel_commands/check_settings.py: the live repository settings.
+    release_settings_unsafe = "release_settings_unsafe"
     # packaging_tools/release_net.py and scripts/release/_rel_host.py.
     release_fetch_failed = "release_fetch_failed"
     publish_release_conflict = "publish_release_conflict"
