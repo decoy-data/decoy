@@ -32,16 +32,22 @@ def publish_set(
     directory: Path,
     inventory: release_inventory.Inventory,
     version: str,
+    before_write: Callable[[], None],
     get: Get,
     sleep: Sleep,
 ) -> None:
-    """Put the set in `directory` on the host as release `v<version>`, seal it and check it."""
+    """Put the set in `directory` on the host as release `v<version>`, seal it and check it.
+    ``before_write`` raises when the approval no longer holds. It is asked before the first write
+    and again just before the seal, because the uploads and the read-back are slow. A release that
+    is already sealed gets no write, so it is not asked."""
     _require_version(inventory, version)
     release_inventory.check_files(directory, inventory)
     _require_readable_sizes(directory, inventory)
     missing = _rel_host.missing_names(host.list(version), inventory.files)
     if not host.sealed(version):
+        before_write()
         _complete_draft(host, directory, inventory, missing)
+        before_write()
         host.seal(version)
     elif missing:
         _rel_host.refuse_conflict()

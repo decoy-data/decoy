@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 from pathlib import Path
 
 import pytest
 from packaging_tools import candidate, channel_document
+from tests.unit.release._rel_loader import load_rel
 from tests.unit.release._sign_fixture import private_pem
-from tests.unit.release.pipeline._channel_fixture import write_channel
+from tests.unit.release.pipeline._channel_fixture import NOW, write_channel
 from tests.unit.release.pipeline._web_fixture import CHANNEL, INSTALLER
 from tests.unit.release.pipeline.dispatch import _runner as runner
 from tests.unit.release.pipeline.documents import _doc_fixture as fix
@@ -29,25 +31,32 @@ def key_loads(monkeypatch) -> list[int]:
     return loads
 
 
-@pytest.fixture
-def world(release_pins, tmp_path, monkeypatch, key_loads):
+def _world(release_pins, tmp_path, monkeypatch, *, run_age: dt.timedelta = dt.timedelta(hours=1)):
     """1.0.0 is published and live. The tag run of 1.0.1 has ended and is not published."""
+    created = NOW - run_age
     head = fix.make_checkout(tmp_path, monkeypatch, tags=("v1.0.0", "v1.0.1"))
     fix.git(tmp_path / "checkout", "update-ref", "refs/remotes/origin/main", "HEAD")
     old = fix.make_release(tmp_path / "old", release_pins, version="1.0.0")
     live = fix.live_bytes(fix.sealed_of(old), age_days=20)
     prior = fix.live_of(live, release_pins.k1)
-    new = fix.make_release(tmp_path / "new", release_pins, version="1.0.1", prior=prior.prior)
+    new = fix.make_release(
+        tmp_path / "new", release_pins, version="1.0.1", prior=prior.prior, created=created
+    )
     host = runner.Host(tmp_path, monkeypatch, release_pins.k1)
     host.tag("1.0.0")
     host.tag("1.0.1")
     host.publish(old)
     host.live = live
-    host.answer = fix.run_answer(head, version="1.0.1")
-    fix.write_artifacts(new, tmp_path / "art", live=prior)
+    host.answer = fix.run_answer(head, version="1.0.1", created=created)
+    fix.write_artifacts(new, tmp_path / "art", live=prior, created=created)
     run = runner.Run(tmp_path, monkeypatch, host, private_pem(release_pins.k1))
     run.head = head
     return run, old, new
+
+
+@pytest.fixture
+def world(release_pins, tmp_path, monkeypatch, key_loads):
+    return _world(release_pins, tmp_path, monkeypatch)
 
 
 def _publish(run, new, **over: str) -> dict[str, str]:
@@ -142,19 +151,79 @@ def test_a_resign_that_is_not_due_ends_green_with_no_approval(world, key_loads) 
     assert key_loads == [] and run.branches() == set() and run.pull_requests() == []
 
 
-def test_a_live_document_that_moved_opens_nothing(world) -> None:
-    run, old, new = world
+def _advance(run, old) -> None:
+    """The website pull request of another run is merged: a newer document is live."""
+    run.host.live = fix.live_bytes(
+        fix.sealed_of(old), age_days=1, serial=runner.serial(run.host.live) + 1
+    )
 
-    def move() -> None:
-        run.host.live = fix.live_bytes(
-            fix.sealed_of(old), age_days=1, serial=runner.serial(run.host.live) + 1
-        )
 
-    run.before["open-web-pr"] = move
-    _publish(run, new)
+def _is_refused_as_moved(run) -> None:
     assert run.results["publish"] == "failure"
     assert run.stderr == "release_pipeline: publish_version_refused\n"
     assert run.branches() == set() and run.pull_requests() == []
+
+
+def test_a_live_document_that_moved_opens_nothing(world) -> None:
+    run, old, new = world
+    run.before["open-web-pr"] = lambda: _advance(run, old)
+    _publish(run, new)
+    _is_refused_as_moved(run)
+
+
+def test_a_document_that_moved_during_the_approval_gets_no_write(world) -> None:
+    run, old, new = world
+    run.before["publish-assets"] = lambda: _advance(run, old)
+    _publish(run, new)
+    _is_refused_as_moved(run)
+    assert [r["tag"] for r in run.host.releases()] == ["v1.0.0"]
+    assert "actions/create-github-app-token" not in run.host.events
+
+
+def test_a_document_that_moved_during_the_read_back_seals_nothing(world, monkeypatch) -> None:
+    run, old, new = world
+    adapter = load_rel("_rel_github").GitHubHost
+    read, moved = adapter.read_origin, []
+
+    def read_origin(self, version: str, name: str) -> bytes:
+        if not moved:
+            moved.append(name)
+            _advance(run, old)
+        return read(self, version, name)
+
+    monkeypatch.setattr(adapter, "read_origin", read_origin)
+    _publish(run, new)
+    _is_refused_as_moved(run)
+    release = run.host.releases()[-1]
+    assert (release["tag"], release["draft"], len(release["assets"])) == ("v1.0.1", True, 36)
+
+
+@pytest.mark.parametrize(("extra", "passes"), [(-600, True), (600, False)], ids=["under", "over"])
+def test_a_tag_run_older_than_sixty_days_gets_no_write(
+    release_pins, tmp_path, monkeypatch, key_loads, extra: int, passes: bool
+) -> None:
+    """GitHub keeps the files of the run for 90 days, so 30 are left for a second attempt."""
+    age = dt.timedelta(days=60, seconds=extra)
+    run, _old, new = _world(release_pins, tmp_path, monkeypatch, run_age=age)
+    _publish(run, new)
+    if passes:
+        assert run.results["publish"] == "success", run.stderr
+        return
+    assert run.results["publish"] == "failure"
+    assert run.stderr == "release_pipeline: publish_run_too_old\n"
+    assert [r["tag"] for r in run.host.releases()] == ["v1.0.0"]
+    assert "actions/create-github-app-token" not in run.host.events
+
+
+def test_a_sealed_release_is_finished_at_any_age(
+    release_pins, tmp_path, monkeypatch, key_loads
+) -> None:
+    age = dt.timedelta(days=80)
+    run, _old, new = _world(release_pins, tmp_path, monkeypatch, run_age=age)
+    run.host.publish(new)
+    _publish(run, new)
+    assert run.results["publish"] == "success", run.stderr
+    assert len(run.pull_requests()) == 1
 
 
 def test_a_failed_pull_request_removes_the_branch_and_a_second_run_completes(world) -> None:
@@ -310,19 +379,52 @@ def test_a_prerelease_is_never_published(release_pins, tmp_path, monkeypatch, ke
     assert key_loads == [] and host.releases() == []
 
 
-def test_the_first_release_needs_no_live_document(
-    release_pins, tmp_path, monkeypatch, key_loads
-) -> None:
-    head = fix.make_checkout(tmp_path, monkeypatch)
+def _first(release_pins, tmp_path, monkeypatch, version: str):
+    """No release and no live document, and the signed set of ``version``."""
+    head = fix.make_checkout(tmp_path, monkeypatch, tags=(f"v{version}",))
     fix.git(tmp_path / "checkout", "update-ref", "refs/remotes/origin/main", "HEAD")
-    first = fix.make_release(tmp_path / "first", release_pins)
+    first = fix.make_release(tmp_path / "first", release_pins, version=version)
     host = runner.Host(tmp_path, monkeypatch, release_pins.k1)
-    host.tag("1.0.0")
-    host.answer = fix.run_answer(head)
-    fix.write_artifacts(first, tmp_path / "art")
+    host.tag(version)
+    host.answer = fix.run_answer(head, version=version)
     run = runner.Run(tmp_path, monkeypatch, host, private_pem(release_pins.k1))
     run.head = head
-    _publish(run, first, version="1.0.0")
+    return run, first
+
+
+@pytest.mark.parametrize("version", ["1.0.0", "1.0.1"])
+def test_the_first_release_needs_no_live_document(
+    release_pins, tmp_path, monkeypatch, key_loads, version: str
+) -> None:
+    """1.0.1 is the replacement of a 1.0.0 that never went live. Its release commit names it as
+    `first_release`, and nothing else changes."""
+    if version != "1.0.0":
+        text = channel_document.RELEASE_INPUTS.read_text(encoding="utf-8")
+        changed = text.replace('first_release = "1.0.0"', f'first_release = "{version}"')
+        assert changed != text
+        path = tmp_path / "release_inputs.toml"
+        path.write_text(changed, encoding="utf-8")
+        monkeypatch.setattr(channel_document, "RELEASE_INPUTS", path)
+    run, first = _first(release_pins, tmp_path, monkeypatch, version)
+    fix.write_artifacts(first, tmp_path / "art")
+    _publish(run, first, version=version)
     assert run.results["publish"] == "success", run.stderr
-    assert candidate.SUMS_NAME in [a["name"] for a in host.releases()[0]["assets"]]
+    assert candidate.SUMS_NAME in [a["name"] for a in run.host.releases()[0]["assets"]]
     assert key_loads == [1] and len(run.pull_requests()) == 1
+
+
+def test_a_replacement_that_is_not_named_first_release_is_refused(
+    release_pins, tmp_path, monkeypatch, key_loads
+) -> None:
+    """The tag run refuses it before it signs, and so does the dispatch."""
+    _run, first = _first(release_pins, tmp_path, monkeypatch, "1.0.1")
+    with pytest.raises(ValueError, match="channel_unreadable"):
+        fix.write_artifacts(first, tmp_path / "art")
+    inventory, digest = fix.inventory_of(first, tmp_path / "verified.json")
+    argv = ["sign-doc-inputs", "--mode", "publish", "--version", "1.0.1"]
+    argv += ["--out", str(tmp_path / "in"), "--inventory", str(tmp_path / "verified.json")]
+    argv += ["--inventory-sha256", digest, "--sealed", str(first.path("version.json"))]
+    argv += ["--signer", fix.rel_version.current_signer()]
+    assert inventory.version == "1.0.1"
+    assert fix.pipeline.main(argv) == 1
+    assert key_loads == [] and not (tmp_path / "in").exists()

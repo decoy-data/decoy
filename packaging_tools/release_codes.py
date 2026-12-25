@@ -98,6 +98,7 @@ class ReleaseCode(enum.Enum):
     run_identity_mismatch = "run_identity_mismatch"
     publish_prerelease_refused = "publish_prerelease_refused"
     publish_version_refused = "publish_version_refused"
+    publish_run_too_old = "publish_run_too_old"
     rollback_refused = "rollback_refused"
     rollback_key_rotated = "rollback_key_rotated"
     # scripts/release/_rel_web.py: the decoy-web commit and its branch.

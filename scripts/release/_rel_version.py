@@ -46,6 +46,9 @@ MODES = (PUBLISH, RESIGN, ROLLBACK)
 SCHEMA = "decoy-release-doc-inputs/v1"
 # A live document with this long left, or longer, is not renewed.
 RESIGN_WINDOW = dt.timedelta(days=17)
+# GitHub keeps the files of a tag run for 90 days. A publish that starts by this age leaves 30 of
+# them for a second attempt, which downloads the same files.
+PUBLISH_WINDOW = dt.timedelta(days=60)
 _HEAD = "doc-inputs.json"
 _SEALED = candidate.VERSION_DOCUMENT
 _INVENTORY = "inventory.json"
@@ -130,6 +133,14 @@ def require_unmoved(
     a second update went live since, and the new serial can be too low or drop a yank."""
     if (prepared and prepared.document) != (live and live.document):
         _refuse_version()
+
+
+def require_recent_run(sealed: bytes) -> None:
+    """The tag run that signed ``sealed`` is young enough to publish. The document's `generated`
+    is the creation time of that run, which `check-run` compared with the GitHub answer."""
+    generated = dt.datetime.strptime(vd.parse_document(sealed)["generated"], vd.TIME_FORMAT)
+    if utc_now() - generated.replace(tzinfo=dt.timezone.utc) > PUBLISH_WINDOW:
+        raise StepFailed("publish_run_too_old")
 
 
 def publish_document(
@@ -344,7 +355,7 @@ def add_signed_arguments(
     parser.add_argument("--channel", type=Path)
     parser.add_argument("--inventory-sha256", required=True)
     for name in ("--inputs-sha256", "--channel-sha256"):
-        parser.add_argument(name, default="")
+        parser.add_argument(name)
 
 
 def load_signed(args: argparse.Namespace) -> tuple[DocInputs, channel_document.ChannelFiles]:

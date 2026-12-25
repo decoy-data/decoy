@@ -15,6 +15,7 @@ import pytest
 from packaging_tools.release_codes import ReleaseCode
 from tests.unit.release._rel_loader import load_rel
 from tests.unit.release._stage_fixture import ROOT
+from tests.unit.release.pipeline.documents import _doc_fixture as fix
 
 RUNBOOK = ROOT / "docs" / "release" / "runbook.md"
 SCRIPT = "scripts/release/release_pipeline.py "
@@ -34,7 +35,7 @@ def test_every_pipeline_command_parses(text) -> None:
     pipeline = load_rel("release_pipeline")
     joined = "\n".join(_blocks(text)).replace("\\\n", " ")
     lines = [ln.split(SCRIPT, 1)[1] for ln in joined.splitlines() if SCRIPT in ln]
-    assert len(lines) == 3
+    assert len(lines) == 4
     for line in lines:
         name, *argv = shlex.split(line.split(";")[0])
         module = importlib.import_module(f"rel_commands.{name.replace('-', '_')}")
@@ -65,11 +66,15 @@ def test_the_code_table_names_real_codes_and_every_code_of_a_dispatch(text) -> N
         "A wrong byte after publishing",
         "A rotated key",
         "A website branch without a pull request",
+        "A red tag run",
+        "A red published smoke",
+        "The first release cannot be used",
+        "A signature or deployment alarm",
     ],
 )
 def test_each_leftover_state_has_a_section(text, heading: str) -> None:
     body = text.split(f"### {heading}\n")[1].split("\n#")[0]
-    assert "You see" in body or "Delete" in body
+    assert "\n1. " in body or "You see" in body or "Delete" in body
 
 
 def _program(path: Path, body: str) -> Path:
@@ -123,3 +128,29 @@ def test_the_alarm_script_posts_when_the_checkout_is_gone(text, tmp_path) -> Non
         ["bash", str(script), str(tmp_path / "none"), str(notify)], check=True, capture_output=True
     )
     assert "ALARM" in posted.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("cell", ["good", "merged-side", "stale-refs"])
+def test_the_tag_check_prints_a_commit_only_when_all_of_it_holds(
+    text, tmp_path, monkeypatch, cell: str
+) -> None:
+    (body,) = [block for block in _blocks(text) if "refs/release-check/tag" in block]
+    fix.make_checkout(tmp_path, monkeypatch)
+    origin, here = tmp_path / "checkout", tmp_path / "here"
+    head = fix.git(origin, "rev-parse", "HEAD")
+    fix.git(tmp_path, "clone", "-q", str(origin), str(here))
+    script = ["bash", "-c", body]
+    wanted = f"{head}\n"
+    if cell == "merged-side":
+        fix.git(origin, "checkout", "-q", "-b", "side")
+        fix.git(origin, "commit", "-q", "--allow-empty", "-m", "side")
+        fix.git(origin, "tag", "-f", "v1.0.0")
+        fix.git(origin, "checkout", "-q", "main")
+        fix.git(origin, "merge", "-q", "--no-ff", "-m", "merge", "side")
+        wanted = ""
+    elif cell == "stale-refs":
+        subprocess.run(script, cwd=here, check=True, capture_output=True)
+        origin.rename(tmp_path / "gone")
+        wanted = ""
+    done = subprocess.run(script, cwd=here, capture_output=True, text=True)
+    assert done.stdout == wanted and (done.returncode == 0) is (cell == "good")
