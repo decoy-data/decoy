@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 from decoy._display import Loc
 from decoy._safe_messages import text_of
 from decoy.cli.gate._layers import GateFinding
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
+
+# Wired by the FK relationship, so it has no handler in `strategy_catalog()`.
+_FK_STRATEGY = "from_parent"
 
 
 def secret_ref_findings(raw: dict[str, Any]) -> list[GateFinding]:
@@ -30,4 +36,43 @@ def secret_ref_findings(raw: dict[str, Any]) -> list[GateFinding]:
             text_of(_mask_secret.MaskSecretFlagError(problem)),
             Loc.of("global_settings", "mask_secret_ref"),
         )
+    ]
+
+
+def _fk_child_columns(config: dict[str, Any]) -> set[tuple[str, str]]:
+    return {
+        (child["table"], column)
+        for relationship in config.get("relationships") or []
+        for child in relationship.get("children") or []
+        for column in child.get("columns") or []
+    }
+
+
+def unknown_strategy_findings(config: dict[str, Any]) -> list[GateFinding]:
+    """One refusal per column whose strategy the engine does not register.
+
+    The schema leaves `strategy` an open string and only execution looks the name up. An FK
+    child takes its value from the parent, so the run never looks its name up, nor does this.
+    The name is not echoed: it is text the user typed where a value could land."""
+    from decoy_engine import strategy_catalog
+    from decoy_engine.reasons import config as config_reasons
+    from decoy_engine.safe_output import SafeText
+
+    known = {info.name for info in strategy_catalog()} | {_FK_STRATEGY}
+    children = _fk_child_columns(config)
+    text = cast(
+        "SafeText",
+        SafeText.const("unknown strategy name. See `decoy explain strategies` for the names."),
+    )
+    return [
+        GateFinding(
+            "config",
+            "error",
+            str(config_reasons.MASK_UNKNOWN_STRATEGY),
+            text,
+            Loc.of("tables", table["name"], "columns", column["name"], "strategy"),
+        )
+        for table in config.get("tables") or []
+        for column in table.get("columns") or []
+        if column["strategy"] not in known and (table["name"], column["name"]) not in children
     ]

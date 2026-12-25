@@ -225,7 +225,7 @@ def compile(
     from decoy_engine import __version__ as engine_version
     from decoy_engine.profile import profile_from_json
 
-    from decoy.cli.gate import compile_plan, validated_dump
+    from decoy.cli.gate import compile_plan, unknown_strategy_findings, validated_dump
 
     # Resolve the profile. --profile loads a pre-computed Profile and runs the
     # full check set; otherwise no-profile mode (the default) uses the empty
@@ -272,6 +272,11 @@ def compile(
         )
     except Exception as exc:
         _compile_error(state, config_path, exc, raw)
+        raise typer.Exit(code=EXIT_INPUT)
+
+    unknown = unknown_strategy_findings(validated)
+    if unknown:
+        _simple_error(state, config_path, _findings_text(unknown), code=unknown[0].code)
         raise typer.Exit(code=EXIT_INPUT)
 
     # --output: also write the frozen plan artifact (absorbs the old `plan` command).

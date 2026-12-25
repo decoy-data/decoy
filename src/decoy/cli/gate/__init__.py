@@ -1,5 +1,6 @@
 """The pre-run gate shared by `decoy validate`, `decoy ci check` and `decoy run`."""
 
+from decoy.cli.gate._config_rules import unknown_strategy_findings
 from decoy.cli.gate._layers import (
     GateFinding,
     GateResult,
@@ -59,5 +60,6 @@ __all__ = [
     "run_gate_on_config",
     "schema_findings",
     "schema_refusal_text",
+    "unknown_strategy_findings",
     "validated_dump",
 ]

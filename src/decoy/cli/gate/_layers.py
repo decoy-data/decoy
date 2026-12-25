@@ -358,7 +358,7 @@ def _run_config_base(
     from decoy_engine.safe_output import SafeText
     from decoy_engine.subset import SubsetError, split_subset_config
 
-    from decoy.cli.gate._config_rules import secret_ref_findings
+    from decoy.cli.gate._config_rules import secret_ref_findings, unknown_strategy_findings
 
     # Ahead of the schema, so a reference of the wrong type gets this refusal, not a schema one.
     bad_ref = secret_ref_findings(raw)
@@ -367,6 +367,9 @@ def _run_config_base(
     validated, schema_refusals = validated_or_findings(raw)
     if validated is None:
         return None, (), schema_refusals
+    unknown = unknown_strategy_findings(validated)
+    if unknown:
+        return None, (), unknown
 
     try:
         checks_run = run_config_only_checks(raw, base_dir=config_path.parent, validated=validated)
