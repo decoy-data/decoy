@@ -2,13 +2,13 @@ Status: plan
 
 # FREEZE-OUTPUT O2: compressed CSV targets stop storing the staging name and the write time
 
-Owner: Cam. Author: Opus plan agent. Date: 2026-11-23. Revision 2. Roadmap row: FREEZE-OUTPUT item 2 (`docs/roadmap/groups/run.md:23`, "Left: O2"; O1 merged as engine #702, O3 as engine #704). Record: `docs/records/2026-11-07-atomic-output-build.md:48` (V2-LOG "`.gz` header can store the staging basename.").
+Date: 2026-11-23. Revision 2. Roadmap row: FREEZE-OUTPUT item 2 (`docs/roadmap/groups/run.md:23`, "Left: O2"; O1 merged as engine #702, O3 as engine #704). Record: `docs/records/2026-11-07-atomic-output-build.md:48` (V2-LOG "`.gz` header can store the staging basename.").
 
-Source plan: engine `docs/plans/2026-11-23-freeze-output-o2.md` on `plan/freeze-output-o2` (`044b4b4b1`, revision 2.1; Dennis R1 GO-WITH-FIXES, R2 GO with two lows). That plan already settled the design and states the fix is CLI-only. This file is the build copy for the CLI repo. It does not change the design. Where the two differ, the source plan wins. Anchors below were re-read at CLI `origin/main` `6544b6ec`. Since `6aec4451` only `src/decoy/cli/io/__init__.py` (two export lines) and an unrelated read sentry changed under `cli/io` and its tests.
+Source plan: engine `docs/plans/2026-11-23-freeze-output-o2.md` on `plan/freeze-output-o2` (`044b4b4b1`, revision 2.1). That plan already settled the design and states the fix is CLI-only. This file is the build copy for the CLI repo. It does not change the design. Where the two differ, the source plan wins. Anchors below were re-read at CLI `origin/main` `6544b6ec`. Since `6aec4451` only `src/decoy/cli/io/__init__.py` (two export lines) and an unrelated read sentry changed under `cli/io` and its tests.
 
 Rules consulted: dev-rules `README.md`, `00-universal.md`, `risk-and-exceptions.md`, `development-loop.md` (PLAN, Proportion), `cross-cutting-concerns.md`, `api-and-compatibility.md`, `proportionality.md`, `testing.md` (Test depth).
 
-Risk: R2. Output bytes of `decoy detokenize` and `decoy unmask` change. Output bytes freeze at REL-GATE (row 93), so a change after 1.0 is a 2.0 break; this must land before 1.0. Plan review: done on the source plan. Code gate: Codex, then Dennis. Tests: T0, T1, then a full CLI suite before merge (frozen-bytes trigger).
+Risk: R2. Output bytes of `decoy detokenize` and `decoy unmask` change. Output bytes freeze at REL-GATE (row 93), so a change after 1.0 is a 2.0 break; this must land before 1.0. Tests: T0, T1, then a full CLI suite before merge (frozen-bytes trigger).
 
 Repo: CLI (`decoy-data/decoy`). The engine has no gzip, zip or tar writer.
 
@@ -17,8 +17,8 @@ Repo: CLI (`decoy-data/decoy`). The engine has no gzip, zip or tar writer.
 | Rev | Date | Change |
 |---|---|---|
 | 1 | 2026-11-23 | First build copy of the source plan |
-| 2 | 2026-11-23 | Codex R1 (GO-WITH-FIXES). V1: tar picks PAX when the member name is over 100 bytes, not only by size (AT-O9); a suffix-only target (`-o .zip`) gets the member name `data.csv` (AT-O10). DESIGN: `tests/sentry/io_policy/test_target_writes.py` joins the change list and checks each descriptor's stager and mode. V2-LOG items fixed here: AT-O3 clocks 10 s apart, AT-O5 pre-existing 0644 target under umask 077, AT-O8 asserts the chunked archive refusal, the `.tar.bz2` previous-mode claim, the `test_compression.py` deletion range, a note that the private goldens are checked on Linux only |
-| 3 | 2026-11-23 | Codex R2 delta (GO-WITH-FIXES). V1: tar name length is counted in `tarfile.ENCODING` bytes with `surrogateescape`; AT-O9 adds a multibyte and a raw-byte name. DESIGN: AT-O11 checks each writer's descriptor and seeds a swap. V2-LOG: CHANGELOG says suffix-only archive target |
+| 2 | 2026-11-23 | V1: tar picks PAX when the member name is over 100 bytes, not only by size (AT-O9); a suffix-only target (`-o .zip`) gets the member name `data.csv` (AT-O10). DESIGN: `tests/sentry/io_policy/test_target_writes.py` joins the change list and checks each descriptor's stager and mode. V2-LOG items fixed here: AT-O3 clocks 10 s apart, AT-O5 pre-existing 0644 target under umask 077, AT-O8 asserts the chunked archive refusal, the `.tar.bz2` previous-mode claim, the `test_compression.py` deletion range, a note that the private goldens are checked on Linux only |
+| 3 | 2026-11-23 | V1: tar name length is counted in `tarfile.ENCODING` bytes with `surrogateescape`; AT-O9 adds a multibyte and a raw-byte name. DESIGN: AT-O11 checks each writer's descriptor and seeds a swap. V2-LOG: CHANGELOG says suffix-only archive target |
 
 ## 1. Problem
 
@@ -193,4 +193,4 @@ One slice, CLI repo. About 55 source lines, net small (one `to_csv` call moves i
 - The builder edits the target-writes sentry to accept any descriptor name. AT-O11 seeds fail on that.
 - `.zst` goldens differ by `zstandard` presence. The goldens are written from pyarrow's frame, which needs no extra.
 
-No owner question. The 0600 member mode follows the private-output rule already in force.
+No open question. The 0600 member mode follows the private-output rule already in force.

@@ -7,9 +7,9 @@ Status: record
 
 # INIT-WIZARD: `decoy init` as a review wizard (CLI roadmap row 32b)
 
-Owner: Cam. Author: claudeworkerbee (Opus). Date: 2026-11-07. Scope: CLI V1, three small engine parts.
+Date: 2026-11-07. Scope: CLI V1, three small engine parts.
 
-Revision 1 (2026-11-07): Dennis round 1 on 85bd40d (GO-WITH-FIXES, 0/7/11/7). Applied in place:
+Revision 1 (2026-11-07): applied in place:
 H1 entry spans and comment survival (4.7, AT-W13); H2 namespaces from one helper, a refusal for
 unkeyed relationship keys, real oracles (4.6, AT-E4, AT-W7, AT-W12); H3 post-scan findings come from
 the `post-scan-integrity/v2` report, bound to the YAML by hash (4.5); H4 new part E0, a public strategy
@@ -18,23 +18,23 @@ shared YAML mark index `src/decoy/_yaml_marks.py` for `ci/locations.py` and the 
 dismissals only for warning-severity detector matches, keyed by source, model and strategy (4.6,
 AT-W18); M1 to M11 and L1 to L7 in the sections they name.
 
-Revision 2 (2026-11-07): Dennis round 2 on baebeb0 (GO-WITH-FIXES, 0/1/7/7). Applied in place: H1 key
+Revision 2 (2026-11-07): applied in place: H1 key
 columns need a `join_safe` strategy, a third catalog fact that `_KEY_STRATEGIES` derives from (4.6,
 AT-W12, M-W12b); M1 the mark-index move is in W1.1; M2 conditional namespace rule, `example_options`
 and `offer_in_wizard` (4.6); M3 report coverage (4.5); M4 span end for block scalars and a comment
 check that does not depend on the span (4.7, AT-W13); M5 engine reason codes in existing families
 (12); M6 confirm matches the model too (4.6); M7 preflight errors (Guarantee 7, AT-W10); lows in place.
-Not applied: the round-2 citation fix `types.py:17` to `:18`; line 17 is `SCHEMA_VERSION` at
+Not applied: the citation fix `types.py:17` to `:18`; line 17 is `SCHEMA_VERSION` at
 `3c01f877`.
 
 Rules consulted: `dev-rules/README.md`, `00-universal.md`, `risk-and-exceptions.md`,
 `development-loop.md`, `profiles/local-operations.md`, `feature-dev.md`, `api-and-compatibility.md`,
 `cross-cutting-concerns.md`, `reuse-first.md`, `architecture.md`, `testing.md`. Also the plan contract
 (`30_Resources/Decoy-Plan-Contract-and-Defect-Catalog.md`), `LOCAL-BUILDER-BRIEF.md`,
-`WORKER-STANDARDS.md`, `V1-BAR-WORKER-SECTION.md` and the owner decisions
+`WORKER-STANDARDS.md`, `V1-BAR-WORKER-SECTION.md` and the decisions
 "SCAN-ML and INIT-WIZARD (2026-11-06)" in `10_Projects/decoy/OWNER-DECISIONS-2026-10-30.md`.
 
-Revision 3 (2026-11-07): cross-model final gate against CLI `be5ba11` and engine `3c01f877`.
+Revision 3 (2026-11-07): checked against CLI `be5ba11` and engine `3c01f877`.
 Applied in place: path-role collisions are refused before reads and writes (Guarantee 8, AT-W22);
 the post-scan report carries an explicit checked-table manifest instead of inferring coverage from
 finding rows (4.5, AT-W20); multiple findings for one column are folded against one final entry and
@@ -46,13 +46,13 @@ M4 (not E2); `ModelRef` lives in `detection/types.py`; the answers example uses 
 `pre_scan: {detectors: [...]}` shape; an NER suggestion's entry is `text_redact` with `ner`; and 4.5
 no longer cites `decoy-run-result/v1`, which is not on CLI main.
 
-Revision 4 (2026-11-07): Codex confirm round (GO; one placement row added for `_yaml_marks.py`,
-one stale RESULT sentence dropped). Then aligned with SCAN-ML revision 2: `StrategyOption.location`
+Revision 4 (2026-11-07): one placement row added for `_yaml_marks.py`,
+one stale RESULT sentence dropped. Then aligned with SCAN-ML revision 2: `StrategyOption.location`
 gains `provider_config.ner` and `text_redact`/`text_mask` declare `ner_model` and `ner_entities`;
 `band` is only `high` or `review`; `confidence_bucket` also carries the NER rate bucket; a
 dismissal's `strategy` may be null; an NER finding marked `promoted: true` may be rejected.
 
-Revision 5 (2026-11-07): owner answers folded in (`OWNER-ANSWERS-IW-SCANML-2026-11-07.md`): Q2 is
+Revision 5 (2026-11-07): answers folded in (`OWNER-ANSWERS-IW-SCANML-2026-11-07.md`): Q2 is
 decided (a reject persists as `post_scan.dismissed`); Q1 and Q3 were then decided as recommended.
 From the E0 build: AT-E0b's `config.entry_invalid` refusals move to AT-E3, because `column_entry`
 (E1) is the code that raises them; the two catalog types live in `execution/_adapter.py`, which
@@ -61,7 +61,7 @@ every handler already imports, since handlers need `StrategyOption` at class def
 Risk: R2. The plan changes a public CLI command, adds a file format (the answers file), adds public
 engine API, edits a user's existing pipeline YAML in place, and its output must stay value-free.
 Nothing is destructive beyond an atomic replace of a file the user named, which the wizard shows and
-confirms first. Approver: Cam.
+confirms first.
 
 Bases: CLI `origin/main` `be5ba11`, engine `origin/main` `3c01f877` (both fetched 2026-11-07).
 Inputs: CLI `docs/ROADMAP.md` rows 32a, 32b, 63a; the draft spec
@@ -75,7 +75,7 @@ plan for the suggestion and decision shapes.
 ### Problem
 
 `decoy init FILE` scans one file and writes a YAML whose suggestions are live with a `# REVIEW:`
-comment above each. Nobody is asked whether a suggestion is right. The owner wants `decoy init` to
+comment above each. Nobody is asked whether a suggestion is right. The intent is for `decoy init` to
 become a V1 wizard: scan the sources with the chosen detectors, build the pipeline YAML, then walk the
 user section by section and column by column so each suggestion is confirmed or rejected. After a run,
 the post-scan findings are reviewed the same way. CI and scripts must reach the same YAML without any
@@ -95,7 +95,7 @@ findings against an existing file.
 2. **Nothing an ML model suggests is applied without a confirm.** A classifier or NER suggestion
    changes a column's strategy only on a `confirm` verdict, typed by the user or written in an answers
    file. A skipped column keeps exactly what `starter_config` wrote for it (the regex suggestion, or
-   `redact` when there is none, owner answer Q9 of SCAN-MULTI), with its REVIEW note.
+   `redact` when there is none, answer Q9 of SCAN-MULTI), with its REVIEW note.
 3. **Same answers, same file.** An interactive session saved with `--save-answers A` and a
    non-interactive run with `--answers A` on the same sources and engine produce byte-identical YAML.
    A non-interactive run with no answers equals an interactive session where every item was skipped.
@@ -111,7 +111,7 @@ findings against an existing file.
    entries (and the REVIEW note directly above each) and leaves every other byte, every other comment
    included, unchanged (span rule in 4.7). Both write through `src/decoy/_atomic.py`.
 6. **Value-free.** Prompts, summaries, REVIEW notes, the answers file, `--json`, errors and logs carry
-   names (tables, columns, detectors, strategies, models, file names; owner 2026-11-06 "names are
+   names (tables, columns, detectors, strategies, models, file names; decided 2026-11-06 "names are
    structure") and counts, never a cell value or a secret.
 7. **The wizard never writes a config the engine refuses, or one that fails at run time for a missing
    namespace.** Before any write the result goes through the pre-run gate once
@@ -157,7 +157,7 @@ findings against an existing file.
 | Case | V1 behavior |
 |---|---|
 | No TTY and a required input is missing (sources, a CSV header flag) | Exit 1 before any read, naming the missing flag. No prompt, no hang. |
-| `--answers` file does not parse, has an unknown or duplicate key, a missing or wrong schema tag, a non-string key, is over 1 MiB, or names a table or column that is not in the scan | Exit 1 before any write. The error names the key path and the code (`init.answers_invalid` for parse, key, tag, type and size problems including a duplicate key; `pre_scan.review_unknown_column` for a name not in the scan) through the value-free error converter. Key paths are names (owner 2026-11-06: config keys, table and column names are shown); the value on the right of a key (a verdict, a strategy, an option) is never echoed. |
+| `--answers` file does not parse, has an unknown or duplicate key, a missing or wrong schema tag, a non-string key, is over 1 MiB, or names a table or column that is not in the scan | Exit 1 before any write. The error names the key path and the code (`init.answers_invalid` for parse, key, tag, type and size problems including a duplicate key; `pre_scan.review_unknown_column` for a name not in the scan) through the value-free error converter. Key paths are names (decided 2026-11-06: config keys, table and column names are shown); the value on the right of a key (a verdict, a strategy, an option) is never echoed. |
 | A saved `confirm` no longer matches what the scan suggests for that column (other source, detector, model version or strategy), or a `confirm` names a column with no matching suggestion | Exit 1 (`pre_scan.review_stale`, naming the column path and the field that differs), nothing written. |
 | User presses Ctrl-C or sends EOF at a prompt | Exit 1 (`cancelled`), nothing written, no answers file written. |
 | User answers `q` | Review stops; every remaining item counts as `skip`; the wizard goes on to the write step. |
@@ -230,7 +230,7 @@ No custom algorithm remains. The custom code is the review loop and the answers 
 - **Library code does not know its callers.** The engine decides what a verdict does to a config
   (`apply_review`, `finding_edits`); the CLI asks the questions, reads answers files and writes bytes.
   The platform's later review UI can call the same two engine functions. This is the CLI boundary rule
-  (CLI `CLAUDE.md`: data behavior goes to the engine).
+  (CLI engineering rules: data behavior goes to the engine).
 - **Principles applied.** Single responsibility: prompts, answers, review loop, YAML editing and the
   command body are separate modules, each with one reason to change. Open/closed: a new section is
   one `Section` descriptor in a tuple; the flow loop does not change. Dependency inversion: steps
@@ -263,7 +263,7 @@ decoy init --preset NAME                                                template
 New flags: `--answers FILE`, `--save-answers FILE`, `--no-input`, `--fail-on-warning` (as in
 `decoy validate`, feeds `gate_exit_code`), `--review-findings PIPELINE`, `--report FILE`. Kept:
 `-o/--output`, `--preset`, `-y/--yes`, `--json`, `-q`, `-v`, and the header flags SCAN-MULTI S3a.1
-adds. `--json` and `-q` imply `--no-input`. Section mode spelling is owner question Q1 (section 9, decided as recommended);
+adds. `--json` and `-q` imply `--no-input`. Section mode spelling is question Q1 (section 9, decided as recommended);
 `--review-findings` is the recommended form and the only edit entry in V1.
 
 Bare `decoy init` in a terminal asks first: "Start from data files, or from a template?" The template
@@ -357,7 +357,7 @@ user has seen every suggestion it applies. This answers the draft spec's open qu
   (`pre_scan.review_stale`) when the column has none or more than one. `--save-answers` always writes the
   full form.
 - `unlisted: confirm` is the explicit "accept every suggestion" answer for CI. It is a user
-  confirmation written in a file the user controls, so owner decision "the user confirms" holds. It is
+  confirmation written in a file the user controls, so the decision "the user confirms" holds. It is
   not stale-checked (it names no suggestion); the `-v` log and `--json` count what it confirmed.
 - Loader (W1.1): YAML through the shared mark index's strict compose API and duplicate-key refusal
   (4.7), then a pydantic model with `extra="forbid"`, `hide_input_in_errors=True` and strict types
@@ -637,7 +637,7 @@ Rules:
   is never lowered by a dismissal and cannot be rejected in the review. One exception: an NER
   finding the report marks `promoted: true` is a `warning` that `post_scan.ner_findings: fail`
   raised to `fail` (SCAN-ML 4.5). It can be rejected, because SCAN-ML matches dismissals against
-  the warn-mode severity before that promotion (SCAN-ML owner question Q6, decided as recommended).
+  the warn-mode severity before that promotion (SCAN-ML question Q6, decided as recommended).
 - A dismissal stops applying when the column's configured strategy changes, or the detector's model
   version changes; the finding is then reported again at its own severity, and the stale dismissal is
   counted in the run log.
@@ -845,13 +845,13 @@ The plan contract section 4 asks for these; each is an acceptance test above.
 13. `e` to `hash` with no namespace: the gate is green and `decoy run` exits 3 (AT-E4, AT-W7).
 14. Reject a non-promoted `fail` finding and the leak reads as `info` forever (AT-E5, AT-W18).
 
-## 9. Owner questions (each answerable alone; recommended answer first)
+## 9. Questions (each answerable alone; recommended answer first)
 
-- **Q1. How is the post-scan review spelled?** Owner decided 2026-11-07: recommended, `decoy init
+- **Q1. How is the post-scan review spelled?** Decided 2026-11-07: recommended, `decoy init
   --review-findings pipeline.yaml`. Alternatives were `decoy review pipeline.yaml` (a new verb) and
-  `decoy init findings pipeline.yaml` (the draft spec's section mode). The owner noted the review may
+  `decoy init findings pipeline.yaml` (the draft spec's section mode). The review may
   fit better outside the `init` family; revisit the spelling before release (one Typer option).
-- **Q2. Does rejecting a post-scan finding persist?** Owner decided 2026-11-07: yes, as a `post_scan.dismissed`
+- **Q2. Does rejecting a post-scan finding persist?** Decided 2026-11-07: yes, as a `post_scan.dismissed`
   entry in the pipeline YAML, so the next run reports it as `info` instead of warning again. The
   entry names the table, column, detector, source, model and the column's strategy; it never lowers a
   failed mask check and stops applying when the strategy or the model version changes (4.6). Without
@@ -884,7 +884,7 @@ The plan contract section 4 asks for these; each is an acceptance test above.
 ## 11. Placement
 
 CLI `CODEMAP.md` "Where things go" has no row for an interactive command helper package, and `cli/` is
-frozen (LAYOUT draft: "new commands go in a named sub-package"; owner 2026-11-06 Q4). W1.1 adds two
+frozen (LAYOUT draft: "new commands go in a named sub-package"; decided 2026-11-06 Q4). W1.1 adds two
 map rows: "Interactive review wizard for `decoy init`: `src/decoy/cli/wizard/`, files `_<noun>.py`,
 tests `tests/unit/test_wizard_*.py` and `tests/e2e/test_init_wizard*.py`, sentries in
 `tests/sentry/`"; and "Shared YAML document structure and source-mark indexing:
@@ -908,7 +908,7 @@ tests `tests/unit/test_wizard_*.py` and `tests/e2e/test_init_wizard*.py`, sentri
 E0 adds no module: the four attributes go on the existing handler classes, `StrategyOption` and
 `StrategyInfo` live in `execution/_adapter.py` beside `StrategyHandler`, and `strategy_catalog()`
 lives in `execution/_strategies/__init__.py` beside `SCALAR_HANDLERS` and is re-exported from
-`decoy_engine/__init__.py` (an export line, a keep-both ledger line per owner 2026-11-06). The frozen
+`decoy_engine/__init__.py` (an export line, a keep-both ledger line decided 2026-11-06). The frozen
 `execution/` package therefore gains no module.
 
 Fan-out: `src/decoy/cli/wizard/` holds 7 modules at most; `profiling/` holds 10 entries today.
@@ -919,7 +919,7 @@ W1.2 moves the review body into `cli/wizard/_flow.py` and leaves `init.py` the o
 ## 12. Frozen contracts touched
 
 - CLI flags of `decoy init`: additive (`--answers`, `--save-answers`, `--no-input`,
-  `--fail-on-warning`, `--review-findings`, `--report`). Behavior changes, pre-GA (CLI `CLAUDE.md`:
+  `--fail-on-warning`, `--review-findings`, `--report`). Behavior changes, pre-GA (CLI engineering rules:
   hard delete): a terminal `decoy init FILE` now prompts for review (scripts off a TTY get the
   unreviewed starter, as today); bare `decoy init` off a TTY in default mode now writes the `minimal`
   preset instead of prompting (4.1).

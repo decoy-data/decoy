@@ -1,9 +1,8 @@
 # Decoy CLI Distribution and Packaging Spec
 
-License superseded 2026-11-12: FSL-1.1-ALv2 (owner decision); the BUSL-1.1 text below is the earlier decision.
+License superseded 2026-11-12: FSL-1.1-ALv2 (decided); the BUSL-1.1 text below is the earlier decision.
 
-**Status:** draft, pre-gate. Needs a Codex plan-gate before any build (per the
-cross-model gate rule). Authored early so the `§CLI-LAUNCH` pre-release lane is
+**Status:** draft. Authored early so the `§CLI-LAUNCH` pre-release lane is
 build-ready; the build itself runs after the V1 completion point.
 **Date:** 2026-10-22
 **Scope:** how the `decoy` CLI (with the Rust engine) is packaged, distributed,
@@ -14,7 +13,7 @@ installed, and updated for the engine/CLI/web launch.
 **Rules consulted:** universal, development-loop, risk-and-exceptions,
 release-and-rollback, config-secrets-and-supply-chain, security,
 api-and-compatibility, documentation (read during planning). This is a scoping
-spec; each build slice below opens its own gated PLAN (with the Codex plan-gate)
+spec; each build slice below opens its own PLAN
 before implementation.
 
 ## Goal and non-goals
@@ -28,7 +27,7 @@ self-contained runtime they never have to think about, and a startup notice plus
 adoption); the platform (separate, private, Docker); the `decoy observe` harness
 (post-launch adoption lane).
 
-## Inherited decisions (Cam 2026-10-22)
+## Inherited decisions (decided 2026-10-22)
 
 - Self-hosted, signed, per-platform bundles. Not public PyPI yet.
 - Engine + CLI both BUSL-1.1 at launch; convert to Apache after adoption.
@@ -69,7 +68,7 @@ rather than inventing them (research 2026-10-22):
   `uv`/`rye` ship), not a hand-rolled interpreter.
 - **Native wheels:** PyO3/maturin + manylinux_2_28 is ALREADY in use
   (`native-companion.yml`); keep it, add the publish step. No new build method
-  (the engine CLAUDE.md forbids cibuildwheel here).
+  (the engine rules forbid cibuildwheel here).
 - **Artifact integrity + signing:** a maintained signer (minisign or
   Sigstore/cosign) + a SHA-256 checksums manifest + verify-before-extract, the
   pattern the `rustup`/`uv` installers use. No custom crypto (security.md + the
@@ -207,7 +206,7 @@ default that silently turns an unsafe/degraded operation on).
 
 S1-S3 are the critical path to a first installable bundle; S4-S5 deliver the
 update channel; S6 ships the docs. Each slice runs the full dev loop (plan +
-Codex plan-gate, build, dennis, Codex final gate, CI) before merge.
+build, review, CI) before merge.
 
 ## Release and rollback
 

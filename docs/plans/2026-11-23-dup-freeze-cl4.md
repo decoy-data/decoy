@@ -2,21 +2,21 @@ Status: plan
 
 # 24zf DUP-FREEZE CL4: one exit-code owner and one error emitter on the run, demo, fit and scan hot lanes
 
-Owner: Cam. Author: Opus plan agent. Date: 2026-11-23. Revision 4. Roadmap row: 24zf DUP-FREEZE (`docs/roadmap/groups/health.md:16`, "Not started: CL4"). Parent plan: engine `docs/plans/2026-11-13-dup-freeze.md` on `plan/dup-freeze`, slice row CL4 (line 1027) and AT-CL4-1 to AT-CL4-3. This file is the build copy for the CLI repo. Census items: `docs/records/2026-11-12-duplication-census/REMEDIATION.md:104-118` (C1, C2, C5, C7).
+Date: 2026-11-23. Revision 4. Roadmap row: 24zf DUP-FREEZE (`docs/roadmap/groups/health.md:16`, "Not started: CL4"). Parent plan: engine `docs/plans/2026-11-13-dup-freeze.md` on `plan/dup-freeze`, slice row CL4 (line 1027) and AT-CL4-1 to AT-CL4-3. This file is the build copy for the CLI repo. Census items: `docs/records/2026-11-12-duplication-census/REMEDIATION.md:104-118` (C1, C2, C5, C7).
 
 Rules consulted: dev-rules `README.md`, `00-universal.md`, `risk-and-exceptions.md`, `development-loop.md` (PLAN, Proportion), `cross-cutting-concerns.md`, `api-and-compatibility.md`, `proportionality.md`, `testing.md` (Test depth). CLI `docs/roadmap/working-rules.md:92-115` (hot lanes).
 
 Read at CLI `origin/main` `6544b6ec` (after #400 merged as `87f87b59`).
 
-Risk: R2. Exit codes change for `decoy demo` and for some `decoy run` failures, and `--json` error members and key order change for `run` and `scan`. All of these freeze at REL-GATE (row 93), so this must land before 1.0. Plan review: Dennis, then Codex. Tests: T0, T1, then a full CLI suite before merge (exit-code and frozen-contract trigger).
+Risk: R2. Exit codes change for `decoy demo` and for some `decoy run` failures, and `--json` error members and key order change for `run` and `scan`. All of these freeze at REL-GATE (row 93), so this must land before 1.0. Tests: T0, T1, then a full CLI suite before merge (exit-code and frozen-contract trigger).
 
 ## Revision history
 
 | Rev | Date | Change |
 |---|---|---|
 | 1 | 2026-11-23 | First draft |
-| 2 | 2026-11-23 | Dennis R1 (GO-WITH-FIXES, 3 HIGH, 6 MEDIUM, 4 LOW). H1: G1 limited to the sites the owner sentry sees; the except-arm limit named; fit's `FitSourceError` arm goes to the owner, `--joint-max-cells` is a named override; other literal exits go to 24ze G-C1. H2: run exit changes listed, with an e2e AT. H3: AT-1 compares against a literal table recorded at base. M1: per-arm table (section 7.1). M2: `capacity:` only on the human line, no code there. M3: one capacity classification. M4: `_result.finish_error` with a new `hint` keyword, no new payload builder. M5: the pre-run `code` member goes to `code=`. M6: demo `PipelineValidationError` arm, explain and docstrings. L1 to L4: anchors after #400, "capped" wording, key-order and quiet ATs, `SmtpConfig.problem` order and the stderr detail |
-| 3 | 2026-11-23 | Codex R2 (NO-GO, 3 V1, 2 V2-LOG). One code rule for `fail()` (section 5.2): every `code` leaves its members dict by `pop` and goes to `code=` after `is_reason_code`; this fixes the post-scan block (its `code` was passed in `context`) and the native refusal (its code had a hyphen) together. Native gate codes use `_` in place of `-` at the producer (section 7.3). Generic `run --quiet` prints the exception type, not `str(exc)`. `_host_only` drops URL userinfo. Section 7 now lists every demo exit change, the scan envelopes and the run wire changes. AT-1 table recorded in its own commit; AT-3 checks cleanup order; AT-10 compares full ordered envelopes. New AT-13 to AT-16 |
+| 2 | 2026-11-23 | H1: G1 limited to the sites the owner sentry sees; the except-arm limit named; fit's `FitSourceError` arm goes to the owner, `--joint-max-cells` is a named override; other literal exits go to 24ze G-C1. H2: run exit changes listed, with an e2e AT. H3: AT-1 compares against a literal table recorded at base. M1: per-arm table (section 7.1). M2: `capacity:` only on the human line, no code there. M3: one capacity classification. M4: `_result.finish_error` with a new `hint` keyword, no new payload builder. M5: the pre-run `code` member goes to `code=`. M6: demo `PipelineValidationError` arm, explain and docstrings. L1 to L4: anchors after #400, "capped" wording, key-order and quiet ATs, `SmtpConfig.problem` order and the stderr detail |
+| 3 | 2026-11-23 | One code rule for `fail()` (section 5.2): every `code` leaves its members dict by `pop` and goes to `code=` after `is_reason_code`; this fixes the post-scan block (its `code` was passed in `context`) and the native refusal (its code had a hyphen) together. Native gate codes use `_` in place of `-` at the producer (section 7.3). Generic `run --quiet` prints the exception type, not `str(exc)`. `_host_only` drops URL userinfo. Section 7 now lists every demo exit change, the scan envelopes and the run wire changes. AT-1 table recorded in its own commit; AT-3 checks cleanup order; AT-10 compares full ordered envelopes. New AT-13 to AT-16 |
 | 4 | 2026-11-23 | V1: one exception-text rule covers run errors, gate findings and notify warnings. DESIGN: run and tokenize share refusal context. V2-LOG: AT-3 checks an unpublished layout. AT-15 checks reachable refusals and top-level codes. AT-16 injects a canary at each exception boundary. |
 
 ## 1. Problem
@@ -127,7 +127,7 @@ Design notes: one new frozen dataclass, `HumanLine`, so the human form can diffe
 
 Established solutions: none needed. The slice reuses the repo's owner map, emitter, `report_error` and `env_int`.
 
-## 6. Owner question: the `capacity:` label
+## 6. Open question: the `capacity:` label
 
 Today `run` prints `capacity: <msg>` for a capacity failure and `error: <msg>` otherwise. `emit_error` prints `error: [code] <msg>`. `tests/e2e/test_run_capacity.py:76,87` assert `"capacity:"` in the output.
 

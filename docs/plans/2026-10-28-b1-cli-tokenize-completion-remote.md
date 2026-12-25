@@ -2,10 +2,10 @@
 
 Status: shipped (merged via PR #64)
 Feature: F09 (cross-job identity domains), CLI surface, single-operator local.
-Tier: R2 (security-sensitive: a reversible PII vault, cleartext at rest). Plan gate chain: Dennis -> Codex.
-(NOT crypto-MAJOR: token derivation is engine-owned; the CLI side is SQLite persistence + file perms, no crypto design. No Gemini stage.)
-Branch to continue: `claude/bold-mendel-q1d3ot` (repo `decoy`, tip `3640ddc`).
-Author: orchestrator (local). Executor: remote claude.ai/code worker.
+Tier: R2 (security-sensitive: a reversible PII vault, cleartext at rest).
+(NOT crypto-MAJOR: token derivation is engine-owned; the CLI side is SQLite persistence + file perms, no crypto design.)
+Branch to continue: `bold-mendel-q1d3ot` (repo `decoy`, tip `3640ddc`).
+Executor: remote worker.
 Created: 2026-10-28.
 
 Rules consulted: `~/dev-rules/00-universal.md`, `~/dev-rules/development-loop.md`,
@@ -16,9 +16,9 @@ Rules consulted: `~/dev-rules/00-universal.md`, `~/dev-rules/development-loop.md
 ## 1. Problem and definition of done
 
 The `decoy tokenize` / `decoy detokenize` CLI commands and a local SQLite token vault
-are built on the branch and passed one review round. A round-2 Codex gate returned
-NO-GO on three security/correctness findings, none of which has a test. This plan
-scopes those three fixes plus the gate to merge-ready. No engine change, no rebase
+are built on the branch. There are three
+open security/correctness findings, none of which has a test. This plan
+scopes those three fixes to merge-ready. No engine change, no rebase
 (the branch is current with `main`).
 
 **Definition of done.** The three findings are fixed at the root, each with a
@@ -45,14 +45,14 @@ installed `decoy-engine` from `main`.
 
 - Token derivation is the ENGINE's keyed HKDF-SHA256 `derive` + NFC normalization; the
   CLI never derives tokens, it persists/looks up what the engine hands to `put` /
-  `lookup_existing`. No hand-rolled crypto (engine `CLAUDE.md` rule).
+  `lookup_existing`. No hand-rolled crypto (engine engineering rule).
 - Mask-secret handling is the engine keyprovider (DE-02); the CLI refuses to emit
   unkeyed tokens on a pre-DE-02 engine.
 - Persistence is stdlib `sqlite3`. The vault is NOT encrypted at rest (single-operator
   local design); `0600` file permissions are the at-rest protection (fix (a)), which is
   the standard POSIX approach for a secret-bearing local file.
 
-## 4. Remaining work: the three NO-GO fixes (each with a test)
+## 4. Remaining work: the three fixes (each with a test)
 
 **(a) Vault file permissions `0600` (security).** `LocalTokenVault.__init__` creates the
 parent with `mkdir(parents=True, exist_ok=True)` and opens `sqlite3.connect(path)` with
@@ -170,7 +170,7 @@ file): the `_token_vault.py` docstring says "engine 0.15.0" while the pin floor 
 ## 8. Remote-worker scope (phase 0) and hand-back
 
 Phase 0 = the three fixes + their tests + the honest-at-rest doc note (vault AND
-recovered output), on `claude/bold-mendel-q1d3ot`. No engine edit, no pin change, no
+recovered output), on `bold-mendel-q1d3ot`. No engine edit, no pin change, no
 rebase.
 
 **Install the engine for tests (access caveat).** Runtime AND tests import
@@ -185,4 +185,4 @@ ci-mirror). Record the exact engine SHA you tested against, and never treat a de
 check as green. Then run the local ci-mirror (ruff + pytest unit + e2e).
 
 Push your branch and open a PR against `main`; do NOT merge. The orchestrator runs the
-code gate (Dennis -> Codex) and merges on green.
+code review and merges on green.

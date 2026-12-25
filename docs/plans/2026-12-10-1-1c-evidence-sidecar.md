@@ -4,7 +4,7 @@ Status: plan
 
 Rules consulted: dev-rules `README.md`, `00-universal.md`, `risk-and-exceptions.md`, `development-loop.md` (PLAN, REMEDIATE round cap), `testing.md` (Test depth), `architecture.md`, `cross-cutting-concerns.md`, `proportionality.md`, `reuse-first.md`, `scope-discipline.md`, `api-and-compatibility.md`; CLI `CODEMAP.md` ("Where Things Go").
 
-Owner: Cam. Author: planner (Architect role). Date: 2026-12-10. Revision 3 of this file (at the review cap: Codex round 2, NO-GO on `a3cd02b00`, three V1; its eight round 1 findings are closed). Bases: CLI `origin/main` `c893f958`, engine `origin/main` `696a0b5c0` (0.28.14).
+Date: 2026-12-10. Revision 3 of this file. Bases: CLI `origin/main` `c893f958`, engine `origin/main` `696a0b5c0` (0.28.14).
 
 Reviewed alone. Sibling documents: 1.1a `docs/plans/2026-12-10-1-1-production-pipelines.md` (the shared proof P0, the release REL-A and the file order), 1.1b, 1.1d.
 
@@ -16,7 +16,7 @@ Seven of the eight findings have one root: the row plan publishes a second file 
 
 The row plan is slice S7 of `docs/plans/2026-11-19-decoy-language-commands.md` ("What a run stores", `:310-332`). This file replaces it for 1.1.
 
-| Codex round 1 finding | Closed by |
+| Finding | Closed by |
 |---|---|
 | V1-1: a failed sidecar publish still lets the manifest publish (`src/decoy/cli/run/_evidence.py:187`) | no sidecar is published. The field is part of the manifest, so it is published with it or not at all |
 | V1-2: a table filter, subset keys, generator constants and categories put row values in the sidecar | no YAML is shipped. A digest of the full compiled document is the only new content. Test F-5 has a canary in each construct |
@@ -26,9 +26,9 @@ The row plan is slice S7 of `docs/plans/2026-11-19-decoy-language-commands.md` (
 | V1-6: the in-place tail and stream destinations such as `/dev/stdout` | 2.2: the field is set in the one manifest builder, so every route and destination that writes a manifest has it. Test F-3 |
 | V1-7: the sidecar name passes 255 bytes for a 240-byte manifest name | no file name |
 | V1-8: "an earlier bundle still verifies" promised more than verify can give | the promise is gone with the file. Section 2.5 says what is promised |
-| Round 2, V1-1: `decoy convert` can refuse a pipeline that `decoy run --out-dir` ran, because it applies the project-layout checks | 2.4: `decoy convert` takes `--out-dir` and selects its gate layers with the same function `decoy run` uses for that flag. Test F-9 |
-| Round 2, V1-2: the stdout checksum depends on the reviewer's output encoding | 2.1 and 2.4: the documented check is the file that `decoy convert -o` writes, which is explicit UTF-8 (`src/decoy/cli/lang/_shared.py:109`). Stdout is not part of the contract. Test F-1 |
-| Round 2, V1-3: one manifest can name two pipeline revisions, because the evidence builder reopens the path | 2.2: both fingerprints come from the bytes prepare parsed and are carried to the builder; a `.decoy` run never reopens the pipeline path. Test F-10 |
+| V1-1: `decoy convert` can refuse a pipeline that `decoy run --out-dir` ran, because it applies the project-layout checks | 2.4: `decoy convert` takes `--out-dir` and selects its gate layers with the same function `decoy run` uses for that flag. Test F-9 |
+| V1-2: the stdout checksum depends on the reviewer's output encoding | 2.1 and 2.4: the documented check is the file that `decoy convert -o` writes, which is explicit UTF-8 (`src/decoy/cli/lang/_shared.py:109`). Stdout is not part of the contract. Test F-1 |
+| V1-3: one manifest can name two pipeline revisions, because the evidence builder reopens the path | 2.2: both fingerprints come from the bytes prepare parsed and are carried to the builder; a `.decoy` run never reopens the pipeline path. Test F-10 |
 | DESIGN: the disclosure decision belongs beside the lowering code; use `decoy.lang.emit_yaml` | 2.1 uses `emit_yaml`. The disclosure decision is a requirement on the later row (section 11) |
 
 ## 1. Goal and today
@@ -181,7 +181,7 @@ Two slices, FP-E1 then FP-C1 (section 3). No new file, so no placement entry. Th
 
 ## 11. V2-LOG: the file sidecar, and logged notes
 
-**Later row LANG-SIDECAR-FILE: a copy of the compiled YAML with the evidence.** It is out of 1.1. Its plan must answer the round 1 findings before review:
+**Later row LANG-SIDECAR-FILE: a copy of the compiled YAML with the evidence.** It is out of 1.1. Its plan must answer the earlier findings before review:
 
 1. The manifest must depend on the sidecar's publication or its verified reuse; an unrelated integrity report stays independent (`src/decoy/cli/run/_evidence.py:187`, `tests/unit/test_evidence_publish_attempts.py:14`). After delivery, a failure is a cleanup warning on main, not `EXIT_RUNTIME` (`src/decoy/cli/io/_delivery.py:706`).
 2. Disclosure: withhold the YAML unless every value-bearing construct is certified safe. The decision sits beside the lowering code of each construct (`src/decoy/lang/_lower.py:281`, `src/decoy/lang/_subset.py:124`, the generator lowering) behind one public entry point, with a guard that fails when a new construct has no decision. No second inventory under `cli/lang`.
@@ -198,10 +198,10 @@ Logged notes:
 |---|---|
 | The manifest card move has shipped (`src/decoy/cli/report/_show.py:126`) | applied: it is not in this plan's scope or size |
 | S-6 used two names with different stems; S-2 did not test equal-content reuse | moot: no sidecar name in this cut; carried to the later row |
-| Round 2 found no new design note and no V2-LOG item | nothing to log |
+| No further design note or V2-LOG item | nothing to log |
 | N12 named only the success case; `ci check` findings carry a safe message and the manifest location | applied: N12 is one manifest key, and no public `ci check` output changes |
 
-## 12. Owner question
+## 12. Open question
 
 - **OQ-14.** 1.1 ships the fingerprint only; the YAML copy is a later row. Options: (a) as written; (b) hold LANG-SIDECAR out of 1.1 until the file sidecar is planned; (c) plan the file sidecar now, about 3 more slices and the eight answers of section 11. **Recommended: (a).** It gives the reviewer a check today with about 75 lines and no new file.
 

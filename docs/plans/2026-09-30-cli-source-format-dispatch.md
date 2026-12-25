@@ -1,6 +1,6 @@
 # CLI source reading by declared format (Rust engine program A5a + A5b)
 
-Status: plan (revision 2: folds the Codex plan-gate GO-with-revisions; split into A5a engine and A5b CLI)
+Status: plan (revision 2: split into A5a engine and A5b CLI)
 
 Date: 2026-09-30. Program: decoy-engine `docs/plans/2026-09-30-rust-engine-program.md`, Phase A (record gap P5). Branch `fix/cli-source-format-dispatch`, off decoy-cli main `b8274b0`.
 
@@ -43,4 +43,4 @@ A5b:
 
 ## Gates
 
-Codex plan-gate, Sonnet build, dennis, Codex final. A5a is an engine slice (merges under the standing Rust rule and ships in the Phase A paired release). A5b is a CLI slice: merge needs Cam's go, after CI is back and after the engine release it depends on.
+A5a is an engine slice (merges under the standing Rust rule and ships in the Phase A paired release). A5b is a CLI slice: merge needs explicit approval, after CI is back and after the engine release it depends on.

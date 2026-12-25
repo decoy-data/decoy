@@ -2,15 +2,15 @@
 
 Status: plan (2026-11-06, not built). CLI only. Roadmap row 23.
 
-Revision note r2 (applying Dennis r1 and owner Q1-Q3, 2026-11-06). Owner answered Q1 to Q3 with the
-recommended options. Dennis r1 (BLOCK, 0/2/4/4 on `1192c82`): H1 keeps the `missing_extra` envelope
+Revision note r2 (applying Q1-Q3, 2026-11-06). Q1 to Q3 were decided with the
+recommended options. H1 keeps the `missing_extra` envelope
 and lists the `ci check` rule-id change; H2 folds `validate config` onto the gate and deletes its
 duplicate `_check_target_overwrite`; M1 routes run's YAML parse through the gate; M2 makes a
 capacity refusal a warning on the chunked route; M3 caps each message and adds a corrupt-CSV marker
 test; M4 lists each retargeted test; L1 to L3 as listed under section 7.
 
-Revision note r3 (Codex applying Dennis r2, 2026-11-06). The run path now has one YAML parse in
-`_load_raw_config`, the run envelope alone caps gate messages, and Dennis r2's missing retarget,
+Revision note r3 (2026-11-06). The run path now has one YAML parse in
+`_load_raw_config`, the run envelope alone caps gate messages, and the missing retarget,
 dialect parity cell, exact sentry exemptions and follow-ups are explicit below.
 
 Rules consulted: `~/dev-rules/README.md` (routing table), `00-universal.md`,
@@ -18,7 +18,7 @@ Rules consulted: `~/dev-rules/README.md` (routing table), `00-universal.md`,
 `architecture.md` (Layout), `testing.md` (Test depth), `api-and-compatibility.md` (exit codes and
 `--json` are public), `catalogs/recurring-defects.md` (all classes). Also read: CLI
 `origin/main` `5bd60b9` (`docs/ROADMAP.md` 4.1, 4.2, 5.2 rule 2, row 23; `CODEMAP.md` "Where things
-go"); LAYOUT plan (engine `origin/plan/layout`, CLI rows and owner Q4); VALUE-FREE-ERRORS plan
+go"); LAYOUT plan (engine `origin/plan/layout`, CLI rows and decision Q4); VALUE-FREE-ERRORS plan
 (engine `origin/plan/value-free-errors`); vault handoffs `p05-cli-dialect-build-handoff.md`,
 `p05-config-explicit-build-handoff.md`, `p05-result-build-handoff.md`; owner priorities
 `v1-pragmatic-gate-priorities` (working V1, recommended technical options, block only on cascading
@@ -85,7 +85,7 @@ Gate (CLI `5bd60b9`):
   consumes `run_gate` and `run_config_gate` for `decoy ci check`; `src/decoy/ci/rule_codes.py:39-46`
   `_CLI_GATE_CODES` allowlists the gate's codes, including `no_profile_unique_incompatible`.
 
-Second copy of the config layer (Dennis H2): `decoy validate config` (`validate.py:196-320`)
+Second copy of the config layer (H2): `decoy validate config` (`validate.py:196-320`)
 parses the YAML, refuses empty and non-mapping input, runs `model_validate` and
 `run_config_only_checks` itself, then calls its own `_check_target_overwrite` (`validate.py:164-188`,
 code `target_file.would_overwrite`), a copy of `preflight.py:268-302` (codes
@@ -108,7 +108,7 @@ command body (`preflight.py:624-767`) is a third copy of steps 1-3 (CONFIG-EXPLI
   `:1121-1122`).
 - `tests/e2e/test_run_command.py:331-344` pins "source file missing, not a config error, exit 3".
 
-Chunked route and capacity (Dennis M2): `_run_chunked_mask` (`run.py:1464-1518`) streams each mask
+Chunked route and capacity (M2): `_run_chunked_mask` (`run.py:1464-1518`) streams each mask
 table through `run_mask_pipeline_chunked` and never enters the out-of-core FK route, while
 `_check_capacity` prices that route. The T8 fan-in topology
 (`tests/e2e/test_run_preflight_capacity_parity.py:252-312`) uses `orphan_policy: preserve`, which
@@ -218,7 +218,7 @@ and stderr line. No library applies.
 
 | New file | Directory | Map row | Sits beside |
 |---|---|---|---|
-| `gate/__init__.py` (public: `GateResult`, `GateFinding`, `GateRoute`, `parse_pipeline_yaml`, `run_gate`, `run_config_gate`, `run_gate_on_config`, `gate_exit_code`, `check_before_run`, `PreRunCheckError`, `ERROR_TEXT_CAP`) | `src/decoy/cli/gate/` | map change: add the row "Pre-run check gate shared by `validate`, `ci check` and `run`: `src/decoy/cli/gate/`, `_<noun>.py`, tests in `tests/unit/test_gate_*.py` and `tests/e2e/test_run_validate_always.py`". Owner Q4 (LAYOUT): `cli/` is frozen at 31 modules and new code goes in a named sub-package | `cli/io/` (CLI-FMT) |
+| `gate/__init__.py` (public: `GateResult`, `GateFinding`, `GateRoute`, `parse_pipeline_yaml`, `run_gate`, `run_config_gate`, `run_gate_on_config`, `gate_exit_code`, `check_before_run`, `PreRunCheckError`, `ERROR_TEXT_CAP`) | `src/decoy/cli/gate/` | map change: add the row "Pre-run check gate shared by `validate`, `ci check` and `run`: `src/decoy/cli/gate/`, `_<noun>.py`, tests in `tests/unit/test_gate_*.py` and `tests/e2e/test_run_validate_always.py`". Decision Q4 (LAYOUT): `cli/` is frozen at 31 modules and new code goes in a named sub-package | `cli/io/` (CLI-FMT) |
 | `gate/_layers.py` (moved from `validate.py:394-644`, plus the two entries and the route rule) | same | same | `validate.py` |
 | `gate/_run.py` (`check_before_run`, `PreRunCheckError`, `ERROR_TEXT_CAP`) | same | same | `_layers.py` |
 | `tests/unit/test_gate_layers.py`, `tests/e2e/test_run_validate_always.py`, `tests/sentry/test_gate_single_entry.py` | existing test dirs | existing CLI test locations | `tests/e2e/test_validate_gate.py` |
@@ -461,7 +461,7 @@ pattern, the T8 capacity topology fixture, the X0a ratchet and sentry registry.
   the gate, not with a skip flag.
 - The bounded profile in `_check_capacity` slows large runs. It reads at most 10k rows per file
   source, and `run_pipeline` repeats the same call. P2 records wall time for a 1M-row CSV and a
-  1M-row Parquet run before and after; more than 10 percent slower is reported to the owner.
+  1M-row Parquet run before and after; more than 10 percent slower is reported.
 - An unexpected compile crash in the gate exits 1 where the same crash inside `run_pipeline` exits
   3. Accepted, as `decoy validate` behaves today; FU-4.
 - A script that greps `decoy validate config` output for `target_file.would_overwrite` breaks.
@@ -471,13 +471,13 @@ pattern, the T8 capacity topology fixture, the X0a ratchet and sentry registry.
 
 ## 13. Questions (owner)
 
-- **Q1 (answered, owner 2026-11-06, recommended).** The aggregate `decoy validate` reports a
+- **Q1 (answered, decided 2026-11-06, recommended).** The aggregate `decoy validate` reports a
   `cardinality_mode: unique` config as a warning (`compile.needs_profile`);
   `validate compile --no-profile` keeps its error.
-- **Q2 (answered, owner 2026-11-06, recommended).** `decoy run` uses validate's exit mapping, with
+- **Q2 (answered, decided 2026-11-06, recommended).** `decoy run` uses validate's exit mapping, with
   `error_kind` and `messages` in `--json`, and a CHANGELOG entry (pre-1.0 MINOR,
   `docs/release/versioning.md`).
-- **Q3 (answered, owner 2026-11-06, recommended).** No skip flag in V1.
+- **Q3 (answered, decided 2026-11-06, recommended).** No skip flag in V1.
 
 Technical calls taken (recorded, not asked): gate package under `cli/gate/`; the gate returns the
 validated config; warnings shown as a count only; the gate runs after `--duckdb-source` staging;

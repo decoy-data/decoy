@@ -1,13 +1,13 @@
 # CLI check consolidation: `decoy validate` as the single pre-run gate (writeup)
 
-Status: writeup / design, PRE-RELEASE (Cam 2026-10-23). Not build-ready: this settles the SHAPE; a full
-build plan + the normal gate chain (Codex plan-gate -> build -> dennis -> Codex final) come before any code.
+Status: writeup / design, PRE-RELEASE (decided 2026-10-23). Not build-ready: this settles the SHAPE; a full
+build plan comes before any code.
 Scope: CLI surface only (no engine behavior change). Breaking CLI change, acceptable under the CLI's pre-GA
 "hard delete" convention.
 
 Rules consulted: 00-universal, development-loop, risk-and-exceptions, api-and-compatibility.
 
-Do this alongside the broader PRE-RELEASE CLI CAPABILITY AUDIT (Cam 2026-10-23): before GA, survey every
+Do this alongside the broader PRE-RELEASE CLI CAPABILITY AUDIT (decided 2026-10-23): before GA, survey every
 built CLI capability, decide which to surface, how to surface it, and under what command/subcommand shape.
 This validate/preflight/compile consolidation is one output of that audit; the delimiter + headerless-input
 item (§FILE-FORMAT-CONTRACT) is another. The audit sets the whole command surface; this writeup is the
@@ -72,9 +72,9 @@ So: the default checks the entire job; the subcommands are opt-in when you only 
   advisory capacity warning exits 0 unless `--fail-on-warning`.
 - `validate distribution` is unaffected and is NOT invoked by the default.
 - Removed top-level `preflight`/`compile` invocations fail with a clear "moved to `decoy validate ...`" usage
-  error (or are simply gone, per the hard-delete decision - owner call).
+  error (or are simply gone, per the hard-delete decision - open decision).
 
-## Owner decisions before build
+## Decisions before build
 - Does `decoy validate` default to running preflight's filesystem/capacity layer (heavier), or only the fast
   config+compile layers, with preflight opt-in? (Recommendation: run all, since "is my job OK to run" implies
   the source checks; keep config/compile as the fast-iteration subcommands.)

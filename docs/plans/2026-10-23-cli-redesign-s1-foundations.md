@@ -3,7 +3,7 @@
 Status: build plan, PRE-RELEASE (2026-10-23). First sprint of the CLI redesign
 (`docs/plans/2026-10-23-cli-redesign-sprints.md`; surface in
 `docs/plans/2026-10-23-cli-interface-redesign.md`, decisions D1-D6 locked). Breaking, pre-GA hard delete.
-Plan-gate review incorporated (GO-WITH-REVISIONS, 2026-10-23): findings 1-7 folded in below — deletion
+Changes 1-7 (2026-10-23) folded in below — deletion
 sweep extended to all `storm scan`/`storm test` string references + a grep gate (F1); the `plan --json`
 semantic rework deferred to S2 (F2); `--out` count corrected to seven with help/epilog refs in scope (F3);
 exit-code test/explain surfaces named (F4); registration note + forge entry-point distinction fixed (F5);
@@ -12,7 +12,7 @@ parent-doc test path reconciled (F6); root-help consistency test given a real ne
 Rules consulted: 00-universal, development-loop, autonomous-operation, risk-and-exceptions, documentation,
 api-and-compatibility, scope-discipline, testing.
 
-Risk: R2. Breaking surface change, but pre-GA, feature-branch (`claude/happy-fermi-44osad`), reversible,
+Risk: R2. Breaking surface change, but pre-GA, feature-branch (`happy-fermi-44osad`), reversible,
 no engine/data-semantics change, no merge to main (PO-gated). No R3 side effect.
 
 ## Guarantee (what this sprint promises)
@@ -160,8 +160,7 @@ Failure modes: the allowlists becoming a dumping ground — keep them short and 
 
 ## Loop handoff
 
-Stops at the plan-gate (independent review of this plan against the redesign/sprint docs + rulebooks)
-before DEVELOP. On GO: build slices A->B->C TDD, each self-check + verify + independent review, then
+Build slices A->B->C TDD, each self-check + verify + independent review, then
 DOCUMENT (reconcile this plan's status + the sprint doc). No merge to main.
 
 ## Build status (2026-10-23)
@@ -186,7 +185,7 @@ DOCUMENT (reconcile this plan's status + the sprint doc). No merge to main.
 S1 is otherwise complete and shippable; `--force`/overwrite is additive and can land later without
 reworking A/B1/C.
 
-- **S1 independent review — ACCEPT-WITH-FOLLOWUPS**, remediated: the new `report render`/`report summarize`
+- **S1 follow-ups done:** the new `report render`/`report summarize`
   `--json` envelopes are now pinned by e2e tests (ok keys + the JSON error paths); the "shared options
   helper" design note was resolved to a recorded build decision (inline Typer declarations, semantics
   single-sourced in `setup_output`); the cosmetic `demo.py` leftover was reworded. Suite 1092 pass/5 skip,

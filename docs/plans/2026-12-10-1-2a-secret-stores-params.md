@@ -14,10 +14,10 @@ move the needed part of 83-C1 (`hold_secret_ref()` and the shape rule) into that
 `mask_secret_ref` position to 1.2 with CLIENT-KEYS. Until the re-plan passes, do not build a PP slice
 from this file. The row 83 slices are not affected. The slice contents below are unchanged.
 
-Owner: Cam. Author: Fable (Architect). Date: 2026-12-10. Risk: R2 (secrets, config loader, frozen
+Date: 2026-12-10. Risk: R2 (secrets, config loader, frozen
 contracts). Bases: CLI `origin/main` `c893f958`, engine `origin/main` `696a0b5c0` (0.28.14).
 
-Rules consulted: `/home/cam/dev-rules/README.md`, `00-universal.md`, `risk-and-exceptions.md`,
+Rules consulted: `dev-rules/README.md`, `00-universal.md`, `risk-and-exceptions.md`,
 `development-loop.md` (PLAN, REMEDIATE), `security.md`, `config-secrets-and-supply-chain.md`,
 `api-and-compatibility.md`, `cross-cutting-concerns.md`, `reuse-first.md`, `testing.md` (Test
 depth); vault `Decoy-Plan-Contract-and-Defect-Catalog.md`; CLI `CODEMAP.md` "Where Things Go".
@@ -29,9 +29,8 @@ Sources: `C:docs/roadmap/releases-1x/section-2.md` and the group rows on branch
 
 ## 0. Why this file exists, and the other sub-plans
 
-The one-file 1.2 plan (37 slices, revision 2 at commit `b63dd820`) reached its review cap: Dennis
-round 1 and Codex round 2 were both NO-GO, with new V1 findings in unrelated areas. Under the loop
-rules the plan is now split. Each sub-plan is reviewed alone.
+The one-file 1.2 plan (37 slices, revision 2 at commit `b63dd820`) kept showing new V1
+findings in unrelated areas, so the plan is now split. Each sub-plan is reviewed alone.
 
 | Sub-plan | Rows | State | Slices |
 |---|---|---|---|
@@ -43,7 +42,7 @@ rules the plan is now split. Each sub-plan is reviewed alone.
 
 A stub lists the open V1 findings its plan must answer and the simpler behavior already chosen. Its
 starting text is the matching section of revision 2 (`git show b63dd820:docs/plans/2026-12-10-1-2-secrets-keys-proof.md`).
-1.2a needs nothing from the other four. Section 16 maps each round 2 finding to the file that
+1.2a needs nothing from the other four. Section 16 maps each finding to the file that
 closes it. The 1.2 release can ship 1.2a alone; each other sub-plan joins when its plan passes.
 
 ## 1. Frame
@@ -104,12 +103,12 @@ in section 1.3.
 No other behavior changes. A pipeline with no parameter and an `env:` or `file:` reference is
 proven the same by AT-PP-1, AT-PP-16 and AT-83-8.
 
-Owner decisions of 2026-12-10 that this file follows: the recommended scope cuts are accepted
+Decisions of 2026-12-10 that this file follows: the recommended scope cuts are accepted
 (remap apply, DRIFT-LIGHT sampling and CLIENT-KEYS part 4 are not in 1.2); the five behavior
 changes of the first 1.2a draft are accepted (rows 1 to 4 and the first half of row 5 above: the
 `vault://` reference, the three CLI texts, the parameter syntax, the run-result fields, the
 parameter-bound secret rule); an old token vault needs `--legacy-vault` or a migrate (stub 1.2b).
-The last three rows above came from review after that decision and are listed for the owner in
+The last three rows above came from review after that decision and are listed in
 section 12 (Q18).
 
 ## 2. Established solutions (searched 2026-12-10, online and in both repos)
@@ -565,15 +564,15 @@ Every slice is R2: two reviewers in order on the exact head. `/code-review` runs
 secret lanes (83, PP-C1, PP-C1b). Full suite triggers: each repin (lock), 83-E3 (lock), PP-C1
 (config loader), PP-E1 (frozen contract).
 
-## 12. Owner questions (recommended answer first)
+## 12. Questions (recommended answer first)
 
-**Answered 2026-12-10 (owner): accept every recommended answer in this section, Q18 included (all three behaviors).**
+**Answered 2026-12-10 (decided): accept every recommended answer in this section, Q18 included (all three behaviors).**
 
-- **Q4. Live checks for the cloud adapters (decided, owner 2026-12-10).** Build all three. Google Secret Manager gets its live check in 1.2: one recorded manual development run with the `decoy-test-ops` service account (GCP is allowed for development, not for running tests). AWS and Azure ship marked "ready to test, not live-verified". The owner runs those live checks later from the OPEN-LIVE-CHECKS list.
+- **Q4. Live checks for the cloud adapters (decided 2026-12-10).** Build all three. Google Secret Manager gets its live check in 1.2: one recorded manual development run with the `decoy-test-ops` service account (GCP is allowed for development, not for running tests). AWS and Azure ship marked "ready to test, not live-verified". Those live checks are run later from the OPEN-LIVE-CHECKS list.
 - **Q5. Which store SDKs go into the signed download and the image?** Recommended: `hvac` (pure Python) in every artifact. AWS works wherever the existing `cloud` extra is installed; put `cloud` in the signed download if it is not there already (83-C2 checks and the guide says which artifact carries what). The Google and Azure SDKs are pip extras in 1.2.
 - **Q6. YAML parameter form `{param: name}`, whole value only?** Recommended: yes. No string interpolation, so a value cannot change the config around it.
 - **Q7. A parameter at `mask_secret_ref` must have no default?** Recommended: yes. A default is a silent fallback to another client's key.
-- **Q8. CLIENT-KEYS part 4 (a shared key for listed columns): decided, owner 2026-12-10.** Not in 1.2.
+- **Q8. CLIENT-KEYS part 4 (a shared key for listed columns): decided 2026-12-10.** Not in 1.2.
 - **Q16. A parameter-bound reference and every store reference are in no public hash, so two clients' runs of one pipeline have an equal `config.semantic_hash`. The scheme is not recorded either.** Recommended: yes. The pipeline is the same; the key differs, and 1.2c records which key (`key_id`). The other choice puts a guessable hash of the vault path or variable name in public documents.
 - **Q17. The weak-secret refusal does not name a parameter-bound reference.** Recommended: yes. It prints the fixed text; the operator knows which parameter they passed.
 - **Q18. Three behaviors came from review after the owner's decision of 2026-12-10.** (a) The engine registry refuses providers named `param` and `store`. (b) A store reference is recorded as `store:held`, so the public documents do not say which store was used. (c) `validate`, `validate compile`, `ci check` and the other binding commands need the key when a parameter supplies the secret reference; a CI job that only validates such a pipeline must have the secret. Recommended: accept all three. For (c) the other choice is to let those commands read sources without the key, which breaks promise 4.
@@ -586,14 +585,14 @@ secret lanes (83, PP-C1, PP-C1b). Full suite triggers: each repin (lock), 83-E3 
 - **The bound reference shows up in a hash or a message.** Guard: the placeholder, AT-PP-15.
 - **A per-client pipeline cannot be unmasked.** Guard: every keyed command binds; AT-PP-11 and the caller sentry AT-PP-13.
 - **Early admission changes an error that users see today.** Guard: it applies only to a parameter-bound reference; AT-PP-16 pins the old order.
-- **The CLI or the engine refuses the placeholder.** Guard: the shape rule takes the `HeldSecret` (AT-PP-20, on the CLI and on the API with a dict config); the compile cell runs the real `decoy validate compile` and parses its artifact (AT-PP-15). Codex round 1 read the engine field and admission and found that the engine accepts `param:<name>`.
+- **The CLI or the engine refuses the placeholder.** Guard: the shape rule takes the `HeldSecret` (AT-PP-20, on the CLI and on the API with a dict config); the compile cell runs the real `decoy validate compile` and parses its artifact (AT-PP-15). Reading the engine field and admission showed that the engine accepts `param:<name>`.
 - **A run destroys its own parameter file, or two `--all` children share a target.** Guard: the write guard inside the atomic writer family, armed at command entry; AT-PP-17; AT-PP-18.
 - **A same-class finding repeats at the gate.** Guard: the class table; a third finding of one class stops the slice and returns to this plan.
 
 ## 14. Not verified
 
 - Nothing was run. Facts come from reading both repos at the bases named at the top.
-- That the engine accepts a placeholder in `mask_secret_ref` when a provider is passed is from Codex round 1's reading (`config/_global_settings.py:120`, `_preflight.py:364`), not from a run.
+- That the engine accepts a placeholder in `mask_secret_ref` when a provider is passed comes from reading the code (`config/_global_settings.py:120`, `_preflight.py:364`), not from a run.
 - The loader-caller list is from a text search. The PP-C1 sentry walks the syntax tree and is the list of record.
 - The lines cited for the run order and the new checks (`_prepare.py:461`, `:551`, `:561`, `tokenize.py:349`, `:482`, `unmask.py:78`, `api.py:136`, `:569`, `:639`, `_placement.py:145`, `:159`, `_run_all.py:219`, `_payloads.py:126`, `_kinds.py:131`, `_placement.py:406`, `_run_outputs.py:118`, `compile_explain.py:270`, `gate/_validated.py:71`, `_sources.py:507`, `unmask.py:206`, `tokenize.py:664`) are the ones the reviews cited. `_prepare.py`, `extras.py:31` and `_placement.py:299` were opened; the rest were not.
 - Whether the signed download carries the `cloud` extra was not checked; 83-C2 checks it.
@@ -612,9 +611,9 @@ depth: T0 per edit, T1 per commit and slice head; the gate runs T2 on the exact 
 material, a secret reference bound by a parameter, or a data value in a log, a fixture or a doc.
 Commits: Conventional Commits subject, no body unless it explains why, final line `cam`.
 
-## 16. Review record: where each round 2 finding closes
+## 16. Where each finding closes
 
-| Codex round 2 finding (V1) | Closed in | How |
+| Finding (V1) | Closed in | How |
 |---|---|---|
 | 2. A second public hash of the bound secret reference; the weak-secret text names it | 1.2a | the placeholder (section 4), AT-PP-15, Q16, Q17. The F09 remap manifest hash is built from the same config, so it holds the placeholder too; 1.2c keeps a cell for it |
 | 3. Run order breaks zero-read guarantees (client key half) | 1.2a | early admission for a parameter-bound reference on run, tokenize, detokenize, unmask, report vault and the API; AT-CK-2 with `pre_scan` on; AT-PP-16 for the old order |
@@ -630,11 +629,11 @@ Commits: Conventional Commits subject, no body unless it explains why, final lin
 | 11. No passing check for the signed round trip | 1.2d stub | a producer-facts slice first; catalog id `cli-run`, version `v1` |
 | 12. The bundle writer overlaps the publication owner | 1.2d stub | the bundle is a destination of the existing delivery |
 
-Round 2 V2-LOG items: the promise now says "same bytes, with the same key version" (section 1.1);
-every row of section 1.3 names its cell; the placement table names the engine row rule. Dennis
-round 1 blockers B2 and B3 and highs H3, H4 (the two parameter fields) and H5 are kept in this
+V2-LOG items: the promise now says "same bytes, with the same key version" (section 1.1);
+every row of section 1.3 names its cell; the placement table names the engine row rule. Blockers
+B2 and B3 and highs H3, H4 (the two parameter fields) and H5 are kept in this
 
-Codex round 1 on this file (`0e1e5bcc3`, 8 V1), closed in revision 2 of this file:
+Items closed in revision 2 of this file:
 
 | # | Finding | How it closes |
 |---|---|---|
@@ -650,7 +649,7 @@ Codex round 1 on this file (`0e1e5bcc3`, 8 V1), closed in revision 2 of this fil
 V2-LOG taken: 83-C1 is an explicit dependency of PP-C1; section 1.3 names the registry refusal;
 "no public hash" is the wording.
 
-Codex round 2 on this file (`f995a5f9c`, 4 V1), closed in revision 3 by one structure each:
+Items closed in revision 3 of this file, by one structure each:
 
 | # | Finding | How it closes |
 |---|---|---|
@@ -662,7 +661,7 @@ Codex round 2 on this file (`f995a5f9c`, 4 V1), closed in revision 3 by one stru
 V2-LOG taken: the order table now says that admission moves ahead of the input read on `unmask`
 and `detokenize`.
 
-Codex round 3 on this file (`5f7ae7e0c`, 4 V1). Past the round cap, so each class is closed by a
+Further items. Each class is closed by a
 structure, not by a path:
 
 | # | Class | Structure |
@@ -671,7 +670,7 @@ structure, not by a path:
 | 2 | a source read before admission across many pipelines | a two-pass opening in `ci check` and `run --all`: every pipeline is opened before any is worked on, and a refusal is terminal (section 4); AT-PP-21. `open_pipeline()` stays for one-pipeline commands |
 | 4 | a resolved value in a message | one display form, `param:<name>`, and a value-free sentry generated from the binding command list (section 4); AT-PP-22 with the `report integrity` case |
 
-V2-LOG (orchestrator ruling, not a V1, no design change): finding 3. Change only the store locator
+V2-LOG (not a V1, no design change): finding 3. Change only the store locator
 that an author wrote in the YAML file, with the same key bytes and version: `config.file_sha256`
 (`C:src/decoy/cli/run/_result.py:212`) and `pipeline_fingerprint` (`C:src/decoy/cli/evidence.py:261`)
 change, because they hash the file's bytes. They show that the file changed, not which store or

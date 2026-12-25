@@ -2,18 +2,18 @@ Status: plan
 
 # INIT-WIZARD Phase 1a: the first `decoy init` wizard (CLI roadmap row 32b)
 
-Owner: Cam. Author: Opus (plan author, CLI). Date: 2026-11-08. Scope: CLI V1 Phase 1a, two engine
+Date: 2026-11-08. Scope: CLI V1 Phase 1a, two engine
 parts.
 
-This plan revises the reviewed plan `docs/plans/2026-11-07-init-wizard.md` (two Dennis rounds, a
-Codex confirm, owner answers Q1 to Q3 on 2026-11-07) to the Phase 1a scope of spec v3
+This plan revises the reviewed plan `docs/plans/2026-11-07-init-wizard.md` (with
+answers Q1 to Q3 on 2026-11-07) to the Phase 1a scope of spec v3
 `docs/plans/2026-10-30-init-wizard-spec.md` (CLI #119). The 2026-11-07 plan stays on this branch as
 the record (`Status: record`). Its shapes in sections 4.6 and 4.7, its class table and its later
 parts (E2, W2, W3.1, W3.2) remain the reference for the later phases until their own revisions. Where
 this plan restates or amends one of them, this plan wins for Phase 1a.
 
 Bases: CLI `origin/main` `08124b5` (#119), engine `origin/main` `38951412` (#405), both read
-2026-11-08. Engine branches read: `plan/scan-multi`, `plan/scan-ml`; local CONFIG-EXPLICIT E1 work in `/home/cam/vscode/wt-cfgexp-e1`
+2026-11-08. Engine branches read: `plan/scan-multi`, `plan/scan-ml`; local CONFIG-EXPLICIT E1 work in `wt-cfgexp-e1`
 (`feat/config-explicit-e1-schema`, not pushed).
 
 Rules consulted: `dev-rules/README.md`, `00-universal.md`, `risk-and-exceptions.md`,
@@ -25,14 +25,14 @@ Rules consulted: `dev-rules/README.md`, `00-universal.md`, `risk-and-exceptions.
 `CODEMAP.md`, `docs/ROADMAP.md` row 32b and section 5.2, and spec v3 sections 0, 11, 12, 15, 16, 17
 and 22.
 
-Revision 1 (2026-11-08): Dennis round 1 on `2e09ff7` (NO-GO, 2 HIGH, 10 MEDIUM, 12 LOW). Applied in
+Revision 1 (2026-11-08): applied in
 place: the header file gets a path role (H1); `d` on a table's last kept field is refused (H2); one
 gate write classifier in `cli/gate/` (M1); slice order and sizes (M2, M3); reuse of the mask-secret
 guidance module and the shared call scanner (M4, M5); an owner for the engine "STORM" note text
 (M6); a pinned keyed-columns oracle (M7); a buildable 14.3 fallback (M8); one value-shape rule (M9);
 the `init.py` size pin before growth (M10); and the LOW items (section 19).
 
-Revision 2 (2026-11-08): Dennis round 2. Corrected exit-code coverage, the golden-diff allowance,
+Revision 2 (2026-11-08): corrected exit-code coverage, the golden-diff allowance,
 read and write path-role collisions, `apply_review` failure handling, prerequisite state, slice
 ordering, the V1 no-relationships boundary, gate-path output, and the deferred missing-extra case.
 The final self-review also corrected two unbuildable test clauses and centralized CLI-facing reason
@@ -40,14 +40,14 @@ codes under the standing design rule. Section 19 records each resolution.
 
 Risk: R2. Phase 1a changes a public CLI command (`decoy init`), adds public engine API, and its
 output must stay value-free. It writes only a file the user named, through the atomic writer, after
-a confirm. Approver: Cam.
+a confirm.
 
 ## 0. What changed from the 2026-11-07 plan
 
 | Topic | 2026-11-07 plan | This plan (spec v3) |
 |---|---|---|
 | Scope of the first phase | W1.1 and W1.2: review the starter's columns, answers files, no-TTY parity | Phase 1a only: Start, Goal (Mask), local Sources, Scan, Fields (every field), local Output, Secrets, Review. Answers files move to Phase 2 |
-| Field review keys | `git add --patch` keys `y n e s a d q` | v2 keys: Enter, `r`, `o`, `k`, `d`, `b`, `q` (owner, 2026-11-08), plus `g`, `l`, `s`, `?` |
+| Field review keys | `git add --patch` keys `y n e s a d q` | v2 keys: Enter, `r`, `o`, `k`, `d`, `b`, `q` (decided 2026-11-08), plus `g`, `l`, `s`, `?` |
 | No terminal | the wizard falls back to the unreviewed starter; bare init takes `minimal` | three-row rule (spec 11): default mode refuses with exit 1, explicit one-shot flags keep today's output. AT-W4 amended |
 | Navigation | one pass, section by section | back, forward and go-to with `WizardState`, answer origin, stable ids and `stale()` per step |
 | Strategy choice at `edit` | flat catalog list | the strategy tree (spec 5.4.3), built from `strategy_catalog()` and the provider registry |
@@ -88,7 +88,7 @@ a confirm. Approver: Cam.
 
 - Fixed-width sources and targets; S3 and GCS sources and targets without credential prompts.
 - Flagged-only field review with the guard of spec 5.4.1 (needs engine gap 16.14), and its Review
-  confirm for unreviewed `passthrough` fields (owner answer kept, section 15).
+  confirm for unreviewed `passthrough` fields (answer kept, section 15).
 - Checks (post-scan, validators, quarantine with the H1 rules, `column_in_set` with the H2 rule) and
   Quality.
 - Drafts, `q` as "save draft and quit", `--resume`, `_safe_profile.py`, `_gitignore.py`.
@@ -157,7 +157,7 @@ unless the row says otherwise.
 |---|---|---|---|---|
 | P1 | Strategy catalog `strategy_catalog()` (2026-11-07 plan part E0) | 32b (part E0) | MERGED (engine #400, `2335fcce`). Not in any release: `v0.19.0` (#399) predates it. The next engine release carries it, so S3a.1's repin (P8) brings it to the CLI | E1, W1a.0, W1a.3a |
 | P2 | SCAN-ML M1: `ModelRef` in `detection/types.py`, config fields, model status | 32a | MERGED (engine #405, `38951412`). `ModelRef` is at `detection/types.py:42` on main | E1 (imports `ModelRef` instead of defining it) |
-| P3 | CONFIG-EXPLICIT E1: `has_header` required on CSV sources, `column_names_file` | 22 | BUILDING locally (`feat/config-explicit-e1-schema` in `/home/cam/vscode/wt-cfgexp-e1`, 6 commits, not pushed; red tests in `/home/cam/vscode/wt-acct2-e1-red`) | S3-engine; W1a.4a writes `column_names_file` |
+| P3 | CONFIG-EXPLICIT E1: `has_header` required on CSV sources, `column_names_file` | 22 | BUILDING locally (`feat/config-explicit-e1-schema` in `wt-cfgexp-e1`, 6 commits, not pushed; red tests in `wt-acct2-e1-red`) | S3-engine; W1a.4a writes `column_names_file` |
 | P4 | CONFIG-EXPLICIT E2: every source column declared; `drop_column` columns count as declared (build handoff line 65) | 22 | NOT STARTED (waits on E1) | S3-engine.1; open decision 14.3 |
 | P5 | CONFIG-EXPLICIT C1 and C2 (CLI loader; C2 writes `init.py`) | 22 | NOT STARTED (waits on the E1 and E2 release) | S3a.1; the `init.py` lane |
 | P6 | SCAN-MULTI S1a-engine `scan_sources` | 25 | NOT STARTED (plan passed 2026-11-06) | S3-engine.1; W1a.4b |
@@ -303,7 +303,7 @@ Off a terminal it falls under rows (a) and (b) like any other default-mode run. 
 is no YAML directory, so paths in the YAML are written relative to the current directory (the
 directory `decoy run` must be started from) or absolute when outside it.
 
-### 5.2 No-terminal rule (owner answer, spec 11; amends AT-W4)
+### 5.2 No-terminal rule (answer, spec 11; amends AT-W4)
 
 "No terminal" means stdin or stdout is not a TTY, read by one function `_prompts.has_terminal()`.
 "Default mode" means none of `--json`, `-q` or `--no-input` is given.
@@ -317,7 +317,7 @@ directory `decoy run` must be started from) or absolute when outside it.
 - Flag errors come first: an unknown preset, a missing `FILE` or a bad extension exit 1 with their
   own message before the row (a) or (b) check, so the message names the real problem.
 - In Phase 1a `ONE_SHOT_FLAGS` is `--json`, `-q`, `--no-input`. Phase 2 adds `--answers` to the tuple
-  when the flag exists, which makes the hint name it as spec 11 requires. The owner answer ("explicit
+  when the flag exists, which makes the hint name it as spec 11 requires. The decided answer ("explicit
   one-shot flags, including `--answers`, keep working") is met once `--answers` exists; the hint never
   names a flag that is not registered.
 - The existing-output question counts as a prompt. In row (c), in a terminal or not, an existing
@@ -924,8 +924,8 @@ evidence rules: the 2026-11-07 plan section 14 applies to every slice unchanged.
 ## 13. Frozen contracts touched
 
 - `decoy init` flags: additive (`--no-input`, `--no-samples`).
-- Behavior changes, pre-GA hard delete (CLI `CLAUDE.md`): off a terminal in default mode, bare
-  `decoy init`, `--preset` and `decoy init FILE` now refuse with exit 1 (owner answer, 2026-11-08).
+- Behavior changes, pre-GA hard delete (CLI engineering rules): off a terminal in default mode, bare
+  `decoy init`, `--preset` and `decoy init FILE` now refuse with exit 1 (decided 2026-11-08).
   In a terminal, `decoy init FILE` now runs the wizard instead of writing the unreviewed starter.
 - Exit codes: the six public codes, no new code. `gate_exit_code` is unchanged; the new
   `write_blocking_findings` is internal to the CLI.
@@ -943,7 +943,7 @@ evidence rules: the 2026-11-07 plan section 14 applies to every slice unchanged.
 Not decided here. Each names the 1a slice it blocks, if any.
 
 1. **Findings review command home.** Kept as `decoy init --review-findings PIPELINE --report FILE`
-   for now (owner, 2026-11-08: "figure that out later"). Blocks no Phase 1a slice: the findings review
+   for now (decided 2026-11-08: "figure that out later"). Blocks no Phase 1a slice: the findings review
    (W3.2) is outside 1a. It blocks W3.2's flag wiring when that part is planned.
 2. **Tokenize and the `vault: true` column flag.** Blocks no Phase 1a slice: `tokenize` is not in the
    1a tree and the Tokenize goal is Phase 3.
@@ -960,7 +960,7 @@ Not decided here. Each names the 1a slice it blocks, if any.
    builder checks for that E2 test at its base and records the result. It blocks neither slice from
    starting.
 
-## 15. Owner answers kept
+## 15. Answers kept
 
 - 2026-11-07, on the 2026-11-07 plan: Q1 the findings review is `decoy init --review-findings`
   (spelling to revisit before release); Q2 a rejected finding persists as `post_scan.dismissed`; Q3
@@ -1023,17 +1023,17 @@ outside that bar and outside the guarantee in 1.4 are recorded as follow-ups.
   check, never waived by `-y` (AT-W22).
 - **Builders re-litigate scope.** Sections 1.2, 1.3 and 1.5.
 
-## 18. Owner questions
+## 18. Open questions
 
 None blocking. Every choice above takes the recommended option under the standing V1 rule.
 
 ## 19. Review resolutions
 
-### Round 1 (Dennis on `2e09ff7`)
+### First set
 
 | Id | Resolution |
 |---|---|
-| H1 | Header file is included in the one path-role check, never waived by `-y`; Guarantee 8, 5.3, 5.6, section 7 and AT-W22 were updated. Round 2 M3 later narrowed the refusal to pairs containing a write role and added target-target coverage |
+| H1 | Header file is included in the one path-role check, never waived by `-y`; Guarantee 8, 5.3, 5.6, section 7 and AT-W22 were updated. M3 of the second set later narrowed the refusal to pairs containing a write role and added target-target coverage |
 | H2 | `d` refused on a table's last kept field (5.3, AT-W33); `apply_review` raises `pre_scan.review_empty_table` as the backstop (6.1); Guarantee 9, section 7, 9.4 item 5a, AT-E1 cells, AT-E4 property |
 | M1 | One classifier `write_blocking_findings` in `cli/gate/_layers.py` by `GateFinding.layer`; capacity is written, shown and exits 0; 5.6, 5.8, 7, 9.1, AT-W10 |
 | M2 | W1a.0 needs only E0 (via S3a.1's repin); the repin and the `column_entry` golden diff move to the new W1a.R; pre-mortem and P-table made consistent |
@@ -1060,7 +1060,7 @@ None blocking. Every choice above takes the recommended option under the standin
 
 No LOW item was skipped.
 
-### Round 2 (Dennis, 2026-11-08)
+### Second set (2026-11-08)
 
 | Id | Resolution |
 |---|---|
