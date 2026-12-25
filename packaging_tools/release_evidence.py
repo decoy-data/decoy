@@ -130,18 +130,19 @@ def _tree(root: Path) -> dict[str, bytes]:
 
 
 def _write_tree(out: Path, files: Mapping[str, bytes]) -> None:
-    """Put ``files`` at ``out``, which must be absent or an empty directory, in one rename: a
-    write that stops half way leaves ``out`` as it was, so it can be run again."""
+    """Put ``files`` at ``out``, where nothing may exist yet, not even an empty directory or a
+    link, in one rename: a write that stops half way leaves nothing, so it can be run again."""
+    if os.path.lexists(out):
+        raise _invalid()
     staged = None
     try:
-        out = out.resolve()  # "." has no parent of its own to stage in
         out.parent.mkdir(parents=True, exist_ok=True)
         staged = Path(tempfile.mkdtemp(prefix=f".{out.name}.", dir=out.parent))
         for name, data in files.items():
             (staged / name).parent.mkdir(parents=True, exist_ok=True)
             (staged / name).write_bytes(data)
         staged.chmod(0o755)
-        os.replace(staged, out)  # refused by the OS when ``out`` holds anything
+        os.replace(staged, out)
         return
     except OSError:
         pass  # refused below

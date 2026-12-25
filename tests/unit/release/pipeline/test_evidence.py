@@ -366,11 +366,24 @@ def test_an_interrupted_write_leaves_nothing_and_a_retry_succeeds(
     assert [p.name for p in out.parent.iterdir()] == [kind]
 
 
-def test_the_current_directory_is_a_usable_destination(release_pins, tmp_path, monkeypatch) -> None:
+@pytest.mark.parametrize("kind", ["current-directory", "empty-directory", "dangling-link", "loop"])
+def test_a_destination_that_exists_in_any_form_is_refused(
+    release_pins, tmp_path, monkeypatch, kind: str
+) -> None:
     here = tmp_path / "here"
     here.mkdir()
     monkeypatch.chdir(here)
-    release_evidence.write_sign_inputs(
-        Path(), run_id=1, version="1.0.0", created_at=CREATED, live=None
-    )
-    assert _files(here) == {"sign-inputs.json"}
+    out = Path() if kind == "current-directory" else here / "out"
+    if kind == "empty-directory":
+        out.mkdir()
+    elif kind == "dangling-link":
+        out.symlink_to(tmp_path / "elsewhere")
+    elif kind == "loop":
+        out.symlink_to(out)
+    with pytest.raises(ValueError) as caught:
+        release_evidence.write_sign_inputs(
+            out, run_id=1, version="1.0.0", created_at=CREATED, live=None
+        )
+    refusal(caught.value, "release_evidence_invalid")
+    assert not (tmp_path / "elsewhere").exists()
+    assert not any(here.glob("**/sign-inputs.json"))
