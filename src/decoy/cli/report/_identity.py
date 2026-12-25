@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict
-from typing import Any
+from typing import Any, Literal
 
 DETECTOR_ID = "source_identity"
 # What `redact` writes when the column sets no `redact_with`.
@@ -67,7 +67,8 @@ def source_identity_findings(
         compared, same = _counts(source[name], masked[name], _written_text(column))
         if not same:
             continue
-        severity = "fail" if strategy == "redact" and not column.get("when") else "warning"
+        certain = strategy == "redact" and not column.get("when")
+        severity: Literal["fail", "warning"] = "fail" if certain else "warning"
         if any(
             f.get("table") == table
             and f.get("column") == name
