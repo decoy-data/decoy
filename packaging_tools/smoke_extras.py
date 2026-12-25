@@ -1,6 +1,6 @@
 """The release smoke steps that prove the bundled extras work in the installed slot.
 
-`smoke_install._Candidate` mixes these in after the template step. Each method is one name in
+`smoke_candidate._Candidate` mixes these in after the template step. Each method is one name in
 `candidate.SMOKE_STEPS`. All of them run the installed slot through `VerifiedInstall._slot_run`
 or the launcher, so the last step, `slot_verify`, can prove nothing wrote into the signed slot.
 Fixtures are synthetic. The mask secret is a fixed test value in a private file outside the slot.
