@@ -54,6 +54,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import functools
 import http.server
 import os
 import re
@@ -227,6 +228,11 @@ def _make_version_doc(
     )  # fmt: skip
 
 
+class _QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, format: str, *args: object) -> None:
+        """Log nothing: a request line can hold a URL with credentials."""
+
+
 @contextlib.contextmanager
 def _serve(directory: Path):
     """A local HTTP server bound to LOOPBACK only, yielding its URL.
@@ -234,9 +240,7 @@ def _serve(directory: Path):
     The smoke serves release bytes that must never be reachable off-box: bind 127.0.0.1
     explicitly so the listener is not exposed on any other interface, rather than binding
     0.0.0.0 and relying on the caller to stay LAN-local."""
-    handler = lambda *a, **k: http.server.SimpleHTTPRequestHandler(  # noqa: E731
-        *a, directory=str(directory), **k
-    )
+    handler = functools.partial(_QuietHandler, directory=str(directory))
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     port = httpd.socket.getsockname()[1]
     t = threading.Thread(target=httpd.serve_forever, daemon=True)

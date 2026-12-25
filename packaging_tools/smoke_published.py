@@ -34,7 +34,7 @@ from decoy.distribution import targets as targets_mod
 from packaging_tools import candidate, channel_document, release_codes, release_net
 from packaging_tools._verified_install import StepFailed, err, run_step, verified_install
 from packaging_tools.release_evidence import load_evidence
-from packaging_tools.smoke_candidate import _Candidate, target_problem
+from packaging_tools.smoke_candidate import _Candidate, answers_version, target_problem
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _FILE_LIMIT = 1024 * 1024 * 1024
@@ -225,7 +225,7 @@ class _Published(_Candidate):
         answer = subprocess.run(
             [str(launcher), "--version"], cwd=self.root, env=env, capture_output=True, text=True
         )
-        if answer.returncode != 0 or answer.stdout.strip() != f"decoy {self.release_version}":
+        if not answers_version(answer, self.release_version):
             raise StepFailed("smoke_online_install_failed")
 
 

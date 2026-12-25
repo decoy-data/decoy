@@ -11,6 +11,7 @@ import json
 import os
 import secrets
 import shutil
+import subprocess
 import tempfile
 import time
 from pathlib import Path
@@ -24,7 +25,6 @@ from packaging_tools._verified_install import (
 from packaging_tools._verified_install import (
     err as _err,
 )
-from packaging_tools.candidate import is_release_version
 from packaging_tools.sign_release import pem_body as _pem_body
 from packaging_tools.smoke_extras import ExtraChecks, run_outputs
 
@@ -72,6 +72,11 @@ def native_route_ok(stdout: str) -> bool:
     return isinstance(route, dict) and route.get("state") == "native"
 
 
+def answers_version(run: subprocess.CompletedProcess, version: str) -> bool:
+    """True when `decoy --version` succeeded and named ``version``."""
+    return run.returncode == 0 and run.stdout.strip() == f"decoy {version}"
+
+
 class _Candidate(VerifiedInstall, ExtraChecks):
     """One candidate-mode run: the verified install plus the steps that exercise it."""
 
@@ -95,14 +100,16 @@ class _Candidate(VerifiedInstall, ExtraChecks):
         if pem is None or _pem_body(pem) != _pem_body(self.pub_pem):
             raise StepFailed("smoke_placeholder_key")
         engine = self._bundle_python("import decoy_engine; print(decoy_engine.__version__)")
-        # The summary repeats this, so only a version may pass, never other output of the child.
-        if not engine or not is_release_version(engine.strip()):
+        # The summary repeats the version, so it comes from the approved tag and the child's
+        # answer only has to agree with it.
+        approved = self.record["engine_tag"]
+        if not engine or f"v{engine.strip()}" != approved:
             raise StepFailed("smoke_engine_version")
-        self.engine_version = engine.strip()
+        self.engine_version = approved.removeprefix("v")
 
     def version(self) -> None:
         run = self._decoy("--version")
-        if run.returncode != 0 or run.stdout.strip() != f"decoy {self.record['cli_version']}":
+        if not answers_version(run, self.record["cli_version"]):
             raise StepFailed("smoke_version_mismatch")
 
     def doctor(self) -> None:

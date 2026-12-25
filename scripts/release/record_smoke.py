@@ -208,10 +208,13 @@ def published_gate(args: argparse.Namespace) -> None:
         raise Refused("smoke_not_green", f"no published row for {', '.join(missing)}")
 
 
+def _is_run(run: str) -> bool:
+    return bool(_URL.fullmatch(run) or _LABEL.fullmatch(run))
+
+
 def _written(cells: list[str]) -> bool:
     """True when a row names a date and a run, as every row `record` writes does."""
-    run = cells[5]
-    return bool(_DATE.fullmatch(cells[0]) and (_URL.fullmatch(run) or _LABEL.fullmatch(run)))
+    return bool(_DATE.fullmatch(cells[0])) and _is_run(cells[5])
 
 
 def _usage(args: argparse.Namespace) -> str | None:
@@ -224,7 +227,7 @@ def _usage(args: argparse.Namespace) -> str | None:
         return None
     if not args.summary or not args.run or args.channel:
         return "recording needs a summary and --run; --channel belongs to --published-gate"
-    if not (_URL.fullmatch(args.run) or _LABEL.fullmatch(args.run)):
+    if not _is_run(args.run):
         return "--run must be an https URL or a host label"
     # splitlines() covers every line boundary a Markdown row can be split on.
     if "|" in args.note or args.note.splitlines() not in ([], [args.note]) or len(args.note) > 200:

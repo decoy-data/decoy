@@ -8,6 +8,8 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -117,9 +119,21 @@ def test_the_engine_probe_keeps_only_a_version(monkeypatch) -> None:
     )
     run = smoke_candidate._Candidate.__new__(smoke_candidate._Candidate)
     run.pub_pem, run.engine_version = pem, ""
+    run.record = {"engine_tag": "v0.27.0"}
     with pytest.raises(StepFailed) as caught:
         run.bundle_key()
     assert (caught.value.code, run.engine_version) == ("smoke_engine_version", "")
+    said = "7.8.9\n"
+    with pytest.raises(StepFailed):
+        run.bundle_key()
     said = "0.27.0\n"
     run.bundle_key()
     assert run.engine_version == "0.27.0"
+
+
+def test_the_loopback_server_logs_no_request(tmp_path, capsys) -> None:
+    with smoke_install._serve(tmp_path) as base:
+        with pytest.raises(urllib.error.HTTPError):
+            urllib.request.urlopen(f"{base}/absent?token=CREDENTIAL-SENTINEL", timeout=10)
+    out, err = capsys.readouterr()
+    assert "CREDENTIAL-SENTINEL" not in out + err
