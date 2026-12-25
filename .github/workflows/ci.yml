@@ -152,8 +152,13 @@ jobs:
       - name: Install the build frontend (pinned, constrained by the lock)
         run: uv pip install --python "$DECOY_VENV/bin/python" -c requirements-dev.lock "build==1.2.2"
 
-      - name: Build wheel
-        run: $DECOY_VENV/bin/python -m build --wheel
+      # Both are built from the checkout, so the wheel smoked below does not depend on the sdist.
+      - name: Build wheel and sdist
+        run: $DECOY_VENV/bin/python -m build --sdist --wheel
+
+      # Neither archive may hold a path ci/hygiene.toml denies.
+      - name: Check the built archives for internal files
+        run: $DECOY_VENV/bin/python scripts/release/hygiene_check.py archive dist/*
 
       - name: Create clean install venv
         # A fresh venv, never activated -- steps call into it by path so

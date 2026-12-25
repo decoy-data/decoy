@@ -1,0 +1,103 @@
+"""`finish_bundle` refuses a bundle that holds a path `ci/hygiene.toml` denies, and leaves nothing
+behind that could be published."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from packaging_tools import build_bundle
+from packaging_tools._verified_install import StepFailed
+from tests.unit.release._stage_fixture import (
+    MODEL_PIN,
+    fake_install,
+    make_interpreter_archive,
+    pin_archive,
+)
+
+VERSION = "1.0.0"
+TARGET = "linux-x86_64"
+TOP = f"decoy-{VERSION}-{TARGET}"
+# Spelled in parts: the written name would itself be a hit of the hygiene rule.
+DENIED = "python/lib/python3.12/site-packages/decoy/AGEN" + "TS.md"
+
+
+def _stage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, denied: bool) -> Path:
+    """A sealed stage. With ``denied`` the install step also leaves the file, so the manifest and the
+    licence receipt cover it and only the hygiene rule can refuse the stage."""
+
+    def install(cmd: list[str], env: dict[str, str] | None = None) -> None:
+        fake_install(cmd, env)
+        if denied:
+            (Path(cmd[0]).parents[2] / DENIED).write_text("x\n", encoding="utf-8")
+
+    monkeypatch.setattr(build_bundle, "_run", install)
+    wheels = tmp_path / "wheels"
+    wheels.mkdir()
+    archive = make_interpreter_archive(tmp_path, tmp_path / "ctl")
+    pin_archive(monkeypatch, archive)
+    stage = build_bundle.assemble_stage(
+        version=VERSION,
+        target=TARGET,
+        python_archive=archive,
+        wheels_dir=wheels,
+        out_dir=tmp_path / "stage",
+        ner_model=MODEL_PIN,
+    )
+    build_bundle.add_sbom(stage, b"{}")
+    return stage
+
+
+@pytest.mark.parametrize("signed", [True, False], ids=["signed", "unsigned"])
+def test_a_denied_file_in_the_bundle_is_refused(tmp_path, monkeypatch, capsys, signed) -> None:
+    stage = _stage(tmp_path, monkeypatch, denied=True)
+    key = Ed25519PrivateKey.generate() if signed else None
+    out = tmp_path / "out"
+    out.mkdir()
+    # A checksum left by an earlier run must not stay beside a refused build.
+    (out / f"{TOP}.tar.gz.sha256").write_text("stale\n", encoding="utf-8")
+
+    with pytest.raises(StepFailed) as err:
+        build_bundle.finish_bundle(stage, out_dir=out, private_key=key)
+
+    assert err.value.code == "bundle_internal_file"
+    assert f"{DENIED}:0: class A deny-path" in capsys.readouterr().err
+    assert list(out.iterdir()) == []
+
+
+def test_a_clean_bundle_is_packed_and_signed(tmp_path, monkeypatch) -> None:
+    stage = _stage(tmp_path, monkeypatch, denied=False)
+    done = build_bundle.finish_bundle(
+        stage, out_dir=tmp_path / "out", private_key=Ed25519PrivateKey.generate()
+    )
+    assert done["tarball"].is_file() and done["sig"].is_file()
+
+
+# A rule file that is absent, is not TOML, or holds a marker that does not compile.
+BROKEN_RULES = {
+    "missing": None,
+    "not-toml": "[paths\n",
+    "bad-pattern": "[paths]\ndeny = []\n[scan]\ndata = []\nexempt = []\n"
+    "[[marker]]\nid = 'x'\nclass = 'B'\npattern = '('\n",
+}
+
+
+@pytest.mark.parametrize("rules", BROKEN_RULES.values(), ids=BROKEN_RULES.keys())
+def test_an_unread_rule_file_refuses_the_bundle(tmp_path, monkeypatch, rules) -> None:
+    stage = _stage(tmp_path, monkeypatch, denied=False)
+    checkout = tmp_path / "checkout"
+    (checkout / "ci").mkdir(parents=True)
+    if rules is not None:
+        (checkout / "ci" / "hygiene.toml").write_text(rules, encoding="utf-8")
+    monkeypatch.setattr(build_bundle, "REPO_ROOT", checkout)
+    out = tmp_path / "out"
+    out.mkdir()
+    # An archive of an earlier run must not stay under the release name either.
+    (out / f"{TOP}.tar.gz").write_bytes(b"stale")
+
+    with pytest.raises(StepFailed) as err:
+        build_bundle.finish_bundle(stage, out_dir=out)
+
+    assert err.value.code == "bundle_internal_file"
+    assert list(out.iterdir()) == []

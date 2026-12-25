@@ -57,6 +57,8 @@ class ReleaseCode(enum.Enum):
     smoke_online_install_failed = "smoke_online_install_failed"
     # build_bundle.py: the files a bundle carries at its root.
     bundle_legal_file_missing = "bundle_legal_file_missing"
+    # build_bundle.py: a packed bundle holds a path `ci/hygiene.toml` denies, or the rule is unread.
+    bundle_internal_file = "bundle_internal_file"
     # scripts/release/_rel_inputs.py: the pinned release inputs and the one subprocess boundary.
     release_tool_refused = "release_tool_refused"
     release_tool_failed = "release_tool_failed"

@@ -98,6 +98,14 @@ def test_the_receipt_is_checked_before_either_signing_path_signs() -> None:
     assert _callers("check_review_receipt", BUILD) == ["finish_bundle"]
 
 
+def test_only_finish_bundle_packs_a_bundle() -> None:
+    """The hygiene check sits in `finish_bundle`, so no release path may write a bundle archive
+    another way. The one other packer is the install smoke's refusal case: it removes files from a
+    bundle that already passed and serves the result on loopback only."""
+    assert _callers("_deterministic_tar_gz", BUILD) == ["finish_bundle"]
+    assert _outside_callers("_deterministic_tar_gz") == ["smoke_install.py:_make_no_native_bundle"]
+
+
 def test_build_bundle_has_no_key_loader_and_no_sign_flag() -> None:
     tree = ast.parse(BUILD.read_text(encoding="utf-8"))
     names = {getattr(n, "attr", None) or getattr(n, "id", None) for n in ast.walk(tree)}
