@@ -11,13 +11,12 @@ Moved here whole from the roadmap on 2026-11-18. Section numbers in the text (3,
 Every row runs the dev loop in `~/dev-rules/development-loop.md` (FRAME, PLAN, build, gate, merge,
 DOCUMENT), with risk from `~/dev-rules/risk-and-exceptions.md` and tests from
 `~/dev-rules/testing.md`. The PLAN names the behavior, the failure modes and the acceptance tests
-first. Plans are authored by Opus and gated by Dennis, then Codex; code gets Codex plus one Dennis
-(no OpenRouter gates). The orchestrator merges on double gate green: Codex GO, Dennis GO or APPROVE,
+first. Plans and code each pass two independent reviews before merge. A merge needs both passed,
 0 V1 findings, a clean trial merge, the head re-verified, a plain squash PR, never `--admin` or
 force. Test depth: T0 the touched file's tests per edit, T1 impact-selected per commit, T2 on the
 exact merge head; the full suite runs only on an escalation trigger from `testing.md` (registry,
 schema, dependency lock, pin, test tooling and the rest) and is diffed against the saved main
-baseline, never a second main run. Slices that need a full suite may ride a merge train (owner
+baseline, never a second main run. Slices that need a full suite may ride a merge train (decided
 2026-11-10, `~/dev-rules/profiles/local-operations.md`): reviewed heads merge into one batch branch
 2 or 3 times a day, the suite runs once on the batch head, then each PR merges in order. Gates run locally and on self-hosted runners; hosted GitHub CI
 is off for billing. The V1 bar: only a function break, data loss or a non-admin leak blocks a merge;
@@ -27,7 +26,7 @@ say so. Commits and PR titles follow Conventional Commits (`~/dev-rules/workspac
 
 ## 4. Develop correctly (standing)
 
-Owner (2026-11-05): "make sure we still plan to develop correctly: central registries for any cross
+Decided (2026-11-05): "make sure we still plan to develop correctly: central registries for any cross
 cutting concerns and correctly sized files and file directories." These rules apply to every row
 and every plan. Source rules: `~/dev-rules/cross-cutting-concerns.md` and
 `~/dev-rules/architecture.md`.
@@ -72,7 +71,7 @@ has no size sentry yet); engine (an identifier kept in the pre-split snapshot) 1
 928, `quality/synth_report.py` 863. A slice is at most about 800 hand-written lines including tests;
 bigger work is split into stacked parts.
 
-**4.3 The owner's review question.** Owner (2026-11-05): every plan, build and gate asks "is this
+**4.3 The standing review question.** Decided (2026-11-05): every plan, build and gate asks "is this
 doing something that every other class does differently? could it be rolled into a central location
 to make it easier to change later?" A yes means the plan adds or reuses a choke point (4.1) before
 the slice adds another copy. Builders read `~/dev-rules/00-universal.md`,
@@ -86,10 +85,10 @@ package it lands in. A gate that finds a plan missing either sends it back.
 ## 5.2 Sequencing rules
 
 1. **Reason registry chain.** SUB-STOP takes 1.6.0, NAME-REMOVAL E1 takes 1.7.0, then every other
-   registry-touching row takes the next free minor in merge order (owner OQ-3 = C1, 2026-11-05).
+   registry-touching row takes the next free minor in merge order (OQ-3 = C1, decided 2026-11-05).
    Once REG-RENUMBER merges, registry slices may build in parallel; they still merge one at a time,
-   and the tool renumbers each slice to `main + 1` at merge (owner, 2026-11-05). Until it merges, the
-   chain is strictly serial by build order (owner rule, 2026-11-03).
+   and the tool renumbers each slice to `main + 1` at merge (decided 2026-11-05). Until it merges, the
+   chain is strictly serial by build order (rule decided 2026-11-03).
 2. **One writer per hot module** (takes effect when RUN-SPLIT, row 95, merges; until then one
    branch at a time writes `C:src/decoy/cli/run.py`, and the run.py rows are CLI-DIALECT, CLI-FMT
    A, VALIDATE-ALWAYS, SUB-RUN CLI half, CLI delivery, RESULT, SAMPLE, LIB L3a, L3b, L5a, L5b, F23
@@ -113,14 +112,14 @@ package it lands in. A gate that finds a plan missing either sends it back.
 
    Hot pairs: `_execute.py` (SUB-RUN, CLI delivery, SAMPLE, L5a, F23) and `_flow.py` (L3b, L5a,
    L5b, F30 C1b) stay single-writer. One branch at a time writes `C:src/decoy/cli/scan.py`: SCAN-MULTI
-   S1c, H-1 C3, NAME-REMOVAL CLI half; in 1.x also S3-cli, LIB L2 and L5b (owner 2026-11-22). CLI-CLOUD's plan must say whether it
+   S1c, H-1 C3, NAME-REMOVAL CLI half; in 1.x also S3-cli, LIB L2 and L5b (decided 2026-11-22). CLI-CLOUD's plan must say whether it
    enters the `run.py` lane (after RUN-SPLIT: which `run/` modules it writes). The plan for each
    row names its modules; the module list above is the RUN-SPLIT plan's reading of the row titles.
 3. **Engine releases.** One release and one CLI repin open at a time. A CLI half that needs new
    engine code waits for the release and the repin (engine repin checklist: compatibility, fences,
    frozen surfaces, docs, `PIN_PREFIX`, the Dockerfile `ARG`, the catalog).
 4. **Release cadence.** Cut an engine release from main every day while engine rows are merging
-   (owner, daily engine release train D4, 2026-11-09), carrying whatever has merged (owner may release without per-release confirmation). The
+   (daily engine release train D4, decided 2026-11-09), carrying whatever has merged (a release needs no per-release confirmation). The
    CLI repins once per release, cumulatively: one repin carries every engine change since the last.
    Named releases below (R-c, R-d) list what each must contain at minimum; the cadence decides when.
 5. **LIB.** L1a-engine, then an engine release and the CLI repin, then L1b, then L1c. L2, L3a, L3b,
@@ -128,13 +127,13 @@ package it lands in. A gate that finds a plan missing either sends it back.
    overlap.
 6. **SCAN-MULTI.** S1a and S1b ship in one engine release. CLI-DIALECT lands before S1c, and S1c
    before LIB L2 (L2 replaces the plan's S1d). CONFIG-EXPLICIT lands before S3-engine; S3-engine is
-   released, then S3-cli. LIB L2 and S3-cli are 1.1 (owner 2026-11-22), so only S1c is in 1.0.
+   released, then S3-cli. LIB L2 and S3-cli are 1.1 (decided 2026-11-22), so only S1c is in 1.0.
 7. **CLI-FMT.** DONE 2026-11-07: A, A2 and B merged in order (#101 to #103) after one T3 on B's head.
    ATOMIC-OUTPUT (row 21b) DONE 2026-11-07 (#105).
-8. **Publication chain.** F25 before F22 (owner, 2026-10-30); F22 and POSTSCAN-STREAM before CLI
+8. **Publication chain.** F25 before F22 (decided 2026-10-30); F22 and POSTSCAN-STREAM before CLI
    delivery; SUB-STOP before SUB-RUN; SUB-RUN before SAMPLE; F22 and CLI delivery before F23 resume.
 9. **H-1** slices move only files no live branch touches, behavior-preserving, characterization
    tests first.
-10. **Close partly merged rows first** (owner, 2026-11-10). A row whose engine half is merged gets
+10. **Close partly merged rows first** (decided 2026-11-10). A row whose engine half is merged gets
     its CLI half built before any new row starts. No new row plan starts while 5 or more partly
     merged rows wait only on a CLI half.

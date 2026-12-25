@@ -18,13 +18,13 @@ Path shorthand: `E:` is the engine repo (`decoy-data/decoy-engine`), `C:` is thi
 
 **CLI V1** is the engine plus the CLI: a finished, downloadable Decoy application from the website,
 fit for production pipelines on Linux and macOS. Windows is not in 1.0 (decided 2026-12-04): it follows in 1.0.1,
-when the CLI must download, install and run the demo on a Windows machine; WIN-FEAS reports any blocker to the owner.
-There is no Windows code signing. Owner:
+when the CLI must download, install and run the demo on a Windows machine; WIN-FEAS reports any blocker.
+There is no Windows code signing. The goal as decided:
 "CLI V1 is going to be a finished, working Decoy application available for download on the website
 and use in production pipelines." On Windows (2026-11-18): "would be ideal if possible."
 
 **Platform V1** comes after. It is the paid self-hosted product and is PARKED until CLI V1 ships
-([roadmap/platform-parked.md](roadmap/platform-parked.md)). Owner: "Platform is paid, so we don't need to release that at the same time as Decoy
+([roadmap/platform-parked.md](roadmap/platform-parked.md)). Decided: "Platform is paid, so we don't need to release that at the same time as Decoy
 CLI."
 
 **1.0 scope is cut** (2026-11-18, [record](records/2026-11-18-1.0-scope-triage.md)). 1.0 is the rows in the 1.0 tables of the group files below and nothing else. This replaces the 2026-11-05 rule that every track row ships in 1.0. The additive rows move to 1.x.
@@ -77,11 +77,11 @@ The day-to-day steps follow.
    the row. Rows carried from the old track are trimmed to this shape when they are next touched.
 5. **A finished row leaves.** When its last slice merges, add it to the shipped log and delete the
    row in the same change.
-6. **Three release buckets** (owner, 2026-11-18). 1.0 is the 1.0 tables. Anything that does not break
+6. **Three release buckets** (decided 2026-11-18). 1.0 is the 1.0 tables. Anything that does not break
    the contract is 1.x, planned as themed minors (one headline group from Later plus what fits a fixed
    time budget). Anything that breaks the contract is 2.0 and waits in
    [roadmap/2.0-holding.md](roadmap/2.0-holding.md). The contract and the tests that decide are in
-   [roadmap/post-1.0-plan.md](roadmap/post-1.0-plan.md). The labels "v1+" and "V2" are retired (owner
+   [roadmap/post-1.0-plan.md](roadmap/post-1.0-plan.md). The labels "v1+" and "V2" are retired (decided
    2026-11-22): built or planned branch work under them is 1.x, and
    [roadmap/releases-1x.md](roadmap/releases-1x.md) gives each item its 1.x id, category and release.
 7. **Process rules are not here.** The dev loop, the choke-point rules and the sequencing rules are in
@@ -141,7 +141,7 @@ Platform V1 is parked until CLI V1 ships: [roadmap/platform-parked.md](roadmap/p
 | Document | What it holds |
 |---|---|
 | [roadmap/groups/](roadmap/groups/) | one file per feature group: its 1.0, Later and Maintenance rows |
-| [roadmap/inbox.md](roadmap/inbox.md) | untriaged items and open owner questions |
+| [roadmap/inbox.md](roadmap/inbox.md) | untriaged items and open questions |
 | [roadmap/working-rules.md](roadmap/working-rules.md) | how work moves, develop correctly, sequencing rules |
 | [roadmap/platform-parked.md](roadmap/platform-parked.md) | Platform V1, parked, with its rows for the restart |
 | [roadmap/post-1.0-plan.md](roadmap/post-1.0-plan.md) | the compatibility rule: what breaks the contract (2.0) and what does not (1.x) |
@@ -156,7 +156,7 @@ Platform V1 is parked until CLI V1 ships: [roadmap/platform-parked.md](roadmap/p
 | [roadmap/release-gates.md](roadmap/release-gates.md) | R1 (CLI V1) and R2 (Platform V1) completion gates |
 | [roadmap/row-detail.md](roadmap/row-detail.md) | detail, sources and FRAME findings for the track rows |
 | [roadmap/phase-principles.md](roadmap/phase-principles.md) | the phase pillars (the acceptance lens at FRAME) |
-| [roadmap/decisions.md](roadmap/decisions.md) | dated owner decisions |
+| [roadmap/decisions.md](roadmap/decisions.md) | dated decisions |
 | [roadmap/findings-register.md](roadmap/findings-register.md) | review notes and reconciliation findings G1 to G24 |
 | [roadmap/feature-checklist.md](roadmap/feature-checklist.md) | the 29 Council-V1 features and where each lands |
 | [roadmap/sources.md](roadmap/sources.md) | source documents |

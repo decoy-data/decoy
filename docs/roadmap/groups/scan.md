@@ -35,7 +35,7 @@ Non-breaking ideas, so 1.x by rule. A candidate becomes a row in the table above
 
 | Item | Source | Why it does not break |
 |---|---|---|
-| DETECT-PROFILES: Detection settings profiles: named sets of detection settings (detectors, overrides, thresholds, ML on or off) that a pipeline picks by name. | owner, 2026-11-05 | New optional config key; pipelines without it are unchanged. |
+| DETECT-PROFILES: Detection settings profiles: named sets of detection settings (detectors, overrides, thresholds, ML on or off) that a pipeline picks by name. | decided 2026-11-05 | New optional config key; pipelines without it are unchanged. |
 | Value-based FK discovery (SCAN-MULTI plan section 7; DuckDB #14 is the same idea) | Post-V1 on demand (old list) | New scan option; declared relationships keep priority. |
 | X-09 Secrets detection | Expansion candidates X-01 to X-25 | New detector. |
 | 14 Relationship (PK and FK) discovery (same idea as value-based FK discovery) | DuckDB opportunities (vault `v2/duckdb/`, platform `plan/v2-duckdb-plans`) | See above. |
@@ -52,6 +52,6 @@ None.
 ## Notes carried from the track
 
 SCAN-MULTI plan: `E:docs/plans/2026-11-05-scan-multi-fk-discovery.md` on engine branch
-`plan/scan-multi` `9b7cd9ab`. Dennis GO-WITH-FIXES; in a fix round. No FK inference in V1 (users
+`plan/scan-multi` `9b7cd9ab`; review fixes were in progress. No FK inference in V1 (users
 declare relationships; value-based FK discovery is parked for 1.x, as a minor release; [post-1.0-plan.md](../post-1.0-plan.md)). Columns with no PII default to
 `redact` in the starter YAML.

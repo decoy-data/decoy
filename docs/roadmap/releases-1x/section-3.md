@@ -32,7 +32,7 @@ columns, and `unique_together` on a subset of a composite key.
 
 Depends on: row 24n (closed); INTL-IDS.1 and BEHAVIOR-VERSION (1.1). FIT-DATE-SHAPE and
 FIDELITY-ONE-INFERENCE change output, so a config without the new behavior version keeps the 1.0 output.
-They were standby items of the V2-to-V1 cut; the owner put them in 1.x on 2026-11-22.
+They were standby items of the V2-to-V1 cut; they were put in 1.x, decided 2026-11-22.
 
 ## 1.7: joint-distribution synthesis
 
@@ -88,12 +88,12 @@ Theme: say what "good output" and "safe enough to share" mean, and have the run 
 
 | Row or item | Group | What is left | Slices |
 |---|---|---|---|
-| 69 F35 | [trust](../groups/trust.md) | E1a onward, plan rev 4 GO | about 4 |
-| 68 F36 | [trust](../groups/trust.md) | finish and entry slices; plan rev 8 GO. The slice 4 registry is in 1.11, after F32 E1b | about 4 |
+| 69 F35 | [trust](../groups/trust.md) | E1a onward, plan rev 4 passed | about 4 |
+| 68 F36 | [trust](../groups/trust.md) | finish and entry slices; plan rev 8 passed. The slice 4 registry is in 1.11, after F32 E1b | about 4 |
 | ANON.1 to ANON.6 | [trust](../groups/trust.md) | review and port (or land dark earlier) | about 6 |
 | ANON.7 to ANON.9 | [trust](../groups/trust.md) | plan and build the config, planner, evidence and CLI wiring; the ANON.9 release freezes `risk-utility-report/v1` and captures its compat corpus | about 3 to 5 |
 
-F35 goes first, and before F32 in 1.11 (owner Q5, 2026-11-08). The registry chain order is F35 E1a,
+F35 goes first, and before F32 in 1.11 (Q5, decided 2026-11-08). The registry chain order is F35 E1a,
 then F32 E1b, then F36 slice 4 (decided 2026-11-03), so F36 slice 4 waits for 1.11. The anonymity stack is the delivery of
 F37 (post-mask privacy risk) and X-12.
 

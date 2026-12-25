@@ -39,7 +39,7 @@ In order:
 
 ## The speed program (1.0.x and 1.1)
 
-Owner goal, 2026-12-10: every mask strategy and every generate provider runs native or on a fast
+Goal decided 2026-12-10: every mask strategy and every generate provider runs native or on a fast
 path on every route. Two strategy-by-route tables track it: one for the mask strategies, one for the
 generate providers. Each table has one row per strategy or provider and one column per route.
 
@@ -60,16 +60,16 @@ KEYED-ID-NATIVE, WHOLE-COLUMN-KERNELS, TOKENIZE-BATCH,
 NESTED-JSON-NATIVE, LARGE-STRING-DISPATCH, ARROW-MOVE and EXPR-ENGINE ([mask](../groups/mask.md));
 GEN-VECTOR-DRAWS, GEN-EXPR-ENGINE and GEN-PER-COLUMN-REST ([generate](../groups/generate.md)). The plans
 decide which rows each takes. Until then these rows keep the release "1.x". WHOLE-COLUMN-PREPASS
-([run](../groups/run.md)) is also speed work, but it keeps its own slot: a 1.0.x patch (owner
+([run](../groups/run.md)) is also speed work, but it keeps its own slot: a 1.0.x patch (decided
 2026-11-23).
 
 The rule for every speed release still holds: same input, same seed, same output. A row that cannot
-keep the output bytes identical goes back to the owner (GEN-VECTOR-DRAWS already says its random
+keep the output bytes identical needs a new decision (GEN-VECTOR-DRAWS already says its random
 draws change bytes).
 
 ## 1.1: run in production pipelines
 
-Theme: the owner's 1.0 goal is "use in production pipelines". Most pipelines read and write cloud
+Theme: the decided 1.0 goal is "use in production pipelines". Most pipelines read and write cloud
 storage, and need a failed run to restart without redoing finished tables.
 
 | Row or item | Group | What is left | Slices |
@@ -95,7 +95,7 @@ built, and no other release blocks it. PIPE-PARAMS must land before CLIENT-KEYS.
 MASK-KEEP moves to 1.2 as fill; PIPE-PARAMS stays.
 
 Moved out on 2026-12-10: 64b CLI-DB-SRC (about 5 slices, with its Postgres CI lane) goes to 1.5,
-because the owner put the database sources in Section 2. Nothing moved back in its place. 1.1 was the
+because the database sources were put in Section 2. Nothing moved back in its place. 1.1 was the
 largest minor.
 
 Other fill: job-outcome notifications ([run](../groups/run.md)); the corrective-backlog minor on the subset signal in `decoy.mask()` and `decoy tokenize`.
@@ -110,7 +110,7 @@ Depends on: 1.0 rows 61 (CLI delivery) and 59 (F22).
 
 ## The benchmark sweep (end of Section 1)
 
-Two benchmarks run (owner, decided 2026-12-11). The step 3a launch benchmark runs before the speed
+Two benchmarks run (decided 2026-12-11). The step 3a launch benchmark runs before the speed
 work, after QA and before V1 is complete. It measures V1 as shipped, fills the website tables, and makes
 no strategy-by-route claims. The step 6 final sweep, described here, is gated on the speed work being
 complete. It does not wait for 1.1 rows that are not speed work. The final sweep measures every mask
