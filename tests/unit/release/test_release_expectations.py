@@ -202,7 +202,7 @@ def test_a_signed_set_that_yanks_its_own_version_is_refused(tmp_path, release_pi
 def other_value(field: str) -> str:
     return {
         "cli_sha": "c" * 40,
-        "engine_tag": "v0.28.20",
+        "engine_tag": "v0.0.1",  # a valid tag that no release pin uses
         "engine_commit": "d" * 40,
         "cli_version": "1.0.1",
     }[field]
@@ -213,6 +213,7 @@ def test_identity_is_independent(fx, field):
     assert len(verify(fx)) == 36
     path = fx.path("candidate.json")
     record = json.loads(path.read_text(encoding="utf-8"))
+    assert record[field] != other_value(field)
     record[field] = other_value(field)
     path.write_text(json.dumps(record, sort_keys=True, indent=2) + "\n", encoding="utf-8")
     fx.sign_candidate()
