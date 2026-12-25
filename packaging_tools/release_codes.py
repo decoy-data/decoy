@@ -83,6 +83,10 @@ class ReleaseCode(enum.Enum):
     # release_evidence.py and release_inventory.py: what one run hands to the next.
     release_evidence_invalid = "release_evidence_invalid"
     release_inventory_mismatch = "release_inventory_mismatch"
+    # scripts/release/_rel_web.py: the decoy-web commit and its branch.
+    web_commit_identity_mismatch = "web_commit_identity_mismatch"
+    web_files_mismatch = "web_files_mismatch"
+    web_push_refused = "web_push_refused"
 
 
 _VALUES = frozenset(member.value for member in ReleaseCode)
