@@ -130,7 +130,12 @@ JOB_KEYS = (
     ("environment", "environment", (None, None, "native-release")),
     ("job env", "env", (None, {"TARGET": "${{ matrix.target }}"}, None)),
 )
-ALLOWED_JOB_KEYS = frozenset(k for _, k, _ in JOB_KEYS) | {"if", "strategy", "steps"}
+# The exact keys of each job, so a job gains none unnoticed.
+SHAPES = (
+    "if runs-on steps timeout-minutes",
+    "env needs permissions runs-on steps strategy timeout-minutes",
+    "environment needs permissions runs-on steps timeout-minutes",
+)
 
 
 def _jobs(doc: dict[str, Any]) -> list[str]:
@@ -144,8 +149,8 @@ def _jobs(doc: dict[str, Any]) -> list[str]:
         found.append("condition")
     if jobs["build"].get("strategy") != {"fail-fast": False, "matrix": {"include": LEGS}}:
         found.append("matrix")
-    if any(set(body) - ALLOWED_JOB_KEYS for body in jobs.values()):
-        found.append("extra job key")
+    if tuple(" ".join(sorted(body)) for body in jobs.values()) != SHAPES:
+        found.append("job keys")
     if "continue-on-error" in json.dumps(doc, default=str):
         found.append("continue-on-error")
     return found + _step_shape(doc)
@@ -299,6 +304,7 @@ SEEDS = {
     "action on a command step": lambda d: _step(d, "sign", "name", "sign-set").update(
         {"uses": f"softprops/action-gh-release@{'a' * 40}"}
     ),
+    "extra job key": lambda d: d["jobs"]["sign"].update({"container": "x"}),
     "release command": lambda d: _step(d, "sign", "name", "sign-set").update(
         {"run": "gh release create v1.0.0"}
     ),
@@ -325,6 +331,7 @@ RULES = {
     "extra step variable": "step env",
     "no key on the key step": "step env",
     "downloads after signing": "step order",
+    "extra job key": "job keys",
     "release command": "run commands",
 }
 
