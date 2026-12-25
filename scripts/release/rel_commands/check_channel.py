@@ -5,7 +5,7 @@
     check-channel --min-serial N        refuse while the site still serves an older serial
 
 The daily watch and the alarm outside GitHub run it, and an operator runs it after a re-sign. A
-document that cannot be read or verified is refused. A site with no document yet passes only while
+document that cannot be read or verified, by either of its two signatures, is refused. A site with no document yet passes only while
 the repository has no published release. It reads no key. `GH_TOKEN` is optional: it is used for
 the release listing alone, where GitHub limits anonymous reads.
 """
@@ -57,10 +57,11 @@ def run(args: argparse.Namespace) -> int:
             channel_document.refuse_unreadable()
         print("no update document yet, and no published release")
         return 0
+    channel_document.check_live_sshsig(release_net.get, live)
     left = _rel_version.time_left(live)
     print(f"serial {live.prior.serial}, {left.days} full days left")
     if args.min_serial is not None and live.prior.serial < args.min_serial:
         raise StepFailed("channel_serial_behind")
-    if left < (args.fail_below or dt.timedelta(0)):
+    if _rel_version.expired(live) or (args.fail_below and left < args.fail_below):
         raise StepFailed("channel_renewal_due")
     return 0

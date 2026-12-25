@@ -15,18 +15,19 @@ import os
 import re
 
 import _rel_chain
+import _rel_run
 import _rel_version
 from packaging_tools.verified_install import StepFailed
 
 from decoy.distribution import release_identity
 
-# The inputs of each mode, by option name, and the form of the two that are not a version.
+# The inputs of each mode, by option name.
 _INPUTS = {
     _rel_version.PUBLISH: {"version", "run_id", "sums_sha256"},
     _rel_version.RESIGN: set(),
     _rel_version.ROLLBACK: {"version"},
 }
-_FORMS = {"run_id": re.compile(r"[1-9][0-9]*"), "sums_sha256": re.compile(r"[0-9a-f]{64}")}
+_SUMS = re.compile(r"[0-9a-f]{64}")
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -36,9 +37,11 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def _check_inputs(args: argparse.Namespace) -> None:
-    given = {name for name in ("version", *_FORMS) if getattr(args, name)}
-    if given != _INPUTS[args.mode] or any(
-        name in given and not form.fullmatch(getattr(args, name)) for name, form in _FORMS.items()
+    given = {name for name in ("version", "run_id", "sums_sha256") if getattr(args, name)}
+    if (
+        given != _INPUTS[args.mode]
+        or ("run_id" in given and not _rel_run.is_run_id(args.run_id))
+        or ("sums_sha256" in given and not _SUMS.fullmatch(args.sums_sha256))
     ):
         raise StepFailed("dispatch_input_refused")
 

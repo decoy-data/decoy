@@ -16,6 +16,7 @@ and the target key must still be the committed main key. This module opens no co
 
 from __future__ import annotations
 
+import argparse
 import datetime as dt
 import hashlib
 import tempfile
@@ -222,7 +223,7 @@ def resign_due(live: channel_document.Live, *, now: dt.datetime | None = None) -
 def expired(live: channel_document.Live, *, now: dt.datetime | None = None) -> bool:
     """The clients' rule, `version_document.check_fresh`."""
     try:
-        vd.check_fresh(_payload(live), now=now)
+        vd.check_fresh(_payload(live), now=now or utc_now())
     except ValueError:
         return True
     return False
@@ -321,10 +322,42 @@ def load_doc_inputs(directory: Path, *, inventory_sha256: str, inputs_sha256: st
     return inputs
 
 
-def sign_channel(data: bytes, sealed: bytes, out: Path, key: Ed25519PrivateKey) -> None:
+def sign_channel(data: bytes, sealed: bytes, out: Path, key: Ed25519PrivateKey) -> str:
     """Sign ``data`` and put the four files in ``out`` only when they pass the served-file check
-    against ``sealed``. The files are the checked bytes."""
+    against ``sealed``. The files are the checked bytes. Returns their folder digest."""
     with tempfile.TemporaryDirectory(prefix="decoy-channel-") as tmp:
         _write_signed(data, Path(tmp), key)
         checked = channel_document.check_channel_files(Path(tmp), sealed=sealed)
     release_evidence.write_tree(out, checked.files)
+    return _folder_digest(checked.files)
+
+
+def add_signed_arguments(
+    parser: argparse.ArgumentParser, *, instead_of_inputs: str | None = None
+) -> None:
+    """The options of `load_signed`: two folders, and the digests their jobs gave out.
+    ``instead_of_inputs`` names an option a caller takes in place of the two folders."""
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--inputs", type=Path)
+    if instead_of_inputs is not None:
+        source.add_argument(instead_of_inputs, type=Path)
+    parser.add_argument("--channel", type=Path)
+    parser.add_argument("--inventory-sha256", required=True)
+    for name in ("--inputs-sha256", "--channel-sha256"):
+        parser.add_argument(name, default="")
+
+
+def load_signed(args: argparse.Namespace) -> tuple[DocInputs, channel_document.ChannelFiles]:
+    """What `sign-doc-inputs` prepared and what `sign-doc` signed from it, each only with the
+    digest of the job that made it. The three commands of the publish job start here, so no
+    upload, seal or website credential comes before a check of everything the job needs. Another
+    genuine document of the same release would pass the signature checks alone."""
+    if args.channel is None:
+        raise release_evidence.refused()
+    inputs = load_doc_inputs(
+        args.inputs, inventory_sha256=args.inventory_sha256, inputs_sha256=args.inputs_sha256
+    )
+    channel = channel_document.check_channel_files(args.channel, sealed=inputs.sealed)
+    if _folder_digest(channel.files) != args.channel_sha256:
+        channel_document.refuse_mismatch()
+    return inputs, channel

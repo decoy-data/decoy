@@ -12,6 +12,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import os
+import re
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -27,6 +28,12 @@ from decoy.distribution import release_identity
 from decoy.distribution import version_document as vd
 
 _WORKFLOW = ".github/workflows/release.yml"
+_RUN_ID = re.compile(r"[1-9][0-9]*")
+
+
+def is_run_id(text: str) -> bool:
+    """The one grammar of a workflow run id: a positive decimal number and nothing else."""
+    return _RUN_ID.fullmatch(text) is not None
 
 
 def site_branch(mode: str) -> str:

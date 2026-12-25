@@ -93,7 +93,8 @@ def test_each_mode_signs_the_four_files(
     assert calls == []
     version = {"publish": "1.0.1", "resign": None, "rollback": "1.0.0"}[mode]
     assert _sign(inputs, printed, out, mode, version) == 0
-    assert capfd.readouterr().out == "changed=true\n"
+    said = _outputs(capfd)
+    assert said == {"changed": "true", "channel_sha256": fix.folder_digest(out)}
     assert calls == [1]
     assert sorted(p.name for p in out.iterdir()) == [
         "version.json",

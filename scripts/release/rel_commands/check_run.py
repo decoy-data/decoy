@@ -9,15 +9,12 @@ from __future__ import annotations
 import argparse
 import functools
 import os
-import re
 from pathlib import Path
 
 import _rel_run
 import _rel_version
 from packaging_tools import release_net
 from packaging_tools.verified_install import StepFailed
-
-_RUN_ID = re.compile(r"[1-9][0-9]*")
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -29,7 +26,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def run(args: argparse.Namespace) -> int:
-    if not _RUN_ID.fullmatch(args.run_id):
+    if not _rel_run.is_run_id(args.run_id):
         raise StepFailed("run_identity_mismatch")
     digest = _rel_run.check_run(
         int(args.run_id),

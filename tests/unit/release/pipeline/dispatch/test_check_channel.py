@@ -9,7 +9,13 @@ import pytest
 from packaging_tools import release_net
 from packaging_tools.verified_install import StepFailed
 from tests.unit.release._rel_loader import load_rel
-from tests.unit.release.pipeline._channel_fixture import URL, FakeGet, document, signature
+from tests.unit.release.pipeline._channel_fixture import (
+    URL,
+    FakeGet,
+    document,
+    signature,
+    write_channel,
+)
 
 from decoy.distribution import release_identity
 from decoy.distribution import version_document as vd
@@ -20,8 +26,8 @@ RELEASES = f"/repos/{release_identity.CLI_REPO}/releases"
 
 
 class Watch:
-    def __init__(self, monkeypatch, pins) -> None:
-        self.monkeypatch, self.pins = monkeypatch, pins
+    def __init__(self, monkeypatch, pins, root) -> None:
+        self.monkeypatch, self.pins, self.root = monkeypatch, pins, root
         self.releases: list[dict] = []
         self.tokens: list[str | None] = []
         monkeypatch.setattr(release_net, "get_pages", self.pages)
@@ -35,10 +41,16 @@ class Watch:
     def serve(self, table: dict[str, object]) -> None:
         self.monkeypatch.setattr(release_net, "get", FakeGet(table))
 
+    def signed(self, data: bytes, key) -> dict[str, object]:
+        folder = write_channel(self.root / "served", data, key)
+        return {
+            URL + s: (folder / f"version.json{s}").read_bytes() for s in ("", ".sig", ".sshsig")
+        }
+
     def live(self, *, seconds_left: float = 25 * DAY, serial: int = 100, key=None) -> None:
         """A live document with exactly ``seconds_left`` on the clock the command reads."""
         data = document(serial=serial)
-        self.serve({URL: data, URL + ".sig": signature(data, key or self.pins.k1)})
+        self.serve(self.signed(data, key or self.pins.k1))
         expires = dt.datetime.strptime(json.loads(data)["expires"], vd.TIME_FORMAT)
         now = expires.replace(tzinfo=dt.timezone.utc) - dt.timedelta(seconds=seconds_left)
         self.monkeypatch.setattr(load_rel("_rel_version"), "utc_now", lambda: now)
@@ -48,9 +60,9 @@ class Watch:
 
 
 @pytest.fixture
-def watch(monkeypatch, release_pins) -> Watch:
+def watch(monkeypatch, release_pins, tmp_path) -> Watch:
     load_rel("_rel_chain")
-    return Watch(monkeypatch, release_pins)
+    return Watch(monkeypatch, release_pins, tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -97,6 +109,29 @@ def test_a_document_that_cannot_be_read_or_verified_is_red(watch, capsys, cell: 
     )
     assert watch.run("--fail-below", DUE) == 1
     assert capsys.readouterr().err == "release_pipeline: channel_unreadable\n"
+
+
+@pytest.mark.parametrize("cell", ["missing", "other-key", "damaged"])
+def test_a_wrong_ssh_signature_is_red(watch, capsys, cell: str) -> None:
+    """`install.sh` needs it on a stock Mac."""
+    watch.live()
+    data = document()
+    table = watch.signed(data, watch.pins.k1)
+    if cell == "missing":
+        del table[URL + ".sshsig"]
+    elif cell == "other-key":
+        table[URL + ".sshsig"] = watch.signed(data, watch.pins.k2)[URL + ".sshsig"]
+    else:
+        table[URL + ".sshsig"] = b"not a signature"
+    watch.serve(table)
+    assert watch.run("--fail-below", DUE) == 1
+    assert capsys.readouterr().err == "release_pipeline: channel_unreadable\n"
+
+
+def test_an_expired_document_with_the_wanted_serial_is_red(watch, capsys) -> None:
+    watch.live(serial=100, seconds_left=0)
+    assert watch.run("--min-serial", "100") == 1
+    assert capsys.readouterr().err == "release_pipeline: channel_renewal_due\n"
 
 
 def _release(tag: str, *, draft: bool = False) -> dict:

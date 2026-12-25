@@ -72,7 +72,7 @@ _GH_SHAPES = (
         + rf" --body Version: {_VERSION}\nSerial: [1-9][0-9]*\n"
         + rf"Release key fingerprint: {signing.FINGERPRINT.pattern}"
     ),
-    re.compile(rf"pr list --repo {_REPO} --head {_BRANCH} --state merged --json number"),
+    re.compile(rf"pr list --repo {_REPO} --head {_BRANCH} --state all --json number"),
 )
 
 # Set for every git call, above whatever the checkout's own configuration says.
@@ -315,11 +315,12 @@ def commit_and_push(
 
 
 def remove_branch(branch: str, token: str) -> None:
-    """Delete this run's branch from decoy-web. A branch with a merged pull request is kept, and
-    a branch that was never pushed is nothing to do."""
+    """Delete this run's branch from decoy-web. A branch that has a pull request in any state is
+    kept: GitHub can open one and lose the answer, and a delete would close it. A branch that was
+    never pushed is nothing to do."""
     _check_branch(branch)
     _check_token(token)
-    if _merged_pull_requests(branch, token):
+    if _pull_requests(branch, token):
         return
     ref = f"refs/heads/{branch}"
     with _empty_repo() as repo:
@@ -330,10 +331,10 @@ def remove_branch(branch: str, token: str) -> None:
 # ---------------------------------------------------------------- the pull request
 
 
-def _merged_pull_requests(branch: str, token: str) -> list[object]:
+def _pull_requests(branch: str, token: str) -> list[object]:
     query = [*("pr", "list", "--repo", release_identity.WEB_REPO), "--head", branch]
     answer = _rel_gh.run_gh(
-        [*query, "--state", "merged", "--json", "number"], token=token, allowed=_GH_SHAPES
+        [*query, "--state", "all", "--json", "number"], token=token, allowed=_GH_SHAPES
     )
     try:
         found = json.loads(answer)

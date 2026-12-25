@@ -1,7 +1,6 @@
 """`web-cleanup`: remove the decoy-web branch of this run after `open-web-pr` failed.
 
-Only the branch of this run and attempt is touched, and a branch whose pull request was merged
-stays. `WEB_TOKEN` is the App token of decoy-web.
+Only the branch of this run and attempt is touched, and a branch that has a pull request stays. `WEB_TOKEN` is the App token of decoy-web.
 """
 
 from __future__ import annotations

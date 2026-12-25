@@ -8,8 +8,9 @@ from pathlib import Path
 import pytest
 from packaging_tools import candidate, channel_document
 from tests.unit.release._sign_fixture import private_pem
-from tests.unit.release.pipeline import _dispatch_runner as runner
+from tests.unit.release.pipeline._channel_fixture import write_channel
 from tests.unit.release.pipeline._web_fixture import CHANNEL, INSTALLER
+from tests.unit.release.pipeline.dispatch import _runner as runner
 from tests.unit.release.pipeline.documents import _doc_fixture as fix
 
 BRANCH = "release/cli-{mode}-777-{attempt}"
@@ -186,6 +187,52 @@ def _other_inventory(temp: Path) -> None:
     data = json.loads(path.read_bytes())
     data["files"]["install.sh"] = "0" * 64
     path.write_text(json.dumps(data, sort_keys=True, separators=(",", ":")), encoding="utf-8")
+
+
+def _no_sshsig(temp: Path) -> None:
+    (temp / "channel-files" / "version.json.sshsig").unlink()
+
+
+def test_another_genuine_document_of_the_release_is_not_published(world, release_pins) -> None:
+    """Signed with the real key and right for the sealed set, but not the one this run signed: a
+    rollback could lose its new yank that way."""
+    run, _old, new = world
+
+    def other(temp: Path) -> None:
+        folder = temp / "channel-files"
+        write_channel(folder, fix.live_bytes(fix.sealed_of(new)), release_pins.k1)
+        channel_document.check_channel_files(folder, sealed=fix.sealed_of(new))
+
+    run.tamper["publish"] = other
+    _publish(run, new)
+    assert run.results["publish"] == "failure"
+    assert run.stderr == "release_pipeline: channel_document_mismatch\n"
+    assert [r["tag"] for r in run.host.releases()] == ["v1.0.0"]
+
+
+def test_a_missing_channel_file_stops_before_the_first_write(world) -> None:
+    run, _old, new = world
+    run.tamper["publish"] = _no_sshsig
+    _publish(run, new)
+    assert run.results["publish"] == "failure"
+    assert [r["tag"] for r in run.host.releases()] == ["v1.0.0"]
+    assert "actions/create-github-app-token" not in run.host.events
+
+
+def test_a_pull_request_whose_answer_was_lost_keeps_its_branch(world) -> None:
+    """GitHub opened it, and `gh` failed after that. A delete of the branch would close it."""
+    run, _old, new = world
+    program = run.web.bin / "gh-pr"
+    text = program.read_text(encoding="utf-8")
+    lost = text.replace("'[]'", "'[{\"number\": 7}]'").replace(
+        "sys.exit(0)", "sys.exit(sys.argv[2] == 'create')"
+    )
+    assert "number" in lost.split("if sys.argv")[0]
+    program.write_text(lost, encoding="utf-8")
+    _publish(run, new)
+    assert run.results["publish"] == "failure"
+    assert run.steps[-1] == ("publish", "web-cleanup")
+    assert run.branches() == {BRANCH.format(mode="publish", attempt=1)}
 
 
 def _no_sealed_document(temp: Path) -> None:

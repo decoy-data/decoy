@@ -67,6 +67,12 @@ _MODE, _VERSION = {"MODE": _input("mode")}, {"VERSION": _input("version")}
 _RUN = {"RUN_ID": _input("run_id"), "SUMS_SHA256": _input("sums_sha256")}
 _INVENTORY = {"INVENTORY_SHA256": _need("prepare", "inventory_sha256")}
 _INPUTS = {"INPUTS_SHA256": _need("prepare", "inputs_sha256")}
+_SIGNED = _INVENTORY | _INPUTS | {"CHANNEL_SHA256": _need("sign-doc", "channel_sha256")}
+# The three commands of the publish job check the prepared and the signed files the same way.
+_SIGNED_ARGS = (
+    '--inventory-sha256 "$INVENTORY_SHA256" --inputs-sha256 "$INPUTS_SHA256" '
+    '--channel "$RUNNER_TEMP/channel-files" --channel-sha256 "$CHANNEL_SHA256"'
+)
 
 JOBS: dict[str, dict[str, Any]] = {
     "preflight": {
@@ -127,6 +133,7 @@ JOBS: dict[str, dict[str, Any]] = {
         "timeout-minutes": 15,
         **_HELD,
         "permissions": READ,
+        "outputs": _outputs("sign-doc", "channel_sha256"),
     },
     "publish": {
         "needs": ["prepare", "sign-doc"],
@@ -270,8 +277,10 @@ STEPS: dict[str, list[Step]] = {
             "sign-doc",
             f'{PIPELINE} sign-doc --inputs "$RUNNER_TEMP/doc-inputs" '
             '--inventory-sha256 "$INVENTORY_SHA256" --inputs-sha256 "$INPUTS_SHA256" '
-            '--mode "$MODE" ${VERSION:+--version "$VERSION"} --out "$RUNNER_TEMP/channel-files"',
+            '--mode "$MODE" ${VERSION:+--version "$VERSION"} --out "$RUNNER_TEMP/channel-files"'
+            f"{OUT}",
             env=KEY_ENV | _MODE | _VERSION | _INVENTORY | _INPUTS,
+            id="sign-doc",
         ),
         _upload("channel-files", f"{TEMP}/channel-files"),
     ],
@@ -285,17 +294,15 @@ STEPS: dict[str, list[Step]] = {
             "publish-assets",
             f'{PIPELINE} publish-assets --version "$VERSION" '
             '--directory "$RUNNER_TEMP/release-set" --inputs "$RUNNER_TEMP/doc-inputs" '
-            '--inventory-sha256 "$INVENTORY_SHA256" --inputs-sha256 "$INPUTS_SHA256"',
-            env=TOKEN_ENV | _VERSION | _INVENTORY | _INPUTS,
+            f"{_SIGNED_ARGS}",
+            env=TOKEN_ENV | _VERSION | _SIGNED,
             condition=PUBLISH_ONLY,
         ),
         Step(
             "check-published",
             f'{PIPELINE} check-published --version "$VERSION" --inputs "$RUNNER_TEMP/doc-inputs" '
-            '--inventory-sha256 "$INVENTORY_SHA256" --inputs-sha256 "$INPUTS_SHA256"',
-            env={"VERSION": "${{ inputs.version || needs.prepare.outputs.version }}"}
-            | _INVENTORY
-            | _INPUTS,
+            f"{_SIGNED_ARGS}",
+            env={"VERSION": "${{ inputs.version || needs.prepare.outputs.version }}"} | _SIGNED,
             condition=OTHER_MODES,
         ),
         Step(
@@ -322,10 +329,9 @@ STEPS: dict[str, list[Step]] = {
         Step(
             "open-web-pr",
             f'{PIPELINE} open-web-pr --inputs "$RUNNER_TEMP/doc-inputs" '
-            '--inventory-sha256 "$INVENTORY_SHA256" --inputs-sha256 "$INPUTS_SHA256" '
-            '--channel "$RUNNER_TEMP/channel-files" --release-set "$RUNNER_TEMP/release-set" '
+            f'{_SIGNED_ARGS} --release-set "$RUNNER_TEMP/release-set" '
             '--checkout "$GITHUB_WORKSPACE/decoy-web"',
-            env=WEB_ENV | _INVENTORY | _INPUTS,
+            env=WEB_ENV | _SIGNED,
             id="open-web-pr",
         ),
         Step(

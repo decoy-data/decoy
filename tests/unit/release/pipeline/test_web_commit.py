@@ -211,13 +211,16 @@ def test_a_push_over_http_sends_one_authorization_header_each_time(
     assert {tuple(sent) for _, _, sent in seen} == {(f"basic {SECRETS[1]}",)}
 
 
-@pytest.mark.parametrize("call", ["push", "delete"])
+@pytest.mark.parametrize("call", ["push", "delete", "push-body"])
 def test_a_redirect_is_not_followed(web, tmp_path, monkeypatch, call: str) -> None:
     """The second host is a working copy of the repository, and it sees no request at all."""
     git(web.origin, "config", "http.receivepack", "true")
     with _http(lambda handler: _backend(handler, tmp_path / "origin")) as (other, reached):
 
         def redirect(handler) -> None:
+            if call == "push-body" and handler.command == "GET":
+                _backend(handler, tmp_path / "origin")
+                return
             handler.send_response(302)
             handler.send_header("Location", other + handler.path)
             handler.send_header("Content-Length", "0")
@@ -228,11 +231,12 @@ def test_a_redirect_is_not_followed(web, tmp_path, monkeypatch, call: str) -> No
             _write_site(web)
             run = (
                 (lambda: _commit(web))
-                if call == "push"
+                if call != "delete"
                 else (lambda: _rel().remove_branch(BRANCH, TOKEN))
             )
             _refused(run, "web_push_refused")
-    assert len(asked) == 1 and reached == []
+    assert reached == []
+    assert [method for method, _, _ in asked].count("POST") == (call == "push-body")
     assert web.branches() == {"main"}
 
 
@@ -435,10 +439,10 @@ def test_remove_branch_deletes_this_runs_branch(web) -> None:
     _rel().remove_branch(BRANCH, TOKEN)
     assert web.branches() == {"main", other}
     listing = ["pr", "list", "--repo", "decoy-data/decoy-web", "--head", BRANCH]
-    assert web.gh_calls() == [[*listing, "--state", "merged", "--json", "number"]]
+    assert web.gh_calls() == [[*listing, "--state", "all", "--json", "number"]]
 
 
-def test_a_branch_with_a_merged_pull_request_is_kept(web) -> None:
+def test_a_branch_with_a_pull_request_is_kept(web) -> None:
     _pushed(web)
     web.fake_gh(merged='[{"number": 7}]')
     _rel().remove_branch(BRANCH, TOKEN)

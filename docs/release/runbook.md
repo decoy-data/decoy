@@ -84,10 +84,12 @@ If every name is listed, your `gh` login cannot read the settings. Log in as an 
 Do this once before the first release. It publishes nothing.
 
 1. Do steps 1 to 4 of "Release a version" with the tag `v1.0.0rc1`.
-2. Click **Re-run all jobs** on that tag run once. Write in the table below what the second upload
-   does. The expected result is a failure, because a file with that name exists.
-3. Dispatch `publish` with the version `1.0.0rc1`. You must see `verify-set` pass. Then you must see
+2. Dispatch `publish` with the version `1.0.0rc1`. You must see `verify-set` pass. Then you must see
    `prepare` stop with `publish_prerelease_refused`. A test version is never published.
+3. After that, click **Re-run all jobs** on the tag run once. Write in the table below what the
+   second upload does. The expected result is a failure, because a file with that name exists. A
+   failed second attempt makes the whole run red, and a red run cannot be published. So never do
+   this on the tag run of a real release.
 4. Try the GitHub release commands in a private scratch repository that has one tag. Run
    `gh release create` with `--verify-tag --draft`, then `gh release view`, `upload`, `download` and
    `edit --draft=false`. Each must find the draft by its tag.
@@ -103,12 +105,13 @@ now=$(date +%s)
 claims=$(printf '{"alg":"RS256","typ":"JWT"}' | b64).$(printf '{"iat":%s,"exp":%s,"iss":"%s"}' $((now - 60)) $((now + 540)) "$CLIENT_ID" | b64)
 jwt=$claims.$(printf %s "$claims" | openssl dgst -sha256 -sign "$KEY_FILE" | b64)
 api=https://api.github.com
-id=$(curl -sf -H "Authorization: Bearer $jwt" $api/repos/decoy-data/decoy-web/installation | field id)
-token=$(curl -sf -X POST -H "Authorization: Bearer $jwt" $api/app/installations/$id/access_tokens | field token)
-cd "$(mktemp -d)" && git clone -q https://github.com/decoy-data/decoy-web web
-git -C web commit -q --allow-empty -m "test: release rehearsal"
+as_app() { printf 'Authorization: Bearer %s' "$jwt" | curl -sf -H @- "$@"; }
+id=$(as_app $api/repos/decoy-data/decoy-web/installation | field id)
+token=$(as_app -X POST $api/app/installations/$id/access_tokens | field token)
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
 export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$token" | openssl base64 -A)"
+cd "$(mktemp -d)" && git clone -q https://github.com/decoy-data/decoy-web web
+git -C web commit -q --allow-empty -m "test: release rehearsal"
 git -C web push https://github.com/decoy-data/decoy-web.git HEAD:refs/heads/release/cli-publish-1-1
 mkdir empty && cd empty
 GH_TOKEN=$token gh pr create --repo decoy-data/decoy-web --base main --head release/cli-publish-1-1 --title "test: release rehearsal" --body "Close this."
@@ -119,8 +122,8 @@ GH_TOKEN=$token gh pr create --repo decoy-data/decoy-web --base main --head rele
 
 | Rehearsal step | Date | Result |
 |---|---|---|
-| 2, second attempt of a tag run | not done | |
-| 3, publish of a test version is refused | not done | |
+| 2, publish of a test version is refused | not done | |
+| 3, second attempt of a tag run | not done | |
 | 4, draft release commands | not done | |
 | 5, website push and pull request with the App | not done | |
 | Test alarm arrived (the section "The alarm") | not done | |
@@ -131,10 +134,16 @@ The checks of [the release gates](gates.md) come first. Use `1.0.0` below as the
 
 1. Ask the person who pushes tags to push `v1.0.0` at the frozen commit of `main`.
    You must see a new run in **Actions > release**.
-2. Compare the tag with `main`. Open
-   `https://github.com/decoy-data/decoy/compare/main...v1.0.0`. You must see that there is nothing
-   to compare. If you see any commit or file, reject the approval and stop: the tag is not on
-   `main`, and a tag runs the workflow file of its own commit.
+2. Before you approve anything, make sure that the tag is a commit that was the newest one of
+   `main`. A tag runs the workflow file of its own commit, so this check is yours:
+
+```
+git fetch --no-tags origin +main:refs/release-check/main +refs/tags/v1.0.0:refs/release-check/tag
+git rev-list --first-parent refs/release-check/main | grep "$(git rev-parse 'refs/release-check/tag^{commit}')"
+```
+
+   You must see one line of 40 letters and digits. Its first 7 characters must be the commit that
+   the page of the run shows. If you see nothing, or another commit, reject the approval and stop.
 3. When the three `build` jobs are green, approve `sign`. You must see the whole run green, with
    the files `release-set` and `evidence-channel` at the bottom of its page.
 4. Get the approved digest. The run number is the last number in the web address of the run.
@@ -154,8 +163,9 @@ python3 -c 'import json; print(json.load(open("release-set/candidate.json"))["sh
    green, approve `publish`.
    You must see `publish` green, and a line with the web address of the website pull request.
    If a job is red, go to "When a run fails".
-7. On the page of the dispatch run, download the file `release-evidence`. Store it with the release
-   record. GitHub deletes its copy after 90 days, and every later test of this release needs it.
+7. On the page of the dispatch run, download the file `release-evidence`. Unpack it and store the
+   folder with the release record. GitHub deletes its copy after 90 days, and every later test of
+   this release needs it.
 8. Do not merge the website pull request yet. Run the published smoke on the three platforms with
    the files of that pull request. [The release gates](gates.md#published-smoke) have the commands.
    All three must pass, and the gate command there must exit with 0.
@@ -271,8 +281,9 @@ You see `channel_unreadable` during a key change. That is expected between its s
 
 ### A website branch without a pull request
 
-A run that fails while it opens the pull request removes its own branch. If the machine was lost, the
-branch stays. In `decoy-data/decoy-web`, open **Branches**. Delete a branch whose name starts with
+A run that fails while it opens the pull request removes its own branch, unless GitHub did open the
+pull request. If you find a pull request of a red run, use it as usual. If the machine was lost, the
+branch can stay without one. In `decoy-data/decoy-web`, open **Branches**. Delete a branch whose name starts with
 `release/cli-` and that has no pull request. Then start the same dispatch again. An old branch does
 not block a new run.
 
@@ -316,7 +327,8 @@ when no other `release` run is open.
 ## The channel watch
 
 The workflow `channel-watch` runs each day. The job `due` is red when less than 17 days are left. The
-job `alarm` is red when 10 days or less are left. Both are red when the document cannot be read.
+job `alarm` is red when 10 days or less are left. Both are red when the document or one
+of its two signatures cannot be read or is wrong.
 If a job is red, renew the update document.
 
 Before the first release both are green, because there is no document yet.

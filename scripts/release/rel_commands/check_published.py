@@ -2,35 +2,30 @@
 
 It loads the inventory by the digest a person approved, requires that it is the one of the
 requested version, and reads every file from its public URL. It reads no key and sends no token.
-The workflow gives the whole folder of `sign-doc-inputs` with its digest, so a damaged folder
-stops here. A person can give the inventory file alone.
+The workflow gives the prepared folder and the signed channel files with their digests, so a
+damaged one stops here. A person can give the inventory file alone.
 """
 
 from __future__ import annotations
 
 import argparse
 import time
-from pathlib import Path
 
 import _rel_publish
 import _rel_version
-from packaging_tools import release_inventory, release_net
+from packaging_tools import release_evidence, release_inventory, release_net
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--version", required=True)
-    source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--inventory", type=Path)
-    source.add_argument("--inputs", type=Path)
-    parser.add_argument("--inventory-sha256", required=True)
-    parser.add_argument("--inputs-sha256", default="", help="needed with --inputs")
+    _rel_version.add_signed_arguments(parser, instead_of_inputs="--inventory")
 
 
 def run(args: argparse.Namespace) -> int:
-    if args.inputs is not None:
-        inventory = _rel_version.load_doc_inputs(
-            args.inputs, inventory_sha256=args.inventory_sha256, inputs_sha256=args.inputs_sha256
-        ).inventory
+    if args.inventory is None:
+        inventory = _rel_version.load_signed(args)[0].inventory
+    elif args.channel is not None or args.inputs_sha256 or args.channel_sha256:
+        raise release_evidence.refused()  # they would not be checked
     else:
         inventory = release_inventory.load_inventory(args.inventory, sha256=args.inventory_sha256)
     _rel_publish.check_public(

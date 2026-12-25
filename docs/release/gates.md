@@ -133,30 +133,31 @@ It tests what a user downloads: `--from-published` reads all 36 files of the pub
 set that is not the approved one, installs it offline, then installs again in a second clean home where
 the installer downloads the bundle itself.
 
-You need the `release-evidence` files of the `publish` run (see [the release runbook](runbook.md)) and
-the four `version.json` files of the website pull request. BRANCH is the branch of that pull request.
-Run the first block on each platform: `linux-x86_64`, `linux-aarch64` and `macos-arm64`. A Linux arm64
+You need the `release-evidence` folder that was stored with the release record (step 7 of
+[the release runbook](runbook.md)) and the four `version.json` files of the website pull request.
+EVIDENCE is the full path of that folder. BRANCH is the branch of the pull request. TAG is the tag of
+the release that the update document names: for a rollback, that is the older release. Run the first
+block on each platform: `linux-x86_64`, `linux-aarch64` and `macos-arm64`. A Linux arm64
 container on an Apple silicon Mac is a valid `linux-aarch64` host.
 
 ```
-git clone --branch v1.0.0 https://github.com/decoy-data/decoy decoy-tag
+git clone --branch TAG https://github.com/decoy-data/decoy decoy-tag
 git clone --depth 1 --branch BRANCH https://github.com/decoy-data/decoy-web web-pr
-gh run download PUBLISH_RUN --repo decoy-data/decoy --name release-evidence --dir evidence
 cd decoy-tag && bash scripts/dev/bootstrap.sh && source .venv/bin/activate
-python -m packaging_tools.smoke_install --from-published --evidence ../evidence --target TARGET --version-doc ../web-pr/src/cli/version.json > ../summary.json
+python -m packaging_tools.smoke_install --from-published --evidence EVIDENCE --target TARGET --version-doc ../web-pr/src/cli/version.json > ../summary.json
 ```
 
 The smoke must exit 0. A failed step prints `FAIL <code>` and no output of the installer. Then record
 each summary from a checkout of `main`, and commit the changed log:
 
 ```
-python scripts/release/record_smoke.py summary.json --candidate evidence/candidate.json --run URL_OR_HOST
+python scripts/release/record_smoke.py summary.json --candidate EVIDENCE/candidate.json --run URL_OR_HOST
 ```
 
 When the three rows are in `docs/release/smoke-log.md`, run the gate:
 
 ```
-python scripts/release/record_smoke.py --published-gate --candidate evidence/candidate.json --channel web-pr/src/cli/version.json
+python scripts/release/record_smoke.py --published-gate --candidate EVIDENCE/candidate.json --channel web-pr/src/cli/version.json
 ```
 
 It must exit 0. It passes only when each platform has a `published` row for this candidate and this

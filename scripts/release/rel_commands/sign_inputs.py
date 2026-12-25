@@ -10,19 +10,17 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import os
-import re
 from pathlib import Path
 from typing import Any
 
 import _rel_chain
 import _rel_inputs
+import _rel_run
 from packaging_tools import channel_document, release_evidence, release_net
 from packaging_tools.verified_install import StepFailed
 
 from decoy.distribution import release_identity
 from decoy.distribution import version_document as vd
-
-_RUN_ID = re.compile(r"[1-9][0-9]*")
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -42,7 +40,7 @@ def _created_at(answer: Any) -> dt.datetime:
 def run(args: argparse.Namespace) -> int:
     version = _rel_chain.check_version(os.environ.get("GITHUB_REF_NAME", ""))
     run_id = os.environ.get("GITHUB_RUN_ID", "")
-    if not _RUN_ID.fullmatch(run_id):
+    if not _rel_run.is_run_id(run_id):
         raise StepFailed("release_ref_refused")
     answer = release_net.get_json(
         f"/repos/{release_identity.CLI_REPO}/actions/runs/{run_id}",
