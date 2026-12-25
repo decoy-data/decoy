@@ -1,6 +1,6 @@
 # S1 build plan — Foundations: conventions, deletions, anti-drift
 
-Status: build plan, PRE-RELEASE (2026-10-23). First sprint of the CLI redesign
+Status: record. Build plan, PRE-RELEASE (2026-10-23). First sprint of the CLI redesign
 (`docs/plans/2026-10-23-cli-redesign-sprints.md`; surface in
 `docs/plans/2026-10-23-cli-interface-redesign.md`, decisions D1-D6 locked). Breaking, pre-GA hard delete.
 Changes 1-7 (2026-10-23) folded in below — deletion

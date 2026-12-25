@@ -1,6 +1,6 @@
 # Decoy CLI redesign — sprint plan
 
-Status: build roadmap, PRE-RELEASE (2026-10-23). Sequences the CLI command-surface redesign settled in
+Status: record. Build roadmap, PRE-RELEASE (2026-10-23). Sequences the CLI command-surface redesign settled in
 `docs/plans/2026-10-23-cli-interface-redesign.md` (decisions D1-D6 locked to the recommended option) into
 shippable sprints. Each sprint is one or more build slices; each slice gets its own build plan and the
 standard gate chain (plan review, build, code review) before any merge to main.
