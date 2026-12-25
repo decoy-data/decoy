@@ -517,9 +517,7 @@ def _shown_relationships(config: dict) -> list[dict]:
         {
             "parent": end(relationship["parent"]),
             "children": [end(child) for child in relationship["children"]],
-            "orphan_policy": str(relationship["orphan_policy"].value)
-            if hasattr(relationship["orphan_policy"], "value")
-            else str(relationship["orphan_policy"]),
+            "orphan_policy": str(relationship["orphan_policy"]),
         }
         for relationship in config.get("relationships") or []
     ]
