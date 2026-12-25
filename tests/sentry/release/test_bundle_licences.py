@@ -54,7 +54,7 @@ NO_DECISION = PERMISSIVE | {
     "bzip2-1.0.6",  # bzip2 (pyarrow, CPython runtime)
     "curl",  # curl (pyarrow)
 }
-# Decisions the owner has not made yet. A component may cite one before its `[[decision]]` row
+# Decisions not made yet. A component may cite one before its `[[decision]]` row
 # exists; the build refuses it until then. Once the row exists the component must pass the rule
 # like any other, so this set only ever shrinks.
 PENDING_DECISIONS = frozenset({"BUNDLE-COPYLEFT-4"})

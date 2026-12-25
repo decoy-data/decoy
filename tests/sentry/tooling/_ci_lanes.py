@@ -35,7 +35,7 @@ Deliberate differences from the engine copy, for engine CI-E2b to fold back:
 Covered pytest spellings: `pytest`, `python -m pytest`, `uv run [opts] pytest` and `bash -c "..."`,
 with `-m X`, `-mX`, short-option clusters (`-qm X`, `-qkX`), the last `-m` winning, and
 `-o addopts=`. Deliberate evasion (PYTEST_ADDOPTS in an env block, config-file indirection,
-command substitution) is out of scope (V2-LOG).
+command substitution) is out of scope.
 Shell parsing is the shared ci_scan._shell_tokens.commands; nothing here tokenizes shell.
 """
 

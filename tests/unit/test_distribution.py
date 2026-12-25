@@ -809,7 +809,7 @@ def test_activate_local_version_is_a_swap_not_a_download(tmp_path, monkeypatch, 
     assert layout.version_dir("0.2.0").is_dir()  # the version we rolled back FROM is kept
 
 
-# -------------------------------------------------------- HIGH 1: bytecode cache bypass
+# -------------------------------------------------------- bytecode cache bypass
 def test_activate_local_refuses_forged_bytecode_cache(tmp_path, monkeypatch, keypair):
     """A retained runtime with a substituted ``.pyc`` must REFUSE activation. Python's
     timestamp-based cache invalidation would otherwise load the forged bytecode in place
@@ -839,7 +839,7 @@ def test_activate_local_refuses_forged_bytecode_cache(tmp_path, monkeypatch, key
         installer.activate_local_version("0.1.0", home=layout.decoy_home(), run_self_check=False)
 
 
-# ------------------------------------------- HIGH 2: wrong-version/target replacement
+# ------------------------------------------- wrong-version/target replacement
 def test_installer_target_mismatch_refuses_without_touching_dest(tmp_path, monkeypatch, keypair):
     """A validly-signed bundle for ANOTHER platform served at this target's URL must be
     refused BEFORE any deletion, leaving the retained versions/<version> intact."""
@@ -985,7 +985,7 @@ def test_same_version_repair_stages_fresh_slot_and_reclaims(tmp_path, monkeypatc
 
 
 def test_same_version_staging_failure_before_flip_preserves_runtime(tmp_path, monkeypatch, keypair):
-    """HIGH 1 regression: an injected failure DURING staging (before the flip) leaves the
+    """Regression: an injected failure DURING staging (before the flip) leaves the
     existing runtime live and untouched. Nothing was moved aside, so there is nothing to
     restore and nothing to lose."""
     key, pub = keypair
@@ -1014,7 +1014,7 @@ def test_same_version_staging_failure_before_flip_preserves_runtime(tmp_path, mo
 
 
 def test_same_version_flip_is_atomic_never_missing_current(tmp_path, monkeypatch, keypair):
-    """HIGH 2 regression: the only state change a repair makes live is the single atomic
+    """Regression: the only state change a repair makes live is the single atomic
     `current` flip, so an interruption (INT/TERM/HUP/KILL) at the flip boundary leaves
     EITHER the old runtime live (flip not reached) OR the new one (flip done) -- never a
     missing `current`. No signal trap is needed because there is no dangling-`current`
@@ -1114,7 +1114,7 @@ def test_failed_first_install_leaves_no_live_runtime_and_keeps_bits(tmp_path, mo
     assert layout.version_dir("0.1.0", home).is_dir()
 
 
-# ----------------------------------------------------- HIGH 4: Windows gated off matrix
+# ----------------------------------------------------- Windows gated off matrix
 def test_windows_gated_off_advertised_matrix():
     """Windows is removed from the advertised matrix this cycle: it is not a supported
     target and the host does not resolve to one (loud refusal), so no Windows artifact is
@@ -1261,7 +1261,7 @@ def test_smoke_serve_binds_loopback_only():
 # ================================================= regressions, second group ============
 
 
-# ----- HIGH 1: unsigned code must not shadow the signed runtime (import isolation) -------
+# ----- unsigned code must not shadow the signed runtime (import isolation) ---------------
 def test_managed_launches_pass_import_isolation_flag():
     """Every managed-interpreter invocation -- the shipped bundle launcher AND the install-
     and activation-time verifier/self-checks -- must pass `-I` (isolated mode) alongside
@@ -1406,11 +1406,11 @@ def test_import_isolation_runs_bundle_decoy_and_blocks_hostile_cwd_and_pythonpat
     assert pp_marker.exists(), "the PYTHONPATH plant is not real; the isolation test is vacuous"
 
 
-# ----- HIGH 1 + HIGH 2: the SHELL installer is first-install-only (refuse-and-redirect) ---
+# ----- the SHELL installer is first-install-only (refuse-and-redirect) --------------------
 def test_install_sh_refuses_when_already_installed(tmp_path, keypair):
     """install.sh never replaces an existing runtime: it is a first-install bootstrap that
     REFUSES when a managed runtime is already present and redirects repair/upgrade to
-    `decoy upgrade`. This eliminates HIGH 1 (a failed restore losing a runtime) and HIGH 2
+    `decoy upgrade`. This eliminates a failed restore (losing a runtime) and
     (a lost signal trap stranding `current`) BY CONSTRUCTION -- with no in-place
     replacement there is no backup/restore and no promotion window to interrupt. The refusal
     happens before any download or extraction, so the live runtime is left exactly as it was
@@ -1545,7 +1545,7 @@ def test_upgrade_check_version_is_read_only(tmp_path, monkeypatch, keypair):
 
 # ================================================= regressions, third group =============
 
-# ----- HIGH 1: one single-flight lock serializes every runtime mutation ----------------
+# ----- one single-flight lock serializes every runtime mutation ------------------------
 _WORKER = """
 import pathlib, sys, time
 from decoy.distribution import installer, release_key

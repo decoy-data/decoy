@@ -284,7 +284,7 @@ def test_default_run_with_broken_companion_refuses(tmp_path: Path, monkeypatch: 
 def test_default_run_with_unusable_kernel_prints_the_fallback_warning(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """Owner rule (ROUTE-LABEL-TRUTH rev6-A): a default run whose blanket probe is healthy but
+    """Rule (ROUTE-LABEL-TRUTH rev6-A): a default run whose blanket probe is healthy but
     whose per-kernel probe is not runs on Python and says so. The engine decides; the CLI
     prints the registered summary."""
     from decoy_engine import reasons

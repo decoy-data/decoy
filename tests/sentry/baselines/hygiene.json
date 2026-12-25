@@ -365,6 +365,10 @@
    "count": 1,
    "reason": "existing owner text lines, swept by the content slices"
   },
+  "tests/sentry/layout/_no_infer_scan.py::owner-tag": {
+   "count": 1,
+   "reason": "existing owner text lines, swept by the content slices"
+  },
   "tests/sentry/ratchet/_integrity.py::owner-addressed": {
    "count": 1,
    "reason": "existing owner text lines, swept by the content slices"

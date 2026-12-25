@@ -64,7 +64,7 @@ def test_the_committed_backup_pin_is_a_placeholder_or_a_key_the_release_check_ac
     assert release_key.BACKUP_PLACEHOLDER_MARKER == BACKUP_MARK
     if BACKUP_MARK in text:
         return
-    # The owner has committed the real key: it must be a one-file change that the release check
+    # The real key is committed: it must be a one-file change that the release check
     # accepts (UK2a relaxes this test so that commit does not have to touch it).
     from decoy.distribution import key_rotation
 

@@ -6,7 +6,7 @@ resolves under `urllib.request`, `http.client`, `requests`, `urllib3`, `httpx`, 
 `smtplib` is a network call site, and so is `importlib.import_module` or `__import__` of one of
 those names. Allowlist entries are exact `(path, enclosing function)` pairs.
 
-Named limit: a dynamic import with a computed, non-constant name is not seen (V2-LOG).
+Named limit: a dynamic import with a computed, non-constant name is not seen (accepted).
 """
 
 from __future__ import annotations

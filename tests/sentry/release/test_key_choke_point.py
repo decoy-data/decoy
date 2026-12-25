@@ -6,7 +6,7 @@ an import, an alias) and any string constant that holds a pin file name. No modu
 `__main__._key_unresolved` asks `key_rotation.require_pinned_key()`.
 
 Covered spellings: the habits a person or tool would write. Deliberate evasion (`getattr` with a
-built string, `importlib`) is V2-LOG.
+built string, `importlib`) is out of scope.
 """
 
 from __future__ import annotations

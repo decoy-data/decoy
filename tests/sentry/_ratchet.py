@@ -6,7 +6,7 @@ exactly one baseline path. ``check`` compares the working tree with a base commi
 findings; an empty list means the ratchet holds. An entry that carries a numeric ceiling
 (``max``, ``count`` or ``sites``, each on its own) may keep or lower it, never raise or drop it (see
 ``max_raised``); one that carries a ``min`` may keep or raise it, never lower or drop it (see
-``min_lowered``). An owner-approved raise or lowering names the key in an ``approved_growth`` row
+``min_lowered``). An approved raise or lowering names the key in an ``approved_growth`` row
 that is new in the diff. The keys of a ``GUARD_KEYS`` baseline are guards: dropping one needs the
 same approval (see ``ratchet/_bounds.py``). Messages carry ids, paths and keys only. ``load_allowlist`` is the one reader a
 sentry uses for its allowlist: the registered baseline JSON, which is the only copy.
