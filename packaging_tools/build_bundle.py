@@ -469,9 +469,9 @@ def check_stage_identity(stage: Path) -> None:
         raise StepFailed("release_identity_mismatch")
 
 
-def _internal_paths(tarball: Path) -> list[str]:
-    """One line per member of ``tarball`` that the release hygiene rule denies. The rule and the
-    archive reader are `scripts/release/hygiene_check.py`'s, so no pattern is repeated here."""
+def _internal_findings(tarball: Path) -> list[str]:
+    """One line per hit of the release hygiene rule in ``tarball``. The rule and the archive reader
+    are `scripts/release/hygiene_check.py`'s, so no pattern is repeated here."""
     spec = importlib.util.spec_from_file_location(
         "hygiene_check",
         Path(__file__).resolve().parents[1] / "scripts" / "release" / "hygiene_check.py",
@@ -485,11 +485,11 @@ def _internal_paths(tarball: Path) -> list[str]:
     return [finding.render() for finding in checker.archive_findings([tarball], rules)]
 
 
-def _refuse_internal_paths(tarball: Path) -> None:
-    """Refuse unless the rule was read and matched no member of ``tarball``. A finding names a
-    path only, never file content."""
+def _refuse_internal_content(tarball: Path) -> None:
+    """Refuse unless the rule was read and matched nothing in ``tarball``. A finding names a path,
+    a rule and a line number, never file content."""
     try:
-        found: list[str] | None = _internal_paths(tarball)
+        found: list[str] | None = _internal_findings(tarball)
     except Exception:  # an unread rule, whatever the reason, is never a pass
         found = None
     if found == []:
@@ -539,7 +539,7 @@ def finish_bundle(stage: Path, *, out_dir: Path, private_key=None) -> dict[str, 
             _deterministic_tar_gz(stage, packed)
         finally:
             stage_sig.unlink(missing_ok=True)
-        _refuse_internal_paths(packed)
+        _refuse_internal_content(packed)
         packed.replace(tarball)
     sha = manifest_mod.sha256_file(tarball)
     sha_path = tarball.with_name(tarball.name + ".sha256")

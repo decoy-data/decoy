@@ -1,9 +1,9 @@
-"""Public docs hygiene sentry: the real tree holds no marker above the recorded baseline.
+"""Public docs hygiene sentry: the real tree holds no hit of the rule.
 
 The choke point is `ci/hygiene.toml`, read by `scan()` in `scripts/release/hygiene_check.py`.
 This guard walks `git ls-files` through that script, so it needs no list of files kept by hand.
-The baseline may shrink and never grow. The rest of the file proves the guard goes red for each
-class of change: every mutation runs the real script against a small scratch repo.
+No file or count is excused. The rest of the file proves the guard goes red for each class of
+change: every mutation runs the real script against a small scratch repo.
 
 Marker text is built from parts, so this file stays clean under the rules it tests.
 """
@@ -11,16 +11,15 @@ Marker text is built from parts, so this file stays clean under the rules it tes
 from __future__ import annotations
 
 import importlib.util
-import json
 import os
 import shutil
 import subprocess
 import sys
 import tarfile
+import zipfile
 from pathlib import Path
 
 import pytest
-from tests.sentry._ratchet import load_allowlist
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "release" / "hygiene_check.py"
@@ -41,57 +40,28 @@ CLAUDE_FILE = "CLAUDE" + ".md"
 HANDOFFS = "docs/hand" + "offs/x.md"
 
 
-def _not_gitignore(key: str) -> bool:
-    return not key.endswith(f"::{hc.GITIGNORE_ROW}")
+def test_the_tree_holds_no_hit():
+    assert [f.render() for f in hc.tree_findings(ROOT, RULES)] == []
 
 
-def test_tree_holds_no_marker_above_the_baseline():
-    found = hc.tree_findings(ROOT, RULES)
-    entries = load_allowlist("hygiene")
-    assert hc.compare(found, entries, _not_gitignore) == []
-
-
-def test_gitignore_lacks_no_more_deny_rows_than_the_baseline():
-    found = hc.gitignore_state(ROOT, RULES)
-    assert hc.compare(found, load_allowlist("hygiene"), lambda k: not _not_gitignore(k)) == []
+def test_gitignore_lacks_no_deny_row():
+    assert [f.render() for f in hc.gitignore_state(ROOT, RULES)] == []
 
 
 def test_rule_file_digest_matches_the_pin():
     assert hc.digest(ROOT / hc.RULES) == RULE_DIGEST
 
 
-def test_every_baseline_reason_names_a_real_class():
-    reasons = {e["reason"] for e in load_allowlist("hygiene").values()}
-    assert reasons <= set(hc.REASONS.values())
-
-
-# The files the registered baseline reader loads by path; a scratch repo needs its own copy.
-READER_FILES = (
-    "tests/sentry/_ratchet.py",
-    "tests/sentry/ratchet/_integrity.py",
-    "tests/sentry/ratchet/_bounds.py",
-    "tests/sentry/ratchet/_identity.py",
-    "tests/sentry/ratchet/_move_check.py",
-    "tests/sentry/layout/_moves.py",
-    "src/decoy/distribution/release_identity.py",
-    "scripts/dev/sentry_registry.toml",
-    hc.RULES,
-)
-
-
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
-    """A scratch repo with the real rule file, a clean doc, a full `.gitignore` and its baseline."""
-    for rel in READER_FILES:
-        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(ROOT / rel, tmp_path / rel)
-    (tmp_path / "tests/sentry/baselines").mkdir(parents=True, exist_ok=True)
+    """A scratch repo with the real rule file, a clean doc and a full `.gitignore`."""
+    (tmp_path / "ci").mkdir()
+    shutil.copy(ROOT / hc.RULES, tmp_path / hc.RULES)
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs/clean.md").write_text("A clean page.\n", encoding="utf-8")
     (tmp_path / ".gitignore").write_text("\n".join(RULES.deny) + "\n", encoding="utf-8")
     git(tmp_path, "init", "-q", "-b", "main")
     git(tmp_path, "add", "-A")
-    assert run(tmp_path, "init").returncode == 0
     return tmp_path
 
 
@@ -168,15 +138,17 @@ def test_mutation_5_a_denied_path_in_a_built_sdist(repo, tmp_path):
     assert f"{HANDOFFS}:0: class A deny-path" in done.stderr
 
 
-def test_mutation_6_a_baseline_count_raised_by_hand(repo):
+def test_mutation_6_a_baseline_file_excuses_nothing(repo):
     (repo / "docs/clean.md").write_text(f"{AGENT}\n", encoding="utf-8")
-    path = repo / hc.BASELINE
-    doc = json.loads(path.read_text(encoding="utf-8"))
-    doc["entries"]["docs/clean.md::agent-name"] = {"reason": "raised by hand, no line", "count": 2}
-    path.write_text(json.dumps(doc), encoding="utf-8")
+    path = repo / "tests/sentry/baselines/hygiene.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        '{"sentry_id": "hygiene", "entries": {"docs/clean.md::agent-name": {"count": 1}}}',
+        encoding="utf-8",
+    )
     done = run(repo, "tree")
     assert done.returncode == 1
-    assert "fell from 2 to 1" in done.stderr
+    assert "docs/clean.md:1: class B agent-name" in done.stderr
 
 
 def test_mutation_7_a_comment_line_in_gitignore_is_a_marker(repo):
@@ -198,73 +170,31 @@ def test_seed_the_walk_sees_a_tracked_file_under_a_dot_directory(repo):
     assert ".notes/n.md:1: class B agent-name" in run(repo, "tree").stderr
 
 
-# The digest pin, the shrink-only writer and the built-sdist check.
+# Modes, the digest pin and the built archives.
 
 
-def test_init_writes_once_and_is_refused_when_the_baseline_exists(repo):
-    done = run(repo, "init")
-    assert done.returncode == 2 and "exists" in done.stderr
+@pytest.mark.parametrize("mode", ["init", "shrink"])
+def test_there_is_no_mode_that_records_a_hit(repo, mode):
+    done = run(repo, mode)
+    assert done.returncode == 2 and "invalid choice" in done.stderr
 
 
-def test_shrink_refuses_growth_and_leaves_the_baseline_alone(repo):
-    before = (repo / hc.BASELINE).read_text(encoding="utf-8")
-    (repo / "docs/clean.md").write_text(f"{AGENT}\n", encoding="utf-8")
-    done = run(repo, "shrink")
-    assert done.returncode == 1 and "never grows" in done.stderr
-    assert (repo / hc.BASELINE).read_text(encoding="utf-8") == before
-
-
-def test_shrink_refuses_growth_hidden_behind_a_fall(repo):
-    (repo / "docs/a.md").write_text(f"{AGENT}\n{AGENT}\n", encoding="utf-8")
-    git(repo, "add", "-A")
-    assert run(repo, "shrink").returncode == 1  # a.md is new and not in the baseline
-    path = repo / hc.BASELINE
-    doc = json.loads(path.read_text(encoding="utf-8"))
-    doc["entries"]["docs/a.md::agent-name"] = {"reason": "recorded for the test", "count": 2}
-    path.write_text(json.dumps(doc), encoding="utf-8")
-    (repo / "docs/a.md").write_text(f"{AGENT}\n", encoding="utf-8")
-    (repo / "docs/clean.md").write_text(f"{AGENT}\n", encoding="utf-8")  # a new key in the same run
-    before = path.read_text(encoding="utf-8")
-    assert run(repo, "shrink").returncode == 1
-    assert path.read_text(encoding="utf-8") == before
-
-
-def test_shrink_writes_back_a_fall_and_the_tree_is_green_again(repo):
-    (repo / "docs/a.md").write_text(f"{AGENT}\n", encoding="utf-8")
-    git(repo, "add", "-A")
-    path = repo / hc.BASELINE
-    doc = json.loads(path.read_text(encoding="utf-8"))
-    doc["entries"]["docs/a.md::agent-name"] = {"reason": "recorded for the test", "count": 3}
-    path.write_text(json.dumps(doc), encoding="utf-8")
-    assert run(repo, "tree").returncode == 1  # the fall must be written back
-    assert run(repo, "shrink").returncode == 0
-    assert run(repo, "tree").returncode == 0
-    kept = json.loads(path.read_text(encoding="utf-8"))["entries"]["docs/a.md::agent-name"]
-    assert kept == {"reason": "recorded for the test", "count": 1}
-
-
-@pytest.mark.parametrize("count", ['"1"', "true", "1.5"])
-def test_a_baseline_count_that_is_not_a_whole_number_is_an_input_error(repo, count):
-    path = repo / hc.BASELINE
-    key = "docs/a.md::agent-name"
-    body = '{"sentry_id": "hygiene", "created_in": "X", "entries": '
-    body += f'{{"{key}": {{"reason": "a reason of enough length", "count": {count}}}}}}}'
-    path.write_text(body, encoding="utf-8")
-    assert run(repo, "tree").returncode == 2
-
-
-def test_a_file_whose_name_says_fell_from_cannot_slip_growth_into_the_baseline(repo):
-    name = "docs/Why throughput fell from peak.md"
-    (repo / name).write_text("A page.\n", encoding="utf-8")
-    git(repo, "add", "-A")
-    assert run(repo, "shrink").returncode == 0  # a clean new file adds no key
-    before = (repo / hc.BASELINE).read_bytes()
-    (repo / name).write_text(f"{AGENT}\n", encoding="utf-8")
-    for mode in ("shrink", "tree"):
-        done = run(repo, mode)
-        assert done.returncode == 1, mode
-        assert f"{name}: agent-name on 1 lines, the baseline allows 0" in done.stderr
-    assert (repo / hc.BASELINE).read_bytes() == before
+@pytest.mark.parametrize("suffix", ["whl", "tar.gz"])
+def test_mutation_8_a_marker_inside_a_built_archive(repo, tmp_path, suffix):
+    member = "decoy/x.py"
+    body = f"# {AGENT} wrote this\n".encode()
+    archive = tmp_path / f"decoy-1.0.{suffix}"
+    if suffix == "whl":
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr(member, body)
+    else:
+        source = tmp_path / "x.py"
+        source.write_bytes(body)
+        with tarfile.open(archive, "w:gz") as t:
+            t.add(source, arcname=f"decoy-1.0/{member}")
+    done = run(repo, "archive", str(archive))
+    assert done.returncode == 1
+    assert f"{member}:1: class B agent-name" in done.stderr
 
 
 def test_both_modes_accept_a_crlf_gitignore_that_git_honors(repo):

@@ -72,7 +72,7 @@ A green local run on Python 3.12 is the bar before requesting review.
 
 ## Documents
 
-Documents state decisions and designs, not who reviewed them. Date a decision as `decided YYYY-MM-DD`. `python scripts/release/hygiene_check.py tree` checks the rule in `ci/hygiene.toml`.
+Documents state decisions and designs, not who reviewed them. Date a decision as `decided YYYY-MM-DD`. `python scripts/release/hygiene_check.py tree` checks the rule in `ci/hygiene.toml`, and any hit fails. `archive` checks a built wheel, sdist or bundle the same way, reading markers only from the files this repo ships.
 
 ## Where things live
 
