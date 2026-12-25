@@ -1,6 +1,6 @@
-# F13 CLI 4a/4b: Codex V1 fixes, round 2: evidence record
+# F13 CLI 4a/4b: V1 fixes, second pass: evidence record
 
-Branch `feat/f13-cli-mask-secret`, base of this round `b9fd22db` (Codex gate: NO-GO), `origin/main`
+Branch `feat/f13-cli-mask-secret`, base of this round `b9fd22db`, `origin/main`
 `a5d36b4`. Owner ruling: findings 1-3 are V1 and fixed here; findings 4-6 are V2-LOG, listed
 below and not touched in code. The previous worker's `e0f3bd1f` was never pushed; this round
 re-does the work from `b9fd22db`.

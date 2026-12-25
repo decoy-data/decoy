@@ -9,7 +9,7 @@ ship as [releases-1x.md](../roadmap/releases-1x.md) describes, what stops an ent
 Decoy? It lists eight findings, E1 to E8. Each has four parts: the problem, why it is a problem, the
 solution, and why the solution is correct and sound.
 
-It is a proposal for triage. It changes no row, release or decision. A Codex fact check on 2026-12-10
+It is a proposal for triage. It changes no row, release or decision. A fact check on 2026-12-10
 found wrong facts in the first draft; this version corrects them and lists the changes in
 [Corrections after the fact check](#corrections-after-the-fact-check). The owner's direction of
 2026-12-10 is at the end, and it overrides the proposals it names. The one inbox line that points
@@ -24,7 +24,7 @@ the engine security docs. Nothing was run. The platform repo was not read. See
 
 | Finding | Gap at 1.5 | Proposed change | Contract effect |
 |---|---|---|---|
-| E1 | Databases can be read but not written | Row 86 (F01) stays late (owner, 2026-12-10); plan new databases as sources first; add Azure Blob | 1.x minor (new target types) |
+| E1 | Databases can be read but not written | Row 86 (F01) stays late (decided 2026-12-10); plan new databases as sources first; add Azure Blob | 1.x minor (new target types) |
 | E2 | Secrets come from `env:` or `file:` only; the token vault is cleartext | Move row 83 to 1.2 beside 79b; slot CLIENT-KEYS and TOKEN-VAULT-MAC; publish a consolidated crypto inventory | 1.x minor (new providers, new vault tag) |
 | E3 | Evidence is unsigned; no per-run comparison with a previous scan | Slot a signed-bundle producer first, then the row 72 verifier; slot DRIFT-LIGHT with row 32 | 1.x minor |
 | E4 | No multi-user control; the platform has no restart date | Keep the CLI single-user; publish a reference deployment; add a dated review of the restart beside the existing trigger | none (docs and scheduling) |
@@ -205,9 +205,9 @@ plan around "after V1" when 1.x has a full schedule of its own.
    the key (E2), the CLI runs as a service identity and returns its exit code and result document,
    and the evidence is the record. Until E3's producer ships, that record is the unsigned manifest.
 3. Add a dated review of the platform restart in `releases-1x.md`, beside the existing trigger. The
-   trigger stays: the owner said on 2026-11-05 that the platform work starts once CLI V1 is out. The
+   trigger stays: it was decided on 2026-11-05, by the owner, that the platform work starts once CLI V1 is out. The
    review date only gives the owner a point to confirm or move the restart.
-4. Open question for the owner: put X3a first on restart. The recorded order is a reassessment, then
+4. Open decision (for the owner to make): put X3a first on restart. The recorded order is a reassessment, then
    X1a part B, then X3a, so X3a first would change it.
 
 **Why this is correct and sound.**
@@ -334,7 +334,7 @@ decision stands, so the install docs must say so plainly.
 
 1. Close R1-c before the 1.0 release as already gated: form the licensor, complete the counsel and
    license review, and handle the signing key. Add the commercial contact.
-2. Open question for the owner: keep or remove the license check in the row 90a image. The owner
+2. Open decision (for the owner to make): keep or remove the license check in the row 90a image. The owner
    decided on 2026-11-08 that the public image refuses to run without a valid license. This record
    does not recommend reversing that. It records the conflict with `LICENSING.md` ("No fee and no
    sign-up are needed" for internal use) so the owner can decide with it in view.
@@ -398,7 +398,7 @@ removes that move.
 
 | Release | Add | Move back to make room |
 |---|---|---|
-| 1.1 | Reference deployment docs (E4); a signed-bundle producer (E3), if the owner wants it before 1.10 | SEAM-REASONS, as the release section already allows |
+| 1.1 | Reference deployment docs (E4); a signed-bundle producer (E3), if it is wanted by the owner before 1.10 | SEAM-REASONS, as the release section already allows |
 | 1.2 | Row 83, first adapter, beside 79b | Part of the generate fill |
 | 1.3 | TOKEN-VAULT-MAC; VAULT-STREAM; TOKENIZE-CHUNKED with TOKENIZE-BATCH | L3b and L5b if the library tier is not settled |
 | 1.4 | CLOUD-CHUNKED; Azure Blob candidate | AVRO-ORC.2 |
@@ -423,7 +423,7 @@ Policy and legal items (E6 items 1 and 3, E7) have no slice cost in a minor; E7 
 
 ## Corrections after the fact check
 
-A Codex fact check on 2026-12-10 returned NO-GO on the first draft. The fixes:
+A fact check on 2026-12-10 of the first draft led to these fixes:
 
 - E1: row 86 lists the Phase 2 rows and F22 as prerequisites; the `pg_restore` comparison is corrected.
 - E2: shell access alone does not open a `file:` secret; the SQLite token vault gives mappings back
@@ -434,7 +434,7 @@ A Codex fact check on 2026-12-10 returned NO-GO on the first draft. The fixes:
 - E4: the dated review supplements the "CLI V1 has shipped" trigger. X3a first is an open question.
 - E5: the CLI half of bucket publication is open; the memory rule is recorded for cycles only.
 - E6: support for a newly certified interpreter is a minor, not a patch.
-- E7: Windows signing is closed (2026-12-04). The row 90a image check (owner, 2026-11-08) is an open
+- E7: Windows signing is closed (2026-12-04). The row 90a image check (decided 2026-11-08) is an open
   question. The security channel exists; the commercial contact is missing.
 - E8: five SDK consumers are not established.
 

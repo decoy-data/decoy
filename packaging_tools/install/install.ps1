@@ -82,7 +82,7 @@ $target = Resolve-Target
 if (-not $target) { Die "Windows is not a supported target at launch (gated off the advertised matrix this cycle; see docs/distribution/decisions/2026-10-26-windows-target-gated.md). No install performed." }
 Info "target: $target"
 
-# First-install-only bootstrap (Cam decision), mirroring install.sh. This script lays down
+# First-install-only bootstrap (a decision by the owner), mirroring install.sh. This script lays down
 # a FRESH runtime and REFUSES to replace an existing one: it never moves aside, deletes, or
 # overwrites a managed runtime, so it has no backup/restore recovery to get wrong. All
 # same-version repair and every upgrade go through `decoy upgrade`, which stages a fresh

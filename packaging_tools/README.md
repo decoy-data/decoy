@@ -85,7 +85,7 @@ prints the evidence for a reviewer.
 
 **The approval rule.** A component or package passes when every SPDX token of its licence is in
 `stage_licences.NO_DECISION` (permissive). Any other licence needs `decision = "<id>"`, and the
-`[[decision]]` row of that id lists the exact (package, version, component, spdx) the owner approved.
+`[[decision]]` row of that id lists the exact (package, version, component, spdx) approved by the owner.
 An agent never adds a decision the owner did not give. A row that needs a decision and has none
 refuses the build.
 
@@ -142,7 +142,7 @@ are only read. The run folder is removed on success (`--keep` keeps it) and logg
 The rollback-on-injected-failure path
 is asserted by the installer unit test.
 
-## Open lane decisions (flag to Cam)
+## Open lane decisions (for the owner)
 
 - **Windows signature tooling.** install.ps1 verifies Ed25519 via `openssl` on PATH
   (Git-for-Windows ships it) and refuses if absent. A bundled/pinned `minisign` is the

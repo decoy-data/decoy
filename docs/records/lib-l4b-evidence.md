@@ -22,7 +22,7 @@ The final code head is `b11aed3`. This record is the only later commit (Markdown
 - Engine: `decoy-engine` 0.22.0.
 - Code heads the checks ran on: `16ba70d` (prune, clean), then `b11aed3` (export, final).
 
-## The export codec gap (exact; resolved by owner decision 1)
+## The export codec gap (exact; resolved by decision 1)
 
 `decoy_engine.records.export_lines(records, *, producer, exported_at, refs, keep_paths, logs)` in
 0.22.0, without `keep_paths` (the default export):
@@ -62,7 +62,7 @@ Options for the owner:
   and list them under `unstripped`. This is an engine slice plus a repin, and a change to the
   `decoy-library-export/v1` semantics.
 
-**Owner decision 1: (a).** The other plan rows (L4b-export-import, -remap and -scratch) hold
+**Decision 1 (by the owner): (a).** The other plan rows (L4b-export-import, -remap and -scratch) hold
 with the codec as the plan states them. Remap holds because the CLI hands records over in link
 order.
 
@@ -75,7 +75,7 @@ order.
 | `b5ab2dc` | the first version of this record (the export stop) |
 | `655a2e3` | red-first `tests/e2e/library/test_library_export.py`; shared builders moved to `tests/e2e/library/_records.py`; private-file case key renamed |
 | `fda6092` | `_export.py` (`export`), `_fs.write_user_file`; docs, CHANGELOG, CODEMAP, `docs/cli-reference.md` |
-| `b11aed3` | the flag is `--output`/`-o` (owner decision 2); docs and reference regenerated |
+| `b11aed3` | the flag is `--output`/`-o` (decision 2); docs and reference regenerated |
 
 ## Red first: prune and clean (`15cd1b2`)
 
@@ -139,7 +139,7 @@ carries a non-vacuity assertion (data seeded and present before the export is ch
   - **`--include-logs` exports no logs until L5b** (job logs do not exist yet). It prints a
     stderr notice saying so, and `docs/library.md` documents it.
 
-## Rewritten export rows (owner decision 1)
+## Rewritten export rows (decision 1)
 
 | Row | Plan said | Now asserts |
 |---|---|---|
@@ -198,7 +198,7 @@ Failure sets: branch none; base none. `decoy --help` still imports no engine cod
 | impact selection (the list above plus `tests/sentry/io_policy/test_private_files.py`) | branch 392 passed, 7 skipped; base `b5ab2dc` (`PYTHONPATH=<worktree>/src:<worktree>`) 380 passed, 7 skipped |
 
 Failure sets: branch none; base none. Before `b11aed3` the branch set was
-`test_no_standalone_out_flag_in_source` (the `--out` flag), which owner decision 2 resolved.
+`test_no_standalone_out_flag_in_source` (the `--out` flag), which decision 2 resolved.
 No `--out` spelling remains in `src/decoy/cli/library`, its tests, `docs/library.md`,
 `docs/cli-reference.md` or CHANGELOG.
 
@@ -223,8 +223,8 @@ export of real logs waits on L5b.
 
 ## Deviations
 
-1. **Export follows the engine codec** (owner decision 1): three plan rows rewritten.
-   **The flag is `--output`/`-o`** (owner decision 2), not plan 4.15's `--out`.
+1. **Export follows the engine codec** (decision 1): three plan rows rewritten.
+   **The flag is `--output`/`-o`** (decision 2), not plan 4.15's `--out`.
 2. **`--keep-last` and `--older-than` together** delete only records that meet both rules.
 3. **Prune's preview takes the library lock too** (read-only), so preview and apply resolve
    against the same caught-up index, and a degraded library refuses both.
@@ -235,12 +235,12 @@ export of real logs waits on L5b.
 - A `--json` form for `prune`, `clean` and `export` (4.15 has none).
 - `--include-logs` should export the run logs once L5b writes them.
 - Plan 4.3a and 4.11 still describe `unstripped` for opaque and newer records, and 4.15 still
-  says `--out`; the plan should be revised to match both owner decisions.
+  says `--out`; the plan should be revised to match both of the owner's decisions.
 - Prune could also sweep empty fan-out folders under `objects/`.
 - The concurrent test could hold the child until the prune starts (a barrier) to also exercise
   the grace rule under concurrency.
 
-## Re-check on the main-merged head after review round 2 (2026-11-17)
+## Re-check on the main-merged head after the second fix pass (2026-11-17)
 
 `b393840` merges the updated #215 (`123831d`: main at `4e6d60b`, the `diff_scan_sets` move,
 the `library path` wrap fix). The merge was clean. The checks above ran on older heads, so the
@@ -252,7 +252,7 @@ round-2 fixes and every mutation were rerun here.
 - Main: `4e6d60b`. Code head the checks ran on: `b393840`. This record is the only later commit
   (Markdown only).
 
-**Round 2 (Codex, head `31d8ce1`).** Fixed in `399ebfd` after the red cells in `81a3dfb`:
+**Second pass (head `31d8ce1`).** Fixed in `399ebfd` after the red cells in `81a3dfb`:
 
 | Item | Fix | Red at `81a3dfb` (worktree, `PYTHONPATH` to its `src`) | Green at `b393840` |
 |---|---|---|---|
@@ -305,7 +305,7 @@ session). Windows: NOT RUN (no Windows node). The plan requires both for L4b; th
 Not run on this head: the full suite, mypy, macOS and Windows lanes. CI: see the PR checks on the
 pushed head.
 
-## Review round 3 (Codex, head `e334e2c`): export closure
+## Third pass (head `e334e2c`): export closure
 
 **Finding (V1).** Export could exit 0 with a set that is not closed, in two ways:
 - `--kind` and `--since` filtered records without adding what they link to.

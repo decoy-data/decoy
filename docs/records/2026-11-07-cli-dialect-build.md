@@ -10,7 +10,7 @@ Handoff `p05-cli-dialect-build-handoff.md`, Part C. Branch `feat/cli-dialect-c` 
 - Red and green runs: devbox venv `~/.cache/decoy-cli-dialect-venv` (CPython 3.10.20, `requirements-dev.lock`, engine 0.19.0) through `~/bin/pytest-one`. T1 gates: VM 5 and VM 6 through `vm-run` (`venv-cli-vmrun`, lock-faithful).
 - Blob prefixes matched the handoff for every file this slice edits. Two files differ from the handoff list and none is a census row: `run.py` (`9810caa9f92d`, not edited), `scripts/dev/sentry_registry.toml` (`61e1a92f4488`) and `CHANGELOG.md` (`b250f75622a6`), both moved by earlier merges.
 
-## Dennis repro
+## Repro
 
 Config: headerless CSV, `column_names: [id, name, age]`, `hash` on `name`.
 
@@ -130,7 +130,7 @@ Line counts: `_sources.py` 146 (was 91), `init.py` 647, `report.py` 2381, `api.p
 - macOS arm64: the Mac mini is reachable but has no `uv`, `tmux` or a CPython 3.10, so the named tests and gates were not run there. The lone-CR and CRLF behavior on macOS is unchecked.
 - The full suite on the merge head (orchestrator).
 
-## Review round 1 fixes (Dennis NO-GO at 519e0705)
+## First fixes (on 519e0705)
 
 - BLOCKER 1: `read_report_source` passed the user's relative path through `_resolve_path` against the config directory. The fallback now passes `path.resolve()`. New `test_report_verbs_resolve_user_paths_against_cwd` (cwd `tmp`, `--config sub/pipeline.yaml`, relative positional paths, both verbs, declared and fallback branches): red on 519e0705 for fidelity-declared, fidelity-fallback and integrity-fallback (integrity-declared was already green); mutation B1 (back to `str(path)`) turns it red again. `report.py` net change still `9 10`.
 - HIGH 1: see DESIGN item 2. The CHANGELOG no longer says a chunked failure writes nothing.

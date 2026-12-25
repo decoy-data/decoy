@@ -1,4 +1,4 @@
-"""Record checks for the benchmark publisher (PERF-GUIDE S3, orchestrator review round 1).
+"""Record checks for the benchmark publisher (PERF-GUIDE S3).
 
 Not shipped in the wheel. `timed_set` validates the whole recorded sequence of an attempt before
 the publisher reduces anything: one successful warmup then the timed runs, in that order; the

@@ -14,7 +14,7 @@
 # baseline may carry a top-level `split_from`. Leave it off any row whose ceiling does not add
 # (a module size `max`): one oversize exception must never become several.
 # A row takes only `id`, `baseline`, `kind`, `consumer`, `approved_growth` and `split`. The tables
-# at the end hold dated owner decisions (`"<id or path>" = "owner YYYY-MM-DD <15+ chars>"`).
+# at the end hold dated decisions (`"<id or path>" = "decided YYYY-MM-DD <15+ chars>"`).
 # `sentry-limits` records the scalar caps (`max`) and floors (`min`) the sentries compare against.
 # Its keys are guards: dropping one needs an `approved_growth` row, and retiring the id needs a
 # `[retired]` decision plus one `[retired_growth]` row per old key (`"<id>" = [{ key, decision }]`).

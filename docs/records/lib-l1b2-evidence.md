@@ -1,7 +1,7 @@
 # LIB L1b.2 (store core): build evidence
 
 Slice L1b.2 of the LIB plan (`plan/local-record-library:docs/plans/2026-11-05-local-record-library.md`,
-revision 7), placed per `docs/records/lib-reframe-2026-11-11.md` and its owner answers.
+revision 7), placed per `docs/records/lib-reframe-2026-11-11.md` and the owner's answers.
 Branch `feat/lib-l1b2-store` from CLI `main` at `1d53eda`.
 
 ## Environment
@@ -17,7 +17,7 @@ Branch `feat/lib-l1b2-store` from CLI `main` at `1d53eda`.
 | Commit | What |
 |---|---|
 | `de40e5f` | re-FRAME record (cherry-pick of `5b6b64b`) |
-| `c3f7367` | owner answers Q1 to Q5 appended to the re-FRAME |
+| `c3f7367` | answers Q1 to Q5 from the owner appended to the re-FRAME |
 | `e3cb567` | red-first tests only |
 | `f1f0901` | production change, docs, CODEMAP row; two test fixes (below) |
 | `6704d62` | MB1-exc case added after the first mutation run survived (below) |
@@ -99,7 +99,7 @@ The full suite (out of scope for this slice), the macOS and Windows lanes, and m
    an alias (working around it). Neither was done. `put` checks an existing object with the
    public id-rule function `records.record_id` (parse, drop `id`, canonicalize, hash: plan 4.3's
    rule exactly), which needs no `decode`. The tests read records back through `records.decode`
-   on the test side. An owner decision is needed before `get` lands (L1b.3 or L1c): an exemption
+   on the test side. The owner must decide before `get` lands (L1b.3 or L1c): an exemption
    for `cli/library/_store.py` in G-ONE-SCAN-READER, or routing `scan-set` reads through
    `load_scan_set`.
 2. **G-ONE-PRIVATE-FILE census 55 to 58 watched sinks (19 to 22 entry calls).** The re-FRAME
@@ -112,7 +112,7 @@ The full suite (out of scope for this slice), the macOS and Windows lanes, and m
 3. **CODEMAP kind registry.** `tests/sentry/layout/test_codemap_paths.py::KINDS` gains the new
    row's kind, as that test's message directs.
 4. **Library root meaning.** "Root" is the library folder itself: the project's `.decoy/`, or the
-   `--library` / `DECOY_LIBRARY` folder (owner answer Q1 wording). The 150-character Windows
+   `--library` / `DECOY_LIBRARY` folder (wording of answer Q1). The 150-character Windows
    budget is measured on that folder. Plan 4.2's arithmetic counts from the project folder, so
    this is about 7 characters stricter.
 5. **Git files only for a root named `.decoy`.** `.gitignore` has one writer,
@@ -154,9 +154,9 @@ The full suite (out of scope for this slice), the macOS and Windows lanes, and m
 - A missing parent of `--library DIR` is a `library_write_failed`. Creating it (0700) would be
   friendlier for container volumes.
 
-## Follow-up: owner decisions and `Library.get` (2026-11-11)
+## Follow-up: the owner's decisions and `Library.get` (2026-11-11)
 
-Owner decisions (binding):
+The owner's decisions (binding):
 
 - Stop 1: `src/decoy/cli/library/_store.py` is allowed as the second permitted `records.decode`
   site in `tests/sentry/test_scan_reader.py`. It is one exact path (`_LIBRARY_STORE`), exempt for

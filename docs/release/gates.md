@@ -11,7 +11,7 @@ The release unit is the CLI 1.0.0 release candidate. Its identity is the CLI com
 and commit, and the SHA-256 of the signed set's `SHA256SUMS`. The readiness instance records `cli_sha`,
 `engine_tag` and `engine_commit` at G3 and `sha256sums_sha256` at G5, and all four again at G7.
 
-## Gate table
+## Gates
 
 | Step | What | Evidence | Holds when |
 |---|---|---|---|

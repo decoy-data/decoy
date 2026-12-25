@@ -90,7 +90,7 @@ about one flag.
   #200 merges: the plan for P3 adds a manifest field `path_base: project`, and the engine's
   `EvidencePayload` write model in 0.22.0 has no such field and forbids extras. If #200 ships the
   field, an evidence record cannot be built until the engine model gains it. That would be a record
-  format question for the owner, not a CLI workaround. V2-LOG until L3a starts.
+  format question that the owner has to decide, not a CLI workaround. V2-LOG until L3a starts.
 - **L3b, L2, L5c.** Not built here.
 
 ## 4. Questions for the owner or orchestrator
@@ -122,7 +122,7 @@ about one flag.
 No tests, no gates: nothing was built. The dev environment was bootstrapped and matches
 `requirements-dev.lock` (Linux, Python 3.10, engine 0.22.0).
 
-## Owner answers (2026-11-11)
+## The owner's answers (2026-11-11)
 
 - Q1: the default library root is `find_project(start, explicit).root / ".decoy"` (from
   `decoy.cli.io`). `start` is the YAML's folder for a pipeline given by path, else the current
