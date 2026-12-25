@@ -17,7 +17,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from typing import Any, Literal
 
-from decoy.cli.gate import fk_parents, group_heads_by_member, registered_strategies
+from decoy.cli.gate import composite_columns, fk_parents, registered_strategies
 
 DETECTOR_ID = "source_identity"
 # What `redact` writes when the column sets no `redact_with`.
@@ -49,38 +49,73 @@ def _counts(
     return len(pairs), sum(a == b for a, b in pairs)
 
 
+# The label of a composite column whose own `strategy` text is not a registered name.
+_COMPOSITE = "composite"
+
+
 def _surviving(
     source: Sequence[object], masked: Sequence[object], written: str | None
 ) -> tuple[int, int]:
     """(cells compared, source texts still present), for files whose rows do not line up."""
     originals = {a for a in source if _held(a, written)}
-    held = [b for b in masked if _held(b, written)]
-    return len(held), sum(b in originals for b in held)
+    held = [b for b in masked if isinstance(b, str) and b]
+    return len(held), sum(b != written and b in originals for b in held)
+
+
+def _ancestor_strategy(
+    config: Mapping[str, Any], at: tuple[str, str], known: frozenset[str]
+) -> str | None:
+    """The first masking strategy above an FK child, through every declared parent and chain.
+    None when every ancestor keeps its value."""
+    columns = {
+        (t.get("name"), c.get("name")): c
+        for t in config.get("tables") or []
+        for c in t.get("columns") or []
+    }
+    parents = fk_parents(config)
+    pending, seen = list(parents.get(at, [])), {at}
+    while pending:
+        node = pending.pop(0)
+        if node in seen:
+            continue
+        seen.add(node)
+        above = parents.get(node)
+        if above:
+            pending.extend(above)
+            continue
+        strategy = columns.get(node, {}).get("strategy")
+        if strategy in known and strategy != "passthrough":
+            return strategy
+    return None
 
 
 def _effective_columns(
     config: Mapping[str, Any], table: str
-) -> list[tuple[str, Mapping[str, Any], bool]]:
-    """(column name, the column entry that decides its masking, inherited) for `table`.
+) -> list[tuple[str, str, Mapping[str, Any], bool]]:
+    """(column name, strategy label, column entry, certain) for each masked column of `table`.
 
-    An FK child takes its parent column's entry and a member of a coherent group whose own
-    strategy is not registered takes the group head's."""
-    tables = {t.get("name"): t.get("columns") or [] for t in config.get("tables") or []}
-    columns = tables.get(table, [])
+    Only a registered name or a fixed label comes out. `certain` is an unconditional `redact`
+    that the column itself declares."""
+    columns = next(
+        (t.get("columns") or [] for t in config.get("tables") or [] if t.get("name") == table), []
+    )
     known = registered_strategies()
-    heads = group_heads_by_member(columns)
+    composite = composite_columns(columns)
     parents = fk_parents(config)
-    out: list[tuple[str, Mapping[str, Any], bool]] = []
+    out: list[tuple[str, str, Mapping[str, Any], bool]] = []
     for column in columns:
-        name = column["name"]
-        parent = parents.get((table, name))
-        if parent is not None:
-            entry = next((c for c in tables.get(parent[0], []) if c.get("name") == parent[1]), None)
-            if entry is not None:
-                out.append((name, entry, True))
-            continue
-        deciding = column if column.get("strategy") in known else heads.get(name, column)
-        out.append((name, deciding, False))
+        name, strategy = column["name"], column.get("strategy")
+        if (table, name) in parents:
+            inherited = _ancestor_strategy(config, (table, name), known)
+            if inherited is not None:
+                out.append((name, inherited, {}, False))
+        elif name in composite:
+            label = strategy if strategy in known else _COMPOSITE
+            if label != "passthrough":
+                out.append((name, label, column, False))
+        elif strategy in known and strategy != "passthrough":
+            certain = strategy == "redact" and not column.get("when")
+            out.append((name, strategy, column, certain))
     return out
 
 
@@ -98,15 +133,10 @@ def source_identity_findings(
     check reports, only an unconditional `redact` column is checked, by value."""
     from decoy_engine.verification.postmask import ResidualPIIFinding
 
-    known = registered_strategies()
     findings: list[dict[str, Any]] = []
-    for name, entry, inherited in _effective_columns(config, table):
-        strategy = entry.get("strategy")
-        if strategy not in known or strategy == "passthrough":
-            continue
+    for name, strategy, entry, certain in _effective_columns(config, table):
         if name not in source or name not in masked:
             continue
-        certain = strategy == "redact" and not entry.get("when") and not inherited
         written = _written_text(entry)
         if len(source[name]) == len(masked[name]):
             compared, same = _counts(source[name], masked[name], written)

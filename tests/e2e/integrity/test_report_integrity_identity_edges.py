@@ -69,3 +69,59 @@ def test_a_dropped_row_under_another_strategy_is_not_compared() -> None:
     columns = [{"name": "a", "strategy": "shuffle"}]
 
     assert _run(columns, {"a": ["alpha", "beta"]}, {"a": ["alpha"]}) == []
+
+
+def test_the_rate_counts_every_output_cell_that_holds_a_value() -> None:
+    columns = [{"name": "a", "strategy": "redact"}]
+
+    (found,) = _run(columns, {"a": ["alpha", "beta", "gamma"]}, {"a": ["alpha", "REDACTED"]})
+
+    assert found["source_identity_rate"] == 0.5
+
+
+@pytest.mark.parametrize("strategy", ["faker", "inherited_name"])
+def test_a_composite_column_is_compared_whatever_its_strategy_text(strategy: str) -> None:
+    columns = [
+        {
+            "name": name,
+            "strategy": strategy if name == "first" else "faker",
+            "provider": "composite_name_email",
+            "coherent_with": [other for other in ("first", "last") if other != name],
+        }
+        for name in ("first", "last")
+    ]
+
+    found = _run(columns, {"first": ["north7"]}, {"first": ["north7"]})
+
+    assert [f["severity"] for f in found] == ["warning"]
+    assert found[0]["configured_strategy"] == ("faker" if strategy == "faker" else "composite")
+
+
+def _edge(parent: str, column: str, child: str, child_column: str) -> dict:
+    return {
+        "parent": {"table": parent, "columns": [column]},
+        "children": [{"table": child, "columns": [child_column]}],
+    }
+
+
+@pytest.mark.parametrize(
+    "relationships",
+    [
+        [_edge("a", "id", "child", "pid"), _edge("b", "id", "child", "pid")],
+        [_edge("mid", "id", "child", "pid"), _edge("a", "id", "mid", "id")],
+    ],
+    ids=["two_parents", "chain"],
+)
+def test_an_fk_child_with_any_masking_ancestor_is_compared(relationships: list) -> None:
+    strategies = {"child": "hash", "a": "hash", "b": "passthrough", "mid": "from_parent"}
+    config = {
+        "tables": [
+            {"name": name, "columns": [{"name": "pid" if name == "child" else "id", "strategy": s}]}
+            for name, s in strategies.items()
+        ],
+        "relationships": relationships,
+    }
+
+    found = source_identity_findings({"pid": ["north7"]}, {"pid": ["north7"]}, "child", config, [])
+
+    assert [(f["configured_strategy"], f["severity"]) for f in found] == [("hash", "warning")]
