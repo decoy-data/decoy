@@ -6,7 +6,7 @@ Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Row EXPR-ENGINE is in the Late
 [mask group](groups/mask.md). Path shorthand (`E:`, `C:`, vault) is defined in the roadmap.
 
 This proposal covers five masking strategies: `formula`, `derived`, `derived_aggregate`,
-`grouped_series` and `windowed_date`. In 1.0 all five are named pandas exceptions (owner 2026-12-02,
+`grouped_series` and `windowed_date`. In 1.0 all five are named pandas exceptions (decided 2026-12-02,
 night). This row is the 1.x work that moves them off pandas.
 
 ## How it is now

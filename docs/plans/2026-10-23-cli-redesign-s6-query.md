@@ -1,6 +1,6 @@
 # S6 build plan — `decoy query` (+ privacy-metrics deferral)
 
-Status: build plan, PRE-RELEASE (2026-10-23). Sixth/final sprint of the CLI redesign
+Status: record. Build plan, PRE-RELEASE (2026-10-23). Sixth/final sprint of the CLI redesign
 (`docs/plans/2026-10-23-cli-redesign-sprints.md`). Additive (one new command), pre-GA.
 
 Rules consulted: 00-universal, development-loop, autonomous-operation, risk-and-exceptions, scope-discipline,

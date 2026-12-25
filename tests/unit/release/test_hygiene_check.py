@@ -120,7 +120,7 @@ def test_other_paths_are_not_denied(path):
 
 
 def test_exempt_files_are_skipped_whole():
-    assert scan({"docs/roadmap/branch-register.md": "Codex\nCam\n"}) == []
+    assert scan({"ci/hygiene.toml": "Codex\nCam\n"}) == []
 
 
 def test_data_files_get_the_path_check_only_outside_docs():
