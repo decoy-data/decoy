@@ -32,7 +32,8 @@ class _Gh:
 
     def __init__(self, root: Path) -> None:
         self.root = root
-        self.answers: list[object] = []  # forced listing answers: an error or (status, body)
+        # Forced listing answers, one per read and the last one repeating: an error or (status, body).
+        self.answers: list[object] = []
         self.listing_lags = False
         self.requests: list[tuple[str, str | None]] = []
         _fake_gh.save(root, _fake_gh.new_state() | {"tags": [TAG, "v1.0.1"]})
@@ -62,7 +63,7 @@ class _Gh:
     def request(self, url: str, headers: dict[str, str], limit: int) -> tuple[int, str, bytes]:
         self.requests.append((url, headers.get("Authorization")))
         if self.answers:
-            answer = self.answers[0]
+            answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
             if isinstance(answer, Exception):
                 raise answer
             status, body = answer  # type: ignore[misc]
@@ -105,7 +106,7 @@ def _file(tmp_path: Path, name: str = "a", data: bytes = b"bytes") -> Path:
 def _code(call, *args: object) -> str:
     with pytest.raises(StepFailed) as caught:
         call(*args)
-    assert caught.value.__cause__ is None
+    assert caught.value.__cause__ is None and caught.value.__context__ is None
     return caught.value.args[0]
 
 
@@ -123,7 +124,7 @@ def test_no_release_is_empty_and_not_sealed_and_nothing_is_created(gh) -> None:
     host = _host()
     assert host.list(VERSION) == {}
     assert host.sealed(VERSION) is False
-    assert gh.log() == []
+    assert set(gh.verbs()) == {"view"}
     assert gh.requests and all(sent == f"Bearer {TOKEN}" for _, sent in gh.requests)
 
 
@@ -151,11 +152,20 @@ def test_a_draft_on_a_later_page_is_found(gh, tmp_path) -> None:
 
 def test_a_listing_that_lags_does_not_give_a_second_draft(gh, tmp_path) -> None:
     gh.listing_lags = True
-    host = _host()
-    host.put_new(VERSION, "a", _file(tmp_path))
-    host.put_new(VERSION, "b", _file(tmp_path, "b"))
+    _host().put_new(VERSION, "a", _file(tmp_path))
+    _host().put_new(VERSION, "b", _file(tmp_path, "b"))  # a later run, with nothing remembered
     assert gh.verbs().count("create") == 1
-    assert set(host.list(VERSION)) == {"a", "b"}
+    assert set(_host().list(VERSION)) == {"a", "b"}
+
+
+def test_a_token_that_cannot_write_creates_and_uploads_nothing(gh, tmp_path) -> None:
+    # GitHub hides the draft from such a token in both lookups, and refuses its create.
+    gh.seed(("a", b"bytes"))
+    gh.listing_lags = True
+    gh.set(fail=["view", "create"])
+    assert _code(_host().put_new, VERSION, "b", _file(tmp_path, "b")) == "release_tool_failed"
+    assert "upload" not in gh.verbs()
+    assert len(gh.releases()) == 1
 
 
 def test_two_releases_under_one_tag_are_a_conflict(gh, tmp_path) -> None:
@@ -196,10 +206,17 @@ def test_a_failed_read_creates_nothing(gh, tmp_path, answer) -> None:
     assert gh.log() == []
 
 
-def test_a_listing_with_no_last_page_creates_nothing(gh, tmp_path) -> None:
-    full = json.dumps([{"tag_name": "v0.0.1"}] * 100).encode()
-    gh.answers = [(200, full)]
-    assert _code(_host().put_new, VERSION, "a", _file(tmp_path)) == "release_tool_failed"
+_FULL_PAGE = (200, json.dumps([{"tag_name": "v0.0.1"}] * 100).encode())
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [[_FULL_PAGE], [_FULL_PAGE, (500, b"")], [_FULL_PAGE, (404, b"")]],
+    ids=["no-last-page", "second-page-server", "second-page-not-found"],
+)
+def test_a_listing_not_read_to_its_end_creates_nothing(gh, tmp_path, answers) -> None:
+    gh.answers = list(answers)
+    assert _code(_host().put_new, VERSION, "a", _file(tmp_path)) == "release_fetch_failed"
     assert gh.log() == []
 
 
@@ -292,7 +309,9 @@ def test_a_name_listed_twice_is_a_conflict(gh) -> None:
     assert _code(_host().list, VERSION) == "publish_release_conflict"
 
 
-@pytest.mark.parametrize("name", ["-x", "a b", "*", "a/b", "a#label", "", "a\n"])
+@pytest.mark.parametrize(
+    "name", ["-x", "a b", "*", "a/b", "a#label", "", "a\n", "a.", "a..b", ".a"]
+)
 def test_a_name_that_could_change_a_command_is_refused(gh, tmp_path, name: str) -> None:
     host = _host()
     path = _file(tmp_path)
@@ -325,6 +344,7 @@ def test_the_exact_argument_log(gh, tmp_path) -> None:
     host.seal(VERSION)
     view = ["release", "view", TAG, "--json", "isDraft,assets", *REPO]
     assert [entry["argv"] for entry in gh.log()] == [
+        view,
         ["release", "create", TAG, "--verify-tag", "--draft", "--title", TAG, "--notes", "", *REPO],
         ["release", "upload", TAG, "a", *REPO],
         view,
@@ -343,6 +363,9 @@ def test_the_exact_argument_log(gh, tmp_path) -> None:
         "release delete v1.0.0",
         "release delete-asset v1.0.0 a",
         "release upload v1.0.0 a --clobber",
+        "release upload v1.0.1 a",
+        "release view v01.0.0 --json isDraft,assets",
+        "release create v1.0.0 --verify-tag --draft --title v2.0.0 --notes ",
         "release create v1.0.0 --draft --title v1.0.0 --notes ",
         "release create v1.0.0 --verify-tag --draft --title v1.0.0 --notes  --target main",
         "release edit v1.0.0 --draft=true",
@@ -350,7 +373,7 @@ def test_the_exact_argument_log(gh, tmp_path) -> None:
     ],
 )
 def test_the_allowed_list_holds_no_other_command(command: str) -> None:
-    allowed = load_rel("_rel_github").ALLOWED
+    allowed = load_rel("_rel_github").allowed_commands(TAG)
     line = f"{command} --repo {release_identity.CLI_REPO}"
     assert allowed
     assert not any(shape.fullmatch(line) for shape in allowed)

@@ -1,10 +1,10 @@
 """The GitHub release of the CLI repository as a `HostAdapter`, over `gh` (build host only).
 
-`gh` owns paging of assets, uploads and media types. It cannot say whether a release is missing or
-the lookup failed, because its output on a failure is dropped. So the lookup reads the release
-listing through the shared network reader, and only a listing read to its end without the tag
-counts as "no release". The token needs write access: GitHub leaves drafts out of the listing of a
-read-only caller.
+`gh` owns uploads and media types. It cannot say whether a release is missing or a lookup failed,
+because its output on a failure is dropped. So a release counts as missing only when the release
+listing, read to its end by the shared network reader, does not hold the tag and `gh release view`
+does not find it either (the listing can lag behind a create). The token needs write access:
+GitHub leaves drafts out of what a read-only caller sees, and refuses that caller's create.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ import json
 import re
 import shutil
 import tempfile
+from contextlib import suppress
 from pathlib import Path
 from typing import NamedTuple
 
@@ -27,23 +28,26 @@ from packaging_tools.verified_install import StepFailed
 from decoy.distribution import release_identity
 
 _REPO = release_identity.CLI_REPO
-_PAGE_SIZE = 100
-_MAX_PAGES = 20
-# A release file name: it can be neither an option, a path, a label (`#`) nor a glob.
-_NAME = r"[A-Za-z0-9][A-Za-z0-9._-]*"
-_TAG = r"v[0-9]+\.[0-9]+\.[0-9]+(rc[0-9]+)?"
+# A release file name: it can be neither an option, a path, a label (`#`) nor a glob, and GitHub
+# keeps it as it is (it rewrites a doubled or trailing period).
+_NAME = r"[A-Za-z0-9](?:\.?[A-Za-z0-9_-])*"
 _DIGEST = re.compile(r"sha256:([0-9a-f]{64})")
-# Every command this module may run. None deletes, overwrites, calls the API or picks a commit.
-ALLOWED = tuple(
-    re.compile(f"{command} --repo {re.escape(_REPO)}")
-    for command in (
-        rf"release view {_TAG} --json isDraft,assets",
-        rf"release create {_TAG} --verify-tag --draft --title {_TAG} --notes ",
-        rf"release upload {_TAG} {_NAME}",
-        rf"release download {_TAG} --pattern {_NAME} --dir \.",
-        rf"release edit {_TAG} --draft=false",
+
+
+def allowed_commands(tag: str) -> tuple[re.Pattern[str], ...]:
+    """Every command this module may run for `tag`. None deletes, overwrites, calls the API or
+    picks a commit."""
+    exact = re.escape(tag)
+    return tuple(
+        re.compile(f"{command} --repo {re.escape(_REPO)}")
+        for command in (
+            rf"release view {exact} --json isDraft,assets",
+            rf"release create {exact} --verify-tag --draft --title {exact} --notes ",
+            rf"release upload {exact} {_NAME}",
+            rf"release download {exact} --pattern {_NAME} --dir \.",
+            rf"release edit {exact} --draft=false",
+        )
     )
-)
 
 
 class _Release(NamedTuple):
@@ -91,79 +95,73 @@ class GitHubHost(HostAdapter):
 
     def __init__(self, *, token: str) -> None:
         self._token = token
-        # Tags seen or created here. The listing can lag behind a create, and a second create
-        # would give the tag a second draft.
-        self._present: set[str] = set()
 
     def list(self, version: str) -> dict[str, str]:
         tag = _tag(version)
-        if not self._exists(tag):
+        release = self._find(tag)
+        if release is None:
             return {}
-        assets = self._view(tag).assets
-        return {name: self._sha256(tag, name, asset) for name, asset in assets.items()}
+        return {name: self._sha256(tag, name, asset) for name, asset in release.assets.items()}
 
     def put_new(self, version: str, name: str, path: Path) -> None:
         tag = _tag(version)
         _checked_name(name)
-        if not self._exists(tag):
+        release = self._find(tag)
+        if release is None:
             self._gh("create", tag, "--verify-tag", "--draft", "--title", tag, "--notes", "")
-            self._present.add(tag)
-        elif not self._view(tag).draft:
+        elif not release.draft:
             refuse_conflict()  # GitHub takes an upload to a release that is not immutable
         # `gh` names the asset after the file.
         with tempfile.TemporaryDirectory(prefix="decoy-upload-") as folder:
             shutil.copyfile(path, Path(folder) / name)
-            try:
+            with suppress(StepFailed):
                 self._gh("upload", tag, name, cwd=Path(folder))
                 return
-            except StepFailed:
-                if name not in self._view(tag).assets:
-                    raise
-        refuse_conflict()
+        held = self._find(tag)
+        if held is not None and name in held.assets:
+            refuse_conflict()
+        raise _failed()
 
     def read_origin(self, version: str, name: str) -> bytes:
         return self._download(_tag(version), _checked_name(name))
 
     def seal(self, version: str) -> None:
         tag = _tag(version)
-        if not self._exists(tag):
+        release = self._find(tag)
+        if release is None:
             raise _failed()
-        if not self._view(tag).draft:
+        if not release.draft:
             refuse_conflict()
         self._gh("edit", tag, "--draft=false")
 
     def sealed(self, version: str) -> bool:
-        tag = _tag(version)
-        return self._exists(tag) and not self._view(tag).draft
+        release = self._find(_tag(version))
+        return release is not None and not release.draft
 
     def _gh(self, verb: str, tag: str, *options: str, cwd: Path | None = None) -> str:
         args = ["release", verb, tag, *options, "--repo", _REPO]
-        return run_gh(args, token=self._token, allowed=ALLOWED, cwd=cwd)
+        return run_gh(args, token=self._token, allowed=allowed_commands(tag), cwd=cwd)
 
-    def _exists(self, tag: str) -> bool:
-        """Whether a release or draft holds `tag`. False only for a listing read to its end."""
-        if tag in self._present:
-            return True
-        found = 0
-        for page in range(1, _MAX_PAGES + 1):
-            path = f"/repos/{_REPO}/releases?per_page={_PAGE_SIZE}&page={page}"
-            listed = release_net.get_json(path, token=self._token)
-            if not isinstance(listed, list) or not all(
-                isinstance(release, dict) and isinstance(release.get("tag_name"), str)
-                for release in listed
-            ):
-                break  # a 404 too: the repository is not visible to this token
-            found += sum(release["tag_name"] == tag for release in listed)
-            if len(listed) < _PAGE_SIZE:
-                if found > 1:
-                    refuse_conflict()
-                if found:
-                    self._present.add(tag)
-                return bool(found)
-        raise _failed()
+    def _listed(self, tag: str) -> bool:
+        """Whether the release listing, drafts included, holds `tag`."""
+        releases = release_net.get_pages(f"/repos/{_REPO}/releases", token=self._token)
+        if not all(isinstance(r, dict) and isinstance(r.get("tag_name"), str) for r in releases):
+            raise _failed()
+        found = sum(release["tag_name"] == tag for release in releases)
+        if found > 1:
+            refuse_conflict()
+        return found == 1
 
-    def _view(self, tag: str) -> _Release:
-        return _parsed(self._gh("view", tag, "--json", "isDraft,assets"))
+    def _find(self, tag: str) -> _Release | None:
+        """The release or draft under `tag`, or None when neither lookup finds one."""
+        listed = self._listed(tag)
+        try:
+            answer = self._gh("view", tag, "--json", "isDraft,assets")
+        except StepFailed:
+            if listed:
+                raise
+            return None
+        return _parsed(answer)
 
     def _sha256(self, tag: str, name: str, asset: dict[str, object]) -> str:
         """The host's own digest of a finished upload, else the digest of a download."""
