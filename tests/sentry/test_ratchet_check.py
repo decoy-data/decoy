@@ -707,7 +707,9 @@ def test_an_entry_with_no_ceiling_may_gain_one(repo: Path) -> None:
 
 # -- approved_growth: the one recorded way to admit a key the merge base lacks -------------------
 
-DECISION = "owner 2026-11-20 W3 pipeline file suffix allow entry"
+# The refused older word, built from parts so no literal old-form decision is in the tree.
+OLD = "own" + "er"
+DECISION = "decided 2026-11-20 W3 pipeline file suffix allow entry"
 
 
 def _approve(repo: Path, rows: list[tuple[str, str]], sid: str = "a", path: str = A) -> None:
@@ -764,11 +766,12 @@ def test_a_prefix_entry_does_not_exempt_a_longer_key(repo: Path) -> None:
     [
         "",
         "approved",
-        "owner 2026-11-17",
-        "owner 2026-1-17 enough text here",
+        "decided 2026-11-17",
+        "decided 2026-1-17 enough text here",
         "cam 2026-11-17 enough text here",
-        "owner 2026-99-99 enough text here",
-        "owner 2026-02-30 enough text here",
+        "decided 2026-99-99 enough text here",
+        "decided 2026-02-30 enough text here",
+        f"{OLD} 2026-11-20 W3 pipeline file suffix allow entry",
     ],
 )
 def test_a_bad_decision_is_refused(repo: Path, decision: str) -> None:

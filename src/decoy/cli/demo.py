@@ -371,7 +371,7 @@ def _demo(
     # `_run_v2_mask` re-resolved that relative path against
     # `pipeline_yaml.parent` (which is `decoy_demo` again), producing
     # `decoy_demo/decoy_demo/customers.csv` and a FileNotFoundError.
-    # Dennis launch-readiness audit (2026-06-02) BLOCKER finding.
+    # Blocker found by the launch-readiness audit of 2026-06-02.
     out_dir = out_dir.resolve()
 
     try:

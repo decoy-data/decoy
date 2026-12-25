@@ -23,7 +23,9 @@ GITHUB_BASES = (
     "https://uploads.github.com/decoy-data/decoy/releases/download",
     "https://raw.githubusercontent.com./decoy-data/decoy/releases/download",
 )
-DATED = "owner 2026-11-18: V1 bundles are GitHub Release assets, a dated exception"
+# The refused older word, built from parts so no literal old-form decision is in the tree.
+OLD = "own" + "er"
+DATED = "decided 2026-11-18: V1 bundles are GitHub Release assets, a dated exception"
 
 
 @pytest.mark.parametrize("base", GITHUB_BASES)
@@ -39,10 +41,11 @@ def test_artifact_origin_rule(base):
     [
         "",
         "ok",
-        "owner approved it",
-        "owner 2026-13-40 bad date here",
+        "someone approved it",
+        "decided 2026-13-40 bad date here",
         "2026-11-18 x" * 3,
-        "owner 2026-11-18: xxxxxxxxxx",
+        "decided 2026-11-18: xxxxxxxxxx",
+        (ri.ARTIFACT_HOST_EXCEPTION or "").replace("decided", OLD, 1),
         (ri.ARTIFACT_HOST_EXCEPTION or "") + " ",
     ],
 )
@@ -82,7 +85,7 @@ def test_shipped_values_pass_and_are_the_exact_owner_values():
     ri.validate()
     assert ri.ARTIFACT_BASE == "https://github.com/decoy-data/decoy/releases/download"
     assert ri.ARTIFACT_HOST_EXCEPTION is not None
-    assert ri.ARTIFACT_HOST_EXCEPTION.startswith("owner 2026-11-18")
+    assert ri.ARTIFACT_HOST_EXCEPTION.startswith("decided 2026-11-18")
 
 
 def test_removing_the_exception_fails_closed(monkeypatch):

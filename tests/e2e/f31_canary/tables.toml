@@ -39,7 +39,7 @@ command = "fit"
 cell = "fit-include-values"
 place = "file:proj/snap.json#columns.state.stats.top_values[].value"
 marker = "CELL"
-reason = "fit --include-values writes the categorical column's top values into the snapshot on purpose (audit owner decision 5); only that member, and only with the flag"
+reason = "fit --include-values writes the categorical column's top values into the snapshot on purpose (audit decision 5); only that member, and only with the flag"
 
 [[deliberate]]
 command = "run"

@@ -43,8 +43,8 @@ GITIGNORE_ROW = "gitignore-row"
 SENTRY_ID = "hygiene"
 CREATED_IN = "RELEASE-HYGIENE-S1"
 OLD_FORM_HINT = (
-    "A new `owner DATE` decision row counts here. Merge main, which accepts `decided DATE`, "
-    "and write the row in that form."
+    "Write a dated decision as `(decided DATE)` in text and as `decided DATE <text>` "
+    "in a registry row."
 )
 # The reason text of a baseline entry, by class (or by marker id for the `.gitignore` rows).
 REASONS = {

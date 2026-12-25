@@ -460,7 +460,7 @@ def test_every_grown_key_reaches_one_verdict(repo: Path) -> None:
     _seed(repo, CSV, CSV_ROOT, {"p/old.py": F}, {"p/old.py::f": {}})
     _files(repo, CSV_ROOT, {"p/old.py": None, "p/new.py": F})
     _put(repo, CSV, {"p/new.py::f": {}, "p/ok.py::k": {}, "p/bad.py::h": {}})
-    decision = "owner 2026-11-20 approved for this test"
+    decision = "decided 2026-11-20 approved for this test"
     rows = f'{{ key = "p/ok.py::k", decision = "{decision}" }}'
     reg = _registry({"a": A, CSV: BL}).replace(
         f'baseline = "{BL}"\n', f'baseline = "{BL}"\napproved_growth = [{rows}]\n'
