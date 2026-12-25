@@ -257,7 +257,7 @@ Recommended choices are taken and recorded here for review (decided 2026-11-19).
 
 ## Findings and fixes
 
-Findings of the first pass and what was done:
+Findings on the parser and compiler, and what was done:
 
 | # | Finding | Fix |
 |---|---|---|
@@ -274,11 +274,11 @@ Findings of the first pass and what was done:
 | 11 | `decoy 1.0` accepted; no exponent numbers; reserved words missing from the docstring | Fixed. Not changed: inside a condition true and false are the engine's `True` and `False` (the hint says so); a quoted table name with a dot sends an engine error to the pipeline line |
 | 12 | Twins compared with `==` only; missing tests | Type-strict comparison; tests for every finding above |
 
-Still open from the first pass: `Compiled.source_map` has no consumer until milestone 8, and
+Still open on the parser and compiler: `Compiled.source_map` has no consumer until milestone 8, and
 the coverage tests prove a field is passed through, not that the engine accepts a sample value
 for it.
 
-Findings of the second pass (the converter and printer) and what was done:
+Findings on the converter and printer, and what was done:
 
 | # | Finding | Fix |
 |---|---|---|
@@ -291,7 +291,7 @@ Findings of the second pass (the converter and printer) and what was done:
 | 7 | Text rules differ inside expressions | Documented: an expression goes to the engine as written |
 | 8 | An over-large number read as infinity; a surrogate pair gave two half characters; duplicated word pattern | A number must be finite; pairs are joined; the pattern is defined once |
 
-Findings of the third pass (the formatter, the review mark, the guide) and what was done:
+Findings on the formatter, the review mark and the guide, and what was done:
 
 | # | Finding | Fix |
 |---|---|---|

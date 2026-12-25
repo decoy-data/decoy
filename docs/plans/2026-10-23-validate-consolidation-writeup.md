@@ -1,7 +1,7 @@
 # CLI check consolidation: `decoy validate` as the single pre-run gate (writeup)
 
 Status: writeup / design, PRE-RELEASE (decided 2026-10-23). Not build-ready: this settles the SHAPE; a full
-build plan and the review chain (independent plan review, build, code review) come before any code.
+build plan and its independent plan review come before any code; code review follows the build.
 Scope: CLI surface only (no engine behavior change). Breaking CLI change, acceptable under the CLI's pre-GA
 "hard delete" convention.
 
