@@ -726,6 +726,11 @@
       "/config": "string",
       "/engine_version": "string",
       "/pipeline_config_hash": "string",
+      "/relationships[]/children[]/columns[]": "string",
+      "/relationships[]/children[]/table": "string",
+      "/relationships[]/orphan_policy": "string",
+      "/relationships[]/parent/columns[]": "string",
+      "/relationships[]/parent/table": "string",
       "/status": "string"
     }
   },
