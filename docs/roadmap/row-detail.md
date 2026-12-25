@@ -182,8 +182,8 @@ names (owner question).
 
 ## REPO-CLEANUP branch holds
 
-Row: REPO-CLEANUP (`docs/roadmap/groups/health.md`). This table replaces the dispositions of
-`docs/roadmap/branch-register.md`. `~/bin/branch-analysis` and `~/bin/branch-prune` read it to find
+Row: REPO-CLEANUP (`docs/roadmap/groups/health.md`). This table holds the dispositions that were in the
+retired branch register. The `branch-analysis` and `branch-prune` tools read it to find
 branches that stay on the remote until the owner releases them (class K-owner). Each row is one repo
 and one full branch name. Repo is `engine` or `cli`. Disposition is one of:
 
@@ -195,7 +195,15 @@ and one full branch name. Repo is `engine` or `cli`. Disposition is one of:
 
 The citing text in this table never counts as a roadmap citation of a branch. A hold is released by
 changing its row to `release` in a reviewed PR that records the owner's decision in the reason cell.
-Platform branches are out of scope; the platform half of a shared branch name is not listed.
+Platform branches are out of scope; the platform half of a shared branch name is not listed. Platform
+branches are in the platform pause record. The live list of every branch in every repo, with a category
+and a suggested action for each, is `BRANCH-LIST.md` in the private vault.
+
+Not on the remote on 2026-12-25 (their rows below stay as the record): engine
+`feat/file-access-policy`, `feat/file-access-integrated-wip`, `feat/file-access-sink-coverage`,
+`feat/f13-e1-file-secret-permissions`, `plan/b6-vault-crypto-remediation`, `plan/cdf-exact-arithmetic`
+and the `sharp-goodall`, `laughing-galileo` and `youthful-ride` rows; CLI `plan/f43-ci-integration` and
+the `eager-clarke` row.
 
 | Repo | Branch | Disposition | Owner | Reason |
 |---|---|---|---|---|
@@ -205,7 +213,7 @@ Platform branches are out of scope; the platform half of a shared branch name is
 | engine | `feat/file-access-sink-coverage` | hold | REPO-CLEANUP | superseded A-4 work; cleanup candidate, check before delete |
 | engine | `claude/laughing-galileo-h18woa` | hold | REPO-CLEANUP | superseded A-4 work; cleanup candidate, check before delete |
 | engine | `claude/youthful-ride-0azacx` | hold | REPO-CLEANUP | earlier copy of the native-release workflow (`e780df30`); compare with #353, then retire |
-| engine | `claude/v2-warehouse-sources-and-tokenization-vault` | hold | WAREHOUSE.1, WAREHOUSE.2 | warehouse connectors; high lost-work risk; drop the tokenize and vault halves only when both rows are re-planned (`releases-1x.md` still-to-do item 2) |
+| engine | `claude/v2-warehouse-sources-and-tokenization-vault` | hold | WAREHOUSE.1, WAREHOUSE.2 | warehouse connectors (home F01 and F02, fold into them); high lost-work risk; drop the tokenize and vault halves only when both rows are re-planned (`releases-1x.md` still-to-do item 2) |
 | engine | `fix/faker-40-31-migration` | hold | REPO-CLEANUP | mimesis rebinding regression tests (`e68b66c1`), no merge base; replay by patch after R1 (D-4) |
 | engine | `feat/b6-batch-vault-writer-engine` | hold | REPO-CLEANUP | B-6 batch vault writer (`e3c539d6`); owner decides: fold into the B-6 core chain or retire |
 | engine | `feat/f13-e1-file-secret-permissions` | release | REPO-CLEANUP | shipped inside A-4 (`37f43e47`) |
@@ -214,7 +222,7 @@ Platform branches are out of scope; the platform half of a shared branch name is
 | engine | `plan/slice0` | hold | REPO-CLEANUP | slice 0 plans (`3a49b782`); retire after slice 0 merges |
 | engine | `plan/route-coverage-ph2` | keep | REPO-CLEANUP | route-coverage phase 2, post-V1 (`864c2352`) |
 | engine | `claude/optimistic-feynman-m5cfy5` | keep | REPO-CLEANUP | route-coverage phase 2 (`2086fc73`) |
-| engine | `claude/blissful-goldberg-mkwpdk` | keep | REPO-CLEANUP | route-coverage phase 2 (`e1f96acb`); high lost-work risk, do not delete |
+| engine | `claude/blissful-goldberg-mkwpdk` | keep | REPO-CLEANUP | route-coverage phase 2 (`e1f96acb`); 5 high findings from the phase 2 review are open; high lost-work risk, do not delete |
 | engine | `plan/v2-3.3-enforcement-search` | keep | ANON.4 | holds commits its feat branch lacks (`releases-1x.md` still-to-do item 1); fold at the ANON.4 plan review |
 | engine | `plan/v2-3.5-risk-utility-report` | keep | ANON.6 | holds commits its feat branch lacks (`releases-1x.md` still-to-do item 1); fold at the ANON.6 plan review |
 | cli | `claude/eager-clarke-14deh1` | hold | REPO-CLEANUP | stale rename branch (`7bdbdf97`), superseded by rows 16 and 56; retire after the CLI half |

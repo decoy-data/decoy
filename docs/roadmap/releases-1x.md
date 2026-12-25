@@ -459,7 +459,7 @@ Still to do:
    feat branch at the ANON.4 and ANON.6 plan review, or keep the branch. Then delete it.
 2. Drop the tokenize and vault halves of `claude/v2-warehouse-sources-and-tokenization-vault` (engine and
    platform) when WAREHOUSE.1 and WAREHOUSE.2 are re-planned. Keep the branch as reference until then
-   (branch-register marks it HIGH lost-work risk).
+   ([row detail](row-detail.md#repo-cleanup-branch-holds) marks it HIGH lost-work risk).
 3. Update the vault `BRANCH-LIST.md` and the memory note on V1+ and V2 branches to the 1.x ids.
 4. Rename `v2-v3-expansion-candidates.md` to `expansion-candidates.md`. Not done here because the archive
    snapshot, the 2026-11-18 handoff and a 2026-11-08 record link to the old name.

@@ -159,7 +159,6 @@ Platform V1 is parked until CLI V1 ships: [roadmap/platform-parked.md](roadmap/p
 | [roadmap/decisions.md](roadmap/decisions.md) | dated owner decisions |
 | [roadmap/findings-register.md](roadmap/findings-register.md) | review notes and reconciliation findings G1 to G24 |
 | [roadmap/feature-checklist.md](roadmap/feature-checklist.md) | the 29 Council-V1 features and where each lands |
-| [roadmap/branch-register.md](roadmap/branch-register.md) | engine and CLI branches with no row, and their disposition |
 | [roadmap/sources.md](roadmap/sources.md) | source documents |
 | [RECENTLY-SHIPPED.md](RECENTLY-SHIPPED.md) | the shipped log; older entries in [archive/](archive/README.md) |
 | [records/2026-11-18-1.0-scope-triage.md](records/2026-11-18-1.0-scope-triage.md) | the 1.0 scope cut, row by row, with reasons |
