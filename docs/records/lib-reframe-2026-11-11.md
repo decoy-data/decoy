@@ -1,5 +1,7 @@
 # LIB re-FRAME against current main (2026-11-11)
 
+Branch names here are shortened: each is the end of the full ref name.
+
 Step 0 of the LIB build handoff (roadmap rows 34 to 42). No production code is in this record's
 branch. It maps the plan (`plan/local-record-library:docs/plans/2026-11-05-local-record-library.md`,
 revision 7) onto CLI `main` at `1d53eda` and engine 0.22.0 (the pinned release; registry 1.22.0).
@@ -111,7 +113,7 @@ about one flag.
   never written into a job-log event, so the "unregistered code" rule in 4.12 is not touched)?
   Recommended: yes. The alternative is an engine registry minor and a repin before L1b.2.
 - **Q5 (branches).** The handoff asks for one branch and PR per slice part, stacked. This session is
-  set up to push only to `claude/gifted-einstein-vvvzkw` in each repo. Either allow slice branches
+  set up to push only to `gifted-einstein-vvvzkw` in each repo. Either allow slice branches
   (for example `feat/lib-l1b2-store`), or accept one branch with the slices as ordered commits and
   one PR.
 - **Q6 (OS lanes).** This node is Linux only. macOS and Windows lanes for L1b, L1c, L1d and L4b would

@@ -21,7 +21,7 @@ KINDS = frozenset({"json", "from_scan", "from_file"})
 ROW_KEYS = frozenset({"id", "baseline", "kind", "consumer", "approved_growth", "split"})
 MIN_REASON = 15
 PLACEHOLDERS = frozenset({"todo", "tbd", "fixme", "xxx", "n/a", "none"})
-_DECISION_TEXT = "not a dated owner decision"
+_DECISION_TEXT = "not a dated decision (decided YYYY-MM-DD <text>)"
 _RELEASE_IDENTITY = "src/decoy/distribution/release_identity.py"
 
 

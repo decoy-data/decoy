@@ -3,7 +3,7 @@
  "created_in": "AC4a",
  "entries": {
   "deliberate::fit::fit-include-values::file:proj/snap.json#columns.state.stats.top_values[].value::CELL": {
-   "reason": "fit --include-values writes the categorical column's top values into the snapshot on purpose (audit owner decision 5); only that member, and only with the flag"
+   "reason": "fit --include-values writes the categorical column's top values into the snapshot on purpose (audit decision 5); only that member, and only with the flag"
   },
   "deliberate::run::run-passthrough-target::file:proj/fixed_out/masked.csv::CELL": {
    "reason": "a passthrough column copies source cells into the target file, which is the product of that run (fixed --out-dir, one exact path); no other file or run may show a cell"

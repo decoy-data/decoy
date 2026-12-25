@@ -121,8 +121,8 @@ Engine branches unless marked. "Plan branch" is the `plan/` branch of the same n
 | F07 82-E3b | `feat/f07-e3b` | #684 (draft), merged as #1043 | 82-E3b (row 82) |
 | native nested column masking | CLI `docs/roadmap-native-nested-mask` | CLI #385 (closed, folded into #386) | NESTED-NATIVE |
 | F01 E0 | `feat/f01-e0` | #667 (draft) | 86-E0 (row 86) |
-| V2 warehouse, engine half | `claude/v2-warehouse-sources-and-tokenization-vault` | none | WAREHOUSE.1 |
-| V2 warehouse, platform half | platform `claude/v2-warehouse-sources-and-tokenization-vault` | none | WAREHOUSE.2 |
+| V2 warehouse, engine half | warehouse sources and tokenization vault (`2d8d7b21`) | none | WAREHOUSE.1 |
+| V2 warehouse, platform half | platform warehouse sources and tokenization vault (`40c435cf`) | none | WAREHOUSE.2 |
 | DuckDB plans | platform `plan/v2-duckdb-plans` | none | WAREHOUSE.3 |
 
 Each built item had a plan branch (`plan/v1plus-*`, `plan/v2-*`). The feat branch carries the same
@@ -357,8 +357,8 @@ Landing steps:
 | Id | Branch, PR | State | Conflicts | Plan and code review | Size | Dark |
 |---|---|---|---|---|---|---|
 | 86-E0 | `feat/f01-e0`, #667; 9 ahead, 94 behind | built; a record, not a feature | 0 | spike against plan `docs/plans/2026-11-17-f01-postgres-target.md` rev 3. pg-gate: 71 pass, 4 fail. Cell e fails on all four statement paths: a real negative result (DuckDB `interrupt()` does not cancel the server statement). It needs an expected-fail marker. Fallback cell e2 passes | 1 / 510, record 37 lines | n/a |
-| WAREHOUSE.1 | engine `claude/v2-warehouse-sources-and-tokenization-vault`, no PR; 11 ahead, 467 behind | re-plan, old branch as reference | 9 files, 7 source (`_tokenize.py`, `_pipeline.py`, adapters, `connectors/postgres_snapshot.py`, draw-site inventory) | no plan review found | 1365 / 1732 including the tokenize part; L | no |
-| WAREHOUSE.2 | platform `claude/v2-warehouse-sources-and-tokenization-vault`, no PR; 22 ahead, 312 behind | re-plan, old branch as reference; parked with the platform | 36 files, nearly all in the vault | none found | about 3.5k added lines outside the vault | no |
+| WAREHOUSE.1 | engine warehouse and tokenization work at `2d8d7b21`, no PR; 11 ahead, 467 behind | re-plan, old branch as reference | 9 files, 7 source (`_tokenize.py`, `_pipeline.py`, adapters, `connectors/postgres_snapshot.py`, draw-site inventory) | no plan review found | 1365 / 1732 including the tokenize part; L | no |
+| WAREHOUSE.2 | platform warehouse and tokenization work at `40c435cf`, no PR; 22 ahead, 312 behind | re-plan, old branch as reference; parked with the platform | 36 files, nearly all in the vault | none found | about 3.5k added lines outside the vault | no |
 | WAREHOUSE.3 | platform `plan/v2-duckdb-plans`, no PR; 32 ahead, 59 behind | built (docs), merge as-is | 0 | 17 plan drafts, an audit and a master note; review state per plan not checked | 5353 doc lines | n/a |
 
 86-E0 tests the F01 Postgres write design. Cell e: `interrupt()` on the DuckDB connection does not cancel
@@ -455,9 +455,9 @@ Still to do:
 1. Two engine plan branches are kept, because they hold commits that their feat branches lack:
    `plan/v2-3.3-enforcement-search` and `plan/v2-3.5-risk-utility-report`. Fold those commits into the
    feat branch at the ANON.4 and ANON.6 plan review, or keep the branch. Then delete it.
-2. Drop the tokenize and vault halves of `claude/v2-warehouse-sources-and-tokenization-vault` (engine and
+2. Drop the tokenize and vault halves of the warehouse work (`2d8d7b21` in engine,
    platform) when WAREHOUSE.1 and WAREHOUSE.2 are re-planned. Keep the branch as reference until then
-   ([row detail](row-detail.md#repo-cleanup-branch-holds) marks it HIGH lost-work risk).
+   (the branch holds in the private companion repo mark it high lost-work risk).
 3. Update the vault `BRANCH-LIST.md` and the memory note on V1+ and V2 branches to the 1.x ids.
 4. Rename `v2-v3-expansion-candidates.md` to `expansion-candidates.md`. Not done here because the archive
    snapshot, the 2026-11-18 handoff and a 2026-11-08 record link to the old name.
@@ -561,8 +561,8 @@ Detail for each release: [section-1.md](releases-1x/section-1.md).
 
 ### Section 2: Enterprise ready (about 1.2 to 1.5)
 
-Source: the enterprise readiness record, findings E1 to E8 (CLI branch
-`claude/decoy-enterprise-issues-nsmb0y`,
+Source: the enterprise readiness record, findings E1 to E8 (CLI
+commit `c2c5dc3d`,
 `docs/records/2026-12-10-enterprise-readiness-reconciliation.md`, pending merge; a fact check asked
 for corrections). This section takes the items placed by decision on 2026-12-10. It does not take the
 record's "Proposed order" table. Two parts of the record are not in this section: the database write

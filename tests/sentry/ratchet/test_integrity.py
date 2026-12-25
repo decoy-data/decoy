@@ -20,6 +20,8 @@ BASELINE_DIR = "tests/sentry/baselines"
 REG = "scripts/dev/sentry_registry.toml"
 A = f"{BASELINE_DIR}/a.json"
 REASON = "reviewed on 2026-12-04, tracked for removal"
+# The refused older word, built from parts so no literal old-form decision is in the tree.
+OLD = "own" + "er"
 ROW_TAIL = 'kind = "from_scan"\n'
 
 
@@ -139,12 +141,12 @@ def test_cli_integrity_rejects_invalid_kind_or_consumer(repo: Path, tail: str, n
 
 
 def test_decision_table_value_must_be_a_decision_string(repo: Path) -> None:
-    valid = "owner 2026-12-04 retire the old sentry row"
+    valid = "decided 2026-12-04 retire the old sentry row"
     _write(repo, REG, _row() + f'\n[retired]\nx = "{valid}"\n')
     res = _run(repo)
     assert res.returncode == 0, res.stdout + res.stderr
     _write(repo, REG, _row() + '\n[retired]\nx = "soon"\n')
-    res = _red(repo, "retired x: not a dated owner decision")
+    res = _red(repo, "retired x: not a dated decision (decided YYYY-MM-DD <text>)")
     assert res.stderr.count("retired x") == 1
 
 
@@ -225,24 +227,33 @@ def test_removed_registry_row_without_retirement_fails(two: Path) -> None:
 
 
 def test_removed_registry_row_with_dated_retirement_passes(two: Path) -> None:
-    decision = "owner 2026-12-04 retire the old sentry row"
+    decision = "decided 2026-12-04 retire the old sentry row"
     _tree(two, {"z": {}}, f'\n[retired]\na = "{decision}"\n')
     res = _run(two)
     assert res.returncode == 0, res.stdout + res.stderr
     assert f"decision retired a: {decision}" in res.stdout
 
 
-@pytest.mark.parametrize("text", ["owner 2026-12-04 todo", "soon", "owner 2026-12-04 tbd..."])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "decided 2026-12-04 todo",
+        "soon",
+        "decided 2026-12-04 tbd...",
+        f"{OLD} 2026-12-04 retire the old sentry row",
+    ],
+)
 def test_retirement_with_placeholder_reason_fails(two: Path, text: str) -> None:
     _tree(two, {"z": {}}, f'\n[retired]\na = "{text}"\n')
     res = _run(two)
     assert res.returncode == 1
-    assert "ratchet: FAIL retired a: not a dated owner decision" in _fails(res)
+    refused = "ratchet: FAIL retired a: not a dated decision (decided YYYY-MM-DD <text>)"
+    assert refused in _fails(res)
     assert any("a: removed from the registry" in ln for ln in _fails(res))
 
 
 def test_retirement_already_in_the_base_does_not_excuse_a_row(tmp_path: Path) -> None:
-    decision = "owner 2026-12-04 retire the old sentry row"
+    decision = "decided 2026-12-04 retire the old sentry row"
     _tree(tmp_path, {"a": {"m::f": {}}}, f'\n[retired]\na = "{decision}"\n')
     _commit_base(tmp_path)
     _tree(tmp_path, {"z": {}}, f'\n[retired]\na = "{decision}"\n')

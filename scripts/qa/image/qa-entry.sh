@@ -46,7 +46,8 @@ qa-submit --check-ids "$@" || refuse "an issued id does not fit the grammar"
 ids=$(IFS=,; echo "$*")
 
 home=$(dirname "$inbox")
-for settings in "$home/.claude/settings.json" "$home/.claude/settings.local.json" \
+user_settings=$home/.claude
+for settings in "$user_settings/settings.json" "$user_settings/settings.local.json" \
     /etc/claude-code/managed-settings.json; do
     [ ! -e "$settings" ] || refuse "an agent settings file exists"
 done

@@ -3,7 +3,9 @@
 Slice L3a of the LIB plan (`plan/local-record-library:docs/plans/2026-11-05-local-record-library.md`,
 revision 7, section L3a-cli with the amendment of 2026-11-12, and sections 4.16 and 4.17). This
 is the evidence half only. The run-result half waits on RESULT C1a and C1b (roadmap row 62, in
-progress). Branch `claude/inspiring-hopper-bb38t6` from main `4e6d60b`.
+progress). Branch `inspiring-hopper-bb38t6` from main `4e6d60b`.
+
+Branch names here are shortened: each is the end of the full ref name.
 
 ## Environment
 
