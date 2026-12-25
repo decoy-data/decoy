@@ -50,6 +50,11 @@ class ReleaseCode(enum.Enum):
     smoke_slot_dirty = "smoke_slot_dirty"
     smoke_step_error = "smoke_step_error"
     smoke_temp_root_left = "smoke_temp_root_left"
+    # smoke_published.py: the smoke of the public release.
+    smoke_download_failed = "smoke_download_failed"
+    smoke_checkout_mismatch = "smoke_checkout_mismatch"
+    smoke_published_mismatch = "smoke_published_mismatch"
+    smoke_online_install_failed = "smoke_online_install_failed"
     # build_bundle.py: the files a bundle carries at its root.
     bundle_legal_file_missing = "bundle_legal_file_missing"
     # scripts/release/_rel_inputs.py: the pinned release inputs and the one subprocess boundary.
@@ -83,6 +88,15 @@ class ReleaseCode(enum.Enum):
     # release_evidence.py and release_inventory.py: what one run hands to the next.
     release_evidence_invalid = "release_evidence_invalid"
     release_inventory_mismatch = "release_inventory_mismatch"
+    # scripts/release/_rel_publish.py: the publish order and the public byte check.
+    publish_digest_mismatch = "publish_digest_mismatch"
+    publish_asset_unavailable = "publish_asset_unavailable"
+    # scripts/release/_rel_run.py and _rel_version.py: the dispatched run and its documents.
+    run_identity_mismatch = "run_identity_mismatch"
+    publish_prerelease_refused = "publish_prerelease_refused"
+    publish_version_refused = "publish_version_refused"
+    rollback_refused = "rollback_refused"
+    rollback_key_rotated = "rollback_key_rotated"
 
 
 _VALUES = frozenset(member.value for member in ReleaseCode)

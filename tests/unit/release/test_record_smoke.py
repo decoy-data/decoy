@@ -85,7 +85,7 @@ def _log(repo: Path) -> str:
 def test_green_matching_summary_appends_one_row(repo, capsys) -> None:
     before = _log(repo)
     rc, _ = _record(repo, _summary(), capsys, "--note", "first candidate")
-    row = f"| 2026-12-04 | {'a' * 40} | v0.27.0 | macos-arm64 | {SUMS[:16]} | mac-mini | first candidate |\n"
+    row = f"| 2026-12-04 | {'a' * 40} | v0.27.0 | macos-arm64 | {SUMS[:16]} | mac-mini | first candidate | local | - |\n"
     assert rc == 0
     assert _log(repo) == before + row
 

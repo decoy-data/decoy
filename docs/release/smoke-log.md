@@ -42,7 +42,11 @@ before 2026-07-20 failed and are not listed.
 ## Release candidate smoke
 
 Columns: date (UTC), CLI commit, engine tag, platform tag, the first 16 hex of the SHA-256 of
-`SHA256SUMS`, the CI run URL or a host label, and a one-line note.
+`SHA256SUMS`, the CI run URL or a host label, a one-line note, the source (`local` for
+`--from-dist`, `published` for `--from-published`) and, for a published row, the first 16 hex of
+the SHA-256 of the `version.json` used (`-` otherwise). A row with seven cells has no source and
+means `local`. `record_smoke.py --published-gate` passes only when every platform has a
+published row for the same candidate and the same `version.json`.
 
-| Date | CLI SHA | Engine tag | Platform | SHA256SUMS | Run | Note |
-|------|---------|------------|----------|------------|-----|------|
+| Date | CLI SHA | Engine tag | Platform | SHA256SUMS | Run | Note | Source | Channel |
+|------|---------|------------|----------|------------|-----|------|--------|---------|
