@@ -120,7 +120,7 @@ def test_a_let_can_carry_the_keep_option() -> None:
 # --- a keep name outside the group, and a group left too small ---------------------------------
 
 
-def _codes(*lines: str) -> list[Any]:
+def _codes(*lines: str) -> tuple[Any, ...]:
     with pytest.raises(LangError) as caught:
         compile_text(_program(*lines))
     return caught.value.diagnostics

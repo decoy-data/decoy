@@ -107,7 +107,11 @@ def keep_split(
         if option.key.text == KEEP_OPTION and isinstance(option.value.value, tuple):
             listed = option.value.value
     verdicts = decide_keep(provider, [item.value for item in listed], {m.text for m in members})
-    kept = {item.value for item, ok in zip(listed, verdicts, strict=True) if ok}
+    kept = {
+        v
+        for item, ok in zip(listed, verdicts, strict=True)
+        if ok and isinstance(v := item.value, str)
+    }
     unknown = tuple(item for item, ok in zip(listed, verdicts, strict=True) if not ok)
     return frozenset(kept), unknown
 
@@ -169,7 +173,11 @@ def group_heads(
         members = [name, *column["coherent_with"]]
         listed = _keep_list(column)
         inputs = (column.get("provider"), listed, by_name, set(members))
-        asked = [n for n, ok in zip(listed, decide_keep(*inputs), strict=True) if ok]
+        asked = [
+            n
+            for n, ok in zip(listed, decide_keep(*inputs), strict=True)
+            if ok and isinstance(n, str)
+        ]
         verdicts = decide_keep(*inputs, lambda n: is_kept_column(columns[by_name[n]]))
         kept = [n for n, ok in zip(listed, verdicts, strict=True) if ok]
         if kept:
