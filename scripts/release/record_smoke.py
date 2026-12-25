@@ -6,7 +6,8 @@
 The summary is what `packaging_tools/smoke_install.py --from-dist` printed. A row is written only
 when the summary is green, its schema major is known, every field has its exact type, and it
 names the same CLI version, engine and `SHA256SUMS` digest as `candidate.json`. A summary of the published smoke also carries its
-source and the digest of the channel document it used. The log is
+source, the digest of the channel document it used and the digest of the `candidate.json` it
+ran with, which must be the file given here. The log is
 append-only: the file must still start with its committed text at `--base-ref`, and anything
 after that may only be canonical rows, so a row is never rewritten.
 
@@ -39,6 +40,7 @@ from packaging_tools.candidate import (  # noqa: E402
     PUBLISHED_STEPS,
     SMOKE_STEPS,
     SUMMARY_SCHEMA,
+    check_candidate,
     identity_matches,
     read_candidate,
     release_targets,
@@ -61,7 +63,9 @@ _SUMMARY_KEYS = {
     "steps",
     "seconds",
 }
-_OPTIONAL_KEYS = {"source", "channel_sha256"}
+# Only the published smoke writes these, and a published summary has both.
+_PUBLISHED_KEYS = ("channel_sha256", "candidate_sha256")
+_OPTIONAL_KEYS = {"source", *_PUBLISHED_KEYS}
 _LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 _URL = re.compile(r"https://[A-Za-z0-9.-]+(?:/[A-Za-z0-9._~%/-]*)?")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -99,13 +103,13 @@ def check_summary(summary: Any) -> dict[str, Any]:
     source = summary.get("source", "local")
     if type(source) is not str or source not in _SOURCES:
         raise Refused("smoke_field_type", "source")
-    # A published run names the channel document it used; a local run has none.
-    if (source == "published") != ("channel_sha256" in summary):
-        raise Refused("smoke_field_type", "channel_sha256")
-    if source == "published":
-        digest = summary["channel_sha256"]
-        if type(digest) is not str or not _DIGEST.fullmatch(digest):
-            raise Refused("smoke_field_type", "channel_sha256")
+    for key in _PUBLISHED_KEYS:
+        if (source == "published") != (key in summary):
+            raise Refused("smoke_field_type", key)
+        if key in summary:
+            digest = summary[key]
+            if type(digest) is not str or not _DIGEST.fullmatch(digest):
+                raise Refused("smoke_field_type", key)
     return summary
 
 
@@ -237,6 +241,19 @@ def _usage(args: argparse.Namespace) -> str | None:
     return None
 
 
+def smoked_candidate(path: Path, summary: dict[str, Any]) -> dict[str, str]:
+    """The record in ``path``. For a published summary the file must be, byte for byte, the one
+    the smoke ran with, and that is checked before any of it is read as a record."""
+    try:
+        data = path.read_bytes()
+        smoked = summary.get("candidate_sha256")
+        if smoked is not None and hashlib.sha256(data).hexdigest() != smoked:
+            raise Refused("smoke_candidate_mismatch", "candidate.json is not the one the smoke ran")
+        return check_candidate(strict_json(data))
+    except (OSError, ValueError):
+        raise Refused("smoke_candidate_mismatch", "candidate.json is not a valid record")
+
+
 def record(args: argparse.Namespace) -> str:
     try:
         summary = strict_json(Path(args.summary).read_bytes())
@@ -244,10 +261,7 @@ def record(args: argparse.Namespace) -> str:
         raise Refused("smoke_field_type", "summary is not strict JSON")
     summary = check_summary(summary)
     check_green(summary)
-    try:
-        candidate = read_candidate(Path(args.candidate))
-    except (OSError, ValueError):
-        raise Refused("smoke_candidate_mismatch", "candidate.json is not a valid record")
+    candidate = smoked_candidate(Path(args.candidate), summary)
     check_match(summary, candidate)
     log = Path(args.log)
     current = log.read_text(encoding="utf-8")

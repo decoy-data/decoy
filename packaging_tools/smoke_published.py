@@ -37,7 +37,6 @@ from packaging_tools.release_evidence import load_evidence
 from packaging_tools.smoke_candidate import _Candidate, answers_version, target_problem
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-_FILE_LIMIT = 1024 * 1024 * 1024
 # The flags of the other two modes, refused so that a mixed command line runs neither.
 _REFUSED = ("--from-dist", "--candidate", "--pubkey", "--python-archive", "--wheels")
 _DOCUMENT = candidate.VERSION_DOCUMENT
@@ -106,6 +105,7 @@ class _Published(_Candidate):
         self.curl = shutil.which("curl") or ""
         self.release_version = ""
         self.channel: Mapping[str, bytes] = {}
+        self.candidate_sha256 = ""
         self._shim: Path | None = None
 
     def published_set(self) -> None:
@@ -123,7 +123,7 @@ class _Published(_Candidate):
             data = release_net.get(
                 release_identity.artifact_url(self.release_version, name),
                 hosts=release_net.ASSET_HOSTS,
-                limit=_FILE_LIMIT,
+                limit=release_net.ASSET_LIMIT,
             )
             if data is None:
                 raise StepFailed("smoke_download_failed")
@@ -134,6 +134,8 @@ class _Published(_Candidate):
         )
         if (self.dist / candidate.CANDIDATE_NAME).read_bytes() != evidence.candidate:
             raise StepFailed("smoke_published_mismatch")
+        # `record_smoke` holds its `candidate.json` to these bytes.
+        self.candidate_sha256 = hashlib.sha256(evidence.candidate).hexdigest()
         self.pubkey_path.write_text(candidate.committed_pins().main_pem, encoding="utf-8")
 
     def channel_document(self) -> None:
@@ -299,6 +301,8 @@ def published_main(argv: list[str], *, serve: Serve) -> int:
         "seconds": round(time.monotonic() - started, 1),
         "source": "published",
     }
+    if run.candidate_sha256:
+        summary["candidate_sha256"] = run.candidate_sha256
     if run.channel:
         summary["channel_sha256"] = hashlib.sha256(run.channel[_DOCUMENT]).hexdigest()
     print(json.dumps(summary, sort_keys=True))

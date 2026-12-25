@@ -40,7 +40,7 @@ def test_a_good_set_passes(release, capsys) -> None:  # noqa: F811
     assert summary["sha256sums_sha256"] == record["sha256sums_sha256"]
     assert (summary["cli_version"], len(release.installs)) == ("1.0.0", 2)
     approved = release.fx.path("candidate.json").read_bytes()
-    assert summary["candidate_sha256"] == hashlib.sha256(approved).hexdigest()
+    assert summary.get("candidate_sha256") == hashlib.sha256(approved).hexdigest()
 
 
 def test_one_changed_bundle_with_rewritten_sums(release, capsys) -> None:  # noqa: F811
