@@ -15,6 +15,9 @@ GOOD = [
     "owner 2026-11-20 W3 pipeline file suffix allow entry",
     "owner 2026-11-18: V1 bundles are GitHub Release assets",
     "owner 2024-02-29 leap day is a real day",
+    "decided 2026-12-10 new form beside the old one",
+    "decided 2026-12-10: colon after the date",
+    "decided 2024-02-29 leap day is a real day",
 ]
 BAD = [
     "",
@@ -23,6 +26,13 @@ BAD = [
     "owner 2026-11-18 short",
     "owner 2026-13-40 bad calendar date here",
     "owner 2026-11-18:no space after colon here",
+    "decided 2026-11-18",
+    "decided 2026-11-18 short",
+    "decided 2026-13-40 bad calendar date here",
+    "decided 2026-11-18:no space after colon here",
+    "Decided 2026-11-18 wrong case of the word decided",
+    "decided 2026-11-18 text with trailing newline\n",
+    "decide 2026-11-18 misspelled word before the date",
     "Owner 2026-11-18 wrong case of the word owner",
     "owner 2026-11-18 text with trailing newline\n",
     "2026-11-18 owner missing prefix word text",

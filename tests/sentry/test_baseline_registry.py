@@ -84,6 +84,7 @@ CREATED_IN = {
     "f31-canary-exceptions": "AC4a",
     "pandas-imports": "NO-INFER-SENTRY",
     "runtime-inference": "NO-INFER-SENTRY",
+    "hygiene": "RELEASE-HYGIENE-S1",
 }
 SNAPSHOT = json.loads(
     (bs.SENTRY / "allowlist-before.json").read_text(encoding="utf-8")

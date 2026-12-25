@@ -273,6 +273,12 @@ kind = "json"
 consumer = "tests/sentry/release/test_old_org_refs.py"
 
 [[sentry]]
+id = "hygiene"
+baseline = "tests/sentry/baselines/hygiene.json"
+kind = "json"
+consumer = "tests/sentry/release/test_hygiene.py"
+
+[[sentry]]
 id = "serial-resources"
 baseline = "tests/sentry/baselines/serial-resources.json"
 kind = "json"
