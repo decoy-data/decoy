@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from packaging_tools import build_bundle
-from packaging_tools._verified_install import StepFailed
+from packaging_tools.verified_install import StepFailed
 from tests.unit.release._stage_fixture import (
     MODEL_PIN,
     fake_install,
