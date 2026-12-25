@@ -126,7 +126,12 @@ def test_the_engine_probe_keeps_only_a_version(monkeypatch) -> None:
     said = "7.8.9\n"
     with pytest.raises(StepFailed):
         run.bundle_key()
-    said = "0.27.0\n"
+    # An approved tag that is not written canonically lets no matching answer through.
+    run.record, said, run.engine_version = {"engine_tag": "v01.2.3"}, "01.2.3\n", ""
+    with pytest.raises(StepFailed) as caught:
+        run.bundle_key()
+    assert (caught.value.code, run.engine_version) == ("smoke_engine_version", "")
+    run.record, said = {"engine_tag": "v0.27.0"}, "0.27.0\n"
     run.bundle_key()
     assert run.engine_version == "0.27.0"
 
