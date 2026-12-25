@@ -241,14 +241,8 @@ def _remote_repo(checkout: Path) -> Iterator[Path]:
     with tempfile.TemporaryDirectory(prefix="decoy-push-") as tmp:
         repo = Path(tmp)
         _git(repo, "init", "-q", "--bare")
-        objects, shallow = (
-            Path(checkout) / _git(checkout, "rev-parse", "--git-path", name).strip()
-            for name in ("objects", "shallow")
-        )
+        objects = Path(checkout) / _git(checkout, "rev-parse", "--git-path", "objects").strip()
         (repo / "objects" / "info" / "alternates").write_text(f"{objects.resolve()}\n", "utf-8")
-        # A CI checkout is shallow: without this list git looks for the missing history.
-        if shallow.is_file():
-            shutil.copyfile(shallow, repo / "shallow")
         yield repo
 
 
