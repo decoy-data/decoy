@@ -1,7 +1,11 @@
-"""Config-layer refusals the engine schema does not make. Each reads the config alone."""
+"""Gate rules the engine does not make: config-layer refusals that read the config alone, and
+one compile-layer warning that reads the compiled plan."""
 
 from __future__ import annotations
 
+import base64
+import json
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, cast
 
 from decoy._display import Loc
@@ -9,6 +13,7 @@ from decoy._safe_messages import text_of
 from decoy.cli.gate._layers import GateFinding
 
 if TYPE_CHECKING:
+    from decoy_engine.plan import Plan
     from decoy_engine.safe_output import SafeText
 
 # Wired by the FK relationship, so it has no handler in `strategy_catalog()`.
@@ -76,3 +81,44 @@ def unknown_strategy_findings(config: dict[str, Any]) -> list[GateFinding]:
         for column in table.get("columns") or []
         if column["strategy"] not in known and (table["name"], column["name"]) not in children
     ]
+
+
+def withheld_numeric_warnings(plan: Plan) -> list[GateFinding]:
+    """One warning per `statistical` column that reads a number column `fit` withheld.
+
+    Such a column keeps one coarse range, so its draw is flat. The snapshot is the copy the
+    compile pinned in the plan, so no file is read here."""
+    from decoy_engine.safe_output import SafeText
+
+    generation = plan.generation
+    if generation is None:
+        return []
+    findings: list[GateFinding] = []
+    for pinned in generation.statistical_specs:
+        spec = cast("Mapping[str, Any]", pinned.spec)
+        document = json.loads(
+            base64.b64decode(generation.snapshots[pinned.snapshot_index].payload_b64)
+        )
+        if (
+            spec["kind"] != "numeric"
+            or not str(document.get("value_policy", "")).startswith("flagged-redacted")
+            or spec["source_column"] not in (document.get("redacted_columns") or [])
+        ):
+            continue
+        findings.append(
+            GateFinding(
+                "compile",
+                "warning",
+                "statistical_numeric_range_only",
+                cast(
+                    "SafeText",
+                    SafeText.const(
+                        "the snapshot withheld this number column and kept one coarse range, so "
+                        "the generated values spread evenly over it. Re-run `decoy fit "
+                        "--include-values` to keep the shape (the file then holds real data)."
+                    ),
+                ),
+                Loc.of("tables", pinned.table_name, "generate_columns", pinned.column_name),
+            )
+        )
+    return findings

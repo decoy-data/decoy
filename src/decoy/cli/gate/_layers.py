@@ -557,6 +557,9 @@ def _run_compile_layer(
                 compile_warning_text(),
             )
         )
+    from decoy.cli.gate._config_rules import withheld_numeric_warnings
+
+    findings.extend(withheld_numeric_warnings(plan))
     return findings
 
 
