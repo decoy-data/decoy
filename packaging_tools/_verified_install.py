@@ -3,7 +3,7 @@
 `verified_install` runs the four steps that decide a candidate may be installed: the set matches
 `candidate.json`, the version document is signed and names the set, both installers pin the
 release key, and the candidate's own installer lays the bundle down from a verified copy. The
-release smoke (`smoke_install.candidate_main`) and the benchmark release run share it, so neither
+release smoke (`smoke_candidate.candidate_main`) and the benchmark release run share it, so neither
 can measure or smoke a bundle the other would refuse. Its root is removed on every exit path.
 """
 
