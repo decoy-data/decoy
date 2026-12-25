@@ -83,15 +83,16 @@ def test_a_clean_bundle_is_packed_and_signed(tmp_path, monkeypatch) -> None:
     assert done["tarball"].is_file() and done["sig"].is_file()
 
 
-def test_a_marker_in_our_own_file_is_refused(tmp_path, monkeypatch, capsys) -> None:
-    stage = _stage(tmp_path, monkeypatch, denied=False, marked=OURS)
+@pytest.mark.parametrize("ours", [OURS, "python/bin/decoy"], ids=["package", "script"])
+def test_a_marker_in_our_own_file_is_refused(tmp_path, monkeypatch, capsys, ours) -> None:
+    stage = _stage(tmp_path, monkeypatch, denied=False, marked=ours)
     out = tmp_path / "out"
 
     with pytest.raises(StepFailed) as err:
         build_bundle.finish_bundle(stage, out_dir=out)
 
     assert err.value.code == "bundle_internal_file"
-    assert f"{OURS}:1: class B agent-name" in capsys.readouterr().err
+    assert f"{ours}:1: class B agent-name" in capsys.readouterr().err
     assert list(out.iterdir()) == []
 
 

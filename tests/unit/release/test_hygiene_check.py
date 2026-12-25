@@ -424,6 +424,7 @@ def test_a_bundle_is_read_only_where_this_repo_wrote_it(tmp_path):
     ours = [
         "decoy",
         "NOTICE",
+        "python/bin/decoy",
         f"{SITE}/decoy/a.py",
         f"{SITE}/decoy_engine/a.py",
         f"{SITE}/decoy_engine_native/a.py",
@@ -450,6 +451,17 @@ def test_a_bundle_is_read_only_where_this_repo_wrote_it(tmp_path):
 def test_without_the_bundle_mark_every_member_is_read(tmp_path):
     sdist = _tar(tmp_path / "s.tar.gz", {"python/x.py": MARKED, "manifest.json": MARKED})
     assert _marked(hc.archive_findings([sdist], RULES)) == {"python/x.py", "manifest.json"}
+
+
+def test_an_sdist_or_a_wheel_that_holds_the_bundle_mark_is_still_read_whole(tmp_path):
+    members = {"BUNDLE_INFO.json": "{}", "manifest.json": MARKED}
+    sdist = _tar(tmp_path / "s.tar.gz", {"PKG-INFO": "", **members})
+    wheel = tmp_path / "a.whl"
+    with zipfile.ZipFile(wheel, "w") as z:
+        for name, body in members.items():
+            z.writestr(name, body)
+    for archive in (sdist, wheel):
+        assert _marked(hc.archive_findings([archive], RULES)) == {"manifest.json"}
 
 
 def test_a_denied_path_in_a_third_party_package_is_still_refused(tmp_path):

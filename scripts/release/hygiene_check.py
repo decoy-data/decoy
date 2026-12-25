@@ -42,7 +42,8 @@ OLD_FORM_HINT = (
 )
 BUNDLE_MARK = "BUNDLE_INFO.json"
 # A bundle also holds an interpreter and third-party packages. Markers are read only from the parts
-# this repo writes: the root files and its own packages in site-packages.
+# this repo writes: the root files, its console script and its own packages in site-packages.
+_OWN_SCRIPT = "python/bin/decoy"
 _THIRD_PARTY_ROOTS = ("python/", "THIRD_PARTY_LICENSES/")
 _OWN_PACKAGE = re.compile(
     r"python/lib/python3\.\d+/site-packages/"
@@ -295,11 +296,19 @@ def archive_members(path: Path) -> list[tuple[str, bool]]:
 
 def ships_ours(name: str, bundle: bool) -> bool:
     """True when this repo wrote the member: every one in a wheel or sdist, only some in a bundle."""
-    if not bundle:
+    if not bundle or name == _OWN_SCRIPT:
         return True
     if _OWN_PACKAGE.match(name):
         return not _OWN_WHEEL_SBOMS.match(name)
     return name not in _INVENTORIES and not name.startswith(_THIRD_PARTY_ROOTS)
+
+
+def is_bundle(path: Path) -> bool:
+    """A tar with a bundle's identity file at its root. A wheel is a zip and an sdist has PKG-INFO."""
+    if zipfile.is_zipfile(path):
+        return False
+    names = {name for name, _ in archive_members(path)}
+    return BUNDLE_MARK in names and "PKG-INFO" not in names
 
 
 def _member_text(read: Callable[[], bytes | None], _name: str) -> str | None:
@@ -310,7 +319,7 @@ def archive_findings(paths: Iterable[Path], rules: Rules) -> list[Finding]:
     """The path check on every member, and the markers on the text of each file this repo ships."""
     out: list[Finding] = []
     for path in paths:
-        bundle = any(name == BUNDLE_MARK for name, _ in archive_members(path))
+        bundle = is_bundle(path)
         for name, is_dir, read in walk_archive(path):
             if denied_by(name, rules.deny, is_dir):
                 out.append(Finding(name, "A", DENY_PATH, 0))
