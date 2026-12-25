@@ -298,6 +298,7 @@ def compile(
     checks_passed = list(plan.plan_compile.checks_passed)
     checks_skipped = list(plan.plan_compile.checks_skipped)
     warning_count = len(plan.plan_compile.warnings)
+    relationships = _shown_relationships(validated)
 
     if state.mode is OutputMode.json:
         payload: dict = {
@@ -314,6 +315,8 @@ def compile(
         }
         if out is not None:
             payload["artifact"] = {"path": str(out), "format": out_format}
+        if relationships:
+            payload["relationships"] = relationships
         if explain:
             payload["tables"] = tables_info
             payload["ordering"] = [
@@ -338,6 +341,7 @@ def compile(
     state.console.print(accent(f"Compile: {config_path.name}"))
     state.console.print()
 
+    _render_relationships(state, relationships)
     if explain:
         _render_explain(state, tables_info, plan, generation)
     else:
@@ -498,6 +502,44 @@ def _shown_generation(info: dict | None) -> dict | None:
             for n in info["order"]
         ],
     }
+
+
+def _shown_relationships(config: dict) -> list[dict]:
+    """Each declared relationship's parent, children and orphan policy, names display-safe."""
+
+    def end(side: dict) -> dict:
+        return {
+            "table": shown(str(side["table"])),
+            "columns": [shown(str(c)) for c in side["columns"]],
+        }
+
+    return [
+        {
+            "parent": end(relationship["parent"]),
+            "children": [end(child) for child in relationship["children"]],
+            "orphan_policy": str(relationship["orphan_policy"].value)
+            if hasattr(relationship["orphan_policy"], "value")
+            else str(relationship["orphan_policy"]),
+        }
+        for relationship in config.get("relationships") or []
+    ]
+
+
+def _render_relationships(state, relationships: list[dict]) -> None:
+    """One line per parent and child pair: `parent(columns) -> child(columns)`."""
+    if not relationships:
+        return
+    state.console.print(accent("Relationships:"))
+    for relationship in relationships:
+        parent = relationship["parent"]
+        for child in relationship["children"]:
+            line = (
+                f"  {parent['table']}({', '.join(parent['columns'])}) -> "
+                f"{child['table']}({', '.join(child['columns'])})  "
+                f"orphans: {relationship['orphan_policy']}"
+            )
+            state.console.print(line, markup=False, highlight=False, soft_wrap=True)
+    state.console.print()
 
 
 def _render_explain(state, tables_info: list[dict], plan, generation: dict | None) -> None:
