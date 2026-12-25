@@ -158,6 +158,13 @@ def test_a_listing_that_lags_does_not_give_a_second_draft(gh, tmp_path) -> None:
     assert set(_host().list(VERSION)) == {"a", "b"}
 
 
+def test_a_listed_release_that_cannot_be_viewed_is_not_created_again(gh, tmp_path) -> None:
+    gh.seed()
+    gh.set(fail=["view"])
+    assert _code(_host().put_new, VERSION, "a", _file(tmp_path)) == "release_tool_failed"
+    assert set(gh.verbs()) == {"view"}
+
+
 def test_a_token_that_cannot_write_creates_and_uploads_nothing(gh, tmp_path) -> None:
     # GitHub hides the draft from such a token in both lookups, and refuses its create.
     gh.seed(("a", b"bytes"))
