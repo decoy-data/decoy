@@ -12,7 +12,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from packaging_tools import release_net
 from tests.unit.release._sign_fixture import private_pem
-from tests.unit.release.pipeline import _doc_fixture as fix
+from tests.unit.release.pipeline.documents import _doc_fixture as fix
 
 from decoy.distribution import signing
 

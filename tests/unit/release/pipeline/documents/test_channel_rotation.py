@@ -14,8 +14,8 @@ from packaging_tools.verified_install import StepFailed
 from tests.unit.release._rel_loader import load_rel
 from tests.unit.release._set_fixture import rotate
 from tests.unit.release._sign_fixture import private_pem
-from tests.unit.release.pipeline import _doc_fixture as fix
 from tests.unit.release.pipeline._channel_fixture import pin_rotation_prior
+from tests.unit.release.pipeline.documents import _doc_fixture as fix
 
 from decoy.distribution import signing
 

@@ -9,8 +9,8 @@ import json
 import pytest
 from packaging_tools import release_inventory
 from packaging_tools.verified_install import StepFailed
-from tests.unit.release.pipeline import _doc_fixture as fix
 from tests.unit.release.pipeline._channel_fixture import NOW, document, refusal
+from tests.unit.release.pipeline.documents import _doc_fixture as fix
 
 from decoy.distribution import signing
 from decoy.distribution import version_document as vd

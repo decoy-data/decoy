@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 from packaging_tools import release_inventory, release_net
-from tests.unit.release.pipeline import _doc_fixture as fix
+from tests.unit.release.pipeline.documents import _doc_fixture as fix
 
 from decoy.distribution import release_identity
 

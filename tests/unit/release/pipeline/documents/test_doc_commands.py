@@ -10,13 +10,11 @@ import pytest
 from packaging_tools import channel_document, release_evidence, release_net
 from packaging_tools.release_expectations import PriorChannel
 from tests.unit.release._sign_fixture import private_pem
-from tests.unit.release.pipeline import _doc_fixture as fix
 from tests.unit.release.pipeline._channel_fixture import NOW, signature
+from tests.unit.release.pipeline.documents import _doc_fixture as fix
 
 from decoy.distribution import signing
 
-EPOCH = int(NOW.timestamp())
-ARTIFACTS = {"linux-x86_64": {"url": "https://a.test/b", "sha256": "0" * 64, "sig": "s"}}
 OTHER = {"linux-x86_64": {"url": "https://a.test/c", "sha256": "1" * 64, "sig": "s"}}
 
 
