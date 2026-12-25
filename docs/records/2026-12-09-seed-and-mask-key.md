@@ -163,7 +163,7 @@ already set the flag.
 
 ## The four questions, answered
 
-The first version of this record left four calls open. A review of them was asked for by the owner and
+The first version of this record left four calls open. At the request of the owner they were reviewed and
 answered on 2026-12-09. The answers below set the scope of row KEY-ONE. Where an answer changes the
 proposal table above, the answer wins.
 

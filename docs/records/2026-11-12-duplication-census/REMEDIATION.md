@@ -179,7 +179,7 @@ C before REL-GATE, G as soon as a builder is free, E and F as filler between row
 |---|---|---|---|---|
 | G1 | EP-3 | The draw-site catalog stores `file:line`, so every edit that shifts a line in generation code edits the catalog (seen in `937d9e53`, `1e8739ae`, `24796b0f`, `45533490`, `6bdd4840`, `cfef8a6e`) | `E:execution/native/_draw_sites_gen.py:21-376` (16 `call_site` strings) | Key by `module:function` or a `# DRAW-SITE <id>` marker checked by the pinned test |
 | G2 | EP-5 | Every engine release hand-edits two 64-hex fingerprints; releases are daily (rule 5.2.4) | `E:quality/dp_provenance.py:273` (`_CERTIFIED_STACKS`) | `scripts/release/cut-release.sh` writes the row; keep `tests/sentry/test_dp_lock_row.py` |
-| G3 | EP-6 | Every new reason code hand-bumps `REGISTRY_VERSION` | `E:reasons/_registry.py:27` | Already planned: REG-RELEASE E2 (row 8), waiting on open question R1 |
+| G3 | EP-6 | Every new reason code hand-bumps `REGISTRY_VERSION` | `E:reasons/_registry.py:27` | Already planned: REG-RELEASE E2 (row 8), waiting on the answer from the owner to question R1 |
 
 ---
 

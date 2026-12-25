@@ -434,7 +434,7 @@ A fact check on 2026-12-10 of the first draft led to these fixes:
 - E4: the dated review supplements the "CLI V1 has shipped" trigger. X3a first is an open question.
 - E5: the CLI half of bucket publication is open; the memory rule is recorded for cycles only.
 - E6: support for a newly certified interpreter is a minor, not a patch.
-- E7: Windows signing is closed (2026-12-04). The row 90a image check (decided 2026-11-08) is an open
+- E7: Windows signing is closed (2026-12-04). The row 90a image check was decided on 2026-11-08; whether to keep it is an open
   question. The security channel exists; the commercial contact is missing.
 - E8: five SDK consumers are not established.
 
