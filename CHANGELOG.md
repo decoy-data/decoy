@@ -29,6 +29,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **The `output` help topic names the commands that lack `--json`, `--quiet` or `--verbose` (QA-EXIT-1).** It said every command takes all three. No flag changes.
 - **The guide and checklist say what a withheld free-text column generates (QA-GEN-2).** A `statistical` column on it writes filler text of the recorded lengths and is not refused. Its snapshot entry holds length statistics only, so there are no withheld values to refuse over.
 - **`decoy report diff` exits 4 when it finds differences (QA-TRUST-1).** **Breaking:** it used to exit 0 whether or not the two runs differed, so a CI step could not gate on it. It now exits 0 only when neither the manifests nor the data differ. A script that treats a non-zero exit as a failure of the command must accept 4.
 - **Engine repin to `decoy-engine==0.28.22` (`v0.28.22`).** The pin moves from 0.28.21. A run whose linked tables do not fit in memory now uses less of it, and masked values do not change. When a full disk or too little memory stops the reading of the linked keys, `decoy run` now says so: a full disk reads `run failed (No space left on device).` (exit 3), and too little memory reads `the run ran out of memory.` with exit 5 in place of 3. That holds for an operating-system, Arrow or DuckDB memory error. **Breaking:** DuckDB 1.5.0 is now the lowest supported version.

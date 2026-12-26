@@ -27,7 +27,10 @@ __all__ = ["library_app"]
 
 library_app = typer.Typer(
     name="library",
-    help="The project's local record library: where it lives, and whether it is sound.",
+    help=(
+        "The project's local record library: where it lives, and whether it is sound. "
+        "No library command takes --quiet or --verbose; only list, show and diff take --json."
+    ),
     no_args_is_help=True,
 )
 
