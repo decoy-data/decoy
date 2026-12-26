@@ -102,6 +102,27 @@ def test_run_ids_and_timestamps_in_result_files_are_ignored() -> None:
     assert i3_repeat.compare(one, two)  # as plain data they differ
 
 
+def _envelope(**result: object) -> dict[str, object]:
+    route = {"execution_mode": "chunked", "route_reason": "x"}
+    return {"result": {"status": "succeeded", "exit_code": 0, "route": route, **result}}
+
+
+def test_results_are_compared_on_their_stable_fields_only() -> None:
+    one = _envelope(invocation_id="a", timings={"elapsed_s": 1.0})
+    two = _envelope(invocation_id="b", timings={"elapsed_s": 2.0})
+    assert i3_repeat.compare_results(one, two) == []
+    for changed in ({"status": "failed"}, {"exit_code": 1}, {"route": {"execution_mode": "other"}}):
+        found = i3_repeat.compare_results(one, _envelope(**changed))
+        assert [v.kind for v in found] == ["differs"]
+
+
+def test_a_stable_field_missing_from_both_results_is_flagged() -> None:
+    bare = _envelope(route={})
+    found = i3_repeat.compare_results(bare, bare)
+    assert [(v.coordinate, v.kind) for v in found] == [("route.execution_mode/-/-", "missing")]
+    assert len(i3_repeat.compare_results(None, None)) == len(i3_repeat.STABLE_FIELDS)
+
+
 def test_each_promise_cites_a_docs_line() -> None:
     assert all(v.startswith("docs/cli-reference.md:") for v in i3_repeat.PROMISES.values())
 

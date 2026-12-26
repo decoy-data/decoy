@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import signal
+import subprocess
 import sys
 import textwrap
 import threading
@@ -18,7 +19,7 @@ from pathlib import Path
 
 import psutil
 import pytest
-from scripts.bench import _supervise as sup
+from scripts.bench import supervise as sup
 
 CAPACITY = frozenset({"memory_budget_exceeded", "ooc_budget_too_small"})
 MB = 1024 * 1024
@@ -310,3 +311,42 @@ def test_the_default_registry_is_the_engines_own():
 def test_a_mixed_set_of_runs_classifies_each_one():
     states = [sup.classify(r) for r in (_run(0), _run(0), _run(3), _run(5), _run(0))]
     assert states == [sup.OK, sup.OK, sup.RUNTIME, sup.REFUSED, sup.OK]
+
+
+@pytest.mark.serial  # waits by the wall clock for a killed child to become a zombie
+@pytest.mark.parametrize("alive", [False, True])
+def test_a_refused_group_kill_passes_only_when_nothing_runs(monkeypatch, alive):
+    def refuse(pgid, sig):
+        raise PermissionError
+
+    child = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True
+    )
+    if not alive:
+        child.kill()  # not reaped yet, so the group holds one zombie
+        deadline = time.monotonic() + 5
+        while psutil.Process(child.pid).status() != psutil.STATUS_ZOMBIE:
+            assert time.monotonic() < deadline
+            time.sleep(0.02)
+    monkeypatch.setattr(sup.os, "killpg", refuse)
+    try:
+        if alive:
+            with pytest.raises(PermissionError):
+                sup._kill_group(child.pid)
+        else:
+            sup._kill_group(child.pid)
+    finally:
+        child.kill()
+        child.wait()
+
+
+def test_a_member_whose_state_is_hidden_counts_as_running(monkeypatch):
+    class Hidden:
+        def __init__(self, pid):
+            pass
+
+        def status(self):
+            raise psutil.AccessDenied
+
+    monkeypatch.setattr(sup.psutil, "Process", Hidden)
+    assert sup._group_alive(os.getpgid(0))

@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 from scripts.bench import _release as rel
-from scripts.bench import _supervise
 from scripts.bench import publish as pub
 from scripts.bench import scenarios as sc
+from scripts.bench import supervise
 from tests.unit.bench.publish_cases import (
     CAMPAIGN,
     COMMIT,
@@ -29,7 +29,7 @@ from tests.unit.bench.publish_cases import (
 GOLDEN = Path(__file__).parent / "golden" / "publish.json"
 M1, M10 = "1M", "10M"
 H = "h1"
-CAPACITY = sorted(_supervise.default_capacity_codes())[0]
+CAPACITY = sorted(supervise.default_capacity_codes())[0]
 
 
 def cell_of(doc: dict, scenario: str, size: str, cls: str = "Medium", host: str = H) -> dict:
