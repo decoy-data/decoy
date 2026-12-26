@@ -38,14 +38,13 @@ def test_a_typed_path_stays_hidden(tmp_path: Path) -> None:
     [
         (SCHEMA + f"pipeline: {MARKER}\n", "pipelines"),
         (SCHEMA + f"pipelines:\n  - id: {MARKER.upper()}\n    path: p.yaml\n", "pipelines[0].id"),
-        (SCHEMA + PIPELINE + f"checks:\n  {MARKER}: 1\n", "checks"),
         (
             SCHEMA + PIPELINE + f"checks:\n  validation:\n    mode: {MARKER}\n",
             "checks.validation.mode",
         ),
         (f"version: 2\ntables:\n  - name: {MARKER}\n", "schema_version"),
     ],
-    ids=["misspelled_key", "upper_case_id", "unknown_nested_key", "bad_value", "pipeline_file"],
+    ids=["misspelled_key", "upper_case_id", "bad_value", "pipeline_file"],
 )
 def test_an_invalid_manifest_names_the_field_and_the_schema(
     tmp_path: Path, text: str, field: str
@@ -59,8 +58,14 @@ def test_an_invalid_manifest_names_the_field_and_the_schema(
 
 @pytest.mark.parametrize(
     "text",
-    [f"{MARKER}: [\n", SCHEMA + PIPELINE + f"{MARKER}: 1\n", f"- {MARKER}\n"],
-    ids=["not_yaml", "only_an_unknown_key", "not_a_mapping"],
+    [
+        f"{MARKER}: [\n",
+        SCHEMA + PIPELINE + f"{MARKER}: 1\n",
+        SCHEMA + PIPELINE + f"checks:\n  {MARKER}: 1\n",
+        SCHEMA + PIPELINE + "checks:\n  123456: 1\n",
+        f"- {MARKER}\n",
+    ],
+    ids=["not_yaml", "only_an_unknown_key", "unknown_nested_key", "number_key", "not_a_mapping"],
 )
 def test_an_invalid_manifest_with_no_schema_field_names_none(tmp_path: Path, text: str) -> None:
     repo = make_repo(tmp_path / "repo")
@@ -80,3 +85,14 @@ def test_a_valid_manifest_prints_no_reason(tmp_path: Path) -> None:
     repo = make_repo(tmp_path / "repo")
     write(repo, MANIFEST_NAME, ci_manifest())
     assert "decoy-ci/v1 manifest" not in ci_check(repo).stderr
+
+
+@pytest.mark.parametrize(
+    "key", ["pipelines[123456]", "pipelines[" + "9" * 5000 + "]", "checks.validation"]
+)
+def test_a_key_that_looks_like_a_location_is_never_repeated(tmp_path: Path, key: str) -> None:
+    repo = make_repo(tmp_path / "repo")
+    write(repo, MANIFEST_NAME, SCHEMA + PIPELINE + f'"{key}": 1\n')
+    stderr = _refused(repo)
+    assert "not a valid decoy-ci/v1 manifest." in stderr
+    assert "field:" not in stderr

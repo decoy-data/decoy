@@ -18,7 +18,7 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any, get_args, get_origin
 
 import yaml
 from pydantic import BaseModel, ValidationError
@@ -32,6 +32,8 @@ MAX_MANIFEST_BYTES = 1024 * 1024
 SCHEMA_ID = "https://github.com/decoy-data/decoy/blob/main/docs/schemas/decoy-ci-v1.schema.json"
 # One part of a problem location such as `pipelines[0].id`: a list index or a name.
 _LOCATION_PART = re.compile(r"\[(\d+)\]|([^.\[\]]+)")
+# The problem types whose location ends in a key of the file, not of the schema.
+_FILE_KEY_PROBLEMS = frozenset({"extra_forbidden", "invalid_key"})
 
 _ALLOWED_TAGS = frozenset(
     f"tag:yaml.org,2002:{t}" for t in ("str", "int", "float", "bool", "null", "map", "seq")
@@ -74,21 +76,31 @@ def _model_in(annotation: object) -> type[BaseModel] | None:
     return next((m for a in get_args(annotation) if (m := _model_in(a)) is not None), None)
 
 
+def _is_list(annotation: object) -> bool:
+    return get_origin(annotation) is tuple or any(_is_list(a) for a in get_args(annotation))
+
+
 def _schema_field(exc: ValidationError) -> tuple[str | int, ...]:
     """Where the first problem sits, spelled only with the schema's own field names and list
-    indexes. A location stops at the first part the schema does not declare, so a key from the
-    file is never repeated. Empty when no problem names a declared field."""
+    indexes. A problem about a key the file chose (an unknown or a non-text key) is skipped:
+    its location holds that key. The schema has no free-form mapping, so every other location
+    is made of schema names and list positions. Empty when none names a declared field."""
     from decoy_engine.safe_output import validation_problems
 
     for problem in validation_problems(exc):  # names and locations only, never input
+        if problem.code in _FILE_KEY_PROBLEMS:
+            continue
         model: type[BaseModel] | None = CiManifest
         parts: list[str | int] = []
+        in_list = False
         for index, name in _LOCATION_PART.findall(problem.location):
-            if index and parts:
+            if index and in_list:
                 parts.append(int(index))
+                in_list = False
             elif name and model is not None and name in model.model_fields:
+                annotation = model.model_fields[name].annotation
                 parts.append(name)
-                model = _model_in(model.model_fields[name].annotation)
+                model, in_list = _model_in(annotation), _is_list(annotation)
             else:
                 break
         if parts:
