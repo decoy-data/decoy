@@ -191,6 +191,17 @@ def test_output_is_captured_and_capped():
     assert run.stderr == "oops"
 
 
+def test_the_callers_hook_runs_while_the_child_does(tmp_path):
+    seen = tmp_path / "seen"
+    child = _py(f"""
+        import pathlib, time
+        while not pathlib.Path({str(seen)!r}).exists():
+            time.sleep(0.01)
+    """)
+    run = sup.supervise(child, timeout_s=60, interval_s=0.02, on_sample=seen.touch)
+    assert run.returncode == 0
+
+
 def test_a_missing_program_is_a_launch_failure():
     run = sup.supervise(["/no/such/program-xyz"], timeout_s=5)
     assert run.launch_error
