@@ -24,6 +24,7 @@ WRITE_MODE = re.compile(r"[wax+]")
 OS_WRITERS = {"open", "fdopen", "replace", "rename", "truncate", "write", "link", "symlink"}
 PATH_WRITERS = {"write_text", "write_bytes", "touch"}
 WHOLE_MODULES = {"tempfile", "shutil"}
+ARCHIVE_WRITERS = {"extract", "extractall"}  # zip and tar members written to disk
 FRAME_WRITERS = {"to_csv", "to_parquet", "to_json", "to_pickle", "write_csv", "write_parquet"}
 SQL_WRITE = re.compile(r"\bCOPY\b.*\bTO\b|\bEXPORT\s+DATABASE\b", re.I | re.S)
 PRIVATE_IMPORT = re.compile(r"^(decoy|decoy_engine)(\.\w+)*\._\w+")
@@ -151,7 +152,7 @@ def write_sites(source: str, relpath: str = "<snippet>") -> list[str]:
                     found.append(f"{line}: .open() for write")
                 elif owner in WHOLE_MODULES:
                     found.append(f"{line}: {owner}.{fn.attr}")
-                elif fn.attr in PATH_WRITERS | FRAME_WRITERS:
+                elif fn.attr in PATH_WRITERS | FRAME_WRITERS | ARCHIVE_WRITERS:
                     found.append(f"{line}: .{fn.attr}()")
                 elif fn.attr == "urlretrieve":
                     found.append(f"{line}: urlretrieve")
@@ -249,6 +250,8 @@ def test_no_qa_module_imports_a_private_product_module() -> None:
         "shutil.copyfile(a, b)",
         "shutil.move(a, b)",
         "df.to_csv(p)",
+        "archive.extractall()",
+        "archive.extract(member, folder)",
         "df.to_parquet(p)",
         "urllib.request.urlretrieve(u, p)",
         "from shutil import copy",
