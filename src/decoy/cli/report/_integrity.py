@@ -142,13 +142,10 @@ def _integrity(
     check can use the source to grade what its detectors find. With --config
     it also compares the masked columns of the config's first table with the
     source, row by row: an unchanged cell under redact fails, under another
-    masking strategy it warns. Redact on a composite column or with a `when`
-    condition only warns here. A foreign key child is compared only if a
-    parent column is masked, and then only warns. Cells the CSV reader takes
-    as missing (empty, NA, NULL and the like) and cells that already hold the
-    redaction text are skipped. If the row counts differ, only an
-    unconditional redact column is checked, for source values anywhere in
-    it.
+    masking strategy it warns. Redact on a composite column, with a `when`
+    condition or on a foreign key child only warns here. Empty cells are not
+    compared. If the row counts differ, only an unconditional redact column
+    is checked, for source values anywhere in it.
 
     Distinct from `report verify` (manifest fingerprint-drift): integrity is
     post-mask residual-PII / FK / policy on a masked file plus --source.

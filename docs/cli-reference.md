@@ -1906,13 +1906,10 @@ pipeline; this verb runs the same checks standalone. The residual PII
 check can use the source to grade what its detectors find. With --config
 it also compares the masked columns of the config&#x27;s first table with the
 source, row by row: an unchanged cell under redact fails, under another
-masking strategy it warns. Redact on a composite column or with a `when`
-condition only warns here. A foreign key child is compared only if a
-parent column is masked, and then only warns. Cells the CSV reader takes
-as missing (empty, NA, NULL and the like) and cells that already hold the
-redaction text are skipped. If the row counts differ, only an
-unconditional redact column is checked, for source values anywhere in
-it.
+masking strategy it warns. Redact on a composite column, with a `when`
+condition or on a foreign key child only warns here. Empty cells are not
+compared. If the row counts differ, only an unconditional redact column
+is checked, for source values anywhere in it.
 
 Distinct from `report verify` (manifest fingerprint-drift): integrity is
 post-mask residual-PII / FK / policy on a masked file plus --source.
@@ -2019,9 +2016,7 @@ Examples:
 
   decoy report diff a.json b.json --require-data
     Hard-fail (exit 1) if an output file of a table that both manifests list
-    cannot be read, instead of degrading to manifest-level only. A table that
-    only one manifest lists counts as a difference (exit 4), even if its file
-    is gone.
+    cannot be read, instead of degrading to manifest-level only.
 
 What diff compares at the MANIFEST level (always):
   - Pipeline fingerprint change.

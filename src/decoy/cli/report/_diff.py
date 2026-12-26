@@ -34,9 +34,7 @@ Examples:
 
   decoy report diff a.json b.json --require-data
     Hard-fail (exit 1) if an output file of a table that both manifests list
-    cannot be read, instead of degrading to manifest-level only. A table that
-    only one manifest lists counts as a difference (exit 4), even if its file
-    is gone.
+    cannot be read, instead of degrading to manifest-level only.
 
 What diff compares at the MANIFEST level (always):
   - Pipeline fingerprint change.
