@@ -77,14 +77,19 @@ def test_a_limit_is_kept_in_whole_pages() -> None:
     assert not scope.holds
 
 
-def test_a_source_value_in_the_notice_does_not_reach_the_record(node: Path) -> None:
+@pytest.mark.parametrize(("stated", "word"), [("90210", "captures"), ("090210", "memory-notice")])
+def test_a_source_value_in_the_notice_does_not_reach_the_record(
+    node: Path, stated: str, word: str
+) -> None:
     (node / "tier/patients.csv").write_text("ZIP\n90210\n")
-    assert start(node, limited(NOTICE.format(limit=90210))) == 1
-    assert "burst-captures" in failed(node)
+    assert start(node, limited(NOTICE.format(limit=stated))) == 1
+    assert f"burst-{word}" in failed(node)
     assert "90210" not in (node / "work" / run.RESULTS).read_text()
 
 
-@pytest.mark.parametrize("count", ["-4096", "+4096", "4,096", "4096.5", "9" * 5000, "4096 of 8192"])
+@pytest.mark.parametrize(
+    "count", ["-4096", "+4096", "4,096", "4096.5", ".5", "04096", "9" * 5000, "4096 of 8192"]
+)
 def test_only_three_plain_counts_are_read(count: str) -> None:
     assert _memory.notice_host_limit(NOTICE.format(limit="4096") + "\n") == 4096
     assert _memory.notice_host_limit(NOTICE.format(limit=count) + "\n") is None

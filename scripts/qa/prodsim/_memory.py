@@ -24,7 +24,8 @@ from scripts.bench.supervise import Supervised
 NOTICE_PREFIX = "Memory fit not proven:"
 TOO_TIGHT = "setup: memory limit too tight"
 _READ_TIMEOUT_S = 5
-_COUNT = re.compile(r"[0-9]{1,19}")  # what a 64-bit byte count can need
+# A 64-bit byte count as `str` writes it. A padded one would read as a number the sweep did not see.
+_COUNT = re.compile(r"0|[1-9][0-9]{0,18}")
 _KILLED = (-signal.SIGKILL, 128 + signal.SIGKILL)  # the job itself, or a shell's word for it
 
 
@@ -88,8 +89,8 @@ def notice_host_limit(stderr: str) -> int | None:
     notices = [line for line in stderr.splitlines() if line.startswith(NOTICE_PREFIX)]
     if len(notices) != 1:
         return None
-    # A number is taken with its sign and its separators, so `-7`, `1,024` or `7.5` is not a count.
-    numbers = [word.rstrip(".,") for word in re.findall(r"[-+]?[0-9][0-9.,]*", notices[0])]
+    # A number is taken with its sign and its separators, so `-7`, `1,024` or `.5` is not a count.
+    numbers = [word.rstrip(".,") for word in re.findall(r"[-+.,]*[0-9][0-9.,]*", notices[0])]
     if len(numbers) != 3 or not all(map(_COUNT.fullmatch, numbers)):
         return None
     return int(numbers[2])
