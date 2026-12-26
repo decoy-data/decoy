@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -250,7 +251,7 @@ def test_the_summary_says_once_that_the_run_is_not_the_latest(
     text = " ".join(result.output.split())
     assert text.count(CODE) == 1
     assert "Warnings: 1" in text
-    assert LATER_ID in result.output.replace("\n", "")
+    assert LATER_ID in re.sub(r"[│\s]", "", result.output)  # the card folds a long path
     assert latest(root) == LATER_ID
 
 
@@ -342,8 +343,9 @@ def test_the_stage_is_opened_with_the_delivery_wait_and_the_one_order(tmp_path: 
     ]
 
 
-def test_explain_knows_the_code() -> None:
-    result = CliRunner().invoke(app, ["explain", CODE])
+@pytest.mark.parametrize("name", [CODE, "overlapping-runs"])
+def test_explain_knows_the_code_and_the_topic(name: str) -> None:
+    result = CliRunner().invoke(app, ["explain", name])
     assert result.exit_code == 0, result.output
     assert "LATEST" in result.output
 
