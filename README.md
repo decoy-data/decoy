@@ -221,7 +221,7 @@ Constants and the order (`PRECEDENCE`) live in `decoy.cli.exit_codes`.
 
 - [docs/install.md](docs/install.md): install, upgrade, rollback, offline and uninstall.
 - [docs/cli-reference.md](docs/cli-reference.md): every command and flag, generated from the CLI.
-- [docs/guides/shape-and-privacy/](docs/guides/shape-and-privacy/README.md): check what shape masking kept, fit and generate look-alike data, read fidelity reports, and use the differential-privacy fit.
+- [docs/guides/shape-and-privacy/](docs/guides/shape-and-privacy/README.md): check what shape masking kept, fit and generate look-alike data, read fidelity reports, and read how the differential-privacy fit works (no install is certified for it yet).
 - [docs/guides/telemetry/README.md](docs/guides/telemetry/README.md): the opt-in trace export and what it sends.
 - [docs/library.md](docs/library.md) and [docs/project-layout.md](docs/project-layout.md): the record library and the project folder layout.
 - [docs/ROADMAP.md](docs/ROADMAP.md): the one roadmap for CLI 1.0.0 and the platform.

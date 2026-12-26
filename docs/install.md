@@ -29,8 +29,8 @@ installs `decoy-cli[all,otel]`, the `en_core_web_sm` model wheel, `decoy-engine`
 runtime locks are compiled from `pyproject.toml` with `--extra all --extra otel`
 (`scripts/dev/lock.sh`, `compile_release`). So one install gives every listed package set, with no
 second install step and no network call at first use. Differential-privacy fits are the exception:
-they also need a certified environment, and the bundle is not one (see [Differential-privacy
-fits](#differential-privacy-fits)):
+they also need a package set that the engine certifies, and no install has one today (see
+[Differential-privacy fits](#differential-privacy-fits)):
 
 | Package set | In the bundle | What it is for |
 | --- | --- | --- |
@@ -542,16 +542,15 @@ python -m pip install -e './decoy[otel]'
 
 ## Differential-privacy fits
 
-The bundle holds every package set above, but a DP fit (`decoy fit --epsilon`) also needs an
-environment the engine certifies. The engine checks the platform first, then the package set. Two
-refusals result (exit code 3, no data row read):
+`decoy fit --epsilon` refuses on every install today, the signed bundle included. A DP fit needs an
+environment the engine certifies, and the pinned engine certifies no CLI package set for Python 3.12
+yet. The engine checks the platform first, then the package set. Two refusals result (exit code 3,
+no data row read):
 
 - `dp_platform_uncertified`: the host is not Linux x86-64 with glibc and CPython. The `linux-aarch64`
   and `macos-arm64` bundles always stop here.
-- `dp_stack_uncertified`: the platform is certified but the installed package set is not the
-  certified one. The `linux-x86_64` bundle stops here, because it holds more packages than the
-  certified set.
+- `dp_stack_uncertified`: the platform is certified but the installed package set is not. The
+  `linux-x86_64` bundle stops here.
 
-Run DP fits from the certified environment on
-[page 4 of the shape and privacy guide](guides/shape-and-privacy/04-differential-privacy.md).
-Fits without `--epsilon` work on every bundle.
+[Page 4 of the shape and privacy guide](guides/shape-and-privacy/04-differential-privacy.md) gives
+the rules for DP fits. Fits without `--epsilon` do not need a certified environment.

@@ -67,9 +67,8 @@ as delivered.
   certified platform the stack check runs next: the `otel` extra adds five packages (the
   OpenTelemetry API, SDK, semantic conventions, proto and OTLP common packages), the engine
   fingerprints every installed package, and only the exact certified set passes, so the fit refuses
-  with `dp_stack_uncertified`. The `linux-x86_64` bundle stops there. Run DP fits from an
-  environment without the extra. The signed bundle has no certified DP environment today, so a DP
-  fit there refuses with or without the extra.
+  with `dp_stack_uncertified`. The `linux-x86_64` bundle stops there. No install is
+  certified today, so a DP fit refuses with or without the extra.
 - **A dead collector loses spans, silently.** Export runs on a background thread with one
   attempt per batch and no retry. If the collector is down, slow or refuses the data, the
   spans are dropped, nothing is logged, and the run still passes. The exit code, the `--json`
