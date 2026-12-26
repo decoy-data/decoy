@@ -204,7 +204,7 @@ prerequisites that lane steps wait for. "Needs first" is the only place that lis
 | FB-007 (fill) | 1.6 | none | none |
 | FB-033 | 1.8, as a row | none | none |
 | FB-054 (fill) | 1.8 | none | none |
-| Signing keys and upgrade path (release) | the Windows release or the release before it | none | none |
+| Signing keys and upgrade path (release) | the first release after 0.1.0 | none | none |
 | Contract, strategy and reference pages behind the code (docs) | the launch documentation update, step 3b | none | none |
 | Text splice kernel limits (engine native) | the speed program, before the final benchmark sweep | none | none |
 | Sentry scanners miss aliases and dynamic forms (tests) | fix release fill, beside the TNR rows | none | none |

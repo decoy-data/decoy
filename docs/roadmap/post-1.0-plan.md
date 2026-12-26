@@ -24,7 +24,7 @@ Every item has one bucket:
 
 | Bucket | Meaning |
 |---|---|
-| Before 1.0 freeze | Would be 2.0 if it shipped after 0.1.0, but can be done now. It is a 0.1.0 row in a group file. |
+| Before 1.0 freeze | Would be 2.0 if it shipped after the stable 1.0, but can be done before it. The ones done for 0.1.0 were 0.1.0 rows in a group file. |
 | 1.x minor | Adds a command, flag, option, format or feature, or turns a refusal into a success. Every existing valid config and run still gives the same result. |
 | 1.x patch | A fix or an internal cleanup with no user-visible change. |
 | 2.0 | Removes or renames a public name, changes a default output or the determinism of an existing config, changes the meaning of an exit code or reason, or drops an old config key or report tag. |

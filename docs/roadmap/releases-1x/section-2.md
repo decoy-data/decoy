@@ -57,7 +57,7 @@ lanes, which exist once the Windows runner (row 6) is in place.
 
 Policy items (findings E6, E7 and E8). They cost no slices in a minor:
 
-- Support window: security fixes go to the newest minor and the minor before it.
+- Support window: security fixes go to the newest planned release and the planned release before it.
 - Windows signing is decided (decided 2026-12-04). Windows ships in a later 0.1.x release without a code-signing
   certificate. The install docs explain how to check the Ed25519 bundle signature. There is no new
   decision.

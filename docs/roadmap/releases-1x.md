@@ -629,7 +629,7 @@ keeps the old one on disk, and can go back with `decoy upgrade --version`. Every
 |---|---|---|
 | Config schema additive only | A config valid in 1.x loads and gives the same result in every later 1.x. New keys are optional. | [post-1.0-plan.md](post-1.0-plan.md); `E:docs/compatibility-contract.md` sections 3.4 and 4.1 |
 | Exit codes and reason strings stable | An exit code keeps its meaning. The reason registry is append-only. | [post-1.0-plan.md](post-1.0-plan.md); [2.0-holding.md](2.0-holding.md) |
-| Report tags versioned | A new report shape is a new tag. A reader for every tag 0.1.0 writes stays. | `E:docs/compatibility-contract.md` sections 3.1 and 4.2 |
+| Report tags versioned | A new report shape is a new tag. From the stable 1.0 on, a reader for every tag stays. | `E:docs/compatibility-contract.md` sections 3.1 and 4.2 |
 | The engine compatibility contract | Artifact formats, the vault, determinism and Faker data within a major, the public API, disguises. | `E:docs/compatibility-contract.md` sections 3, 4 and 8 |
 
 Three points these rules do not cover yet (found 2026-11-18 by #321):
@@ -638,7 +638,7 @@ Three points these rules do not cover yet (found 2026-11-18 by #321):
    resume store, a scan set, a risk-utility report). Write it only when the new feature is used, and
    make an older 1.x refuse an unknown version with a coded reason.
 2. **Later engine code already on main ships in 0.1.0.** Engine slices of 1.x rows that merge before the
-   freeze (F16 E2a, F23 E1 and E2, F10 E1 and E2) are in the engine that 0.1.0 pins. Each must stay
+   engine release that 0.1.0 pins (F16 E2a, F23 E1 and E2, F10 E1 and E2) ship with 0.1.0. Each must stay
    unreachable from the frozen surface, or be added to the frozen surface map on purpose at REL-GATE
    (row 93). Dark landing (decision 6) is the same case after 0.1.0.
 3. **The local record library is a stored format.** 1.0 freezes the record layout under `.decoy/` (row

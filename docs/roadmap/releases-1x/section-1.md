@@ -25,7 +25,7 @@ In order:
 5. The patch entries of the corrective backlog, by theme, when a builder is free. Four themes and one
    warning are placed here (decided 2026-12-11; slots and order are in the [placement table](section-5.md#corrective-themes-placed-elsewhere)):
    - Signing keys and upgrade path ([corrective/release.md](../corrective/release.md)): the first upgrade
-     a user does is the first Windows release, and a broken upgrade path locks users out.
+     a user does is the first release after 0.1.0, and a broken upgrade path locks users out.
    - The SCAN-DELIMITER warning ([scan](../groups/scan.md)): `decoy scan` and `decoy init` warn on
      stderr when a delimited file reads as one column whose header holds `;`, a tab or a vertical bar.
      A new stderr warning is not a contract change. The `--delimiter` flag is placed, see the [placement table](section-5.md#corrective-themes-placed-elsewhere).

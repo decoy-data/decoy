@@ -101,7 +101,8 @@ The day-to-day steps follow.
 6. **Three release buckets** (decided 2026-11-18). 0.1.0 is the 0.1.0 tables. Anything that does not break
    the contract is 1.x, planned as themed minors (one headline group from Later plus what fits a fixed
    time budget). Anything that breaks the contract is 2.0 and waits in
-   [roadmap/2.0-holding.md](roadmap/2.0-holding.md). The contract and the tests that decide are in
+   [roadmap/2.0-holding.md](roadmap/2.0-holding.md). The contract binds from the stable 1.0: before it, a
+   0.1.x release may make a break that the changelog names. The contract and the tests that decide are in
    [roadmap/post-1.0-plan.md](roadmap/post-1.0-plan.md). The labels "v1+" and "V2" are retired (decided
    2026-11-22): built or planned branch work under them is 1.x, and
    [roadmap/releases-1x.md](roadmap/releases-1x.md) gives each item its 1.x id, category and release.
@@ -168,7 +169,7 @@ Platform V1 has its own track, in four phases: [roadmap/platform-v1.md](roadmap/
 | [roadmap/platform-parked.md](roadmap/platform-parked.md) | the platform rows written before the pause, kept until triage re-checks them |
 | [roadmap/post-1.0-plan.md](roadmap/post-1.0-plan.md) | the compatibility rule: what breaks the contract (2.0) and what does not (1.x) |
 | [roadmap/2.0-holding.md](roadmap/2.0-holding.md) | 2.0: accepted breaks, items that are 2.0 only if built the breaking way, and what is fixed for the life of 1.x |
-| [roadmap/releases-1x.md](roadmap/releases-1x.md) | the 1.x program: old V1+ and V2 work with 1.x ids, categories, landing steps and decisions; the five 1.x sections and the order of releases 0.1.1 to 1.13 (per-release detail in [roadmap/releases-1x/](roadmap/releases-1x/section-1.md), one file per section) |
+| [roadmap/releases-1x.md](roadmap/releases-1x.md) | the 1.x program: old V1+ and V2 work with 1.x ids, categories, landing steps and decisions; the five 1.x sections and the order of releases 0.1.1 to 0.1.5 and themes 1.6 to 1.13 (per-release detail in [roadmap/releases-1x/](roadmap/releases-1x/section-1.md), one file per section) |
 | [roadmap/no-guessing.md](roadmap/no-guessing.md) | the 1.x program to remove pandas, retire legacy paths and stop run-time type inference: census, row sequence with status, end-state checks |
 | [roadmap/expr-engine.md](roadmap/expr-engine.md) | proposal for row EXPR-ENGINE: compile `formula`, `derived` and the group and window strategies to DuckDB SQL |
 | [roadmap/feature-backlog.md](roadmap/feature-backlog.md) | unscheduled additive features by area, with importance, size and wave tags; the expansion candidates are items here |

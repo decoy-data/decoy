@@ -45,7 +45,7 @@ Direction, decided 2026-12-10: generation and date levers that change output byt
 | A value the engine does not list | refused at validate, before any read, with `config.behavior_version_unknown`. The message names the newest version this engine lists and never echoes the submitted text |
 | `decoy init` | writes `behavior_version` with the newest version the engine lists, which is `"1.0"` in 0.1.1 |
 
-Versions are release names. A version exists only for a release that changed behavior (OQ-5).
+Versions are behavior names. `"1.0"` names the behavior of the first release, 0.1.0. A version exists only for a release that changed behavior (OQ-5).
 
 ### A.2 One list, one resolver
 
@@ -75,7 +75,7 @@ For a config with no key, and for the same config with `"1.0"`:
 
 Across a real engine upgrade the plan's engine version field changes, as it does today. Nothing else in the plan changes because of this key. Released artifacts keep the real version; only the golden tests fix it.
 
-Not promised: that a 0.1.0 engine accepts a pipeline that `decoy init` of 0.1.1 wrote. It refuses the unknown key on the validated route, which is the safe direction (OQ-19).
+Not promised: that the engine of CLI 0.1.0 accepts a pipeline that `decoy init` of 0.1.1 wrote. It refuses the unknown key on the validated route, which is the safe direction (OQ-19).
 
 ### A.5 The guard
 
@@ -133,7 +133,7 @@ BV-10 is characterization on main, in a tests-only PR before BV-E1.
 | BV-8 (CLI) | `decoy init CSV --preset generate`: the published pipeline generates its 120 rows; the engine's newest-version call happens once and its value reaches both builders (a spy) | resolve in each builder |
 | BV-9 (CLI) | `compile_output_no_key` is unchanged; the existing compile-hash test (`tests/e2e/test_compile_explain_command.py:371`) passes | none: the checker is the test |
 | BV-11 | parity of the returned `plan_hash`: the same job run with no key and with `"1.0"` returns the same physical `plan_hash` in its execution metrics, on the unified slice and on the full-frame route | hash the captured config as it is |
-| BV-10 (main) | the engine at the base refuses a pipeline config with `global_settings.behavior_version` on the validated route. This is the documented result of running a 0.1.1 pipeline on a 0.1.0 engine | none: characterization |
+| BV-10 (main) | the engine at the base refuses a pipeline config with `global_settings.behavior_version` on the validated route. This is the documented result of running a 0.1.1 pipeline on the engine of CLI 0.1.0 | none: characterization |
 
 ## 7. Failure modes: class table
 
@@ -141,7 +141,7 @@ BV-10 is characterization on main, in a tests-only PR before BV-E1.
 |---|---|---|---|---|---|
 | 1 | Value-bearing output | the refusal text | fixed text; the submitted value is never echoed | BV-2 | echo the value |
 | 2 | Cleanup missing on an exit path | N/A: the refusal fires at validate, before any file or resource is opened | the refusal point | BV-2 asserts no read | N/A: nothing is opened to clean |
-| 3 | State that outlives its owner | a pipeline written by 0.1.1 `init`, run on a 0.1.0 engine | the old engine refuses the unknown key; documented | BV-10 | none in 0.1.1; Part B covers stored plans and snapshots |
+| 3 | State that outlives its owner | a pipeline written by 0.1.1 `init`, run on the engine of CLI 0.1.0 | the old engine refuses the unknown key; documented | BV-10 | none in 0.1.1; Part B covers stored plans and snapshots |
 | 4 | Route parity and silent fallback | the pipeline route, the pinned routes and the platform's admission call; the two builders of the generate preset; the converter beside `init` | the shared `compile_plan` is the choke point; one value for both builders; one unchanged dump for every renderer | BV-4, BV-5, BV-7, BV-8 | validate on one route |
 | 5 | Referential integrity | N/A: 0.1.1 gates no behavior, so no key or relationship path changes; a lever that touches keys answers this class in its own plan | none needed in 0.1.1 | BV-1 holds every hash | N/A: no key path is edited |
 | 6 | Untrusted input | the key in a config, or in a raw dict from any caller | checked against the closed tuple by `resolve`, first step of `compile_plan` | BV-2, BV-5 | accept any string |
@@ -156,7 +156,7 @@ BV-10 is characterization on main, in a tests-only PR before BV-E1.
 
 - An unlisted version: refused at validate, exit `EXIT_USAGE` (`src/decoy/cli/exit_codes.py:49`), before any read.
 - On every compile entry, the pinned ones and the platform's included: the same coded refusal, raised by `resolve` inside `compile_plan` (`E:plan/_compile.py:124`).
-- A 0.1.1 pipeline on a 0.1.0 engine: the old engine's unknown-key refusal (`E:config/_global_settings.py:112`).
+- A 0.1.1 pipeline on the engine of CLI 0.1.0: the old engine's unknown-key refusal (`E:config/_global_settings.py:112`).
 
 ### Routes
 
@@ -224,9 +224,9 @@ BV-10 (tests-only, on main), then BV-E1, then REL-A, then BV-C1 (section 5).
 
 ## 13. Questions
 
-- **OQ-5.** The key is `global_settings.behavior_version`; values are release names; a version exists only for a release that changed behavior. **Recommended: as written.**
+- **OQ-5.** The key is `global_settings.behavior_version`; values are behavior names, and `"1.0"` is the behavior of 0.1.0; a version exists only for a release that changed behavior. **Recommended: as written.**
 - **OQ-15.** An explicit `"1.0"` is left out of the hash and the plan, so it hashes like no key; the authored text keeps it. The other option hashes it; then `decoy init` gives a new project a different config hash than a hand-written config, and the generate plan carries the key twice. **Recommended: leave it out of the hash and the plan.**
-- **OQ-19.** A pipeline that 0.1.1 `decoy init` writes is refused by a 0.1.0 engine, because of the unknown key. **Recommended: accept, and say it in the release notes.** The other option is that `init` writes no key while the newest version is `"1.0"`, which breaks "init writes the newest version" for one release.
+- **OQ-19.** A pipeline that 0.1.1 `decoy init` writes is refused by the engine of CLI 0.1.0, because of the unknown key. **Recommended: accept, and say it in the release notes.** The other option is that `init` writes no key while the newest version is `"1.0"`, which breaks "init writes the newest version" for one release.
 - **OQ-20.** 0.1.1 ships the key with no second version and no version machinery; the first lever's plan builds Part B. **Recommended: yes.** OQ-6 (which version `decoy scan` and `decoy fit` use with no pipeline) moves to that plan, with the earlier recommendation: 0.1.0 behavior unless the option is given.
 
 ## 14. Pre-mortem
