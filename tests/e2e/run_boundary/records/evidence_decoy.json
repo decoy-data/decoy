@@ -129,7 +129,12 @@
         "registry_version": "<version>"
       },
       "route": {
+        "backend_mix": "python",
         "chunked": false,
+        "compiled_kernel_ran": false,
+        "executed_backends": [
+          "pandas_oracle"
+        ],
         "execution_mode": "full_frame",
         "native": {
           "applicable": true,
@@ -202,7 +207,7 @@
     "out/orders/.20260101T000001000000Z-00000000.decoy-lock": "<marker>",
     "out/orders/.LATEST.decoy-lock": "<marker>",
     "out/orders/20260101T000001000000Z-00000000/.decoy-publication-stage": "<marker>",
-    "out/orders/20260101T000001000000Z-00000000/_decoy_publication.json": "0da34b45c559967eb6d88972951ce61810aaf722176e547d2de09843ed711395",
+    "out/orders/20260101T000001000000Z-00000000/_decoy_publication.json": "c63e5a9b629e5ba933b5fdc408be4eda3c3975f8f35bbdf3606a1114d3b8ddb9",
     "out/orders/20260101T000001000000Z-00000000/t1.csv": "6931449ec43d48816f919772307af6ec84d48d061b41c4abee8af394430cfa3d",
     "out/orders/PIPELINE": "486ffbc52c917400af153c31d39fc37ad84c4fb434f75659fabb3d381c5733b5"
   }

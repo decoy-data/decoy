@@ -7,6 +7,7 @@ caller reaches the stage; before C4 none of them did.
 from __future__ import annotations
 
 import stat
+import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -196,3 +197,15 @@ def test_at39_tokenize_out_dir_keeps_nested_targets_in_the_one_folder(tmp_path: 
     )
     assert result.exit_code == 0, result.output
     assert (out / "one" / "a.csv").is_file()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the strict stage is POSIX only")
+def test_tokenize_says_that_its_run_is_not_the_latest(tmp_path: Path) -> None:
+    root, cfg, vault = tokenize_project(tmp_path)
+    assert runner.invoke(app, ["tokenize", str(cfg), "--vault", str(vault)]).exit_code == 0
+    (first,) = run_folders(root)
+    (first.parent / "LATEST").write_text("99990101T000000000000Z-deadbeef\n", encoding="utf-8")
+    result = runner.invoke(app, ["tokenize", str(cfg), "--vault", str(root / "second.db")])
+    assert result.exit_code == 0, result.output
+    assert " ".join(result.output.split()).count("LATEST names a run with a later id") == 1
+    assert len(run_folders(root)) == 2

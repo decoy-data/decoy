@@ -4,8 +4,6 @@
 from pathlib import Path
 from typing import Any
 
-from rich.text import Text
-
 from decoy.cli import gen
 from decoy.cli.io import post_scan_members, print_post_scan, shown_path
 from decoy.cli.run import _deliver, _result
@@ -45,7 +43,6 @@ from decoy.ui.summary import (
     render_warnings,
     warning_records,
 )
-from decoy.ui.theme import warn
 
 
 def _seed_warnings(raw_cfg: dict | None, *, key_in_effect: bool) -> list[dict]:
@@ -93,8 +90,7 @@ def commit_latest(ctx: RunContext) -> None:
     if _blocking_failed(ctx):
         return
     for item in ctx.layout.commit_latest():
-        if ctx.state.mode is not OutputMode.quiet:
-            ctx.state.err_console.print(warn("warning:"), Text(f"{item.code}: {item.message}"))
+        _deliver.show_layout_warning(ctx, item)
 
 
 def _where_written(ctx: RunContext, disclosure: Disclosure) -> dict:

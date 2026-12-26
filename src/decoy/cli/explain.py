@@ -92,6 +92,16 @@ def _transforms_body() -> str:
     )
 
 
+def _find_topic(topic: str) -> _Topic | None:
+    """The topic of this name, or the one that explains this reason code."""
+    if topic in _TOPICS:
+        return _TOPICS[topic]
+    # Imported here: the engine stays unloaded until a command needs it.
+    from decoy_engine.reasons.decoy import DELIVERY_POINTER_MOVED
+
+    return _TOPICS["overlapping-runs"] if topic == DELIVERY_POINTER_MOVED else None
+
+
 def topic_names() -> list[str]:
     """Returned to Typer's `autocompletion=` for the topic argument."""
     return list(_TOPICS.keys())
@@ -197,7 +207,7 @@ def explain(
         _render_index(state)
         return
 
-    found = _TOPICS.get(topic)
+    found = _find_topic(topic)
     if found is None:
         # The rejected word is never shown; a suggestion is a registry topic.
         guess = get_close_matches(topic, _TOPICS.keys(), n=1, cutoff=0.5)

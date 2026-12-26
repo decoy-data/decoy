@@ -126,7 +126,7 @@ def test_an_older_run_id_never_swaps_and_a_newer_one_does(
     _CountingStore.swaps = 0
     _use_store(monkeypatch, _CountingStore)
 
-    assert r5.commit_latest() == ()
+    assert _codes(r5.commit_latest()) == ["delivery_pointer_moved"]
     assert _CountingStore.swaps == 0
     assert _latest(root).read_text(encoding="utf-8") == f"{r9.run.run_id}\n"
 
@@ -321,7 +321,7 @@ LATER = "20300101T000000000000Z-00000000"
         (None, True, []),
         (OLD_RUN, True, []),
         ("garbage", True, ["layout.latest_invalid"]),
-        (LATER, False, []),
+        (LATER, False, ["delivery_pointer_moved"]),
     ],
     ids=["absent", "older", "malformed", "later"],
 )
@@ -337,7 +337,7 @@ def test_the_decision_helper(seen: str | None, proceed: bool, codes: list[str]) 
     [
         (OLD_RUN, [], True),
         ("garbage", ["layout.latest_invalid"], True),
-        (LATER, [], False),
+        (LATER, ["delivery_pointer_moved"], False),
     ],
     ids=["older", "malformed", "later"],
 )

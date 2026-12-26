@@ -120,15 +120,15 @@ def test_at36c_a_receipt_of_nothing_says_so_in_fixed_words(tmp_path: Path) -> No
     root, yml = project(tmp_path)
     real = _delivery.DeliverySink.deliver
 
-    def other_run_wins(self, decision, ledger):
-        (root / "out" / "orders" / "LATEST").write_text("99990101T000000000000Z-deadbeef\n")
+    def someone_moves_it(self, decision, ledger):
+        (root / "out" / "orders" / "LATEST").write_text("not-a-run-id\n")
         return real(self, decision, ledger)
 
-    with mock.patch.object(_delivery.DeliverySink, "deliver", other_run_wins):
+    with mock.patch.object(_delivery.DeliverySink, "deliver", someone_moves_it):
         result = run(yml)
     assert result.exit_code == 3
     assert "nothing was delivered (" in result.output
-    assert "the previous run stays current" in result.output
+    assert "LATEST was changed by something other than a Decoy run" in result.output
 
 
 # --- V1.5: a blocked run keeps its verdict at a real path or none ---------------------------

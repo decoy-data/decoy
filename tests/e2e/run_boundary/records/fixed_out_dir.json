@@ -61,7 +61,12 @@
         "registry_version": "<version>"
       },
       "route": {
+        "backend_mix": "python",
         "chunked": false,
+        "compiled_kernel_ran": false,
+        "executed_backends": [
+          "pandas_oracle"
+        ],
         "execution_mode": "full_frame",
         "native": {
           "applicable": true,
