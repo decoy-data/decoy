@@ -93,10 +93,11 @@ def vault_command(
     header.
 
     Opens the vault with the mask secret that --mask-secret or
-    global_settings.mask_secret_ref in the pipeline config names, the secret the `decoy run --vault` call
-    used; the seed is not key material. A missing or wrong secret exits 1.
-    Exits 0 on success, 1 on a config/vault/usage error, 3 on a vault that fails its
-    own authentication (vault_tampered).
+    global_settings.mask_secret_ref in the pipeline config names, the secret
+    the `decoy run --vault` call used; the seed is not key material. A missing
+    or wrong secret exits 1. Exits 0 on success, 1 on a config or vault error,
+    2 on a wrong command line, 3 on a vault that fails its own authentication
+    (vault_tampered).
     """
     state = setup_output(json_, quiet, verbose)
     config_path = resolve_pipeline(config, state, "report vault").yaml
