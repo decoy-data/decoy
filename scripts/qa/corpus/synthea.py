@@ -1,0 +1,319 @@
+"""Build a small, linked subset of the pinned Synthea CSV sample.
+
+    scripts/dev/qa-module.sh scripts.qa.corpus.synthea subset --tier t --out DIR
+
+The subset is a dependency-closed prefix, the usual way to cut a relational database down without
+breaking its joins (compare Jailer, PostgreSQL's `pg_sample` and `decoy subset`): take a fixed
+number of patients, walk down to their encounters and clinical rows, then walk up to every parent
+those rows name. Kept rows keep their source order and values; nothing is cleaned or rewritten.
+
+The source is the corpus item `synthea-csv-apr2020` (Apache-2.0). Fetch it first with
+`scripts.qa.corpus.fetch`; this module downloads nothing. The zip is checked against the manifest
+hash and read as data only, one member per registry table, never unpacked to disk.
+
+Messages name tables and columns, never a value from the data.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import io
+import sys
+import zipfile
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from scripts.qa.corpus import fetch
+from scripts.qa.corpus.manifest import load_manifest
+from scripts.qa.io import AlreadyPublished, publish_private_dir
+
+SOURCE_ITEM = "synthea-csv-apr2020"
+# Fixes which patients a tier takes. Changing it changes every tier's bytes.
+ROOT_SALT = "decoy-synthea-roots-v1"
+ROOTS = "patients"
+ENCOUNTERS = "encounters"
+SPEC_NAME = "subset.toml"
+
+
+class SubsetRefused(RuntimeError):
+    """The subset cannot be built. Nothing has been written."""
+
+
+@dataclass(frozen=True)
+class ForeignKey:
+    """`column` names the `Id` of a row in `parent`. A nullable one may be empty."""
+
+    column: str
+    parent: str
+    nullable: bool = False
+
+
+@dataclass(frozen=True)
+class Table:
+    name: str
+    primary_key: str = ""  # empty for the event tables, which have no id column
+    foreign_keys: tuple[ForeignKey, ...] = ()
+
+
+def _event(name: str, *extra: ForeignKey, encounter_optional: bool = False) -> Table:
+    keys = (
+        ForeignKey("PATIENT", ROOTS),
+        ForeignKey("ENCOUNTER", ENCOUNTERS, nullable=encounter_optional),
+    )
+    return Table(name, foreign_keys=keys + extra)
+
+
+# Nullability is what the apr2020 files hold: only observations may lack an encounter.
+REGISTRY: tuple[Table, ...] = (
+    Table("organizations", "Id"),
+    Table("providers", "Id", (ForeignKey("ORGANIZATION", "organizations"),)),
+    Table("payers", "Id"),
+    Table(ROOTS, "Id"),
+    Table(
+        ENCOUNTERS,
+        "Id",
+        (
+            ForeignKey("PATIENT", ROOTS),
+            ForeignKey("ORGANIZATION", "organizations"),
+            ForeignKey("PROVIDER", "providers"),
+            ForeignKey("PAYER", "payers"),
+        ),
+    ),
+    _event("conditions"),
+    _event("medications", ForeignKey("PAYER", "payers")),
+    _event("observations", encounter_optional=True),
+    _event("procedures"),
+    _event("immunizations"),
+    _event("allergies"),
+)
+# Tables that hang from an encounter, and tables kept only because a kept row names them.
+CLINICAL = tuple(t.name for t in REGISTRY if any(k.parent == ENCOUNTERS for k in t.foreign_keys))
+PARENTS = tuple(t.name for t in REGISTRY if t.name not in (ROOTS, ENCOUNTERS, *CLINICAL))
+
+
+@dataclass(frozen=True)
+class Tier:
+    patients: int
+    encounter_cap: int | None  # the newest encounters kept per patient; None keeps all
+    min_rows: int = 0  # refuse a subset with fewer rows in all
+
+
+# m and l: `patients` is the smallest count whose closure reaches `min_rows`.
+TIERS = {
+    "t": Tier(12, 8),
+    "s": Tier(8, 10),
+    "m": Tier(19, None, 10_000),
+    "l": Tier(236, None, 100_000),
+}
+
+
+@dataclass(frozen=True)
+class Frame:
+    header: list[str]
+    rows: list[list[str]]
+
+    def column(self, name: str) -> list[str]:
+        at = self.header.index(name)
+        return [row[at] for row in self.rows]
+
+
+Tables = dict[str, Frame]
+Kept = dict[str, set[int]]  # table name to the positions of its kept rows
+
+
+def _required(table: Table) -> list[str]:
+    columns = [table.primary_key] if table.primary_key else []
+    columns += [key.column for key in table.foreign_keys]
+    return columns + (["START"] if table.name == ENCOUNTERS else [])
+
+
+def _read_frame(archive: zipfile.ZipFile, table: Table) -> Frame:
+    member = f"csv/{table.name}.csv"
+    if member not in archive.namelist():
+        raise SubsetRefused(f"{table.name}: the bundle has no such table")
+    text = archive.read(member).decode("utf-8")
+    lines = csv.reader(io.StringIO(text, newline=""), strict=True)
+    header = next(lines, [])
+    for column in _required(table):
+        if column not in header:
+            raise SubsetRefused(f"{table.name}: column {column} is missing")
+    rows = list(lines)
+    if any(len(row) != len(header) for row in rows):
+        raise SubsetRefused(f"{table.name}: a row does not match the header")
+    return Frame(header, rows)
+
+
+def load_tables(bundle: bytes) -> Tables:
+    with zipfile.ZipFile(io.BytesIO(bundle)) as archive:
+        return {table.name: _read_frame(archive, table) for table in REGISTRY}
+
+
+def _root_rank(patient: str) -> bytes:
+    return hashlib.sha256((ROOT_SALT + patient).encode("utf-8")).digest()
+
+
+def _newest_encounters(tables: Tables, patients: set[str], cap: int | None) -> set[str]:
+    """The ids of each patient's `cap` latest encounters, by start time then id."""
+    frame = tables[ENCOUNTERS]
+    mine: dict[str, list[tuple[str, str]]] = {}
+    for patient, start, ident in zip(
+        frame.column("PATIENT"), frame.column("START"), frame.column("Id"), strict=True
+    ):
+        if patient in patients:
+            mine.setdefault(patient, []).append((start, ident))
+    return {ident for found in mine.values() for _, ident in sorted(found, reverse=True)[:cap]}
+
+
+def _clinical_rows(frame: Frame, patients: set[str], encounters: set[str]) -> set[int]:
+    pairs = zip(frame.column("PATIENT"), frame.column("ENCOUNTER"), strict=True)
+    return {
+        at
+        for at, (patient, encounter) in enumerate(pairs)
+        if patient in patients and (not encounter or encounter in encounters)
+    }
+
+
+def select(tables: Tables, tier: Tier) -> Kept:
+    """The closure: down from the chosen patients, then up to every parent a kept row names."""
+    ids = tables[ROOTS].column("Id")
+    if len(ids) < tier.patients:
+        raise SubsetRefused(f"{ROOTS}: the bundle has fewer rows than the tier takes")
+    patients = set(sorted(ids, key=_root_rank)[: tier.patients])
+    encounters = _newest_encounters(tables, patients, tier.encounter_cap)
+    kept: Kept = {table.name: set() for table in REGISTRY}
+    kept[ROOTS] = {at for at, ident in enumerate(ids) if ident in patients}
+    kept[ENCOUNTERS] = {
+        at for at, ident in enumerate(tables[ENCOUNTERS].column("Id")) if ident in encounters
+    }
+    for name in CLINICAL:
+        kept[name] = _clinical_rows(tables[name], patients, encounters)
+    _add_parents(tables, kept)
+    return kept
+
+
+def _named(tables: Tables, kept: Kept, parent: str) -> set[str]:
+    """Every non-empty id of `parent` that a kept row names."""
+    found: set[str] = set()
+    for table in REGISTRY:
+        for key in table.foreign_keys:
+            if key.parent == parent:
+                values = tables[table.name].column(key.column)
+                found.update(values[at] for at in kept[table.name])
+    found.discard("")
+    return found
+
+
+def _add_parents(tables: Tables, kept: Kept) -> None:
+    """Add named parents until a pass adds nothing: a new provider names an organization."""
+    grew = True
+    while grew:
+        grew = False
+        for name in PARENTS:
+            wanted = _named(tables, kept, name)
+            ids = tables[name].column("Id")
+            add = {at for at, ident in enumerate(ids) if ident in wanted} - kept[name]
+            if add:
+                kept[name] |= add
+                grew = True
+
+
+def check_closure(tables: Tables, kept: Kept, tier: Tier) -> list[str]:
+    """The four properties of a subset, worked out again from the source. Empty means all hold."""
+    problems: list[str] = []
+    ids = tables[ROOTS].column("Id")
+    roots = set(sorted(ids, key=_root_rank)[: tier.patients])
+    if not roots <= {ids[at] for at in kept[ROOTS]}:
+        problems.append("a root patient is not kept")
+
+    capped = _newest_encounters(tables, roots, tier.encounter_cap)
+    encounter_ids = tables[ENCOUNTERS].column("Id")
+    if not capped <= {encounter_ids[at] for at in kept[ENCOUNTERS]}:
+        problems.append("a capped encounter of a root is not kept")
+    for name in CLINICAL:
+        if not _clinical_rows(tables[name], roots, capped) <= kept[name]:
+            problems.append(f"{name}: a row of a kept patient and encounter is not kept")
+
+    for name in PARENTS:
+        values = tables[name].column("Id")
+        if not {values[at] for at in kept[name]} <= _named(tables, kept, name):
+            problems.append(f"{name}: a kept row is named by no kept row")
+
+    for table in REGISTRY:
+        for key in table.foreign_keys:
+            parent_ids = tables[key.parent].column("Id")
+            present = {parent_ids[at] for at in kept[key.parent]}
+            if key.nullable:
+                present.add("")
+            values = tables[table.name].column(key.column)
+            if any(values[at] not in present for at in kept[table.name]):
+                problems.append(f"{table.name}.{key.column}: a key points to no kept row")
+    return problems
+
+
+def _csv_bytes(frame: Frame, kept: set[int]) -> bytes:
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow(frame.header)
+    writer.writerows(frame.rows[at] for at in sorted(kept))
+    return out.getvalue().encode("utf-8")
+
+
+def _spec_text(tier: str, sha256: str, files: Sequence[tuple[str, int, bytes]]) -> str:
+    lines = [f'tier = "{tier}"', f'source = "{SOURCE_ITEM}"', f'source_sha256 = "{sha256}"']
+    for name, rows, data in files:
+        digest = hashlib.sha256(data).hexdigest()
+        lines += ["", "[[files]]", f'name = "{name}"', f"rows = {rows}", f'sha256 = "{digest}"']
+    return "\n".join(lines) + "\n"
+
+
+def build_subset(bundle: Path, sha256: str, tier: str, out: Path) -> dict[str, int]:
+    """Write tier `tier` of `bundle` to the new folder `out`; return the rows per table."""
+    data = bundle.read_bytes()
+    if hashlib.sha256(data).hexdigest() != sha256:
+        raise SubsetRefused(f"{SOURCE_ITEM}: the bundle does not match the manifest hash")
+    rules = TIERS[tier]
+    tables = load_tables(data)
+    kept = select(tables, rules)
+    if problems := check_closure(tables, kept, rules):
+        raise SubsetRefused("; ".join(problems))
+    counts = {name: len(rows) for name, rows in kept.items()}
+    if sum(counts.values()) < rules.min_rows:
+        raise SubsetRefused(f"tier {tier}: the bundle cannot reach {rules.min_rows} rows")
+    files = [(f"{name}.csv", counts[name], _csv_bytes(tables[name], kept[name])) for name in kept]
+    content = {name: body for name, _, body in files}
+    content[SPEC_NAME] = _spec_text(tier, sha256, files).encode("utf-8")
+    publish_private_dir(out, content)
+    return counts
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
+    commands = ap.add_subparsers(dest="command", required=True)
+    sub = commands.add_parser("subset", help="write one tier to a new folder")
+    sub.add_argument("--tier", choices=sorted(TIERS), required=True)
+    sub.add_argument("--out", type=Path, required=True, help="must not exist yet")
+    sub.add_argument("--manifest", type=Path, default=fetch.DEFAULT_MANIFEST)
+    sub.add_argument("--corpus", type=Path, default=fetch.DEFAULT_OUT, help="where fetch wrote")
+    args = ap.parse_args(argv)
+    try:
+        items = [i for i in load_manifest(args.manifest) if i.id == SOURCE_ITEM]
+        if not items:
+            raise SubsetRefused(f"{SOURCE_ITEM}: not in the manifest")
+        bundle = args.corpus / SOURCE_ITEM / fetch.check_item(items[0], fetch.SCHEMES)
+        if not bundle.is_file():
+            raise SubsetRefused(f"{SOURCE_ITEM}: not downloaded; run scripts.qa.corpus.fetch")
+        counts = build_subset(bundle, items[0].sha256, args.tier, args.out)
+    except (SubsetRefused, fetch.FetchRefused, AlreadyPublished) as refused:
+        print(f"refused: {refused}", file=sys.stderr)
+        return 1
+    for name, rows in counts.items():
+        print(f"{name} {rows}")
+    print(f"total {sum(counts.values())}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -17,12 +17,13 @@ widen the frozen surface, so QA keeps its own copy of the few primitives it need
 from __future__ import annotations
 
 import contextlib
+import errno
 import fcntl
 import os
 import shutil
 import stat
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 PRIVATE_FILE = 0o600
@@ -138,6 +139,37 @@ def publish_private_once(target: Path, data: bytes, mode: int = PRIVATE_FILE) ->
     with staged_private(target, mode) as staged:
         staged.write(data)
         staged.publish()
+
+
+def publish_private_dir(target: Path, files: Mapping[str, bytes]) -> None:
+    """Create the folder `target` holding `files`, all at once; an existing target is refused.
+
+    The files are written into a private folder beside `target`, which is then renamed into
+    place, so a reader sees every file or no folder. A rename would replace an empty folder, so
+    the target is checked first; a non-empty one also makes the rename itself fail.
+    """
+    target = Path(target)
+    if any(Path(name).name != name for name in files):
+        raise ValueError("refused: a file name must not hold a folder")
+    _ensure_parents(target.parent)
+    if os.path.lexists(target):
+        raise AlreadyPublished(f"already exists: {target}")
+    staging = Path(tempfile.mkdtemp(prefix=f".{target.name}.", suffix=".part", dir=target.parent))
+    try:
+        for name, data in files.items():
+            publish_private_once(staging / name, data)
+        taken = False
+        try:
+            os.rename(staging, target)
+        except OSError as error:
+            if error.errno not in (errno.EEXIST, errno.ENOTEMPTY, errno.ENOTDIR):
+                raise
+            taken = True
+        if taken:  # raised outside the handler so the error carries no __context__
+            raise AlreadyPublished(f"already exists: {target}")
+        _fsync_dir(target.parent)
+    finally:
+        discard_tree(staging)  # a no-op after the rename
 
 
 def publish_or_same(target: Path, data: bytes) -> bool:
