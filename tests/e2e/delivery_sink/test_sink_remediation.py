@@ -7,6 +7,7 @@ link and the registry guards. AT-18, 31, 33, 36 and 82 (b, c, e) are at the end.
 
 from __future__ import annotations
 
+import errno
 import json
 import signal
 import subprocess
@@ -150,13 +151,14 @@ def test_a_lock_that_cannot_be_taken_refuses_and_never_proceeds_unlocked(
         # Only the side-file request fails; the engine's own pointer lock must still work, or
         # the run would stop for a different reason and hide a side lock that is skipped.
         if Path(self.locator) == vault:
-            raise LockUnavailable("no lock here")
+            raise LockUnavailable(errno.ENOSYS)
         return real(self, *a, **k)
 
     with mock.patch.object(LocalOutputDir, "lock", unavailable):
         result = run(yml, "--vault", str(vault))
     assert result.exit_code == 3, result.output
-    assert DELIVERY_SIDE_FILE_BUSY in result.output
+    assert "atomic_write_failed" in result.output
+    assert DELIVERY_SIDE_FILE_BUSY not in result.output
     assert not vault.exists()
     assert latest(root) is None
 
@@ -205,7 +207,7 @@ def test_the_report_sibling_names_follow_the_run_id_rule() -> None:
 def test_the_busy_code_is_registered() -> None:
     assert DELIVERY_SIDE_FILE_BUSY == "delivery_side_file_busy"
     assert DELIVERY_SIDE_FILE_BUSY in CLI_REFUSAL_CODES
-    assert frozenset({DELIVERY_SIDE_FILE_BUSY}) == CLI_REFUSAL_CODES
+    assert frozenset({DELIVERY_SIDE_FILE_BUSY, "atomic_write_failed"}) == CLI_REFUSAL_CODES
 
 
 # --- 19.2: a withheld run -------------------------------------------------------------------

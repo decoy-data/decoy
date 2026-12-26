@@ -17,6 +17,15 @@ from pathlib import Path
 from decoy._atomic import destination_entry
 
 
+class SideFileUnwritable(Exception):
+    """A vault or evidence file whose lock cannot be taken for a reason other than another run:
+    the folder is read-only, or the path runs through a file. `errno` may be None."""
+
+    def __init__(self, number: int | None) -> None:
+        super().__init__("side file unwritable")
+        self.errno = number
+
+
 @dataclass(frozen=True)
 class SideFile:
     """A vault or evidence file a run publishes. `follow_final` is the writer's link policy:
@@ -35,7 +44,8 @@ def resolved(entry: SideFile) -> Path | None:
 
 
 def hold_side_files(held: contextlib.ExitStack, entries: Iterable[SideFile]) -> bool:
-    """Lock each destination on `held`. True when another run holds one, or one cannot be locked.
+    """Lock each destination on `held`. True when another run holds one. A destination that
+    cannot be locked at all raises `SideFileUnwritable`: the run never goes on unlocked.
 
     A destination whose folder does not exist has no other publisher yet: nothing to lock.
     """
@@ -44,8 +54,13 @@ def hold_side_files(held: contextlib.ExitStack, entries: Iterable[SideFile]) -> 
     destinations = {path for entry in entries if (path := resolved(entry)) is not None}
     for path in sorted(destinations, key=str):
         request = FileRequest(FileRole.TARGET_OUTPUT, "write", str(path), "side_file")
+        unwritable: SideFileUnwritable | None = None
         try:
             held.enter_context(current().output_dir(request).lock(0.0))
-        except (LockTimeout, LockUnavailable, OSError):
+        except LockTimeout:
             return True
+        except (LockUnavailable, OSError) as exc:
+            unwritable = SideFileUnwritable(getattr(exc, "errno", None))
+        if unwritable is not None:
+            raise unwritable  # outside the handler: the cause's text names the path
     return False

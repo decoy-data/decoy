@@ -29,6 +29,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **An `--evidence-out` or `--vault` path that cannot be written is no longer reported as busy (QA-EXIT-2).** **Breaking:** the code is `atomic_write_failed` with the OS reason, where it was `delivery_side_file_busy`. The exit code stays 3 and nothing is delivered.
 - **The `output` help topic names the commands that lack `--json`, `--quiet` or `--verbose` (QA-EXIT-1).** It said every command takes all three. No flag changes.
 - **The guide and checklist say what a withheld free-text column generates (QA-GEN-2).** A `statistical` column on it writes filler text of the recorded lengths and is not refused. Its snapshot entry holds length statistics only, so there are no withheld values to refuse over.
 - **`decoy report diff` exits 4 when it finds differences (QA-TRUST-1).** **Breaking:** it used to exit 0 whether or not the two runs differed, so a CI step could not gate on it. It now exits 0 only when neither the manifests nor the data differ. A script that treats a non-zero exit as a failure of the command must accept 4.
