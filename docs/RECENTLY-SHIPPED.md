@@ -13,6 +13,7 @@ Status: record
 
 ## 2026-12-26
 
+- Row 3 CI-E2 closed (2026-12-26). Engine CI runs on every pull request and every night again, with a daily determinism job. `ci/required-jobs.toml` and `ci/unlaned.toml` name what must run, a check in the test suite holds the workflows to them, and `scripts/dev/required_checks.py verify` proves that a commit passed its tier. The last open check passed on 2026-12-26: `verify --tier nightly` on engine main at 0.28.22, after the five scheduled runs. One job had found no free macOS machine and passed on a rerun. Slices: engine #491, #504, #1018, #1110 and #1121.
 - Row REPO-CLEANUP closed (2026-12-26). Merged and dead branches are deleted, except those that a roadmap row, an open pull request or a hold still names. An unmerged branch was copied to a private archive before its deletion. GitHub now deletes the head branch of each merged pull request. Closed rows left the roadmap tables, every Later row was checked, three ideas with no plan moved to the feature backlog, and the plans in both repos carry a status word. Slices: CLI #700, #724, #726, #734 and #738, engine #1175, and the branch tools.
 
 ## 2026-12-25

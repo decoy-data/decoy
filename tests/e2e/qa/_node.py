@@ -34,11 +34,11 @@ import pytest
 from scripts.qa import findings, io, sweep
 from scripts.qa.sandbox import argv, capacity, token
 
+from tests.node_opt_in import OPT_IN
 from tests.unit.qa._paths import BRIEFS, QA_SCRIPTS, REPO
 
 TOPO = argv.load_topology()
 STUB_CONTAINERFILE = "FROM {base}\nCOPY claude /usr/local/bin/claude\n{extra}"
-OPT_IN = "DECOY_QA_NODE_E2E"
 # The one skip in this folder. Add `-n 0` to the command: the three modules share one proxy, the
 # networks and a node lock, so they run in one process (the `serial` mark does the same in CI).
 DELL_ONLY = [

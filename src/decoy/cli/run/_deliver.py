@@ -11,7 +11,8 @@ from typing import TYPE_CHECKING
 
 from rich.text import Text
 
-from decoy._safe_messages import token_text
+from decoy._atomic import ATOMIC_WRITE_FAILED
+from decoy._safe_messages import atomic_write_text, token_text
 from decoy.cli.io import (
     INTEGRITY_WRITE_FAILED,
     DeliveryHooks,
@@ -21,6 +22,7 @@ from decoy.cli.io import (
     ReportDestination,
     SideFile,
     SideFileBusy,
+    SideFileUnwritable,
     deliverable,
     engine_report,
     replaces_final,
@@ -280,10 +282,22 @@ def deliver(ctx: RunContext) -> None:
     if ctx._ev_row_counts is not None:  # the paths of a pass-through run exist only now
         ctx._table_records = table_records(ctx._ev_row_counts, sink.final_paths() or ctx._published)
     busy = False
+    unwritable: SideFileUnwritable | None = None
     try:
         receipt = sink.deliver(decision, ctx._published)
     except SideFileBusy:
         busy = True
+    except SideFileUnwritable as exc:
+        unwritable = exc
+    if unwritable is not None:
+        cause = atomic_write_text(ATOMIC_WRITE_FAILED, unwritable.errno)
+        raise DeliveryRefusal(
+            SafeText.literal_template(
+                "the vault or evidence file cannot be written ({cause}); nothing was delivered.",
+                texts={"cause": cause},
+            ),
+            code=ATOMIC_WRITE_FAILED,
+        )
     if busy:
         # Raised outside the handler, so the refusal carries no context.
         raise DeliveryRefusal(

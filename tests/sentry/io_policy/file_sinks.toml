@@ -292,14 +292,6 @@ reason = "DuckDB spill directory; mkdtemp makes it 0700 on POSIX."
 exit = "WIN-FEAS"
 
 [[row]]
-file = "cli/schema.py"
-function = "schema"
-sink = "write_text"
-ordinal = 1
-disposition = "public"
-reason = "The PipelineConfig JSON schema, published as is."
-
-[[row]]
 file = "distribution/installer.py"
 function = "extract_bundle"
 sink = "extractall"
@@ -644,7 +636,7 @@ sink = "staged_local_target"
 ordinal = 1
 output_kind = "not-run"
 disposition = "public"
-reason = "`decoy fmt --write` and `decoy convert -o` replace a pipeline file the user owns, which holds no data. The staged replace keeps an existing file's mode bits, so a 0640 file stays 0640. A new file takes the owner-only `write_local_target` branch instead."
+reason = "`decoy fmt --write` and `decoy convert -o` replace a pipeline file the user owns, which holds no data, and `decoy schema -o` writes the JSON schema, which is public. The staged replace keeps an existing file's mode bits, so a 0640 file stays 0640. A new file takes the owner-only `write_local_target` branch instead, except for the schema, which takes this one and the umask default."
 
 [[row]]
 file = "cli/lang/_shared.py"
@@ -653,4 +645,4 @@ sink = "write_bytes"
 ordinal = 1
 output_kind = "not-run"
 disposition = "public"
-reason = "Writes the formatted or converted program into the temp file `staged_local_target` yields; the program is the user's own pipeline text."
+reason = "Writes the formatted or converted program, or the JSON schema, into the temp file `staged_local_target` yields; the program is the user's own pipeline text."

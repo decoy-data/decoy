@@ -111,7 +111,9 @@ The refusal set indexes every canonical scalar, however short (`F`, `CA`, `0`, `
 matched only as whole tokens, never inside a longer word or number, and a number is one token with
 its sign and decimal point (`3.5`, `-7.25`). Indexing and lookup use the same tokenizer. On the
 run summary on stdout, a match that is one bare number is skipped, because the run's own row
-counts collide with key values.
+counts collide with key values. A zero-padded number of three or more digits, such as a ZIP code,
+is not a count, so it is never skipped. Text is read as it stands and with its JSON
+escapes undone, so an escaped accent does not hide a name.
 
 Each pass writes two node-local files:
 
@@ -124,7 +126,9 @@ These files never leave the node.
 
 **Public data and licenses.** Synthea (Apache-2.0) and Chinook (MIT). An item enters the
 manifest only with a license that allows internal testing. Nothing from the corpus is
-redistributed, committed or quoted in a record.
+redistributed, committed or quoted in a record. The one exception is the small derived Synthea
+subset in `tests/fixtures/synthea_small/`, which is in git with its license and notice. Its
+clinical codes and terms are replaced by neutral ones, because they come from licensed catalogues.
 
 ## Personas (L3 charters)
 

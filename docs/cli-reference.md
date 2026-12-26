@@ -1156,7 +1156,8 @@ See also: decoy run, decoy report fidelity.
 Compile a pipeline config and run plan-compile checks.
 
 Use --explain to see per-column strategy, params, and rationale for each
-compile decision. Without --explain, shows a compact pass/fail summary.
+compile decision. Without --explain, shows the declared relationships and
+a compact pass/fail summary.
 Use --profile to run the profile-dependent checks, and --output to also
 write the frozen plan artifact (the folded `plan` behavior).
 
@@ -1175,7 +1176,7 @@ $ decoy validate compile [OPTIONS] CONFIG
 
 **Options**:
 
-* `--explain`: Explain the compiled plan: per-column declared strategy, params, execution order, and rationale. Without this flag, only the compile pass/fail summary is shown.
+* `--explain`: Explain the compiled plan: per-column declared strategy, params, execution order, and rationale. Without this flag, the declared relationships and the compile pass/fail summary are shown.
 * `--profile FILE`: Path to a pre-computed Profile JSON file. Runs ALL plan-compile checks, including the profile-dependent ones. Without it, --no-profile mode is used (profile-dependent checks are skipped).
 * `--no-profile`: Compile without source data (the default). Profile-dependent checks land in plan_compile.checks_skipped. Incompatible with --profile.
 * `-o, --output PATH`: Also write the frozen plan artifact to this path (absorbs the old `plan` command).
@@ -1188,7 +1189,8 @@ $ decoy validate compile [OPTIONS] CONFIG
 Examples:
 
   decoy validate compile pipeline.yaml
-    Compile a recipe and show pass/fail for all compile checks (--no-profile).
+    Compile a recipe and show the declared relationships and the compile
+    check result (--no-profile).
 
   decoy validate compile pipeline.yaml --explain
     Compile a recipe and show per-column declared strategy, params, and rationale.
@@ -1887,7 +1889,9 @@ Examples:
 
 Exit codes: 0 pass (or warn without --fail-on-warning); 4 EXIT_FINDINGS
 when the policy verdict is fail, or warn with --fail-on-warning set;
-1 EXIT_INPUT for bad input (missing columns, unreadable CSV, bad flags).
+1 EXIT_INPUT for an unreadable CSV or a bad --joint, --min-grade or --mode
+value; 2 for an unknown flag or a value that is not a number. A column the
+output lacks is a warning in the report, not bad input.
 
 See also: decoy report integrity, decoy fit, decoy run.
 
@@ -1898,16 +1902,21 @@ Verify a masked file&#x27;s integrity against its pre-mask source.
 
 Runs the three post-mask check buckets (residual_pii, fk_preservation,
 policy_validation) that `post_scan: {integrity: true}` runs inside a
-pipeline; this verb runs the same checks standalone. With --config it also
-compares every masked column with the source: a source cell left under
-redact fails, under another masking strategy it warns.
+pipeline; this verb runs the same checks standalone. The residual PII
+check can use the source to grade what its detectors find. With --config
+it also compares the masked columns of the config&#x27;s first table with the
+source, row by row: an unchanged cell under redact fails, under another
+masking strategy it warns. Redact on a composite column, with a `when`
+condition or on a foreign key child only warns here. Empty cells are not
+compared. If the row counts differ, only an unconditional redact column
+is checked, for source values anywhere in it.
 
 Distinct from `report verify` (manifest fingerprint-drift): integrity is
 post-mask residual-PII / FK / policy on a masked file plus --source.
 
-Exit codes: 0 clean; 4 EXIT_FINDINGS on any fail-severity finding;
-1 EXIT_INPUT for missing files; 3 EXIT_RUNTIME for unexpected
-exceptions.
+Exit codes: 0 clean; 4 EXIT_FINDINGS on any fail or error finding;
+1 EXIT_INPUT for missing files; 3 EXIT_RUNTIME for a config the schema
+refuses or an unexpected exception.
 
 **Usage**:
 
@@ -1922,8 +1931,8 @@ $ decoy report integrity [OPTIONS] MASKED
 **Options**:
 
 * `--source FILE`: Pre-mask source CSV (ground truth for the integrity check).  [required]
-* `--config TEXT`: Optional pipeline file (.yaml or .decoy), or a pipeline name. When passed, policy_validation can compare against the configured masks. Without it the runner still produces residual_pii + fk_preservation findings.
-* `-o, --output PATH`: Write the integrity report JSON to this path. The Rich table still renders to stderr.
+* `--config TEXT`: Optional pipeline file (.yaml or .decoy), or a pipeline name. When passed, the files are checked as its first table, against the configured masks. Without it only the residual PII check has anything to do.
+* `-o, --output PATH`: Write the integrity report JSON to this path. The Rich table still renders to stdout.
 * `--allow-source-mismatch`: Suppress the stderr warning when --source does not match the pipeline&#x27;s declared sources block.
 * `--json`: Emit the full integrity report JSON to stdout. No card.
 * `-q, --quiet`: Suppress stdout. Errors still go to stderr.
@@ -1933,25 +1942,25 @@ $ decoy report integrity [OPTIONS] MASKED
 Examples:
 
   decoy report integrity masked.csv --source source.csv
-    Run all three post-mask checks (residual_pii + fk_preservation +
-    policy_validation) against a masked file with its pre-mask
-    baseline as ground truth. Render a Rich findings table.
+    Look for residual PII in a masked file and render a Rich findings
+    table. Without --config no policy or foreign key check has anything
+    to do.
 
   decoy report integrity masked.csv --source source.csv --config pipeline.yaml
-    Same, but load the pipeline YAML so policy_validation can
-    compare against the configured masks. Without --config the
-    runner still produces residual_pii findings; policy_validation
-    is reduced to "no config provided" notes.
+    Also load the pipeline YAML and run all three post-mask checks
+    (residual_pii + fk_preservation + policy_validation). The files are
+    checked as the first table the config declares, so a foreign key
+    between two tables is not checked.
 
   decoy report integrity masked.csv --source source.csv --json > report.json
     Pipe the full integrity report JSON for downstream tooling.
 
   decoy report integrity masked.csv --source source.csv --output report.json
-    Write JSON to file + render a Rich summary on stderr.
+    Write JSON to file + render a Rich summary on stdout.
 
 Exit codes: 0 clean (no fail/error findings); 4 EXIT_FINDINGS (one
-or more fail-severity findings); 1 EXIT_INPUT for missing files;
-3 EXIT_RUNTIME for unexpected exceptions.
+or more fail or error findings); 1 EXIT_INPUT for missing files;
+3 EXIT_RUNTIME for a config the schema refuses or an unexpected exception.
 
 See also: decoy report verify, decoy report fidelity, decoy explain exit-codes.
 
@@ -1971,8 +1980,8 @@ which restores the strict hard-fail.
 EVIDENCE-SAFE: only aggregate counts are reported -- no raw values.
 Reads only the files it is given; never connects to a server or catalog.
 
-Exit codes: 0 no differences; 4 differences; 1 bad manifest, or missing
-data under --require-data.
+Exit codes: 0 no difference in what was compared; 4 differences; 1 bad
+manifest, or missing data under --require-data.
 
 **Usage**:
 
@@ -1987,7 +1996,7 @@ $ decoy report diff [OPTIONS] EVIDENCE_FILE_A EVIDENCE_FILE_B
 
 **Options**:
 
-* `--require-data`: Hard-fail (EXIT_INPUT) when a referenced output file is missing, instead of degrading to manifest-level only.
+* `--require-data`: Hard-fail (EXIT_INPUT) when an output file of a table that both manifests list cannot be read, instead of degrading to manifest-level only.
 * `--json`: Emit structured JSON.
 * `-q, --quiet`: Suppress stdout. Errors still go to stderr.
 * `-v, --verbose`: Enable debug-level logs.
@@ -2006,9 +2015,8 @@ Examples:
     table_deltas when the output files were present.
 
   decoy report diff a.json b.json --require-data
-    Hard-fail (exit 1) if any referenced output file is missing, instead of
-    degrading to manifest-level only. For scripted callers that need the
-    data-level comparison to have run.
+    Hard-fail (exit 1) if an output file of a table that both manifests list
+    cannot be read, instead of degrading to manifest-level only.
 
 What diff compares at the MANIFEST level (always):
   - Pipeline fingerprint change.
@@ -2022,14 +2030,19 @@ What diff compares at the DATA level (when output files exist):
   - Per column: null-count delta, unique-count delta.
 
 What diff does NOT compare:
-  - Raw row or cell values (never -- evidence-safe by design).
+  - Raw row or cell values (never -- evidence-safe by design). Two files with
+    different values can have the same counts.
+  - Other manifest fields, such as the engine version, CLI version or key label.
+  - The files against their recorded fingerprints: use `decoy report verify`.
   - Platform-managed state, audit logs, or remote job history.
 
-Exit codes: 0 no differences; 4 differences (at either level); 1 for a manifest
-that cannot be read, or missing data under --require-data.
+Exit codes: 0 no difference in what was compared; 4 differences (at either
+level); 1 for a manifest that cannot be read, or missing data under
+--require-data.
 
 Missing output files are a NOTE, not a failure: the manifest-level comparison
-still runs. Pass --require-data to restore the strict hard-fail.
+still runs, so exit 0 then says nothing about the data. --json reports it as
+data_level "skipped". Pass --require-data to restore the strict hard-fail.
 
 Methodology: pandas.Series.nunique() / .isnull().sum() for column-level
 counts (pandas v2.x). No novel statistical method is used.
@@ -2043,10 +2056,11 @@ Also shows the vault format, the key version and a short vault id from its authe
 header.
 
 Opens the vault with the mask secret that --mask-secret or
-global_settings.mask_secret_ref in the pipeline config names, the secret the `decoy run --vault` call
-used; the seed is not key material. A missing or wrong secret exits 1.
-Exits 0 on success, 1 on a config/vault/usage error, 3 on a vault that fails its
-own authentication (vault_tampered).
+global_settings.mask_secret_ref in the pipeline config names, the secret
+the `decoy run --vault` call used; the seed is not key material. A missing
+or wrong secret exits 1. Exits 0 on success, 1 on a config or vault error,
+2 on a wrong command line, 3 on a vault that fails its own authentication
+(vault_tampered).
 
 **Usage**:
 
@@ -2155,7 +2169,7 @@ Decoy never uploads or comments; uploads belong to your CI workflow.
 
 ## `decoy library`
 
-The project&#x27;s local record library: where it lives, and whether it is sound.
+The project&#x27;s local record library: where it lives, and whether it is sound. No library command takes --quiet or --verbose; only list, show and diff take --json.
 
 **Usage**:
 

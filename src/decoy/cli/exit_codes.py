@@ -68,8 +68,9 @@ EXIT_RUNTIME: int = 3
 unexpected error, an output write failed, a temp file vanished mid-run. The fix
 is in the CLI or engine, not in the user's request. Also the exit of an
 internal error that escaped every command (`error: internal error (<Type>)`, see
-`_EXIT_CRASH`). Distinct from EXIT_INPUT so CI pipelines can route a handled
-runtime failure to a different alert."""
+`_EXIT_CRASH`). Also standard output that cannot be written (`decoy.ui.stdout_guard`).
+Distinct from EXIT_INPUT so CI pipelines can route a handled runtime failure to a different
+alert."""
 
 EXIT_FINDINGS: int = 4
 """The CLI ran cleanly but found data issues. Used by data-validation /

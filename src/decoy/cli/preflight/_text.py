@@ -236,6 +236,18 @@ def capacity_skipped_missing() -> SafeText:
     )
 
 
+def source_empty(table: str) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.literal_template(
+            "Cannot estimate capacity -- a source was not parsed, and the source file of {table} "
+            "is empty (0 bytes)",
+            names={"table": name_slot(table)},
+        )
+    )
+
+
 def capacity_source_unparsed(cause: BaseException | None, fallback: BaseException) -> SafeText:
     """The closed label of the error that stopped the parse (its cause when it has one)."""
     from decoy_engine.safe_output import SafeText
