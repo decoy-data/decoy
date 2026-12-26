@@ -29,6 +29,15 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **`decoy ci check` says why a manifest is invalid (QA-HEALTH-2).** A line on stderr names `docs/ci-contracts.md` and, when it can, the failing field by its schema name. No key or value from the file is shown.
+- **`decoy ci check` with no argument names `.decoy-ci.yaml` when it cannot read it (QA-HEALTH-1).** A path you typed is still not shown.
+- **A zero-byte source is refused as an empty file (QA-EXIT-7).** `validate` and `run` name the table. The reason code and exit code do not change.
+- **A standard output that is closed or full exits 3 with one message (QA-EXIT-6).** **Breaking:** a reader that closed early gave exit 1, and a full disk gave `internal error`. The command still runs to its end, and a `decoy run` that published its files says that the output files are complete.
+- **A `decoy library` command refuses a `--library` that is not an existing folder (QA-EXIT-5).** **Breaking:** it exits 1, where `fsck` and `list` exited 0 and reported an empty library. `library path` still answers for a folder that does not exist yet.
+- **Every record in `decoy run --all --json` has a `name` (QA-EXIT-4).**
+- **A bad `demo --out-dir` or `schema --output` path gives a reason (QA-EXIT-3).** **Breaking:** a path at or under a file, a missing output folder, or a folder named as the schema file now exits 1, where it exited 3 with `internal error`. A write that fails still exits 3 and says why.
+- **An `--evidence-out` or `--vault` path that cannot be written is no longer reported as busy (QA-EXIT-2).** **Breaking:** the code is `atomic_write_failed` with the OS reason, where it was `delivery_side_file_busy`. The exit code stays 3 and nothing is delivered.
+- **The `output` help topic names the commands that lack `--json`, `--quiet` or `--verbose` (QA-EXIT-1).** It said every command takes all three. No flag changes.
 - **The guide and checklist say what a withheld free-text column generates (QA-GEN-2).** A `statistical` column on it writes filler text of the recorded lengths and is not refused. Its snapshot entry holds length statistics only, so there are no withheld values to refuse over.
 - **`decoy report diff` exits 4 when it finds differences (QA-TRUST-1).** **Breaking:** it used to exit 0 whether or not the two runs differed, so a CI step could not gate on it. It now exits 0 only when neither the manifests nor the data differ. A script that treats a non-zero exit as a failure of the command must accept 4.
 - **Engine repin to `decoy-engine==0.28.22` (`v0.28.22`).** The pin moves from 0.28.21. A run whose linked tables do not fit in memory now uses less of it, and masked values do not change. When a full disk or too little memory stops the reading of the linked keys, `decoy run` now says so: a full disk reads `run failed (No space left on device).` (exit 3), and too little memory reads `the run ran out of memory.` with exit 5 in place of 3. That holds for an operating-system, Arrow or DuckDB memory error. **Breaking:** DuckDB 1.5.0 is now the lowest supported version.

@@ -201,7 +201,6 @@ approved_growth = [
   { key = "cli/ci.py::check::2cf8a25a9d29", decision = "decided 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
   { key = "cli/ci.py::check::3fef7632dfbb", decision = "decided 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
   { key = "cli/ci.py::check::61fbfe08edfd", decision = "decided 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
-  { key = "cli/ci.py::check::b4ef47e3d22f", decision = "decided 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
   { key = "cli/ci.py::check::e3f0dc10bccf", decision = "decided 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
   { key = "cli/ci.py::_refuse::9c9b2919e345", decision = "decided 2026-11-24 standing: re-home after the F31 AC1h S0 sink edit; same site" },
   { key = "cli/preflight/_render.py::_emit_preflight_result::6c0f825ad862", decision = "decided 2026-11-24 standing: re-home after the F31 AC1h S0 sink edit; same site" },

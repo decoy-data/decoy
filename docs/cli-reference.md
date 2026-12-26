@@ -2155,7 +2155,7 @@ Decoy never uploads or comments; uploads belong to your CI workflow.
 
 ## `decoy library`
 
-The project&#x27;s local record library: where it lives, and whether it is sound.
+The project&#x27;s local record library: where it lives, and whether it is sound. No library command takes --quiet or --verbose; only list, show and diff take --json.
 
 **Usage**:
 

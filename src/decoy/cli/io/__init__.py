@@ -142,6 +142,7 @@ from decoy.cli.io._pipelines import (
     RunHistory,
     explicit_project,
     explicit_via,
+    folder_blocked,
     list_pipelines,
     looks_like_path,
     member_ref,
@@ -204,6 +205,7 @@ from decoy.cli.io._scratch_leftovers import doctor_row as scratch_doctor_row
 from decoy.cli.io._scratch_leftovers import leftover_scratch as leftover_scratch
 from decoy.cli.io._scratch_leftovers import run_start_line as scratch_run_line
 from decoy.cli.io._side_lock import SideFile as SideFile
+from decoy.cli.io._side_lock import SideFileUnwritable as SideFileUnwritable
 from decoy.cli.io._small_file import UnsafeFileError, read_small_file
 from decoy.cli.io._source_facts import pipeline_source_facts
 from decoy.cli.io._targets import (
@@ -310,6 +312,7 @@ __all__ = [
     "ScanSetFormatError",
     "SideFile",
     "SideFileBusy",
+    "SideFileUnwritable",
     "Split",
     "TargetFormatError",
     "TargetSink",
@@ -340,6 +343,7 @@ __all__ = [
     "find_project",
     "fixed_target_overwrites",
     "flag_nul",
+    "folder_blocked",
     "format_for_path",
     "has_placed_output",
     "input_format",

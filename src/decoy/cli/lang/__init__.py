@@ -1,4 +1,5 @@
-"""`decoy fmt` and `decoy convert`: the command surface of the Decoy language.
+"""`decoy fmt` and `decoy convert`: the command surface of the Decoy language, and the atomic
+write of a text file they share with `decoy schema`.
 
 `decoy.__main__` registers both. This package is the only place in `decoy.cli` that reaches the
 language package, and it does so inside the function bodies, so a run of any other command never
@@ -9,6 +10,7 @@ from decoy.cli.lang._convert import CONVERT_EPILOG, convert_command
 from decoy.cli.lang._fmt import FMT_EPILOG, fmt_command
 from decoy.cli.lang._keep import keep_note
 from decoy.cli.lang._scaffold import decoy_scaffold
+from decoy.cli.lang._shared import publish_text
 
 __all__ = [
     "CONVERT_EPILOG",
@@ -17,4 +19,5 @@ __all__ = [
     "decoy_scaffold",
     "fmt_command",
     "keep_note",
+    "publish_text",
 ]

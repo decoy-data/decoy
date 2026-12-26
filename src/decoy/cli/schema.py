@@ -13,7 +13,15 @@ from typing import Optional
 
 import typer
 
-from decoy.ui.output import OutputMode, emit_json, emit_json_document, setup_output
+from decoy.cli.io import path_problem
+from decoy.cli.lang import publish_text
+from decoy.ui.output import (
+    OutputMode,
+    OutputState,
+    emit_json,
+    emit_json_document,
+    setup_output,
+)
 
 _SCHEMA_EPILOG = """\
 Examples:
@@ -31,6 +39,17 @@ See also: decoy validate, decoy list templates.
 """
 
 SCHEMA_EPILOG = _SCHEMA_EPILOG
+
+
+def _write_schema(state: OutputState, output: Path, content: str) -> None:
+    """Replace `output` with the schema. A folder there, or no folder to put it in, is exit 1;
+    a failed write is exit 3."""
+    problem = path_problem(output.parent, file_okay=False, readable=False) or path_problem(
+        output, exists=False, dir_okay=False, readable=False
+    )
+    if problem is not None:
+        raise problem
+    publish_text(state, "schema", output, content, owner_only=False)
 
 
 def schema(
@@ -67,7 +86,7 @@ def schema(
             content = _json.dumps({"command": "schema", "status": "ok", "schema": schema_dict})
         else:
             content = _json.dumps(schema_dict, indent=2)
-        output.write_text(content, encoding="utf-8")
+        _write_schema(state, output, content)
         return
 
     if state.mode is OutputMode.json:
