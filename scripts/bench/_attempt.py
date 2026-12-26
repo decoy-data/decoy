@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-from scripts.bench import _limits, _supervise, fixtures, scenarios
+from scripts.bench import _limits, fixtures, scenarios, supervise
 from scripts.qa import io as qa_io
 
 RECORD_SCHEMA = 1
@@ -172,22 +172,22 @@ def read_result(path: Path, out_dir: Path, expected: Sequence[str]) -> dict:
 # --- one invocation ----------------------------------------------------------------------------
 
 
-def _outcome(command: str, run: _supervise.Supervised) -> tuple[str, str | None]:
+def _outcome(command: str, run: supervise.Supervised) -> tuple[str, str | None]:
     """(state, reason) of a finished process. Exit 0 gives (OK, None)."""
-    kind = _supervise.classify(run)
-    if kind == _supervise.OK:
+    kind = supervise.classify(run)
+    if kind == supervise.OK:
         return OK, None
-    if kind == _supervise.REFUSED:
-        codes = _supervise.default_capacity_codes()
-        return REFUSED, _supervise.capacity_code(command, run.stdout, codes)
-    if kind == _supervise.TIMEOUT:
+    if kind == supervise.REFUSED:
+        codes = supervise.default_capacity_codes()
+        return REFUSED, supervise.capacity_code(command, run.stdout, codes)
+    if kind == supervise.TIMEOUT:
         return TIMEOUT, "did not finish in 2 h"
-    if kind == _supervise.SIGNAL:
+    if kind == supervise.SIGNAL:
         return NOT_MEASURED, f"killed by signal {run.signal} (cause not confirmed)"
-    if kind == _supervise.RUNTIME:
+    if kind == supervise.RUNTIME:
         return NOT_MEASURED, "runtime error"
     if (
-        run.returncode == _supervise.EXIT_INPUT
+        run.returncode == supervise.EXIT_INPUT
     ):  # e.g. the CLI refuses to start without its native companion
         return NOT_MEASURED, "refused to start (usage error)"
     return NOT_MEASURED, "unknown exit"
@@ -226,7 +226,7 @@ def run_invocation(
     """Run `command` in `folder`, then read it outside the timer. The record holds no output."""
     if (folder / "result.json").exists():
         raise AttemptRefused("result path exists before spawn")
-    run = _supervise.supervise(command, env=env, cwd=folder, timeout_s=timeout_s)
+    run = supervise.supervise(command, env=env, cwd=folder, timeout_s=timeout_s)
     state, reason = _outcome("run", run)
     record: dict = {
         "kind": kind,
@@ -380,7 +380,7 @@ def prepared_attempt(
 
 def validate_pipeline(ready: Prepared, timeout_s: float) -> tuple[str, str | None]:
     """Run `decoy validate` once. (OK, None) or (FAILED or another state, fixed reason)."""
-    checked = _supervise.supervise(
+    checked = supervise.supervise(
         ready.validate, env=ready.env, cwd=ready.scratch, timeout_s=timeout_s
     )
     state, reason = _outcome("validate", checked)

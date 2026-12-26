@@ -20,10 +20,10 @@ import pyarrow.parquet as pq
 import pytest
 from scripts.bench import _attempt as at
 from scripts.bench import _guard
-from scripts.bench import _supervise as sup
 from scripts.bench import fixtures as fx
 from scripts.bench import run as bench_run
 from scripts.bench import scenarios as sc
+from scripts.bench import supervise as sup
 
 ROWS = sc.SUBSET_1K_ROWS
 KEY_HEX = "ab" * sc.KEY_BYTES
