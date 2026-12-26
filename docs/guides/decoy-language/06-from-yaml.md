@@ -24,6 +24,36 @@ A `date_format` on a date strategy comes out as `as date("...")`, and a plain in
 declaration (`logical_type` with its `parse_format`) as `as integer` or `as decimal(...)`. Any
 other setting stays an option on the strategy.
 
+## Checking the pipeline of a run
+
+The evidence manifest of a `.decoy` run carries `compiled_pipeline_fingerprint`: the SHA-256 of
+the YAML the compiler makes from the pipeline file. The manifest does not hold the YAML. To check
+a manifest against a pipeline file:
+
+1. Install the CLI version the manifest names in `cli_version`.
+2. Make a new private folder, and write the YAML to a file that does not exist yet inside it.
+   Add `--out-dir DIR` when the run used it: the converter then checks the output layout as the
+   run did. The parent of `DIR` must exist. Nothing is written to `DIR`.
+
+   ```
+   dir=$(mktemp -d)
+   decoy convert pipeline.decoy -o "$dir/pipeline.yaml"
+   ```
+
+3. Compare the SHA-256 of that file with `compiled_pipeline_fingerprint`, then delete the folder.
+
+   ```
+   shasum -a 256 "$dir/pipeline.yaml"
+   rm -r "$dir"
+   ```
+
+Always name a new file. `convert -o` keeps the mode of a file that exists, and the YAML holds
+every literal value of the pipeline; a new file is readable by you only. Compare the file, not
+the printed text, which depends on the terminal's encoding.
+
+`decoy report verify` does not recompute this digest, because another CLI version can compile the
+same file to other YAML. A YAML run's manifest has no such field.
+
 ## Side by side
 
 ```yaml

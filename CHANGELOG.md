@@ -11,6 +11,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Added
 
+- **Run evidence records the fingerprint of the compiled pipeline.** The manifest of a `.decoy` run gains `compiled_pipeline_fingerprint`, the SHA-256 of the YAML the pipeline compiles to; the library evidence record carries the same field. [How to check it](docs/guides/decoy-language/06-from-yaml.md#checking-the-pipeline-of-a-run). A YAML run's manifest is unchanged. For a `.decoy` run, `pipeline_fingerprint` is now the hash of the bytes the run parsed, even when the file changes during the run.
+- **`decoy convert --out-dir DIR`** checks a `.decoy` pipeline's output layout as `decoy run --out-dir` does. The YAML is the same with or without it.
 - **`decoy fit` names the column in two refusals.** `fit_declared_cell_invalid` and `fit_parse_dates_not_dates` gain a `column` member, and the sentence reads `--decimal column 2 (amount) has cells ...`. The name is the header's own, shown only when it is a short bare word, else `<withheld>`. No cell is shown, and no other refusal names a column.
 - **`decoy fit` can be told a column's type: `--integer`, `--decimal`, `--date`, `--text`.** A declared column is read as text and cast by its type, never guessed from its cells. A cell that does not fit stops the fit with `fit_declared_cell_invalid` and writes no snapshot. Not supported with `--epsilon`.
 - **`--preserve-date` accepts a column declared with `--date`**, not only one named in `--parse-dates`. The preserved date stays `YYYY-MM-DD`.
