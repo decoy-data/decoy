@@ -69,6 +69,7 @@ class _Server:
         self.httpd = httpd
         self.routes: dict[str, list[tuple[int, dict[str, str], bytes]]] = {}
         self.seen: list[tuple[str, str | None]] = []
+        self.agents: list[str | None] = []
         self.port = httpd.server_address[1]
 
     def url(self, path: str, host: str = "127.0.0.1") -> str:
@@ -87,6 +88,7 @@ def server(_tls, monkeypatch) -> Iterator[_Server]:
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
             box.seen.append((self.path, self.headers.get("Authorization")))
+            box.agents.append(self.headers.get("User-Agent"))
             answers = box.routes.get(self.path, [(404, {}, b"")])
             status, headers, body = answers.pop(0) if len(answers) > 1 else answers[0]
             if status == 0:  # drop the connection with no response
@@ -138,6 +140,14 @@ def test_a_200_returns_the_body_and_sends_the_token(server) -> None:
     server.routes["/f"] = [(200, {}, b"body")]
     assert _get(server, token="abc") == b"body"
     assert server.seen == [("/f", "Bearer abc")]
+
+
+def test_every_request_names_the_release_tooling(server) -> None:
+    """The host of the update document answers 403 to the default agent of urllib."""
+    server.routes["/f"] = [(302, {"Location": server.url("/g")}, b"")]
+    server.routes["/g"] = [(200, {}, b"body")]
+    assert _get(server, hosts=frozenset({"127.0.0.1"})) == b"body"
+    assert server.agents == ["decoy-release", "decoy-release"]
 
 
 def test_a_404_is_none(server) -> None:

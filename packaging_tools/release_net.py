@@ -43,6 +43,8 @@ _ASSET_PART = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
 _API_PATH = re.compile(
     rf"/repos/{re.escape(release_identity.CLI_REPO)}/[A-Za-z0-9._~/-]*(\?[A-Za-z0-9._~=&-]*)?"
 )
+# The site refuses the default agent of urllib with a 403.
+_AGENT = {"User-Agent": "decoy-release"}
 _API_HEADERS = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
 _sleep = time.sleep
 
@@ -84,7 +86,7 @@ def _once(url: str, headers: dict[str, str], limit: int) -> tuple[int, str, byte
     opener = urllib.request.build_opener(
         urllib.request.HTTPSHandler(context=_context()), _NoRedirect()
     )
-    request = urllib.request.Request(url, headers=headers, method="GET")
+    request = urllib.request.Request(url, headers=_AGENT | headers, method="GET")
     try:
         response = opener.open(request, timeout=TIMEOUT_SECONDS)
     except urllib.error.HTTPError as err:
