@@ -1,0 +1,78 @@
+# Three linked tables, CSV in, CSV and Parquet out.
+version: 2
+global_settings: {seed: 7}
+sources:
+  patients: {type: file, format: csv, has_header: true, path: ./patients.csv}
+  encounters: {type: file, format: csv, has_header: true, path: ./encounters.csv}
+  observations: {type: file, format: csv, has_header: true, path: ./observations.csv}
+relationships:
+  - parent: {table: patients, columns: [Id]}
+    children:
+      - {table: encounters, columns: [PATIENT]}
+      - {table: observations, columns: [PATIENT]}
+    orphan_policy: fail
+    namespace: patient_ids
+  - parent: {table: encounters, columns: [Id]}
+    children:
+      - {table: observations, columns: [ENCOUNTER]}
+    orphan_policy: fail
+    namespace: encounter_ids
+tables:
+  - name: patients
+    columns:
+      - {name: Id, strategy: hash, namespace: patient_ids}
+      - {name: BIRTHDATE, strategy: passthrough}
+      - {name: DEATHDATE, strategy: passthrough}
+      - {name: SSN, strategy: fpe, namespace: ssns, provider_config: {charset: digits}}
+      - {name: DRIVERS, strategy: passthrough}
+      - {name: PASSPORT, strategy: redact}
+      - {name: PREFIX, strategy: passthrough}
+      - {name: FIRST, strategy: faker, provider: person_first_name}
+      - {name: LAST, strategy: faker, provider: person_last_name}
+      - {name: SUFFIX, strategy: passthrough}
+      - {name: MAIDEN, strategy: faker, provider: person_last_name}
+      - {name: MARITAL, strategy: passthrough}
+      - {name: RACE, strategy: passthrough}
+      - {name: ETHNICITY, strategy: passthrough}
+      - {name: GENDER, strategy: passthrough}
+      - {name: BIRTHPLACE, strategy: passthrough}
+      - {name: ADDRESS, strategy: passthrough}
+      - {name: CITY, strategy: passthrough}
+      - {name: STATE, strategy: passthrough}
+      - {name: COUNTY, strategy: passthrough}
+      - {name: ZIP, strategy: passthrough}
+      - {name: LAT, strategy: passthrough}
+      - {name: LON, strategy: passthrough}
+      - {name: HEALTHCARE_EXPENSES, strategy: passthrough}
+      - {name: HEALTHCARE_COVERAGE, strategy: passthrough}
+  - name: encounters
+    columns:
+      - {name: Id, strategy: hash, namespace: encounter_ids}
+      - {name: START, strategy: passthrough}
+      - {name: STOP, strategy: passthrough}
+      - {name: PATIENT, strategy: hash, namespace: patient_ids}
+      - {name: ORGANIZATION, strategy: passthrough}
+      - {name: PROVIDER, strategy: passthrough}
+      - {name: PAYER, strategy: passthrough}
+      - {name: ENCOUNTERCLASS, strategy: passthrough}
+      - {name: CODE, strategy: passthrough}
+      - {name: DESCRIPTION, strategy: passthrough}
+      - {name: BASE_ENCOUNTER_COST, strategy: passthrough}
+      - {name: TOTAL_CLAIM_COST, strategy: passthrough}
+      - {name: PAYER_COVERAGE, strategy: passthrough}
+      - {name: REASONCODE, strategy: passthrough}
+      - {name: REASONDESCRIPTION, strategy: passthrough}
+  - name: observations
+    columns:
+      - {name: DATE, strategy: passthrough}
+      - {name: PATIENT, strategy: hash, namespace: patient_ids}
+      - {name: ENCOUNTER, strategy: hash, namespace: encounter_ids}
+      - {name: CODE, strategy: passthrough}
+      - {name: DESCRIPTION, strategy: passthrough}
+      - {name: VALUE, strategy: passthrough}
+      - {name: UNITS, strategy: passthrough}
+      - {name: TYPE, strategy: passthrough}
+targets:
+  patients: {type: file, format: csv, path: ./patients.csv}
+  encounters: {type: file, format: parquet, path: ./encounters.parquet}
+  observations: {type: file, format: csv, path: ./observations.csv}

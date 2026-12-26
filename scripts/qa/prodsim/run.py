@@ -8,15 +8,19 @@ run through the `decoy` of a venv that has the native companion, with this check
 `PYTHONPATH`: the CLI under test is the checkout's, on the route users get.
 
 1. Check the node, the job table and the venv, and build the data tiers the jobs name.
-2. Serial pass: each job once, alone. Burst pass: every job again, N at a time, in a shuffled order.
-3. Judge each job (`_judge.py`) and write `results.json` to the work folder.
+2. Serial pass: each job once, alone. Burst pass: every job again, N at a time, in a shuffled order
+   that starts with the jobs that share a project.
+3. Judge each job (`_judge.py`), and whether the jobs of a pass kept out of each other's way
+   (`_isolation.py`). Write `results.json` to the work folder.
+4. Remove the data copies, homes and temp folders of every job that passed.
 
 Exit 0: every check passed. 1: a check failed. 2: setup was refused and no job started.
 
 A stopped harness (Ctrl-C or SIGTERM) stops its jobs before it exits.
 
 `results.json` and every printed line hold job ids and fixed words only. Each run's own stdout and
-stderr are kept as private files beside its project, for the later sweep and for a person to read.
+stderr are kept as private files for a person to read, unless one holds a source value (`_watch.py`).
+A failed job also keeps its projects, which are full copies of its input and output.
 """
 
 from __future__ import annotations
@@ -32,7 +36,7 @@ import signal
 import socket
 import sys
 import tomllib
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Any, NoReturn
@@ -43,18 +47,21 @@ from scripts.qa.corpus import fetch, synthea
 from scripts.qa.corpus.manifest import ManifestError
 from scripts.qa.io import (
     copy_private_tree,
+    discard_tree,
     make_private_dir,
     new_private_dir,
     private_scratch_dir,
     publish_private_once,
 )
-from scripts.qa.prodsim import _judge
+from scripts.qa.prodsim import _isolation, _judge, _watch
+from scripts.qa.sweep import RefusalSet, Sets
 
 ROOT = Path(__file__).resolve().parents[3]
 NODE = "dell-5820-dev"
 CGROUP_V2 = Path("/sys/fs/cgroup/cgroup.controllers")  # only a v2 root has this file
 PROBE_TIMEOUT_S = 120
 RESULTS = "results.json"
+STREAMS = ("stdout", "stderr")
 MASK_SECRET_ENV = "DECOY_PRODSIM_MASK_SECRET"
 MASTER_KEY_ENV = "DECOY_MASTER_KEY"  # the CLI's own variable, so the key is never an argument
 _VERSIONS = (
@@ -150,13 +157,16 @@ def build_tier(tier: str, corpus: Path) -> Path:
 # --- the two passes ---------------------------------------------------------------------------
 
 
-def prepare(job: _judge.Job, tier: Path, folder: Path) -> Path:
-    """A fresh project for one run: the tier's files with the job's pipeline beside them."""
-    make_private_dir(folder)
-    project = folder / "project"
+def prepare(job: _judge.Job, tier: Path, pass_folder: Path) -> None:
+    """A folder for one run, and a fresh project unless a job that shares it made it already: the
+    tier's files with the job's pipeline beside them."""
+    make_private_dir(pass_folder / job.id)
+    make_private_dir(pass_folder / job.project_folder)
+    project = pass_folder / job.project_folder / "project"
+    if project.exists():
+        return
     copy_private_tree(tier, project, unbounded=True)  # `check_subset` just verified the tier
     publish_private_once(project / job.pipeline.name, job.pipeline.read_bytes())
-    return project
 
 
 def _command(job: _judge.Job, venv: Path) -> list[str]:
@@ -168,26 +178,37 @@ def _command(job: _judge.Job, venv: Path) -> list[str]:
     return [*argv, *job.args]
 
 
-def _keep_captures(folder: Path, process: Supervised) -> None:
-    publish_private_once(folder / "stdout", process.stdout.encode("utf-8"))
-    publish_private_once(folder / "stderr", process.stderr.encode("utf-8"))
+def _keep_captures(folder: Path, process: Supervised, refusal: Sets, key: str) -> dict[str, str]:
+    """Write each stream that may be kept, and say what became of both."""
+    states = {}
+    for name, text in zip(STREAMS, (process.stdout, process.stderr), strict=True):
+        states[name] = _watch.capture_state(name, text, refusal, key, _judge.CAPTURE_LIMIT)
+        if states[name] == _watch.KEPT:
+            publish_private_once(folder / name, text.encode("utf-8"))
+    return states
 
 
-def execute(job: _judge.Job, folder: Path, venv: Path, key: str) -> _judge.JobRun:
+def execute(
+    job: _judge.Job, pass_folder: Path, venv: Path, key: str, refusal: Sets
+) -> _judge.JobRun:
     """Run a prepared job under the supervisor, which ends its whole process group."""
     secret = {MASK_SECRET_ENV: key} if job.mode == "mask" else {MASTER_KEY_ENV: key}
-    project = folder / "project"
+    folder, project = pass_folder / job.id, pass_folder / job.project_folder / "project"
+    env = _child_env(folder, secret)
+    temp = Path(env["TMPDIR"])
+    private, files = _watch.is_private(temp), _watch.PeakFiles(temp)
     process = supervise(
         _command(job, venv),
-        env=_child_env(folder, secret),
+        env=env,
         cwd=project,
         timeout_s=job.timeout_s,
         max_output=_judge.CAPTURE_LIMIT + 1,
+        on_sample=files,
     )
-    _keep_captures(folder, process)
+    captures = _keep_captures(folder, process, refusal, key)
     # One line per job keeps the node's stall guard from reading a long pass as a hang.
-    print(f"{folder.parent.name} {job.id} ended", flush=True)
-    return _judge.JobRun(process, project)
+    print(f"{pass_folder.name} {job.id} ended", flush=True)
+    return _judge.JobRun(process, project, _watch.TempUse(temp, private, files.peak), captures)
 
 
 def _stop_jobs(futures: Sequence[Future[_judge.JobRun]]) -> None:
@@ -200,9 +221,18 @@ def _stop_jobs(futures: Sequence[Future[_judge.JobRun]]) -> None:
                 os.killpg(child.pid, signal.SIGKILL)
 
 
+def read_library(project: Path, venv: Path) -> _isolation.LibraryState:
+    """Have the CLI under test check one project's library, and read what it holds."""
+    argv = _python(venv, "-m", "decoy", "library", "fsck")
+    with private_scratch_dir() as folder:
+        fsck = supervise(argv, env=_child_env(folder), cwd=project, timeout_s=PROBE_TIMEOUT_S)
+    return _isolation.LibraryState(fsck.returncode == 0, _isolation.stored_objects(project))
+
+
 def run_pass(
     jobs: Sequence[_judge.Job],
     tiers: Mapping[str, Path],
+    refusals: Mapping[str, RefusalSet],
     work: Path,
     venv: Path,
     key: str,
@@ -213,23 +243,59 @@ def run_pass(
     Every project exists before the first job starts, so the jobs of a burst really overlap.
     """
     make_private_dir(work)
+    # A job can print a value of a tier it never read, so each is searched for all of them.
+    every_tier = tuple(refusals.values())
     for job in jobs:
-        prepare(job, tiers[job.tier], work / job.id)
+        prepare(job, tiers[job.tier], work)
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures: list[Future[_judge.JobRun]] = []
         try:
             for job in jobs:
-                futures.append(pool.submit(execute, job, work / job.id, venv, key))
+                futures.append(pool.submit(execute, job, work, venv, key, every_tier))
             runs = [future.result() for future in futures]
         except BaseException:
             _stop_jobs(futures)
             raise
-    return {job.id: _judge.judge_run(job, run) for job, run in zip(jobs, runs, strict=True)}
+    verdicts = {job.id: _judge.judge_run(job, run) for job, run in zip(jobs, runs, strict=True)}
+    projects = {job.project_folder: run.project for job, run in zip(jobs, runs, strict=True)}
+    libraries = {name: read_library(project, venv) for name, project in projects.items()}
+    return _isolation.judge_pass(jobs, verdicts, work, libraries)
+
+
+def _burst_order(jobs: Sequence[_judge.Job], seed: int) -> list[_judge.Job]:
+    """Shuffled, then the jobs of a shared project first, so that they start at the same moment."""
+    shuffled = random.Random(seed).sample(list(jobs), len(jobs))
+    return sorted(shuffled, key=lambda job: not job.project)
+
+
+def drop_data(work: Path, keep: Collection[str] = ()) -> bool:
+    """Remove what the runs left in the work folder, except their captures and the folders named
+    in `keep` (a job's own, and the project it ran in). False when something would not go.
+
+    A stop signal waits until this is done, so it cannot leave half of the data behind."""
+    blocked = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM})
+    try:
+        parts = [
+            folder / part
+            for pass_folder in (work / "serial", work / "burst")
+            for folder in pass_folder.glob("*")
+            if folder.name not in keep
+            for part in ("home", "state", "tmp", "project")
+        ]
+        for part in parts:
+            discard_tree(part)
+        removed = not any(os.path.lexists(part) for part in parts)
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, blocked)
+    if not removed:
+        print("a copy of the data could not be removed from the work folder", file=sys.stderr)
+    return removed
 
 
 def run_jobs(
     jobs: Sequence[_judge.Job],
     tiers: Mapping[str, Path],
+    refusals: Mapping[str, RefusalSet],
     work: Path,
     venv: Path,
     *,
@@ -237,9 +303,10 @@ def run_jobs(
     seed: int,
 ) -> list[dict[str, Any]]:
     key = secrets.token_hex(32)  # one key for both passes; it is never written down
-    serial = run_pass(jobs, tiers, work / "serial", venv, key, 1)
-    shuffled = random.Random(seed).sample(list(jobs), len(jobs))
-    burst = run_pass(shuffled, tiers, work / "burst", venv, key, concurrency)
+    serial = run_pass(jobs, tiers, refusals, work / "serial", venv, key, 1)
+    burst = run_pass(
+        _burst_order(jobs, seed), tiers, refusals, work / "burst", venv, key, concurrency
+    )
     return [_judge.judge_job(job, serial[job.id], burst[job.id]) for job in jobs]
 
 
@@ -276,6 +343,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         jobs = _judge.load_jobs(args.jobs.absolute())
         engine = check_venv(venv)
         tiers = {tier: build_tier(tier, corpus.absolute()) for tier in {job.tier for job in jobs}}
+        values = {tier: _watch.source_values(folder) for tier, folder in tiers.items()}
+        refusals = {tier: RefusalSet.build(found) for tier, found in values.items()}
+        if any(refusal.is_empty() for refusal in refusals.values()):
+            raise SetupRefused("a tier holds no source value to look for in the output")
         new_private_dir(work)
     except (
         SetupRefused,
@@ -289,11 +360,25 @@ def main(argv: Sequence[str] | None = None) -> int:
     except OSError as error:
         print(f"refused: setup failed ({type(error).__name__})", file=sys.stderr)
         return 2
-    judged = run_jobs(jobs, tiers, work, venv, concurrency=args.concurrency, seed=seed)
-    document = _judge.results_document(
-        judged, seed=seed, concurrency=args.concurrency, host=NODE, engine_version=engine
-    )
-    publish_private_once(work / RESULTS, (json.dumps(document, indent=2) + "\n").encode("utf-8"))
+    try:
+        judged = run_jobs(
+            jobs, tiers, refusals, work, venv, concurrency=args.concurrency, seed=seed
+        )
+        keep = {name for job in judged if job["failed"] for name in (job["id"], job["project"])}
+        document = _judge.results_document(
+            judged,
+            seed=seed,
+            concurrency=args.concurrency,
+            host=NODE,
+            engine_version=engine,
+            refusal_values={tier: len(found) for tier, found in values.items()},
+            data_removed=drop_data(work, keep),
+        )
+        record = (json.dumps(document, indent=2) + "\n").encode("utf-8")
+        publish_private_once(work / RESULTS, record)
+    except BaseException:  # without a record nobody can use the data of these runs
+        drop_data(work)
+        raise
     for job in judged:
         print(f"{job['id']}: {', '.join(job['failed']) or 'passed'}")
     return 0 if document["passed"] else 1
