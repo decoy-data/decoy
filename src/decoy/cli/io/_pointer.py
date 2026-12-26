@@ -132,7 +132,7 @@ def _not_latest_text() -> SafeText:
         "SafeText",
         SafeText.const(
             "this run was delivered to its own run folder, but LATEST names a run with a later id. "
-            "See `decoy explain overlapping-runs`."
+            "See `decoy explain delivery_pointer_moved`."
         ),
     )
 
