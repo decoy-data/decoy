@@ -85,4 +85,7 @@ should land elsewhere has three ways out:
 - `out/<name>/current/<file>` (or the run id) to read a result back;
 - `decoy run --out-dir DIR`, one fixed folder for every output of that run.
 
+A target or quarantine file that is the same file as a file source of the run is refused
+(`layout.output_path_is_source`). Give the output another path.
+
 See `docs/ci-contracts.md` for the evidence manifest paths and `decoy explain` for the exit codes.

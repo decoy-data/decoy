@@ -789,9 +789,9 @@ def test_mask_distinct_targets_write_and_the_check_leaves_the_config_alone(
     seen: list[tuple[dict, dict]] = []
     real_check = api._refuse_output_collisions
 
-    def _spy(config_dict: dict, layout) -> None:
+    def _spy(config_dict: dict, layout, base_dir: Path) -> None:
         before = copy.deepcopy(config_dict)
-        real_check(config_dict, layout)
+        real_check(config_dict, layout, base_dir)
         seen.append((before, copy.deepcopy(config_dict)))
 
     monkeypatch.setattr(api, "_refuse_output_collisions", _spy)
