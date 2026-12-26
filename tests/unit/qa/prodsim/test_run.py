@@ -1,15 +1,9 @@
-"""Prod-sim, driven through its command line with a stub venv whose Python is a stub `decoy`.
-
-The stub reads what to do from its pipeline file and tells the serial pass from the burst pass by
-the folder it runs in. It keeps run folders, `LATEST` and a library as the CLI does. It gives the envelope the backend evidence a current engine writes, so the
-harness is tested without a native companion and without real data.
-"""
+"""Prod-sim, driven through its command line with a stub venv whose Python is a stub `decoy`."""
 
 from __future__ import annotations
 
 import hashlib
 import json
-import os
 import signal
 import subprocess
 import sys
@@ -21,263 +15,21 @@ from typing import Any
 
 import psutil
 import pytest
-from scripts.bench import supervise
 from scripts.qa.corpus import fetch, synthea
-from scripts.qa.prodsim import _isolation, _judge, _memory, _watch, run
+from scripts.qa.prodsim import _isolation, _judge, _watch, run
 from scripts.qa.sweep import RefusalSet
+from tests.unit.qa.prodsim._stub import (
+    SOURCE_VALUE,
+    both,
+    failed,
+    left_in,
+    make_venv,
+    refused,
+    results,
+    start,
+    write_table,
+)
 from tests.unit.qa.test_synthea_subset import bundle_bytes, small_rows, use_tier
-
-SOURCE_VALUE = "Zebulon-Quux-7781"
-STUB = """#!{python}
-import fcntl, hashlib, json, os, pathlib, subprocess, sys, time, uuid
-
-assert sys.argv[1] == "-P"
-if sys.argv[2] == "-c":
-    print(json.dumps({versions}))
-    sys.exit(0)
-assert sys.argv[2:4] == ["-m", "decoy"]
-del sys.argv[1:4]
-if sys.argv[1] == "info":
-    print(json.dumps({{"native_companion": {{"present": {companion}, "ok": {companion}}}}}))
-    sys.exit(0)
-store = pathlib.Path(".decoy/library/objects")
-if sys.argv[1] == "library":
-    assert "KEY" not in "".join(os.environ)
-    assert sys.argv[2:] == ["fsck"]
-    sys.exit(1 if (store / "unsound").exists() else 0)
-name, args = sys.argv[2], sys.argv[3:]
-plan = json.loads(pathlib.Path(name).read_text())
-here = pathlib.Path.cwd()
-burst = here.parent.parent.name == "burst"
-source = pathlib.Path("patients.csv").read_text().split()[1]
-mode = args[args.index("--mode") + 1]
-if mode == "mask":
-    assert args[args.index("--mask-secret") + 1] == "env:DECOY_PRODSIM_MASK_SECRET"
-    key = os.environ["DECOY_PRODSIM_MASK_SECRET"]
-else:
-    assert "--key-label" in args and "--mask-secret" not in args
-    key = os.environ["DECOY_MASTER_KEY"]
-assert key not in args
-if "hang" in plan:
-    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
-    pids = pathlib.Path(plan["hang"])
-    (pids / ("burst" if burst else "serial")).write_text(f"{{os.getpid()}} {{child.pid}}")
-    time.sleep(120)
-if "meet" in plan and burst:
-    # Wait for the other job of the burst: this ends well only when both run at once.
-    folder, other = pathlib.Path(plan["meet"]), plan["other"]
-    (folder / here.parent.name).write_text("here")
-    end = time.monotonic() + 30
-    while not (folder / other).exists():
-        if time.monotonic() > end:
-            sys.exit(3)
-        time.sleep(0.02)
-temp = pathlib.Path(os.environ["TMPDIR"])
-if not plan.get("no_scratch"):
-    (temp / "spill").write_text("x")
-    end = time.monotonic() + 30
-    while not (temp.parent / "seen").exists():  # the harness has counted the file
-        assert time.monotonic() < end
-        time.sleep(0.01)
-    if not plan.get("leaves_temp"):
-        (temp / "spill").unlink()
-invocation = plan.get("invocation") or str(uuid.uuid4())
-ident = plan.get("run_id") or f"{{time.time_ns():020d}}-{{invocation[:8]}}"
-out = here / "out" / pathlib.Path(name).stem / ident
-out.mkdir(parents=True, exist_ok="run_id" in plan)
-(out / "_decoy_publication.json").write_text("{{}}")
-if plan.get("extra_file"):
-    (out / "other.csv").write_text("x")
-if plan.get("stray_folder"):
-    (out.parent / "0-stray").mkdir()
-body = hashlib.sha256((key + source).encode()).hexdigest()
-if burst and plan.get("burst_differs"):
-    body += "x"
-output = plan.get("output", "patients.csv")
-(out / output).write_text(body)
-if plan.get("unreadable"):
-    (out / output).chmod(0)
-if burst and plan.get("overwrites_serial"):
-    [old] = (here.parent.parent.parent / "serial" / here.parent.name).glob("project/out/*/0*/patients.csv")
-    old.write_text(body + "x")
-    (out / output).write_text(body + "x")
-route = {{
-    "execution_mode": "chunked", "compiled_kernel_ran": True,
-    "executed_backends": ["rust_companion"], "backend_mix": "compiled",
-    "native": {{"applicable": True, "state": "native"}},
-}}
-route.update(plan.get("route", {{}}))
-for gone in plan.get("drop", []):
-    del route[gone]
-if plan.get("leak"):
-    route = {{
-        "execution_mode": source, "compiled_kernel_ran": source, "executed_backends": [source],
-        "backend_mix": source, "native": {{"state": source}},
-    }}
-    print(source, file=sys.stderr)
-if plan.get("prints_key"):
-    print(json.dumps({{"key": key}}), file=sys.stderr)
-if plan.get("locks_folder"):
-    (here / "locked").mkdir()
-    (here / "locked/copy.csv").write_text(source)
-    (here / "locked").chmod(0o500)
-if "says" in plan:
-    print("note", plan["says"], file=sys.stderr)
-limit = os.environ.get("STUB_LIMIT")
-for line in plan.get("notices", []) if limit else []:
-    print(line.format(limit=limit), file=sys.stderr)
-if limit and "dies" in plan:
-    os.kill(os.getpid(), plan["dies"]) if plan["dies"] < 128 else sys.exit(plan["dies"])
-rc = plan.get("rc", 0)
-delivery = {{"state": plan.get("state", "delivered"), "output": output}}
-tables = [] if plan.get("no_tables") else [{{"name": "patients", "delivery": delivery}}]
-tables += plan.get("more_tables", [])
-result = {{"status": "succeeded" if rc == 0 else "failed",
-           "exit_code": plan.get("exit_code", rc), "route": route,
-           "tables": tables, "invocation_id": invocation}}
-doc = {{"output_dir": plan.get("output_dir", str(out)), "result": result, "note": plan.get("note")}}
-store.mkdir(parents=True, exist_ok=True)
-kinds = plan.get("records", ["evidence", "run-result"])
-for at, kind in enumerate(kinds):
-    row = {{"kind": kind, "invocation_id": plan.get("recorded_as", invocation)}}
-    (store / f"{{ident}}-{{at}}.json").write_text(json.dumps(row))
-if plan.get("foreign_record"):
-    (store / "foreign.json").write_text('{{"kind": "evidence", "invocation_id": "another"}}')
-if "library" in plan:
-    (store / plan["library"]).write_text("not a record")
-with open(out.parent / ".lock", "w") as lock:
-    fcntl.flock(lock, fcntl.LOCK_EX)
-    latest, link = out.parent / "LATEST", out.parent / "current"
-    if not latest.exists() or latest.read_text().strip() < ident:
-        latest.write_text(ident + "\\n")
-        link.unlink(missing_ok=True)
-        link.symlink_to(ident)
-    if plan.get("old_link"):
-        link.unlink()
-        link.symlink_to("0-other")
-print(json.dumps(doc))
-print("." * plan.get("noise", 0), file=sys.stderr)
-sys.exit(rc)
-"""
-
-
-# As systemd does it: the command replaces the tool, and a folder of the scope holds the limit.
-SYSTEMD_RUN = """#!/bin/sh
-for word in "$@"; do
-    case "$word" in
-        --) break ;;
-        --unit=*) unit="${{word#--unit=}}" ;;
-        MemoryMax=*) limit="${{word#MemoryMax=}}" ;;
-    esac
-done
-while [ "$1" != "--" ]; do shift; done
-shift
-[ -e "{root}/refuses" ] && exit 1
-mkdir -p "{root}/scopes/$unit"
-if [ -e "{root}/unlimited" ]; then echo max; else echo "$limit"; fi > "{root}/scopes/$unit/memory.max"
-STUB_LIMIT="$limit" exec "$@"
-"""
-SYSTEMCTL = """#!/bin/sh
-for unit in "$@"; do :; done
-[ -d "{root}/scopes/$unit" ] && echo "/scopes/$unit"
-exit 0
-"""
-
-
-def _script(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-    path.chmod(0o755)
-
-
-def make_venv(
-    folder: Path, *, companion: bool = True, engine: str | None = None, cli: str | None = None
-) -> Path:
-    venv = folder / "venv"
-    versions = {
-        "cli": cli or str(run.ROOT / "src/decoy/__init__.py"),
-        "engine": engine or run.engine_pin(),
-    }
-    stub = STUB.format(python=sys.executable, companion=companion, versions=versions)
-    _script(venv / "bin/python", stub)
-    # A `decoy` script left over from another venv: the harness must never run it.
-    _script(venv / "bin/decoy", f"#!{sys.executable}\nraise SystemExit(9)\n")
-    return venv
-
-
-@pytest.fixture
-def node(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """This host accepted as the test node, with one tiny tier. Returns the scratch folder.
-
-    The real counter runs, and then tells the stub that it saw its temp file, so that no test
-    depends on how often a loaded host takes a sample."""
-    count = _watch.PeakFiles.__call__
-
-    def count_and_tell(self: _watch.PeakFiles) -> None:
-        count(self)
-        if self.peak:
-            (self.folder.parent / "seen").touch()
-
-    monkeypatch.setattr(_watch.PeakFiles, "__call__", count_and_tell)
-    mark = tmp_path / "cgroup.controllers"
-    mark.write_text("memory")
-    tier = tmp_path / "tier"
-    tier.mkdir()
-    (tier / "patients.csv").write_text(f"FIRST\n{SOURCE_VALUE}\n")
-    monkeypatch.setattr(run, "CGROUP_V2", mark)
-    _script(tmp_path / "bin/systemd-run", SYSTEMD_RUN.format(root=tmp_path))
-    _script(tmp_path / "bin/systemctl", SYSTEMCTL.format(root=tmp_path))
-    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}")
-    monkeypatch.setattr(run.socket, "gethostname", lambda: run.NODE)
-    monkeypatch.setattr(run, "build_tier", lambda name, corpus: tier)
-    return tmp_path
-
-
-def write_table(folder: Path, *rows: dict[str, Any]) -> Path:
-    """A job table; each row may carry `plan`, what the stub does for that job."""
-    lines = []
-    for number, given in enumerate(rows, 1):
-        row = {
-            "id": f"job-{number}",
-            "tier": "m",
-            "uses_scratch": True,
-            "mode": "mask",
-            "expect_exit": 0,
-            "expect_route": "chunked",
-            "expect_kernel": True,
-            **given,
-        }
-        plan = row.pop("plan", {})
-        row.setdefault("pipeline", f"p{number}.yaml")
-        if "/" not in row["pipeline"]:
-            target = {"path": "./" + plan.get("output", "patients.csv")}
-            config = {"targets": {"patients": target}, **plan}
-            (folder / row["pipeline"]).write_text(json.dumps(config))
-        lines += ["[[jobs]]", *(f"{k} = {json.dumps(v)}" for k, v in row.items() if v is not None)]
-    path = folder / "jobs.toml"
-    path.write_text("\n".join(lines) + "\n")
-    return path
-
-
-def start(folder: Path, *rows: dict[str, Any], venv: Path | None = None, workers: int = 2) -> int:
-    argv = ["--jobs", str(write_table(folder, *rows)), "--work", str(folder / "work")]
-    argv += ["--native-venv", str(venv or make_venv(folder)), "--seed", "7"]
-    return run.main([*argv, "--concurrency", str(workers)])
-
-
-def left_in(folder: Path) -> set[str]:
-    """Every file below a work folder, but for the mark of the `node` fixture."""
-    files = (p for p in folder.rglob("*") if not p.is_dir() and p.name != "seen")
-    return {p.relative_to(folder).as_posix() for p in files}
-
-
-def results(folder: Path) -> dict[str, Any]:
-    return json.loads((folder / "work" / run.RESULTS).read_text())
-
-
-def failed(folder: Path) -> list[str]:
-    return results(folder)["jobs"][0]["failed"]
-
 
 # --- a passing run ----------------------------------------------------------------------------
 
@@ -473,10 +225,6 @@ def failed_jobs(folder: Path) -> dict[str, set[str]]:
     return {job["id"]: set(job["failed"]) for job in results(folder)["jobs"]}
 
 
-def both(*words: str) -> set[str]:
-    return {f"{side}-{word}" for side in ("serial", "burst") for word in words}
-
-
 def shared(**plan: object) -> list[dict[str, Any]]:
     """Two jobs in one project. The rows share a pipeline, so they share its plan."""
     row = {"project": "together", "pipeline": "p1.yaml", "plan": plan}
@@ -622,7 +370,7 @@ def test_a_temp_folder_that_others_can_read_fails(
 def test_a_table_without_a_large_scratch_job_is_refused(
     node: Path, row: dict[str, Any], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert "uses_scratch" in _refused(node, start(node, row), capsys)
+    assert "uses_scratch" in refused(node, start(node, row), capsys)
 
 
 @pytest.mark.parametrize("row", [{"tier": "l"}, {"pipeline": "p2.yaml"}])
@@ -630,104 +378,7 @@ def test_jobs_of_one_project_must_share_a_tier_and_a_pipeline(
     node: Path, row: dict[str, Any], capsys: pytest.CaptureFixture[str]
 ) -> None:
     one, two = shared()
-    assert "share a tier" in _refused(node, start(node, one, {**two, **row}), capsys)
-
-
-# --- memory: a burst run under a limit of its own ----------------------------------------------
-
-NOTICE = "Memory fit not proven: lower bound 0 bytes, budget 7 bytes, host limit {limit} bytes."
-
-
-def limited(*notices: str, **plan: object) -> dict[str, Any]:
-    route = {"execution_mode": "sequential"}
-    row = {"expect_route": "sequential", "memory_limit_peaks": 2}
-    return {**row, "plan": {"route": route, "notices": list(notices), **plan}}
-
-
-def test_a_limited_run_that_states_its_own_limit_passes(node: Path) -> None:
-    assert start(node, limited("another line", NOTICE), {}) == 0
-    job, other = results(node)["jobs"]
-    limit = 2 * job["serial"]["peak_rss_bytes"]
-    assert job["memory_limit_peaks"] == 2 and limit > 0
-    assert job["burst"]["scope_memory_max_bytes"] == limit
-    assert job["burst"]["notice_host_limit_bytes"] == limit
-    for free in (job["serial"], other["burst"]):  # no limit, so nothing to record
-        assert "scope_memory_max_bytes" not in free
-
-
-def test_the_words_of_the_notice_may_change(node: Path) -> None:
-    line = "Memory fit not proven: at least 0, planned 7, and the host has {limit}"
-    assert start(node, limited(line)) == 0
-
-
-@pytest.mark.parametrize(
-    "notices",
-    [
-        [],
-        [NOTICE, NOTICE],
-        [f"note: {NOTICE}"],
-        ["Memory fit not proven: budget 7 bytes, host limit {limit} bytes."],
-        [f"{NOTICE} Row 3."],
-    ],
-)
-def test_a_limited_run_without_one_readable_notice_fails(node: Path, notices: list[str]) -> None:
-    assert start(node, limited(*notices)) == 1
-    assert failed(node) == ["burst-memory-notice", "burst-memory-limit"]
-
-
-def test_a_notice_with_another_limit_fails(node: Path) -> None:
-    assert start(node, limited(NOTICE.format(limit=46284652544))) == 1
-    assert failed(node) == ["burst-memory-limit"]
-    assert results(node)["jobs"][0]["burst"]["notice_host_limit_bytes"] == 46284652544
-
-
-def test_a_scope_that_did_not_take_the_limit_fails(node: Path) -> None:
-    (node / "unlimited").touch()
-    assert start(node, limited(NOTICE)) == 1
-    assert failed(node) == ["burst-memory-limit"]
-    assert results(node)["jobs"][0]["burst"]["scope_memory_max_bytes"] is None
-
-
-@pytest.mark.parametrize("dies", [int(signal.SIGKILL), 137])
-def test_a_kill_under_the_limit_is_a_setup_fault(node: Path, dies: int) -> None:
-    assert start(node, limited(NOTICE, dies=dies)) == 1
-    assert failed(node)[0] == "burst-exit"
-    assert results(node)["jobs"][0]["burst"]["reason"] == "setup: memory limit too tight"
-
-
-def test_another_end_under_the_limit_is_not_a_setup_fault(node: Path) -> None:
-    assert start(node, limited(NOTICE, dies=int(signal.SIGSEGV))) == 1
-    assert results(node)["jobs"][0]["burst"]["reason"] == "signal"
-
-
-def test_the_harness_timeout_is_not_taken_for_the_limit() -> None:
-    ended = supervise.Supervised(("x",), -int(signal.SIGKILL), True, 1, 1, 0, "", "", None)
-    assert not _memory.was_killed(ended)
-
-
-def test_a_node_that_cannot_limit_a_job_is_refused(
-    node: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    (node / "refuses").touch()
-    assert "memory limit" in _refused(node, start(node, limited(NOTICE)), capsys)
-
-
-@pytest.mark.parametrize(
-    ("row", "word"),
-    [
-        ({"args": ["--quiet"]}, "--quiet"),
-        ({"args": ["--chunked"]}, "forced route"),
-        ({"expect_route": "chunked"}, "sequential"),
-        ({"tier": "s"}, "tier m or l"),
-        ({"mode": "generate"}, "tier m or l"),
-        ({"memory_limit_peaks": 0}, "positive"),
-        ({"memory_limit_peaks": True}, "wrong type"),
-    ],
-)
-def test_a_row_that_could_not_show_the_notice_is_refused(
-    node: Path, row: dict[str, Any], word: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert word in _refused(node, start(node, {}, {**limited(NOTICE), **row}), capsys)
+    assert "share a tier" in refused(node, start(node, one, {**two, **row}), capsys)
 
 
 # --- captured output and what stays on disk ---------------------------------------------------
@@ -781,7 +432,7 @@ def test_a_tier_with_no_source_value_is_refused(
     node: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (node / "tier/patients.csv").write_text("FIRST other\n")
-    assert "source value" in _refused(node, start(node, {}), capsys)
+    assert "source value" in refused(node, start(node, {}), capsys)
 
 
 def test_a_passing_run_leaves_its_record_and_its_logs_only(node: Path) -> None:
@@ -817,23 +468,18 @@ def shared_after_two() -> list[dict[str, Any]]:
 # --- setup refusals: exit 2, and no job starts ------------------------------------------------
 
 
-def _refused(folder: Path, code: int, capsys: pytest.CaptureFixture[str]) -> str:
-    assert code == 2 and not (folder / "work").exists()
-    return capsys.readouterr().err
-
-
 def test_another_host_is_refused(
     node: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(run.socket, "gethostname", lambda: "elsewhere")
-    assert run.NODE in _refused(node, start(node, {}), capsys)
+    assert run.NODE in refused(node, start(node, {}), capsys)
 
 
 def test_a_host_without_cgroup_v2_is_refused(
     node: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(run, "CGROUP_V2", node / "absent")
-    assert "cgroup" in _refused(node, start(node, {}), capsys)
+    assert "cgroup" in refused(node, start(node, {}), capsys)
 
 
 @pytest.mark.parametrize(
@@ -847,11 +493,11 @@ def test_a_host_without_cgroup_v2_is_refused(
 def test_a_venv_that_would_not_test_the_native_route_is_refused(
     node: Path, change: dict[str, Any], word: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert word in _refused(node, start(node, {}, venv=make_venv(node, **change)), capsys)
+    assert word in refused(node, start(node, {}, venv=make_venv(node, **change)), capsys)
 
 
 def test_a_missing_venv_is_refused(node: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    _refused(node, start(node, {}, venv=node / "absent"), capsys)
+    refused(node, start(node, {}, venv=node / "absent"), capsys)
 
 
 def test_a_used_work_folder_is_refused(node: Path) -> None:
@@ -893,11 +539,11 @@ def test_a_bad_job_row_is_refused(
     node: Path, row: dict[str, Any], word: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (node.parent / "p.yaml").write_text("{}")
-    assert word in _refused(node, start(node, {}, row), capsys)
+    assert word in refused(node, start(node, {}, row), capsys)
 
 
 def test_an_empty_job_table_is_refused(node: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert "rows" in _refused(node, start(node), capsys)
+    assert "rows" in refused(node, start(node), capsys)
 
 
 def test_the_committed_job_table_covers_what_it_must() -> None:

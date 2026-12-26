@@ -25,7 +25,7 @@ from scripts.bench import supervise
 from scripts.qa.corpus.synthea import TIERS
 from scripts.qa.invariants import i3_repeat, i6_exit
 from scripts.qa.prodsim import _memory
-from scripts.qa.prodsim._watch import LEAKS, TempUse, temp_problems
+from scripts.qa.prodsim._watch import KEPT, LEAKS, TempUse, temp_problems
 
 # The engine's words in `result.route`. A unit test compares them with the engine's own schema.
 ROUTES = frozenset({"full_frame", "sequential", "out_of_core", "chunked", "other"})
@@ -362,12 +362,17 @@ def _mix(route: Mapping[str, object]) -> str | None:
 
 
 def _limit_evidence(run: JobRun) -> dict[str, int | None]:
-    """The limit a run was under and the one it said it saw. Nothing for a run without a limit."""
+    """The limit a run was under and the one it said it saw. Nothing for a run without a limit.
+
+    The second is text of the child: it is shown only when the sweep let its stream be kept."""
     if run.scope is None:
         return {}
+    kept = run.captures.get("stderr") == KEPT
     return {
         "scope_memory_max_bytes": run.scope.max_bytes,
-        "notice_host_limit_bytes": _memory.notice_host_limit(run.process.stderr),
+        "notice_host_limit_bytes": (
+            _memory.notice_host_limit(run.process.stderr) if kept else None
+        ),
     }
 
 
@@ -388,8 +393,9 @@ def judge_run(job: Job, run: JobRun) -> Verdict:
         "backends": _backends_ok(route),
     }
     limit = _limit_evidence(run)
-    if limit:
+    if run.scope is not None:
         stated = limit["notice_host_limit_bytes"]
+        checks["memory-scope"] = run.scope.holds
         checks["memory-notice"] = stated is not None
         checks["memory-limit"] = stated is not None and stated == limit["scope_memory_max_bytes"]
     # A run that did not end cleanly fails for that alone; its other fields say nothing new.

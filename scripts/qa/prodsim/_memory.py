@@ -4,14 +4,15 @@ The CLI promises that a linked job which `auto` routes to `sequential` says, bef
 the host allows: one stderr line with a lower bound, a budget and the host limit. A limit that only
 this run is under shows that the figure is the run's own limit and not the memory of the node.
 
-The scope also turns swap off for the run. With swap, a limit that is too tight makes the job slow
-and the node busy, and nothing is killed, so nobody learns that the limit was wrong.
+The scope also turns swap off for the run. With swap, a limit that is too tight can make the job slow
+and the node busy without a kill, so nobody learns that the limit was wrong.
 """
 
 from __future__ import annotations
 
 import os
 import re
+import resource
 import secrets
 import signal
 import subprocess
@@ -23,6 +24,7 @@ from scripts.bench.supervise import Supervised
 NOTICE_PREFIX = "Memory fit not proven:"
 TOO_TIGHT = "setup: memory limit too tight"
 _READ_TIMEOUT_S = 5
+_COUNT = re.compile(r"[0-9]{1,19}")  # what a 64-bit byte count can need
 _KILLED = (-signal.SIGKILL, 128 + signal.SIGKILL)  # the job itself, or a shell's word for it
 
 
@@ -40,6 +42,11 @@ class Scope:
         self._unit = f"decoy-prodsim-{secrets.token_hex(8)}.scope"
         self._asked = limit_bytes
         self._root = cgroup_root
+
+    @property
+    def holds(self) -> bool:
+        """Whether the limit in force is the one asked for. The kernel keeps whole pages."""
+        return self.max_bytes == self._asked - self._asked % resource.getpagesize()
 
     def command(self, argv: Sequence[str]) -> list[str]:
         """`argv` in the scope. `systemd-run --scope` becomes the command, so its process id, its
@@ -81,5 +88,8 @@ def notice_host_limit(stderr: str) -> int | None:
     notices = [line for line in stderr.splitlines() if line.startswith(NOTICE_PREFIX)]
     if len(notices) != 1:
         return None
-    counts = re.findall(r"[0-9]+", notices[0])
-    return int(counts[2]) if len(counts) == 3 else None
+    # A number is taken with its sign and its separators, so `-7`, `1,024` or `7.5` is not a count.
+    numbers = [word.rstrip(".,") for word in re.findall(r"[-+]?[0-9][0-9.,]*", notices[0])]
+    if len(numbers) != 3 or not all(map(_COUNT.fullmatch, numbers)):
+        return None
+    return int(numbers[2])
