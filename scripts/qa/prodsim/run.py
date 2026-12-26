@@ -1,0 +1,271 @@
+"""Run a fixed list of `decoy run` jobs alone, then many at once, and compare the two.
+
+    scripts/dev/qa-module.sh scripts.qa.prodsim.run --jobs docs/qa/prodsim/jobs.toml \\
+        --work DIR --native-venv DIR [--corpus-root DIR] [--concurrency N] [--seed N]
+
+It runs on one known test node and nowhere else, so a stray start cannot load another host. Jobs
+run through the `decoy` of a venv that has the native companion, with this checkout's `src` first on
+`PYTHONPATH`: the CLI under test is the checkout's, on the route users get.
+
+1. Check the node, the job table and the venv, and build the data tiers the jobs name.
+2. Serial pass: each job once, alone. Burst pass: every job again, N at a time, in a shuffled order.
+3. Judge each job (`_judge.py`) and write `results.json` to the work folder.
+
+Exit 0: every check passed. 1: a check failed. 2: setup was refused and no job started.
+
+`results.json` and every printed line hold job ids and fixed words only. Each run's own stdout and
+stderr are kept as private files beside its project, for the later sweep and for a person to read.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import random
+import secrets
+import socket
+import sys
+import tomllib
+from collections.abc import Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+
+from scripts.bench.supervise import Supervised, supervise
+from scripts.qa.corpus import fetch, synthea
+from scripts.qa.corpus.manifest import ManifestError
+from scripts.qa.io import (
+    copy_private_tree,
+    make_private_dir,
+    new_private_dir,
+    private_scratch_dir,
+    publish_private_once,
+)
+from scripts.qa.prodsim import _judge
+
+ROOT = Path(__file__).resolve().parents[3]
+NODE = "dell-5820-dev"
+CGROUP_V2 = Path("/sys/fs/cgroup/cgroup.controllers")  # only a v2 root has this file
+PROBE_TIMEOUT_S = 120
+RESULTS = "results.json"
+MASK_SECRET_ENV = "DECOY_PRODSIM_MASK_SECRET"
+MASTER_KEY_ENV = "DECOY_MASTER_KEY"  # the CLI's own variable, so the key is never an argument
+_VERSIONS = (
+    "import json, decoy; from importlib.metadata import version; "
+    "print(json.dumps({'cli': decoy.__file__, 'engine': version('decoy-engine')}))"
+)
+
+
+class SetupRefused(RuntimeError):
+    """The harness must not start here. No job has started."""
+
+
+# --- setup ------------------------------------------------------------------------------------
+
+
+def check_node() -> None:
+    if socket.gethostname() != NODE:
+        raise SetupRefused(f"prod-sim runs only on {NODE}")
+    if not CGROUP_V2.is_file():
+        raise SetupRefused("the node has no cgroup v2 root")
+
+
+def engine_pin() -> str:
+    """The engine version this checkout's CLI requires."""
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    pins = [d for d in project["dependencies"] if d.startswith("decoy-engine==")]
+    return pins[0].partition("==")[2]
+
+
+def _child_env(folder: Path, extra: Mapping[str, str] | None = None) -> dict[str, str]:
+    """A small fixed environment with its own private home, settings and temp folder."""
+    for name in ("home", "state", "tmp"):
+        make_private_dir(folder / name)
+    return {
+        "PATH": os.environ.get("PATH", ""),
+        "LANG": os.environ.get("LANG", "C.UTF-8"),
+        "HOME": str(folder / "home"),
+        "DECOY_HOME": str(folder / "state"),
+        "TMPDIR": str(folder / "tmp"),
+        "DECOY_NO_UPDATE_CHECK": "1",
+        "PYTHONPATH": str(ROOT / "src"),
+        **(extra or {}),
+    }
+
+
+def _probe(argv: Sequence[str], env: Mapping[str, str], cwd: Path) -> dict[str, object]:
+    done = supervise(argv, env=env, cwd=cwd, timeout_s=PROBE_TIMEOUT_S)
+    try:
+        doc = json.loads(done.stdout) if done.returncode == 0 else None
+    except ValueError:
+        doc = None
+    return doc if isinstance(doc, dict) else {}
+
+
+def check_venv(venv: Path) -> str:
+    """Refuse a venv that would not test this checkout's CLI, on the pinned engine, natively."""
+    pin = engine_pin()
+    with private_scratch_dir() as folder:
+        env = _child_env(folder)
+        versions = _probe([str(venv / "bin/python"), "-P", "-c", _VERSIONS], env, folder)
+        info = _probe([str(venv / "bin/decoy"), "info", "--json"], env, folder)
+    cli = versions.get("cli")
+    if not isinstance(cli, str) or not Path(cli).resolve().is_relative_to(ROOT / "src"):
+        raise SetupRefused("the native venv does not load this checkout's CLI")
+    if versions.get("engine") != pin:
+        raise SetupRefused(f"the native venv does not hold the pinned engine {pin}")
+    companion = info.get("native_companion")
+    if not isinstance(companion, dict) or companion.get("ok") is not True:
+        raise SetupRefused("the native venv has no working native companion")
+    return pin
+
+
+def build_tier(tier: str, corpus: Path) -> Path:
+    """The folder of one tier, built once per source bundle and builder version, checked each time."""
+    item = synthea.source_item(fetch.DEFAULT_MANIFEST)
+    bundle = fetch.fetch_item(item, corpus)
+    # The builder's own bytes are in the key, so a change to its rules cannot reuse an old subset.
+    builder = Path(synthea.__file__).read_bytes()
+    key = hashlib.sha256(item.sha256.encode("ascii") + builder).hexdigest()[:16]
+    folder = corpus / "synthea-tiers" / f"{tier}-{key}"
+    if not folder.exists():
+        synthea.build_subset(bundle, item.sha256, tier, folder)
+    synthea.check_subset(folder, item.sha256, tier)
+    return folder
+
+
+# --- the two passes ---------------------------------------------------------------------------
+
+
+def prepare(job: _judge.Job, tier: Path, folder: Path) -> Path:
+    """A fresh project for one run: the tier's files with the job's pipeline beside them."""
+    make_private_dir(folder)
+    project = folder / "project"
+    copy_private_tree(tier, project, unbounded=True)  # `check_subset` just verified the tier
+    publish_private_once(project / job.pipeline.name, job.pipeline.read_bytes())
+    return project
+
+
+def _command(job: _judge.Job, venv: Path) -> list[str]:
+    argv = [str(venv / "bin/decoy"), "run", job.pipeline.name, "--json", "--mode", job.mode]
+    if job.mode == "mask":
+        argv += ["--mask-secret", f"env:{MASK_SECRET_ENV}"]
+    else:
+        argv += ["--key-label", "prodsim"]
+    return [*argv, *job.args]
+
+
+def _keep_captures(folder: Path, process: Supervised) -> None:
+    publish_private_once(folder / "stdout", process.stdout.encode("utf-8"))
+    publish_private_once(folder / "stderr", process.stderr.encode("utf-8"))
+
+
+def execute(job: _judge.Job, folder: Path, venv: Path, key: str) -> _judge.JobRun:
+    """Run a prepared job under the supervisor, which ends its whole process group."""
+    secret = {MASK_SECRET_ENV: key} if job.mode == "mask" else {MASTER_KEY_ENV: key}
+    project = folder / "project"
+    process = supervise(
+        _command(job, venv),
+        env=_child_env(folder, secret),
+        cwd=project,
+        timeout_s=job.timeout_s,
+    )
+    _keep_captures(folder, process)
+    # One line per job keeps the node's stall guard from reading a long pass as a hang.
+    print(f"{folder.parent.name} {job.id} ended", flush=True)
+    return _judge.JobRun(process, project)
+
+
+def run_pass(
+    jobs: Sequence[_judge.Job],
+    tiers: Mapping[str, Path],
+    work: Path,
+    venv: Path,
+    key: str,
+    workers: int,
+) -> dict[str, _judge.JobRun]:
+    """Run `jobs` in order, `workers` at a time. Every project exists before the first job starts."""
+    make_private_dir(work)
+    for job in jobs:
+        prepare(job, tiers[job.tier], work / job.id)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        runs = pool.map(lambda job: execute(job, work / job.id, venv, key), jobs)
+        return {job.id: run for job, run in zip(jobs, runs, strict=True)}
+
+
+def run_jobs(
+    jobs: Sequence[_judge.Job],
+    tiers: Mapping[str, Path],
+    work: Path,
+    venv: Path,
+    *,
+    concurrency: int,
+    seed: int,
+) -> list[dict[str, Any]]:
+    key = secrets.token_hex(32)  # one key for both passes; it is never written down
+    serial = run_pass(jobs, tiers, work / "serial", venv, key, 1)
+    shuffled = random.Random(seed).sample(list(jobs), len(jobs))
+    burst = run_pass(shuffled, tiers, work / "burst", venv, key, concurrency)
+    return [_judge.judge_job(job, serial[job.id], burst[job.id]) for job in jobs]
+
+
+# --- command line -----------------------------------------------------------------------------
+
+
+def _positive(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more")
+    return value
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
+    ap.add_argument("--jobs", type=Path, required=True, help="the job table (TOML)")
+    ap.add_argument("--work", type=Path, required=True, help="a new folder for this run")
+    ap.add_argument(
+        "--native-venv", type=Path, required=True, help="a CLI venv with the native companion"
+    )
+    ap.add_argument("--corpus-root", type=Path, default=fetch.DEFAULT_OUT)
+    ap.add_argument("--concurrency", type=_positive, default=8, help="jobs at once in the burst")
+    ap.add_argument("--seed", type=int, help="burst order (default: random, and recorded)")
+    return ap
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    # Children run in their own folders, so every path is made absolute. The venv keeps its links.
+    work, venv, corpus = args.work.absolute(), args.native_venv.absolute(), args.corpus_root
+    seed = secrets.randbelow(2**32) if args.seed is None else args.seed
+    try:
+        check_node()
+        jobs = _judge.load_jobs(args.jobs.absolute())
+        engine = check_venv(venv)
+        tiers = {tier: build_tier(tier, corpus.absolute()) for tier in {job.tier for job in jobs}}
+        new_private_dir(work)
+    except (
+        SetupRefused,
+        _judge.JobTableRefused,
+        synthea.SubsetRefused,
+        fetch.FetchRefused,
+        ManifestError,
+    ) as refused:
+        print(f"refused: {refused}", file=sys.stderr)
+        return 2
+    except OSError as error:
+        print(f"refused: setup failed ({type(error).__name__})", file=sys.stderr)
+        return 2
+    judged = run_jobs(jobs, tiers, work, venv, concurrency=args.concurrency, seed=seed)
+    document = _judge.results_document(
+        judged, seed=seed, concurrency=args.concurrency, host=NODE, engine_version=engine
+    )
+    publish_private_once(work / RESULTS, (json.dumps(document, indent=2) + "\n").encode("utf-8"))
+    for job in judged:
+        print(f"{job['id']}: {', '.join(job['failed']) or 'passed'}")
+    return 0 if document["passed"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

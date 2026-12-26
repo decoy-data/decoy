@@ -21,13 +21,14 @@ import csv
 import hashlib
 import io
 import sys
+import tomllib
 import zipfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from scripts.qa.corpus import fetch
-from scripts.qa.corpus.manifest import load_manifest
+from scripts.qa.corpus.manifest import Item, load_manifest
 from scripts.qa.io import AlreadyPublished, publish_private_dir
 
 SOURCE_ITEM = "synthea-csv-apr2020"
@@ -289,6 +290,35 @@ def build_subset(bundle: Path, sha256: str, tier: str, out: Path) -> dict[str, i
     return counts
 
 
+def check_subset(folder: Path, sha256: str, tier: str) -> None:
+    """Refuse a stored subset that is not tier `tier` of the bundle `sha256`, byte for byte."""
+    problem = ""
+    try:
+        spec = tomllib.loads((folder / SPEC_NAME).read_text(encoding="utf-8"))
+        stated = {entry["name"]: entry["sha256"] for entry in spec["files"]}
+        found = {
+            path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in folder.iterdir()
+            if path.name != SPEC_NAME
+        }
+        if (spec["tier"], spec["source_sha256"]) != (tier, sha256):
+            problem = "it was cut from another source"
+        elif stated != found or set(found) != {f"{table.name}.csv" for table in REGISTRY}:
+            problem = "its files do not match its digests"
+    except (OSError, ValueError, KeyError, TypeError):
+        problem = "it cannot be read"
+    if problem:  # raised outside the handler so the error carries no __context__
+        raise SubsetRefused(f"tier {tier}: the stored subset is refused: {problem}")
+
+
+def source_item(manifest: Path) -> Item:
+    """The manifest entry of the bundle every tier is cut from."""
+    items = [item for item in load_manifest(manifest) if item.id == SOURCE_ITEM]
+    if not items:
+        raise SubsetRefused(f"{SOURCE_ITEM}: not in the manifest")
+    return items[0]
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     commands = ap.add_subparsers(dest="command", required=True)
@@ -299,13 +329,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     sub.add_argument("--corpus", type=Path, default=fetch.DEFAULT_OUT, help="where fetch wrote")
     args = ap.parse_args(argv)
     try:
-        items = [i for i in load_manifest(args.manifest) if i.id == SOURCE_ITEM]
-        if not items:
-            raise SubsetRefused(f"{SOURCE_ITEM}: not in the manifest")
-        bundle = args.corpus / SOURCE_ITEM / fetch.check_item(items[0], fetch.SCHEMES)
+        item = source_item(args.manifest)
+        bundle = args.corpus / SOURCE_ITEM / fetch.check_item(item, fetch.SCHEMES)
         if not bundle.is_file():
             raise SubsetRefused(f"{SOURCE_ITEM}: not downloaded; run scripts.qa.corpus.fetch")
-        counts = build_subset(bundle, items[0].sha256, args.tier, args.out)
+        counts = build_subset(bundle, item.sha256, args.tier, args.out)
     except (SubsetRefused, fetch.FetchRefused, AlreadyPublished) as refused:
         print(f"refused: {refused}", file=sys.stderr)
         return 1

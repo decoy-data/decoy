@@ -2,6 +2,7 @@
 
 Data files are compared by SHA-256. Result and evidence files carry run ids and timestamps, so
 they are compared as JSON with those members removed. `PROMISES` lists the pairs the docs make.
+`compare_results` compares two `--json` envelopes on the few fields that a repeat must not change.
 """
 
 from __future__ import annotations
@@ -18,6 +19,9 @@ PROMISES = {
     "generate-same-master-key": "docs/cli-reference.md:107",
     "ignored-flag-vs-without": "docs/cli-reference.md:111",
 }
+# The members of an envelope's `result` that two equal runs share. Everything else there may differ
+# (ids, timings) or is judged by another invariant.
+STABLE_FIELDS = ("status", "exit_code", "route.execution_mode")
 VOLATILE = frozenset({"run_id", "started_at", "finished_at", "timestamp", "created_at", "duration"})
 
 
@@ -56,4 +60,26 @@ def compare(
             name, second[name], result_files, volatile
         ):
             found.append(Violation("I3", "output-data-files", f"{name}/-/-", "differs"))
+    return found
+
+
+def _member(envelope: object, field: str) -> tuple[bool, object]:
+    """(present, value) of a dotted `result` member."""
+    node = envelope.get("result") if isinstance(envelope, Mapping) else None
+    for part in field.split("."):
+        if not isinstance(node, Mapping) or part not in node:
+            return False, None
+        node = node[part]
+    return True, node
+
+
+def compare_results(first: object, second: object) -> list[Violation]:
+    """Compare two parsed `--json` envelopes on `STABLE_FIELDS`. A field that either lacks fails."""
+    found = []
+    for field in STABLE_FIELDS:
+        (in_first, one), (in_second, two) = _member(first, field), _member(second, field)
+        if not (in_first and in_second):
+            found.append(Violation("I3", "run-result-files", f"{field}/-/-", "missing"))
+        elif one != two:
+            found.append(Violation("I3", "run-result-files", f"{field}/-/-", "differs"))
     return found
