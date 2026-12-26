@@ -11,9 +11,12 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-26
+
+- Row REPO-CLEANUP closed (2026-12-26). Merged and dead branches are deleted, except those that a roadmap row, an open pull request or a hold still names. An unmerged branch was copied to a private archive before its deletion. GitHub now deletes the head branch of each merged pull request. Closed rows left the roadmap tables, every Later row was checked, three ideas with no plan moved to the feature backlog, and the plans in both repos carry a status word. Slices: CLI #700, #724, #726, #734 and #738, engine #1175, and the branch tools.
+
 ## 2026-12-25
 
-- Row REPO-CLEANUP closed (2026-12-26). The merged branches found in the inventory are deleted, and the unmerged ones were copied to a private archive first. GitHub now deletes the head branch of each merged pull request. Closed rows left the roadmap tables, every Later row was checked, three ideas with no plan moved to the feature backlog, and the plans in both repos carry a status word. Slices: CLI #700, #724, #726, #734 and #738, engine #1175, and the branch tools.
 - Row RELEASE-HYGIENE closed (2026-12-25). Both repos pass the public-text rules in `ci/hygiene.toml`: internal tool files are gone, and the agent names, review verdicts and personal tags that the rules list are refused on every pull request. Dated decisions read `decided DATE`. The list of old accepted findings is gone; the check skips only its own rule file and its own unit test. The same check reads the built wheel, sdist and release bundle. Some older plans and records still mention a review in general words. Git history stays as it was. Slices: CLI #713, #719, #722, #723, #730, #733 and #735, engine #1165, #1169, #1173, #1174 and #1175.
 - Row GEO-KEEP closed (2026-12-25). Address masking can keep the state: `keep: [state]` on an address group keeps the source state and draws a city and ZIP code of that state; the street is made up. The city and ZIP code come from the full GeoNames table, which changes masked output once. The memory kept for past addresses is capped. Slices: engine #1142, #1143, #1148 and #1170 (releases 0.28.20 and 0.28.21), CLI #720 and the pin #727. Checked end to end on engine 0.28.21 on the Python path with 200,002 rows: each state is kept, no known address keeps its own street, city or ZIP code, two runs give the same output, and a row with an empty or unknown state is masked and counted in a warning.
 
