@@ -24,7 +24,7 @@ targets:
 
 def test_the_refusal_names_the_code(tmp_path: Path) -> None:
     (tmp_path / "cat.csv").write_text("state\n" + "TX\nCA\nNY\n" * 100, encoding="utf-8")
-    fit = decoy("fit", tmp_path / "cat.csv", "--output", tmp_path / "cat.json")
+    fit = decoy("fit", tmp_path / "cat.csv", "--text", "state", "--output", tmp_path / "cat.json")
     assert fit.exit_code == 0, fit.output
     (tmp_path / "gen.yaml").write_text(_CONFIG, encoding="utf-8")
 

@@ -35,7 +35,9 @@ targets:
 def test_the_warning_follows_the_withholding(tmp_path: Path, flags: list[str], warns: bool) -> None:
     rows = "".join(f"{100000000 + i * 7919}\n" for i in range(200))
     (tmp_path / "num.csv").write_text("ssn\n" + rows, encoding="utf-8")
-    fit = decoy("fit", tmp_path / "num.csv", "--output", tmp_path / "num.json", *flags)
+    fit = decoy(
+        "fit", tmp_path / "num.csv", "--integer", "ssn", "--output", tmp_path / "num.json", *flags
+    )
     assert fit.exit_code == 0, fit.output
     (tmp_path / "gen.yaml").write_text(_CONFIG, encoding="utf-8")
 
@@ -50,7 +52,7 @@ def test_the_warning_follows_the_withholding(tmp_path: Path, flags: list[str], w
 def test_a_snapshot_with_a_malformed_withheld_list_still_validates(tmp_path: Path) -> None:
     rows = "".join(f"{100000000 + i * 7919}\n" for i in range(200))
     (tmp_path / "num.csv").write_text("ssn\n" + rows, encoding="utf-8")
-    fit = decoy("fit", tmp_path / "num.csv", "--output", tmp_path / "num.json")
+    fit = decoy("fit", tmp_path / "num.csv", "--integer", "ssn", "--output", tmp_path / "num.json")
     assert fit.exit_code == 0, fit.output
     snapshot = json.loads((tmp_path / "num.json").read_text(encoding="utf-8"))
     snapshot["redacted_columns"] = 1
