@@ -70,8 +70,7 @@ body = hashlib.sha256((key + source).encode()).hexdigest()
 if burst and plan.get("burst_differs"):
     body += "x"
 output = plan.get("output", "patients.csv")
-for each in [output, *plan.get("more", [])]:
-    (out / each).write_text(body)
+(out / output).write_text(body)
 if plan.get("unreadable"):
     (out / output).chmod(0)
 if burst and plan.get("overwrites_serial"):
@@ -95,6 +94,7 @@ if plan.get("leak"):
 rc = plan.get("rc", 0)
 delivery = {{"state": plan.get("state", "delivered"), "output": output}}
 tables = [] if plan.get("no_tables") else [{{"name": "patients", "delivery": delivery}}]
+tables += plan.get("more_tables", [])
 result = {{"status": "succeeded" if rc == 0 else "failed",
            "exit_code": plan.get("exit_code", rc), "route": route,
            "tables": tables, "invocation_id": str(os.getpid())}}
@@ -253,6 +253,10 @@ def test_a_wrong_exit_fails(node: Path) -> None:
         ({"state": "none"}, "outputs"),
         ({"output_dir": "/"}, "outputs"),
         ({"unreadable": True}, "outputs"),
+        # A table that was not delivered, or one listed twice, beside the declared one.
+        ({"more_tables": [{"name": "b", "delivery": {"state": "failed"}}]}, "outputs"),
+        ({"more_tables": [{"name": "patients", "delivery": {"state": "failed"}}]}, "outputs"),
+        ({"targets": {"encounters": {"path": "patients.csv"}}}, "outputs"),
         # The run delivers one of the two files its pipeline declares.
         ({"targets": {"a": {"path": "patients.csv"}, "b": {"path": "b.csv"}}}, "outputs"),
     ],
@@ -423,6 +427,8 @@ def test_a_used_work_folder_is_refused(node: Path) -> None:
         ({"id": "job-1\n"}, "id"),
         ({"id": "job-1"}, "twice"),
         ({"plan": {"targets": {}}}, "targets"),
+        ({"plan": {"targets": {"a": {"path": "/tmp/a.csv"}}}}, "targets"),
+        ({"plan": {"targets": {"a": {"path": "b/../a.csv"}}}}, "targets"),
         ({"plan": {"targets": {"a": {"type": "file"}}}}, "targets"),
     ],
 )

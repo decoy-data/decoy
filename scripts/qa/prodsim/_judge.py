@@ -79,7 +79,7 @@ class Job:
     tier: str
     mode: str
     pipeline: Path
-    outputs: frozenset[str]  # every file the pipeline's targets name, relative to the run folder
+    outputs: Mapping[str, str]  # each target's table and its file in the run folder
     expect_exit: int
     expect_route: str
     expect_kernel: bool
@@ -96,17 +96,20 @@ def _mapping(node: object, name: str) -> Mapping[str, object]:
 # --- the job table ----------------------------------------------------------------------------
 
 
-def _target_files(pipeline: Path) -> frozenset[str]:
-    """The files the pipeline declares, so a run that drops one cannot shrink what is compared."""
+def _target_files(pipeline: Path) -> dict[str, str]:
+    """The file the pipeline declares per table, so a run that drops one cannot shrink what is
+    compared. Empty when it is not YAML, or when a target has no plain relative path."""
     try:
         config = yaml.safe_load(pipeline.read_text(encoding="utf-8"))
-    except (OSError, ValueError, yaml.YAMLError):
-        return frozenset()
-    targets = _mapping(config, "targets").values()
-    paths = [target.get("path") if isinstance(target, Mapping) else None for target in targets]
-    if not all(isinstance(path, str) for path in paths):
-        return frozenset()
-    return frozenset(str(PurePosixPath(path)) for path in paths)
+    except (OSError, ValueError, KeyError, yaml.YAMLError):  # PyYAML: KeyError for a bad `!!bool`
+        return {}
+    files: dict[str, str] = {}
+    for table, target in _mapping(config, "targets").items():
+        path = target.get("path") if isinstance(target, Mapping) else None
+        if not isinstance(path, str) or path.startswith("/") or ".." in PurePosixPath(path).parts:
+            return {}
+        files[table] = str(PurePosixPath(path))
+    return files
 
 
 def _row_problem(row: Mapping[str, Any], folder: Path) -> str | None:
@@ -143,7 +146,7 @@ def _row_problem(row: Mapping[str, Any], folder: Path) -> str | None:
     if not pipeline.resolve().is_relative_to(folder.resolve()) or not pipeline.is_file():
         return "the pipeline is not a file beside the job table"
     if not _target_files(pipeline):
-        return "the pipeline is not a YAML file whose targets all have a path"
+        return "the pipeline is not a YAML file whose targets all have a plain relative path"
     return None
 
 
@@ -242,27 +245,35 @@ def _exit_problem(job: Job, process: supervise.Supervised) -> str | None:
 
 
 def _output_digests(job: Job, envelope: object, project: Path) -> dict[str, bytes]:
-    """The digest of every file the pipeline declares; empty unless the run delivered exactly those."""
+    """The digest of each table's file; empty unless the run delivered exactly the declared ones."""
     folder = envelope.get("output_dir") if isinstance(envelope, Mapping) else None
     tables = _mapping(envelope, "result").get("tables")
     if not isinstance(folder, str) or not isinstance(tables, list):
         return {}
-    base = Path(folder).resolve()
-    if not base.is_relative_to(project.resolve() / "out"):
+    stated = [
+        (table.get("name"), _mapping(table, "delivery"))
+        if isinstance(table, Mapping)
+        else (None, {})
+        for table in tables
+    ]
+    delivered = [(name, d.get("output")) for name, d in stated if d.get("state") == "delivered"]
+    # Every table of the result counts: one that was not delivered fails the run.
+    if len(delivered) != len(tables) or len(tables) != len(job.outputs):
         return {}
-    deliveries = [_mapping(table, "delivery") for table in tables]
-    named = [d.get("output") for d in deliveries if d.get("state") == "delivered"]
-    if sorted(map(str, named)) != sorted(job.outputs):
+    if any(pair not in delivered for pair in job.outputs.items()):
         return {}
     files: dict[str, bytes] = {}
-    for output in job.outputs:
-        try:
+    try:
+        base = Path(folder).resolve()
+        if not base.is_relative_to(project.resolve() / "out"):
+            return {}
+        for output in job.outputs.values():
             target = (base / output).resolve()
             if not target.is_relative_to(base) or not target.is_file():
                 return {}
             files[output] = hashlib.sha256(target.read_bytes()).digest()
-        except OSError:  # its text would name the file
-            return {}
+    except (OSError, RuntimeError):  # the error's text would name the file
+        return {}
     return files
 
 
