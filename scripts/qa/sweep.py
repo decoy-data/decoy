@@ -50,6 +50,9 @@ MIN_HEX = 32
 # tokens.
 _TOKEN = re.compile(r"(?<![\w.])[+-]?\d+(?:\.\d+)?(?!\w)|\w+")
 _NUMBER = re.compile(r"[+-]?\d+(?:\.\d+)?")
+# A zero-padded number of three or more digits (a ZIP code such as `02138`) is an identifier. No row
+# count is written that way, and a two-digit one can be part of a date or a time.
+_PADDED = re.compile(r"0\d{2,}")
 _SALT_BYTES = 16
 REFUSAL_VERSION = 1
 
@@ -154,8 +157,11 @@ def words(text: str) -> list[str]:
 
 
 def _numeric_only(tokens: Sequence[str]) -> bool:
-    """A bare integer or decimal: one number token. A date or phone number is several tokens."""
-    return len(tokens) == 1 and _NUMBER.fullmatch(tokens[0]) is not None
+    """A bare integer or decimal: one number token. A date or phone number is several tokens, and a
+    zero-padded identifier is not a number."""
+    if len(tokens) != 1 or _PADDED.fullmatch(tokens[0]):
+        return False
+    return _NUMBER.fullmatch(tokens[0]) is not None
 
 
 def _forms(value: object) -> list[str]:

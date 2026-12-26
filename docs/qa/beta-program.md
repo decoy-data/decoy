@@ -111,7 +111,8 @@ The refusal set indexes every canonical scalar, however short (`F`, `CA`, `0`, `
 matched only as whole tokens, never inside a longer word or number, and a number is one token with
 its sign and decimal point (`3.5`, `-7.25`). Indexing and lookup use the same tokenizer. On the
 run summary on stdout, a match that is one bare number is skipped, because the run's own row
-counts collide with key values.
+counts collide with key values. A zero-padded number of three or more digits, such as a ZIP code,
+is not a count, so it is never skipped.
 
 Each pass writes two node-local files:
 

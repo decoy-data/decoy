@@ -161,6 +161,9 @@ def test_date_shift_passes_a_thousand_real_shifts_and_checks_range_and_same_row(
     assert kinds == ["same-row", "shift-range", "shift-range"]
     iso = [{"c": "2020-01-01"}], [{"c": "2020-01-09"}]
     assert check_cells("t", {"c": Rule("date_shift", range=30)}, *iso) == []
+    forward = Rule("date_shift", least=1, range=30)
+    assert check_cells("t", {"c": forward}, *iso) == []
+    assert [v.kind for v in check_cells("t", {"c": forward}, *iso[::-1])] == ["shift-range"]
 
 
 def test_date_shift_needs_its_range() -> None:
@@ -434,6 +437,9 @@ def test_an_unpooled_faker_gets_no_swap_check_but_keeps_marker_exact_cell() -> N
     assert {v.kind for v in found} == {"exact-cell"}
     plain = [{"c": f"Person{i}"} for i in range(30)]
     assert check_cells("t", {"c": Rule("faker")}, plain, plain[1:] + plain[:1]) == []
+    # `marked` says these inputs are markers too, so one that lands in another row is a leak.
+    found = check_cells("t", {"c": Rule("faker", marked=True)}, plain, plain[1:] + plain[:1])
+    assert {v.kind for v in found} == {"exact-cell"}
 
 
 # V1-1: short scalars. A number is one token with its sign and decimal point.
@@ -497,6 +503,12 @@ def test_numeric_only_windows_are_skipped_only_when_asked() -> None:
     refusal = sweep.RefusalSet.build([90210, "Main 90210"])
     assert refusal.found_in("zip 90210") and not refusal.found_in("zip 90210", numeric=False)
     assert refusal.found_in("at Main 90210", numeric=False)
+
+
+def test_a_zero_padded_identifier_is_found_where_counts_are_skipped() -> None:
+    refusal = sweep.RefusalSet.build(["02138", "07"])
+    assert refusal.found_in("zip 02138", numeric=False)
+    assert not refusal.found_in("rows 2138, at 07:15", numeric=False)
 
 
 # V1-3: the stored refusal set is versioned and strictly read.

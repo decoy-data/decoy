@@ -12,12 +12,12 @@ import csv
 import hashlib
 import re
 import tomllib
-from pathlib import Path
 
 import pytest
 from scripts.qa.corpus.synthea import CATALOGUE, CLINICAL
 
-SMALL = Path(__file__).resolve().parents[2] / "fixtures" / "synthea_small"
+from tests.e2e.synthea._support import SMALL
+
 SPEC = tomllib.loads((SMALL / "subset.toml").read_text(encoding="utf-8"))
 
 
