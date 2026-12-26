@@ -175,3 +175,18 @@ def test_a_preview_never_claims_complete_outputs(tmp_path: Path, flags: list[str
     _assert_lost(done)
     assert COMPLETE not in done.stderr
     assert latest(root) is None
+
+
+@pytest.mark.skipif(not hasattr(os, "pipe2"), reason="needs a non-blocking pipe")
+def test_a_binary_write_that_takes_nothing_is_a_loss(monkeypatch) -> None:
+    import fcntl
+
+    monkeypatch.setenv("PYTHONIOENCODING", "ascii")
+    monkeypatch.setenv("PYTHONUNBUFFERED", "1")
+    read, write = os.pipe2(os.O_NONBLOCK)
+    try:
+        os.write(write, b"x" * fcntl.fcntl(write, fcntl.F_GETPIPE_SZ))
+        _assert_lost(_decoy(["--version"], write))
+    finally:
+        os.close(read)
+        os.close(write)

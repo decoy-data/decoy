@@ -105,10 +105,15 @@ class _BinaryGuard:
             raise TypeError("a bytes-like object is required")
         if not self.owner.lost:
             try:
-                return self.raw_buffer.write(data)
+                taken = self.raw_buffer.write(data)
             except OSError:
                 self.owner.lost = True
-        return len(data)
+            else:
+                # An unbuffered or non-blocking stream may take part of it, or none (`None`),
+                # without raising. Nothing above retries, so the rest is lost.
+                if taken is None or taken < memoryview(data).nbytes:
+                    self.owner.lost = True
+        return memoryview(data).nbytes
 
     def flush(self) -> None:
         if not self.owner.lost:
