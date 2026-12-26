@@ -84,15 +84,19 @@ launcher of the bundle. The results are:
 No option turns the check off. The release modes are `smoke_install --from-dist` and `--from-published`,
 where it is the step `dp_fit`. The build smoke is `smoke_install --python-archive`, and there it is
 `case1.dp_fit`. `not certified yet` is also the result when a version moved after the engine release that
-stamped the row. The log line gives the fingerprint that has no row. The correction is a new engine release
-with that row, not a change to the check.
+stamped the row. The log line gives the fingerprint that has no row. The correction is a new engine release,
+not a change to the check. The fingerprint covers the engine and CLI versions, so do not stamp the one from the
+log. Choose the new engine and CLI versions first, stamp the row for that package set at G1, then run the G2
+check on the rebuilt stage.
 
-At G2, build the stage from the pull request commit on a Linux x86_64 host and check it. WORK is the full
-path of an empty folder:
+At G2, build the stage from the pull request commit on a Linux x86_64 host and check it. Prepare the checkout
+with `bash scripts/dev/bootstrap.sh` and `source .venv/bin/activate`. WORK is the full path of an empty folder,
+and VERSION is the CLI version in `pyproject.toml`:
 
 ```
+uv pip install --python .venv/bin/python --require-hashes --only-binary :all: --no-deps -r packaging_tools/locks/build.lock
 python scripts/release/release_pipeline.py fetch-inputs --target linux-x86_64 --out WORK/in
-GITHUB_REF_NAME=v0.1.0 python scripts/release/release_pipeline.py build-stage --target linux-x86_64 --inputs WORK/in --out WORK/built
+GITHUB_REF_NAME=vVERSION python scripts/release/release_pipeline.py build-stage --target linux-x86_64 --inputs WORK/in --out WORK/built
 mkdir WORK/stage && tar -xf WORK/built/stage-linux-x86_64.tar -C WORK/stage
 python -m packaging_tools.smoke_dp --stage WORK/stage --target linux-x86_64
 ```

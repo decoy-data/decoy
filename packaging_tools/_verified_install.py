@@ -34,6 +34,16 @@ def bundle_env(**extra: str) -> dict:
     return env
 
 
+def installed_env(**extra: str) -> dict:
+    """`bundle_env` for a bundle's own `decoy`. No DECOY_* or XDG_* setting of the caller's reaches
+    it: a library, project or telemetry endpoint would send its records outside the temp root."""
+    env = {k: v for k, v in bundle_env().items() if not k.startswith(("DECOY_", "XDG_"))}
+    # The launcher already runs `-I -B`; PYTHONDONTWRITEBYTECODE keeps a descendant interpreter
+    # from writing bytecode into the signed slot, which the final manifest check would then refuse.
+    env.update(DECOY_NO_UPDATE_CHECK="1", PYTHONDONTWRITEBYTECODE="1", **extra)
+    return env
+
+
 class StepFailed(Exception):
     def __init__(self, code: str) -> None:
         super().__init__(code)
@@ -167,20 +177,12 @@ class VerifiedInstall:
             raise StepFailed("smoke_install_failed")
 
     def _env(self, **extra: str) -> dict:
-        # No DECOY_* or XDG_* setting of the caller's reaches the installed decoy: a library,
-        # project or telemetry endpoint would send its records outside the temp root.
-        env = {k: v for k, v in bundle_env().items() if not k.startswith(("DECOY_", "XDG_"))}
-        env.update(
+        return installed_env(
             DECOY_HOME=str(self.root / "home"),
             DECOY_BIN_DIR=str(self.root / "bin"),
             HOME=str(self.root / "user"),
-            DECOY_NO_UPDATE_CHECK="1",
-            # The launcher already runs `-I -B`; this keeps a descendant interpreter from writing
-            # bytecode into the signed slot, which the final manifest check would then refuse.
-            PYTHONDONTWRITEBYTECODE="1",
             **extra,
         )
-        return env
 
     def launcher(self) -> Path:
         """The installed `decoy` launcher, or `StepFailed` when it is missing or resolves outside

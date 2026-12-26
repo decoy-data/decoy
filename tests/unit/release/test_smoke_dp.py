@@ -34,6 +34,16 @@ def _refusal(code: str, rc: int = 3) -> subprocess.CompletedProcess:
     return _done(rc, json.dumps({"command": "fit", "status": "error", "error": "x", "code": code}))
 
 
+def _snapshot(fingerprint: object = ROW, **changed) -> dict:
+    """The parts of a DP snapshot the check reads. ``changed`` replaces members of `dp`."""
+    dp = {
+        "schema": "dps-marginal/v3",
+        "epsilon_total": 0.9,
+        "provenance": {"fingerprint": fingerprint},
+    }
+    return {"columns": {"note": {"kind": "categorical"}}, "dp": {**dp, **changed}}
+
+
 class Bundle(smoke_extras.ExtraChecks):
     """The installed bundle, reduced to what the step asks of it. ``snapshot`` is the fingerprint
     the fit records, or None when it writes no file."""
@@ -52,8 +62,8 @@ class Bundle(smoke_extras.ExtraChecks):
         self.fits.append(args)
         assert (cwd / args[1]).is_file()
         if self.snapshot is not None:
-            dp = {"schema": "dps-marginal/v3", "provenance": {"fingerprint": self.snapshot}}
-            Path(args[args.index("-o") + 1]).write_text(json.dumps({"dp": dp}), encoding="utf-8")
+            text = json.dumps(_snapshot(self.snapshot))
+            Path(args[args.index("-o") + 1]).write_text(text, encoding="utf-8")
         return self.fit
 
     def _slot_run(self, *args: str, cwd: Path) -> subprocess.CompletedProcess:
@@ -139,8 +149,30 @@ def test_an_x86_bundle_whose_two_answers_disagree_fails(tmp_path, answers) -> No
     assert _code(_bundle(tmp_path, **answers)) == "smoke_dp_fit_failed"
 
 
-@pytest.mark.parametrize("text", ["[]", '{"dp": 1}', '{"dp": {"provenance": []}}', "{}", "x"])
-def test_a_snapshot_with_no_dp_record_fails(tmp_path, text: str) -> None:
+_ID_TOO = {"note": {"kind": "categorical"}, "id": {"kind": "categorical"}}
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        [],
+        {},
+        {"dp": 1},
+        {"dp": {"provenance": {"fingerprint": ROW}}},
+        _snapshot(schema="distribution-snapshot/v2"),
+        _snapshot(schema=3),
+        _snapshot(epsilon_total=0),
+        _snapshot(epsilon_total=1.5),
+        _snapshot(epsilon_total="1"),
+        _snapshot(provenance=[]),
+        _snapshot(fingerprint=None),
+        {**_snapshot(), "columns": {}},
+        {**_snapshot(), "columns": _ID_TOO},
+        {**_snapshot(), "columns": {"note": {"kind": "numeric"}}},
+    ],
+)
+def test_a_file_that_is_not_the_private_release_fails(tmp_path, written) -> None:
+    text = json.dumps(written)
     bundle = _bundle(tmp_path)
     write = bundle._decoy
 
@@ -237,6 +269,19 @@ def test_the_stage_command_uses_the_release_rule(stage, tmp_path, monkeypatch, c
     child = (tmp_path / "env").read_text(encoding="utf-8")
     assert "DECOY_HOME" not in child and "PYTHONPATH" not in child
     assert "PYTHONDONTWRITEBYTECODE=1" in child
+
+
+def test_output_that_is_not_utf8_is_a_failed_check_not_a_crash(stage, capsys) -> None:
+    broken = "#!/bin/sh\nprintf '\\377' >&2\nprintf '\\377'\nexit 3\n"
+    (stage / "decoy").write_text(broken, encoding="utf-8")
+    assert smoke_dp.main(["--stage", str(stage), "--target", X86]) == 1
+    assert "dp_fit: FAIL smoke_dp_fit_failed" in capsys.readouterr().err
+
+
+def test_a_launcher_that_cannot_start_is_a_failed_check(stage, capsys) -> None:
+    (stage / "decoy").chmod(0o600)
+    assert smoke_dp.main(["--stage", str(stage), "--target", X86]) == 1
+    assert "dp_fit: FAIL smoke_dp_fit_failed" in capsys.readouterr().err
 
 
 def test_the_stage_command_passes_a_certified_stage(stage, monkeypatch, capsys) -> None:

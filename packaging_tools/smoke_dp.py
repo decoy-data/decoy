@@ -32,7 +32,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from packaging_tools._verified_install import StepFailed, bundle_env, err
+from packaging_tools._verified_install import StepFailed, err, installed_env
 
 CERTIFIED = "certified"
 NOT_CERTIFIED = "not certified yet"
@@ -43,7 +43,8 @@ _REFUSED_EXIT = 3
 _FINGERPRINT = re.compile(r"[0-9a-f]{64}")
 _ROWS = 200
 # GEN-05 of `docs/qa/cli-v1-checklist.md`, on a synthetic input.
-_FIT = ("--epsilon", "1", "--delta", "1e-6", "--dp-text", "note", "--dp-allow-omit")
+_EPSILON = 1
+_FIT = ("--epsilon", str(_EPSILON), "--delta", "1e-6", "--dp-text", "note", "--dp-allow-omit")
 # Runs inside the bundle: its installed package set against the rows its own engine carries.
 _MEASURE = (
     "import json\n"
@@ -93,14 +94,19 @@ def require_release_result(result: DpResult) -> None:
 
 def check_unpacked(target: str, launcher: Path, python: Path, work: Path) -> DpResult:
     """`check_dp_fit` on a bundle that no `VerifiedInstall` laid down."""
-    env = {k: v for k, v in bundle_env().items() if not k.startswith(("DECOY_", "XDG_"))}
-    env.update(HOME=str(work), DECOY_NO_UPDATE_CHECK="1", PYTHONDONTWRITEBYTECODE="1")
+    env = installed_env(HOME=str(work))
 
     def runner(*head: str) -> Run:
         def run(*args: str, cwd: Path) -> subprocess.CompletedProcess:
             try:
                 return subprocess.run(
-                    [*head, *args], cwd=cwd, env=env, capture_output=True, text=True, check=False
+                    [*head, *args],
+                    cwd=cwd,
+                    env=env,
+                    capture_output=True,
+                    encoding="utf-8",
+                    errors="replace",  # a broken byte is a wrong answer, not a crash
+                    check=False,
                 )
             except OSError:  # a launcher or interpreter that is absent or cannot start
                 raise StepFailed("smoke_dp_fit_failed") from None
@@ -142,13 +148,23 @@ def _require_refusal(fit: subprocess.CompletedProcess, code: str, snapshot: Path
 
 
 def _snapshot_fingerprint(snapshot: Path) -> str:
-    """The package-set fingerprint a written DP snapshot records."""
+    """The package-set fingerprint the written file records, or "" when the file is not a private
+    release of the one declared column within the budget that was asked for."""
     if not snapshot.is_file():
         raise StepFailed("smoke_dp_fit_failed")
-    dp = _object(snapshot.read_text(encoding="utf-8")).get("dp")
-    provenance = dp.get("provenance") if isinstance(dp, dict) else None
-    recorded = provenance.get("fingerprint") if isinstance(provenance, dict) else None
-    return recorded if isinstance(recorded, str) else ""
+    written = _object(snapshot.read_text(encoding="utf-8", errors="replace"))
+    try:
+        dp = written["dp"]
+        private = (
+            dp["schema"].startswith("dps-marginal/")
+            and 0 < dp["epsilon_total"] <= _EPSILON
+            and list(written["columns"]) == ["note"]
+            and written["columns"]["note"]["kind"] == "categorical"
+        )
+        recorded = dp["provenance"]["fingerprint"]
+    except (AttributeError, KeyError, TypeError):
+        return ""
+    return recorded if private and isinstance(recorded, str) else ""
 
 
 def main(argv: list[str] | None = None) -> int:
