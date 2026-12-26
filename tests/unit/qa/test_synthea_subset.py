@@ -38,6 +38,27 @@ HEADERS = {
     "allergies": ["PATIENT", "ENCOUNTER"],
 }
 Rows = dict[str, list[list[str]]]
+# The fixture's own joins, written out apart from the builder's registry, so a key dropped there
+# still gets checked here: table, column, parent, may be empty.
+CLINICAL = (
+    "conditions",
+    "medications",
+    "observations",
+    "procedures",
+    "immunizations",
+    "allergies",
+)
+PARENTS = ("organizations", "providers", "payers")
+EDGES = [
+    ("providers", "ORGANIZATION", "organizations", False),
+    ("encounters", "PATIENT", "patients", False),
+    ("encounters", "ORGANIZATION", "organizations", False),
+    ("encounters", "PROVIDER", "providers", False),
+    ("encounters", "PAYER", "payers", False),
+    ("medications", "PAYER", "payers", False),
+    *[(name, "PATIENT", "patients", False) for name in CLINICAL],
+    *[(name, "ENCOUNTER", "encounters", name == "observations") for name in CLINICAL],
+]
 
 
 def small_rows() -> Rows:
@@ -113,7 +134,7 @@ def bundles(draw: st.DrawFn) -> tuple[Rows, synthea.Tier]:
                 draw(st.sampled_from(payers)),
             ]
         )
-    for name in synthea.CLINICAL:
+    for name in CLINICAL:
         for _ in range(draw(st.integers(0, 5))):
             visit = draw(st.sampled_from([None, *rows["encounters"]]))
             if visit is None and name != "observations":
@@ -160,25 +181,18 @@ def test_any_bundle_gives_a_closed_subset_and_the_same_bytes(
         mine = sorted(((e[1], e[0]) for e in rows["encounters"] if e[2] == patient), reverse=True)
         capped |= {ident for _, ident in mine[: tier.encounter_cap]}
     assert {row["Id"] for row in kept["encounters"]} == capped
-    for table in synthea.CLINICAL:
+    for table in CLINICAL:
         due = [r for r in rows[table] if r[0] in roots and (not r[1] or r[1] in capped)]
         assert [(r["PATIENT"], r["ENCOUNTER"]) for r in kept[table]] == [(r[0], r[1]) for r in due]
 
-    for table in synthea.REGISTRY:
-        for key in table.foreign_keys:
-            present = {row["Id"] for row in kept[key.parent]}
-            for row in kept[table.name]:
-                # every non-null FK of every kept row points to a kept row
-                assert row[key.column] in present or (key.nullable and not row[key.column])
+    for table, column, parent, optional in EDGES:
+        present = {row["Id"] for row in kept[parent]}
+        for row in kept[table]:
+            # every non-null FK of every kept row points to a kept row
+            assert row[column] in present or (optional and not row[column])
 
-    for parent in synthea.PARENTS:
-        named = {
-            row[key.column]
-            for table in synthea.REGISTRY
-            for key in table.foreign_keys
-            if key.parent == parent
-            for row in kept[table.name]
-        }
+    for parent in PARENTS:
+        named = {row[col] for table, col, to, _ in EDGES if to == parent for row in kept[table]}
         # every kept parent is referenced by a kept row
         assert {row["Id"] for row in kept[parent]} <= named
 
@@ -357,17 +371,25 @@ def test_the_command_exits_non_zero_and_writes_nothing(
     assert not (tmp_path / "out").exists()
 
 
-def test_the_launcher_runs_the_module_from_any_folder(tmp_path: Path) -> None:
-    done = subprocess.run(
-        [str(ROOT / "scripts/dev/qa-module.sh"), "scripts.qa.corpus.synthea", "--help"],
-        cwd=tmp_path,
-        env=os.environ | {"PY": sys.executable},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert done.returncode == 0, done.stderr
-    assert "Synthea" in done.stdout
+def test_the_launcher_gives_the_same_bytes_in_two_processes(tmp_path: Path) -> None:
+    rows = small_rows()
+    rows["patients"] += [[f"p{i}", ""] for i in range(3, 13)]  # as many as tier t takes
+    argv = command(tmp_path, bundle_bytes(rows))
+    built = []
+    # Two hash seeds, so an order taken from a set cannot agree by luck.
+    for seed in ("1", "2"):
+        argv[argv.index("--out") + 1] = str(tmp_path / seed)
+        done = subprocess.run(
+            [str(ROOT / "scripts/dev/qa-module.sh"), "scripts.qa.corpus.synthea", *argv],
+            cwd=tmp_path,
+            env=os.environ | {"PY": sys.executable, "PYTHONHASHSEED": seed},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert done.returncode == 0, done.stderr
+        built.append({p.name: p.read_bytes() for p in (tmp_path / seed).iterdir()})
+    assert built[0] == built[1]
 
 
 def test_the_fixed_tiers() -> None:
