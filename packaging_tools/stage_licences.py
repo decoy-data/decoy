@@ -20,7 +20,10 @@ refuses. Nothing is approved by a string prefix or by a free-text field.
 both run `verify_stage_licences` below, the one read-only check of a stage.
 
 A pure wheel needs a `[[wheel]]` row only when `pure_evidence` finds vendored copyleft code or a
-copyleft NOTICE in it; the same claim and exact-tuple rules apply.
+copyleft NOTICE in it; the same claim and exact-tuple rules apply. The one exception is the CLI
+wheel's own copy of the checkout's `NOTICE` (`is_own_notice`): it names the parts of the bundle, and
+each of those parts has its own row. No row could name that wheel, because its sha256 does not exist
+before the release build.
 
 `check_stage_carries_wheel_notices` proves the stage keeps every wheel's own licence files and SBOMs
 byte for byte. `worksheet` prints the evidence for a reviewer to work from. It never writes a
@@ -110,7 +113,9 @@ POST_GATE_FILES = frozenset(
     {RECEIPT_NAME, SBOM_NAME, manifest_mod.MANIFEST_NAME, manifest_mod.MANIFEST_SIG_NAME}
 )
 # The bundle's own projects have no inventory row. The stage is not built without them.
-OWN_PROJECTS = frozenset({"decoy-cli", "decoy-engine", NATIVE_COMPANION})
+CLI_PROJECT = "decoy-cli"
+OWN_PROJECTS = frozenset({CLI_PROJECT, "decoy-engine", NATIVE_COMPANION})
+OWN_NOTICE = Path(__file__).resolve().parents[1] / "NOTICE"
 # The runtime row stands in for the interpreter archive, so its decision tuples use these.
 RUNTIME_PACKAGE = "cpython-standalone"
 _TUPLE_KEYS = ("package", "version", "component", "spdx")
@@ -329,6 +334,34 @@ def wheel_evidence(archive: zipfile.ZipFile, *, pure: bool = False) -> set[str]:
     return evidence
 
 
+def is_own_notice(package: str, version: str, member: str, data: bytes) -> bool:
+    """True only for the CLI wheel's `<dist-info>/licenses/NOTICE` with the bytes of the checkout's
+    `NOTICE`. Another package, another path or one changed byte is not it."""
+    own = f"{CLI_PROJECT.replace('-', '_')}-{version}.dist-info/licenses/NOTICE"
+    return (
+        package == CLI_PROJECT
+        and member == own
+        and _has_bytes(OWN_NOTICE)
+        and data == OWN_NOTICE.read_bytes()
+    )
+
+
+def reviewable_evidence(wheel: Path, archive: zipfile.ZipFile) -> set[str]:
+    """The evidence of ``wheel`` that a `[[wheel]]` row must claim: `wheel_evidence`, less the CLI's
+    own notice. The one reading of a wheel for the inventory check and the worksheet."""
+    package, version, platform = wheel_identity(wheel)
+    return {
+        item
+        for item in wheel_evidence(archive, pure=not platform)
+        if not (
+            item.startswith("notice:")
+            and is_own_notice(
+                package, version, member := item.removeprefix("notice:"), archive.read(member)
+            )
+        )
+    }
+
+
 def _review_ok(review: object, *, urls: bool = True) -> bool:
     if not isinstance(review, dict):
         return False
@@ -356,6 +389,17 @@ def _component_text(component: dict, archive: zipfile.ZipFile, staged: Path) -> 
     return None
 
 
+def _installed_notice_ok(package: str, version: str, record: Path) -> bool:
+    """The signing side of `is_own_notice`: a copyleft `licenses/NOTICE` that the stage installed
+    for the CLI is still the checkout's own. Any other wheel's notice needs a row at the gate."""
+    notice = record / "licenses" / "NOTICE"
+    if package != CLI_PROJECT or not notice.is_file():
+        return True
+    data = notice.read_bytes()
+    member = f"{record.name}/licenses/NOTICE"
+    return not _COPYLEFT_TEXT.search(data) or is_own_notice(package, version, member, data)
+
+
 def check_wheel_inventory(
     wheels_dir: Path, *, allowlist: Path = LICENCES_TOML, staged: Path = STAGED_DIR
 ) -> list[Path]:
@@ -372,7 +416,7 @@ def check_wheel_inventory(
         package, version, platform = wheel_identity(wheel)
         try:
             with zipfile.ZipFile(wheel) as archive:
-                evidence = wheel_evidence(archive, pure=not platform)
+                evidence = reviewable_evidence(wheel, archive)
                 if not platform and not evidence:
                     continue
                 digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
@@ -516,7 +560,7 @@ def worksheet(wheels_dir: Path) -> str:
     for wheel in sorted(wheels_dir.glob("*.whl")):
         platform = wheel_identity(wheel)[2]
         with zipfile.ZipFile(wheel) as archive:
-            evidence = sorted(wheel_evidence(archive, pure=not platform))
+            evidence = sorted(reviewable_evidence(wheel, archive))
         if not platform and not evidence:
             continue
         lines += ["[[wheel]]", f'filename = "{wheel.name}"']
@@ -627,7 +671,8 @@ def verify_stage_licences(
     staged one byte for byte. Each wheel is matched to its `[[wheel]]` row by exact filename and
     sha256 and bound to the installed distribution of its name and version; the row must pass
     `_row_cleared`, its `wheel:` texts are non-empty stage files and its `staged:` texts are in the
-    stage byte for byte. A third-party platform wheel with no row is refused (`wheel_identity`).
+    stage byte for byte. A third-party platform wheel with no row is refused (`wheel_identity`),
+    and so is a CLI notice that is not the checkout's (`_installed_notice_ok`).
     `licence_gate` and `check_review_receipt` (in `licence_receipt`) run it."""
     allow, source = allowlist or LICENCES_TOML, staged or STAGED_DIR
     texts = check_runtime_record(
@@ -646,7 +691,9 @@ def verify_stage_licences(
         package, version, platform = wheel_identity(Path(wheel["filename"]))
         record = records.get((package, version_key(version)))
         if row is None:
-            if platform:
+            if platform or (
+                record is not None and not _installed_notice_ok(package, version, record)
+            ):
                 raise StepFailed(CODE)
             continue
         if record is None or not _row_cleared(package, version, row, decisions):

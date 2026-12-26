@@ -91,6 +91,11 @@ the sha256, claims each native file and each unlicensed SBOM component the wheel
 the stage keeps every wheel's licence files and SBOMs byte for byte. `stage_licences.worksheet`
 prints the evidence for a reviewer.
 
+The CLI wheel is the one exception. Its `licenses/NOTICE` names copyleft licences because it lists the
+parts of the bundle, and the sha256 of that wheel does not exist before the build, so no row can name
+it. `stage_licences.is_own_notice` accepts that one file only while its bytes equal the `NOTICE` of the
+checkout. Each part that it names still needs its own row.
+
 **The approval rule.** A component or package passes when every SPDX token of its licence is in
 `stage_licences.NO_DECISION` (permissive). Any other licence needs `decision = "<id>"`, and the
 `[[decision]]` row of that id lists the exact (package, version, component, spdx) approved by the owner.
