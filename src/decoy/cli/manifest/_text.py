@@ -45,6 +45,9 @@ def _rules() -> dict[str, SafeText]:
             "SafeText", SafeText.const("is required with path_base")
         ),
         "must be absent or project": cast("SafeText", SafeText.const("must be absent or project")),
+        "must be 64 lowercase hex digits": cast(
+            "SafeText", SafeText.const("must be 64 lowercase hex digits")
+        ),
         "must be a supported schema version": cast(
             "SafeText", SafeText.const("must be a supported schema version")
         ),

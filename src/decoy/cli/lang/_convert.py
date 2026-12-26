@@ -9,8 +9,10 @@ YAML is written.
 
 from __future__ import annotations
 
+import hashlib
 import sys
 from pathlib import Path
+from typing import Any, NamedTuple
 
 import typer
 
@@ -25,7 +27,7 @@ from decoy._config_file import (
 )
 from decoy._safe_messages import checked
 from decoy.cli.gate import GateFinding, run_config_gate
-from decoy.cli.io import LayoutError, find_project, other_member_file
+from decoy.cli.io import LayoutError, OutputPlacement, find_project, other_member_file
 from decoy.cli.lang._shared import (
     Problem,
     config_problems,
@@ -50,6 +52,27 @@ Examples:
 """
 
 
+class DecoyFingerprints(NamedTuple):
+    """The two digests of one `.decoy` revision: of the bytes read, and of its compiled YAML."""
+
+    source: str  # `sha256:<hex>`, the form of `pipeline_fingerprint`
+    compiled: str  # bare hex: `compiled_pipeline_fingerprint`
+
+
+def decoy_fingerprints(source_sha256: str, config: dict[str, Any]) -> DecoyFingerprints:
+    """The fingerprints of a parsed `.decoy` pipeline. `source_sha256` is the hex digest of the
+    bytes `config` was compiled from.
+
+    `compiled` is the SHA-256 of `emit_yaml(config)` in UTF-8, the bytes `decoy convert -o`
+    writes, so a reviewer can make the same digest from the pipeline file. As in in-toto and
+    SLSA provenance, the digest identifies a build input and the record does not carry it.
+    """
+    from decoy.lang import emit_yaml
+
+    compiled = hashlib.sha256(emit_yaml(config).encode("utf-8")).hexdigest()
+    return DecoyFingerprints(f"sha256:{source_sha256}", compiled)
+
+
 def _same_file(a: Path, b: Path) -> bool:
     try:
         return a.samefile(b)
@@ -71,14 +94,14 @@ def _check_usage(file: Path, output: Path | None) -> None:
         )
 
 
-def _converted(state: OutputState, file: Path) -> str:
+def _converted(state: OutputState, file: Path, out_dir: Path | None) -> str:
     """The converted text, or a refusal that exits."""
     failure: ConfigFileError | OSError | None = None
     converted: str | None = None
     problems: list[Problem] = []
     try:
         if is_decoy_path(file):
-            converted, problems = _to_yaml(file)
+            converted, problems = _to_yaml(file, out_dir)
         else:
             converted, problems = _to_decoy(load_pipeline(file))
     except (ConfigFileError, OSError) as exc:
@@ -122,6 +145,14 @@ def convert_command(
     output: Path | None = typer.Option(
         None, "--output", "-o", help="Write the result to this file instead of stdout."
     ),
+    out_dir: Path | None = typer.Option(
+        None,
+        "--out-dir",
+        help=(
+            "For a .decoy input: check the output layout as `decoy run --out-dir` does. "
+            "Writes nothing there and does not change the YAML."
+        ),
+    ),
     json_: bool = typer.Option(
         False, "--json", help="Emit a JSON result instead of text. Needs -o."
     ),
@@ -141,7 +172,7 @@ def convert_command(
     state = setup_output(json_, quiet, verbose)
     _check_usage(file, output)
     from_decoy = is_decoy_path(file)
-    converted = _converted(state, file)
+    converted = _converted(state, file, out_dir)
 
     if output is not None:
         publish_text(state, "convert", output, converted)
@@ -164,12 +195,12 @@ def convert_command(
             state.console.print(success("Wrote"), str(output), markup=False)
 
 
-def _to_yaml(file: Path) -> tuple[str | None, list[Problem]]:
+def _to_yaml(file: Path, out_dir: Path | None) -> tuple[str | None, list[Problem]]:
     """The compiled YAML of a `.decoy` file, or the problems that stop it. Reads the file once."""
     text = read_decoy_text(file)
     # A file the loader refuses raises here; `_converted` prints its typed problems.
     pipeline = load_pipeline(file, text=text)
-    result = run_config_gate(file, text)
+    result = run_config_gate(file, text, OutputPlacement.for_out_dir(out_dir))
     errors = [f for f in result.findings if f.severity == "error"]
     if errors:
         # The gate's order stays: schema findings first, the `?` marks last. A loader finding is

@@ -1071,6 +1071,7 @@ $ decoy convert [OPTIONS] FILE
 **Options**:
 
 * `-o, --output PATH`: Write the result to this file instead of stdout.
+* `--out-dir PATH`: For a .decoy input: check the output layout as `decoy run --out-dir` does. Writes nothing there and does not change the YAML.
 * `--json`: Emit a JSON result instead of text. Needs -o.
 * `-q, --quiet`: Suppress stdout. Errors still go to stderr.
 * `-v, --verbose`: Enable debug logs on stderr.

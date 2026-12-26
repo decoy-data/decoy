@@ -43,6 +43,7 @@ from decoy.ui.usage_text import TypedBadParameter
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
+    from decoy.cli.lang import DecoyFingerprints
 
 # Rows per chunk when `--chunk-size` is not given. The option has no default of its own so a
 # preview can tell whether it was passed.
@@ -338,6 +339,8 @@ class RunContext:
     # Sentinels for evidence manifest building (set on successful plain run).
     _ev_config_dict: dict | None = field(init=False, default=None)
     _ev_engine_version: str | None = field(init=False, default=None)
+    # Set for a `.decoy` pipeline before anything rewrites its config; see `fingerprint_pipeline`.
+    _ev_decoy: "DecoyFingerprints | None" = field(init=False, default=None)
     _ev_row_counts: dict | None = field(init=False, default=None)
     _ev_timings: tuple = field(init=False, default=())
     _ev_engine_warnings: tuple = field(init=False, default=())
@@ -483,14 +486,13 @@ def output_placement(ctx: RunContext) -> OutputPlacement:
             library,
             result_allowlist=True,
         )
-    if ctx.out_dir is not None:
-        return OutputPlacement.fixed(ctx.out_dir, typed, ctx.chunked, tuple(databases), library)
-    return OutputPlacement(
-        typed=typed,
-        chunked=ctx.chunked,
-        inputs=tuple(databases),
-        library=library,
-        result_allowlist=ctx.sample is not None,
+    return OutputPlacement.for_out_dir(
+        ctx.out_dir,
+        typed,
+        ctx.chunked,
+        tuple(databases),
+        library,
+        result_allowlist=ctx.out_dir is None and ctx.sample is not None,
     )
 
 

@@ -97,7 +97,8 @@ manifest's own project. Every
 reader (`ci check` and the `decoy report` commands) parses the file through one strict reader
 with the schema the writer checks its own output against: the top level must be a JSON object,
 `schema_version` `cli-evidence/v1` or the older `cli-local-1`, `path_base` absent or `"project"`, `pipeline_path`,
-`pipeline_fingerprint` and `manifest_hash` non-empty strings, both fingerprint groups objects
+`pipeline_fingerprint` and `manifest_hash` non-empty strings, `compiled_pipeline_fingerprint`
+absent or 64 lowercase hex digits, both fingerprint groups objects
 of entries with a non-empty `path` and a string or null `fingerprint`, and the other known
 fields of their exact recorded type (`true` is not an integer and `"12"` is not a number, for
 `size_bytes` and every `row_counts` value); anything else, or `NaN`/`Infinity`, is refused

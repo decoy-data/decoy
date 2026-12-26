@@ -109,9 +109,10 @@ def test_the_human_card_names_the_record_and_the_root(project: Path) -> None:
     assert row.id[7:19] in result.output and "Library" in result.output
 
 
+@pytest.mark.parametrize("suffix", [".yaml", ".decoy"])
 @pytest.mark.parametrize("marker", [True, False], ids=["project", "no-marker"])
 def test_the_record_payload_equals_the_evidence_out_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, marker: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, marker: bool, suffix: str
 ) -> None:
     """L3-evidence-same: built once, stored as built (no path rewritten, either way)."""
     root = tmp_path / "work"
@@ -119,18 +120,28 @@ def test_the_record_payload_equals_the_evidence_out_file(
     (root / ".git").mkdir()
     if marker:
         (root / "decoy.yaml").write_text("kind: decoy-project/v1\n", encoding="utf-8")
-    write_pipeline(root)
+    pipeline = write_pipeline(root)
     monkeypatch.chdir(root)
     monkeypatch.delenv("DECOY_LIBRARY", raising=False)
     for name, value in secret_env().items():
         monkeypatch.setenv(name, value)
-    result = _run("--evidence-out", "ev.json")
+    if suffix == ".decoy":
+        program = pipeline.with_suffix(suffix)
+        done = runner.invoke(app, ["convert", str(pipeline), "-o", str(program)])
+        assert done.exit_code == EXIT_OK, done.output
+        pipeline.unlink()
+    rel = str(Path(PIPELINE).with_suffix(suffix))
+    result = runner.invoke(app, ["run", rel, "--mode", "mask", "--evidence-out", "ev.json"])
     assert result.exit_code == EXIT_OK, result.output
     library_root = root / DECOY_DIR if marker else root / "pipelines" / DECOY_DIR
     (row,) = _evidence_rows(library_root.parent)
     stored = open_library(library_root).get(row.id).raw["payload"]
     assert stored == json.loads((root / "ev.json").read_text(encoding="utf-8"))
     assert ("path_base" in stored) is marker
+    assert ("compiled_pipeline_fingerprint" in stored) is (suffix == ".decoy")
+    (result_row,) = open_library(library_root).rows(kind="run-result")
+    linked = open_library(library_root).get(result_row.id).raw["links"]
+    assert row.id in [link["id"] for link in linked]
 
 
 @pytest.mark.parametrize("how", ["flag", "env"])

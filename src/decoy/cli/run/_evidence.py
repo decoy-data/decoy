@@ -87,6 +87,7 @@ def _manifest(ctx: RunContext, staged_file: Callable[[str], Path] | None) -> dic
         evidence_path=ctx.evidence_out,
         timings=ctx._ev_timings,
         engine_warnings=ctx._ev_engine_warnings,
+        decoy=ctx._ev_decoy,
     )
 
 

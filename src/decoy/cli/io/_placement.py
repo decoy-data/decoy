@@ -111,6 +111,28 @@ class OutputPlacement:
         )
 
     @classmethod
+    def for_out_dir(
+        cls,
+        out_dir: Path | None,
+        typed: tuple[tuple[str, Path], ...] = (),
+        chunked: bool = False,
+        inputs: tuple[Path, ...] = (),
+        library: Path | None = None,
+        result_allowlist: bool = False,
+    ) -> OutputPlacement:
+        """What `--out-dir`, given or not, selects: `fixed`, else `project`. The one selection
+        behind `decoy run` and `decoy convert`, so both apply the same layout checks."""
+        if out_dir is not None:
+            return cls.fixed(out_dir, typed, chunked, inputs, library, result_allowlist)
+        return cls(
+            typed=typed,
+            chunked=chunked,
+            inputs=inputs,
+            library=library,
+            result_allowlist=result_allowlist,
+        )
+
+    @classmethod
     def preview(cls) -> OutputPlacement:
         return cls("preview")
 

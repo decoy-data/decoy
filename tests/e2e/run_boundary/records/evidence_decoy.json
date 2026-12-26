@@ -1,6 +1,7 @@
 {
   "evidence": {
     "fields": {
+      "compiled_pipeline_fingerprint": "8c9c3d6b6511f1a187d137913ea5076947bf348fc635d71782686b297ec87393",
       "input_fingerprints": {
         "t1": {
           "fingerprint": "sha256:47d3e4529ff19a1e904e82fff38b8070a5239ed5eac1a53ef6ed6c2214aa830d",
@@ -44,6 +45,7 @@
     },
     "keys": [
       "cli_version",
+      "compiled_pipeline_fingerprint",
       "engine_version",
       "input_fingerprints",
       "key_label",
