@@ -15,15 +15,15 @@ No data row was read. To get a snapshot without DP, run `decoy fit` without
 
 ### `dp_stack_uncertified` (exit 3)
 
-The DP fit ran on a setup that was not tested. Build the certified environment
-described on [page 4](04-differential-privacy.md#before-you-start-the-certified-environment).
-Common causes: a normal `pip install`, a different Python patch version, or an
-extra package added to the certified environment.
+The package set is not certified for DP fits. Every install gets this refusal
+today, the signed bundle included: see "Current state" on
+[page 4](04-differential-privacy.md#before-you-start-the-certified-environment).
+You cannot fix it by a reinstall.
 
 ### `dp_platform_uncertified`
 
-The machine is not Linux x86-64 with glibc. Run the fit in a Linux x86-64
-container or VM.
+The machine is not Linux x86-64 with glibc and CPython. A DP fit needs that
+platform and a certified package set.
 
 ### `dp_source_changed`
 

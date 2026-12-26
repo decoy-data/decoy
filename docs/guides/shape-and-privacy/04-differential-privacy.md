@@ -41,9 +41,9 @@ between columns.
 
 A DP fit only runs on a software setup that the guarantee was tested against:
 Linux on x86-64, the CPython the signed bundle ships, and an exact set of
-package versions. Certified DP fits run in the signed bundle on its certified
-platform. You do not build this environment yourself, and a normal
-`pip install decoy-cli` is never certified. On any other setup the fit refuses:
+package versions. You do not build this environment yourself, and a normal
+`pip install decoy-cli` is never certified. No install is certified today (see
+"Current state" below). On a setup that is not certified the fit refuses:
 
 ```text
 error: DP fit is not available on this install: it runs only on a certified platform and package set.
