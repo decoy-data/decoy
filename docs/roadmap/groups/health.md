@@ -12,7 +12,7 @@ Blocks the 1.0 release.
 
 No 1.0 row is open. Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md).
 
-QA pass 2026-12-07 (record `docs/records/qa-scan-2026-12-07.md` on CLI branch `qa/scan-2026-12-07`): CLI 9 of 17 pass, 8 are 1.x or not built. Engine 14 of 15 pass, 1 is 1.x. No finding filed. Mac only.
+QA pass 2026-12-26 for checklist groups 13 and 16 (record [2026-12-26-cli-qa-health.md](../../records/2026-12-26-cli-qa-health.md)): 8 of 14 checks pass, 2 failed and their findings are fixed (CLI #746), 4 wait for the release candidate or for Windows. Group 15 (help and docs) waits for row 92.
 
 ## Later (1.x)
 
