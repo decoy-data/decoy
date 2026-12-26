@@ -36,17 +36,17 @@ The detached signature is over the exact on-disk file bytes, so three verifiers 
   `DECOY_RELEASE_KEY_FILE` (a PEM/PKCS8 0600 file in the release secret store) or
   `DECOY_RELEASE_KEY_PEM` (inline, for a CI secret). It is read only in `sign_release.py`.
 - The **public key** is published at `src/decoy/distribution/release_key.pub.pem` (shipped
-  in the wheel, pinned by `decoy upgrade`) and embedded into `install.sh` / `install.ps1`
-  at publish time (the `__DECOY_RELEASE_PUBLIC_KEY__` placeholder). The committed file is a
-  placeholder; a build that still carries it refuses to upgrade rather than trust an
-  unfilled key.
+  in the wheel, pinned by `decoy upgrade`). The signing pass writes it into the released copy of
+  `install.sh`, at the `__DECOY_RELEASE_PUBLIC_KEY__` placeholder. `install.ps1` stays a template
+  until Windows is released. The committed file holds the real key; a build that carries a
+  placeholder there refuses to upgrade rather than trust an unfilled key.
 - `sign_release.py` also writes `<file>.sshsig` (`sshsig`, via `ssh-keygen -Y sign`, namespace
   `decoy-release`) and keeps the two pinned forms of the public key in `install.sh` as one key
   (`pubkeys`, `inject-keys`, `check-keys`). See `docs/distribution/version-endpoint-contract.md`.
   `install.sh` picks OpenSSL 3 (`.sig`) or `ssh-keygen` (`.sshsig`) at run time; see `docs/install.md`.
-- **Rotation:** generate a new keypair, publish the new public key in a signed release,
-  and keep the old public key in a documented trust set for one deprecation window so
-  in-flight installers still verify prior releases.
+- **Rotation:** follow [the ceremony](../docs/distribution/key-rotation.md#ceremony). The backup key
+  signs a statement that names the new main key and revokes the old one. An installation that has
+  read the statement refuses the old key.
 
 - **Signing pass:** `scripts/release/_rel_signset.py` (`sign_set`) turns the packed stages of
   the three release targets into one signed set. Every check that needs no key runs first: the
@@ -54,8 +54,8 @@ The detached signature is over the exact on-disk file bytes, so three verifiers 
   SBOM of each stage (its root, its declared CycloneDX 1.6 and its components against the stage's installed distributions).
   The set holds one SBOM per target, copied from its bundle, and `verify_release_set` checks each
   against the bundle's manifest entry. It then loads the key once through `_rel_key.release_key()`, signs, and ends in `candidate.verify_release_set`
-  with the expectations it signed from. A refused run leaves no `candidate.json`. It has no
-  command line yet.
+  with the expectations it signed from. A refused run leaves no `candidate.json`.
+  `release.yml` calls it through `scripts/release/release_pipeline.py sign-set`.
 - **Bundle contents:** `build_bundle.assemble_stage` copies `LICENSE.md` and `NOTICE` to the
   stage root. On the release path `_rel_inputs.stage` also adds `sbom.cdx.json`, made from the
   stage's own `dist-info` records (`stage_pins`, `add_sbom`); the manifest covers all three.
@@ -68,11 +68,12 @@ python -m packaging_tools.sign_release keygen --out release-key.pem --pub releas
 
 ## Build pipeline
 
-The native wheel matrix is already green and durable-signed by the engine repo's
-`native-companion-release.yml` (tag-triggered). Consume those wheels; do not rebuild them.
+The engine repo's `native-companion-release.yml` builds and signs the native wheels when a
+`native-v*` tag is pushed. The release consumes those wheels and does not rebuild them. The first
+signed native release must exist before a CLI tag can build (see `docs/release/runbook.md`).
 
-The release path is a set of functions in `scripts/release/_rel_inputs.py`. There is no command
-line or workflow entry point that calls them yet. `build_bundle` has no `--sign` flag and cannot
+The release path is a set of functions in `scripts/release/_rel_inputs.py`. `release.yml` calls them
+through `scripts/release/release_pipeline.py fetch-inputs` and `build-stage`. `build_bundle` has no `--sign` flag and cannot
 sign a bundle: `finish_bundle` signs only a stage that carries `sbom.cdx.json`, and only
 `_rel_inputs.stage` adds it. The one supported way to a signed bundle is `_rel_inputs.stage`, then
 `finish_bundle`.
@@ -90,6 +91,12 @@ file can show static linking. The machine checks that the row exists, carries a 
 the sha256, claims each native file and each unlicensed SBOM component the wheel shows, and that
 the stage keeps every wheel's licence files and SBOMs byte for byte. `stage_licences.worksheet`
 prints the evidence for a reviewer.
+
+The CLI wheel is the one exception. Its `licenses/NOTICE` names copyleft licences because it lists
+parts of the bundle, and the sha256 of that wheel does not exist before the build, so no row can name
+it. `stage_licences.is_own_notice` accepts that one file only while its bytes equal the `NOTICE` of the
+checkout. Each third-party package that it names still needs its own `[[package]]` row. The GeoNames
+data that it names is part of `decoy-engine`, not a package, and has no row.
 
 **The approval rule.** A component or package passes when every SPDX token of its licence is in
 `stage_licences.NO_DECISION` (permissive). Any other licence needs `decision = "<id>"`, and the

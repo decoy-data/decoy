@@ -11,6 +11,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Added
 
+- **The release public key is committed.** The CLI now pins the main key that signs its releases, beside the backup key that was already there, and the matching file for `ssh-keygen`. `decoy upgrade` in a build from this source checks downloads against that key and no longer stops with "no pinned release key". **Breaking for test setups:** `DECOY_RELEASE_PUBKEY_FILE` is now ignored, with a warning, because a real key is pinned.
 - **A warning for a `statistical` column over a withheld number column (QA-GEN-4).** A default `decoy fit` keeps one coarse range for a number column it flags, so the generated values spread evenly over it. `decoy validate` now warns with `statistical_numeric_range_only`, and `decoy run` counts it in its pre-run warnings. A snapshot fitted with `--include-values` gives no warning.
 - **The `decoy run` summary says how generated tables were seeded (QA-GEN-3).** A `Seeding` line shows `seed N`, or `master key and --key-label` when a master key is set. It appears only for a config with a generate table.
 - **`decoy validate compile` lists the declared relationships (QA-CONFIG-5).** The output shows each parent and child table with their columns and the orphan policy, and `--json` carries them as `relationships`. A config with no relationship shows no block and no key.
@@ -147,6 +148,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Fixed
 
+- **The release build accepts the CLI's own `NOTICE`.** The licence check refused every bundle, because that file names the licences of parts that the bundle ships. The check now accepts it when it is byte for byte the `NOTICE` of the checkout. Each third-party package that it names still needs its own licence row. Release tooling only.
 - **`decoy upgrade` can read the update document again.** The site answered 403 to the default agent of Python's `urllib`, so the upgrade stopped before it read the document. Downloads and webhooks now send `User-Agent: decoy`. OpenTelemetry export is unchanged. The update check keeps `decoy-update-check`.
 - **The release tools can read the live update channel.** They were refused in the same way, so a tag run stopped in `sign-inputs` with `channel_unreadable`. They now send `User-Agent: decoy-release`. Release tooling only.
 - **A `decoy run` refused before it starts shows the reason code (QA-GEN-1).** The plain-text error line now begins with `[code]`, as other commands do, and a summary that ends in a period no longer gets a second one. The `--json` object is unchanged apart from that period; its codes are in `messages`.
