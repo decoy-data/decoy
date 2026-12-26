@@ -21,9 +21,9 @@ both run `verify_stage_licences` below, the one read-only check of a stage.
 
 A pure wheel needs a `[[wheel]]` row only when `pure_evidence` finds vendored copyleft code or a
 copyleft NOTICE in it; the same claim and exact-tuple rules apply. The one exception is the CLI
-wheel's own copy of the checkout's `NOTICE` (`is_own_notice`): it names the parts of the bundle, and
-each of those parts has its own row. No row could name that wheel, because its sha256 does not exist
-before the release build.
+wheel's own copy of the checkout's `NOTICE` (`is_own_notice`): it names parts of the bundle, and each
+third-party package among them has its own `[[package]]` row. No row could name that wheel, because
+its sha256 does not exist before the release build.
 
 `check_stage_carries_wheel_notices` proves the stage keeps every wheel's own licence files and SBOMs
 byte for byte. `worksheet` prints the evidence for a reviewer to work from. It never writes a
@@ -348,17 +348,16 @@ def is_own_notice(package: str, version: str, member: str, data: bytes) -> bool:
 
 def reviewable_evidence(wheel: Path, archive: zipfile.ZipFile) -> set[str]:
     """The evidence of ``wheel`` that a `[[wheel]]` row must claim: `wheel_evidence`, less the CLI's
-    own notice. The one reading of a wheel for the inventory check and the worksheet."""
+    own notice. The one reading of a wheel for the inventory check and the worksheet. A path that the
+    archive holds twice is never the own notice, because a read by name sees only the last entry."""
     package, version, platform = wheel_identity(wheel)
+    evidence = wheel_evidence(archive, pure=not platform)
+    names = archive.namelist()
     return {
         item
-        for item in wheel_evidence(archive, pure=not platform)
-        if not (
-            item.startswith("notice:")
-            and is_own_notice(
-                package, version, member := item.removeprefix("notice:"), archive.read(member)
-            )
-        )
+        for item in evidence
+        if names.count(member := item.removeprefix("notice:")) != 1
+        or not is_own_notice(package, version, member, archive.read(member))
     }
 
 

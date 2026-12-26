@@ -1,6 +1,6 @@
 """The CLI wheel's own copy of `NOTICE` is not copyleft evidence. Any other text still is.
 
-`NOTICE` names LGPL and MPL because it lists the parts of the bundle. Each test runs on the real CLI
+`NOTICE` names LGPL and MPL because it lists parts of the bundle. Each test runs on the real CLI
 wheel, built with the project's build backend, and on a small wheel with the same licence files. The
 second one needs no build backend, so the checks also run where hatchling is not installed.
 """
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 from packaging_tools import stage_licences as sl
-from packaging_tools._verified_install import StepFailed
+from packaging_tools.verified_install import StepFailed
 from tests.unit.release._stage_fixture import ROOT, write_dist_info
 
 NOTICE = (ROOT / "NOTICE").read_bytes()
@@ -99,6 +99,18 @@ def test_a_second_copyleft_text_in_the_cli_wheel_is_refused(cli_wheel, tmp_path,
     record = _own_member(cli_wheel).split("/", 1)[0]
     wheel = _copy(cli_wheel, tmp_path / "w", add={place.format(record=record): NOTICE})
     _refused(wheel.parent)
+
+
+@pytest.mark.parametrize("own_last", [True, False], ids=["own-last", "own-first"])
+def test_a_second_entry_at_the_exempt_path_is_refused(cli_wheel, tmp_path, own_last):
+    """A read by name sees only the last entry, so the exemption needs the path to be unique."""
+    member = _own_member(cli_wheel)
+    other = b"GNU Lesser General Public License\n"
+    first, last = (other, NOTICE) if own_last else (NOTICE, other)
+    with pytest.warns(UserWarning, match="Duplicate name"):
+        wheel = _copy(cli_wheel, tmp_path / "w", change={member: first}, add={member: last})
+    _refused(wheel.parent)
+    assert f"# evidence: notice:{member}" in sl.worksheet(wheel.parent)
 
 
 @pytest.mark.parametrize("package", ["other_tool", "decoy_engine", "decoy_cli_extra"])
