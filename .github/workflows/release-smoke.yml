@@ -12,7 +12,7 @@
 # does not see the source tree. Both are intentionally redundant.
 #
 # This is the wheel smoke, the weekly regression lane. It does not smoke
-# the release artifact: the 1.0.0 release gate (R1) counts only the
+# the release artifact: the 0.1.0 release gate (R1) counts only the
 # canonical smoke of the signed bundles,
 # `packaging_tools/smoke_install.py --from-dist`, recorded in the
 # canonical table of docs/release/smoke-log.md (REL-GATE 5.4).

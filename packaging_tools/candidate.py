@@ -5,7 +5,7 @@ each of its sidecars in the dist directory, sorted by name, in `sha256sum` forma
 names the release (CLI version and commit, engine tag and commit) and holds the SHA-256 of
 `SHA256SUMS`, so a smoke summary and the readiness instance can be tied to exactly these bytes.
 
-    python -m packaging_tools.candidate --dist DIR --cli-version 1.0.0 --cli-sha SHA \\
+    python -m packaging_tools.candidate --dist DIR --cli-version 0.1.0 --cli-sha SHA \\
         --engine-tag v0.28.22 --engine-commit SHA
 
 `read_candidate` is the one strict reader the smoke and `scripts/release/record_smoke.py` use,

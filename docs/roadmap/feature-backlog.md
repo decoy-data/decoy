@@ -1,10 +1,10 @@
-# Feature backlog: unscheduled additive work beyond 1.0
+# Feature backlog: unscheduled additive work beyond 0.1.0
 
 Status: current
 
 Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Added to the repo on 2026-12-11 (decided 2026-12-11: the feature backlog must live in the repo as retained future work). The order to build in is in [future-work.md](future-work.md). The corrective list is indexed in [corrective-backlog.md](corrective-backlog.md), with one file per area in [corrective/](corrective/).
 
-This is the one list of new capability that has no release slot: new features, formats, strategies, sources, UX and platform work. Items that already have a roadmap row link to that row instead of repeating it. Not in this list: bugs, gaps in existing behavior, test and doc fixes (those are in [corrective-backlog.md](corrective-backlog.md)), anything already shipped, and anything that is already a 1.0 row.
+This is the one list of new capability that has no release slot: new features, formats, strategies, sources, UX and platform work. Items that already have a roadmap row link to that row instead of repeating it. Not in this list: bugs, gaps in existing behavior, test and doc fixes (those are in [corrective-backlog.md](corrective-backlog.md)), anything already shipped, and anything that is already a 0.1.0 row.
 
 Each item ends with a rank tag, a planner's first pass (2026-12-11):
 
@@ -66,14 +66,14 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 
 ## Integrations and delivery
 
-- [64] CLI-CLOUD: see the row in [groups/connect.md](groups/connect.md) (planned for 1.1) {imp: H, size: L, wave: 1}
+- [64] CLI-CLOUD: see the row in [groups/connect.md](groups/connect.md) (planned for 0.1.1) {imp: H, size: L, wave: 1}
 - [87] F02 SFTP and cloud scan: see the row in [groups/connect.md](groups/connect.md) (planned for 1.8) {imp: M, size: L, wave: 3, needs: 64}
 - [FB-002] SFTP host-key pinning: pin the server host-key fingerprint, opt-in (sources: groups/connect.md#candidates; findings-register.md) {imp: L, size: S, wave: 3, needs: 87}
-- [FB-003] Azure Blob storage: use Azure Blob as a source and a target like S3 and GCS (sources: releases-1x/section-2.md#1.4) {imp: M, size: M, wave: 2, needs: 64}
-- [CLOUD-CHUNKED] Larger-than-memory cloud delivery: see the row in [groups/connect.md](groups/connect.md) (planned for 1.4) {imp: H, size: L, wave: 2, needs: 64}
-- [64b] CLI-DB-SRC: see the row in [groups/connect.md](groups/connect.md) (planned for 1.5) {imp: H, size: L, wave: 2}
-- [DB-NEXT] One more database source: MySQL or SQL Server as a source, chosen at plan time (planned for 1.5) (sources: releases-1x/section-2.md#1.5) {imp: M, size: L, wave: 2, needs: 64b}
-- [SNOWFLAKE] Snowflake source: read from Snowflake (planned for 1.5) (sources: releases-1x/section-2.md#1.5) {imp: M, size: L, wave: 2, needs: 64b}
+- [FB-003] Azure Blob storage: use Azure Blob as a source and a target like S3 and GCS (sources: releases-1x/section-2.md#0.1.4) {imp: M, size: M, wave: 2, needs: 64}
+- [CLOUD-CHUNKED] Larger-than-memory cloud delivery: see the row in [groups/connect.md](groups/connect.md) (planned for 0.1.4) {imp: H, size: L, wave: 2, needs: 64}
+- [64b] CLI-DB-SRC: see the row in [groups/connect.md](groups/connect.md) (planned for 0.1.5) {imp: H, size: L, wave: 2}
+- [DB-NEXT] One more database source: MySQL or SQL Server as a source, chosen at plan time (planned for 0.1.5) (sources: releases-1x/section-2.md#0.1.5) {imp: M, size: L, wave: 2, needs: 64b}
+- [SNOWFLAKE] Snowflake source: read from Snowflake (planned for 0.1.5) (sources: releases-1x/section-2.md#0.1.5) {imp: M, size: L, wave: 2, needs: 64b}
 - [WAREHOUSE] DuckDB attach and warehouse sources: see the row in [groups/connect.md](groups/connect.md) {imp: M, size: L, wave: 2}
 - [X-06] Other databases: BigQuery, MariaDB and the other of MySQL or SQL Server, with MongoDB later (sources: groups/connect.md#candidates) {imp: L, size: XL, wave: 3, needs: DB-NEXT}
 - [FB-004] Write masked output back into a database: deliver a masked table to a database target (sources: groups/connect.md#candidates) {imp: M, size: L, wave: 3, needs: 64b}
@@ -91,10 +91,10 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 
 ## Masking strategies
 
-- [INTL-IDS] International identifiers: see the row in [groups/mask.md](groups/mask.md) (INTL-IDS.1 planned for 1.1, .2 and .3 for 1.6) {imp: M, size: M, wave: 1}
+- [INTL-IDS] International identifiers: see the row in [groups/mask.md](groups/mask.md) (INTL-IDS.1 planned for 0.1.1, .2 and .3 for 1.6) {imp: M, size: M, wave: 1}
 - [X-08] Region disguises and detectors: disguises for UK GDPR, PIPEDA, LGPD, APPI and DPDP, and detectors for the non-US identifiers (sources: groups/mask.md#candidates) {imp: M, size: L, wave: 3, needs: INTL-IDS}
-- [MASK-KEEP] Masks that keep part of a value: see the row in [groups/mask.md](groups/mask.md) (planned for 1.1) {imp: H, size: M, wave: 1}
-- [OUTPUT-CASE] Letter case of output text: see the row in [groups/mask.md](groups/mask.md) (planned for 1.1) {imp: M, size: M, wave: 1}
+- [MASK-KEEP] Masks that keep part of a value: see the row in [groups/mask.md](groups/mask.md) (planned for 0.1.1) {imp: H, size: M, wave: 1}
+- [OUTPUT-CASE] Letter case of output text: see the row in [groups/mask.md](groups/mask.md) (planned for 0.1.1) {imp: M, size: M, wave: 1}
 - [DATE-ENTITY] Per-entity date shift: see the row in [groups/mask.md](groups/mask.md) (planned for 1.9) {imp: M, size: M, wave: 2, needs: 79b}
 - [X-13] Time-series and event masking: noise for numeric series and masks that keep event order and gaps (sources: groups/mask.md#candidates) {imp: L, size: L, wave: 3}
 - [F08] Coherent free-text identities: a name in a note masks to the same value as the structured column, opt-in (sources: 2.0-holding.md#F08; post-1.0-plan.md) {imp: M, size: L, wave: 3}
@@ -110,16 +110,16 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 
 ## Keys, vault and policy
 
-- [79b] F09 rotation and remap: see the row in [groups/mask.md](groups/mask.md) (planned for 1.2) {imp: M, size: L, wave: 2}
-- [83] F13 external key stores: see the row in [groups/mask.md](groups/mask.md) (planned for 1.2) {imp: H, size: L, wave: 2}
+- [79b] F09 rotation and remap: see the row in [groups/mask.md](groups/mask.md) (planned for 0.1.2) {imp: M, size: L, wave: 2}
+- [83] F13 external key stores: see the row in [groups/mask.md](groups/mask.md) (planned for 0.1.2) {imp: H, size: L, wave: 2}
 - [81] F16 policy selectors: see the row in [groups/mask.md](groups/mask.md) (planned for 1.9) {imp: M, size: L, wave: 3}
-- [TOKEN-VAULT-MAC] Token vault integrity and encryption: see the row in [groups/mask.md](groups/mask.md) (planned for 1.2) {imp: M, size: M, wave: 2}
-- [CLIENT-KEYS] One mask key per client: see the row in [groups/mask.md](groups/mask.md) (planned for 1.2) {imp: M, size: M, wave: 2, needs: PIPE-PARAMS, 83, 79b}
-- [VAULT-STREAM] Reversible vault on large runs: `--vault` on chunked, out-of-core and sink runs through a staged two-step publish (planned for 1.4) (sources: groups/mask.md#candidates; releases-1x/section-2.md#1.4) {imp: M, size: L, wave: 2}
-- [TOKENIZE-CHUNKED] Tokenize on chunked routes: run `decoy tokenize` on tables too large for memory (planned for 1.4) (sources: groups/mask.md#candidates; releases-1x/section-2.md#1.4) {imp: M, size: M, wave: 2, needs: VAULT-STREAM}
+- [TOKEN-VAULT-MAC] Token vault integrity and encryption: see the row in [groups/mask.md](groups/mask.md) (planned for 0.1.2) {imp: M, size: M, wave: 2}
+- [CLIENT-KEYS] One mask key per client: see the row in [groups/mask.md](groups/mask.md) (planned for 0.1.2) {imp: M, size: M, wave: 2, needs: PIPE-PARAMS, 83, 79b}
+- [VAULT-STREAM] Reversible vault on large runs: `--vault` on chunked, out-of-core and sink runs through a staged two-step publish (planned for 0.1.4) (sources: groups/mask.md#candidates; releases-1x/section-2.md#0.1.4) {imp: M, size: L, wave: 2}
+- [TOKENIZE-CHUNKED] Tokenize on chunked routes: run `decoy tokenize` on tables too large for memory (planned for 0.1.4) (sources: groups/mask.md#candidates; releases-1x/section-2.md#0.1.4) {imp: M, size: M, wave: 2, needs: VAULT-STREAM}
 - [FB-013] De-tokenize: let permitted users map a token back to the original, after an auth-model decision (sources: groups/mask.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#1) {imp: M, size: L, wave: 3}
 - [FB-014] Cross-job joinable masking: an explicit join-group option so separate jobs mask the same value the same way (sources: groups/mask.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#3) {imp: M, size: M, wave: 3}
-- [FB-015] Digest pins for custom providers: a run refuses a provider file whose SHA-256 does not match the pipeline (sources: releases-1x/section-2.md#1.5) {imp: L, size: S, wave: 2}
+- [FB-015] Digest pins for custom providers: a run refuses a provider file whose SHA-256 does not match the pipeline (sources: releases-1x/section-2.md#0.1.5) {imp: L, size: S, wave: 2}
 
 ## Generation and fit
 
@@ -133,7 +133,7 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 - [PATTERN-GEN] Values from a pattern (engine and CLI, not started): a generation provider that builds strings from a regular expression, for phone numbers, IDs and similar formats, with an established library (exrex, rstr or a Hypothesis `from_regex` style generator), a length cap and a seeded, deterministic draw (decided 2026-12-16, from the outside review of the EqualExperts `decoy` tool; moved here from the roadmap 2026-12-25) {imp: M, size: S, wave: 3}
 - [X-18] Sequential and event synthesis: synthetic event streams per entity such as transactions, logs and claims (sources: groups/generate.md#candidates) {imp: L, size: XL, wave: 3}
 - [F46] Reusable QA scenarios: a scenario compiler and case library for test data (sources: groups/generate.md#F46) {imp: L, size: L, wave: 3}
-- [FB-016] Certified DP stack for normal users: a differential-privacy fit works on a default install and on a supported Python, not only CPython 3.10 (sources: groups/generate.md#candidates; releases-1x/section-2.md#1.3) {imp: L, size: M, wave: 2}
+- [FB-016] Certified DP stack for normal users: a differential-privacy fit works on a default install and on a supported Python, not only CPython 3.10 (sources: groups/generate.md#candidates; releases-1x/section-2.md#0.1.3) {imp: L, size: M, wave: 2}
 - [FB-017] Per-provider options and `unique`: options and a uniqueness switch on `type: provider` columns (sources: groups/generate.md#candidates) {imp: M, size: S, wave: 2}
 - [HC5-FIT-CLI] High-cardinality fit in the CLI: `decoy fit` takes `high_cardinality_columns` (engine half merged) (sources: groups/generate.md#candidates; engine repo docs/backlog/hc-5-cli-fit-wiring.md) {imp: M, size: S, wave: 2}
 - [FB-018] Generate columns on a masked table: add generated columns beside masked ones in one table ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) (sources: groups/generate.md#candidates) {imp: M, size: M, wave: 2}
@@ -146,7 +146,7 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 - [69] F35 quality contracts: see the row in [groups/trust.md](groups/trust.md) (planned for 1.10) {imp: M, size: L, wave: 3}
 - [68] F36 cross-column invariants: see the row in [groups/trust.md](groups/trust.md) (planned for 1.10) {imp: L, size: L, wave: 3}
 - [70] F32 support bundles: see the row in [groups/trust.md](groups/trust.md) (planned for 1.11) {imp: L, size: M, wave: 3, needs: 69}
-- [72] F33 signed evidence: see the row in [groups/trust.md](groups/trust.md) (planned for 1.2) {imp: M, size: M, wave: 2}
+- [72] F33 signed evidence: see the row in [groups/trust.md](groups/trust.md) (planned for 0.1.2) {imp: M, size: M, wave: 2}
 - [78] F10 lock envelope: see the row in [groups/trust.md](groups/trust.md) (planned for 1.11) {imp: L, size: L, wave: 3}
 - [31] DIST-INTEGRITY: see the row in [groups/scan.md](groups/scan.md) (planned for 1.12) {imp: M, size: M, wave: 3}
 - [F12] Customer regression suites: a golden registry and rehearsal run a customer can keep (sources: groups/trust.md#F12) {imp: L, size: L, wave: 3}
@@ -155,12 +155,12 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 
 ## CLI and .decoy language
 
-- [LANG-SIDECAR] Compiled-YAML sidecar: see the row in [groups/config.md](groups/config.md) (planned for 1.1) {imp: L, size: S, wave: 1}
-- [PIPE-PARAMS] Pipeline parameters: see the row in [groups/config.md](groups/config.md) (planned for 1.1) {imp: H, size: M, wave: 1}
+- [LANG-SIDECAR] Compiled-YAML sidecar: see the row in [groups/config.md](groups/config.md) (planned for 0.1.1) {imp: L, size: S, wave: 1}
+- [PIPE-PARAMS] Pipeline parameters: see the row in [groups/config.md](groups/config.md) (planned for 0.1.1) {imp: H, size: M, wave: 1}
 - [OPTIONAL-TABLES] Optional tables and columns: see the row in [groups/config.md](groups/config.md) ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) {imp: M, size: M, wave: 2, needs: PIPE-PARAMS}
-- [INIT-RULES] User rule files for init: see the row in [groups/config.md](groups/config.md) (planned for 1.1) {imp: M, size: M, wave: 1}
-- [PROJECT-LAYOUT] Project folder layout: see the row in [groups/config.md](groups/config.md) (planned for 1.2) {imp: M, size: M, wave: 2, needs: PIPE-PARAMS}
-- [BEHAVIOR-VERSION] Behavior version key: one key for generation, detection and profiling; no key means 1.0 behavior (planned for 1.1) (sources: releases-1x/section-1.md#1.1) {imp: H, size: M, wave: 1}
+- [INIT-RULES] User rule files for init: see the row in [groups/config.md](groups/config.md) (planned for 0.1.1) {imp: M, size: M, wave: 1}
+- [PROJECT-LAYOUT] Project folder layout: see the row in [groups/config.md](groups/config.md) (planned for 0.1.2) {imp: M, size: M, wave: 2, needs: PIPE-PARAMS}
+- [BEHAVIOR-VERSION] Behavior version key: one key for generation, detection and profiling; no key means 0.1.0 behavior (planned for 0.1.1) (sources: releases-1x/section-1.md#0.1.1) {imp: H, size: M, wave: 1}
 - [F18] Config composition: includes and inheritance for pipeline configs (sources: groups/config.md#F18) {imp: M, size: M, wave: 3}
 - [F19] Semantic diff and repair: compare two pipelines by meaning and apply reviewed repair patches (sources: groups/config.md#F19) {imp: L, size: L, wave: 3}
 - [F41] Expression evaluator preview: a command that previews a rule or expression on sample values (sources: groups/config.md#F41) {imp: L, size: S, wave: 3}
@@ -174,11 +174,11 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 
 ## Init and scan
 
-- [29] SCAN-MULTI S3-cli: see the row in [groups/scan.md](groups/scan.md) (planned for 1.1) {imp: M, size: M, wave: 1, needs: 36}
-- [32c] SCAN-ML-MD: see the row in [groups/scan.md](groups/scan.md) (planned for 1.1) {imp: L, size: S, wave: 1}
-- [30] SCAN-LIB: see the row in [groups/scan.md](groups/scan.md) (planned for 1.2) {imp: M, size: M, wave: 2, needs: 36}
-- [32] DRIFT: see the row in [groups/scan.md](groups/scan.md) (planned for 1.2) {imp: H, size: M, wave: 2, needs: 30}
-- [DRIFT-LIGHT] Structure drift check: see the row in [groups/scan.md](groups/scan.md) (planned for 1.2) {imp: H, size: S, wave: 2, needs: 32}
+- [29] SCAN-MULTI S3-cli: see the row in [groups/scan.md](groups/scan.md) (planned for 0.1.1) {imp: M, size: M, wave: 1, needs: 36}
+- [32c] SCAN-ML-MD: see the row in [groups/scan.md](groups/scan.md) (planned for 0.1.1) {imp: L, size: S, wave: 1}
+- [30] SCAN-LIB: see the row in [groups/scan.md](groups/scan.md) (planned for 0.1.2) {imp: M, size: M, wave: 2, needs: 36}
+- [32] DRIFT: see the row in [groups/scan.md](groups/scan.md) (planned for 0.1.2) {imp: H, size: M, wave: 2, needs: 30}
+- [DRIFT-LIGHT] Structure drift check: see the row in [groups/scan.md](groups/scan.md) (planned for 0.1.2) {imp: H, size: S, wave: 2, needs: 32}
 - [80] F15 bound baseline: see the row in [groups/scan.md](groups/scan.md) (planned for 1.12) {imp: L, size: M, wave: 3, needs: 32}
 - [SCAN-DELIMITER] Delimiter option for scan and init: see the row in [groups/scan.md](groups/scan.md) ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) {imp: M, size: S, wave: 1}
 - [DETECT-PROFILES] Detection profiles: named sets of detectors, thresholds and ML settings that a pipeline picks by name (sources: groups/scan.md#candidates) {imp: L, size: M, wave: 3}
@@ -193,20 +193,20 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 
 ## Local library and reports
 
-- [36] L2-cli: see the row in [groups/library.md](groups/library.md) (planned for 1.1) {imp: M, size: M, wave: 1}
-- [38] L3b-cli: see the row in [groups/library.md](groups/library.md) (planned for 1.3) {imp: L, size: M, wave: 2, needs: 36}
-- [42] L5b-cli: see the row in [groups/library.md](groups/library.md) (planned for 1.3) {imp: L, size: M, wave: 2, needs: 36}
+- [36] L2-cli: see the row in [groups/library.md](groups/library.md) (planned for 0.1.1) {imp: M, size: M, wave: 1}
+- [38] L3b-cli: see the row in [groups/library.md](groups/library.md) (planned for 0.1.3) {imp: L, size: M, wave: 2, needs: 36}
+- [42] L5b-cli: see the row in [groups/library.md](groups/library.md) (planned for 0.1.3) {imp: L, size: M, wave: 2, needs: 36}
 - [FB-029] User-level library store: a library in the user's home that all projects share (sources: groups/library.md#candidates) {imp: L, size: M, wave: 3}
 - [FB-030] Local catalog: a searchable catalog of scans, runs and evidence (sources: groups/library.md#candidates) {imp: L, size: M, wave: 3, needs: 36}
 
 ## Run behavior and reliability
 
-- [58b] F25 quotas: see the row in [groups/run.md](groups/run.md) (planned for 1.3) {imp: L, size: M, wave: 2}
-- [61b] DELIV best-effort: see the row in [groups/run.md](groups/run.md) (planned for 1.3) {imp: M, size: M, wave: 2}
-- [74b] F26 `decoy cleanup`: see the row in [groups/run.md](groups/run.md) (planned for 1.3) {imp: M, size: S, wave: 2}
-- [85] F23 resume: see the row in [groups/run.md](groups/run.md) (planned for 1.1) {imp: H, size: M, wave: 1}
+- [58b] F25 quotas: see the row in [groups/run.md](groups/run.md) (planned for 0.1.3) {imp: L, size: M, wave: 2}
+- [61b] DELIV best-effort: see the row in [groups/run.md](groups/run.md) (planned for 0.1.3) {imp: M, size: M, wave: 2}
+- [74b] F26 `decoy cleanup`: see the row in [groups/run.md](groups/run.md) (planned for 0.1.3) {imp: M, size: S, wave: 2}
+- [85] F23 resume: see the row in [groups/run.md](groups/run.md) (planned for 0.1.1) {imp: H, size: M, wave: 1}
 - [DELTA-RUNS] Delta runs: see the row in [groups/run.md](groups/run.md) {imp: H, size: XL, wave: 3}
-- [SEAM-REASONS] Decline reasons for the unified-slice lane: say why a job left the fast lane, in the result and the CLI (sources: groups/run.md#candidates; releases-1x/section-1.md#1.1) {imp: M, size: S, wave: 1}
+- [SEAM-REASONS] Decline reasons for the unified-slice lane: say why a job left the fast lane, in the result and the CLI (sources: groups/run.md#candidates; releases-1x/section-1.md#0.1.1) {imp: M, size: S, wave: 1}
 - [SEAM-EXPLAIN] Physical plan explainer: record the driver, column operators and rejected alternatives of every job in evidence (sources: groups/run.md#candidates) {imp: L, size: M, wave: 2, needs: SEAM-REASONS}
 - [F28] Local execution node: an optional local daemon beside the CLI and platform workers (sources: groups/run.md#F28) {imp: L, size: L, wave: 3}
 - [FB-031] Enforced capacity admission: an opt-in mode where F24 refuses a run that would not fit (sources: 2.0-holding.md#F24 enforced admission) {imp: L, size: S, wave: 3}
@@ -218,9 +218,9 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 
 All items keep output bytes the same unless the sentence says otherwise.
 
-- [RUST-DATE-TEXT] Rust date and text paths: see the row in [groups/mask.md](groups/mask.md) (planned for 1.1) {imp: H, size: L, wave: 1}
-- [CHUNK-PARALLEL] Parallel chunks: see the row in [groups/run.md](groups/run.md) (planned for 1.1) {imp: H, size: L, wave: 1}
-- [WHOLE-COLUMN-PREPASS] Two-pass chunked lane: see the row in [groups/run.md](groups/run.md) (planned for 1.0.x) {imp: M, size: M, wave: 1}
+- [RUST-DATE-TEXT] Rust date and text paths: see the row in [groups/mask.md](groups/mask.md) (planned for 0.1.1) {imp: H, size: L, wave: 1}
+- [CHUNK-PARALLEL] Parallel chunks: see the row in [groups/run.md](groups/run.md) (planned for 0.1.1) {imp: H, size: L, wave: 1}
+- [WHOLE-COLUMN-PREPASS] Two-pass chunked lane: see the row in [groups/run.md](groups/run.md) (planned for a fix release) {imp: M, size: M, wave: 1}
 - [FK-CHUNKED-HASH-CHILD] Native hash child on the chunked FK lane: see the row in [groups/run.md](groups/run.md) {imp: H, size: M, wave: 1}
 - [FK-CHUNKED-NATIVE] Native non-key columns on the chunked FK lane: see the row in [groups/run.md](groups/run.md) {imp: H, size: L, wave: 1, needs: FK-CHUNKED-HASH-CHILD}
 - [FF-NATIVE-SEAM] Native seam on the full-frame route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 1}
@@ -292,11 +292,11 @@ Platform V1 is parked and its rows are in [platform-parked.md](platform-parked.m
 
 ## Release and distribution
 
-- [89] WIN-FEAS: see the row in [groups/release.md](groups/release.md) (planned for 1.0.1) {imp: H, size: M, wave: 1}
-- [6] WIN-RUNNER: see the row in [groups/release.md](groups/release.md) (planned for 1.0.1) {imp: M, size: M, wave: 1, needs: 89}
-- [90a] REL-IMAGE: see the row in [groups/release.md](groups/release.md) (planned for 1.3) {imp: H, size: M, wave: 2}
+- [89] WIN-FEAS: see the row in [groups/release.md](groups/release.md) (planned for a later 0.1.x release) {imp: H, size: M, wave: 1}
+- [6] WIN-RUNNER: see the row in [groups/release.md](groups/release.md) (planned for a later 0.1.x release) {imp: M, size: M, wave: 1, needs: 89}
+- [90a] REL-IMAGE: see the row in [groups/release.md](groups/release.md) (planned for 0.1.3) {imp: H, size: M, wave: 2}
 - [PIP-NATIVE-EXTRA] Install from PyPI: see the row in [groups/release.md](groups/release.md) (on request, decided 2026-12-22; not scheduled) {imp: H, size: L, wave: 2}
-- [PY-VERSIONS] Python 3.13 support: the CLI supports Python 3.13 (planned for 1.3) (sources: groups/release.md#PY-VERSIONS) {imp: M, size: S, wave: 2}
+- [PY-VERSIONS] Python 3.13 support: the CLI supports Python 3.13 (planned for 0.1.3) (sources: groups/release.md#PY-VERSIONS) {imp: M, size: S, wave: 2}
 
 ## Where other work went
 

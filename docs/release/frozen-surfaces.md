@@ -2,7 +2,9 @@
 
 Status: current
 
-What freezes at 1.0.0 and which test or snapshot pins it. `tests/sentry/release/test_frozen_surface_map.py`
+What freezes at 1.0 and which test or snapshot pins it. Before 1.0 a release may change a surface, and the
+changelog names the break (decided 2026-12-26). The tests hold each surface from now on, so a change is
+always deliberate. `tests/sentry/release/test_frozen_surface_map.py`
 reads this table: every path in the last two columns must exist, every item of the "Public surface" list in
 [versioning.md](versioning.md) must have a row, and so must each name in `exit_codes.__all__` and each file in
 `docs/schemas/`. The names of the Python API are experimental, so they sit in the second table, which
@@ -10,9 +12,9 @@ reads this table: every path in the last two columns must exist, every item of t
 the registry in `src/decoy/_stability.py`. A row with no test says
 `accepted-known-limit: <V2-LOG id>` instead, and the readiness record lists it.
 
-The "Hidden and internal commands and options" row lists each hidden command and option as `name: tier`, with tier `internal` (a `_` command, outside the contract, except the default commands behind `decoy scan` and `decoy validate`, which are `frozen-hidden`) or `frozen-hidden` (frozen like a visible name). The sentry for that row walks the live command tree and fails on a hidden name with no span or a span with no hidden name. The row also lists the visible `run --no-native` as `internal`: it works and shows in help, but the 1.x promise does not cover it. No other visible option may appear in the row.
+The "Hidden and internal commands and options" row lists each hidden command and option as `name: tier`, with tier `internal` (a `_` command, outside the contract, except the default commands behind `decoy scan` and `decoy validate`, which are `frozen-hidden`) or `frozen-hidden` (frozen like a visible name). The sentry for that row walks the live command tree and fails on a hidden name with no span or a span with no hidden name. The row also lists the visible `run --no-native` as `internal`: it works and shows in help, but the stability promise does not cover it. No other visible option may appear in the row.
 
-The "Environment variables" row lists each `DECOY_*` name the CLI or its installer reads, as `name: tier`. A `public` name keeps its spelling and meaning for the life of 1.x. An `internal` name is for tests and release staging and may change in any release. The engine's names are in the engine map. `tests/sentry/release/test_env_names.py` reads the code and fails on a name with no span or a span with no name.
+The "Environment variables" row lists each `DECOY_*` name the CLI or its installer reads, as `name: tier`. From 1.0 on, a `public` name keeps its spelling and meaning until the next MAJOR version. An `internal` name is for tests and release staging and may change in any release. The engine's names are in the engine map. `tests/sentry/release/test_env_names.py` reads the code and fails on a name with no span or a span with no name.
 
 The engine's own map is `docs/frozen-surfaces.md` in the engine repo.
 
@@ -43,11 +45,11 @@ The Decoy language (the grammar text, the `lang.*` codes and the supported versi
 | F06 parse format ids `integer/ascii/v1` and `decimal/plain/v1`, written into a config by `as integer` and `as decimal(...)` (engine-owned) | tag census | `src/decoy/lang/_shapes.py` | `tests/unit/lang/test_shapes.py` |
 | Hidden and internal commands and options | `run --no-native: internal`; `scan _scan: frozen-hidden`; `validate _gate: frozen-hidden`; `upgrade --url: frozen-hidden`; `ci check --unsafe-debug-log: frozen-hidden` | `src/decoy/cli/scan.py`, `src/decoy/cli/validate.py`, `src/decoy/cli/upgrade.py`, `src/decoy/cli/ci.py`, `src/decoy/cli/run/__init__.py` | `tests/sentry/release/test_hidden_names.py` |
 | Environment variables | versioning.md item 6; `DECOY_HOME: public`; `DECOY_BIN_DIR: public`; `DECOY_NO_MODIFY_PATH: public`; `DECOY_LOCAL_BUNDLE: public`; `DECOY_DEBUG: public`; `DECOY_NO_UPDATE_CHECK: public`; `DECOY_PROJECT: public`; `DECOY_LIBRARY: public`; `DECOY_MASTER_KEY: public`; `DECOY_MAX_MEMORY: public`; `DECOY_THREADS: public`; `DECOY_NOTIFY_WEBHOOK_SECRET: public`; `DECOY_NOTIFY_SMTP_HOST: public`; `DECOY_NOTIFY_SMTP_PORT: public`; `DECOY_NOTIFY_SMTP_USER: public`; `DECOY_NOTIFY_SMTP_PASS: public`; `DECOY_NOTIFY_SMTP_FROM: public`; `DECOY_OTEL_ENDPOINT: public`; `DECOY_OTEL_HEADERS: public`; `DECOY_VERSION_URL: internal`; `DECOY_BUNDLE_BASE: internal`; `DECOY_OPENSSL: internal`; `DECOY_RELEASE_PUBKEY_FILE: internal`; `DECOY_RELEASE_BACKUP_PUBKEY_FILE: internal`; `DECOY_TEST_STRICT_PLAIN_TEXT: internal`; `DECOY_RUN_ALL_QUIET: internal` | `src/decoy/_env_flags.py`, `packaging_tools/install/install.sh` | `tests/sentry/release/test_env_names.py` |
-| Public renames before 1.0 (pointer to the engine contract) | the engine taxonomy rename | `docs/release/public-renames.md` | `tests/sentry/release/test_retired_name_residual.py` |
+| Public renames before 0.1.0 (pointer to the engine contract) | the engine taxonomy rename | `docs/release/public-renames.md` | `tests/sentry/release/test_retired_name_residual.py` |
 
 ## Experimental surfaces
 
-These ship and work, and their names and shape may change in a 1.x minor release (see "Stability tiers" in
+These ship and work, and their names and shape may change in a MINOR release, and before 1.0 in any release (see "Stability tiers" in
 [versioning.md](versioning.md)). Each is an experimental object in `src/decoy/_stability.py`; its docstring starts with
 `Experimental:`.
 

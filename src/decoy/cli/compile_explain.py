@@ -66,7 +66,8 @@ _COMPILE_EPILOG = """\
 Examples:
 
   decoy validate compile pipeline.yaml
-    Compile a recipe and show pass/fail for all compile checks (--no-profile).
+    Compile a recipe and show the declared relationships and the compile
+    check result (--no-profile).
 
   decoy validate compile pipeline.yaml --explain
     Compile a recipe and show per-column declared strategy, params, and rationale.
@@ -110,8 +111,8 @@ def compile(
         "--explain",
         help=(
             "Explain the compiled plan: per-column declared strategy, params, "
-            "execution order, and rationale. Without this flag, only the compile "
-            "pass/fail summary is shown."
+            "execution order, and rationale. Without this flag, the declared "
+            "relationships and the compile pass/fail summary are shown."
         ),
     ),
     profile_path: Path | None = typer.Option(
@@ -163,7 +164,8 @@ def compile(
     """Compile a pipeline config and run plan-compile checks.
 
     Use --explain to see per-column strategy, params, and rationale for each
-    compile decision. Without --explain, shows a compact pass/fail summary.
+    compile decision. Without --explain, shows the declared relationships and
+    a compact pass/fail summary.
     Use --profile to run the profile-dependent checks, and --output to also
     write the frozen plan artifact (the folded `plan` behavior).
 

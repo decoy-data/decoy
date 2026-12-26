@@ -86,8 +86,12 @@ If every name is listed, your `gh` login cannot read the settings. Log in as an 
 
 Do this once before the first release. It publishes nothing.
 
-1. Do steps 1 to 4 of "Release a version" with the tag `v1.0.0rc1`.
-2. Dispatch `publish` with the version `1.0.0rc1`. You must see `verify-set` pass. Then you must see
+1. Do steps 1 to 4 of "Release a version" with the tag `v0.1.0rc1`. First merge a
+   change that sets the version in `pyproject.toml` and `src/decoy/_version.py` to `0.1.0rc1`, and
+   `min_supported` in `packaging_tools/release_inputs.toml` to `0.1.0rc1`. Without the second value
+   the tag run stops, because a test version is lower than its release. After the rehearsal, merge a
+   change that sets all three back to `0.1.0`, before you push `v0.1.0`.
+2. Dispatch `publish` with the version `0.1.0rc1`. You must see `verify-set` pass. Then you must see
    `prepare` stop with `publish_prerelease_refused`. A test version is never published.
 3. After that, click **Re-run all jobs** on the tag run once. Write in the table below what the
    second upload does. The expected result is a failure, because a file with that name exists. A
@@ -159,15 +163,15 @@ GH_TOKEN=$token gh pr create --repo decoy-data/decoy-web --base main --head rele
 
 ## Release a version (R2 to R5)
 
-The checks of [the release gates](gates.md) come first. Use `1.0.0` below as the example version.
+The checks of [the release gates](gates.md) come first. Use `0.1.0` below as the example version.
 
-1. Ask the person who pushes tags to push `v1.0.0` at the frozen commit of `main`.
+1. Ask the person who pushes tags to push `v0.1.0` at the frozen commit of `main`.
    You must see a new run in **Actions > release**.
 2. Before you approve anything, make sure that the tag is a commit that was the newest one of
    `main`. A tag runs the workflow file of its own commit, so this check is yours:
 
 ```
-git fetch --no-tags origin +main:refs/release-check/main +refs/tags/v1.0.0:refs/release-check/tag &&
+git fetch --no-tags origin +main:refs/release-check/main +refs/tags/v0.1.0:refs/release-check/tag &&
   commit=$(git rev-parse --verify 'refs/release-check/tag^{commit}') &&
   git rev-list --first-parent refs/release-check/main | grep -x "$commit" > /dev/null &&
   echo "$commit"
@@ -190,7 +194,7 @@ python3 -c 'import json; print(json.load(open("release-set/candidate.json"))["sh
    down the run number and this digest. They name the exact files that you approve.
 5. Publish within 60 days of the tag run. GitHub deletes its files after 90 days, and a second
    attempt needs them. **This is the step that you cannot undo.** Open **Actions > release > Run workflow**.
-   - Branch: `main`. Mode: `publish`. Version: `1.0.0`, without the `v`.
+   - Branch: `main`. Mode: `publish`. Version: `0.1.0`, without the `v`.
    - `run_id`: the run number. `sums_sha256`: the digest.
 6. The jobs `admit`, `verify-set` and `prepare` must be green. Then approve `sign-doc`. When it is
    green, approve `publish`.
@@ -240,7 +244,7 @@ get the older release. The bad version is marked "do not use". Its files stay on
 published release cannot change.
 
 1. Open **Actions > release > Run workflow**. Branch: `main`. Mode: `rollback`. Version: the older
-   version, for example `1.0.0`. Leave the other two boxes empty.
+   version, for example `0.1.0`. Leave the other two boxes empty.
 2. Approve `sign-doc`. When it is green, approve `publish`.
 3. Open the website pull request. The title must name the older version.
 4. Run the published smoke with the new files, from a checkout of the older tag. Use the
@@ -311,7 +315,7 @@ release is **published**. Users are safe: the website still points at the previo
 2. If it is green, GitHub was slow. Continue as usual.
 3. If it fails again, do not merge a website pull request for this version. The release cannot be
    repaired, because published files never change. Close its website pull request, if there is one.
-   Release the next patch version, for example `1.0.1`. If no release was ever live, do also "The
+   Release the next patch version, for example `0.1.1`. If no release was ever live, do also "The
    first release cannot be used". Ask GitHub support to look at the bad file.
 
 If the release is still a **Draft** when you see `publish_digest_mismatch`, treat it as a conflicting
@@ -331,7 +335,7 @@ The release is already public on GitHub, but the website still points at the pre
 
 ### The first release cannot be used
 
-Do this when `1.0.0` is signed or public but cannot be used, and the website never had an update
+Do this when `0.1.0` is signed or public but cannot be used, and the website never had an update
 document. The tools accept a missing update document for one version only, and that version is written
 in the code. Without this change the new tag run stops with `channel_unreadable`.
 
@@ -348,8 +352,8 @@ gh repo clone decoy-data/decoy-web web &&
    You must see exactly two lines after the messages of the clone: `404` and `history read`. If you
    see another number, any commit, or no `history read`, stop. An update document was live, or you
    cannot know. This section is then not for you, and the change below would be wrong.
-2. In the pull request that sets the new version, for example `1.0.1`, change one more line. In
-   `packaging_tools/release_inputs.toml`, set `first_release = "1.0.1"`.
+2. In the pull request that sets the new version, for example `0.1.1`, change one more line. In
+   `packaging_tools/release_inputs.toml`, set `first_release = "0.1.1"`.
 3. Merge that pull request **before** the tag. The tag build reads the line from its own commit.
 4. Do the release gates again for the new version, up to and including the freeze (G3) and the checks
    before the candidate (G4). The new tag is pushed once, at G5: that is step 1 of "Release a
@@ -389,12 +393,12 @@ when no other `release` run is open.
 | Code | Meaning | What to do |
 |---|---|---|
 | `dispatch_input_refused` | A box is empty, has an extra value or a typing error | Compare the boxes with the steps on this page |
-| `version_chain_mismatch` | The version is not written like `1.0.0`, or the tag and the code have different versions | Correct the box. On a tag run, a new tag is necessary |
+| `version_chain_mismatch` | The version is not written like `0.1.0`, or the tag and the code have different versions | Correct the box. On a tag run, a new tag is necessary |
 | `release_ref_refused` | The run did not start from `main`, or the tag moved | Start it from `main`. If a tag moved, stop and find out who moved it |
 | `release_off_main` | The tagged commit was never the newest commit of `main` | Do not use this tag. Make a new version |
 | `run_identity_mismatch` | The run number, version and digest do not belong together | Copy the three values again from the tag run |
 | `candidate_set_mismatch`, `release_evidence_invalid`, `release_inventory_mismatch` | A file changed or is missing between two jobs | Start the dispatch again. If it fails twice, stop |
-| `publish_prerelease_refused` | A test version, such as `1.0.0rc1` | Test versions are never published |
+| `publish_prerelease_refused` | A test version, such as `0.1.0rc1` | Test versions are never published |
 | `publish_version_refused` | The live version is the same or newer, the version is marked "do not use", or the live document changed during the run | Read the live version on the site. If another run ended in between, start again |
 | `publish_run_too_old` | The tag run is older than 60 days. Nothing was published | Delete its draft, if there is one. Make a new version |
 | `bundle_internal_file` | A bundle holds a file that must not ship, or the rule file `ci/hygiene.toml` cannot be read. When a file is the cause, the log names its path. No release set was uploaded | Named path: remove the file on `main`, or ask for a decision if it belongs to a dependency. No path: restore `ci/hygiene.toml`. Then make a new version |

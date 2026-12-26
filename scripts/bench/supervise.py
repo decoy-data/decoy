@@ -24,7 +24,7 @@ import subprocess
 import tempfile
 import threading
 import time
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -82,8 +82,11 @@ def default_capacity_codes() -> frozenset[str]:
 class _Sampler(threading.Thread):
     """Sum the RSS of a process and all its descendants until stopped; keep the highest sum."""
 
-    def __init__(self, pid: int, interval_s: float) -> None:
+    def __init__(
+        self, pid: int, interval_s: float, on_sample: Callable[[], None] | None = None
+    ) -> None:
         super().__init__(daemon=True)
+        self._on_sample = on_sample
         self._pid = pid
         self._interval = interval_s
         self._stop_event = threading.Event()
@@ -114,6 +117,8 @@ class _Sampler(threading.Thread):
                 self.missed += 1
             else:
                 self.peak = max(self.peak, total)
+            if self._on_sample is not None:
+                self._on_sample()
             if self._stop_event.wait(self._interval):
                 return
 
@@ -161,11 +166,13 @@ def supervise(
     timeout_s: float = scenarios.TIMEOUT_SECONDS,
     interval_s: float = SAMPLE_INTERVAL_S,
     max_output: int = MAX_OUTPUT,
+    on_sample: Callable[[], None] | None = None,
 ) -> Supervised:
     """Run `argv` in its own process group; time it, sample its tree and enforce the timeout.
 
     `env` is passed as given (the caller owns the allowlist). Output goes to temporary files so a
-    chatty child cannot fill a pipe and stall.
+    chatty child cannot fill a pipe and stall. `on_sample` runs with each memory sample, in the
+    sampler's thread, for a caller that watches something else about the run; it must not raise.
     """
     argv_t = tuple(str(a) for a in argv)
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
@@ -182,7 +189,7 @@ def supervise(
             )
         except OSError as exc:
             return Supervised(argv_t, None, False, 0, 0, 0, "", "", type(exc).__name__)
-        sampler = _Sampler(proc.pid, interval_s)
+        sampler = _Sampler(proc.pid, interval_s, on_sample)
         # A timed `Popen.wait` polls and stamps up to ~40 ms late, so a blocking wait in its own
         # thread takes the end stamp the moment the child is reaped.
         end_ns: list[int] = []

@@ -17,8 +17,8 @@ Starting text: sections 6 and 8 (item 3) of revision 2 (`git show b63dd820:docs/
 2. **`key_id` names the run's mask key and nothing else.** It does not claim which key made a
    token that a vault already held. A tokenize domain is marked vault-authoritative and carries
    the vault id.
-3. **Remap apply is not in 1.2** (revision 2 Q2, F09 Q7; decided 2026-12-10): the domain version, the evidence and the
-   preview stay; `apply_remap` and `decoy remap` move to 1.4.
+3. **Remap apply is not in 0.1.2** (revision 2 Q2, F09 Q7; decided 2026-12-10): the domain version, the evidence and the
+   preview stay; `apply_remap` and `decoy remap` move to 0.1.4.
 
 ## Open V1 findings the plan must answer
 

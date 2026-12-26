@@ -25,7 +25,8 @@ Status: current
    - If the shape must follow your real data, fit first. Go to
      [page 3](03-fit-and-generate.md).
 3. **Will the snapshot or the output leave a trusted environment**, and do you
-   need a guarantee you can state to an auditor? Use the DP fit. Go to
+   need a guarantee you can state to an auditor? That is the DP fit. It does not
+   run on any CLI install yet: see "Current state" on
    [page 4](04-differential-privacy.md).
 
 ## Does masking use differential privacy?

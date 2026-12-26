@@ -4,7 +4,7 @@ Status: current
 
 Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Path shorthand (`E:`, `C:`, `P:`, vault) is defined there.
 
-Moved here whole from the roadmap on 2026-11-18. Section numbers in the text (3, 4, 5.2, 5.3, 6) are the old roadmap's; the old text is in the [snapshot](../archive/2026-11-18-roadmap-before-split.md). Which row is in 1.0 is decided by the group files, not by this page.
+Moved here whole from the roadmap on 2026-11-18. Section numbers in the text (3, 4, 5.2, 5.3, 6) are the old roadmap's; the old text is in the [snapshot](../archive/2026-11-18-roadmap-before-split.md). Which row is in 0.1.0 is decided by the group files, not by this page.
 
 ## 3. How work moves (dev loop and merge rule)
 
@@ -128,7 +128,7 @@ package it lands in. A gate that finds a plan missing either sends it back.
    overlap.
 6. **SCAN-MULTI.** S1a and S1b ship in one engine release. CLI-DIALECT lands before S1c, and S1c
    before LIB L2 (L2 replaces the plan's S1d). CONFIG-EXPLICIT lands before S3-engine; S3-engine is
-   released, then S3-cli. LIB L2 and S3-cli are 1.1 (decided 2026-11-22), so only S1c is in 1.0.
+   released, then S3-cli. LIB L2 and S3-cli are 0.1.1 (decided 2026-11-22), so only S1c is in 0.1.0.
 7. **CLI-FMT.** DONE 2026-11-07: A, A2 and B merged in order (#101 to #103) after one T3 on B's head.
    ATOMIC-OUTPUT (row 21b) DONE 2026-11-07 (#105).
 8. **Publication chain.** F25 before F22 (decided 2026-10-30); F22 and POSTSCAN-STREAM before CLI

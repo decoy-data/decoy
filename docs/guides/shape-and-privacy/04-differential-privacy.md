@@ -41,9 +41,9 @@ between columns.
 
 A DP fit only runs on a software setup that the guarantee was tested against:
 Linux on x86-64, the CPython the signed bundle ships, and an exact set of
-package versions. Certified DP fits run in the signed bundle on its certified
-platform. You do not build this environment yourself, and a normal
-`pip install decoy-cli` is never certified. On any other setup the fit refuses:
+package versions. You do not build this environment yourself, and a normal
+`pip install decoy-cli` is never certified. No install is certified today (see
+"Current state" below). On a setup that is not certified the fit refuses:
 
 ```text
 error: DP fit is not available on this install: it runs only on a certified platform and package set.
@@ -62,8 +62,10 @@ That is exit code 3.
 
 Current state: the CLI now needs Python 3.12. The pinned engine has no
 certified Python 3.12 row yet. Until the next engine release and the bundle-row
-stamp land, `decoy fit --epsilon` refuses with `dp_stack_uncertified` on every
-install, the signed bundle included.
+stamp land, `decoy fit --epsilon` refuses on every install, the signed bundle
+included: with `dp_stack_uncertified` on Linux x86-64 with glibc and CPython,
+and with `dp_platform_uncertified` on any other platform. The steps below show
+what a certified install will do.
 
 Rules for DP fits:
 
@@ -71,8 +73,8 @@ Rules for DP fits:
   fingerprint and the fit refuses again.
 - Only the fit needs it. Generating from a DP snapshot works on an ordinary
   install and gives byte-identical output.
-- macOS, Windows and ARM are not certified. Use a Linux x86-64 machine or
-  container.
+- macOS, Windows and ARM are not certified. A certified install needs Linux
+  x86-64.
 
 ## Step 1: run the DP fit
 

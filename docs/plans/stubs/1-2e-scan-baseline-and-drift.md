@@ -25,11 +25,11 @@ Starting text: sections 12, 13 and 14 of revision 2 (`git show b63dd820:docs/pla
    (the model is `BaselineLink(record_id)`, `E:src/decoy_engine/run_result/_model.py:361`). A
    plain file baseline leaves the link empty. The `scan_baseline` section records the schema tag,
    the SHA-256 and `bound`. No path is recorded.
-4. **The structure check compares presence only in 1.2.** Tables and columns added or removed.
+4. **The structure check compares presence only in 0.1.2.** Tables and columns added or removed.
    `column_type_changed` waits until the scan set stores a physical type that a Parquet footer can
    be compared with (the baseline stores an inferred type, `scan_set.py:467`;
    `source_columns()` returns names only, `E:src/decoy_engine/profile/_declared_columns.py:124`).
-5. **Sampling is not in 1.2** (revision 2 Q14; decided 2026-12-10).
+5. **Sampling is not in 0.1.2** (revision 2 Q14; decided 2026-12-10).
 
 ## Open V1 findings the plan must answer
 
@@ -48,7 +48,7 @@ Starting text: sections 12, 13 and 14 of revision 2 (`git show b63dd820:docs/pla
 - `RunResult` forbids unknown keys: `scan_baseline`, `drift` and `structure` need one engine
   slice, after 1.2a's PP-E1 in writer order.
 - Question Q15 (`on_drift: fail` starts to stop runs).
-- Row 36 (1.1) for the library-path case; row 87 (1.8) for cloud inputs.
+- Row 36 (0.1.1) for the library-path case; row 87 (1.8) for cloud inputs.
 
 Depends on: 1.2a only for the run order (parameters and key admission come first). Size: about 6
 slices (one engine fields slice, 30-C1, 32-C1, 32-C2, DL-E1, DL-C1).

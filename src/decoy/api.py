@@ -3,7 +3,7 @@
 The Python API is experimental: `mask`, `scan`, `MaskSecretConfigError`,
 `ConfigValidationError`, `UnsupportedCloudEndpointError`, `PreScanWarning`,
 `PreScanBlockedError` and `PreScanFailedError` ship and work, and their names and
-shape may change in a 1.x minor release. See `docs/release/versioning.md`, "Stability tiers".
+shape may change in any release. See `docs/release/versioning.md`, "Stability tiers".
 
 Thin wrappers over `decoy_engine`'s existing public entrypoints. They reuse
 the exact CLI helper functions `decoy run` / `decoy scan` call

@@ -1,4 +1,4 @@
-# Public renames before 1.0
+# Public renames before 0.1.0
 
 Status: current
 
@@ -13,7 +13,7 @@ There is no alias for an old name. The CLI uses only the new names, and
 
 ## CLI
 
-The CLI renamed these names before 1.0. There is no alias for an old name.
+The CLI renamed these names before 0.1.0. There is no alias for an old name.
 
 | Old | New | What it is |
 |---|---|---|

@@ -214,7 +214,7 @@ def test_at_f2d_no_native_help_is_internal_and_not_a_rollback():
     entry = " ".join((option.help or "").split()).lower()
     assert "legacy" not in entry
     assert "rollback" not in entry
-    assert "not covered by the 1.x stability promise" in entry
+    assert "not covered by the stability promise" in entry
 
 
 def test_run_help_shows_native_flags():

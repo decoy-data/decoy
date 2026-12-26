@@ -11,7 +11,7 @@ Triage empties this page. Each item gets exactly one outcome:
 
 | Outcome | Where it goes |
 |---|---|
-| Blocks 1.0 | The 1.0 table of its group file. Only if it meets freeze, safety or broken-today (see the roadmap). |
+| Blocks 0.1.0 | The 0.1.0 table of its group file. Only if it meets freeze, safety or broken-today (see the roadmap). |
 | Later | The Later table of its group file, with its bucket from [post-1.0-plan.md](post-1.0-plan.md). |
 | Maintenance | The Maintenance table of its group file. |
 | Rejected | Deleted, with one line in [decisions.md](decisions.md) if someone may ask again. |
@@ -23,7 +23,7 @@ Triage empties this page. Each item gets exactly one outcome:
 - 2026-12-23, structure review pass 2 (low confidence, callers not traced): two quarantine sinks, plaintext JSONL in `E:quarantine.py` under `quarantine:` and the encrypted sink in `E:declared_casting/` under `protected_quarantine:`. Check whether OOC-QUARANTINE should leave one.
 - 2026-12-23, checklist reconciliation ([record](../records/2026-12-23-cli-qa-checklist-reconciliation.md)): with one object file under `.decoy/library/objects/` corrupted, `decoy library fsck` exits 4 with `object_corrupt` but `decoy library path` still reports `mode: normal`. The checklist (LIB-03) expected degraded mode. Decide which is intended.
 - 2026-12-23, checklist reconciliation: the scan scaffold's comment says "use keep to leave the values alone", but `column : keep` is refused with `lang.unknown_strategy` (`passthrough` works; `keep` is a statement). Make the comment show the form that works.
-- 2026-12-10, enterprise readiness review ([record](../records/2026-12-10-enterprise-readiness-reconciliation.md)): eight findings E1 to E8 on what blocks enterprise use after 1.5, each with a proposed move (row 86 to 1.5; row 83 to 1.2; row 72 to 1.1; slots for CLIENT-KEYS, TOKEN-VAULT-MAC, VAULT-STREAM, TOKENIZE-CHUNKED, CLOUD-CHUNKED and DRIFT-LIGHT; a two-minor security window; no runtime license check in row 90a; a dated platform restart). Proposal only; no row changed.
+- 2026-12-10, enterprise readiness review ([record](../records/2026-12-10-enterprise-readiness-reconciliation.md)): eight findings E1 to E8 on what blocks enterprise use after 0.1.5, each with a proposed move (row 86 to 0.1.5; row 83 to 0.1.2; row 72 to 0.1.1; slots for CLIENT-KEYS, TOKEN-VAULT-MAC, VAULT-STREAM, TOKENIZE-CHUNKED, CLOUD-CHUNKED and DRIFT-LIGHT; a two-minor security window; no runtime license check in row 90a; a dated platform restart). Proposal only; no row changed.
 - 2026-11-22, header promo video (vault `10_Projects/decoy/header-promo-video-2026-11-22.md`): `decoy scan` does not flag a 16-digit `card_number` column.
 - 2026-11-22, header promo video: the run card prints `v` where a check mark is expected.
 - 2026-11-22, freeze-surface audit (vault `10_Projects/decoy/freeze-audit-2026-11-22.md`), QA notes: env-var freeze rows; `DECOY_PK_LENIENT` and `DECOY_FK_STRICT_DETERMINISM` are dead; five error classes are never raised; freeze rows for the CLI `settings.json` and the library layout; six spellings of the output flags; the `--post-validate` name; the `--native` and `--no-native` pair; the library gaps in `-y`, `-q`, `-v`, `--json` and `status`; the legacy wire codes `route.legacy_lane` and `safe_output.legacy_withheld`; the mix of stored-tag styles; `register_faker_provider_v2`.
@@ -41,17 +41,17 @@ Triage empties this page. Each item gets exactly one outcome:
 - 2026-11-22, 1.x program ([releases-1x.md](releases-1x.md)): six decisions (the `risk-utility-report/v1` tag, the copula DP route, the Faker locales compatibility call, Q15 for F01, the copula snapshot, dark landing). Listed there, not repeated here.
 - 2026-11-18, carried from draft CLI #321 (not on main before): freeze, proportionality audit C9: `DateShiftStrategy`, a V1 class never built (two helpers are used); if it is exported, remove it before the freeze. FREEZE-SURFACE holds C10, C16 and J2 but not C9.
 - 2026-11-18, carried from CLI #321, outside review (docs PR #319): freeze, drop Python 3.10 and move the certified DP profile to a supported version. Dropping an interpreter after 1.0 refuses an install that works.
-- 2026-11-18, carried from CLI #321, outside review: broken today, a generated sequential id came out negative and a date column came out as lorem text; the fidelity report scored that column 1.000, and the run card and the report disagree. A reproduced function break is a 1.0 row.
+- 2026-11-18, carried from CLI #321, outside review: broken today, a generated sequential id came out negative and a date column came out as lorem text; the fidelity report scored that column 1.000, and the run card and the report disagree. A reproduced function break is a 0.1.0 row.
 - 2026-11-18, carried from CLI #321, outside review: broken today, `examples/mask_example.yaml` fails `decoy validate`, and `decoy init --preset generate` fails on the demo's own CSV (EXAMPLES-FIX).
 - 2026-11-18, carried from CLI #321, outside review: broken today, the README gives the wrong output location and exit-code meanings (README-FIX). Row 92 (REL-DOCS) may fix it first.
 - 2026-11-21, language write-up (decided: go with recommended): `decoy validate` on a `.decoy` file shows an engine schema error with the config path but no line number, while `compile_text` has the line. Fix inside row DECOY-LANG.
 - 2026-11-21, language write-up: check that the guide's `date_shift(min_days: -30, max_days: 30)` examples (02-masking.md, cheat-sheet.md, agent-card.md) still compile now that DATE-SHIFT-FORMAT requires `date_format` on text dates; fix the guide in that row if not.
-- 2026-11-21, language write-up: `decoy validate` accepts an S3 target that `decoy run` refuses. Cloud buckets are out of 1.0 (decided 2026-11-21), so this goes with row 64 CLI-CLOUD.
+- 2026-11-21, language write-up: `decoy validate` accepts an S3 target that `decoy run` refuses. Cloud buckets are out of 0.1.0 (decided 2026-11-21), so this goes with row 64 CLI-CLOUD.
 - 2026-11-18, engine #695 review (FAKER-MIGRATE S1): masking with Faker `address_city` (and the
   reflected `city`) in locale `it_IT` is not deterministic across processes. The same seed and key
   give different output under different `PYTHONHASHSEED` values, on the real `run_pipeline` route,
   in both deterministic and positional mode. Cause: Faker builds the it_IT city list from a set, so
-  its order follows the string hash. en_US is stable. Likely blocks 1.0 (broken today: same-seed
+  its order follows the string hash. en_US is stable. Likely blocks 0.1.0 (broken today: same-seed
   masking must be reproducible). Separately, unseeded module-level `random` makes `passport_*` and
   some es_ES, es_MX, uk_UA, sv_SE, th and el_GR providers non-reproducible in generation.
 - 2026-11-28, V2-LOG, FIXED-LIST-NULL (PARQUET-FIXEDLIST-NULL S1, planner probe): no CLI source (CSV, Parquet, fixed width, DuckDB, Postgres, cloud) can deliver a null fixed-size list to the CLI Parquet writers. DuckDB refuses the write. Not V1. Moved to 2.0, decided 2026-12-04: see [2.0-holding.md](2.0-holding.md).
@@ -120,10 +120,10 @@ Carried from the old open-questions list:
 
 ## Freeze candidates (decide before REL-GATE)
 
-Triaged 2026-11-18. The freeze-list items with no row became the 1.0 rows FREEZE-SURFACE (health),
+Triaged 2026-11-18. The freeze-list items with no row became the 0.1.0 rows FREEZE-SURFACE (health),
 FREEZE-OUTPUT (run) and FAKER-MIGRATE (mask). The default-on choices (F11, F38, F08, profiling
 aggregates, the sibling FK key) stay opt-in and are listed in [2.0-holding.md](2.0-holding.md). The
-experimental tier is the 1.0 row EXPERIMENTAL-TIER (release). Nothing is left to triage here.
+experimental tier is the 0.1.0 row EXPERIMENTAL-TIER (release). Nothing is left to triage here.
 
 ## Engine speed and route record (promoted, decided 2026-11-19)
 
@@ -131,16 +131,16 @@ The section 9 lines of `E:docs/records/2026-11-19-engine-speed-and-route-complet
 #715). The recommended answers were taken on 2026-11-19, so each line is placed. Nothing is left
 to triage here.
 
-- NONFK-OOM (M1): promoted (decided 2026-11-19). 1.0 row NONFK-OOM, [run](groups/run.md).
-- NATIVE-MISSING-WARN (M3): promoted (decided 2026-11-19). 1.0 row NATIVE-MISSING-WARN, [run](groups/run.md).
-- GEN-WINDOWED-BATCH (F1): promoted (decided 2026-11-19). 1.0 row GEN-WINDOWED-BATCH, [generate](groups/generate.md).
-- ENGINE-THREADS-DEFAULT (F3): promoted (decided 2026-11-19). 1.0 row ENGINE-THREADS-DEFAULT, [run](groups/run.md).
-- FAKER-NATIVE-WIDEN (C1): promoted (decided 2026-11-19). 1.0 row, made firm V1 on 2026-11-22, [mask](groups/mask.md).
-- GEN-VECTOR-STREAMS (C2): promoted (decided 2026-11-19). Later row, 1.0.x, [generate](groups/generate.md).
-- TEXT-REDACT-RUST-SPLICE (C3), FPE-CHECKSUM-NATIVE (C5): promoted (decided 2026-11-19). Later rows, 1.0.x, [mask](groups/mask.md).
-- LARGE-STRING-CAST and UF-DOMAIN (C4): promoted (decided 2026-11-19). 1.0 row, V1 if a slot is free, else 1.0.x, [mask](groups/mask.md).
+- NONFK-OOM (M1): promoted (decided 2026-11-19). 0.1.0 row NONFK-OOM, [run](groups/run.md).
+- NATIVE-MISSING-WARN (M3): promoted (decided 2026-11-19). 0.1.0 row NATIVE-MISSING-WARN, [run](groups/run.md).
+- GEN-WINDOWED-BATCH (F1): promoted (decided 2026-11-19). 0.1.0 row GEN-WINDOWED-BATCH, [generate](groups/generate.md).
+- ENGINE-THREADS-DEFAULT (F3): promoted (decided 2026-11-19). 0.1.0 row ENGINE-THREADS-DEFAULT, [run](groups/run.md).
+- FAKER-NATIVE-WIDEN (C1): promoted (decided 2026-11-19). 0.1.0 row, made firm V1 on 2026-11-22, [mask](groups/mask.md).
+- GEN-VECTOR-STREAMS (C2): promoted (decided 2026-11-19). Later row, a fix release, [generate](groups/generate.md).
+- TEXT-REDACT-RUST-SPLICE (C3), FPE-CHECKSUM-NATIVE (C5): promoted (decided 2026-11-19). Later rows, a fix release, [mask](groups/mask.md).
+- LARGE-STRING-CAST and UF-DOMAIN (C4): promoted (decided 2026-11-19). 0.1.0 row, V1 if a slot is free, else a fix release, [mask](groups/mask.md).
 - RUN-STREAM M1 scope: promoted (decided 2026-11-19). Added to row 63a, [run](groups/run.md).
-- DOC-DRIFT-ROUTES: promoted (decided 2026-11-19). 1.0 row DOC-DRIFT-ROUTES, [run](groups/run.md).
+- DOC-DRIFT-ROUTES: promoted (decided 2026-11-19). 0.1.0 row DOC-DRIFT-ROUTES, [run](groups/run.md).
 
 ## Open questions
 
