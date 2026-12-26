@@ -119,13 +119,20 @@ class _Sampler(threading.Thread):
 
 
 def _group_alive(pgid: int) -> bool:
-    """True when a process of the group still runs. A zombie does not run."""
-    for proc in psutil.process_iter():
+    """True when a process of the group still runs, or when its state cannot be read. A zombie does
+    not run."""
+    for pid in psutil.pids():
         try:
-            if os.getpgid(proc.pid) == pgid and proc.status() != psutil.STATUS_ZOMBIE:
+            if os.getpgid(pid) != pgid:
+                continue
+            if psutil.Process(pid).status() != psutil.STATUS_ZOMBIE:
                 return True
-        except (psutil.Error, OSError):
-            continue  # exited between listing and reading, or another user's process
+        except (ProcessLookupError, psutil.NoSuchProcess):
+            continue  # exited between listing and reading
+        except PermissionError:
+            continue  # another user's process, which is never in a group that this module started
+        except psutil.AccessDenied:
+            return True  # a member of the group whose state is hidden
     return False
 
 

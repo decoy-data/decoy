@@ -337,3 +337,15 @@ def test_a_refused_group_kill_passes_only_when_nothing_runs(monkeypatch, alive):
     finally:
         child.kill()
         child.wait()
+
+
+def test_a_member_whose_state_is_hidden_counts_as_running(monkeypatch):
+    class Hidden:
+        def __init__(self, pid):
+            pass
+
+        def status(self):
+            raise psutil.AccessDenied
+
+    monkeypatch.setattr(sup.psutil, "Process", Hidden)
+    assert sup._group_alive(os.getpgid(0))
