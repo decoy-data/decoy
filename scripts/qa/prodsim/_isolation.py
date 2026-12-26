@@ -127,10 +127,10 @@ def _latest_is_wrong(verdicts: Mapping[str, Verdict]) -> bool:
     return (latest, current) != (newest.name, newest.name)
 
 
-def _is_pair(records: Sequence[Mapping[object, object]]) -> bool:
+def _is_pair(rows: Sequence[Mapping[object, object]]) -> bool:
     """One record of each kind, and the run result links to this evidence record."""
-    by_kind = {str(record.get("kind")): record for record in records}
-    if len(records) != len(RECORD_KINDS) or set(by_kind) != set(RECORD_KINDS):
+    by_kind = {str(row.get("kind")): row for row in rows}
+    if len(rows) != len(RECORD_KINDS) or set(by_kind) != set(RECORD_KINDS):
         return False
     evidence, result = (by_kind[kind] for kind in RECORD_KINDS)
     ident = evidence.get("id")
@@ -143,16 +143,16 @@ def _record_problems(verdicts: Mapping[str, Verdict], library: LibraryState) -> 
     if library.stored is None:
         return set(verdicts)
     owners = {job: _invocation(verdict) for job, verdict in verdicts.items()}
-    records: dict[str, list[Mapping[object, object]]] = {}
+    stored: dict[str, list[Mapping[object, object]]] = {}
     for row in library.stored:
         fields = row if isinstance(row, Mapping) else {}
-        records.setdefault(str(fields.get("invocation_id")), []).append(fields)
-    if set(records) - set(owners.values()):
+        stored.setdefault(str(fields.get("invocation_id")), []).append(fields)
+    if set(stored) - set(owners.values()):
         return set(verdicts)
     return {
         job
         for job, ident in owners.items()
-        if _ended(verdicts[job]) and not _is_pair(records.get(str(ident), []))
+        if _ended(verdicts[job]) and not _is_pair(stored.get(str(ident), []))
     }
 
 

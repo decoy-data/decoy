@@ -29,10 +29,18 @@ KEY = "key"
 LEAKS = frozenset({SOURCE_VALUE, KEY})
 TOO_LARGE = "too-large"  # it was cut, so nobody can say what the rest held
 
-# The fields of a run summary that hold a count. A count can equal a source value by chance, so it
-# is the one number that is not searched for.
-COUNT_FIELDS = frozenset(
-    {"rows", "rows_out", "row_errors", "count", "pass", "warning", "fail", "error"}
+# Where a run summary holds a count: the `--json` envelope of `decoy run` and its `result`
+# document. `*` is any item of a list. A count can equal a source value by chance, so these are the
+# only numbers that are not searched for.
+COUNT_PATHS = frozenset(
+    {
+        ("rows",),
+        ("tables", "*", "rows"),
+        ("result", "tables", "*", "rows_out"),
+        ("result", "tables", "*", "row_errors"),
+        ("result", "warnings", "*", "count"),
+        *(("result", "checks", "*", "counts", n) for n in ("pass", "warning", "fail", "error")),
+    }
 )
 
 # The columns whose values identify a person or a visit. No run may print one, whatever its own
@@ -112,27 +120,37 @@ def source_values(tier: Path) -> set[str]:
     return found - {""}
 
 
+class _Int(str):
+    """A JSON integer, as the text spells it."""
+
+
+class _Float(str):
+    """A JSON number with a point or an exponent, as the text spells it."""
+
+
 def _document(text: str) -> object:
     try:
-        return json.loads(text)
+        return json.loads(text, parse_int=_Int, parse_float=_Float)
     except (ValueError, RecursionError):
         return None
 
 
-def _scalars(value: object) -> Iterator[str]:
-    """Every key, string and number of a JSON document, but for the counts."""
+def _scalars(value: object, path: tuple[str, ...] = ()) -> Iterator[str]:
+    """Every key, string and number of a JSON document, but for the counts. A number is given as
+    it is spelled, and a float in its canonical form too: a source may hold either."""
     if isinstance(value, Mapping):
         for name, member in value.items():
             yield str(name)
-            if not (name in COUNT_FIELDS and type(member) is int):
-                yield from _scalars(member)
+            at = (*path, str(name))
+            if not (at in COUNT_PATHS and isinstance(member, _Int)):
+                yield from _scalars(member, at)
     elif isinstance(value, list):
         for member in value:
-            yield from _scalars(member)
+            yield from _scalars(member, (*path, "*"))
     elif isinstance(value, str):
-        yield value
-    elif type(value) in (int, float):
-        yield canonical(value)
+        yield str(value)
+        if isinstance(value, _Float):
+            yield canonical(float(value))
 
 
 def _readable(text: str) -> Iterator[str]:

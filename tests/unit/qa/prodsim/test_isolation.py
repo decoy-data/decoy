@@ -67,6 +67,10 @@ def test_the_run_folder_is_under_the_declared_pipeline_name(node: Path) -> None:
         '{"zip": 12345.0}',
         "[12345]",
         '{"rows": [12345]}',
+        # A count's name elsewhere in a document does not make its number a count.
+        '{"diagnostic": {"error": 12345}}',
+        '{"diagnostic": {"rows": 12345}}',
+        '{"result": {"tables": [{"rows": 12345}]}}',
         'started\n{"zip": 12345}\n',
     ],
 )
@@ -78,14 +82,26 @@ def test_a_number_outside_a_count_field_is_a_value(node: Path, text: str) -> Non
     assert not (node / "stdout").exists()
 
 
+@pytest.mark.parametrize("text", ["12345.0", '{"zip": 12345.0}', "1.2345e4", '{"rows": 12345.0}'])
+def test_a_number_is_searched_as_it_is_spelled(node: Path, text: str) -> None:
+    spelled = text.rstrip("}").rpartition(" ")[2]
+    assert _state("stdout", text, spelled) == "source-value"
+
+
 @pytest.mark.parametrize(
     "doc",
     [
         {"rows": 12345},
         {"tables": [{"rows": 12345}]},
         {"result": {"tables": [{"rows_out": 12345, "row_errors": 12345}]}},
-        {"warnings": [{"count": 12345}]},
-        {"checks": [{"counts": {"pass": 12345, "warning": 12345, "fail": 12345, "error": 12345}}]},
+        {"result": {"warnings": [{"count": 12345}]}},
+        {
+            "result": {
+                "checks": [
+                    {"counts": {"pass": 12345, "warning": 12345, "fail": 12345, "error": 12345}}
+                ]
+            }
+        },
     ],
 )
 def test_a_count_field_of_a_run_summary_may_hold_any_number(doc: dict[str, Any]) -> None:

@@ -297,11 +297,12 @@ def _run_folder(job: Job, envelope: object, project: Path) -> Path | None:
     stated = envelope.get("output_dir") if isinstance(envelope, Mapping) else None
     if not isinstance(stated, str):
         return None
-    config = _config(job.pipeline)
-    declared = config.get("name") if isinstance(config, Mapping) else None
     try:
         root = project.resolve()
-        name = pipeline_name_for(root, root / job.pipeline.name, declared).name
+        prepared = root / job.pipeline.name  # the copy the job ran
+        config = _config(prepared)
+        declared = config.get("name") if isinstance(config, Mapping) else None
+        name = pipeline_name_for(root, prepared, declared).name
         folder, home = Path(stated).resolve(), root / "out" / name
     except (OSError, RuntimeError, ValueError, LayoutError):  # the text would name the folder
         return None
