@@ -108,7 +108,8 @@ def test_tables_columns_and_types_match_the_subset(base):
             [(name, kind_of([row[name] for row in rows(blob)])) for name in header(blob)]
             for blob in (SOURCE[table], base.files[f"{table}.csv"])
         )
-        assert i5_schema.check_schema(table, want, have) == []
+        found = i5_schema.check_schema(table, want, have)
+        assert found == []
 
 
 def test_each_table_has_the_subsets_row_count(base):
@@ -118,25 +119,33 @@ def test_each_table_has_the_subsets_row_count(base):
 
 
 def test_every_generated_child_key_is_in_its_generated_parent(base):
-    assert orphan_keys(base.output) == []
+    found = orphan_keys(base.output)
+    assert found == []
     for table in REGISTRY:  # an all-null key column would join nothing and still pass
         for key in table.foreign_keys:
             if base.output[table.name]:
-                assert all(row[key.column] for row in base.output[table.name])
+                filled = all(row[key.column] for row in base.output[table.name])
+                assert filled, f"{table.name}.{key.column}"
 
 
 def test_the_same_master_key_gives_the_same_files(base, again):
     assert base.result["invocation_id"] != again.result["invocation_id"]
-    assert i3_repeat.compare(base.files, again.files) == []
-    assert i3_repeat.compare_results(base.envelope, again.envelope) == []
+    changed_files = i3_repeat.compare(base.files, again.files)
+    assert changed_files == []
+    changed_fields = i3_repeat.compare_results(base.envelope, again.envelope)
+    assert changed_fields == []
     assert base.result["route"]["execution_mode"] == "full_frame"
 
 
 def test_another_master_key_gives_other_ids(base, tmp_path):
     run = generate(tmp_path, key=OTHER_MASTER_KEY)
-    assert run.code == 0
-    ours = {row["Id"] for row in base.output["patients"]}
-    assert ours.isdisjoint(row["Id"] for row in run.output["patients"])
+    code = run.code
+    assert code == 0
+    ours, theirs = ({row["Id"] for row in r.output["patients"]} - {None} for r in (base, run))
+    count = len(rows(SOURCE["patients"]))
+    assert (len(ours), len(theirs)) == (count, count)
+    shared = len(ours & theirs)
+    assert shared == 0
 
 
 def test_a_dropped_foreign_key_is_found(tmp_path):
@@ -145,15 +154,17 @@ def test_a_dropped_foreign_key_is_found(tmp_path):
     at = [c["name"] for c in table["generate_columns"]].index("PATIENT")
     table["generate_columns"][at] = {"name": "PATIENT", "type": "faker", "faker_type": "uuid4"}
     run = generate(tmp_path, config=config)
-    assert run.code == 0
+    code = run.code
+    assert code == 0
     found = {(v.coordinate, v.kind) for v in orphan_keys(run.output)}
     count = len(run.output["encounters"])
     assert count and found == {(f"encounters/PATIENT/{i}", "orphan") for i in range(count)}
 
 
 @pytest.mark.skipif(not NATIVE, reason=f"needs the native companion: set {OPT_IN}=1 to run it")
-def test_the_run_reports_whether_a_compiled_kernel_ran(base):
-    # The engine's strategy-by-route table covers masking only, so no value is expected here.
+def test_no_compiled_kernel_ran(base):
+    # Of the generate column types only `windowed_date` uses a compiled kernel, and no table here
+    # has one.
     route = base.result["route"]
     assert "compiled_kernel_ran" in route, "the pinned engine does not report compiled_kernel_ran"
-    assert isinstance(route["compiled_kernel_ran"], bool)
+    assert route["compiled_kernel_ran"] is False

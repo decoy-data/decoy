@@ -104,12 +104,12 @@ tables:
       - {name: PROVIDER, type: reference, reference_table: providers, reference_column: Id}
       - {name: PAYER, type: reference, reference_table: payers, reference_column: Id}
       - {name: ENCOUNTERCLASS, type: categorical, categories: ["outpatient", "wellness", "ambulatory"]}
-      - {name: CODE, type: categorical, categories: ["10000001", "10000002", "10000003"]}
+      - {name: CODE, type: categorical, categories: ["90001999", "90002999", "90003999"]}
       - {name: DESCRIPTION, type: categorical, categories: ["term 0001", "term 0002", "term 0003"]}
       - {name: BASE_ENCOUNTER_COST, type: distribution, family: uniform, low: 10, high: 5000, output_type: decimal(2)}
       - {name: TOTAL_CLAIM_COST, type: distribution, family: uniform, low: 10, high: 5000, output_type: decimal(2)}
       - {name: PAYER_COVERAGE, type: distribution, family: uniform, low: 10, high: 5000, output_type: decimal(2)}
-      - {name: REASONCODE, type: categorical, categories: ["10000001", "10000002", "10000003"]}
+      - {name: REASONCODE, type: categorical, categories: ["90001999", "90002999", "90003999"]}
       - {name: REASONDESCRIPTION, type: categorical, categories: ["term 0001", "term 0002", "term 0003"]}
   - name: conditions
     row_count: 23
@@ -118,7 +118,7 @@ tables:
       - {name: STOP, type: categorical, categories: ["2015-03-02", "2017-08-19", "2019-11-27"]}
       - {name: PATIENT, type: reference, reference_table: patients, reference_column: Id}
       - {name: ENCOUNTER, type: reference, reference_table: encounters, reference_column: Id}
-      - {name: CODE, type: categorical, categories: ["10000001", "10000002", "10000003"]}
+      - {name: CODE, type: categorical, categories: ["90001999", "90002999", "90003999"]}
       - {name: DESCRIPTION, type: categorical, categories: ["term 0001", "term 0002", "term 0003"]}
   - name: medications
     row_count: 35
@@ -128,13 +128,13 @@ tables:
       - {name: PATIENT, type: reference, reference_table: patients, reference_column: Id}
       - {name: PAYER, type: reference, reference_table: payers, reference_column: Id}
       - {name: ENCOUNTER, type: reference, reference_table: encounters, reference_column: Id}
-      - {name: CODE, type: categorical, categories: ["10000001", "10000002", "10000003"]}
+      - {name: CODE, type: categorical, categories: ["90001999", "90002999", "90003999"]}
       - {name: DESCRIPTION, type: categorical, categories: ["term 0001", "term 0002", "term 0003"]}
       - {name: BASE_COST, type: distribution, family: uniform, low: 10, high: 5000, output_type: decimal(2)}
       - {name: PAYER_COVERAGE, type: distribution, family: uniform, low: 10, high: 5000, output_type: decimal(2)}
       - {name: DISPENSES, type: categorical, categories: [3, 250, 493]}
       - {name: TOTALCOST, type: distribution, family: uniform, low: 10, high: 5000, output_type: decimal(2)}
-      - {name: REASONCODE, type: categorical, categories: ["10000001", "10000002", "10000003"]}
+      - {name: REASONCODE, type: categorical, categories: ["90001999", "90002999", "90003999"]}
       - {name: REASONDESCRIPTION, type: categorical, categories: ["term 0001", "term 0002", "term 0003"]}
   - name: observations
     row_count: 959
@@ -144,7 +144,7 @@ tables:
       - {name: ENCOUNTER, type: reference, reference_table: encounters, reference_column: Id}
       - {name: CODE, type: categorical, categories: ["C0001", "C0002", "C0003"]}
       - {name: DESCRIPTION, type: categorical, categories: ["term 0001", "term 0002", "term 0003"]}
-      - {name: VALUE, type: categorical, categories: ["172.4", "1.0", "term 0004"]}
+      - {name: VALUE, type: categorical, categories: ["172.4", "1.0", "answer 0001"]}
       - {name: UNITS, type: categorical, categories: ["unit 0001", "unit 0002"]}
       - {name: TYPE, type: categorical, categories: ["numeric", "text"]}
   - name: procedures
@@ -153,10 +153,10 @@ tables:
       - {name: DATE, type: categorical, categories: ["2015-03-02T08:15:00Z", "2017-08-19T13:40:00Z", "2019-11-27T17:05:00Z"]}
       - {name: PATIENT, type: reference, reference_table: patients, reference_column: Id}
       - {name: ENCOUNTER, type: reference, reference_table: encounters, reference_column: Id}
-      - {name: CODE, type: categorical, categories: ["10000001", "10000002", "10000003"]}
+      - {name: CODE, type: categorical, categories: ["90001999", "90002999", "90003999"]}
       - {name: DESCRIPTION, type: categorical, categories: ["term 0001", "term 0002", "term 0003"]}
       - {name: BASE_COST, type: distribution, family: uniform, low: 10, high: 5000, output_type: decimal(2)}
-      - {name: REASONCODE, type: categorical, categories: ["10000001", "10000002", "10000003"]}
+      - {name: REASONCODE, type: categorical, categories: ["90001999", "90002999", "90003999"]}
       - {name: REASONDESCRIPTION, type: categorical, categories: ["term 0001", "term 0002", "term 0003"]}
   - name: immunizations
     row_count: 74
@@ -164,7 +164,7 @@ tables:
       - {name: DATE, type: categorical, categories: ["2015-03-02T08:15:00Z", "2017-08-19T13:40:00Z", "2019-11-27T17:05:00Z"]}
       - {name: PATIENT, type: reference, reference_table: patients, reference_column: Id}
       - {name: ENCOUNTER, type: reference, reference_table: encounters, reference_column: Id}
-      - {name: CODE, type: categorical, categories: ["10000001", "10000002", "10000003"]}
+      - {name: CODE, type: categorical, categories: ["90001999", "90002999", "90003999"]}
       - {name: DESCRIPTION, type: categorical, categories: ["term 0001", "term 0002", "term 0003"]}
       - {name: BASE_COST, type: distribution, family: uniform, low: 10, high: 5000, output_type: decimal(2)}
   - name: allergies
@@ -174,7 +174,7 @@ tables:
       - {name: STOP, type: categorical, categories: ["2015-03-02", "2017-08-19", "2019-11-27"]}
       - {name: PATIENT, type: reference, reference_table: patients, reference_column: Id}
       - {name: ENCOUNTER, type: reference, reference_table: encounters, reference_column: Id}
-      - {name: CODE, type: categorical, categories: ["10000001", "10000002", "10000003"]}
+      - {name: CODE, type: categorical, categories: ["90001999", "90002999", "90003999"]}
       - {name: DESCRIPTION, type: categorical, categories: ["term 0001", "term 0002", "term 0003"]}
 
 targets:
