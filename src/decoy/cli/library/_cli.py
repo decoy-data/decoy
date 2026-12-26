@@ -64,24 +64,42 @@ class LibraryCommand:
         )
         self.fail(text, exit_code, code=code)
 
-    def root(self, library: Path | None, pipeline: PipelineRef | None = None) -> LibraryRoot:
+    def root(
+        self,
+        library: Path | None,
+        pipeline: PipelineRef | None = None,
+        *,
+        must_exist: bool = True,
+    ) -> LibraryRoot:
         """The library root: `--library`, else the environment, else the project of the pipeline
         when one is given (its YAML's folder, or `--project`), else of the current folder. A
-        root that cannot be found is a usage error."""
-        from decoy.cli.io import LayoutError
+        root that cannot be found is a usage error. A `--library` that is a file, or
+        sits under one, is refused. So is a folder that does not exist, unless `must_exist` is off:
+        the readers would call it an empty, clean library."""
+        from decoy.cli.io import LayoutError, folder_blocked, path_problem
         from decoy.cli.library import LibraryError, resolve_root
 
         failure: LayoutError | None = None
         fault: LibraryError | None = None
+        found: LibraryRoot | None = None
         try:
             if pipeline is None:
-                return resolve_root(flag=library)
-            project = pipeline.project.root if pipeline.project is not None else None
-            return resolve_root(flag=library, pipeline=pipeline.yaml, project=project)
+                found = resolve_root(flag=library)
+            else:
+                project = pipeline.project.root if pipeline.project is not None else None
+                found = resolve_root(flag=library, pipeline=pipeline.yaml, project=project)
         except LayoutError as exc:
             failure = exc
         except LibraryError as exc:
             fault = exc
+        if found is not None:
+            # Checked after the root resolved, so a URL was refused before any `Path` of it.
+            if found.source == "flag":
+                failure = folder_blocked(found.given)
+                if failure is None and must_exist:
+                    failure = path_problem(found.given, file_okay=False)
+            if failure is None:
+                return found
         if fault is not None:
             self.fail_library(fault)
         assert failure is not None  # the try either returned or caught one of the two

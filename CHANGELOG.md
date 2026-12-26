@@ -29,6 +29,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **A `decoy library` command refuses a `--library` that is not an existing folder (QA-EXIT-5).** **Breaking:** it exits 1, where `fsck` and `list` exited 0 and reported an empty library. `library path` still answers for a folder that does not exist yet.
 - **Every record in `decoy run --all --json` has a `name` (QA-EXIT-4).**
 - **A bad `demo --out-dir` or `schema --output` path gives a reason (QA-EXIT-3).** **Breaking:** a path at or under a file, a missing output folder, or a folder named as the schema file now exits 1, where it exited 3 with `internal error`. A write that fails still exits 3 and says why.
 - **An `--evidence-out` or `--vault` path that cannot be written is no longer reported as busy (QA-EXIT-2).** **Breaking:** the code is `atomic_write_failed` with the OS reason, where it was `delivery_side_file_busy`. The exit code stays 3 and nothing is delivered.
