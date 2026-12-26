@@ -10,9 +10,9 @@ Rows keep their number from the pre-split track. A row number or section number 
 
 Blocks the 1.0 release.
 
-| # | Item | Repo | State | Branch, plan or handoff | After |
-|---|---|---|---|---|---|
-| 3 | CI-E2: restore engine CI triggers, nightly `determinism`, `ci/required-jobs.toml`, `ci/unlaned.toml`, marker and trigger sentry, retire `engine-v2-substrate-matrix.yml` | engine | PARTLY: E2a MERGED (engine #491, `426e6d05`, 2026-11-12): PR and nightly triggers restored, `determinism` job, `ci/required-jobs.toml`, `ci/unlaned.toml` and the lane sentry, substrate workflow retired. E2b MERGED (engine #504, `4bb95063`, 2026-11-12): `scripts/dev/required_checks.py` (`contexts` prints the merge-tier check names, `verify` checks a head against its tier) and its test `tests/unit/scripts/test_required_checks.py`; the lane sentry also reads `.yaml` workflows. Q1 (yes, decided 2026-11-12) applied: engine `main` branch protection requires the 25 merge-tier checks. AT-23-nightly MERGED (engine #1018, 2026-12-08) and NIGHTLY-SENTRY MERGED (engine #1110, 2026-12-17). The nightly companion failure that began on 2026-12-14 was fixed by engine #1121 (2026-12-19). The scheduled `ci`, `native-companion` and `testflight` runs passed on 2026-12-20 and 2026-12-21. Left: only the live check AT-23, `verify --tier nightly` on main after a scheduled nightly run. It is a check, not a build slice. The plan file is on `plan/ci-e2`, not on engine main | `E:plan/ci-e2` | CI-E1, CI-E1s (until CI-E1s, CI-E2's gate exempts `security.yml`) |
+No 1.0 row is open. Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md).
+
+QA pass 2026-12-07 (record `docs/records/qa-scan-2026-12-07.md` on CLI branch `qa/scan-2026-12-07`): CLI 9 of 17 pass, 8 are 1.x or not built. Engine 14 of 15 pass, 1 is 1.x. No finding filed. Mac only.
 
 ## Later (1.x)
 
