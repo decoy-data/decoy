@@ -440,6 +440,10 @@ def test_a_stored_subset_is_checked_against_its_source_tier_and_digests(
         with pytest.raises(synthea.SubsetRefused, match="another source"):
             synthea.check_subset(out, *wrong)
     (out / "extra.csv").write_text("x")
+    with pytest.raises(synthea.SubsetRefused, match="one file per table"):
+        synthea.check_subset(out, sha256, "t")
+    (out / "extra.csv").unlink()
+    (out / "patients.csv").write_text("x")
     with pytest.raises(synthea.SubsetRefused, match="digests"):
         synthea.check_subset(out, sha256, "t")
     (out / synthea.SPEC_NAME).unlink()

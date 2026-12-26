@@ -296,14 +296,12 @@ def check_subset(folder: Path, sha256: str, tier: str) -> None:
     try:
         spec = tomllib.loads((folder / SPEC_NAME).read_text(encoding="utf-8"))
         stated = {entry["name"]: entry["sha256"] for entry in spec["files"]}
-        found = {
-            path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-            for path in folder.iterdir()
-            if path.name != SPEC_NAME
-        }
+        expected = {f"{table.name}.csv" for table in REGISTRY}
         if (spec["tier"], spec["source_sha256"]) != (tier, sha256):
             problem = "it was cut from another source"
-        elif stated != found or set(found) != {f"{table.name}.csv" for table in REGISTRY}:
+        elif {path.name for path in folder.iterdir()} != expected | {SPEC_NAME}:
+            problem = "it does not hold one file per table"
+        elif stated != {name: fetch.sha256_file(folder / name) for name in expected}:
             problem = "its files do not match its digests"
     except (OSError, ValueError, KeyError, TypeError):
         problem = "it cannot be read"

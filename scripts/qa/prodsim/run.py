@@ -13,6 +13,8 @@ run through the `decoy` of a venv that has the native companion, with this check
 
 Exit 0: every check passed. 1: a check failed. 2: setup was refused and no job started.
 
+A stopped harness (Ctrl-C or SIGTERM) stops its jobs before it exits.
+
 `results.json` and every printed line hold job ids and fixed words only. Each run's own stdout and
 stderr are kept as private files beside its project, for the later sweep and for a person to read.
 """
@@ -20,19 +22,22 @@ stderr are kept as private files beside its project, for the later sweep and for
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
 import random
 import secrets
+import signal
 import socket
 import sys
 import tomllib
 from collections.abc import Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
+import psutil
 from scripts.bench.supervise import Supervised, supervise
 from scripts.qa.corpus import fetch, synthea
 from scripts.qa.corpus.manifest import ManifestError
@@ -75,8 +80,14 @@ def check_node() -> None:
 def engine_pin() -> str:
     """The engine version this checkout's CLI requires."""
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    pins = [d for d in project["dependencies"] if d.startswith("decoy-engine==")]
-    return pins[0].partition("==")[2]
+    [pin] = [d for d in project["dependencies"] if d.startswith("decoy-engine==")]
+    return pin.partition("==")[2]
+
+
+def _python(venv: Path, *args: str) -> list[str]:
+    """Every call goes through the one interpreter that `check_venv` checks. The venv's `decoy`
+    script could name another. `-P` keeps the job's own folder off the import path."""
+    return [str(venv / "bin/python"), "-P", *args]
 
 
 def _child_env(folder: Path, extra: Mapping[str, str] | None = None) -> dict[str, str]:
@@ -109,8 +120,8 @@ def check_venv(venv: Path) -> str:
     pin = engine_pin()
     with private_scratch_dir() as folder:
         env = _child_env(folder)
-        versions = _probe([str(venv / "bin/python"), "-P", "-c", _VERSIONS], env, folder)
-        info = _probe([str(venv / "bin/decoy"), "info", "--json"], env, folder)
+        versions = _probe(_python(venv, "-c", _VERSIONS), env, folder)
+        info = _probe(_python(venv, "-m", "decoy", "info", "--json"), env, folder)
     cli = versions.get("cli")
     if not isinstance(cli, str) or not Path(cli).resolve().is_relative_to(ROOT / "src"):
         raise SetupRefused("the native venv does not load this checkout's CLI")
@@ -149,7 +160,7 @@ def prepare(job: _judge.Job, tier: Path, folder: Path) -> Path:
 
 
 def _command(job: _judge.Job, venv: Path) -> list[str]:
-    argv = [str(venv / "bin/decoy"), "run", job.pipeline.name, "--json", "--mode", job.mode]
+    argv = _python(venv, "-m", "decoy", "run", job.pipeline.name, "--json", "--mode", job.mode)
     if job.mode == "mask":
         argv += ["--mask-secret", f"env:{MASK_SECRET_ENV}"]
     else:
@@ -171,11 +182,22 @@ def execute(job: _judge.Job, folder: Path, venv: Path, key: str) -> _judge.JobRu
         env=_child_env(folder, secret),
         cwd=project,
         timeout_s=job.timeout_s,
+        max_output=_judge.CAPTURE_LIMIT + 1,
     )
     _keep_captures(folder, process)
     # One line per job keeps the node's stall guard from reading a long pass as a hang.
     print(f"{folder.parent.name} {job.id} ended", flush=True)
     return _judge.JobRun(process, project)
+
+
+def _stop_jobs(futures: Sequence[Future[_judge.JobRun]]) -> None:
+    """Drop the queued jobs and kill the running ones, each a process group of its own."""
+    for future in futures:
+        future.cancel()
+    while wait(futures, timeout=0.1).not_done:
+        for child in psutil.Process().children():
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(child.pid, signal.SIGKILL)
 
 
 def run_pass(
@@ -185,14 +207,24 @@ def run_pass(
     venv: Path,
     key: str,
     workers: int,
-) -> dict[str, _judge.JobRun]:
-    """Run `jobs` in order, `workers` at a time. Every project exists before the first job starts."""
+) -> dict[str, _judge.Verdict]:
+    """Run `jobs` in order, `workers` at a time, and judge each run when the whole pass has ended.
+
+    Every project exists before the first job starts, so the jobs of a burst really overlap.
+    """
     make_private_dir(work)
     for job in jobs:
         prepare(job, tiers[job.tier], work / job.id)
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        runs = pool.map(lambda job: execute(job, work / job.id, venv, key), jobs)
-        return {job.id: run for job, run in zip(jobs, runs, strict=True)}
+        futures: list[Future[_judge.JobRun]] = []
+        try:
+            for job in jobs:
+                futures.append(pool.submit(execute, job, work / job.id, venv, key))
+            runs = [future.result() for future in futures]
+        except BaseException:
+            _stop_jobs(futures)
+            raise
+    return {job.id: _judge.judge_run(job, run) for job, run in zip(jobs, runs, strict=True)}
 
 
 def run_jobs(
@@ -267,5 +299,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0 if document["passed"] else 1
 
 
+def _stop(number: int, frame: object) -> NoReturn:
+    sys.exit(128 + number)
+
+
+def entry(argv: Sequence[str] | None = None) -> NoReturn:
+    """`main` as a program: a stop signal unwinds like an error, so running jobs are stopped."""
+    for number in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(number, _stop)
+    sys.exit(main(argv))
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    entry()

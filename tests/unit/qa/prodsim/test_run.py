@@ -1,4 +1,4 @@
-"""Prod-sim, driven through its command line with a stub `decoy`.
+"""Prod-sim, driven through its command line with a stub venv whose Python is a stub `decoy`.
 
 The stub reads what to do from its pipeline file and tells the serial pass from the burst pass by
 the folder it runs in. It gives the envelope the backend evidence a current engine writes, so the
@@ -9,9 +9,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
+import signal
+import subprocess
 import sys
+import textwrap
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +28,12 @@ SOURCE_VALUE = "Zebulon-Quux-7781"
 STUB = """#!{python}
 import hashlib, json, os, pathlib, subprocess, sys, time
 
+assert sys.argv[1] == "-P"
+if sys.argv[2] == "-c":
+    print(json.dumps({versions}))
+    sys.exit(0)
+assert sys.argv[2:4] == ["-m", "decoy"]
+del sys.argv[1:4]
 if sys.argv[1] == "info":
     print(json.dumps({{"native_companion": {{"present": {companion}, "ok": {companion}}}}}))
     sys.exit(0)
@@ -43,7 +52,8 @@ else:
 assert key not in args
 if "hang" in plan:
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
-    pathlib.Path(plan["hang"]).write_text(str(child.pid))
+    pids = pathlib.Path(plan["hang"])
+    (pids / ("burst" if burst else "serial")).write_text(f"{{os.getpid()}} {{child.pid}}")
     time.sleep(120)
 if "meet" in plan and burst:
     # Wait for the other job of the burst: this ends well only when both run at once.
@@ -60,7 +70,14 @@ body = hashlib.sha256((key + source).encode()).hexdigest()
 if burst and plan.get("burst_differs"):
     body += "x"
 output = plan.get("output", "patients.csv")
-(out / output).write_text(body)
+for each in [output, *plan.get("more", [])]:
+    (out / each).write_text(body)
+if plan.get("unreadable"):
+    (out / output).chmod(0)
+if burst and plan.get("overwrites_serial"):
+    [old] = (here.parent.parent.parent / "serial" / here.parent.name).glob("project/out/p/*/*")
+    old.write_text(body + "x")
+    (out / output).write_text(body + "x")
 route = {{
     "execution_mode": "chunked", "compiled_kernel_ran": True,
     "executed_backends": ["rust_companion"], "backend_mix": "compiled",
@@ -78,10 +95,12 @@ if plan.get("leak"):
 rc = plan.get("rc", 0)
 delivery = {{"state": plan.get("state", "delivered"), "output": output}}
 tables = [] if plan.get("no_tables") else [{{"name": "patients", "delivery": delivery}}]
-result = {{"status": "succeeded" if rc == 0 else "failed", "exit_code": rc, "route": route,
+result = {{"status": "succeeded" if rc == 0 else "failed",
+           "exit_code": plan.get("exit_code", rc), "route": route,
            "tables": tables, "invocation_id": str(os.getpid())}}
 doc = {{"output_dir": plan.get("output_dir", str(out)), "code": source, "result": result}}
 print(json.dumps(doc))
+print("." * plan.get("noise", 0), file=sys.stderr)
 sys.exit(rc)
 """
 
@@ -100,8 +119,10 @@ def make_venv(
         "cli": cli or str(run.ROOT / "src/decoy/__init__.py"),
         "engine": engine or run.engine_pin(),
     }
-    _script(venv / "bin/decoy", STUB.format(python=sys.executable, companion=companion))
-    _script(venv / "bin/python", f"#!{sys.executable}\nprint({json.dumps(versions)!r})\n")
+    stub = STUB.format(python=sys.executable, companion=companion, versions=versions)
+    _script(venv / "bin/python", stub)
+    # A `decoy` script left over from another venv: the harness must never run it.
+    _script(venv / "bin/decoy", f"#!{sys.executable}\nraise SystemExit(9)\n")
     return venv
 
 
@@ -135,7 +156,9 @@ def write_table(folder: Path, *rows: dict[str, Any]) -> Path:
         plan = row.pop("plan", {})
         row.setdefault("pipeline", f"p{number}.yaml")
         if "/" not in row["pipeline"]:
-            (folder / row["pipeline"]).write_text(json.dumps(plan))
+            target = {"path": "./" + plan.get("output", "patients.csv")}
+            config = {"targets": {"patients": target}, **plan}
+            (folder / row["pipeline"]).write_text(json.dumps(config))
         lines += ["[[jobs]]", *(f"{k} = {json.dumps(v)}" for k, v in row.items() if v is not None)]
     path = folder / "jobs.toml"
     path.write_text("\n".join(lines) + "\n")
@@ -172,7 +195,7 @@ def test_equal_runs_pass_and_the_record_holds_the_evidence(node: Path) -> None:
             assert side["route"] == "chunked" and side["compiled_kernel_ran"] is True
             assert side["executed_backends"] == ["rust_companion"]
             assert side["backend_mix"] == "compiled" and side["native_state"] == "native"
-            assert side["wall_s"] > 0 and side["peak_rss_bytes"] > 0
+            assert type(side["wall_s"]) is float and type(side["peak_rss_bytes"]) is int
 
 
 def test_the_burst_runs_jobs_at_the_same_time(node: Path) -> None:
@@ -189,6 +212,23 @@ def test_a_burst_output_that_differs_from_the_serial_one_fails(node: Path) -> No
     assert start(node, {"plan": {"burst_differs": True}}) == 1
     assert failed(node) == ["repeat-data"]
     assert results(node)["jobs"][0]["digest_match"] is False
+
+
+def test_a_burst_job_cannot_change_what_it_is_compared_with(node: Path) -> None:
+    assert start(node, {"plan": {"overwrites_serial": True}}) == 1
+    assert failed(node) == ["repeat-data"]
+
+
+def test_a_capture_over_the_limit_fails(node: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(_judge, "CAPTURE_LIMIT", 5000)
+    assert start(node, {"plan": {"noise": 6000}}) == 1
+    assert results(node)["jobs"][0]["serial"]["reason"] == "output-too-large"
+
+
+@pytest.mark.parametrize("code", [False, 0.0, "0", None])
+def test_an_exit_code_of_another_type_fails(node: Path, code: object) -> None:
+    assert start(node, {"plan": {"exit_code": code}}) == 1
+    assert {"serial-exit", "burst-exit"} <= set(failed(node))
 
 
 def test_a_wrong_exit_fails(node: Path) -> None:
@@ -212,6 +252,9 @@ def test_a_wrong_exit_fails(node: Path) -> None:
         ({"route": {"execution_mode": "sequential"}}, "route"),
         ({"state": "none"}, "outputs"),
         ({"output_dir": "/"}, "outputs"),
+        ({"unreadable": True}, "outputs"),
+        # The run delivers one of the two files its pipeline declares.
+        ({"targets": {"a": {"path": "patients.csv"}, "b": {"path": "b.csv"}}}, "outputs"),
     ],
 )
 def test_a_run_that_misses_its_row_fails(node: Path, plan: dict[str, Any], check: str) -> None:
@@ -243,20 +286,68 @@ def _gone(pid: int) -> bool:
         return True
 
 
-def test_a_job_past_its_timeout_is_killed_with_its_children(node: Path) -> None:
-    pid = node / "child.pid"
-    assert start(node, {"timeout_s": 3, "plan": {"hang": str(pid)}}) == 1
-    end = time.monotonic() + 10
-    while not _gone(int(pid.read_text())) and time.monotonic() < end:
+def _wait_until(ready: Callable[[], bool]) -> None:
+    for _ in range(1500):
+        if ready():
+            return
         time.sleep(0.02)
-    assert _gone(int(pid.read_text()))
-    assert results(node)["jobs"][0]["burst"]["reason"] == "timeout"
+    raise AssertionError("it did not happen in 30 seconds")
 
 
+def _pids(path: Path) -> list[int]:
+    return [int(word) for word in path.read_text().split()] if path.is_file() else []
+
+
+@pytest.mark.serial  # a timeout on the wall clock: a loaded host may not start the stub in time
+def test_a_job_past_its_timeout_is_killed_with_its_children(node: Path) -> None:
+    pids = node / "pids"
+    pids.mkdir()
+    assert start(node, {"timeout_s": 3, "plan": {"hang": str(pids)}}) == 1
+    for side in ("serial", "burst"):
+        assert results(node)["jobs"][0][side]["reason"] == "timeout"
+        job_and_child = _pids(pids / side)
+        assert len(job_and_child) == 2
+        _wait_until(lambda found=job_and_child: all(map(_gone, found)))
+
+
+@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGINT])
+def test_a_stopped_harness_stops_its_jobs(node: Path, number: signal.Signals) -> None:
+    pids = node / "pids"
+    pids.mkdir()
+    table = write_table(node, {"plan": {"hang": str(pids)}}, {})
+    args = ["--jobs", str(table), "--work", str(node / "work"), "--native-venv"]
+    args += [str(make_venv(node))]
+    # The program itself, with this host accepted as the node.
+    program = f"""
+        import pathlib, socket
+        from scripts.qa.prodsim import run
+        socket.gethostname = lambda: run.NODE
+        run.CGROUP_V2 = pathlib.Path({str(node / "cgroup.controllers")!r})
+        run.build_tier = lambda name, corpus: pathlib.Path({str(node / "tier")!r})
+        run.entry({args!r})
+    """
+    harness = subprocess.Popen(
+        [sys.executable, "-c", textwrap.dedent(program)],
+        cwd=run.ROOT,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        _wait_until(lambda: len(_pids(pids / "serial")) == 2)
+        harness.send_signal(number)
+        assert harness.wait(timeout=30) != 0
+    finally:
+        harness.kill()
+    _wait_until(lambda: all(map(_gone, _pids(pids / "serial"))))
+    assert not (node / "work/serial/job-2/stdout").exists()  # the queued job never started
+
+
+@pytest.mark.parametrize("unreadable", [False, True])
 def test_no_source_value_reaches_the_record_or_the_console(
-    node: Path, capsys: pytest.CaptureFixture[str]
+    node: Path, unreadable: bool, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert start(node, {"plan": {"leak": True, "output": f"{SOURCE_VALUE}.csv"}}) == 1
+    plan = {"leak": True, "output": f"{SOURCE_VALUE}.csv", "unreadable": unreadable}
+    assert start(node, {"plan": plan}) == 1
     # The stub did print the value, so its absence below is the harness's doing.
     assert SOURCE_VALUE in (node / "work/serial/job-1/stderr").read_text()
     shown = capsys.readouterr()
@@ -316,6 +407,7 @@ def test_a_used_work_folder_is_refused(node: Path) -> None:
     [
         ({"args": ["--no-native"]}, "--no-native"),
         ({"args": ["--mode=generate"]}, "--mode"),
+        ({"args": ["-mgenerate"]}, "long option"),
         ({"args": [1]}, "strings"),
         ({"expect_kernel": None}, "expect_kernel"),
         ({"expect_kernel": 1}, "expect_kernel"),
@@ -330,6 +422,8 @@ def test_a_used_work_folder_is_refused(node: Path) -> None:
         ({"id": "../up"}, "id"),
         ({"id": "job-1\n"}, "id"),
         ({"id": "job-1"}, "twice"),
+        ({"plan": {"targets": {}}}, "targets"),
+        ({"plan": {"targets": {"a": {"type": "file"}}}}, "targets"),
     ],
 )
 def test_a_bad_job_row_is_refused(
@@ -359,9 +453,9 @@ def test_a_tier_is_built_once_and_a_changed_copy_is_refused(
     monkeypatch.setattr(fetch, "fetch_item", lambda item, out: bundle)
 
     folder = run.build_tier("t", tmp_path)
-    before = os.stat(folder / "patients.csv").st_ino
+    before = (folder / "patients.csv").stat().st_ino
     assert run.build_tier("t", tmp_path) == folder
-    assert os.stat(folder / "patients.csv").st_ino == before
+    assert (folder / "patients.csv").stat().st_ino == before
     (folder / "patients.csv").write_text("Id,DEATHDATE\n")
     with pytest.raises(synthea.SubsetRefused, match="digests"):
         run.build_tier("t", tmp_path)

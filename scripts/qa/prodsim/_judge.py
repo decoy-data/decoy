@@ -10,14 +10,16 @@ shown only when it is in a closed set below; any other text reads `unrecognized`
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import tomllib
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
+import yaml
 from scripts.bench import supervise
 from scripts.qa.corpus.synthea import TIERS
 from scripts.qa.invariants import i3_repeat, i6_exit
@@ -39,6 +41,7 @@ BACKEND_MIXES = frozenset({"compiled", "arrow", "mixed", "python", "not_observed
 UNRECOGNIZED = "unrecognized"
 
 MODES = ("mask", "generate")
+CAPTURE_LIMIT = 16 * 1024 * 1024  # bytes of stdout or stderr a run may write
 DEFAULT_TIMEOUT_S = 600  # under the 15 minutes of silence after which vm-run stops a command
 # `--no-native` would test a route users do not run. The harness passes the others itself.
 REFUSED_ARGS = frozenset(
@@ -46,7 +49,6 @@ REFUSED_ARGS = frozenset(
         "--no-native",
         "--json",
         "--mode",
-        "-m",
         "--mask-secret",
         "--master-key",
         "--key-label",
@@ -77,6 +79,7 @@ class Job:
     tier: str
     mode: str
     pipeline: Path
+    outputs: frozenset[str]  # every file the pipeline's targets name, relative to the run folder
     expect_exit: int
     expect_route: str
     expect_kernel: bool
@@ -84,7 +87,26 @@ class Job:
     timeout_s: int = DEFAULT_TIMEOUT_S
 
 
+def _mapping(node: object, name: str) -> Mapping[str, object]:
+    """The member `name` when it is an object, else an empty one."""
+    value = node.get(name) if isinstance(node, Mapping) else None
+    return value if isinstance(value, Mapping) else {}
+
+
 # --- the job table ----------------------------------------------------------------------------
+
+
+def _target_files(pipeline: Path) -> frozenset[str]:
+    """The files the pipeline declares, so a run that drops one cannot shrink what is compared."""
+    try:
+        config = yaml.safe_load(pipeline.read_text(encoding="utf-8"))
+    except (OSError, ValueError, yaml.YAMLError):
+        return frozenset()
+    targets = _mapping(config, "targets").values()
+    paths = [target.get("path") if isinstance(target, Mapping) else None for target in targets]
+    if not all(isinstance(path, str) for path in paths):
+        return frozenset()
+    return frozenset(str(PurePosixPath(path)) for path in paths)
 
 
 def _row_problem(row: Mapping[str, Any], folder: Path) -> str | None:
@@ -112,12 +134,16 @@ def _row_problem(row: Mapping[str, Any], folder: Path) -> str | None:
     args = row.get("args", [])
     if not all(isinstance(arg, str) for arg in args):
         return "args must be strings"
+    if any(arg.startswith("-") and not arg.startswith("--") for arg in args):
+        return "args must use long option names"  # `-mmask` would hide a refused option
     refused = sorted({arg.partition("=")[0] for arg in args} & REFUSED_ARGS)
     if refused:
         return f"args may not hold {refused[0]}"
     pipeline = folder / row["pipeline"]
     if not pipeline.resolve().is_relative_to(folder.resolve()) or not pipeline.is_file():
         return "the pipeline is not a file beside the job table"
+    if not _target_files(pipeline):
+        return "the pipeline is not a YAML file whose targets all have a path"
     return None
 
 
@@ -143,6 +169,7 @@ def load_jobs(path: Path) -> list[Job]:
             raise JobTableRefused(f"job {ident}: {problem}")
         fields = {name: value for name, value in row.items() if name != "kernel_note"}
         fields["pipeline"] = path.parent / row["pipeline"]
+        fields["outputs"] = _target_files(fields["pipeline"])
         fields["args"] = tuple(row.get("args", ()))
         jobs.append(Job(**fields))
     return jobs
@@ -161,7 +188,11 @@ class JobRun:
 
 @dataclass(frozen=True)
 class Verdict:
-    """The value-free record of one run, plus what the pair check still needs."""
+    """The value-free record of one run, plus what the pair check still needs.
+
+    `files` holds the SHA-256 of each data file as it was when its pass ended, not a path to read
+    later: a burst job that overwrites a serial job's file must not change what it is compared with.
+    """
 
     record: dict[str, object]
     failed: tuple[str, ...]
@@ -176,12 +207,6 @@ def _envelope(stdout: str) -> object:
         return None
 
 
-def _mapping(node: object, name: str) -> Mapping[str, object]:
-    """The member `name` when it is an object, else an empty one."""
-    value = node.get(name) if isinstance(node, Mapping) else None
-    return value if isinstance(value, Mapping) else {}
-
-
 def _shown(value: object, allowed: Collection[str]) -> str | None:
     if value is None:
         return None
@@ -191,6 +216,8 @@ def _shown(value: object, allowed: Collection[str]) -> str | None:
 def _exit_problem(job: Job, process: supervise.Supervised) -> str | None:
     """A fixed word (or the engine's own capacity code) for a run that did not end as expected."""
     state = supervise.classify(process)
+    if max(len(text.encode("utf-8")) for text in (process.stdout, process.stderr)) > CAPTURE_LIMIT:
+        return "output-too-large"  # a cut capture must not be read as the whole one
     if process.returncode is None or state in (supervise.TIMEOUT, supervise.SIGNAL):
         return state
     if state == supervise.REFUSED:
@@ -201,7 +228,8 @@ def _exit_problem(job: Job, process: supervise.Supervised) -> str | None:
 
     def succeeded(doc: object) -> bool:
         result = _mapping(doc, "result")
-        return result.get("status") == "succeeded" and result.get("exit_code") == job.expect_exit
+        code = result.get("exit_code")
+        return result.get("status") == "succeeded" and type(code) is int and code == job.expect_exit
 
     verdict = i6_exit.classify(
         process.returncode,
@@ -213,8 +241,8 @@ def _exit_problem(job: Job, process: supervise.Supervised) -> str | None:
     return verdict.reason if verdict.finding else None
 
 
-def _delivered_files(envelope: object, project: Path) -> dict[str, bytes]:
-    """Every table's file by its name in the run folder; empty when any table lacks a readable one."""
+def _output_digests(job: Job, envelope: object, project: Path) -> dict[str, bytes]:
+    """The digest of every file the pipeline declares; empty unless the run delivered exactly those."""
     folder = envelope.get("output_dir") if isinstance(envelope, Mapping) else None
     tables = _mapping(envelope, "result").get("tables")
     if not isinstance(folder, str) or not isinstance(tables, list):
@@ -222,16 +250,19 @@ def _delivered_files(envelope: object, project: Path) -> dict[str, bytes]:
     base = Path(folder).resolve()
     if not base.is_relative_to(project.resolve() / "out"):
         return {}
+    deliveries = [_mapping(table, "delivery") for table in tables]
+    named = [d.get("output") for d in deliveries if d.get("state") == "delivered"]
+    if sorted(map(str, named)) != sorted(job.outputs):
+        return {}
     files: dict[str, bytes] = {}
-    for table in tables:
-        delivery = _mapping(table, "delivery")
-        output = delivery.get("output")
-        if delivery.get("state") != "delivered" or not isinstance(output, str) or output in files:
+    for output in job.outputs:
+        try:
+            target = (base / output).resolve()
+            if not target.is_relative_to(base) or not target.is_file():
+                return {}
+            files[output] = hashlib.sha256(target.read_bytes()).digest()
+        except OSError:  # its text would name the file
             return {}
-        target = (base / output).resolve()
-        if not target.is_relative_to(base) or not target.is_file():
-            return {}
-        files[output] = target.read_bytes()
     return files
 
 
@@ -252,7 +283,7 @@ def judge_run(job: Job, run: JobRun) -> Verdict:
     ran = route.get("compiled_kernel_ran")
     names = route.get("executed_backends")
     reason = _exit_problem(job, run.process)
-    files = {} if reason else _delivered_files(envelope, run.project)
+    files = {} if reason else _output_digests(job, envelope, run.project)
     checks = {
         "exit": reason is None,
         "outputs": bool(files),
@@ -281,9 +312,8 @@ def judge_run(job: Job, run: JobRun) -> Verdict:
 # --- a serial run and its burst run -----------------------------------------------------------
 
 
-def judge_job(job: Job, serial: JobRun, burst: JobRun) -> dict[str, Any]:
+def judge_job(job: Job, alone: Verdict, crowded: Verdict) -> dict[str, Any]:
     """The record of one job. `failed` names every check that did not pass; empty means it passed."""
-    alone, crowded = judge_run(job, serial), judge_run(job, burst)
     # Two runs that produced nothing are equal, and prove nothing.
     both = bool(alone.files) and bool(crowded.files)
     digest_match = both and not i3_repeat.compare(alone.files, crowded.files)

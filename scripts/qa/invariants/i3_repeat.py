@@ -63,22 +63,23 @@ def compare(
     return found
 
 
-def _member(envelope: object, field: str) -> tuple[bool, object]:
-    """(present, value) of a dotted `result` member."""
-    node = envelope.get("result") if isinstance(envelope, Mapping) else None
-    for part in field.split("."):
-        if not isinstance(node, Mapping) or part not in node:
-            return False, None
-        node = node[part]
-    return True, node
+_ABSENT = object()
+
+
+def _member(envelope: object, field: str) -> object:
+    """The value of a dotted `result` member, or `_ABSENT`."""
+    node = envelope
+    for part in ("result", *field.split(".")):
+        node = node.get(part, _ABSENT) if isinstance(node, Mapping) else _ABSENT
+    return node
 
 
 def compare_results(first: object, second: object) -> list[Violation]:
     """Compare two parsed `--json` envelopes on `STABLE_FIELDS`. A field that either lacks fails."""
     found = []
     for field in STABLE_FIELDS:
-        (in_first, one), (in_second, two) = _member(first, field), _member(second, field)
-        if not (in_first and in_second):
+        one, two = _member(first, field), _member(second, field)
+        if one is _ABSENT or two is _ABSENT:
             found.append(Violation("I3", "run-result-files", f"{field}/-/-", "missing"))
         elif one != two:
             found.append(Violation("I3", "run-result-files", f"{field}/-/-", "differs"))
