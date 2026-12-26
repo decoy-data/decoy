@@ -54,7 +54,7 @@ from scripts.qa.io import (
     publish_private_once,
 )
 from scripts.qa.prodsim import _isolation, _judge, _watch
-from scripts.qa.sweep import RefusalSet
+from scripts.qa.sweep import RefusalSet, Sets
 
 ROOT = Path(__file__).resolve().parents[3]
 NODE = "dell-5820-dev"
@@ -178,9 +178,7 @@ def _command(job: _judge.Job, venv: Path) -> list[str]:
     return [*argv, *job.args]
 
 
-def _keep_captures(
-    folder: Path, process: Supervised, refusal: RefusalSet, key: str
-) -> dict[str, str]:
+def _keep_captures(folder: Path, process: Supervised, refusal: Sets, key: str) -> dict[str, str]:
     """Write each stream that may be kept, and say what became of both."""
     states = {}
     for name, text in zip(STREAMS, (process.stdout, process.stderr), strict=True):
@@ -191,7 +189,7 @@ def _keep_captures(
 
 
 def execute(
-    job: _judge.Job, pass_folder: Path, venv: Path, key: str, refusal: RefusalSet
+    job: _judge.Job, pass_folder: Path, venv: Path, key: str, refusal: Sets
 ) -> _judge.JobRun:
     """Run a prepared job under the supervisor, which ends its whole process group."""
     secret = {MASK_SECRET_ENV: key} if job.mode == "mask" else {MASTER_KEY_ENV: key}
@@ -245,14 +243,15 @@ def run_pass(
     Every project exists before the first job starts, so the jobs of a burst really overlap.
     """
     make_private_dir(work)
+    # A job can print a value of a tier it never read, so each is searched for all of them.
+    every_tier = tuple(refusals.values())
     for job in jobs:
         prepare(job, tiers[job.tier], work)
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures: list[Future[_judge.JobRun]] = []
         try:
             for job in jobs:
-                refusal = refusals[job.tier]
-                futures.append(pool.submit(execute, job, work, venv, key, refusal))
+                futures.append(pool.submit(execute, job, work, venv, key, every_tier))
             runs = [future.result() for future in futures]
         except BaseException:
             _stop_jobs(futures)

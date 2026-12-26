@@ -14,14 +14,13 @@ import csv
 import json
 import os
 import stat
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 from scripts.qa.corpus.synthea import ENCOUNTERS, REGISTRY, ROOTS
 from scripts.qa.io import PRIVATE_DIR
-from scripts.qa.sweep import RefusalSet, load_registry, read_needles, sweep
-from scripts.qa.textio import strings
+from scripts.qa.sweep import Sets, canonical, load_registry, read_needles, sweep
 
 # What became of a captured stream. Only a `kept` one is on disk.
 KEPT = "kept"
@@ -29,6 +28,12 @@ SOURCE_VALUE = "source-value"
 KEY = "key"
 LEAKS = frozenset({SOURCE_VALUE, KEY})
 TOO_LARGE = "too-large"  # it was cut, so nobody can say what the rest held
+
+# The fields of a run summary that hold a count. A count can equal a source value by chance, so it
+# is the one number that is not searched for.
+COUNT_FIELDS = frozenset(
+    {"rows", "rows_out", "row_errors", "count", "pass", "warning", "fail", "error"}
+)
 
 # The columns whose values identify a person or a visit. No run may print one, whatever its own
 # pipeline does with the column.
@@ -114,25 +119,40 @@ def _document(text: str) -> object:
         return None
 
 
+def _scalars(value: object) -> Iterator[str]:
+    """Every key, string and number of a JSON document, but for the counts."""
+    if isinstance(value, Mapping):
+        for name, member in value.items():
+            yield str(name)
+            if not (name in COUNT_FIELDS and type(member) is int):
+                yield from _scalars(member)
+    elif isinstance(value, list):
+        for member in value:
+            yield from _scalars(member)
+    elif isinstance(value, str):
+        yield value
+    elif type(value) in (int, float):
+        yield canonical(value)
+
+
 def _readable(text: str) -> Iterator[str]:
-    """What a person reads in the text: the strings of a JSON document or JSON line with their
+    """What a person reads in the text: the scalars of a JSON document or JSON line with their
     escapes undone, and every other line as it is. An escape hides an accented name, and glues
     itself to the word after it."""
     whole = _document(text)
     if whole is not None:
-        yield from strings(whole)
+        yield from _scalars(whole)
         return
     for line in text.splitlines():
         found = _document(line)
-        yield from [line] if found is None else strings(found)
+        yield from [line] if found is None else _scalars(found)
 
 
-def capture_state(surface: str, text: str, refusal: RefusalSet, key: str, limit: int) -> str:
+def capture_state(surface: str, text: str, refusal: Sets, key: str, limit: int) -> str:
     """What may be done with one stream (`stdout` or `stderr`): one of the four words above.
 
-    The sweep skips a bare number on stdout, where it is most often a row count. In a JSON document a
-    count is a number and not a string, so the readable text is swept by the stderr rule, which
-    skips nothing."""
+    The sweep skips a bare number in the raw text of stdout, which prints row counts. The readable
+    text is swept by the stderr rule, which skips nothing: it holds every number but the counts."""
     if len(text.encode("utf-8")) > limit:
         return TOO_LARGE
     if not text:

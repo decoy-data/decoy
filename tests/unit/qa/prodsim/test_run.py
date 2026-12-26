@@ -23,9 +23,11 @@ import pytest
 from scripts.qa.corpus import fetch, synthea
 from scripts.qa.prodsim import _isolation, _judge, _watch, run
 from scripts.qa.sweep import RefusalSet
+from tests.unit.qa.prodsim.records import record_pair
 from tests.unit.qa.test_synthea_subset import bundle_bytes, small_rows, use_tier
 
 SOURCE_VALUE = "Zebulon-Quux-7781"
+RUN_ID = "20260101T000000000000Z-abcdef01"
 STUB = """#!{python}
 import fcntl, hashlib, json, os, pathlib, subprocess, sys, time, uuid
 
@@ -80,8 +82,9 @@ if not plan.get("no_scratch"):
     if not plan.get("leaves_temp"):
         (temp / "spill").unlink()
 invocation = plan.get("invocation") or str(uuid.uuid4())
-ident = plan.get("run_id") or f"{{time.time_ns():020d}}-{{invocation[:8]}}"
-out = here / "out" / pathlib.Path(name).stem / ident
+stamp = time.strftime("%Y%m%dT%H%M%S", time.gmtime()) + f"{{time.time_ns() // 1000 % 1000000:06d}}Z"
+ident = plan.get("run_id") or f"{{stamp}}-{{invocation.replace('-', '')[:8]}}"
+out = here / "out" / plan.get("name", pathlib.Path(name).stem) / ident
 out.mkdir(parents=True, exist_ok="run_id" in plan)
 (out / "_decoy_publication.json").write_text("{{}}")
 if plan.get("extra_file"):
@@ -96,7 +99,7 @@ output = plan.get("output", "patients.csv")
 if plan.get("unreadable"):
     (out / output).chmod(0)
 if burst and plan.get("overwrites_serial"):
-    [old] = (here.parent.parent.parent / "serial" / here.parent.name).glob("project/out/*/0*/patients.csv")
+    [old] = (here.parent.parent.parent / "serial" / here.parent.name).glob("project/out/*/*Z-*/patients.csv")
     old.write_text(body + "x")
     (out / output).write_text(body + "x")
 route = {{
@@ -133,6 +136,9 @@ store.mkdir(parents=True, exist_ok=True)
 kinds = plan.get("records", ["evidence", "run-result"])
 for at, kind in enumerate(kinds):
     row = {{"kind": kind, "invocation_id": plan.get("recorded_as", invocation)}}
+    row["id"], row["links"] = f"{{ident}}-{{kind}}", []
+    if kind == "run-result":
+        row["links"] = [{{"rel": "evidence", "id": f"{{ident}}-evidence"}}]
     (store / f"{{ident}}-{{at}}.json").write_text(json.dumps(row))
 if plan.get("foreign_record"):
     (store / "foreign.json").write_text('{{"kind": "evidence", "invocation_id": "another"}}')
@@ -456,7 +462,7 @@ def test_jobs_that_share_a_project_pass_when_each_keeps_to_its_own_run(node: Pat
 
 
 def test_two_jobs_that_write_one_run_folder_fail(node: Path) -> None:
-    assert start(node, *shared(run_id="0-abcdef01", invocation="abcdef01-2"), {}) == 1
+    assert start(node, *shared(run_id=RUN_ID, invocation="abcdef01-2"), {}) == 1
     found = failed_jobs(node)
     assert both("run-id") <= found["job-1"] and both("run-id") <= found["job-2"]
     assert found["job-3"] == set()
@@ -466,13 +472,13 @@ def test_a_run_folder_of_another_pipeline_fails(node: Path) -> None:
     (node / "out").mkdir()
     job = _judge.load_jobs(write_table(node, {}))[0]
     for name, own in (("p1", True), ("p2", False)):
-        stated = {"output_dir": str(node / "out" / name / "0-abcdef01")}
+        stated = {"output_dir": str(node / "out" / name / RUN_ID)}
         assert (_judge._run_folder(job, stated, node) is not None) is own
 
 
 def test_a_run_folder_with_the_id_of_another_run_fails(node: Path) -> None:
     # As when two jobs report each other's folder: every id is used once, by the wrong job.
-    assert start(node, {"plan": {"run_id": "0-abcdef01"}}, {}) == 1
+    assert start(node, {"plan": {"run_id": RUN_ID}}, {}) == 1
     assert failed_jobs(node) == {"job-1": both("run-id"), "job-2": set()}
 
 
@@ -507,17 +513,16 @@ def _verdict(project: Path, name: str) -> _judge.Verdict:
 
 
 def test_a_job_that_lost_its_delivery_does_not_blame_its_neighbour(node: Path) -> None:
-    folder = _verdict(node / "together/project", "1-a").folder
+    folder = _verdict(node / "together/project", "20260101T000000000000Z-aaaaaaaa").folder
     assert folder is not None
     (folder / "patients.csv").write_text("x")
     (folder.parent / "2-not-delivered").mkdir()
     (folder.parent / "LATEST").write_text(folder.name)
     (folder.parent / "current").symlink_to(folder.name)
-    envelopes = [{"result": {"invocation_id": ident}} for ident in ("a", "b")]
+    envelopes = [{"result": {"invocation_id": ident}} for ident in ("aaaaaaaa", "bbbbbbbb")]
     kept = _judge.Verdict({}, (), envelopes[0], folder, {"patients.csv": b"x"})
     lost = _judge.Verdict({}, ("exit",), envelopes[1], None, {})
-    rows = [("a", "evidence"), ("a", "run-result"), ("b", "run-result")]
-    records = [{"invocation_id": ident, "kind": kind} for ident, kind in rows]
+    records = [*record_pair("aaaaaaaa"), record_pair("bbbbbbbb")[1]]
     jobs = _judge.load_jobs(write_table(node, *shared()))
     verdicts = {"job-1": kept, "job-2": lost}
     for sound, words in ((True, ()), (False, ("library",))):

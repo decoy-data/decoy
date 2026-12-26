@@ -26,6 +26,8 @@ from scripts.qa.corpus.synthea import TIERS
 from scripts.qa.invariants import i3_repeat, i6_exit
 from scripts.qa.prodsim._watch import LEAKS, TempUse, temp_problems
 
+from decoy.cli.io import LayoutError, pipeline_name_for
+
 # The engine's words in `result.route`. A unit test compares them with the engine's own schema.
 ROUTES = frozenset({"full_frame", "sequential", "out_of_core", "chunked", "other"})
 NATIVE_STATES = frozenset({"native", "arrow", "python", "mixed"})
@@ -112,15 +114,19 @@ def mapping(node: object, name: str) -> Mapping[str, object]:
 # --- the job table ----------------------------------------------------------------------------
 
 
+def _config(pipeline: Path) -> object:
+    """The pipeline's YAML document, or None when it is not one."""
+    try:
+        return yaml.safe_load(pipeline.read_text(encoding="utf-8"))
+    except (OSError, ValueError, KeyError, yaml.YAMLError):  # PyYAML: KeyError for a bad `!!bool`
+        return None
+
+
 def _target_files(pipeline: Path) -> dict[str, str]:
     """The file the pipeline declares per table, so a run that drops one cannot shrink what is
     compared. Empty when it is not YAML, or when a target has no plain relative path."""
-    try:
-        config = yaml.safe_load(pipeline.read_text(encoding="utf-8"))
-    except (OSError, ValueError, KeyError, yaml.YAMLError):  # PyYAML: KeyError for a bad `!!bool`
-        return {}
     files: dict[str, str] = {}
-    for table, target in mapping(config, "targets").items():
+    for table, target in mapping(_config(pipeline), "targets").items():
         path = target.get("path") if isinstance(target, Mapping) else None
         if not isinstance(path, str) or path.startswith("/") or ".." in PurePosixPath(path).parts:
             return {}
@@ -287,13 +293,17 @@ def _exit_problem(job: Job, process: supervise.Supervised) -> str | None:
 
 def _run_folder(job: Job, envelope: object, project: Path) -> Path | None:
     """The folder the run says it wrote to, when it is an `out/<name>/<run-id>` of its project and
-    its pipeline, which is named after the file."""
+    its pipeline, under the name the CLI gives that pipeline."""
     stated = envelope.get("output_dir") if isinstance(envelope, Mapping) else None
     if not isinstance(stated, str):
         return None
+    config = _config(job.pipeline)
+    declared = config.get("name") if isinstance(config, Mapping) else None
     try:
-        folder, home = Path(stated).resolve(), project.resolve() / "out" / job.pipeline.stem
-    except (OSError, RuntimeError, ValueError):  # the error's text would name the folder
+        root = project.resolve()
+        name = pipeline_name_for(root, root / job.pipeline.name, declared).name
+        folder, home = Path(stated).resolve(), root / "out" / name
+    except (OSError, RuntimeError, ValueError, LayoutError):  # the text would name the folder
         return None
     return folder if folder.parent == home else None
 
