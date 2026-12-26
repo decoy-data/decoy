@@ -324,6 +324,7 @@ def test_a_mixed_set_of_runs_classifies_each_one():
     assert states == [sup.OK, sup.OK, sup.RUNTIME, sup.REFUSED, sup.OK]
 
 
+@pytest.mark.serial  # waits by the wall clock for a killed child to become a zombie
 @pytest.mark.parametrize("alive", [False, True])
 def test_a_refused_group_kill_passes_only_when_nothing_runs(monkeypatch, alive):
     def refuse(pgid, sig):
