@@ -58,7 +58,7 @@ candidates wait. This page says how they are grouped and released. Section 4 is 
    no order. A user request can move a step earlier.
 
 The master order of [future-work.md](../future-work.md#sequence) still wins: nothing here lands before
-1.0.0, and work that does not affect speed comes after step 7.
+the first public release (0.1.0), and work that does not affect speed comes after step 7.
 
 ## The lanes
 

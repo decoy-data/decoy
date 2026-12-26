@@ -33,7 +33,7 @@ There are two lists.
 
 Rules for both:
 
-1. Nothing here lands before 1.0.0 ships. This is the land rule in [releases-1x.md](releases-1x.md). One exception (decided 2026-12-11): breaking changes land before the 1.0 freeze, as 1.0 work. They are the exit-code fix (corrective item M-2), the Python 3.12 floor, the CLI flag renames and the `validate --json` shape. See decision 5 below.
+1. Nothing here lands before the first public release, 0.1.0, ships. This is the land rule in [releases-1x.md](releases-1x.md). One exception (decided 2026-12-11): breaking changes land before the 1.0 freeze, as 1.0 work. They are the exit-code fix (corrective item M-2), the Python 3.12 floor, the CLI flag renames and the `validate --json` shape. See decision 5 below.
 2. Before you plan a feature row, read the themes that name it under "Do it before". Fix first, then build, when both touch the same code.
 3. Before you plan any row, check it against [2.0-holding.md](2.0-holding.md).
 4. A new feature idea goes to [feature-backlog.md](feature-backlog.md) with a tag. A new finding goes to the matching area file listed in [corrective-backlog.md](corrective-backlog.md). Both go in through a docs PR; there is no separate inbox file.

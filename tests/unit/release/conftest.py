@@ -36,6 +36,7 @@ def release_inputs_naming(first_release: str, path: Path) -> Path:
 @pytest.fixture(autouse=True)
 def _release_tests_start_at_1_0_0(monkeypatch, tmp_path_factory):
     """A replacement first release changes the committed value (docs/release/runbook.md), and the
-    tests must stay green in that commit."""
+    tests must stay green in that commit. The version is an example;
+    `test_first_release_line.py` reads the committed value."""
     path = tmp_path_factory.mktemp("inputs") / "release_inputs.toml"
     monkeypatch.setattr(channel_document, "RELEASE_INPUTS", release_inputs_naming("1.0.0", path))

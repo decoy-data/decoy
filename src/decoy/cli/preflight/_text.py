@@ -191,7 +191,7 @@ def native_unusable(reason: object, expected: object, actual: object) -> SafeTex
         SafeText.literal_template(
             "native companion present but not usable ({reason}) -- expected ABI {expected}, got "
             "'{actual}'. A default run refuses before reading rows; rerun with --no-native to run on "
-            "Python (internal: not covered by the 1.x stability promise).",
+            "Python (internal: not covered by the stability promise).",
             names={
                 "reason": token_slot(str(reason)),
                 "expected": token_slot(str(expected)),
@@ -207,7 +207,7 @@ def native_absent() -> SafeText:
     return _typed(
         SafeText.const(
             "native companion not installed. A default run refuses before reading rows; "
-            "rerun with --no-native to run on Python (internal: not covered by the 1.x stability promise)."
+            "rerun with --no-native to run on Python (internal: not covered by the stability promise)."
         )
     )
 

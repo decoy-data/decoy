@@ -1,7 +1,7 @@
 # Release smoke log (append-only)
 
 Two tables. The canonical table at the end is the release record: one row per green
-candidate-mode smoke (`packaging_tools/smoke_install.py --from-dist`) of a signed 1.0.0 bundle
+candidate-mode smoke (`packaging_tools/smoke_install.py --from-dist`) of a signed release bundle
 set on one supported platform. Rows are appended only by `scripts/release/record_smoke.py`,
 which refuses a red run, a summary that does not match `candidate.json`, and any edit to a row
 already committed. The R1 release gate counts only canonical rows.
