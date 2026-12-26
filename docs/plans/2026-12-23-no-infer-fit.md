@@ -8,7 +8,7 @@ Author: planner. Date: 2026-12-23. Row: NO-INFER-FIT, order 12 of the 1.x no-gue
 
 Anchors: a path that starts with `src/decoy/` or `tests/` is in the CLI repo. `E:` is the pinned engine under `decoy_engine/`. "F06" is the engine's declared-casting contract (`E:declared_casting/`, `E:contracts/declared_casting.py`).
 
-This row was planned as 1.x work built ahead. By the decision recorded in section 18, the end of inference lands before the 1.0 freeze, so E0, the engine repin, S1, S2, S4-P, S4-M and S4-R are 1.0 work and merge in that order; S3 and S4-N stay 1.x. Where an earlier section says "1.x minor" for E0, S1 or S2, section 18 governs.
+**Release (decided 2026-12-26; governs every other statement of release or order in this plan).** All of this row ships in 0.1.1, after 0.1.0. Merge order: E0, the engine release that holds it, the CLI repin, S1, S2, S4-P, S4-M, S4-R; S3 and S4-N follow. The refusal is a breaking change, which a 0.1.x release may make. Where an earlier section says "1.x minor", or section 18 says "before 1.0 freeze" or "1.0 work", read 0.1.1.
 
 ## 1. Goal and the pinned guarantee
 

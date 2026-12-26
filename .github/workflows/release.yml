@@ -24,7 +24,7 @@ on:
         options: [publish, resign, rollback]
         required: true
       version:
-        description: publish and rollback only. The version without the "v", for example 1.0.0
+        description: publish and rollback only. The version without the "v", for example 0.1.0
         type: string
         required: false
       run_id:

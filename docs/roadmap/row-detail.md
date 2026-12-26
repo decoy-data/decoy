@@ -31,7 +31,7 @@ work; the plan decides.
 `P:docs/plans/2026-11-04-cross-cutting-v1-foundations.md` (reviewed at `04b92412`). Engine and CLI
 slices merged: X0a ratchet and manifest (engine #378, #379), X0a self-hosted gate (engine #380), X4d
 (engine #384, #385), X7b (engine #382), CLI X0a (CLI #81, #82). Open here: X7c (row 24). X0a-h E1,
-E2, C1, C2 (row 9) were deferred off the V1 path; decided 2026-11-24, they came back to 1.0 as row
+E2, C1, C2 (row 9) were deferred off the V1 path; decided 2026-11-24, they came back to 0.1.0 as row
 RATCHET-GROWTH ([health](groups/health.md)). Test trust (decided 2026-11-05): a green suite counts only when each test was seen
 red under a named mutation; the platform test-trust slices are parked; the CLI journey row is 75.
 The dev-rule `cross-cutting-concerns.md` is the standing rule (ROADMAP section 4).
@@ -60,7 +60,7 @@ stack. Decided 2026-11-02, O1 to O3: no ban on except-bound text inside `raise`,
 count cannot grow; no debug opt-out, only frame locals are cleared. Decided 2026-11-12 (F31 Q1 and Q2):
 the row closes for CLI V1; E0b and the platform slices move to Platform V1 (ROADMAP section 6.3);
 V2-LOG: the `decoy run` error text capped at 500 characters is not a V1 fix. Decided 2026-11-24: the engine and CLI half
-returns to 1.0 as row F31-AUDIT ([health](groups/health.md)), audit first; E0b and the platform slices stay parked.
+returns to 0.1.0 as row F31-AUDIT ([health](groups/health.md)), audit first; E0b and the platform slices stay parked.
 
 **F29 (rows 62, 66).** Engine half MERGED (engine #336: versioned registry, `RetryClass`, bytes,
 retry and checkpoint progress); C0 record MERGED (engine #367). FRAME findings: the CLI maps
@@ -68,7 +68,7 @@ retry and checkpoint progress); C0 record MERGED (engine #367). FRAME findings: 
 raw exception text (closes 13.7 on the CLI side); if free, a `warning` event on native-kernel silent
 fallback (G11). The CLI does not retry or self-orchestrate.
 
-**F25 (row 58; quotas are row 58b, 1.3).** A scratch manager (job-owned 0700 dirs plus byte quotas that every spool, temp
+**F25 (row 58; quotas are row 58b, 0.1.3).** A scratch manager (job-owned 0700 dirs plus byte quotas that every spool, temp
 Parquet, subset and DB spill registers with), at-rest encryption, lease-checked orphan sweep. FRAME
 findings: the three temp roots register with the one scratch manager (G6); cloud reads go through a
 bounded reader (G7); the isolated route caps staged-table materialization (G7); spill encryption is
@@ -83,7 +83,7 @@ key on it. Superseded branch ending `wizardly-allen-8ymekg`.
 (`E:verification/postmask/runner.py:38-43`), so routing forces full-frame
 (`E:execution/_pipeline_routing.py:140-142`); PK uniqueness and FK link checks are full-frame only.
 
-**CLI delivery (row 61; best-effort is row 61b, 1.3, and 1.0 refuses it at validate).** UX map sections 5.1 to 5.3a: a `delivery:` YAML key owned by the engine;
+**CLI delivery (row 61; best-effort is row 61b, 0.1.3, and 0.1.0 refuses it at validate).** UX map sections 5.1 to 5.3a: a `delivery:` YAML key owned by the engine;
 every run writes into an immutable per-run delivery root; post-scan runs on the staged output; the
 attempt vault is made durable; one publication record is published last. Strict delivers nothing if
 any table fails; best-effort delivers the good tables and drops failed ones and their FK dependents.
@@ -99,7 +99,7 @@ link; Q9 and Q19 apply. Decided 2026-11-24: G6 and G7 are on row 58's acceptance
 **F34 (row 67).** A canary-driven text-span scanner (bounded canary set, shared scanner,
 normalized-span rules, safe match-mode, location and count report). FRAME finding: the post-mask
 identity helper tells "no signal" from "comparison failed", and a failed comparison is a finding
-(G8). The F34 release must precede the F32 release. Decided 2026-11-24: G8 is 1.0 row POSTMASK-FAIL-CLOSED
+(G8). The F34 release must precede the F32 release. Decided 2026-11-24: G8 is 0.1.0 row POSTMASK-FAIL-CLOSED
 ([trust](groups/trust.md)).
 
 **F36 (row 68).** `pk_uniqueness` exists (`validation/post/_checks/_pk_uniqueness.py`); add a bounded
@@ -128,7 +128,7 @@ signing key joins the backup and custody list (G22).
 `run`, `unmask` and `report vault` MERGED (CLI #78). Remaining: plan revision for 3b and 5; slice 3a
 is platform provider injection (parked). Live Vault tests UNVERIFIED.
 
-**F26 (row 74; `decoy cleanup` and stage reclaim are row 74b, 1.3; V1 keeps the E3 arena sweep).** Sweeper for expired uploads, outputs, snapshots, staging and checkpoints; dry-run
+**F26 (row 74; `decoy cleanup` and stage reclaim are row 74b, 0.1.3; V1 keeps the E3 arena sweep).** Sweeper for expired uploads, outputs, snapshots, staging and checkpoints; dry-run
 inventory; hold- and dependency-aware audited cleanup; a CLI local-cleanup command. The inventory
 includes the F25 scratch roots (G6). LIB L4b `prune` and `clean` overlap it; the re-scope settles the
 boundary.
@@ -150,7 +150,7 @@ digests, generator logic, deps). FRAME: `runtime_identity` includes Faker and pr
 digests; the engine's wide dependency floors (G12) are what it must pin. Source
 `P:docs/plans/2026-10-24-upgrade-determinism-gate.md`.
 
-**F09 (row 79; rotation and remap are row 79b, 1.2).** The immutable domain-version object {input type, canon, namespace, transform, key
+**F09 (row 79; rotation and remap are row 79b, 0.1.2).** The immutable domain-version object {input type, canon, namespace, transform, key
 version, output format, collision policy}, three rotation modes, impact preview, remap manifest;
 reduced scope defers the advanced UI. FRAME: `key_version` on the Plan and in evidence for every keyed
 strategy. B-6 existing-vault compatibility is a hard cut; the CLI refuses to overwrite an existing

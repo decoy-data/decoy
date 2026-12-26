@@ -81,7 +81,7 @@ Themes (added 2026-12-11; the counts come from keyword matching, so read them as
 - [F25, 2026-12-06] C-OR1: dead-arena fixture can exit normally and reclaim before kill (use pause mode, assert SIGKILL rc); envelope comparison masks digests; generic temp-variable list wording; 10,000-entry timing unmeasured.
 - [F25, 2026-12-06] C-OR1: CLI test TMPDIR isolation covers engine scratch in function-scoped tests only; module/session setup and cached tempfile.gettempdir callers still see the host temp.
 - [F25, 2026-12-06] run-start notice says 'Leftover scratch'; the full heading is 'Leftover scratch after an interrupted run'.
-- [F25, 2026-12-08] row 58 close: old plan slices 4b (scratch at-rest encryption) and 6 (recovery policy, end-to-end) were never in the 1.0 acceptance (decided 2026-11-24: G6 + G7). Orphan sweep shipped as `fileaccess/_reclaim.py` `sweep_scratch`. Re-check 4b and 6 for 1.x next to row 58b.
+- [F25, 2026-12-08] row 58 close: old plan slices 4b (scratch at-rest encryption) and 6 (recovery policy, end-to-end) were never in the 0.1.0 acceptance (decided 2026-11-24: G6 + G7). Orphan sweep shipped as `fileaccess/_reclaim.py` `sweep_scratch`. Re-check 4b and 6 for 1.x next to row 58b.
 - [F25 ii-a, 2026-12-06] migrated split_dedup failure test accepts any FileAccessReadError; record the matched stage label in the proxy and assert it.
 - [F25 ii-a, 2026-12-06] fileaccess/_scratch.py _rename uses os.rename; use os.replace if arenas ever run on Windows.
 - [F25 ii-a, 2026-12-06] _relation.py rename adopts scratch_arena(temp_dir) without `with`; enter it to match duckdb_spill_child.

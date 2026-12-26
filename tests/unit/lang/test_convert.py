@@ -607,7 +607,7 @@ def test_an_unknown_subset_op_or_mode_is_refused_not_a_key_error(change) -> None
 
 def test_best_effort_delivery_is_refused_and_strict_converts() -> None:
     # DELIV BE0 AT-8. The old delivery round-trip case was removed with the refusal: `strict`
-    # is the default and the serializer drops it, so no `delivery(...)` is ever printed in 1.0.
+    # is the default and the serializer drops it, so no `delivery(...)` is ever printed in 0.1.0.
     # Row 61b restores the round-trip case.
     with pytest.raises(ConvertError) as caught:
         convert_config(_config([dict(_ID)], delivery={"mode": "best_effort"}))

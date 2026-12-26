@@ -12,7 +12,7 @@ Anchors: a path that starts with `src/decoy/` or `tests/` is in the CLI repo. `E
 
 ## 0. The design in one paragraph, and what it answers
 
-Direction, decided 2026-12-10: generation and date levers that change output bytes land after 1.0 behind this key. 1.1 itself changes no behavior, so 1.1 lists one version, `"1.0"`. Revision 1 built the machinery for a second version (a new plan format, a new snapshot format, fit and generate checks) with no behavior to drive it, and four of the five findings were defects in that unused machinery. This revision has two parts. **Part A is what 1.1 builds: the key, the closed list with one entry, the refusal of an unknown value, and the line `decoy init` writes. A value equal to `"1.0"` is left out of the hash and of the plan, at the one compile entry every caller reaches, so it changes no hash and no artifact. The text a user or `decoy init` wrote keeps it.** Part B is a written contract: what the first lever that adds a second version must build and prove. A guard test stops a second version from landing without it.
+Direction, decided 2026-12-10: generation and date levers that change output bytes land after 0.1.0 behind this key. 0.1.1 itself changes no behavior, so 0.1.1 lists one version, `"1.0"`. Revision 1 built the machinery for a second version (a new plan format, a new snapshot format, fit and generate checks) with no behavior to drive it, and four of the five findings were defects in that unused machinery. This revision has two parts. **Part A is what 0.1.1 builds: the key, the closed list with one entry, the refusal of an unknown value, and the line `decoy init` writes. A value equal to `"1.0"` is left out of the hash and of the plan, at the one compile entry every caller reaches, so it changes no hash and no artifact. The text a user or `decoy init` wrote keeps it.** Part B is a written contract: what the first lever that adds a second version must build and prove. A guard test stops a second version from landing without it.
 
 | Finding (second set) | Closed by |
 |---|---|
@@ -23,29 +23,29 @@ Direction, decided 2026-12-10: generation and date levers that change output byt
 | Finding (first set) | Closed by |
 |---|---|
 | V1-1: an explicit `"1.0"` changes a second field of a generate plan, `generation.config_json` (`E:plan/_generation.py:460`) | A.1 and A.2: `"1.0"` is dropped from the mapping at `compile_plan`, before it is hashed or embedded. So the config hash, the embedded hash and the generation payload are those of the no-key config. Test BV-4, on a mask plan and a generate plan |
-| V1-2: the snapshot contract left out `distribution-snapshot/v1` against `/v2` and the date encodings | 1.1 writes no new snapshot format. Part B, item B3, states what the first lever must cover, with the files |
+| V1-2: the snapshot contract left out `distribution-snapshot/v1` against `/v2` and the date encodings | 0.1.1 writes no new snapshot format. Part B, item B3, states what the first lever must cover, with the files |
 | V1-3: `decoy init CSV --preset generate` can write a pipeline that refuses its own snapshot | A.3: the newest version is resolved once and passed to both builders. Test BV-8. The two-version case is B6 |
 | V1-4: pinned generation loses the version (`E:generation/_pinned_compile.py:332`) | A.2: the resolver runs inside the shared `compile_plan`, which the pinned entries call. Test BV-5. Carrying a non-default version through the pinned plan is B5 |
 | V1-5: the no-key byte promise conflicts with the engine version in the plan and with DP release ids | A.4: the promise is stated over fixed producer metadata, and names what survives an upgrade. Test BV-4 |
 
 ## 1. Goal and today
 
-**Goal.** A config written for 1.0 gives the same output on every 1.x engine. A user opts in to changed behavior with one line. A new project gets the newest behavior.
+**Goal.** A config written for 0.1.0 gives the same output on every 1.x engine. A user opts in to changed behavior with one line. A new project gets the newest behavior.
 
 **Today on main.** No such key. The config has a schema `version: 2`, which is the file format. `GlobalSettings` forbids unknown keys (`E:config/_global_settings.py:112`). A block or value equal to its default stays out of dumps so hashes do not move: `delivery` is the precedent (`E:config/_pipeline.py:181-194`). The plan embeds the config hash and, for a generate table, the full config as `generation.config_json` (`E:plan/_serialize.py:100-110`, `E:plan/_generation.py:460`). The plan also carries the engine version. `PLAN_VERSION` is 5, and the reader refuses a higher one (`E:plan/_serialize_declared.py:131-150`). The public `compile_pinned_plan` takes a config dict and calls the lower compiler directly (`E:generation/_pinned_compile.py:332`). `decoy init CSV --preset generate` fits the CSV and builds the YAML as a pair (`src/decoy/cli/gen/_scaffold.py:220`, `:243`). The `.decoy` language has a general `settings` block with lowering and conversion (`src/decoy/lang/_lower.py:113`, `src/decoy/lang/_convert.py:540`).
 
-## 2. Part A: what 1.1 builds
+## 2. Part A: what 0.1.1 builds
 
 ### A.1 The key
 
 | Case | Result |
 |---|---|
-| No key | 1.0 behavior on every 1.x engine |
+| No key | 0.1.0 behavior on every 1.x engine |
 | `global_settings.behavior_version: "1.0"` | the same behavior, hashes and artifacts. The value equals the default, so the config hash function and `compile_plan` leave it out: the config hash, the plan and its embedded config, the snapshot and the output are those of the no-key config. The authored text keeps the line: the model's dump, the converter and `decoy init` all show it |
 | A value the engine does not list | refused at validate, before any read, with `config.behavior_version_unknown`. The message names the newest version this engine lists and never echoes the submitted text |
-| `decoy init` | writes `behavior_version` with the newest version the engine lists, which is `"1.0"` in 1.1 |
+| `decoy init` | writes `behavior_version` with the newest version the engine lists, which is `"1.0"` in 0.1.1 |
 
-Versions are release names. A version exists only for a release that changed behavior (OQ-5).
+Versions are behavior names. `"1.0"` names the behavior of the first release, 0.1.0. A version exists only for a release that changed behavior (OQ-5).
 
 ### A.2 One list, one resolver
 
@@ -56,7 +56,7 @@ Versions are release names. A version exists only for a release that changed beh
 - So three hashes leave `"1.0"` out, and all three go through the one helper: the config hash, the `compile_plan` input, and the physical plan hash. A sentry lists the callers of `without_default` and fails when a function that hashes a config mapping is not among them.
 - `GlobalSettings` declares the field and calls `resolve` in its validator, so `decoy validate` refuses an unlisted value with no compile. That is the second caller of `resolve`, not the guard.
 - The model's own dump is not changed. It keeps a key that was set, as it keeps any authored value. The converter and the scaffold render from it.
-- 1.1 adds no plan field, no snapshot field, no record field, no fit option and no `enabled` function. None has a production consumer while the list has one entry (proportionality: code with no production caller does not merge).
+- 0.1.1 adds no plan field, no snapshot field, no record field, no fit option and no `enabled` function. None has a production consumer while the list has one entry (proportionality: code with no production caller does not merge).
 
 ### A.3 `decoy init` and the converter
 
@@ -75,7 +75,7 @@ For a config with no key, and for the same config with `"1.0"`:
 
 Across a real engine upgrade the plan's engine version field changes, as it does today. Nothing else in the plan changes because of this key. Released artifacts keep the real version; only the golden tests fix it.
 
-Not promised: that a 1.0 engine accepts a pipeline that `decoy init` of 1.1 wrote. It refuses the unknown key on the validated route, which is the safe direction (OQ-19).
+Not promised: that the engine of CLI 0.1.0 accepts a pipeline that `decoy init` of 0.1.1 wrote. It refuses the unknown key on the validated route, which is the safe direction (OQ-19).
 
 ### A.5 The guard
 
@@ -83,7 +83,7 @@ One engine test asserts that the tuple is exactly `("1.0",)`. Its failure text p
 
 ## 3. Part B: the contract for the first lever that adds a version
 
-Nothing in this part is built in 1.1. It binds the plan of the first lever that changes behavior behind the key (FIT-DATE-SHAPE, RUST-DATE-TEXT or GEN-POOL-WIDEN). That plan answers each item, and its review checks them.
+Nothing in this part is built in 0.1.1. It binds the plan of the first lever that changes behavior behind the key (FIT-DATE-SHAPE, RUST-DATE-TEXT or GEN-POOL-WIDEN). That plan answers each item, and its review checks them.
 
 | Item | Requirement | Where it lands |
 |---|---|---|
@@ -115,7 +115,7 @@ About 180 source lines. BV-E1 writes `E:config/_global_settings.py`, `E:plan/_co
 
 Budgets: BV-E1 changes no engine baseline file and no existing hash-stability or plan golden test. BV-C1's P0 budget is "none"; `compile_output_no_key` stays byte-identical.
 
-Named changes. N7: the config key `global_settings.behavior_version` and the refusal `config.behavior_version_unknown` ("Added"). N6: `decoy init` writes `behavior_version` ("Changed: `decoy init` writes `behavior_version`; a config without the key keeps 1.0 behavior").
+Named changes. N7: the config key `global_settings.behavior_version` and the refusal `config.behavior_version_unknown` ("Added"). N6: `decoy init` writes `behavior_version` ("Changed: `decoy init` writes `behavior_version`; a config without the key keeps 0.1.0 behavior").
 
 ## 6. Acceptance tests, red first
 
@@ -133,7 +133,7 @@ BV-10 is characterization on main, in a tests-only PR before BV-E1.
 | BV-8 (CLI) | `decoy init CSV --preset generate`: the published pipeline generates its 120 rows; the engine's newest-version call happens once and its value reaches both builders (a spy) | resolve in each builder |
 | BV-9 (CLI) | `compile_output_no_key` is unchanged; the existing compile-hash test (`tests/e2e/test_compile_explain_command.py:371`) passes | none: the checker is the test |
 | BV-11 | parity of the returned `plan_hash`: the same job run with no key and with `"1.0"` returns the same physical `plan_hash` in its execution metrics, on the unified slice and on the full-frame route | hash the captured config as it is |
-| BV-10 (main) | the engine at the base refuses a pipeline config with `global_settings.behavior_version` on the validated route. This is the documented result of running a 1.1 pipeline on a 1.0 engine | none: characterization |
+| BV-10 (main) | the engine at the base refuses a pipeline config with `global_settings.behavior_version` on the validated route. This is the documented result of running a 0.1.1 pipeline on the engine of CLI 0.1.0 | none: characterization |
 
 ## 7. Failure modes: class table
 
@@ -141,14 +141,14 @@ BV-10 is characterization on main, in a tests-only PR before BV-E1.
 |---|---|---|---|---|---|
 | 1 | Value-bearing output | the refusal text | fixed text; the submitted value is never echoed | BV-2 | echo the value |
 | 2 | Cleanup missing on an exit path | N/A: the refusal fires at validate, before any file or resource is opened | the refusal point | BV-2 asserts no read | N/A: nothing is opened to clean |
-| 3 | State that outlives its owner | a pipeline written by 1.1 `init`, run on a 1.0 engine | the old engine refuses the unknown key; documented | BV-10 | none in 1.1; Part B covers stored plans and snapshots |
+| 3 | State that outlives its owner | a pipeline written by 0.1.1 `init`, run on the engine of CLI 0.1.0 | the old engine refuses the unknown key; documented | BV-10 | none in 0.1.1; Part B covers stored plans and snapshots |
 | 4 | Route parity and silent fallback | the pipeline route, the pinned routes and the platform's admission call; the two builders of the generate preset; the converter beside `init` | the shared `compile_plan` is the choke point; one value for both builders; one unchanged dump for every renderer | BV-4, BV-5, BV-7, BV-8 | validate on one route |
-| 5 | Referential integrity | N/A: 1.1 gates no behavior, so no key or relationship path changes; a lever that touches keys answers this class in its own plan | none needed in 1.1 | BV-1 holds every hash | N/A: no key path is edited |
+| 5 | Referential integrity | N/A: 0.1.1 gates no behavior, so no key or relationship path changes; a lever that touches keys answers this class in its own plan | none needed in 0.1.1 | BV-1 holds every hash | N/A: no key path is edited |
 | 6 | Untrusted input | the key in a config, or in a raw dict from any caller | checked against the closed tuple by `resolve`, first step of `compile_plan` | BV-2, BV-5 | accept any string |
 | 7 | TOCTOU, check then use | N/A: the value is resolved once at validate; nothing re-reads it | one resolver call per entry | BV-8 | N/A: one read only |
 | 8 | Weak test or fixture | a byte golden that tokenizes the field it claims to hold; a plan test with no generate table | BV-4 fixes producer metadata and has a generate plan; `compile_output_no_key` has both kinds | BV-4, BV-9 | drop the generate plan |
 | 9 | Refactor drift | the dump serializer edit | existing hash-stability and plan golden tests, not edited | BV-1, BV-4 | reorder a dumped key |
-| 10 | Frozen contract | the config schema; reason codes | one optional property; one new code; no plan or snapshot format change in 1.1 | BV-3, registry snapshot tests | bump `PLAN_VERSION` |
+| 10 | Frozen contract | the config schema; reason codes | one optional property; one new code; no plan or snapshot format change in 0.1.1 | BV-3, registry snapshot tests | bump `PLAN_VERSION` |
 
 ## 8. Enumerations
 
@@ -156,23 +156,23 @@ BV-10 is characterization on main, in a tests-only PR before BV-E1.
 
 - An unlisted version: refused at validate, exit `EXIT_USAGE` (`src/decoy/cli/exit_codes.py:49`), before any read.
 - On every compile entry, the pinned ones and the platform's included: the same coded refusal, raised by `resolve` inside `compile_plan` (`E:plan/_compile.py:124`).
-- A 1.1 pipeline on a 1.0 engine: the old engine's unknown-key refusal (`E:config/_global_settings.py:112`).
+- A 0.1.1 pipeline on the engine of CLI 0.1.0: the old engine's unknown-key refusal (`E:config/_global_settings.py:112`).
 
 ### Routes
 
-N/A for execution routes: the key changes no behavior in 1.1, so no route reads it. One function, `compile_plan`, validates it for every compile caller.
+N/A for execution routes: the key changes no behavior in 0.1.1, so no route reads it. One function, `compile_plan`, validates it for every compile caller.
 
 - The validated pipeline config, used by `decoy run` and compile; `decoy validate` refuses through `GlobalSettings` with no compile.
 - A raw config dict: `compile_pinned_plan` and `compile_pinned_plan_with_generation` (`E:generation/_pinned_compile.py:302`, `:332`).
 
 ### FK shapes
 
-N/A: 1.1 gates no behavior, so no FK path depends on the version. A later lever that changes key handling lists its FK shapes in its own plan.
+N/A: 0.1.1 gates no behavior, so no FK path depends on the version. A later lever that changes key handling lists its FK shapes in its own plan.
 
 ### Fields
 
 - `global_settings.behavior_version` (optional string). At `"1.0"` it is left out of the hash and the plan, and kept in authored text and in the model dump.
-- No plan field, snapshot field, record field or CLI option in 1.1.
+- No plan field, snapshot field, record field or CLI option in 0.1.1.
 
 ### Output surfaces
 
@@ -203,7 +203,7 @@ Established solutions. Searches run on 2026-12-10: "dbt behavior change flags", 
 
 ## 10. Frozen contracts touched
 
-`pipeline-config.schema.json`: one optional property. The reason registry: one code. No change to the plan format, the snapshot format, the manifest or `--json` in 1.1.
+`pipeline-config.schema.json`: one optional property. The reason registry: one code. No change to the plan format, the snapshot format, the manifest or `--json` in 0.1.1.
 
 ## 11. Slices and order
 
@@ -214,24 +214,24 @@ BV-10 (tests-only, on main), then BV-E1, then REL-A, then BV-C1 (section 5).
 | Note | State |
 |---|---|
 | The mismatch test promised "no read" of the snapshot, which the compiler cannot do | carried into B4 with the right assertions |
-| The CLI options for scan and fit and the `explain` text were not named changes; fit had no test | carried into B8; none is built in 1.1 |
+| The CLI options for scan and fit and the `explain` text were not named changes; fit had no test | carried into B8; none is built in 0.1.1 |
 | The `.decoy` language already has a `settings` block | applied: A.3 and BV-C1 use it |
 | Old-reader tests must run against the pinned old reader; writer tests belong to the writer's slice; BV-C1 needs the repin | applied: BV-10 is characterization on main; B9; section 11 |
 | The order L2, BV-C1, S3a moves with the release | applied: BV-C1 goes after REL-A (plan 1.1a, 14.3) |
 | GEN-POOL-WIDEN is named as the coordinator gave it; it is not on the roadmap branch | logged |
 | Fixing the DP release id cannot make two certified fits byte-identical | applied: A.4 scopes snapshot equality to one frozen release |
-| The order with S3a | moot: S3a is in stub 1.1f; BV-C1 is the only 1.1 writer of `init.py` |
+| The order with S3a | moot: S3a is in stub 1.1f; BV-C1 is the only 0.1.1 writer of `init.py` |
 
 ## 13. Questions
 
-- **OQ-5.** The key is `global_settings.behavior_version`; values are release names; a version exists only for a release that changed behavior. **Recommended: as written.**
+- **OQ-5.** The key is `global_settings.behavior_version`; values are behavior names, and `"1.0"` is the behavior of 0.1.0; a version exists only for a release that changed behavior. **Recommended: as written.**
 - **OQ-15.** An explicit `"1.0"` is left out of the hash and the plan, so it hashes like no key; the authored text keeps it. The other option hashes it; then `decoy init` gives a new project a different config hash than a hand-written config, and the generate plan carries the key twice. **Recommended: leave it out of the hash and the plan.**
-- **OQ-19.** A pipeline that 1.1 `decoy init` writes is refused by a 1.0 engine, because of the unknown key. **Recommended: accept, and say it in the release notes.** The other option is that `init` writes no key while the newest version is `"1.0"`, which breaks "init writes the newest version" for one release.
-- **OQ-20.** 1.1 ships the key with no second version and no version machinery; the first lever's plan builds Part B. **Recommended: yes.** OQ-6 (which version `decoy scan` and `decoy fit` use with no pipeline) moves to that plan, with the earlier recommendation: 1.0 behavior unless the option is given.
+- **OQ-19.** A pipeline that 0.1.1 `decoy init` writes is refused by the engine of CLI 0.1.0, because of the unknown key. **Recommended: accept, and say it in the release notes.** The other option is that `init` writes no key while the newest version is `"1.0"`, which breaks "init writes the newest version" for one release.
+- **OQ-20.** 0.1.1 ships the key with no second version and no version machinery; the first lever's plan builds Part B. **Recommended: yes.** OQ-6 (which version `decoy scan` and `decoy fit` use with no pipeline) moves to that plan, with the earlier recommendation: 0.1.0 behavior unless the option is given.
 
 ## 14. Pre-mortem
 
-1. A 1.0 config changed its hash or its plan after the upgrade. Guard: I-B1, BV-1, BV-4, `compile_output_no_key`.
+1. A 0.1.0 config changed its hash or its plan after the upgrade. Guard: I-B1, BV-1, BV-4, `compile_output_no_key`.
 2. A lever added `"1.1"` to the tuple and shipped with a version-5 plan. Guard: BV-6 and Part B, item B1.
 3. Generate refused a new date snapshot. Guard: Part B, item B3, and that lever's plan review.
 4. The generate preset wrote a pipeline that refused its own snapshot. Guard: A.3, BV-8, and B6 for two versions.
