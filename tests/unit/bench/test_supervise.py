@@ -18,7 +18,7 @@ from pathlib import Path
 
 import psutil
 import pytest
-from scripts.bench import _supervise as sup
+from scripts.bench import supervise as sup
 
 CAPACITY = frozenset({"memory_budget_exceeded", "ooc_budget_too_small"})
 MB = 1024 * 1024
