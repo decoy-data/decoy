@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from packaging_tools import candidate as cand
-from scripts.bench import _attempt, _limits, _release, _supervise, fixtures, scenarios
+from scripts.bench import _attempt, _limits, _release, fixtures, scenarios, supervise
 from scripts.bench._publish_checks import (
     PREFLIGHT,
     UNUSABLE,
@@ -214,11 +214,9 @@ def _attempt_cell(doc: Mapping[str, Any], key: Sequence[str], base: dict, c: _Ca
     if (
         state == "refused"
         and isinstance(reason, str)
-        and (reason == _supervise.CODE_UNAVAILABLE or reason in _capacity_codes())
+        and (reason == supervise.CODE_UNAVAILABLE or reason in _capacity_codes())
     ):
-        text = (
-            reason if reason == _supervise.CODE_UNAVAILABLE else f"Refused at this size: {reason}"
-        )
+        text = reason if reason == supervise.CODE_UNAVAILABLE else f"Refused at this size: {reason}"
         return {**base, "state": "refused", "reason": text}
     known = safe_reason(reason, scenario)
     ours = state == "refused" and isinstance(reason, str) and PREFLIGHT.fullmatch(reason)
@@ -228,7 +226,7 @@ def _attempt_cell(doc: Mapping[str, Any], key: Sequence[str], base: dict, c: _Ca
 
 
 def _capacity_codes() -> frozenset[str]:
-    return _supervise.default_capacity_codes()
+    return supervise.default_capacity_codes()
 
 
 def _cell(key: tuple[str, str, str, str], c: _Campaign) -> tuple[dict, Mapping[str, Any] | None]:

@@ -49,6 +49,7 @@ from decoy.cli.io import (
     member_ref,
 )
 from decoy.cli.project import _init_text
+from decoy.ui import stdout_guard
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
 from decoy.ui.usage_text import TypedBadParameter, safe_text_class
 
@@ -147,7 +148,7 @@ def _record(name: str, returncode: int | None, payload: object) -> tuple[int, di
     """One child's exit code and record. `returncode` is None when it could not be started."""
     code = _effective(returncode, payload)
     if isinstance(payload, dict) and code == returncode:
-        return code, {**payload, "exit_code": code}
+        return code, {**payload, "name": name, "exit_code": code}
     return code, {
         "command": "run",
         "status": "failed",
@@ -159,6 +160,15 @@ def _record(name: str, returncode: int | None, payload: object) -> tuple[int, di
             else f"The run of {name} did not finish cleanly (process status {returncode})."
         ),
     }
+
+
+def _delivered(record: Mapping) -> bool:
+    """Whether a child's document confirms its delivery. It shows a table's path only for a
+    confirmed receipt (never an uncertain one), and a preview delivers nothing."""
+    tables = record.get("tables")
+    if record.get("preview") or not isinstance(tables, list) or not tables:
+        return False
+    return all(isinstance(t, dict) and t.get("path") for t in tables)
 
 
 def _summary_code(codes: Sequence[int]) -> int:
@@ -234,6 +244,8 @@ def run_all(
         records.append(record)
         rows.append((entry.name, code, str(record.get("output_dir", "-"))))
     summary = _summary_code([code for _, code, _ in rows])
+    if summary == EXIT_OK and all(_delivered(record) for record in records):
+        stdout_guard.note_outputs_published()
     if state.mode is OutputMode.json:
         body: dict = {
             "command": "run",

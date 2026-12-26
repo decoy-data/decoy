@@ -1,0 +1,191 @@
+# Synthetic generation with the table set, columns and keys of the Synthea subset in this folder.
+# No source file is read: every value is generated or listed here, so none of it is real data.
+# Each table has the subset's row count, and each foreign key is a `reference` to its parent.
+# Dates and timestamps are short category lists, so a run does not depend on today's date.
+#
+#   decoy run generate.yaml --master-key HEX64 --key-label synthea_t
+version: 2
+
+global_settings:
+  seed: 7
+
+sources: {}
+
+tables:
+  - name: organizations
+    row_count: 26
+    generate_columns:
+      - {name: Id, type: faker, faker_type: uuid4, unique: true}
+      - {name: NAME, type: faker, faker_type: company}
+      - {name: ADDRESS, type: faker, faker_type: street_address}
+      - {name: CITY, type: faker, faker_type: city}
+      - {name: STATE, type: categorical, categories: ["MA"]}
+      - {name: ZIP, type: categorical, categories: ["02138", "02061-1740", "02446-4816"]}
+      - {name: LAT, type: distribution, family: uniform, low: 41.5, high: 42.8, output_type: decimal(6)}
+      - {name: LON, type: distribution, family: uniform, low: -72.9, high: -70.1, output_type: decimal(6)}
+      - {name: PHONE, type: categorical, categories: ["555-010-0100", "555-010-0101", "5550100102"]}
+      - {name: REVENUE, type: distribution, family: uniform, low: 10, high: 5000, output_type: decimal(2)}
+      - {name: UTILIZATION, type: categorical, categories: [3, 250, 493]}
+  - name: providers
+    row_count: 26
+    generate_columns:
+      - {name: Id, type: faker, faker_type: uuid4, unique: true}
+      - {name: ORGANIZATION, type: reference, reference_table: organizations, reference_column: Id}
+      - {name: NAME, type: faker, faker_type: name}
+      - {name: GENDER, type: categorical, categories: ["F", "M"]}
+      - {name: SPECIALITY, type: categorical, categories: ["GENERAL PRACTICE"]}
+      - {name: ADDRESS, type: faker, faker_type: street_address}
+      - {name: CITY, type: faker, faker_type: city}
+      - {name: STATE, type: categorical, categories: ["MA"]}
+      - {name: ZIP, type: categorical, categories: ["02138", "02061-1740", "02446-4816"]}
+      - {name: LAT, type: distribution, family: uniform, low: 41.5, high: 42.8, output_type: decimal(6)}
+      - {name: LON, type: distribution, family: uniform, low: -72.9, high: -70.1, output_type: decimal(6)}
+      - {name: UTILIZATION, type: categorical, categories: [3, 250, 493]}
+  - name: payers
+    row_count: 7
+    generate_columns:
+      - {name: Id, type: faker, faker_type: uuid4, unique: true}
+      - {name: NAME, type: faker, faker_type: company}
+      - {name: ADDRESS, type: faker, faker_type: street_address}
+      - {name: CITY, type: faker, faker_type: city}
+      - {name: STATE_HEADQUARTERED, type: categorical, categories: ["MD", "KY", "CT"]}
+      - {name: ZIP, type: categorical, categories: ["21244", "40202", "06002"]}
+      - {name: PHONE, type: categorical, categories: ["1-800-555-0100", "1-877-555-0101"]}
+      - {name: AMOUNT_COVERED, type: distribution, family: uniform, low: 10, high: 5000, output_type: decimal(2)}
+      - {name: AMOUNT_UNCOVERED, type: distribution, family: uniform, low: 10, high: 5000, output_type: decimal(2)}
+      - {name: REVENUE, type: distribution, family: uniform, low: 10, high: 5000, output_type: decimal(2)}
+      - {name: COVERED_ENCOUNTERS, type: categorical, categories: [3, 250, 493]}
+      - {name: UNCOVERED_ENCOUNTERS, type: categorical, categories: [3, 250, 493]}
+      - {name: COVERED_MEDICATIONS, type: categorical, categories: [3, 250, 493]}
+      - {name: UNCOVERED_MEDICATIONS, type: categorical, categories: [3, 250, 493]}
+      - {name: COVERED_PROCEDURES, type: categorical, categories: [3, 250, 493]}
+      - {name: UNCOVERED_PROCEDURES, type: categorical, categories: [3, 250, 493]}
+      - {name: COVERED_IMMUNIZATIONS, type: categorical, categories: [3, 250, 493]}
+      - {name: UNCOVERED_IMMUNIZATIONS, type: categorical, categories: [3, 250, 493]}
+      - {name: UNIQUE_CUSTOMERS, type: categorical, categories: [3, 250, 493]}
+      - {name: QOLS_AVG, type: distribution, family: uniform, low: 0.1, high: 0.9, output_type: decimal(6)}
+      - {name: MEMBER_MONTHS, type: categorical, categories: [3, 250, 493]}
+  - name: patients
+    row_count: 12
+    generate_columns:
+      - {name: Id, type: faker, faker_type: uuid4, unique: true}
+      - {name: BIRTHDATE, type: faker, faker_type: date_of_birth}
+      - {name: DEATHDATE, type: faker, faker_type: date_of_birth, null_probability: 0.8}
+      - {name: SSN, type: faker, faker_type: ssn}
+      - {name: DRIVERS, type: categorical, categories: ["S90000001", "S90000002", "S90000003"]}
+      - {name: PASSPORT, type: categorical, categories: ["X90000001X", "X90000002X", "X90000003X"]}
+      - {name: PREFIX, type: categorical, categories: ["Mr.", "Mrs."]}
+      - {name: FIRST, type: faker, faker_type: first_name}
+      - {name: LAST, type: faker, faker_type: last_name}
+      - {name: SUFFIX, type: categorical, categories: [""]}
+      - {name: MAIDEN, type: faker, faker_type: last_name, null_probability: 0.6}
+      - {name: MARITAL, type: categorical, categories: ["M", "S"]}
+      - {name: RACE, type: categorical, categories: ["white", "black", "asian"]}
+      - {name: ETHNICITY, type: categorical, categories: ["nonhispanic", "hispanic"]}
+      - {name: GENDER, type: categorical, categories: ["F", "M"]}
+      - {name: BIRTHPLACE, type: faker, faker_type: city}
+      - {name: ADDRESS, type: faker, faker_type: street_address}
+      - {name: CITY, type: faker, faker_type: city}
+      - {name: STATE, type: categorical, categories: ["Massachusetts"]}
+      - {name: COUNTY, type: categorical, categories: ["Norfolk County", "Middlesex County"]}
+      - {name: ZIP, type: categorical, categories: ["02138", "02474", "01760"]}
+      - {name: LAT, type: distribution, family: uniform, low: 41.5, high: 42.8, output_type: decimal(6)}
+      - {name: LON, type: distribution, family: uniform, low: -72.9, high: -70.1, output_type: decimal(6)}
+      - {name: HEALTHCARE_EXPENSES, type: distribution, family: uniform, low: 10, high: 5000, output_type: decimal(2)}
+      - {name: HEALTHCARE_COVERAGE, type: distribution, family: uniform, low: 10, high: 5000, output_type: decimal(2)}
+  - name: encounters
+    row_count: 89
+    generate_columns:
+      - {name: Id, type: faker, faker_type: uuid4, unique: true}
+      - {name: START, type: categorical, categories: ["2015-03-02T08:15:00Z", "2017-08-19T13:40:00Z", "2019-11-27T17:05:00Z"]}
+      - {name: STOP, type: categorical, categories: ["2015-03-02T08:15:00Z", "2017-08-19T13:40:00Z", "2019-11-27T17:05:00Z"]}
+      - {name: PATIENT, type: reference, reference_table: patients, reference_column: Id}
+      - {name: ORGANIZATION, type: reference, reference_table: organizations, reference_column: Id}
+      - {name: PROVIDER, type: reference, reference_table: providers, reference_column: Id}
+      - {name: PAYER, type: reference, reference_table: payers, reference_column: Id}
+      - {name: ENCOUNTERCLASS, type: categorical, categories: ["outpatient", "wellness", "ambulatory"]}
+      - {name: CODE, type: categorical, categories: ["90001999", "90002999", "90003999"]}
+      - {name: DESCRIPTION, type: categorical, categories: ["term 0001", "term 0002", "term 0003"]}
+      - {name: BASE_ENCOUNTER_COST, type: distribution, family: uniform, low: 10, high: 5000, output_type: decimal(2)}
+      - {name: TOTAL_CLAIM_COST, type: distribution, family: uniform, low: 10, high: 5000, output_type: decimal(2)}
+      - {name: PAYER_COVERAGE, type: distribution, family: uniform, low: 10, high: 5000, output_type: decimal(2)}
+      - {name: REASONCODE, type: categorical, categories: ["90001999", "90002999", "90003999"]}
+      - {name: REASONDESCRIPTION, type: categorical, categories: ["term 0001", "term 0002", "term 0003"]}
+  - name: conditions
+    row_count: 23
+    generate_columns:
+      - {name: START, type: categorical, categories: ["2015-03-02", "2017-08-19", "2019-11-27"]}
+      - {name: STOP, type: categorical, categories: ["2015-03-02", "2017-08-19", "2019-11-27"]}
+      - {name: PATIENT, type: reference, reference_table: patients, reference_column: Id}
+      - {name: ENCOUNTER, type: reference, reference_table: encounters, reference_column: Id}
+      - {name: CODE, type: categorical, categories: ["90001999", "90002999", "90003999"]}
+      - {name: DESCRIPTION, type: categorical, categories: ["term 0001", "term 0002", "term 0003"]}
+  - name: medications
+    row_count: 35
+    generate_columns:
+      - {name: START, type: categorical, categories: ["2015-03-02T08:15:00Z", "2017-08-19T13:40:00Z", "2019-11-27T17:05:00Z"]}
+      - {name: STOP, type: categorical, categories: ["2015-03-02T08:15:00Z", "2017-08-19T13:40:00Z", "2019-11-27T17:05:00Z"]}
+      - {name: PATIENT, type: reference, reference_table: patients, reference_column: Id}
+      - {name: PAYER, type: reference, reference_table: payers, reference_column: Id}
+      - {name: ENCOUNTER, type: reference, reference_table: encounters, reference_column: Id}
+      - {name: CODE, type: categorical, categories: ["90001999", "90002999", "90003999"]}
+      - {name: DESCRIPTION, type: categorical, categories: ["term 0001", "term 0002", "term 0003"]}
+      - {name: BASE_COST, type: distribution, family: uniform, low: 10, high: 5000, output_type: decimal(2)}
+      - {name: PAYER_COVERAGE, type: distribution, family: uniform, low: 10, high: 5000, output_type: decimal(2)}
+      - {name: DISPENSES, type: categorical, categories: [3, 250, 493]}
+      - {name: TOTALCOST, type: distribution, family: uniform, low: 10, high: 5000, output_type: decimal(2)}
+      - {name: REASONCODE, type: categorical, categories: ["90001999", "90002999", "90003999"]}
+      - {name: REASONDESCRIPTION, type: categorical, categories: ["term 0001", "term 0002", "term 0003"]}
+  - name: observations
+    row_count: 959
+    generate_columns:
+      - {name: DATE, type: categorical, categories: ["2015-03-02T08:15:00Z", "2017-08-19T13:40:00Z", "2019-11-27T17:05:00Z"]}
+      - {name: PATIENT, type: reference, reference_table: patients, reference_column: Id}
+      - {name: ENCOUNTER, type: reference, reference_table: encounters, reference_column: Id}
+      - {name: CODE, type: categorical, categories: ["C0001", "C0002", "C0003"]}
+      - {name: DESCRIPTION, type: categorical, categories: ["term 0001", "term 0002", "term 0003"]}
+      - {name: VALUE, type: categorical, categories: ["172.4", "1.0", "answer 0001"]}
+      - {name: UNITS, type: categorical, categories: ["unit 0001", "unit 0002"]}
+      - {name: TYPE, type: categorical, categories: ["numeric", "text"]}
+  - name: procedures
+    row_count: 56
+    generate_columns:
+      - {name: DATE, type: categorical, categories: ["2015-03-02T08:15:00Z", "2017-08-19T13:40:00Z", "2019-11-27T17:05:00Z"]}
+      - {name: PATIENT, type: reference, reference_table: patients, reference_column: Id}
+      - {name: ENCOUNTER, type: reference, reference_table: encounters, reference_column: Id}
+      - {name: CODE, type: categorical, categories: ["90001999", "90002999", "90003999"]}
+      - {name: DESCRIPTION, type: categorical, categories: ["term 0001", "term 0002", "term 0003"]}
+      - {name: BASE_COST, type: distribution, family: uniform, low: 10, high: 5000, output_type: decimal(2)}
+      - {name: REASONCODE, type: categorical, categories: ["90001999", "90002999", "90003999"]}
+      - {name: REASONDESCRIPTION, type: categorical, categories: ["term 0001", "term 0002", "term 0003"]}
+  - name: immunizations
+    row_count: 74
+    generate_columns:
+      - {name: DATE, type: categorical, categories: ["2015-03-02T08:15:00Z", "2017-08-19T13:40:00Z", "2019-11-27T17:05:00Z"]}
+      - {name: PATIENT, type: reference, reference_table: patients, reference_column: Id}
+      - {name: ENCOUNTER, type: reference, reference_table: encounters, reference_column: Id}
+      - {name: CODE, type: categorical, categories: ["90001999", "90002999", "90003999"]}
+      - {name: DESCRIPTION, type: categorical, categories: ["term 0001", "term 0002", "term 0003"]}
+      - {name: BASE_COST, type: distribution, family: uniform, low: 10, high: 5000, output_type: decimal(2)}
+  - name: allergies
+    row_count: 0
+    generate_columns:
+      - {name: START, type: categorical, categories: ["2015-03-02", "2017-08-19", "2019-11-27"]}
+      - {name: STOP, type: categorical, categories: ["2015-03-02", "2017-08-19", "2019-11-27"]}
+      - {name: PATIENT, type: reference, reference_table: patients, reference_column: Id}
+      - {name: ENCOUNTER, type: reference, reference_table: encounters, reference_column: Id}
+      - {name: CODE, type: categorical, categories: ["90001999", "90002999", "90003999"]}
+      - {name: DESCRIPTION, type: categorical, categories: ["term 0001", "term 0002", "term 0003"]}
+
+targets:
+  organizations: {type: file, path: generated/organizations.csv, format: csv}
+  providers: {type: file, path: generated/providers.csv, format: csv}
+  payers: {type: file, path: generated/payers.csv, format: csv}
+  patients: {type: file, path: generated/patients.csv, format: csv}
+  encounters: {type: file, path: generated/encounters.csv, format: csv}
+  conditions: {type: file, path: generated/conditions.csv, format: csv}
+  medications: {type: file, path: generated/medications.csv, format: csv}
+  observations: {type: file, path: generated/observations.csv, format: csv}
+  procedures: {type: file, path: generated/procedures.csv, format: csv}
+  immunizations: {type: file, path: generated/immunizations.csv, format: csv}
+  allergies: {type: file, path: generated/allergies.csv, format: csv}

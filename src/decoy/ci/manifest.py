@@ -15,12 +15,13 @@ source of the committed JSON Schema; the PyYAML event API for tag/anchor inspect
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args, get_origin
 
 import yaml
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from decoy._config_file import ConfigFileError, read_config_text
 from decoy.ci import CI_MANIFEST_VERSION
@@ -29,6 +30,10 @@ from decoy.ci.contracts import CiManifest
 
 MAX_MANIFEST_BYTES = 1024 * 1024
 SCHEMA_ID = "https://github.com/decoy-data/decoy/blob/main/docs/schemas/decoy-ci-v1.schema.json"
+# One part of a problem location such as `pipelines[0].id`: a list index or a name.
+_LOCATION_PART = re.compile(r"\[(\d+)\]|([^.\[\]]+)")
+# The problem types whose location ends in a key of the file, not of the schema.
+_FILE_KEY_PROBLEMS = frozenset({"extra_forbidden", "invalid_key"})
 
 _ALLOWED_TAGS = frozenset(
     f"tag:yaml.org,2002:{t}" for t in ("str", "int", "float", "bool", "null", "map", "seq")
@@ -36,9 +41,10 @@ _ALLOWED_TAGS = frozenset(
 
 
 class ManifestError(Exception):
-    def __init__(self, reason_code: str) -> None:
+    def __init__(self, reason_code: str, field: tuple[str | int, ...] = ()) -> None:
         super().__init__(reason_code)
         self.reason_code = reason_code
+        self.field = field  # schema field names and list indexes only, see `_schema_field`
 
     def __str__(self) -> str:
         return self.reason_code
@@ -61,6 +67,45 @@ class LoadedManifest:
             return absolute.relative_to(self.root).as_posix()
         except ValueError:
             return None
+
+
+def _model_in(annotation: object) -> type[BaseModel] | None:
+    """The model inside an annotation such as `X`, `X | None` or `tuple[X, ...]`."""
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        return annotation
+    return next((m for a in get_args(annotation) if (m := _model_in(a)) is not None), None)
+
+
+def _is_list(annotation: object) -> bool:
+    return get_origin(annotation) is tuple or any(_is_list(a) for a in get_args(annotation))
+
+
+def _schema_field(exc: ValidationError) -> tuple[str | int, ...]:
+    """Where the first problem sits, spelled only with the schema's own field names and list
+    indexes. A problem about a key the file chose (an unknown or a non-text key) is skipped:
+    its location holds that key. The schema has no free-form mapping, so every other location
+    is made of schema names and list positions. Empty when none names a declared field."""
+    from decoy_engine.safe_output import validation_problems
+
+    for problem in validation_problems(exc):  # names and locations only, never input
+        if problem.code in _FILE_KEY_PROBLEMS:
+            continue
+        model: type[BaseModel] | None = CiManifest
+        parts: list[str | int] = []
+        in_list = False
+        for index, name in _LOCATION_PART.findall(problem.location):
+            if index and in_list:
+                parts.append(int(index))
+                in_list = False
+            elif name and model is not None and name in model.model_fields:
+                annotation = model.model_fields[name].annotation
+                parts.append(name)
+                model, in_list = _model_in(annotation), _is_list(annotation)
+            else:
+                break
+        if parts:
+            return tuple(parts)
+    return ()
 
 
 # ---------------------------------------------------------------------------
@@ -183,7 +228,7 @@ def load_manifest(path: Path, *, root: Path | None = None) -> LoadedManifest:
         # Only the machine `type` of each error is inspected; `input` is never read.
         if any(e.get("type") == "path_rejected" for e in exc.errors(include_input=False)):
             raise ManifestError("ci.manifest_path_rejected") from None
-        raise ManifestError("ci.manifest_invalid") from None
+        raise ManifestError("ci.manifest_invalid", _schema_field(exc)) from None
 
     base_dir = manifest_path.resolve().parent
     if root is None:

@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 import typer
 
 from decoy import _native_gate, _resources, operands
+from decoy._atomic import ATOMIC_WRITE_FAILED
 from decoy._safe_messages import (
     SafeMessageError,
     fallback_text,
@@ -73,7 +74,7 @@ CLEANUP_TEXT = (
 # The machine-readable `code` of each refusal the CLI raises itself for a delivery. Closed, like
 # `CLI_WARNING_CODES`: a new code is added here and pinned by a registry test.
 DELIVERY_SIDE_FILE_BUSY = "delivery_side_file_busy"
-CLI_REFUSAL_CODES: frozenset[str] = frozenset({DELIVERY_SIDE_FILE_BUSY})
+CLI_REFUSAL_CODES: frozenset[str] = frozenset({DELIVERY_SIDE_FILE_BUSY, ATOMIC_WRITE_FAILED})
 
 
 class RunRefusal(SafeMessageError):

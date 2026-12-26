@@ -15,18 +15,19 @@ from typing import TYPE_CHECKING
 import typer
 
 from decoy import _mask_secret
-from decoy._atomic import WriteMode, write_atomic
-from decoy._safe_messages import failure_text, message_of, render
+from decoy._atomic import ATOMIC_WRITE_FAILED, WriteMode, write_atomic
+from decoy._safe_messages import atomic_write_text, failure_text, message_of, render
 from decoy.cli._sources import (
     csv_file_source,
     read_source,
     resolved_source_config,
 )
-from decoy.cli.exit_codes import exit_code_for
+from decoy.cli.exit_codes import EXIT_RUNTIME, exit_code_for
 from decoy.cli.io import (
     DeliverySink,
     RunLayout,
     TargetTableMissingError,
+    folder_blocked,
     mint_invocation_id,
     prepared_sources,
     quiet_hooks,
@@ -341,6 +342,22 @@ def _coded_refusal_text(exc: "PipelineValidationError | TargetTableMissingError"
     return message_of(exc) or failure_text(exc)
 
 
+def _make_out_dir(state: OutputState, out_dir: Path) -> None:
+    """Create `out_dir`. A file at it or above it is the caller's mistake (exit 1); any other
+    failure is a write failure (exit 3)."""
+    problem = folder_blocked(out_dir)
+    if problem is not None:
+        raise problem
+    failed: int | None = None
+    try:
+        out_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        failed = exc.errno
+    if failed is not None:
+        emit_error(state, "demo", atomic_write_text(ATOMIC_WRITE_FAILED, failed))
+        raise typer.Exit(code=EXIT_RUNTIME)
+
+
 def _demo(
     out_dir: Path = typer.Option(
         Path("decoy_demo"),
@@ -364,7 +381,7 @@ def _demo(
     """
     state = setup_output(json_, quiet, verbose)
 
-    out_dir.mkdir(parents=True, exist_ok=True)
+    _make_out_dir(state, out_dir)
     # Resolve to absolute up front. Pre-fix the relative `out_dir` (e.g.
     # `decoy_demo`) flowed into `_build_pipeline_yaml`, which wrote
     # `decoy_demo/customers.csv` into the pipeline YAML. Then

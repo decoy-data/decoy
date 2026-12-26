@@ -27,7 +27,10 @@ __all__ = ["library_app"]
 
 library_app = typer.Typer(
     name="library",
-    help="The project's local record library: where it lives, and whether it is sound.",
+    help=(
+        "The project's local record library: where it lives, and whether it is sound. "
+        "No library command takes --quiet or --verbose; only list, show and diff take --json."
+    ),
     no_args_is_help=True,
 )
 
@@ -48,7 +51,7 @@ def path_command(library: Path | None = library_option()) -> None:
     """Print the library root, where it came from, and whether it runs in degraded mode."""
     cmd = start("library path")
     state = cmd.state
-    root = cmd.root(library)
+    root = cmd.root(library, must_exist=False)  # it answers where a library would be
     opened = cmd.library(root.path)
     # Never read a path as Rich markup; the console keeps the line whole off a terminal.
     state.console.print("root:", _shown_root(root), markup=False, highlight=False)

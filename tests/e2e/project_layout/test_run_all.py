@@ -602,3 +602,38 @@ def test_only_quiet_tells_each_child_to_stay_quiet(tmp_path, monkeypatch, flags,
     for env in spy.envs:
         assert isinstance(env, dict)
         assert (env.get("DECOY_RUN_ALL_QUIET") == "1") is told
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [(0, _ok("alpha", "/x/a")), (1, json.dumps({"command": "run", "status": "error"})), (-9, "")],
+    ids=["succeeded", "failed_with_a_document", "no_document"],
+)
+def test_every_all_json_record_names_its_pipeline(tmp_path, monkeypatch, answer) -> None:
+    root = _fake_project(tmp_path, ["alpha"])
+    _spy(monkeypatch, {"alpha": answer})
+    records = json.loads(_run_all(root, "--json").stdout)["pipelines"]
+    assert [r["name"] for r in records] == ["alpha"]
+
+
+@pytest.mark.parametrize(
+    ("extra", "claimed"),
+    [
+        ({"tables": [{"name": "a", "path": "/x/a.csv"}]}, True),
+        ({"tables": [{"name": "a", "path": None}]}, False),  # an uncertain receipt shows no path
+        ({"tables": [{"name": "a"}], "preview": True}, False),
+    ],
+    ids=["confirmed", "uncertain", "preview"],
+)
+def test_all_claims_complete_outputs_only_for_a_confirmed_delivery(
+    tmp_path, monkeypatch, extra, claimed
+) -> None:
+    from decoy.ui import stdout_guard
+
+    calls: list[None] = []
+    monkeypatch.setattr(stdout_guard, "note_outputs_published", lambda: calls.append(None))
+    root = _fake_project(tmp_path, ["alpha"])
+    payload = {"command": "run", "status": "ok", "result": {"delivery": {"outcome": "delivered"}}}
+    _spy(monkeypatch, {"alpha": (0, json.dumps(payload | extra))})
+    assert _run_all(root, "--json").exit_code == 0
+    assert bool(calls) is claimed

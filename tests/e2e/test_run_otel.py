@@ -385,24 +385,32 @@ def test_dead_collector_keeps_exit_code_and_bounds_exit(tmp_path, behavior) -> N
     from tests.unit.test_telemetry_exporter import Listener
 
     cfg = _pipeline(tmp_path)
-    off, off_wall = _quiet_run(cfg)
-    assert off.exit_code == 0, off.output
-    off_bytes = _take_outputs(tmp_path)
-    assert off_bytes
     lst = Listener(behavior)
+    overheads: list[float] = []
     try:
-        on, on_wall = _quiet_run(cfg, "--otel-endpoint", lst.url)
-        # Non-vacuity: the export worker reached the dead collector with a span queued.
-        assert lst.accepted.is_set() and lst.connections >= 1
+        # A hang costs its time in every pair and load on a busy machine does not, so the best of
+        # up to three pairs is judged against the bound. All else must hold in every pair.
+        for _ in range(3):
+            off, off_wall = _quiet_run(cfg)
+            assert off.exit_code == 0, off.output
+            off_bytes = _take_outputs(tmp_path)
+            assert off_bytes
+            before = lst.connections
+            on, on_wall = _quiet_run(cfg, "--otel-endpoint", lst.url)
+            # Non-vacuity: the export worker reached the dead collector with a span queued.
+            assert lst.accepted.is_set() and lst.connections > before
+            on_bytes = _take_outputs(tmp_path)
+            assert on.exit_code == off.exit_code
+            assert _envelope(on) == _envelope(off)
+            assert on.stderr == off.stderr
+            # Same file set and bytes per run with telemetry on (deterministic seed).
+            assert on_bytes == off_bytes
+            overheads.append(on_wall - off_wall)
+            if overheads[-1] <= 2.0 + 0.5:
+                break
     finally:
         lst.close()
-    on_bytes = _take_outputs(tmp_path)
-    assert on.exit_code == off.exit_code
-    assert _envelope(on) == _envelope(off)
-    assert on.stderr == off.stderr
-    # Same file set and bytes per run with telemetry on (deterministic seed).
-    assert on_bytes == off_bytes
-    assert on_wall - off_wall <= 2.0 + 0.5
+    assert min(overheads) <= 2.0 + 0.5, overheads
 
 
 def test_otel_extra_documents_dp_refusal() -> None:

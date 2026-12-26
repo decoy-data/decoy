@@ -1,3 +1,5 @@
 # Key files must stay byte-exact: the pinned keys and the rotation statement are read as raw bytes.
 src/decoy/distribution/*.pub.pem text eol=lf
 src/decoy/distribution/key_rotation.json text eol=lf
+# The digest test compares these files with their recorded sha256 on every OS.
+tests/fixtures/synthea_small/*.csv text eol=lf
