@@ -38,9 +38,9 @@ _INTEGRITY_EPILOG = """\
 Examples:
 
   decoy report integrity masked.csv --source source.csv
-    Look for residual PII in a masked file, graded against the source,
-    and render a Rich findings table. Without --config no policy or foreign
-    key check has anything to do.
+    Look for residual PII in a masked file and render a Rich findings
+    table. Without --config no policy or foreign key check has anything
+    to do.
 
   decoy report integrity masked.csv --source source.csv --config pipeline.yaml
     Also load the pipeline YAML and run all three post-mask checks
@@ -139,13 +139,16 @@ def _integrity(
     Runs the three post-mask check buckets (residual_pii, fk_preservation,
     policy_validation) that `post_scan: {integrity: true}` runs inside a
     pipeline; this verb runs the same checks standalone. The residual PII
-    check grades what its detectors find against the source. With --config it
-    also compares the masked columns of the config's first table with the
+    check can use the source to grade what its detectors find. With --config
+    it also compares the masked columns of the config's first table with the
     source, row by row: an unchanged cell under redact fails, under another
-    masking strategy it warns. Redact on a foreign key child, on a composite
-    column or with a `when` condition only warns here. Empty cells are
-    skipped. If the row counts differ, only an unconditional redact column is
-    checked, for source values anywhere in it.
+    masking strategy it warns. Redact on a composite column or with a `when`
+    condition only warns here. A foreign key child is compared only if a
+    parent column is masked, and then only warns. Cells the CSV reader takes
+    as missing (empty, NA, NULL and the like) and cells that already hold the
+    redaction text are skipped. If the row counts differ, only an
+    unconditional redact column is checked, for source values anywhere in
+    it.
 
     Distinct from `report verify` (manifest fingerprint-drift): integrity is
     post-mask residual-PII / FK / policy on a masked file plus --source.
