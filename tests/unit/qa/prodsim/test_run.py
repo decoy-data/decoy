@@ -17,16 +17,19 @@ import psutil
 import pytest
 from scripts.qa.corpus import fetch, synthea
 from scripts.qa.prodsim import _isolation, _judge, _watch, run
-from scripts.qa.sweep import RefusalSet
 from tests.unit.qa.prodsim._stub import (
+    RUN_ID,
     SOURCE_VALUE,
     both,
     failed,
+    failed_jobs,
     left_in,
     make_venv,
+    record_pair,
     refused,
     results,
     start,
+    state_of,
     write_table,
 )
 from tests.unit.qa.test_synthea_subset import bundle_bytes, small_rows, use_tier
@@ -221,10 +224,6 @@ def test_no_source_value_reaches_the_record_or_the_console(
 # --- isolation: what the jobs of a pass may do to each other ----------------------------------
 
 
-def failed_jobs(folder: Path) -> dict[str, set[str]]:
-    return {job["id"]: set(job["failed"]) for job in results(folder)["jobs"]}
-
-
 def shared(**plan: object) -> list[dict[str, Any]]:
     """Two jobs in one project. The rows share a pipeline, so they share its plan."""
     row = {"project": "together", "pipeline": "p1.yaml", "plan": plan}
@@ -237,7 +236,7 @@ def test_jobs_that_share_a_project_pass_when_each_keeps_to_its_own_run(node: Pat
 
 
 def test_two_jobs_that_write_one_run_folder_fail(node: Path) -> None:
-    assert start(node, *shared(run_id="0-abcdef01", invocation="abcdef01-2"), {}) == 1
+    assert start(node, *shared(run_id=RUN_ID, invocation="abcdef01-2"), {}) == 1
     found = failed_jobs(node)
     assert both("run-id") <= found["job-1"] and both("run-id") <= found["job-2"]
     assert found["job-3"] == set()
@@ -247,13 +246,13 @@ def test_a_run_folder_of_another_pipeline_fails(node: Path) -> None:
     (node / "out").mkdir()
     job = _judge.load_jobs(write_table(node, {}))[0]
     for name, own in (("p1", True), ("p2", False)):
-        stated = {"output_dir": str(node / "out" / name / "0-abcdef01")}
+        stated = {"output_dir": str(node / "out" / name / RUN_ID)}
         assert (_judge._run_folder(job, stated, node) is not None) is own
 
 
 def test_a_run_folder_with_the_id_of_another_run_fails(node: Path) -> None:
     # As when two jobs report each other's folder: every id is used once, by the wrong job.
-    assert start(node, {"plan": {"run_id": "0-abcdef01"}}, {}) == 1
+    assert start(node, {"plan": {"run_id": RUN_ID}}, {}) == 1
     assert failed_jobs(node) == {"job-1": both("run-id"), "job-2": set()}
 
 
@@ -288,17 +287,16 @@ def _verdict(project: Path, name: str) -> _judge.Verdict:
 
 
 def test_a_job_that_lost_its_delivery_does_not_blame_its_neighbour(node: Path) -> None:
-    folder = _verdict(node / "together/project", "1-a").folder
+    folder = _verdict(node / "together/project", "20260101T000000000000Z-aaaaaaaa").folder
     assert folder is not None
     (folder / "patients.csv").write_text("x")
     (folder.parent / "2-not-delivered").mkdir()
     (folder.parent / "LATEST").write_text(folder.name)
     (folder.parent / "current").symlink_to(folder.name)
-    envelopes = [{"result": {"invocation_id": ident}} for ident in ("a", "b")]
+    envelopes = [{"result": {"invocation_id": ident}} for ident in ("aaaaaaaa", "bbbbbbbb")]
     kept = _judge.Verdict({}, (), envelopes[0], folder, {"patients.csv": b"x"})
     lost = _judge.Verdict({}, ("exit",), envelopes[1], None, {})
-    rows = [("a", "evidence"), ("a", "run-result"), ("b", "run-result")]
-    records = [{"invocation_id": ident, "kind": kind} for ident, kind in rows]
+    records = [*record_pair("aaaaaaaa"), record_pair("bbbbbbbb")[1]]
     jobs = _judge.load_jobs(write_table(node, *shared()))
     verdicts = {"job-1": kept, "job-2": lost}
     for sound, words in ((True, ()), (False, ("library",))):
@@ -402,23 +400,19 @@ def test_a_stream_with_the_key_is_reported_and_not_kept(node: Path) -> None:
     assert not (node / "work/serial/job-1/stderr").exists()
 
 
-def _state(surface: str, text: str, *values: str) -> str:
-    return _watch.capture_state(surface, text, RefusalSet.build(values), "k" * 64, 10_000)
-
-
 def test_a_number_is_a_count_unless_the_document_holds_it_as_text() -> None:
-    assert _state("stdout", json.dumps({"rows": 2138}), "2138") == "kept"
-    assert _state("stdout", json.dumps({"zip": "2138"}), "2138") == "source-value"
+    assert state_of("stdout", json.dumps({"rows": 2138}), "2138") == "kept"
+    assert state_of("stdout", json.dumps({"zip": "2138"}), "2138") == "source-value"
 
 
 def test_a_number_in_a_plain_line_is_not_taken_for_a_count() -> None:
-    assert _state("stdout", "patient ZIP: 02138\n", "02138") == "source-value"
+    assert state_of("stdout", "patient ZIP: 02138\n", "02138") == "source-value"
 
 
 def test_a_json_line_in_a_mixed_log_is_decoded() -> None:
     log = "started\n" + json.dumps({"first": "Zo\u00eb"}) + "\n"
-    assert _state("stderr", log, "Zo\u00eb") == "source-value"
-    assert _state("stderr", log, "Zelda") == "kept"
+    assert state_of("stderr", log, "Zo\u00eb") == "source-value"
+    assert state_of("stderr", log, "Zelda") == "kept"
 
 
 @pytest.mark.parametrize("value", ["Zo\u00eb-Quux-1", "Zebulon-Quux-7781"])

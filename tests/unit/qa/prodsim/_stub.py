@@ -14,9 +14,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from scripts.qa.prodsim import run
+from scripts.qa.prodsim import _watch, run
+from scripts.qa.sweep import RefusalSet
 
 SOURCE_VALUE = "Zebulon-Quux-7781"
+RUN_ID = "20260101T000000000000Z-abcdef01"
 STUB = """#!{python}
 import fcntl, hashlib, json, os, pathlib, subprocess, sys, time, uuid
 
@@ -71,8 +73,9 @@ if not plan.get("no_scratch"):
     if not plan.get("leaves_temp"):
         (temp / "spill").unlink()
 invocation = plan.get("invocation") or str(uuid.uuid4())
-ident = plan.get("run_id") or f"{{time.time_ns():020d}}-{{invocation[:8]}}"
-out = here / "out" / pathlib.Path(name).stem / ident
+stamp = time.strftime("%Y%m%dT%H%M%S", time.gmtime()) + f"{{time.time_ns() // 1000 % 1000000:06d}}Z"
+ident = plan.get("run_id") or f"{{stamp}}-{{invocation.replace('-', '')[:8]}}"
+out = here / "out" / plan.get("name", pathlib.Path(name).stem) / ident
 out.mkdir(parents=True, exist_ok="run_id" in plan)
 (out / "_decoy_publication.json").write_text("{{}}")
 if plan.get("extra_file"):
@@ -87,7 +90,7 @@ output = plan.get("output", "patients.csv")
 if plan.get("unreadable"):
     (out / output).chmod(0)
 if burst and plan.get("overwrites_serial"):
-    [old] = (here.parent.parent.parent / "serial" / here.parent.name).glob("project/out/*/0*/patients.csv")
+    [old] = (here.parent.parent.parent / "serial" / here.parent.name).glob("project/out/*/*Z-*/patients.csv")
     old.write_text(body + "x")
     (out / output).write_text(body + "x")
 route = {{
@@ -129,6 +132,9 @@ store.mkdir(parents=True, exist_ok=True)
 kinds = plan.get("records", ["evidence", "run-result"])
 for at, kind in enumerate(kinds):
     row = {{"kind": kind, "invocation_id": plan.get("recorded_as", invocation)}}
+    row["id"], row["links"] = f"{{ident}}-{{kind}}", []
+    if kind == "run-result":
+        row["links"] = [{{"rel": "evidence", "id": f"{{ident}}-evidence"}}]
     (store / f"{{ident}}-{{at}}.json").write_text(json.dumps(row))
 if plan.get("foreign_record"):
     (store / "foreign.json").write_text('{{"kind": "evidence", "invocation_id": "another"}}')
@@ -248,3 +254,20 @@ def refused(folder: Path, code: int, capsys: pytest.CaptureFixture[str]) -> str:
 
 def both(*words: str) -> set[str]:
     return {f"{side}-{word}" for side in ("serial", "burst") for word in words}
+
+
+def failed_jobs(folder: Path) -> dict[str, set[str]]:
+    return {job["id"]: set(job["failed"]) for job in results(folder)["jobs"]}
+
+
+def state_of(surface: str, text: str, *values: str) -> str:
+    return _watch.capture_state(surface, text, RefusalSet.build(values), "k" * 64, 10_000)
+
+
+def record_pair(ident: str, linked: str | None = None) -> list[dict[str, Any]]:
+    """The two records of one run; `linked` is the run whose evidence the result record names."""
+    link = {"rel": "evidence", "id": f"evidence-{linked or ident}"}
+    return [
+        {"invocation_id": ident, "kind": "evidence", "id": f"evidence-{ident}", "links": []},
+        {"invocation_id": ident, "kind": "run-result", "id": f"result-{ident}", "links": [link]},
+    ]

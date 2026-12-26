@@ -14,14 +14,13 @@ import csv
 import json
 import os
 import stat
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 from scripts.qa.corpus.synthea import ENCOUNTERS, REGISTRY, ROOTS
 from scripts.qa.io import PRIVATE_DIR
-from scripts.qa.sweep import RefusalSet, load_registry, read_needles, sweep
-from scripts.qa.textio import strings
+from scripts.qa.sweep import Sets, canonical, load_registry, read_needles, sweep
 
 # What became of a captured stream. Only a `kept` one is on disk.
 KEPT = "kept"
@@ -29,6 +28,20 @@ SOURCE_VALUE = "source-value"
 KEY = "key"
 LEAKS = frozenset({SOURCE_VALUE, KEY})
 TOO_LARGE = "too-large"  # it was cut, so nobody can say what the rest held
+
+# Where a run summary holds a count: the `--json` envelope of `decoy run` and its `result`
+# document. `*` is any item of a list. A count can equal a source value by chance, so these are the
+# only numbers that are not searched for.
+COUNT_PATHS = frozenset(
+    {
+        ("rows",),
+        ("tables", "*", "rows"),
+        ("result", "tables", "*", "rows_out"),
+        ("result", "tables", "*", "row_errors"),
+        ("result", "warnings", "*", "count"),
+        *(("result", "checks", "*", "counts", n) for n in ("pass", "warning", "fail", "error")),
+    }
+)
 
 # The columns whose values identify a person or a visit. No run may print one, whatever its own
 # pipeline does with the column.
@@ -107,32 +120,57 @@ def source_values(tier: Path) -> set[str]:
     return found - {""}
 
 
+class _Int(str):
+    """A JSON integer, as the text spells it."""
+
+
+class _Float(str):
+    """A JSON number with a point or an exponent, as the text spells it."""
+
+
 def _document(text: str) -> object:
     try:
-        return json.loads(text)
+        return json.loads(text, parse_int=_Int, parse_float=_Float)
     except (ValueError, RecursionError):
         return None
 
 
+def _scalars(value: object, path: tuple[str, ...] = ()) -> Iterator[str]:
+    """Every key, string and number of a JSON document, but for the counts. A number is given as
+    it is spelled, and a float in its canonical form too: a source may hold either."""
+    if isinstance(value, Mapping):
+        for name, member in value.items():
+            yield str(name)
+            at = (*path, str(name))
+            if not (at in COUNT_PATHS and isinstance(member, _Int)):
+                yield from _scalars(member, at)
+    elif isinstance(value, list):
+        for member in value:
+            yield from _scalars(member, (*path, "*"))
+    elif isinstance(value, str):
+        yield str(value)
+        if isinstance(value, _Float):
+            yield canonical(float(value))
+
+
 def _readable(text: str) -> Iterator[str]:
-    """What a person reads in the text: the strings of a JSON document or JSON line with their
+    """What a person reads in the text: the scalars of a JSON document or JSON line with their
     escapes undone, and every other line as it is. An escape hides an accented name, and glues
     itself to the word after it."""
     whole = _document(text)
     if whole is not None:
-        yield from strings(whole)
+        yield from _scalars(whole)
         return
     for line in text.splitlines():
         found = _document(line)
-        yield from [line] if found is None else strings(found)
+        yield from [line] if found is None else _scalars(found)
 
 
-def capture_state(surface: str, text: str, refusal: RefusalSet, key: str, limit: int) -> str:
+def capture_state(surface: str, text: str, refusal: Sets, key: str, limit: int) -> str:
     """What may be done with one stream (`stdout` or `stderr`): one of the four words above.
 
-    The sweep skips a bare number on stdout, where it is most often a row count. In a JSON document a
-    count is a number and not a string, so the readable text is swept by the stderr rule, which
-    skips nothing."""
+    The sweep skips a bare number in the raw text of stdout, which prints row counts. The readable
+    text is swept by the stderr rule, which skips nothing: it holds every number but the counts."""
     if len(text.encode("utf-8")) > limit:
         return TOO_LARGE
     if not text:

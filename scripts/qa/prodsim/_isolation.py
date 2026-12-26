@@ -3,7 +3,8 @@
 Each check reads what the pass left behind and names the jobs it concerns. The facts it compares
 with are the documented ones: a run writes its files to its own `out/<name>/<run-id>/`, `LATEST`
 names the newest clean run and `current` links to it (`docs/project-layout.md`), and a successful
-run stores one evidence record and one run-result record (`decoy run --help`).
+run stores one evidence record and one run-result record (`decoy run --help`), the second linked to
+the first.
 
 A failed check adds one fixed word to its jobs. No path, id or record content is reported. A job
 that did not end cleanly fails for that. It owes no run folder and no records, so what is missing
@@ -20,6 +21,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from scripts.qa.prodsim._judge import Job, Verdict, mapping
+
+from decoy.cli.io import is_run_id
 
 # What the CLI itself keeps in a run folder, beside the run's data files.
 CONTROL_FILES = frozenset({"_decoy_publication.json", ".decoy-publication-stage"})
@@ -56,12 +59,13 @@ def _ended(verdict: Verdict) -> bool:
 
 
 def _has_foreign_folder(verdict: Verdict) -> bool:
-    """A run folder's name ends with the start of its own run's invocation id."""
+    """A run folder is named by a run id, which ends with the start of its own run's invocation
+    id."""
     if verdict.folder is None:
         return False
-    tail = verdict.folder.name.rpartition("-")[2]
+    name = verdict.folder.name
     ident = (_invocation(verdict) or "").replace("-", "")
-    return not tail or not ident.startswith(tail)
+    return not is_run_id(name) or not ident.startswith(name.rpartition("-")[2])
 
 
 def shared_ids(verdicts: Mapping[str, Verdict]) -> set[str]:
@@ -123,21 +127,32 @@ def _latest_is_wrong(verdicts: Mapping[str, Verdict]) -> bool:
     return (latest, current) != (newest.name, newest.name)
 
 
+def _is_pair(rows: Sequence[Mapping[object, object]]) -> bool:
+    """One record of each kind, and the run result links to this evidence record."""
+    by_kind = {str(row.get("kind")): row for row in rows}
+    if len(rows) != len(RECORD_KINDS) or set(by_kind) != set(RECORD_KINDS):
+        return False
+    evidence, result = (by_kind[kind] for kind in RECORD_KINDS)
+    ident = evidence.get("id")
+    return isinstance(ident, str) and result.get("links") == [{"rel": "evidence", "id": ident}]
+
+
 def _record_problems(verdicts: Mapping[str, Verdict], library: LibraryState) -> set[str]:
-    """The clean jobs without exactly one record of each kind; every job when a record is nobody's."""
+    """The clean jobs without their own linked pair of records; every job when a record is
+    nobody's."""
     if library.stored is None:
         return set(verdicts)
     owners = {job: _invocation(verdict) for job, verdict in verdicts.items()}
-    kinds: dict[str, Counter[str]] = {}
+    stored: dict[str, list[Mapping[object, object]]] = {}
     for row in library.stored:
         fields = row if isinstance(row, Mapping) else {}
-        kinds.setdefault(str(fields.get("invocation_id")), Counter())[str(fields.get("kind"))] += 1
-    if set(kinds) - set(owners.values()):
+        stored.setdefault(str(fields.get("invocation_id")), []).append(fields)
+    if set(stored) - set(owners.values()):
         return set(verdicts)
     return {
         job
         for job, ident in owners.items()
-        if _ended(verdicts[job]) and kinds.get(str(ident)) != Counter(RECORD_KINDS)
+        if _ended(verdicts[job]) and not _is_pair(stored.get(str(ident), []))
     }
 
 
