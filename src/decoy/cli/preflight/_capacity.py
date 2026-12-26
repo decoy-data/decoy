@@ -60,6 +60,20 @@ def _file_sources_missing_on_disk(raw: dict[str, Any], base_dir: Path) -> bool:
     return False
 
 
+def _empty_source(raw: dict[str, Any], base_dir: Path) -> str | None:
+    """The declared key of the first local file source that holds no bytes, or None."""
+    sources = raw.get("sources")
+    if not isinstance(sources, dict):
+        return None
+    for key, src in sources.items():
+        if not isinstance(src, dict) or (src.get("type") or "file") != "file":
+            continue
+        path = base_dir / str(src.get("path") or "")
+        if path.is_file() and path.stat().st_size == 0:
+            return str(key)
+    return None
+
+
 def _refused_source(raw: dict[str, Any]) -> str | None:
     """The declared source key a `source_file.*` refusal belongs to, or None.
 
@@ -167,9 +181,12 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
             return
         if exc.code != "capacity_source_unprofilable":
             raise
+        empty = _empty_source(raw, config_path.parent)
         acc.add_fail(
             name="capacity.source_unreadable",
-            message=_text.capacity_source_unparsed(exc.__cause__, exc),
+            message=_text.capacity_source_unparsed(exc.__cause__, exc)
+            if empty is None
+            else _text.source_empty(empty),
             code=exc.code,
         )
         return
