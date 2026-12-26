@@ -81,3 +81,22 @@ def test_schema_output_still_writes_the_schema(tmp_path: Path) -> None:
     result = runner.invoke(app, ["schema", "--output", str(target)])
     assert result.exit_code == 0, result.output
     assert "properties" in json.loads(target.read_text(encoding="utf-8"))
+
+
+def test_a_schema_replaced_but_not_synced_does_not_claim_the_old_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from decoy import _atomic
+
+    target = tmp_path / "s.json"
+    target.write_text("old", encoding="utf-8")
+
+    def cannot_sync(*_args: object) -> None:
+        raise _atomic.AtomicWriteError(_atomic.ATOMIC_SYNC_FAILED, 5)
+
+    monkeypatch.setattr(_atomic, "_sync_directories", cannot_sync)
+    body = _refusal(3, "schema", "--output", str(target))
+    assert target.read_text(encoding="utf-8") != "old"
+    assert "not written" not in body["error"]
+    assert "kept" not in body.get("hint", "")
+    assert "atomic_sync_failed" in body["error"]

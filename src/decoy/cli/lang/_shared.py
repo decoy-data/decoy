@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, NoReturn, cast
 import typer
 
 from decoy._atomic import (
+    ATOMIC_SYNC_FAILED,
     AtomicWriteError,
     WriteMode,
     staged_local_target,
@@ -133,6 +134,19 @@ def _write_failure(exc: AtomicWriteError | OSError) -> SafeText:
     )
 
 
+def _not_synced(failure: AtomicWriteError) -> SafeText:
+    """The new file is in place; only its durability is unconfirmed."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "file written, but it may not survive a power loss: {failure}",
+            texts={"failure": atomic_write_text(failure.code, failure.errno)},
+        ),
+    )
+
+
 def _not_written(
     failure: SafeText, existed: bool
 ) -> tuple[SafeText | FallbackText, SafeText | None]:
@@ -167,6 +181,9 @@ def publish_text(
             write_local_target(path, text.encode("utf-8"), WriteMode.REPLACE)
     except (AtomicWriteError, OSError) as exc:
         failure = exc
+    if isinstance(failure, AtomicWriteError) and failure.code == ATOMIC_SYNC_FAILED:
+        emit_error(state, command, _not_synced(failure))
+        raise typer.Exit(code=EXIT_RUNTIME)
     if failure is not None:
         shown = engine_text_or(
             lambda: _not_written(_write_failure(failure), existed),
