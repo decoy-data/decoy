@@ -185,14 +185,17 @@ def test_every_proposed_replacement_holds_in_the_output(trip):
     outputs = {
         t: rows(latest_output(trip.ran.project, f"{t}.masked.csv").read_bytes()) for t in TABLES
     }
-    erased = erased_cells(trip.ran.source, outputs)
-    assert erased == []
-    for table in TABLES:
-        rules = {
+    rules = {
+        table: {
             name: rule(strategy, proposed[table][name].get("provider_config", {}))
             for name, strategy in expected(table).items()
         }
-        found = i1_leaks.check_cells(table, rules, trip.ran.source[table], outputs[table])
+        for table in TABLES
+    }
+    erased = erased_cells(trip.ran.source, outputs, rules)
+    assert erased == []
+    for table in TABLES:
+        found = i1_leaks.check_cells(table, rules[table], trip.ran.source[table], outputs[table])
         assert found == []
 
 

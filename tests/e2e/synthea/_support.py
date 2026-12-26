@@ -150,12 +150,14 @@ def cell_leaks(source: Data, output: Data) -> list[Violation]:
     return [v for t in TABLES for v in i1_leaks.check_cells(t, RULES[t], source[t], output[t])]
 
 
-def erased_cells(source: Data, output: Data) -> list[str]:
+def erased_cells(
+    source: Data, output: Data, rules: Mapping[str, Mapping[str, i1_leaks.Rule]] = RULES
+) -> list[str]:
     """Replaced cells that had a value and came out null. I1 lets them pass: they leak nothing."""
     return [
         f"{table}/{column}/{i}"
         for table in TABLES
-        for column, rule in RULES[table].items()
+        for column, rule in rules[table].items()
         if rule.strategy != "passthrough"
         for i, (before, after) in enumerate(zip(source[table], output[table], strict=True))
         if before[column] is not None and after[column] is None
