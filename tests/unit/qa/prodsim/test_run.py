@@ -1,7 +1,7 @@
 """Prod-sim, driven through its command line with a stub venv whose Python is a stub `decoy`.
 
 The stub reads what to do from its pipeline file and tells the serial pass from the burst pass by
-the folder it runs in. It gives the envelope the backend evidence a current engine writes, so the
+the folder it runs in. It keeps run folders, `LATEST` and a library as the CLI does. It gives the envelope the backend evidence a current engine writes, so the
 harness is tested without a native companion and without real data.
 """
 
@@ -21,12 +21,12 @@ from typing import Any
 import psutil
 import pytest
 from scripts.qa.corpus import fetch, synthea
-from scripts.qa.prodsim import _judge, run
+from scripts.qa.prodsim import _isolation, _judge, _watch, run
 from tests.unit.qa.test_synthea_subset import bundle_bytes, small_rows, use_tier
 
 SOURCE_VALUE = "Zebulon-Quux-7781"
 STUB = """#!{python}
-import hashlib, json, os, pathlib, subprocess, sys, time
+import fcntl, hashlib, json, os, pathlib, subprocess, sys, time
 
 assert sys.argv[1] == "-P"
 if sys.argv[2] == "-c":
@@ -36,6 +36,15 @@ assert sys.argv[2:4] == ["-m", "decoy"]
 del sys.argv[1:4]
 if sys.argv[1] == "info":
     print(json.dumps({{"native_companion": {{"present": {companion}, "ok": {companion}}}}}))
+    sys.exit(0)
+store = pathlib.Path(".decoy")
+if sys.argv[1] == "library":
+    assert "KEY" not in "".join(os.environ)
+    if sys.argv[2] == "fsck":
+        sys.exit(1 if (store / "unsound").exists() else 0)
+    if (store / "unreadable").exists():
+        sys.exit(1)
+    print(json.dumps({{"records": [json.loads(p.read_text()) for p in store.glob("*.json")]}}))
     sys.exit(0)
 name, args = sys.argv[2], sys.argv[3:]
 plan = json.loads(pathlib.Path(name).read_text())
@@ -64,8 +73,23 @@ if "meet" in plan and burst:
         if time.monotonic() > end:
             sys.exit(3)
         time.sleep(0.02)
-out = here / "out" / "p" / ("run-burst" if burst else "run-serial")
-out.mkdir(parents=True)
+temp = pathlib.Path(os.environ["TMPDIR"])
+if not plan.get("no_scratch"):
+    (temp / "spill").write_text("x")
+    end = time.monotonic() + 30
+    while not (temp.parent / "seen").exists():  # the harness has counted the file
+        assert time.monotonic() < end
+        time.sleep(0.01)
+    if not plan.get("leaves_temp"):
+        (temp / "spill").unlink()
+ident = plan.get("run_id") or f"{{time.time_ns():020d}}-{{os.getpid()}}"
+out = here / "out" / "p" / ident
+out.mkdir(parents=True, exist_ok="run_id" in plan)
+(out / "_decoy_publication.json").write_text("{{}}")
+if plan.get("extra_file"):
+    (out / "other.csv").write_text("x")
+if plan.get("stray_folder"):
+    (out.parent / "0-stray").mkdir()
 body = hashlib.sha256((key + source).encode()).hexdigest()
 if burst and plan.get("burst_differs"):
     body += "x"
@@ -74,7 +98,7 @@ output = plan.get("output", "patients.csv")
 if plan.get("unreadable"):
     (out / output).chmod(0)
 if burst and plan.get("overwrites_serial"):
-    [old] = (here.parent.parent.parent / "serial" / here.parent.name).glob("project/out/p/*/*")
+    [old] = (here.parent.parent.parent / "serial" / here.parent.name).glob("project/out/p/0*/patients.csv")
     old.write_text(body + "x")
     (out / output).write_text(body + "x")
 route = {{
@@ -91,14 +115,33 @@ if plan.get("leak"):
         "backend_mix": source, "native": {{"state": source}},
     }}
     print(source, file=sys.stderr)
+if "says" in plan:
+    print("note", plan["says"], file=sys.stderr)
 rc = plan.get("rc", 0)
 delivery = {{"state": plan.get("state", "delivered"), "output": output}}
 tables = [] if plan.get("no_tables") else [{{"name": "patients", "delivery": delivery}}]
 tables += plan.get("more_tables", [])
 result = {{"status": "succeeded" if rc == 0 else "failed",
            "exit_code": plan.get("exit_code", rc), "route": route,
-           "tables": tables, "invocation_id": str(os.getpid())}}
-doc = {{"output_dir": plan.get("output_dir", str(out)), "code": source, "result": result}}
+           "tables": tables, "invocation_id": plan.get("invocation", ident)}}
+doc = {{"output_dir": plan.get("output_dir", str(out)), "result": result, "note": plan.get("note")}}
+store.mkdir(exist_ok=True)
+kinds = plan.get("records", ["evidence", "run-result"])
+for at, kind in enumerate(kinds):
+    row = {{"kind": kind, "invocation_id": plan.get("recorded_as", ident)}}
+    (store / f"{{ident}}-{{at}}.json").write_text(json.dumps(row))
+for flag in plan.get("library", []):
+    (store / flag).touch()
+with open(out.parent / ".lock", "w") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    latest, link = out.parent / "LATEST", out.parent / "current"
+    if not latest.exists() or latest.read_text().strip() < ident:
+        latest.write_text(ident + "\\n")
+        link.unlink(missing_ok=True)
+        link.symlink_to(ident)
+    if plan.get("old_link"):
+        link.unlink()
+        link.symlink_to("0-other")
 print(json.dumps(doc))
 print("." * plan.get("noise", 0), file=sys.stderr)
 sys.exit(rc)
@@ -128,7 +171,18 @@ def make_venv(
 
 @pytest.fixture
 def node(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """This host accepted as the test node, with one tiny tier. Returns the scratch folder."""
+    """This host accepted as the test node, with one tiny tier. Returns the scratch folder.
+
+    The real counter runs, and then tells the stub that it saw its temp file, so that no test
+    depends on how often a loaded host takes a sample."""
+    count = _watch.PeakFiles.__call__
+
+    def count_and_tell(self: _watch.PeakFiles) -> None:
+        count(self)
+        if self.peak:
+            (self.folder.parent / "seen").touch()
+
+    monkeypatch.setattr(_watch.PeakFiles, "__call__", count_and_tell)
     mark = tmp_path / "cgroup.controllers"
     mark.write_text("memory")
     tier = tmp_path / "tier"
@@ -146,7 +200,8 @@ def write_table(folder: Path, *rows: dict[str, Any]) -> Path:
     for number, given in enumerate(rows, 1):
         row = {
             "id": f"job-{number}",
-            "tier": "s",
+            "tier": "m",
+            "uses_scratch": True,
             "mode": "mask",
             "expect_exit": 0,
             "expect_route": "chunked",
@@ -169,6 +224,12 @@ def start(folder: Path, *rows: dict[str, Any], venv: Path | None = None, workers
     argv = ["--jobs", str(write_table(folder, *rows)), "--work", str(folder / "work")]
     argv += ["--native-venv", str(venv or make_venv(folder)), "--seed", "7"]
     return run.main([*argv, "--concurrency", str(workers)])
+
+
+def left_in(folder: Path) -> set[str]:
+    """Every file below a work folder, but for the mark of the `node` fixture."""
+    files = (p for p in folder.rglob("*") if not p.is_dir() and p.name != "seen")
+    return {p.relative_to(folder).as_posix() for p in files}
 
 
 def results(folder: Path) -> dict[str, Any]:
@@ -196,6 +257,9 @@ def test_equal_runs_pass_and_the_record_holds_the_evidence(node: Path) -> None:
             assert side["executed_backends"] == ["rust_companion"]
             assert side["backend_mix"] == "compiled" and side["native_state"] == "native"
             assert type(side["wall_s"]) is float and type(side["peak_rss_bytes"]) is int
+            assert side["scratch_peak_files"] == 1
+            assert side["captures"] == {"stdout": "kept", "stderr": "kept"}
+    assert doc["refusal_values"] == {"m": 1}
 
 
 def test_the_burst_runs_jobs_at_the_same_time(node: Path) -> None:
@@ -344,6 +408,8 @@ def test_a_stopped_harness_stops_its_jobs(node: Path, number: signal.Signals) ->
         harness.kill()
     _wait_until(lambda: all(map(_gone, _pids(pids / "serial"))))
     assert not (node / "work/serial/job-2/stdout").exists()  # the queued job never started
+    # No copy of the data is left, only what the killed job had printed.
+    assert left_in(node / "work") == {"serial/job-1/stdout", "serial/job-1/stderr"}
 
 
 @pytest.mark.parametrize("unreadable", [False, True])
@@ -352,12 +418,205 @@ def test_no_source_value_reaches_the_record_or_the_console(
 ) -> None:
     plan = {"leak": True, "output": f"{SOURCE_VALUE}.csv", "unreadable": unreadable}
     assert start(node, {"plan": plan}) == 1
+    side = results(node)["jobs"][0]["serial"]
     # The stub did print the value, so its absence below is the harness's doing.
-    assert SOURCE_VALUE in (node / "work/serial/job-1/stderr").read_text()
+    assert side["captures"] == {"stdout": "source-value", "stderr": "source-value"}
     shown = capsys.readouterr()
     record = (node / "work" / run.RESULTS).read_text()
     assert SOURCE_VALUE not in record + shown.out + shown.err
-    assert results(node)["jobs"][0]["serial"]["route"] == _judge.UNRECOGNIZED
+    assert side["route"] == _judge.UNRECOGNIZED
+
+
+# --- isolation: what the jobs of a pass may do to each other ----------------------------------
+
+
+def failed_jobs(folder: Path) -> dict[str, set[str]]:
+    return {job["id"]: set(job["failed"]) for job in results(folder)["jobs"]}
+
+
+def both(*words: str) -> set[str]:
+    return {f"{side}-{word}" for side in ("serial", "burst") for word in words}
+
+
+def shared(**plan: object) -> list[dict[str, Any]]:
+    """Two jobs in one project. The rows share a pipeline, so they share its plan."""
+    row = {"project": "together", "pipeline": "p1.yaml", "plan": plan}
+    return [row, row]
+
+
+def test_jobs_that_share_a_project_pass_when_each_keeps_to_its_own_run(node: Path) -> None:
+    assert start(node, *shared(), {}) == 0
+    assert [job["project"] for job in results(node)["jobs"]] == ["together", "together", "job-3"]
+
+
+def test_two_jobs_that_write_one_run_folder_fail(node: Path) -> None:
+    assert start(node, *shared(run_id="0-same"), {}) == 1
+    found = failed_jobs(node)
+    assert both("run-id") <= found["job-1"] and both("run-id") <= found["job-2"]
+    assert found["job-3"] == set()
+
+
+@pytest.mark.parametrize("plan", [{"extra_file": True}, {"stray_folder": True}])
+def test_a_file_or_folder_that_is_nobodys_fails(node: Path, plan: dict[str, Any]) -> None:
+    assert start(node, {"plan": plan}, {}) == 1
+    assert failed_jobs(node) == {"job-1": both("run-files"), "job-2": set()}
+
+
+def test_latest_must_name_the_newest_clean_run(node: Path) -> None:
+    project = node / "project"
+    newest, older = (_verdict(project, name) for name in ("2-new", "1-old"))
+    runs = {"new": newest, "old": older}
+    for latest, current, wrong in [
+        ("2-new", "2-new", False),
+        ("1-old", "1-old", True),
+        ("2-new", "1-old", True),
+        ("", "2-new", True),
+    ]:
+        (project / "out/p/LATEST").write_text(latest + "\n")
+        (project / "out/p/current").unlink(missing_ok=True)
+        (project / "out/p/current").symlink_to(current)
+        assert _isolation._latest_is_wrong(runs) is wrong
+    (project / "out/p/LATEST").unlink()
+    assert _isolation._latest_is_wrong(runs)
+
+
+def _verdict(project: Path, name: str) -> _judge.Verdict:
+    folder = project / "out/p" / name
+    folder.mkdir(parents=True)
+    return _judge.Verdict({}, (), {}, folder, {"patients.csv": b"x"})
+
+
+def test_a_job_that_lost_its_delivery_does_not_blame_its_neighbour(node: Path) -> None:
+    folder = _verdict(node / "together/project", "1-kept").folder
+    assert folder is not None
+    (folder / "patients.csv").write_text("x")
+    (folder.parent / "2-not-delivered").mkdir()
+    (folder.parent / "LATEST").write_text(folder.name)
+    (folder.parent / "current").symlink_to(folder.name)
+    envelopes = [{"result": {"invocation_id": ident}} for ident in ("a", "b")]
+    kept = _judge.Verdict({}, (), envelopes[0], folder, {"patients.csv": b"x"})
+    lost = _judge.Verdict({}, ("exit",), envelopes[1], None, {})
+    rows = [("a", "evidence"), ("a", "run-result"), ("b", "run-result")]
+    records = [{"invocation_id": ident, "kind": kind} for ident, kind in rows]
+    jobs = _judge.load_jobs(write_table(node, *shared()))
+    verdicts = {"job-1": kept, "job-2": lost}
+    for sound, words in ((True, ()), (False, ("library",))):
+        state = {"together": _isolation.LibraryState(sound, records)}
+        judged = _isolation.judge_pass(jobs, verdicts, node, state)
+        assert {job: v.failed for job, v in judged.items()} == {
+            "job-1": words,
+            "job-2": ("exit", *words),
+        }
+
+
+def test_a_link_to_another_run_fails(node: Path) -> None:
+    assert start(node, {"plan": {"old_link": True}}) == 1
+    assert set(failed(node)) == both("latest")
+
+
+@pytest.mark.parametrize(
+    ("plan", "word"),
+    [
+        ({"records": ["evidence"]}, "records"),
+        ({"records": ["evidence", "run-result", "run-result"]}, "records"),
+        ({"recorded_as": "another-run"}, "records"),
+        ({"library": ["unreadable"]}, "records"),
+        ({"library": ["unsound"]}, "library"),
+    ],
+)
+def test_a_library_without_one_sound_record_pair_per_job_fails(
+    node: Path, plan: dict[str, Any], word: str
+) -> None:
+    assert start(node, {"plan": plan}, {}) == 1
+    assert failed_jobs(node) == {"job-1": both(word), "job-2": set()}
+
+
+def test_a_temp_file_left_behind_fails_and_names_its_job(node: Path) -> None:
+    assert start(node, {}, {"plan": {"leaves_temp": True}}) == 1
+    assert failed_jobs(node) == {"job-1": set(), "job-2": both("temp-empty")}
+
+
+def test_a_scratch_job_that_wrote_no_temp_file_fails(node: Path) -> None:
+    idle = {"plan": {"no_scratch": True}}
+    assert start(node, idle, {**idle, "uses_scratch": False}) == 1
+    assert failed_jobs(node) == {"job-1": both("temp-used"), "job-2": set()}
+    assert results(node)["jobs"][0]["serial"]["scratch_peak_files"] == 0
+
+
+def test_a_temp_folder_that_others_can_read_fails(
+    node: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make = run.make_private_dir
+
+    def make_open(path: Path) -> None:
+        make(path)
+        if path.name == "tmp" and path.parent.name == "job-1":
+            path.chmod(0o755)
+
+    monkeypatch.setattr(run, "make_private_dir", make_open)
+    assert start(node, {}, {}) == 1
+    assert failed_jobs(node) == {"job-1": both("temp-private"), "job-2": set()}
+
+
+@pytest.mark.parametrize("row", [{"uses_scratch": False}, {"tier": "s"}])
+def test_a_table_without_a_large_scratch_job_is_refused(
+    node: Path, row: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert "uses_scratch" in _refused(node, start(node, row), capsys)
+
+
+@pytest.mark.parametrize("row", [{"tier": "l"}, {"pipeline": "p2.yaml"}])
+def test_jobs_of_one_project_must_share_a_tier_and_a_pipeline(
+    node: Path, row: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    one, two = shared()
+    assert "share a tier" in _refused(node, start(node, one, {**two, **row}), capsys)
+
+
+# --- captured output and what stays on disk ---------------------------------------------------
+
+
+def test_a_stream_with_a_source_value_is_reported_and_not_kept(node: Path) -> None:
+    assert start(node, {"plan": {"says": f"row {SOURCE_VALUE.upper()}"}}) == 1
+    assert set(failed(node)) == both("captures")
+    captures = results(node)["jobs"][0]["serial"]["captures"]
+    assert captures == {"stdout": "kept", "stderr": "source-value"}
+    for side in ("serial", "burst"):
+        assert (node / "work" / side / "job-1/stdout").is_file()
+        assert not (node / "work" / side / "job-1/stderr").exists()
+
+
+@pytest.mark.parametrize("value", ["Zo\u00eb-Quux-1", "Zebulon-Quux-7781"])
+def test_a_json_escape_does_not_hide_a_source_value(node: Path, value: str) -> None:
+    (node / "tier/patients.csv").write_text(f"FIRST\n{value}\n", encoding="utf-8")
+    assert start(node, {"plan": {"note": f"first\n{value}"}}) == 1
+    assert set(failed(node)) == both("captures")
+
+
+def test_a_tier_with_no_source_value_is_refused(
+    node: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (node / "tier/patients.csv").write_text("FIRST other\n")
+    assert "source value" in _refused(node, start(node, {}), capsys)
+
+
+def test_a_passing_run_leaves_its_record_and_its_logs_only(node: Path) -> None:
+    assert start(node, *shared(), {}) == 0
+    logs = {f"{s}/job-{n}/{t}" for s in ("serial", "burst") for n in (1, 2, 3) for t in run.STREAMS}
+    assert left_in(node / "work") == {run.RESULTS, *logs}
+
+
+def test_a_failing_run_keeps_the_data_of_the_failing_job_only(node: Path) -> None:
+    assert start(node, {}, {"plan": {"leaves_temp": True}}, *shared_after_two()) == 1
+    left = left_in(node / "work")
+    assert {f"{side}/job-2/project/patients.csv" for side in ("serial", "burst")} <= left
+    assert "burst/job-2/tmp/spill" in left
+    others = {name for name in left if "/job-2/" not in name}
+    assert {name.rpartition("/")[2] for name in others} == {run.RESULTS, *run.STREAMS}
+
+
+def shared_after_two() -> list[dict[str, Any]]:
+    return [{**row, "pipeline": "p3.yaml"} for row in shared()]
 
 
 # --- setup refusals: exit 2, and no job starts ------------------------------------------------
@@ -421,6 +680,9 @@ def test_a_used_work_folder_is_refused(node: Path) -> None:
         ({"tier": "xl"}, "tier"),
         ({"mode": "both"}, "mode"),
         ({"timeout_s": 0}, "timeout_s"),
+        ({"project": "../up"}, "project"),
+        ({"project": "job-1"}, "name of a job"),
+        ({"uses_scratch": 1}, "uses_scratch"),
         ({"surprise": 1}, "unknown field"),
         ({"pipeline": "../p.yaml"}, "pipeline"),
         ({"id": "../up"}, "id"),
@@ -441,6 +703,18 @@ def test_a_bad_job_row_is_refused(
 
 def test_an_empty_job_table_is_refused(node: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert "rows" in _refused(node, start(node), capsys)
+
+
+def test_the_committed_job_table_covers_what_it_must() -> None:
+    jobs = _judge.load_jobs(run.ROOT / "docs/qa/prodsim/jobs.toml")
+    assert {(job.mode, job.tier) for job in jobs} == {(m, t) for m in _judge.MODES for t in "sml"}
+    routes = {job.expect_route for job in jobs}
+    assert routes == {"full_frame", "chunked", "out_of_core", "sequential"}
+    assert {Path(name).suffix for job in jobs for name in job.outputs.values()} == {
+        ".csv",
+        ".parquet",
+    }
+    assert sum(bool(job.project) for job in jobs) == 4
 
 
 # --- the tiers and the vocabulary -------------------------------------------------------------

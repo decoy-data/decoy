@@ -2,7 +2,8 @@
 
 The job table names, per job, the exit, the route and whether a compiled kernel must run. A run is
 judged from its process facts and its `--json` envelope; a pair is judged by I3. Missing evidence
-fails: a result that does not say which backends ran never counts as a pass.
+fails: a result that does not say which backends ran never counts as a pass. What the jobs of one
+pass could do to each other is judged in `_isolation.py`.
 
 The record is value-free by construction. Its fields are fixed here, and a word from the child is
 shown only when it is in a closed set below; any other text reads `unrecognized`.
@@ -23,6 +24,7 @@ import yaml
 from scripts.bench import supervise
 from scripts.qa.corpus.synthea import TIERS
 from scripts.qa.invariants import i3_repeat, i6_exit
+from scripts.qa.prodsim._watch import SOURCE_VALUE, TempUse, temp_problems
 
 # The engine's words in `result.route`. A unit test compares them with the engine's own schema.
 ROUTES = frozenset({"full_frame", "sequential", "out_of_core", "chunked", "other"})
@@ -66,7 +68,14 @@ _REQUIRED = {
     "expect_route": str,
     "expect_kernel": bool,
 }
-_OPTIONAL = {"args": list, "timeout_s": int, "kernel_note": str}
+_OPTIONAL = {
+    "args": list,
+    "timeout_s": int,
+    "kernel_note": str,
+    "project": str,
+    "uses_scratch": bool,
+}
+SCRATCH_TIERS = ("m", "l")
 
 
 class JobTableRefused(ValueError):
@@ -85,9 +94,16 @@ class Job:
     expect_kernel: bool
     args: tuple[str, ...] = ()
     timeout_s: int = DEFAULT_TIMEOUT_S
+    project: str = ""  # jobs that name the same project run in one project folder
+    uses_scratch: bool = False  # the job must have written to its temp folder
+
+    @property
+    def project_folder(self) -> str:
+        """The folder of a pass that holds this job's project: its own, unless it shares one."""
+        return self.project or self.id
 
 
-def _mapping(node: object, name: str) -> Mapping[str, object]:
+def mapping(node: object, name: str) -> Mapping[str, object]:
     """The member `name` when it is an object, else an empty one."""
     value = node.get(name) if isinstance(node, Mapping) else None
     return value if isinstance(value, Mapping) else {}
@@ -104,7 +120,7 @@ def _target_files(pipeline: Path) -> dict[str, str]:
     except (OSError, ValueError, KeyError, yaml.YAMLError):  # PyYAML: KeyError for a bad `!!bool`
         return {}
     files: dict[str, str] = {}
-    for table, target in _mapping(config, "targets").items():
+    for table, target in mapping(config, "targets").items():
         path = target.get("path") if isinstance(target, Mapping) else None
         if not isinstance(path, str) or path.startswith("/") or ".." in PurePosixPath(path).parts:
             return {}
@@ -132,6 +148,8 @@ def _row_problem(row: Mapping[str, Any], folder: Path) -> str | None:
         return "only a clean exit can be expected: a refused run has no route or output to judge"
     if not row["expect_kernel"] and not str(row.get("kernel_note", "")).strip():
         return "expect_kernel = false needs a kernel_note that cites the reason"
+    if "project" in row and _ID.fullmatch(row["project"]) is None:
+        return "the project must be short lower-case words and dashes"
     if row.get("timeout_s", 1) < 1:
         return "timeout_s must be positive"
     args = row.get("args", [])
@@ -147,6 +165,21 @@ def _row_problem(row: Mapping[str, Any], folder: Path) -> str | None:
         return "the pipeline is not a file beside the job table"
     if not _target_files(pipeline):
         return "the pipeline is not a YAML file whose targets all have a plain relative path"
+    return None
+
+
+def _table_problem(jobs: Sequence[Job]) -> str | None:
+    """Why the rows do not work together, or None."""
+    shared: dict[str, tuple[str, Path]] = {}
+    for job in jobs:
+        if job.project in {other.id for other in jobs}:
+            return f"job {job.id}: the project has the name of a job"
+        same = (job.tier, job.pipeline)
+        if job.project and shared.setdefault(job.project, same) != same:
+            return f"job {job.id}: the jobs of a project must share a tier and a pipeline"
+    # Without such a job, "every temp folder is empty" would also hold if no job ever used one.
+    if not any(job.uses_scratch and job.tier in SCRATCH_TIERS for job in jobs):
+        return "no m or l job has uses_scratch = true"
     return None
 
 
@@ -175,6 +208,8 @@ def load_jobs(path: Path) -> list[Job]:
         fields["outputs"] = _target_files(fields["pipeline"])
         fields["args"] = tuple(row.get("args", ()))
         jobs.append(Job(**fields))
+    if problem := _table_problem(jobs):
+        raise JobTableRefused(problem)
     return jobs
 
 
@@ -183,10 +218,15 @@ def load_jobs(path: Path) -> list[Job]:
 
 @dataclass(frozen=True)
 class JobRun:
-    """One finished run of a job: how the process ended, and the project it ran in."""
+    """One finished run of a job: how the process ended, the project it ran in, and what the
+    harness saw of its temp folder and its captured output."""
 
     process: supervise.Supervised
     project: Path
+    temp: TempUse
+    captures: Mapping[
+        str, str
+    ]  # each stream to what became of it, one of three fixed words (`_watch.py`)
 
 
 @dataclass(frozen=True)
@@ -200,6 +240,7 @@ class Verdict:
     record: dict[str, object]
     failed: tuple[str, ...]
     envelope: object = field(repr=False)
+    folder: Path | None = field(repr=False)  # the run folder it reported
     files: Mapping[str, bytes] = field(repr=False)
 
 
@@ -230,7 +271,7 @@ def _exit_problem(job: Job, process: supervise.Supervised) -> str | None:
         return "unexpected-exit"
 
     def succeeded(doc: object) -> bool:
-        result = _mapping(doc, "result")
+        result = mapping(doc, "result")
         code = result.get("exit_code")
         return result.get("status") == "succeeded" and type(code) is int and code == job.expect_exit
 
@@ -244,14 +285,25 @@ def _exit_problem(job: Job, process: supervise.Supervised) -> str | None:
     return verdict.reason if verdict.finding else None
 
 
-def _output_digests(job: Job, envelope: object, project: Path) -> dict[str, bytes]:
+def _run_folder(envelope: object, project: Path) -> Path | None:
+    """The folder the run says it wrote to, when it is an `out/<name>/<run-id>` of its project."""
+    stated = envelope.get("output_dir") if isinstance(envelope, Mapping) else None
+    if not isinstance(stated, str):
+        return None
+    try:
+        folder, out = Path(stated).resolve(), project.resolve() / "out"
+    except (OSError, RuntimeError, ValueError):  # the error's text would name the folder
+        return None
+    return folder if folder.parent.parent == out else None
+
+
+def _output_digests(job: Job, envelope: object, base: Path | None) -> dict[str, bytes]:
     """The digest of each table's file; empty unless the run delivered exactly the declared ones."""
-    folder = envelope.get("output_dir") if isinstance(envelope, Mapping) else None
-    tables = _mapping(envelope, "result").get("tables")
-    if not isinstance(folder, str) or not isinstance(tables, list):
+    tables = mapping(envelope, "result").get("tables")
+    if base is None or not isinstance(tables, list):
         return {}
     stated = [
-        (table.get("name"), _mapping(table, "delivery"))
+        (table.get("name"), mapping(table, "delivery"))
         if isinstance(table, Mapping)
         else (None, {})
         for table in tables
@@ -264,9 +316,6 @@ def _output_digests(job: Job, envelope: object, project: Path) -> dict[str, byte
         return {}
     files: dict[str, bytes] = {}
     try:
-        base = Path(folder).resolve()
-        if not base.is_relative_to(project.resolve() / "out"):
-            return {}
         for output in job.outputs.values():
             target = (base / output).resolve()
             if not target.is_relative_to(base) or not target.is_file():
@@ -290,11 +339,12 @@ def _mix(route: Mapping[str, object]) -> str | None:
 def judge_run(job: Job, run: JobRun) -> Verdict:
     """Check one run against its row: exit, outputs, route, compiled kernel and backend evidence."""
     envelope = _envelope(run.process.stdout)
-    route = _mapping(_mapping(envelope, "result"), "route")
+    route = mapping(mapping(envelope, "result"), "route")
     ran = route.get("compiled_kernel_ran")
     names = route.get("executed_backends")
     reason = _exit_problem(job, run.process)
-    files = {} if reason else _output_digests(job, envelope, run.project)
+    folder = _run_folder(envelope, run.project)
+    files = {} if reason else _output_digests(job, envelope, folder)
     checks = {
         "exit": reason is None,
         "outputs": bool(files),
@@ -313,11 +363,15 @@ def judge_run(job: Job, run: JobRun) -> Verdict:
             [_shown(name, BACKENDS) for name in names] if isinstance(names, list) else None
         ),
         "backend_mix": _mix(route),
-        "native_state": _shown(_mapping(route, "native").get("state"), NATIVE_STATES),
+        "native_state": _shown(mapping(route, "native").get("state"), NATIVE_STATES),
         "wall_s": round(run.process.wall_ns / 1e9, 3),
         "peak_rss_bytes": run.process.peak_rss_bytes,
+        "scratch_peak_files": run.temp.peak_files,
+        "captures": dict(run.captures),
     }
-    return Verdict(record, failed, envelope, files)
+    failed += temp_problems(run.temp, uses_scratch=job.uses_scratch)
+    failed += ("captures",) if SOURCE_VALUE in run.captures.values() else ()
+    return Verdict(record, failed, envelope, folder, files)
 
 
 # --- a serial run and its burst run -----------------------------------------------------------
@@ -337,6 +391,8 @@ def judge_job(job: Job, alone: Verdict, crowded: Verdict) -> dict[str, Any]:
         "id": job.id,
         "tier": job.tier,
         "mode": job.mode,
+        "project": job.project_folder,
+        "uses_scratch": job.uses_scratch,
         "expect_exit": job.expect_exit,
         "expect_route": job.expect_route,
         "expect_kernel": job.expect_kernel,
@@ -355,14 +411,17 @@ def results_document(
     concurrency: int,
     host: str,
     engine_version: str,
+    refusal_values: Mapping[str, int],
 ) -> dict[str, object]:
-    """The whole of `results.json`."""
+    """The whole of `results.json`. `refusal_values` counts, per tier, the source values that the
+    captured output was searched for."""
     return {
         "schema": 1,
         "host": host,
         "engine_version": engine_version,
         "seed": seed,
         "concurrency": concurrency,
+        "refusal_values": dict(sorted(refusal_values.items())),
         "passed": bool(jobs) and all(not job["failed"] for job in jobs),
         "jobs": list(jobs),
     }

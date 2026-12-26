@@ -1,0 +1,28 @@
+# Three linked tables from no source, 100,000 rows in all, CSV and Parquet out.
+version: 2
+global_settings: {seed: 7}
+sources: {}
+tables:
+  - name: patients
+    row_count: 1000
+    generate_columns:
+      - {name: Id, type: faker, faker_type: uuid4, unique: true}
+      - {name: FIRST, type: faker, faker_type: first_name}
+      - {name: LAST, type: faker, faker_type: last_name}
+      - {name: SSN, type: faker, faker_type: ssn}
+  - name: encounters
+    row_count: 9000
+    generate_columns:
+      - {name: Id, type: faker, faker_type: uuid4, unique: true}
+      - {name: PATIENT, type: reference, reference_table: patients, reference_column: Id}
+      - {name: TOTAL_CLAIM_COST, type: distribution, family: uniform, low: 10, high: 5000, output_type: decimal(2)}
+  - name: observations
+    row_count: 90000
+    generate_columns:
+      - {name: PATIENT, type: reference, reference_table: patients, reference_column: Id}
+      - {name: ENCOUNTER, type: reference, reference_table: encounters, reference_column: Id}
+      - {name: VALUE, type: distribution, family: uniform, low: 1, high: 200, output_type: decimal(1)}
+targets:
+  patients: {type: file, format: csv, path: ./patients.csv}
+  encounters: {type: file, format: parquet, path: ./encounters.parquet}
+  observations: {type: file, format: csv, path: ./observations.csv}
