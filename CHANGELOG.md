@@ -29,6 +29,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **`decoy ci check` with no argument names `.decoy-ci.yaml` when it cannot read it (QA-HEALTH-1).** A path you typed is still not shown.
 - **A zero-byte source is refused as an empty file (QA-EXIT-7).** `validate` and `run` name the table. The reason code and exit code do not change.
 - **A standard output that is closed or full exits 3 with one message (QA-EXIT-6).** **Breaking:** a reader that closed early gave exit 1, and a full disk gave `internal error`. The command still runs to its end, and a `decoy run` that published its files says that the output files are complete.
 - **A `decoy library` command refuses a `--library` that is not an existing folder (QA-EXIT-5).** **Breaking:** it exits 1, where `fsck` and `list` exited 0 and reported an empty library. `library path` still answers for a folder that does not exist yet.

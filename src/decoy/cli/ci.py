@@ -19,7 +19,7 @@ from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
 from decoy._safe_messages import FallbackText, checked_for_sink, fallback_text, render
 from decoy._version import __version__
 from decoy.ci import reporting
-from decoy.ci.contracts import MANIFEST_UNREADABLE_HINT, NOTE_TEXTS, SafeCiReport
+from decoy.ci.contracts import NOTE_TEXTS, SafeCiReport
 from decoy.ci.debug import DebugSink
 from decoy.ci.engine_logging import engine_logging_silenced
 from decoy.ci.manifest import ManifestError, load_manifest
@@ -31,8 +31,7 @@ from decoy.ci.runner import (
     unexpected_failure_report,
 )
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME
-from decoy.safe_url import NOT_SHOWN
-from decoy.ui.output import setup_output
+from decoy.ui.output import emit_error, setup_output
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
@@ -113,6 +112,25 @@ def _safe_target(raw: str, root: Path) -> Path:
     return final
 
 
+_DEFAULT_UNREADABLE = fallback_text(
+    "could not read the CI manifest .decoy-ci.yaml. Create it there or pass its path; "
+    "see `decoy ci --help`."
+)
+_TYPED_UNREADABLE = fallback_text(
+    "could not read the CI manifest (a location, not shown). Create it there or pass its path; "
+    "see `decoy ci --help`."
+)
+
+
+def _manifest_hint(err: ManifestError, manifest: str) -> SafeText | FallbackText | None:
+    """The stderr text for a manifest refusal, or None. A typed path is never shown; the default
+    name is a fixed word, so it is. The fixed
+    texts need no engine, so a missing manifest is reported even when it cannot load."""
+    if err.reason_code == "ci.manifest_unreadable":
+        return _DEFAULT_UNREADABLE if manifest == DEFAULT_MANIFEST else _TYPED_UNREADABLE
+    return None
+
+
 @ci_app.command(name="check", epilog=CHECK_EPILOG)
 def check(
     manifest: str = typer.Argument(
@@ -154,17 +172,17 @@ def check(
     staged-file literal scan. Findings carry rule ids, severities, fixed text, and
     repository-relative locations only. Exits with the existing Decoy exit integers.
     """
-    setup_output(False, quiet, verbose)
+    state = setup_output(False, quiet, verbose)
     to_stdout = output == "-"
 
     deferred: list[str] = []
     loaded = None
-    manifest_unreadable = False
+    manifest_hint: SafeText | FallbackText | None = None
     try:
         loaded = load_manifest(Path(manifest))
     except ManifestError as err:
         report = manifest_refusal(err)
-        manifest_unreadable = err.reason_code == "ci.manifest_unreadable"
+        manifest_hint = _manifest_hint(err, manifest)
     except Exception:
         # Nothing may escape as a traceback (Typer prints locals): the report is the output.
         report = unexpected_failure_report()
@@ -220,8 +238,8 @@ def check(
             )
 
     if not quiet:
-        if manifest_unreadable:
-            typer.echo(MANIFEST_UNREADABLE_HINT.format(path=NOT_SHOWN), err=True)
+        if manifest_hint is not None:
+            emit_error(state, "ci check", manifest_hint)
         machine_on_stdout = to_stdout and format_ in (ReportFormat.json, ReportFormat.sarif)
         if PRECOMMIT_NOTE in report.notes and not machine_on_stdout:
             typer.echo(NOTE_TEXTS[PRECOMMIT_NOTE], err=True)
