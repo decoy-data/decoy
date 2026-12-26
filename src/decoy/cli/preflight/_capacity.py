@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,18 @@ from decoy.cli.preflight._result import (
     PLAN_UNCOMPILABLE_CHECK,
     _PreflightAccumulator,
 )
+
+
+def _local_sources(raw: dict[str, Any], base_dir: Path) -> Iterator[tuple[object, Path | None]]:
+    """Each declared FILE-type source: its key and its path (None when it names none), resolved
+    against the pipeline's folder as `decoy run` resolves it."""
+    sources = raw.get("sources")
+    if not isinstance(sources, dict):
+        return
+    for key, src in sources.items():
+        if isinstance(src, dict) and (src.get("type") or "file") == "file":
+            text = src.get("path")
+            yield key, base_dir / str(text) if text else None
 
 
 def _file_sources_missing_on_disk(raw: dict[str, Any], base_dir: Path) -> bool:
@@ -29,19 +42,8 @@ def _file_sources_missing_on_disk(raw: dict[str, Any], base_dir: Path) -> bool:
     precondition is already known false is not swallowing a defect; it matches the
     non-file-source skip below.
     """
-    sources = raw.get("sources") or {}
-    if not isinstance(sources, dict):
-        return False
-    for src in sources.values():
-        if not isinstance(src, dict) or (src.get("type") or "file") != "file":
-            continue
-        path_str = src.get("path")
-        if not path_str:
-            return True
-        path = Path(path_str)
-        if not path.is_absolute():
-            path = base_dir / path
-        if not path.is_file():
+    for _key, path in _local_sources(raw, base_dir):
+        if path is None or not path.is_file():
             return True
         # Present but UN-OPENABLE counts too: a
         # permission-denied file opens-then-fails, and `estimate_job_capacity`
@@ -62,14 +64,8 @@ def _file_sources_missing_on_disk(raw: dict[str, Any], base_dir: Path) -> bool:
 
 def _empty_source(raw: dict[str, Any], base_dir: Path) -> str | None:
     """The declared key of the first local file source that holds no bytes, or None."""
-    sources = raw.get("sources")
-    if not isinstance(sources, dict):
-        return None
-    for key, src in sources.items():
-        if not isinstance(src, dict) or (src.get("type") or "file") != "file":
-            continue
-        path = base_dir / str(src.get("path") or "")
-        if path.is_file() and path.stat().st_size == 0:
+    for key, path in _local_sources(raw, base_dir):
+        if path is not None and path.is_file() and path.stat().st_size == 0:
             return str(key)
     return None
 

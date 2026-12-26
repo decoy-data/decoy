@@ -241,7 +241,8 @@ def source_empty(table: str) -> SafeText:
 
     return _typed(
         SafeText.literal_template(
-            "Cannot estimate capacity -- the source file of {table} is empty (0 bytes)",
+            "Cannot estimate capacity -- a source was not parsed, and the source file of {table} "
+            "is empty (0 bytes)",
             names={"table": name_slot(table)},
         )
     )
