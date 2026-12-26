@@ -1,0 +1,215 @@
+# A mask pipeline over the Synthea subset in this folder, with documented strategies only.
+#
+# Every column is listed, so a column that is not replaced says so. The source cells and this
+# file's strategies are what tests/e2e/synthea/ checks a run against. The run needs a mask secret:
+#   decoy run mask.yaml --mask-secret env:NAME
+#
+# The date_shift windows start at 1 day, because a shift of 0 days would leave a date unchanged.
+version: 2
+
+global_settings:
+  seed: 7
+
+sources:
+  organizations: {type: file, path: organizations.csv, format: csv, has_header: true}
+  providers: {type: file, path: providers.csv, format: csv, has_header: true}
+  payers: {type: file, path: payers.csv, format: csv, has_header: true}
+  patients: {type: file, path: patients.csv, format: csv, has_header: true}
+  encounters: {type: file, path: encounters.csv, format: csv, has_header: true}
+  conditions: {type: file, path: conditions.csv, format: csv, has_header: true}
+  medications: {type: file, path: medications.csv, format: csv, has_header: true}
+  observations: {type: file, path: observations.csv, format: csv, has_header: true}
+  procedures: {type: file, path: procedures.csv, format: csv, has_header: true}
+  immunizations: {type: file, path: immunizations.csv, format: csv, has_header: true}
+  allergies: {type: file, path: allergies.csv, format: csv, has_header: true}
+
+targets:
+  organizations: {type: file, path: masked/organizations.csv, format: csv}
+  providers: {type: file, path: masked/providers.csv, format: csv}
+  payers: {type: file, path: masked/payers.csv, format: csv}
+  patients: {type: file, path: masked/patients.csv, format: csv}
+  encounters: {type: file, path: masked/encounters.csv, format: csv}
+  conditions: {type: file, path: masked/conditions.csv, format: csv}
+  medications: {type: file, path: masked/medications.csv, format: csv}
+  observations: {type: file, path: masked/observations.csv, format: csv}
+  procedures: {type: file, path: masked/procedures.csv, format: csv}
+  immunizations: {type: file, path: masked/immunizations.csv, format: csv}
+  allergies: {type: file, path: masked/allergies.csv, format: csv}
+
+tables:
+  - name: organizations
+    columns:
+      - {name: Id, strategy: passthrough}
+      - {name: NAME, strategy: passthrough}
+      - {name: ADDRESS, strategy: passthrough}
+      - {name: CITY, strategy: passthrough}
+      - {name: STATE, strategy: passthrough}
+      - {name: ZIP, strategy: passthrough}
+      - {name: LAT, strategy: passthrough}
+      - {name: LON, strategy: passthrough}
+      - {name: PHONE, strategy: passthrough}
+      - {name: REVENUE, strategy: passthrough}
+      - {name: UTILIZATION, strategy: passthrough}
+  - name: providers
+    columns:
+      - {name: Id, strategy: passthrough}
+      - {name: ORGANIZATION, strategy: passthrough}
+      - {name: NAME, strategy: passthrough}
+      - {name: GENDER, strategy: passthrough}
+      - {name: SPECIALITY, strategy: passthrough}
+      - {name: ADDRESS, strategy: passthrough}
+      - {name: CITY, strategy: passthrough}
+      - {name: STATE, strategy: passthrough}
+      - {name: ZIP, strategy: passthrough}
+      - {name: LAT, strategy: passthrough}
+      - {name: LON, strategy: passthrough}
+      - {name: UTILIZATION, strategy: passthrough}
+  - name: payers
+    columns:
+      - {name: Id, strategy: passthrough}
+      - {name: NAME, strategy: passthrough}
+      - {name: ADDRESS, strategy: passthrough}
+      - {name: CITY, strategy: passthrough}
+      - {name: STATE_HEADQUARTERED, strategy: passthrough}
+      - {name: ZIP, strategy: passthrough}
+      - {name: PHONE, strategy: passthrough}
+      - {name: AMOUNT_COVERED, strategy: passthrough}
+      - {name: AMOUNT_UNCOVERED, strategy: passthrough}
+      - {name: REVENUE, strategy: passthrough}
+      - {name: COVERED_ENCOUNTERS, strategy: passthrough}
+      - {name: UNCOVERED_ENCOUNTERS, strategy: passthrough}
+      - {name: COVERED_MEDICATIONS, strategy: passthrough}
+      - {name: UNCOVERED_MEDICATIONS, strategy: passthrough}
+      - {name: COVERED_PROCEDURES, strategy: passthrough}
+      - {name: UNCOVERED_PROCEDURES, strategy: passthrough}
+      - {name: COVERED_IMMUNIZATIONS, strategy: passthrough}
+      - {name: UNCOVERED_IMMUNIZATIONS, strategy: passthrough}
+      - {name: UNIQUE_CUSTOMERS, strategy: passthrough}
+      - {name: QOLS_AVG, strategy: passthrough}
+      - {name: MEMBER_MONTHS, strategy: passthrough}
+  - name: patients
+    columns:
+      - {name: Id, strategy: hash, namespace: patient_ids}
+      - {name: BIRTHDATE, strategy: date_shift, namespace: patient_dates, provider_config: {min_days: 1, max_days: 30, date_format: "%Y-%m-%d"}}
+      - {name: DEATHDATE, strategy: date_shift, namespace: patient_dates, provider_config: {min_days: 1, max_days: 30, date_format: "%Y-%m-%d"}}
+      - {name: SSN, strategy: fpe, namespace: ssns, provider_config: {charset: digits}}
+      - {name: DRIVERS, strategy: fpe, namespace: drivers, provider_config: {charset: ALPHANUM}}
+      - {name: PASSPORT, strategy: redact}
+      - {name: PREFIX, strategy: passthrough}
+      - {name: FIRST, strategy: faker, provider: person_first_name}
+      - {name: LAST, strategy: faker, provider: person_last_name}
+      - {name: SUFFIX, strategy: passthrough}
+      - {name: MAIDEN, strategy: faker, provider: person_last_name}
+      - {name: MARITAL, strategy: passthrough}
+      - {name: RACE, strategy: passthrough}
+      - {name: ETHNICITY, strategy: passthrough}
+      - {name: GENDER, strategy: passthrough}
+      - {name: BIRTHPLACE, strategy: passthrough}
+      - {name: ADDRESS, strategy: faker, provider: address_street}
+      - {name: CITY, strategy: faker, provider: address_city}
+      - {name: STATE, strategy: passthrough}
+      - {name: COUNTY, strategy: passthrough}
+      - {name: ZIP, strategy: faker, provider: address_zip}
+      - {name: LAT, strategy: passthrough}
+      - {name: LON, strategy: passthrough}
+      - {name: HEALTHCARE_EXPENSES, strategy: passthrough}
+      - {name: HEALTHCARE_COVERAGE, strategy: passthrough}
+  - name: encounters
+    columns:
+      - {name: Id, strategy: hash, namespace: encounter_ids}
+      - {name: START, strategy: date_shift, namespace: encounter_dates, provider_config: {min_days: 1, max_days: 30, date_format: "%Y-%m-%dT%H:%M:%SZ"}}
+      - {name: STOP, strategy: date_shift, namespace: encounter_dates, provider_config: {min_days: 1, max_days: 30, date_format: "%Y-%m-%dT%H:%M:%SZ"}}
+      - {name: PATIENT, strategy: hash, namespace: patient_ids}
+      - {name: ORGANIZATION, strategy: passthrough}
+      - {name: PROVIDER, strategy: passthrough}
+      - {name: PAYER, strategy: passthrough}
+      - {name: ENCOUNTERCLASS, strategy: passthrough}
+      - {name: CODE, strategy: passthrough}
+      - {name: DESCRIPTION, strategy: passthrough}
+      - {name: BASE_ENCOUNTER_COST, strategy: passthrough}
+      - {name: TOTAL_CLAIM_COST, strategy: passthrough}
+      - {name: PAYER_COVERAGE, strategy: passthrough}
+      - {name: REASONCODE, strategy: passthrough}
+      - {name: REASONDESCRIPTION, strategy: passthrough}
+  - name: conditions
+    columns:
+      - {name: START, strategy: passthrough}
+      - {name: STOP, strategy: passthrough}
+      - {name: PATIENT, strategy: hash, namespace: patient_ids}
+      - {name: ENCOUNTER, strategy: hash, namespace: encounter_ids}
+      - {name: CODE, strategy: passthrough}
+      - {name: DESCRIPTION, strategy: passthrough}
+  - name: medications
+    columns:
+      - {name: START, strategy: passthrough}
+      - {name: STOP, strategy: passthrough}
+      - {name: PATIENT, strategy: hash, namespace: patient_ids}
+      - {name: PAYER, strategy: passthrough}
+      - {name: ENCOUNTER, strategy: hash, namespace: encounter_ids}
+      - {name: CODE, strategy: passthrough}
+      - {name: DESCRIPTION, strategy: passthrough}
+      - {name: BASE_COST, strategy: passthrough}
+      - {name: PAYER_COVERAGE, strategy: passthrough}
+      - {name: DISPENSES, strategy: passthrough}
+      - {name: TOTALCOST, strategy: passthrough}
+      - {name: REASONCODE, strategy: passthrough}
+      - {name: REASONDESCRIPTION, strategy: passthrough}
+  - name: observations
+    columns:
+      - {name: DATE, strategy: passthrough}
+      - {name: PATIENT, strategy: hash, namespace: patient_ids}
+      - {name: ENCOUNTER, strategy: hash, namespace: encounter_ids}
+      - {name: CODE, strategy: passthrough}
+      - {name: DESCRIPTION, strategy: passthrough}
+      - {name: VALUE, strategy: passthrough}
+      - {name: UNITS, strategy: passthrough}
+      - {name: TYPE, strategy: passthrough}
+  - name: procedures
+    columns:
+      - {name: DATE, strategy: passthrough}
+      - {name: PATIENT, strategy: hash, namespace: patient_ids}
+      - {name: ENCOUNTER, strategy: hash, namespace: encounter_ids}
+      - {name: CODE, strategy: passthrough}
+      - {name: DESCRIPTION, strategy: passthrough}
+      - {name: BASE_COST, strategy: passthrough}
+      - {name: REASONCODE, strategy: passthrough}
+      - {name: REASONDESCRIPTION, strategy: passthrough}
+  - name: immunizations
+    columns:
+      - {name: DATE, strategy: passthrough}
+      - {name: PATIENT, strategy: hash, namespace: patient_ids}
+      - {name: ENCOUNTER, strategy: hash, namespace: encounter_ids}
+      - {name: CODE, strategy: passthrough}
+      - {name: DESCRIPTION, strategy: passthrough}
+      - {name: BASE_COST, strategy: passthrough}
+  - name: allergies
+    columns:
+      - {name: START, strategy: passthrough}
+      - {name: STOP, strategy: passthrough}
+      - {name: PATIENT, strategy: hash, namespace: patient_ids}
+      - {name: ENCOUNTER, strategy: hash, namespace: encounter_ids}
+      - {name: CODE, strategy: passthrough}
+      - {name: DESCRIPTION, strategy: passthrough}
+
+relationships:
+  - parent: {table: patients, columns: [Id]}
+    children:
+      - {table: encounters, columns: [PATIENT]}
+      - {table: conditions, columns: [PATIENT]}
+      - {table: medications, columns: [PATIENT]}
+      - {table: observations, columns: [PATIENT]}
+      - {table: procedures, columns: [PATIENT]}
+      - {table: immunizations, columns: [PATIENT]}
+      - {table: allergies, columns: [PATIENT]}
+    orphan_policy: fail
+    namespace: patient_ids
+  - parent: {table: encounters, columns: [Id]}
+    children:
+      - {table: conditions, columns: [ENCOUNTER]}
+      - {table: medications, columns: [ENCOUNTER]}
+      - {table: observations, columns: [ENCOUNTER]}
+      - {table: procedures, columns: [ENCOUNTER]}
+      - {table: immunizations, columns: [ENCOUNTER]}
+      - {table: allergies, columns: [ENCOUNTER]}
+    orphan_policy: fail
+    namespace: encounter_ids

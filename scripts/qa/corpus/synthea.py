@@ -5,7 +5,11 @@
 The subset is a dependency-closed prefix, the usual way to cut a relational database down without
 breaking its joins (compare Jailer, PostgreSQL's `pg_sample` and `decoy subset`): take a fixed
 number of patients, walk down to their encounters and clinical rows, then walk up to every parent
-those rows name. Kept rows keep their source order and values; nothing is cleaned or rewritten.
+those rows name. Kept rows keep their source order and values; nothing is cleaned.
+
+Tier `t` is the one tier that is committed, so its clinical codes and terms are replaced
+(`neutralise`): the sample takes them from licensed catalogues. Every other tier stays on the node
+that built it and keeps the source values.
 
 The source is the corpus item `synthea-csv-apr2020` (Apache-2.0). Fetch it first with
 `scripts.qa.corpus.fetch`; this module downloads nothing. The zip is checked against the manifest
@@ -20,6 +24,7 @@ import argparse
 import csv
 import hashlib
 import io
+import re
 import sys
 import tomllib
 import zipfile
@@ -100,11 +105,12 @@ class Tier:
     patients: int
     encounter_cap: int | None  # the newest encounters kept per patient; None keeps all
     min_rows: int = 0  # refuse a subset with fewer rows in all
+    neutral: bool = False  # replace the catalogue codes and terms; a must for a committed tier
 
 
 # m and l: `patients` is the smallest count whose closure reaches `min_rows`.
 TIERS = {
-    "t": Tier(12, 8),
+    "t": Tier(12, 8, neutral=True),
     "s": Tier(8, 10),
     "m": Tier(19, None, 10_000),
     "l": Tier(236, None, 100_000),
@@ -254,11 +260,61 @@ def check_closure(tables: Tables, kept: Kept, tier: Tier) -> list[str]:
     return problems
 
 
-def _csv_bytes(frame: Frame, kept: set[int]) -> bytes:
+# Every column that holds text of a clinical catalogue, by name, and the prefix of its neutral form.
+# The other text columns hold names, places, dates and plain words such as `wellness`.
+CATALOGUE = {
+    "CODE": "C",
+    "REASONCODE": "C",
+    "DESCRIPTION": "term ",
+    "REASONDESCRIPTION": "term ",
+    "UNITS": "unit ",
+    "VALUE": "answer ",  # only a coded answer; a measured number is data and stays
+}
+_NUMBER = re.compile(r"-?\d+(\.\d+)?")
+
+
+def _neutral(column: str, value: str, seen: dict[str, dict[str, int]]) -> str:
+    prefix = CATALOGUE[column]
+    if not value or (column == "VALUE" and _NUMBER.fullmatch(value)):
+        return value
+    numbers = seen.setdefault(prefix, {})
+    number = numbers.setdefault(value, len(numbers) + 1)
+    if prefix == "C" and value.isdigit():
+        # Eight digits, so a numeric column stays numeric. No catalogue in the sample has a code of
+        # this form: most are shorter, and none of the long ones can end in `999`.
+        return f"9{number:04d}999"
+    return f"{prefix}{number:04d}"
+
+
+def neutralise(tables: Tables) -> Tables:
+    """Replace each catalogue code, term, unit and coded answer by a numbered neutral one.
+
+    The number is the place of the value in the order of first use, over the tables in registry
+    order, then rows, then columns. So equal values stay equal in every table, different ones stay
+    different, a code keeps its description, and a null stays null. Codes, terms, units and answers
+    are numbered apart.
+    """
+    seen: dict[str, dict[str, int]] = {}
+    return {
+        name: Frame(
+            frame.header,
+            [
+                [
+                    _neutral(column, value, seen) if column in CATALOGUE else value
+                    for column, value in zip(frame.header, row, strict=True)
+                ]
+                for row in frame.rows
+            ],
+        )
+        for name, frame in tables.items()
+    }
+
+
+def _csv_bytes(frame: Frame) -> bytes:
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(frame.header)
-    writer.writerows(frame.rows[at] for at in sorted(kept))
+    writer.writerows(frame.rows)
     return out.getvalue().encode("utf-8")
 
 
@@ -283,7 +339,13 @@ def build_subset(bundle: Path, sha256: str, tier: str, out: Path) -> dict[str, i
     counts = {name: len(rows) for name, rows in kept.items()}
     if sum(counts.values()) < rules.min_rows:
         raise SubsetRefused(f"tier {tier}: the bundle cannot reach {rules.min_rows} rows")
-    files = [(f"{name}.csv", counts[name], _csv_bytes(tables[name], kept[name])) for name in kept]
+    subset = {
+        name: Frame(tables[name].header, [tables[name].rows[at] for at in sorted(rows)])
+        for name, rows in kept.items()
+    }
+    if rules.neutral:
+        subset = neutralise(subset)
+    files = [(f"{name}.csv", counts[name], _csv_bytes(frame)) for name, frame in subset.items()]
     content = {name: body for name, _, body in files}
     content[SPEC_NAME] = _spec_text(tier, sha256, files).encode("utf-8")
     publish_private_dir(out, content)

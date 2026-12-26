@@ -10,8 +10,10 @@ construction. Anywhere else a correct run can land on another row's input value,
 would cry wolf:
 - `hash`, `tokenize`, `redact`: same-row plus exact-cell (the output equals no input cell of the
   column). an unpooled `faker` gets the same pair over marker inputs only; marker cells are ours, so a faker
-  value can never equal one by chance.
-- `date_shift`: same-row, plus `0 < |out - in| <= Rule.range` days.
+  value can never equal one by chance. `Rule.marked` says that every input of the column is such a
+  cell although it does not hold our marker (a Synthea name ends in a number).
+- `date_shift`: same-row, plus `0 < |out - in| <= Rule.range` days, and `out - in >= Rule.least`
+  when the window is not symmetric.
 - `fpe` and `faker` with `Rule.pool`: same-row, plus a swap check. A correct permutation of a
   domain lands in the input domain, so single hits prove nothing. On `SWAP_ROWS` or more non-null
   rows the column fails when 90 percent or more of it is made of its own input values (the
@@ -75,7 +77,9 @@ class Rule:
     entities: tuple[tuple[str, ...], ...] = field(default=())  # text_redact: entities per row
     allowed: tuple[object, ...] = field(default=())  # categorical, bucketize: the legal outputs
     range: int | None = None  # date_shift: the configured maximum shift, in days
+    least: int | None = None  # date_shift: the configured minimum shift, signed, when it matters
     pool: bool = False  # faker: the values come from a pool, so the swap check applies
+    marked: bool = False  # faker: no input of the column can be a faker value by chance
 
 
 def _needs(table: str, column: str, rule: Rule, source: Rows) -> None:
@@ -123,7 +127,7 @@ def check_cells(
         before = [r.get(column) for r in source]
         after = [r.get(column) for r in output]
         domain = {canonical(v) for v in before if v is not None}
-        if rule.strategy in MARKER_ONLY and not rule.pool:
+        if rule.strategy in MARKER_ONLY and not (rule.pool or rule.marked):
             domain = {c for c in domain if has_fragment(c, MARKER)}
         allowed = {canonical(a) for a in rule.allowed}
         mapping: dict[str, str] = {}
@@ -201,8 +205,11 @@ def _violation(
         return "same-row"
     if rule.strategy == "date_shift":
         was, now = _day(before), _day(after)
-        spread = abs((now - was).days) if was and now else None
-        return "" if spread is not None and 0 < spread <= (rule.range or 0) else "shift-range"
+        if was is None or now is None:
+            return "shift-range"
+        shift, most = (now - was).days, rule.range or 0
+        least = -most if rule.least is None else rule.least
+        return "" if shift and least <= shift <= most else "shift-range"
     if (
         rule.strategy in EXACT | MARKER_ONLY
         and not rule.pool

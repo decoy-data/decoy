@@ -140,9 +140,11 @@ Same input and tier give the same bytes. The builder writes to a staging folder 
 
 Messy values stay as Synthea gives them: empty `DEATHDATE`, empty `PREFIX` and `SUFFIX`, null `REASONCODE`, date and datetime columns side by side, numbers and text mixed in `observations.VALUE`. Nothing is cleaned.
 
+Tier `t` is committed, so its clinical codes, terms, units and coded answers are replaced by numbered neutral ones (decided 2026-12-26): the sample takes them from licensed catalogues. The number is the place of the value in the order of first use, so equal values stay equal, a code keeps its description and a null stays null. A test on the committed files allows only the neutral forms. Tiers `s`, `m` and `l` are never committed and keep the source values.
+
 ### 5.2 Where part A's data comes from (D-1)
 
-D-1 (a), decided 2026-12-16: commit tier `t` under `tests/fixtures/synthea_small/` with the Apache-2.0 licence text (`LICENSE`), a `NOTICE` (MITRE Synthea, the source URL, the bundle sha256, "derived subset, rows selected, values unchanged") and `subset.toml`. A test recomputes each file's sha256 against `subset.toml`, so a hand edit fails. `beta-program.md:125` gets one sentence: the derived test subset is the only corpus data in git. The CLI `NOTICE` gets one line that names the folder.
+D-1 (a), decided 2026-12-16: commit tier `t` under `tests/fixtures/synthea_small/` with the Apache-2.0 licence text (`LICENSE`), a `NOTICE` (MITRE Synthea, the source URL, the bundle sha256, "derived subset, rows selected, clinical codes and terms replaced") and `subset.toml`. A test recomputes each file's sha256 against `subset.toml`, so a hand edit fails. `beta-program.md:125` gets one sentence: the derived test subset is the only corpus data in git. The CLI `NOTICE` gets one line that names the folder.
 
 Why: tests stay offline and reproducible on CI, the Mac, the Dell and the Windows lane. About 1,500 CSV rows is about 300 KB. Apache-2.0 allows redistribution with the licence and notices kept. The engine already commits Synthea-derived terms.
 
