@@ -1,0 +1,18 @@
+# One table, CSV in and Parquet out.
+version: 2
+global_settings: {seed: 7}
+sources:
+  observations: {type: file, format: csv, has_header: true, path: ./observations.csv}
+tables:
+  - name: observations
+    columns:
+      - {name: DATE, strategy: passthrough}
+      - {name: PATIENT, strategy: hash, namespace: patient_ids}
+      - {name: ENCOUNTER, strategy: hash, namespace: encounter_ids}
+      - {name: CODE, strategy: passthrough}
+      - {name: DESCRIPTION, strategy: passthrough}
+      - {name: VALUE, strategy: passthrough}
+      - {name: UNITS, strategy: passthrough}
+      - {name: TYPE, strategy: passthrough}
+targets:
+  observations: {type: file, format: parquet, path: ./observations.parquet}
