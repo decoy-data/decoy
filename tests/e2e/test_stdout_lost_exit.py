@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 from tests.child_env import child_env
 from tests.e2e.delivery_sink._support import latest, project
@@ -132,3 +133,45 @@ def test_project_commands_on_a_full_device(tmp_path: Path, command: str) -> None
         else ["--project", str(_root), "project", "list"]
     )
     _assert_lost(_full_device(args))
+
+
+@full_disk
+@pytest.mark.parametrize("name", ["explain", "help", "version", "templates"])
+def test_an_ascii_stdout_on_a_full_device_exits_3(name: str, monkeypatch) -> None:
+    # Click then writes through the binary buffer under the text stream.
+    monkeypatch.setenv("PYTHONIOENCODING", "ascii")
+    monkeypatch.setenv("PYTHONUNBUFFERED", "1")
+    _assert_lost(_full_device(COMMANDS[name]))
+    assert _decoy(COMMANDS[name], subprocess.PIPE).returncode == 0
+
+
+def test_run_all_with_every_pipeline_delivered_says_the_files_are_complete(tmp_path: Path) -> None:
+    root, _yml = project(tmp_path)
+    done = _closed_reader(["--project", str(root), "run", "--all", "--no-native", "--json"])
+    _assert_lost(done)
+    assert COMPLETE in done.stderr
+
+
+@pytest.mark.parametrize("flags", [["--rows", "1"], ["--all", "--rows", "1"]])
+def test_a_preview_never_claims_complete_outputs(tmp_path: Path, flags: list[str]) -> None:
+    root, yml = project(tmp_path)
+    cfg = {
+        "version": 2,
+        "global_settings": {"seed": 3},
+        "tables": [
+            {
+                "name": "t",
+                "row_count": 3,
+                "generate_columns": [{"name": "id", "type": "sequence", "start": 1, "step": 1}],
+            }
+        ],
+        "targets": {"t": {"type": "file", "format": "csv", "path": "t.csv"}},
+    }
+    yml.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    args = ["--project", str(root), "run", "--no-native", "--json", *flags]
+    seen = _decoy(args, subprocess.PIPE)
+    assert seen.returncode == 0, seen.stdout + seen.stderr  # the preview itself works
+    done = _closed_reader(args)
+    _assert_lost(done)
+    assert COMPLETE not in done.stderr
+    assert latest(root) is None

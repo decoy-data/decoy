@@ -8,7 +8,6 @@ through `if __name__ == "__main__":`.
 import contextlib
 import copy
 import errno
-import io
 import sys
 from collections.abc import Callable, Iterable
 from pathlib import Path
@@ -464,19 +463,15 @@ def _debug_on() -> bool:
 def _settle(name: str) -> None:
     """Flush `sys.stdout` or `sys.stderr` now, so Python's flush at exit cannot fail.
 
-    A flush that failed (a full disk, a closed pipe) leaves the bytes in the buffer. Python
-    retries at exit, prints the OSError and exits 120. So the failed stream is closed (its
-    buffered bytes are dropped) and a memory buffer takes its place. The process is about to
-    exit with the crash code, and the dropped bytes are the output that could not be written
-    anyway.
+    A flush that failed (a full disk, a closed pipe) drops the stream (`drop_stream`). The
+    process is about to exit with the crash code, and the dropped bytes are the output that
+    could not be written anyway.
     """
     stream = getattr(sys, name)
     try:
         stream.flush()
     except OSError:
-        setattr(sys, name, io.StringIO())
-        with contextlib.suppress(Exception):
-            stream.close()
+        stdout_guard.drop_stream(name, stream)
 
 
 def _report_crash(name: str, *, command: str, json_: bool, verbose: bool, debug: bool) -> None:

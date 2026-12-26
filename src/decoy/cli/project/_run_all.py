@@ -162,6 +162,13 @@ def _record(name: str, returncode: int | None, payload: object) -> tuple[int, di
     }
 
 
+def _delivered(record: Mapping) -> bool:
+    """Whether a child's run result confirms its delivery. A preview delivers nothing."""
+    result = record.get("result")
+    delivery = result.get("delivery") if isinstance(result, dict) else None
+    return isinstance(delivery, dict) and delivery.get("outcome") == "delivered"
+
+
 def _summary_code(codes: Sequence[int]) -> int:
     return next(code for code in PRECEDENCE if code in codes)
 
@@ -235,7 +242,7 @@ def run_all(
         records.append(record)
         rows.append((entry.name, code, str(record.get("output_dir", "-"))))
     summary = _summary_code([code for _, code, _ in rows])
-    if summary == EXIT_OK:
+    if summary == EXIT_OK and all(_delivered(record) for record in records):
         stdout_guard.note_outputs_published()
     if state.mode is OutputMode.json:
         body: dict = {

@@ -11,7 +11,7 @@ import contextlib
 import io
 import sys
 from collections.abc import Iterator
-from typing import TextIO
+from typing import BinaryIO, TextIO
 
 from decoy._safe_messages import fallback_text
 from decoy.ui.output import emit_crash_text
@@ -56,6 +56,14 @@ class _Guard:
                     self.lost = True
         return len(text)
 
+    @property
+    def buffer(self) -> _BinaryGuard:
+        """The binary side, with the same record of losses: Click writes through it when the
+        text encoding is ASCII."""
+        if self.stream is None:
+            raise AttributeError("buffer")
+        return _BinaryGuard(self, self.stream.buffer)
+
     def flush(self) -> None:
         if self.stream is None or self.lost:
             return
@@ -84,18 +92,54 @@ class _Guard:
         return getattr(self.stream, name)
 
 
+class _BinaryGuard:
+    """The buffer under the guarded stream; a failed write counts against the same guard."""
+
+    def __init__(self, owner: _Guard, buffer: BinaryIO) -> None:
+        self.owner = owner
+        self.raw_buffer = buffer
+
+    def write(self, data: bytes) -> int:
+        # Click writes `""` to ask whether a stream is text: refuse it as a binary stream does.
+        if not isinstance(data, bytes | bytearray | memoryview):
+            raise TypeError("a bytes-like object is required")
+        if not self.owner.lost:
+            try:
+                return self.raw_buffer.write(data)
+            except OSError:
+                self.owner.lost = True
+        return len(data)
+
+    def flush(self) -> None:
+        if not self.owner.lost:
+            try:
+                self.raw_buffer.flush()
+            except OSError:
+                self.owner.lost = True
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self.raw_buffer, name)
+
+
+def drop_stream(name: str, stream: TextIO | None) -> None:
+    """Replace `sys.stdout` or `sys.stderr` with a memory buffer and close the failed stream.
+
+    It still holds the bytes it could not write. Left open, the interpreter's flush at exit
+    fails on them, prints the error and exits 120.
+    """
+    setattr(sys, name, io.StringIO())
+    if stream is not None:
+        with contextlib.suppress(Exception):
+            stream.close()
+
+
 def _finish(guard: _Guard) -> bool:
     """Flush, take the guard off, and report a loss. True when output was lost."""
     guard.flush()
     if not guard.lost:
         sys.stdout = guard.stream  # type: ignore[assignment]
         return False
-    # The stream still buffers the bytes it could not write. Close it, so the interpreter's own
-    # flush at exit cannot fail on them and change the exit code.
-    sys.stdout = io.StringIO()
-    if guard.stream is not None:
-        with contextlib.suppress(Exception):
-            guard.stream.close()
+    drop_stream("stdout", guard.stream)
     with contextlib.suppress(Exception):
         emit_crash_text(_LOST_AFTER_PUBLISH if _published else _LOST, hint=_HINT)
     with contextlib.suppress(Exception):

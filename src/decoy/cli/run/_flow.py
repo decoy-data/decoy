@@ -356,6 +356,6 @@ def _phases(ctx: RunContext) -> None:
         state=ctx.state,
     )
 
-    if ctx._sink is not None and ctx._sink.settled() and not sample_discarded(ctx):
+    if ctx._sink is not None and ctx._sink.confirmed and not sample_discarded(ctx):
         stdout_guard.note_outputs_published()
     _render.finish(ctx, disclosure)
