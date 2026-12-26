@@ -182,5 +182,5 @@ names (open question).
 
 ## Branch dispositions
 
-Row: REPO-CLEANUP (`docs/roadmap/groups/health.md`). Which branches stay until a maintainer releases
+Row: REPO-CLEANUP (closed 2026-12-26). Which branches stay until a maintainer releases
 them is recorded in the private companion repo, where the branch tools read it.
