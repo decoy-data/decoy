@@ -38,25 +38,24 @@ _INTEGRITY_EPILOG = """\
 Examples:
 
   decoy report integrity masked.csv --source source.csv
-    Run all three post-mask checks (residual_pii + fk_preservation +
-    policy_validation) against a masked file with its pre-mask
-    baseline as ground truth. Render a Rich findings table.
+    Look for residual PII in a masked file and render a Rich findings
+    table. Without --config no column is compared with the source, and no
+    policy or foreign key check has anything to do.
 
   decoy report integrity masked.csv --source source.csv --config pipeline.yaml
-    Same, but load the pipeline YAML so policy_validation can
-    compare against the configured masks. Without --config the
-    runner still produces residual_pii findings; policy_validation
-    is reduced to "no config provided" notes.
+    Also load the pipeline YAML and run all three post-mask checks
+    (residual_pii + fk_preservation + policy_validation). The files are
+    checked as the first table the config declares.
 
   decoy report integrity masked.csv --source source.csv --json > report.json
     Pipe the full integrity report JSON for downstream tooling.
 
   decoy report integrity masked.csv --source source.csv --output report.json
-    Write JSON to file + render a Rich summary on stderr.
+    Write JSON to file + render a Rich summary on stdout.
 
 Exit codes: 0 clean (no fail/error findings); 4 EXIT_FINDINGS (one
-or more fail-severity findings); 1 EXIT_INPUT for missing files;
-3 EXIT_RUNTIME for unexpected exceptions.
+or more fail or error findings); 1 EXIT_INPUT for missing files;
+3 EXIT_RUNTIME for a config the schema refuses or an unexpected exception.
 
 See also: decoy report verify, decoy report fidelity, decoy explain exit-codes.
 """
@@ -101,9 +100,9 @@ def _integrity(
         None,
         "--config",
         help=(
-            "Optional pipeline file (.yaml or .decoy), or a pipeline name. When passed, "
-            "policy_validation can compare against the configured masks. Without it the runner "
-            "still produces residual_pii + fk_preservation findings."
+            "Optional pipeline file (.yaml or .decoy), or a pipeline name. When passed, the "
+            "files are checked as its first table, against the configured masks. Without it "
+            "only the residual PII detectors have anything to check."
         ),
     ),
     out: Path | None = typer.Option(
@@ -111,7 +110,7 @@ def _integrity(
         "--output",
         "-o",
         help=(
-            "Write the integrity report JSON to this path. The Rich table still renders to stderr."
+            "Write the integrity report JSON to this path. The Rich table still renders to stdout."
         ),
     ),
     allow_source_mismatch: bool = typer.Option(
@@ -139,15 +138,18 @@ def _integrity(
     Runs the three post-mask check buckets (residual_pii, fk_preservation,
     policy_validation) that `post_scan: {integrity: true}` runs inside a
     pipeline; this verb runs the same checks standalone. With --config it also
-    compares every masked column with the source: a source cell left under
-    redact fails, under another masking strategy it warns.
+    compares the masked columns of the config's first table with the source:
+    a source cell left under redact fails, under another masking strategy it
+    warns. Redact on a foreign key child, on a composite column or with a
+    `when` condition only warns. Without --config nothing is compared with the
+    source.
 
     Distinct from `report verify` (manifest fingerprint-drift): integrity is
     post-mask residual-PII / FK / policy on a masked file plus --source.
 
-    Exit codes: 0 clean; 4 EXIT_FINDINGS on any fail-severity finding;
-    1 EXIT_INPUT for missing files; 3 EXIT_RUNTIME for unexpected
-    exceptions.
+    Exit codes: 0 clean; 4 EXIT_FINDINGS on any fail or error finding;
+    1 EXIT_INPUT for missing files; 3 EXIT_RUNTIME for a config the schema
+    refuses or an unexpected exception.
     """
     from decoy.ui.table import make_table
 

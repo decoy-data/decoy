@@ -33,9 +33,10 @@ Examples:
     table_deltas when the output files were present.
 
   decoy report diff a.json b.json --require-data
-    Hard-fail (exit 1) if any referenced output file is missing, instead of
-    degrading to manifest-level only. For scripted callers that need the
-    data-level comparison to have run.
+    Hard-fail (exit 1) if an output file of a table that both manifests list
+    cannot be read, instead of degrading to manifest-level only. A table that
+    only one manifest lists counts as a difference (exit 4), even if its file
+    is gone.
 
 What diff compares at the MANIFEST level (always):
   - Pipeline fingerprint change.
@@ -49,14 +50,19 @@ What diff compares at the DATA level (when output files exist):
   - Per column: null-count delta, unique-count delta.
 
 What diff does NOT compare:
-  - Raw row or cell values (never -- evidence-safe by design).
+  - Raw row or cell values (never -- evidence-safe by design). Two files with
+    different values can have the same counts.
+  - Other manifest fields, such as the engine version, CLI version or key label.
+  - The files against their recorded fingerprints: use `decoy report verify`.
   - Platform-managed state, audit logs, or remote job history.
 
-Exit codes: 0 no differences; 4 differences (at either level); 1 for a manifest
-that cannot be read, or missing data under --require-data.
+Exit codes: 0 no difference in what was compared; 4 differences (at either
+level); 1 for a manifest that cannot be read, or missing data under
+--require-data.
 
 Missing output files are a NOTE, not a failure: the manifest-level comparison
-still runs. Pass --require-data to restore the strict hard-fail.
+still runs, so exit 0 then says nothing about the data. --json reports it as
+data_level "skipped". Pass --require-data to restore the strict hard-fail.
 
 Methodology: pandas.Series.nunique() / .isnull().sum() for column-level
 counts (pandas v2.x). No novel statistical method is used.
@@ -82,8 +88,8 @@ def _diff(
         False,
         "--require-data",
         help=(
-            "Hard-fail (EXIT_INPUT) when a referenced output file is missing, "
-            "instead of degrading to manifest-level only."
+            "Hard-fail (EXIT_INPUT) when an output file of a table that both manifests list "
+            "cannot be read, instead of degrading to manifest-level only."
         ),
     ),
     json_: bool = typer.Option(False, "--json", help="Emit structured JSON."),
@@ -105,8 +111,8 @@ def _diff(
     EVIDENCE-SAFE: only aggregate counts are reported -- no raw values.
     Reads only the files it is given; never connects to a server or catalog.
 
-    Exit codes: 0 no differences; 4 differences; 1 bad manifest, or missing
-    data under --require-data.
+    Exit codes: 0 no difference in what was compared; 4 differences; 1 bad
+    manifest, or missing data under --require-data.
     """
     state = setup_output(json_, quiet, verbose)
 

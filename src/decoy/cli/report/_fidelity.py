@@ -71,7 +71,8 @@ Examples:
 
 Exit codes: 0 pass (or warn without --fail-on-warning); 4 EXIT_FINDINGS
 when the policy verdict is fail, or warn with --fail-on-warning set;
-1 EXIT_INPUT for bad input (missing columns, unreadable CSV, bad flags).
+1 EXIT_INPUT for bad input (missing columns, unreadable CSV, a bad flag
+value); 2 for an unknown flag.
 
 See also: decoy report integrity, decoy fit, decoy run.
 """
