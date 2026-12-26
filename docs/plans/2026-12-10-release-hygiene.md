@@ -1,10 +1,10 @@
-Status: plan
+Status: record
 
 # RELEASE-HYGIENE: a clean public main in both repos
 
 Rules consulted: dev-rules `README.md`, `00-universal.md`, `risk-and-exceptions.md`, `development-loop.md` (PLAN), `cross-cutting-concerns.md`, `documentation.md`, `destructive-operations.md`, `proportionality.md`, `reuse-first.md`, `scope-discipline.md`, `testing.md` (Test depth), `workspace-and-vcs.md` (commit messages)
 
-Row: RELEASE-HYGIENE in `docs/roadmap/groups/release.md` (branch `docs/roadmap-rows-1210`). Date: 2026-12-10. Revision 2 records the settled decisions in section 20. Bases: CLI `origin/main` `99a96e34`, engine `origin/main` as fetched on 2026-12-10. Repos: `C:` is `decoy-data/decoy`, `E:` is `decoy-data/decoy-engine`. Both are public.
+Row: RELEASE-HYGIENE, closed 2026-12-25 (see `docs/RECENTLY-SHIPPED.md`). Date: 2026-12-10. Revision 2 records the settled decisions in section 20. Bases: CLI `origin/main` `99a96e34`, engine `origin/main` as fetched on 2026-12-10. Repos: `C:` is `decoy-data/decoy`, `E:` is `decoy-data/decoy-engine`. Both are public.
 
 The marker list and the denied paths have one home, `ci/hygiene.toml`. This file does not repeat them, so it calls the agent tools "the primary tool" and "the second tool", and their root instruction files "the two instruction files".
 

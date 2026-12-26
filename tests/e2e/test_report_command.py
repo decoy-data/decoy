@@ -239,8 +239,8 @@ def test_report_compare_detects_changed_pipeline_fingerprint(tmp_path: Path) -> 
 
     result = runner.invoke(app, ["report", "diff", str(evidence_path), str(evidence_path2)])
 
-    assert result.exit_code == 0, (
-        f"Expected exit 0; got {result.exit_code}. Output:\n{result.output}"
+    assert result.exit_code == 4, (
+        f"Expected exit 4; got {result.exit_code}. Output:\n{result.output}"
     )
     output = result.output.lower()
     assert "pipeline" in output and (
@@ -269,8 +269,8 @@ def test_report_compare_json_output(tmp_path: Path) -> None:
         app, ["report", "diff", str(evidence_path), str(evidence_path2), "--json"]
     )
 
-    assert result.exit_code == 0, (
-        f"Expected exit 0; got {result.exit_code}. Output:\n{result.output}"
+    assert result.exit_code == 4, (
+        f"Expected exit 4; got {result.exit_code}. Output:\n{result.output}"
     )
     data = _json.loads(result.stdout)
     assert "pipeline_fingerprint_changed" in data

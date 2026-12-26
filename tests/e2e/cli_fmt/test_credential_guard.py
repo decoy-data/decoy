@@ -297,9 +297,9 @@ def test_diff_warnings_and_unreadable_output(tmp_path: Path) -> None:
         path.write_text(json.dumps(manifest), encoding="utf-8")
         paths.append(str(path))
     args = ["report", "diff", *paths]
-    human = _run(args, 0, tmp_path)
+    human = _run(args, 4, tmp_path)
     assert "warning(s) added" in human and "warning(s) removed" in human
-    doc = json.loads(_run([*args, "--json"], 0, tmp_path))
+    doc = json.loads(_run([*args, "--json"], 4, tmp_path))
     assert doc["data_level"] == "skipped" and "//long.example" in doc["missing_files"]
     for field in ("warnings_added", "warnings_removed"):
         assert doc[field] == [
@@ -366,7 +366,7 @@ def ab_manifests(tmp_path: Path) -> tuple[Path, Path]:
 def test_a3_two_manifests_reach_no_output_and_show_the_safe_table(tmp_path: Path) -> None:
     a, b = ab_manifests(tmp_path)
     routes = [
-        (["report", "diff", str(a), str(b), *args[4:]], code, w)
+        (["report", "diff", str(a), str(b), *args[4:]], 4, w)
         if args[1] == "diff"
         else (args, code, w)
         for args, code, w in _reader_routes(b, tmp_path, 0)

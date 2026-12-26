@@ -1,6 +1,6 @@
 # DPS-CLI: rewire `decoy fit` to the typed-carrier DP API
 
-Status: PLAN v2 (revised 2026-07-24) — build-ready.
+Status: record, v2 (revised 2026-07-24), built.
 Roadmap item: cross-repo ROADMAP §DPS, loop item 2 (CLI half; platform scoped separately, decided 2026-07-24).
 
 ## Context
@@ -70,7 +70,7 @@ The command has two modes: non-DP (`compute_distribution_snapshot`,
 - `--epsilon` **requires** `--delta` AND at least one carrier declaration; an
   epsilon with nothing declared releases nothing and is a usage error.
 
-### D1 — How the operator declares `column_schema` [CAM]
+### D1 — How the operator declares `column_schema`
 
 The engine's stance (and the repo memory "user picks PII type per field; never
 propose pipelines") is explicit per-field choice, no silent auto-classification.

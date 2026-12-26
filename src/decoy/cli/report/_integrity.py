@@ -19,6 +19,7 @@ from decoy.cli._sources import (
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.gate import config_failure_text
 from decoy.cli.io import pipeline_option, report_dest, resolve_pipeline
+from decoy.cli.report._identity import source_identity_findings
 from decoy.cli.report._shared import _write_out
 from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text
 from decoy.ui.output import (
@@ -137,7 +138,9 @@ def _integrity(
 
     Runs the three post-mask check buckets (residual_pii, fk_preservation,
     policy_validation) that `post_scan: {integrity: true}` runs inside a
-    pipeline; this verb runs the same checks standalone.
+    pipeline; this verb runs the same checks standalone. With --config it also
+    compares every masked column with the source: a source cell left under
+    redact fails, under another masking strategy it warns.
 
     Distinct from `report verify` (manifest fingerprint-drift): integrity is
     post-mask residual-PII / FK / policy on a masked file plus --source.
@@ -225,6 +228,20 @@ def _integrity(
             detectors=detectors,
         )
         report["config_sha256"] = config_sha
+        if config_path is not None:
+            before = read_report_source(source, config_dict, source_dir, gated, as_text=True)
+            after = read_report_source(masked, {}, Path.cwd(), as_text=True)
+            unmasked = source_identity_findings(
+                {str(name): before[name].tolist() for name in before.columns},
+                {str(name): after[name].tolist() for name in after.columns},
+                table_name,
+                config_dict,
+                report.get("residual_pii") or [],
+            )
+            report["residual_pii"] = [*(report.get("residual_pii") or []), *unmasked]
+            for finding in unmasked:
+                key = f"{finding['severity']}_count"
+                report[key] = int(report.get(key) or 0) + 1
 
         target = report_dest("integrity", masked, ref, out)
         written = _write_out(state, target, _json.dumps(report, indent=2))

@@ -1,10 +1,10 @@
-Status: plan
+Status: record
 
 # REPO-CLEANUP: branches, rows and docs cleaned before launch
 
 Rules consulted: dev-rules `README.md`, `00-universal.md`, `risk-and-exceptions.md`, `development-loop.md` (PLAN), `destructive-operations.md`, `proportionality.md`, `reuse-first.md`, `scope-discipline.md`, `documentation.md`, `workspace-and-vcs.md` (commit messages), `testing.md` (Test depth)
 
-Row: REPO-CLEANUP in `docs/roadmap/groups/health.md:23`. Date: 2026-12-16. Revision 3 incorporates the review of `184711f3` and retains the first review’s fixes. Bases: CLI `origin/main` `4f4b4ed3`, engine `origin/main` `abbac56a6`. Repos: `C:` is `decoy-data/decoy`, `E:` is `decoy-data/decoy-engine`. Both are public.
+Row: REPO-CLEANUP, closed 2026-12-26 (see `docs/RECENTLY-SHIPPED.md`). Date: 2026-12-16. Bases: CLI `origin/main` `4f4b4ed3`, engine `origin/main` `abbac56a6`. Repos: `C:` is `decoy-data/decoy`, `E:` is `decoy-data/decoy-engine`. Both are public.
 
 ## 1. The row
 

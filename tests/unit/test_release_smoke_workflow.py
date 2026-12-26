@@ -738,10 +738,10 @@ def _mutate(text: str, old: str, new: str) -> str:
     return text.replace(old, new)
 
 
-_ENGINE_BASH = '.smoke/bin/pip install "git+https://github.com/decoy-data/decoy-engine@v0.28.21"'
+_ENGINE_BASH = '.smoke/bin/pip install "git+https://github.com/decoy-data/decoy-engine@v0.28.22"'
 _ENGINE_PS = (
     "Step { .\\.smoke\\Scripts\\pip.exe install "
-    '"git+https://github.com/decoy-data/decoy-engine@v0.28.21" }'
+    '"git+https://github.com/decoy-data/decoy-engine@v0.28.22" }'
 )
 _RUN_BASH = "../.smoke/bin/decoy run --no-native pipeline.yaml"
 _RUN_PS = "Step { ..\\.smoke\\Scripts\\decoy.exe run --no-native pipeline.yaml }"
@@ -814,7 +814,7 @@ def test_runbook_guards_reject_a_broken_cell(language: str, name: str, old: str,
 
 
 def test_runbook_engine_spec_drift_is_rejected() -> None:
-    text = RUNBOOK.read_text(encoding="utf-8").replace("@v0.28.21", "@v0.0.0")
+    text = RUNBOOK.read_text(encoding="utf-8").replace("@v0.28.22", "@v0.0.0")
     assert _bash_problems(text, _engine_spec())
     assert _powershell_problems(text, _engine_spec())
 

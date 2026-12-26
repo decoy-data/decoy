@@ -483,6 +483,7 @@ def build_topics(transforms_body: Callable[[], str]) -> dict[str, Topic]:
                 "      preservation failures), the post-scan gate withheld a\n"
                 "      run's output, or `pre_scan: {on_findings: fail}` found a\n"
                 "      flagged column that is not masked (no masked output is published).\n"
+                "      `decoy report diff` exits 4 when the two runs differ.\n"
                 "      The fix is in the data being checked, not\n"
                 "      in the CLI invocation. Pattern source:\n"
                 "      semgrep's exit-code split.\n"

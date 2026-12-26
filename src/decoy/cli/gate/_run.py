@@ -17,6 +17,7 @@ from decoy._safe_messages import (
     checked,
     loc_text,
     message_of,
+    render,
     store_text,
     token_text,
 )
@@ -75,6 +76,7 @@ class PreRunCheckError(Exception):
         code: str | None,
         extra: str | None,
         messages: list[ErrorContext],
+        summary_code: str | None = None,
     ) -> None:
         # The run sink reads the typed text back with `message_of`; `str(exc)` reads the same.
         store_text(self, summary, site="gate.refusal")
@@ -85,6 +87,9 @@ class PreRunCheckError(Exception):
         self.code = code
         self.extra = extra
         self.messages = messages
+        # The first finding's code, for the human line of a summary. JSON carries it in
+        # `messages`, so the envelope's own `code` is unchanged.
+        self.summary_code = summary_code
 
     @classmethod
     def from_findings(cls, findings: list[GateFinding]) -> PreRunCheckError:
@@ -122,6 +127,7 @@ class PreRunCheckError(Exception):
             )
         return cls(
             _summary(len(errors), first),
+            summary_code=str(first.code),
             exit_code=exit_code,
             error_kind=error_kind,
             code=code,
@@ -154,13 +160,16 @@ def _summary(count: int, first: GateFinding) -> SafeText:
         if first.location
         else SafeText.const("")
     )
+    # A summary that ends its own sentence gets no second period.
+    closed = not first.location and render(head).endswith(".")
+    stop = SafeText.const("") if closed else SafeText.const(".")
     return cast(
         "SafeText",
         SafeText.literal_template(
-            "{count} error(s) found before the run; first: {head}{where}. "
+            "{count} error(s) found before the run; first: {head}{where}{stop} "
             "Run `decoy validate CONFIG` for the full report.",
             counts={"count": count_slot(count)},
-            texts={"head": head, "where": place},
+            texts={"head": head, "where": place, "stop": stop},
         ),
     )
 

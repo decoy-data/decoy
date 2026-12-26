@@ -73,8 +73,8 @@ runtime failure to a different alert."""
 
 EXIT_FINDINGS: int = 4
 """The CLI ran cleanly but found data issues. Used by data-validation /
-integrity verbs (`decoy report integrity` is the first; future verbs that
-audit data rather than execute it will reuse this code). The fix is in the
+integrity verbs (`decoy report integrity` is the first; `decoy report diff` uses it
+when the two runs differ). The fix is in the
 data being checked, not in the CLI or the user's invocation. Pattern source:
 semgrep's exit-code split (0 pass, 1 findings, 2 error). Distinct from
 EXIT_INPUT (the user gave bad input) and EXIT_RUNTIME (the CLI crashed)."""
@@ -91,9 +91,11 @@ Which refusals count is the engine's call: `decoy_engine.errors.CAPACITY_REASON_
 Today that set holds `out_of_core_fanin_exceeds_budget`, `out_of_core_insufficient_memory`,
 `out_of_core_faker_pool_budget_exceeded`, `out_of_core_reorder_budget_too_small`,
 `pool_exceeds_cache_budget`, `generation_budget_exceeded`, `nonfk_full_frame_capacity_exceeded`,
-`isolated_readback_capacity_exceeded`, `fk_sequential_capacity_exceeded`, `process_out_of_memory` and `isolated_worker_out_of_memory`; a bare `MemoryError` also exits 5. The engine lists every
-other budget or capacity code with the reason it is not capacity (a rejected setting, disk or
-quota, a routing refusal, a different limit) and those keep their usual exit.
+`isolated_readback_capacity_exceeded`, `fk_sequential_capacity_exceeded`, `process_out_of_memory`
+and `isolated_worker_out_of_memory`; a bare `MemoryError`, an `OSError` with `ENOMEM` or
+DuckDB's own out-of-memory error also exits 5. The engine lists every other budget or capacity
+code with the reason it is not capacity (a rejected setting, disk or quota, a routing refusal, a
+different limit) and those keep their usual exit.
 
 `nonfk_full_frame_capacity_exceeded` is the engine's refusal of a large job with
 no foreign keys whose resident fit is over the memory ceiling. Give the job more memory or a
@@ -231,8 +233,8 @@ def exit_code_for(exc: BaseException) -> int:
 
     A pure function of the exception's type and code. Categories: a pre-run gate refusal keeps
     its own 1 or 5; a capacity refusal (an engine error whose code is in the engine's capacity
-    set, or a bare `MemoryError`) is 5; a config file that cannot be read as a mapping
-    (`ConfigFileError`), an engine `EnvFlagError`, the usage types of `decoy run` and a
+    set, or a memory error of the host, Arrow or DuckDB) is 5; a config file that cannot be read as a
+    mapping (`ConfigFileError`), an engine `EnvFlagError`, the usage types of `decoy run` and a
     `unique` generate column the data cannot satisfy are 1; `fit`'s differential-privacy
     errors are 3 for a provenance refusal and a budget schedule mismatch and 1 for the rest;
     a blocking post-scan finding (`PostScanBlockedError`) is 4 and an existing vault (`vault_exists`) is 1;

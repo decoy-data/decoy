@@ -1926,7 +1926,9 @@ Verify a masked file&#x27;s integrity against its pre-mask source.
 
 Runs the three post-mask check buckets (residual_pii, fk_preservation,
 policy_validation) that `post_scan: {integrity: true}` runs inside a
-pipeline; this verb runs the same checks standalone.
+pipeline; this verb runs the same checks standalone. With --config it also
+compares every masked column with the source: a source cell left under
+redact fails, under another masking strategy it warns.
 
 Distinct from `report verify` (manifest fingerprint-drift): integrity is
 post-mask residual-PII / FK / policy on a masked file plus --source.
@@ -1997,6 +1999,9 @@ which restores the strict hard-fail.
 EVIDENCE-SAFE: only aggregate counts are reported -- no raw values.
 Reads only the files it is given; never connects to a server or catalog.
 
+Exit codes: 0 no differences; 4 differences; 1 bad manifest, or missing
+data under --require-data.
+
 **Usage**:
 
 ```console
@@ -2047,6 +2052,9 @@ What diff compares at the DATA level (when output files exist):
 What diff does NOT compare:
   - Raw row or cell values (never -- evidence-safe by design).
   - Platform-managed state, audit logs, or remote job history.
+
+Exit codes: 0 no differences; 4 differences (at either level); 1 for a manifest
+that cannot be read, or missing data under --require-data.
 
 Missing output files are a NOTE, not a failure: the manifest-level comparison
 still runs. Pass --require-data to restore the strict hard-fail.

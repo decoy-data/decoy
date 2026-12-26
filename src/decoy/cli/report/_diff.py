@@ -8,7 +8,7 @@ from typing import Any
 import typer
 
 from decoy.cli.evidence import digest_preview
-from decoy.cli.exit_codes import EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT
 from decoy.cli.report._compare import compare_data, compare_manifests
 from decoy.cli.report._shared import _load_manifest
 from decoy.safe_url import DisplayCopy, display_path, display_safe
@@ -51,6 +51,9 @@ What diff compares at the DATA level (when output files exist):
 What diff does NOT compare:
   - Raw row or cell values (never -- evidence-safe by design).
   - Platform-managed state, audit logs, or remote job history.
+
+Exit codes: 0 no differences; 4 differences (at either level); 1 for a manifest
+that cannot be read, or missing data under --require-data.
 
 Missing output files are a NOTE, not a failure: the manifest-level comparison
 still runs. Pass --require-data to restore the strict hard-fail.
@@ -101,6 +104,9 @@ def _diff(
 
     EVIDENCE-SAFE: only aggregate counts are reported -- no raw values.
     Reads only the files it is given; never connects to a server or catalog.
+
+    Exit codes: 0 no differences; 4 differences; 1 bad manifest, or missing
+    data under --require-data.
     """
     state = setup_output(json_, quiet, verbose)
 
@@ -155,6 +161,10 @@ def _diff(
             )
         raise typer.Exit(code=EXIT_INPUT)
 
+    manifest_changed = manifest_diff["any_change"]
+    data_changed = bool(data_available and data_result and data_result["any_data_change"])
+    differs = bool(manifest_changed or data_changed)
+
     # --- JSON envelope: manifest-level fields always, data-level when ran ---
     if state.mode is OutputMode.json:
         payload: dict[str, Any] = {
@@ -176,15 +186,14 @@ def _diff(
             if data_dep_error or refused:
                 payload["data_note"] = data_dep_error or refused
         emit_json(state, payload)
+        _exit_on_difference(differs)
         return
 
     if state.mode is OutputMode.quiet:
+        _exit_on_difference(differs)
         return
 
     # --- Human-readable: manifest level first, then data level ---
-    manifest_changed = manifest_diff["any_change"]
-    data_changed = bool(data_available and data_result and data_result["any_data_change"])
-
     if not manifest_changed and not data_changed:
         state.console.print(
             success("ok"),
@@ -244,6 +253,13 @@ def _diff(
             f"data-level comparison skipped: {note}; reported manifest-level "
             "only. Pass --require-data to hard-fail instead.",
         )
+    _exit_on_difference(differs)
+
+
+def _exit_on_difference(differs: bool) -> None:
+    """EXIT_FINDINGS when the two runs differ, so a CI step can gate on the code."""
+    if differs:
+        raise typer.Exit(code=EXIT_FINDINGS)
 
 
 def _refusal_text(refusals: list[list[str]]) -> str | None:
