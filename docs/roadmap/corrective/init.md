@@ -8,7 +8,7 @@ Themes (added 2026-12-11; the counts come from keyword matching, so read them as
 
 1. Post-scan gate modes and coverage: about 21 items, imp H, size M. One gate-mode resolver so every route (plain run, source loader, no sink) applies the same findings mode. Write the quarantine file only after the gate passes. A gate that cannot run must fail the run, not pass it. Order: see the [placement table](../releases-1x/section-5.md#corrective-themes-placed-elsewhere).
 2. Starter inference and key strategy: about 16 items, imp M, size M. Init is a best-effort scaffold, so fix only wrong suggestions: run the shape check before the eligibility gate, and flag 16-digit card columns. Order: see the [placement table](../releases-1x/section-5.md#corrective-themes-placed-elsewhere).
-3. Rule files: about 10 items, imp M, size S. Small polish on error locations and slugs. Do it inside the INIT-RULES row before 1.1 ships it.
+3. Rule files: about 10 items, imp M, size S. Small polish on error locations and slugs. Do it inside the INIT-RULES row before 0.1.1 ships it.
 4. Scan set and saved-scan format: about 5 items, imp L, size S. Tighten the version pattern and the legacy saved-scan check. Order: see the [placement table](../releases-1x/section-5.md#corrective-themes-placed-elsewhere).
 5. Single notes: about 11 items, imp L, size S each. Notes that fit no theme. Fix each one when its file is next touched, or close it as a record.
 

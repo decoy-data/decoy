@@ -2,16 +2,16 @@ Status: plan
 
 # Release 1.2a: secret stores and parameters (rows 83, PIPE-PARAMS with RUN-PARAMS, CLIENT-KEYS parts 1 and 2)
 
-Release split: superseded (decided 2026-12-11), re-plan pending. PIPE-PARAMS moved from 1.2 to 1.1. This
-plan was written for one release, so its parameter slices do not fit 1.1 as written:
+Release split: superseded (decided 2026-12-11), re-plan pending. PIPE-PARAMS moved from 0.1.2 to 0.1.1. This
+plan was written for one release, so its parameter slices do not fit 0.1.1 as written:
 
 - PP-C1 needs 83-C1 and the pin `repin-1.2a-1`, and both are 1.2a work.
-- PP-C2 (`.decoy` grammar) and PP-C3 (result fields and user docs) are part of the 1.1 row, but this plan orders them after the 1.2a store slices.
+- PP-C2 (`.decoy` grammar) and PP-C3 (result fields and user docs) are part of the 0.1.1 row, but this plan orders them after the 1.2a store slices.
 
 The re-plan must give the parameter slices (PP-E1, PP-C1, PP-C1b, and the parameter parts of PP-C2 and
-PP-C3) their own 1.1 lane, with an engine release and a pin that do not hold row 83. It must either
+PP-C3) their own 0.1.1 lane, with an engine release and a pin that do not hold row 83. It must either
 move the needed part of 83-C1 (`hold_secret_ref()` and the shape rule) into that lane or move the
-`mask_secret_ref` position to 1.2 with CLIENT-KEYS. Until the re-plan passes, do not build a PP slice
+`mask_secret_ref` position to 0.1.2 with CLIENT-KEYS. Until the re-plan passes, do not build a PP slice
 from this file. The row 83 slices are not affected. The slice contents below are unchanged.
 
 Date: 2026-12-10. Risk: R2 (secrets, config loader, frozen
@@ -29,12 +29,12 @@ Sources: `C:docs/roadmap/releases-1x/section-2.md` and the group rows on branch
 
 ## 0. Why this file exists, and the other sub-plans
 
-The one-file 1.2 plan (37 slices, revision 2 at commit `b63dd820`) reached the limit that the loop
+The one-file 0.1.2 plan (37 slices, revision 2 at commit `b63dd820`) reached the limit that the loop
 rules set: new V1 findings kept appearing in unrelated areas. Under those rules the plan is now split. Each sub-plan is reviewed alone.
 
 | Sub-plan | Rows | State | Slices |
 |---|---|---|---|
-| 1.2a (this file) | 83, RUN-PARAMS, CLIENT-KEYS parts 1 and 2 (PIPE-PARAMS is in 1.1, decided 2026-12-11) | row 83: full plan. Parameter slices: release split superseded (decided 2026-12-11), re-plan pending | 10 |
+| 1.2a (this file) | 83, RUN-PARAMS, CLIENT-KEYS parts 1 and 2 (PIPE-PARAMS is in 0.1.1, decided 2026-12-11) | row 83: full plan. Parameter slices: release split superseded (decided 2026-12-11), re-plan pending | 10 |
 | [1.2b](stubs/1-2b-token-vault-mac.md) | TOKEN-VAULT-MAC | stub | about 3 |
 | [1.2c](stubs/1-2c-rotation-and-key-id.md) | 79b, CLIENT-KEYS part 3 (`key_id`) | stub | about 6 (4 without remap apply) |
 | [1.2d](stubs/1-2d-evidence-and-signing.md) | EV-0 evidence registry, 72, crypto inventory | stub | about 8, plus a producer-facts slice |
@@ -43,7 +43,7 @@ rules set: new V1 findings kept appearing in unrelated areas. Under those rules 
 A stub lists the open V1 findings its plan must answer and the simpler behavior already chosen. Its
 starting text is the matching section of revision 2 (`git show b63dd820:docs/plans/2026-12-10-1-2-secrets-keys-proof.md`).
 1.2a needs nothing from the other four. Section 16 maps each finding to the file that
-closes it. The 1.2 release can ship 1.2a alone; each other sub-plan joins when its plan passes.
+closes it. The 0.1.2 release can ship 1.2a alone; each other sub-plan joins when its plan passes.
 
 ## 1. Frame
 
@@ -72,7 +72,7 @@ closes it. The 1.2 release can ship 1.2a alone; each other sub-plan joins when i
 6. A message names a parameter (`param:<name>`). It never prints the value the parameter resolved to.
 
 
-Every item is opt-in. A pipeline that is valid in 1.1 keeps its results, except the named changes
+Every item is opt-in. A pipeline that is valid in 0.1.1 keeps its results, except the named changes
 in section 1.3.
 
 ### 1.2 Non-goals
@@ -104,7 +104,7 @@ No other behavior changes. A pipeline with no parameter and an `env:` or `file:`
 proven the same by AT-PP-1, AT-PP-16 and AT-83-8.
 
 Decisions of 2026-12-10 that this file follows: the recommended scope cuts are accepted
-(remap apply, DRIFT-LIGHT sampling and CLIENT-KEYS part 4 are not in 1.2); the five behavior
+(remap apply, DRIFT-LIGHT sampling and CLIENT-KEYS part 4 are not in 0.1.2); the five behavior
 changes of the first 1.2a draft are accepted (rows 1 to 4 and the first half of row 5 above: the
 `vault://` reference, the three CLI texts, the parameter syntax, the run-result fields, the
 parameter-bound secret rule); an old token vault needs `--legacy-vault` or a migrate (stub 1.2b).
@@ -352,7 +352,7 @@ fixes it.
 - `${...}` stays refused.
 
 **Slices.** Release split superseded (decided 2026-12-11), re-plan pending: the order and the
-prerequisites in this table are for one 1.2 release. See the note at the top of this file.
+prerequisites in this table are for one 0.1.2 release. See the note at the top of this file.
 
 | Slice | Repo | Content | Risk | Size |
 |---|---|---|---|---|
@@ -513,14 +513,14 @@ call site).
 | Row | Slices | Count |
 |---|---|---|
 | 83 | 83-E1, 83-C1, 83-E2, 83-E3, 83-C2 | 5 |
-| PIPE-PARAMS (1.1, decided 2026-12-11), RUN-PARAMS, CLIENT-KEYS parts 1 and 2 | PP-E1, PP-C1, PP-C1b, PP-C2, PP-C3. Release split superseded (decided 2026-12-11), re-plan pending | 5 |
+| PIPE-PARAMS (0.1.1, decided 2026-12-11), RUN-PARAMS, CLIENT-KEYS parts 1 and 2 | PP-E1, PP-C1, PP-C1b, PP-C2, PP-C3. Release split superseded (decided 2026-12-11), re-plan pending | 5 |
 | **1.2a** | | **10** |
 
 About 2,520 source lines and 4,130 test lines, summed from the slice tables. These are estimates.
 
 ### Parallel order for two builders
 
-Lane B is superseded (decided 2026-12-11), re-plan pending: the parameter slices move to a 1.1 lane.
+Lane B is superseded (decided 2026-12-11), re-plan pending: the parameter slices move to a 0.1.1 lane.
 Lane A (row 83) stands.
 
 | Step | Lane A (stores) | Lane B (parameters) |
@@ -568,11 +568,11 @@ secret lanes (83, PP-C1, PP-C1b). Full suite triggers: each repin (lock), 83-E3 
 
 **Answered 2026-12-10 (decided): accept every recommended answer in this section, Q18 included (all three behaviors).**
 
-- **Q4. Live checks for the cloud adapters (decided 2026-12-10).** Build all three. Google Secret Manager gets its live check in 1.2: one recorded manual development run with the `decoy-test-ops` service account (GCP is allowed for development, not for running tests). AWS and Azure ship marked "ready to test, not live-verified". The product owner runs those live checks later from the OPEN-LIVE-CHECKS list.
-- **Q5. Which store SDKs go into the signed download and the image?** Recommended: `hvac` (pure Python) in every artifact. AWS works wherever the existing `cloud` extra is installed; put `cloud` in the signed download if it is not there already (83-C2 checks and the guide says which artifact carries what). The Google and Azure SDKs are pip extras in 1.2.
+- **Q4. Live checks for the cloud adapters (decided 2026-12-10).** Build all three. Google Secret Manager gets its live check in 0.1.2: one recorded manual development run with the `decoy-test-ops` service account (GCP is allowed for development, not for running tests). AWS and Azure ship marked "ready to test, not live-verified". The product owner runs those live checks later from the OPEN-LIVE-CHECKS list.
+- **Q5. Which store SDKs go into the signed download and the image?** Recommended: `hvac` (pure Python) in every artifact. AWS works wherever the existing `cloud` extra is installed; put `cloud` in the signed download if it is not there already (83-C2 checks and the guide says which artifact carries what). The Google and Azure SDKs are pip extras in 0.1.2.
 - **Q6. YAML parameter form `{param: name}`, whole value only?** Recommended: yes. No string interpolation, so a value cannot change the config around it.
 - **Q7. A parameter at `mask_secret_ref` must have no default?** Recommended: yes. A default is a silent fallback to another client's key.
-- **Q8. CLIENT-KEYS part 4 (a shared key for listed columns): decided 2026-12-10.** Not in 1.2.
+- **Q8. CLIENT-KEYS part 4 (a shared key for listed columns): decided 2026-12-10.** Not in 0.1.2.
 - **Q16. A parameter-bound reference and every store reference are in no public hash, so two clients' runs of one pipeline have an equal `config.semantic_hash`. The scheme is not recorded either.** Recommended: yes. The pipeline is the same; the key differs, and 1.2c records which key (`key_id`). The other choice puts a guessable hash of the vault path or variable name in public documents.
 - **Q17. The weak-secret refusal does not name a parameter-bound reference.** Recommended: yes. It prints the fixed text; the operator knows which parameter they passed.
 - **Q18. Three behaviors came from review after the owner's decision of 2026-12-10.** (a) The engine registry refuses providers named `param` and `store`. (b) A store reference is recorded as `store:held`, so the public documents do not say which store was used. (c) `validate`, `validate compile`, `ci check` and the other binding commands need the key when a parameter supplies the secret reference; a CI job that only validates such a pipeline must have the secret. Recommended: accept all three. For (c) the other choice is to let those commands read sources without the key, which breaks promise 4.
@@ -621,7 +621,7 @@ Commits: Conventional Commits subject, no body unless it explains why, final lin
 | 9. Slice gates need later features | 1.2a | IC-1 belongs to PP-C1b; AT-83-7a and 7b with `PENDING_SCHEMES`; both options in PP-C1; the no-default rule in PP-C1; AT-PP-14 for `--all`. The verifier-before-producer part is in the 1.2d stub |
 | 1. A baseline can put a name in a finding | 1.2e stub | positions only |
 | 4. `links.baseline` cannot hold a path | 1.2e stub | record id for a library baseline, no path otherwise |
-| 5. DRIFT-LIGHT has no comparable types | 1.2e stub | presence only in 1.2 |
+| 5. DRIFT-LIGHT has no comparable types | 1.2e stub | presence only in 0.1.2 |
 | 6. The file's own tag can bypass the MAC | 1.2b stub | the caller chooses the format |
 | 7. Rekey can write cleartext | 1.2b stub | a rekey inherits the source mode |
 | 8. Rotation CLI lacks F09 inputs | 1.2c stub | `--vault` for the scope, or a refusal; both commands bind |

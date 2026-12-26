@@ -6,7 +6,7 @@ Rules consulted: dev-rules `README.md`, `00-universal.md`, `risk-and-exceptions.
 
 This is a stub, not a plan. No slice starts from it. It holds what moved out of plan 1.1a on 2026-12-10, the design direction for the full plan, and the findings that plan must answer.
 
-Why it moved. The saved baseline kept showing new blocking defects: a header row stored as field names, ref names, retirement of an old baseline, two projects on one library, the envelope id. The rule applied: the feature stays in 1.1a only if a `## 1.0` roadmap row needs `--save` or `--compare`. None does. Row 29 is in the "Later (1.x)" table of `docs/roadmap/groups/scan.md`, and row 36 in the "Later (1.x)" table of `docs/roadmap/groups/library.md`.
+Why it moved. The saved baseline kept showing new blocking defects: a header row stored as field names, ref names, retirement of an old baseline, two projects on one library, the envelope id. The rule applied: the feature stays in 1.1a only if a `## 0.1.0` roadmap row needs `--save` or `--compare`. None does. Row 29 is in the "Later (1.x)" table of `docs/roadmap/groups/scan.md`, and row 36 in the "Later (1.x)" table of `docs/roadmap/groups/library.md`.
 
 Row plan: engine `docs/plans/2026-11-05-scan-multi-fk-discovery.md` on engine branch `plan/scan-multi`, slices S3a-cli and S3b-cli.
 
