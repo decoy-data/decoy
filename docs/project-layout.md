@@ -101,13 +101,15 @@ not the latest. Its summary shows the warning `delivery_pointer_moved`, `--json`
 `warnings`, and the `Latest` line names the other run. The same warning appears when the clock of the
 machine moved back after an earlier run. A later run can also deliver just after this one, and then
 there is no warning. A script that needs the files of its own run reads them from the `output_dir` that
-`--json` reports, not through `current`.
+`decoy run --json` reports, not through `current`. `decoy tokenize` does not report its folder: give each
+invocation that can overlap its own `--out-dir`.
 
 - A run waits up to one hour for another run of the pipeline that is delivering at that moment.
-- When `LATEST` changes during a run to text that is not a run id, or while the run holds its lock, the
-  run is refused with `delivery_pointer_moved` (exit 3). Decoy runs do neither. Any other edit does not
-  stop a run: a `LATEST` that was deleted or names an earlier run is written again, and one that names a
-  later run is kept.
+- Do not edit `LATEST` to stop a run. Most edits do not: a `LATEST` that was deleted or names an earlier
+  run is written again, and one that names a later run is kept. On Linux and macOS a run is refused with
+  `delivery_pointer_moved` (exit 3) in two cases, and Decoy runs cause neither. Text that is not a run id
+  appeared in `LATEST` after the run opened its delivery, or `LATEST` changed at the moment the run
+  replaced it. Text that was there before is replaced, and on Windows it always is.
 - Runs that write the same fixed files (`--out-dir`, absolute targets) replace each other's files. A run
   that delivers there while another one does can be refused (exit 3).
 - `--vault` and `--evidence-out` name one file, and a run is refused when another one writes it at that
