@@ -439,10 +439,11 @@ def _errno_reason(number: int) -> SafeText | None:
 
 def full_disk_reason(exc: BaseException) -> SafeText | None:
     """The OS wording for a full disk or quota when `exc` is that `OSError`, else `None`."""
-    full = (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC))
-    if not isinstance(exc, OSError) or exc.errno not in full:
+    from decoy_engine.reason_adapter import is_capacity_oserror
+
+    if not is_capacity_oserror(exc):
         return None
-    return _errno_reason(cast("int", exc.errno))
+    return _errno_reason(cast("int", cast("OSError", exc).errno))
 
 
 def atomic_write_text(code: str, number: int | None) -> SafeText:

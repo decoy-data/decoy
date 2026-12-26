@@ -12,6 +12,7 @@ import json
 from collections.abc import Iterator
 from pathlib import Path
 
+import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -19,6 +20,8 @@ from decoy_engine.fileaccess.adapters import duckdb as duckdb_adapter
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from decoy._safe_messages import full_disk_reason
+from decoy.cli.run._value_free import is_out_of_memory
 from tests.csv_sources import file_source
 from tests.e2e.run_stream._support import write_config
 from tests.e2e.run_stream.test_lazy_fk_shapes import _shape
@@ -75,9 +78,10 @@ def _fail_key_reads(monkeypatch: pytest.MonkeyPatch, failure: BaseException) -> 
         (OSError(errno.ENOMEM, CANARY), 5, _NO_MEMORY),
         (MemoryError(CANARY), 5, _NO_MEMORY),
         (pa.ArrowMemoryError(CANARY), 5, _NO_MEMORY),
+        (duckdb.OutOfMemoryException(CANARY), 5, _NO_MEMORY),
         (RuntimeError(CANARY), 3, "run failed (Exception)."),
     ],
-    ids=["disk-full", "enomem", "memory", "arrow-memory", "other"],
+    ids=["disk-full", "enomem", "memory", "arrow-memory", "duckdb-memory", "other"],
 )
 def test_key_read_failure(
     tmp_path: Path,
@@ -99,3 +103,16 @@ def test_key_read_failure(
     assert error == text
     assert CANARY not in result.stdout + result.stderr
     assert not list(tmp_path.rglob("o/*.csv"))
+
+
+@pytest.mark.parametrize("number", [errno.ENOSPC, errno.EDQUOT, errno.EIO])
+def test_only_a_full_disk_or_quota_is_named(number: int) -> None:
+    reason = full_disk_reason(OSError(number, CANARY))
+    assert (reason is not None) == (number != errno.EIO)
+    assert CANARY not in str(reason)
+
+
+def test_a_failure_that_follows_a_memory_error_keeps_its_own_exit() -> None:
+    later = RuntimeError(CANARY)
+    later.__cause__ = MemoryError()
+    assert not is_out_of_memory(later)
