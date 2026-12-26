@@ -236,8 +236,8 @@ def test_a_vault_file_that_is_not_this_runs_does_not_make_the_fact_committed(
     vault = tmp_path / "v.db"
     real = _delivery.DeliverySink.deliver
 
-    def other_run_wins(self, decision, ledger):
-        (root / "out" / "orders" / "LATEST").write_text("99990101T000000000000Z-deadbeef\n")
+    def someone_moves_it(self, decision, ledger):
+        (root / "out" / "orders" / "LATEST").write_text("not-a-run-id\n")
         return real(self, decision, ledger)
 
     # The preflight refuses an existing vault, so another run makes the file after it.
@@ -249,7 +249,7 @@ def test_a_vault_file_that_is_not_this_runs_does_not_make_the_fact_committed(
 
     with (
         mock.patch.object(_delivery.DeliverySink, "attach_vault", appears_later),
-        mock.patch.object(_delivery.DeliverySink, "deliver", other_run_wins),
+        mock.patch.object(_delivery.DeliverySink, "deliver", someone_moves_it),
     ):
         result = run(yml, "--vault", str(vault))
     assert result.exit_code == 3, result.output

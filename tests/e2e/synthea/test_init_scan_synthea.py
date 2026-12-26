@@ -38,8 +38,8 @@ CSV = tuple(f"{t}.csv" for t in TABLES)
 # dates no shift lands there.
 DEFAULT_SHIFT_DAYS = 365
 # The columns of `patients` that a scan should at least flag.
-FLAGGED = ("BIRTHDATE",)
-NOT_FLAGGED = ("FIRST", "LAST", "MAIDEN", "SSN", "ADDRESS", "CITY", "ZIP")
+FLAGGED = ("BIRTHDATE", "ADDRESS")
+NOT_FLAGGED = ("FIRST", "LAST", "MAIDEN", "SSN", "CITY", "ZIP")
 # Every proposal that is not `redact`, the safe default for a column the scan did not recognise.
 PROPOSED = {
     "organizations": {"ZIP": "truncate", "PHONE": "faker", "UTILIZATION": "hash"},
@@ -93,9 +93,9 @@ def test_the_scan_flags_the_column(scanned, column):
 @pytest.mark.xfail(
     strict=True,
     raises=AssertionError,
-    reason="the default detectors do not flag Synthea's name, SSN and address columns: the "
+    reason="the default detectors do not flag Synthea's name, SSN, city and ZIP columns: the "
     "headers FIRST, LAST and MAIDEN have no name hint, the SSNs use the never-issued area 999, "
-    "and the street, city and ZIP values score below the candidate threshold",
+    "and the city and ZIP values score below the candidate threshold",
 )
 @pytest.mark.parametrize("column", NOT_FLAGGED)
 def test_the_scan_flags_the_identity_column(scanned, column):

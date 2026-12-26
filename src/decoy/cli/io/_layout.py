@@ -544,8 +544,8 @@ class RunLayout:
     def commit_latest(self) -> tuple[LayoutWarning, ...]:
         """Point `LATEST` and `current` at this run, after a clean (exit 0) run.
 
-        Moves nothing when `LATEST` already names a later run id. A failure here never changes
-        the run's outcome: it is returned as a warning (`io/_pointer.py` owns the rules).
+        When `LATEST` already names a later run id it stays, with a warning. A failure here never
+        changes the run's outcome: it is returned as a warning (`io/_pointer.py` owns the rules).
         """
         if self._run is None or self._pipeline_dir is None:
             return ()
@@ -633,7 +633,8 @@ class RunLayout:
                 ("Run folder" if self._run is not None else "Output folder", shown_path(folder))
             )
         if self._pipeline_dir is not None:
-            facts.append(("Latest", shown_path(latest_shown(self._pipeline_dir))))
+            own = None if self._run is None else self._run.run_id
+            facts.append(("Latest", shown_path(latest_shown(self._pipeline_dir, own))))
         return facts
 
     def abandon(self) -> None:

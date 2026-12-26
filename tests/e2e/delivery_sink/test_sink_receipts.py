@@ -335,11 +335,11 @@ def test_at59_a_lost_swap_writes_no_second_copy(tmp_path: Path) -> None:
     post_scan(yml)
     real = _delivery.DeliverySink.deliver
 
-    def other_run_wins(self, decision, ledger):
-        (root / "out" / "orders" / "LATEST").write_text("99990101T000000000000Z-deadbeef\n")
+    def someone_moves_it(self, decision, ledger):
+        (root / "out" / "orders" / "LATEST").write_text("not-a-run-id\n")
         return real(self, decision, ledger)
 
-    with mock.patch.object(_delivery.DeliverySink, "deliver", other_run_wins):
+    with mock.patch.object(_delivery.DeliverySink, "deliver", someone_moves_it):
         result = run(yml)
     assert result.exit_code == 3, result.output[-600:]
     assert list((root / "out" / "orders").glob("*.post-scan.json")) == []

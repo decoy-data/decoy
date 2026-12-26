@@ -2,8 +2,9 @@
 
 Pattern: Git's commit then ref update. In a project the engine's `DeliveryStage` holds every
 table in a stage, binds the run folder and moves `LATEST` with a compare-and-swap, so the run is
-current whole or not at all. The CLI adds no publication mechanism: it reserves a member per
-table, writes into the reserved slot, completes it, and hands the engine a decision.
+visible whole or not at all. Runs of one pipeline that overlap all deliver, and `LATEST` ends on
+the latest of them (`_pointer.later_than`). The CLI adds no publication mechanism: it reserves a
+member per table, writes into the reserved slot, completes it, and hands the engine a decision.
 
 Two stages sit behind one `SinkStage` protocol, so the sink never branches on kind after open:
 the engine's strict stage (kind R, the project run folder) and `PassThroughStage` (kind A, one
@@ -377,7 +378,8 @@ class DeliverySink:
             _pointer.latest_pointer(folder),
             layout.run.run_id,
             operation_id,
-            lock_timeout_s=_pointer.LATEST_LOCK_TIMEOUT_S,
+            lock_timeout_s=_pointer.DELIVERY_LOCK_TIMEOUT_S,
+            names_later=_pointer.later_than(layout.run.run_id),
         )
         return cls(RootKind.run_folder, _Strict(stage), _Reserved(layout, stage), layout, hooks)
 
@@ -718,13 +720,23 @@ class DeliverySink:
                 self._run_steps(steps[1:])
 
     def _warn_uncertain(self) -> None:
-        d = LATEST_COMMIT_UNCERTAIN if self.kind is RootKind.run_folder else FOLDER_COMMIT_UNCERTAIN
+        moved = self.kind is RootKind.run_folder and not self._superseded()
+        d = LATEST_COMMIT_UNCERTAIN if moved else FOLDER_COMMIT_UNCERTAIN
         self._hooks.show_warning(d.warning())
+
+    def _superseded(self) -> bool:
+        """Whether this run delivered and left `LATEST` on a later run."""
+        return self.receipt is not None and self.receipt.superseded
 
     def _link_current(self) -> None:
         run, folder = self._layout.run, self._layout.pipeline_dir
         if run is not None and folder is not None:
-            for item in _pointer.link_current(folder, run.run_id):
+            late = self._superseded()
+            if late and self.confirmed:  # an uncertain run may not claim that it was delivered
+                self._hooks.show_warning(_pointer.not_latest())
+            for item in (
+                _pointer.link_latest(folder) if late else _pointer.link_current(folder, run.run_id)
+            ):
                 self._hooks.show_warning(item)
                 self.cleanup_failed = True  # the helper returns the fault; it is a cleanup fault
 

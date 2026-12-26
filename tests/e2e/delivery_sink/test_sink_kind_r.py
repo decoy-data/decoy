@@ -31,7 +31,8 @@ from tests.e2e.delivery_sink._support import (
 )
 
 posix = pytest.mark.skipif(sys.platform == "win32", reason="the strict stage is POSIX only")
-MOVED_ID = "99990101T000000000000Z-deadbeef"
+# Not a run id: a later run id would leave the run delivered (`test_sink_overlap.py`).
+MOVED_TO = "not-a-run-id"
 
 
 @posix
@@ -85,15 +86,15 @@ def test_at19_a_lost_swap_delivers_nothing_and_exits_3(tmp_path: Path) -> None:
     root, yml = project(tmp_path)
     real = _delivery.DeliverySink.deliver
 
-    def other_run_wins(self, decision, ledger):
-        (root / "out" / "orders" / "LATEST").write_text(MOVED_ID + "\n", encoding="utf-8")
+    def someone_moves_it(self, decision, ledger):
+        (root / "out" / "orders" / "LATEST").write_text(MOVED_TO + "\n", encoding="utf-8")
         return real(self, decision, ledger)
 
-    with mock.patch.object(_delivery.DeliverySink, "deliver", other_run_wins):
+    with mock.patch.object(_delivery.DeliverySink, "deliver", someone_moves_it):
         result = run(yml)
     assert result.exit_code == 3, result.output
     assert "delivery_pointer_moved" in result.output
-    assert latest(root) == MOVED_ID
+    assert latest(root) == MOVED_TO
     doc = document(result)
     assert doc["delivery"]["outcome"] == "nothing"
     assert {t["delivery"]["state"] for t in doc["tables"]} == {"none"}
@@ -105,11 +106,11 @@ def test_at36c_a_receipt_of_nothing_shows_no_path(tmp_path: Path) -> None:
     root, yml = project(tmp_path)
     real = _delivery.DeliverySink.deliver
 
-    def other_run_wins(self, decision, ledger):
-        (root / "out" / "orders" / "LATEST").write_text(MOVED_ID + "\n", encoding="utf-8")
+    def someone_moves_it(self, decision, ledger):
+        (root / "out" / "orders" / "LATEST").write_text(MOVED_TO + "\n", encoding="utf-8")
         return real(self, decision, ledger)
 
-    with mock.patch.object(_delivery.DeliverySink, "deliver", other_run_wins):
+    with mock.patch.object(_delivery.DeliverySink, "deliver", someone_moves_it):
         result = run(yml)
     assert "outputs" not in result.output.split('"result"')[0]
 
@@ -217,11 +218,11 @@ def test_at78_a_lost_swap_binds_nothing_so_no_vault_is_published(
     vault = tmp_path / "v.db"
     real = _delivery.DeliverySink.deliver
 
-    def other_run_wins(self, decision, ledger):
-        (root / "out" / "orders" / "LATEST").write_text(MOVED_ID + "\n", encoding="utf-8")
+    def someone_moves_it(self, decision, ledger):
+        (root / "out" / "orders" / "LATEST").write_text(MOVED_TO + "\n", encoding="utf-8")
         return real(self, decision, ledger)
 
-    with mock.patch.object(_delivery.DeliverySink, "deliver", other_run_wins):
+    with mock.patch.object(_delivery.DeliverySink, "deliver", someone_moves_it):
         result = run(yml, "--vault", str(vault))
     assert result.exit_code == 3, result.output
     assert not vault.exists()
