@@ -43,7 +43,8 @@ def _ended(verdict: Verdict) -> bool:
 
 
 def shared_ids(verdicts: Mapping[str, Verdict]) -> set[str]:
-    """The jobs of a pass whose run folder name or invocation id is missing or not theirs alone."""
+    """The jobs of a pass whose run folder name or invocation id is missing or not theirs alone, or
+    whose folder carries another run's id. A folder name ends with the start of its invocation id."""
     found: set[str] = set()
     for read in (lambda v: v.folder.name if v.folder else None, _invocation):
         ids = {job: read(verdict) for job, verdict in verdicts.items()}
@@ -53,6 +54,10 @@ def shared_ids(verdicts: Mapping[str, Verdict]) -> set[str]:
             for job, ident in ids.items()
             if (_ended(verdicts[job]) if ident is None else uses[ident] > 1)
         }
+    for job, verdict in verdicts.items():
+        if verdict.folder and (ident := _invocation(verdict)):
+            if not ident.replace("-", "").startswith(verdict.folder.name.rpartition("-")[2]):
+                found.add(job)
     return found
 
 
@@ -86,8 +91,8 @@ def _stray_folders(verdicts: Mapping[str, Verdict], project: Path) -> bool:
 
 
 def _latest_is_wrong(verdicts: Mapping[str, Verdict]) -> bool:
-    """Clean runs have files here. The newest one has the greatest run id: it starts with a
-    fixed-width time."""
+    """Clean runs have files here. The newest one has the greatest run id, which starts with a
+    fixed-width time: a run that started earlier may not take `LATEST` back when it ends later."""
     clean = [v.folder for v in verdicts.values() if v.folder and v.files]
     if not clean:
         return False  # no run could move it, and every job fails already

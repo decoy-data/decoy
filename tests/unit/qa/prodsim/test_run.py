@@ -22,11 +22,12 @@ import psutil
 import pytest
 from scripts.qa.corpus import fetch, synthea
 from scripts.qa.prodsim import _isolation, _judge, _watch, run
+from scripts.qa.sweep import RefusalSet
 from tests.unit.qa.test_synthea_subset import bundle_bytes, small_rows, use_tier
 
 SOURCE_VALUE = "Zebulon-Quux-7781"
 STUB = """#!{python}
-import fcntl, hashlib, json, os, pathlib, subprocess, sys, time
+import fcntl, hashlib, json, os, pathlib, subprocess, sys, time, uuid
 
 assert sys.argv[1] == "-P"
 if sys.argv[2] == "-c":
@@ -82,7 +83,8 @@ if not plan.get("no_scratch"):
         time.sleep(0.01)
     if not plan.get("leaves_temp"):
         (temp / "spill").unlink()
-ident = plan.get("run_id") or f"{{time.time_ns():020d}}-{{os.getpid()}}"
+invocation = plan.get("invocation") or str(uuid.uuid4())
+ident = plan.get("run_id") or f"{{time.time_ns():020d}}-{{invocation[:8]}}"
 out = here / "out" / "p" / ident
 out.mkdir(parents=True, exist_ok="run_id" in plan)
 (out / "_decoy_publication.json").write_text("{{}}")
@@ -115,6 +117,12 @@ if plan.get("leak"):
         "backend_mix": source, "native": {{"state": source}},
     }}
     print(source, file=sys.stderr)
+if plan.get("prints_key"):
+    print(json.dumps({{"key": key}}), file=sys.stderr)
+if plan.get("locks_folder"):
+    (here / "locked").mkdir()
+    (here / "locked/copy.csv").write_text(source)
+    (here / "locked").chmod(0o500)
 if "says" in plan:
     print("note", plan["says"], file=sys.stderr)
 rc = plan.get("rc", 0)
@@ -123,12 +131,12 @@ tables = [] if plan.get("no_tables") else [{{"name": "patients", "delivery": del
 tables += plan.get("more_tables", [])
 result = {{"status": "succeeded" if rc == 0 else "failed",
            "exit_code": plan.get("exit_code", rc), "route": route,
-           "tables": tables, "invocation_id": plan.get("invocation", ident)}}
+           "tables": tables, "invocation_id": invocation}}
 doc = {{"output_dir": plan.get("output_dir", str(out)), "result": result, "note": plan.get("note")}}
 store.mkdir(exist_ok=True)
 kinds = plan.get("records", ["evidence", "run-result"])
 for at, kind in enumerate(kinds):
-    row = {{"kind": kind, "invocation_id": plan.get("recorded_as", ident)}}
+    row = {{"kind": kind, "invocation_id": plan.get("recorded_as", invocation)}}
     (store / f"{{ident}}-{{at}}.json").write_text(json.dumps(row))
 if plan.get("foreign_record"):
     (store / "foreign.json").write_text('{{"kind": "evidence", "invocation_id": "another"}}')
@@ -452,10 +460,16 @@ def test_jobs_that_share_a_project_pass_when_each_keeps_to_its_own_run(node: Pat
 
 
 def test_two_jobs_that_write_one_run_folder_fail(node: Path) -> None:
-    assert start(node, *shared(run_id="0-same"), {}) == 1
+    assert start(node, *shared(run_id="0-abcdef01", invocation="abcdef01-2"), {}) == 1
     found = failed_jobs(node)
     assert both("run-id") <= found["job-1"] and both("run-id") <= found["job-2"]
     assert found["job-3"] == set()
+
+
+def test_a_run_folder_with_the_id_of_another_run_fails(node: Path) -> None:
+    # As when two jobs report each other's folder: every id is used once, by the wrong job.
+    assert start(node, {"plan": {"run_id": "0-abcdef01"}}, {}) == 1
+    assert failed_jobs(node) == {"job-1": both("run-id"), "job-2": set()}
 
 
 @pytest.mark.parametrize("plan", [{"extra_file": True}, {"stray_folder": True}])
@@ -489,7 +503,7 @@ def _verdict(project: Path, name: str) -> _judge.Verdict:
 
 
 def test_a_job_that_lost_its_delivery_does_not_blame_its_neighbour(node: Path) -> None:
-    folder = _verdict(node / "together/project", "1-kept").folder
+    folder = _verdict(node / "together/project", "1-a").folder
     assert folder is not None
     (folder / "patients.csv").write_text("x")
     (folder.parent / "2-not-delivered").mkdir()
@@ -537,6 +551,12 @@ def test_a_library_without_one_sound_record_pair_per_job_fails(
 def test_a_temp_file_left_behind_fails_and_names_its_job(node: Path) -> None:
     assert start(node, {}, {"plan": {"leaves_temp": True}}) == 1
     assert failed_jobs(node) == {"job-1": set(), "job-2": both("temp-empty")}
+
+
+def test_a_temp_file_that_comes_after_its_job_ended_counts(node: Path) -> None:
+    (node / "late").write_text("x")
+    use = _watch.TempUse(node, private=True, peak_files=1)
+    assert _watch.temp_problems(use, uses_scratch=True) == ("temp-empty",)
 
 
 def test_a_scratch_job_that_wrote_no_temp_file_fails(node: Path) -> None:
@@ -589,6 +609,29 @@ def test_a_stream_with_a_source_value_is_reported_and_not_kept(node: Path) -> No
         assert not (node / "work" / side / "job-1/stderr").exists()
 
 
+def test_a_stream_with_the_key_is_reported_and_not_kept(node: Path) -> None:
+    assert start(node, {"plan": {"prints_key": True}}) == 1
+    captures = results(node)["jobs"][0]["serial"]["captures"]
+    assert set(failed(node)) == both("captures")
+    assert captures == {"stdout": "kept", "stderr": "key"}
+    assert not (node / "work/serial/job-1/stderr").exists()
+
+
+def _state(surface: str, text: str, *values: str) -> str:
+    return _watch.capture_state(surface, text, RefusalSet.build(values), "k" * 64, 10_000)
+
+
+def test_a_number_is_a_count_unless_the_document_holds_it_as_text() -> None:
+    assert _state("stdout", json.dumps({"rows": 2138}), "2138") == "kept"
+    assert _state("stdout", json.dumps({"zip": "2138"}), "2138") == "source-value"
+
+
+def test_a_json_line_in_a_mixed_log_is_decoded() -> None:
+    log = "started\n" + json.dumps({"first": "Zo\u00eb"}) + "\n"
+    assert _state("stderr", log, "Zo\u00eb") == "source-value"
+    assert _state("stderr", log, "Zelda") == "kept"
+
+
 @pytest.mark.parametrize("value", ["Zo\u00eb-Quux-1", "Zebulon-Quux-7781"])
 def test_a_json_escape_does_not_hide_a_source_value(node: Path, value: str) -> None:
     (node / "tier/patients.csv").write_text(f"FIRST\n{value}\n", encoding="utf-8")
@@ -616,6 +659,17 @@ def test_a_failing_run_keeps_the_data_of_the_failing_job_only(node: Path) -> Non
     assert "burst/job-2/tmp/spill" in left
     others = {name for name in left if "/job-2/" not in name}
     assert {name.rpartition("/")[2] for name in others} == {run.RESULTS, *run.STREAMS}
+
+
+def test_a_run_that_cannot_remove_the_data_does_not_pass(
+    node: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert start(node, {"plan": {"locks_folder": True}}) == 1
+    doc = results(node)
+    assert (doc["passed"], doc["data_removed"], failed(node)) == (False, False, [])
+    assert "could not be removed" in capsys.readouterr().err
+    for locked in (node / "work").rglob("locked"):
+        locked.chmod(0o700)  # for the cleanup of the test itself
 
 
 def shared_after_two() -> list[dict[str, Any]]:

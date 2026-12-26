@@ -24,7 +24,7 @@ import yaml
 from scripts.bench import supervise
 from scripts.qa.corpus.synthea import TIERS
 from scripts.qa.invariants import i3_repeat, i6_exit
-from scripts.qa.prodsim._watch import SOURCE_VALUE, TempUse, temp_problems
+from scripts.qa.prodsim._watch import LEAKS, TempUse, temp_problems
 
 # The engine's words in `result.route`. A unit test compares them with the engine's own schema.
 ROUTES = frozenset({"full_frame", "sequential", "out_of_core", "chunked", "other"})
@@ -226,7 +226,7 @@ class JobRun:
     temp: TempUse
     captures: Mapping[
         str, str
-    ]  # each stream to what became of it, one of three fixed words (`_watch.py`)
+    ]  # each stream to what became of it, one of four fixed words (`_watch.py`)
 
 
 @dataclass(frozen=True)
@@ -370,7 +370,7 @@ def judge_run(job: Job, run: JobRun) -> Verdict:
         "captures": dict(run.captures),
     }
     failed += temp_problems(run.temp, uses_scratch=job.uses_scratch)
-    failed += ("captures",) if SOURCE_VALUE in run.captures.values() else ()
+    failed += ("captures",) if LEAKS & set(run.captures.values()) else ()
     return Verdict(record, failed, envelope, folder, files)
 
 
@@ -412,9 +412,10 @@ def results_document(
     host: str,
     engine_version: str,
     refusal_values: Mapping[str, int],
+    data_removed: bool,
 ) -> dict[str, object]:
     """The whole of `results.json`. `refusal_values` counts, per tier, the source values that the
-    captured output was searched for."""
+    captured output was searched for. A run that could not remove the data copies does not pass."""
     return {
         "schema": 1,
         "host": host,
@@ -422,6 +423,7 @@ def results_document(
         "seed": seed,
         "concurrency": concurrency,
         "refusal_values": dict(sorted(refusal_values.items())),
-        "passed": bool(jobs) and all(not job["failed"] for job in jobs),
+        "data_removed": data_removed,
+        "passed": data_removed and bool(jobs) and all(not job["failed"] for job in jobs),
         "jobs": list(jobs),
     }

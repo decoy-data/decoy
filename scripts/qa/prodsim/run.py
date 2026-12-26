@@ -178,11 +178,13 @@ def _command(job: _judge.Job, venv: Path) -> list[str]:
     return [*argv, *job.args]
 
 
-def _keep_captures(folder: Path, process: Supervised, refusal: RefusalSet) -> dict[str, str]:
+def _keep_captures(
+    folder: Path, process: Supervised, refusal: RefusalSet, key: str
+) -> dict[str, str]:
     """Write each stream that may be kept, and say what became of both."""
     states = {}
     for name, text in zip(STREAMS, (process.stdout, process.stderr), strict=True):
-        states[name] = _watch.capture_state(name, text, refusal, _judge.CAPTURE_LIMIT)
+        states[name] = _watch.capture_state(name, text, refusal, key, _judge.CAPTURE_LIMIT)
         if states[name] == _watch.KEPT:
             publish_private_once(folder / name, text.encode("utf-8"))
     return states
@@ -205,11 +207,10 @@ def execute(
         max_output=_judge.CAPTURE_LIMIT + 1,
         on_sample=files,
     )
-    use = _watch.TempUse(private, files.peak, _watch.is_empty(temp))
-    captures = _keep_captures(folder, process, refusal)
+    captures = _keep_captures(folder, process, refusal, key)
     # One line per job keeps the node's stall guard from reading a long pass as a hang.
     print(f"{pass_folder.name} {job.id} ended", flush=True)
-    return _judge.JobRun(process, project, use, captures)
+    return _judge.JobRun(process, project, _watch.TempUse(temp, private, files.peak), captures)
 
 
 def _stop_jobs(futures: Sequence[Future[_judge.JobRun]]) -> None:
@@ -272,14 +273,25 @@ def _burst_order(jobs: Sequence[_judge.Job], seed: int) -> list[_judge.Job]:
     return sorted(shuffled, key=lambda job: not job.project)
 
 
-def drop_data(work: Path, keep: Collection[str] = ()) -> None:
+def drop_data(work: Path, keep: Collection[str] = ()) -> bool:
     """Remove what the runs left in the work folder, except their captures and the folders named
-    in `keep` (a job's own, and the project it ran in)."""
-    for pass_folder in (work / "serial", work / "burst"):
-        for folder in pass_folder.glob("*"):
-            if folder.name not in keep:
-                for part in ("home", "state", "tmp", "project"):
-                    discard_tree(folder / part)
+    in `keep` (a job's own, and the project it ran in). False when something would not go.
+
+    A stop signal waits until this is done, so it cannot leave half of the data behind."""
+    parts = [
+        folder / part
+        for pass_folder in (work / "serial", work / "burst")
+        for folder in pass_folder.glob("*")
+        if folder.name not in keep
+        for part in ("home", "state", "tmp", "project")
+    ]
+    blocked = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM})
+    try:
+        for part in parts:
+            discard_tree(part)
+        return not any(os.path.lexists(part) for part in parts)
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, blocked)
 
 
 def run_jobs(
@@ -350,24 +362,26 @@ def main(argv: Sequence[str] | None = None) -> int:
     except OSError as error:
         print(f"refused: setup failed ({type(error).__name__})", file=sys.stderr)
         return 2
-    keep: set[str] = set()  # an interrupted run keeps no data: nobody judged it
     try:
         judged = run_jobs(
             jobs, tiers, refusals, work, venv, concurrency=args.concurrency, seed=seed
         )
-        document = _judge.results_document(
-            judged,
-            seed=seed,
-            concurrency=args.concurrency,
-            host=NODE,
-            engine_version=engine,
-            refusal_values={tier: len(found) for tier, found in values.items()},
-        )
-        record = (json.dumps(document, indent=2) + "\n").encode("utf-8")
-        publish_private_once(work / RESULTS, record)
-        keep = {name for job in judged if job["failed"] for name in (job["id"], job["project"])}
-    finally:
-        drop_data(work, keep)
+    except BaseException:  # nobody judged these runs, so their data is of no use
+        drop_data(work)
+        raise
+    keep = {name for job in judged if job["failed"] for name in (job["id"], job["project"])}
+    document = _judge.results_document(
+        judged,
+        seed=seed,
+        concurrency=args.concurrency,
+        host=NODE,
+        engine_version=engine,
+        refusal_values={tier: len(found) for tier, found in values.items()},
+        data_removed=drop_data(work, keep),
+    )
+    publish_private_once(work / RESULTS, (json.dumps(document, indent=2) + "\n").encode("utf-8"))
+    if not document["data_removed"]:
+        print("a copy of the data could not be removed from the work folder", file=sys.stderr)
     for job in judged:
         print(f"{job['id']}: {', '.join(job['failed']) or 'passed'}")
     return 0 if document["passed"] else 1

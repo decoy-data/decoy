@@ -3,9 +3,9 @@
 A temp folder must be private before the job starts and empty after it ends. The files in it are
 counted while the job runs, so a job that should have used it can be told from one that never did.
 
-Captured output is searched for the values that a mask run replaces, with the one QA sweep and the
-rule that the Synthea end-to-end tests use. A stream that holds such a value is not kept on disk:
-the record names the stream and the reason, never the text.
+Captured output is searched for the run's key and for the values that a mask run replaces, with the
+one QA sweep. A stream that holds one is not kept on disk: the record names the stream and the
+reason, never the text.
 """
 
 from __future__ import annotations
@@ -14,17 +14,20 @@ import csv
 import json
 import os
 import stat
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 from scripts.qa.corpus.synthea import ENCOUNTERS, REGISTRY, ROOTS
 from scripts.qa.io import PRIVATE_DIR
-from scripts.qa.sweep import RefusalSet, load_registry, sweep
+from scripts.qa.sweep import RefusalSet, load_registry, read_needles, sweep
+from scripts.qa.textio import strings
 
 # What became of a captured stream. Only a `kept` one is on disk.
 KEPT = "kept"
 SOURCE_VALUE = "source-value"
+KEY = "key"
+LEAKS = frozenset({SOURCE_VALUE, KEY})
 TOO_LARGE = "too-large"  # it was cut, so nobody can say what the rest held
 
 # The columns whose values identify a person or a visit. No run may print one, whatever its own
@@ -50,9 +53,9 @@ REFUSED_COLUMNS = {
 class TempUse:
     """What one run did with its temp folder."""
 
+    folder: Path
     private: bool  # as the job found it
     peak_files: int  # the most files seen in it at once
-    left_empty: bool
 
 
 class PeakFiles:
@@ -80,9 +83,10 @@ def is_empty(folder: Path) -> bool:
 
 
 def temp_problems(temp: TempUse, *, uses_scratch: bool) -> tuple[str, ...]:
+    """Called when the whole pass has ended, so a file from another job counts as left behind."""
     checks = {
         "temp-private": temp.private,
-        "temp-empty": temp.left_empty,
+        "temp-empty": is_empty(temp.folder),
         "temp-used": temp.peak_files > 0 or not uses_scratch,
     }
     return tuple(name for name, passed in checks.items() if not passed)
@@ -103,34 +107,32 @@ def source_values(tier: Path) -> set[str]:
     return found - {""}
 
 
-def _strings(node: object) -> Iterator[str]:
-    if isinstance(node, str):
-        yield node
-    elif isinstance(node, Mapping):
-        for key, value in node.items():
-            yield str(key)
-            yield from _strings(value)
-    elif isinstance(node, list):
-        for value in node:
-            yield from _strings(value)
+def _json_strings(text: str) -> Iterator[str]:
+    """The strings of a JSON document, or of the JSON lines in a mixed log, as they read once their
+    escapes are undone. An escape hides an accented name, and glues itself to the word after it."""
+    for part in (text, *text.splitlines()):
+        try:
+            document = json.loads(part)
+        except (ValueError, RecursionError):
+            continue
+        yield from strings(document)
+        if part is text:
+            return
 
 
-def _with_decoded(text: str) -> str:
-    """The text, and the strings of a JSON document as they read once its escapes are undone. An
-    escape hides an accented name, and glues itself to the word after it."""
-    try:
-        document = json.loads(text)
-    except ValueError:
-        return text
-    return "\n".join([text, *_strings(document)])
+def capture_state(surface: str, text: str, refusal: RefusalSet, key: str, limit: int) -> str:
+    """What may be done with one stream (`stdout` or `stderr`): one of the four words above.
 
-
-def capture_state(surface: str, text: str, refusal: RefusalSet, limit: int) -> str:
-    """What may be done with one stream (`stdout` or `stderr`): one of the three words above."""
+    The sweep skips a bare number on stdout, where it is most often a row count. A count in the
+    JSON document is a number and not a string, so the strings are swept by the stderr rule, which
+    skips nothing."""
     if len(text.encode("utf-8")) > limit:
         return TOO_LARGE
     if not text:
         return KEPT
-    blob = _with_decoded(text).encode("utf-8")
-    leaks = sweep({surface: (surface, blob)}, (), load_registry(), refusal)
+    decoded = "\n".join(_json_strings(text)).encode("utf-8", "replace")
+    captures = {"raw": (surface, text.encode("utf-8")), "decoded": ("stderr", decoded)}
+    leaks = sweep(captures, read_needles(key), load_registry(), refusal)
+    if any(leak.coordinate.startswith("n") for leak in leaks):
+        return KEY
     return SOURCE_VALUE if leaks else KEPT

@@ -129,7 +129,8 @@ expect_route = "full_frame"
 expect_kernel = false
 kernel_note = "generation applies no mask strategy, and only those are in the strategy table"
 
-# Four runs of one pipeline in one project folder. The burst starts them together.
+# Four runs of one pipeline in one project folder. The burst starts with them, so they overlap
+# when it runs more than one job at a time.
 
 [[jobs]]
 id = "mask-shared-1"
