@@ -98,21 +98,13 @@ it, and the rows no check covers.
 - Run each install and file-mode check on every launch platform: `linux-x86_64`, `linux-aarch64`,
   `macos-arm64`, and `windows-x86_64` only once rows 6 and 89 allow it.
 - Group 1 before the candidate exists. INST-01, INST-03, INST-04, INST-06 to INST-09 and INST-15 need
-  a signed bundle and a signed version document, and a build still carrying the placeholder release
-  key has none: `decoy upgrade` refuses with `NoPinnedKeyError` and `_key_unresolved()` silently
-  suppresses the INST-15 notice (`src/decoy/__main__.py:196-205`, `:263`). A pre-RC pass therefore
-  uses a test key: `packaging_tools/sign_release.py keygen` for a throwaway pair, `sign` for the
-  bundle and a test version document served from a local HTTP server, then
-  `DECOY_RELEASE_PUBKEY_FILE=<test public key>` for the installer and the CLI
-  (`src/decoy/distribution/release_key.py:37-62`, `packaging_tools/install/install.sh:218-223`),
-  `DECOY_VERSION_URL=<local document>` for `install.sh` and the notice
-  (`install.sh:41`, `src/decoy/_update_check.py:102`), and the hidden `decoy upgrade --url
-  <local document>` (`src/decoy/cli/upgrade.py:65`). The override is honored only while the committed
-  key is the placeholder, and warns when used. Once REL-GATE G2 commits the owner's key, a bundle
-  built from that head ignores it, so on such a head these eight checks run on the signed candidate
-  at G6 and are recorded as RC there. These cells carry the RC mark in their rows; the test-key pass is
-  their pre-candidate run. The throwaway private key is deleted after the pass and never
-  committed.
+  a signed bundle and a signed version document. The release public key is committed
+  (`src/decoy/distribution/release_key.pub.pem`), so a bundle built from this head trusts only that key
+  and ignores `DECOY_RELEASE_PUBKEY_FILE` with a warning. These eight checks therefore run on the signed
+  candidate at G6 and are recorded as RC there. These cells carry the RC mark in their rows. The
+  pre-candidate run is `python -m packaging_tools.smoke_install`: it makes a throwaway key in its run
+  folder, builds the wheels with that key pinned, and serves the bundle and a test version document from
+  a local HTTP server. The throwaway key is never committed.
 - The Pass/fail column stays blank in this file. A run record copies the group's table and fills it.
 
 ### Fixture project

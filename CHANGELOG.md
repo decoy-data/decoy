@@ -11,6 +11,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Added
 
+- **The release public key is committed.** The CLI now pins the main key that signs its releases, beside the backup key that was already there, and the matching file for `ssh-keygen`. `decoy upgrade` in a build from this source checks downloads against that key and no longer stops with "no pinned release key". **Breaking for test setups:** `DECOY_RELEASE_PUBKEY_FILE` is now ignored, with a warning, because a real key is pinned.
 - **A warning for a `statistical` column over a withheld number column (QA-GEN-4).** A default `decoy fit` keeps one coarse range for a number column it flags, so the generated values spread evenly over it. `decoy validate` now warns with `statistical_numeric_range_only`, and `decoy run` counts it in its pre-run warnings. A snapshot fitted with `--include-values` gives no warning.
 - **The `decoy run` summary says how generated tables were seeded (QA-GEN-3).** A `Seeding` line shows `seed N`, or `master key and --key-label` when a master key is set. It appears only for a config with a generate table.
 - **`decoy validate compile` lists the declared relationships (QA-CONFIG-5).** The output shows each parent and child table with their columns and the orphan policy, and `--json` carries them as `relationships`. A config with no relationship shows no block and no key.

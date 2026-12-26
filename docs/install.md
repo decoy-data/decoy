@@ -313,8 +313,8 @@ sh ./install.sh
 If the check fails, do not run the installer. A failure can mean that the site and the key file
 are out of step: a key change publishes the new key on GitHub first and the new installer a short
 time later. Fetch fresh copies of all three files after a few minutes and check again. If the check
-still fails, stop and report it. The signer file holds a placeholder text, not a key, until the
-first release is published, so the check cannot pass before then.
+still fails, stop and report it. The signed installer is on the site from the first release on, so
+the check cannot pass before then.
 
 ## Offline / air-gapped install
 

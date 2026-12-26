@@ -1,18 +1,16 @@
 """The pinned release public key the shipped CLI trusts for `decoy upgrade`.
 
 Single source of truth: ``release_key.pub.pem`` beside this module (committed +
-shipped in the wheel). The release-publish step fills it with the real release key's
-public half and injects the SAME key into `install.sh`'s inline pin; until then the
-committed file holds the ``__DECOY_RELEASE_PUBLIC_KEY__`` placeholder, and this loader
-treats a build that still carries the placeholder as "no key pinned" -- a hard refusal
-for `decoy upgrade`, never a silent accept. Tests and the local smoke inject a real
-ephemeral key via ``DECOY_RELEASE_PUBKEY_FILE`` rather than committing one whose
-private half would have to live somewhere.
+shipped in the wheel). It holds the real release key's public half, and the release-publish
+step injects the SAME key into `install.sh`'s inline pin. A build that carries the
+``__DECOY_RELEASE_PUBLIC_KEY__`` placeholder instead has "no key pinned" for this loader -- a
+hard refusal for `decoy upgrade`, never a silent accept.
 
-That override is a DEV/TEST seam only: it is honored solely while the committed key is
-still the placeholder (a dev checkout), and warns loudly when used. Once a release build
-has injected the real key, an environment variable must never be able to replace the
-trust anchor, so the override is ignored (with a warning). Same rule in `install.sh`.
+``DECOY_RELEASE_PUBKEY_FILE`` is a DEV/TEST seam only: it is honored solely while the pinned
+key is the placeholder, and warns loudly when used. With the real key pinned, an environment
+variable must never be able to replace the trust anchor, so the override is ignored (with a
+warning). Same rule in `install.sh`. A test that needs its own key points ``_KEY_FILE`` at a
+file it wrote.
 """
 
 from __future__ import annotations

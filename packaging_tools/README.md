@@ -37,9 +37,9 @@ The detached signature is over the exact on-disk file bytes, so three verifiers 
   `DECOY_RELEASE_KEY_PEM` (inline, for a CI secret). It is read only in `sign_release.py`.
 - The **public key** is published at `src/decoy/distribution/release_key.pub.pem` (shipped
   in the wheel, pinned by `decoy upgrade`) and embedded into `install.sh` / `install.ps1`
-  at publish time (the `__DECOY_RELEASE_PUBLIC_KEY__` placeholder). The committed file is a
-  placeholder; a build that still carries it refuses to upgrade rather than trust an
-  unfilled key.
+  at publish time (the `__DECOY_RELEASE_PUBLIC_KEY__` placeholder in both scripts). The committed
+  file holds the real key; a build that carries a placeholder there refuses to upgrade rather than
+  trust an unfilled key.
 - `sign_release.py` also writes `<file>.sshsig` (`sshsig`, via `ssh-keygen -Y sign`, namespace
   `decoy-release`) and keeps the two pinned forms of the public key in `install.sh` as one key
   (`pubkeys`, `inject-keys`, `check-keys`). See `docs/distribution/version-endpoint-contract.md`.
