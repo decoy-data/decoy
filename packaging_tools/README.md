@@ -68,11 +68,12 @@ python -m packaging_tools.sign_release keygen --out release-key.pem --pub releas
 
 ## Build pipeline
 
-The native wheel matrix is already green and durable-signed by the engine repo's
-`native-companion-release.yml` (tag-triggered). Consume those wheels; do not rebuild them.
+The engine repo's `native-companion-release.yml` builds and signs the native wheels when a
+`native-v*` tag is pushed. The release consumes those wheels and does not rebuild them. The first
+signed native release must exist before a CLI tag can build (see `docs/release/runbook.md`).
 
-The release path is a set of functions in `scripts/release/_rel_inputs.py`. There is no command
-line or workflow entry point that calls them yet. `build_bundle` has no `--sign` flag and cannot
+The release path is a set of functions in `scripts/release/_rel_inputs.py`. `release.yml` calls them
+through `scripts/release/release_pipeline.py fetch-inputs` and `build-stage`. `build_bundle` has no `--sign` flag and cannot
 sign a bundle: `finish_bundle` signs only a stage that carries `sbom.cdx.json`, and only
 `_rel_inputs.stage` adds it. The one supported way to a signed bundle is `_rel_inputs.stage`, then
 `finish_bundle`.
@@ -91,10 +92,11 @@ the sha256, claims each native file and each unlicensed SBOM component the wheel
 the stage keeps every wheel's licence files and SBOMs byte for byte. `stage_licences.worksheet`
 prints the evidence for a reviewer.
 
-The CLI wheel is the one exception. Its `licenses/NOTICE` names copyleft licences because it lists the
+The CLI wheel is the one exception. Its `licenses/NOTICE` names copyleft licences because it lists
 parts of the bundle, and the sha256 of that wheel does not exist before the build, so no row can name
 it. `stage_licences.is_own_notice` accepts that one file only while its bytes equal the `NOTICE` of the
-checkout. Each part that it names still needs its own row.
+checkout. Each third-party package that it names still needs its own `[[package]]` row. The GeoNames
+data that it names is part of `decoy-engine`, not a package, and has no row.
 
 **The approval rule.** A component or package passes when every SPDX token of its licence is in
 `stage_licences.NO_DECISION` (permissive). Any other licence needs `decision = "<id>"`, and the

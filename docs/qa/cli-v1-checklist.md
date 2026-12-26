@@ -102,9 +102,9 @@ it, and the rows no check covers.
   (`src/decoy/distribution/release_key.pub.pem`), so a bundle built from this head trusts only that key
   and ignores `DECOY_RELEASE_PUBKEY_FILE` with a warning. These eight checks therefore run on the signed
   candidate at G6 and are recorded as RC there. These cells carry the RC mark in their rows. The
-  pre-candidate run is `python -m packaging_tools.smoke_install`: it makes a throwaway key in its run
-  folder, builds the wheels with that key pinned, and serves the bundle and a test version document from
-  a local HTTP server. The throwaway key is never committed.
+  acceptance smoke (`packaging_tools/README.md`, "Acceptance smoke") can run before the candidate, on
+  Linux, with a throwaway key. It covers five cases only: install and run, a changed byte, a bad
+  signature, a missing companion, and an upgrade. It does not replace the eight checks.
 - The Pass/fail column stays blank in this file. A run record copies the group's table and fills it.
 
 ### Fixture project
