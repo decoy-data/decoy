@@ -29,6 +29,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **`decoy ci check` says why a manifest is invalid (QA-HEALTH-2).** A line on stderr names `docs/ci-contracts.md` and, when it can, the failing field by its schema name. No key or value from the file is shown.
 - **`decoy ci check` with no argument names `.decoy-ci.yaml` when it cannot read it (QA-HEALTH-1).** A path you typed is still not shown.
 - **A zero-byte source is refused as an empty file (QA-EXIT-7).** `validate` and `run` name the table. The reason code and exit code do not change.
 - **A standard output that is closed or full exits 3 with one message (QA-EXIT-6).** **Breaking:** a reader that closed early gave exit 1, and a full disk gave `internal error`. The command still runs to its end, and a `decoy run` that published its files says that the output files are complete.
