@@ -24,7 +24,8 @@ import yaml
 from scripts.bench import supervise
 from scripts.qa.corpus.synthea import TIERS
 from scripts.qa.invariants import i3_repeat, i6_exit
-from scripts.qa.prodsim._watch import LEAKS, TempUse, temp_problems
+from scripts.qa.prodsim import _memory
+from scripts.qa.prodsim._watch import KEPT, LEAKS, TempUse, temp_problems
 
 from decoy.cli.io import LayoutError, pipeline_name_for
 
@@ -76,8 +77,9 @@ _OPTIONAL = {
     "kernel_note": str,
     "project": str,
     "uses_scratch": bool,
+    "memory_limit_peaks": int,
 }
-SCRATCH_TIERS = ("m", "l")
+LARGE_TIERS = ("m", "l")
 
 
 class JobTableRefused(ValueError):
@@ -98,6 +100,8 @@ class Job:
     timeout_s: int = DEFAULT_TIMEOUT_S
     project: str = ""  # jobs that name the same project run in one project folder
     uses_scratch: bool = False  # the job must have written to its temp folder
+    # The burst run gets a memory limit of this many times the peak of the serial run. 0: no limit.
+    memory_limit_peaks: int = 0
 
     @property
     def project_folder(self) -> str:
@@ -134,6 +138,20 @@ def _target_files(pipeline: Path) -> dict[str, str]:
     return files
 
 
+def _memory_problem(row: Mapping[str, Any]) -> str | None:
+    """Why a row with a memory limit is refused. The CLI prints the notice that such a run must show
+    only on the sequential route, when `auto` chose it, and without `--quiet`."""
+    if row["memory_limit_peaks"] < 1:
+        return "memory_limit_peaks must be positive"
+    if row["mode"] != "mask" or row["tier"] not in LARGE_TIERS:
+        return "a job with a memory limit must mask tier m or l"
+    if row["expect_route"] != "sequential":
+        return "a job with a memory limit must expect the sequential route"
+    if row.get("args"):
+        return "a job with a memory limit takes no args: --quiet or a forced route hides the notice"
+    return None
+
+
 def _row_problem(row: Mapping[str, Any], folder: Path) -> str | None:
     """Why this row is refused, or None."""
     known = _REQUIRED | _OPTIONAL
@@ -166,6 +184,8 @@ def _row_problem(row: Mapping[str, Any], folder: Path) -> str | None:
     refused = sorted({arg.partition("=")[0] for arg in args} & REFUSED_ARGS)
     if refused:
         return f"args may not hold {refused[0]}"
+    if "memory_limit_peaks" in row and (problem := _memory_problem(row)):
+        return problem
     pipeline = folder / row["pipeline"]
     if not pipeline.resolve().is_relative_to(folder.resolve()) or not pipeline.is_file():
         return "the pipeline is not a file beside the job table"
@@ -184,7 +204,7 @@ def _table_problem(jobs: Sequence[Job]) -> str | None:
         if job.project and shared.setdefault(job.project, same) != same:
             return f"job {job.id}: the jobs of a project must share a tier and a pipeline"
     # Without such a job, "every temp folder is empty" would also hold if no job ever used one.
-    if not any(job.uses_scratch and job.tier in SCRATCH_TIERS for job in jobs):
+    if not any(job.uses_scratch and job.tier in LARGE_TIERS for job in jobs):
         return "no m or l job has uses_scratch = true"
     return None
 
@@ -233,6 +253,7 @@ class JobRun:
     captures: Mapping[
         str, str
     ]  # each stream to what became of it, one of four fixed words (`_watch.py`)
+    scope: _memory.Scope | None = None  # the memory limit it ran under
 
 
 @dataclass(frozen=True)
@@ -248,6 +269,7 @@ class Verdict:
     envelope: object = field(repr=False)
     folder: Path | None = field(repr=False)  # the run folder it reported
     files: Mapping[str, bytes] = field(repr=False)
+    peak_rss_bytes: int = 0
 
 
 def _envelope(stdout: str) -> object:
@@ -263,9 +285,11 @@ def _shown(value: object, allowed: Collection[str]) -> str | None:
     return value if isinstance(value, str) and value in allowed else UNRECOGNIZED
 
 
-def _exit_problem(job: Job, process: supervise.Supervised) -> str | None:
+def _exit_problem(job: Job, process: supervise.Supervised, *, limited: bool) -> str | None:
     """A fixed word (or the engine's own capacity code) for a run that did not end as expected."""
     state = supervise.classify(process)
+    if limited and _memory.was_killed(process):
+        return _memory.TOO_TIGHT  # the job table is wrong, not the product
     if max(len(text.encode("utf-8")) for text in (process.stdout, process.stderr)) > CAPTURE_LIMIT:
         return "output-too-large"  # a cut capture must not be read as the whole one
     if process.returncode is None or state in (supervise.TIMEOUT, supervise.SIGNAL):
@@ -348,13 +372,28 @@ def _mix(route: Mapping[str, object]) -> str | None:
     return _shown(route.get("backend_mix"), BACKEND_MIXES)
 
 
+def _limit_evidence(run: JobRun) -> dict[str, int | None]:
+    """The limit a run was under and the one it said it saw. Nothing for a run without a limit.
+
+    The second is text of the child: it is shown only when the sweep let its stream be kept."""
+    if run.scope is None:
+        return {}
+    kept = run.captures.get("stderr") == KEPT
+    return {
+        "scope_memory_max_bytes": run.scope.max_bytes,
+        "notice_host_limit_bytes": (
+            _memory.notice_host_limit(run.process.stderr) if kept else None
+        ),
+    }
+
+
 def judge_run(job: Job, run: JobRun) -> Verdict:
     """Check one run against its row: exit, outputs, route, compiled kernel and backend evidence."""
     envelope = _envelope(run.process.stdout)
     route = mapping(mapping(envelope, "result"), "route")
     ran = route.get("compiled_kernel_ran")
     names = route.get("executed_backends")
-    reason = _exit_problem(job, run.process)
+    reason = _exit_problem(job, run.process, limited=run.scope is not None)
     folder = _run_folder(job, envelope, run.project)
     files = {} if reason else _output_digests(job, envelope, folder)
     checks = {
@@ -364,6 +403,12 @@ def judge_run(job: Job, run: JobRun) -> Verdict:
         "kernel": type(ran) is bool and ran == job.expect_kernel,
         "backends": _backends_ok(route),
     }
+    limit = _limit_evidence(run)
+    if run.scope is not None:
+        stated = limit["notice_host_limit_bytes"]
+        checks["memory-scope"] = run.scope.holds
+        checks["memory-notice"] = stated is not None
+        checks["memory-limit"] = stated is not None and stated == limit["scope_memory_max_bytes"]
     # A run that did not end cleanly fails for that alone; its other fields say nothing new.
     failed = ("exit",) if reason else tuple(name for name, passed in checks.items() if not passed)
     record: dict[str, object] = {
@@ -380,10 +425,11 @@ def judge_run(job: Job, run: JobRun) -> Verdict:
         "peak_rss_bytes": run.process.peak_rss_bytes,
         "scratch_peak_files": run.temp.peak_files,
         "captures": dict(run.captures),
+        **limit,
     }
     failed += temp_problems(run.temp, uses_scratch=job.uses_scratch)
     failed += ("captures",) if LEAKS & set(run.captures.values()) else ()
-    return Verdict(record, failed, envelope, folder, files)
+    return Verdict(record, failed, envelope, folder, files, run.process.peak_rss_bytes)
 
 
 # --- a serial run and its burst run -----------------------------------------------------------
@@ -405,6 +451,7 @@ def judge_job(job: Job, alone: Verdict, crowded: Verdict) -> dict[str, Any]:
         "mode": job.mode,
         "project": job.project_folder,
         "uses_scratch": job.uses_scratch,
+        "memory_limit_peaks": job.memory_limit_peaks,
         "expect_exit": job.expect_exit,
         "expect_route": job.expect_route,
         "expect_kernel": job.expect_kernel,

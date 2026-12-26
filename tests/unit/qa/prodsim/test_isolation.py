@@ -1,6 +1,6 @@
 """What one prod-sim job may not do to another: records, run folders and captured output.
 
-Driven through the same stub venv as `test_run.py`.
+Driven through the same stub venv as `test_run.py` (`_stub.py`).
 """
 
 from __future__ import annotations
@@ -13,19 +13,16 @@ from typing import Any
 import pytest
 from scripts.qa.prodsim import _isolation, _judge, run
 from scripts.qa.sweep import RefusalSet
-from tests.unit.qa.prodsim.records import record_pair
-from tests.unit.qa.prodsim.test_run import (
+from tests.unit.qa.prodsim._stub import (
     RUN_ID,
-    _state,
     both,
     failed_jobs,
-    node,
+    record_pair,
     results,
     start,
+    state_of,
     write_table,
 )
-
-__all__ = ["node"]  # the fixture, used by name
 
 
 def test_crossed_evidence_links_fail(node: Path) -> None:
@@ -85,7 +82,7 @@ def test_a_number_outside_a_count_field_is_a_value(node: Path, text: str) -> Non
 @pytest.mark.parametrize("text", ["12345.0", '{"zip": 12345.0}', "1.2345e4", '{"rows": 12345.0}'])
 def test_a_number_is_searched_as_it_is_spelled(node: Path, text: str) -> None:
     spelled = text.rstrip("}").rpartition(" ")[2]
-    assert _state("stdout", text, spelled) == "source-value"
+    assert state_of("stdout", text, spelled) == "source-value"
 
 
 @pytest.mark.parametrize(
@@ -105,7 +102,7 @@ def test_a_number_is_searched_as_it_is_spelled(node: Path, text: str) -> None:
     ],
 )
 def test_a_count_field_of_a_run_summary_may_hold_any_number(doc: dict[str, Any]) -> None:
-    assert _state("stdout", json.dumps(doc), "12345") == "kept"
+    assert state_of("stdout", json.dumps(doc), "12345") == "kept"
 
 
 def test_a_capture_is_searched_for_the_values_of_every_tier(
