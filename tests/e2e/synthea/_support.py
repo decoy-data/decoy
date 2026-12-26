@@ -37,6 +37,7 @@ NAME_PROVIDERS = frozenset({"person_first_name", "person_last_name"})
 # On, the runs use the default native route and need the companion, as a user's install has. Off,
 # they pass `--no-native`, because CI and the ordinary node environments have no companion.
 NATIVE = os.environ.get(OPT_IN) == "1"
+NATIVE_ARGS = () if NATIVE else ("--no-native",)
 RECORD_SURFACES = {"evidence": "evidence-manifests", "run-result": "run-result-files"}
 
 Data = dict[str, Rows]
@@ -107,6 +108,15 @@ class MaskRun:
         return found
 
 
+def new_project(root: Path, *names: str) -> Path:
+    """A project below `root` holding copies of the named fixture files."""
+    project = make_root(root) / "proj"
+    for name in names:
+        shutil.copy(SMALL / name, project)
+    (project / "decoy.yaml").write_text("kind: decoy-project/v1\n", encoding="utf-8")
+    return project
+
+
 def mask_run(
     root: Path,
     *,
@@ -114,16 +124,11 @@ def mask_run(
     edit: Callable[[Path], None] | None = None,
 ) -> MaskRun:
     """Mask the subset in a new project below `root`. `edit` may change the project copy first."""
-    project = make_root(root) / "proj"
-    for path in (*SMALL.glob("*.csv"), SMALL / "mask.yaml"):
-        shutil.copy(path, project)
-    (project / "decoy.yaml").write_text("kind: decoy-project/v1\n", encoding="utf-8")
+    project = new_project(root, *(path.name for path in SMALL.glob("*.csv")), "mask.yaml")
     if edit is not None:
         edit(project)
     argv = ["run", "mask.yaml", "--json", "--mask-secret", TEST_MASK_SECRET_REF]
-    run = run_command(
-        argv if NATIVE else [*argv, "--no-native"], root, {TEST_MASK_SECRET_ENV: secret}
-    )
+    run = run_command([*argv, *NATIVE_ARGS], root, {TEST_MASK_SECRET_ENV: secret})
     inputs = {n.removeprefix("proj/"): b for n, b in run.before.items() if n.startswith("proj/")}
     now = {n: (project / n).read_bytes() for n in inputs if (project / n).is_file()}
     changed = [n for n, b in inputs.items() if now.get(n) != b]
