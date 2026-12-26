@@ -341,7 +341,8 @@ DECOY_LOCAL_BUNDLE="$PWD/decoy-<version>-<target>.tar.gz" sh ./install.sh --vers
 
 The installer verifies the checksum and signature from the local sidecars exactly as it
 would for a download. This command is for a host with no Decoy install: without `--replace`
-it refuses to replace an existing runtime. To upgrade a host that already has Decoy, use
+it refuses to replace an existing runtime. Without `--version` it installs under the version that
+the signed bundle declares. To upgrade a host that already has Decoy, use
 [Offline / air-gapped upgrade](#offline--air-gapped-upgrade). The update check degrades
 silently with no network.
 

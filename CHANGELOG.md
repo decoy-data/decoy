@@ -159,6 +159,9 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Fixed
 
+- **An offline install without `--version` keeps its release number.** `install.sh` placed the runtime in `versions/local`, so a later `decoy upgrade --version` for that release did not find it and tried the network. The folder now takes the version that the signed bundle declares.
+- **The `decoy` launcher works from every folder and for every install location.** A relative `DECOY_HOME`, or one with a `$`, a quote or a backslash, gave a launcher that failed or ran another path. The launcher now holds an absolute, quoted path, and so do the commands that `install.sh` prints when it finds an existing install.
+- **A failed download in `install.sh` no longer prints the URL.** A mirror URL can hold a password or a signed query, and it reached the terminal and CI logs. The message now names the download that failed and the exit status of `curl` or `wget`, and the output of those tools is not shown.
 - **The release build accepts the CLI's own `NOTICE`.** The licence check refused every bundle, because that file names the licences of parts that the bundle ships. The check now accepts it when it is byte for byte the `NOTICE` of the checkout. Each third-party package that it names still needs its own licence row. Release tooling only.
 - **`decoy upgrade` can read the update document again.** The site answered 403 to the default agent of Python's `urllib`, so the upgrade stopped before it read the document. Downloads and webhooks now send `User-Agent: decoy`. OpenTelemetry export is unchanged. The update check keeps `decoy-update-check`.
 - **The release tools can read the live update channel.** They were refused in the same way, so a tag run stopped in `sign-inputs` with `channel_unreadable`. They now send `User-Agent: decoy-release`. Release tooling only.

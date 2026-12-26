@@ -1449,7 +1449,7 @@ def test_install_sh_refuses_when_already_installed(tmp_path, keypair):
     assert r.returncode != 0, r.stdout + r.stderr  # refuses to overwrite an existing install
     assert "existing" in r.stderr.lower()
     # redirects to the Python path with a command that runs even with no PATH launcher
-    assert f'"{home}/current/decoy" upgrade' in r.stderr
+    assert f"'{home}/current/decoy' upgrade" in r.stderr
     # The live runtime is untouched and `current` still resolves to it.
     assert (dest / "LIVE_MARK").read_text() == "original live 0.1.0 runtime"
     assert (home / "current").resolve() == dest.resolve()
@@ -1480,7 +1480,7 @@ def test_install_sh_interrupted_first_install_prints_runnable_recovery(tmp_path,
     )
     r = sp.run(["sh", str(install_sh)], env=env, capture_output=True, text=True)
     assert r.returncode != 0
-    assert f'"{slot}/decoy" upgrade --force' in r.stderr
+    assert f"'{slot}/decoy' upgrade --force" in r.stderr
     assert not (home / "current").exists() and not (tmp_path / "bin" / "decoy").exists()
 
 
@@ -1812,7 +1812,7 @@ def test_launcher_shim_replaced_atomically_and_correct_shim_left_alone(tmp_path,
     assert not [p for p in bin_dir.iterdir() if p.name != "decoy"], "temp shim leaked"
 
     installer._write_launcher_shim(home)
-    assert shim.read_text() == f'#!/bin/sh\nexec "{home}/current/decoy" "$@"\n'
+    assert shim.read_text() == f'#!/bin/sh\nexec {home}/current/decoy "$@"\n'
     assert os.access(shim, os.X_OK) and shim.stat().st_ino != old_inode  # replaced by rename
 
     inode = shim.stat().st_ino

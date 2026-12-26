@@ -117,9 +117,8 @@ def _snapshot(folder: Path) -> dict[str, bytes]:
     }
 
 
-@pytest.fixture
-def host(tmp_path: Path, release_pins: ReleasePins) -> Host:
-    """A host with 0.1.0 installed by the guide's offline install command, and a project folder."""
+def _host_with_old(tmp_path: Path, release_pins: ReleasePins, command: str) -> Host:
+    """A host with 0.1.0 installed offline by `command`, and a project folder."""
     ch = Channel(tmp_path, release_pins)
     ch.publish(release_pins.k1, version=OLD)
     ch.publish(release_pins.k1, version=NEW)
@@ -133,7 +132,7 @@ def host(tmp_path: Path, release_pins: ReleasePins) -> Host:
     host = Host(ch, env, project)
 
     first = stage_release_files(ch, OLD, tmp_path / "first")
-    done = run_offline(guide_install_command(OFFLINE_HEADING, OLD), first, env)
+    done = run_offline(command, first, env)
     assert done.returncode == 0, done.stderr
     (ch.home / "settings.json").write_bytes(SETTINGS)
     unrelated = trust_state.Decision(
@@ -141,6 +140,12 @@ def host(tmp_path: Path, release_pins: ReleasePins) -> Host:
     )
     trust_state.write_trust_state(ch.home, unrelated, latest=OLD, document_serial=3)
     return host
+
+
+@pytest.fixture
+def host(tmp_path: Path, release_pins: ReleasePins) -> Host:
+    """0.1.0 installed by the guide's offline install command."""
+    return _host_with_old(tmp_path, release_pins, guide_install_command(OFFLINE_HEADING, OLD))
 
 
 def _release_files(host: Host, folder: str) -> Path:
@@ -259,6 +264,19 @@ def _upgrade_then_roll_back(host: Host, env: dict[str, str]) -> None:
 
 
 def test_a_rollback_with_no_network_activates_the_retained_version(host: Host) -> None:
+    _upgrade_then_roll_back(host, host.env)
+
+
+def test_an_install_without_version_rolls_back_by_its_release_number(
+    tmp_path: Path, release_pins: ReleasePins
+) -> None:
+    """The slot takes the version the signed bundle declares, so the offline rollback finds it."""
+    pinned = guide_install_command(OFFLINE_HEADING, OLD)
+    unpinned = pinned.replace(f' --version "{OLD}"', "")
+    assert unpinned != pinned
+    host = _host_with_old(tmp_path, release_pins, unpinned)
+    assert (host.current(), host.versions()) == (OLD, [OLD])
+
     _upgrade_then_roll_back(host, host.env)
 
 
