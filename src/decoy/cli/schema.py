@@ -43,7 +43,7 @@ SCHEMA_EPILOG = _SCHEMA_EPILOG
 
 def _write_schema(state: OutputState, output: Path, content: str) -> None:
     """Replace `output` with the schema. A folder there, or no folder to put it in, is exit 1;
-    a failed write is exit 3 and leaves the old file."""
+    a failed write is exit 3."""
     problem = path_problem(output.parent, file_okay=False, readable=False) or path_problem(
         output, exists=False, dir_okay=False, readable=False
     )

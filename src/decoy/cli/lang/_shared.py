@@ -169,8 +169,9 @@ def publish_text(
     An existing file keeps its mode. A new file is owner-only (0600): a converted pipeline can
     hold a credential literal, and the umask would make it readable by others. With
     `owner_only` off (content with nothing secret, the JSON schema) a new file takes the umask
-    default. A failure leaves
-    the old file as it was and exits 3 with fixed text: an `OSError` text names the path."""
+    default. A failed write
+    leaves the old file as it was; a failed folder sync comes after the replace and says so. Both
+    exit 3 with fixed text: an `OSError` text names the path."""
     failure: AtomicWriteError | OSError | None = None
     existed = path.exists()
     try:
