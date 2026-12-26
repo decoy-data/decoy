@@ -52,8 +52,8 @@ _RULES: dict[str, _Rule] = {
 }
 # Schemes that may appear in a refusal. Any other scheme text could be user data.
 _NAMEABLE = frozenset({"http", "https", "file", "ftp", "data", "gopher", "ws", "wss"})
-# Every request names Decoy. The default agent of urllib gives away the Python version, and the host
-# of the update document refuses it with a 403.
+# Every request through `open_url` names Decoy. The default agent of urllib gives away the Python
+# version, and the host of the update document refuses it with a 403.
 _USER_AGENT = "decoy"
 _URL_CHARS = re.compile(r"[\x21-\x7e]+")
 
