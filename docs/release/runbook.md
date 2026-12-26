@@ -86,9 +86,11 @@ If every name is listed, your `gh` login cannot read the settings. Log in as an 
 
 Do this once before the first release. It publishes nothing.
 
-1. Do steps 1 to 4 of "Release a version" with the tag `v0.1.0rc1`. The code at that commit must
-   have the version `0.1.0rc1`, so merge a change that sets it first. After the rehearsal, merge a
-   change that sets the version back to `0.1.0`.
+1. Do steps 1 to 4 of "Release a version" with the tag `v0.1.0rc1`. First merge a
+   change that sets the version in `pyproject.toml` and `src/decoy/_version.py` to `0.1.0rc1`, and
+   `min_supported` in `packaging_tools/release_inputs.toml` to `0.1.0rc1`. Without the second value
+   the tag run stops, because a test version is lower than its release. After the rehearsal, merge a
+   change that sets all three back to `0.1.0`, before you push `v0.1.0`.
 2. Dispatch `publish` with the version `0.1.0rc1`. You must see `verify-set` pass. Then you must see
    `prepare` stop with `publish_prerelease_refused`. A test version is never published.
 3. After that, click **Re-run all jobs** on the tag run once. Write in the table below what the

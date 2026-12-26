@@ -61,7 +61,7 @@ The connector SDK and the custom provider functions belong to the engine and are
 ## Before 1.0
 
 - Every release may add features and may make a breaking change. This includes a 0.1.N release.
-- The CHANGELOG names each break. Read it before you upgrade. `decoy upgrade` installs the newest release; `decoy upgrade --version X.Y.Z` installs the one you name.
+- The CHANGELOG names each break. Read it before you upgrade. `decoy upgrade` moves to a newer release when there is one; `decoy upgrade --version X.Y.Z` installs the one you name.
 - A release with only fixes has no number form of its own. It takes the next free number.
 - The exit-code integers keep their meaning already now.
 

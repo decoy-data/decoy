@@ -75,7 +75,7 @@ Source: `C:docs/plans/2026-10-22-cli-distribution-and-packaging-spec.md`.
 - Platform matrix: Linux x86_64 and aarch64, macOS arm64 in 1.0. Windows x86_64 follows in 1.0.1 (rows 89 and 6; decided
   2026-12-04, earlier OQ-4).
 - Native companion wheels through the engine native-release workflow and the B-2 manual tasks.
-- Versioning freeze at V1: exit codes (including 6), the result document schema, the YAML schema, the
+- Versioning freeze, at the 1.0 step and not in 0.1.0 (decided 2026-12-26): exit codes (including 6), the result document schema, the YAML schema, the
   reason registry. Exit 6 is reserved in the freeze but no 1.0 run returns it: best-effort delivery
   (row 61b, 1.3) returns `EXIT_PARTIAL = 6`, and 1.0 refuses `delivery: best_effort` at validate.
 - CLI `--version` (literal `0.1.0` today, G2), CLI NOTICE and SBOM, security contact, release notes.

@@ -158,7 +158,7 @@ row 94 after publication.
 
 | Id | Command | Exit | Expected | Rows | Pass/fail |
 |---|---|---|---|---|---|
-| INST-01 | **RC.** `DECOY_LOCAL_BUNDLE=<bundle> sh install.sh` with the bundle's `.sha256` and `.sig` sidecars beside it, on each launch platform; then `decoy --version` | 0, 0 | Installs; prints `decoy` and the bundle's version string (the version the bundle was built at; the 0.1.0 literal is checked only in INST-11) | 90 | |
+| INST-01 | **RC.** `DECOY_LOCAL_BUNDLE=<bundle> sh install.sh` with the bundle's `.sha256` and `.sig` sidecars beside it, on each launch platform; then `decoy --version` | 0, 0 | Installs; prints `decoy` and the bundle's version string (the version the bundle was built at; the release tag is checked only in INST-11) | 90 | |
 | INST-02 | `sh install.sh` on macOS x86_64; `install.ps1` on Windows | 1, 1 | Refuses with a message naming the platform; nothing under `DECOY_HOME`. Windows cell per rows 6 and 89 | 89, 90 | |
 | INST-03 | **RC.** Flip one byte of the bundle, then install it with `DECOY_LOCAL_BUNDLE=<bundle> sh install.sh` | 1 | Refused before extract; nothing under `DECOY_HOME` | 88, 90 | |
 | INST-04 | **RC.** `DECOY_LOCAL_BUNDLE=<bundle> sh install.sh` without the `.sha256` sidecar; then `DECOY_LOCAL_BUNDLE=<bundle> sh install.sh` without the `.sig` sidecar | 1, 1 | Both refused | 90 | |

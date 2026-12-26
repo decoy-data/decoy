@@ -2,10 +2,10 @@
 # and their sha256 are [[binary_tool]] entries in ci/install-policy.toml; the python value here is
 # the one version those entries and the target locks agree on.
 
-# Floor written into version.json: a CLI below it is told to upgrade. The tools refuse to build a
-# release below it, so it starts at the rehearsal of the first release (docs/release/runbook.md):
-# 0.1.0rc1 is lower than 0.1.0. Nothing older was ever released, so there is no floor yet.
-min_supported = "0.1.0rc1"
+# Floor written into version.json: the installer and the release tools refuse a version below it.
+# 0.1.0 means no floor yet. A pre-release is lower than its release, so the rehearsal commit sets
+# this to its own version and the commit after it sets it back (docs/release/runbook.md).
+min_supported = "0.1.0"
 
 # The one version line that may be released over a channel with no document yet: a tag whose
 # release part equals this may treat a 404 from the site as "no prior document". A first key
