@@ -52,6 +52,9 @@ _RULES: dict[str, _Rule] = {
 }
 # Schemes that may appear in a refusal. Any other scheme text could be user data.
 _NAMEABLE = frozenset({"http", "https", "file", "ftp", "data", "gopher", "ws", "wss"})
+# Every request names Decoy. The default agent of urllib gives away the Python version, and the host
+# of the update document refuses it with a 403.
+_USER_AGENT = "decoy"
 _URL_CHARS = re.compile(r"[\x21-\x7e]+")
 
 
@@ -137,7 +140,7 @@ def open_url(
     data: bytes | None = None,
     method: str | None = None,
     headers: Mapping[str, str] | None = None,
-    user_agent: str | None = None,
+    user_agent: str = _USER_AGENT,
 ) -> Any:
     """Open `url` for `purpose` and return the response (a context manager).
 
@@ -149,9 +152,7 @@ def open_url(
     check_scheme(url, purpose)
     req = urllib.request.Request(url, data=data, method=method, headers=dict(headers or {}))
     opener = urllib.request.build_opener(redirect_handler(purpose))
-    if user_agent is not None:
-        # The default User-Agent names the Python version, so it is replaced, not added to.
-        opener.addheaders = [("User-Agent", user_agent)]
+    opener.addheaders = [("User-Agent", user_agent)]  # replaces urllib's own entry
     return _open(opener, req, timeout)
 
 

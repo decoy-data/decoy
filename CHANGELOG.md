@@ -147,6 +147,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Fixed
 
+- **`decoy upgrade` can read the update document again.** The site answered 403 to the default agent of Python's `urllib`, so the upgrade stopped before it read the document. Every request the CLI opens, a webhook included, now sends `User-Agent: decoy`. The update check keeps `decoy-update-check`.
 - **The release tools can read the live update channel.** They were refused in the same way, so a tag run stopped in `sign-inputs` with `channel_unreadable`. They now send `User-Agent: decoy-release`. Release tooling only.
 - **A `decoy run` refused before it starts shows the reason code (QA-GEN-1).** The plain-text error line now begins with `[code]`, as other commands do, and a summary that ends in a period no longer gets a second one. The `--json` object is unchanged apart from that period; its codes are in `messages`.
 - **`out/` and `out/<pipeline>/` are created owner-only (QA-CONFIG-2).** Before, they were created 0755 under a usual umask, which showed the run ids and the pipeline name to other users of the machine. Both are now 0700. A folder that already exists keeps its mode.
