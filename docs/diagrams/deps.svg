@@ -8261,7 +8261,7 @@
 <!-- decoy_cli_run__value_free -->
 <g id="node202" class="node">
 <title>decoy_cli_run__value_free</title><style>.edge>path:hover{stroke-width:8}</style>
-<ellipse fill="#b48e2d" stroke="black" cx="9032.01" cy="-4404.49" rx="51.62" ry="41.72"/>
+<ellipse fill="#ac872b" stroke="black" cx="9032.01" cy="-4404.49" rx="51.62" ry="41.72"/>
 <text xml:space="preserve" text-anchor="middle" x="9032.01" y="-4420.49" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#000000">decoy.</text>
 <text xml:space="preserve" text-anchor="middle" x="9032.01" y="-4407.74" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#000000">cli.</text>
 <text xml:space="preserve" text-anchor="middle" x="9032.01" y="-4394.99" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#000000">run.</text>
@@ -8271,13 +8271,13 @@
 <g id="edge1012" class="edge">
 <title>decoy_cli_run__value_free&#45;&gt;decoy_cli_exit_codes</title><style>.edge>path:hover{stroke-width:8}</style>
 <path fill="none" stroke="black" d="M9083.6,-4398.74C9181.59,-4389.93 9401.46,-4371.19 9587.01,-4362.78 10046.83,-4341.93 11200.1,-4373.57 11658.01,-4326.78 11814.13,-4310.82 11848.85,-4277.01 12005.01,-4261.37 12602.07,-4201.57 14105.48,-4250.57 14705.01,-4225.37 14902.22,-4217.08 15136.86,-4197.39 15234.19,-4188.79"/>
-<polygon fill="#b48e2d" stroke="black" points="15234.21,-4192.3 15243.86,-4187.93 15233.59,-4185.33 15234.21,-4192.3"/>
+<polygon fill="#ac872b" stroke="black" points="15234.21,-4192.3 15243.86,-4187.93 15233.59,-4185.33 15234.21,-4192.3"/>
 </g>
 <!-- decoy_cli_run__value_free&#45;&gt;decoy_cli_run__errors -->
 <g id="edge1013" class="edge">
 <title>decoy_cli_run__value_free&#45;&gt;decoy_cli_run__errors</title><style>.edge>path:hover{stroke-width:8}</style>
 <path fill="none" stroke="black" d="M9042.12,-4363.14C9063.75,-4274.25 9113.7,-4054.55 9128.01,-3867.05 9179.68,-3189.8 8914.01,-3033.08 8914.01,-2353.86 8914.01,-2353.86 8914.01,-2353.86 8914.01,-1959.64 8914.01,-1762.05 9127.01,-1767 9127.01,-1569.42 9127.01,-1569.42 9127.01,-1569.42 9127.01,-1151.29 9127.01,-1087.56 9105.51,-1058.37 9146.01,-1009.16 9267.07,-862.08 9372.63,-935.9 9552.01,-871.76 9672.32,-828.74 9718.84,-847.07 9821.01,-770.35 10017.08,-623.12 9886.49,-418.37 10097.01,-292.66 10174.38,-246.46 10281.54,-231.75 10338.24,-227.09"/>
-<polygon fill="#b48e2d" stroke="black" points="10338.32,-230.6 10348.03,-226.36 10337.79,-223.62 10338.32,-230.6"/>
+<polygon fill="#ac872b" stroke="black" points="10338.32,-230.6 10348.03,-226.36 10337.79,-223.62 10338.32,-230.6"/>
 </g>
 <!-- decoy_cli_run__vault&#45;&gt;decoy_cli_exit_codes -->
 <g id="edge1014" class="edge">
