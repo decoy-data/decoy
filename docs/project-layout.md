@@ -99,8 +99,9 @@ names the other run. Read such a run by its run folder. The same warning appears
 machine moved back after an earlier run.
 
 - A run waits up to one hour for another run of the pipeline that is delivering at that moment.
-- When something other than a Decoy run changes `LATEST` during a run, the run is refused with
-  `delivery_pointer_moved` (exit 3).
+- When `LATEST` changes during a run to text that is not a run id, or while the run holds its lock, the
+  run is refused with `delivery_pointer_moved` (exit 3). Decoy runs do neither. A `LATEST` that was
+  deleted is written again.
 - Runs that write the same fixed files (`--out-dir`, absolute targets) replace each other's files.
 - `--vault` and `--evidence-out` name one file. Give runs that can overlap a path each. A second run is
   refused when the vault exists, or when the other run writes the same file at that moment.

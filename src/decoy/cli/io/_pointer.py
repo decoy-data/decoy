@@ -17,7 +17,7 @@ import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, cast
 
 from decoy._atomic import AtomicWriteError, WriteMode, replace_symlink, write_atomic
 from decoy.cli.io._layout_errors import (
@@ -25,6 +25,7 @@ from decoy.cli.io._layout_errors import (
     LATEST_INVALID,
     LATEST_LINK_FAILED,
     LATEST_WRITE_FAILED,
+    Descriptor,
     LayoutWarning,
 )
 from decoy.cli.io._run_id import is_run_id
@@ -32,6 +33,8 @@ from decoy.cli.io._small_file import read_small_bytes
 
 if TYPE_CHECKING:
     from decoy_engine.publication import CurrentPointer
+
+    from decoy._safe_messages import SafeText
 
 _LATEST_FILE = "LATEST"
 # Not `latest`: macOS and Windows fold case by default, so it would collide with `LATEST`.
@@ -93,9 +96,12 @@ def link_current(folder: Path, run_id: str) -> list[LayoutWarning]:
 
 def link_latest(folder: Path) -> list[LayoutWarning]:
     """Point `current` at the run `LATEST` names. A run that leaves `LATEST` on a later run calls
-    this under the lock: a run killed between its two writes left the link behind."""
+    this under the lock: a run killed between its two writes left the link behind. A `LATEST` that
+    cannot be read back leaves the link unrepaired, which is the link-failure warning."""
     named = read_latest(folder)
-    return link_current(folder, named) if named is not None and is_run_id(named) else []
+    if named is None or not is_run_id(named):
+        return [LATEST_LINK_FAILED.warning(path=folder)]
+    return link_current(folder, named)
 
 
 def _link_current(folder: Path, run_id: str) -> list[LayoutWarning]:
@@ -119,15 +125,24 @@ def later_than(run_id: str) -> Callable[[str], bool | None]:
     return names_later
 
 
+def _not_latest_text() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "this run was delivered to its own run folder, but LATEST names a run with a later id. "
+            "See `decoy explain delivery_pointer_moved`."
+        ),
+    )
+
+
 def not_latest() -> LayoutWarning:
-    """The warning of a run that delivered while `LATEST` names a later run."""
+    """The warning of a run that delivered while `LATEST` names a later run. Its code is the
+    engine's, so its descriptor is not one of the `layout.*` registry."""
     from decoy_engine.reasons.decoy import DELIVERY_POINTER_MOVED
 
-    return LayoutWarning(
-        str(DELIVERY_POINTER_MOVED),
-        "this run was delivered to its own run folder, but LATEST names a run with a later id. See "
-        "`decoy explain delivery_pointer_moved`.",
-    )
+    return Descriptor(str(DELIVERY_POINTER_MOVED), typed=_not_latest_text).warning()
 
 
 def _judge(folder: Path, seen: str | None, run_id: str) -> tuple[list[LayoutWarning], bool]:
@@ -151,17 +166,20 @@ def latest_shown(folder: Path, own: str | None = None) -> Path:
     the authority, so a valid id that the link does not name resolves to its run folder. So does
     an id other than `own`, the run that prints the path: its reader must see another run.
     """
+    named = read_latest(folder)
+    valid = named is not None and is_run_id(named)
+    if named is not None and valid and own not in (None, named):
+        return folder / named
     if os.name != "posix":
         return folder / _LATEST_FILE
     link = folder / _LATEST_LINK
-    named = read_latest(folder)
-    if named is None or not is_run_id(named):
+    if named is None or not valid:
         return link
     try:
         current = str(link.readlink())
     except OSError:
         current = None
-    return link if current == named and own in (None, named) else folder / named
+    return link if current == named else folder / named
 
 
 def swap_latest(folder: Path, run_id: str) -> tuple[LayoutWarning, ...]:

@@ -732,7 +732,7 @@ class DeliverySink:
         run, folder = self._layout.run, self._layout.pipeline_dir
         if run is not None and folder is not None:
             late = self._superseded()
-            if late:
+            if late and self.confirmed:  # an uncertain run may not claim that it was delivered
                 self._hooks.show_warning(_pointer.not_latest())
             for item in (
                 _pointer.link_latest(folder) if late else _pointer.link_current(folder, run.run_id)

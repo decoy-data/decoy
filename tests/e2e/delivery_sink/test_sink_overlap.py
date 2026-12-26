@@ -11,6 +11,7 @@ import os
 import subprocess
 import sys
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from unittest import mock
@@ -100,6 +101,20 @@ def _env(tmp_path: Path) -> dict[str, str]:
     }
 
 
+_children: list[subprocess.Popen[str]] = []
+
+
+@pytest.fixture(autouse=True)
+def _reap() -> Iterator[None]:
+    """A failed test leaves no run waiting at its gate."""
+    yield
+    while _children:
+        child = _children.pop()
+        if child.poll() is None:
+            child.kill()
+            child.communicate()
+
+
 def _start(tmp_path: Path, yml: Path, name: str, where: str = "deliver") -> Child:
     ready, go = tmp_path / f"{name}.ready", tmp_path / f"{name}.go"
     argv = ["run", str(yml), "--json", "--no-native"]
@@ -111,6 +126,7 @@ def _start(tmp_path: Path, yml: Path, name: str, where: str = "deliver") -> Chil
         stderr=subprocess.PIPE,
         text=True,
     )
+    _children.append(process)
     return Child(process, ready, go)
 
 
@@ -267,7 +283,30 @@ def test_an_unconfirmed_bind_does_not_claim_that_latest_was_replaced(tmp_path: P
         result = run_flags(yml)
     assert result.exit_code == 0, result.output
     assert "layout.folder_commit_uncertain" in result.output
-    assert "LATEST was replaced" not in " ".join(result.output.split())
+    text = " ".join(result.output.split())
+    assert "LATEST was replaced" not in text and "was delivered" not in text
+    assert (root / "out" / "orders" / "current").readlink() == Path(LATER_ID)
+
+
+@posix
+def test_a_link_that_cannot_be_repaired_is_warned_about(tmp_path: Path) -> None:
+    root, yml = project(tmp_path)
+    _later_run(root)
+    with mock.patch.object(_pointer, "read_latest", return_value=""):
+        result = run_flags(yml)
+    assert result.exit_code == 0, result.output
+    assert "layout.latest_link_failed" in result.output
+
+
+@pytest.mark.parametrize("name", ["posix", "nt"])
+def test_the_latest_line_names_the_other_run_on_every_platform(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    root = tmp_path / "proj"
+    folder = _later_run(root)
+    monkeypatch.setattr(_pointer, "os", mock.Mock(wraps=os))
+    _pointer.os.name = name
+    assert _pointer.latest_shown(folder, "20250101T000000000000Z-00000000") == folder / LATER_ID
 
 
 @posix
@@ -282,7 +321,7 @@ def test_an_unconfirmed_swap_still_speaks_of_latest(tmp_path: Path) -> None:
 
 def test_the_delivery_waits_for_another_run_longer_than_the_other_locks() -> None:
     """The wait covers an overlapping run's hash, sync and bind of its whole output."""
-    assert _pointer.DELIVERY_LOCK_TIMEOUT_S >= 60 * _pointer.LATEST_LOCK_TIMEOUT_S
+    assert _pointer.DELIVERY_LOCK_TIMEOUT_S == 3600.0
 
 
 @posix

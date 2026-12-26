@@ -597,7 +597,7 @@ def _folder_commit_uncertain() -> SafeText:
     return cast(
         "SafeText",
         SafeText.const(
-            "The files were replaced, but the folder could not be synced; they may not survive a crash."
+            "The output folder could not be confirmed on disk; its files may not survive a crash."
         ),
     )
 
