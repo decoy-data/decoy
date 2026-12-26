@@ -285,16 +285,17 @@ def _exit_problem(job: Job, process: supervise.Supervised) -> str | None:
     return verdict.reason if verdict.finding else None
 
 
-def _run_folder(envelope: object, project: Path) -> Path | None:
-    """The folder the run says it wrote to, when it is an `out/<name>/<run-id>` of its project."""
+def _run_folder(job: Job, envelope: object, project: Path) -> Path | None:
+    """The folder the run says it wrote to, when it is an `out/<name>/<run-id>` of its project and
+    its pipeline, which is named after the file."""
     stated = envelope.get("output_dir") if isinstance(envelope, Mapping) else None
     if not isinstance(stated, str):
         return None
     try:
-        folder, out = Path(stated).resolve(), project.resolve() / "out"
+        folder, home = Path(stated).resolve(), project.resolve() / "out" / job.pipeline.stem
     except (OSError, RuntimeError, ValueError):  # the error's text would name the folder
         return None
-    return folder if folder.parent.parent == out else None
+    return folder if folder.parent == home else None
 
 
 def _output_digests(job: Job, envelope: object, base: Path | None) -> dict[str, bytes]:
@@ -343,7 +344,7 @@ def judge_run(job: Job, run: JobRun) -> Verdict:
     ran = route.get("compiled_kernel_ran")
     names = route.get("executed_backends")
     reason = _exit_problem(job, run.process)
-    folder = _run_folder(envelope, run.project)
+    folder = _run_folder(job, envelope, run.project)
     files = {} if reason else _output_digests(job, envelope, folder)
     checks = {
         "exit": reason is None,

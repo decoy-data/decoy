@@ -107,31 +107,38 @@ def source_values(tier: Path) -> set[str]:
     return found - {""}
 
 
-def _json_strings(text: str) -> Iterator[str]:
-    """The strings of a JSON document, or of the JSON lines in a mixed log, as they read once their
-    escapes are undone. An escape hides an accented name, and glues itself to the word after it."""
-    for part in (text, *text.splitlines()):
-        try:
-            document = json.loads(part)
-        except (ValueError, RecursionError):
-            continue
-        yield from strings(document)
-        if part is text:
-            return
+def _document(text: str) -> object:
+    try:
+        return json.loads(text)
+    except (ValueError, RecursionError):
+        return None
+
+
+def _readable(text: str) -> Iterator[str]:
+    """What a person reads in the text: the strings of a JSON document or JSON line with their
+    escapes undone, and every other line as it is. An escape hides an accented name, and glues
+    itself to the word after it."""
+    whole = _document(text)
+    if whole is not None:
+        yield from strings(whole)
+        return
+    for line in text.splitlines():
+        found = _document(line)
+        yield from [line] if found is None else strings(found)
 
 
 def capture_state(surface: str, text: str, refusal: RefusalSet, key: str, limit: int) -> str:
     """What may be done with one stream (`stdout` or `stderr`): one of the four words above.
 
-    The sweep skips a bare number on stdout, where it is most often a row count. A count in the
-    JSON document is a number and not a string, so the strings are swept by the stderr rule, which
+    The sweep skips a bare number on stdout, where it is most often a row count. In a JSON document a
+    count is a number and not a string, so the readable text is swept by the stderr rule, which
     skips nothing."""
     if len(text.encode("utf-8")) > limit:
         return TOO_LARGE
     if not text:
         return KEPT
-    decoded = "\n".join(_json_strings(text)).encode("utf-8", "replace")
-    captures = {"raw": (surface, text.encode("utf-8")), "decoded": ("stderr", decoded)}
+    readable = "\n".join(_readable(text)).encode("utf-8", "replace")
+    captures = {"raw": (surface, text.encode("utf-8")), "readable": ("stderr", readable)}
     leaks = sweep(captures, read_needles(key), load_registry(), refusal)
     if any(leak.coordinate.startswith("n") for leak in leaks):
         return KEY

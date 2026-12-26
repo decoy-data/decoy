@@ -38,15 +38,11 @@ del sys.argv[1:4]
 if sys.argv[1] == "info":
     print(json.dumps({{"native_companion": {{"present": {companion}, "ok": {companion}}}}}))
     sys.exit(0)
-store = pathlib.Path(".decoy")
+store = pathlib.Path(".decoy/library/objects")
 if sys.argv[1] == "library":
     assert "KEY" not in "".join(os.environ)
-    if sys.argv[2] == "fsck":
-        sys.exit(1 if (store / "unsound").exists() else 0)
-    if (store / "unreadable").exists():
-        sys.exit(1)
-    print(json.dumps({{"records": [json.loads(p.read_text()) for p in store.glob("*.json")]}}))
-    sys.exit(0)
+    assert sys.argv[2:] == ["fsck"]
+    sys.exit(1 if (store / "unsound").exists() else 0)
 name, args = sys.argv[2], sys.argv[3:]
 plan = json.loads(pathlib.Path(name).read_text())
 here = pathlib.Path.cwd()
@@ -85,7 +81,7 @@ if not plan.get("no_scratch"):
         (temp / "spill").unlink()
 invocation = plan.get("invocation") or str(uuid.uuid4())
 ident = plan.get("run_id") or f"{{time.time_ns():020d}}-{{invocation[:8]}}"
-out = here / "out" / "p" / ident
+out = here / "out" / pathlib.Path(name).stem / ident
 out.mkdir(parents=True, exist_ok="run_id" in plan)
 (out / "_decoy_publication.json").write_text("{{}}")
 if plan.get("extra_file"):
@@ -100,7 +96,7 @@ output = plan.get("output", "patients.csv")
 if plan.get("unreadable"):
     (out / output).chmod(0)
 if burst and plan.get("overwrites_serial"):
-    [old] = (here.parent.parent.parent / "serial" / here.parent.name).glob("project/out/p/0*/patients.csv")
+    [old] = (here.parent.parent.parent / "serial" / here.parent.name).glob("project/out/*/0*/patients.csv")
     old.write_text(body + "x")
     (out / output).write_text(body + "x")
 route = {{
@@ -133,15 +129,15 @@ result = {{"status": "succeeded" if rc == 0 else "failed",
            "exit_code": plan.get("exit_code", rc), "route": route,
            "tables": tables, "invocation_id": invocation}}
 doc = {{"output_dir": plan.get("output_dir", str(out)), "result": result, "note": plan.get("note")}}
-store.mkdir(exist_ok=True)
+store.mkdir(parents=True, exist_ok=True)
 kinds = plan.get("records", ["evidence", "run-result"])
 for at, kind in enumerate(kinds):
     row = {{"kind": kind, "invocation_id": plan.get("recorded_as", invocation)}}
     (store / f"{{ident}}-{{at}}.json").write_text(json.dumps(row))
 if plan.get("foreign_record"):
     (store / "foreign.json").write_text('{{"kind": "evidence", "invocation_id": "another"}}')
-for flag in plan.get("library", []):
-    (store / flag).touch()
+if "library" in plan:
+    (store / plan["library"]).write_text("not a record")
 with open(out.parent / ".lock", "w") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
     latest, link = out.parent / "LATEST", out.parent / "current"
@@ -466,6 +462,14 @@ def test_two_jobs_that_write_one_run_folder_fail(node: Path) -> None:
     assert found["job-3"] == set()
 
 
+def test_a_run_folder_of_another_pipeline_fails(node: Path) -> None:
+    (node / "out").mkdir()
+    job = _judge.load_jobs(write_table(node, {}))[0]
+    for name, own in (("p1", True), ("p2", False)):
+        stated = {"output_dir": str(node / "out" / name / "0-abcdef01")}
+        assert (_judge._run_folder(job, stated, node) is not None) is own
+
+
 def test_a_run_folder_with_the_id_of_another_run_fails(node: Path) -> None:
     # As when two jobs report each other's folder: every id is used once, by the wrong job.
     assert start(node, {"plan": {"run_id": "0-abcdef01"}}, {}) == 1
@@ -533,12 +537,12 @@ def test_a_link_to_another_run_fails(node: Path) -> None:
 @pytest.mark.parametrize(
     ("plan", "word"),
     [
-        ({"records": ["evidence"]}, "records"),
-        ({"records": ["evidence", "run-result", "run-result"]}, "records"),
-        ({"recorded_as": "another-run"}, "records"),
-        ({"foreign_record": True}, "records"),
-        ({"library": ["unreadable"]}, "records"),
-        ({"library": ["unsound"]}, "library"),
+        ({"records": ["evidence"]}, "record-pair"),
+        ({"records": ["evidence", "run-result", "run-result"]}, "record-pair"),
+        ({"recorded_as": "another-run"}, "record-pair"),
+        ({"foreign_record": True}, "record-pair"),
+        ({"library": "torn.json"}, "record-pair"),
+        ({"library": "unsound"}, "library"),
     ],
 )
 def test_a_library_without_one_sound_record_pair_per_job_fails(
@@ -624,6 +628,10 @@ def _state(surface: str, text: str, *values: str) -> str:
 def test_a_number_is_a_count_unless_the_document_holds_it_as_text() -> None:
     assert _state("stdout", json.dumps({"rows": 2138}), "2138") == "kept"
     assert _state("stdout", json.dumps({"zip": "2138"}), "2138") == "source-value"
+
+
+def test_a_number_in_a_plain_line_is_not_taken_for_a_count() -> None:
+    assert _state("stdout", "patient ZIP: 02138\n", "02138") == "source-value"
 
 
 def test_a_json_line_in_a_mixed_log_is_decoded() -> None:

@@ -224,15 +224,11 @@ def _stop_jobs(futures: Sequence[Future[_judge.JobRun]]) -> None:
 
 
 def read_library(project: Path, venv: Path) -> _isolation.LibraryState:
-    """Ask the CLI under test about the records of one project."""
-    library = _python(venv, "-m", "decoy", "library")
+    """Have the CLI under test check one project's library, and read what it holds."""
+    argv = _python(venv, "-m", "decoy", "library", "fsck")
     with private_scratch_dir() as folder:
-        env = _child_env(folder)
-        records = _probe([*library, "list", "--json"], env, project).get("records")
-        fsck = supervise([*library, "fsck"], env=env, cwd=project, timeout_s=PROBE_TIMEOUT_S)
-    return _isolation.LibraryState(
-        fsck.returncode == 0, records if isinstance(records, list) else None
-    )
+        fsck = supervise(argv, env=_child_env(folder), cwd=project, timeout_s=PROBE_TIMEOUT_S)
+    return _isolation.LibraryState(fsck.returncode == 0, _isolation.stored_objects(project))
 
 
 def run_pass(
@@ -278,20 +274,23 @@ def drop_data(work: Path, keep: Collection[str] = ()) -> bool:
     in `keep` (a job's own, and the project it ran in). False when something would not go.
 
     A stop signal waits until this is done, so it cannot leave half of the data behind."""
-    parts = [
-        folder / part
-        for pass_folder in (work / "serial", work / "burst")
-        for folder in pass_folder.glob("*")
-        if folder.name not in keep
-        for part in ("home", "state", "tmp", "project")
-    ]
     blocked = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM})
     try:
+        parts = [
+            folder / part
+            for pass_folder in (work / "serial", work / "burst")
+            for folder in pass_folder.glob("*")
+            if folder.name not in keep
+            for part in ("home", "state", "tmp", "project")
+        ]
         for part in parts:
             discard_tree(part)
-        return not any(os.path.lexists(part) for part in parts)
+        removed = not any(os.path.lexists(part) for part in parts)
     finally:
         signal.pthread_sigmask(signal.SIG_SETMASK, blocked)
+    if not removed:
+        print("a copy of the data could not be removed from the work folder", file=sys.stderr)
+    return removed
 
 
 def run_jobs(
@@ -366,22 +365,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         judged = run_jobs(
             jobs, tiers, refusals, work, venv, concurrency=args.concurrency, seed=seed
         )
-    except BaseException:  # nobody judged these runs, so their data is of no use
+        keep = {name for job in judged if job["failed"] for name in (job["id"], job["project"])}
+        document = _judge.results_document(
+            judged,
+            seed=seed,
+            concurrency=args.concurrency,
+            host=NODE,
+            engine_version=engine,
+            refusal_values={tier: len(found) for tier, found in values.items()},
+            data_removed=drop_data(work, keep),
+        )
+        record = (json.dumps(document, indent=2) + "\n").encode("utf-8")
+        publish_private_once(work / RESULTS, record)
+    except BaseException:  # without a record nobody can use the data of these runs
         drop_data(work)
         raise
-    keep = {name for job in judged if job["failed"] for name in (job["id"], job["project"])}
-    document = _judge.results_document(
-        judged,
-        seed=seed,
-        concurrency=args.concurrency,
-        host=NODE,
-        engine_version=engine,
-        refusal_values={tier: len(found) for tier, found in values.items()},
-        data_removed=drop_data(work, keep),
-    )
-    publish_private_once(work / RESULTS, (json.dumps(document, indent=2) + "\n").encode("utf-8"))
-    if not document["data_removed"]:
-        print("a copy of the data could not be removed from the work folder", file=sys.stderr)
     for job in judged:
         print(f"{job['id']}: {', '.join(job['failed']) or 'passed'}")
     return 0 if document["passed"] else 1

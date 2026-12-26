@@ -12,6 +12,7 @@ says nothing new, but it may not reuse the ids of another job.
 
 from __future__ import annotations
 
+import json
 import os
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -27,10 +28,10 @@ RECORD_KINDS = ("evidence", "run-result")
 
 @dataclass(frozen=True)
 class LibraryState:
-    """What `decoy library` said about one project after the pass."""
+    """The library of one project after the pass."""
 
-    sound: bool  # `library fsck` exited 0
-    records: Sequence[object] | None  # the rows of `library list --json`; None when unreadable
+    sound: bool  # `decoy library fsck` exited 0
+    stored: Sequence[object] | None  # what `stored_objects` read; None when it could not
 
 
 def _invocation(verdict: Verdict) -> str | None:
@@ -38,13 +39,34 @@ def _invocation(verdict: Verdict) -> str | None:
     return ident if isinstance(ident, str) else None
 
 
+def stored_objects(project: Path) -> list[object] | None:
+    """Every record of a project's library, read from the object files: they are the truth, and
+    `fsck` checks the index against them (`docs/library.md`). None when one cannot be read."""
+    try:
+        return [
+            json.loads(path.read_text(encoding="utf-8"))
+            for path in sorted((project / ".decoy/library/objects").rglob("*.json"))
+        ]
+    except (OSError, ValueError):
+        return None
+
+
 def _ended(verdict: Verdict) -> bool:
     return "exit" not in verdict.failed
 
 
+def _has_foreign_folder(verdict: Verdict) -> bool:
+    """A run folder's name ends with the start of its own run's invocation id."""
+    if verdict.folder is None:
+        return False
+    tail = verdict.folder.name.rpartition("-")[2]
+    ident = (_invocation(verdict) or "").replace("-", "")
+    return not tail or not ident.startswith(tail)
+
+
 def shared_ids(verdicts: Mapping[str, Verdict]) -> set[str]:
     """The jobs of a pass whose run folder name or invocation id is missing or not theirs alone, or
-    whose folder carries another run's id. A folder name ends with the start of its invocation id."""
+    whose folder carries another run's id."""
     found: set[str] = set()
     for read in (lambda v: v.folder.name if v.folder else None, _invocation):
         ids = {job: read(verdict) for job, verdict in verdicts.items()}
@@ -54,11 +76,7 @@ def shared_ids(verdicts: Mapping[str, Verdict]) -> set[str]:
             for job, ident in ids.items()
             if (_ended(verdicts[job]) if ident is None else uses[ident] > 1)
         }
-    for job, verdict in verdicts.items():
-        if verdict.folder and (ident := _invocation(verdict)):
-            if not ident.replace("-", "").startswith(verdict.folder.name.rpartition("-")[2]):
-                found.add(job)
-    return found
+    return found | {job for job, verdict in verdicts.items() if _has_foreign_folder(verdict)}
 
 
 def _files_below(folder: Path) -> set[str]:
@@ -107,20 +125,19 @@ def _latest_is_wrong(verdicts: Mapping[str, Verdict]) -> bool:
 
 def _record_problems(verdicts: Mapping[str, Verdict], library: LibraryState) -> set[str]:
     """The clean jobs without exactly one record of each kind; every job when a record is nobody's."""
-    if library.records is None:
+    if library.stored is None:
         return set(verdicts)
     owners = {job: _invocation(verdict) for job, verdict in verdicts.items()}
-    stored: dict[object, Counter[object]] = {}
-    for row in library.records:
+    kinds: dict[str, Counter[str]] = {}
+    for row in library.stored:
         fields = row if isinstance(row, Mapping) else {}
-        kinds = stored.setdefault(str(fields.get("invocation_id")), Counter())
-        kinds[str(fields.get("kind"))] += 1
-    if set(stored) - set(owners.values()):
+        kinds.setdefault(str(fields.get("invocation_id")), Counter())[str(fields.get("kind"))] += 1
+    if set(kinds) - set(owners.values()):
         return set(verdicts)
     return {
         job
         for job, ident in owners.items()
-        if _ended(verdicts[job]) and stored.get(ident) != Counter(RECORD_KINDS)
+        if _ended(verdicts[job]) and kinds.get(str(ident)) != Counter(RECORD_KINDS)
     }
 
 
@@ -135,7 +152,7 @@ def project_problems(
         "run-files": strays | {job for job in clean if _foreign_files(jobs[job], verdicts[job])},
         "latest": everyone if _latest_is_wrong(verdicts) else set(),
         "library": set() if library.sound else everyone,
-        "records": _record_problems(verdicts, library),
+        "record-pair": _record_problems(verdicts, library),
     }
     return {job: [name for name, found in failed.items() if job in found] for job in verdicts}
 
