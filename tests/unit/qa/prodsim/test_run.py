@@ -130,6 +130,8 @@ kinds = plan.get("records", ["evidence", "run-result"])
 for at, kind in enumerate(kinds):
     row = {{"kind": kind, "invocation_id": plan.get("recorded_as", ident)}}
     (store / f"{{ident}}-{{at}}.json").write_text(json.dumps(row))
+if plan.get("foreign_record"):
+    (store / "foreign.json").write_text('{{"kind": "evidence", "invocation_id": "another"}}')
 for flag in plan.get("library", []):
     (store / flag).touch()
 with open(out.parent / ".lock", "w") as lock:
@@ -520,6 +522,7 @@ def test_a_link_to_another_run_fails(node: Path) -> None:
         ({"records": ["evidence"]}, "records"),
         ({"records": ["evidence", "run-result", "run-result"]}, "records"),
         ({"recorded_as": "another-run"}, "records"),
+        ({"foreign_record": True}, "records"),
         ({"library": ["unreadable"]}, "records"),
         ({"library": ["unsound"]}, "library"),
     ],
