@@ -43,8 +43,9 @@ _REFUSED_EXIT = 3
 _FINGERPRINT = re.compile(r"[0-9a-f]{64}")
 _ROWS = 200
 # GEN-05 of `docs/qa/cli-v1-checklist.md`, on a synthetic input.
-_EPSILON = 1
-_FIT = ("--epsilon", str(_EPSILON), "--delta", "1e-6", "--dp-text", "note", "--dp-allow-omit")
+_EPSILON, _DELTA = "1", "1e-6"
+_FIT = ("--epsilon", _EPSILON, "--delta", _DELTA, "--dp-text", "note", "--dp-allow-omit")
+_DP_SCHEMA = re.compile(r"dps-marginal/v[0-9]+")
 # Runs inside the bundle: its installed package set against the rows its own engine carries.
 _MEASURE = (
     "import json\n"
@@ -105,10 +106,10 @@ def check_unpacked(target: str, launcher: Path, python: Path, work: Path) -> DpR
                     env=env,
                     capture_output=True,
                     encoding="utf-8",
-                    errors="replace",  # a broken byte is a wrong answer, not a crash
                     check=False,
                 )
-            except OSError:  # a launcher or interpreter that is absent or cannot start
+            # A launcher or interpreter that cannot start, or output that is not UTF-8.
+            except (OSError, UnicodeDecodeError):
                 raise StepFailed("smoke_dp_fit_failed") from None
 
         return run
@@ -147,22 +148,28 @@ def _require_refusal(fit: subprocess.CompletedProcess, code: str, snapshot: Path
         raise StepFailed("smoke_dp_fit_failed")
 
 
+def _within(total: object, asked: str) -> bool:
+    """True for a JSON number above zero and at most the budget that was asked for."""
+    return type(total) in (int, float) and 0 < total <= float(asked)  # type: ignore[operator]
+
+
 def _snapshot_fingerprint(snapshot: Path) -> str:
     """The package-set fingerprint the written file records, or "" when the file is not a private
     release of the one declared column within the budget that was asked for."""
     if not snapshot.is_file():
         raise StepFailed("smoke_dp_fit_failed")
-    written = _object(snapshot.read_text(encoding="utf-8", errors="replace"))
     try:
+        written = _object(snapshot.read_text(encoding="utf-8"))
         dp = written["dp"]
         private = (
-            dp["schema"].startswith("dps-marginal/")
-            and 0 < dp["epsilon_total"] <= _EPSILON
+            _DP_SCHEMA.fullmatch(dp["schema"]) is not None
+            and _within(dp["epsilon_total"], _EPSILON)
+            and _within(dp["delta_total"], _DELTA)
             and list(written["columns"]) == ["note"]
             and written["columns"]["note"]["kind"] == "categorical"
         )
         recorded = dp["provenance"]["fingerprint"]
-    except (AttributeError, KeyError, TypeError):
+    except (AttributeError, KeyError, TypeError, UnicodeDecodeError):
         return ""
     return recorded if private and isinstance(recorded, str) else ""
 

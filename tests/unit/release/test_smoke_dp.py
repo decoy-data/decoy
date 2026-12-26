@@ -39,6 +39,7 @@ def _snapshot(fingerprint: object = ROW, **changed) -> dict:
     dp = {
         "schema": "dps-marginal/v3",
         "epsilon_total": 0.9,
+        "delta_total": 1e-6,
         "provenance": {"fingerprint": fingerprint},
     }
     return {"columns": {"note": {"kind": "categorical"}}, "dp": {**dp, **changed}}
@@ -161,9 +162,13 @@ _ID_TOO = {"note": {"kind": "categorical"}, "id": {"kind": "categorical"}}
         {"dp": {"provenance": {"fingerprint": ROW}}},
         _snapshot(schema="distribution-snapshot/v2"),
         _snapshot(schema=3),
+        _snapshot(schema="dps-marginal/"),
         _snapshot(epsilon_total=0),
         _snapshot(epsilon_total=1.5),
         _snapshot(epsilon_total="1"),
+        _snapshot(epsilon_total=True),
+        _snapshot(delta_total=0.1),
+        _snapshot(delta_total=None),
         _snapshot(provenance=[]),
         _snapshot(fingerprint=None),
         {**_snapshot(), "columns": {}},
@@ -183,6 +188,12 @@ def test_a_file_that_is_not_the_private_release_fails(tmp_path, written) -> None
 
     bundle._decoy = other
     assert _code(bundle) == "smoke_dp_fit_failed"
+
+
+def test_a_snapshot_that_is_not_utf8_fails(tmp_path) -> None:
+    path = tmp_path / "s.json"
+    path.write_bytes(json.dumps({**_snapshot(), "x": "?"}).encode().replace(b"?", b"\xff"))
+    assert smoke_dp._snapshot_fingerprint(path) == ""
 
 
 def test_both_release_modes_run_the_step_before_the_slot_is_verified() -> None:
@@ -271,8 +282,10 @@ def test_the_stage_command_uses_the_release_rule(stage, tmp_path, monkeypatch, c
     assert "PYTHONDONTWRITEBYTECODE=1" in child
 
 
-def test_output_that_is_not_utf8_is_a_failed_check_not_a_crash(stage, capsys) -> None:
-    broken = "#!/bin/sh\nprintf '\\377' >&2\nprintf '\\377'\nexit 3\n"
+@pytest.mark.parametrize("stream", ["1", "2"])
+def test_output_that_is_not_utf8_is_a_failed_check_not_a_crash(stage, capsys, stream) -> None:
+    said = json.dumps({"code": "dp_stack_uncertified"})
+    broken = f"#!/bin/sh\nprintf '\\377' >&{stream}\necho '{said}'\nexit 3\n"
     (stage / "decoy").write_text(broken, encoding="utf-8")
     assert smoke_dp.main(["--stage", str(stage), "--target", X86]) == 1
     assert "dp_fit: FAIL smoke_dp_fit_failed" in capsys.readouterr().err
