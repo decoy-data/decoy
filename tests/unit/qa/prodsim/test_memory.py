@@ -20,6 +20,7 @@ def limited(*notices: str, **plan: object) -> dict[str, Any]:
     return {**row, "plan": {"route": route, "notices": list(notices), **plan}}
 
 
+@pytest.mark.serial  # it reads the measured memory peak of the stub
 def test_a_limited_run_that_states_its_own_limit_passes(node: Path) -> None:
     assert start(node, limited("another line", NOTICE), {}) == 0
     job, other = results(node)["jobs"]
