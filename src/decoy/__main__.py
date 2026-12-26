@@ -29,6 +29,7 @@ from decoy.cli.exit_codes import (
     _EXIT_CRASH,
     _EXIT_INTERRUPTED,
     EXIT_INPUT,
+    EXIT_RUNTIME,
     EXIT_USAGE,
     exit_code_for,
 )
@@ -63,6 +64,7 @@ from decoy.cli.upgrade import UPGRADE_EPILOG
 from decoy.cli.upgrade import upgrade as upgrade_command
 from decoy.cli.usage import check_flag_rules
 from decoy.cli.validate import validate_app
+from decoy.ui import stdout_guard
 from decoy.ui.output import (
     emit_crash_document,
     emit_crash_text,
@@ -625,22 +627,25 @@ class _ProcessApp(typer.Typer):
     would exit 1 for it; this boundary keeps the traceback and exits with the crash code, so
     a debug run reports the same status as a normal one. Tests that drive the command through
     `CliRunner` do not pass here and still see the original exception.
+
+    It is also where a lost standard output is reported (`decoy.ui.stdout_guard`).
     """
 
     def __call__(self, *args: object, **kwargs: object) -> object:
-        try:
-            return super().__call__(*args, **kwargs)
-        except Exception as exc:
-            if _debug_on():
-                with contextlib.suppress(Exception):
-                    sys.excepthook(*sys.exc_info())
-                with contextlib.suppress(Exception):
-                    _settle("stderr")
-            else:
-                _report_crash(
-                    type(exc).__name__, command="decoy", json_=False, verbose=False, debug=False
-                )
-            sys.exit(_EXIT_CRASH)
+        with stdout_guard.reported(lost_exit=EXIT_RUNTIME, keep_exit=_EXIT_INTERRUPTED):
+            try:
+                return super().__call__(*args, **kwargs)
+            except Exception as exc:
+                if _debug_on():
+                    with contextlib.suppress(Exception):
+                        sys.excepthook(*sys.exc_info())
+                    with contextlib.suppress(Exception):
+                        _settle("stderr")
+                else:
+                    _report_crash(
+                        type(exc).__name__, command="decoy", json_=False, verbose=False, debug=False
+                    )
+                sys.exit(_EXIT_CRASH)
 
 
 app = _ProcessApp(

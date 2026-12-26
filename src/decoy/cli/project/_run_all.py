@@ -49,6 +49,7 @@ from decoy.cli.io import (
     member_ref,
 )
 from decoy.cli.project import _init_text
+from decoy.ui import stdout_guard
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
 from decoy.ui.usage_text import TypedBadParameter, safe_text_class
 
@@ -234,6 +235,8 @@ def run_all(
         records.append(record)
         rows.append((entry.name, code, str(record.get("output_dir", "-"))))
     summary = _summary_code([code for _, code, _ in rows])
+    if summary == EXIT_OK:
+        stdout_guard.note_outputs_published()
     if state.mode is OutputMode.json:
         body: dict = {
             "command": "run",

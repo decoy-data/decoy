@@ -56,6 +56,7 @@ from decoy.cli.run._prepare import (
     _refuse_fidelity_without_mask,
 )
 from decoy.cli.run._vault import _build_resolver
+from decoy.ui import stdout_guard
 from decoy.ui.output import OutputMode, detector_log
 from decoy.ui.progress import memory_fit_notice, run_progress
 from decoy.ui.theme import warn
@@ -355,4 +356,6 @@ def _phases(ctx: RunContext) -> None:
         state=ctx.state,
     )
 
+    if ctx._sink is not None and ctx._sink.settled() and not sample_discarded(ctx):
+        stdout_guard.note_outputs_published()
     _render.finish(ctx, disclosure)
