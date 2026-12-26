@@ -16,14 +16,15 @@ from typing import TYPE_CHECKING
 import typer
 
 from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
+from decoy._display import Loc
 from decoy._safe_messages import (
     FallbackText,
     checked_for_sink,
     engine_text_or,
     fallback_text,
+    loc_text,
     render,
 )
-from decoy._safe_slots import count_slot, token_slot
 from decoy._version import __version__
 from decoy.ci import reporting
 from decoy.ci.contracts import NOTE_TEXTS, SafeCiReport
@@ -149,27 +150,10 @@ def _manifest_hint(err: ManifestError, manifest: str) -> SafeText | FallbackText
         return SafeText.literal_template(
             "the CI manifest is not a valid decoy-ci/v1 manifest (field: {field}). Compare it "
             "with docs/ci-contracts.md.",
-            texts={"field": _field_text(err.field)},
+            texts={"field": loc_text(Loc.of(*err.field))},
         )
 
     return engine_text_or(named, _INVALID)
-
-
-def _field_text(parts: tuple[str | int, ...]) -> SafeText:
-    """`pipelines[0].id` from the schema field names and list indexes of `parts`."""
-    from decoy_engine.safe_output import SafeText
-
-    shown = SafeText.literal_template("{name}", names={"name": token_slot(str(parts[0]))})
-    for part in parts[1:]:
-        if isinstance(part, int):
-            shown = SafeText.literal_template(
-                "{head}[{index}]", texts={"head": shown}, counts={"index": count_slot(part)}
-            )
-        else:
-            shown = SafeText.literal_template(
-                "{head}.{name}", names={"name": token_slot(part)}, texts={"head": shown}
-            )
-    return shown
 
 
 @ci_app.command(name="check", epilog=CHECK_EPILOG)
