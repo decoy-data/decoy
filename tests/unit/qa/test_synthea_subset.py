@@ -84,7 +84,7 @@ def build(folder: Path, data: bytes, out: str = "out", sha256: str | None = None
 
 
 def read(out: Path, name: str) -> list[dict[str, str]]:
-    with open(out / f"{name}.csv", newline="", encoding="utf-8") as handle:
+    with (out / f"{name}.csv").open(newline="", encoding="utf-8") as handle:
         return list(csv.DictReader(handle))
 
 
