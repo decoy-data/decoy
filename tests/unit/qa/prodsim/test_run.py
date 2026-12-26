@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import signal
 import subprocess
 import sys
@@ -20,8 +21,9 @@ from typing import Any
 
 import psutil
 import pytest
+from scripts.bench import supervise
 from scripts.qa.corpus import fetch, synthea
-from scripts.qa.prodsim import _isolation, _judge, _watch, run
+from scripts.qa.prodsim import _isolation, _judge, _memory, _watch, run
 from scripts.qa.sweep import RefusalSet
 from tests.unit.qa.test_synthea_subset import bundle_bytes, small_rows, use_tier
 
@@ -121,6 +123,11 @@ if plan.get("locks_folder"):
     (here / "locked").chmod(0o500)
 if "says" in plan:
     print("note", plan["says"], file=sys.stderr)
+limit = os.environ.get("STUB_LIMIT")
+for line in plan.get("notices", []) if limit else []:
+    print(line.format(limit=limit), file=sys.stderr)
+if limit and "dies" in plan:
+    os.kill(os.getpid(), plan["dies"]) if plan["dies"] < 128 else sys.exit(plan["dies"])
 rc = plan.get("rc", 0)
 delivery = {{"state": plan.get("state", "delivered"), "output": output}}
 tables = [] if plan.get("no_tables") else [{{"name": "patients", "delivery": delivery}}]
@@ -151,6 +158,29 @@ with open(out.parent / ".lock", "w") as lock:
 print(json.dumps(doc))
 print("." * plan.get("noise", 0), file=sys.stderr)
 sys.exit(rc)
+"""
+
+
+# As systemd does it: the command replaces the tool, and a folder of the scope holds the limit.
+SYSTEMD_RUN = """#!/bin/sh
+for word in "$@"; do
+    case "$word" in
+        --) break ;;
+        --unit=*) unit="${{word#--unit=}}" ;;
+        MemoryMax=*) limit="${{word#MemoryMax=}}" ;;
+    esac
+done
+while [ "$1" != "--" ]; do shift; done
+shift
+[ -e "{root}/refuses" ] && exit 1
+mkdir -p "{root}/scopes/$unit"
+if [ -e "{root}/unlimited" ]; then echo max; else echo "$limit"; fi > "{root}/scopes/$unit/memory.max"
+STUB_LIMIT="$limit" exec "$@"
+"""
+SYSTEMCTL = """#!/bin/sh
+for unit in "$@"; do :; done
+[ -d "{root}/scopes/$unit" ] && echo "/scopes/$unit"
+exit 0
 """
 
 
@@ -195,6 +225,9 @@ def node(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     tier.mkdir()
     (tier / "patients.csv").write_text(f"FIRST\n{SOURCE_VALUE}\n")
     monkeypatch.setattr(run, "CGROUP_V2", mark)
+    _script(tmp_path / "bin/systemd-run", SYSTEMD_RUN.format(root=tmp_path))
+    _script(tmp_path / "bin/systemctl", SYSTEMCTL.format(root=tmp_path))
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setattr(run.socket, "gethostname", lambda: run.NODE)
     monkeypatch.setattr(run, "build_tier", lambda name, corpus: tier)
     return tmp_path
@@ -600,6 +633,103 @@ def test_jobs_of_one_project_must_share_a_tier_and_a_pipeline(
     assert "share a tier" in _refused(node, start(node, one, {**two, **row}), capsys)
 
 
+# --- memory: a burst run under a limit of its own ----------------------------------------------
+
+NOTICE = "Memory fit not proven: lower bound 0 bytes, budget 7 bytes, host limit {limit} bytes."
+
+
+def limited(*notices: str, **plan: object) -> dict[str, Any]:
+    route = {"execution_mode": "sequential"}
+    row = {"expect_route": "sequential", "memory_limit_peaks": 2}
+    return {**row, "plan": {"route": route, "notices": list(notices), **plan}}
+
+
+def test_a_limited_run_that_states_its_own_limit_passes(node: Path) -> None:
+    assert start(node, limited("another line", NOTICE), {}) == 0
+    job, other = results(node)["jobs"]
+    limit = 2 * job["serial"]["peak_rss_bytes"]
+    assert job["memory_limit_peaks"] == 2 and limit > 0
+    assert job["burst"]["scope_memory_max_bytes"] == limit
+    assert job["burst"]["notice_host_limit_bytes"] == limit
+    for free in (job["serial"], other["burst"]):  # no limit, so nothing to record
+        assert "scope_memory_max_bytes" not in free
+
+
+def test_the_words_of_the_notice_may_change(node: Path) -> None:
+    line = "Memory fit not proven: at least 0, planned 7, and the host has {limit}"
+    assert start(node, limited(line)) == 0
+
+
+@pytest.mark.parametrize(
+    "notices",
+    [
+        [],
+        [NOTICE, NOTICE],
+        [f"note: {NOTICE}"],
+        ["Memory fit not proven: budget 7 bytes, host limit {limit} bytes."],
+        [f"{NOTICE} Row 3."],
+    ],
+)
+def test_a_limited_run_without_one_readable_notice_fails(node: Path, notices: list[str]) -> None:
+    assert start(node, limited(*notices)) == 1
+    assert failed(node) == ["burst-memory-notice", "burst-memory-limit"]
+
+
+def test_a_notice_with_another_limit_fails(node: Path) -> None:
+    assert start(node, limited(NOTICE.format(limit=46284652544))) == 1
+    assert failed(node) == ["burst-memory-limit"]
+    assert results(node)["jobs"][0]["burst"]["notice_host_limit_bytes"] == 46284652544
+
+
+def test_a_scope_that_did_not_take_the_limit_fails(node: Path) -> None:
+    (node / "unlimited").touch()
+    assert start(node, limited(NOTICE)) == 1
+    assert failed(node) == ["burst-memory-limit"]
+    assert results(node)["jobs"][0]["burst"]["scope_memory_max_bytes"] is None
+
+
+@pytest.mark.parametrize("dies", [int(signal.SIGKILL), 137])
+def test_a_kill_under_the_limit_is_a_setup_fault(node: Path, dies: int) -> None:
+    assert start(node, limited(NOTICE, dies=dies)) == 1
+    assert failed(node)[0] == "burst-exit"
+    assert results(node)["jobs"][0]["burst"]["reason"] == "setup: memory limit too tight"
+
+
+def test_another_end_under_the_limit_is_not_a_setup_fault(node: Path) -> None:
+    assert start(node, limited(NOTICE, dies=int(signal.SIGSEGV))) == 1
+    assert results(node)["jobs"][0]["burst"]["reason"] == "signal"
+
+
+def test_the_harness_timeout_is_not_taken_for_the_limit() -> None:
+    ended = supervise.Supervised(("x",), -int(signal.SIGKILL), True, 1, 1, 0, "", "", None)
+    assert not _memory.was_killed(ended)
+
+
+def test_a_node_that_cannot_limit_a_job_is_refused(
+    node: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (node / "refuses").touch()
+    assert "memory limit" in _refused(node, start(node, limited(NOTICE)), capsys)
+
+
+@pytest.mark.parametrize(
+    ("row", "word"),
+    [
+        ({"args": ["--quiet"]}, "--quiet"),
+        ({"args": ["--chunked"]}, "forced route"),
+        ({"expect_route": "chunked"}, "sequential"),
+        ({"tier": "s"}, "tier m or l"),
+        ({"mode": "generate"}, "tier m or l"),
+        ({"memory_limit_peaks": 0}, "positive"),
+        ({"memory_limit_peaks": True}, "wrong type"),
+    ],
+)
+def test_a_row_that_could_not_show_the_notice_is_refused(
+    node: Path, row: dict[str, Any], word: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert word in _refused(node, start(node, {}, {**limited(NOTICE), **row}), capsys)
+
+
 # --- captured output and what stays on disk ---------------------------------------------------
 
 
@@ -780,6 +910,7 @@ def test_the_committed_job_table_covers_what_it_must() -> None:
         ".parquet",
     }
     assert sum(bool(job.project) for job in jobs) == 4
+    assert {job.tier for job in jobs if job.memory_limit_peaks} == {"m", "l"}
 
 
 # --- the tiers and the vocabulary -------------------------------------------------------------

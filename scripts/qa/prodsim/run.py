@@ -9,7 +9,8 @@ run through the `decoy` of a venv that has the native companion, with this check
 
 1. Check the node, the job table and the venv, and build the data tiers the jobs name.
 2. Serial pass: each job once, alone. Burst pass: every job again, N at a time, in a shuffled order
-   that starts with the jobs that share a project.
+   that starts with the jobs that share a project. A job whose row says so runs in the burst under
+   a memory limit, set from the peak of its serial run (`_memory.py`).
 3. Judge each job (`_judge.py`), and whether the jobs of a pass kept out of each other's way
    (`_isolation.py`). Write `results.json` to the work folder.
 4. Remove the data copies, homes and temp folders of every job that passed.
@@ -53,13 +54,14 @@ from scripts.qa.io import (
     private_scratch_dir,
     publish_private_once,
 )
-from scripts.qa.prodsim import _isolation, _judge, _watch
+from scripts.qa.prodsim import _isolation, _judge, _memory, _watch
 from scripts.qa.sweep import RefusalSet
 
 ROOT = Path(__file__).resolve().parents[3]
 NODE = "dell-5820-dev"
 CGROUP_V2 = Path("/sys/fs/cgroup/cgroup.controllers")  # only a v2 root has this file
 PROBE_TIMEOUT_S = 120
+PROBE_MEMORY_BYTES = 1 << 30
 RESULTS = "results.json"
 STREAMS = ("stdout", "stderr")
 MASK_SECRET_ENV = "DECOY_PRODSIM_MASK_SECRET"
@@ -140,6 +142,14 @@ def check_venv(venv: Path) -> str:
     return pin
 
 
+def check_scopes() -> None:
+    """Refuse a node where this user cannot start a process under a memory limit of its own."""
+    scope = _memory.Scope(PROBE_MEMORY_BYTES, CGROUP_V2.parent)
+    env = {**os.environ, **_memory.bus_env()}
+    if supervise(scope.command(["true"]), env=env, timeout_s=PROBE_TIMEOUT_S).returncode != 0:
+        raise SetupRefused("the node cannot start a job under a memory limit")
+
+
 def build_tier(tier: str, corpus: Path) -> Path:
     """The folder of one tier, built once per source bundle and builder version, checked each time."""
     item = synthea.source_item(fetch.DEFAULT_MANIFEST)
@@ -191,7 +201,12 @@ def _keep_captures(
 
 
 def execute(
-    job: _judge.Job, pass_folder: Path, venv: Path, key: str, refusal: RefusalSet
+    job: _judge.Job,
+    pass_folder: Path,
+    venv: Path,
+    key: str,
+    refusal: RefusalSet,
+    limit_bytes: int | None,
 ) -> _judge.JobRun:
     """Run a prepared job under the supervisor, which ends its whole process group."""
     secret = {MASK_SECRET_ENV: key} if job.mode == "mask" else {MASTER_KEY_ENV: key}
@@ -199,18 +214,29 @@ def execute(
     env = _child_env(folder, secret)
     temp = Path(env["TMPDIR"])
     private, files = _watch.is_private(temp), _watch.PeakFiles(temp)
+    command, scope = _command(job, venv), None
+    if limit_bytes is not None:
+        scope = _memory.Scope(limit_bytes, CGROUP_V2.parent)
+        command, env = scope.command(command), {**env, **_memory.bus_env()}
+
+    def on_sample() -> None:
+        files()
+        if scope is not None:
+            scope()
+
     process = supervise(
-        _command(job, venv),
+        command,
         env=env,
         cwd=project,
         timeout_s=job.timeout_s,
         max_output=_judge.CAPTURE_LIMIT + 1,
-        on_sample=files,
+        on_sample=on_sample,
     )
     captures = _keep_captures(folder, process, refusal, key)
     # One line per job keeps the node's stall guard from reading a long pass as a hang.
     print(f"{pass_folder.name} {job.id} ended", flush=True)
-    return _judge.JobRun(process, project, _watch.TempUse(temp, private, files.peak), captures)
+    use = _watch.TempUse(temp, private, files.peak)
+    return _judge.JobRun(process, project, use, captures, scope)
 
 
 def _stop_jobs(futures: Sequence[Future[_judge.JobRun]]) -> None:
@@ -239,9 +265,11 @@ def run_pass(
     venv: Path,
     key: str,
     workers: int,
+    limits: Mapping[str, int],
 ) -> dict[str, _judge.Verdict]:
     """Run `jobs` in order, `workers` at a time, and judge each run when the whole pass has ended.
 
+    `limits` holds the memory limit in bytes of each job that gets one.
     Every project exists before the first job starts, so the jobs of a burst really overlap.
     """
     make_private_dir(work)
@@ -251,8 +279,8 @@ def run_pass(
         futures: list[Future[_judge.JobRun]] = []
         try:
             for job in jobs:
-                refusal = refusals[job.tier]
-                futures.append(pool.submit(execute, job, work, venv, key, refusal))
+                refusal, limit = refusals[job.tier], limits.get(job.id)
+                futures.append(pool.submit(execute, job, work, venv, key, refusal, limit))
             runs = [future.result() for future in futures]
         except BaseException:
             _stop_jobs(futures)
@@ -304,10 +332,14 @@ def run_jobs(
     seed: int,
 ) -> list[dict[str, Any]]:
     key = secrets.token_hex(32)  # one key for both passes; it is never written down
-    serial = run_pass(jobs, tiers, refusals, work / "serial", venv, key, 1)
-    burst = run_pass(
-        _burst_order(jobs, seed), tiers, refusals, work / "burst", venv, key, concurrency
-    )
+    serial = run_pass(jobs, tiers, refusals, work / "serial", venv, key, 1, {})
+    limits = {
+        job.id: job.memory_limit_peaks * serial[job.id].peak_rss_bytes
+        for job in jobs
+        if job.memory_limit_peaks
+    }
+    order = _burst_order(jobs, seed)
+    burst = run_pass(order, tiers, refusals, work / "burst", venv, key, concurrency, limits)
     return [_judge.judge_job(job, serial[job.id], burst[job.id]) for job in jobs]
 
 
@@ -343,6 +375,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         check_node()
         jobs = _judge.load_jobs(args.jobs.absolute())
         engine = check_venv(venv)
+        if any(job.memory_limit_peaks for job in jobs):
+            check_scopes()
         tiers = {tier: build_tier(tier, corpus.absolute()) for tier in {job.tier for job in jobs}}
         values = {tier: _watch.source_values(folder) for tier, folder in tiers.items()}
         refusals = {tier: RefusalSet.build(found) for tier, found in values.items()}
