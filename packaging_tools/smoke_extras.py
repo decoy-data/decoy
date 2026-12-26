@@ -18,6 +18,7 @@ import tomllib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+from packaging_tools import smoke_dp
 from packaging_tools._verified_install import StepFailed
 
 SMOKE_DIR = Path(__file__).resolve().parent / "smoke"
@@ -112,7 +113,7 @@ def run_outputs(stdout: str, work: Path) -> list[Path] | None:
 
 
 class ExtraChecks:
-    """Mixin: needs `root`, `pubkey_path`, `_decoy`, `_slot_run`, `_workdir` and `bundle_python`."""
+    """Mixin: needs `root`, `target`, `pubkey_path`, `_decoy`, `_slot_run`, `_workdir` and `bundle_python`."""
 
     def models(self) -> None:
         run = self._decoy("models", "list", "--json")
@@ -202,6 +203,14 @@ class ExtraChecks:
             )
             if out != expected:
                 raise StepFailed("smoke_mimesis_failed")
+
+    def dp_fit(self) -> None:
+        """A private fit runs in this bundle, or refuses by platform where it must. There is no
+        option that turns the step off or accepts a bundle with no certified row."""
+        result = smoke_dp.check_dp_fit(
+            self.target, self._workdir("dp"), decoy=self._decoy, slot_run=self._slot_run
+        )
+        smoke_dp.require_release_result(result)
 
     def slot_verify(self) -> None:
         """After every import and run, the slot must still be exactly what was signed."""

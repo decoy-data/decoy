@@ -69,6 +69,7 @@ SMOKE_STEPS = (
     "imports",
     "date_shift",
     "mimesis",
+    "dp_fit",
     "slot_verify",
     "cleanup",
 )

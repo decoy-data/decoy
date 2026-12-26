@@ -104,6 +104,7 @@ def test_the_build_smoke_prints_no_child_output(tmp_path, capsys, monkeypatch) -
     assert smoke_install.main(argv) == 1
     out, err = capsys.readouterr()
     assert "[FAIL] case1.install -- exit status 1" in out
+    assert "[FAIL] case1.dp_fit -- smoke_dp_fit_failed" in out
     assert "case5.upgrade" in out
     assert "CREDENTIAL-SENTINEL" not in out + err
 

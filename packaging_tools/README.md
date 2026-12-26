@@ -19,6 +19,7 @@ carries only the verify side, in `decoy.distribution`.
 | `install/install.ps1`      | Windows installer (gated off this cycle; not shipped -- kept corrected for re-enablement) |
 | `install/uninstall.sh`     | POSIX uninstaller                                                 |
 | `smoke_install.py`         | end-to-end acceptance smoke                                       |
+| `smoke_dp.py`              | the check that a private fit runs in the finished bundle          |
 | `channel_document.py`      | the live update channel: the one reader, the prior rule, the served files |
 | `release_evidence.py`      | the sign-inputs and evidence formats one release run hands to the next |
 | `release_inventory.py`     | the 36 names of a release set with their digests                  |
@@ -143,7 +144,8 @@ python -m packaging_tools.smoke_install \
 ```
 
 Builds a real signed bundle, serves it locally (bound to 127.0.0.1, loopback only), and asserts:
-clean install + `decoy --version` + `decoy run`; checksum refusal on a tampered byte;
+clean install + `decoy --version` + `decoy run`; one private fit, or a "not certified yet" note when
+the engine holds no row for the bundle (a failure only in the release modes); checksum refusal on a tampered byte;
 signature refusal on a corrupted signature; a loud native self-check refusal when the
 companion is removed; and a real `decoy upgrade` 0.1.0 -> 0.2.0. The harness makes its own
 owner-only run folder (`decoy-smoke-*`) under the system temp dir (set `TMPDIR` to move it; it

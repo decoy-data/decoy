@@ -21,7 +21,7 @@ and commit, and the SHA-256 of the signed set's `SHA256SUMS`. The readiness inst
 |---|---|---|---|
 | G0 | Build complete (see G0 contents) | Roadmap State column at a named commit | A row or part that G0 requires is open |
 | G1 | D-4 engine release, the last engine release before launch. The tag is cut from the merge SHA of the release prep PR with `scripts/release/cut-release.sh` in the engine repo | Tag, `release_checks.sh` log, SBOM digest, and a passing round-trip for every corpus read-back kind at the peeled D-4 tag | `release_checks.sh` fails; a corpus test is red; a kind has no entry or its round-trip fails |
-| G2 | One CLI PR for the D-4 repin, launch version, release public key, changelog and release notes | Launch pin check passes; the repinned build's measured bundle row matches the engine literal (see below); tag and lock SHAs agree | Missing owner input or a failed check |
+| G2 | One CLI PR for the D-4 repin, launch version, release public key, changelog and release notes | Launch pin check passes; `smoke_dp` finds the bundle's certified row (see "The bundle-row check"); tag and lock SHAs agree | Missing owner input or a failed check |
 | G3 | Freeze | T2 at the frozen heads and the reviewed shape and changelog diff; T4 (full suite plus opt-in tests) on the recorded CLI and engine heads, recorded before G5 signing | A changed shape has no matching changelog hunk; a tag-run dependency is not in the tree; the T4 run is missing, red, or was not run on the recorded heads |
 | G4 | V1 QA on the frozen heads | Dated QA records | A V1 finding. It returns to G1 as an engine patch release or to G2 as a CLI fix, with a new identity |
 | G5 | Release candidate, only after the T4 run on the G3 heads is green: the `v0.1.0` tag is pushed at the G3 SHA, the signing workflow builds and signs the set, and `packaging_tools/candidate.py` writes `SHA256SUMS` and `candidate.json` | `SHA256SUMS` digest, `candidate.json`, `check-keys` prints `release keys ok` | The signing Environment or tag protection is missing |
@@ -64,10 +64,43 @@ The G2 evidence records the first two. G5 compares the third.
 The tree already has the version `0.1.0`. When a replacement version is necessary, the repin and the new
 version go in one pull request, because the certified DP fingerprint covers the engine version and the CLI
 version together. The certified-profile CI job and `requirements-certified.txt`
-are retired; the bundle-row check replaces them. G1 stamps the measured Python 3.12.16 Linux x86_64 bundle
-row in the engine. G2 verifies that the repinned stage's measured row matches the engine literal and records the
-tag and lock identity. G6 requires the installed signed candidate to match that exact row and to complete a
-real DP fit (`decoy fit --epsilon`, GEN-05) with exit 0. G6 also checks the bundle on each platform separately.
+are retired; the bundle-row check replaces them. G1 stamps the Python 3.12.16 Linux x86_64 bundle row in the
+engine. G2 checks the repinned stage against it and records the tag and lock identity. G6 checks the installed
+signed candidate on each platform.
+
+### The bundle-row check
+
+`packaging_tools/smoke_dp.py` compares the package-set fingerprint of a bundle with the certified rows of the
+engine inside it. It then runs one small private fit (`decoy fit --epsilon`, the GEN-05 options) through the
+launcher of the bundle. The results are:
+
+| Result | When | Release modes and `smoke_dp` | Build smoke |
+|---|---|---|---|
+| `certified` | `linux-x86_64`: a row matches and the fit writes a DP snapshot with that fingerprint | pass | pass |
+| `not certified yet` | `linux-x86_64`: no row matches and the fit refuses with `dp_stack_uncertified` | fail, `smoke_dp_not_certified` | reported in the log, not a failure |
+| `refused on this platform, as expected` | `linux-aarch64`, `macos-arm64`: exit 3 with `dp_platform_uncertified` | pass | not run |
+| any other answer | The row and the fit do not agree, or the fit broke | fail, `smoke_dp_fit_failed` | fail |
+
+No option turns the check off. The release modes are `smoke_install --from-dist` and `--from-published`,
+where it is the step `dp_fit`. The build smoke is `smoke_install --python-archive`, and there it is
+`case1.dp_fit`. `not certified yet` is also the result when a version moved after the engine release that
+stamped the row. The log line gives the fingerprint that has no row. The correction is a new engine release
+with that row, not a change to the check.
+
+At G2, build the stage from the pull request commit on a Linux x86_64 host and check it. WORK is the full
+path of an empty folder:
+
+```
+python scripts/release/release_pipeline.py fetch-inputs --target linux-x86_64 --out WORK/in
+GITHUB_REF_NAME=v0.1.0 python scripts/release/release_pipeline.py build-stage --target linux-x86_64 --inputs WORK/in --out WORK/built
+mkdir WORK/stage && tar -xf WORK/built/stage-linux-x86_64.tar -C WORK/stage
+python -m packaging_tools.smoke_dp --stage WORK/stage --target linux-x86_64
+```
+
+The last command must exit 0 and print `dp_fit: certified` with the fingerprint. Record that line, the CLI
+commit and the engine tag in the G2 evidence. At G6 the command is step 1 of
+[G6](#g6-smoke-and-the-candidate-qa-checks), and the result is the smoke row in `docs/release/smoke-log.md`:
+`record_smoke.py` refuses a summary in which `dp_fit` is missing or did not pass.
 
 ## Freeze list (G3)
 
@@ -101,7 +134,8 @@ a disposable candidate install at G6. Record all applicable cells in their group
 The two scripts are not executable files; run them through Python.
 
 1. `python -m packaging_tools.smoke_install --from-dist DIR --candidate candidate.json --pubkey PEM --target <tag> > summary.json`.
-   It must exit 0.
+   It must exit 0. Its step `dp_fit` is the bundle-row check: on `linux-x86_64` the log must say
+   `dp_fit: certified`.
 2. `python scripts/release/record_smoke.py summary.json --candidate candidate.json --run URL_OR_HOST`.
 3. On separate disposable managed installs, run the deferred cells from G4, INST-11 through INST-13 and the
    candidate portion of BLD-06. The smoke removes its own install.
@@ -127,7 +161,8 @@ The two scripts are not executable files; run them through Python.
 
    Hold G6 if a required fixture is unavailable or a cell fails. Record a pass for each applicable RC cell
    before G7.
-5. Run GEN-05 on the verified G5 Linux x86_64 bundle. BLD-06 also runs the wheel runbook
+5. GEN-05 on the Linux x86_64 bundle is the step `dp_fit` of the smoke in step 1. Cite its smoke-log row in
+   the QA record. BLD-06 also runs the wheel runbook
    (`docs/release/fresh-install-smoke.md`) from the G3 SHA. Keep its wheel evidence in the dated QA record.
 
 ## Published smoke
