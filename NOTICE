@@ -36,4 +36,4 @@ License 2.0. Its source is at https://github.com/tqdm/tqdm.
 
 The test data in tests/fixtures/synthea_small/ of the source repository is a subset of the Synthea
 sample data of The MITRE Corporation, with its clinical codes and terms replaced. The LICENSE and
-NOTICE files in that folder apply to it.
+NOTICE files in that folder apply to it. It is not in the wheel or the bundle.
