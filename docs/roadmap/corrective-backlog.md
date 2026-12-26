@@ -4,7 +4,7 @@ Status: current
 
 Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Added to the repo on 2026-12-11 (decided 2026-12-11: the corrective list must live in the repo as retained future work). The order to work it in is in [future-work.md](future-work.md). New capability is in [feature-backlog.md](feature-backlog.md); `FB-nnn` ids in the area files point to items there.
 
-This list holds findings that did not block V1: bugs, gaps, leaks, weak tests, cleanup and wrong docs. It is corrective only. Duplicates are merged. Most items land after 1.0. The exception is the pre-freeze breaking changes (decided 2026-12-11, see [future-work.md](future-work.md)): entries tagged `[bucket: 1.0, before the freeze]` land before the 1.0 freeze.
+This list holds findings that did not block V1: bugs, gaps, leaks, weak tests, cleanup and wrong docs. It is corrective only. Duplicates are merged. Most items land after 0.1.0. The exception is the pre-freeze breaking changes (decided 2026-12-11, see [future-work.md](future-work.md)): entries tagged `[bucket: 0.1.0, before the freeze]` land before the 1.0 freeze.
 
 The list is split into one file per area, in the folder [corrective/](corrective/). Each file starts with a Themes block, then its items.
 

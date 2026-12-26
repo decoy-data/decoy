@@ -28,12 +28,12 @@ This order does not move any release row. Release slots stay as [releases-1x.md]
 
 There are two lists.
 
-- [feature-backlog.md](feature-backlog.md) holds the additive items: new capability beyond 1.0. Every item has a rank tag.
+- [feature-backlog.md](feature-backlog.md) holds the additive items: new capability beyond 0.1.0. Every item has a rank tag.
 - [corrective-backlog.md](corrective-backlog.md) indexes 1069 corrective items: bugs, gaps, weak tests, cleanup and wrong docs that did not block V1. The items are in one file per area in [corrective/](corrective/). It is too large to rank line by line, so each area file starts with a Themes block.
 
 Rules for both:
 
-1. Nothing here lands before the first public release, 0.1.0, ships. This is the land rule in [releases-1x.md](releases-1x.md). One exception (decided 2026-12-11): breaking changes land before the 1.0 freeze, as 1.0 work. They are the exit-code fix (corrective item M-2), the Python 3.12 floor, the CLI flag renames and the `validate --json` shape. See decision 5 below.
+1. Nothing here lands before the first public release, 0.1.0, ships. This is the land rule in [releases-1x.md](releases-1x.md). One exception (decided 2026-12-11): breaking changes land before the 1.0 freeze, as 0.1.0 work. They are the exit-code fix (corrective item M-2), the Python 3.12 floor, the CLI flag renames and the `validate --json` shape. See decision 5 below.
 2. Before you plan a feature row, read the themes that name it under "Do it before". Fix first, then build, when both touch the same code.
 3. Before you plan any row, check it against [2.0-holding.md](2.0-holding.md).
 4. A new feature idea goes to [feature-backlog.md](feature-backlog.md) with a tag. A new finding goes to the matching area file listed in [corrective-backlog.md](corrective-backlog.md). Both go in through a docs PR; there is no separate inbox file.
@@ -73,7 +73,7 @@ This order applies inside the [Sequence](#sequence) above: rows for speed, effic
 
 | Order | Row | Why now |
 |---|---|---|
-| 1 | 89 WIN-FEAS, then 6 WIN-RUNNER | Already fixed as 1.0.1. Windows users cannot run Decoy at all until it ships. |
+| 1 | 89 WIN-FEAS, then 6 WIN-RUNNER | Already planned as a later 0.1.x release. Windows users cannot run Decoy at all until it ships. |
 | 2 | BEHAVIOR-VERSION | Small, and six later rows wait for it: the fit fixes, the generation draw speed-ups, wider pools, detector sets. Build it first so nothing queues behind it. |
 | 3 | PER-COLUMN-ROUTING-S2, with SEAM-REASONS | Today one slow column takes the whole table off the fast path. This is the most common cause of a slow mask run. SEAM-REASONS tells the user why a job left the fast lane. |
 | 4 | UNIFIED-MULTI-TABLE | Several tables with no foreign key is the most common job. Each table gets the native slice. |
@@ -84,10 +84,10 @@ This order applies inside the [Sequence](#sequence) above: rows for speed, effic
 | 9 | KEYED-ID-NATIVE | SSN, card number and the other keyed identifiers are in most masking configs. One Rust kernel serves the mask side and the generate side, so it follows the generation program's order in the roadmap. |
 | 10 | 64 CLI-CLOUD | S3 and GCS are where production data sits. Three rows need it directly (87, FB-003, CLOUD-CHUNKED), and SRC-PREFIX needs it for cloud paths. |
 | 11 | 85 F23 resume | A large run that fails on its last table costs hours today. Resume keeps the finished tables. |
-| 12 | PIPE-PARAMS, then MASK-KEEP | Scheduled jobs need dated paths. Without parameters a user edits the YAML each night. It moved to 1.1 (decided 2026-12-11). MASK-KEEP (email domain, card BIN, IP prefix) is built on branches and also lands in 1.1 as one port lane. |
+| 12 | PIPE-PARAMS, then MASK-KEEP | Scheduled jobs need dated paths. Without parameters a user edits the YAML each night. It moved to 0.1.1 (decided 2026-12-11). MASK-KEEP (email domain, card BIN, IP prefix) is built on branches and also lands in 0.1.1 as one port lane. |
 | 13 | CSV-SOURCE-ENCODING, SCAN-DELIMITER, CSV-TARGET-DIALECT | Three small rows. Real CSV files are often latin-1 or use semicolons, and today they fail on the first command. They are placed: see the [placement table](releases-1x/section-5.md#corrective-themes-placed-elsewhere). |
 | 14 | SRC-PREFIX and FB-020 | A folder of part files is the normal form of a large table. FB-020 compares a source and its output, with a leak check. Both are wave 1 (decided 2026-12-11). Slot, order and prerequisites are in the [placement table](releases-1x/section-5.md#corrective-themes-placed-elsewhere). SRC-PREFIX is in [groups/connect.md](groups/connect.md); FB-020 is the row SRC-OUT-COMPARE in [groups/trust.md](groups/trust.md). |
-| 15 | 36 L2-cli and 29 SCAN-MULTI S3-cli | These are the 1.1 scope-cut rows. They open the way to scan baselines and drift in 1.2. FB-024 (dry run and sample preview) is placed, see the [placement table](releases-1x/section-5.md#corrective-themes-placed-elsewhere). |
+| 15 | 36 L2-cli and 29 SCAN-MULTI S3-cli | These are the 0.1.1 scope-cut rows. They open the way to scan baselines and drift in 0.1.2. FB-024 (dry run and sample preview) is placed, see the [placement table](releases-1x/section-5.md#corrective-themes-placed-elsewhere). |
 
 After these, wave 2 starts with the Section 2 rows in the roadmap order: 83 and 79b (keys), 72 (signed evidence), 90a (container image), then 64b (PostgreSQL source). FB-033 (subset from CSV) is placed, see the [placement table](releases-1x/section-5.md#corrective-themes-placed-elsewhere). The final benchmark sweep (step 6) comes at the end of Section 1, after the speed work in rows 3 to 9. The launch benchmark (step 3a) runs earlier.
 
@@ -102,7 +102,7 @@ Area names are the titles of the files in [corrective/](corrective/); the index 
 | 1 | Flaky tests and shared-runner effects (Tests, sentries and CI) | Pipeline speed comes before feature rows. Every row below pays for a flaky gate. | Everything |
 | 2 | Route choice, hazard and evidence labels (Engine native and Rust routes) | This is TNR-PLAN with ROUTE-RULES: one route-rule table. The routing rows change route choice, so they should change one table, not many sites. | PER-COLUMN-ROUTING-S2, SEAM-REASONS, UNIFIED-MULTI-TABLE, FK-CHUNKED-HASH-CHILD, FK-CHUNKED-NATIVE, CHUNK-PARALLEL |
 | 3 | Companion presence and silent fallback (Engine native and Rust routes), with DOCTOR-NATIVE (Release) | The companion is required, yet a broken one can fall back to Python with no notice and tests skip. Speed work cannot be trusted until a missing companion fails loudly. | 89, KEYED-ID-NATIVE, RUST-DATE-TEXT, PIP-NATIVE-EXTRA |
-| 4 | Draw sites and determinism (Generation and fit), with GEN-BOUNDARY-CORPUS (Tests) | GEN-CROSS-ARCH is a wrong result on a common setup (Mac arm64 and Linux x86_64 give different data). The corpus proves that each speed step keeps the 1.0 output. | Every GEN speed row |
+| 4 | Draw sites and determinism (Generation and fit), with GEN-BOUNDARY-CORPUS (Tests) | GEN-CROSS-ARCH is a wrong result on a common setup (Mac arm64 and Linux x86_64 give different data). The corpus proves that each speed step keeps the 0.1.0 output. | Every GEN speed row |
 | 5 | Delivery journal, publish and commit (File access, scratch and delivery) | One publish protocol for every sink. Cloud, resume and best-effort delivery each add a publish path; build them on one protocol. | 64, 85, 61b, CLOUD-CHUNKED, VAULT-STREAM, FB-004, 86 |
 | 6 | Command surface and refusal consistency (CLI and .decoy language) | `validate` passes configs that `run` refuses, and error output differs by command. Users meet this on day one. | PIPE-PARAMS, 85, FB-024, FB-023 |
 | 7 | Vault, tokenize and key handling (Engine masking, faker and keys) | A blocked run leaves token mappings in the vault. Two-phase vault writes fix that, and the large-run vault rows need the same staging. | VAULT-STREAM, TOKENIZE-CHUNKED, TOKENIZE-BATCH, TOKEN-VAULT-MAC, 79b, 83, CLIENT-KEYS |
@@ -139,12 +139,12 @@ Corrective items that are 2.0 or may be:
 
 ## Decisions (decided 2026-12-11)
 
-1. PIPE-PARAMS moves from 1.2 to 1.1 (decided 2026-12-11). CLIENT-KEYS and RUN-PARAMS stay in 1.2.
+1. PIPE-PARAMS moves from 0.1.2 to 0.1.1 (decided 2026-12-11). CLIENT-KEYS and RUN-PARAMS stay in 0.1.2.
 2. SRC-PREFIX and FB-020 get early slots, wave 1 (decided 2026-12-11). Both are placed (decision 7). FB-020 (compare source and output) is the new row SRC-OUT-COMPARE. FB-033 is wave 2. X-16 and FB-027 come later, wave 3.
-3. MASK-KEEP moves from 1.9 to 1.1 (decided 2026-12-11). It is built, opt-in, and nothing blocks it. If 1.1 is too full, it drops to 1.2 as fill. X-02 stays in 1.13.
+3. MASK-KEEP moves from 1.9 to 0.1.1 (decided 2026-12-11). It is built, opt-in, and nothing blocks it. If 0.1.1 is too full, it drops to 0.1.2 as fill. X-02 stays in 1.13.
 4. DELTA-RUNS stays unscheduled (decided 2026-12-11). It waits until a customer asks.
 5. Pre-freeze breaks (decided 2026-12-11). Seven slices land before the 1.0 freeze, in this order: (1) PY-FLOOR compare, an output compare between the 3.10 and 3.12 stacks plus a 3.12 certified row; (2) PY-FLOOR raise, the Python minimum becomes 3.12; (3) an engine batch: legacy reason-code renames, rollout switches off the frozen `run_pipeline` signature, reserved `when:` names, one CSV line ending; (4) EXIT-CLEAN-A, the new exit-code table; (5) EXIT-CLEAN-B, flag refusals exit 2; (6) one `validate --json` shape; (7) a CLI flag batch: `--no-native` gets the internal tier, `--post-validate` and `--post-validate-enforce` become `--check-output` and `--check-output-enforce`, and the `cli-local-1` evidence tag takes the `name/vN` form. The other entries of the freeze-surface list (dead environment variables, never-raised error classes, output-flag spellings, legacy wire codes) are checked in the same work and change only if a slice above needs it.
 6. Standing direction (decided 2026-12-11): make breaking changes as early as possible, so they land before the freeze and not in 2.0.
 7. Backlog items get release slots (decided 2026-12-11). The features SCAN-DELIMITER, SRC-OUT-COMPARE, FB-051, CSV-SOURCE-ENCODING, CSV-TARGET-DIALECT, OPTIONAL-TABLES, FB-024, FB-023, FB-018, FB-007 and FB-033, and nine corrective themes, are placed. The one complete placement table is [placement table](releases-1x/section-5.md#corrective-themes-placed-elsewhere). X-16, FB-027 and DELTA-RUNS do not move. What has no slot after these moves is grouped in [releases-1x/section-5.md](releases-1x/section-5.md).
 
-The roadmap carries these moves: PIPE-PARAMS and MASK-KEEP in [section-1.md](releases-1x/section-1.md), SRC-PREFIX in [section-1.md](releases-1x/section-1.md) (moved to 1.1, decided 2026-12-14), and the row SRC-OUT-COMPARE in [groups/trust.md](groups/trust.md).
+The roadmap carries these moves: PIPE-PARAMS and MASK-KEEP in [section-1.md](releases-1x/section-1.md), SRC-PREFIX in [section-1.md](releases-1x/section-1.md) (moved to 0.1.1, decided 2026-12-14), and the row SRC-OUT-COMPARE in [groups/trust.md](groups/trust.md).

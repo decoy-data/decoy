@@ -16,7 +16,7 @@ The row has two parts.
 - Part B. CLI prod-sim. A CI-style harness runs many `decoy run` jobs at once, with mixed sizes (about 1k, 10k and 100k rows), on the Dell test node. It runs nightly or on demand, never per PR.
 
 When (decided 2026-12-16): the row is worked after the V1 build is done (build-done date 2027-01-01) and before full QA ends (QA pass 2027-01-02 to 2027-01-15). Both parts land in that window. Part A lands first, early in the QA window, so QA runs with it. B2 alone also waits on engine M3, CLI M5 and the CLI engine pin bump (5.4.1). After that, part B is a standing pre-release check for every 1.x release.
-SYNTHEA-PRODSIM is 1.0-blocking. Under decision D-2, readiness G0 waits for B2 and the three-night AT-10 soak.
+SYNTHEA-PRODSIM is 0.1.0-blocking. Under decision D-2, readiness G0 waits for B2 and the three-night AT-10 soak.
 
 Risk: P0 is R2. It adds optional fields to the engine run result. P1 pins the released engine in the CLI. Parts A and B are R1 test work. Part A gets hot-lane review for masking and FK checks. Any further product change needs its own fix row.
 

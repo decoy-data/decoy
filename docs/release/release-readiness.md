@@ -16,7 +16,7 @@ hex digits) and the date (YYYY-MM-DD).
 
 | id | gate | command | criterion | result | evidence | owner |
 |---|---|---|---|---|---|---|
-| 1 | G0 | Read the roadmap State column and the G0 decisions record | Every row of the roadmap 1.0 tables (the scope of 0.1.0) except 93 and 94 is closed or moved to V2-LOG by the owner, except the three carve-outs the dated record `docs/records/YYYY-MM-DD-g0-decisions.md` names: PERF-GUIDE measurements, row 92 launch flip and row 91 live download page. The record holds the roadmap commit SHA. Evidence: the record path only | | | orchestrator |
+| 1 | G0 | Read the roadmap State column and the G0 decisions record | Every row of the roadmap 0.1.0 tables except 93 and 94 is closed or moved to V2-LOG by the owner, except the three carve-outs the dated record `docs/records/YYYY-MM-DD-g0-decisions.md` names: PERF-GUIDE measurements, row 92 launch flip and row 91 live download page. The record holds the roadmap commit SHA. Evidence: the record path only | | | orchestrator |
 | 2 | G1 | `release_checks.sh` in the engine repo at the D-4 tag | Exit 0, log linked. Evidence: run URL | | | orchestrator |
 | 3 | G3 | `scripts/release/launch_pin_check.py` at the CLI SHA | Exit 0. Evidence: run URL | | | worker |
 | 4 | G3 | Both frozen-surface map sentries and all snapshot tests at the exact heads | Green. Every accepted-known-limit map cell in both maps is listed with its V2-LOG id (`readiness_check.py --engine-repo` enumerates them). Evidence: run URL | | | worker |

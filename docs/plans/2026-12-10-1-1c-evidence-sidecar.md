@@ -14,7 +14,7 @@ Anchors: a path that starts with `src/decoy/` or `tests/` is in the CLI repo. `E
 
 Seven of the eight findings have one root: the row plan publishes a second file beside the manifest. A second file needs its own publication order, name, path rule, writer contract, routes and disclosure rule. This cut ships no second file. **The manifest of a `.decoy` run gains one optional field, `compiled_pipeline_fingerprint`: the SHA-256 of the YAML the compiler makes from the pipeline file.** A reviewer who has the `.decoy` file writes the same YAML with `decoy convert PIPELINE -o FILE`, which exists, and compares the digest of that file. The file sidecar is a later row (section 11), with the findings it must answer.
 
-The row plan is slice S7 of `docs/plans/2026-11-19-decoy-language-commands.md` ("What a run stores", `:310-332`). This file replaces it for 1.1.
+The row plan is slice S7 of `docs/plans/2026-11-19-decoy-language-commands.md` ("What a run stores", `:310-332`). This file replaces it for 0.1.1.
 
 | Finding | Closed by |
 |---|---|
@@ -82,7 +82,7 @@ Not promised: that `report verify` recomputes the digest. A later CLI can compil
 | FP-E1 | engine | ~15 / ~60 | `EvidencePayload` gains the optional field `compiled_pipeline_fingerprint` with its form check; the compat corpus sample; in REL-A of plan 1.1a |
 | FP-C1 | CLI | ~90 / ~260 | the two fingerprints carried from prepare (2.2); the field in the manifest builder and in `check_manifest`; `--out-dir` on `decoy convert` through the run's layer selection (2.4); the docs page with the check of 2.4; CHANGELOG. After the repin of REL-A |
 
-About 105 source lines. FP-C1 edits `src/decoy/cli/evidence.py` (771 lines; it adds about 10) and `src/decoy/cli/run/_evidence.py`; no other 1.1 plan edits them now that the cloud lane is a stub.
+About 105 source lines. FP-C1 edits `src/decoy/cli/evidence.py` (771 lines; it adds about 10) and `src/decoy/cli/run/_evidence.py`; no other 0.1.1 plan edits them now that the cloud lane is a stub.
 
 P0 budget (plan 1.1a), added by a tests-only PR when this plan passes: FP-C1 "`evidence_decoy`: one manifest key". `evidence_yaml` is in no budget.
 
@@ -181,7 +181,7 @@ Two slices, FP-E1 then FP-C1 (section 3). No new file, so no placement entry. Th
 
 ## 11. V2-LOG: the file sidecar, and logged notes
 
-**Later row LANG-SIDECAR-FILE: a copy of the compiled YAML with the evidence.** It is out of 1.1. Its plan must answer the earlier findings before review:
+**Later row LANG-SIDECAR-FILE: a copy of the compiled YAML with the evidence.** It is out of 0.1.1. Its plan must answer the earlier findings before review:
 
 1. The manifest must depend on the sidecar's publication or its verified reuse; an unrelated integrity report stays independent (`src/decoy/cli/run/_evidence.py:187`, `tests/unit/test_evidence_publish_attempts.py:14`). After delivery, a failure is a cleanup warning on main, not `EXIT_RUNTIME` (`src/decoy/cli/io/_delivery.py:706`).
 2. Disclosure: withhold the YAML unless every value-bearing construct is certified safe. The decision sits beside the lowering code of each construct (`src/decoy/lang/_lower.py:281`, `src/decoy/lang/_subset.py:124`, the generator lowering) behind one public entry point, with a guard that fails when a new construct has no decision. No second inventory under `cli/lang`.
@@ -203,7 +203,7 @@ Logged notes:
 
 ## 12. Question
 
-- **OQ-14.** 1.1 ships the fingerprint only; the YAML copy is a later row. Options: (a) as written; (b) hold LANG-SIDECAR out of 1.1 until the file sidecar is planned; (c) plan the file sidecar now, about 3 more slices and the eight answers of section 11. **Recommended: (a).** It gives the reviewer a check today with about 75 lines and no new file.
+- **OQ-14.** 0.1.1 ships the fingerprint only; the YAML copy is a later row. Options: (a) as written; (b) hold LANG-SIDECAR out of 0.1.1 until the file sidecar is planned; (c) plan the file sidecar now, about 3 more slices and the eight answers of section 11. **Recommended: (a).** It gives the reviewer a check today with about 75 lines and no new file.
 
 ## 13. Pre-mortem
 

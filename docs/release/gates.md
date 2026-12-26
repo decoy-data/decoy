@@ -5,8 +5,8 @@ Status: current
 The 0.1.0 release candidate is checked through nine gates. The readiness template
 (`docs/release/release-readiness.md`) holds one row per check; this file holds the order and the rules.
 
-0.1.0 is the first public release (decided 2026-12-26). Its scope is the rows in the 1.0 tables of the
-roadmap; [the roadmap](../ROADMAP.md#release-names) maps the names. General availability is not part of
+0.1.0 is the first public release (decided 2026-12-26). Its scope is the rows in the 0.1.0 tables of the
+roadmap; [release names](../ROADMAP.md#release-names) says how to read older pages. General availability is not part of
 0.1.0: see [The 1.0 step](#the-10-step).
 
 ## Release identity
@@ -36,7 +36,7 @@ until G8. After G8 the same command reports zero findings.
 
 ## G0 contents
 
-Every row of the roadmap 1.0 tables except 93 and 94 is closed or moved out of those tables by the owner. Three parts cannot close before
+Every row of the roadmap 0.1.0 tables except 93 and 94 is closed or moved out of those tables by the owner. Three parts cannot close before
 G5 and are not required at G0:
 
 - PERF-GUIDE: the benchmark numbers come from the release build, and its runner opens the candidate and a

@@ -14,7 +14,7 @@ already in it. Index and finding map: [1.2a plan](../2026-12-10-1-2a-secret-stor
    vault as version 2 with the mask secret. A version 1 vault is opened only with an explicit
    `--legacy-vault` option, which prints a warning that the file has no tamper check. A file
    whose tag says 1 and that is opened without the option is refused. This is a named behavior
-   change for 1.1 users: `tokenize` and `detokenize` on an old vault need the option or a migrate.
+   change for 0.1.1 users: `tokenize` and `detokenize` on an old vault need the option or a migrate.
    The owner accepted it. It replaces the revision 2 text "old vaults do not change" (Q10).
 2. **A rekey always inherits the source mode.** `decoy vault migrate` from an encrypted version 2
    vault always writes an encrypted vault. `--encrypt` can only add encryption (version 1 or
@@ -27,7 +27,7 @@ already in it. Index and finding map: [1.2a plan](../2026-12-10-1-2a-secret-stor
 | # | Finding | Required answer |
 |---|---|---|
 | 6 | A MAC-only version 2 vault holds the clear fields the version 1 reader needs, so a downgraded tag skips the MAC | choice 1 above, with cells: a downgraded MAC-only vault on read and on append, with and without the secret |
-| 6 | The 1.1 writer takes its create or append branch before the version check (`_token_vault.py:215`) | define what a base-head writer does to a version 2 file; test with the real base-head writer; the fixture stays usable and unchanged. Candidate: version 2 rows are in tables the 1.1 writer does not know, and a version 2 open refuses a file with a non-empty `token_map` |
+| 6 | The 0.1.1 writer takes its create or append branch before the version check (`_token_vault.py:215`) | define what a base-head writer does to a version 2 file; test with the real base-head writer; the fixture stays usable and unchanged. Candidate: version 2 rows are in tables the 0.1.1 writer does not know, and a version 2 open refuses a file with a non-empty `token_map` |
 | 7 | A rekey of an encrypted vault can write cleartext | choice 2, with a cell that scans the destination `.db` and its SQLite side files for a seeded plaintext when `--encrypt` is left out |
 | 7 | AT-TV-2 compares tokens across two vaults | hold `derivation_scope` equal in that cell; two vaults with different scopes give different tokens by design (`E:src/decoy_engine/execution/_strategies/_tokenize.py:48`) |
 

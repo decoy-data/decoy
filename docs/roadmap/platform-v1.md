@@ -57,7 +57,7 @@ activated, never deleted (decided 2026-11-02). What happens to it is the job run
 | PT-3 | The corrective backlog, platform file: its items in five themes. Theme 1 (notes on old plans) is read once and closed or rewritten; themes 2 to 4 become rows or close | platform | NOT STARTED | [corrective/platform.md](corrective/platform.md) | PT-1 |
 | PT-4 | The cleanup findings: what PC-1 changed for an operator and what it found and left, as listed in the pull request. Each goes to the [inbox](inbox.md) as one line and is triaged | platform, web | NOT STARTED | decoy-data/decoy-platform#206 | PC-1 |
 | PT-5 | The open decisions: the job runtime (restart plan P0: what is kept, rebuilt and deleted); the seven open questions in section 7 of the restart plan (one box or a pool, who installs custom providers, the role set, environments, GEN-API, the `.decoy` parser); UX map Q19, Q21 and Q25; whether the V1 build waits for CLI V1 to ship | platform | NOT STARTED. Each answer is one dated line in [decisions.md](decisions.md) | restart plan sections 5.1 and 7 | none |
-| PT-6 | The triage record: one dated record that lists every item with its outcome and reason, in the form of the [1.0 scope triage](../records/2026-11-18-1.0-scope-triage.md) | platform | NOT STARTED | none | PT-1 to PT-5 |
+| PT-6 | The triage record: one dated record that lists every item with its outcome and reason, in the form of the [0.1.0 scope triage](../records/2026-11-18-1.0-scope-triage.md) | platform | NOT STARTED | none | PT-1 to PT-5 |
 
 ## Phase 3: Audit
 
