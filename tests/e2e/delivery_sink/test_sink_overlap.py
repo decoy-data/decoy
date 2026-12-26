@@ -246,12 +246,13 @@ def test_the_summary_says_once_that_the_run_is_not_the_latest(
         monkeypatch.setattr(_pointer, "_pointer_supported", lambda: False)
     root, yml = project(tmp_path)
     _later_run(root)
+    monkeypatch.chdir(root)  # the card cuts a long absolute path; from here it is relative
     result = run_flags(yml)
     assert result.exit_code == 0, result.output
     text = " ".join(result.output.split())
     assert text.count(CODE) == 1
     assert "Warnings: 1" in text
-    assert LATER_ID in re.sub(r"[│\s]", "", result.output)  # the card folds a long path
+    assert re.search(rf"Latest +out/orders/{LATER_ID}", result.output)
     assert latest(root) == LATER_ID
 
 
