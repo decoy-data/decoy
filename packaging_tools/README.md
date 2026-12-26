@@ -36,17 +36,17 @@ The detached signature is over the exact on-disk file bytes, so three verifiers 
   `DECOY_RELEASE_KEY_FILE` (a PEM/PKCS8 0600 file in the release secret store) or
   `DECOY_RELEASE_KEY_PEM` (inline, for a CI secret). It is read only in `sign_release.py`.
 - The **public key** is published at `src/decoy/distribution/release_key.pub.pem` (shipped
-  in the wheel, pinned by `decoy upgrade`) and embedded into `install.sh` / `install.ps1`
-  at publish time (the `__DECOY_RELEASE_PUBLIC_KEY__` placeholder in both scripts). The committed
-  file holds the real key; a build that carries a placeholder there refuses to upgrade rather than
-  trust an unfilled key.
+  in the wheel, pinned by `decoy upgrade`). The signing pass writes it into the released copy of
+  `install.sh`, at the `__DECOY_RELEASE_PUBLIC_KEY__` placeholder. `install.ps1` stays a template
+  until Windows is released. The committed file holds the real key; a build that carries a
+  placeholder there refuses to upgrade rather than trust an unfilled key.
 - `sign_release.py` also writes `<file>.sshsig` (`sshsig`, via `ssh-keygen -Y sign`, namespace
   `decoy-release`) and keeps the two pinned forms of the public key in `install.sh` as one key
   (`pubkeys`, `inject-keys`, `check-keys`). See `docs/distribution/version-endpoint-contract.md`.
   `install.sh` picks OpenSSL 3 (`.sig`) or `ssh-keygen` (`.sshsig`) at run time; see `docs/install.md`.
-- **Rotation:** generate a new keypair, publish the new public key in a signed release,
-  and keep the old public key in a documented trust set for one deprecation window so
-  in-flight installers still verify prior releases.
+- **Rotation:** follow [the ceremony](../docs/distribution/key-rotation.md#ceremony). The backup key
+  signs a statement that names the new main key and revokes the old one. An installation that has
+  read the statement refuses the old key.
 
 - **Signing pass:** `scripts/release/_rel_signset.py` (`sign_set`) turns the packed stages of
   the three release targets into one signed set. Every check that needs no key runs first: the
