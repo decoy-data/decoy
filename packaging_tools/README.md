@@ -54,8 +54,8 @@ The detached signature is over the exact on-disk file bytes, so three verifiers 
   SBOM of each stage (its root, its declared CycloneDX 1.6 and its components against the stage's installed distributions).
   The set holds one SBOM per target, copied from its bundle, and `verify_release_set` checks each
   against the bundle's manifest entry. It then loads the key once through `_rel_key.release_key()`, signs, and ends in `candidate.verify_release_set`
-  with the expectations it signed from. A refused run leaves no `candidate.json`. It has no
-  command line yet.
+  with the expectations it signed from. A refused run leaves no `candidate.json`.
+  `release.yml` calls it through `scripts/release/release_pipeline.py sign-set`.
 - **Bundle contents:** `build_bundle.assemble_stage` copies `LICENSE.md` and `NOTICE` to the
   stage root. On the release path `_rel_inputs.stage` also adds `sbom.cdx.json`, made from the
   stage's own `dist-info` records (`stage_pins`, `add_sbom`); the manifest covers all three.

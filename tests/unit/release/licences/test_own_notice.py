@@ -101,12 +101,18 @@ def test_a_second_copyleft_text_in_the_cli_wheel_is_refused(cli_wheel, tmp_path,
     _refused(wheel.parent)
 
 
-@pytest.mark.parametrize("own_last", [True, False], ids=["own-last", "own-first"])
-def test_a_second_entry_at_the_exempt_path_is_refused(cli_wheel, tmp_path, own_last):
-    """A read by name sees only the last entry, so the exemption needs the path to be unique."""
+LGPL, PLAIN = b"GNU Lesser General Public License\n", b"plain text\n"
+
+
+@pytest.mark.parametrize(
+    ("first", "last"),
+    [(LGPL, NOTICE), (NOTICE, LGPL), (LGPL, PLAIN), (PLAIN, LGPL), (NOTICE, NOTICE)],
+    ids=["own-last", "own-first", "plain-last", "plain-first", "own-twice"],
+)
+def test_a_second_entry_at_the_exempt_path_is_refused(cli_wheel, tmp_path, first, last):
+    """A read by name sees only the last entry, so each entry is read by itself and the exemption
+    needs the path to be unique."""
     member = _own_member(cli_wheel)
-    other = b"GNU Lesser General Public License\n"
-    first, last = (other, NOTICE) if own_last else (NOTICE, other)
     with pytest.warns(UserWarning, match="Duplicate name"):
         wheel = _copy(cli_wheel, tmp_path / "w", change={member: first}, add={member: last})
     _refused(wheel.parent)
@@ -144,7 +150,7 @@ def test_the_signing_check_reads_the_installed_notice_the_same_way(cli_wheel, tm
     assert err.value.code == "bundle_legal_file_missing"
 
 
-def test_the_parts_the_notice_names_still_need_their_own_rows(cli_wheel, tmp_path):
+def test_a_package_the_notice_names_still_needs_its_own_row(cli_wheel, tmp_path):
     """The CLI wheel passes, and python-stdnum in the same stage passes only with its decision."""
     assert _check(cli_wheel.parent) == []
     stage, _ = _stage(cli_wheel, tmp_path)

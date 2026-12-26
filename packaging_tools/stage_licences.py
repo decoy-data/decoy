@@ -290,13 +290,15 @@ def pure_evidence(archive: zipfile.ZipFile) -> set[str]:
     `vendored:<dist-info name>` is each distribution vendored under `_vendor`, `vendored` and the like
     whose declared licence needs a decision. `notice:<path>` is each `NOTICE` file, and each licence
     file outside the wheel's own `dist-info` and outside a vendored `dist-info`, whose text names a
-    copyleft licence. The wheel's own licence files are the package row's business."""
+    copyleft licence. The wheel's own licence files are the package row's business. Each entry is read
+    by itself: a read by name would see only the last of two entries at one path."""
     evidence = set()
-    for name in archive.namelist():
+    for info in archive.infolist():
+        name = info.filename
         if name.endswith("/"):
             continue
         vendored = _VENDORED_METADATA.search(name)
-        if vendored and needs_decision(_declared_licence(archive.read(name))):
+        if vendored and needs_decision(_declared_licence(archive.read(info))):
             evidence.add(f"vendored:{vendored.group(1)}")
         base = name.rsplit("/", 1)[-1].upper()
         in_dist_info = name.split("/", 1)[0].endswith(".dist-info")
@@ -304,7 +306,7 @@ def pure_evidence(archive: zipfile.ZipFile) -> set[str]:
         if (base.startswith("NOTICE") and not in_vendored_record) or (
             base.startswith(_LICENCE_PREFIXES) and not in_dist_info and not in_vendored_record
         ):
-            if _COPYLEFT_TEXT.search(archive.read(name)):
+            if _COPYLEFT_TEXT.search(archive.read(info)):
                 evidence.add(f"notice:{name}")
     return evidence
 
@@ -349,7 +351,7 @@ def is_own_notice(package: str, version: str, member: str, data: bytes) -> bool:
 def reviewable_evidence(wheel: Path, archive: zipfile.ZipFile) -> set[str]:
     """The evidence of ``wheel`` that a `[[wheel]]` row must claim: `wheel_evidence`, less the CLI's
     own notice. The one reading of a wheel for the inventory check and the worksheet. A path that the
-    archive holds twice is never the own notice, because a read by name sees only the last entry."""
+    archive holds twice is never the own notice."""
     package, version, platform = wheel_identity(wheel)
     evidence = wheel_evidence(archive, pure=not platform)
     names = archive.namelist()
