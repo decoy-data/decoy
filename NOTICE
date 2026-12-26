@@ -35,5 +35,5 @@ tqdm is under the MIT licence, and the files its licence names are under the Moz
 License 2.0. Its source is at https://github.com/tqdm/tqdm.
 
 The test data in tests/fixtures/synthea_small/ of the source repository is a subset of the Synthea
-sample data (The MITRE Corporation, Apache-2.0), with its clinical codes and terms replaced. It is not
-in the wheel or the bundle.
+sample data of The MITRE Corporation, with its clinical codes and terms replaced. The LICENSE and
+NOTICE files in that folder apply to it.
