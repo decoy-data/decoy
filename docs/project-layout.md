@@ -90,21 +90,26 @@ should land elsewhere has three ways out:
 
 Two runs of one pipeline may overlap, for example when a scheduled job starts before the last one
 ended. Each delivers to its own run folder and exits 0. `LATEST` and `current` name the run with the
-latest id. An id starts with the UTC start time, so that is the run that started last, whichever ends
-first.
+latest id. An id starts with the UTC time at which the run made its folder, after its first checks. So
+that is almost always the run that started last, whichever ends first.
 
-A run that ends while `LATEST` names a later run is complete, but it is not the latest. Its summary
-shows the warning `delivery_pointer_moved`, `--json` lists it in `warnings`, and the `Latest` line
-names the other run. Read such a run by its run folder. The same warning appears when the clock of the
-machine moved back after an earlier run.
+When `LATEST` already names a later run at the moment a run delivers, the run is complete, but it is
+not the latest. Its summary shows the warning `delivery_pointer_moved`, `--json` lists it in
+`warnings`, and the `Latest` line names the other run. The same warning appears when the clock of the
+machine moved back after an earlier run. A later run can also deliver just after this one, and then
+there is no warning. A script that needs the files of its own run reads them from the `output_dir` that
+`--json` reports, not through `current`.
 
 - A run waits up to one hour for another run of the pipeline that is delivering at that moment.
 - When `LATEST` changes during a run to text that is not a run id, or while the run holds its lock, the
-  run is refused with `delivery_pointer_moved` (exit 3). Decoy runs do neither. A `LATEST` that was
-  deleted is written again.
-- Runs that write the same fixed files (`--out-dir`, absolute targets) replace each other's files.
-- `--vault` and `--evidence-out` name one file. Give runs that can overlap a path each. A second run is
-  refused when the vault exists, or when the other run writes the same file at that moment.
+  run is refused with `delivery_pointer_moved` (exit 3). Decoy runs do neither. Any other edit does not
+  stop a run: a `LATEST` that was deleted or names an earlier run is written again, and one that names a
+  later run is kept.
+- Runs that write the same fixed files (`--out-dir`, absolute targets) replace each other's files. A run
+  that delivers there while another one does can be refused (exit 3).
+- `--vault` and `--evidence-out` name one file, and a run is refused when another one writes it at that
+  moment. `decoy run --vault` also refuses a vault that exists, so give runs that can overlap a path
+  each. `decoy tokenize --vault` reuses its vault: keep the same path, and do not overlap those runs.
 - On Windows there is no lock. Two runs that end at the same instant both deliver, but `LATEST` can
   then name the earlier one.
 
