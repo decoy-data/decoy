@@ -781,9 +781,9 @@ DECLARED_VERSION=$(json_top_string "$BINFO" version)
 DECLARED_TARGET=$(json_top_string "$BINFO" target)
 [ -n "$DECLARED_VERSION" ] && [ -n "$DECLARED_TARGET" ] || die "bundle BUNDLE_INFO.json has no version/target -- refusing"
 [ "$DECLARED_TARGET" = "$TARGET" ] || die "refusing: bundle declares target '$DECLARED_TARGET' but this host is '$TARGET' -- nothing installed"
-# An offline bundle with no --version takes the version it declares, so `decoy upgrade --version`
-# finds the slot later. Every other path requested a version, and the bytes must declare it.
+# Offline with no --version: the declared version, so a rollback by version finds the slot.
 VERSION="${VERSION:-$DECLARED_VERSION}"
+case "$VERSION" in [!0-9]*|*[!0-9A-Za-z.+!_-]*) die "invalid version string: $VERSION" ;; esac  # it names a folder
 [ "$DECLARED_VERSION" = "$VERSION" ] || die "refusing: bundle declares version '$DECLARED_VERSION' but '$VERSION' was requested (resolution mismatch) -- versions/$VERSION left untouched"
 
 # 3c) native-present self-check: LOUD refusal if the companion is missing/mismatched.

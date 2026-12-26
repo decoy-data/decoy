@@ -110,6 +110,22 @@ def test_the_launcher_and_the_printed_recovery_command_run_from_another_director
         assert (ran.returncode, ran.stdout.strip()) == (0, f"decoy {VERSION}"), ran.stderr
 
 
+def test_a_declared_version_that_is_not_a_folder_name_is_refused(tmp_path, release_pins):
+    """`..` would name the install home, and a failed placement removes the folder it names."""
+    ch = Channel(tmp_path, release_pins)
+    ch.publish(release_pins.k1, version="..")
+    files = stage_release_files(ch, "..", tmp_path / "files")
+    ch.home.mkdir()
+    (ch.home / "settings.json").write_text("{}")
+    env = install_env(ch) | {"DECOY_LOCAL_BUNDLE": str(files / f"decoy-..-{HOST}.tar.gz")}
+
+    done = _sh(["sh", str(files / "install.sh")], tmp_path, env)
+
+    assert done.returncode == 1
+    assert "invalid version string" in done.stderr
+    assert (ch.home / "settings.json").read_text() == "{}"
+
+
 # ------------------------------------------------------------------ credentials in download URLs
 # A downloader that prints its URL on both streams, as a verbose one does. It serves the release
 # files by the kind of URL it gets and fails for the kind named in $FAIL.
