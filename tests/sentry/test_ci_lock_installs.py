@@ -523,7 +523,10 @@ def test_vendor_ledger_matches_the_copies(tmp_path: Path) -> None:
 def test_vendored_files_are_byte_identical_to_the_engine_at_their_commit() -> None:
     for entry in _ledger()["vendored"]:
         assert re.fullmatch(r"[0-9a-f]{40}", entry["commit"]), f"{entry['engine_path']}: no commit"
-        fetched = fetch_raw("decoy-data/decoy-engine", entry["commit"], entry["engine_path"])
+        # Seven tries wait about 30 seconds: a shorter GitHub hiccup must not fail a long CI run.
+        fetched = fetch_raw(
+            "decoy-data/decoy-engine", entry["commit"], entry["engine_path"], tries=7
+        )
         if should_skip(fetched, os.environ):
             pytest.skip("offline: the cross-repository check runs in CI and on networked builders")
         local = (ROOT / entry["local_path"]).read_bytes()
