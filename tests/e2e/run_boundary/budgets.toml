@@ -100,3 +100,10 @@ must_differ = [
   "shuffle_explain_plan:stdout_text",
   "shuffle_explain_plan:tree",
 ]
+
+["FP-C1"]
+note = "the evidence manifest of a pipeline file gains one key, compiled_pipeline_fingerprint"
+must_differ = [
+  "evidence_decoy:evidence/fields/compiled_pipeline_fingerprint",
+  "evidence_decoy:evidence/keys",
+]
