@@ -1,4 +1,7 @@
-"""The one builder of the source facts every CLI compile passes as `sources=`.
+"""What the CLI knows about a run's sources before it reads them.
+
+The one builder of the source facts every CLI compile passes as `sources=` is here, and so is
+the one list of the files a run reads (`source_inputs`), which no output may be written onto.
 
 A local Parquet source gets the schema from its footer, which `parquet_schema` reads without a
 row. Under the engine's column-shape rule that schema is what lets `bucketize` take a float
@@ -19,7 +22,9 @@ from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
 
+from decoy._display import Loc
 from decoy.cli._sources import parquet_schema, resolved_source_config
+from decoy.cli.io._layout_errors import Label, Phrase
 
 if TYPE_CHECKING:
     from decoy_engine.contracts.column_shape import SourceFacts
@@ -77,3 +82,41 @@ def pipeline_source_facts(
             if schema is not None:
                 caller[table] = schema
     return build_source_facts(caller=caller)
+
+
+def source_inputs(
+    config_dict: dict, base_dir: Path, inputs: tuple[Path, ...] = ()
+) -> tuple[tuple[Label, Path], ...]:
+    """Every local file source of the run and the `inputs` paths, as `(label, path)`.
+
+    Source paths come from the CLI's one resolver (`resolved_source_config`), over the engine's
+    `FILE_SOURCE_PATH_FIELDS`, so a relative path joins `base_dir` as a run reads it. A remote
+    path (`://`) is skipped. `inputs` are paths the placement already resolved, such as the
+    `--duckdb-source` databases.
+    """
+    from decoy_engine import FILE_SOURCE_PATH_FIELDS
+
+    found: list[tuple[Label, Path]] = []
+    declared = config_dict.get("sources")
+    if isinstance(declared, dict):
+        resolved = resolved_source_config(config_dict, base_dir)["sources"]
+        for name, spec in declared.items():
+            if not (isinstance(spec, dict) and spec.get("type") == "file"):
+                continue
+            for field in FILE_SOURCE_PATH_FIELDS:
+                value = spec.get(field)
+                if isinstance(value, str) and value and "://" not in value and "\x00" not in value:
+                    found.append((Loc.of("sources", name, field), Path(resolved[name][field])))
+    found.extend((Phrase.DUCKDB_SOURCE, path) for path in inputs)
+    return tuple(found)
+
+
+def protected_inputs(
+    config: Path, config_dict: dict, inputs: tuple[Path, ...] = ()
+) -> tuple[tuple[Label, Path], ...]:
+    """The pipeline file and the run's sources (`source_inputs`), that no typed side file may be
+    written onto."""
+    return (
+        (Phrase.PIPELINE_FILE, Path(config)),
+        *source_inputs(config_dict, Path(config).parent, inputs),
+    )

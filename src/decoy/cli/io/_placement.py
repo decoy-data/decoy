@@ -48,6 +48,7 @@ from decoy.cli.io._layout_errors import (
     OUTPUT_DIR_UNUSABLE,
     OUTPUT_PATH_COLLISION,
     OUTPUT_PATH_ESCAPES,
+    OUTPUT_PATH_IS_SOURCE,
     REPORT_NOT_WRITTEN,
     SIDE_FILE_IN_OUT,
     Label,
@@ -61,6 +62,7 @@ from decoy.cli.io._layout_errors import (
 from decoy.cli.io._run_id import is_run_id
 from decoy.cli.io._run_outputs import OutputKind, RunOutput, replaces_final, run_outputs
 from decoy.cli.io._small_file import UnsafeFileError, read_small_file
+from decoy.cli.io._source_facts import protected_inputs, source_inputs
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
@@ -326,36 +328,6 @@ def _side_file_in_out(out: Path, typed: tuple[tuple[str, Path], ...]) -> Phrase 
     return None
 
 
-def protected_inputs(
-    config: Path, config_dict: dict, inputs: tuple[Path, ...] = ()
-) -> tuple[tuple[Label, Path], ...]:
-    """The pipeline file, every local file source and the `inputs` paths, as `(label, path)`,
-    that no typed side file may be written onto.
-
-    Source paths come from the CLI's one resolver (`resolved_source_config`), over the engine's
-    `FILE_SOURCE_PATH_FIELDS`, so a relative path joins the config's folder as a run reads it.
-    A remote path (`://`) is skipped. `inputs` are paths the placement already resolved, such as
-    the `--duckdb-source` databases.
-    """
-    from decoy_engine import FILE_SOURCE_PATH_FIELDS
-
-    from decoy.cli._sources import resolved_source_config
-
-    found: list[tuple[Label, Path]] = [(Phrase.PIPELINE_FILE, Path(config))]
-    declared = config_dict.get("sources")
-    if isinstance(declared, dict):
-        resolved = resolved_source_config(config_dict, Path(config).parent)["sources"]
-        for name, spec in declared.items():
-            if not (isinstance(spec, dict) and spec.get("type") == "file"):
-                continue
-            for field in FILE_SOURCE_PATH_FIELDS:
-                value = spec.get(field)
-                if isinstance(value, str) and value and "://" not in value and "\x00" not in value:
-                    found.append((Loc.of("sources", name, field), Path(resolved[name][field])))
-    found.extend((Phrase.DUCKDB_SOURCE, path) for path in inputs)
-    return tuple(found)
-
-
 _SIDE_KINDS = frozenset(
     {
         OutputKind.INTEGRITY_EXPLICIT,
@@ -451,6 +423,28 @@ def _protected_collision(
     return None
 
 
+def output_over_source(
+    outputs: tuple[RunOutput, ...], sources: tuple[tuple[Label, Path], ...]
+) -> tuple[Label, Label] | None:
+    """The first target or quarantine file that is a source, as `(output, source)` labels.
+
+    Same identity as the two-outputs rule (`_destination_key`), judged without a read. Side
+    files are held off the sources by `resolved_output_collisions`.
+    """
+    held: dict[tuple, Label] = {}
+    for label, path in sources:
+        for replaces in (False, True):
+            held.setdefault(_destination_key(path, replaces_final=replaces), label)
+    for out in outputs:
+        if out.kind not in (OutputKind.TARGET, OutputKind.QUARANTINE):
+            continue
+        for replaces in (out.replaces_final, True):
+            found = held.get(_destination_key(out.path, replaces_final=replaces))
+            if found is not None:
+                return out.label, found
+    return None
+
+
 def fixed_target_overwrites(config_dict: dict, directory: Path) -> list[tuple[str, Loc]]:
     """`(table, location)` for each relative file target that already exists in `directory`."""
     found: list[tuple[str, Loc]] = []
@@ -472,7 +466,8 @@ def layout_issues(
     held to the Windows path budget. A fixed `--out-dir` skips the project checks and holds
     each path to the physical directory instead; a preview checks nothing. Then all
     outputs must share one delivery root, and in a project no side file may sit under `out/`.
-    Last, no two outputs may resolve to one destination.
+    Last, no target or quarantine file may be a source, and no two outputs may resolve to one
+    destination.
     """
     from decoy.cli.io._project import find_project
 
@@ -575,19 +570,26 @@ def layout_issues(
         issues.append((None, SIDE_FILE_IN_OUT.error(flag=flag, base=Phrase.PROJECT_OUT)))
     if not issues:
         where = folder if fixed is not None else folder and folder / "<run-id>"
+        written = run_outputs(
+            config_dict, placement, config, where, strict=strict, batch=batch_folder(root)
+        )
         clash = resolved_output_collisions(
-            run_outputs(
-                config_dict,
-                placement,
-                config,
-                where,
-                strict=strict,
-                batch=batch_folder(root),
-            ),
+            written,
             protected_inputs(config, config_dict, placement.inputs),
             placement.library,
         )
-        if clash is not None:
+        on_source = output_over_source(
+            written, source_inputs(config_dict, config.parent, placement.inputs)
+        )
+        if on_source is not None:
+            output, source = on_source
+            issues.append(
+                (
+                    Loc.parse(output, config_dict) if isinstance(output, Loc) else None,
+                    OUTPUT_PATH_IS_SOURCE.error(output=output, source=source),
+                )
+            )
+        elif clash is not None:
             first_location = next((c for c in clash if isinstance(c, Loc)), None)
             issues.append(
                 (
