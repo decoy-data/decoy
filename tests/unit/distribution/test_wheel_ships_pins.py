@@ -18,7 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 
 def test_the_built_wheel_lists_both_pins_and_the_rotation_modules(tmp_path: Path) -> None:
     builder = hatchling.WheelBuilder(str(REPO_ROOT))
-    built = list(builder.build(str(tmp_path), ["standard"]))
+    built = list(builder.build(directory=str(tmp_path), versions=["standard"]))
 
     assert len(built) == 1
     with zipfile.ZipFile(built[0]) as wheel:

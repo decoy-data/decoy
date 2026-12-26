@@ -51,8 +51,16 @@ fails.
 
 ## First provisioning
 
-Until the owner commits the real keys, `release_key.pub.pem`, `release_backup_key.pub.pem` and
-`release_key.allowed_signers` all hold their placeholders. To commit the first keys, put the main
+The first keys are committed. The SHA-256 of the main key in DER form is
+`26c86dcc52f508e49bc98abed32e1887ecc439b28d2c5ec85b47bc3ea06f3058`, the same key that the engine
+repository keeps in `.github/release-keys/decoy-release-key.pub.pem`. To check the committed copy:
+
+```
+openssl pkey -pubin -in src/decoy/distribution/release_key.pub.pem -outform DER | openssl dgst -sha256
+```
+
+Before that, `release_key.pub.pem`, `release_backup_key.pub.pem` and `release_key.allowed_signers`
+held placeholders. This is how the first keys are committed. Put the main
 public key in `release_key.pub.pem` and the backup public key in `release_backup_key.pub.pem`.
 Then generate the signer file:
 

@@ -181,8 +181,8 @@ stateless surface).
   `decoy upgrade` and the tests.
 - `verify_extracted.py`, `layout_point.py` -- installer helpers run through the bundled
   interpreter.
-- `release_key.py` + `release_key.pub.pem` -- the pinned public key (placeholder until the
-  release-publish step fills it; a placeholder build refuses to upgrade).
+- `release_key.py` + `release_key.pub.pem` -- the pinned public key (the real key since
+  2026-12-26; a placeholder build refuses to upgrade).
 - `cli/upgrade.py` + `_update_check.py` + `__main__.py` wiring -- the `decoy upgrade`
   command and the interactive startup update notice.
 

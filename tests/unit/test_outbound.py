@@ -117,11 +117,12 @@ def test_the_checked_url_is_the_opened_url(monkeypatch: pytest.MonkeyPatch) -> N
 @pytest.fixture
 def servers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[dict]:
     hits: list[str] = []
-    state: dict = {"hits": hits}
+    state: dict = {"hits": hits, "agents": []}
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def _answer(self) -> None:
             hits.append(self.path)
+            state["agents"].append(self.headers.get("User-Agent"))
             if self.path.startswith("/to/"):
                 self.send_response(302)
                 self.send_header("Location", state["targets"][self.path[4:]])
@@ -173,6 +174,14 @@ def test_https_hops_follow_https_and_refuse_the_rest(servers: dict, purpose: str
         assert info.value.code == "url_redirect_refused"
         assert servers["hits"] == [f"/to/{target}"]
         _no_context(info.value)
+
+
+@pytest.mark.parametrize("purpose", ["upgrade_document", "upgrade_artifact", "notify_slack"])
+def test_no_request_carries_the_default_agent_of_urllib(servers: dict, purpose: str) -> None:
+    """The host of the update document answers 403 to `Python-urllib`, so `decoy upgrade` failed."""
+    with _get(servers["https"], "https", purpose) as resp:
+        assert resp.read() == b"ok"
+    assert servers["agents"] == ["decoy", "decoy"]
 
 
 def test_update_check_refuses_every_redirect(servers: dict) -> None:
