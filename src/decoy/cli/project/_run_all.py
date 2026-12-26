@@ -163,10 +163,12 @@ def _record(name: str, returncode: int | None, payload: object) -> tuple[int, di
 
 
 def _delivered(record: Mapping) -> bool:
-    """Whether a child's run result confirms its delivery. A preview delivers nothing."""
-    result = record.get("result")
-    delivery = result.get("delivery") if isinstance(result, dict) else None
-    return isinstance(delivery, dict) and delivery.get("outcome") == "delivered"
+    """Whether a child's document confirms its delivery. It shows a table's path only for a
+    confirmed receipt (never an uncertain one), and a preview delivers nothing."""
+    tables = record.get("tables")
+    if record.get("preview") or not isinstance(tables, list) or not tables:
+        return False
+    return all(isinstance(t, dict) and t.get("path") for t in tables)
 
 
 def _summary_code(codes: Sequence[int]) -> int:
