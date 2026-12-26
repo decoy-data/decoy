@@ -100,3 +100,46 @@ must_differ = [
   "shuffle_explain_plan:stdout_text",
   "shuffle_explain_plan:tree",
 ]
+
+["REL-0.28.23"]
+note = "engine 0.28.23 repin: the run result route block gains three backend evidence fields (SYNTHEA-PRODSIM P0), and each _decoy_publication.json digest moves because the publication descriptor carries engine_version"
+must_differ = [
+  "chunked_fk_parent_child:json/result/route/backend_mix",
+  "chunked_fk_parent_child:json/result/route/compiled_kernel_ran",
+  "chunked_fk_parent_child:json/result/route/executed_backends",
+  "chunked_progress_events:json/result/route/backend_mix",
+  "chunked_progress_events:json/result/route/compiled_kernel_ran",
+  "chunked_progress_events:json/result/route/executed_backends",
+  "chunked_three_tables:json/result/route/backend_mix",
+  "chunked_three_tables:json/result/route/compiled_kernel_ran",
+  "chunked_three_tables:json/result/route/executed_backends",
+  "evidence_decoy:json/result/route/backend_mix",
+  "evidence_decoy:json/result/route/compiled_kernel_ran",
+  "evidence_decoy:json/result/route/executed_backends",
+  "evidence_yaml:json/result/route/backend_mix",
+  "evidence_yaml:json/result/route/compiled_kernel_ran",
+  "evidence_yaml:json/result/route/executed_backends",
+  "fixed_out_dir:json/result/route/backend_mix",
+  "fixed_out_dir:json/result/route/compiled_kernel_ran",
+  "fixed_out_dir:json/result/route/executed_backends",
+  "plain_one_table:json/result/route/backend_mix",
+  "plain_one_table:json/result/route/compiled_kernel_ran",
+  "plain_one_table:json/result/route/executed_backends",
+  "plain_three_tables:json/result/route/backend_mix",
+  "plain_three_tables:json/result/route/compiled_kernel_ran",
+  "plain_three_tables:json/result/route/executed_backends",
+  "route_decline_shown:json/result/route/backend_mix",
+  "route_decline_shown:json/result/route/compiled_kernel_ran",
+  "route_decline_shown:json/result/route/executed_backends",
+]
+may_differ = [
+  "chunked_fk_parent_child:tree",
+  "chunked_one_table_fails:tree",
+  "chunked_progress_events:tree",
+  "chunked_three_tables:tree",
+  "evidence_decoy:tree",
+  "evidence_yaml:tree",
+  "plain_one_table:tree",
+  "plain_three_tables:tree",
+  "route_decline_shown:tree",
+]
