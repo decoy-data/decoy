@@ -118,12 +118,27 @@ class _Sampler(threading.Thread):
                 return
 
 
+def _group_alive(pgid: int) -> bool:
+    """True when a process of the group still runs. A zombie does not run."""
+    for proc in psutil.process_iter():
+        try:
+            if os.getpgid(proc.pid) == pgid and proc.status() != psutil.STATUS_ZOMBIE:
+                return True
+        except (psutil.Error, OSError):
+            continue  # exited between listing and reading, or another user's process
+    return False
+
+
 def _kill_group(pgid: int) -> None:
-    """SIGKILL every process of the group. The group is gone or unreachable when this returns."""
+    """SIGKILL every process of the group. No process of the group runs when this returns."""
     try:
         os.killpg(pgid, signal.SIGKILL)
     except ProcessLookupError:
         pass
+    except PermissionError:
+        # macOS answers EPERM for a group that holds only zombies.
+        if _group_alive(pgid):
+            raise
 
 
 def _read_capped(handle, limit: int) -> str:

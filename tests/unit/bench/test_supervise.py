@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import signal
+import subprocess
 import sys
 import textwrap
 import threading
@@ -310,3 +311,29 @@ def test_the_default_registry_is_the_engines_own():
 def test_a_mixed_set_of_runs_classifies_each_one():
     states = [sup.classify(r) for r in (_run(0), _run(0), _run(3), _run(5), _run(0))]
     assert states == [sup.OK, sup.OK, sup.RUNTIME, sup.REFUSED, sup.OK]
+
+
+@pytest.mark.parametrize("alive", [False, True])
+def test_a_refused_group_kill_passes_only_when_nothing_runs(monkeypatch, alive):
+    def refuse(pgid, sig):
+        raise PermissionError
+
+    child = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True
+    )
+    if not alive:
+        child.kill()  # not reaped yet, so the group holds one zombie
+        deadline = time.monotonic() + 5
+        while psutil.Process(child.pid).status() != psutil.STATUS_ZOMBIE:
+            assert time.monotonic() < deadline
+            time.sleep(0.02)
+    monkeypatch.setattr(sup.os, "killpg", refuse)
+    try:
+        if alive:
+            with pytest.raises(PermissionError):
+                sup._kill_group(child.pid)
+        else:
+            sup._kill_group(child.pid)
+    finally:
+        child.kill()
+        child.wait()
