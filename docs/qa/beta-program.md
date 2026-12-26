@@ -124,7 +124,9 @@ These files never leave the node.
 
 **Public data and licenses.** Synthea (Apache-2.0) and Chinook (MIT). An item enters the
 manifest only with a license that allows internal testing. Nothing from the corpus is
-redistributed, committed or quoted in a record.
+redistributed, committed or quoted in a record. The one exception is the small derived Synthea
+subset in `tests/fixtures/synthea_small/`, which is in git with its license and notice. Its
+clinical codes and terms are replaced by neutral ones, because they come from licensed catalogues.
 
 ## Personas (L3 charters)
 

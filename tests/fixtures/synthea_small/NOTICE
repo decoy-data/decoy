@@ -1,0 +1,16 @@
+Synthea sample data, a derived subset
+
+The CSV files in this folder come from the Synthea sample data of The MITRE Corporation. They are
+licensed under the Apache License, Version 2.0 (see LICENSE in this folder). The patients are
+synthetic: no row describes a real person.
+
+Source: https://raw.githubusercontent.com/synthetichealth/synthea-sample-data/84f59805d481b9f01f3141ef39e68bdbbeb80132/downloads/synthea_sample_data_csv_apr2020.zip
+Source sha256: 4194b18c11eaedcf0d5d5dd448d8ac9661f14381e2ef9f109215dc42266cd38a
+
+Changes: a derived subset. Rows were selected, 5 tables were left out, and the clinical codes and terms
+were replaced: every code, description, unit and coded answer is a numbered neutral one, such as
+`90001999`, `C0001` or `term 0001`. The other values are unchanged. subset.toml lists each file with
+its row count and sha256.
+
+Synthea
+Copyright 2017-2025 The MITRE Corporation

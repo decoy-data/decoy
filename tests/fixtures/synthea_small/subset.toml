@@ -1,0 +1,58 @@
+tier = "t"
+source = "synthea-csv-apr2020"
+source_sha256 = "4194b18c11eaedcf0d5d5dd448d8ac9661f14381e2ef9f109215dc42266cd38a"
+
+[[files]]
+name = "organizations.csv"
+rows = 26
+sha256 = "da39544a47a5e19744306c35739ec306109c57f803818567e90a978589f32aa8"
+
+[[files]]
+name = "providers.csv"
+rows = 26
+sha256 = "7ced9aba9b9e2cb092b6d31dc8e7f5a36a968140d3ed5b7493a9539c94f99df4"
+
+[[files]]
+name = "payers.csv"
+rows = 7
+sha256 = "6d9ed47bbdca40b8f2ed06e7533327f8354c1cbe26b25aec5ff97cdc9fe223a4"
+
+[[files]]
+name = "patients.csv"
+rows = 12
+sha256 = "18692a74ec70075f3d022d8cd64db4db1d7d3251664dba3e2a90747067610c7b"
+
+[[files]]
+name = "encounters.csv"
+rows = 89
+sha256 = "5ad34c7398c32d82f139de8ec87c944c1495f55b0681f01f497ebecb890922e4"
+
+[[files]]
+name = "conditions.csv"
+rows = 23
+sha256 = "093675325405957533d0623a4f731b43d1ecf0244e80bd235c8827b112033956"
+
+[[files]]
+name = "medications.csv"
+rows = 35
+sha256 = "35a1d142381ac245adddeb5a427fd2caa2c8c0d3c7cbb1e0f7fc90aa27cbaf26"
+
+[[files]]
+name = "observations.csv"
+rows = 959
+sha256 = "e95b2e4d251944d19c7bdaf678af5f84da2a900127cff3d4152f6c39264b7012"
+
+[[files]]
+name = "procedures.csv"
+rows = 56
+sha256 = "8268f13a948c3203bfbdcc21aee9cb397d87f63293332d0657e5109501e82e8e"
+
+[[files]]
+name = "immunizations.csv"
+rows = 74
+sha256 = "2368526f521fd694bea13adfaeec303fd073376d14f3f245fbe70771a35c1be9"
+
+[[files]]
+name = "allergies.csv"
+rows = 0
+sha256 = "767d08ec7da1fb185c2c6da0c433301b44d066d749a7c115043b504b3ba4c57a"

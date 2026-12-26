@@ -38,6 +38,7 @@ HEADERS = {
     "allergies": ["PATIENT", "ENCOUNTER"],
 }
 Rows = dict[str, list[list[str]]]
+TIERS_AS_SHIPPED = dict(synthea.TIERS)
 # The fixture's own joins, written out apart from the builder's registry, so a key dropped there
 # still gets checked here: table, column, parent, may be empty.
 CLINICAL = (
@@ -390,6 +391,68 @@ def test_the_launcher_gives_the_same_bytes_in_two_processes(tmp_path: Path) -> N
         assert done.returncode == 0, done.stderr
         built.append({p.name: p.read_bytes() for p in (tmp_path / seed).iterdir()})
     assert built[0] == built[1]
+
+
+# -- neutral codes and terms in the committed tier -------------------------------------------
+
+CODED = {
+    "encounters": synthea.Frame(
+        ["Id", "CODE", "DESCRIPTION", "REASONCODE", "REASONDESCRIPTION"],
+        [
+            ["e1", "777", "visit", "", ""],
+            ["e2", "888", "checkup", "555", "cough"],
+            ["e3", "777", "visit again", "555", "cough"],
+        ],
+    ),
+    "conditions": synthea.Frame(["CODE", "DESCRIPTION"], [["555", "cough"], ["666", "cold"]]),
+    "observations": synthea.Frame(
+        ["CODE", "DESCRIPTION", "VALUE", "UNITS"],
+        [["12-3", "height", "17.5", "cm"], ["45-6", "smoker", "never", ""], ["12-3", "height", "", "cm"]],
+    ),
+}  # fmt: skip
+
+
+def test_the_neutral_mapping_is_numbered_by_first_use() -> None:
+    found = {name: frame.rows for name, frame in synthea.neutralise(CODED).items()}
+    assert found == {
+        "encounters": [
+            ["e1", "90001999", "term 0001", "", ""],
+            ["e2", "90002999", "term 0002", "90003999", "term 0003"],
+            ["e3", "90001999", "term 0004", "90003999", "term 0003"],
+        ],
+        # a reason keeps its link to the condition with the same code
+        "conditions": [["90003999", "term 0003"], ["90004999", "term 0005"]],
+        "observations": [
+            ["C0005", "term 0006", "17.5", "unit 0001"],
+            ["C0006", "term 0007", "answer 0001", ""],
+            ["C0005", "term 0006", "", "unit 0001"],
+        ],
+    }
+
+
+@given(
+    st.lists(
+        st.tuples(st.sampled_from(["", "1", "2", "3-4"]), st.sampled_from(["", "a", "b", "c"])),
+        max_size=12,
+    )
+)
+def test_the_neutral_mapping_keeps_pairs_apart_and_nulls_null(pairs: list[tuple[str, str]]) -> None:
+    source = {"conditions": synthea.Frame(["CODE", "DESCRIPTION"], [list(p) for p in pairs])}
+    neutral = [tuple(row) for row in synthea.neutralise(source)["conditions"].rows]
+    # one new pair for each old pair, and the other way round
+    assert len(set(zip(pairs, neutral, strict=True))) == len(set(pairs)) == len(set(neutral))
+    for before, after in zip(pairs, neutral, strict=True):
+        assert [bool(v) for v in before] == [bool(v) for v in after]
+        assert before[0].isdigit() == after[0].isdigit()
+
+
+def test_only_a_neutral_tier_is_rewritten(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    data = bundle_bytes(small_rows())
+    use_tier(monkeypatch, synthea.Tier(2, None, neutral=True))
+    out = build(tmp_path, data)
+    assert [r["CODE"] for r in read(out, "conditions")] == ["C0001", "C0002"]
+    assert [r["VALUE"] for r in read(out, "observations")] == ["answer 0001", "7", "answer 0002"]
+    assert {name for name, tier in TIERS_AS_SHIPPED.items() if tier.neutral} == {"t"}
 
 
 def test_the_fixed_tiers() -> None:
