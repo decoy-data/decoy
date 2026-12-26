@@ -38,14 +38,15 @@ _INTEGRITY_EPILOG = """\
 Examples:
 
   decoy report integrity masked.csv --source source.csv
-    Look for residual PII in a masked file and render a Rich findings
-    table. Without --config no column is compared with the source, and no
-    policy or foreign key check has anything to do.
+    Look for residual PII in a masked file, graded against the source,
+    and render a Rich findings table. Without --config no policy or foreign
+    key check has anything to do.
 
   decoy report integrity masked.csv --source source.csv --config pipeline.yaml
     Also load the pipeline YAML and run all three post-mask checks
     (residual_pii + fk_preservation + policy_validation). The files are
-    checked as the first table the config declares.
+    checked as the first table the config declares, so a foreign key
+    between two tables is not checked.
 
   decoy report integrity masked.csv --source source.csv --json > report.json
     Pipe the full integrity report JSON for downstream tooling.
@@ -102,7 +103,7 @@ def _integrity(
         help=(
             "Optional pipeline file (.yaml or .decoy), or a pipeline name. When passed, the "
             "files are checked as its first table, against the configured masks. Without it "
-            "only the residual PII detectors have anything to check."
+            "only the residual PII check has anything to do."
         ),
     ),
     out: Path | None = typer.Option(
@@ -137,12 +138,14 @@ def _integrity(
 
     Runs the three post-mask check buckets (residual_pii, fk_preservation,
     policy_validation) that `post_scan: {integrity: true}` runs inside a
-    pipeline; this verb runs the same checks standalone. With --config it also
-    compares the masked columns of the config's first table with the source:
-    a source cell left under redact fails, under another masking strategy it
-    warns. Redact on a foreign key child, on a composite column or with a
-    `when` condition only warns. Without --config nothing is compared with the
-    source.
+    pipeline; this verb runs the same checks standalone. The residual PII
+    check grades what its detectors find against the source. With --config it
+    also compares the masked columns of the config's first table with the
+    source, row by row: an unchanged cell under redact fails, under another
+    masking strategy it warns. Redact on a foreign key child, on a composite
+    column or with a `when` condition only warns here. Empty cells are
+    skipped. If the row counts differ, only an unconditional redact column is
+    checked, for source values anywhere in it.
 
     Distinct from `report verify` (manifest fingerprint-drift): integrity is
     post-mask residual-PII / FK / policy on a masked file plus --source.
