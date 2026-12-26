@@ -437,6 +437,14 @@ def _errno_reason(number: int) -> SafeText | None:
     return cast("SafeText | None", table.get(number))
 
 
+def full_disk_reason(exc: BaseException) -> SafeText | None:
+    """The OS wording for a full disk or quota when `exc` is that `OSError`, else `None`."""
+    full = (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC))
+    if not isinstance(exc, OSError) or exc.errno not in full:
+        return None
+    return _errno_reason(cast("int", exc.errno))
+
+
 def atomic_write_text(code: str, number: int | None) -> SafeText:
     """The text of an `AtomicWriteError`: its code, plus the OS reason when there is one.
 

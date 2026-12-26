@@ -20,6 +20,7 @@ from decoy._safe_messages import (
     coded_failure,
     engine_record,
     engine_summary,
+    full_disk_reason,
     label_of,
     message_of,
 )
@@ -197,6 +198,8 @@ def safe_error_text(
         return clipped(coded_failure(exc))
     elif failure.fixed_text and (guidance := refusal_guidance(exc)) is not None:
         return guidance
+    elif (full := full_disk_reason(exc)) is not None:
+        return typed(SafeText.literal_template("run failed ({reason}).", texts={"reason": full}))
     elif failure.summary is not None:
         return clipped(failure.summary)
     else:

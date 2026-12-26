@@ -8,6 +8,7 @@ error of the engine's registered code and fixed words, which has no cause and no
 answer, and `exit_codes` reads it lazily (it cannot import the run package at module level).
 """
 
+import errno
 import lzma
 import zlib
 
@@ -15,10 +16,13 @@ import zlib
 def is_out_of_memory(exc: BaseException) -> bool:
     """True when `exc` is the host or Arrow running out of memory (the capacity exit).
 
-    `ArrowMemoryError` is a `MemoryError`; `ArrowCapacityError` is not, so it is named.
+    `ArrowMemoryError` is a `MemoryError`; `ArrowCapacityError` is not, so it is named. The
+    engine keeps a refused allocation that reaches it as an `OSError` (`ENOMEM`) one.
     """
     import pyarrow as pa
 
+    if isinstance(exc, OSError):
+        return exc.errno == errno.ENOMEM
     return isinstance(exc, (MemoryError, pa.ArrowCapacityError))
 
 
