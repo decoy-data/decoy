@@ -15,8 +15,8 @@ No data row was read. To get a snapshot without DP, run `decoy fit` without
 
 ### `dp_stack_uncertified` (exit 3)
 
-The package set is not certified for DP fits. Every install gets this refusal
-today, the signed bundle included: see "Current state" on
+The platform is right, but the package set is not certified for DP fits. No
+package set is certified today, the signed bundle included: see "Current state" on
 [page 4](04-differential-privacy.md#before-you-start-the-certified-environment).
 You cannot fix it by a reinstall.
 
@@ -61,12 +61,12 @@ YAML read `1e-6` as text. Write `0.000001` or `1.0e-6`.
 
 The snapshots this pipeline uses cost more privacy budget than
 `global_settings.dp` allows. Raise the ceiling, use fewer DP snapshots, or
-refit with a smaller epsilon.
+refit with a smaller epsilon (a new DP fit needs a certified install).
 
 ### "references a snapshot with no 'dps-marginal/v3' `dp` block"
 
 The pipeline has a `dp:` block but a column points at a plain snapshot. Refit
-that snapshot with `--epsilon`, or remove the `dp:` block.
+that snapshot with `--epsilon` on a certified install, or remove the `dp:` block.
 
 ### "the snapshot's top_values contain REAL source values"
 
