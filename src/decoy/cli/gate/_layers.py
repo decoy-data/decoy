@@ -732,25 +732,30 @@ def run_gate_on_config(
 
 
 def _config_layer_with_marks(
-    pipeline: PipelineFile, config: Path, marks: list[GateFinding]
+    pipeline: PipelineFile,
+    config: Path,
+    marks: list[GateFinding],
+    placement: OutputPlacement | None = None,
 ) -> GateResult:
     """The config layer's findings, then one `lang.unreviewed` per mark, and no later layer.
 
     A marked rule is unchecked, so the config does not pass and compile and preflight do not
     run. The marks come last, after every schema finding, so a reader fixes the file's real
     problems first and reviews the rules after."""
-    _, _, findings = _run_config_base(pipeline.config, config)
+    _, _, findings = _run_config_base(pipeline.config, config, placement)
     return GateResult([*_placed(findings, pipeline), *marks], frozenset({"config"}), False)
 
 
-def run_config_gate(config: Path, source_text: str | None = None) -> GateResult:
+def run_config_gate(
+    config: Path, source_text: str | None = None, placement: OutputPlacement | None = None
+) -> GateResult:
     """Config layer only (YAML + schema + profile-free plan-compile checks)."""
     pipeline, held = parse_pipeline_yaml(config, source_text)
     if pipeline is None:
         return GateResult(held, frozenset({"config"}), False)
     if held:
-        return _config_layer_with_marks(pipeline, config, held)
-    validated, checks_run, findings = _run_config_base(pipeline.config, config)
+        return _config_layer_with_marks(pipeline, config, held, placement)
+    validated, checks_run, findings = _run_config_base(pipeline.config, config, placement)
     return GateResult(
         _placed(findings, pipeline), frozenset({"config"}), False, checks_run, validated
     )

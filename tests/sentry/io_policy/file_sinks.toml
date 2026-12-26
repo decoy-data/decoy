@@ -632,6 +632,15 @@ reason = "The batch rollback journal, `.decoy-batch.journal`, written 0600 creat
 [[row]]
 file = "cli/lang/_shared.py"
 function = "publish_text"
+sink = "write_local_target"
+ordinal = 1
+output_kind = "not-run"
+disposition = "entry"
+reason = "The new-file branch of `decoy convert -o` and `decoy fmt`: owner-only, atomic. `decoy run` imports the package for its pipeline fingerprint and calls neither."
+
+[[row]]
+file = "cli/lang/_shared.py"
+function = "publish_text"
 sink = "staged_local_target"
 ordinal = 1
 output_kind = "not-run"

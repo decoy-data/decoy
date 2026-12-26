@@ -99,6 +99,8 @@ from decoy.safe_url import (
 if TYPE_CHECKING:
     from decoy_engine.records import KindSpec
 
+    from decoy.cli.lang import DecoyFingerprints
+
 PATH_BASE_PROJECT = "project"
 
 # Fields stripped before computing manifest_hash. Mirrors the platform's
@@ -125,6 +127,7 @@ _FIELDS: dict[str, _Rule] = {
     "engine_version": _OPT,
     "pipeline_path": _STR,
     "pipeline_fingerprint": _STR,
+    "compiled_pipeline_fingerprint": _OPT,
     "input_fingerprints": ((dict,), True, "an object"),
     "output_fingerprints": ((dict,), True, "an object"),
     "row_counts": ((dict,), False, "an object"),
@@ -251,6 +254,7 @@ def build_manifest(
     read_target: Callable[[str], Path] | None = None,
     project_root: Path | None = None,
     evidence_path: Path | None = None,
+    decoy: DecoyFingerprints | None = None,
 ) -> dict[str, Any]:
     """Build an evidence manifest dict for a completed local run.
 
@@ -264,13 +268,16 @@ def build_manifest(
     `project_manifest` (where `evidence_path`, the file the manifest is written to, sits in the
     project; null when outside it). Without it every path is recorded absolute.
 
+    `decoy` holds both fingerprints of the `.decoy` revision the run parsed; the pipeline file
+    is then not read again, and the manifest gains `compiled_pipeline_fingerprint`.
+
     The manifest records versions, run metadata, the pipeline fingerprint, per-table input and
     output fingerprints (sha256:<hex> and size), timings, engine quality warnings, the per-column
     strategy summary and a manifest_hash over all of it. Raw row values, secrets, key material
     and PII samples are NEVER included (the `no_raw_values` test). Schema ``cli-evidence/v1``,
     producer ``"decoy-cli"``. Only the success path calls this; a failed run leaves none.
     """
-    pipeline_fingerprint = hash_file(pipeline_path)
+    pipeline_fingerprint = hash_file(pipeline_path) if decoy is None else decoy.source
     pipeline_path = pipeline_path.resolve()
     yaml_dir = pipeline_path.parent
 
@@ -408,6 +415,7 @@ def build_manifest(
         "engine_version": engine_version,
         "pipeline_path": redacted_location(_recorded(pipeline_path, project_root)),
         "pipeline_fingerprint": pipeline_fingerprint,
+        **({} if decoy is None else {"compiled_pipeline_fingerprint": decoy.compiled}),
         "input_fingerprints": input_fingerprints,
         "output_fingerprints": output_fingerprints,
         "row_counts": row_counts,
@@ -446,6 +454,13 @@ def _check_fields(obj: dict[str, Any], fields: dict[str, _Rule], prefix: tuple[s
             raise malformed_error((*prefix, key), f"must be {wording}")
 
 
+def _check_compiled_fingerprint(manifest: dict[str, Any]) -> None:
+    """Absent, or 64 lowercase hex digits (`_FIELDS` has already refused a non-string)."""
+    value = manifest.get("compiled_pipeline_fingerprint")
+    if value is not None and not re.fullmatch("[0-9a-f]{64}", value):
+        raise malformed_error(("compiled_pipeline_fingerprint",), "must be 64 lowercase hex digits")
+
+
 def check_manifest(manifest: Any) -> dict[str, Any]:
     """Refuse anything but a manifest of the schema above; return it typed as an object.
 
@@ -465,6 +480,7 @@ def check_manifest(manifest: Any) -> dict[str, Any]:
         raise malformed_error(
             ("schema_version",), f"must be {accepted}", "must be a supported schema version"
         )
+    _check_compiled_fingerprint(manifest)
     if manifest.get("path_base", PATH_BASE_PROJECT) != PATH_BASE_PROJECT:
         raise malformed_error(("path_base",), f"must be absent or {PATH_BASE_PROJECT}")
     if "path_base" in manifest and "project_manifest" not in manifest:

@@ -65,6 +65,7 @@ OUTPUT_PATHS: dict[tuple[str, str], str] = {
     ("show", "output"): "output: the shown file is written here",
     ("subset", "out"): "output: the subset is written here",
     ("convert", "output"): "output: the converted pipeline is written here",
+    ("convert", "out_dir"): "output: a run's folder, read for its layout checks only",
     ("validate compile", "out"): "output: the compiled result is written here",
     ("project new", "directory"): "output: the folder `project new` creates",
     ("report show", "out"): "output: the rendered report is written here",

@@ -255,6 +255,7 @@ def _phases(ctx: RunContext) -> None:
 
                 ctx.progress.add(_trace.recorder.on_event)
                 _scopes.enter_context(use_progress(_trace.recorder))
+            _prepare.fingerprint_pipeline(ctx)
             if ctx.sample is not None:
                 _sample.prepare_sample(ctx, _scopes)
             # A plan opens nothing: `--out-dir` is accepted and left alone.

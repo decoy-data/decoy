@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, cast
 from rich.text import Text
 
 from decoy import _mask_secret, _native_gate, _resources
-from decoy._config_file import read_config_bytes
+from decoy._config_file import is_decoy_path, read_config_bytes
 from decoy._safe_messages import SafeMessageError, fallback_text, joined, name_text
 from decoy._safe_slots import count_slot
 from decoy.cli import gen
@@ -530,3 +530,16 @@ def _stage_and_load(ctx: RunContext, admitted: AdmittedRun) -> None:
         from decoy_engine import vault_writer_for_config
 
         ctx.vault_writer = vault_writer_for_config(ctx.config_dict, **_key_kwargs)
+
+
+def fingerprint_pipeline(ctx: RunContext) -> None:
+    """Take both evidence fingerprints of a `.decoy` pipeline from the one read of its bytes.
+
+    Called while `ctx.raw` is still what the compiler returned: `--sample` and `--duckdb-source`
+    rewrite it later. A file with findings has none; the run refuses it.
+    """
+    if not is_decoy_path(ctx.config) or ctx.saved_findings or ctx.config_sha256 is None:
+        return
+    from decoy.cli.lang import decoy_fingerprints
+
+    ctx._ev_decoy = decoy_fingerprints(ctx.config_sha256, cast("dict", ctx.raw))
