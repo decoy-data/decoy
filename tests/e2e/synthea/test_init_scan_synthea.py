@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from scripts.qa.invariants import i1_leaks, i7_errors
 
-from decoy._config_file import load_pipeline
+from decoy.lang import lower_text
 from tests.e2e.f31_canary._harness import run_command
 from tests.e2e.init_scan.conftest import clear_marks
 from tests.e2e.synthea._support import (
@@ -72,25 +72,34 @@ def scanned(tmp_path_factory) -> dict[str, dict[str, Any]]:
     run = run_command(
         ["scan", "patients.csv", "--has-header", "--rows", "0", "-o", "scan.json"], root
     )
-    assert run.returncode == 0
+    code = run.returncode
+    assert code == 0
     (table,) = json.loads((project / "scan.json").read_text(encoding="utf-8"))["tables"]
     return {field["name"]: field for field in table["fields"]}
 
 
+def test_the_scan_reports_a_verdict_for_each_identity_column(scanned):
+    verdicts = {
+        name: type(scanned.get(name, {}).get("pii_candidate")) for name in FLAGGED + NOT_FLAGGED
+    }
+    assert verdicts == dict.fromkeys(FLAGGED + NOT_FLAGGED, bool)
+
+
 @pytest.mark.parametrize("column", FLAGGED)
 def test_the_scan_flags_the_column(scanned, column):
-    assert scanned[column]["pii_candidate"]
+    assert scanned[column]["pii_candidate"] is True
 
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason="the default detectors do not flag Synthea's name, SSN and address columns: the "
     "headers FIRST, LAST and MAIDEN have no name hint, the SSNs use the never-issued area 999, "
     "and the street, city and ZIP values score below the candidate threshold",
 )
 @pytest.mark.parametrize("column", NOT_FLAGGED)
 def test_the_scan_flags_the_identity_column(scanned, column):
-    assert scanned[column]["pii_candidate"]
+    assert scanned[column]["pii_candidate"] is True
 
 
 @dataclass(frozen=True)
@@ -99,7 +108,7 @@ class RoundTrip:
     scaffold: str = field(repr=False)
     marked_code: int  # `validate config` on the file as written
     marked: dict[str, Any] = field(repr=False)
-    reviewed: dict[str, Any] = field(repr=False)  # the reviewed pipeline
+    proposed: dict[str, Any] = field(repr=False)  # the scaffold's own mappings, marks and all
     codes: tuple[int, int, int]  # init, validate, run
     other_output: str = field(repr=False)  # everything init and validate printed
 
@@ -122,7 +131,7 @@ def trip(tmp_path_factory) -> RoundTrip:
         scaffold,
         marked.returncode,
         json.loads(marked.stdout),
-        load_pipeline(project / "reviewed.decoy").config,
+        lower_text(scaffold).config,
         (init.returncode, valid.returncode, ran.returncode),
         b"".join(printed).decode(),
     )
@@ -132,46 +141,77 @@ def columns(pipeline: dict[str, Any]) -> dict[str, dict[str, dict[str, Any]]]:
     return {t["name"]: {c["name"]: c for c in t["columns"]} for t in pipeline["tables"]}
 
 
+def expected(table: str) -> dict[str, str]:
+    """The strategy `init` should propose for each column of `table`."""
+    names = header((SMALL / f"{table}.csv").read_bytes())
+    return {name: PROPOSED.get(table, {}).get(name, "redact") for name in names}
+
+
 def test_an_unreviewed_scaffold_is_refused(trip):
-    assert trip.codes[0] == 0
-    assert trip.marked_code != 0
-    assert "lang.unreviewed" in {m["code"] for m in trip.marked["messages"]}
+    init_code = trip.codes[0]
+    assert init_code == 0
+    refused = trip.marked_code
+    assert refused != 0
+    codes = {m["code"] for m in trip.marked["messages"]}
+    assert "lang.unreviewed" in codes
 
 
 def test_init_proposes_the_expected_strategies(trip):
-    proposed = columns(trip.reviewed)
+    proposed = columns(trip.proposed)
     assert set(proposed) == set(TABLES)
     for table in TABLES:
         have = {name: column["strategy"] for name, column in proposed[table].items()}
-        names = header((SMALL / f"{table}.csv").read_bytes())
-        want = {name: PROPOSED.get(table, {}).get(name, "redact") for name in names}
-        assert have == want, table
+        assert have == expected(table), table
 
 
 def test_the_reviewed_scaffold_validates_and_runs(trip):
-    assert trip.codes == (0, 0, 0)
+    codes = trip.codes
+    assert codes == (0, 0, 0)
 
 
-def test_no_sensitive_cell_survives_the_reviewed_scaffold(trip):
-    proposed = columns(trip.reviewed)
+def rule(strategy: str, options: dict[str, Any]) -> i1_leaks.Rule:
+    if strategy == "date_shift":
+        assert "min_days" not in options and "max_days" not in options
+        return i1_leaks.Rule(strategy, range=DEFAULT_SHIFT_DAYS)
+    if strategy == "truncate":
+        return i1_leaks.Rule(strategy, prefix=options["length"])
+    return i1_leaks.Rule(strategy)
+
+
+def test_every_proposed_replacement_holds_in_the_output(trip):
+    """A reviewer who accepts the scaffold gets each of its columns replaced, not only the ones
+    the subset's mask pipeline names."""
+    proposed = columns(trip.proposed)
     outputs = {
         t: rows(latest_output(trip.ran.project, f"{t}.masked.csv").read_bytes()) for t in TABLES
     }
-    assert erased_cells(trip.ran.source, outputs) == []
-    for table, names in SENSITIVE.items():
-        rules = {}
-        for name in names:
-            column = proposed[table][name]
-            assert column["strategy"] in ("redact", "date_shift"), (table, name)
-            window = DEFAULT_SHIFT_DAYS if column["strategy"] == "date_shift" else None
-            assert "min_days" not in column.get("provider_config", {}), (table, name)
-            rules[name] = i1_leaks.Rule(column["strategy"], range=window)
-        assert i1_leaks.check_cells(table, rules, trip.ran.source[table], outputs[table]) == []
+    erased = erased_cells(trip.ran.source, outputs)
+    assert erased == []
+    for table in TABLES:
+        rules = {
+            name: rule(strategy, proposed[table][name].get("provider_config", {}))
+            for name, strategy in expected(table).items()
+        }
+        found = i1_leaks.check_cells(table, rules, trip.ran.source[table], outputs[table])
+        assert found == []
+
+
+def test_no_column_of_the_mask_pipeline_is_proposed_to_be_kept(trip):
+    proposed = columns(trip.proposed)
+    weak = [
+        (table, name)
+        for table, names in SENSITIVE.items()
+        for name in names
+        if proposed[table][name]["strategy"] not in ("redact", "date_shift")
+    ]
+    assert weak == []
 
 
 def test_no_sensitive_source_value_is_in_the_text_or_the_records(trip, record_property):
     values = replaced_values(trip.ran.source)
     record_property("refusal_values", len(values))
-    assert capture_leaks(trip.ran, values) == []
+    in_run = capture_leaks(trip.ran, values)
+    assert in_run == []
     texts = {"stdout": trip.scaffold + trip.other_output}
-    assert i7_errors.check_text(texts, [], None, values) == []
+    in_scaffold = i7_errors.check_text(texts, [], None, values)
+    assert in_scaffold == []
