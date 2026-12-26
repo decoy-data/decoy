@@ -62,6 +62,7 @@ NODE = "dell-5820-dev"
 CGROUP_V2 = Path("/sys/fs/cgroup/cgroup.controllers")  # only a v2 root has this file
 PROBE_TIMEOUT_S = 120
 PROBE_MEMORY_BYTES = 1 << 30
+PROBE_HOLD_S = 2  # long enough to read the limit of the probe while it runs
 RESULTS = "results.json"
 STREAMS = ("stdout", "stderr")
 MASK_SECRET_ENV = "DECOY_PRODSIM_MASK_SECRET"
@@ -143,10 +144,13 @@ def check_venv(venv: Path) -> str:
 
 
 def check_scopes() -> None:
-    """Refuse a node where this user cannot start a process under a memory limit of its own."""
+    """Refuse a node where this user cannot start a process under a memory limit of its own. A scope
+    also starts where the memory controller is off, so its limit is read back."""
     scope = _memory.Scope(PROBE_MEMORY_BYTES, CGROUP_V2.parent)
     env = {**os.environ, **_memory.bus_env()}
-    if supervise(scope.command(["true"]), env=env, timeout_s=PROBE_TIMEOUT_S).returncode != 0:
+    probe = scope.command(["sleep", str(PROBE_HOLD_S)])
+    done = supervise(probe, env=env, timeout_s=PROBE_TIMEOUT_S, on_sample=scope)
+    if done.returncode != 0 or not scope.holds:
         raise SetupRefused("the node cannot start a job under a memory limit")
 
 

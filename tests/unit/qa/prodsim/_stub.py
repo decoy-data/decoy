@@ -169,7 +169,9 @@ while [ "$1" != "--" ]; do shift; done
 shift
 [ -e "{root}/refuses" ] && exit 1
 mkdir -p "{root}/scopes/$unit"
-[ -e "{root}/applies" ] && limit=$(cat "{root}/applies")
+[ -e "{root}/ignores" ] && limit=max
+# The probe at the start gets what it asks for, so only a job meets the other limit.
+[ -e "{root}/applies" ] && [ "$limit" != 1073741824 ] && limit=$(cat "{root}/applies")
 echo "$limit" > "{root}/scopes/$unit/memory.max"
 STUB_LIMIT="$limit" exec "$@"
 """

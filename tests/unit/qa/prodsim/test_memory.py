@@ -113,10 +113,11 @@ def test_the_harness_timeout_is_not_taken_for_the_limit() -> None:
     assert not _memory.was_killed(ended)
 
 
+@pytest.mark.parametrize("systemd", ["refuses", "ignores"])
 def test_a_node_that_cannot_limit_a_job_is_refused(
-    node: Path, capsys: pytest.CaptureFixture[str]
+    node: Path, systemd: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    (node / "refuses").touch()
+    (node / systemd).touch()
     assert "memory limit" in refused(node, start(node, limited(NOTICE)), capsys)
 
 
