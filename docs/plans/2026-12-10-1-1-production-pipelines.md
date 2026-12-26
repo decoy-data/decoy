@@ -14,7 +14,7 @@ Risk: every slice is R1 or R2. No slice is R3.
 
 ## 0. The program, and what revision 5 changed
 
-The 1.1 program is six documents. Each plan is reviewed alone.
+The 0.1.1 program is six documents. Each plan is reviewed alone.
 
 | Plan | File | Rows | Slices |
 |---|---|---|---|
@@ -25,9 +25,9 @@ The 1.1 program is six documents. Each plan is reviewed alone.
 | stub 1.1e | `docs/plans/stubs/1-1e-cloud-pipelines.md` | 64 CLI-CLOUD | not planned |
 | stub 1.1f | `docs/plans/stubs/1-1f-scan-baselines.md` | 29 SCAN-MULTI S3-cli | not planned |
 
-**The cloud lane left 1.1a.** It kept showing new blocking defects. The rule applied: a cloud-specific slice stays only if a `## 1.0` roadmap row needs it to close. None does: row 64 is in the "Later (1.x)" table of `docs/roadmap/groups/connect.md`. So EC3, EC4, REL-C, CC2a, CC2b, CC3, CC4, EC5 and CC5, their invariants, tests, named changes and the owner's GCP decision are in the stub, with the findings a full cloud plan must answer.
+**The cloud lane left 1.1a.** It kept showing new blocking defects. The rule applied: a cloud-specific slice stays only if a `## 0.1.0` roadmap row needs it to close. None does: row 64 is in the "Later (1.x)" table of `docs/roadmap/groups/connect.md`. So EC3, EC4, REL-C, CC2a, CC2b, CC3, CC4, EC5 and CC5, their invariants, tests, named changes and the owner's GCP decision are in the stub, with the findings a full cloud plan must answer.
 
-**The saved baseline left 1.1a too (route b).** This sub-plan kept showing new blocking defects in it. The rule applied: it stays only if a `## 1.0` roadmap row needs `--save` or `--compare`. None does: rows 29 and 36 are in the "Later (1.x)" tables of `docs/roadmap/groups/scan.md` and `library.md`. So S3a, SB-E1 and S3b, with `--save-scan`, `--compare` and the preflight check, are in stub 1.1f. The stub records the design direction for the full plan: one baseline file per pipeline in the project, pinned by `sha256`, with no refs and no prune path.
+**The saved baseline left 1.1a too (route b).** This sub-plan kept showing new blocking defects in it. The rule applied: it stays only if a `## 0.1.0` roadmap row needs `--save` or `--compare`. None does: rows 29 and 36 are in the "Later (1.x)" tables of `docs/roadmap/groups/scan.md` and `library.md`. So S3a, SB-E1 and S3b, with `--save-scan`, `--compare` and the preflight check, are in stub 1.1f. The stub records the design direction for the full plan: one baseline file per pipeline in the project, pinned by `sha256`, with no refs and no prune path.
 
 What stays is row 36, `decoy scan --save`: a scan record in the library, with no baseline, no ref and no pipeline that depends on it. One finding touches it, and section 8 closes that class by construction.
 
@@ -61,7 +61,7 @@ Findings from main that change the roadmap text:
 |---|---|---|
 | F1 | Row 41 is merged. CLI #216 wired the engine `ProgressSink` into `decoy run` (`src/decoy/cli/run/_progress.py:24`, `src/decoy/cli/run/_flow.py:216`) | one small check slice (PG1) |
 | F5 | TARGET-DUP-REFUSE: main already refuses two tables that write to one destination, at config validation, with `config.target_shared_destination` (`E:config/_pipeline.py:510-527`, `E:config/_targets.py:141`) | no data loss on main; no slice (OQ-4) |
-| F6 | SEAM-REASONS: most of it shipped in 1.0 row ROUTE-LABEL-TRUTH. Admission returns a typed decline (`E:execution/_unified_slice_admission.py:241`) and `RouteSummary.declines` carries the first decline per table (`E:execution/pipeline/_route_summary.py:94`) | a coverage guard plus a CLI display slice |
+| F6 | SEAM-REASONS: most of it shipped in 0.1.0 row ROUTE-LABEL-TRUTH. Admission returns a typed decline (`E:execution/_unified_slice_admission.py:241`) and `RouteSummary.declines` carries the first decline per table (`E:execution/pipeline/_route_summary.py:94`) | a coverage guard plus a CLI display slice |
 | F8 | Row 32c: the engine plan was written for "md becomes the default". The row is now "md by name" | 2 slices; no hash or schema change |
 
 ## 2. The shared proof: the run boundary corpus (slice P0)
@@ -142,7 +142,7 @@ One open point. The comment at `src/decoy/cli/run/_flow.py:226-228` says `--chun
 
 **Goal.** When a table does not run on native code, the run says why, with a registered code.
 
-**Today on main.** Shipped in 1.0: `cheap_admission` returns a `RouteDeclineRecord` for each failed check (`E:execution/_unified_slice_admission.py:226-241`); `RouteDecline` (`E:execution/pipeline/_route_summary.py:59`) and `RouteSummary.declines` (`:94`) hold the first decline per routed table, read out by `route_summary` (`:336`). Open: `None` is still returned when the lane was not on offer, and no test proves that every table with no compiled kernel has a decline. The CLI result drops per-table declines (`E:run_result/_build.py:91`). The run card shows the route label (`src/decoy/cli/run/_render.py:238`) and `--json` has `native_route` with `applicable`, `state` and `label` (`:190-194`), with no decline code.
+**Today on main.** Shipped in 0.1.0: `cheap_admission` returns a `RouteDeclineRecord` for each failed check (`E:execution/_unified_slice_admission.py:226-241`); `RouteDecline` (`E:execution/pipeline/_route_summary.py:59`) and `RouteSummary.declines` (`:94`) hold the first decline per routed table, read out by `route_summary` (`:336`). Open: `None` is still returned when the lane was not on offer, and no test proves that every table with no compiled kernel has a decline. The CLI result drops per-table declines (`E:run_result/_build.py:91`). The run card shows the route label (`src/decoy/cli/run/_render.py:238`) and `--json` has `native_route` with `applicable`, `state` and `label` (`:190-194`), with no decline code.
 
 **Guarantee.** For every mask table of a run: either a compiled kernel ran for it, or `route_summary` names a registered `route` decline code for it. The run card and `--json` show the first code per table.
 
@@ -161,7 +161,7 @@ SR-E1 starts with the guard as a list of red cells on main. If the list has more
 
 **Failure modes.** A new lane adds a decline site with no code (SR-1 goes red). A decline text built from a column value (SR-3).
 
-**Depends on.** Nothing. If 1.1 does not fit, this row moves out first (OQ-9).
+**Depends on.** Nothing. If 0.1.1 does not fit, this row moves out first (OQ-9).
 
 ## 8. Row 36: `decoy scan --save`, a scan record in the library
 
@@ -186,11 +186,11 @@ The class: a first data row taken as a header puts cell values into field names,
 | Delimited (CSV and the like) | it is given as `--no-header --column-names ...`. Any other form is refused, `--has-header` included. Main accepts declared names only with `--no-header` (`src/decoy/cli/scanning/_multi.py:267`), and so does the engine |
 | Parquet | always: the names are the file's schema |
 | Fixed-width | always: the names are in the declared layout |
-| Any source that is not a local file | never in 1.1 |
+| Any source that is not a local file | never in 0.1.1 |
 
 A refusal comes before any read, with exit `EXIT_USAGE` and a fixed message that names the option to add. A plain `decoy scan` with no `--save` is unchanged, and so is `--output`.
 
-One predicate in `src/decoy/cli/scanning/` decides this from the resolved source descriptors. `--save` calls it before the scan starts. Under `--no-header`, row 1 is a data row like any other: it is profiled and counted, and its text is in no field name. A user whose file has a header row cannot save it in 1.1 without first removing that row; the refusal message says so.
+One predicate in `src/decoy/cli/scanning/` decides this from the resolved source descriptors. `--save` calls it before the scan starts. Under `--no-header`, row 1 is a data row like any other: it is profiled and counted, and its text is in no field name. A user whose file has a header row cannot save it in 0.1.1 without first removing that row; the refusal message says so.
 
 ### 8.3 Slice
 
@@ -292,7 +292,7 @@ No change of 1.1a alters what an existing command does for input that is valid t
 | **1.1a total** | **10** | 4 engine, 5 CLI, 1 release with repin |
 | Plans 1.1b, 1.1c, 1.1d | 6, 2, 2 | in those plans |
 | Stubs 1.1e (cloud) and 1.1f (scan baseline) | 9 and 3, not planned | not counted |
-| **1.1 total, planned** | **20** | |
+| **0.1.1 total, planned** | **20** | |
 
 1.1a is about 650 source lines. Public names added by 1.1a: CLI options `--save`, `--library` on scan and `--output-detail`; two `--json` keys. A build well past a slice's stated size stops and explains.
 
@@ -471,12 +471,12 @@ Nothing is locked until the release is called. The plan is written for the recom
 **Answered 2026-12-10 (decided, 1-1-OQ-BATCH): accept every recommended answer below and in plans 1.1b, 1.1c and 1.1d.**
 
 - **OQ-3. Close row 41.** The wiring is merged (CLI #216). **Recommended: close it after PG1.**
-- **OQ-4. TARGET-DUP-REFUSE.** Main refuses already, and did before 1.0. **Recommended: close the item with the P0 scenario; no warn slice, no move to 1.0.**
+- **OQ-4. TARGET-DUP-REFUSE.** Main refuses already, and did before 0.1.0. **Recommended: close the item with the P0 scenario; no warn slice, no move to 0.1.0.**
 - **OQ-8. Does `decoy scan` save a record by default (row 36)?** The passed plan says yes, with `--no-save`. Options: (a) save by default; (b) opt in with `--save`. **Recommended: (b).** A minor must not change what a valid command writes.
-- **OQ-9. If 1.1 does not fit.** **Recommended cut order:** SEAM-REASONS (2), then 82-E3b (1). Plans 1.1b, 1.1c and 1.1d each ship when they pass; none holds 1.1a.
-- **OQ-16. Row 64 leaves 1.1.** The cloud lane is a stub now, with five findings to answer. **Recommended: plan it as its own release item after 1.1a and 1.1b merge**, and move row 64 and the rows that wait on it (CLOUD-CHUNKED in 1.4, row 87 in 1.8) in the roadmap by the same step. The other option is to hold 1.1 for it.
+- **OQ-9. If 0.1.1 does not fit.** **Recommended cut order:** SEAM-REASONS (2), then 82-E3b (1). Plans 1.1b, 1.1c and 1.1d each ship when they pass; none holds 1.1a.
+- **OQ-16. Row 64 leaves 0.1.1.** The cloud lane is a stub now, with five findings to answer. **Recommended: plan it as its own release item after 1.1a and 1.1b merge**, and move row 64 and the rows that wait on it (CLOUD-CHUNKED in 0.1.4, row 87 in 1.8) in the roadmap by the same step. The other option is to hold 0.1.1 for it.
 - **OQ-17. `--save` takes local files only, and a delimited file only as `--no-header --column-names` (8.2).** **Recommended: accept**; it is the rule that cannot leak a first row.
-- **OQ-21. Row 29 leaves 1.1.** The pinned baseline and `--compare` are stub 1.1f, with a simpler store as the direction. **Recommended: plan it after 1.1a merges.**
+- **OQ-21. Row 29 leaves 0.1.1.** The pinned baseline and `--compare` are stub 1.1f, with a simpler store as the direction. **Recommended: plan it after 1.1a merges.**
 
 OQ-1 and OQ-10 are in stub 1.1e. OQ-7 and OQ-12 are in stub 1.1f. OQ-2, OQ-11 and OQ-13 are in plan 1.1b. OQ-14 is in plan 1.1c. OQ-5 and OQ-15 are in plan 1.1d.
 

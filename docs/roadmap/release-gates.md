@@ -4,7 +4,7 @@ Status: plan
 
 Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Path shorthand (`E:`, `C:`, `P:`, vault) is defined there.
 
-**R1 = CLI V1** (engine, CLI and marketing web). The release work is rows 90 to 94. Windows (rows 89 and 6) follows in 1.0.1.
+**R1 = CLI V1** (engine, CLI and marketing web). The release work is rows 90 to 94. Windows (rows 89 and 6) follows in a later 0.1.x release.
 R1 ships as 0.1.0: see [release names](../ROADMAP.md#release-names).
 
 - **D-4** Freeze a DP-certified launch engine (Faker 40.23.0) and the matched CLI pin. Version

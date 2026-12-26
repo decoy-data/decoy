@@ -6,7 +6,7 @@ Rules consulted: dev-rules `README.md`, `00-universal.md`, `risk-and-exceptions.
 
 This is a stub, not a plan. No slice starts from it. It holds what moved out of plan 1.1a on 2026-12-10 and the findings a full plan must answer before review.
 
-Why it moved. The cloud lane kept showing new blocking defects. The rule: a cloud-specific slice stays in 1.1a only if a `## 1.0` roadmap row needs it to close. None does. Row 64 is in the "Later (1.x)" table of `docs/roadmap/groups/connect.md`, on `origin/main` and on `origin/docs/roadmap-1x-sections`.
+Why it moved. The cloud lane kept showing new blocking defects. The rule: a cloud-specific slice stays in 1.1a only if a `## 0.1.0` roadmap row needs it to close. None does. Row 64 is in the "Later (1.x)" table of `docs/roadmap/groups/connect.md`, on `origin/main` and on `origin/docs/roadmap-1x-sections`.
 
 Row plan: engine `docs/plans/2026-11-12-cli-cloud.md` on engine branch `plan/cli-cloud`, revision 3.5 (`bfbcefd6`). It stays the base. Merged already: EC0, EC1, EC2a, EC2b (engine #554), CC1 (CLI #239).
 
