@@ -14,6 +14,7 @@ import re
 import tomllib
 
 import pytest
+import yaml
 from scripts.qa.corpus.synthea import CATALOGUE, CLINICAL
 
 from tests.e2e.synthea._support import SMALL
@@ -75,6 +76,18 @@ def test_a_text_observation_holds_a_neutral_answer_and_a_numeric_one_a_number():
     with (SMALL / "observations.csv").open(encoding="utf-8", newline="") as lines:
         found = {(r["TYPE"], r["VALUE"].startswith("answer ")) for r in csv.DictReader(lines)}
     assert found == {("text", True), ("numeric", False)}
+
+
+def test_the_generate_config_lists_only_neutral_forms():
+    config = yaml.safe_load((SMALL / "generate.yaml").read_text(encoding="utf-8"))
+    listed = {
+        (table["name"], column["name"]): column.get("categories", [])
+        for table in config["tables"]
+        for column in table["generate_columns"]
+    }
+    for key, form in NEUTRAL.items():
+        assert listed[key], key
+        assert all(re.fullmatch(form, value) for value in listed[key]), key
 
 
 def test_every_catalogue_column_is_covered_and_plain_columns_hold_plain_words():
