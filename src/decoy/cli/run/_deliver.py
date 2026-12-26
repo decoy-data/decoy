@@ -57,7 +57,14 @@ if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
 
 
-def _show(ctx: RunContext, item: LayoutWarning) -> None:
+def show_layout_warning(ctx: RunContext, item: LayoutWarning) -> None:
+    """One warning of the layout or the sink. That this run is not the latest goes with the run's
+    own warnings, so `--json` carries it and the summary prints it once; the rest go to stderr."""
+    from decoy_engine.reasons.decoy import DELIVERY_POINTER_MOVED
+
+    if item.code == DELIVERY_POINTER_MOVED:
+        ctx.add_cli_warning(item.code, item.message)
+        return
     if ctx.state.mode is not OutputMode.quiet:
         ctx.state.err_console.print(warn("warning:"), Text(f"{item.code}: {item.message}"))
 
@@ -69,7 +76,7 @@ def open_sink(ctx: RunContext) -> DeliverySink:
         write_attempts=lambda staged: _evidence.write_attempts(ctx, staged),
         publish_attempts=lambda: _evidence.publish_attempts(ctx, completed_disclosure(ctx)),
         discard_attempts=lambda: _evidence.discard_attempts(ctx),
-        show_warning=lambda item: _show(ctx, item),
+        show_warning=lambda item: show_layout_warning(ctx, item),
         integrity_out=ctx.integrity_out,
         side_files=side_files(ctx),
     )
@@ -258,6 +265,7 @@ def deliver(ctx: RunContext) -> None:
     """End of the plain branch: decide, deliver and project what the receipt says."""
     from decoy_engine.delivery import plan_delivery
     from decoy_engine.publication import StageDecision
+    from decoy_engine.reasons.decoy import DELIVERY_POINTER_MOVED
     from decoy_engine.safe_output import SafeText
 
     sink = ctx._sink
@@ -316,6 +324,12 @@ def deliver(ctx: RunContext) -> None:
         shown = token_text(cause) if cause else SafeText.const("no cause reported")
         raise DeliveryRefusal(
             SafeText.literal_template(
+                "nothing was delivered ({cause}); LATEST was changed by something other than a "
+                "Decoy run.",
+                texts={"cause": shown},
+            )
+            if cause == DELIVERY_POINTER_MOVED
+            else SafeText.literal_template(
                 "nothing was delivered ({cause}); the previous run stays current.",
                 texts={"cause": shown},
             ),

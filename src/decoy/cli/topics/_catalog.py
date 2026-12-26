@@ -534,6 +534,31 @@ def build_topics(transforms_body: Callable[[], str]) -> dict[str, Topic]:
             ),
             see_also=("decoy --help", "decoy run --help", "decoy validate preflight --help"),
         ),
+        "delivery_pointer_moved": Topic(
+            name="delivery_pointer_moved",
+            summary="Runs of one pipeline that overlap: which one is the latest.",
+            body=(
+                "Runs of one pipeline in one project can overlap. Each delivers to its own folder,\n"
+                "`out/<name>/<run-id>/`. `LATEST` and the `current` link name the run with the\n"
+                "latest id. A run id starts with the UTC start time, so that is the run that\n"
+                "started last, whichever finishes first.\n\n"
+                "As a warning (exit 0):\n\n"
+                "  This run was delivered and its files are complete, but `LATEST` names a run\n"
+                "  that started later. Read this run by the folder the summary and `--json` name,\n"
+                "  not through `current`. You also see this when the clock of the machine moved\n"
+                "  back after an earlier run.\n\n"
+                "As an error (exit 3):\n\n"
+                "  Something other than a Decoy run changed `LATEST` while this run worked, so\n"
+                "  Decoy did not choose for you and nothing was delivered. Look at\n"
+                "  `out/<name>/LATEST`: it must hold one run id. If it does not, delete it, then\n"
+                "  run the pipeline again.\n\n"
+                "Files that two runs share are not covered. With `--out-dir` or an absolute target\n"
+                "the last run to finish replaces the files. Give runs that can overlap their own\n"
+                "`--vault` and `--evidence-out` paths: a second run that writes the same one at the\n"
+                "same time, or finds the vault already there, is refused."
+            ),
+            see_also=("decoy explain exit-codes", "decoy run --help", "docs/project-layout.md"),
+        ),
         "unique": Topic(
             name="unique",
             summary="Unique generated values: `unique`, `unique_together` and `pooled`.",

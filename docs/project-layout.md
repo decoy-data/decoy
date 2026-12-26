@@ -15,7 +15,7 @@ acme/
     .gitignore                    holds `*`: outputs can contain row values
     members-mask/
       PIPELINE                    the YAML this name belongs to
-      LATEST                      the newest clean run id
+      LATEST                      the latest clean run id
       current -> <run-id>         a link to it (not on Windows)
       <run-id>/members.masked.csv one run's outputs, mode 0700
   .decoy/                         records, job logs and scratch (git-ignored where needed)
@@ -78,11 +78,33 @@ as the project root for its outputs (`sub/out/p/<run-id>/`).
 ## Where a run writes
 
 A relative or bare target path in a pipeline goes to `out/<name>/<run-id>/`. The run summary and
-`--json` name the folder. A run that exits 0 moves `LATEST` and `current` to it. A target that
+`--json` name the folder. A run that exits 0 moves `LATEST` and `current` to it, unless they already
+name a run with a later id. A target that
 should land elsewhere has three ways out:
 
 - an absolute path in the YAML, honored as written, for delivery to a fixed place;
 - `out/<name>/current/<file>` (or the run id) to read a result back;
 - `decoy run --out-dir DIR`, one fixed folder for every output of that run.
+
+### Runs that overlap
+
+Two runs of one pipeline may overlap, for example when a scheduled job starts before the last one
+ended. Each delivers to its own run folder and exits 0. `LATEST` and `current` name the run with the
+latest id. An id starts with the UTC start time, so that is the run that started last, whichever ends
+first.
+
+A run that ends while `LATEST` names a later run is complete, but it is not the latest. Its summary
+shows the warning `delivery_pointer_moved`, `--json` lists it in `warnings`, and the `Latest` line
+names the other run. Read such a run by its run folder. The same warning appears when the clock of the
+machine moved back after an earlier run.
+
+- A run waits up to one hour for another run of the pipeline that is delivering at that moment.
+- When something other than a Decoy run changes `LATEST` during a run, the run is refused with
+  `delivery_pointer_moved` (exit 3).
+- Runs that write the same fixed files (`--out-dir`, absolute targets) replace each other's files.
+- `--vault` and `--evidence-out` name one file. Give runs that can overlap a path each. A second run is
+  refused when the vault exists, or when the other run writes the same file at that moment.
+- On Windows there is no lock. Two runs that end at the same instant both deliver, but `LATEST` can
+  then name the earlier one.
 
 See `docs/ci-contracts.md` for the evidence manifest paths and `decoy explain` for the exit codes.
