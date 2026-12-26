@@ -602,3 +602,15 @@ def test_only_quiet_tells_each_child_to_stay_quiet(tmp_path, monkeypatch, flags,
     for env in spy.envs:
         assert isinstance(env, dict)
         assert (env.get("DECOY_RUN_ALL_QUIET") == "1") is told
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [(0, _ok("alpha", "/x/a")), (1, json.dumps({"command": "run", "status": "error"})), (-9, "")],
+    ids=["succeeded", "failed_with_a_document", "no_document"],
+)
+def test_every_all_json_record_names_its_pipeline(tmp_path, monkeypatch, answer) -> None:
+    root = _fake_project(tmp_path, ["alpha"])
+    _spy(monkeypatch, {"alpha": answer})
+    records = json.loads(_run_all(root, "--json").stdout)["pipelines"]
+    assert [r["name"] for r in records] == ["alpha"]

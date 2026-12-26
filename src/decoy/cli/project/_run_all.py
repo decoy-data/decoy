@@ -147,7 +147,7 @@ def _record(name: str, returncode: int | None, payload: object) -> tuple[int, di
     """One child's exit code and record. `returncode` is None when it could not be started."""
     code = _effective(returncode, payload)
     if isinstance(payload, dict) and code == returncode:
-        return code, {**payload, "exit_code": code}
+        return code, {**payload, "name": name, "exit_code": code}
     return code, {
         "command": "run",
         "status": "failed",
