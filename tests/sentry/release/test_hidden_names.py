@@ -29,7 +29,7 @@ TIERS = ("internal", "frozen-hidden")
 SPAN = re.compile(r"`([^`]+): (internal|frozen-hidden)`")
 # The names the plan lists. The walk is the source of truth; this only proves the walk sees them.
 KNOWN = {"scan _scan", "validate _gate", "upgrade --url", "ci check --unsafe-debug-log"}
-# A visible option the row may tier `internal`: it works and shows in help, but the 1.x promise
+# A visible option the row may tier `internal`: it works and shows in help, but the stability promise
 # does not cover it (PRE-FREEZE F2, `run --no-native`). Any other visible option in the row fails.
 INTERNAL_VISIBLE = {"run --no-native"}
 

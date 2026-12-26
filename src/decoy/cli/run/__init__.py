@@ -341,7 +341,7 @@ def run(
         "--no-native",
         help=(
             "Run on the Python route. For source installs without the native companion. "
-            "Internal: not covered by the 1.x stability promise. "
+            "Internal: not covered by the stability promise. "
             "Mutually exclusive with --native (exit 2). See: decoy explain native."
         ),
     ),

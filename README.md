@@ -18,9 +18,10 @@ is opt-in ([telemetry guide](docs/guides/telemetry/README.md)).
 
 ## Status
 
-The CLI is at version 0.1.0 on `main`. Version 1.0.0 is the first release. Its target is the end
-of December 2026. The full list of work for 1.0.0, with the state of each row, is in
-[docs/ROADMAP.md](docs/ROADMAP.md) (section 5). Version 1 covers the CLI and the engine for one
+The CLI is at version 0.1.0 on `main`. Version 0.1.0 is also the first release. The full
+list of work for it, with the state of each row, is in [docs/ROADMAP.md](docs/ROADMAP.md)
+(section 4). A 0.1.x release can add features and can make a breaking change. The
+[changelog](CHANGELOG.md) names each break. Version 1.0 comes when the product is stable. Version 1 covers the CLI and the engine for one
 user. The team server (the platform) is parked until after the CLI ships.
 
 A pipeline runs these steps in order:
@@ -224,7 +225,7 @@ Constants and the order (`PRECEDENCE`) live in `decoy.cli.exit_codes`.
 - [docs/guides/shape-and-privacy/](docs/guides/shape-and-privacy/README.md): check what shape masking kept, fit and generate look-alike data, read fidelity reports, and read how the differential-privacy fit works (no install is certified for it yet).
 - [docs/guides/telemetry/README.md](docs/guides/telemetry/README.md): the opt-in trace export and what it sends.
 - [docs/library.md](docs/library.md) and [docs/project-layout.md](docs/project-layout.md): the record library and the project folder layout.
-- [docs/ROADMAP.md](docs/ROADMAP.md): the one roadmap for CLI 1.0.0 and the platform.
+- [docs/ROADMAP.md](docs/ROADMAP.md): the one roadmap for the CLI and the platform.
 - [CHANGELOG.md](CHANGELOG.md): release notes. [CODEMAP.md](CODEMAP.md): a map of the source.
 - [decoy-engine](https://github.com/decoy-data/decoy-engine): the library behind the CLI. Import it directly to embed masking or generation in your own Python tool.
 

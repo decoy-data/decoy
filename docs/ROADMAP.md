@@ -35,6 +35,22 @@ CLI."
 
 In the release gates ([roadmap/release-gates.md](roadmap/release-gates.md)), R1 is CLI V1 and R2 is Platform V1.
 
+### Release names
+
+The first public release is 0.1.0, not 1.0.0 (decided 2026-12-26). The tables, headings and row ids of
+this roadmap keep the names they had, because tools read them. Read them as follows:
+
+| Name in the roadmap | Release |
+|---|---|
+| 1.0, 1.0.0, V1 | 0.1.0. The 1.0 tables are its scope |
+| 1.1, 1.2, 1.3, 1.4, 1.5 | 0.1.1, 0.1.2, 0.1.3, 0.1.4, 0.1.5 |
+| 1.0.x (Windows in 1.0.1), and 1.6 and later | No number yet. Each takes the next free number when it is scheduled |
+
+The product gets the number 1.0 when it is stable. Until then a 0.1.x release may make a breaking change,
+and the changelog names it ([versioning policy](release/versioning.md)). The freeze of the public surfaces
+and general availability of the engine move to that release
+([the 1.0 step](release/gates.md#the-10-step)).
+
 ## 2. The one pipeline
 
 The CLI and the platform build the same pipeline configuration and run the same engine. In order, a

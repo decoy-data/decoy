@@ -2,12 +2,16 @@
 
 Status: current
 
-The 1.0.0 release candidate is checked through nine gates. The readiness template
+The 0.1.0 release candidate is checked through nine gates. The readiness template
 (`docs/release/release-readiness.md`) holds one row per check; this file holds the order and the rules.
+
+0.1.0 is the first public release (decided 2026-12-26). Its scope is the rows in the 1.0 tables of the
+roadmap; [the roadmap](../ROADMAP.md#release-names) maps the names. General availability is not part of
+0.1.0: see [The 1.0 step](#the-10-step).
 
 ## Release identity
 
-The release unit is the CLI 1.0.0 release candidate. Its identity is the CLI commit SHA, the engine D-4 tag
+The release unit is the CLI 0.1.0 release candidate. Its identity is the CLI commit SHA, the engine D-4 tag
 and commit, and the SHA-256 of the signed set's `SHA256SUMS`. The readiness instance records `cli_sha`,
 `engine_tag` and `engine_commit` at G3 and `sha256sums_sha256` at G5, and all four again at G7.
 
@@ -16,11 +20,11 @@ and commit, and the SHA-256 of the signed set's `SHA256SUMS`. The readiness inst
 | Step | What | Evidence | Holds when |
 |---|---|---|---|
 | G0 | Build complete (see G0 contents) | Roadmap State column at a named commit | A row or part that G0 requires is open |
-| G1 | D-4 engine release, the last engine release before launch. The tag is cut from the merge SHA of the release prep PR with `scripts/release/cut-release.sh` in the engine repo | Tag, `release_checks.sh` log, SBOM digest, and per corpus read-back kind a real entry with `produced_by_engine_version` equal to the D-4 version and a passing round-trip, read from the peeled D-4 tag's tree | `release_checks.sh` fails; a corpus test is red; a kind has no real D-4 entry or its round-trip fails |
+| G1 | D-4 engine release, the last engine release before launch. The tag is cut from the merge SHA of the release prep PR with `scripts/release/cut-release.sh` in the engine repo | Tag, `release_checks.sh` log, SBOM digest, and a passing round-trip for every corpus read-back kind at the peeled D-4 tag | `release_checks.sh` fails; a corpus test is red; a kind has no entry or its round-trip fails |
 | G2 | One CLI PR for the D-4 repin, launch version, release public key, changelog and release notes | Launch pin check passes; the repinned build's measured bundle row matches the engine literal (see below); tag and lock SHAs agree | Missing owner input or a failed check |
 | G3 | Freeze | T2 at the frozen heads and the reviewed shape and changelog diff; T4 (full suite plus opt-in tests) on the recorded CLI and engine heads, recorded before G5 signing | A changed shape has no matching changelog hunk; a tag-run dependency is not in the tree; the T4 run is missing, red, or was not run on the recorded heads |
 | G4 | V1 QA on the frozen heads | Dated QA records | A V1 finding. It returns to G1 as an engine patch release or to G2 as a CLI fix, with a new identity |
-| G5 | Release candidate, only after the T4 run on the G3 heads is green: the `v1.0.0` tag is pushed at the G3 SHA, the signing workflow builds and signs the set, and `packaging_tools/candidate.py` writes `SHA256SUMS` and `candidate.json` | `SHA256SUMS` digest, `candidate.json`, `check-keys` prints `release keys ok` | The signing Environment or tag protection is missing |
+| G5 | Release candidate, only after the T4 run on the G3 heads is green: the `v0.1.0` tag is pushed at the G3 SHA, the signing workflow builds and signs the set, and `packaging_tools/candidate.py` writes `SHA256SUMS` and `candidate.json` | `SHA256SUMS` digest, `candidate.json`, `check-keys` prints `release keys ok` | The signing Environment or tag protection is missing |
 | G6 | Canonical smoke on each supported platform, and the QA checks that need the signed candidate | Rows in `docs/release/smoke-log.md` that match the candidate; QA records | Any platform is red |
 | G7 | Readiness instance filled; all four identity fields recorded again; RC checks EXIT-01, EXIT-09, DOC-07 and BLD-05 run at the release head | The dated record | Any finding other than the four named below |
 | G8 | The owner fills row 18 and the sign-off block. BLD-07 runs after it | The signed block | No-go |
@@ -32,7 +36,7 @@ until G8. After G8 the same command reports zero findings.
 
 ## G0 contents
 
-Every 1.0 row except 93 and 94 is closed or moved out of 1.0 by the owner. Three parts cannot close before
+Every row of the roadmap 1.0 tables except 93 and 94 is closed or moved out of those tables by the owner. Three parts cannot close before
 G5 and are not required at G0:
 
 - PERF-GUIDE: the benchmark numbers come from the release build, and its runner opens the candidate and a
@@ -57,8 +61,9 @@ At G2 these three must be the same commit:
 
 The G2 evidence records the first two. G5 compares the third.
 
-The repin and the `1.0.0` version go in one pull request because the certified DP fingerprint covers the
-engine version and the CLI version together. The certified-profile CI job and `requirements-certified.txt`
+The tree already has the version `0.1.0`. When a replacement version is necessary, the repin and the new
+version go in one pull request, because the certified DP fingerprint covers the engine version and the CLI
+version together. The certified-profile CI job and `requirements-certified.txt`
 are retired; the bundle-row check replaces them. G1 stamps the measured Python 3.12.16 Linux x86_64 bundle
 row in the engine. G2 verifies that the repinned stage's measured row matches the engine literal and records the
 tag and lock identity. G6 requires the installed signed candidate to match that exact row and to complete a
@@ -172,16 +177,16 @@ exact update document, so rows from an earlier renewal do not count.
 ## Rollback and retries
 
 The release gates publish nothing, so a failed gate leaves no public artifact. Candidate bundles stay
-unpublished. A defect found before the `v1.0.0` tag is pushed rolls forward: G1 for an engine fix, G2 for a
+unpublished. A defect found before the `v0.1.0` tag is pushed rolls forward: G1 for an engine fix, G2 for a
 same-version CLI-only fix, then all later gates with a new identity and a row in the instance's "Reruns"
 section.
 
-After the `v1.0.0` tag is pushed, the tag is protected and never moves. A fix that changes code takes a new
-CLI version and protected tag (for example `1.0.1` and `v1.0.1`). Restart at G1 with a new engine patch that
+After the `v0.1.0` tag is pushed, the tag is protected and never moves. A fix that changes code takes a new
+CLI version and protected tag (for example `0.1.1` and `v0.1.1`). Restart at G1 with a new engine patch that
 certifies the replacement CLI version in both profiles, even for a CLI-only change. G2 repins and sets every
 version source. Repeat G3 to G8 under the replacement identity, including version-specific records and
 criteria. A runner-only retry can reuse the unchanged tag. The readiness instance names the exact final set.
-If `1.0.0` never went live, G2 also sets `first_release` in `packaging_tools/release_inputs.toml` to the
+If `0.1.0` never went live, G2 also sets `first_release` in `packaging_tools/release_inputs.toml` to the
 replacement version, before the tag. [The release runbook](runbook.md#the-first-release-cannot-be-used)
 says how to make sure that the update channel was never live.
 
@@ -189,6 +194,25 @@ Commits after G3 (smoke-log rows, the readiness instance) are records and are no
 Publication, the post-release signal and the version-document rollback belong to the publish row (94).
 [The release runbook](runbook.md) has those steps.
 
-After the GA flip there is no way back to pre-GA. If a G4 finding needs a breaking engine change after the D-4
-tag, the engine compatibility contract applies in full: the fix ships with a shim, or the owner decides to cut
-a new launch release and repeat G1.
+If a G4 finding needs a breaking engine change after the D-4 tag, repeat G1 with a new engine release. The
+changelog names the break.
+
+## The 1.0 step
+
+These steps are one-way. They are not part of 0.1.0 or of a later 0.1.x release. They run once, in the
+release that becomes 1.0, when the product is stable (decided 2026-12-26).
+
+1. **Corpus freeze.** For each corpus read-back kind, add a real entry with `produced_by_engine_version`
+   equal to the engine version of that release, and a passing round-trip, read from the peeled engine tag.
+2. **Release phase.** The engine sets `RELEASE_PHASE` to `ga` in that engine release. Its compatibility
+   contract is then binding.
+3. **Frozen surfaces.** The surfaces in [frozen-surfaces.md](frozen-surfaces.md) and in the engine map
+   change only as the contract and the [versioning policy](versioning.md) allow.
+
+G1 of that release holds until each kind has its real entry. Readiness row 15 then asks for `ga` and for
+those entries. After the flip there is no way back to pre-GA. If a G4 finding then needs a breaking engine
+change, the engine compatibility contract applies in full: the fix ships with a shim, or the owner decides
+to cut a new release and repeat G1.
+
+One rule does not wait for 1.0. The engine contract (section 3.2) makes the vault format readable forever
+from the first vault that a user writes, and that can happen with 0.1.0.

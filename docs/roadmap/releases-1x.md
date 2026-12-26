@@ -4,6 +4,9 @@ Status: plan
 
 Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Path shorthand (`E:`, `C:`, `P:`, vault) is defined there.
 
+(decided 2026-12-26) The first release is 0.1.0, and 1.1 to 1.5 ship as 0.1.1 to 0.1.5. This page keeps the
+old names: read "1.0.0" as 0.1.0. The map is in [release names](../ROADMAP.md#release-names).
+
 Rules consulted: dev-rules `00-universal.md`, `development-loop.md` (PLAN), `scope-discipline.md`,
 `proportionality.md`, `api-and-compatibility.md`, `release-and-rollback.md`, `documentation.md`.
 

@@ -129,7 +129,7 @@ hard refusal, never a warning-and-continue.** The installer checks signatures wi
 two system tools and refuses rather than skip verification:
 
 - **OpenSSL 3** (`openssl pkeyutl`, checks the `.sig` file). On Linux this is the
-  prerequisite for 1.0.0: OpenSSL 1.1.1 (RHEL 8, Debian 10) cannot check these signatures.
+  prerequisite: OpenSSL 1.1.1 (RHEL 8, Debian 10) cannot check these signatures.
   RHEL 8: `dnf install openssl3` from EPEL.
 - **`ssh-keygen`** from OpenSSH 8.1 or newer (checks the `.sshsig` file, same release key).
   Stock macOS ships it, so a Mac needs no package manager. Linux hosts with OpenSSH 8.1+

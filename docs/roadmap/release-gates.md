@@ -5,6 +5,7 @@ Status: plan
 Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Path shorthand (`E:`, `C:`, `P:`, vault) is defined there.
 
 **R1 = CLI V1** (engine, CLI and marketing web). The release work is rows 90 to 94. Windows (rows 89 and 6) follows in 1.0.1.
+R1 ships as 0.1.0: see [release names](../ROADMAP.md#release-names).
 
 - **D-4** Freeze a DP-certified launch engine (Faker 40.23.0) and the matched CLI pin. Version
   agreement done (R-a, R-b; static `version` with hatchling). Open: CLI `__version__` literal
@@ -16,7 +17,7 @@ Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Path shorthand (`E:`, `C:`, `P
   the site's `site.json` controls whether the docs build, and it is on. D-5 is the `prelaunch` flip in the same
   file.
 - **GA-confidentiality freeze (audit packets 11 to 20):** 11.1 and the 12.1 residue land before the
-  pre-GA to GA flip (rows 11, 13). 12.2 is closed on the full-frame path; chunked and native paths were
+  pre-GA to GA flip (rows 11, 13). The flip is part of 1.0, not of 0.1.0 (decided 2026-12-26). 12.2 is closed on the full-frame path; chunked and native paths were
   read, not run. 20.1 is overstated ([findings-register.md](findings-register.md)).
 - **R1-c** signing key and license review (maintainer and counsel); needed for the first signed
   release, not before. Engine, native companion and CLI are FSL-1.1-ALv2 (decided

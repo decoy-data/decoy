@@ -135,7 +135,7 @@ def test_the_tag_check_prints_a_commit_only_when_all_of_it_holds(
     text, tmp_path, monkeypatch, cell: str
 ) -> None:
     (body,) = [block for block in _blocks(text) if "refs/release-check/tag" in block]
-    fix.make_checkout(tmp_path, monkeypatch)
+    fix.make_checkout(tmp_path, monkeypatch, tags=("v0.1.0",))
     origin, here = tmp_path / "checkout", tmp_path / "here"
     head = fix.git(origin, "rev-parse", "HEAD")
     fix.git(tmp_path, "clone", "-q", str(origin), str(here))
@@ -144,7 +144,7 @@ def test_the_tag_check_prints_a_commit_only_when_all_of_it_holds(
     if cell == "merged-side":
         fix.git(origin, "checkout", "-q", "-b", "side")
         fix.git(origin, "commit", "-q", "--allow-empty", "-m", "side")
-        fix.git(origin, "tag", "-f", "v1.0.0")
+        fix.git(origin, "tag", "-f", "v0.1.0")
         fix.git(origin, "checkout", "-q", "main")
         fix.git(origin, "merge", "-q", "--no-ff", "-m", "merge", "side")
         wanted = ""

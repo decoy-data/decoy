@@ -1,4 +1,4 @@
-"""AT-F2a: every surface that freezes at 1.0.0 has a row in `docs/release/frozen-surfaces.md`.
+"""AT-F2a: every surface that freezes at 1.0 has a row in `docs/release/frozen-surfaces.md`.
 
 The map is the one place that says what is frozen and which test pins it. This sentry reads it with
 the CODEMAP path grammar, checks that every test path a row names exists, and enumerates each

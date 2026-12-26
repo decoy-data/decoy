@@ -29,6 +29,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **The first public release is 0.1.0, not 1.0.0 (decided 2026-12-26).** The releases after it are 0.1.1, 0.1.2 and so on. Before 1.0 every release may add features and may make a breaking change, and this file names each break. The [versioning policy](docs/release/versioning.md) says what 1.0 will mean. The help of `--no-native` now says "the stability promise".
 - **`decoy ci check` says why a manifest is invalid (QA-HEALTH-2).** A line on stderr names `docs/ci-contracts.md` and, when it can, the failing field by its schema name. No key or value from the file is shown.
 - **`decoy ci check` with no argument names `.decoy-ci.yaml` when it cannot read it (QA-HEALTH-1).** A path you typed is still not shown.
 - **A zero-byte source is refused as an empty file (QA-EXIT-7).** `validate` and `run` name the table. The reason code and exit code do not change.
@@ -1086,10 +1087,10 @@ Findings from the 2026-06-11 full-codebase audit.
   reserved, just not pursued as a launch-blocker); future installs
   should use `pip install decoy-cli`.
 
-## [0.1.0] - 2026-06-02
+## Development version, 2026-06-02
 
-The first publishable cut of the CLI. Not yet pushed to the real PyPI
-index; first publish lands with OSS.7.
+This version was never released. The code carried the number 0.1.0, which is
+now the number of the first public release.
 
 ### Added
 

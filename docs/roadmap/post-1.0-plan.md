@@ -6,6 +6,7 @@ Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Path shorthand (`E:`, `C:`, `P
 In short (decided 2026-11-18): anything that does not break the contract is 1.x; anything that breaks it is 2.0.
 Decided 2026-11-22: the labels v1+ and V2 are retired. Work built or planned on a branch under them is 1.x, scheduled in [releases-1x.md](releases-1x.md).
 This page holds the rule. The items it used to list moved on 2026-11-18: see "Where the items are" below.
+(decided 2026-12-26) The first release is 0.1.0, and 1.1 to 1.5 ship as 0.1.1 to 0.1.5. The numbers on this page are the old names: see [release names](../ROADMAP.md#release-names). The contract below binds from 1.0 on; until then a 0.1.x release may break it, and the changelog names the break.
 This page replaces `out-of-scope.md`. Direction decided 2026-11-16.
 
 ## The rule
