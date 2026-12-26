@@ -147,16 +147,20 @@ def _not_written(
     return message, cast("SafeText", SafeText.const("no file was written."))
 
 
-def publish_text(state: OutputState, command: str, path: Path, text: str) -> None:
+def publish_text(
+    state: OutputState, command: str, path: Path, text: str, *, owner_only: bool = True
+) -> None:
     """Replace `path` with `text` atomically.
 
     An existing file keeps its mode. A new file is owner-only (0600): a converted pipeline can
-    hold a credential literal, and the umask would make it readable by others. A failure leaves
+    hold a credential literal, and the umask would make it readable by others. With
+    `owner_only` off (content with nothing secret, the JSON schema) a new file takes the umask
+    default. A failure leaves
     the old file as it was and exits 3 with fixed text: an `OSError` text names the path."""
     failure: AtomicWriteError | OSError | None = None
     existed = path.exists()
     try:
-        if existed:
+        if existed or not owner_only:
             with staged_local_target(path) as staged:
                 staged.write_bytes(text.encode("utf-8"))
         else:

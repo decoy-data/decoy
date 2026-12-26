@@ -29,6 +29,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **A bad `demo --out-dir` or `schema --output` path gives a reason (QA-EXIT-3).** **Breaking:** a path at or under a file, a missing output folder, or a folder named as the schema file now exits 1, where it exited 3 with `internal error`. A write that fails still exits 3 and says why.
 - **An `--evidence-out` or `--vault` path that cannot be written is no longer reported as busy (QA-EXIT-2).** **Breaking:** the code is `atomic_write_failed` with the OS reason, where it was `delivery_side_file_busy`. The exit code stays 3 and nothing is delivered.
 - **The `output` help topic names the commands that lack `--json`, `--quiet` or `--verbose` (QA-EXIT-1).** It said every command takes all three. No flag changes.
 - **The guide and checklist say what a withheld free-text column generates (QA-GEN-2).** A `statistical` column on it writes filler text of the recorded lengths and is not refused. Its snapshot entry holds length statistics only, so there are no withheld values to refuse over.

@@ -169,6 +169,16 @@ def path_problem(
     return None
 
 
+def folder_blocked(folder: str | Path) -> InputPathRefusal | None:
+    """The refusal when `folder` cannot be a folder because it, or a part above it, is a file.
+    A folder that does not exist yet passes."""
+    path = Path(folder)
+    existing = next((p for p in (path, *path.parents) if os.path.lexists(p)), None)
+    if existing is None:
+        return None
+    return path_problem(existing, exists=False, file_okay=False, readable=False)
+
+
 def _note_input_problem(ctx: typer.Context, raw: str) -> None:
     """Keep the raw pipeline token for the check after parsing (`__main__._check_inputs`).
 
