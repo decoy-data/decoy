@@ -1,8 +1,8 @@
-# Release readiness: decoy-cli 1.0.0
+# Release readiness: decoy-cli 0.1.0
 
 Status: current
 
-This is the template. Copy it to `docs/records/YYYY-MM-DD-release-readiness-1.0.0.md` for the release
+This is the template. Copy it to `docs/records/YYYY-MM-DD-release-readiness-0.1.0.md` for the release
 candidate and fill it in; do not edit the copy's row text. `scripts/release/readiness_check.py` checks the
 structure and the identity of the copy, not whether a criterion was met: that comes from running the command
 in each row. The gates G0 to G8 are in `docs/release/gates.md`.
@@ -16,7 +16,7 @@ hex digits) and the date (YYYY-MM-DD).
 
 | id | gate | command | criterion | result | evidence | owner |
 |---|---|---|---|---|---|---|
-| 1 | G0 | Read the roadmap State column and the G0 decisions record | Every 1.0 row except 93 and 94 is closed or moved to V2-LOG by the owner, except the three carve-outs the dated record `docs/records/YYYY-MM-DD-g0-decisions.md` names: PERF-GUIDE measurements, row 92 launch flip and row 91 live download page. The record holds the roadmap commit SHA. Evidence: the record path only | | | orchestrator |
+| 1 | G0 | Read the roadmap State column and the G0 decisions record | Every row of the roadmap 1.0 tables (the scope of 0.1.0) except 93 and 94 is closed or moved to V2-LOG by the owner, except the three carve-outs the dated record `docs/records/YYYY-MM-DD-g0-decisions.md` names: PERF-GUIDE measurements, row 92 launch flip and row 91 live download page. The record holds the roadmap commit SHA. Evidence: the record path only | | | orchestrator |
 | 2 | G1 | `release_checks.sh` in the engine repo at the D-4 tag | Exit 0, log linked. Evidence: run URL | | | orchestrator |
 | 3 | G3 | `scripts/release/launch_pin_check.py` at the CLI SHA | Exit 0. Evidence: run URL | | | worker |
 | 4 | G3 | Both frozen-surface map sentries and all snapshot tests at the exact heads | Green. Every accepted-known-limit map cell in both maps is listed with its V2-LOG id (`readiness_check.py --engine-repo` enumerates them). Evidence: run URL | | | worker |
@@ -28,9 +28,9 @@ hex digits) and the date (YYYY-MM-DD).
 | 10 | G5 | In the G3 checkout, list the expected names: `python -c "from packaging_tools.candidate import release_targets, sbom_name; print(*sorted(sbom_name('<version>', t) for t in release_targets()), sep=chr(10))"`. In the delivered candidate directory: `sha256sum --check SHA256SUMS`. From the G3 checkout: `scripts/release/sbom.sh --validate FILE` for each delivered SBOM file path | `sha256sum SHA256SUMS` equals `candidate.sha256sums_sha256`; `sha256sum --check` prints `OK` for every expected name, and a name missing from `SHA256SUMS` fails the row (the target list comes from `release_targets()` in the frozen checkout, not from `candidate.json`); `sbom.sh --validate` exits 0 on each. Evidence: signing run URL | | | worker |
 | 11 | G7 | `readiness_check.py --release` licensor checks | Green (5.6). Evidence: run URL | | | orchestrator |
 | 12 | G7 | Claims checkpoint (B-3): `CLAIMS-AUDIT.md` complete and `/proof` synced to the catalog | Manual: reviewer, decoy-web commit read, date | | | decoy-web |
-| 13 | G7 | Docs honesty: CHANGELOG 1.0.0 section, release notes draft, security contact | All present before publication. The install docs (`README.md`, `docs/install.md`) still carry "The download is not published yet" directly above the install command. Removal of the notice and `trydecoy.com/cli/install.sh` returning 200 are checked after publication in row 94 (RDOC-D5C commit). Evidence: commit SHA | | | worker |
+| 13 | G7 | Docs honesty: CHANGELOG 0.1.0 section, release notes draft, security contact | All present before publication. The install docs (`README.md`, `docs/install.md`) still carry "The download is not published yet" directly above the install command. Removal of the notice and `trydecoy.com/cli/install.sh` returning 200 are checked after publication in row 94 (RDOC-D5C commit). Evidence: commit SHA | | | worker |
 | 14 | G7 | Local gates and the worker-bootstrap gates (R1-d) | Manual: gates run, host, head SHA and date | | | orchestrator |
-| 15 | G7 | GA flip (Q3) | Done, or explicitly deferred by the owner. The record cites the peeled D-4 tag and, for each corpus read-back kind, a real entry whose `produced_by_engine_version` equals the D-4 version with a passing round-trip. Evidence: record path | | | Owner |
+| 15 | G7 | Release phase: read `RELEASE_PHASE` in `src/decoy_engine/release.py` at the peeled D-4 tag, and run the corpus tests there | `RELEASE_PHASE` is `pre-ga`: general availability is the 1.0 step in `docs/release/gates.md` (decided 2026-12-26). Every corpus round-trip passes. The record cites the peeled D-4 tag. Evidence: record path | | | Owner |
 | 16 | G7 | CLA status (Q2) | The owner's answer is recorded. Evidence: record path | | | Owner |
 | 17 | G7 | Legal-file markers: every `TODO` in the license file list (plan 5.6) | Each is classified in the Legal markers list below by the owner | | | Owner |
 | 18 | G8 | Owner sign-off | The sign-off block below is filled. Evidence: record path | | | Owner |

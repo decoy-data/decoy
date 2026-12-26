@@ -1,9 +1,4 @@
-"""Prod-sim, driven through its command line with a stub venv whose Python is a stub `decoy`.
-
-The stub reads what to do from its pipeline file and tells the serial pass from the burst pass by
-the folder it runs in. It gives the envelope the backend evidence a current engine writes, so the
-harness is tested without a native companion and without real data.
-"""
+"""Prod-sim, driven through its command line with a stub venv whose Python is a stub `decoy`."""
 
 from __future__ import annotations
 
@@ -21,163 +16,23 @@ from typing import Any
 import psutil
 import pytest
 from scripts.qa.corpus import fetch, synthea
-from scripts.qa.prodsim import _judge, run
+from scripts.qa.prodsim import _isolation, _judge, _watch, run
+from tests.unit.qa.prodsim._stub import (
+    RUN_ID,
+    SOURCE_VALUE,
+    both,
+    failed,
+    failed_jobs,
+    left_in,
+    make_venv,
+    record_pair,
+    refused,
+    results,
+    start,
+    state_of,
+    write_table,
+)
 from tests.unit.qa.test_synthea_subset import bundle_bytes, small_rows, use_tier
-
-SOURCE_VALUE = "Zebulon-Quux-7781"
-STUB = """#!{python}
-import hashlib, json, os, pathlib, subprocess, sys, time
-
-assert sys.argv[1] == "-P"
-if sys.argv[2] == "-c":
-    print(json.dumps({versions}))
-    sys.exit(0)
-assert sys.argv[2:4] == ["-m", "decoy"]
-del sys.argv[1:4]
-if sys.argv[1] == "info":
-    print(json.dumps({{"native_companion": {{"present": {companion}, "ok": {companion}}}}}))
-    sys.exit(0)
-name, args = sys.argv[2], sys.argv[3:]
-plan = json.loads(pathlib.Path(name).read_text())
-here = pathlib.Path.cwd()
-burst = here.parent.parent.name == "burst"
-source = pathlib.Path("patients.csv").read_text().split()[1]
-mode = args[args.index("--mode") + 1]
-if mode == "mask":
-    assert args[args.index("--mask-secret") + 1] == "env:DECOY_PRODSIM_MASK_SECRET"
-    key = os.environ["DECOY_PRODSIM_MASK_SECRET"]
-else:
-    assert "--key-label" in args and "--mask-secret" not in args
-    key = os.environ["DECOY_MASTER_KEY"]
-assert key not in args
-if "hang" in plan:
-    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
-    pids = pathlib.Path(plan["hang"])
-    (pids / ("burst" if burst else "serial")).write_text(f"{{os.getpid()}} {{child.pid}}")
-    time.sleep(120)
-if "meet" in plan and burst:
-    # Wait for the other job of the burst: this ends well only when both run at once.
-    folder, other = pathlib.Path(plan["meet"]), plan["other"]
-    (folder / here.parent.name).write_text("here")
-    end = time.monotonic() + 30
-    while not (folder / other).exists():
-        if time.monotonic() > end:
-            sys.exit(3)
-        time.sleep(0.02)
-out = here / "out" / "p" / ("run-burst" if burst else "run-serial")
-out.mkdir(parents=True)
-body = hashlib.sha256((key + source).encode()).hexdigest()
-if burst and plan.get("burst_differs"):
-    body += "x"
-output = plan.get("output", "patients.csv")
-(out / output).write_text(body)
-if plan.get("unreadable"):
-    (out / output).chmod(0)
-if burst and plan.get("overwrites_serial"):
-    [old] = (here.parent.parent.parent / "serial" / here.parent.name).glob("project/out/p/*/*")
-    old.write_text(body + "x")
-    (out / output).write_text(body + "x")
-route = {{
-    "execution_mode": "chunked", "compiled_kernel_ran": True,
-    "executed_backends": ["rust_companion"], "backend_mix": "compiled",
-    "native": {{"applicable": True, "state": "native"}},
-}}
-route.update(plan.get("route", {{}}))
-for gone in plan.get("drop", []):
-    del route[gone]
-if plan.get("leak"):
-    route = {{
-        "execution_mode": source, "compiled_kernel_ran": source, "executed_backends": [source],
-        "backend_mix": source, "native": {{"state": source}},
-    }}
-    print(source, file=sys.stderr)
-rc = plan.get("rc", 0)
-delivery = {{"state": plan.get("state", "delivered"), "output": output}}
-tables = [] if plan.get("no_tables") else [{{"name": "patients", "delivery": delivery}}]
-tables += plan.get("more_tables", [])
-result = {{"status": "succeeded" if rc == 0 else "failed",
-           "exit_code": plan.get("exit_code", rc), "route": route,
-           "tables": tables, "invocation_id": str(os.getpid())}}
-doc = {{"output_dir": plan.get("output_dir", str(out)), "code": source, "result": result}}
-print(json.dumps(doc))
-print("." * plan.get("noise", 0), file=sys.stderr)
-sys.exit(rc)
-"""
-
-
-def _script(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-    path.chmod(0o755)
-
-
-def make_venv(
-    folder: Path, *, companion: bool = True, engine: str | None = None, cli: str | None = None
-) -> Path:
-    venv = folder / "venv"
-    versions = {
-        "cli": cli or str(run.ROOT / "src/decoy/__init__.py"),
-        "engine": engine or run.engine_pin(),
-    }
-    stub = STUB.format(python=sys.executable, companion=companion, versions=versions)
-    _script(venv / "bin/python", stub)
-    # A `decoy` script left over from another venv: the harness must never run it.
-    _script(venv / "bin/decoy", f"#!{sys.executable}\nraise SystemExit(9)\n")
-    return venv
-
-
-@pytest.fixture
-def node(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """This host accepted as the test node, with one tiny tier. Returns the scratch folder."""
-    mark = tmp_path / "cgroup.controllers"
-    mark.write_text("memory")
-    tier = tmp_path / "tier"
-    tier.mkdir()
-    (tier / "patients.csv").write_text(f"FIRST\n{SOURCE_VALUE}\n")
-    monkeypatch.setattr(run, "CGROUP_V2", mark)
-    monkeypatch.setattr(run.socket, "gethostname", lambda: run.NODE)
-    monkeypatch.setattr(run, "build_tier", lambda name, corpus: tier)
-    return tmp_path
-
-
-def write_table(folder: Path, *rows: dict[str, Any]) -> Path:
-    """A job table; each row may carry `plan`, what the stub does for that job."""
-    lines = []
-    for number, given in enumerate(rows, 1):
-        row = {
-            "id": f"job-{number}",
-            "tier": "s",
-            "mode": "mask",
-            "expect_exit": 0,
-            "expect_route": "chunked",
-            "expect_kernel": True,
-            **given,
-        }
-        plan = row.pop("plan", {})
-        row.setdefault("pipeline", f"p{number}.yaml")
-        if "/" not in row["pipeline"]:
-            target = {"path": "./" + plan.get("output", "patients.csv")}
-            config = {"targets": {"patients": target}, **plan}
-            (folder / row["pipeline"]).write_text(json.dumps(config))
-        lines += ["[[jobs]]", *(f"{k} = {json.dumps(v)}" for k, v in row.items() if v is not None)]
-    path = folder / "jobs.toml"
-    path.write_text("\n".join(lines) + "\n")
-    return path
-
-
-def start(folder: Path, *rows: dict[str, Any], venv: Path | None = None, workers: int = 2) -> int:
-    argv = ["--jobs", str(write_table(folder, *rows)), "--work", str(folder / "work")]
-    argv += ["--native-venv", str(venv or make_venv(folder)), "--seed", "7"]
-    return run.main([*argv, "--concurrency", str(workers)])
-
-
-def results(folder: Path) -> dict[str, Any]:
-    return json.loads((folder / "work" / run.RESULTS).read_text())
-
-
-def failed(folder: Path) -> list[str]:
-    return results(folder)["jobs"][0]["failed"]
-
 
 # --- a passing run ----------------------------------------------------------------------------
 
@@ -196,6 +51,9 @@ def test_equal_runs_pass_and_the_record_holds_the_evidence(node: Path) -> None:
             assert side["executed_backends"] == ["rust_companion"]
             assert side["backend_mix"] == "compiled" and side["native_state"] == "native"
             assert type(side["wall_s"]) is float and type(side["peak_rss_bytes"]) is int
+            assert side["scratch_peak_files"] == 1
+            assert side["captures"] == {"stdout": "kept", "stderr": "kept"}
+    assert doc["refusal_values"] == {"m": 1}
 
 
 def test_the_burst_runs_jobs_at_the_same_time(node: Path) -> None:
@@ -344,6 +202,8 @@ def test_a_stopped_harness_stops_its_jobs(node: Path, number: signal.Signals) ->
         harness.kill()
     _wait_until(lambda: all(map(_gone, _pids(pids / "serial"))))
     assert not (node / "work/serial/job-2/stdout").exists()  # the queued job never started
+    # No copy of the data is left, only what the killed job had printed.
+    assert left_in(node / "work") == {"serial/job-1/stdout", "serial/job-1/stderr"}
 
 
 @pytest.mark.parametrize("unreadable", [False, True])
@@ -352,34 +212,268 @@ def test_no_source_value_reaches_the_record_or_the_console(
 ) -> None:
     plan = {"leak": True, "output": f"{SOURCE_VALUE}.csv", "unreadable": unreadable}
     assert start(node, {"plan": plan}) == 1
+    side = results(node)["jobs"][0]["serial"]
     # The stub did print the value, so its absence below is the harness's doing.
-    assert SOURCE_VALUE in (node / "work/serial/job-1/stderr").read_text()
+    assert side["captures"] == {"stdout": "source-value", "stderr": "source-value"}
     shown = capsys.readouterr()
     record = (node / "work" / run.RESULTS).read_text()
     assert SOURCE_VALUE not in record + shown.out + shown.err
-    assert results(node)["jobs"][0]["serial"]["route"] == _judge.UNRECOGNIZED
+    assert side["route"] == _judge.UNRECOGNIZED
+
+
+# --- isolation: what the jobs of a pass may do to each other ----------------------------------
+
+
+def shared(**plan: object) -> list[dict[str, Any]]:
+    """Two jobs in one project. The rows share a pipeline, so they share its plan."""
+    row = {"project": "together", "pipeline": "p1.yaml", "plan": plan}
+    return [row, row]
+
+
+def test_jobs_that_share_a_project_pass_when_each_keeps_to_its_own_run(node: Path) -> None:
+    assert start(node, *shared(), {}) == 0
+    assert [job["project"] for job in results(node)["jobs"]] == ["together", "together", "job-3"]
+
+
+def test_two_jobs_that_write_one_run_folder_fail(node: Path) -> None:
+    assert start(node, *shared(run_id=RUN_ID, invocation="abcdef01-2"), {}) == 1
+    found = failed_jobs(node)
+    assert both("run-id") <= found["job-1"] and both("run-id") <= found["job-2"]
+    assert found["job-3"] == set()
+
+
+def test_a_run_folder_of_another_pipeline_fails(node: Path) -> None:
+    (node / "out").mkdir()
+    job = _judge.load_jobs(write_table(node, {}))[0]
+    for name, own in (("p1", True), ("p2", False)):
+        stated = {"output_dir": str(node / "out" / name / RUN_ID)}
+        assert (_judge._run_folder(job, stated, node) is not None) is own
+
+
+def test_a_run_folder_with_the_id_of_another_run_fails(node: Path) -> None:
+    # As when two jobs report each other's folder: every id is used once, by the wrong job.
+    assert start(node, {"plan": {"run_id": RUN_ID}}, {}) == 1
+    assert failed_jobs(node) == {"job-1": both("run-id"), "job-2": set()}
+
+
+@pytest.mark.parametrize("plan", [{"extra_file": True}, {"stray_folder": True}])
+def test_a_file_or_folder_that_is_nobodys_fails(node: Path, plan: dict[str, Any]) -> None:
+    assert start(node, {"plan": plan}, {}) == 1
+    assert failed_jobs(node) == {"job-1": both("run-files"), "job-2": set()}
+
+
+def test_latest_must_name_the_newest_clean_run(node: Path) -> None:
+    project = node / "project"
+    newest, older = (_verdict(project, name) for name in ("2-new", "1-old"))
+    runs = {"new": newest, "old": older}
+    for latest, current, wrong in [
+        ("2-new", "2-new", False),
+        ("1-old", "1-old", True),
+        ("2-new", "1-old", True),
+        ("", "2-new", True),
+    ]:
+        (project / "out/p/LATEST").write_text(latest + "\n")
+        (project / "out/p/current").unlink(missing_ok=True)
+        (project / "out/p/current").symlink_to(current)
+        assert _isolation._latest_is_wrong(runs) is wrong
+    (project / "out/p/LATEST").unlink()
+    assert _isolation._latest_is_wrong(runs)
+
+
+def _verdict(project: Path, name: str) -> _judge.Verdict:
+    folder = project / "out/p" / name
+    folder.mkdir(parents=True)
+    return _judge.Verdict({}, (), {}, folder, {"patients.csv": b"x"})
+
+
+def test_a_job_that_lost_its_delivery_does_not_blame_its_neighbour(node: Path) -> None:
+    folder = _verdict(node / "together/project", "20260101T000000000000Z-aaaaaaaa").folder
+    assert folder is not None
+    (folder / "patients.csv").write_text("x")
+    (folder.parent / "2-not-delivered").mkdir()
+    (folder.parent / "LATEST").write_text(folder.name)
+    (folder.parent / "current").symlink_to(folder.name)
+    envelopes = [{"result": {"invocation_id": ident}} for ident in ("aaaaaaaa", "bbbbbbbb")]
+    kept = _judge.Verdict({}, (), envelopes[0], folder, {"patients.csv": b"x"})
+    lost = _judge.Verdict({}, ("exit",), envelopes[1], None, {})
+    records = [*record_pair("aaaaaaaa"), record_pair("bbbbbbbb")[1]]
+    jobs = _judge.load_jobs(write_table(node, *shared()))
+    verdicts = {"job-1": kept, "job-2": lost}
+    for sound, words in ((True, ()), (False, ("library",))):
+        state = {"together": _isolation.LibraryState(sound, records)}
+        judged = _isolation.judge_pass(jobs, verdicts, node, state)
+        assert {job: v.failed for job, v in judged.items()} == {
+            "job-1": words,
+            "job-2": ("exit", *words),
+        }
+
+
+def test_a_link_to_another_run_fails(node: Path) -> None:
+    assert start(node, {"plan": {"old_link": True}}) == 1
+    assert set(failed(node)) == both("latest")
+
+
+@pytest.mark.parametrize(
+    ("plan", "word"),
+    [
+        ({"records": ["evidence"]}, "record-pair"),
+        ({"records": ["evidence", "run-result", "run-result"]}, "record-pair"),
+        ({"recorded_as": "another-run"}, "record-pair"),
+        ({"foreign_record": True}, "record-pair"),
+        ({"library": "torn.json"}, "record-pair"),
+        ({"library": "unsound"}, "library"),
+    ],
+)
+def test_a_library_without_one_sound_record_pair_per_job_fails(
+    node: Path, plan: dict[str, Any], word: str
+) -> None:
+    assert start(node, {"plan": plan}, {}) == 1
+    assert failed_jobs(node) == {"job-1": both(word), "job-2": set()}
+
+
+def test_a_temp_file_left_behind_fails_and_names_its_job(node: Path) -> None:
+    assert start(node, {}, {"plan": {"leaves_temp": True}}) == 1
+    assert failed_jobs(node) == {"job-1": set(), "job-2": both("temp-empty")}
+
+
+def test_a_temp_file_that_comes_after_its_job_ended_counts(node: Path) -> None:
+    (node / "late").write_text("x")
+    use = _watch.TempUse(node, private=True, peak_files=1)
+    assert _watch.temp_problems(use, uses_scratch=True) == ("temp-empty",)
+
+
+def test_a_scratch_job_that_wrote_no_temp_file_fails(node: Path) -> None:
+    idle = {"plan": {"no_scratch": True}}
+    assert start(node, idle, {**idle, "uses_scratch": False}) == 1
+    assert failed_jobs(node) == {"job-1": both("temp-used"), "job-2": set()}
+    assert results(node)["jobs"][0]["serial"]["scratch_peak_files"] == 0
+
+
+def test_a_temp_folder_that_others_can_read_fails(
+    node: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make = run.make_private_dir
+
+    def make_open(path: Path) -> None:
+        make(path)
+        if path.name == "tmp" and path.parent.name == "job-1":
+            path.chmod(0o755)
+
+    monkeypatch.setattr(run, "make_private_dir", make_open)
+    assert start(node, {}, {}) == 1
+    assert failed_jobs(node) == {"job-1": both("temp-private"), "job-2": set()}
+
+
+@pytest.mark.parametrize("row", [{"uses_scratch": False}, {"tier": "s"}])
+def test_a_table_without_a_large_scratch_job_is_refused(
+    node: Path, row: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert "uses_scratch" in refused(node, start(node, row), capsys)
+
+
+@pytest.mark.parametrize("row", [{"tier": "l"}, {"pipeline": "p2.yaml"}])
+def test_jobs_of_one_project_must_share_a_tier_and_a_pipeline(
+    node: Path, row: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    one, two = shared()
+    assert "share a tier" in refused(node, start(node, one, {**two, **row}), capsys)
+
+
+# --- captured output and what stays on disk ---------------------------------------------------
+
+
+def test_a_stream_with_a_source_value_is_reported_and_not_kept(node: Path) -> None:
+    assert start(node, {"plan": {"says": f"row {SOURCE_VALUE.upper()}"}}) == 1
+    assert set(failed(node)) == both("captures")
+    captures = results(node)["jobs"][0]["serial"]["captures"]
+    assert captures == {"stdout": "kept", "stderr": "source-value"}
+    for side in ("serial", "burst"):
+        assert (node / "work" / side / "job-1/stdout").is_file()
+        assert not (node / "work" / side / "job-1/stderr").exists()
+
+
+def test_a_stream_with_the_key_is_reported_and_not_kept(node: Path) -> None:
+    assert start(node, {"plan": {"prints_key": True}}) == 1
+    captures = results(node)["jobs"][0]["serial"]["captures"]
+    assert set(failed(node)) == both("captures")
+    assert captures == {"stdout": "kept", "stderr": "key"}
+    assert not (node / "work/serial/job-1/stderr").exists()
+
+
+def test_a_number_is_a_count_unless_the_document_holds_it_as_text() -> None:
+    assert state_of("stdout", json.dumps({"rows": 2138}), "2138") == "kept"
+    assert state_of("stdout", json.dumps({"zip": "2138"}), "2138") == "source-value"
+
+
+def test_a_number_in_a_plain_line_is_not_taken_for_a_count() -> None:
+    assert state_of("stdout", "patient ZIP: 02138\n", "02138") == "source-value"
+
+
+def test_a_json_line_in_a_mixed_log_is_decoded() -> None:
+    log = "started\n" + json.dumps({"first": "Zo\u00eb"}) + "\n"
+    assert state_of("stderr", log, "Zo\u00eb") == "source-value"
+    assert state_of("stderr", log, "Zelda") == "kept"
+
+
+@pytest.mark.parametrize("value", ["Zo\u00eb-Quux-1", "Zebulon-Quux-7781"])
+def test_a_json_escape_does_not_hide_a_source_value(node: Path, value: str) -> None:
+    (node / "tier/patients.csv").write_text(f"FIRST\n{value}\n", encoding="utf-8")
+    assert start(node, {"plan": {"note": f"first\n{value}"}}) == 1
+    assert set(failed(node)) == both("captures")
+
+
+def test_a_tier_with_no_source_value_is_refused(
+    node: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (node / "tier/patients.csv").write_text("FIRST other\n")
+    assert "source value" in refused(node, start(node, {}), capsys)
+
+
+def test_a_passing_run_leaves_its_record_and_its_logs_only(node: Path) -> None:
+    assert start(node, *shared(), {}) == 0
+    logs = {f"{s}/job-{n}/{t}" for s in ("serial", "burst") for n in (1, 2, 3) for t in run.STREAMS}
+    assert left_in(node / "work") == {run.RESULTS, *logs}
+
+
+def test_a_failing_run_keeps_the_data_of_the_failing_job_only(node: Path) -> None:
+    assert start(node, {}, {"plan": {"leaves_temp": True}}, *shared_after_two()) == 1
+    left = left_in(node / "work")
+    assert {f"{side}/job-2/project/patients.csv" for side in ("serial", "burst")} <= left
+    assert "burst/job-2/tmp/spill" in left
+    others = {name for name in left if "/job-2/" not in name}
+    assert {name.rpartition("/")[2] for name in others} == {run.RESULTS, *run.STREAMS}
+
+
+def test_a_run_that_cannot_remove_the_data_does_not_pass(
+    node: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert start(node, {"plan": {"locks_folder": True}}) == 1
+    doc = results(node)
+    assert (doc["passed"], doc["data_removed"], failed(node)) == (False, False, [])
+    assert "could not be removed" in capsys.readouterr().err
+    for locked in (node / "work").rglob("locked"):
+        locked.chmod(0o700)  # for the cleanup of the test itself
+
+
+def shared_after_two() -> list[dict[str, Any]]:
+    return [{**row, "pipeline": "p3.yaml"} for row in shared()]
 
 
 # --- setup refusals: exit 2, and no job starts ------------------------------------------------
-
-
-def _refused(folder: Path, code: int, capsys: pytest.CaptureFixture[str]) -> str:
-    assert code == 2 and not (folder / "work").exists()
-    return capsys.readouterr().err
 
 
 def test_another_host_is_refused(
     node: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(run.socket, "gethostname", lambda: "elsewhere")
-    assert run.NODE in _refused(node, start(node, {}), capsys)
+    assert run.NODE in refused(node, start(node, {}), capsys)
 
 
 def test_a_host_without_cgroup_v2_is_refused(
     node: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(run, "CGROUP_V2", node / "absent")
-    assert "cgroup" in _refused(node, start(node, {}), capsys)
+    assert "cgroup" in refused(node, start(node, {}), capsys)
 
 
 @pytest.mark.parametrize(
@@ -393,11 +487,11 @@ def test_a_host_without_cgroup_v2_is_refused(
 def test_a_venv_that_would_not_test_the_native_route_is_refused(
     node: Path, change: dict[str, Any], word: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert word in _refused(node, start(node, {}, venv=make_venv(node, **change)), capsys)
+    assert word in refused(node, start(node, {}, venv=make_venv(node, **change)), capsys)
 
 
 def test_a_missing_venv_is_refused(node: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    _refused(node, start(node, {}, venv=node / "absent"), capsys)
+    refused(node, start(node, {}, venv=node / "absent"), capsys)
 
 
 def test_a_used_work_folder_is_refused(node: Path) -> None:
@@ -421,6 +515,9 @@ def test_a_used_work_folder_is_refused(node: Path) -> None:
         ({"tier": "xl"}, "tier"),
         ({"mode": "both"}, "mode"),
         ({"timeout_s": 0}, "timeout_s"),
+        ({"project": "../up"}, "project"),
+        ({"project": "job-1"}, "name of a job"),
+        ({"uses_scratch": 1}, "uses_scratch"),
         ({"surprise": 1}, "unknown field"),
         ({"pipeline": "../p.yaml"}, "pipeline"),
         ({"id": "../up"}, "id"),
@@ -436,11 +533,24 @@ def test_a_bad_job_row_is_refused(
     node: Path, row: dict[str, Any], word: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (node.parent / "p.yaml").write_text("{}")
-    assert word in _refused(node, start(node, {}, row), capsys)
+    assert word in refused(node, start(node, {}, row), capsys)
 
 
 def test_an_empty_job_table_is_refused(node: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert "rows" in _refused(node, start(node), capsys)
+    assert "rows" in refused(node, start(node), capsys)
+
+
+def test_the_committed_job_table_covers_what_it_must() -> None:
+    jobs = _judge.load_jobs(run.ROOT / "docs/qa/prodsim/jobs.toml")
+    assert {(job.mode, job.tier) for job in jobs} == {(m, t) for m in _judge.MODES for t in "sml"}
+    routes = {job.expect_route for job in jobs}
+    assert routes == {"full_frame", "chunked", "out_of_core", "sequential"}
+    assert {Path(name).suffix for job in jobs for name in job.outputs.values()} == {
+        ".csv",
+        ".parquet",
+    }
+    assert sum(bool(job.project) for job in jobs) == 4
+    assert {job.tier for job in jobs if job.memory_limit_peaks} == {"m", "l"}
 
 
 # --- the tiers and the vocabulary -------------------------------------------------------------

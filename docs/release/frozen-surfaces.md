@@ -2,7 +2,9 @@
 
 Status: current
 
-What freezes at 1.0.0 and which test or snapshot pins it. `tests/sentry/release/test_frozen_surface_map.py`
+What freezes at 1.0 and which test or snapshot pins it. Before 1.0 a release may change a surface, and the
+changelog names the break (decided 2026-12-26). The tests hold each surface from now on, so a change is
+always deliberate. `tests/sentry/release/test_frozen_surface_map.py`
 reads this table: every path in the last two columns must exist, every item of the "Public surface" list in
 [versioning.md](versioning.md) must have a row, and so must each name in `exit_codes.__all__` and each file in
 `docs/schemas/`. The names of the Python API are experimental, so they sit in the second table, which
@@ -10,9 +12,9 @@ reads this table: every path in the last two columns must exist, every item of t
 the registry in `src/decoy/_stability.py`. A row with no test says
 `accepted-known-limit: <V2-LOG id>` instead, and the readiness record lists it.
 
-The "Hidden and internal commands and options" row lists each hidden command and option as `name: tier`, with tier `internal` (a `_` command, outside the contract, except the default commands behind `decoy scan` and `decoy validate`, which are `frozen-hidden`) or `frozen-hidden` (frozen like a visible name). The sentry for that row walks the live command tree and fails on a hidden name with no span or a span with no hidden name. The row also lists the visible `run --no-native` as `internal`: it works and shows in help, but the 1.x promise does not cover it. No other visible option may appear in the row.
+The "Hidden and internal commands and options" row lists each hidden command and option as `name: tier`, with tier `internal` (a `_` command, outside the contract, except the default commands behind `decoy scan` and `decoy validate`, which are `frozen-hidden`) or `frozen-hidden` (frozen like a visible name). The sentry for that row walks the live command tree and fails on a hidden name with no span or a span with no hidden name. The row also lists the visible `run --no-native` as `internal`: it works and shows in help, but the stability promise does not cover it. No other visible option may appear in the row.
 
-The "Environment variables" row lists each `DECOY_*` name the CLI or its installer reads, as `name: tier`. A `public` name keeps its spelling and meaning for the life of 1.x. An `internal` name is for tests and release staging and may change in any release. The engine's names are in the engine map. `tests/sentry/release/test_env_names.py` reads the code and fails on a name with no span or a span with no name.
+The "Environment variables" row lists each `DECOY_*` name the CLI or its installer reads, as `name: tier`. From 1.0 on, a `public` name keeps its spelling and meaning until the next MAJOR version. An `internal` name is for tests and release staging and may change in any release. The engine's names are in the engine map. `tests/sentry/release/test_env_names.py` reads the code and fails on a name with no span or a span with no name.
 
 The engine's own map is `docs/frozen-surfaces.md` in the engine repo.
 
@@ -47,7 +49,7 @@ The Decoy language (the grammar text, the `lang.*` codes and the supported versi
 
 ## Experimental surfaces
 
-These ship and work, and their names and shape may change in a 1.x minor release (see "Stability tiers" in
+These ship and work, and their names and shape may change in a MINOR release, and before 1.0 in any release (see "Stability tiers" in
 [versioning.md](versioning.md)). Each is an experimental object in `src/decoy/_stability.py`; its docstring starts with
 `Experimental:`.
 

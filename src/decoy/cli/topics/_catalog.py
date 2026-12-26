@@ -362,7 +362,7 @@ def build_topics(transforms_body: Callable[[], str]) -> dict[str, Topic]:
                 "                never satisfy --native on their own).\n"
                 "  --no-native   The explicit Python opt-out: run on the Python route. For\n"
                 "                source installs without the native companion.\n"
-                "                Internal: not covered by the 1.x stability promise.\n\n"
+                "                Internal: not covered by the stability promise.\n\n"
                 "A default run refuses an absent or an unusable companion (a bad build, a\n"
                 "mismatched ABI) before it reads rows. On a source install, rerun with\n"
                 "--no-native to use Python. If a managed bundle fails its companion check,\n"

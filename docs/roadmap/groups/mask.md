@@ -12,7 +12,14 @@ Blocks the 1.0 release.
 
 Engine fast-path gaps are due in early 2027 (decided 2026-11-22; the date moved from 2026-12-15 on 2026-12-02). Every masking strategy and generation provider runs its fastest path by default in V1; pandas is not a shipped default. The named pandas exceptions in 1.0 are shuffle, geo_generalize, joint_mask, nested, tokenize, formula, derived, derived_aggregate, grouped_series and windowed_date (the last five added, decided 2026-12-02). They show on the run card and in the docs.
 
-No 1.0 row is open. Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md).
+| # | Item | Repo | State | Branch, plan or handoff | After |
+|---|---|---|---|---|---|
+| OPTION-VALUES | Every strategy option value is checked before a run (added 2026-12-26 for 0.1.0): `text_redact` token and detector ids, day bounds as whole numbers, `joint_mask` column lists, the table list on every entry point, and date formats that hold a full date | engine | OPEN | engine branch `fix/option-value-rules` | |
+| OPTION-KEYS | A strategy option that Decoy does not know is refused at compile (added 2026-12-26 for 0.1.0) | engine | OPEN | engine branch `fix/unknown-options` | OPTION-VALUES |
+| CHILD-KEY-RULE | The rule of a foreign key child column must agree with the rule of its parent key (added 2026-12-26 for 0.1.0) | engine | OPEN | engine branch `fix/child-key-rule` | OPTION-VALUES |
+| STRATEGY-KEYS | Each keyed strategy derives its own key (added 2026-12-26 for 0.1.0). The output of every keyed strategy except `hash` changes once, before the first public release | engine | OPEN | engine branch `wip/key-separation` | |
+
+Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md).
 
 Row 79 is split (decided 2026-11-22). 1.0 holds only the authenticated, versioned vault header and the tamper refusal, because the vault format freezes at 1.0. The domain-version object, rotation and remap are row 79b in Later, slot 1.2.
 

@@ -1,0 +1,196 @@
+# The jobs that `scripts/qa/prodsim/run.py` runs, first alone and then many at once.
+#
+# `expect_kernel` follows the engine's strategy-by-route table (decoy-engine
+# docs/plans/2026-12-10-routing-1x.md, section 2): `hash`, `fpe` and `date_shift` have a compiled
+# kernel on each route below. The fields and their rules are in `scripts/qa/prodsim/_judge.py`.
+# A `uses_scratch` job runs on the out-of-core route: it is the one that spills to the temp folder.
+# The chunked route writes no temp file.
+
+# One table with no linked parent. It is under the 100,000 rows from which a run is chunked by
+# itself, so one job asks for it.
+
+[[jobs]]
+id = "mask-table-s"
+tier = "s"
+mode = "mask"
+pipeline = "mask-table.yaml"
+expect_exit = 0
+expect_route = "full_frame"
+expect_kernel = true
+
+[[jobs]]
+id = "mask-table-m"
+tier = "m"
+mode = "mask"
+pipeline = "mask-table.yaml"
+expect_exit = 0
+expect_route = "full_frame"
+expect_kernel = true
+
+[[jobs]]
+id = "mask-table-l"
+tier = "l"
+mode = "mask"
+pipeline = "mask-table.yaml"
+expect_exit = 0
+expect_route = "full_frame"
+expect_kernel = true
+
+[[jobs]]
+id = "mask-chunked-l"
+tier = "l"
+mode = "mask"
+pipeline = "mask-table.yaml"
+args = ["--chunked"]
+expect_exit = 0
+expect_route = "chunked"
+expect_kernel = true
+
+# Three linked tables.
+
+[[jobs]]
+id = "mask-linked-s"
+tier = "s"
+mode = "mask"
+pipeline = "mask-linked.yaml"
+expect_exit = 0
+expect_route = "out_of_core"
+expect_kernel = true
+
+[[jobs]]
+id = "mask-linked-m"
+tier = "m"
+mode = "mask"
+pipeline = "mask-linked.yaml"
+expect_exit = 0
+expect_route = "out_of_core"
+expect_kernel = true
+uses_scratch = true
+
+[[jobs]]
+id = "mask-linked-l"
+tier = "l"
+mode = "mask"
+pipeline = "mask-linked.yaml"
+expect_exit = 0
+expect_route = "out_of_core"
+expect_kernel = true
+uses_scratch = true
+
+# The same tables with a strategy that the out-of-core route declines.
+
+[[jobs]]
+id = "mask-dates-m"
+tier = "m"
+mode = "mask"
+pipeline = "mask-dates.yaml"
+expect_exit = 0
+expect_route = "sequential"
+expect_kernel = true
+
+[[jobs]]
+id = "mask-dates-l"
+tier = "l"
+mode = "mask"
+pipeline = "mask-dates.yaml"
+expect_exit = 0
+expect_route = "sequential"
+expect_kernel = true
+
+# The same jobs again. Here the burst run is under a memory limit of twice what the serial run used,
+# and it must say that it saw that limit.
+
+[[jobs]]
+id = "mask-memory-m"
+tier = "m"
+mode = "mask"
+pipeline = "mask-dates.yaml"
+expect_exit = 0
+expect_route = "sequential"
+expect_kernel = true
+memory_limit_peaks = 2
+
+[[jobs]]
+id = "mask-memory-l"
+tier = "l"
+mode = "mask"
+pipeline = "mask-dates.yaml"
+expect_exit = 0
+expect_route = "sequential"
+expect_kernel = true
+memory_limit_peaks = 2
+
+# Generated tables. The tier only says how large they are: about 1,000, 10,000 and 100,000 rows.
+
+[[jobs]]
+id = "generate-s"
+tier = "s"
+mode = "generate"
+pipeline = "generate-s.yaml"
+expect_exit = 0
+expect_route = "full_frame"
+expect_kernel = false
+kernel_note = "generation applies no mask strategy, and only those are in the strategy table"
+
+[[jobs]]
+id = "generate-m"
+tier = "m"
+mode = "generate"
+pipeline = "generate-m.yaml"
+expect_exit = 0
+expect_route = "full_frame"
+expect_kernel = false
+kernel_note = "generation applies no mask strategy, and only those are in the strategy table"
+
+[[jobs]]
+id = "generate-l"
+tier = "l"
+mode = "generate"
+pipeline = "generate-l.yaml"
+expect_exit = 0
+expect_route = "full_frame"
+expect_kernel = false
+kernel_note = "generation applies no mask strategy, and only those are in the strategy table"
+
+# Four runs of one pipeline in one project folder. The burst starts with them, so they overlap
+# when it runs more than one job at a time.
+
+[[jobs]]
+id = "mask-shared-1"
+tier = "s"
+mode = "mask"
+pipeline = "mask-linked.yaml"
+project = "shared"
+expect_exit = 0
+expect_route = "out_of_core"
+expect_kernel = true
+
+[[jobs]]
+id = "mask-shared-2"
+tier = "s"
+mode = "mask"
+pipeline = "mask-linked.yaml"
+project = "shared"
+expect_exit = 0
+expect_route = "out_of_core"
+expect_kernel = true
+
+[[jobs]]
+id = "mask-shared-3"
+tier = "s"
+mode = "mask"
+pipeline = "mask-linked.yaml"
+project = "shared"
+expect_exit = 0
+expect_route = "out_of_core"
+expect_kernel = true
+
+[[jobs]]
+id = "mask-shared-4"
+tier = "s"
+mode = "mask"
+pipeline = "mask-linked.yaml"
+project = "shared"
+expect_exit = 0
+expect_route = "out_of_core"
+expect_kernel = true
