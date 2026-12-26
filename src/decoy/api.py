@@ -48,16 +48,19 @@ from decoy.cli._sources import (
 from decoy.cli.extras import UnsupportedCloudEndpointError
 from decoy.cli.io import (
     OUTPUT_PATH_COLLISION,
+    OUTPUT_PATH_IS_SOURCE,
     DeliverySink,
     OutputPlacement,
     RunLayout,
     mint_invocation_id,
+    output_over_source,
     prepared_sources,
     quiet_hooks,
     refuse_missing_targets,
     resolved_output_collisions,
     run_outputs,
     scan_prepared_sources,
+    source_inputs,
 )
 from decoy.cli.io._targets import claimed_format, format_for_path
 from decoy.cli.run import (
@@ -424,8 +427,8 @@ def _file_target_entry(existing: Any, path: Any) -> dict:
     return entry
 
 
-def _refuse_output_collisions(config_dict: dict, layout: RunLayout) -> None:
-    """Refuse two outputs that the delivery sink would write to one file.
+def _refuse_output_collisions(config_dict: dict, layout: RunLayout, base_dir: Path) -> None:
+    """Refuse a target or quarantine file that is a source, or two outputs on one file.
 
     Checks the paths the writer will open, not the declared text, so `../x.csv`, a symlinked
     folder or a case-only difference is caught as well as two equal spellings. Every file
@@ -444,7 +447,11 @@ def _refuse_output_collisions(config_dict: dict, layout: RunLayout) -> None:
     quarantine = layout.place_quarantine(config_dict)
     if quarantine is not None:
         placed["quarantine"] = {"enabled": True, "output_path": quarantine}
-    clash = resolved_output_collisions(run_outputs(placed, OutputPlacement(), Path(), None))
+    written = run_outputs(placed, OutputPlacement(), Path(), None)
+    on_source = output_over_source(written, source_inputs(config_dict, base_dir))
+    if on_source is not None:
+        raise OUTPUT_PATH_IS_SOURCE.error(output=on_source[0], source=on_source[1])
+    clash = resolved_output_collisions(written)
     if clash is not None:
         raise OUTPUT_PATH_COLLISION.error(first=clash[0], second=clash[1])
 
@@ -533,10 +540,11 @@ def mask(
         decoy.cli.io._targets.TargetFormatError: a declared target format contradicts its path
             suffix (for example `format: parquet` at `out.csv`). Raised before any source is read
             or the engine runs.
-        decoy.cli.io.LayoutError: two outputs (targets, or a target and the quarantine file)
-            the schema accepts still resolve to one file on disk (a symlink, hard link, case
-            folding or `..`), code `layout.output_path_collision`. Raised before any source is
-            read or the engine runs, so no output is replaced.
+        decoy.cli.io.LayoutError: a target or the quarantine file is the same file as a source of
+            the call, code `layout.output_path_is_source`; or two outputs (targets, or a target
+            and the quarantine file) the schema accepts still resolve to one file on disk (a
+            symlink, hard link, case folding or `..`), code `layout.output_path_collision`.
+            Raised before any source is read or the engine runs, so no output is replaced.
         UnsupportedCloudEndpointError: a source or target (after `data` / `out` are applied) is
             s3 or gcs. Same refusal as `decoy run`, raised by the shared I/O helper before the
             engine runs; cloud I/O is not wired into this path even with `[cloud]` installed.
@@ -633,7 +641,7 @@ def mask(
         base_dir = Path(config).parent if isinstance(config, (str, Path)) else Path.cwd()
         # Library callers get fixed, predictable paths: no run folder, claim, `LATEST` or `current`.
         layout = RunLayout.fixed(base_dir)
-        _refuse_output_collisions(config_dict, layout)
+        _refuse_output_collisions(config_dict, layout, base_dir)
         sink = DeliverySink.open(
             layout,
             config_dict,

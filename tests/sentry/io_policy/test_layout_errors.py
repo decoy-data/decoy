@@ -185,6 +185,7 @@ LAYOUT_GATE_CODES = frozenset(
         "layout.output_path_escapes",
         "layout.path_too_long",
         "layout.output_path_collision",
+        "layout.output_path_is_source",
         "layout.output_dir_unusable",
         "layout.project_root_refused",
         "layout.delivery_root_split",

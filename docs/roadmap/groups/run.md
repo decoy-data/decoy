@@ -12,11 +12,7 @@ Blocks the 0.1.0 release.
 
 Engine fast-path gaps are due in early 2027 (decided 2026-11-22; the date moved from 2026-12-15 on 2026-12-02). Every masking strategy and generation provider runs its fastest path by default in V1; pandas is not a shipped default. The named pandas exceptions in 0.1.0 are shuffle, geo_generalize, joint_mask, nested, tokenize, formula, derived, derived_aggregate, grouped_series and windowed_date (the last five added, decided 2026-12-02). They show on the run card and in the docs.
 
-| # | Item | Repo | State | Branch, plan or handoff | After |
-|---|---|---|---|---|---|
-| TARGET-NOT-SOURCE | A file target must not be a source of the same run (added 2026-12-26 for 0.1.0): refused by `decoy validate`, `decoy run` and `decoy.mask()` | CLI | OPEN | CLI branch `wip/refuse-source-target` | |
-
-Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md).
+No 0.1.0 row is open. Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md).
 
 ## Later (1.x)
 

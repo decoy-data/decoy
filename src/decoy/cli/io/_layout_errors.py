@@ -444,6 +444,19 @@ def _output_path_collision(*, first: Place, second: Place) -> SafeText:
     )
 
 
+def _output_path_is_source(*, output: Place, source: Place) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "The output {output} and the source {source} are one file. "
+            "Give the output another path.",
+            texts={"output": _where(output), "source": _where(source)},
+        ),
+    )
+
+
 def _project_root_refused(*, path: Place) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
@@ -703,6 +716,7 @@ PIPELINE_FILE_AMBIGUOUS = Descriptor(
 OUTPUT_PATH_ESCAPES = Descriptor("layout.output_path_escapes", typed=_output_path_escapes)
 PATH_TOO_LONG = Descriptor("layout.path_too_long", typed=_path_too_long)
 OUTPUT_PATH_COLLISION = Descriptor("layout.output_path_collision", typed=_output_path_collision)
+OUTPUT_PATH_IS_SOURCE = Descriptor("layout.output_path_is_source", typed=_output_path_is_source)
 OUTPUT_DIR_UNUSABLE = Descriptor("layout.output_dir_unusable", typed=_output_dir_unusable)
 PROJECT_ROOT_REFUSED = Descriptor("layout.project_root_refused", typed=_project_root_refused)
 DELIVERY_ROOT_SPLIT = Descriptor("layout.delivery_root_split", typed=_delivery_root_split)
@@ -751,6 +765,7 @@ GATE_DESCRIPTORS: tuple[Descriptor, ...] = (
     OUTPUT_PATH_ESCAPES,
     PATH_TOO_LONG,
     OUTPUT_PATH_COLLISION,
+    OUTPUT_PATH_IS_SOURCE,
     OUTPUT_DIR_UNUSABLE,
     PROJECT_ROOT_REFUSED,
     DELIVERY_ROOT_SPLIT,

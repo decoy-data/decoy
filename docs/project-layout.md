@@ -86,6 +86,9 @@ should land elsewhere has three ways out:
 - `out/<name>/current/<file>` (or the run id) to read a result back;
 - `decoy run --out-dir DIR`, one fixed folder for every output of that run.
 
+A target or quarantine file that is the same file as a file source of the run is refused
+(`layout.output_path_is_source`). Give the output another path.
+
 ### Runs that overlap
 
 Two runs of one pipeline may overlap, for example when a scheduled job starts before the last one
