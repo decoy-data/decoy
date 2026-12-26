@@ -1,8 +1,8 @@
 """`decoy run` masks a small, linked, realistic Synthea subset and keeps its promises.
 
 The module masks the subset three times: twice with one secret, each in a fresh project, and once
-with another secret. The checks read those runs. The controls at the end plant a defect, or a
-harmless overlap, and show that the same checks tell them apart.
+with another secret. Each check of one run reads all three. The controls at the end plant a defect, or
+a harmless overlap, and show that the same checks tell them apart.
 """
 
 from __future__ import annotations
@@ -35,6 +35,7 @@ from tests.e2e.synthea._support import (
     assert_succeeded,
     capture_leaks,
     cell_leaks,
+    erased_cells,
     header,
     kind_of,
     mask_run,
@@ -73,6 +74,12 @@ def other(tmp_path_factory) -> MaskRun:
     return mask_run(tmp_path_factory.mktemp("other"), secret=OTHER_SECRET)
 
 
+@pytest.fixture(params=["base", "again", "other"])
+def run(request) -> MaskRun:
+    """Each of the three runs, for a check that holds whatever the secret is."""
+    return request.getfixturevalue(request.param)
+
+
 def foreign_key_leaks(source: Data, output: Data) -> list[Violation]:
     return [
         violation
@@ -102,39 +109,57 @@ def wrong_parents(source: Data, output: Data) -> list[str]:
     return found
 
 
-def test_the_run_succeeds_and_says_so(base):
-    assert_succeeded(base)
+def merged_parents(source: Data, output: Data) -> list[str]:
+    """Parent rows whose masked key is null or belongs to another parent. Every child of such a row
+    still has the key that its parent has, so the other two checks cannot see it."""
+    found = []
+    for table in REGISTRY:
+        if not table.primary_key:
+            continue
+        owners: dict[object, object] = {}
+        pairs = zip(source[table.name], output[table.name], strict=True)
+        for i, (before, after) in enumerate(pairs):
+            masked, own = after[table.primary_key], before[table.primary_key]
+            if masked is None or owners.setdefault(masked, own) != own:
+                found.append(f"{table.name}/{table.primary_key}/{i}")
+    return found
 
 
-def test_every_foreign_key_still_joins_its_own_parent_and_null_keys_stay_null(base):
-    found = foreign_key_leaks(base.source, base.output)
+def test_the_run_succeeds_and_says_so(run):
+    assert_succeeded(run)
+
+
+def test_every_foreign_key_still_joins_its_own_parent_and_null_keys_stay_null(run):
+    found = foreign_key_leaks(run.source, run.output)
     assert found == []
-    strays = wrong_parents(base.source, base.output)
+    strays = wrong_parents(run.source, run.output) + merged_parents(run.source, run.output)
     assert strays == []
-    nulls = sum(row["ENCOUNTER"] is None for row in base.source["observations"])
+    nulls = sum(row["ENCOUNTER"] is None for row in run.source["observations"])
     assert nulls > 0
 
 
-def test_no_replaced_cell_keeps_its_source_value(base):
-    names = [row[c] for row in base.source["patients"] for c in ("FIRST", "LAST", "MAIDEN")]
+def test_no_replaced_cell_keeps_its_source_value_or_loses_it(run):
+    names = [row[c] for row in run.source["patients"] for c in ("FIRST", "LAST", "MAIDEN")]
     assert all(name[-1].isdigit() for name in names if name)  # what `Rule.marked` relies on
-    found = cell_leaks(base.source, base.output)
+    found = cell_leaks(run.source, run.output)
     assert found == []
+    erased = erased_cells(run.source, run.output)
+    assert erased == []
 
 
-def test_a_passthrough_cell_is_exact(base):
+def test_a_passthrough_cell_is_exact(run):
     for table in TABLES:
         for column, rule in RULES[table].items():
             if rule.strategy == "passthrough":
-                pairs = zip(base.source[table], base.output[table], strict=True)
+                pairs = zip(run.source[table], run.output[table], strict=True)
                 changed = [i for i, (a, b) in enumerate(pairs) if a[column] != b[column]]
                 assert changed == [], f"{table}.{column}"
 
 
-def test_no_replaced_source_value_is_in_the_output_text_or_the_records(base, record_property):
-    values = replaced_values(base.source)
+def test_no_replaced_source_value_is_in_the_output_text_or_the_records(run, record_property):
+    values = replaced_values(run.source)
     record_property("refusal_values", len(values))
-    found = capture_leaks(base, values)
+    found = capture_leaks(run, values)
     assert found == []
 
 
@@ -174,15 +199,15 @@ def test_the_keyed_list_names_every_replaced_column():
     assert all(RULES[table][column].strategy == "redact" for table, column in UNKEYED)
 
 
-def test_rows_and_columns_are_all_there(base):
-    reported = {table["name"]: table for table in base.envelope["result"]["tables"]}
+def test_rows_and_columns_are_all_there(run):
+    reported = {table["name"]: table for table in run.envelope["result"]["tables"]}
     for table in TABLES:
-        source, output = base.source[table], base.output[table]
+        source, output = run.source[table], run.output[table]
         errors = reported[table]["row_errors"] or 0
         rows_in, rows_out = len(source), len(output)
         assert i4_rows.check_mask(table, rows_in, rows_out, 0, errors) == []
         assert reported[table]["rows_out"] == rows_out
-        blobs = base.inputs[f"{table}.csv"], base.files[f"{table}.csv"]
+        blobs = run.inputs[f"{table}.csv"], run.files[f"{table}.csv"]
         want, have = (
             [(name, kind_of([row[name] for row in rows])) for name in header(blob)]
             for blob, rows in zip(blobs, (source, output), strict=True)
@@ -219,6 +244,35 @@ def test_a_key_of_another_patient_is_found_at_its_row(base):
     output = {**base.output, "encounters": encounters}
     joins, strays = foreign_key_leaks(base.source, output), wrong_parents(base.source, output)
     assert (joins, strays) == ([], ["encounters/PATIENT/3"])
+
+
+def test_two_patients_with_one_masked_id_are_found(base):
+    first, second = (base.output["patients"][i]["Id"] for i in (0, 1))
+    output = {
+        table: [{c: first if v == second else v for c, v in row.items()} for row in rows]
+        for table, rows in base.output.items()
+    }
+    joins, strays = foreign_key_leaks(base.source, output), wrong_parents(base.source, output)
+    assert (joins, strays) == ([], [])
+    merged = merged_parents(base.source, output)
+    assert merged == ["patients/Id/1"]
+
+
+def _with_ssn(output: Data, ssns: dict[int, object]) -> Data:
+    patients = [{**row, "SSN": ssns.get(i, row["SSN"])} for i, row in enumerate(output["patients"])]
+    return {**output, "patients": patients}
+
+
+def test_one_erased_ssn_is_found_at_its_row(base):
+    erased = erased_cells(base.source, _with_ssn(base.output, {2: None}))
+    assert erased == ["patients/SSN/2"]
+
+
+def test_source_ssns_under_another_secret_are_found(other):
+    ssns = {i: row["SSN"] for i, row in enumerate(other.source["patients"])}
+    found = cell_leaks(other.source, _with_ssn(other.output, ssns))
+    rows = [(v.coordinate, v.kind) for v in found]
+    assert rows == [(f"patients/SSN/{i}", "same-row") for i in ssns]
 
 
 def _pass_the_ssn_through(project: Path) -> None:
@@ -297,10 +351,10 @@ def _zip_code(base: MaskRun) -> str:
 
 
 @pytest.mark.parametrize("pick", [_ascii_name, _accented_name, _zip_code])
+@pytest.mark.parametrize("write", [str, json.dumps], ids=["plain", "json"])
 @pytest.mark.parametrize("surface", ["stdout", "stderr"])
-def test_a_source_value_in_the_output_text_is_found(base, surface, pick):
-    text = f"row {pick(base)}"
-    leaky = replace(base, **{surface: json.dumps({"note": text}) if surface == "stdout" else text})
+def test_a_source_value_in_the_output_text_is_found(base, surface, write, pick):
+    leaky = replace(base, **{surface: write(f"row {pick(base)}")})
     found = capture_leaks(leaky, replaced_values(base.source))
     assert [v.surface for v in found] == [surface]
 

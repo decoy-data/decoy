@@ -145,15 +145,22 @@ def cell_leaks(source: Data, output: Data) -> list[Violation]:
     return [v for t in TABLES for v in i1_leaks.check_cells(t, RULES[t], source[t], output[t])]
 
 
+def erased_cells(source: Data, output: Data) -> list[str]:
+    """Replaced cells that had a value and came out null. I1 lets them pass: they leak nothing."""
+    return [
+        f"{table}/{column}/{i}"
+        for table in TABLES
+        for column, rule in RULES[table].items()
+        if rule.strategy != "passthrough"
+        for i, (before, after) in enumerate(zip(source[table], output[table], strict=True))
+        if before[column] is not None and after[column] is None
+    ]
+
+
 def replaced_values(source: Data) -> set[object]:
     """Every distinct non-null source value of a column that the configuration replaces."""
     replaced = [(t, c) for t in TABLES for c, r in RULES[t].items() if r.strategy != "passthrough"]
     return {row[c] for t, c in replaced for row in source[t]} - {None}
-
-
-def _decoded(text: str) -> str:
-    """A JSON document with its escapes undone. The CLI writes `é` as an escape, which hides a name."""
-    return json.dumps(json.loads(text), ensure_ascii=False)
 
 
 def capture_leaks(run: MaskRun, values: set[object]) -> list[Violation]:
@@ -161,10 +168,8 @@ def capture_leaks(run: MaskRun, values: set[object]) -> list[Violation]:
     Raises `NothingRead` when there is nothing to look for."""
     kinds = set(run.records)
     assert kinds == set(RECORD_SURFACES)
-    documents = {"stdout": run.stdout}
-    documents |= {surface: run.records[kind] for kind, surface in RECORD_SURFACES.items()}
-    texts = {surface: f"{text}\n{_decoded(text)}" for surface, text in documents.items()}
-    texts["stderr"] = run.stderr
+    texts = {"stdout": run.stdout, "stderr": run.stderr}
+    texts |= {surface: run.records[kind] for kind, surface in RECORD_SURFACES.items()}
     return i7_errors.check_text(texts, [], None, values)
 
 

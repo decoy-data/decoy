@@ -8,6 +8,7 @@ parameters and the I1 rules do not name the same entries.
 from __future__ import annotations
 
 import datetime
+import json
 from pathlib import Path
 
 import pytest
@@ -509,6 +510,17 @@ def test_a_zero_padded_identifier_is_found_where_counts_are_skipped() -> None:
     refusal = sweep.RefusalSet.build(["02138", "07"])
     assert refusal.found_in("zip 02138", numeric=False)
     assert not refusal.found_in("rows 2138, at 07:15", numeric=False)
+
+
+@pytest.mark.parametrize("surface", ["stdout", "stderr", "run-result-files"])
+@pytest.mark.parametrize("name", ["V\u00edctor493", "\U0001f600x", "Muoi890"])
+def test_a_json_escape_does_not_hide_a_scalar(surface: str, name: str) -> None:
+    refusal = sweep.RefusalSet.build([name])
+    text = "warning: " + json.dumps({"note": f"row\n{name}"})
+    leaks = sweep.sweep({"x": (surface, text.encode())}, [], REGISTRY, refusal)
+    assert [leak.surface for leak in leaks] == [surface]
+    other = json.dumps({"note": "row\nNobody", "path": "C:\\temp\\u12"})
+    assert sweep.sweep({"x": (surface, other.encode())}, [], REGISTRY, refusal) == []
 
 
 # V1-3: the stored refusal set is versioned and strictly read.

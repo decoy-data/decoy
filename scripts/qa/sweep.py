@@ -53,6 +53,8 @@ _NUMBER = re.compile(r"[+-]?\d+(?:\.\d+)?")
 # A zero-padded number of three or more digits (a ZIP code such as `02138`) is an identifier. No row
 # count is written that way, and a two-digit one can be part of a date or a time.
 _PADDED = re.compile(r"0\d{2,}")
+# The escapes of a JSON string. A writer that keeps to ASCII turns `é` into one, which hides a name.
+_ESCAPE = re.compile(r"(?:\\u[0-9a-fA-F]{4})+|\\[\"\\/bfnrt]")
 _SALT_BYTES = 16
 REFUSAL_VERSION = 1
 
@@ -143,6 +145,17 @@ def canonical(value: object) -> str:
     if isinstance(value, datetime.date | datetime.datetime):
         return value.isoformat()
     return " ".join(unicodedata.normalize("NFC", str(value)).split())
+
+
+def unescaped(text: str) -> str:
+    """`text` with its JSON string escapes undone, wherever they stand: a log line can hold a piece
+    of a document. A pair of surrogates becomes its one character."""
+
+    def plain(match: re.Match[str]) -> str:
+        decoded = json.loads(f'"{match.group()}"')
+        return decoded.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+
+    return _ESCAPE.sub(plain, text)
 
 
 def words(text: str) -> list[str]:
@@ -335,13 +348,15 @@ def _needles_only(
 def _needles_and_scalars(
     surface: Surface, name: str, blob: bytes, needles: Sequence[bytes], sets: list[RefusalSet]
 ) -> list[Leak]:
-    """`needles`: needles in the bytes, and refusal-set scalars in the text."""
+    """`needles`: needles in the bytes, and refusal-set scalars in the text as it stands or with
+    its JSON escapes undone."""
     leaks = _needles_only(surface, name, blob, needles, sets)
     text = blob.decode("utf-8", "replace")
+    forms = {text, unescaped(text)}
     return leaks + [
         Leak(surface.id, name, f"s{i}")
         for i, r in enumerate(sets)
-        if r.found_in(text, numeric=surface.numeric_matches)
+        if any(r.found_in(form, numeric=surface.numeric_matches) for form in forms)
     ]
 
 
