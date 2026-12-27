@@ -22,7 +22,6 @@ route = [
   { workflow = "ci.yml", job = "ci-template-lint", gates = ["ci-tools", "tool-binary"] },
   { workflow = "hygiene.yml", job = "hygiene", gates = ["lock-env"] },
   { workflow = "release-smoke.yml", job = "fresh-install", gates = ["lock-env", "constrained-wheel", "drift-canary"] },
-  { workflow = "regen-diagrams.yml", job = "regenerate", gates = ["lock-env"] },
   { workflow = "release.yml", job = "preflight", gates = ["lock-env"] },
   { workflow = "release.yml", job = "build", gates = ["lock-env", "release-locks"] },
   { workflow = "release.yml", job = "sign", gates = ["lock-env"] },
@@ -55,12 +54,6 @@ job = "fresh-install"
 step = "Install engine and wheel unconstrained (weekly drift canary)"
 event = "schedule"
 reason = "the weekly run resolves today's index on purpose, to see transitive-dependency drift before a release"
-
-[[write_scope]]
-workflow = "regen-diagrams.yml"
-job = ""
-scopes = ["contents"]
-reason = "commit regenerated SVGs to main"
 
 [[write_scope]]
 workflow = "release.yml"
