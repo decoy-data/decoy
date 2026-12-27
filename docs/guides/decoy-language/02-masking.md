@@ -122,9 +122,8 @@ decoy run pipeline.decoy --mask-secret env:DECOY_MASK_SECRET
 Or name it in the file with `secret ref("env:DECOY_MASK_SECRET")` and run without the flag. Give
 the reference in the file or on the command line, not both. See `decoy explain keys`.
 
-The same secret, namespace and strategy settings give the same masked values in every run of one
-engine version. Engine 0.28.24 changes the masked output of every keyed strategy except `hash`
-once. See [Masked values across engine versions](../../install.md#masked-values-across-engine-versions).
+The same pipeline, mask secret and input give the same masked values in every run of one engine
+version. Engine 0.28.24 changes keyed masked output once; `hash` values stay the same. See [Masked values across engine versions](../../install.md#masked-values-across-engine-versions).
 
 ### Options that a rule accepts
 

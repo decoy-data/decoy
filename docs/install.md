@@ -217,12 +217,14 @@ a killed process leaves either the old or the new runtime live. Power-loss durab
 
 ### Masked values across engine versions
 
-Engine 0.28.24 changes the masked output of every keyed strategy except `hash` once. The mask
-secret and the pipeline stay as they are.
+Engine 0.28.24 changes keyed masked output once; `hash` values stay the same. It also changes
+masked dates and the handling of values that are not ZIP codes. The mask secret and the pipeline
+stay as they are.
 
 - **Joins on a hashed key keep working.** `hash` gives the same values as before.
-- **Other masked columns no longer match files that an earlier build masked.** To join old and new
-  rows on such a column, mask the source again with the new build, parent and child tables together.
+- **A column whose output changes no longer matches files that an earlier build masked.** To join
+  old and new rows on it, mask the source again with the new build, parent and child tables
+  together.
 - **Vault files stay valid.** `decoy unmask --vault` and `decoy detokenize` read a vault that an
   earlier build wrote.
 - **Unmask an `fpe` column with the build that masked it.** Do this before you upgrade, or roll back

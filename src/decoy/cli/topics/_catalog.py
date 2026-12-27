@@ -239,7 +239,7 @@ def build_topics(transforms_body: Callable[[], str]) -> dict[str, Topic]:
                 "from the masked output and treat it as sensitive -- together they\n"
                 "re-identify every vaulted value. FPE columns are reversible on their own and do not use\n"
                 "the vault. Unmask an FPE column with the build that masked it: engine 0.28.24\n"
-                "changed the masked output of every keyed strategy except hash once.\n\n"
+                "changes keyed masked output once; hash values stay the same.\n\n"
                 "The file is `decoy-vault/v3`. Its header (format, key version, entry\n"
                 "count) is bound into every encrypted segment, so editing the header, or\n"
                 "reordering, dropping or splicing segments, is refused with exit 3 and\n"
