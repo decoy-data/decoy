@@ -61,11 +61,12 @@ tables:
         strategy: faker
         provider: person_last_name
 
-      # B: Street, city, and ZIP. The ZIP rule keeps the first three digits unless
-      # the prefix is on the engine's list of areas with fewer than 20,000 people.
-      # A listed prefix becomes the state when at least 20,000 input rows share
-      # that state, else nothing. The regulation asks for 000 in those areas, and
-      # a ZIP that lost its leading zero is read wrongly: check your data.
+      # B: Street, city, and ZIP. The ZIP rule keeps the first three digits, except
+      # for the prefixes on the engine's fixed list of small areas. A listed prefix
+      # becomes the state when at least 20,000 input rows share that state, else
+      # nothing. The regulation looks at current Census data and asks for 000 where
+      # an area has 20,000 people or fewer, so compare the list with that data.
+      # A ZIP that lost its leading zero is read wrongly: check your data.
       - name: street
         strategy: faker
         provider: address_street
