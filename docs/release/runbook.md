@@ -103,13 +103,19 @@ Do this once before the first release. It publishes nothing.
    place of `v0.1.0` in each command. In step 4, get the digest and stop there: do not run the
    release gates. The engine certifies no test version, so the private fit in that bundle refuses.
 2. Open **Actions > release > Run workflow**. Branch: `main`. Mode: `publish`. Version: `0.1.0rc1`.
-   Fill in `run_id` and `sums_sha256` with the run number and the digest of step 1. You must see
+   In `run_id`, write the last number in the web address of the tag run, not the short number after
+   `#` on its page. In `sums_sha256`, write the digest of step 1. You must see
    `verify-set` pass. Then you must see `prepare` stop with `publish_prerelease_refused`. A test
    version is never published, and this run does not ask for an approval.
-3. After that, click **Re-run all jobs** on the tag run once. Write in the table below what the
-   second upload does. The expected result is a failure, because a file with that name exists. A
-   failed second attempt makes the whole run red, and a red run cannot be published. So never do
-   this on the tag run of a real release.
+3. After that, click **Re-run all jobs** on the tag run once, and look at the uploads of the `build`
+   jobs. GitHub does not say clearly what happens to a file whose name exists, so both results are
+   possible. Write the one that you see in the table below.
+   - An upload fails. The whole run is then red, and a red run cannot be published.
+   - The uploads work, and `sign` asks for an approval. Reject it. You have the answer, and the run
+     becomes red.
+
+   Never do this on the tag run of a real release.
+
    Then merge a change that sets the five lines of step 1 back to `0.1.0`. It must be on `main`
    before you push `v0.1.0`.
 4. Try the GitHub release commands in a new private scratch repository. The script makes a repository
@@ -142,9 +148,10 @@ gh repo archive "$repo" --yes
    `same file`, and at the end `"isDraft":false`. If a command says `release not found`, stop: the
    release tool depends on finding a draft by its tag.
 5. Try the website access of the App. The commands need a private key file of the App, and GitHub
-   shows a key only once. If you deleted the file, open the settings page of the App and click
-   **Generate a private key**. An App can have more than one key, so the one in the `native-release`
-   Environment stays valid. Run the commands on your own machine in a new terminal window. They push
+   gives a key only once. If you deleted the file, make a second key: open the settings page of the
+   App, then **Credentials > Key pairs > New key**. On an older page the button is **Generate a
+   private key**. An App can have more than one key, so the one in the `native-release` Environment
+   stays valid. Run the commands on your own machine in a new terminal window. They push
    one test branch and open one test pull request from a folder that is not a repository, as the
    release does.
 
@@ -206,7 +213,9 @@ git fetch --no-tags origin +main:refs/release-check/main +refs/tags/v0.1.0:refs/
 3. When the three `build` jobs are green, approve `sign`. You must see the whole run green, with
    the files `release-set` and `evidence-channel` at the bottom of its page. If a job is red, go to
    "A red tag run".
-4. Get the approved digest. The run number is the last number in the web address of the run.
+4. Get the approved digest. The run number is the last number in the web address of the run, not the
+   short number after `#` on its page. If the folder `release-set` exists from an earlier run, delete
+   it first. Old files in it make the download or the release gates fail.
 
 ```
 gh run download RUN_NUMBER --repo decoy-data/decoy --name release-set --dir release-set
