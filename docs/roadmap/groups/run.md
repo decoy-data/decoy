@@ -12,7 +12,11 @@ Blocks the 0.1.0 release.
 
 Engine fast-path gaps close in 0.1.0 (decided 2026-11-22). Every masking strategy and generation provider runs its fastest path by default in V1; pandas is not a shipped default. The named pandas exceptions in 0.1.0 are shuffle, geo_generalize, joint_mask, nested, tokenize, formula, derived, derived_aggregate, grouped_series and windowed_date (the last five added, decided 2026-12-02). They show on the run card and in the docs.
 
-No 0.1.0 row is open. Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md).
+| # | Item | Repo | State | Branch, plan or handoff | After |
+|---|---|---|---|---|---|
+| CELL-ERROR-CODE | A cell that cannot be read ends with the same reason code on every route, with and without the native companion (added 2026-12-27 for 0.1.0) | engine | OPEN | plan not written | |
+
+Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md).
 
 ## Later (1.x)
 
