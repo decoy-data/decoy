@@ -98,8 +98,10 @@ written. The ones used most:
 
 ### Keyed rules need a mask secret
 
-`faker`, `hash`, `fpe`, `date_shift` and `tokenize` key their output with a mask secret. A run with
-none stops before it reads data, with `keyed_strategy_requires_secret`. Make a secret and pass it:
+Many rules key their output with a mask secret. Examples are `faker`, `categorical`, `shuffle`,
+`hash`, `fpe`, `date_shift` and `tokenize`. `deterministic` and `vaulted` also make a rule keyed.
+`redact` and `truncate` need no secret. A run that needs one and has none stops before it reads
+data, with `keyed_strategy_requires_secret`. Make a secret and pass it:
 
 ```decoy
 decoy 1
@@ -196,3 +198,6 @@ values, use a `generate` block ([page 4](04-generating.md)).
 | `fixed_width("people.txt", layout: {...})` | A fixed-width file |
 | `s3("bucket", "path/people.parquet", credentials: "name")` | An object on S3 |
 | `gcs("bucket", "path/people.csv")` | An object on Google Cloud Storage. For `s3` and `gcs` the name ends in `.csv` or `.parquet`, or the call says `format: csv` |
+
+The language accepts `s3` and `gcs`, but `decoy run` refuses them as a source or target in this
+release. `decoy validate` can pass a file that `decoy run` then refuses.
