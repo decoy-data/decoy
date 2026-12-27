@@ -22,7 +22,7 @@ permissions:
   contents: read
 
 env:
-  DECOY_EXPECTED_VERSION: "0.1.0rc1"
+  DECOY_EXPECTED_VERSION: "0.1.0"
 
 jobs:
   decoy-ci:
