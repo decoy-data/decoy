@@ -96,7 +96,7 @@ def test_perturbed_dates_differ_and_stay_in_their_bucket(bucket: str):
 def test_text_mask_defaults_leave_no_source_date_in_the_text():
     """text_mask with no options leaves neither of a sentence's dates in it.
 
-    This does not cover shifting the date spans: the option names for that are not documented.
+    It has no detector for a date in free text, so its default blanks the words it does not know.
     """
     born, seen = _dates(500, 70), _dates(500, 71)
     source = [f"born {a}, seen {b}" for a, b in zip(born, seen, strict=True)]
