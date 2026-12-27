@@ -80,10 +80,15 @@ def test_decoy_body_is_the_twin_file_read_through_the_package(name: str) -> None
 
 @pytest.mark.parametrize("name", _NAMES)
 def test_a_keyed_twin_carries_the_secret_guidance_in_its_header(name: str) -> None:
-    """The header says what the YAML twin says, in the `.decoy` spelling, and only when keyed."""
+    """The header starts with what the YAML twin says, in the `.decoy` spelling, and only when keyed.
+
+    Template-specific notes precede the program so its body stays byte-identical to converted YAML.
+    """
     header, program = split_header(_twin(name))
     if _keyed(name):
-        assert header == _mask_secret_guidance.DECOY_COMMENT
+        assert header.startswith(_mask_secret_guidance.DECOY_COMMENT)
+        note = header.removeprefix(_mask_secret_guidance.DECOY_COMMENT)
+        assert bool(note) == (name == "hipaa")
     else:
         assert header == ""
     assert program.startswith("decoy 1\n")

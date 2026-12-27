@@ -7,6 +7,30 @@
 # To read a file instead, change the `secret ref("env:DECOY_MASK_SECRET")` line to "file:/PATH".
 # `--mask-secret` and a declared reference are refused together: remove the reference
 # first to pass the flag. See `decoy explain keys`.
+#
+# HIPAA identifiers provides example masking rules for 21 patient-data columns.
+# Review your data for additional identifiers listed in 45 CFR 164.514(b)(2).
+# It does not meet Safe Harbor as written: dates keep a shifted day and month,
+# and ages over 89 are not grouped. It is not a Safe Harbor certification.
+#
+# ZIP: the rule keeps the first three digits, except for the prefixes on the engine's
+# fixed list of small areas. A listed prefix becomes the state when at least 20,000
+# input rows share that state, else nothing. The regulation looks at current Census
+# data and asks for 000 where an area has 20,000 people or fewer, so compare the list
+# with that data. A ZIP that lost its leading zero is read wrongly: check your data.
+#
+# Dates: every date is shifted, not reduced to the year. All dates of one patient
+# move by the same number of days (group_by: mrn), so stays keep their length.
+# Every patient needs one stable mrn: a row with an empty mrn is shifted by its
+# own date, and a patient with two different mrn values counts as two patients.
+# Someone who can match one original date to its masked date can recover the
+# other original dates shifted with the same patient offset.
+# If your patient id column has another name, give that column a rule here and
+# name it in group_by.
+# If your file has no patient ID column, remove the `mrn` column rule and
+# `group_by` from all three date rules. Each date then shifts by its own value,
+# so stay lengths and date order can change.
+# Set the format in date(...) to the one your dates use (strptime, e.g. %m/%d/%Y).
 decoy 1
 
 pipeline {
@@ -17,8 +41,8 @@ pipeline {
     last_name      : faker(person_last_name)
     street         : faker(address_street)
     city           : faker(address_city)
-    zip            : geo_generalize(type: zip, cascade: [zip5, zip3, state, suppress], k_threshold: 20000)
-    dob, admission_date, discharge_date as date("%Y-%m-%d") : date_shift(min_days: -30, max_days: 30) in patient_dates
+    zip            : geo_generalize(type: zip, cascade: [zip3, state, suppress], k_threshold: 20000)
+    dob, admission_date, discharge_date as date("%Y-%m-%d") : date_shift(min_days: -30, max_days: 30, group_by: mrn) in patient_dates
     phone, fax     : faker(person_phone)
     email          : faker(person_email)
     ssn            : fpe(charset: digits) in ssn_identity
