@@ -18,7 +18,13 @@ from decoy.cli._sources import (
 )
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.gate import config_failure_text
-from decoy.cli.io import pipeline_option, report_dest, resolve_pipeline
+from decoy.cli.io import (
+    Phrase,
+    pipeline_option,
+    refuse_output_on_input,
+    report_dest,
+    resolve_pipeline,
+)
 from decoy.cli.report._identity import source_identity_findings
 from decoy.cli.report._shared import _write_out
 from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text
@@ -165,6 +171,12 @@ def _integrity(
         raise typer.Exit(code=EXIT_INPUT)
     ref = resolve_pipeline(config, state, "report integrity")
     config_path = ref.yaml if ref else None
+    refuse_output_on_input(
+        out,
+        (Phrase.INPUT_FILE, masked),
+        (Phrase.INPUT_FILE, source),
+        pipelines=(config_path,),
+    )
     masked_str = str(masked)
     source_str = str(source)
 

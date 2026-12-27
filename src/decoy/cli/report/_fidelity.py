@@ -20,7 +20,13 @@ from decoy.cli._sources import (
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, exit_code_for
 from decoy.cli.gate import config_failure_text
 from decoy.cli.gen import parse_joint_pairs
-from decoy.cli.io import pipeline_option, report_dest, resolve_pipeline
+from decoy.cli.io import (
+    Phrase,
+    pipeline_option,
+    refuse_output_on_input,
+    report_dest,
+    resolve_pipeline,
+)
 from decoy.cli.report._shared import _write_out
 from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text
 from decoy.ui.output import (
@@ -295,6 +301,13 @@ def _fidelity(
         raise typer.Exit(code=EXIT_INPUT)
     ref = resolve_pipeline(pipeline_config, state, "report fidelity")
     pipeline_path = ref.yaml if ref else None
+    refuse_output_on_input(
+        report_out,
+        (Phrase.INPUT_FILE, source),
+        (Phrase.INPUT_FILE, output),
+        (Phrase.INPUT_FILE, policy),
+        pipelines=(pipeline_path,),
+    )
 
     def _emit_error(message: SafeText | FallbackText, *, code: str | None = None) -> None:
         emit_error(

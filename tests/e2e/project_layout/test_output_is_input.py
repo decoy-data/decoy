@@ -1,0 +1,239 @@
+"""A typed output that is a file the command reads is refused.
+
+`unmask`, `detokenize`, `report render|show|integrity|fidelity`, `validate compile`, `fit` and
+`ci check` refuse with `layout.output_path_is_source` before anything is written or a key is
+read. "Same file" is the rule of a run: spelling, `..`, symlinks, hard links and case folding
+where the disk folds.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+import pandas as pd
+import pytest
+import yaml
+from typer.testing import CliRunner
+
+from decoy.__main__ import app
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
+
+runner = CliRunner()
+CODE = "layout.output_path_is_source"
+posix_only = pytest.mark.skipif(sys.platform == "win32", reason="symlinks need POSIX here")
+SOURCE = "card,email\n4111111111111111,a@example.com\n4222222222222,b@example.com\n"
+
+
+def _pipeline(columns: list[dict], target: Path, secret: str) -> str:
+    return yaml.safe_dump(
+        {
+            "version": 2,
+            "global_settings": {"seed": 3, "mask_secret_ref": secret},
+            "sources": {
+                "a": {"type": "file", "path": "in.csv", "format": "csv", "has_header": True}
+            },
+            "tables": [{"name": "a", "columns": columns}],
+            "targets": {"a": {"type": "file", "format": "csv", "path": str(target)}},
+        }
+    )
+
+
+def _ok(*args: str) -> None:
+    result = runner.invoke(app, list(args))
+    assert result.exit_code == EXIT_OK, result.output
+
+
+@pytest.fixture
+def work(tmp_path: Path, monkeypatch, mask_secret) -> Path:
+    """A folder with a source, a masking and a tokenize pipeline, and what their runs write."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "in.csv").write_text(SOURCE, encoding="utf-8")
+    fpe = {"charset": "digits"}
+    mask = [
+        {"name": "card", "strategy": "fpe", "namespace": "n", "provider_config": fpe},
+        {"name": "email", "strategy": "redact", "vault": True, "namespace": "m"},
+    ]
+    token = [
+        {"name": "card", "strategy": "passthrough"},
+        {"name": "email", "strategy": "tokenize", "namespace": "e"},
+    ]
+    (tmp_path / "p.yaml").write_text(
+        _pipeline(mask, tmp_path / "masked.csv", mask_secret), encoding="utf-8"
+    )
+    (tmp_path / "t.yaml").write_text(
+        _pipeline(token, tmp_path / "tok.csv", mask_secret), encoding="utf-8"
+    )
+    (tmp_path / "policy.yaml").write_text("mode: report\n", encoding="utf-8")
+    (tmp_path / "old.csv").write_text("kept\n", encoding="utf-8")
+    _ok("run", "p.yaml", "--vault", "v.bin", "--evidence-out", "ev.json")
+    _ok("tokenize", "t.yaml", "--vault", "tok.db")
+    (tmp_path / ".decoy-ci.yaml").write_text(
+        "schema_version: decoy-ci/v1\npipelines: [{id: a, path: p.yaml}]\n", encoding="utf-8"
+    )
+    return tmp_path
+
+
+def _tree(root: Path) -> dict[str, bytes]:
+    return {str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+UNMASK = ["unmask", "p.yaml", "masked.csv", "--vault", "v.bin"]
+DETOK = ["detokenize", "t.yaml", "tok.csv", "--vault", "tok.db"]
+INTEGRITY = ["report", "integrity", "masked.csv", "--source", "in.csv", "--config", "p.yaml"]
+FIDELITY = ["report", "fidelity", "in.csv", "masked.csv", "--config", "p.yaml"]
+FIDELITY += ["--policy", "policy.yaml"]
+COMPILE = ["validate", "compile", "p.yaml"]
+FIT = ["fit", "in.csv", "--integer", "card", "--text", "email"]
+CI = ["ci", "check", "--context", "pre-commit"]
+
+REFUSED = [
+    *[(UNMASK, name) for name in ("masked.csv", "in.csv", "v.bin", "p.yaml")],
+    *[(DETOK, name) for name in ("tok.csv", "in.csv", "tok.db", "t.yaml")],
+    (["report", "render", "ev.json"], "ev.json"),
+    (["report", "show", "ev.json", "--format", "html"], "ev.json"),
+    *[(INTEGRITY, name) for name in ("masked.csv", "in.csv", "p.yaml")],
+    *[(FIDELITY, name) for name in ("in.csv", "masked.csv", "p.yaml", "policy.yaml")],
+    (COMPILE, "p.yaml"),
+    (COMPILE, "in.csv"),
+    (FIT, "in.csv"),
+    *[(CI, name) for name in (".decoy-ci.yaml", "p.yaml", "in.csv")],
+]
+
+
+def _refused(root: Path, args: list[str], output: str) -> None:
+    before = _tree(root)
+    result = runner.invoke(app, [*args, "--output", output])
+    assert result.exit_code == EXIT_INPUT, result.output
+    flat = "".join(result.output.split())
+    assert CODE in flat, result.output
+    assert "--output" in flat
+    assert "example.com" not in result.output
+    assert _tree(root) == before
+
+
+@pytest.mark.parametrize(("args", "name"), REFUSED, ids=lambda v: v if isinstance(v, str) else v[0])
+def test_an_output_on_an_input_is_refused(work: Path, args: list[str], name: str) -> None:
+    _refused(work, args, name)
+
+
+def _spelling(root: Path, name: str, kind: str) -> str:
+    """Another name for the file `name` in `root`."""
+    file = root / name
+    if kind == "absolute":
+        return str(file)
+    if kind == "dotdot":
+        (root / "sub").mkdir()
+        return str(Path("sub") / ".." / name)
+    if kind == "symlink":
+        (root / "link.csv").symlink_to(file)
+        return "link.csv"
+    if kind == "folder-symlink":
+        (root / "alias").symlink_to(root, target_is_directory=True)
+        return str(Path("alias") / name)
+    if kind == "hardlink":
+        os.link(file, root / "hard.csv")
+        return "hard.csv"
+    assert kind == "case"
+    if not (root / name.upper()).exists():
+        pytest.skip("the disk tells letter case apart")
+    return name.upper()
+
+
+@posix_only
+@pytest.mark.parametrize("name", ["masked.csv", "in.csv", "v.bin", "p.yaml"])
+@pytest.mark.parametrize(
+    "kind", ["absolute", "dotdot", "symlink", "folder-symlink", "hardlink", "case"]
+)
+def test_unmask_refuses_another_spelling_of_an_input(work: Path, name: str, kind: str) -> None:
+    _refused(work, UNMASK, _spelling(work, name, kind))
+
+
+def test_unmask_refuses_before_a_key_is_read(work: Path, monkeypatch) -> None:
+    def _no_key(*_args, **_kwargs):
+        raise AssertionError("a key was read before the refusal")
+
+    monkeypatch.setattr("decoy._mask_secret.admitted_key_provider", _no_key)
+    monkeypatch.setattr("decoy.cli.unmask.read_file", _no_key)
+    _refused(work, UNMASK, "in.csv")
+
+
+def test_unmask_refuses_a_default_output_that_is_a_source(work: Path) -> None:
+    (work / "in.csv").rename(work / "masked.unmasked.csv")
+    text = (work / "p.yaml").read_text(encoding="utf-8")
+    (work / "p.yaml").write_text(text.replace("in.csv", "masked.unmasked.csv"), encoding="utf-8")
+    before = _tree(work)
+    result = runner.invoke(app, UNMASK)
+    assert result.exit_code == EXIT_INPUT, result.output
+    assert CODE in "".join(result.output.split())
+    assert _tree(work) == before
+
+
+def test_the_json_refusal_carries_the_code(work: Path) -> None:
+    result = runner.invoke(app, [*UNMASK, "--output", "in.csv", "--json"])
+    assert result.exit_code == EXIT_INPUT, result.output
+    assert CODE in result.output
+    assert "sources.a.path" in result.output
+
+
+LEGAL = [UNMASK, DETOK, ["report", "render", "ev.json"], INTEGRITY, FIDELITY, COMPILE, FIT, CI]
+LEGAL.append(["report", "show", "ev.json", "--format", "html"])
+
+
+@pytest.mark.parametrize("output", ["new.csv", "old.csv"])
+@pytest.mark.parametrize("args", LEGAL, ids=lambda v: " ".join(v[:2]))
+def test_a_new_file_and_an_unrelated_file_are_written(
+    work: Path, args: list[str], output: str
+) -> None:
+    before = _tree(work)
+    result = runner.invoke(app, [*args, "--output", output])
+    assert CODE not in "".join(result.output.split()), result.output
+    after = _tree(work)
+    assert after[output] != before.get(output), result.output
+    assert {k: after[k] for k in before if k != output} == {
+        k: v for k, v in before.items() if k != output
+    }
+
+
+def test_ci_check_writes_to_stdout(work: Path) -> None:
+    result = runner.invoke(app, [*CI, "--output", "-"])
+    assert CODE not in result.output
+    assert "decoy-ci-report/v1" in result.output
+
+
+def test_ci_check_refuses_a_debug_log_on_a_pipeline(work: Path) -> None:
+    before = _tree(work)
+    result = runner.invoke(app, [*CI, "--unsafe-debug-log", "p.yaml"])
+    assert result.exit_code == EXIT_INPUT, result.output
+    assert CODE in "".join(result.output.split())
+    assert _tree(work) == before
+
+
+def test_tokenize_refuses_a_vault_that_is_an_input(work: Path) -> None:
+    for name in ("in.csv", "t.yaml"):
+        before = _tree(work)
+        result = runner.invoke(app, ["tokenize", "t.yaml", "--vault", name])
+        assert result.exit_code == EXIT_INPUT, result.output
+        assert "layout.output_path_collision" in "".join(result.output.split())
+        assert _tree(work) == before
+
+
+@pytest.mark.parametrize("name", ["in.csv", "p.yaml"])
+def test_subset_writes_nothing_over_an_input(work: Path, name: str) -> None:
+    subset = yaml.safe_load((work / "p.yaml").read_text(encoding="utf-8"))
+    pd.read_csv(work / "in.csv", dtype=str).to_parquet(work / "in.parquet")
+    subset["sources"]["a"] = {"type": "file", "path": "in.parquet", "format": "parquet"}
+    subset["targets"]["a"] = {"type": "file", "format": "parquet", "path": "out.parquet"}
+    subset["tables"][0]["columns"] = [
+        {"name": n, "strategy": "passthrough"} for n in ("card", "email")
+    ]
+    subset["subset"] = {
+        "seeds": [{"table": "a", "mode": "sample", "key_columns": ["card"], "count": 1}]
+    }
+    (work / "s.yaml").write_text(yaml.safe_dump(subset), encoding="utf-8")
+    before = _tree(work)
+    for output in (name, "in.parquet", "s.yaml", "."):
+        result = runner.invoke(app, ["subset", "s.yaml", "--output", output])
+        assert result.exit_code != EXIT_OK, result.output
+        assert _tree(work) == before

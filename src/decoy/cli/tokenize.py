@@ -43,6 +43,7 @@ from decoy.cli.io import (
     LayoutError,
     NotDelivered,
     OutputPlacement,
+    Phrase,
     RunLayout,
     TargetFormatError,
     TargetTableMissingError,
@@ -57,6 +58,7 @@ from decoy.cli.io import (
     pipeline_argument,
     quiet_hooks,
     refuse_missing_targets,
+    refuse_output_on_input,
     resolve_pipeline,
     side_file_default,
     write_private_table,
@@ -522,6 +524,13 @@ def detokenize(
     if _slot_problem is not None:
         _emit_error(_slot_problem)
         raise typer.Exit(code=EXIT_INPUT)
+
+    refuse_output_on_input(
+        output,
+        (Phrase.INPUT_FILE, tokenized),
+        (Phrase.VAULT, vault),
+        pipelines=(config_path,),
+    )
 
     from decoy_engine import parse_pipeline_config
     from decoy_engine.config import PipelineConfigError

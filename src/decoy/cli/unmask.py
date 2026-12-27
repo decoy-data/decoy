@@ -26,12 +26,14 @@ from decoy.cli._sources import read_file, refusal_message
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.extras import refusal_text, secret_refusal_text
 from decoy.cli.io import (
+    Phrase,
     TargetFormatError,
     check_output_path,
     format_for_path,
     input_format,
     owning_pipeline,
     pipeline_argument,
+    refuse_output_on_input,
     resolve_pipeline,
     side_file_default,
     write_private_table,
@@ -166,6 +168,14 @@ def unmask(
         _emit_error(exc.shown)
         raise typer.Exit(code=EXIT_INPUT)
 
+    out_path = output if output is not None else side_file_default("unmasked", masked)
+    refuse_output_on_input(
+        out_path,
+        (Phrase.INPUT_FILE, masked),
+        (Phrase.VAULT, vault),
+        pipelines=(config_path,),
+    )
+
     if output is not None:
         try:
             check_output_path(output)
@@ -274,7 +284,6 @@ def unmask(
         _emit_error(vault_text.unmask_failed(exc))
         raise typer.Exit(code=EXIT_RUNTIME)
 
-    out_path = output if output is not None else side_file_default("unmasked", masked)
     try:
         write_private_table(result.outputs[target_table], format_for_path(out_path), out_path)
     except AtomicWriteError as exc:

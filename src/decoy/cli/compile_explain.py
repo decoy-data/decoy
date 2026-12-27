@@ -55,7 +55,7 @@ from decoy._safe_messages import (
 from decoy._safe_slots import path_slot
 from decoy.cli import gen
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
-from decoy.cli.io import pipeline_argument, resolve_pipeline
+from decoy.cli.io import Phrase, pipeline_argument, refuse_output_on_input, resolve_pipeline
 from decoy.cli.lang import keep_note
 from decoy.ui.output import OutputMode, emit_error, emit_json, error_context, setup_output
 from decoy.ui.summary import column_draw, column_namespace
@@ -182,6 +182,7 @@ def compile(
 
     state = setup_output(json_, quiet, verbose)
     config_path = resolve_pipeline(config, state, "validate compile").yaml
+    refuse_output_on_input(out, (Phrase.INPUT_FILE, profile_path), pipelines=(config_path,))
 
     if out_format not in ("yaml", "json"):
         _simple_error(state, config_path, _text_format())
