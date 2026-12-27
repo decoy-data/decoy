@@ -51,6 +51,14 @@ pipeline {
 | `delivery(strict)` | All tables are written, or none |
 | `namespace <name> for table.column, ...` | Declares a namespace for columns outright |
 
+## Check the output
+
+`scan after(regex, integrity: true)` scans the output of the run. A `keep` column that still matches a detector counts as a warning in the `Post-scan` line, and the report file says so. If you mean to keep that column, confirm it in the statement:
+
+```decoy
+scan after(integrity: true, dismissed: [{table: people, column: ssn, detector_id: ssn, source: regex, strategy: passthrough}])
+```
+
 ## Scan before the run
 
 `scan before(regex)` makes `decoy run` scan each source that a `mask` table reads, before any masking. The scan reads a sample of the head of each source. It flags columns that look like personal data, then checks each flagged column against your rules. A flagged column is a finding when it has no rule, when its rule is `keep` (passthrough), or when its rule has a `when` condition (`redact when country == 'US'`). A flagged column needs no rule when no column of that name is left after all of the table's transforms. If a later transform makes a new column with the same name, the scan checks that column.
