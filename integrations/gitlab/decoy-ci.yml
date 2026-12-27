@@ -20,7 +20,7 @@
 # comment, and this file does not configure any GitLab report type.
 .decoy-ci-check:
   variables:
-    DECOY_EXPECTED_VERSION: "0.1.0"
+    DECOY_EXPECTED_VERSION: "0.1.0rc1"
   script:
     - |
       command -v decoy >/dev/null || { echo "decoy is not installed on this runner" >&2; exit 1; }
