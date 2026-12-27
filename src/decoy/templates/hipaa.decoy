@@ -13,6 +13,12 @@
 # It does not meet Safe Harbor as written: dates keep a shifted day and month,
 # and ages over 89 are not grouped. It is not a Safe Harbor certification.
 #
+# ZIP: the rule keeps the first three digits unless the prefix is on the engine's
+# list of areas with fewer than 20,000 people. A listed prefix becomes the state
+# when at least 20,000 input rows share that state, else nothing. The regulation
+# asks for 000 in those areas, and a ZIP that lost its leading zero is read
+# wrongly: check your data.
+#
 # Dates: every date is shifted, not reduced to the year. All dates of one patient
 # move by the same number of days (group_by: mrn), so stays keep their length.
 # Every patient needs one stable mrn: a row with an empty mrn is shifted by its
@@ -35,7 +41,7 @@ pipeline {
     last_name      : faker(person_last_name)
     street         : faker(address_street)
     city           : faker(address_city)
-    zip            : geo_generalize(type: zip, cascade: [zip5, zip3, state, suppress], k_threshold: 20000)
+    zip            : geo_generalize(type: zip, cascade: [zip3, state, suppress], k_threshold: 20000)
     dob, admission_date, discharge_date as date("%Y-%m-%d") : date_shift(min_days: -30, max_days: 30, group_by: mrn) in patient_dates
     phone, fax     : faker(person_phone)
     email          : faker(person_email)

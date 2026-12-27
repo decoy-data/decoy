@@ -10,7 +10,8 @@
 # Strategies are derived from the engine's `hipaa` disguise
 # (decoy_engine/disguises/hipaa.yaml, version 2026-06-29) -- the canonical
 # legal-correspondence artifact -- and a drift-guard test fails if this
-# template falls out of step with it.
+# template falls out of step with it. The ZIP rule here is stricter than the
+# disguise's: it never keeps five digits.
 #
 # Identifier coverage notes:
 #   Add rules for photo references and other unique identifiers present in
@@ -60,11 +61,11 @@ tables:
         strategy: faker
         provider: person_last_name
 
-      # B: Geographic subdivisions smaller than a state. ZIP uses the
-      # HIPAA Safe Harbor cascade (45 CFR 164.514(b)(2)(i)(B)): zip5 ->
-      # zip3 (skipping HHS-restricted prefixes where population < 20000)
-      # -> state -> suppress. k_threshold: 20000 matches the Safe Harbor
-      # population floor.
+      # B: Street, city, and ZIP. The ZIP rule keeps the first three digits unless
+      # the prefix is on the engine's list of areas with fewer than 20,000 people.
+      # A listed prefix becomes the state when at least 20,000 input rows share
+      # that state, else nothing. The regulation asks for 000 in those areas, and
+      # a ZIP that lost its leading zero is read wrongly: check your data.
       - name: street
         strategy: faker
         provider: address_street
@@ -75,7 +76,7 @@ tables:
         strategy: geo_generalize
         provider_config:
           type: zip
-          cascade: [zip5, zip3, state, suppress]
+          cascade: [zip3, state, suppress]
           k_threshold: 20000
 
       # C: Dates more specific than a year.
