@@ -69,7 +69,7 @@ tables:
       - name: city
         strategy: faker
         provider: address_city
-      # Keeps the first 3 digits, so a row shows an area and not an address. Small
+      # Keeps the first 3 characters, so a row shows an area and not an address. Small
       # areas stay visible.
       - name: postal_code
         strategy: truncate

@@ -82,14 +82,21 @@ See also: decoy run, decoy explain transforms.
 _PARENT_VALUE = "parent's masked value"
 
 
-def _containers_are_lists(raw: dict[str, Any]) -> bool:
-    """False when `tables`, or a table's `columns`, is written as something but a list."""
+def _shape_is_readable(raw: dict[str, Any]) -> bool:
+    """False when `tables` or a table's `columns` is no list, or a table or column name no text."""
     tables = raw.get("tables")
     if tables is None:
         return True
     return isinstance(tables, list) and all(
-        isinstance(t.get("columns") or [], list) for t in tables if isinstance(t, dict)
+        isinstance(columns := t.get("columns") or [], list)
+        and all(_named_by_text(item) for item in (t, *columns) if isinstance(item, dict))
+        for t in tables
+        if isinstance(t, dict)
     )
+
+
+def _named_by_text(item: dict[str, Any]) -> bool:
+    return item.get("name") is None or isinstance(item["name"], str)
 
 
 def _notes(detail: str, warnings: tuple[str, ...]) -> str:
@@ -198,7 +205,7 @@ def unmask(
             _emit_error(coded_failure(exc))
             raise typer.Exit(code=EXIT_INPUT)
 
-    if not _containers_are_lists(raw):
+    if not _shape_is_readable(raw):
         # The engine's own refusal of the shape, before the tables are read here.
         from decoy_engine import parse_pipeline_config
         from decoy_engine.config import PipelineConfigError
@@ -416,7 +423,8 @@ def unmask(
             # table_missing carries column "*"; name the table instead so the
             # note identifies which configured table was absent.
             label = e["column"] if e["column"] != "*" else e["table"]
-            state.console.print(" ", warn("note:"), f"{label}: {note}")
+            line = f"{label}: {note}"
+            state.console.print(" ", warn("note:"), line, markup=False, highlight=False)
     for line in result.warnings:
         # The engine's line quotes table and column names: print it as plain text.
         state.console.print(" ", warn("warning:"), line, markup=False, highlight=False)

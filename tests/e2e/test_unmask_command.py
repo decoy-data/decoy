@@ -288,14 +288,16 @@ class TestUnmaskErrors:
         assert not (tmp_path / "o.csv").exists()
 
     @pytest.mark.parametrize("flags", [[], ["--json"]], ids=["terminal", "json"])
-    @pytest.mark.parametrize("broken", ["tables", "columns"])
-    def test_a_container_that_is_not_a_list_exits_usage(
+    @pytest.mark.parametrize("broken", ["tables", "columns", "name"])
+    def test_a_shape_that_cannot_be_read_exits_usage(
         self, tmp_path: Path, broken: str, flags: list[str]
     ) -> None:
         cfg_path = _run_mask(tmp_path)
         cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
         if broken == "tables":
             cfg["tables"] = 1
+        elif broken == "name":
+            cfg["tables"][0]["columns"][0]["name"] = ["id"]
         else:
             cfg["tables"][0]["columns"] = 1
         cfg_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
@@ -848,12 +850,14 @@ class TestUnmaskShowsTheEngineWarnings:
 
 
 class TestUnmaskUnlistedForeignKey:
-    def test_a_column_that_may_hold_the_parent_value_gets_one_note(self, tmp_path: Path) -> None:
-        """The unmask pipeline does not list `orders.customer`, which holds its parent's masked
-        key. (`run` asks for every source column, so the column is dropped after the run.)"""
+    @pytest.mark.parametrize("child", ["customer", "customer[/bold]"])
+    def test_a_column_that_may_hold_the_parent_value_gets_one_note(
+        self, tmp_path: Path, child: str
+    ) -> None:
+        """The unmask pipeline does not list the child key, which holds its parent's masked key. (`run` asks for every source column, so the column is dropped after the run.)"""
         ids = ["100000001", "100000002", "100000003"]
         pd.DataFrame({"id": ids}).to_csv(tmp_path / "customers.csv", index=False)
-        pd.DataFrame({"customer": ids, "note": ["x", "y", "z"]}).to_csv(
+        pd.DataFrame({child: ids, "note": ["x", "y", "z"]}).to_csv(
             tmp_path / "orders.csv", index=False
         )
         fpe = {"strategy": "fpe", "namespace": "k", "provider_config": {"charset": "digits"}}
@@ -866,7 +870,7 @@ class TestUnmaskUnlistedForeignKey:
                 {
                     "name": "orders",
                     "columns": [
-                        {"name": "customer", **fpe},
+                        {"name": child, **fpe},
                         {"name": "note", "strategy": "redact"},
                     ],
                 },
@@ -875,7 +879,7 @@ class TestUnmaskUnlistedForeignKey:
                 {
                     "parent": {"table": "customers", "columns": ["id"]},
                     "namespace": "k",
-                    "children": [{"table": "orders", "columns": ["customer"]}],
+                    "children": [{"table": "orders", "columns": [child]}],
                     "orphan_policy": "fail",
                 }
             ],
@@ -896,8 +900,8 @@ class TestUnmaskUnlistedForeignKey:
         assert res.exit_code == 0, res.output
         flat = _flatten(res.output)
         assert flat.count("may still hold its parent's masked value") == 1, flat
-        assert "note: customer:" in flat, flat
-        held = pd.read_csv(masked, dtype=str)["customer"].tolist()
+        assert f"note: {child}:" in flat, flat
+        held = pd.read_csv(masked, dtype=str)[child].tolist()
         assert not any(value in flat for value in [*ids, *held]), flat
 
 
