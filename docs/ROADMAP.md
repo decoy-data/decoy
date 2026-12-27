@@ -31,7 +31,9 @@ CLI."
 
 **0.1.0 scope is cut** (2026-11-18, [record](records/2026-11-18-1.0-scope-triage.md)). 0.1.0 is the rows in the 0.1.0 tables of the group files below and nothing else. This replaces the 2026-11-05 rule that every track row ships in 0.1.0. The additive rows move to 1.x.
 
-**Schedule and QA triage (decided 2026-11-21).** V1 build is done in early 2027 (decided 2026-12-02; the earlier target of 2026-12-15 at about 2 rows closed a day no longer applies). QA follows the build. QA fix rows can start before the build ends, in spare capacity only, after every build row that can move has a slot (decided 2026-12-08). Each QA finding is triaged by severity when it comes in: either V1 remediation (it blocks the release) or a 1.x row. Format, code-correctness and architecture findings are fixed first, in V1 or at the start of 1.x, before any new 1.x feature, so the code and the architecture are clean before new work is added. The known architecture findings are row ENGINE-ARCH ([health](roadmap/groups/health.md)).
+**Schedule (decided 2026-12-26).** 0.1.0 comes out in the first quarter of 2027. There is no fixed day. QA and bug fixes run through that quarter, and work on 0.1.1 and later runs at the same time. The rows of 0.1.0 and the fixes that block it come first. 0.1.0 is for developers to use, and the full product is built in the releases after it. Until 1.0 there is no promise that two releases write the same bytes for the same job: see [the versioning policy](release/versioning.md#before-10). 1.0 is the first version with full support, and it has no date.
+
+**QA triage (decided 2026-11-21).** Each QA finding gets a severity when it comes in: either it blocks 0.1.0, or it becomes a 1.x row. Format, code-correctness and architecture findings are fixed first, before new features in the same area. The known architecture findings are row ENGINE-ARCH ([health](roadmap/groups/health.md)).
 
 In the release gates ([roadmap/release-gates.md](roadmap/release-gates.md)), R1 is CLI V1 and R2 is Platform V1.
 
@@ -130,9 +132,9 @@ candidates that have no plan yet (91 in all), and the health file lists 31 maint
 
 SRC-PREFIX is in 0.1.1 (decided 2026-12-14). Placed items SCAN-DELIMITER, OPTIONAL-TABLES, CSV-TARGET-DIALECT, CSV-SOURCE-ENCODING and SRC-OUT-COMPARE have a slot in the [placement table](roadmap/releases-1x/section-5.md#corrective-themes-placed-elsewhere).
 
-**Generation speed program (1.x, decided 2026-12-10).** The goal is the fastest path for every generation provider and strategy on every generate route. A change that alters output for the same seed waits for BEHAVIOR-VERSION (0.1.1). The plan is the generate speed catalog, in the engine repo once it merges. Build steps, in order:
+**Generation speed program (1.x, decided 2026-12-10).** The goal is the fastest path for every generation provider and strategy on every generate route. Until 1.0 a change may alter the output for the same seed, and the changelog names it (decided 2026-12-26). It no longer waits for BEHAVIOR-VERSION (0.1.1). The plan is the generate speed catalog, in the engine repo once it merges. Build steps, in order:
 
-1. GEN-BOUNDARY-CORPUS (G0): tests only. Records what generation returns today, so each later step proves it kept the 0.1.0 output. Output for a config that opts into a new behavior version gets separate records. Every step below waits for it.
+1. GEN-BOUNDARY-CORPUS (G0): tests only. Records what generation returns today, so each later step shows if it changed the output. The changelog names each change. Every step below waits for it.
 2. GEN-ONE-DRAW: one draw per kind, so each later speed-up is built once instead of per route.
 3. GEN-ARROW-HANDOFF S1 and S2: key readers and provider streams hand Arrow arrays over directly. Formatted `sequence` values beyond `int64` stay a Python loop.
 4. GEN-VECTOR-DRAWS, `random` and `sequential` reference: array draws for FK parents.
@@ -151,7 +153,7 @@ SRC-PREFIX is in 0.1.1 (decided 2026-12-14). Placed items SCAN-DELIMITER, OPTION
 
 GEN-POOL-CACHE is a candidate, built only if a bench shows the pool build matters.
 
-Engine fast-path gaps are due in early 2027 (decided 2026-11-22; the date moved from 2026-12-15 on 2026-12-02). Every masking strategy and generation provider runs its fastest path by default in V1. The named pandas exceptions in 0.1.0 are shuffle, geo_generalize, joint_mask, nested, tokenize, formula, derived, derived_aggregate, grouped_series and windowed_date (the last five added by the decided 2026-12-02); they show on the run card.
+Engine fast-path gaps close in 0.1.0 (decided 2026-11-22). Every masking strategy and generation provider runs its fastest path by default in V1. The named pandas exceptions in 0.1.0 are shuffle, geo_generalize, joint_mask, nested, tokenize, formula, derived, derived_aggregate, grouped_series and windowed_date (the last five added by the decided 2026-12-02); they show on the run card.
 
 Build order inside 0.1.0 follows each row's After column and the sequencing rules in
 [roadmap/working-rules.md](roadmap/working-rules.md). The release rows (90 to 94) come last.

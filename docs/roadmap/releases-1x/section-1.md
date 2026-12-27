@@ -8,8 +8,9 @@ The per-release detail of Section 1. The overview, the section tables and the ru
 ## Fix releases
 
 A patch release carries fixes and internal cleanup. For a config or run that is valid today it never
-changes a name, a default, an output byte, an exit code, a reason string, a schema field or a report
-tag. Cut one when a fix is ready.
+changes a name, a default, an exit code, a reason string, a schema field or a report tag. Until 1.0 a
+fix may change output bytes, and the changelog names the change (decided 2026-12-26). Cut one when a
+fix is ready.
 
 Windows support is a later 0.1.x release (decided 2026-12-04): rows 89 WIN-FEAS and 6 WIN-RUNNER
 ([release](../groups/release.md)). It has no code signing.
@@ -63,9 +64,9 @@ decide which rows each takes. Until then these rows keep the release "1.x". WHOL
 ([run](../groups/run.md)) is also speed work, but it keeps its own slot: a fix release (decided
 2026-11-23).
 
-The rule for every speed release still holds: same input, same seed, same output. A row that cannot
-keep the output bytes identical needs a new decision (GEN-VECTOR-DRAWS already says its random
-draws change bytes).
+The rule for every speed release (changed 2026-12-26): one release gives the same output for the same
+input, seed and secret, on every route. Until 1.0 a row may change the output bytes against the release
+before it. The changelog names the change.
 
 ## 0.1.1: run in production pipelines
 

@@ -10,17 +10,19 @@ The roadmap ([ROADMAP.md](../ROADMAP.md), [releases-1x.md](releases-1x.md)) stay
 
 ## Sequence
 
-This is the master development order (decided 2026-12-11). The roadmap and both backlogs are planned from it.
+This is the master development order (decided 2026-12-11, changed 2026-12-26). The roadmap and both backlogs are planned from it.
 
-1. Finish V1.
-2. QA.
+QA and bug fixes run through the first quarter of 2027. Work on 0.1.1 and later runs at the same time. The rows and fixes that block 0.1.0 come first. The numbers below give the priority, not a wait.
+
+1. Finish the 0.1.0 rows.
+2. The full QA pass and its fixes.
 3. Launch preparation, in two parts. 3a: benchmark for the initial launch and update the website benchmark tables. 3b: documentation update.
-4. V1 complete.
+4. 0.1.0 comes out.
 5. Speed, efficiency and code health: router consolidation, each column on its own fastest strategy, and single factories for cross-cutting concerns.
 6. Final benchmark, after all speed work.
 7. Engine complete.
 
-Other 1.x feature rows and corrective rows that do not affect speed or efficiency come after step 7.
+Other 1.x feature rows and corrective rows that do not affect speed or efficiency have a lower priority than step 7.
 
 This order does not move any release row. Release slots stay as [releases-1x.md](releases-1x.md) gives them. Where a ranking below conflicts with this order, this order wins.
 
@@ -102,7 +104,7 @@ Area names are the titles of the files in [corrective/](corrective/); the index 
 | 1 | Flaky tests and shared-runner effects (Tests, sentries and CI) | Pipeline speed comes before feature rows. Every row below pays for a flaky gate. | Everything |
 | 2 | Route choice, hazard and evidence labels (Engine native and Rust routes) | This is TNR-PLAN with ROUTE-RULES: one route-rule table. The routing rows change route choice, so they should change one table, not many sites. | PER-COLUMN-ROUTING-S2, SEAM-REASONS, UNIFIED-MULTI-TABLE, FK-CHUNKED-HASH-CHILD, FK-CHUNKED-NATIVE, CHUNK-PARALLEL |
 | 3 | Companion presence and silent fallback (Engine native and Rust routes), with DOCTOR-NATIVE (Release) | The companion is required, yet a broken one can fall back to Python with no notice and tests skip. Speed work cannot be trusted until a missing companion fails loudly. | 89, KEYED-ID-NATIVE, RUST-DATE-TEXT, PIP-NATIVE-EXTRA |
-| 4 | Draw sites and determinism (Generation and fit), with GEN-BOUNDARY-CORPUS (Tests) | GEN-CROSS-ARCH is a wrong result on a common setup (Mac arm64 and Linux x86_64 give different data). The corpus proves that each speed step keeps the 0.1.0 output. | Every GEN speed row |
+| 4 | Draw sites and determinism (Generation and fit), with GEN-BOUNDARY-CORPUS (Tests) | GEN-CROSS-ARCH is a wrong result on a common setup (Mac arm64 and Linux x86_64 give different data). The corpus shows which speed step changes the output, so that the changelog can name it. | Every GEN speed row |
 | 5 | Delivery journal, publish and commit (File access, scratch and delivery) | One publish protocol for every sink. Cloud, resume and best-effort delivery each add a publish path; build them on one protocol. | 64, 85, 61b, CLOUD-CHUNKED, VAULT-STREAM, FB-004, 86 |
 | 6 | Command surface and refusal consistency (CLI and .decoy language) | `validate` passes configs that `run` refuses, and error output differs by command. Users meet this on day one. | PIPE-PARAMS, 85, FB-024, FB-023 |
 | 7 | Vault, tokenize and key handling (Engine masking, faker and keys) | A blocked run leaves token mappings in the vault. Two-phase vault writes fix that, and the large-run vault rows need the same staging. | VAULT-STREAM, TOKENIZE-CHUNKED, TOKENIZE-BATCH, TOKEN-VAULT-MAC, 79b, 83, CLIENT-KEYS |
