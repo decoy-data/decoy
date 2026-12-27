@@ -44,13 +44,14 @@ _BUCKET_PATTERNS = {
     "vault_reversed": r"(\d+) vault-reversed",
     "vault_miss": r"(\d+) vault-miss",
     "irreversible": r"(\d+) irreversible",
+    "not_reversed_mixed": r"(\d+) not reversed \(mixed\)",
     "untouched": r"(\d+) untouched",
     "table_missing": r"(\d+) configured table\(s\) not in this input",
 }
 
-# The six statuses a PRESENT column can carry, enumerated from
+# The seven statuses a PRESENT column can carry, enumerated from
 # decoy_engine/unmask.py (reversed | reversed_unverified | vault_reversed |
-# vault_miss | irreversible | untouched). `table_missing` is deliberately
+# vault_miss | irreversible | not_reversed_mixed | untouched). `table_missing` is deliberately
 # excluded: it is a pseudo-entry for an absent configured table, not a column.
 _COLUMN_BUCKETS = (
     "reversed",
@@ -58,6 +59,7 @@ _COLUMN_BUCKETS = (
     "vault_reversed",
     "vault_miss",
     "irreversible",
+    "not_reversed_mixed",
     "untouched",
 )
 
@@ -705,6 +707,43 @@ class TestUnmaskSummaryIsCompleteCensus:
         assert "1 vault-miss" in flat, flat
         assert "0 column(s) reversed" in flat, flat
         assert "note: email:" in flat, flat
+
+
+    def test_a_gated_column_is_left_masked_and_reported(self, tmp_path: Path) -> None:
+        cfg_path = _pipeline(tmp_path)
+        cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+        cfg["tables"][0]["columns"][0]["when"] = "email == 'a@x.com'"
+        cfg_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+        assert runner.invoke(app, ["run", str(cfg_path)]).exit_code == 0
+        masked, out = tmp_path / "masked.csv", tmp_path / "recovered.csv"
+        flat = _flatten(_assert_census_complete(cfg_path, masked, out))
+        assert "1 not reversed (mixed)" in flat, flat
+        assert "note: ssn:" in flat, flat
+        before = pd.read_csv(masked, dtype=str)["ssn"].tolist()
+        assert pd.read_csv(out, dtype=str)["ssn"].tolist() == before
+        res = runner.invoke(app, ["unmask", str(cfg_path), str(masked), "-o", str(out), "--json"])
+        payload = json.loads(res.output)
+        entry = next(e for e in payload["columns"] if e["column"] == "ssn")
+        assert (entry["status"], entry["cause"]) == ("not_reversed_mixed", "when_gate")
+        assert len(payload["warnings"]) == 1
+
+    def test_a_vaulted_faker_with_no_namespace_round_trips(self, tmp_path: Path) -> None:
+        cfg_path = _pipeline(tmp_path)
+        cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+        cfg["tables"][0]["columns"][1] = {
+            "name": "email",
+            "strategy": "faker",
+            "provider": "person_email",
+            "vault": True,
+        }
+        cfg_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+        vault, out = tmp_path / "v.bin", tmp_path / "recovered.csv"
+        assert runner.invoke(app, ["run", str(cfg_path), "--vault", str(vault)]).exit_code == 0
+        args = ["unmask", str(cfg_path), str(tmp_path / "masked.csv"), "-o", str(out)]
+        res = runner.invoke(app, [*args, "--vault", str(vault)])
+        assert res.exit_code == 0, res.output
+        source = pd.read_csv(tmp_path / "accounts.csv", dtype=str)
+        assert pd.read_csv(out, dtype=str)["email"].tolist() == source["email"].tolist()
 
 
 class TestUnmaskArchiveTarget:

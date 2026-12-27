@@ -61,7 +61,7 @@ Sixteen groups, 208 checks.
 | 5 | [Mask run](#5-mask-run) | RUN-01 to RUN-21 | run | 19, 20, 21b, 24d, 24e, 24zb, 24zd, 24zh, 57, 61a, 62, 63, 63a, 90, 95, PRE-FREEZE, NO-OWN-VALUE, GEO-KEEP (38 is 1.x) |
 | 6 | [Delivery, run result, resume and connectors](#6-delivery-run-result-resume-and-connectors) | DLV-01 to DLV-12 | connect | 24t, 61, 62, 66 (61b, 64, 64b, 85, 86 and 87 are 1.x) |
 | 7 | [Keys and secrets](#7-keys-and-secrets) | KEY-01 to KEY-09 | mask | 24zb, 65, 73, 79 (79b and 83 are 1.x) |
-| 8 | [Unmask, tokenize and the vault](#8-unmask-tokenize-and-the-vault) | REV-01 to REV-12 | mask | 21, 24e, 24zh, 79 |
+| 8 | [Unmask, tokenize and the vault](#8-unmask-tokenize-and-the-vault) | REV-01 to REV-13 | mask | 21, 24e, 24zh, 79 |
 | 9 | [Fit and generation](#9-fit-and-generation) | GEN-01 to GEN-16 | generate | 24e, 24f, 24g, 24j, 24l, 24m, 24o, 24s, 24w, 24x, 24y, 24zc |
 | 10 | [Evidence and reports](#10-evidence-and-reports) | EVD-01 to EVD-13 | trust | 21, 24e, 24o, 37, 39, 65, 66 (70 and 72 are 1.x) |
 | 11 | [Exit codes and the output contract](#11-exit-codes-and-the-output-contract) | EXIT-01 to EXIT-09 | run | 17, 24a, 24zf, 61, 62, PRE-FREEZE |
@@ -363,6 +363,7 @@ What it covers: `decoy unmask`, `decoy run --vault`, `decoy report vault`, `deco
 | REV-10 | Edit the cleartext vault header (`ambiguous_dropped` from 0 to 1 with a hex editor), then `decoy unmask pipelines/mask-vault/pipeline.yaml out/mask-vault/current/t1.masked.csv --vault v.bin --mask-secret env:QA_SECRET`; then `decoy report vault v.bin --config pipelines/mask-vault/pipeline.yaml --mask-secret env:QA_SECRET`; then the same `decoy report vault` on a vault from the previous format (stored fixture) | 3, 3, 0 | Both commands refuse the edited vault with `vault_tampered` and no value, path or key in the message, and unmask writes no output; repeat after flipping the last byte of the vault and after cutting 40 bytes off its end. The old-format vault opens read-only and the report says its header is not authenticated | 79 | |
 | REV-11 | `decoy unmask` on `mask-fk` without `--table` | 1 | Refused, naming `--table` | 21 | |
 | REV-12 | `decoy detokenize` on a Parquet input `t1.tok.parquet` with no `-o` | 0 | Writes `t1.tok.detokenized.parquet` next to the input | 21 | |
+| REV-13 | `decoy unmask` on a pipeline whose `fpe` column has a `when:`, and on a child table whose `fpe` key has `orphan_policy: preserve` | 0, 0 | The column keeps its masked values; the summary counts it as `not reversed (mixed)`; a note and `--json` `warnings` say why and what to do | 21 | |
 
 ## 9. Fit and generation
 

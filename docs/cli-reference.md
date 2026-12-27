@@ -216,11 +216,13 @@ See also: decoy validate compile --explain, decoy report fidelity, decoy validat
 
 Recover fpe-masked columns from a masked file using the pipeline config.
 
-Reverses every `strategy: fpe` column (format-preserving encryption is
-a keyed bijection; the key derives from the mask secret + namespace).
-Other strategies are one-way and pass through unchanged with an
-`irreversible` report entry. Exits 0 on success, 1 on a config/usage
-error, 3 on a runtime failure.
+Reverses each column whose values `strategy: fpe` made (format-preserving
+encryption is a keyed bijection; the key derives from the mask secret +
+namespace). A column that fpe made only in part keeps its masked values
+with a `not_reversed_mixed` report entry and a warning. Other strategies
+are one-way and pass through unchanged with an `irreversible` report
+entry. Exits 0 on success, 1 on a config/usage error, 3 on a runtime
+failure.
 
 **Usage**:
 
@@ -262,9 +264,12 @@ Examples:
     Also recover one-way columns the mask run vaulted
     (decoy run ... --vault vault.bin with vault: true columns).
 
-Only `strategy: fpe` columns reverse from the config alone; hash,
+Only values made by `strategy: fpe` reverse from the config alone; hash,
 redact, faker and the other one-way strategies pass through unchanged
-unless the column was vaulted at mask time. --mask-secret (or the
+unless the column was vaulted at mask time. A foreign key child reverses
+with its parent key's rule. A column that fpe made only in part (behind a
+`when:`, or a child key with orphan_policy preserve or warn) keeps its
+masked values, and the report says why and what to do. --mask-secret (or the
 config's global_settings.mask_secret_ref) must name the secret the mask
 run used; the vault file is a re-identification map, store it separately from the
 masked output. Unmask an fpe column with the Decoy build that masked it.
