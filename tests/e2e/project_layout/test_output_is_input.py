@@ -9,6 +9,7 @@ where the disk folds.
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -237,3 +238,33 @@ def test_subset_writes_nothing_over_an_input(work: Path, name: str) -> None:
         result = runner.invoke(app, ["subset", "s.yaml", "--output", output])
         assert result.exit_code != EXIT_OK, result.output
         assert _tree(work) == before
+
+
+def _without_engine(work: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """`decoy` in a child whose `decoy_engine` cannot be imported."""
+    probe = work / "probe"
+    probe.mkdir(exist_ok=True)
+    (probe / "decoy_engine.py").write_text("raise ImportError('blocked')\n", encoding="utf-8")
+    path = os.pathsep.join(filter(None, [str(probe), os.environ.get("PYTHONPATH")]))
+    return subprocess.run(
+        [sys.executable, "-m", "decoy", "--no-update-check", *args],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PYTHONPATH": path, "DECOY_HOME": str(work / "probe" / "home")},
+        check=False,
+    )
+
+
+def test_ci_check_still_reports_without_the_engine(tmp_path: Path) -> None:
+    pipeline = "sources: {a: {type: file, path: in.csv}}\n"
+    (tmp_path / "p.yaml").write_text(pipeline, encoding="utf-8")
+    manifest = tmp_path / "ci.yaml"
+    manifest.write_text(
+        "schema_version: decoy-ci/v1\npipelines: [{id: a, path: p.yaml}]\n", encoding="utf-8"
+    )
+    args = ["ci", "check", str(manifest), "--output"]
+    _without_engine(tmp_path, *args, str(tmp_path / "report.json"))
+    assert "decoy-ci-report/v1" in (tmp_path / "report.json").read_text(encoding="utf-8")
+    refused = _without_engine(tmp_path, *args, str(tmp_path / "p.yaml"))
+    assert refused.returncode != EXIT_OK
+    assert (tmp_path / "p.yaml").read_text(encoding="utf-8") == pipeline

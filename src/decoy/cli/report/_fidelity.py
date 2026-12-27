@@ -301,13 +301,6 @@ def _fidelity(
         raise typer.Exit(code=EXIT_INPUT)
     ref = resolve_pipeline(pipeline_config, state, "report fidelity")
     pipeline_path = ref.yaml if ref else None
-    refuse_output_on_input(
-        report_out,
-        (Phrase.INPUT_FILE, source),
-        (Phrase.INPUT_FILE, output),
-        (Phrase.INPUT_FILE, policy),
-        pipelines=(pipeline_path,),
-    )
 
     def _emit_error(message: SafeText | FallbackText, *, code: str | None = None) -> None:
         emit_error(
@@ -329,6 +322,14 @@ def _fidelity(
     if mode not in ("report", "warn", "fail"):
         _emit_error(SafeText.const("--mode must be one of report, warn, fail."))
         raise typer.Exit(code=EXIT_INPUT)
+
+    refuse_output_on_input(
+        report_out,
+        (Phrase.INPUT_FILE, source),
+        (Phrase.INPUT_FILE, output),
+        (Phrase.INPUT_FILE, policy),
+        pipelines=(pipeline_path,),
+    )
 
     config_dict: dict[str, Any] = {}
     if pipeline_path is not None:
