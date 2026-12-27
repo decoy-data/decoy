@@ -131,6 +131,7 @@ class Phrase(Enum):
     SCAFFOLD_OUT = "-o"
     OUTPUT = "--output"
     DEBUG_LOG = "--unsafe-debug-log"
+    UNCHECKED = "unchecked"
 
     def text(self) -> SafeText:
         from decoy_engine.safe_output import SafeText
@@ -162,6 +163,7 @@ class Phrase(Enum):
             Phrase.SCAFFOLD_OUT: SafeText.const("-o"),
             Phrase.OUTPUT: SafeText.const("--output"),
             Phrase.DEBUG_LOG: SafeText.const("--unsafe-debug-log"),
+            Phrase.UNCHECKED: SafeText.const("a file that may be a source of the pipeline"),
         }
         return cast("SafeText", words[self])
 
@@ -454,7 +456,7 @@ def _output_path_is_source(*, output: Place, source: Place) -> SafeText:
     return cast(
         "SafeText",
         SafeText.literal_template(
-            "The output {output} and {source} are one file. Give the output another path.",
+            "The output {output} would replace {source}. Give the output another path.",
             texts={"output": _where(output), "source": _where(source)},
         ),
     )

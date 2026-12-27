@@ -102,6 +102,9 @@ written or a key is read:
 - `ci check --output` and `--unsafe-debug-log`: the manifest, the drift and evidence files it names,
   its pipelines and their sources.
 
+When the sources of a pipeline cannot be listed (a source path that cannot be resolved, or for
+`ci check` a pipeline that does not load), an existing output is not replaced. Give a new file.
+
 A link, a hard link and `..` name the same file. A new file, or an existing file the command does
 not read, is written as before.
 
