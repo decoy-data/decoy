@@ -9,6 +9,10 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- **`decoy report integrity` and `decoy fit` see number columns as the file writes them.** `report integrity` reads both files as text, as `decoy run` does, so its checks see the leading zeros and the digits of a number column that has empty cells. `decoy fit`, and `decoy init --preset generate`, read a column of whole numbers that has missing cells as whole numbers, not as decimals, so sensitive-column detection finds it and the snapshot keeps none of its values unless you pass `--include-values`. The snapshot records such a column with the dtype `Int64`.
+
 ### Added
 
 - **The release checks prove that a private fit runs in the finished bundle.** The smoke of a signed or published release has a new step, `dp_fit`. On `linux-x86_64` it compares the bundle's package set with the certified rows of the engine and runs one small `decoy fit --epsilon`; a bundle with no certified row fails with `smoke_dp_not_certified`. On `linux-aarch64` and `macos-arm64` the fit must refuse with `dp_platform_uncertified`. `python -m packaging_tools.smoke_dp` runs the same check on a stage that is not signed yet. Release tooling only.

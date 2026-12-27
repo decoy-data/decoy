@@ -18,7 +18,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 from decoy._row_sample import sample_positions
 from decoy._safe_messages import (
@@ -163,24 +163,51 @@ def strict_csv() -> Iterator[None]:
         yield
 
 
-def _zero_padded_code_columns(
-    chunks: Iterable[pd.DataFrame], parse_dates: Sequence[str]
-) -> list[str]:
-    """Columns to keep as text: every non-blank cell is digits and one has a leading zero.
+class _TextColumns(NamedTuple):
+    """What the text read of the file says about its columns."""
 
-    A ZIP or an account number such as `00501` is a code, not a quantity. Read as a number it
-    loses the zero, and the generated values come out short. The digit and leading-zero checks
-    are the engine's, the same ones `decoy scan` uses. A column named in `parse_dates` is left to
-    the date parse. `chunks` is the file read with every column as text, so the type guess cannot
-    drop a zero before it is checked. Only two flags per column outlive a chunk, so the text of
-    the whole file is never held at once.
+    codes: list[str]  # to keep as text
+    holed_whole: list[str]  # whole numbers with a missing cell, to read as nullable integers
+
+
+# A whole number as the CSV parser takes it: digits, an optional sign, outer blanks.
+_WHOLE_NUMBER = r"[ \t]*[+-]?[0-9]+[ \t]*"
+_INT64_MAX = 2**63 - 1
+# Shorter text cannot pass the int64 range, so only longer cells are converted to check.
+_ALWAYS_INT64_CHARS = 18
+
+
+def _fits_int64(cells: pd.Series) -> bool:
+    long = cells[cells.str.len() > _ALWAYS_INT64_CHARS]
+    return all(-_INT64_MAX - 1 <= int(cell) <= _INT64_MAX for cell in long)
+
+
+def _text_columns(chunks: Iterable[pd.DataFrame], parse_dates: Sequence[str]) -> _TextColumns:
+    """The columns a type guess over the whole file would damage.
+
+    A code column, where every non-blank cell is digits and one has a leading zero, stays text.
+    A ZIP or an account number such as `00501` read as a number loses the zero, and the generated
+    values come out short. The digit and leading-zero checks are the engine's, the same ones
+    `decoy scan` uses.
+
+    A column of whole numbers with a missing cell would become decimals, and the sensitive-column
+    detectors do not know a value written as `123456789.0`. It is read as a nullable integer, as
+    the same column without the missing cell is read as an integer. Past the int64 range it stays
+    text.
+
+    A column named in `parse_dates` is left to the date parse. `chunks` is the file read with
+    every column as text, so the type guess cannot change a cell before it is checked. Only a few
+    flags per column outlive a chunk, so the text of the whole file is never held at once.
     """
     from decoy_engine.profiling import ascii_digits_mask, leading_zero_mask
 
     skip = set(parse_dates)
     seen: dict[str, bool] = {}  # column -> a non-blank cell was seen
+    missing: dict[str, bool] = {}
     all_digits: dict[str, bool] = {}
+    all_whole: dict[str, bool] = {}
     any_zero: dict[str, bool] = {}
+    in_range: dict[str, bool] = {}
     order: list[str] = []
     for chunk in chunks:
         for column in chunk.columns:
@@ -188,14 +215,23 @@ def _zero_padded_code_columns(
                 continue
             if column not in seen:
                 order.append(column)
-                seen[column], all_digits[column], any_zero[column] = False, True, False
+                seen[column], missing[column], any_zero[column] = False, False, False
+                all_digits[column], all_whole[column], in_range[column] = True, True, True
             filled = chunk[column].dropna()
+            missing[column] = missing[column] or len(filled) < len(chunk)
             if filled.empty:
                 continue
             seen[column] = True
             all_digits[column] = all_digits[column] and bool(ascii_digits_mask(filled).all())
             any_zero[column] = any_zero[column] or bool(leading_zero_mask(filled).any())
-    return [c for c in order if seen[c] and all_digits[c] and any_zero[c]]
+            all_whole[column] = all_whole[column] and bool(
+                filled.str.fullmatch(_WHOLE_NUMBER).all()
+            )
+            in_range[column] = in_range[column] and all_whole[column] and _fits_int64(filled)
+    codes = [c for c in order if seen[c] and all_digits[c] and any_zero[c]]
+    holed = [c for c in order if seen[c] and missing[c] and all_whole[c] and c not in codes]
+    codes += [c for c in holed if not in_range[c]]
+    return _TextColumns(codes, [c for c in holed if in_range[c]])
 
 
 _ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -346,18 +382,21 @@ def fit_exact_snapshot(
         with strict_csv():
             # Default missing-value rules, as the final parse applies them: `NA` and blank are
             # missing. This text read is the only extra read, in chunks so the whole
-            # file's text is never held; the typed parse below needs the code columns known first.
+            # file's text is never held; the typed parse below needs the text columns known first.
             with read_fit_csv(
                 read_target, dtype=str, index_col=False, chunksize=_CODE_SCAN_CHUNK
             ) as code_chunks:
-                text_codes = _zero_padded_code_columns(code_chunks, parse_dates)
+                text_codes, holed_whole = _text_columns(code_chunks, parse_dates)
             if hasattr(read_target, "seek"):
                 read_target.seek(0)
+            dtypes: dict[str, Any] = dict.fromkeys(text_codes, str) | dict.fromkeys(
+                holed_whole, "Int64"
+            )
             df = read_fit_csv(
                 read_target,
                 parse_dates=list(parse_dates) or False,
                 index_col=False,
-                dtype={column: str for column in text_codes} or None,
+                dtype=dtypes or None,
             )
     except Exception:
         read_failed = True

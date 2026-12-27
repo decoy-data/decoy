@@ -286,8 +286,8 @@ def read_csv_frame(
 
     The source's `has_header`, `column_names` and `delimiter` apply; omitted keys take the
     engine defaults. `dtype` is a parameter because the callers differ: `decoy run` reads
-    every cell as text (`dtype=str`), while `decoy init` and the report verbs keep pandas
-    dtypes (`dtype=None`) so their inference and scores do not change. With `chunk_size` the
+    every cell as text (`dtype=str`), as `report integrity` does, while `report fidelity`
+    keeps pandas dtypes (`dtype=None`) for its scores. With `chunk_size` the
     engine scans a headerless file at this call and the result is an iterator of frames
     (a `pandas.DataFrame` without it; the return type is `Any` for that reason).
     """
@@ -459,8 +459,8 @@ def read_report_source(
     The declared dialect applies when `table` names a `format: csv` source of `config_dict`
     (the table `gate_report_source` selected), or, with no `table`, when a csv source resolves
     to this very file. Any other file, or no config, reads with the default dialect. Pandas
-    dtypes are kept, so the scores are the ones the verbs gave before; `as_text` reads every
-    cell as its text.
+    dtypes are kept for the fidelity scores; `as_text` reads every cell as its text, which a
+    check for sensitive values needs.
     """
     target = path.resolve()
     for name, src in (config_dict.get("sources") or {}).items():

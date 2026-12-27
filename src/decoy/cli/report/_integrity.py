@@ -138,7 +138,8 @@ def _integrity(
 
     Runs the three post-mask check buckets (residual_pii, fk_preservation,
     policy_validation) that `post_scan: {integrity: true}` runs inside a
-    pipeline; this verb runs the same checks standalone. The residual PII
+    pipeline; this verb runs the same checks standalone. Both files are read
+    as text, as `decoy run` reads them. The residual PII
     check can use the source to grade what its detectors find. With --config
     it also compares the masked columns of the config's first table with the
     source, row by row: an unchanged cell under redact fails, under another
@@ -223,8 +224,10 @@ def _integrity(
             emit_error(state, "report integrity", own_text(exc), code=exc.code)
             raise typer.Exit(code=EXIT_INPUT)
         detectors = report_detectors(state, config_dict)  # before either CSV is read
-        source_df = read_report_source(source, config_dict, source_dir, gated)
-        masked_df = read_report_source(masked, {}, Path.cwd())
+        # As text, as `decoy run` reads them: a number column with an empty cell or a leading
+        # zero would otherwise reach the detectors as other values.
+        source_df = read_report_source(source, config_dict, source_dir, gated, as_text=True)
+        masked_df = read_report_source(masked, {}, Path.cwd(), as_text=True)
 
         report = run_post_mask(
             source_frames={table_name: source_df},
@@ -234,11 +237,9 @@ def _integrity(
         )
         report["config_sha256"] = config_sha
         if config_path is not None:
-            before = read_report_source(source, config_dict, source_dir, gated, as_text=True)
-            after = read_report_source(masked, {}, Path.cwd(), as_text=True)
             unmasked = source_identity_findings(
-                {str(name): before[name].tolist() for name in before.columns},
-                {str(name): after[name].tolist() for name in after.columns},
+                {str(name): source_df[name].tolist() for name in source_df.columns},
+                {str(name): masked_df[name].tolist() for name in masked_df.columns},
                 table_name,
                 config_dict,
                 report.get("residual_pii") or [],
