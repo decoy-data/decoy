@@ -206,11 +206,15 @@ def _holds_text(column: pd.Series) -> bool:
 
 
 def _sensitive_on_text(text: pd.DataFrame, label: str) -> list[str]:
-    """The columns of `text` that hold values a snapshot must not keep, by the engine's rule."""
-    from decoy_engine.profiling import is_value_sensitive, profile_columns
+    """The columns of `text` that hold values a snapshot must not keep, by the engine's rule.
 
-    fields = profile_columns(text, label).to_dict()["fields"]
-    return [field["name"] for field in fields if is_value_sensitive(field)]
+    With `include_values` the document lists exactly those columns; no other floor adds to the
+    list. The document holds values, so only its column names leave this function.
+    """
+    from decoy_engine import distribution_snapshot_document
+
+    document = distribution_snapshot_document(text, source_label=label, include_values=True)
+    return list(document["redacted_columns"])
 
 
 _ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -395,7 +399,7 @@ def fit_exact_snapshot(
         try:
             with strict_csv():
                 text = read_fit_csv(read_target, dtype=str, index_col=False, usecols=group)
-        except Exception:
+        except (OSError, ValueError, Warning):  # a parse error, or `strict_csv`'s warning
             read_failed = True
         if read_failed:
             raise unreadable()
