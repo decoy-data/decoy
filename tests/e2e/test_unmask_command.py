@@ -287,6 +287,47 @@ class TestUnmaskErrors:
         assert "extra_forbidden" in res.output
         assert not (tmp_path / "o.csv").exists()
 
+    @pytest.mark.parametrize("flags", [[], ["--json"]], ids=["terminal", "json"])
+    @pytest.mark.parametrize("broken", ["tables", "columns"])
+    def test_a_container_that_is_not_a_list_exits_usage(
+        self, tmp_path: Path, broken: str, flags: list[str]
+    ) -> None:
+        cfg_path = _run_mask(tmp_path)
+        cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+        if broken == "tables":
+            cfg["tables"] = 1
+        else:
+            cfg["tables"][0]["columns"] = 1
+        cfg_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+        args = ["unmask", str(cfg_path), str(tmp_path / "masked.csv"), "-o", str(tmp_path / "o")]
+        res = runner.invoke(app, [*args, *flags])
+        assert res.exit_code == EXIT_INPUT, res.output
+        if flags:
+            assert json.loads(res.output)["error"]
+        else:
+            assert res.output.strip().removeprefix("error:").strip()
+
+    @pytest.mark.parametrize("flags", [[], ["--json"]], ids=["terminal", "json"])
+    def test_a_refusal_with_no_listed_problem_still_says_something(
+        self, tmp_path: Path, flags: list[str]
+    ) -> None:
+        cfg_path = _run_mask(tmp_path)
+        cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+        cfg["tables"][0]["columns"][1] = {
+            "name": "email",
+            "strategy": "faker",
+            "provider": "person_email",
+            "provider_config": {"pool_size": "many"},
+        }
+        cfg_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+        args = ["unmask", str(cfg_path), str(tmp_path / "masked.csv"), "-o", str(tmp_path / "o")]
+        res = runner.invoke(app, [*args, *flags])
+        assert res.exit_code == EXIT_INPUT, res.output
+        if flags:
+            assert "pipeline was refused" in json.loads(res.output)["error"]
+        else:
+            assert "pipeline was refused" in _flatten(res.output)
+
     def test_ambiguous_table_requires_flag(self, tmp_path: Path) -> None:
         cfg_path = _run_mask(tmp_path)
         cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
@@ -734,7 +775,8 @@ class TestUnmaskSummaryIsCompleteCensus:
         masked, out = tmp_path / "masked.csv", tmp_path / "recovered.csv"
         flat = _flatten(_assert_census_complete(cfg_path, masked, out))
         assert "1 not reversed (mixed)" in flat, flat
-        assert "note: ssn:" in flat, flat
+        assert "warning: column 'ssn'" in flat, flat
+        assert flat.count("a `when:` gate masked some rows only") == 1, flat
         before = pd.read_csv(masked, dtype=str)["ssn"].tolist()
         assert pd.read_csv(out, dtype=str)["ssn"].tolist() == before
         res = runner.invoke(app, ["unmask", str(cfg_path), str(masked), "-o", str(out), "--json"])
@@ -760,6 +802,49 @@ class TestUnmaskSummaryIsCompleteCensus:
         assert res.exit_code == 0, res.output
         source = pd.read_csv(tmp_path / "accounts.csv", dtype=str)
         assert pd.read_csv(out, dtype=str)["email"].tolist() == source["email"].tolist()
+
+
+class TestUnmaskShowsTheEngineWarnings:
+    def test_lost_composite_keys_show_in_both_modes(self, tmp_path: Path) -> None:
+        """A key with one empty part is masked to empty in both parts: unmask counts the rows."""
+        keys = pd.DataFrame(
+            {"a": ["100000001", "100000002", "100000003"], "b": ["200000001", "", "200000003"]}
+        )
+        keys.to_csv(tmp_path / "p.csv", index=False)
+        keys.to_csv(tmp_path / "c.csv", index=False)
+        rule = {"strategy": "fpe", "namespace": "k", "provider_config": {"charset": "digits"}}
+        columns = [{"name": "a", **rule}, {"name": "b", **rule}]
+        cfg = {
+            "version": 2,
+            "global_settings": {"mask_secret_ref": TEST_MASK_SECRET_REF},
+            "sources": {t: csv_source(tmp_path / f"{t}.csv") for t in ("p", "c")},
+            "tables": [{"name": t, "columns": columns} for t in ("p", "c")],
+            "relationships": [
+                {
+                    "parent": {"table": "p", "columns": ["a", "b"]},
+                    "namespace": "k",
+                    "children": [{"table": "c", "columns": ["a", "b"]}],
+                    "orphan_policy": "fail",
+                }
+            ],
+            "targets": {
+                t: {"type": "file", "format": "csv", "path": str(tmp_path / f"{t}.masked.csv")}
+                for t in ("p", "c")
+            },
+        }
+        cfg_path = tmp_path / "composite.yaml"
+        cfg_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+        run = runner.invoke(app, ["run", str(cfg_path)])
+        assert run.exit_code == 0, run.output
+        args = ["unmask", str(cfg_path), str(tmp_path / "c.masked.csv"), "--table", "c"]
+        args += ["-o", str(tmp_path / "back.csv")]
+        payload = json.loads(runner.invoke(app, [*args, "--json"]).output)
+        assert len(payload["warnings"]) == 2, payload
+        flat = _flatten(runner.invoke(app, args).output)
+        for warning in payload["warnings"]:
+            assert "1 row(s) have a null key" in warning
+            assert flat.count(_flatten(warning)) == 1, flat
+        assert flat.count("1 row(s) have a null key") == 2, flat
 
 
 class TestUnmaskArchiveTarget:
