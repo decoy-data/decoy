@@ -77,6 +77,11 @@ See also: decoy run, decoy explain transforms.
 """
 
 
+# The words of the engine's detail for an unlisted foreign key under a masked parent key. The
+# report has no field for it.
+_PARENT_VALUE = "parent's masked value"
+
+
 def _containers_are_lists(raw: dict[str, Any]) -> bool:
     """False when `tables`, or a table's `columns`, is written as something but a list."""
     tables = raw.get("tables")
@@ -397,6 +402,7 @@ def unmask(
     state.console.print(summary)
     for e in entries:
         if e["status"] in (
+            "untouched",
             "reversed",
             "reversed_unverified",
             "vault_reversed",
@@ -404,6 +410,9 @@ def unmask(
             "not_reversed_mixed",
             "table_missing",
         ) and (note := _notes(e["detail"], result.warnings)):
+            # An untouched column is noted only when it may hold a masked key.
+            if e["status"] == "untouched" and _PARENT_VALUE not in note:
+                continue
             # table_missing carries column "*"; name the table instead so the
             # note identifies which configured table was absent.
             label = e["column"] if e["column"] != "*" else e["table"]

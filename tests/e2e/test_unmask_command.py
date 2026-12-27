@@ -847,6 +847,51 @@ class TestUnmaskShowsTheEngineWarnings:
         assert flat.count("1 row(s) have a null key") == 2, flat
 
 
+class TestUnmaskUnlistedForeignKey:
+    def test_a_column_that_may_hold_the_parent_value_gets_one_note(self, tmp_path: Path) -> None:
+        """`orders.customer` is not listed, so the run gives it the masked key of its parent."""
+        ids = ["100000001", "100000002", "100000003"]
+        pd.DataFrame({"id": ids}).to_csv(tmp_path / "customers.csv", index=False)
+        pd.DataFrame({"customer": ids, "note": ["x", "y", "z"]}).to_csv(
+            tmp_path / "orders.csv", index=False
+        )
+        fpe = {"strategy": "fpe", "namespace": "k", "provider_config": {"charset": "digits"}}
+        cfg = {
+            "version": 2,
+            "global_settings": {"mask_secret_ref": TEST_MASK_SECRET_REF},
+            "sources": {t: csv_source(tmp_path / f"{t}.csv") for t in ("customers", "orders")},
+            "tables": [
+                {"name": "customers", "columns": [{"name": "id", **fpe}]},
+                {"name": "orders", "columns": [{"name": "note", "strategy": "redact"}]},
+            ],
+            "relationships": [
+                {
+                    "parent": {"table": "customers", "columns": ["id"]},
+                    "namespace": "k",
+                    "children": [{"table": "orders", "columns": ["customer"]}],
+                    "orphan_policy": "fail",
+                }
+            ],
+            "targets": {
+                t: {"type": "file", "format": "csv", "path": str(tmp_path / f"{t}.masked.csv")}
+                for t in ("customers", "orders")
+            },
+        }
+        cfg_path = tmp_path / "fk.yaml"
+        cfg_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+        run = runner.invoke(app, ["run", str(cfg_path)])
+        assert run.exit_code == 0, run.output
+        masked = tmp_path / "orders.masked.csv"
+        args = ["unmask", str(cfg_path), str(masked), "--table", "orders"]
+        res = runner.invoke(app, [*args, "-o", str(tmp_path / "back.csv")])
+        assert res.exit_code == 0, res.output
+        flat = _flatten(res.output)
+        assert flat.count("may still hold its parent's masked value") == 1, flat
+        assert "note: customer:" in flat, flat
+        held = pd.read_csv(masked, dtype=str)["customer"].tolist()
+        assert not any(value in flat for value in [*ids, *held]), flat
+
+
 class TestUnmaskArchiveTarget:
     def test_zip_member_is_owner_only(self, tmp_path: Path) -> None:
         import zipfile
