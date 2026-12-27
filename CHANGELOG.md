@@ -30,6 +30,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **The licensor is named.** `LICENSE.md`, `NOTICE`, `LICENSING.md` and `TRADEMARKS.md` now name Cameron Keeperman in place of a placeholder company name. The license terms do not change. The engine and companion wheels that a bundle pins carry the name from their next releases.
 - **The first public release is 0.1.0, not 1.0.0 (decided 2026-12-26).** The releases after it are 0.1.1, 0.1.2 and so on. Before 1.0 every release may add features and may make a breaking change, and this file names each break. The [versioning policy](docs/release/versioning.md) says what 1.0 will mean. The help of `--no-native` now says "the stability promise".
 - **A target that is a source of the run is refused.** **Breaking:** `decoy validate`, `validate preflight`, `decoy run` and `decoy.mask()` refuse a target or quarantine file that is the same file as a file source (by another spelling, `..`, a symlink or a hard link too) with `layout.output_path_is_source`, before a source is read or anything is written. Give the output another path. An existing target that is not a source keeps its warning.
 - **`decoy ci check` says why a manifest is invalid (QA-HEALTH-2).** A line on stderr names `docs/ci-contracts.md` and, when it can, the failing field by its schema name. No key or value from the file is shown.
