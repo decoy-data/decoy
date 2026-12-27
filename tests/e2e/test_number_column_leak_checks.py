@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import random
 import re
+import warnings
 from collections.abc import Callable
 from pathlib import Path
 
@@ -185,70 +186,6 @@ def _fit_column(tmp_path: Path, column: str, cells: list[str], *flags: str) -> d
     return json.loads(out.read_text())["columns"][column]
 
 
-@pytest.mark.parametrize(
-    "value",
-    [
-        lambda i: str(i % 9 + 1),  # a small count
-        lambda i: str(-(i % 9) - 1),
-        lambda i: str(9007199254740993 + 2 * (i % PEOPLE)),  # past 2**53
-    ],
-    ids=["small", "negative", "large"],
-)
-def test_fit_reads_a_whole_number_column_alike_with_an_empty_cell(
-    tmp_path: Path, value: Callable[[int], str]
-) -> None:
-    cells = [value(i) for i in range(PEOPLE * ROWS_EACH)]
-    full = _fit_column(tmp_path, "amount", cells)
-    assert full["dtype"] == "int64"  # a column with no missing cell is read as before
-    cells[7] = ""
-    holed = _fit_column(tmp_path, "amount", cells)
-
-    assert holed["kind"] == full["kind"]
-    assert holed["dtype"].lower() == full["dtype"].lower()
-    assert (holed["null_count"], holed["distinct_count"]) == (1, full["distinct_count"])
-
-
-def test_fit_keeps_a_decimal_column_decimal(tmp_path: Path) -> None:
-    cells = [f"{i % 9 + 1}.00" for i in range(PEOPLE * ROWS_EACH)]
-    cells[7] = ""
-    assert _fit_column(tmp_path, "amount", cells)["dtype"] == "float64"
-
-
-def test_fit_reads_digits_past_the_integer_range_alike_with_an_empty_cell(tmp_path: Path) -> None:
-    cells = [str(10**22 + i % PEOPLE) for i in range(PEOPLE * ROWS_EACH)]
-    full = _fit_column(tmp_path, "mrn", cells)
-    cells[7] = ""
-    holed = _fit_column(tmp_path, "mrn", cells)
-
-    assert (holed["kind"], holed["dtype"]) == (full["kind"], full["dtype"])
-    assert (holed["null_count"], holed["distinct_count"]) == (1, full["distinct_count"])
-
-
-def test_generate_runs_from_a_fit_of_whole_numbers_with_an_empty_cell(tmp_path: Path) -> None:
-    cells = [str(i % 9 + 1) for i in range(PEOPLE * ROWS_EACH)]
-    cells[7] = ""
-    _fit_column(tmp_path, "visits", cells, "--joint", "row,visits", "--fanout", "visits")
-    config = tmp_path / "gen.yaml"
-    config.write_text(
-        """version: 2
-global_settings: {seed: 1}
-targets:
-  t: {type: file, format: csv, path: out/t.csv}
-tables:
-  - name: t
-    row_count: 50
-    generate_columns:
-      - {name: visits, type: statistical, snapshot_file: snapshot.json}
-""",
-        encoding="utf-8",
-    )
-    result = runner.invoke(app, ["run", str(config)])
-    assert result.exit_code == 0, result.output
-    (made,) = [p for p in (tmp_path / "out").rglob("t.csv") if "current" not in p.parts]
-    cells = [c for c in made.read_text().splitlines()[1:] if c not in ("", '""')]
-    assert cells and all(c.strip('"').isdigit() for c in cells)
-
-
 @_EXPORTED_DECIMALS
 @pytest.mark.parametrize("empty", [False, True], ids=["full", "one_empty"])
 @pytest.mark.parametrize("kind", ["ssn", "card", "phone"])
@@ -330,12 +267,61 @@ def test_fit_withholds_phone_numbers_written_with_a_plus(tmp_path: Path, empty: 
 
 
 @pytest.mark.parametrize("digits", [19, 20, 4301])
-def test_fit_keeps_digits_past_the_integer_range_as_text(tmp_path: Path, digits: int) -> None:
+def test_fit_takes_a_very_long_number(tmp_path: Path, digits: int) -> None:
+    value = "9" * digits
     source = tmp_path / "t.csv"
-    _write(source, "account", ["9" * digits, ""])
+    _write(source, "account", [value, ""])
     out = tmp_path / "snapshot.json"
 
     result = runner.invoke(app, ["fit", str(source), "-o", str(out)])
 
     assert result.exit_code == 0, result.output
-    assert json.loads(out.read_text())["columns"]["account"]["dtype"] == "object"
+    _no_value_in(out.read_text() + result.stdout + result.stderr, [value], tmp_path)
+
+
+# What makes a type guess read the column as something else than the file says.
+_ODD_CELLS = {
+    "decimal": {3: "12.5"},
+    "text": {3: "unknown"},
+    "blank": {7: ""},
+    "space": {3: " {}"},
+    "all": {3: "12.5", 5: "unknown", 7: "", 9: "{} "},
+}
+
+
+@pytest.mark.parametrize("odd", _ODD_CELLS)
+@pytest.mark.parametrize("kind", ["ssn", "phone", "card"])
+def test_fit_withholds_a_number_column_with_an_odd_cell(
+    tmp_path: Path, kind: str, odd: str
+) -> None:
+    column, make = KINDS[kind]
+    values = _values(make)
+    cells = _cells(values, empty=False)
+    for row, cell in _ODD_CELLS[odd].items():
+        cells[row] = cell.format(cells[row])
+
+    _assert_fit_withholds(tmp_path, column, cells, values)
+
+
+def test_fit_keeps_the_number_type_of_a_column_it_does_not_withhold(tmp_path: Path) -> None:
+    cells = [f"{i % 9 + 1}" for i in range(PEOPLE * ROWS_EACH)]
+    cells[3] = "12.5"
+    column = _fit_column(tmp_path, "amount", cells)
+    assert (column["kind"], column["dtype"]) == ("numeric", "float64")
+
+
+def test_fit_prints_no_cell_in_a_date_warning(tmp_path: Path) -> None:
+    # pandas quotes a date cell with an unknown zone in a FutureWarning. No --parse-dates here:
+    # the engine's profiler looks for dates in every text column on its own.
+    cell = "2014 Jan 9 05:15 FAKE"
+    source = tmp_path / "t.csv"
+    _write(source, "end", [cell] * 30)
+
+    # pytest records warnings instead of printing them: one recorded here reaches stderr.
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter("always")
+        result = runner.invoke(app, ["fit", str(source), "-o", str(tmp_path / "s.json")])
+
+    assert result.exit_code == 0, result.output
+    assert not [w for w in seen if "FAKE" in str(w.message)]
+    assert "FAKE" not in result.output

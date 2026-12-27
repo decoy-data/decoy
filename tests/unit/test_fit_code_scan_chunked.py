@@ -52,10 +52,10 @@ def test_flags_carry_across_chunk_boundaries(size: int) -> None:
         },
         dtype=object,
     )
-    found = _fit._text_columns(iter(_chunks(frame, size)), parse_dates=()).codes
+    found = _fit._zero_padded_code_columns(iter(_chunks(frame, size)), parse_dates=())
     assert found == ["late_zero", "blank_then_code"]
 
 
 def test_parse_dates_columns_are_left_to_the_date_parse() -> None:
     frame = pd.DataFrame({"d": ["0101", "0202"], "z": ["00501", "02138"]}, dtype=object)
-    assert _fit._text_columns(iter([frame]), parse_dates=["d"]).codes == ["z"]
+    assert _fit._zero_padded_code_columns(iter([frame]), parse_dates=["d"]) == ["z"]
