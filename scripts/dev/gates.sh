@@ -14,8 +14,8 @@
 #                 failing ids (exit 1), baseline ids that now pass, and the collected
 #                 count delta. Exit 2 before running when FILE is for another repo, was
 #                 written in a different run mode (workers, dist, platform, order), is
-#                 malformed, or is behind origin/main in anything but Markdown or generated
-#                 diagrams that no test reads. Fails unless a whole-suite tests step finished
+#                 malformed, or is behind origin/main in anything but Markdown that no test
+#                 reads. Fails unless a whole-suite tests step finished
 #                 with collected > 0, the branch skips no more tests than the baseline did,
 #                 and it collects no fewer tests than the baseline beyond the test ids in
 #                 test files the branch deleted. A missing totals line, or one that
@@ -86,10 +86,6 @@ SRC_MATCH='src/*.py'   # changed files that map to a dotted module
 SRC_STRIP='src/'       # prefix removed before turning a path into a module
 PYPATH_DIRS=(src)
 IMPORT_PKG=decoy
-# Files a stored baseline may be behind main by without going stale, besides Markdown: output
-# that .github/workflows/regen-diagrams.yml commits to main after a merge. Like Markdown, a file
-# here still makes the baseline stale when a test under tests/ names it.
-GENERATED_UNREAD_GLOBS=('docs/diagrams/*.svg')
 # Directories a test reads by walking them. The CLI has none (tests/sentry/test_baseline_registry.py
 # walks docs/ for json and toml only, and it is a sentry, so DOC_WALK_GUARDS covers it).
 DOC_WALK_ROOTS=()
@@ -239,11 +235,10 @@ if [ -n "$WRITEBASE" ]; then
 fi
 
 # 0 when the stored baseline (main_sha $1) is behind origin/main in something a test could read.
-# A main move is harmless only if every changed path is Markdown or a GENERATED_UNREAD_GLOBS file
-# outside src/ and tests/, outside DOC_WALK_ROOTS, and no file under tests/ (helpers included)
-# names it. Reads the copy $STORED, never the original.
+# A main move is harmless only if every changed path is Markdown outside src/ and tests/, outside
+# DOC_WALK_ROOTS, and no file under tests/ (helpers included) names it. Reads the copy $STORED, never the original.
 baseline_is_stale() {
-  local changed f root g harmless
+  local changed f root harmless
   git -C "$ROOT" cat-file -e "$1^{commit}" 2>/dev/null || { echo "stored main_sha $1 is not in this repository"; return 0; }
   changed=$(git -C "$ROOT" diff --name-only --no-renames "$1" "$MAIN_SHA") || { echo "could not diff $1 against origin/main"; return 0; }
   if [ -n "$changed" ] && "$BIN/python" "$ROOT/scripts/dev/_gates_report.py" --stored-failing-under "$STORED" ${DOC_WALK_GUARDS[@]+"${DOC_WALK_GUARDS[@]}"}; then
@@ -255,11 +250,6 @@ baseline_is_stale() {
     case $f in
       src/*|tests/*) ;;
       *.md) harmless=1 ;;
-      *)
-        for g in ${GENERATED_UNREAD_GLOBS[@]+"${GENERATED_UNREAD_GLOBS[@]}"}; do
-          # shellcheck disable=SC2254  # GENERATED_UNREAD_GLOBS entries are globs on purpose
-          case $f in $g) harmless=1 ;; esac
-        done ;;
     esac
     [ $harmless = 1 ] || { echo "main changed $f"; return 0; }
     for root in ${DOC_WALK_ROOTS[@]+"${DOC_WALK_ROOTS[@]}"}; do
@@ -422,7 +412,7 @@ if [ -n "$BASEFILE" ]; then
     echo "baseline:   stored file $BASEFILE (main_sha $stored_sha); origin/main NOT rerun"
     echo "run mode:   workers=$WORKERS, collection order (the baseline was written in the same mode)"
     if [ "$MAIN_SHA" != "$stored_sha" ]; then
-      echo "NOTE:       origin/main is $MAIN_SHA; main moved only in Markdown or generated diagrams no test reads"
+      echo "NOTE:       origin/main is $MAIN_SHA; main moved only in Markdown no test reads"
     fi
   } >>"$OUT/meta"
 elif [ $BASELINE = 1 ]; then

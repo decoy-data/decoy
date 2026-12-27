@@ -70,7 +70,7 @@ def _read(path: str) -> str:
 
 def test_cli_jobs_install_from_the_lock() -> None:
     files = real_files()
-    assert {"ci.yml", "release-smoke.yml", "regen-diagrams.yml", "actions/lock-env"} <= set(files)
+    assert {"ci.yml", "release-smoke.yml", "actions/lock-env"} <= set(files)
     assert not any("integrations" in n for n in files), "customer templates are not scanned"
     bad = scan_repo()
     assert not bad, "hosted jobs not installed from the lock:\n" + "\n".join(
@@ -297,20 +297,13 @@ def test_tool_installs_are_pinned_and_constrained() -> None:
     ]
     builds = [r for r in runs if "build==1.2.2" in r]
     assert len(builds) == 2 and all(DEV in r for r in builds), builds
-    regen = [r for r in runs if "pydeps" in r]
-    assert (
-        len(regen) == 1
-        and DEV in regen[0]
-        and "pydeps==3.0.9" in regen[0]
-        and "pylint==4.1.3" in regen[0]
-    )
 
 
 def test_policy_ratchets_reasons_and_canary() -> None:
     assert sorted(s["kind"] for s in POLICY["engine_site"]) == ["drift-canary"]
     # A ratchet: the exact set, so a new write scope is a reviewed change here too.
     scopes = {(w["workflow"], w["job"]): w["scopes"] for w in POLICY["write_scope"]}
-    assert scopes == {("regen-diagrams.yml", ""): ["contents"], ("release.yml", "publish"): ["contents"]}  # fmt: skip
+    assert scopes == {("release.yml", "publish"): ["contents"]}
     assert len(POLICY["write_scope"]) == len(scopes)
     assert policy_findings(POLICY) == []
     stripped = copy.deepcopy(POLICY)
