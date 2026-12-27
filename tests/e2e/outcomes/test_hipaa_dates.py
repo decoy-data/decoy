@@ -121,13 +121,12 @@ def test_each_patient_moves_by_one_number_of_days():
 
 
 def test_dates_change_and_identifiers_are_gone():
-    """No date column is left as it was, and no source mrn, name or ssn is in the output."""
+    """No date cell equals its source date, and no source mrn, name or ssn is in the output."""
     source = _source()
     written = _mask_to_file(source)
     out = pd.read_csv(written, dtype=str, keep_default_na=False)
-    for column in DATES:
-        unchanged = int((out[column] == source[column]).sum())
-        assert unchanged < len(source), f"{column}: all {unchanged} dates unchanged"
+    unchanged = {c: int((out[c] == source[c]).sum()) for c in DATES}
+    assert not any(unchanged.values()), f"cells of {len(source)} that kept their date: {unchanged}"
     text = written.read_text()
     for column in ("mrn", "first_name", "last_name", "ssn"):
         left = [value for value in source[column].unique() if value in text]
