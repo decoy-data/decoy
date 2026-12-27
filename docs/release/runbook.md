@@ -86,7 +86,9 @@ If every name is listed, your `gh` login cannot read the settings. Log in as an 
 
 Do this once before the first release. It publishes nothing.
 
-1. Do steps 1 to 4 of "Release a version" with the tag `v0.1.0rc1`. First merge a
+1. Do steps 1 to 4 of "Release a version" with the tag `v0.1.0rc1`. In step 4, get the digest and
+   stop there: do not run the release gates. The engine certifies no test version, so the private fit
+   in that bundle refuses. First merge a
    change that sets the version in `pyproject.toml` and `src/decoy/_version.py` to `0.1.0rc1`, and
    `min_supported` in `packaging_tools/release_inputs.toml` to `0.1.0rc1`. Without the second value
    the tag run stops, because a test version is lower than its release. After the rehearsal, merge a
@@ -190,7 +192,17 @@ gh run download RUN_NUMBER --repo decoy-data/decoy --name release-set --dir rele
 python3 -c 'import json; print(json.load(open("release-set/candidate.json"))["sha256sums_sha256"])'
 ```
 
-   You must see 64 letters and digits. Finish the release gates on this set of files. Then write
+   You must see 64 letters and digits. Finish the release gates on this set of files. Gate G6 runs
+   these commands on each of the three platforms (TARGET):
+
+```
+python -m packaging_tools.smoke_install --from-dist release-set --candidate release-set/candidate.json --pubkey src/decoy/distribution/release_key.pub.pem --target TARGET > summary.json
+python scripts/release/record_smoke.py summary.json --candidate release-set/candidate.json --run URL_OR_HOST
+```
+
+   Both must exit 0. The second one adds a row to `docs/release/smoke-log.md`. On `linux-x86_64` you
+   must also see `dp_fit: certified`: a private fit ran in the bundle. If you see
+   `smoke_dp_not_certified` or `smoke_dp_fit_failed`, do not publish. See "What a code means". Then write
    down the run number and this digest. They name the exact files that you approve.
 5. Publish within 60 days of the tag run. GitHub deletes its files after 90 days, and a second
    attempt needs them. **This is the step that you cannot undo.** Open **Actions > release > Run workflow**.
@@ -414,6 +426,8 @@ when no other `release` run is open.
 | `publish_asset_oversize` | A file is larger than 1 GiB. Nothing was uploaded | The build is wrong. A new version is necessary |
 | `web_push_refused` | `decoy-web` refused the branch, or its `main` changed at that moment | Start again. If it fails twice, check the App (first setup, step 5) |
 | `web_files_mismatch`, `web_commit_identity_mismatch` | The website files are not the approved ones, or they did not change | Start again. If it fails twice, stop |
+| `smoke_dp_not_certified` | The engine in the bundle has no certified row for its package set, so `decoy fit --epsilon` refuses. A version moved after the engine release | Do not publish. Make a new version: choose its number first, then make a new engine release that certifies the package set of that version. See [the bundle-row check](gates.md#the-bundle-row-check) |
+| `smoke_dp_fit_failed` | The private fit in the bundle did not give the expected answer | Do not publish. Correct the fault and make a new version |
 | `release_fetch_failed` | GitHub did not answer | Wait and start again |
 | `release_tool_failed`, `release_tool_refused` | A tool failed, or the version has no tag. The tool's text is not shown, because it can hold a secret | Look at the state on GitHub first, then start again |
 

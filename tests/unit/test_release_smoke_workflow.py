@@ -270,7 +270,16 @@ def test_native_smoke_pipeline_uses_every_native_strategy() -> None:
 
 # The steps that prove the bundled extras (tests/unit/release/test_smoke_extras.py) need a real
 # installed slot. Here they are no-ops, so these tests stay about the steps they name.
-EXTRA_STEPS = ("models", "ner", "geo", "imports", "date_shift", "mimesis", "slot_verify")
+EXTRA_STEPS = (
+    "models",
+    "ner",
+    "geo",
+    "imports",
+    "date_shift",
+    "mimesis",
+    "dp_fit",
+    "slot_verify",
+)
 
 
 @pytest.fixture(autouse=True)
