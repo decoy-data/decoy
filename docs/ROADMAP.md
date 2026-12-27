@@ -134,7 +134,7 @@ SRC-PREFIX is in 0.1.1 (decided 2026-12-14). Placed items SCAN-DELIMITER, OPTION
 
 **Generation speed program (1.x, decided 2026-12-10).** The goal is the fastest path for every generation provider and strategy on every generate route. Until 1.0 a change may alter the output for the same seed, and the changelog names it (decided 2026-12-26). It no longer waits for BEHAVIOR-VERSION (0.1.1). The plan is the generate speed catalog, in the engine repo once it merges. Build steps, in order:
 
-1. GEN-BOUNDARY-CORPUS (G0): tests only. Records what generation returns today, so each later step proves it kept the 0.1.0 output. Output for a config that opts into a new behavior version gets separate records. Every step below waits for it.
+1. GEN-BOUNDARY-CORPUS (G0): tests only. Records what generation returns today, so each later step shows if it changed the output. The changelog names each change. Every step below waits for it.
 2. GEN-ONE-DRAW: one draw per kind, so each later speed-up is built once instead of per route.
 3. GEN-ARROW-HANDOFF S1 and S2: key readers and provider streams hand Arrow arrays over directly. Formatted `sequence` values beyond `int64` stay a Python loop.
 4. GEN-VECTOR-DRAWS, `random` and `sequential` reference: array draws for FK parents.

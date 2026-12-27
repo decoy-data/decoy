@@ -61,9 +61,9 @@ The connector SDK and the custom provider functions belong to the engine and are
 ## Before 1.0
 
 - Every release may add features and may make a breaking change. This includes a 0.1.N release.
-- The CHANGELOG names each break. Read it before you upgrade. `decoy upgrade` moves to a newer release when there is one; `decoy upgrade --version X.Y.Z` installs the one you name.
+- The CHANGELOG names each break. Read it before you upgrade. On the website install, `decoy upgrade` moves to a newer release when there is one, and `decoy upgrade --version X.Y.Z` installs the one you name.
 - A release may write other bytes than the release before it for the same input, secret and config (decided 2026-12-26). This includes masked values. The CHANGELOG names each change of masked values. One release gives the same output each time.
-- To join new rows to data that an earlier release masked, mask the source again with one release, parents and children together. Or keep the earlier release: `decoy upgrade --version X.Y.Z`.
+- To join new rows to data that an earlier release masked, mask the source again with one release, parents and children together. Or keep the earlier release, with the same config and secret.
 - Before you upgrade, reverse the `fpe` columns that you still need in the clear. Use the release that masked them.
 - A release with only fixes has no number form of its own. It takes the next free number.
 - The exit-code integers keep their meaning already now.

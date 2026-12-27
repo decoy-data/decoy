@@ -261,7 +261,7 @@ For 1.x, the release-readiness template gets one row in gate `G4` (QA on the fro
 
 ## 6. Slices
 
-Order: P0 and P1 start after the V1 build, in the Jan 2 to 15 QA window. Then part A lands first (A0 to A4), early in the QA window (2027-01-02 on). Part B next (B0 to B4), so it is a release gate before the first 1.x release. Each slice is one PR. Sizes are code lines with tests; fixture data is listed apart.
+Order: part A first (A0 to A4), then part B (B0 to B4), so that part B is a release gate before the first release after 0.1.0. Both are merged up to B3. The row closes after three scheduled nights in a row that pass. Each slice is one PR. Sizes are code lines with tests; fixture data is listed apart.
 
 | Slice | Repo | Touches | Tests | Risk | After |
 |---|---|---|---|---|---|
