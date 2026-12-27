@@ -10,7 +10,11 @@ Rows keep their number from the pre-split track. A row number or section number 
 
 Blocks the 0.1.0 release.
 
-No 0.1.0 row is open. Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md).
+| # | Item | Repo | State | Branch, plan or handoff | After |
+|---|---|---|---|---|---|
+| SCAN-SOURCE-TEXT | The detectors read a number column as it stands in the file (added 2026-12-27 for 0.1.0): `decoy scan`, `init`, `fit` and `report integrity` name what a column holds also when it has empty cells or leading zeros | engine, CLI | OPEN | plans on the private tracker | |
+
+Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md).
 
 QA pass 2026-12-07 (record `docs/records/qa-scan-2026-12-07.md` on CLI branch `qa/scan-2026-12-07`): CLI 9 of 17 pass, 8 are 1.x or not built. Engine 14 of 15 pass, 1 is 1.x. No finding filed. Mac only.
 
@@ -21,6 +25,7 @@ Additive. Not scheduled until a 1.x release picks it up.
 | # | Item | Repo | State | Branch, plan or handoff | After |
 |---|---|---|---|---|---|
 | 30 | 0.1.2 (decided 2026-12-10, with DRIFT-LIGHT; was 1.8). SCAN-LIB: scan snapshot library (`scan-set/v1` under `.decoy/`); the YAML references a snapshot as its baseline and the run hashes it into evidence | engine, CLI | mostly delivered by S1a (`scan-set/v1`), LIB L2 (snapshots in the library) and S3 (`scan_baseline`); the run-evidence hash is the remainder; confirm when their plans are made | none | S1a, L2, S3-engine |
+| CELL-SCAN | 0.1.1 (decided 2026-12-27). The scan finds sensitive values in only some rows of a text column and reports "N of M cells". Exact patterns only. Report only | engine, CLI | NOT STARTED | plan not written | |
 | 31 | 1.12 (was 1.8). DIST-INTEGRITY: opt-in pre-scan distribution capture plus a post-scan check within n%; a breach blocks in strict mode | engine, CLI | PARTLY MERGED. DI-1b MERGED (plan `plan/drift`): the `post_scan.distribution` config block (`warn` only), the gate glue and a `distribution` section in the v3 report (in engine 0.28.0). Left: DI-2 (the `on_breach` decision and a blocking mode) and the CLI half | none | SCAN-LIB, POSTSCAN-STREAM |
 | 32 | 0.1.2 (decided 2026-12-10, with DRIFT-LIGHT; was 1.8). DRIFT: opt-in pre-scan drift check at run start against a SCAN-LIB baseline (`on_drift: warn` or `fail`) | engine, CLI | NOT STARTED | none | SCAN-LIB |
 | 80 | 1.12 (was 1.8). F15: bound-baseline object, strict-drift publication block; scan-diff moves into an engine `scan-diff/v1` | engine, CLI | PARTLY MERGED. Plan `plan/f15-bound-baseline`. E1 and E2 MERGED: `scan_baseline.sha256` pins the baseline bytes, `on_drift: fail` needs the digest, and the drift verdict reads a bound baseline (in engine 0.28.0). Left: the slices after E2 and the CLI half | none | NAME-REMOVAL; SCAN-LIB |

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Regenerate the auto-generated documentation artifacts.
+"""Draw dependency and class diagrams of src/decoy.
+
+Run it by hand when you want the diagrams. The output is not committed; git
+ignores ``docs/diagrams/``.
 
 Outputs (under ``docs/diagrams/``):
   deps.svg              Module dependency graph (pydeps)

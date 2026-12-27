@@ -23,6 +23,20 @@ def seeded() -> lanes.Tree:
     return copy.deepcopy(TREE)
 
 
+FILTERED = "filtered.yml"
+
+
+def seeded_filtered() -> lanes.Tree:
+    """A copy with a made-up workflow that filters its push on paths, and its named exception.
+    No real workflow filters on paths, so the exception rules need one."""
+    tree = seeded()
+    push = {"branches": ["main"], "paths": ["src/**"]}
+    step = {"runs-on": "ubuntu-latest", "timeout-minutes": 1, "steps": [{"run": "echo"}]}
+    tree.workflows[FILTERED] = {True: {"push": push}, "jobs": {"a": step}}
+    tree.unlaned["path_filter"] = [{"file": FILTERED, "reason": "x"}]
+    return tree
+
+
 def job(tree: lanes.Tree, wf: str, key: str) -> dict[str, Any]:
     return tree.workflows[wf]["jobs"][key]
 
@@ -100,13 +114,13 @@ def test_merge_job_rules() -> None:
 
 def test_registry_schema_is_closed() -> None:
     cases: list[tuple[str, lanes.Tree]] = []
-    t = seeded()
+    t = seeded_filtered()
     t.unlaned["path_filter"][0]["extra"] = 1
     cases.append(("keys", t))
-    t = seeded()
+    t = seeded_filtered()
     t.unlaned["path_filter"][0]["reason"] = " "
     cases.append(("non-empty", t))
-    t = seeded()
+    t = seeded_filtered()
     t.unlaned["path_filter"].append(dict(t.unlaned["path_filter"][0]))
     cases.append(("duplicate", t))
     t = seeded()
@@ -168,18 +182,19 @@ def test_workflow_without_automatic_trigger_needs_an_unlaned_entry() -> None:
 
 
 def test_path_filter_needs_its_named_exception() -> None:
-    t = seeded()
+    t = seeded_filtered()
+    assert lanes.findings(t) == []
     t.unlaned["path_filter"] = []
-    assert has(lanes.findings(t), "T2 regen-diagrams.yml: path filter on push")
+    assert has(lanes.findings(t), "T2 filtered.yml: path filter on push")
     t = seeded()
     t.workflows["ci.yml"] = with_on(t.workflows["ci.yml"], {"pull_request": {"paths": ["src/**"]}})
     assert has(lanes.findings(t), "T2 ci.yml")
     t = seeded()
-    t.unlaned["path_filter"].append({"file": "gone.yml", "reason": "x"})
+    t.unlaned["path_filter"] = [{"file": "gone.yml", "reason": "x"}]
     assert has(lanes.findings(t), "'gone.yml' does not exist")
-    t = seeded()
-    del lanes._on(t.workflows["regen-diagrams.yml"])["push"]["paths"]
-    assert has(lanes.findings(t), "T2 path_filter workflow 'regen-diagrams.yml' has no path filter")
+    t = seeded_filtered()
+    del lanes._on(t.workflows[FILTERED])["push"]["paths"]
+    assert has(lanes.findings(t), "T2 path_filter workflow 'filtered.yml' has no path filter")
 
 
 def test_timeout_and_concurrency_rules() -> None:
