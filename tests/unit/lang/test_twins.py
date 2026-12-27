@@ -82,7 +82,7 @@ def test_decoy_body_is_the_twin_file_read_through_the_package(name: str) -> None
 def test_a_keyed_twin_carries_the_secret_guidance_in_its_header(name: str) -> None:
     """The header starts with what the YAML twin says, in the `.decoy` spelling, and only when keyed.
 
-    A `.decoy` program takes no comments, so a note about the template follows the guidance.
+    Template-specific notes precede the program so its body stays byte-identical to converted YAML.
     """
     header, program = split_header(_twin(name))
     if _keyed(name):

@@ -1,31 +1,20 @@
 # x-derived-from-disguise: hipaa@2026-06-29
 # hipaa -- HIPAA identifiers template.
 #
-# Covers the 18 categories of 45 CFR 164.514(b)(2) (lettered A-R) as the
-# 21 columns below; one category can span several columns. It does not
-# meet Safe Harbor as written: dates keep a shifted day and month, and
-# ages over 89 are not grouped. It is not a Safe Harbor certification.
+# HIPAA identifiers provides example masking rules for 21 patient-data
+# columns. Review your data for additional identifiers listed in 45 CFR
+# 164.514(b)(2). It does not meet Safe Harbor as written: dates keep a shifted
+# day and month, and ages over 89 are not grouped. It is not a Safe Harbor
+# certification.
 #
 # Strategies are derived from the engine's `hipaa` disguise
 # (decoy_engine/disguises/hipaa.yaml, version 2026-06-29) -- the canonical
 # legal-correspondence artifact -- and a drift-guard test fails if this
 # template falls out of step with it.
 #
-# 2026-06-29 re-derivation (#15): the disguise widened the MRN FPE
-# charset alphanum -> ALPHANUM (commit 2effc47, a passthrough-leak
-# fix). FPE's preserve_separators mode passes through any character
-# outside the configured charset unchanged; charset=alphanum (0-9+a-z,
-# no uppercase) let uppercase letters in institution-specific MRN
-# formats (e.g. "MRN12345A") through in the clear. This template's mrn
-# column had drifted onto the stale lowercase charset and inherited the
-# same under-masking defect; it is fixed below to match the disguise.
-#
 # Identifier coverage notes:
-#   Q (full-face photographs): covered as photo path/URL COLUMNS only
-#     (mask any such column with redact); image file content is out of
-#     scope for a structured-data engine.
-#   R (any other unique code): covered via the ssn / mrn / account /
-#     health_plan_id columns.
+#   Add rules for photo references and other unique identifiers present in
+#   your data. Image content is outside this template's scope.
 #   ip_address: the disguise's canonical rule is faker ipv4; no ipv4
 #     provider exists in the default registry, so this template uses
 #     redact, which is strictly safer (documented drift-guard exception).
@@ -94,12 +83,13 @@ tables:
       # move by the same number of days (group_by: mrn), so stays keep their length.
       # Every patient needs one stable mrn: a row with an empty mrn is shifted by its
       # own date, and a patient with two different mrn values counts as two patients.
-      # Someone who knows one real date of a patient can work out that patient's
-      # other dates.
+      # Someone who can match one original date to its masked date can recover the
+      # other original dates shifted with the same patient offset.
       # If your patient id column has another name, list that column in this table
-      # and name it in group_by. If the file has no patient id column, remove
-      # group_by: each date is then shifted by its own value, and stay lengths and
-      # the order of dates are not kept.
+      # and name it in group_by.
+      # If your file has no patient ID column, remove the `mrn` column rule and
+      # `group_by` from all three date rules. Each date then shifts by its own
+      # value, so stay lengths and date order can change.
       # Set date_format to the format your dates use (strptime, e.g. %m/%d/%Y).
       - name: dob
         strategy: date_shift
@@ -147,10 +137,8 @@ tables:
         provider_config:
           charset: digits
 
-      # H: Medical record numbers. charset: ALPHANUM (0-9+A-Z+a-z), not
-      # alphanum, so uppercase letters in institution-specific MRN
-      # formats are permuted rather than passed through in the clear
-      # (FPE passthrough-leak fix, matches disguise 2026-06-29).
+      # H: Medical record numbers. The ALPHANUM character set includes digits
+      # and both letter cases.
       - name: mrn
         strategy: fpe
         namespace: mrn_identity
@@ -189,7 +177,7 @@ tables:
       - name: ip_address
         strategy: redact
 
-      # P/Q: Biometric identifiers + photo path/URL columns
+      # P: Biometric identifiers.
       - name: biometric_id
         strategy: redact
 
