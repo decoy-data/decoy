@@ -103,8 +103,8 @@ Do this once before the first release. It publishes nothing.
    place of `v0.1.0` in each command. In step 4, get the digest and stop there: do not run the
    release gates. The engine certifies no test version, so the private fit in that bundle refuses.
 2. Open **Actions > release > Run workflow**. Branch: `main`. Mode: `publish`. Version: `0.1.0rc1`.
-   In `run_id`, write the last number in the web address of the tag run, not the short number after
-   `#` on its page. In `sums_sha256`, write the digest of step 1. You must see
+   In `run_id`, write the number that follows `/actions/runs/` in the web address of the tag run, not
+   the short number after `#` on its page. In `sums_sha256`, write the digest of step 1. You must see
    `verify-set` pass. Then you must see `prepare` stop with `publish_prerelease_refused`. A test
    version is never published, and this run does not ask for an approval.
 3. After that, click **Re-run all jobs** on the tag run once, and look at the uploads of the `build`
@@ -213,8 +213,8 @@ git fetch --no-tags origin +main:refs/release-check/main +refs/tags/v0.1.0:refs/
 3. When the three `build` jobs are green, approve `sign`. You must see the whole run green, with
    the files `release-set` and `evidence-channel` at the bottom of its page. If a job is red, go to
    "A red tag run".
-4. Get the approved digest. The run number is the last number in the web address of the run, not the
-   short number after `#` on its page. If the folder `release-set` exists from an earlier run, delete
+4. Get the approved digest. The run number is the number that follows `/actions/runs/` in the web
+   address of the run, not the short number after `#` on its page. If the folder `release-set` exists from an earlier run, delete
    it first. Old files in it make the download or the release gates fail.
 
 ```
