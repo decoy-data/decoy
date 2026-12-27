@@ -88,8 +88,7 @@ dependencies = [
     #
     # 0.16.0 makes `TokenVaultWriter.put` return the token the vault stored, and
     # 0.17.0 (R-a, commit 1132d29e) is the first release cut from engine `main`
-    # with the DP certified rows re-pinned, so `requirements-certified.txt`
-    # reproduces a certified row again.
+    # with the DP certified rows re-pinned.
     #
     # 0.18.0 (R-b, commit f5b46a2c) checks a `file:` mask secret is owner-only
     # on the descriptor it reads, and adds certified row b643894d for the CLI
