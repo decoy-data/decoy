@@ -53,11 +53,7 @@ pipeline {
 
 ## Check the output
 
-`scan after(regex, integrity: true)` scans the output of the run. A `keep` column that still matches a detector counts as a warning in the `Post-scan` line, and the report file says so. If you mean to keep that column, confirm it in the statement:
-
-```decoy
-scan after(integrity: true, dismissed: [{table: people, column: ssn, detector_id: ssn, source: regex, strategy: passthrough}])
-```
+`scan after(regex, integrity: true)` scans the output of the run. A `keep` column that still matches a detector counts as a warning in the `Post-scan` line, and the report file says so. If you mean to keep that column, confirm it in the statement: `scan after(integrity: true, dismissed: [{table: people, column: ssn, detector_id: ssn, source: regex, strategy: passthrough}])`.
 
 ## Scan before the run
 
