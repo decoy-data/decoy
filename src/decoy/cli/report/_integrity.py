@@ -139,8 +139,8 @@ def _integrity(
     Runs the three post-mask check buckets (residual_pii, fk_preservation,
     policy_validation) that `post_scan: {integrity: true}` runs inside a
     pipeline; this verb runs the same checks standalone. Both files are read
-    as text, as `decoy run` reads them. The residual PII
-    check can use the source to grade what its detectors find. With --config
+    as text, as `decoy run` reads them. The residual PII check can use the
+    source to grade what its detectors find. With --config
     it also compares the masked columns of the config's first table with the
     source, row by row: an unchanged cell under redact fails, under another
     masking strategy it warns. Redact on a composite column, with a `when`

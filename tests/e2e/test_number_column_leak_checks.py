@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import json
 import random
+import re
 from collections.abc import Callable
 from pathlib import Path
 
+import decoy_engine
 import pytest
 from typer.testing import CliRunner
 
@@ -18,6 +20,14 @@ from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_FINDINGS
 
 runner = CliRunner()
+
+# A CSV written by pandas or a spreadsheet can hold `123456789.0` itself. The engine's detectors
+# read that; 0.28.23 does not. Run these against a newer engine source with `--runxfail`.
+_EXPORTED_DECIMALS = pytest.mark.xfail(
+    decoy_engine.__version__ == "0.28.23",
+    reason="engine 0.28.23 does not read `123456789.0` as a number without decimals",
+    strict=True,
+)
 
 PEOPLE = 20
 ROWS_EACH = 20
@@ -103,8 +113,12 @@ tables:
     return masked
 
 
-def _no_value_in(text: str, values: list[str]) -> None:
-    assert not [1 for v in values if v in text or v.lstrip("0") in text], "a real value is shown"
+def _no_value_in(text: str, values: list[str], tmp_path: Path) -> None:
+    # The temporary paths hold digit runs of their own, so they are taken out, and a value
+    # counts only where it is not part of a longer number.
+    shown = text.replace(str(tmp_path), "")
+    forms = {form for v in values for form in (v, v.lstrip("0"))}
+    assert not [f for f in forms if re.search(rf"(?<![0-9]){f}(?![0-9])", shown)], "a real value"
 
 
 @pytest.mark.parametrize("empty", [False, True], ids=["full", "one_empty"])
@@ -122,10 +136,10 @@ def test_integrity_finds_a_kept_number_column(tmp_path: Path, kind: str, empty: 
     assert result.exit_code == EXIT_FINDINGS, result.output
     report = json.loads(result.stdout)["report"]
     assert column in {f["column"] for f in report["residual_pii"]}
-    _no_value_in(result.stdout + result.stderr, values)
+    _no_value_in(result.stdout + result.stderr, values, tmp_path)
     shown = runner.invoke(app, args)
     assert shown.exit_code == EXIT_FINDINGS
-    _no_value_in(shown.stdout + shown.stderr, values)
+    _no_value_in(shown.stdout + shown.stderr, values, tmp_path)
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -159,8 +173,10 @@ def test_fit_keeps_no_value_of_a_number_column_with_an_empty_cell(
 
     assert result.exit_code == 0, result.output
     assert column in json.loads(result.stdout)["redacted_columns"]
-    _no_value_in(json.dumps(json.loads(out.read_text())["columns"][column]["stats"]), values)
-    _no_value_in(result.stderr, values)
+    _no_value_in(
+        json.dumps(json.loads(out.read_text())["columns"][column]["stats"]), values, tmp_path
+    )
+    _no_value_in(result.stderr, values, tmp_path)
 
 
 def _fit_column(tmp_path: Path, column: str, cells: list[str], *flags: str) -> dict:
@@ -234,3 +250,39 @@ tables:
     (made,) = [p for p in (tmp_path / "out").rglob("t.csv") if "current" not in p.parts]
     cells = [c for c in made.read_text().splitlines()[1:] if c not in ("", '""')]
     assert cells and all(c.strip('"').isdigit() for c in cells)
+
+
+@_EXPORTED_DECIMALS
+@pytest.mark.parametrize("empty", [False, True], ids=["full", "one_empty"])
+@pytest.mark.parametrize("kind", ["ssn", "card", "phone"])
+def test_integrity_finds_a_kept_column_written_with_decimals(
+    tmp_path: Path, kind: str, empty: bool
+) -> None:
+    column, make = KINDS[kind]
+    values = _values(make)
+    source = tmp_path / "t.csv"
+    _write(source, column, _cells([f"{v}.0" for v in values], empty))
+    masked = _masked_by_run(tmp_path, column, "passthrough")
+
+    result = runner.invoke(
+        app, ["report", "integrity", str(masked), "--source", str(source), "--json"]
+    )
+
+    assert result.exit_code == EXIT_FINDINGS, result.output
+    assert column in {f["column"] for f in json.loads(result.stdout)["report"]["residual_pii"]}
+    _no_value_in(result.stdout + result.stderr, values, tmp_path)
+
+
+@_EXPORTED_DECIMALS
+@pytest.mark.parametrize("empty", [False, True], ids=["full", "one_empty"])
+@pytest.mark.parametrize("kind", ["ssn", "card", "phone"])
+def test_fit_keeps_no_value_of_a_column_written_with_decimals(
+    tmp_path: Path, kind: str, empty: bool
+) -> None:
+    column, make = KINDS[kind]
+    values = _values(make)
+    cells = _cells([f"{v}.0" for v in values], empty)
+
+    stats = _fit_column(tmp_path, column, cells)["stats"]
+
+    _no_value_in(json.dumps(stats), values, tmp_path)
