@@ -17,7 +17,7 @@ from __future__ import annotations
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, NoReturn, TypeVar
+from typing import TYPE_CHECKING, NoReturn, TypeVar, cast
 
 import typer
 
@@ -82,6 +82,46 @@ def _fetch(url: str, purpose: "_outbound.Purpose" = "upgrade_artifact") -> bytes
 
     with _outbound.open_url(url, purpose=purpose, timeout=30) as resp:
         return resp.read()
+
+
+class _DownloadFailed(Exception):
+    """A release file could not be fetched. Holds the HTTP status only, never the URL."""
+
+    def __init__(self, status: int | None) -> None:
+        super().__init__(status)
+        self.status = status
+
+
+def _attempt(call: Callable[[], _T]) -> tuple[_T | None, Exception | None]:
+    """Run one network step: its result, or the failure. The one broad catch around a fetch.
+
+    The failure is handled by the caller outside the `except`, so no `__context__` carries the
+    URL (defect class 3).
+    """
+    try:
+        return call(), None
+    except Exception as exc:
+        return None, exc
+
+
+def _download(url: str) -> bytes:
+    """`_fetch` for the release files, with a network failure reduced to its HTTP status."""
+    # Loaded here for the same reason `_fetch` loads `_outbound` late.
+    from urllib.error import HTTPError, URLError
+
+    from decoy import _outbound
+
+    data, failure = _attempt(lambda: _fetch(url))
+    if failure is None:
+        return cast("bytes", data)
+    if isinstance(failure, _outbound.OutboundRefused):
+        raise failure
+    status: int | None = None
+    if isinstance(failure, HTTPError):
+        status = failure.code
+    elif isinstance(failure, URLError) and isinstance(failure.reason, FileNotFoundError):
+        status = 404  # a `file:` mirror without the version
+    raise _DownloadFailed(status)
 
 
 def _refuse_scheme(state, url: str) -> None:
@@ -167,13 +207,12 @@ def upgrade(
 
     doc_url = vd.resolve_version_url(url)
     _refuse_scheme(state, doc_url)
-    failure: BaseException | None = None
-    try:
-        doc_bytes = _fetch(doc_url, "upgrade_document")
-        doc_sig = _fetch(doc_url + ".sig", "upgrade_document").decode("ascii").strip()
-    except Exception as exc:
-        failure = exc
-    # Refused outside the `except`, so no `__context__` carries the URL (defect class 3).
+    fetched, failure = _attempt(
+        lambda: (
+            _fetch(doc_url, "upgrade_document"),
+            _fetch(doc_url + ".sig", "upgrade_document").decode("ascii").strip(),
+        )
+    )
     if isinstance(failure, _outbound.OutboundRefused):
         _refuse(
             state,
@@ -183,6 +222,8 @@ def upgrade(
         )
     if failure is not None:
         _refuse(state, install_text.endpoint_unreachable(), "upgrade_endpoint_unreachable", failure)
+
+    doc_bytes, doc_sig = cast("tuple[bytes, str]", fetched)
 
     # The trust decision: which key verifies the document, and what a rotation changes. The same
     # question is asked again under the install lock, which is the one that counts.
@@ -270,11 +311,17 @@ def upgrade(
             version_doc_sig_b64=doc_sig,
             home=home,
             pin_version=version,
-            download=_fetch,
+            download=_download,
             post_swap_validate=_post_swap,
         )
-    except (_outbound.OutboundRefused, *_FAILURES) as exc:
+    except (_outbound.OutboundRefused, _DownloadFailed, *_FAILURES) as exc:
         install_failure = exc
+    if isinstance(install_failure, _DownloadFailed):
+        text, code = install_text.download_failed(
+            install_failure.status, pinned=version is not None
+        )
+        emit_error(state, "upgrade", text, code=code)
+        raise typer.Exit(code=EXIT_RUNTIME)
     if isinstance(install_failure, _outbound.OutboundRefused):
         _refuse(
             state,
