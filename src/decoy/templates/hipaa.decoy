@@ -7,6 +7,22 @@
 # To read a file instead, change the `secret ref("env:DECOY_MASK_SECRET")` line to "file:/PATH".
 # `--mask-secret` and a declared reference are refused together: remove the reference
 # first to pass the flag. See `decoy explain keys`.
+#
+# HIPAA identifiers template: the 18 categories of 45 CFR 164.514(b)(2) as
+# columns. It does not meet Safe Harbor as written: dates keep a shifted day and
+# month, and ages over 89 are not grouped. It is not a Safe Harbor certification.
+#
+# Dates: every date is shifted, not reduced to the year. All dates of one patient
+# move by the same number of days (group_by: mrn), so stays keep their length.
+# Every patient needs one stable mrn: a row with an empty mrn is shifted by its
+# own date, and a patient with two different mrn values counts as two patients.
+# Someone who knows one real date of a patient can work out that patient's
+# other dates.
+# If your patient id column has another name, give that column a rule here and
+# name it in group_by. If the file has no patient id column, remove group_by:
+# each date is then shifted by its own value, and stay lengths and the order of
+# dates are not kept.
+# Set the format in date(...) to the one your dates use (strptime, e.g. %m/%d/%Y).
 decoy 1
 
 pipeline {
@@ -18,7 +34,7 @@ pipeline {
     street         : faker(address_street)
     city           : faker(address_city)
     zip            : geo_generalize(type: zip, cascade: [zip5, zip3, state, suppress], k_threshold: 20000)
-    dob, admission_date, discharge_date as date("%Y-%m-%d") : date_shift(min_days: -30, max_days: 30) in patient_dates
+    dob, admission_date, discharge_date as date("%Y-%m-%d") : date_shift(min_days: -30, max_days: 30, group_by: mrn) in patient_dates
     phone, fax     : faker(person_phone)
     email          : faker(person_email)
     ssn            : fpe(charset: digits) in ssn_identity

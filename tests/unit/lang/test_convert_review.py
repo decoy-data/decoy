@@ -63,6 +63,7 @@ def _lines(text: str) -> list[str]:
 # base (before `review` existed). A change to the merge rule or the layout changes a byte.
 # hipaa and pci moved once, for COLUMN-SHAPE-RULE C2: a date format prints as `as date(...)`.
 # gdpr, hipaa and pci moved once more, for KEY-ONE C3: each now prints its `secret ref(...)` line.
+# hipaa moved again (decided 2026-12-26): its three dates are grouped by the patient's mrn.
 # minimal moved once, for engine 0.28.17: its name and email columns now redact.
 _BASE_DIGESTS: dict[str, tuple[str, str]] = {
     "gdpr": ("162fc4f81b7c1eec", "162fc4f81b7c1eec"),
@@ -73,7 +74,7 @@ _BASE_DIGESTS: dict[str, tuple[str, str]] = {
     "generate-insurance": ("4c93c02e92ff3ae8", "4c93c02e92ff3ae8"),
     "generate-retail": ("580b45f5b9cd558f", "580b45f5b9cd558f"),
     "generate-telecom": ("e37107ee9b7826df", "e37107ee9b7826df"),
-    "hipaa": ("4690975d77a2947a", "4690975d77a2947a"),
+    "hipaa": ("3e05eceaa73362fd", "3e05eceaa73362fd"),
     "minimal": ("8fe7dd14305a5433", "8fe7dd14305a5433"),
     "pci": ("d9b4a850c35e7d69", "d9b4a850c35e7d69"),
 }

@@ -27,7 +27,7 @@ _REGISTRY: tuple[tuple[str, str], ...] = (
     ("minimal", "Bare-bones redaction of name, email and SSN. Runs with no secret."),
     (
         "hipaa",
-        "HIPAA Safe Harbor: 18 PHI identifier categories via fpe / date_shift / faker / redact, derived from the engine HIPAA disguise.",
+        "HIPAA identifiers: masks the 18 identifier categories of 45 CFR 164.514(b)(2). Dates are shifted, not reduced to the year. Ages over 89 are not grouped. Not a Safe Harbor certification.",
     ),
     (
         "pci",

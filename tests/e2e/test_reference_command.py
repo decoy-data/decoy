@@ -73,7 +73,7 @@ def test_list_disguises_lists_bundles_with_rule_counts():
     assert payload["command"] == "list disguises"
     by_id = {d["id"]: d for d in payload["disguises"]}
     assert "hipaa" in by_id, "the hipaa disguise bundle must be listed"
-    # Rule counts come straight off the bundle (hipaa Safe Harbor is the
+    # Rule counts come straight off the bundle (the hipaa bundle is the
     # richest bundle); every entry reports a positive integer count.
     assert by_id["hipaa"]["rules"] > 0
     assert all(isinstance(d["rules"], int) for d in payload["disguises"])

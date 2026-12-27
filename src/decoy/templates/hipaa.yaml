@@ -1,12 +1,15 @@
 # x-derived-from-disguise: hipaa@2026-06-29
-# hipaa -- HIPAA Safe Harbor coverage.
+# hipaa -- HIPAA identifiers template.
 #
-# Maps the 18 PHI identifier categories from 45 CFR 164.514(b)(2)
-# (lettered A-R) onto the 21 columns below; one category can span
-# several columns. Strategies are derived from the engine's HIPAA
-# Safe-Harbor disguise (decoy_engine/disguises/hipaa.yaml, version
-# 2026-06-29) -- the canonical legal-correspondence artifact -- and a
-# drift-guard test fails if this template falls out of step with it.
+# Covers the 18 categories of 45 CFR 164.514(b)(2) (lettered A-R) as the
+# 21 columns below; one category can span several columns. It does not
+# meet Safe Harbor as written: dates keep a shifted day and month, and
+# ages over 89 are not grouped. It is not a Safe Harbor certification.
+#
+# Strategies are derived from the engine's `hipaa` disguise
+# (decoy_engine/disguises/hipaa.yaml, version 2026-06-29) -- the canonical
+# legal-correspondence artifact -- and a drift-guard test fails if this
+# template falls out of step with it.
 #
 # 2026-06-29 re-derivation (#15): the disguise widened the MRN FPE
 # charset alphanum -> ALPHANUM (commit 2effc47, a passthrough-leak
@@ -27,9 +30,10 @@
 #     provider exists in the default registry, so this template uses
 #     redact, which is strictly safer (documented drift-guard exception).
 #
-# fpe and date_shift are keyed on the mask secret (see the Keyed note below):
-# the same source value always maps to the same output within a
-# namespace, so joins and longitudinal analysis survive the mask.
+# fpe and date_shift are keyed on the mask secret (see the Keyed note below).
+# fpe maps the same source value to the same output within a namespace, so
+# joins survive the mask. date_shift takes its number of days from the
+# patient's mrn (see the note on the dates).
 #
 # Tune to your data; some columns may not exist in your CSV (delete the
 # entry), others may need a different strategy.
@@ -85,9 +89,17 @@ tables:
           cascade: [zip5, zip3, state, suppress]
           k_threshold: 20000
 
-      # C: Dates more specific than a year. A shared namespace keeps the
-      # same source date shifting by the same offset across columns, so
-      # admission -> discharge intervals stay plausible.
+      # C: Dates more specific than a year.
+      # Every date is shifted, not reduced to the year. All dates of one patient
+      # move by the same number of days (group_by: mrn), so stays keep their length.
+      # Every patient needs one stable mrn: a row with an empty mrn is shifted by its
+      # own date, and a patient with two different mrn values counts as two patients.
+      # Someone who knows one real date of a patient can work out that patient's
+      # other dates.
+      # If your patient id column has another name, list that column in this table
+      # and name it in group_by. If the file has no patient id column, remove
+      # group_by: each date is then shifted by its own value, and stay lengths and
+      # the order of dates are not kept.
       # Set date_format to the format your dates use (strptime, e.g. %m/%d/%Y).
       - name: dob
         strategy: date_shift
@@ -96,6 +108,7 @@ tables:
           min_days: -30
           max_days: 30
           date_format: "%Y-%m-%d"
+          group_by: mrn
       # Set date_format to the format your dates use (strptime, e.g. %m/%d/%Y).
       - name: admission_date
         strategy: date_shift
@@ -104,6 +117,7 @@ tables:
           min_days: -30
           max_days: 30
           date_format: "%Y-%m-%d"
+          group_by: mrn
       # Set date_format to the format your dates use (strptime, e.g. %m/%d/%Y).
       - name: discharge_date
         strategy: date_shift
@@ -112,6 +126,7 @@ tables:
           min_days: -30
           max_days: 30
           date_format: "%Y-%m-%d"
+          group_by: mrn
 
       # D/E/F: Telephone, fax, email
       - name: phone
