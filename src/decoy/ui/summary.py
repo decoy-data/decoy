@@ -244,6 +244,30 @@ def _parent_unseen_message(table: object, detail: Mapping[str, Any]) -> str:
     )
 
 
+def _group_value_empty_message(table: object, column: object, detail: Mapping[str, Any]) -> str:
+    """`date_shift_group_value_empty`: how many rows had no group value."""
+    rows, group_by = detail.get("rows"), detail.get("group_by")
+    subject = "1 row" if rows == 1 else f"{rows} rows"
+    verb = "has" if rows == 1 else "have"
+    them = "it" if rows == 1 else "them"
+    return (
+        f"{subject} in table {table} {verb} no value in {group_by}, so each date in column "
+        f"{column} of {them} was shifted on its own. Fill in {group_by} and run again to shift "
+        "those dates with their group."
+    )
+
+
+def _zip_unreadable_message(table: object, column: object, detail: Mapping[str, Any]) -> str:
+    """`geo_generalize_zip_unreadable`: how many cells are not a ZIP code, never which values."""
+    rows = detail.get("rows")
+    subject = "1 cell" if rows == 1 else f"{rows} cells"
+    verb = "is" if rows == 1 else "are"
+    return (
+        f"{subject} in {table}.{column} {verb} not a 5 or 9 digit ZIP code and came out "
+        "empty. To keep them, store the ZIP codes as text with all their digits and run again."
+    )
+
+
 def warning_record(
     code_: str,
     *,
@@ -271,6 +295,11 @@ def warning_record(
             message = _parent_unseen_message(table, detail)
         elif code_ == SEED_IGNORED_WITH_MASTER_KEY:
             message = SEED_IGNORED_MESSAGE
+        # Plain strings: the pinned engine may not declare these two codes yet.
+        elif code_ == "date_shift_group_value_empty":
+            message = _group_value_empty_message(table, column, detail)
+        elif code_ == "geo_generalize_zip_unreadable":
+            message = _zip_unreadable_message(table, column, detail)
         else:
             message = _generic_message(code_, table, column, detail)
     return {"code": code_, "table": table, "column": column, "message": message, "detail": detail}

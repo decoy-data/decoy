@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
 from decoy_engine import QualityWarning
 
 from decoy.ui.summary import (
@@ -204,3 +205,42 @@ def test_gof_unavailable_without_detail_stays_readable() -> None:
         report_warning_records([{"source": "fidelity", "code": "gof_unavailable", "detail": {}}])
     )
     assert lines == ["gof_unavailable"]
+
+
+@pytest.mark.parametrize(
+    ("rows", "subject", "verb", "them"),
+    [(12, "12 rows", "have", "them"), (1, "1 row", "has", "it")],
+)
+def test_empty_group_value_warning_is_a_sentence(rows: int, subject: str, verb: str, them: str):
+    (rec,) = warning_records(
+        [
+            SimpleNamespace(
+                code="date_shift_group_value_empty",
+                column="visit",
+                detail={"table": "patients", "group_by": "mrn", "rows": rows},
+            )
+        ]
+    )
+    assert rec["message"] == (
+        f"{subject} in table patients {verb} no value in mrn, so each date in column visit of "
+        f"{them} was shifted on its own. Fill in mrn and run again to shift those dates with "
+        "their group."
+    )
+
+
+@pytest.mark.parametrize(("rows", "subject"), [(12, "12 cells"), (1, "1 cell")])
+def test_unreadable_zip_warning_is_a_sentence(rows: int, subject: str):
+    (rec,) = warning_records(
+        [
+            SimpleNamespace(
+                code="geo_generalize_zip_unreadable",
+                column="zip",
+                detail={"table": "patients", "rows": rows},
+            )
+        ]
+    )
+    verb = "is" if rows == 1 else "are"
+    assert rec["message"] == (
+        f"{subject} in patients.zip {verb} not a 5 or 9 digit ZIP code and came out empty. "
+        "To keep them, store the ZIP codes as text with all their digits and run again."
+    )
