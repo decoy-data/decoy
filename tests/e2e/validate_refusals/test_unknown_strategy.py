@@ -62,6 +62,8 @@ def test_an_fk_child_column_is_not_looked_up(tmp_path: Path) -> None:
     (tmp_path / "child.csv").write_text("parent_id\n1\n2\n", encoding="utf-8")
 
     def add_child(cfg: dict[str, Any]) -> None:
+        # A masked parent key: the engine refuses a child rule below an unmasked one.
+        cfg["tables"][0]["columns"][0] = {"name": "id", "strategy": "hash", "namespace": "ids"}
         cfg["sources"]["child"] = csv_source(tmp_path / "child.csv")
         cfg["tables"].append(
             {"name": "child", "columns": [{"name": "parent_id", "strategy": "inherited_name"}]}

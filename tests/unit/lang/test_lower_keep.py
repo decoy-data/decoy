@@ -329,8 +329,13 @@ def _explain(tmp_path: Path, columns: list[dict[str, Any]], flags: list[str]) ->
     return result.output
 
 
-def _explain_refused(tmp_path: Path, columns: list[dict[str, Any]], flags: list[str]) -> str:
-    """The output of `validate compile` on a config the engine refuses with `composite_keep_invalid`."""
+def _explain_refused(
+    tmp_path: Path,
+    columns: list[dict[str, Any]],
+    flags: list[str],
+    code: str = "composite_keep_invalid",
+) -> str:
+    """The output of `validate compile` on a config the engine refuses with `code`."""
     from typer.testing import CliRunner
 
     from decoy.__main__ import app
@@ -342,22 +347,23 @@ def _explain_refused(tmp_path: Path, columns: list[dict[str, Any]], flags: list[
     if "--json" in flags:
         body = json.loads(result.output)
         assert body["status"] == "error"
-        assert body["code"] == "composite_keep_invalid"
+        assert body["code"] == code
         assert "tables" not in body
     else:
-        assert "composite_keep_invalid" in result.output
+        assert code in result.output
         assert "Table:" not in result.output
     return result.output
 
 
 @pytest.mark.parametrize("flags", _FLAGS)
-def test_compile_explain_prints_no_keep_text_it_cannot_verify(
+def test_a_keep_on_a_strategy_without_that_option_is_refused_and_not_repeated(
     tmp_path: Path, flags: list[str]
 ) -> None:
     columns = [
         {"name": "a", "strategy": "passthrough", "provider_config": {"keep": "SecretCanary"}}
     ]
-    assert "SecretCanary" not in _explain(tmp_path, columns, flags)
+    output = _explain_refused(tmp_path, columns, flags, "strategy_option_unknown")
+    assert "SecretCanary" not in output
 
 
 _LONE_STATE = {
