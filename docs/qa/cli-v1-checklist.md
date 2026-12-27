@@ -50,7 +50,7 @@ row's plan and are corrected here when the row merges, before the group's pass.
 
 ## Groups
 
-Sixteen groups, 208 checks.
+Sixteen groups, 209 checks.
 
 | # | Group | Ids | Roadmap group | Waits on rows |
 |---|---|---|---|---|
@@ -363,7 +363,7 @@ What it covers: `decoy unmask`, `decoy run --vault`, `decoy report vault`, `deco
 | REV-10 | Edit the cleartext vault header (`ambiguous_dropped` from 0 to 1 with a hex editor), then `decoy unmask pipelines/mask-vault/pipeline.yaml out/mask-vault/current/t1.masked.csv --vault v.bin --mask-secret env:QA_SECRET`; then `decoy report vault v.bin --config pipelines/mask-vault/pipeline.yaml --mask-secret env:QA_SECRET`; then the same `decoy report vault` on a vault from the previous format (stored fixture) | 3, 3, 0 | Both commands refuse the edited vault with `vault_tampered` and no value, path or key in the message, and unmask writes no output; repeat after flipping the last byte of the vault and after cutting 40 bytes off its end. The old-format vault opens read-only and the report says its header is not authenticated | 79 | |
 | REV-11 | `decoy unmask` on `mask-fk` without `--table` | 1 | Refused, naming `--table` | 21 | |
 | REV-12 | `decoy detokenize` on a Parquet input `t1.tok.parquet` with no `-o` | 0 | Writes `t1.tok.detokenized.parquet` next to the input | 21 | |
-| REV-13 | `decoy unmask` on a pipeline whose `fpe` column has a `when:`, and on a child table whose `fpe` key has `orphan_policy: preserve` | 0, 0 | The column keeps its masked values; the summary counts it as `not reversed (mixed)`; a note and `--json` `warnings` say why and what to do | 21 | |
+| REV-13 | `decoy unmask` on a pipeline whose `fpe` column has a `when:`, and on a child table whose `fpe` key has `orphan_policy: preserve` | 0 | The column keeps its masked values; the summary counts it as `not reversed (mixed)`; a note and `--json` `warnings` say why and what to do | 21 | |
 
 ## 9. Fit and generation
 
@@ -540,7 +540,7 @@ checks wait on them. Rows 6, 77, 89, 93 and 94 never hold a group (see "When a g
 | 19 | CLI-DIALECT | GATE-02, RUN-02 |
 | 20 | CLI-FMT A | GATE-10, RUN-01, RUN-06 |
 | 20b | CLI-FMT A2 | GATE-10, CI-02, CI-03, CI-04, CI-06 |
-| 21 | CLI-FMT B | REV-01 to REV-06, REV-11, REV-12, EVD-01 to EVD-04 |
+| 21 | CLI-FMT B | REV-01 to REV-06, REV-11, REV-12, REV-13, EVD-01 to EVD-04 |
 | 21b | ATOMIC-OUTPUT | RUN-03 |
 | 22 | CONFIG-EXPLICIT | GATE-02 to GATE-04, SCAN-02 |
 | 23 | VALIDATE-ALWAYS | GATE-01, GATE-08, GATE-09, GATE-20 |
