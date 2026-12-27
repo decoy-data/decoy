@@ -216,7 +216,7 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 
 ## Performance and scale
 
-All items keep output bytes the same unless the sentence says otherwise.
+Until 1.0 the output may change, and the changelog names the change (decided 2026-12-26).
 
 - [RUST-DATE-TEXT] Rust date and text paths: see the row in [groups/mask.md](groups/mask.md) (planned for 0.1.1) {imp: H, size: L, wave: 1}
 - [CHUNK-PARALLEL] Parallel chunks: see the row in [groups/run.md](groups/run.md) (planned for 0.1.1) {imp: H, size: L, wave: 1}
@@ -247,7 +247,7 @@ All items keep output bytes the same unless the sentence says otherwise.
 - [ROUTE-SET] Three routes per table group, `mixed` retired, one byte rule and one memory budget: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: ROUTE-RULES}
 - [OOC-SELF-REF] Self-referencing keys on out-of-core: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: OOC-FROM-PARENT}
 - [BOUNDED-PRICE] Price the unbounded parts of bounded routes: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: WHOLE-COLUMN-PREPASS}
-- [GEN-FAKER-POOL] Default generated `faker` column draws from a pool; same-seed output may change, so it waits for BEHAVIOR-VERSION unless the plan proves equal bytes: see the row in [groups/generate.md](groups/generate.md) {imp: H, size: M, wave: 1, needs: GEN-ONE-DRAW}
+- [GEN-FAKER-POOL] Default generated `faker` column draws from a pool; same-seed output may change, and the changelog names it: see the row in [groups/generate.md](groups/generate.md) {imp: H, size: M, wave: 1, needs: GEN-ONE-DRAW}
 - [ARROW-MOVE] Arrow `shuffle` and `bucketize`: see the row in [groups/mask.md](groups/mask.md) {imp: M, size: M, wave: 2}
 - [EXPR-ENGINE] Expression engine: see the row in [groups/mask.md](groups/mask.md) {imp: M, size: L, wave: 2}
 - [KEYED-ID-NATIVE] Native keyed identifiers: see the row in [groups/mask.md](groups/mask.md) {imp: H, size: M, wave: 1}

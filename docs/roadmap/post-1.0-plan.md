@@ -70,13 +70,13 @@ done. The rule is in [releases-1x.md](releases-1x.md). The release field of a sl
 
 Decided 2026-11-19: work from the engine speed and route record `E:docs/records/2026-11-19-engine-speed-and-route-completeness.md` (engine #715) that had no row became named slots.
 Each slot is a row in the Later table of its group file, tagged with its release. The rule for every
-1.x speed release: same input, same seed, same output. A slot that cannot keep the output bytes
-identical is not 1.x and needs a new decision. The release notes and the proof manifest carry the
-before and after numbers.
+1.x speed release (changed 2026-12-26): one release gives the same output for the same input, secret and
+config, on every route. Until 1.0, a slot may change the output bytes against the release before it. The
+changelog then names the change. The release notes and the proof manifest carry the before and after numbers.
 
-Decided 2026-11-22 (scope cut): rows 36, 29 and 32c, F09 rotation and remap (79b), F25 quotas (58b), the GEN-TYPES distribution families (24qb), DELIV best-effort (61b), F26 `decoy cleanup` (74b) and the DECOY-LANG sidecar (LANG-SIDECAR) moved from 0.1.0 to the slots below. They are not speed slots, but they keep the same rule: a 0.1.0 config or run keeps its result.
+Decided 2026-11-22 (scope cut): rows 36, 29 and 32c, F09 rotation and remap (79b), F25 quotas (58b), the GEN-TYPES distribution families (24qb), DELIV best-effort (61b), F26 `decoy cleanup` (74b) and the DECOY-LANG sidecar (LANG-SIDECAR) moved from 0.1.0 to the slots below. They are not speed slots, but the same rule applies to them.
 
-(decided 2026-11-22): the speed slots below that were fix releases or 0.1.1 (GEN-VECTOR-STREAMS, TEXT-REDACT-RUST-SPLICE, FPE-CHECKSUM-NATIVE, PER-COLUMN-ROUTING) moved into 0.1.0, and FAKER-NATIVE-WIDEN, LARGE-STRING-CAST and UF-DOMAIN are firm 0.1.0. Engine fast-path gaps are due in early 2027 (decided 2026-12-02; was 2026-12-15). SEAM-REASONS stays a candidate; its first decline reason ships inside ROUTE-LABEL-TRUTH.
+(decided 2026-11-22): the speed slots below that were fix releases or 0.1.1 (GEN-VECTOR-STREAMS, TEXT-REDACT-RUST-SPLICE, FPE-CHECKSUM-NATIVE, PER-COLUMN-ROUTING) moved into 0.1.0, and FAKER-NATIVE-WIDEN, LARGE-STRING-CAST and UF-DOMAIN are firm 0.1.0. Engine fast-path gaps close in 0.1.0. SEAM-REASONS stays a candidate; its first decline reason ships inside ROUTE-LABEL-TRUTH.
 
 | Release | Slot | Group |
 |---|---|---|

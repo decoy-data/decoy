@@ -21,8 +21,10 @@ is opt-in ([telemetry guide](docs/guides/telemetry/README.md)).
 The CLI is at version 0.1.0 on `main`. Version 0.1.0 is also the first release. The full
 list of work for it, with the state of each row, is in [docs/ROADMAP.md](docs/ROADMAP.md)
 (section 4). A 0.1.x release can add features and can make a breaking change. The
-[changelog](CHANGELOG.md) names each break. Version 1.0 comes when the product is stable. Version 1 covers the CLI and the engine for one
-user. The team server (the platform) is parked until after the CLI ships.
+[changelog](CHANGELOG.md) names each break. Masked values can also change from one release to the
+next, so mask related files with the same release. Version 1.0 comes when the product is stable.
+Version 1 covers the CLI and the engine for one user. The team server (the platform) is parked until
+after the CLI ships.
 
 A pipeline runs these steps in order:
 

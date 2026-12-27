@@ -703,13 +703,7 @@ def test_a_baseline_behind_an_unread_markdown_move_of_main_is_used(tmp_path: Pat
     # Built in two parts: this very file sits under tests/, so a literal name would be "named".
     rc, out, _log = _stale_run(tmp_path, {"docs/par-" + "unread-probe.md": "# x\n"})
     assert rc == 0, out
-    assert "main moved only in Markdown or generated diagrams no test reads" in out, out
-
-
-def test_a_baseline_behind_an_unread_generated_svg_is_used(tmp_path: Path) -> None:
-    rc, out, _log = _stale_run(tmp_path, {"docs/diagrams/par-" + "unread-probe.svg": "<svg/>\n"})
-    assert rc == 0, out
-    assert "main moved only in Markdown or generated diagrams no test reads" in out, out
+    assert "main moved only in Markdown no test reads" in out, out
 
 
 def test_a_baseline_behind_a_markdown_a_test_names_is_refused(tmp_path: Path) -> None:
@@ -724,24 +718,22 @@ def test_a_baseline_behind_a_markdown_only_a_test_helper_names_is_refused(tmp_pa
     assert rc == 2 and "which a test names" in out, out
 
 
-def test_a_baseline_behind_an_svg_a_test_names_is_refused(tmp_path: Path) -> None:
-    named = {"tests/_seeded/test_names_svg.py": "SVG = 'docs/diagrams/par-named.svg'\n"}
-    rc, out, _log = _stale_run(tmp_path, {"docs/diagrams/par-named.svg": "<svg/>\n"}, before=named)
-    assert rc == 2 and "which a test names" in out, out
-
-
 @pytest.mark.parametrize(
     "path",
     [
         "docs/conf.py",
         "docs/methodology-registry.yaml",
         "tests/_seeded/test_new.py",
-        "docs/diagrams/par-notes.txt",
+        "docs/par-notes.txt",
+        "docs/par-probe.svg",
     ],
 )
 def test_a_baseline_behind_a_non_markdown_move_is_refused(tmp_path: Path, path: str) -> None:
     rc, out, _log = _stale_run(tmp_path, {path: "x = 1\n"})
+    # The exact reason: this file names these paths, so "which a test names" would also refuse
+    # them and hide a rule that had started to call them harmless.
     assert rc == 2 and "is stale against origin/main" in out, out
+    assert f"main changed {path};" in out, out
 
 
 def test_a_baseline_behind_a_markdown_in_a_doc_walk_root_is_refused(tmp_path: Path) -> None:

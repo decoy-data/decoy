@@ -253,6 +253,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Removed
 
+- **CI no longer draws and commits the dependency and class diagrams.** No workflow writes to `main`. `python scripts/build_docs.py` still draws them on request; `docs/diagrams/` is now ignored by git. Developer tooling only; no change to `decoy` commands.
 - **The CLI no longer probes for an engine older than 0.4.0 before a keyed run, `decoy tokenize` or `decoy.mask()`.** The exact engine pin already rules that engine out, and such an engine cannot load. The "Upgrade decoy-engine to 0.4.0 or later" message is gone (24zk C-S1b).
 
 ### Documentation
