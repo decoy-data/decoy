@@ -123,7 +123,7 @@ Examples:
 Outside a project, `init` needs -o: run `decoy project new .` first to make the folder a project.
 Pick another project with `decoy --project DIR init ...`.
 
-See also: decoy project new, decoy validate config, decoy run, decoy scan, decoy list templates.
+See also: decoy project new, decoy validate, decoy run, decoy scan, decoy list templates.
 """
 
 
@@ -456,7 +456,9 @@ def _init(
     # What the user types next: the pipeline's name in a project, else the file.
     next_ref = (
         run_reference(destination.yaml, destination.name)
-        if destination.is_member and destination.name
+        if destination.is_member
+        and destination.name
+        and destination.name not in _mask_secret_guidance.VALIDATE_SUBCOMMANDS
         else str(out)
     )
     shown = shown_path(out) if destination.yaml is not None else "-"

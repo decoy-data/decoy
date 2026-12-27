@@ -79,9 +79,13 @@ def file_ref(name: str) -> str:
     return name if _PLAIN_FILE.fullmatch(name) else FILE_PLACEHOLDER
 
 
+# A pipeline with one of these names cannot follow `decoy validate`: the word picks a subcommand.
+VALIDATE_SUBCOMMANDS = frozenset({"config", "compile", "preflight"})
+
+
 def validate_command(filename: str) -> str:
-    """The one `decoy validate config` line for a scaffold file."""
-    return f"decoy validate config {file_ref(filename)}"
+    """The one `decoy validate` line for a scaffold file."""
+    return f"decoy validate {file_ref(filename)}"
 
 
 def run_command(filename: str) -> str:

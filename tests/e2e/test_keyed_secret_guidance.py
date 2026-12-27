@@ -295,9 +295,9 @@ def test_scaffold_commands_print_a_plain_file_name_or_the_placeholder(
     argv = _printed_run_command(body)
     assert argv[1] == (f"{printed}.{kind}" if printed != "<your-file>" else printed), argv
     shown = " ".join(result.output.split())
-    assert f"decoy validate config {argv[1]}" in shown, result.output
+    assert f"decoy validate {argv[1]}" in shown, result.output
     if kind == "yaml":
-        assert f"decoy validate config {argv[1]}" in body
+        assert f"decoy validate {argv[1]}" in body
 
 
 @pytest.mark.companion_requirement

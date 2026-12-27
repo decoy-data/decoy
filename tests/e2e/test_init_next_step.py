@@ -1,0 +1,104 @@
+"""`decoy init` ends by naming `decoy validate` with what it wrote, in every form."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from decoy.__main__ import app
+
+runner = CliRunner()
+ENV = {"COLUMNS": "400"}
+
+
+def _project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "decoy.yaml").write_text("kind: decoy-project/v1\n", encoding="utf-8")
+    (tmp_path / "in.csv").write_text(
+        "id,email\n1,a@example.com\n2,b@example.com\n", encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+
+
+def _init(*argv: str, stdin: str | None = None) -> str:
+    result = runner.invoke(app, ["init", *argv], input=stdin, env=ENV)
+    assert result.exit_code == 0, result.output
+    assert "validate config" not in result.output
+    return result.output
+
+
+@pytest.mark.parametrize(
+    ("argv", "stdin", "ref", "written"),
+    [
+        (["m", "--source", "in.csv", "--has-header"], None, "m", "pipelines/m/pipeline.decoy"),
+        (
+            ["m", "--source", "in.csv", "--has-header", "--yaml"],
+            None,
+            "m",
+            "pipelines/m/pipeline.yaml",
+        ),
+        (["in.csv", "--has-header", "-o", "p.yaml"], None, "p.yaml", "p.yaml"),
+        (["in.csv", "--has-header", "-o", "p.decoy"], None, "p.decoy", "p.decoy"),
+        (["m", "--preset", "minimal"], "\n\n", "m", "pipelines/m/pipeline.decoy"),
+        (["--preset", "minimal", "-o", "w.yaml"], "\n\n", "w.yaml", "w.yaml"),
+    ],
+    ids=["project", "project-yaml", "yaml-file", "decoy-file", "wizard", "wizard-file"],
+)
+def test_init_names_validate_with_what_it_wrote(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    argv: list[str],
+    stdin: str | None,
+    ref: str,
+    written: str,
+) -> None:
+    _project(tmp_path, monkeypatch)
+
+    output = _init(*argv, stdin=stdin)
+
+    assert re.search(rf"decoy validate {re.escape(ref)}(?![\w./-])", output), output
+    assert "validate config" not in (tmp_path / written).read_text(encoding="utf-8")
+
+
+def test_a_fitted_generate_scaffold_names_validate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _project(tmp_path, monkeypatch)
+    rows = "".join(f"{i},{20 + i % 40}\n" for i in range(1, 101))
+    (tmp_path / "ages.csv").write_text("id,age\n" + rows, encoding="utf-8")
+
+    output = _init("ages.csv", "--preset", "generate", "-o", "gen/pipeline.yaml")
+
+    assert re.search(r"Next:\s+decoy validate gen/pipeline.yaml", output), output
+    assert "decoy validate gen/pipeline.yaml" in (tmp_path / "gen/pipeline.yaml").read_text(
+        encoding="utf-8"
+    )
+
+
+@pytest.mark.parametrize("name", ["config", "compile", "preflight"])
+def test_a_pipeline_named_like_a_validate_step_is_named_by_its_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    """`decoy validate config` is a subcommand, so the pipeline's file is printed."""
+    _project(tmp_path, monkeypatch)
+
+    output = _init(name, "--source", "in.csv", "--has-header", "--yaml")
+
+    printed = re.search(rf"decoy validate (\S*pipelines/{name}/pipeline\.yaml)", output)
+    assert printed, output
+    checked = runner.invoke(app, ["validate", printed.group(1)], env=ENV)
+    assert "Missing argument" not in checked.output
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [["explain", "pipeline"], ["explain", "yaml"], ["show", "template", "minimal", "--yaml"]],
+)
+def test_help_for_a_new_user_names_the_whole_check(argv: list[str]) -> None:
+    result = runner.invoke(app, argv, env=ENV)
+
+    assert result.exit_code == 0, result.output
+    assert "validate config" not in result.output
+    assert "decoy validate pipeline.yaml" in result.output

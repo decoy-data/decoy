@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any, NoReturn, cast
 import typer
 import yaml
 
-from decoy import _atomic
+from decoy import _atomic, _mask_secret_guidance
 from decoy._atomic_batch import LocalTarget
 from decoy._config_file import load_pipeline
 from decoy._resources import ResourceError, read_fit_max_rows
@@ -134,7 +134,8 @@ def build_config(
         f"# Fitted from {layout.source_name} by `decoy init`; the shape comes from the "
         "snapshot beside this file.\n"
         + (f"# NOTICE: {notice_for(opt_in, layout.config)}\n" if opt_in else "")
-        + f"# Next: decoy run {layout.config}  (add --rows 5 to preview first)\n\n"
+        + f"# Next: {_mask_secret_guidance.validate_command(str(layout.config))}\n"
+        + f"# Then: decoy run {layout.config}  (add --rows 5 to preview first)\n\n"
     )
     return header + yaml.safe_dump(body, sort_keys=False)
 
@@ -352,6 +353,8 @@ def _report(
         )
         state.console.print(
             hint("Next:"),
+            code(_mask_secret_guidance.validate_command(str(layout.config))),
+            "then",
             code(f"decoy run {layout.config} --rows 5"),
             "to preview, then",
             code(f"decoy run {layout.config}"),
