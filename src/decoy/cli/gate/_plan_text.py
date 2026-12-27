@@ -50,6 +50,31 @@ def _fix(code: object) -> SafeText | None:
             "SafeText",
             SafeText.const(" Set provider_config.date_format on the date_shift column."),
         )
+    if code == reasons.plan.DATE_SHIFT_DATE_FORMAT_UNSUPPORTED:
+        return cast(
+            "SafeText",
+            SafeText.const(' Use a date_format that writes a full date, for example "%Y-%m-%d".'),
+        )
+    if code == reasons.plan.DATE_SHIFT_WINDOW_INVALID:
+        return cast(
+            "SafeText",
+            SafeText.const(
+                " Give min_days and max_days, or jitter_days alone, in whole days of at most 36500. "
+                "A window of 0 to 0 is refused."
+            ),
+        )
+    if code == reasons.plan.BUCKET_PERTURB_DATE_FORMAT_UNSUPPORTED:
+        return cast(
+            "SafeText",
+            SafeText.const(
+                " A week or month bucket needs a date_format that writes a day, and a quarter "
+                'bucket one that writes a month. "%Y-%m-%d" fits every bucket.'
+            ),
+        )
+    if code == reasons.plan.STRATEGY_OPTION_UNKNOWN:
+        return cast(
+            "SafeText", SafeText.const(" Correct the spelling of the option, or remove it.")
+        )
     if code == reasons.plan.STATISTICAL_SNAPSHOT_UNREADABLE:
         return cast(
             "SafeText",
