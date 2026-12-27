@@ -17,8 +17,9 @@ runner = CliRunner()
 
 
 def _ssns() -> list[str]:
+    """Made up, in the ranges that a real number can have: no detector reads 900 and up as one."""
     rng = random.Random(58)
-    return [f"{900 + n % 90}-{n % 89 + 10}-{n:04d}" for n in rng.sample(range(1000, 9999), 300)]
+    return [f"{100 + n % 560}-{n % 89 + 10}-{n:04d}" for n in rng.sample(range(1000, 9999), 300)]
 
 
 def _emails() -> list[str]:
