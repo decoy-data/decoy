@@ -44,6 +44,16 @@ the right answer depends on your data:
 | `warn` | Keeps its key, and the run reports how many there were |
 | `fail` | Stops the run |
 
+A child key that keeps an unmatched value stays unmasked in every table below it. So a link with
+`remap` or `fail` cannot follow a link with `preserve` or `warn` on the same masked key. It is
+refused with `relationship_orphan_policy_unmasked`. Give both links `preserve` or `warn`, or
+use `remap` or `fail` on the one above.
+
+In a YAML pipeline the child key also names a strategy, but that strategy does not run: the value
+comes from the parent. A child that names a masking strategy under a parent key that can stay
+unmasked is refused with `relationship_child_rule_mismatch`. Mask the parent key, or write
+`strategy: from_parent` on the child.
+
 The parent key needs a namespace (`in customer_identity`). A key of several columns is written
 with brackets on the parent side, and can name its own namespace with `in`.
 

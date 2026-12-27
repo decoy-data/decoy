@@ -67,7 +67,7 @@ redact, faker and the other one-way strategies pass through unchanged
 unless the column was vaulted at mask time. --mask-secret (or the
 config's global_settings.mask_secret_ref) must name the secret the mask
 run used; the vault file is a re-identification map, store it separately from the
-masked output.
+masked output. Unmask an fpe column with the Decoy build that masked it.
 
 See also: decoy run, decoy explain transforms.
 """

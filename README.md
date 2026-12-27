@@ -142,7 +142,7 @@ presets are `minimal`, `hipaa`, `pci`, `gdpr` and `generate`. The file
 | `decoy explain <topic>`          | In-CLI reference: exit codes, providers, strategies, generation.              |
 
 Six more commands are not in the table. `decoy subset` cuts a foreign-key-complete subset of
-Parquet tables (use `--dry-run` first). `decoy unmask` recovers `fpe` columns from a masked file.
+Parquet tables (use `--dry-run` first). `decoy unmask` recovers `fpe` columns from a masked file, with the build that masked it.
 `decoy doctor` checks the runtime. `decoy upgrade` upgrades or rolls back. `decoy info` and
 `decoy schema` print the banner and the pipeline JSON Schema. Every flag is in the generated
 [command reference](docs/cli-reference.md). `decoy --help` and `decoy <command> --help` show the

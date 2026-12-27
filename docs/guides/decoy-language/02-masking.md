@@ -122,6 +122,27 @@ decoy run pipeline.decoy --mask-secret env:DECOY_MASK_SECRET
 Or name it in the file with `secret ref("env:DECOY_MASK_SECRET")` and run without the flag. Give
 the reference in the file or on the command line, not both. See `decoy explain keys`.
 
+The same secret, namespace and strategy settings give the same masked values in every run of one
+engine version. Engine 0.28.24 changes the masked output of every keyed strategy except `hash`
+once. See [Masked values across engine versions](../../install.md#masked-values-across-engine-versions).
+
+### Options that a rule accepts
+
+A rule takes only the options its strategy reads. A misspelled option, or one that belongs to
+another strategy, is refused with `strategy_option_unknown` before any data is read. The message
+names the table and the column, not the option. `text_redact`, `text_mask` and `nested` have codes
+of their own: `mask.text_redact_option_invalid`, `mask.text_mask_option_invalid` and
+`nested_key_unknown`.
+
+Some options also have a rule for the value:
+
+- `min_days`, `max_days` and `jitter_days` are whole numbers of at most 36,500 days. Write `30`,
+  not `30.0` or `"30"`. A `date_shift` window of 0 to 0 is refused, because it moves nothing.
+- The date format of a `date_shift` column writes a full date. `%Y-%m-%d` is accepted and `%Y-%m`
+  is refused.
+- The date format of a `bucket_perturb` column writes a day when the bucket is `week` or `month`.
+  For a `quarter` bucket, a format with a month is enough.
+
 ### Dates such as 9999-12-31
 
 `date_shift` and `bucket_perturb` stop a run with `runtime/date_outside_strategy_range` when a
