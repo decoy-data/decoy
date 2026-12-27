@@ -38,6 +38,8 @@ GEMINI.md
 docs/handoffs/
 docs/superpowers/
 docs/overnight-dev/
+# Output of scripts/build_docs.py.
+docs/diagrams/
 **/*plangate*
 **/*-brief.md
 **/*-prompt.md

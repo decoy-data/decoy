@@ -21,8 +21,10 @@ is opt-in ([telemetry guide](docs/guides/telemetry/README.md)).
 The CLI is at version 0.1.0 on `main`. Version 0.1.0 is also the first release. The full
 list of work for it, with the state of each row, is in [docs/ROADMAP.md](docs/ROADMAP.md)
 (section 4). A 0.1.x release can add features and can make a breaking change. The
-[changelog](CHANGELOG.md) names each break. Version 1.0 comes when the product is stable. Version 1 covers the CLI and the engine for one
-user. The team server (the platform) is parked until after the CLI ships.
+[changelog](CHANGELOG.md) names each break. Masked values can also change from one release to the
+next, so mask related files with the same release. Version 1.0 comes when the product is stable.
+Version 1 covers the CLI and the engine for one user. The team server (the platform) is parked until
+after the CLI ships.
 
 A pipeline runs these steps in order:
 
@@ -239,7 +241,7 @@ vulnerability privately as described in [SECURITY.md](SECURITY.md). The trademar
 
 Functional Source License, Version 1.1, Apache 2.0 Future License
 (FSL-1.1-ALv2). `decoy-engine` moves to the same license from its first FSL
-release onward; engine 0.22.0 and earlier stay Apache-2.0; 0.23.0 and later, including the 0.28.22 this CLI pins
+release onward; engine 0.22.0 and earlier stay Apache-2.0; 0.23.0 and later, including the 0.28.23 this CLI pins
 today, are FSL-1.1-ALv2. You may use, modify and
 redistribute Decoy for any purpose except a Competing Use: offering it, or
 something substantially similar built from it, to others as a commercial

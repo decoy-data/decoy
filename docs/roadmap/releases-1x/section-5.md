@@ -50,7 +50,8 @@ candidates wait. This page says how they are grouped and released. Section 4 is 
    release, between minors. Lane H holds only this kind of work.
 6. **The contract.** The four tests of [post-1.0-plan.md](../post-1.0-plan.md) apply to every item. A
    corrective item tagged `[bucket: either: ...]` ships only in its 1.x form (a warning, or a reason
-   beside the old one). An item that changes output waits for BEHAVIOR-VERSION (0.1.1).
+   beside the old one). Until 1.0 an item may change output, and
+   the changelog names it.
 7. **Promotion.** When a step is picked, its feature items get a row in a group file and the backlog
    line becomes a link to the row. A corrective theme becomes one row, not one row per item. The items
    it closes are struck from the area file in the merge that closes them.

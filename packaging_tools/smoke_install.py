@@ -4,7 +4,9 @@ Builds a real signed linux bundle, serves it from a local HTTP server (bound to
 loopback only, never a public interface), and drives the full install + upgrade flow
 against the acceptance checklist, asserting each outcome:
 
-  1. install on a clean target, then `decoy --version` and a real `decoy run` succeed;
+  1. install on a clean target, then `decoy --version` and a real `decoy run` succeed, and the
+     private-fit check of `packaging_tools.smoke_dp` runs. A bundle whose package set has no
+     certified row in the engine is reported as "not certified yet" and is not a failure here;
   2. a one-byte tamper in the bundle makes install refuse on CHECKSUM;
   3. a corrupted signature (valid bytes) makes install refuse on SIGNATURE;
   4. a bundle with the native companion removed makes install refuse LOUDLY at the
@@ -43,7 +45,8 @@ Candidate mode (REL-GATE 5.4) smokes a signed release candidate instead of build
 It checks the set against `candidate.json`, the version document and the pinned keys, installs
 with the candidate's own installer from a copy of the tarball, then runs `decoy --version`,
 `decoy doctor --json`, `packaging_tools/smoke/native.yaml` (which must take the native route) and
-the bundled `minimal` template. It prints one `decoy-release-smoke/v1` summary on stdout for
+the bundled `minimal` template, the bundled extras and one private fit, which must find a
+certified row on linux-x86_64. It prints one `decoy-release-smoke/v1` summary on stdout for
 `scripts/release/record_smoke.py`. Exit 0 all passed, 1 a step failed, 2 usage.
 
 Published mode (`--from-published`) smokes what a user downloads from the public release; see
@@ -68,6 +71,8 @@ from pathlib import Path
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+from packaging_tools import smoke_dp
+from packaging_tools._verified_install import StepFailed
 from packaging_tools._verified_install import (
     bundle_env as _bundle_env,
 )
@@ -303,6 +308,7 @@ def main(argv: list[str] | None = None) -> int:
 
     priv, pub = _gen_key(root)
     failures: list[str] = []
+    notes: list[str] = []
     # The bundles must pin the ephemeral key (see the module docstring), so the smoke builds its
     # own cli wheels from a disposable source copy into a private copy of the closure. Neither
     # the checkout nor the caller's --wheels directory is written.
@@ -362,9 +368,11 @@ def main(argv: list[str] | None = None) -> int:
             produced = any(path.name == "customers.csv" for path in outputs or [])
             detail = "customers.csv produced" if produced else f"exit status {run.returncode}"
             check("case1.run", produced, detail)
+            notes += _dp_case(root, launcher, home, check)
         else:
             check("case1.version", False, "no launcher")
             check("case1.run", False, "no launcher")
+            check("case1.dp_fit", False, "no launcher")
 
         # CASE 2: tamper a byte -> checksum refusal
         tarball = v1dir / "decoy-0.1.0-linux-x86_64.tar.gz"
@@ -429,10 +437,29 @@ def main(argv: list[str] | None = None) -> int:
         _make_version_doc(dist2, up_doc, f"file://{serve}", "0.2.0", priv, source)
         _run_upgrade_cases(bindir, f"file://{up_doc}", check)
 
-    _log(f"RESULT: {'ALL PASS' if not failures else 'FAILURES: ' + ', '.join(failures)}")
+    verdict = "FAILURES: " + ", ".join(failures) if failures else "ALL PASS"
+    _log(f"RESULT: {'; '.join([verdict, *notes])}")
     if not failures and not args.keep:
         shutil.rmtree(root, ignore_errors=True)
     return 0 if not failures else 1
+
+
+def _dp_case(root: Path, launcher: Path, home: Path, check) -> list[str]:
+    """The private-fit check on the installed bundle. "Not certified yet" is returned as a note
+    for the result line: only a release needs the certified row."""
+    work = root / "dp"
+    work.mkdir()
+    python = home / "current" / "python" / "bin" / "python3"
+    try:
+        result = smoke_dp.check_unpacked("linux-x86_64", launcher, python, work)
+    except StepFailed as failure:
+        check("case1.dp_fit", False, failure.code)
+        return []
+    if result.state == smoke_dp.NOT_CERTIFIED:
+        _log(f"[NOTE] case1.dp_fit -- {result}")
+        return [f"case1.dp_fit {result.state}"]
+    check("case1.dp_fit", True, str(result))
+    return []
 
 
 def _make_no_native_bundle(work: Path, dist: Path, key_path: Path) -> Path:

@@ -16,7 +16,6 @@ from decoy_engine.config import generate_option_catalog
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.explain import topic_names
 
 runner = CliRunner()
 SRC = Path(__file__).resolve().parents[3] / "src" / "decoy"
@@ -163,11 +162,13 @@ def test_generation_topic_states_the_workflow_and_the_rules() -> None:
 
 
 def test_every_explain_pointer_in_user_text_names_a_real_topic() -> None:
-    topics = set(topic_names())
+    """A pointer is a topic name or a reason code, so it is looked up the way the command does."""
     seen: set[str] = set()
     for path in SRC.rglob("*.py"):
-        seen.update(re.findall(r"decoy explain ([a-z][a-z-]*)", path.read_text(encoding="utf-8")))
-    assert seen - topics - {"topic"} == set()
+        seen.update(re.findall(r"decoy explain ([a-z][a-z_-]*)", path.read_text(encoding="utf-8")))
+    assert {"generation", "delivery_pointer_moved"} <= seen
+    unknown = {name for name in seen if runner.invoke(app, ["explain", name]).exit_code != 0}
+    assert unknown == set()
 
 
 # --- AT-22 -------------------------------------------------------------------

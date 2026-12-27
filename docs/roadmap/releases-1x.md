@@ -556,9 +556,9 @@ Dependencies across the sections:
 | Release | Theme | Headline rows and 1.x items | Size (slices) | Engine release |
 |---|---|---|---|---|
 | a later 0.1.x release | Windows | 89 WIN-FEAS, 6 WIN-RUNNER (decided 2026-12-04) | see [release](groups/release.md) | only if a fix is in the engine |
-| fix releases | Fixes and byte-identical speed | Maintenance rows, patch entries of the corrective backlog; TNR-TEST-SIZE, TNR-REL-FALLBACK, TNR-API-MANIFEST as fill | 1 to 4 each | only if a fix is in the engine |
+| fix releases | Fixes and small speed work | Maintenance rows, patch entries of the corrective backlog; TNR-TEST-SIZE, TNR-REL-FALLBACK, TNR-API-MANIFEST as fill | 1 to 4 each | only if a fix is in the engine |
 | fix releases and 0.1.1 | The speed program | the routing 1.x plan (in review) and the generate speed catalog (planned); CHUNK-PARALLEL, RUST-DATE-TEXT, FK-CHUNKED-HASH-CHILD | not sized; set by the two plans | yes |
-| 0.1.1 | Run in production pipelines | 64, 85, BEHAVIOR-VERSION, SEAM-REASONS, PIPE-PARAMS, MASK-KEEP.1 to .3, SRC-PREFIX, INIT-RULES, OUTPUT-CASE; scope cut: 36, then 29, 32c (opt-in model), LANG-SIDECAR; fill 82-E3b, INTL-IDS.1, TARGET-DUP-REFUSE | about 29, plus INIT-RULES about 5, plus PIPE-PARAMS, SRC-PREFIX and OUTPUT-CASE not sized | yes |
+| 0.1.1 | Run in production pipelines | 64, 85, BEHAVIOR-VERSION, SEAM-REASONS, PIPE-PARAMS, MASK-KEEP.1 to .3, SRC-PREFIX, INIT-RULES, OUTPUT-CASE, PRE-RUN-CHECK, CELL-SCAN; scope cut: 36, then 29, 32c (opt-in model), LANG-SIDECAR; fill 82-E3b, INTL-IDS.1, TARGET-DUP-REFUSE | about 29, plus INIT-RULES about 5, plus PIPE-PARAMS, SRC-PREFIX, OUTPUT-CASE, PRE-RUN-CHECK and CELL-SCAN not sized | yes |
 | end of Section 1 | Final benchmark sweep (step 6) | every mask strategy and generate provider on every route | n/a | no |
 
 Detail for each release: [section-1.md](releases-1x/section-1.md).
@@ -622,12 +622,13 @@ Detail: [section-5.md](releases-1x/section-5.md).
 
 ## The upgrade path
 
-`decoy upgrade` swaps the whole managed runtime (CLI and its pinned engine) to a newer signed bundle,
-keeps the old one on disk, and can go back with `decoy upgrade --version`. Every 1.x release must keep:
+On the website install, `decoy upgrade` swaps the whole managed runtime (CLI and its pinned engine) to a
+newer signed bundle and keeps the old one on disk. To go back, run `decoy upgrade --version X.Y.Z` with
+the number of the earlier release. Every 1.x release must keep:
 
 | Keep | Rule | Where it is stated |
 |---|---|---|
-| Config schema additive only | A config valid in 1.x loads and gives the same result in every later 1.x. New keys are optional. | [post-1.0-plan.md](post-1.0-plan.md); `E:docs/compatibility-contract.md` sections 3.4 and 4.1 |
+| Config schema additive only | A config valid in 1.x loads in every later 1.x. New keys are optional. From the stable 1.0 on it also gives the same result. Before that the output may change, and the changelog names it. | [post-1.0-plan.md](post-1.0-plan.md); `E:docs/compatibility-contract.md` sections 3.4 and 4.1 |
 | Exit codes and reason strings stable | An exit code keeps its meaning. The reason registry is append-only. | [post-1.0-plan.md](post-1.0-plan.md); [2.0-holding.md](2.0-holding.md) |
 | Report tags versioned | A new report shape is a new tag. From the stable 1.0 on, a reader for every tag stays. | `E:docs/compatibility-contract.md` sections 3.1 and 4.2 |
 | The engine compatibility contract | Artifact formats, the vault, determinism and Faker data within a major, the public API, disguises. | `E:docs/compatibility-contract.md` sections 3, 4 and 8 |

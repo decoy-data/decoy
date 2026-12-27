@@ -535,6 +535,35 @@ def build_topics(transforms_body: Callable[[], str]) -> dict[str, Topic]:
             ),
             see_also=("decoy --help", "decoy run --help", "decoy validate preflight --help"),
         ),
+        "overlapping-runs": Topic(
+            name="overlapping-runs",
+            summary="Runs of one pipeline that overlap: which one is the latest.",
+            body=(
+                "Runs of one pipeline in one project can overlap. Each delivers to its own folder,\n"
+                "`out/<name>/<run-id>/`. `LATEST` and the `current` link name the run with the\n"
+                "latest id. A run id starts with the UTC time at which the run made its folder,\n"
+                "so that is almost always the run that started last, whichever finishes first.\n\n"
+                "The code `delivery_pointer_moved` as a warning (exit 0):\n\n"
+                "  This run was delivered and its files are complete, but `LATEST` already named a\n"
+                "  run with a later id. Read this run by the `output_dir` that `decoy run --json`\n"
+                "  reports, not through `current`. `decoy tokenize` does not report its folder:\n"
+                "  give each invocation that can overlap its own `--out-dir`. You also see this\n"
+                "  when the clock of the machine moved back after an earlier run.\n\n"
+                "The same code as an error (exit 3):\n\n"
+                "  Something other than a Decoy run changed `LATEST`: text that is no run id\n"
+                "  appeared after this run opened its delivery, or `LATEST` changed at the moment\n"
+                "  this run replaced it. Nothing was delivered. Look at `out/<name>/LATEST`: it\n"
+                "  must hold one run id. If it does not, delete it, then run the pipeline again.\n"
+                "  Most edits of `LATEST` do not stop a run, so do not use one for that.\n\n"
+                "Files that two runs share are not covered. With `--out-dir` or an absolute target\n"
+                "a later delivery replaces the files, and one at the same moment can be refused.\n"
+                "A `--vault` or `--evidence-out` file that another run writes at that moment is\n"
+                "refused too. `decoy run --vault` needs a new path for each run.\n"
+                "`decoy tokenize --vault` reuses its vault: keep the same path, and do not overlap\n"
+                "those runs."
+            ),
+            see_also=("decoy explain exit-codes", "decoy run --help", "docs/project-layout.md"),
+        ),
         "unique": Topic(
             name="unique",
             summary="Unique generated values: `unique`, `unique_together` and `pooled`.",

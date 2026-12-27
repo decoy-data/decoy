@@ -54,6 +54,7 @@ from __future__ import annotations
 import contextlib
 import datetime as _dt
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -681,7 +682,9 @@ def install_version(
 
 def _write_launcher_shim(home: Path) -> None:
     """Write/refresh the PATH launcher shim that execs ``<home>/current/decoy``. POSIX
-    only; on Windows the installer writes a .cmd shim (see install.ps1).
+    only; on Windows the installer writes a .cmd shim (see install.ps1). The path is made
+    absolute and shell-quoted: the launcher runs from any directory, and a `DECOY_HOME` may
+    hold spaces, quotes or a `$`.
 
     The live launcher is never truncated in place: an already-correct shim is left alone,
     otherwise a sibling temp file is written, chmod'ed, and ``os.replace``d over it (the
@@ -692,7 +695,8 @@ def _write_launcher_shim(home: Path) -> None:
     bin_dir = layout.launcher_bin_dir()
     bin_dir.mkdir(parents=True, exist_ok=True)
     shim = bin_dir / layout.LAUNCHER_NAME
-    content = f'#!/bin/sh\nexec "{home}/current/decoy" "$@"\n'
+    target = shlex.quote(str(home.absolute() / "current" / "decoy"))
+    content = f'#!/bin/sh\nexec {target} "$@"\n'
     try:
         if (
             not shim.is_symlink()

@@ -47,6 +47,8 @@ class ReleaseCode(enum.Enum):
     smoke_imports_failed = "smoke_imports_failed"
     smoke_date_shift_failed = "smoke_date_shift_failed"
     smoke_mimesis_failed = "smoke_mimesis_failed"
+    smoke_dp_fit_failed = "smoke_dp_fit_failed"
+    smoke_dp_not_certified = "smoke_dp_not_certified"
     smoke_slot_dirty = "smoke_slot_dirty"
     smoke_step_error = "smoke_step_error"
     smoke_temp_root_left = "smoke_temp_root_left"

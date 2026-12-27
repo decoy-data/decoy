@@ -129,11 +129,11 @@ detect_target() {
 }
 
 fetch() {
-  # fetch URL OUTFILE -- curl or wget, failing loudly on HTTP error.
+  # fetch URL OUTFILE. Tool output is dropped: a mirror URL can hold a password or a signed query.
   if command -v curl >/dev/null 2>&1; then
-    curl -LsSf "$1" -o "$2"
+    curl -LsSf "$1" -o "$2" >/dev/null 2>&1 || { FETCH_WHY="curl exit $?"; return 1; }
   elif command -v wget >/dev/null 2>&1; then
-    wget -q "$1" -O "$2"
+    wget -q "$1" -O "$2" >/dev/null 2>&1 || { FETCH_WHY="wget exit $?"; return 1; }
   else
     die "need curl or wget to download"
   fi
@@ -503,8 +503,9 @@ if [ "$EXISTING" = 1 ] && [ "$REPLACE" = 0 ]; then
     done
   fi
   if [ -n "$RECOVER" ]; then
-    info "to upgrade, run:  \"$RECOVER\" upgrade"
-    info "to repair, run:   \"$RECOVER\" upgrade --force"
+    RECOVER="$(sq "$(abs_path "$RECOVER")")"
+    info "to upgrade, run:  $RECOVER upgrade"
+    info "to repair, run:   $RECOVER upgrade --force"
   else
     info "no runnable runtime was found under $VERSIONS; remove it first with: sh install.sh uninstall"
   fi
@@ -620,17 +621,17 @@ if [ -n "${DECOY_LOCAL_BUNDLE:-}" ]; then
   SIDECAR="$DECOY_LOCAL_BUNDLE"
   SHAFILE="$DECOY_LOCAL_BUNDLE.sha256"
   [ -f "$TARBALL" ] && [ -f "$SIDECAR.$SIDEXT" ] && [ -f "$SHAFILE" ] || die "offline install needs $TARBALL plus .$SIDEXT and .sha256 sidecars"
-  VERSION="${PIN_VERSION:-local}"
+  VERSION="$PIN_VERSION"  # empty: the signed BUNDLE_INFO.json names it in 3b
   EXPECT_SHA=$(cut -d' ' -f1 < "$SHAFILE")
 else
   # Fetch + verify the signed version document.
   VDOC="$WORK/version.json"
-  fetch "$DECOY_VERSION_URL" "$VDOC" || die "could not fetch version document: $DECOY_VERSION_URL"
+  fetch "$DECOY_VERSION_URL" "$VDOC" || die "could not fetch version document ($FETCH_WHY)"
   # The raw Ed25519 `.sig` is always fetched: first_install re-checks it through key_rotation, so
   # the shell verifier and the Python record read the same signed document on every route.
   VDOC_SIG="$WORK/vdoc.sig"
-  fetch "$DECOY_VERSION_URL.sig" "$VDOC_SIG" || die "could not fetch version-document signature"
-  [ "$SIDEXT" = sig ] || fetch "$DECOY_VERSION_URL.$SIDEXT" "$WORK/vdoc.$SIDEXT" || die "could not fetch version-document signature"
+  fetch "$DECOY_VERSION_URL.sig" "$VDOC_SIG" || die "could not fetch version-document signature ($FETCH_WHY)"
+  [ "$SIDEXT" = sig ] || fetch "$DECOY_VERSION_URL.$SIDEXT" "$WORK/vdoc.$SIDEXT" || die "could not fetch version-document signature ($FETCH_WHY)"
   verify_file "$VDOC" "$WORK/vdoc" || die "version-document signature INVALID -- refusing (possible tampering)"
   info "version document signature verified"
 
@@ -720,10 +721,10 @@ else
 
   TARBALL="$WORK/decoy-$VERSION-$TARGET.tar.gz"
   SIDECAR="$WORK/bundle"
-  fetch "$URL" "$TARBALL" || die "could not download bundle: $URL"
-  fetch "$SIGURL" "$SIDECAR.$SIDEXT" || die "could not download bundle signature: $SIGURL"
+  fetch "$URL" "$TARBALL" || die "could not download bundle ($FETCH_WHY)"
+  fetch "$SIGURL" "$SIDECAR.$SIDEXT" || die "could not download bundle signature ($FETCH_WHY)"
   if [ -z "$EXPECT_SHA" ]; then
-    fetch "$URL.sha256" "$TARBALL.sha256" 2>/dev/null && EXPECT_SHA=$(cut -d' ' -f1 < "$TARBALL.sha256") || true
+    fetch "$URL.sha256" "$TARBALL.sha256" && EXPECT_SHA=$(cut -d' ' -f1 < "$TARBALL.sha256") || true
   fi
 fi
 
@@ -780,11 +781,10 @@ DECLARED_VERSION=$(json_top_string "$BINFO" version)
 DECLARED_TARGET=$(json_top_string "$BINFO" target)
 [ -n "$DECLARED_VERSION" ] && [ -n "$DECLARED_TARGET" ] || die "bundle BUNDLE_INFO.json has no version/target -- refusing"
 [ "$DECLARED_TARGET" = "$TARGET" ] || die "refusing: bundle declares target '$DECLARED_TARGET' but this host is '$TARGET' -- nothing installed"
-# When a specific version was requested (every path except an offline bundle with no
-# --version, where VERSION is the literal 'local'), the bytes must declare it.
-if [ "$VERSION" != "local" ]; then
-  [ "$DECLARED_VERSION" = "$VERSION" ] || die "refusing: bundle declares version '$DECLARED_VERSION' but '$VERSION' was requested (resolution mismatch) -- versions/$VERSION left untouched"
-fi
+# Offline with no --version: the declared version, so a rollback by version finds the slot.
+VERSION="${VERSION:-$DECLARED_VERSION}"
+case "$VERSION" in [!0-9]*|*[!0-9A-Za-z.+!_-]*) die "invalid version string: $VERSION" ;; esac  # it names a folder
+[ "$DECLARED_VERSION" = "$VERSION" ] || die "refusing: bundle declares version '$DECLARED_VERSION' but '$VERSION' was requested (resolution mismatch) -- versions/$VERSION left untouched"
 
 # 3c) native-present self-check: LOUD refusal if the companion is missing/mismatched.
 "$PYBIN" -I -B -m decoy.distribution.selfcheck || die "native companion self-check FAILED -- refusing this install"
