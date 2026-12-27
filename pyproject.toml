@@ -9,7 +9,7 @@ build-backend = "hatchling.build"
 # `decoy-cli` is honest about what the dist is (the CLI) and leaves the
 # engine name (`decoy-engine`) unaffected.
 name = "decoy-cli"
-version = "0.1.0rc1"
+version = "0.1.0"
 description = "Source-available CLI for data masking and synthetic generation. Wraps the decoy-engine library; runs masking + generate jobs from the terminal or a notebook."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"

@@ -108,11 +108,8 @@ Do this once before the first release. It publishes nothing.
    `verify-set` pass. Then you must see `prepare` stop with `publish_prerelease_refused`. A test
    version is never published, and this run does not ask for an approval.
 3. After that, click **Re-run all jobs** on the tag run once, and look at the uploads of the `build`
-   jobs. GitHub does not say clearly what happens to a file whose name exists, so both results are
-   possible. Write the one that you see in the table below.
-   - An upload fails. The whole run is then red, and a red run cannot be published.
-   - The uploads work, and `sign` asks for an approval. Reject it. You have the answer, and the run
-     becomes red.
+   jobs. You must see that the uploads work and that `sign` asks for an approval. Reject it. The files
+   of the first attempt are then gone from the page of the run, `release-set` too.
 
    Never do this on the tag run of a real release.
 
@@ -185,11 +182,11 @@ GH_TOKEN=$token gh pr create --repo decoy-data/decoy-web --base main --head rele
 
 | Rehearsal step | Date | Result |
 |---|---|---|
-| 2, publish of a test version is refused | not done | |
-| 3, second attempt of a tag run | not done | |
-| 4, draft release commands | not done | |
+| 2, publish of a test version is refused | 2026-12-26 | `verify-set` passed, `prepare` stopped with `publish_prerelease_refused` |
+| 3, second attempt of a tag run | 2026-12-26 | the uploads worked, `sign` asked for an approval, and the signed files of the first attempt were gone |
+| 4, draft release commands | 2026-12-26 | `same file`, then `"isDraft":false` |
 | 5, website push and pull request with the App | not done | |
-| Test alarm arrived (the section "The alarm") | not done | |
+| Test alarm arrived (the section "The alarm") | 2026-12-26 | the message arrived in Slack |
 
 ## Release a version (R2 to R5)
 
@@ -302,9 +299,9 @@ use", or to one below the oldest supported version. In those cases publish a new
 2. Look at **Releases** in `decoy-data/decoy`. Note if the version is absent, **Draft** or published.
 3. Look at the open pull requests of `decoy-data/decoy-web`.
 
-In almost every case you start the same dispatch again with the same values. Use **Run workflow**,
-not **Re-run jobs**: a second attempt can stop because its files exist. A new run never overwrites or
-deletes a file. It continues from what is on GitHub:
+If a dispatch fails, click **Run workflow** and start a new dispatch with the same values. Leave the tag
+run alone. A new `publish` run checks the release files that are already on GitHub and never overwrites or
+deletes one. It continues from what is on GitHub:
 
 | What is on GitHub | What a new `publish` run does |
 |---|---|
@@ -318,12 +315,15 @@ deletes a file. It continues from what is on GitHub:
 
 Nothing is public after a tag run. Look at the bottom of its page for the file `release-set`.
 
-1. If `release-set` is **not** there, nothing was signed and stored. Click **Re-run failed jobs**.
-   This is safe for a machine or network fault in `build` or `sign`. The tag does not change.
-2. If the same job fails again, stop. The build or the tag is wrong, or a stored file of the first
-   attempt is in the way. Make a new version.
-3. If `release-set` **is** there and the run is red, do not run it again. A second attempt cannot
-   replace that file, and a red run cannot be published. Make a new version.
+1. On a real release, look for `release-set` before every retry. If it is there, leave the tag run alone:
+   a second attempt can take the signed files of the first one away. If the run is green, go on with step 4
+   of "Release a version". If it is red, it cannot be published. Make a new version.
+2. If `release-set` is not there and a `build` job was cancelled before its first step, open that job. If
+   you see "The job was not acquired by Runner of type hosted", GitHub had no free machine, mostly for
+   macOS. Wait five minutes and click **Re-run failed jobs**. Then start again at step 1.
+3. For another machine or network fault in `build` or `sign`, click **Re-run failed jobs** once. The tag
+   does not change. Look for `release-set` again. If it is still not there and the job fails again, make a
+   new version.
 
 A new version means the next patch number and a new tag. If no release was ever live, do also "The
 first release cannot be used".
@@ -533,7 +533,10 @@ fi
 17 15 * * * /FULL/PATH/channel-alarm.sh /FULL/PATH/decoy /FULL/PATH/notify
 ```
 
-4. Send one test alarm. Give the script a folder that does not exist:
+   A scheduled job does not have the variables of your login shell. The notification program must find
+   its Slack address without them.
+4. Send one test alarm. Run it as the scheduler does, with `env -i HOME="$HOME" PATH=/usr/bin:/bin`
+   before the command. Give the script a folder that does not exist:
    `/FULL/PATH/channel-alarm.sh /no-such-folder /FULL/PATH/notify`. The message must arrive in
    Slack. Write the date in the rehearsal table. The first setup is not finished before that.
 5. Each Monday the message "Decoy update channel ok" must arrive. The notification program does not

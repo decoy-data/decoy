@@ -5,4 +5,4 @@ from here, so none of them reaches up into the root facade (``.importlinter``). 
 it with ``[project].version``; ``packaging_tools/smoke_install.py`` rewrites it the same way.
 """
 
-__version__ = "0.1.0rc1"
+__version__ = "0.1.0"
