@@ -1,4 +1,4 @@
-# x-derived-from-disguise: hipaa@2026-06-29
+# x-derived-from-disguise: hipaa@2026-12-27
 # hipaa -- HIPAA identifiers template.
 #
 # HIPAA identifiers provides example masking rules for 21 patient-data
@@ -8,10 +8,9 @@
 # certification.
 #
 # Strategies are derived from the engine's `hipaa` disguise
-# (decoy_engine/disguises/hipaa.yaml, version 2026-06-29) -- the canonical
+# (decoy_engine/disguises/hipaa.yaml, version 2026-12-27) -- the canonical
 # legal-correspondence artifact -- and a drift-guard test fails if this
-# template falls out of step with it. The ZIP rule here is stricter than the
-# disguise's: it never keeps five digits.
+# template falls out of step with it.
 #
 # Identifier coverage notes:
 #   Add rules for photo references and other unique identifiers present in
@@ -66,7 +65,7 @@ tables:
       # becomes the state when at least 20,000 input rows share that state, else
       # nothing. The regulation looks at current Census data and asks for 000 where
       # an area has 20,000 people or fewer, so compare the list with that data.
-      # A ZIP that lost its leading zero is read wrongly: check your data.
+      # A ZIP that lost its leading zero comes out empty: check your data.
       - name: street
         strategy: faker
         provider: address_street

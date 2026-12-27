@@ -17,7 +17,7 @@
 # fixed list of small areas. A listed prefix becomes the state when at least 20,000
 # input rows share that state, else nothing. The regulation looks at current Census
 # data and asks for 000 where an area has 20,000 people or fewer, so compare the list
-# with that data. A ZIP that lost its leading zero is read wrongly: check your data.
+# with that data. A ZIP that lost its leading zero comes out empty: check your data.
 #
 # Dates: every date is shifted, not reduced to the year. All dates of one patient
 # move by the same number of days (group_by: mrn), so stays keep their length.

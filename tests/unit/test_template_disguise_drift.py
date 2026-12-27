@@ -152,6 +152,13 @@ def _equivalent(template: str, column: str, col_cfg: dict, rule) -> str | None:
             f"truncate length mismatch: disguise {rule.params.get('length')!r} "
             f"vs template {params.get('length')!r}"
         )
+    if rule.mask == "geo_generalize":
+        for key in ("type", "cascade", "k_threshold"):
+            if params.get(key) != rule.params.get(key):
+                return (
+                    f"geo_generalize {key} mismatch: disguise {rule.params.get(key)!r} "
+                    f"vs template {params.get(key)!r}"
+                )
     if rule.mask == "date_shift":
         # Disguise YAML uses jitter_days: N; the handler contract is
         # min_days: -N, max_days: N.

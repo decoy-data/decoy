@@ -68,8 +68,8 @@ def build_topics(transforms_body: Callable[[], str]) -> dict[str, Topic]:
             body=(
                 "A Disguise is a named set of (column-pattern -> transform) defaults. Two ship today:\n\n"
                 "  default   The fallback. Generic name/email/SSN handling.\n"
-                "  hipaa     Starting rules for selected HIPAA identifiers. Not a Safe Harbor\n"
-                "            certification.\n\n"
+                "  hipaa     Rules for 17 of the 18 categories of 45 CFR 164.514(b)(2), for\n"
+                "            the columns a scan recognises. Not a Safe Harbor certification.\n\n"
                 "Pick a Disguise by hand via `decoy show template hipaa` (gets the pipeline shape\n"
                 "you'd start from) or by browsing the engine source under decoy_engine.disguises.\n\n"
                 "The V1 FORECAST recommender (which scored Disguises against a scan and drafted\n"
