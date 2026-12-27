@@ -358,7 +358,11 @@ def _run_config_base(
     from decoy_engine.safe_output import SafeText
     from decoy_engine.subset import SubsetError, split_subset_config
 
-    from decoy.cli.gate._config_rules import secret_ref_findings, unknown_strategy_findings
+    from decoy.cli.gate._config_rules import (
+        cloud_endpoint_findings,
+        secret_ref_findings,
+        unknown_strategy_findings,
+    )
 
     # Ahead of the schema, so a reference of the wrong type gets this refusal, not a schema one.
     bad_ref = secret_ref_findings(raw)
@@ -424,6 +428,9 @@ def _run_config_base(
     layout = layout_findings(config_path, raw, placement)
     if layout:
         return None, (), findings + layout
+    cloud = cloud_endpoint_findings(raw)
+    if cloud:
+        return None, (), findings + cloud
     # A fixed --out-dir is overwritten in place, so each existing relative target is advised.
     if placement.kind == "fixed" and placement.directory is not None:
         findings.extend(

@@ -48,6 +48,7 @@ _CLI_GATE_CODES: frozenset[str] = frozenset(
         "capacity.out_of_core_fk",
         "capacity.plan_uncompilable",
         "capacity.source_unreadable",
+        "cloud_endpoint_unsupported",
         "compile_error",
         "compile.needs_profile",
         "compile_warning",
