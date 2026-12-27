@@ -1,7 +1,7 @@
 """`decoy report integrity` and `decoy fit` on number columns with an empty cell or a zero in front.
 
-Read as numbers, such a column turns into decimals or loses its zero, and no detector knows the
-value any more. Every value here is made up.
+The detectors must get each value as the file writes it: not as a decimal, and with its leading
+zero. Every value here is made up.
 """
 
 from __future__ import annotations
@@ -21,11 +21,11 @@ from decoy.cli.exit_codes import EXIT_FINDINGS
 
 runner = CliRunner()
 
-# A CSV written by pandas or a spreadsheet can hold `123456789.0` itself. The engine's detectors
-# read that; 0.28.23 does not. Run these against a newer engine source with `--runxfail`.
+# A CSV can hold `123456789.0` as text. Reading it needs an engine newer than 0.28.23; run these
+# against such an engine source with `--runxfail`.
 _EXPORTED_DECIMALS = pytest.mark.xfail(
     decoy_engine.__version__ == "0.28.23",
-    reason="engine 0.28.23 does not read `123456789.0` as a number without decimals",
+    reason="needs an engine that reads `123456789.0` as a whole number",
     strict=True,
 )
 
@@ -173,10 +173,7 @@ def test_fit_keeps_no_value_of_a_number_column_with_an_empty_cell(
 
     assert result.exit_code == 0, result.output
     assert column in json.loads(result.stdout)["redacted_columns"]
-    _no_value_in(
-        json.dumps(json.loads(out.read_text())["columns"][column]["stats"]), values, tmp_path
-    )
-    _no_value_in(result.stderr, values, tmp_path)
+    _no_value_in(out.read_text() + result.stdout + result.stderr, values, tmp_path)
 
 
 def _fit_column(tmp_path: Path, column: str, cells: list[str], *flags: str) -> dict:
@@ -283,6 +280,62 @@ def test_fit_keeps_no_value_of_a_column_written_with_decimals(
     values = _values(make)
     cells = _cells([f"{v}.0" for v in values], empty)
 
-    stats = _fit_column(tmp_path, column, cells)["stats"]
+    _fit_column(tmp_path, column, cells)
 
-    _no_value_in(json.dumps(stats), values, tmp_path)
+    _no_value_in((tmp_path / "snapshot.json").read_text(), values, tmp_path)
+
+
+def _assert_fit_withholds(tmp_path: Path, column: str, cells: list[str], values: list[str]) -> None:
+    source = tmp_path / "t.csv"
+    _write(source, column, cells)
+    out = tmp_path / "snapshot.json"
+    for flags in (["--json"], []):
+        result = runner.invoke(app, ["fit", str(source), "-o", str(out), *flags])
+
+        assert result.exit_code == 0, result.output
+        if flags:
+            assert column in json.loads(result.stdout)["redacted_columns"]
+        _no_value_in(out.read_text() + result.stdout + result.stderr, values, tmp_path)
+
+
+# Nine codes with a leading zero and one without, so a column that loses its zeros is mostly
+# four-digit numbers that no detector knows.
+_ZIPS = [*(f"0{2101 + i * 7}" for i in range(9)), "60614"]
+
+
+@pytest.mark.parametrize("empty", [False, True], ids=["full", "one_empty"])
+@pytest.mark.parametrize(
+    "odd", ["{} ", " {}", "\t{}", "+{}", "{}.0", "2134.5"], ids=lambda odd: repr(odd)
+)
+def test_fit_withholds_a_zip_column_with_one_odd_cell(
+    tmp_path: Path, odd: str, empty: bool
+) -> None:
+    cells = [_ZIPS[i % 10] for i in range(200)]
+    cells[3] = odd.format(cells[3])
+    if empty:
+        cells[7] = ""
+
+    _assert_fit_withholds(tmp_path, "zip", cells, _ZIPS)
+
+
+@pytest.mark.parametrize("empty", [False, True], ids=["full", "one_empty"])
+def test_fit_withholds_phone_numbers_written_with_a_plus(tmp_path: Path, empty: bool) -> None:
+    values = _values(
+        lambda r: f"+1{r.randint(201, 899)}{r.randint(200, 999)}{r.randint(1000, 9999)}"
+    )
+
+    _assert_fit_withholds(
+        tmp_path, "phone", _cells(values, empty), [v.removeprefix("+") for v in values]
+    )
+
+
+@pytest.mark.parametrize("digits", [19, 20, 4301])
+def test_fit_keeps_digits_past_the_integer_range_as_text(tmp_path: Path, digits: int) -> None:
+    source = tmp_path / "t.csv"
+    _write(source, "account", ["9" * digits, ""])
+    out = tmp_path / "snapshot.json"
+
+    result = runner.invoke(app, ["fit", str(source), "-o", str(out)])
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(out.read_text())["columns"]["account"]["dtype"] == "object"

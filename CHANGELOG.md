@@ -11,7 +11,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Fixed
 
-- **`decoy report integrity` and `decoy fit` see number columns as the file writes them.** `report integrity` reads both files as text, as `decoy run` does, so its checks see the leading zeros and the digits of a number column that has empty cells. `decoy fit`, and `decoy init --preset generate`, read a column of whole numbers that has missing cells as whole numbers, not as decimals, so sensitive-column detection finds it and the snapshot keeps none of its values unless you pass `--include-values`. The snapshot records such a column with the dtype `Int64`.
+- **`decoy report integrity` and `decoy fit` read number columns as the file writes them.** `report integrity` reads both files as text, as `decoy run` does. An exact `decoy fit`, and `decoy init --preset generate`, keep a column as text when a cell has a leading zero or a leading plus sign. They read a column of other whole numbers in the 64-bit range, with a missing cell in the fitted rows, as whole numbers with the dtype `Int64`, not as decimals. A snapshot keeps no values of a column the detectors flag, unless you pass `--include-values`.
 
 ### Added
 

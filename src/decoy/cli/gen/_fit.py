@@ -166,20 +166,35 @@ def strict_csv() -> Iterator[None]:
 class _TextColumns(NamedTuple):
     """What the text read of the file says about its columns."""
 
-    codes: list[str]  # to keep as text
+    codes: list[str]  # zero-padded digit codes, kept as text
+    as_written: list[str]  # other columns that a number type would change, kept as text
     holed_whole: list[str]  # whole numbers with a missing cell, to read as nullable integers
 
 
 # A whole number as the CSV parser takes it: digits, an optional sign, outer blanks.
 _WHOLE_NUMBER = r"[ \t]*[+-]?[0-9]+[ \t]*"
-_INT64_MAX = 2**63 - 1
-# Shorter text cannot pass the int64 range, so only longer cells are converted to check.
-_ALWAYS_INT64_CHARS = 18
+# A trimmed cell that loses characters as a number: a leading plus sign or a leading zero.
+_LOST_AS_NUMBER = r"\+|-?0[0-9]"
+# The int64 bounds as digits, without the sign.
+_INT64_MAX_DIGITS = str(2**63 - 1)
+_INT64_MIN_DIGITS = str(2**63)
 
 
 def _fits_int64(cells: pd.Series) -> bool:
-    long = cells[cells.str.len() > _ALWAYS_INT64_CHARS]
-    return all(-_INT64_MAX - 1 <= int(cell) <= _INT64_MAX for cell in long)
+    """Whether every whole number in `cells` is in the int64 range. The digits are compared, not
+    converted: Python refuses to convert a very long number."""
+    # A cell with fewer characters than the bound has digits cannot pass it.
+    trimmed = cells[cells.str.len() >= len(_INT64_MAX_DIGITS)].str.strip()
+    digits = trimmed.str.lstrip("+-").str.lstrip("0")
+    long = digits.str.len() >= len(_INT64_MAX_DIGITS)
+    return all(
+        (len(number), number)
+        <= (
+            len(_INT64_MAX_DIGITS),
+            _INT64_MIN_DIGITS if cell.startswith("-") else _INT64_MAX_DIGITS,
+        )
+        for cell, number in zip(trimmed[long], digits[long], strict=True)
+    )
 
 
 def _text_columns(chunks: Iterable[pd.DataFrame], parse_dates: Sequence[str]) -> _TextColumns:
@@ -190,10 +205,13 @@ def _text_columns(chunks: Iterable[pd.DataFrame], parse_dates: Sequence[str]) ->
     values come out short. The digit and leading-zero checks are the engine's, the same ones
     `decoy scan` uses.
 
-    A column of whole numbers with a missing cell would become decimals, and the sensitive-column
-    detectors do not know a value written as `123456789.0`. It is read as a nullable integer, as
-    the same column without the missing cell is read as an integer. Past the int64 range it stays
-    text.
+    The sensitive-column detectors must see each value as the file writes it, so a column also
+    stays text when any cell has a leading zero or a leading plus sign, which a number type drops.
+    Cells are trimmed for these checks, as the detectors trim them.
+
+    A column of whole numbers with a missing cell would become decimals, such as `123456789.0`.
+    It is read as a nullable integer, as the same column without the missing cell is read as an
+    integer. Past the int64 range it stays text.
 
     A column named in `parse_dates` is left to the date parse. `chunks` is the file read with
     every column as text, so the type guess cannot change a cell before it is checked. Only a few
@@ -207,6 +225,7 @@ def _text_columns(chunks: Iterable[pd.DataFrame], parse_dates: Sequence[str]) ->
     all_digits: dict[str, bool] = {}
     all_whole: dict[str, bool] = {}
     any_zero: dict[str, bool] = {}
+    lossy: dict[str, bool] = {}
     in_range: dict[str, bool] = {}
     order: list[str] = []
     for chunk in chunks:
@@ -216,22 +235,29 @@ def _text_columns(chunks: Iterable[pd.DataFrame], parse_dates: Sequence[str]) ->
             if column not in seen:
                 order.append(column)
                 seen[column], missing[column], any_zero[column] = False, False, False
+                lossy[column] = False
                 all_digits[column], all_whole[column], in_range[column] = True, True, True
             filled = chunk[column].dropna()
             missing[column] = missing[column] or len(filled) < len(chunk)
             if filled.empty:
                 continue
-            seen[column] = True
-            all_digits[column] = all_digits[column] and bool(ascii_digits_mask(filled).all())
-            any_zero[column] = any_zero[column] or bool(leading_zero_mask(filled).any())
             all_whole[column] = all_whole[column] and bool(
                 filled.str.fullmatch(_WHOLE_NUMBER).all()
             )
             in_range[column] = in_range[column] and all_whole[column] and _fits_int64(filled)
+            trimmed = filled.str.strip()
+            trimmed = trimmed[trimmed != ""]
+            if trimmed.empty:
+                continue
+            seen[column] = True
+            lossy[column] = lossy[column] or bool(trimmed.str.match(_LOST_AS_NUMBER).any())
+            all_digits[column] = all_digits[column] and bool(ascii_digits_mask(trimmed).all())
+            any_zero[column] = any_zero[column] or bool(leading_zero_mask(trimmed).any())
     codes = [c for c in order if seen[c] and all_digits[c] and any_zero[c]]
-    holed = [c for c in order if seen[c] and missing[c] and all_whole[c] and c not in codes]
-    codes += [c for c in holed if not in_range[c]]
-    return _TextColumns(codes, [c for c in holed if in_range[c]])
+    rest = [c for c in order if seen[c] and c not in codes]
+    holed = [c for c in rest if missing[c] and all_whole[c] and not lossy[c]]
+    as_written = [c for c in rest if lossy[c] or (c in holed and not in_range[c])]
+    return _TextColumns(codes, as_written, [c for c in holed if in_range[c]])
 
 
 _ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -386,12 +412,11 @@ def fit_exact_snapshot(
             with read_fit_csv(
                 read_target, dtype=str, index_col=False, chunksize=_CODE_SCAN_CHUNK
             ) as code_chunks:
-                text_codes, holed_whole = _text_columns(code_chunks, parse_dates)
+                text_codes, as_written, holed_whole = _text_columns(code_chunks, parse_dates)
             if hasattr(read_target, "seek"):
                 read_target.seek(0)
-            dtypes: dict[str, Any] = dict.fromkeys(text_codes, str) | dict.fromkeys(
-                holed_whole, "Int64"
-            )
+            dtypes: dict[str, Any] = dict.fromkeys([*text_codes, *as_written], str)
+            dtypes |= dict.fromkeys(holed_whole, "Int64")
             df = read_fit_csv(
                 read_target,
                 parse_dates=list(parse_dates) or False,
