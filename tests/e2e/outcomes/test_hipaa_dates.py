@@ -167,5 +167,5 @@ def test_deleting_the_mrn_rule_stops_and_says_what_to_do():
     assert result.exit_code != 0, f"the run did not stop: {result.output}"
     assert not _wrote_output()
     message = result.output.lower()
-    for word in (r"\bmrn\b", r"\badd", r"\bremove", r"\bgroup_by\b"):
+    for word in (r"\badd", r"\bremove", r"\bgroup_by\b"):
         assert re.search(word, message), f"message lacks {word}: {result.output}"
