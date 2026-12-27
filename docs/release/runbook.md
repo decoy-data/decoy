@@ -299,9 +299,9 @@ use", or to one below the oldest supported version. In those cases publish a new
 2. Look at **Releases** in `decoy-data/decoy`. Note if the version is absent, **Draft** or published.
 3. Look at the open pull requests of `decoy-data/decoy-web`.
 
-In almost every case you start the same dispatch again with the same values. Use **Run workflow**,
-not **Re-run jobs**: a second attempt can stop because its files exist. A new run never overwrites or
-deletes a file. It continues from what is on GitHub:
+If a dispatch fails, click **Run workflow** and start a new dispatch with the same values. Leave the tag
+run alone. A new `publish` run checks the release files that are already on GitHub and never overwrites or
+deletes one. It continues from what is on GitHub:
 
 | What is on GitHub | What a new `publish` run does |
 |---|---|
@@ -315,16 +315,15 @@ deletes a file. It continues from what is on GitHub:
 
 Nothing is public after a tag run. Look at the bottom of its page for the file `release-set`.
 
-1. If `release-set` is **not** there, nothing was signed and stored. Click **Re-run failed jobs**.
-   This is safe for a machine or network fault in `build` or `sign`. The tag does not change.
-   If a `build` job is **cancelled** and has no steps, open it. If you see "The job was not acquired by
-   Runner of type hosted", GitHub had no free machine, mostly for macOS. Wait five minutes and click
-   **Re-run failed jobs** again. You can do this as often as you need.
-2. If the same job fails again for a different reason, stop. The build or the tag is wrong, or a stored
-   file of the first attempt is in the way. Make a new version.
-3. If `release-set` **is** there, never click **Re-run all jobs**, red or green. The second attempt
-   takes the signed files of the first one away. If the run is red, it cannot be published. Make a new
-   version.
+1. On a real release, look for `release-set` before every retry. If it is there, leave the tag run alone:
+   a second attempt can take the signed files of the first one away. If the run is green, go on with step 4
+   of "Release a version". If it is red, it cannot be published. Make a new version.
+2. If `release-set` is not there and a `build` job was cancelled before its first step, open that job. If
+   you see "The job was not acquired by Runner of type hosted", GitHub had no free machine, mostly for
+   macOS. Wait five minutes and click **Re-run failed jobs**. Then start again at step 1.
+3. For another machine or network fault in `build` or `sign`, click **Re-run failed jobs** once. The tag
+   does not change. Look for `release-set` again. If it is still not there and the job fails again, make a
+   new version.
 
 A new version means the next patch number and a new tag. If no release was ever live, do also "The
 first release cannot be used".
