@@ -68,11 +68,9 @@ Source: `C:docs/plans/2026-10-22-cli-distribution-and-packaging-spec.md`.
 - The final engine release and CLI repin.
 - Signed per-platform bundles and the installer, published to the download host, then a smoke install
   from the published artifact on each supported platform.
-- The official container image (row 90a), built from the signed Linux bundle, with a smoke run from
-  the published image.
 - The update-check endpoint and its privacy contract; the F30 opt-in statement.
 - Platform matrix: Linux x86_64 and aarch64, macOS arm64 in 0.1.0. Windows x86_64 follows in a later 0.1.x release (rows 89 and 6; decided
-  2026-12-04, earlier OQ-4).
+  2026-12-04, earlier OQ-4). The official container image (row 90a) is a Later row, not part of 0.1.0.
 - Native companion wheels through the engine native-release workflow and the B-2 manual tasks.
 - Versioning freeze, at the 1.0 step and not in 0.1.0 (decided 2026-12-26): exit codes (including 6), the result document schema, the YAML schema, the
   reason registry. The exit-code integers already keep their meaning from 0.1.0. Exit 6 is reserved in the freeze but no 0.1.0 run returns it: best-effort delivery

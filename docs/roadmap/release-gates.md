@@ -7,7 +7,7 @@ Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Path shorthand (`E:`, `C:`, `P
 **R1 = CLI V1** (engine, CLI and marketing web). The release work is rows 90 to 94. Windows (rows 89 and 6) follows in a later 0.1.x release.
 R1 ships as 0.1.0: see [release names](../ROADMAP.md#release-names).
 
-- **D-4** Freeze a DP-certified launch engine (Faker 40.23.0) and the matched CLI pin. Version
+- **D-4** Freeze a DP-certified launch engine (Faker 40.54.0) and the matched CLI pin. Version
   agreement done (R-a, R-b; static `version` with hatchling). The CLI `__version__` literal
   `"0.1.0"` is the launch version (decided 2026-12-26). Open: wide engine dependency floors (G12, F10). Branch `E:fix/faker-40-31-migration`
   (`e68b66c1`, replay by patch after R1).
