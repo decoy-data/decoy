@@ -622,8 +622,9 @@ Detail: [section-5.md](releases-1x/section-5.md).
 
 ## The upgrade path
 
-`decoy upgrade` swaps the whole managed runtime (CLI and its pinned engine) to a newer signed bundle,
-keeps the old one on disk, and can go back with `decoy upgrade --version`. Every 1.x release must keep:
+On the website install, `decoy upgrade` swaps the whole managed runtime (CLI and its pinned engine) to a
+newer signed bundle and keeps the old one on disk. To go back, run `decoy upgrade --version X.Y.Z` with
+the number of the earlier release. Every 1.x release must keep:
 
 | Keep | Rule | Where it is stated |
 |---|---|---|
