@@ -270,6 +270,23 @@ class TestUnmaskErrors:
         result = runner.invoke(app, ["unmask", str(bad), str(masked)])
         assert result.exit_code == EXIT_INPUT
 
+    def test_a_table_that_validation_refuses_exits_usage(self, tmp_path: Path) -> None:
+        cfg_path = _run_mask(tmp_path)
+        cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+        cfg["tables"][0]["columns"][0]["charset"] = "digits"
+        cfg_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+        args = [
+            "unmask",
+            str(cfg_path),
+            str(tmp_path / "masked.csv"),
+            "-o",
+            str(tmp_path / "o.csv"),
+        ]
+        res = runner.invoke(app, args)
+        assert res.exit_code == EXIT_INPUT, res.output
+        assert "extra_forbidden" in res.output
+        assert not (tmp_path / "o.csv").exists()
+
     def test_ambiguous_table_requires_flag(self, tmp_path: Path) -> None:
         cfg_path = _run_mask(tmp_path)
         cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
