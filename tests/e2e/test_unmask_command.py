@@ -849,7 +849,8 @@ class TestUnmaskShowsTheEngineWarnings:
 
 class TestUnmaskUnlistedForeignKey:
     def test_a_column_that_may_hold_the_parent_value_gets_one_note(self, tmp_path: Path) -> None:
-        """`orders.customer` is not listed, so the run gives it the masked key of its parent."""
+        """The unmask pipeline does not list `orders.customer`, which holds its parent's masked
+        key. (`run` asks for every source column, so the column is dropped after the run.)"""
         ids = ["100000001", "100000002", "100000003"]
         pd.DataFrame({"id": ids}).to_csv(tmp_path / "customers.csv", index=False)
         pd.DataFrame({"customer": ids, "note": ["x", "y", "z"]}).to_csv(
@@ -862,7 +863,13 @@ class TestUnmaskUnlistedForeignKey:
             "sources": {t: csv_source(tmp_path / f"{t}.csv") for t in ("customers", "orders")},
             "tables": [
                 {"name": "customers", "columns": [{"name": "id", **fpe}]},
-                {"name": "orders", "columns": [{"name": "note", "strategy": "redact"}]},
+                {
+                    "name": "orders",
+                    "columns": [
+                        {"name": "customer", **fpe},
+                        {"name": "note", "strategy": "redact"},
+                    ],
+                },
             ],
             "relationships": [
                 {
@@ -881,6 +888,8 @@ class TestUnmaskUnlistedForeignKey:
         cfg_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
         run = runner.invoke(app, ["run", str(cfg_path)])
         assert run.exit_code == 0, run.output
+        del cfg["tables"][1]["columns"][0]
+        cfg_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
         masked = tmp_path / "orders.masked.csv"
         args = ["unmask", str(cfg_path), str(masked), "--table", "orders"]
         res = runner.invoke(app, [*args, "-o", str(tmp_path / "back.csv")])
