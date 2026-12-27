@@ -86,19 +86,32 @@ If every name is listed, your `gh` login cannot read the settings. Log in as an 
 
 Do this once before the first release. It publishes nothing.
 
-1. Do steps 1 to 4 of "Release a version" with the tag `v0.1.0rc1`. In step 4, get the digest and
-   stop there: do not run the release gates. The engine certifies no test version, so the private fit
-   in that bundle refuses. First merge a
-   change that sets the version in `pyproject.toml` and `src/decoy/_version.py` to `0.1.0rc1`, and
-   `min_supported` in `packaging_tools/release_inputs.toml` to `0.1.0rc1`. Without the second value
-   the tag run stops, because a test version is lower than its release. After the rehearsal, merge a
-   change that sets all three back to `0.1.0`, before you push `v0.1.0`.
-2. Dispatch `publish` with the version `0.1.0rc1`. You must see `verify-set` pass. Then you must see
-   `prepare` stop with `publish_prerelease_refused`. A test version is never published.
+1. Merge a change that gives `main` the test version. It changes five lines:
+
+   | File | Line |
+   |---|---|
+   | `pyproject.toml` | `version = "0.1.0rc1"` |
+   | `src/decoy/_version.py` | `__version__ = "0.1.0rc1"` |
+   | `packaging_tools/release_inputs.toml` | `min_supported = "0.1.0rc1"` |
+   | `integrations/github-actions/decoy-ci.yml` | `DECOY_EXPECTED_VERSION: "0.1.0rc1"` |
+   | `integrations/gitlab/decoy-ci.yml` | `DECOY_EXPECTED_VERSION: "0.1.0rc1"` |
+
+   Without the third line `sign` stops with `candidate_document_invalid`, because a test version is
+   lower than its release. Without the last two lines a test fails and the change cannot merge.
+
+   Then do steps 1 to 4 of "Release a version" at the commit of that merge. Write `v0.1.0rc1` in the
+   place of `v0.1.0` in each command. In step 4, get the digest and stop there: do not run the
+   release gates. The engine certifies no test version, so the private fit in that bundle refuses.
+2. Open **Actions > release > Run workflow**. Branch: `main`. Mode: `publish`. Version: `0.1.0rc1`.
+   Fill in `run_id` and `sums_sha256` with the run number and the digest of step 1. You must see
+   `verify-set` pass. Then you must see `prepare` stop with `publish_prerelease_refused`. A test
+   version is never published, and this run does not ask for an approval.
 3. After that, click **Re-run all jobs** on the tag run once. Write in the table below what the
    second upload does. The expected result is a failure, because a file with that name exists. A
    failed second attempt makes the whole run red, and a red run cannot be published. So never do
    this on the tag run of a real release.
+   Then merge a change that sets the five lines of step 1 back to `0.1.0`. It must be on `main`
+   before you push `v0.1.0`.
 4. Try the GitHub release commands in a new private scratch repository. The script makes a repository
    with a name that nobody uses, one tag and one throwaway file, and it stops at the first command
    that fails. Your `gh` login must be allowed to create repositories. Save the text as
@@ -128,9 +141,12 @@ gh repo archive "$repo" --yes
    The first `view` must show `"isDraft":true` and a `digest` for the file. You must then see
    `same file`, and at the end `"isDraft":false`. If a command says `release not found`, stop: the
    release tool depends on finding a draft by its tag.
-5. Try the website access of the App. The commands need the App's private key file, so run them on
-   your own machine, then delete the key file. They push one test branch and open one test pull
-   request from a folder that is not a repository, as the release does.
+5. Try the website access of the App. The commands need a private key file of the App, and GitHub
+   shows a key only once. If you deleted the file, open the settings page of the App and click
+   **Generate a private key**. An App can have more than one key, so the one in the `native-release`
+   Environment stays valid. Run the commands on your own machine in a new terminal window. They push
+   one test branch and open one test pull request from a folder that is not a repository, as the
+   release does.
 
 ```
 CLIENT_ID=the-client-id KEY_FILE=/full/path/of/the-private-key-file
@@ -153,7 +169,12 @@ GH_TOKEN=$token gh pr create --repo decoy-data/decoy-web --base main --head rele
 ```
 
    You must see the web address of a pull request. Close it and delete its branch. If the push
-   fails, check the App's permissions and that it is installed on `decoy-web`.
+   fails, check the App's permissions and that it is installed on `decoy-web`. Then close the
+   terminal window, because it holds an access token for one hour, and delete the key file. If you
+   made a second key for this test, delete that key on the settings page of the App. Do not delete
+   the key that the Environment uses.
+
+   This test does not prove the key in the Environment. The first real publish does.
 
 | Rehearsal step | Date | Result |
 |---|---|---|
@@ -409,6 +430,7 @@ when no other `release` run is open.
 | `release_ref_refused` | The run did not start from `main`, or the tag moved | Start it from `main`. If a tag moved, stop and find out who moved it |
 | `release_off_main` | The tagged commit was never the newest commit of `main` | Do not use this tag. Make a new version |
 | `run_identity_mismatch` | The run number, version and digest do not belong together | Copy the three values again from the tag run |
+| `candidate_document_invalid` | On a tag run: the version is lower than `min_supported` in `packaging_tools/release_inputs.toml` or is marked "do not use", or the run is more than 30 days old | Correct `min_supported` on `main` if it is wrong. Then make a new version |
 | `candidate_set_mismatch`, `release_evidence_invalid`, `release_inventory_mismatch` | A file changed or is missing between two jobs | Start the dispatch again. If it fails twice, stop |
 | `publish_prerelease_refused` | A test version, such as `0.1.0rc1` | Test versions are never published |
 | `publish_version_refused` | The live version is the same or newer, the version is marked "do not use", or the live document changed during the run | Read the live version on the site. If another run ended in between, start again |
