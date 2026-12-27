@@ -100,8 +100,9 @@ written. The ones used most:
 
 Many rules key their output with a mask secret. Examples are `faker`, `categorical`, `shuffle`,
 `hash`, `fpe`, `date_shift` and `tokenize`. `deterministic` and `vaulted` also make a rule keyed.
-`redact` and `truncate` need no secret. A run that needs one and has none stops before it reads
-data, with `keyed_strategy_requires_secret`. Make a secret and pass it:
+Plain `redact` and `truncate` need no mask secret. A keyed run without one stops before it reads
+source rows. An absent reference gives `keyed_strategy_requires_secret`. An unset environment
+variable that the reference names gives `missing_mask_secret`. Make a secret and pass it:
 
 ```decoy
 decoy 1
