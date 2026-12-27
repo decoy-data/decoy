@@ -708,7 +708,6 @@ class TestUnmaskSummaryIsCompleteCensus:
         assert "0 column(s) reversed" in flat, flat
         assert "note: email:" in flat, flat
 
-
     def test_a_gated_column_is_left_masked_and_reported(self, tmp_path: Path) -> None:
         cfg_path = _pipeline(tmp_path)
         cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
