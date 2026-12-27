@@ -249,11 +249,10 @@ def _group_value_empty_message(table: object, column: object, detail: Mapping[st
     rows, group_by = detail.get("rows"), detail.get("group_by")
     subject = "1 row" if rows == 1 else f"{rows} rows"
     verb = "has" if rows == 1 else "have"
-    them = "it" if rows == 1 else "them"
     return (
-        f"{subject} in table {table} {verb} no value in {group_by}, so each date in column "
-        f"{column} of {them} was shifted on its own. Fill in {group_by} and run again to shift "
-        "those dates with their group."
+        f"{subject} in table {table} {verb} no value in {group_by}, so column {column} cannot "
+        "shift there with a group. A date that does shift there uses its own value. "
+        f"Fill in {group_by} and run again."
     )
 
 
@@ -278,9 +277,11 @@ def warning_record(
 ) -> dict[str, Any]:
     """One warning as the card and `--json` carry it: code, table, column, message, detail."""
     from decoy_engine.reasons.warning import (
+        DATE_SHIFT_GROUP_VALUE_EMPTY,
         FIT_JOINT_CELLS_TRUNCATED,
         GENERATION_CONDITION_PARENT_UNSEEN,
         GENERATION_FIDELITY_BELOW_THRESHOLD,
+        GEO_GENERALIZE_ZIP_UNREADABLE,
         SEED_IGNORED_WITH_MASTER_KEY,
     )
 
@@ -295,10 +296,9 @@ def warning_record(
             message = _parent_unseen_message(table, detail)
         elif code_ == SEED_IGNORED_WITH_MASTER_KEY:
             message = SEED_IGNORED_MESSAGE
-        # Plain strings: the pinned engine may not declare these two codes yet.
-        elif code_ == "date_shift_group_value_empty":
+        elif code_ == DATE_SHIFT_GROUP_VALUE_EMPTY:
             message = _group_value_empty_message(table, column, detail)
-        elif code_ == "geo_generalize_zip_unreadable":
+        elif code_ == GEO_GENERALIZE_ZIP_UNREADABLE:
             message = _zip_unreadable_message(table, column, detail)
         else:
             message = _generic_message(code_, table, column, detail)

@@ -50,6 +50,12 @@ CASES: dict[str, tuple[dict[str, Any], str, str, str]] = {
         "provider_config.date_format",
         "writes a day",
     ),
+    "coarse-quarter-date": (
+        _note("bucket_perturb", {"bucket": "quarter", "date_format": f"%Y {CANARY}"}),
+        "bucket_perturb_date_format_unsupported",
+        "provider_config.date_format",
+        "a month or a day",
+    ),
     "text-bound": (
         _note("date_shift", {**_WINDOW, "min_days": CANARY}),
         "date_shift_window_invalid",

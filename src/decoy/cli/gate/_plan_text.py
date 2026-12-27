@@ -68,7 +68,7 @@ def _fix(code: object) -> SafeText | None:
             "SafeText",
             SafeText.const(
                 " A week or month bucket needs a date_format that writes a day, and a quarter "
-                'bucket one that writes a month. "%Y-%m-%d" fits every bucket.'
+                'bucket one that writes a month or a day. "%Y-%m-%d" fits every bucket.'
             ),
         )
     if code == reasons.plan.STRATEGY_OPTION_UNKNOWN:

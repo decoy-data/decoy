@@ -208,10 +208,9 @@ def test_gof_unavailable_without_detail_stays_readable() -> None:
 
 
 @pytest.mark.parametrize(
-    ("rows", "subject", "verb", "them"),
-    [(12, "12 rows", "have", "them"), (1, "1 row", "has", "it")],
+    ("rows", "subject", "verb"), [(12, "12 rows", "have"), (1, "1 row", "has")]
 )
-def test_empty_group_value_warning_is_a_sentence(rows: int, subject: str, verb: str, them: str):
+def test_empty_group_value_warning_is_a_sentence(rows: int, subject: str, verb: str):
     (rec,) = warning_records(
         [
             SimpleNamespace(
@@ -222,9 +221,8 @@ def test_empty_group_value_warning_is_a_sentence(rows: int, subject: str, verb: 
         ]
     )
     assert rec["message"] == (
-        f"{subject} in table patients {verb} no value in mrn, so each date in column visit of "
-        f"{them} was shifted on its own. Fill in mrn and run again to shift those dates with "
-        "their group."
+        f"{subject} in table patients {verb} no value in mrn, so column visit cannot shift there "
+        "with a group. A date that does shift there uses its own value. Fill in mrn and run again."
     )
 
 
