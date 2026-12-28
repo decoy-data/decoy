@@ -214,7 +214,4 @@ An unrecognized key is ignored silently. Check the key names on
 
 - `decoy fit --help`, `decoy report fidelity --help`
 - `decoy explain differential-privacy`, `decoy explain keys`, `decoy explain exit-codes`
-- Known issues from hands-on testing, newest first:
-  [`docs/records/2026-11-10-cli-qa-generation-distribution-models.md`](../../records/2026-11-10-cli-qa-generation-distribution-models.md),
-  [`docs/records/2026-11-08-cli-qa-distribution-integrity.md`](../../records/2026-11-08-cli-qa-distribution-integrity.md)
-  and [`docs/records/2026-11-08-cli-qa-generation.md`](../../records/2026-11-08-cli-qa-generation.md)
+- Known issues from hands-on testing: [`docs/records/2026-11-10-cli-qa-generation-distribution-models.md`](../../records/2026-11-10-cli-qa-generation-distribution-models.md). Older QA notes are behind the history tag

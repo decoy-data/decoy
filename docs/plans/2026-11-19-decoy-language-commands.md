@@ -1,4 +1,5 @@
 Status: plan
+Tracks: DECOY-LANG (docs/roadmap/groups/config.md)
 
 # DECOY-LANG commands: `decoy` reads, formats, converts and writes `.decoy`
 

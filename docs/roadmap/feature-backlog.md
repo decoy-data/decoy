@@ -303,3 +303,7 @@ Platform V1 is parked and its rows are in [platform-parked.md](platform-parked.m
 - Corrective items (bugs, gaps in existing behavior, test, doc and structure fixes) are in the area files of [corrective-backlog.md](corrective-backlog.md) (folder [corrective/](corrective/)).
 - Six additive items came the other way, out of the corrective list: FB-050 to FB-055.
 - Platform V1 rows (parked until CLI V1 ships) are in [platform-parked.md](platform-parked.md).
+
+## Notes kept from closed plans
+
+- `decoy query` (read-only SQL over masked Parquet) is deferred and not in the first release. Its design is in `docs/plans/2026-10-23-cli-redesign-s6-query.md`.

@@ -41,7 +41,7 @@ Find the item ids in `docs/qa/corpus/manifest.toml`. Use only items that match t
 
 ## Node
 
-Dell (Linux).
+the Linux test machine (Linux).
 
 ## Debrief questions
 

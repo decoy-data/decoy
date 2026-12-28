@@ -26,7 +26,7 @@ pipeline {
   scan after(regex, integrity: true)
   expect leak_check(customers.email, min_rows: 50)
   expect fk_intact
-  quarantine("out/quarantine.jsonl", triggers: [validation_fail])
+  quarantine("private/quarantine.jsonl", triggers: [validation_fail])
   delivery(strict)
 
   mask customers from csv("customers.csv", header: true) to csv("out/customers.csv") {
@@ -50,6 +50,8 @@ pipeline {
 | `baseline("path", on_drift: warn)` | Compares the source with an earlier scan |
 | `delivery(strict)` | All tables are written, or none |
 | `namespace <name> for table.column, ...` | Declares a namespace for columns outright |
+
+A quarantine file can hold original values from the rows that failed. Paths in the program are relative to the run folder `out/<name>/<run-id>/`. The example writes the CSV files to `out/<name>/<run-id>/out/` and the quarantine file to `out/<name>/<run-id>/private/`. Share only the first folder. Do not share `private/`, and keep it out of git.
 
 ## Check the output
 
