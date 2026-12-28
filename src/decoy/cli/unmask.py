@@ -377,7 +377,7 @@ def unmask(
     # Complete census: every present-column status the engine can emit
     # (enumerated from decoy_engine/unmask.py), so the counts always sum to
     # the number of real columns and no status can silently vanish. Keeping
-    # all seven -- not just the ones a given run happens to hit -- is what makes
+    # all eight -- not just the ones a given run happens to hit -- is what makes
     # the arithmetic honest if a previously-unreachable status starts firing.
     _CENSUS_STATUSES = (
         "reversed",
@@ -386,6 +386,7 @@ def unmask(
         "vault_miss",
         "irreversible",
         "not_reversed_mixed",
+        "kept",
         "untouched",
     )
     counts = {
@@ -410,6 +411,8 @@ def unmask(
         summary = summary[:-1] + f", {counts['vault_miss']} vault-miss."
     if counts["not_reversed_mixed"]:
         summary = summary[:-1] + f", {counts['not_reversed_mixed']} not reversed (mixed)."
+    if counts["kept"]:
+        summary = summary[:-1] + f", {counts['kept']} kept (source values)."
     # Absent configured tables are their own clause so real columns and
     # missing tables are never conflated in one count.
     if table_missing:

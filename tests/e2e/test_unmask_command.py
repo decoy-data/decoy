@@ -45,13 +45,14 @@ _BUCKET_PATTERNS = {
     "vault_miss": r"(\d+) vault-miss",
     "irreversible": r"(\d+) irreversible",
     "not_reversed_mixed": r"(\d+) not reversed \(mixed\)",
+    "kept": r"(\d+) kept \(source values\)",
     "untouched": r"(\d+) untouched",
     "table_missing": r"(\d+) configured table\(s\) not in this input",
 }
 
-# The seven statuses a PRESENT column can carry, enumerated from
+# The eight statuses a PRESENT column can carry, enumerated from
 # decoy_engine/unmask.py (reversed | reversed_unverified | vault_reversed |
-# vault_miss | irreversible | not_reversed_mixed | untouched). `table_missing` is deliberately
+# vault_miss | irreversible | not_reversed_mixed | kept | untouched). `table_missing` is deliberately
 # excluded: it is a pseudo-entry for an absent configured table, not a column.
 _COLUMN_BUCKETS = (
     "reversed",
@@ -60,6 +61,7 @@ _COLUMN_BUCKETS = (
     "vault_miss",
     "irreversible",
     "not_reversed_mixed",
+    "kept",
     "untouched",
 )
 
@@ -786,6 +788,19 @@ class TestUnmaskSummaryIsCompleteCensus:
         entry = next(e for e in payload["columns"] if e["column"] == "ssn")
         assert (entry["status"], entry["cause"]) == ("not_reversed_mixed", "when_gate")
         assert len(payload["warnings"]) == 1
+
+    def test_a_passthrough_column_is_counted_by_its_status(self, tmp_path: Path) -> None:
+        cfg_path = _pipeline(tmp_path)
+        cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+        cfg["tables"][0]["columns"][1] = {"name": "email", "strategy": "passthrough"}
+        cfg_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+        assert runner.invoke(app, ["run", str(cfg_path)]).exit_code == 0
+        masked, out = tmp_path / "masked.csv", tmp_path / "recovered.csv"
+        plain = _assert_census_complete(cfg_path, masked, out)
+        res = runner.invoke(app, ["unmask", str(cfg_path), str(masked), "-o", str(out), "--json"])
+        entry = next(e for e in json.loads(res.output)["columns"] if e["column"] == "email")
+        assert entry["status"] in ("kept", "irreversible")  # the engine version decides
+        assert _displayed_counts(plain)[entry["status"]] == 1
 
     def test_a_vaulted_faker_with_no_namespace_round_trips(self, tmp_path: Path) -> None:
         cfg_path = _pipeline(tmp_path)
