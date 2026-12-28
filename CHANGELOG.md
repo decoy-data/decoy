@@ -9,6 +9,10 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ## [Unreleased]
 
+### Changed
+
+- **`decoy run` and `decoy validate` name the sensitive columns that stay unmasked (PRE-RUN-CHECK).** Before a run, the first 10,000 rows of each local source file are scanned, with or without a `pre_scan` block. A short notice lists each column that is not proven masked, at most ten lines, and `decoy validate` prints the entry that confirms a column you want to keep. The check only reports: exit codes and output do not change, and `--quiet` prints nothing. `--json` carries the findings in `pre_scan`, and a run result has a `pre_scan` check. A `pre_scan` block with `on_findings: fail` still stops the run. The notice replaces the earlier `pre-scan:` warning lines. `post_scan.dismissed` no longer needs `integrity: true`.
+
 ### Added
 
 - **The release checks prove that a private fit runs in the finished bundle.** The smoke of a signed or published release has a new step, `dp_fit`. On `linux-x86_64` it compares the bundle's package set with the certified rows of the engine and runs one small `decoy fit --epsilon`; a bundle with no certified row fails with `smoke_dp_not_certified`. On `linux-aarch64` and `macos-arm64` the fit must refuse with `dp_platform_uncertified`. `python -m packaging_tools.smoke_dp` runs the same check on a stage that is not signed yet. Release tooling only.
