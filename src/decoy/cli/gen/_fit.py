@@ -273,8 +273,9 @@ def strict_csv() -> Iterator[None]:
 
     Its FutureWarning and UserWarning quote the whole cell (an unknown time zone, for one), so they
     never reach stderr. A pandas warning about a dropped field becomes an error, so the fit stops.
-    Engine 0.28.24 reads in a way that gives no such warning: there `_checked` and the parser refuse
-    a wide record. Remove the rule when the pinned engine checks the width itself.
+    Engine 0.28.24 reads in a way that gives no such warning: there the parser and `_checked` refuse
+    a wide record, but not one that is the first of a later block of the file. Remove the rule when
+    the pinned engine checks the width itself.
     """
     with warnings.catch_warnings():
         # The later filter wins, so the error rule stays ahead of the two that ignore.
