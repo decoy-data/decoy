@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from decoy._config_file import ConfigFileError, load_pipeline
-from decoy._mask_secret_guidance import breaks_a_line
+from decoy._shell_args import breaks_a_line
 from decoy.cli.project import ScaffoldError, init_text
 
 if TYPE_CHECKING:

@@ -22,6 +22,7 @@ from decoy import _atomic, _mask_secret_guidance
 from decoy._atomic_batch import LocalTarget
 from decoy._config_file import load_pipeline
 from decoy._resources import ResourceError, read_fit_max_rows
+from decoy._shell_args import path_arg
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.gen import _scaffold_text as _text
 from decoy.cli.gen._fit import FitSourceError, fit_exact_snapshot
@@ -129,7 +130,7 @@ def build_config(
             layout.table: {"type": "file", "format": "csv", "path": layout.target_name},
         },
     }
-    ref = _mask_secret_guidance.file_ref(str(layout.config))
+    ref = path_arg(str(layout.config))
     header = (
         "# Decoy generate scaffold.\n"
         f"# Fitted from {layout.source_name} by `decoy init`; the shape comes from the "
@@ -352,7 +353,7 @@ def _report(
         state.console.print(
             success("OK"), "wrote", code(str(layout.config)), "and", code(str(layout.snapshot))
         )
-        ref = _mask_secret_guidance.file_ref(str(layout.config))
+        ref = path_arg(str(layout.config))
         state.console.print(
             hint("Next:"),
             code(_mask_secret_guidance.validate_command(str(layout.config))),

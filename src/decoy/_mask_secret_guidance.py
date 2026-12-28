@@ -9,14 +9,12 @@ nothing from the pipeline, the environment or the exception can ride along.
 
 from __future__ import annotations
 
-import os
 import re
-import shlex
-import unicodedata
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, cast
 
 from decoy._safe_slots import token_slot
+from decoy._shell_args import path_arg
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
@@ -68,36 +66,11 @@ INIT_HINT = (
 
 SECRET_REF = "env:DECOY_MASK_SECRET"
 _RUN_OPTIONS = "--no-native"
-FILE_PLACEHOLDER = "<your-file>"
-# A Windows argument that needs no quotes.
-_PLAIN_WINDOWS = re.compile(r"[A-Za-z0-9._\\/:~-]+")
-_WINDOWS = os.name == "nt"
-
-
-def breaks_a_line(text: str) -> bool:
-    """Whether `text` holds a control character or a line separator, so it is not one line."""
-    return any(unicodedata.category(c) in {"Cc", "Cs", "Zl", "Zp"} for c in text)
-
-
-def file_ref(name: str) -> str:
-    """The path or pipeline name as one argument of a printed command.
-
-    Quoted for the shell of this system (POSIX quoting, double quotes on Windows), and a leading
-    dash gets `./` so it is not read as an option. A name that is not one line cannot be printed
-    in a command or a file header, and gets the fixed placeholder.
-    """
-    if breaks_a_line(name):
-        return FILE_PLACEHOLDER
-    if name.startswith("-"):
-        name = f"./{name}"
-    if _WINDOWS:
-        return name if _PLAIN_WINDOWS.fullmatch(name) else f'"{name}"'
-    return shlex.quote(name)
 
 
 def validate_command(filename: str) -> str:
     """The one `decoy validate` line for a scaffold file."""
-    return f"decoy validate {file_ref(filename)}"
+    return f"decoy validate {path_arg(filename)}"
 
 
 def run_command(filename: str) -> str:
@@ -108,7 +81,7 @@ def run_command(filename: str) -> str:
     reference, so the line passes no `--mask-secret` (the CLI refuses the flag and a declared
     reference together).
     """
-    return f"decoy run {file_ref(filename)} {_RUN_OPTIONS}"
+    return f"decoy run {path_arg(filename)} {_RUN_OPTIONS}"
 
 
 def _keyed_comment(filename: str, declare: str) -> str:
@@ -149,7 +122,7 @@ def preset_with_filename(body: str, kind: str, filename: str) -> str:
     secret setup, the rest of the header and the preset body stay as they are.
     """
     command = re.compile(rf"(decoy (?:run|validate) )pipeline\.{kind}(?![\w.-])")
-    ref = file_ref(filename)
+    ref = path_arg(filename)
     return "".join(
         command.sub(lambda match: match[1] + ref, line) if line.startswith("#") else line
         for line in body.splitlines(keepends=True)
