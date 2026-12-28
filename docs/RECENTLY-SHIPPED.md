@@ -13,10 +13,10 @@ Status: record
 
 ## 2026-12-28
 
-- Row OPTION-KEYS closed (2026-12-28). Decoy refuses a masking option it does not know before the run starts, and names the table and the column. The check covers every mask strategy, nested children and `from_parent`. Slices: engine #1183 in 0.28.24, CLI #769.
+- Row OPTION-KEYS closed (2026-12-28). Decoy refuses a masking option it does not know before the run starts, and names the table and the column. The check covers every built-in mask strategy, nested children and `from_parent`; the options of a custom provider are not checked. Slices: engine #1183 in 0.28.24, CLI #769.
 - Row STRATEGY-KEYS closed (2026-12-28). Each keyed masking strategy uses its own key. The masked output of every keyed strategy except `hash` changed once with engine 0.28.24. Slices: engine #1184, CLI #769.
-- Row UNMASK-ORIGIN closed (2026-12-28). `decoy unmask` returns a value only when the config proves how it was masked, also for foreign keys, and reports every column it left masked. Slices: engine #1185 and #1189, CLI #769.
-- Row CELL-ERROR-CODE closed (2026-12-28). A cell that cannot be read stops the run with the same reason code on every route, with and without the native companion. Slices: engine #1189, CLI #769.
+- Row UNMASK-ORIGIN closed (2026-12-28). `decoy unmask` reverses an `fpe` column only when the config shows that this rule wrote each of its values, also for foreign keys. It needs the release, config and secret that masked the file. The vault gives back the values it recorded. Every other column stays masked: the terminal counts these columns, and `--json` names them. Slices: engine #1185 and #1189, CLI #769.
+- Row CELL-ERROR-CODE closed (2026-12-28). When a strategy refuses a cell that it cannot read, the run stops with the same reason code on every route that can run the job, with and without the native companion. Slices: engine #1189, CLI #769.
 
 ## 2026-12-26
 
