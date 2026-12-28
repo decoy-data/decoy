@@ -30,7 +30,7 @@ comes from `scripts/dev/docs_history_notes.toml`.
 | `docs/plans/2026-06-26-cli-capability-adds.md` | Decoy CLI — Capability Adds (C1) Implementation Plan | 1 | Kept in `docs/roadmap/feature-backlog.md`. |
 | `docs/plans/2026-07-24-dps-cli-fit-rewire.md` | DPS-CLI: rewire `decoy fit` to the typed-carrier DP API | 3 | The two fit modes and the --epsilon rule are in the docstring of src/decoy/cli/fit/__init__.py. |
 | `docs/plans/2026-07-24-oom-checker-cli-v1.md` | Plan: OOM checker, CLI-first v1 | 6 | The limits of the capacity check are in the docstring of src/decoy/cli/preflight/__init__.py. The narrow error match is in src/decoy/cli/run/_errors.py. |
-| `docs/plans/2026-09-24-cli-native-packaging-default-on.md` | Phase 3.1: CLI native packaging default-on-when-present | 4 | The native gate and its known gap are in the docstring of src/decoy/_native_gate.py. |
+| `docs/plans/2026-09-24-cli-native-packaging-default-on.md` | Phase 3.1: CLI native packaging default-on-when-present | 3 | The native gate and its known gap are in the docstring of src/decoy/_native_gate.py. |
 | `docs/plans/2026-09-30-cli-source-format-dispatch.md` | CLI source reading by declared format (Rust engine program A5a + A5b) | 1 | - |
 | `docs/plans/2026-10-22-cli-distribution-and-packaging-spec.md` | Decoy CLI Distribution and Packaging Spec | 3 | - |
 | `docs/plans/2026-10-23-cli-interface-redesign.md` | Decoy CLI interface redesign — pre-release capability audit & command-surface plan | 0 | - |
@@ -43,7 +43,7 @@ comes from `scripts/dev/docs_history_notes.toml`.
 | `docs/plans/2026-10-23-cli-redesign-sprints.md` | Decoy CLI redesign — sprint plan | 0 | - |
 | `docs/plans/2026-10-23-validate-consolidation-writeup.md` | CLI check consolidation: `decoy validate` as the single pre-run gate (writeup) | 0 | - |
 | `docs/plans/2026-10-24-cli-duckdb-in-source.md` | Build plan, DuckDB-in CLI source (B-1 slice) | 2 | - |
-| `docs/plans/2026-10-28-b1-cli-tokenize-completion-remote.md` | B-1 CLI tokenize/detokenize + local vault: completion plan for a remote worker | 1 | - |
+| `docs/plans/2026-10-28-b1-cli-tokenize-completion-remote.md` | B-1 CLI tokenize/detokenize + local vault: completion plan for a remote worker | 0 | - |
 | `docs/plans/2026-10-28-b2-cli-launch-completion-remote.md` | B-2 CLI-LAUNCH packaging: completion plan + remediation addendum | 0 | - |
 | `docs/plans/2026-10-30-init-wizard-spec.md` | `decoy init` wizard: design spec | 1 | Kept in `docs/guides/decoy-language/05-checks-and-subsets.md`. |
 | `docs/plans/2026-11-06-validate-always.md` | VALIDATE-ALWAYS: `decoy run` runs the whole `decoy validate` gate first | 4 | The shared gate and its refusal text are in src/decoy/cli/gate/_layers.py. |
@@ -52,7 +52,7 @@ comes from `scripts/dev/docs_history_notes.toml`.
 | `docs/plans/2026-11-19-decoy-language-commands.md` | DECOY-LANG commands: `decoy` reads, formats, converts and writes `.decoy` | 2 | - |
 | `docs/plans/2026-11-19-decoy-language-completion.md` | DECOY-LANG: plan to completion | 4 | - |
 | `docs/plans/2026-11-19-decoy-language-syntax-trial.md` | DECOY-LANG step 0: syntax trial for groups A, B and D | 0 | - |
-| `docs/plans/2026-11-19-decoy-language.md` | DECOY-LANG: a small language for writing Decoy pipelines | 3 | - |
+| `docs/plans/2026-11-19-decoy-language.md` | DECOY-LANG: a small language for writing Decoy pipelines | 0 | - |
 | `docs/plans/2026-11-20-qa-beta-program.md` | QA-BETA: agent beta testing, a shared corpus and a mechanical oracle for the V1 QA pass | 5 | - |
 | `docs/plans/2026-11-22-native-missing-warn-c1.md` | NATIVE-MISSING-WARN C1: the CLI prints the engine's native fallback notice | 0 | - |
 | `docs/plans/2026-11-23-dup-freeze-cl4.md` | 24zf DUP-FREEZE CL4: one exit-code owner and one error emitter on the run, demo, fit and scan hot la | 1 | - |
@@ -101,9 +101,9 @@ comes from `scripts/dev/docs_history_notes.toml`.
 | `docs/records/2026-11-08-cli-baseline-build.md` | CLI-BASELINE build record (roadmap row 5b) | 0 | - |
 | `docs/records/2026-11-08-cli-mac-tests-s1-build.md` | CLI-MAC-TESTS S1 build record (DP refusal code and host-target distribution tests) | 0 | - |
 | `docs/records/2026-11-08-cli-mac-tests-s2-build.md` | CLI-MAC-TESTS S2 build record | 0 | - |
-| `docs/records/2026-11-08-cli-qa-distribution-integrity.md` | QA record: distribution integrity (masking + generation), first-user pass | 2 | - |
+| `docs/records/2026-11-08-cli-qa-distribution-integrity.md` | QA record: distribution integrity (masking + generation), first-user pass | 0 | - |
 | `docs/records/2026-11-08-cli-qa-first-user.md` | Decoy CLI QA report | 2 | - |
-| `docs/records/2026-11-08-cli-qa-generation.md` | QA record: synthetic generation (no masking), first-user pass | 5 | - |
+| `docs/records/2026-11-08-cli-qa-generation.md` | QA record: synthetic generation (no masking), first-user pass | 1 | - |
 | `docs/records/2026-11-08-generation-completeness-audit.md` | Audit: generation strategies, completeness and usability across industries | 2 | Kept in `docs/roadmap/feature-backlog.md`. |
 | `docs/records/2026-11-08-merge-v2-log.md` | V2-LOG from the 2026-11-08 merges | 0 | - |
 | `docs/records/2026-11-10-cli-qa-generation-distribution-models.md` | QA record: distribution models for data generation (ten-question pass) | 8 | - |
@@ -131,8 +131,8 @@ comes from `scripts/dev/docs_history_notes.toml`.
 | `docs/records/2026-11-12-f30-c1b-build.md` | F30 C1b build record (2026-11-12) | 0 | - |
 | `docs/records/2026-11-14-config-explicit-c1a-build.md` | CONFIG-EXPLICIT C1a build record (2026-11-14) | 0 | - |
 | `docs/records/2026-11-14-qa-readiness-map.md` | V1 QA readiness map: engine QA sections against the roadmap | 0 | - |
-| `docs/records/2026-11-15-proportionality-audit/REMEDIATION.md` | Remediation report: over-built code, tests and docs (engine and CLI) | 4 | - |
-| `docs/records/2026-11-18-1.0-scope-triage.md` | 1.0 scope triage (2026-11-18): what blocks 1.0 and what moves to 1.x | 4 | - |
+| `docs/records/2026-11-15-proportionality-audit/REMEDIATION.md` | Remediation report: over-built code, tests and docs (engine and CLI) | 3 | - |
+| `docs/records/2026-11-18-1.0-scope-triage.md` | 1.0 scope triage (2026-11-18): what blocks 1.0 and what moves to 1.x | 0 | - |
 | `docs/records/2026-11-18-win-lane.md` | Windows proof lane on the Dell (WIN-RUN) | 2 | - |
 | `docs/records/2026-11-19-decoy-language-agent-trial.md` | Decoy language agent trial (milestone 6) | 0 | - |
 | `docs/records/2026-11-21-engine-clean-architecture-review.md` | Engine clean-architecture review (2026-11-21) | 1 | - |

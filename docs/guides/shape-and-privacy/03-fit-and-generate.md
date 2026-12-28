@@ -420,5 +420,4 @@ unrelated statistical columns kept their source correlation (-0.01 against
 -0.01).
 
 On 0.19.0, give every statistical column an explicit `source_column` so the
-settings differ. This is finding C1 in
-[`docs/records/2026-11-08-cli-qa-generation.md`](../../records/2026-11-08-cli-qa-generation.md).
+settings differ. This was found in hands-on testing of generation.
