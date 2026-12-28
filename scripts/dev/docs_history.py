@@ -80,6 +80,7 @@ def _git(root: Path, *args: str) -> str:
 
 
 def _title(root: Path, ref: str, path: str) -> str:
+    """The first heading of a file as written, or a name for a data file."""
     if not path.endswith(".md"):
         return f"data file ({Path(path).suffix.lstrip('.') or 'no extension'})"
     done = _run(root, "show", f"{ref}:{path}", check=False)
@@ -87,6 +88,11 @@ def _title(root: Path, ref: str, path: str) -> str:
         if line.startswith("# "):
             return line[2:].strip().replace("|", "/")[:100]
     return Path(path).stem
+
+
+def _shown(path: str, title: str) -> str:
+    """The title for the public row. A verdict word or a numbered round is not text for it."""
+    return Path(path).stem.replace("-", " ") if REVIEW_WORDS.search(title) else title
 
 
 def notes_of(source: str, suffix: str) -> list[tuple[int, str]]:
@@ -187,7 +193,7 @@ def build(root: Path, ref: str, skip: str | None = None) -> str:
         if skip_re and (skip_re.search(path) or skip_re.search(title)):
             skipped.append(path)
             continue
-        rows.append(f"| `{path}` | {title} | {notes.get(path, '-')} |")
+        rows.append(f"| `{path}` | {_shown(path, title)} | {notes.get(path, '-')} |")
     sha = _git(root, "rev-parse", "--short", f"{ref}^{{commit}}").strip()
     head = [
         "# History index",
