@@ -51,6 +51,7 @@ Layout is free: spaces and line breaks only separate words.
 mask a from csv("a.csv", header: true) to parquet("out/a.parquet") { x : redact }
 mask b from csv("b.txt", header: true, delimiter: "|") to csv("out/b.csv") { x : redact }
 mask c from csv("c.csv", header: false, column_names: [x, y]) to csv("out/c.csv") { x : redact keep y }
+# decoy run refuses s3 and gcs sources and targets in this release
 mask d from s3("bucket", "raw/d.parquet", credentials: "ro") to parquet("out/d.parquet") { x : redact }
 mask e from gcs("bucket", "raw/e.dat", format: csv) to csv("out/e.csv") { x : redact }
 ```
@@ -63,7 +64,9 @@ ssn                   : redact
 customer_id           : hash in customer_ids
 card                  : fpe(charset: digits, validate_luhn: true) in cards
 dob, admitted as date("%Y-%m-%d") : date_shift(min_days: -30, max_days: 30) in dates
-zip                   : truncate(length: 3)
+batch_code            : truncate(length: 3)
+# the ZIP rule of the hipaa preset; init from a data file and the pci preset write truncate(length: 3)
+zip                   : geo_generalize(type: zip, cascade: [zip3, state, suppress], k_threshold: 20000)
 salary                : shuffle
 first_name, last_name : faker(person_name) in people deterministic
 account               : faker(synthetic_account_number) in accounts deterministic vaulted

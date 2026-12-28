@@ -43,7 +43,7 @@ A masked column picks its value one of two ways. `decoy run` and `decoy validate
 | Draw | Meaning |
 |---|---|
 | by value | Equal source values give equal output, in any row order and in any subset of rows. The mask secret decides the output, so the run needs one. |
-| by position | The row position selects the draw. No masking strategy draws this way in engine 0.28.23; the label stays in the output for a draw that would. |
+| by position | The row position selects the draw. No masking strategy draws this way in engine 0.28.24; the label stays in the output for a draw that would. |
 
 A plain `faker` rule draws by value. With no explicit namespace or binding, columns using the same provider, locale, pool size and provider settings share a namespace. For example, two default `person_first_name` columns can agree across tables. Give them distinct namespaces to keep their mappings separate. Output never prints a namespace. `decoy run --json` and `validate compile --explain` show `ns#` and 8 hex characters of its SHA-256 instead, so columns that share a namespace show the same value.
 
@@ -98,8 +98,11 @@ written. The ones used most:
 
 ### Keyed rules need a mask secret
 
-`faker`, `hash`, `fpe`, `date_shift` and `tokenize` key their output with a mask secret. A run with
-none stops before it reads data, with `keyed_strategy_requires_secret`. Make a secret and pass it:
+Many rules key their output with a mask secret. Examples are `faker`, `categorical`, `shuffle`,
+`hash`, `fpe`, `date_shift` and `tokenize`. `deterministic` and `vaulted` also make a rule keyed.
+Plain `redact` and `truncate` need no mask secret. A keyed run without one stops before it reads
+source rows. An absent reference gives `keyed_strategy_requires_secret`. An unset environment
+variable that the reference names gives `missing_mask_secret`. Make a secret and pass it:
 
 ```decoy
 decoy 1
@@ -121,6 +124,26 @@ decoy run pipeline.decoy --mask-secret env:DECOY_MASK_SECRET
 
 Or name it in the file with `secret ref("env:DECOY_MASK_SECRET")` and run without the flag. Give
 the reference in the file or on the command line, not both. See `decoy explain keys`.
+
+The same pipeline, mask secret and input give the same masked values in every run of one engine
+version. Engine 0.28.24 changes keyed masked output once; `hash` values stay the same. See [Masked values across engine versions](../../install.md#masked-values-across-engine-versions).
+
+### Options that a rule accepts
+
+A rule takes only the options its strategy reads. A misspelled option, or one that belongs to
+another strategy, is refused with `strategy_option_unknown` before any data is read. The message
+names the table and the column, not the option. `text_redact`, `text_mask` and `nested` have codes
+of their own: `mask.text_redact_option_invalid`, `mask.text_mask_option_invalid` and
+`nested_key_unknown`.
+
+Some options also have a rule for the value:
+
+- `min_days`, `max_days` and `jitter_days` are whole numbers of at most 36,500 days. Write `30`,
+  not `30.0` or `"30"`. A `date_shift` window of 0 to 0 is refused, because it moves nothing.
+- The date format of a `date_shift` column writes a full date. `%Y-%m-%d` is accepted and `%Y-%m`
+  is refused.
+- The date format of a `bucket_perturb` column writes a day when the bucket is `week` or `month`.
+  For a `quarter` bucket, a format with a month is enough.
 
 ### Dates such as 9999-12-31
 
@@ -176,3 +199,6 @@ values, use a `generate` block ([page 4](04-generating.md)).
 | `fixed_width("people.txt", layout: {...})` | A fixed-width file |
 | `s3("bucket", "path/people.parquet", credentials: "name")` | An object on S3 |
 | `gcs("bucket", "path/people.csv")` | An object on Google Cloud Storage. For `s3` and `gcs` the name ends in `.csv` or `.parquet`, or the call says `format: csv` |
+
+The language accepts `s3` and `gcs`, but `decoy run` refuses them as a source or target in this
+release. `decoy validate` can pass a file that `decoy run` then refuses.

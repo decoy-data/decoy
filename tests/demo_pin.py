@@ -16,9 +16,9 @@ from typer.testing import CliRunner
 from decoy.__main__ import app
 from tests.keyed_secret import TEST_MASK_SECRET
 
-# Engine 0.28.17 (MVK S1b): faker draws are keyed on the mask key. Regenerate from
+# Engine 0.28.24: the output of every keyed strategy except `hash` changed once. Regenerate from
 # `run_pinned_demo` when the demo data or the faker streams change on purpose.
-DEMO_MASKED_SHA256 = "d398e7ec35c67ce5600bd9799020483c040f9431dd14f98535bd2890b3547e49"
+DEMO_MASKED_SHA256 = "91e23abcf8f34b5f511436511aaaff937b250e5f56e2312e476b687a941925ad"
 
 
 def run_pinned_demo(runner: CliRunner, folder: Path) -> tuple[object, str]:

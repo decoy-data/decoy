@@ -288,11 +288,18 @@ def _tokenize_cast(p: Path) -> Scenario:
     return Scenario(["tokenize", str(cfg), "--vault", "v.db"], 3, CAST_CODE, env=secret_env())
 
 
+# `unmask` refuses a column that `run` would refuse, so the option sits where `run` reads it.
+_FPE_EMAIL = {
+    "name": "email",
+    "strategy": "fpe",
+    "namespace": "n",
+    "provider_config": {"charset": "alnum"},
+}
+
+
 def _unmask_charset(p: Path) -> Scenario:
     """A valid key and a masked cell outside the fpe charset (`_` is not alphanumeric)."""
-    cfg = _config(
-        p, [_ID, {"name": "email", "strategy": "fpe", "namespace": "n", "charset": "alnum"}]
-    )
+    cfg = _config(p, [_ID, _FPE_EMAIL])
     (p / "masked.csv").write_text(f"id,email\n0,{CELL}\n1,{CELL}b\n", encoding="utf-8")
     return Scenario(
         ["unmask", str(cfg), "masked.csv", "-o", "out.csv"],
@@ -322,7 +329,7 @@ def _tokenize_compile(p: Path) -> Scenario:
 def _unmask_scenario(p: Path, code: str, settings: dict, **column: object) -> Scenario:
     cfg = _config(
         p,
-        [_ID, {"name": "email", "strategy": "fpe", "namespace": "n", "charset": "alnum", **column}],
+        [_ID, {**_FPE_EMAIL, **column}],
         global_settings=settings,
     )
     (p / "masked.csv").write_text(f"id,email\n0,{CELL}\n1,{CELL}b\n", encoding="utf-8")
@@ -506,7 +513,10 @@ CELLS: list[Cell] = [
         "unmask-execution-config-default",
         "unmask",
         lambda p, _: _unmask_scenario(
-            p, "fpe.checksum_unsupported", {}, provider_config={"checksum": PW_URL}
+            p,
+            "fpe.checksum_unsupported",
+            {},
+            provider_config={"charset": "alnum", "checksum": PW_URL},
         ),
     ),
     Cell("tokenize-cast-failure", "tokenize", lambda p, _: _tokenize_cast(p)),

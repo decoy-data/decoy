@@ -218,8 +218,9 @@ class TestRewrittenStrategySemantics:
         out = pd.read_csv(out_path, dtype=str)
         src = pd.DataFrame({c: _SAMPLE_VALUES[c] for c in out.columns})
 
-        # zip truncated to the leading 3 digits.
-        assert list(out["zip"]) == [v[:3] for v in src["zip"]]
+        # zip cut to the leading 3 digits. No census count exists for the prefix 345, so that
+        # cell comes out empty.
+        assert list(out["zip"].fillna("")) == ["123", "234", ""]
         # ssn: format preserved (9 digits + dashes), value changed.
         for masked, original in zip(out["ssn"], src["ssn"]):
             assert masked != original

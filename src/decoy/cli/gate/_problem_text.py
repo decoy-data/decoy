@@ -74,6 +74,11 @@ def schema_refusal_text(refusal: PipelineConfigError, config: object) -> SafeTex
                 ),
             )
         )
+    if not parts:
+        return cast(
+            "SafeText",
+            SafeText.const("The pipeline was refused. Run `decoy validate` on it to see why."),
+        )
     return joined(parts)
 
 

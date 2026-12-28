@@ -161,6 +161,6 @@ class TestStringCasesUnchanged:
 
 # Guard: seed 42 and the test mask secret fix the whole output, so any change to a string
 # column's order, values or null position means an engine change this slice did not plan.
-PINNED_STRING_SHUFFLE: list[str | None] = ["z", "y", None, "x"]
+PINNED_STRING_SHUFFLE: list[str | None] = ["z", "x", None, "y"]
 # Observed on engine 0.28.8 and unchanged on 0.28.10: a string redact keeps the null.
 PINNED_STRING_REDACT: list[str | None] = ["X", None, "X", "X"]

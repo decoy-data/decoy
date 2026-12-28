@@ -50,7 +50,7 @@ row's plan and are corrected here when the row merges, before the group's pass.
 
 ## Groups
 
-Sixteen groups, 208 checks.
+Sixteen groups, 209 checks.
 
 | # | Group | Ids | Roadmap group | Waits on rows |
 |---|---|---|---|---|
@@ -61,7 +61,7 @@ Sixteen groups, 208 checks.
 | 5 | [Mask run](#5-mask-run) | RUN-01 to RUN-21 | run | 19, 20, 21b, 24d, 24e, 24zb, 24zd, 24zh, 57, 61a, 62, 63, 63a, 90, 95, PRE-FREEZE, NO-OWN-VALUE, GEO-KEEP (38 is 1.x) |
 | 6 | [Delivery, run result, resume and connectors](#6-delivery-run-result-resume-and-connectors) | DLV-01 to DLV-12 | connect | 24t, 61, 62, 66 (61b, 64, 64b, 85, 86 and 87 are 1.x) |
 | 7 | [Keys and secrets](#7-keys-and-secrets) | KEY-01 to KEY-09 | mask | 24zb, 65, 73, 79 (79b and 83 are 1.x) |
-| 8 | [Unmask, tokenize and the vault](#8-unmask-tokenize-and-the-vault) | REV-01 to REV-12 | mask | 21, 24e, 24zh, 79 |
+| 8 | [Unmask, tokenize and the vault](#8-unmask-tokenize-and-the-vault) | REV-01 to REV-13 | mask | 21, 24e, 24zh, 79 |
 | 9 | [Fit and generation](#9-fit-and-generation) | GEN-01 to GEN-16 | generate | 24e, 24f, 24g, 24j, 24l, 24m, 24o, 24s, 24w, 24x, 24y, 24zc |
 | 10 | [Evidence and reports](#10-evidence-and-reports) | EVD-01 to EVD-13 | trust | 21, 24e, 24o, 37, 39, 65, 66 (70 and 72 are 1.x) |
 | 11 | [Exit codes and the output contract](#11-exit-codes-and-the-output-contract) | EXIT-01 to EXIT-09 | run | 17, 24a, 24zf, 61, 62, PRE-FREEZE |
@@ -170,7 +170,7 @@ row 94 after publication.
 | INST-10 | **RC.** Remove the native companion from the installed runtime, then `decoy scan data/t1.csv --has-header`; then `decoy --version`, `decoy --help`, `decoy upgrade --force` | 3, 0, 0, 0 | The scan points at `decoy upgrade --force`; `--version` and `--help` still work; `upgrade --force` repairs and the scan then runs | 88, 90 | |
 | INST-11 | **RC.** `decoy --version`; the bundle's Python with `-I` printing `decoy_engine.__version__` | 0 | CLI version is the release tag; the engine is the D-4 launch tag | 18, 76, 77, 93, 94 | |
 | INST-12 | **RC.** `decoy upgrade --check` on the installed candidate | 0 | Runs (no missing pinned key error): the release public key in the bundle is the owner's key, not the placeholder | 90, 93 | |
-| INST-13 | **RC.** Bundle contents: `NOTICE`, `LICENSE`, the SBOM | none | Present; the license is FSL-1.1-ALv2 with the licensor counsel confirmed; the SBOM lists the runtime's packages | 88, 90, 93 | |
+| INST-13 | **RC.** Bundle contents: `NOTICE`, `LICENSE.md`, the SBOM | none | Present; the license is FSL-1.1-ALv2 with Cameron Keeperman as the licensor; the SBOM lists the runtime's packages | 88, 90, 93 | |
 | INST-14 | `sh install.sh uninstall` | 0 | Removes the runtime and launcher; leaves `qa-proj` untouched | 90 | |
 | INST-15 | **RC.** In an interactive terminal with a newer version on the endpoint and no check inside the cadence window: `decoy info`; then `decoy --no-update-check info` and `decoy info` with `DECOY_NO_UPDATE_CHECK=1` | 0, 0, 0 | One notice line on stderr only in the first; none in the others; the request carries no data, identifiers or telemetry | 91 | |
 | INST-16 | Container image: `docker run <image>:<version> --version` with no license variable, then with it; `id -u` inside; the `-ner` tag | tbd | **Not built.** **1.x.** Refuses without the license acceptance; runs with it; non-root user; the `-ner` tag carries the NER model; the image is pinned by digest | 90a | |
@@ -363,6 +363,7 @@ What it covers: `decoy unmask`, `decoy run --vault`, `decoy report vault`, `deco
 | REV-10 | Edit the cleartext vault header (`ambiguous_dropped` from 0 to 1 with a hex editor), then `decoy unmask pipelines/mask-vault/pipeline.yaml out/mask-vault/current/t1.masked.csv --vault v.bin --mask-secret env:QA_SECRET`; then `decoy report vault v.bin --config pipelines/mask-vault/pipeline.yaml --mask-secret env:QA_SECRET`; then the same `decoy report vault` on a vault from the previous format (stored fixture) | 3, 3, 0 | Both commands refuse the edited vault with `vault_tampered` and no value, path or key in the message, and unmask writes no output; repeat after flipping the last byte of the vault and after cutting 40 bytes off its end. The old-format vault opens read-only and the report says its header is not authenticated | 79 | |
 | REV-11 | `decoy unmask` on `mask-fk` without `--table` | 1 | Refused, naming `--table` | 21 | |
 | REV-12 | `decoy detokenize` on a Parquet input `t1.tok.parquet` with no `-o` | 0 | Writes `t1.tok.detokenized.parquet` next to the input | 21 | |
+| REV-13 | `decoy unmask` on a pipeline whose `fpe` column has a `when:`, and on a child table whose `fpe` key has `orphan_policy: preserve` | 0 | The column keeps its masked values; the summary counts it as `not reversed (mixed)`; a note and `--json` `warnings` say why and what to do | 21 | |
 
 ## 9. Fit and generation
 
@@ -539,7 +540,7 @@ checks wait on them. Rows 6, 77, 89, 93 and 94 never hold a group (see "When a g
 | 19 | CLI-DIALECT | GATE-02, RUN-02 |
 | 20 | CLI-FMT A | GATE-10, RUN-01, RUN-06 |
 | 20b | CLI-FMT A2 | GATE-10, CI-02, CI-03, CI-04, CI-06 |
-| 21 | CLI-FMT B | REV-01 to REV-06, REV-11, REV-12, EVD-01 to EVD-04 |
+| 21 | CLI-FMT B | REV-01 to REV-06, REV-11, REV-12, REV-13, EVD-01 to EVD-04 |
 | 21b | ATOMIC-OUTPUT | RUN-03 |
 | 22 | CONFIG-EXPLICIT | GATE-02 to GATE-04, SCAN-02 |
 | 23 | VALIDATE-ALWAYS | GATE-01, GATE-08, GATE-09, GATE-20 |

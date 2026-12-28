@@ -48,6 +48,19 @@ def test_hipaa_template_validates_under_v2():
     PipelineConfig.model_validate(yaml.safe_load(template.body))
 
 
+def test_hipaa_template_shifts_the_dates_of_one_patient_together():
+    """A stay keeps its length only when every date takes its offset from the patient."""
+    template = get_template("hipaa")
+    assert template is not None
+    columns = yaml.safe_load(template.body)["tables"][0]["columns"]
+    group_by = {
+        c["name"]: c["provider_config"].get("group_by")
+        for c in columns
+        if c["strategy"] == "date_shift"
+    }
+    assert group_by == {"dob": "mrn", "admission_date": "mrn", "discharge_date": "mrn"}
+
+
 def test_pci_template_validates_under_v2():
     template = get_template("pci")
     assert template is not None
