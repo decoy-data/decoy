@@ -234,7 +234,7 @@ def read_fit_frame(
 
     A date column that is not one stays text. The text of those columns is read in chunks, and only
     theirs is kept."""
-    from decoy.cli._sources import read_report_source
+    from decoy.cli._sources import dates_or_text, read_report_source
 
     path, access = _served(source)
     frame = _checked(read_report_source(path, {}, path.parent, file_access=access))
@@ -251,7 +251,7 @@ def read_fit_frame(
     for name in wanted:
         column = frame[name].astype(object)
         column[:] = cells[name]
-        frame[name] = _as_dates(column) if name in dates else column
+        frame[name] = dates_or_text(column.to_numpy()) if name in dates else column
     return frame
 
 
@@ -265,19 +265,6 @@ def _checked_chunks(chunks: Iterator[pd.DataFrame]) -> Iterator[pd.DataFrame]:
     with contextlib.closing(chunks):  # type: ignore[type-var]
         for chunk in chunks:
             yield _checked(chunk)
-
-
-def _as_dates(cells: pd.Series) -> pd.Series:
-    """The cells as dates, or as they are when one is no date: the rule of pandas' `parse_dates`.
-
-    `--parse-dates` names columns and no format, so the format is guessed."""
-    import pandas as pd
-
-    try:
-        parsed = pd.to_datetime(cells.to_numpy(dtype=object))
-    except (ValueError, TypeError):
-        return cells
-    return pd.Series(parsed.to_numpy(), index=cells.index)
 
 
 @contextlib.contextmanager

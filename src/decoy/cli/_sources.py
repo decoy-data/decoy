@@ -26,6 +26,7 @@ import pyarrow as pa
 from decoy._safe_messages import SafeMessageError, failure_text
 
 if TYPE_CHECKING:
+    import numpy as np
     from decoy_engine import DeclarationRequest, FileAccess, PreparedDeclaredSources
 
     from decoy._safe_messages import SafeText
@@ -319,6 +320,18 @@ def text_file_access(path: Path, text: str) -> FileAccess:
             return super().open_read(req)
 
     return _TextAccess()
+
+
+def dates_or_text(cells: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
+    """The cells as dates, or as they are when one is no date: the rule of pandas' `parse_dates`.
+
+    The caller names a column and no format, so the format is guessed."""
+    import pandas as pd
+
+    try:
+        return pd.to_datetime(cells).to_numpy()
+    except (ValueError, TypeError):
+        return cells
 
 
 def read_csv_lexemes(table_name: str, path: Path) -> object:
