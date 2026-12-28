@@ -57,7 +57,9 @@ pipeline {
 
 ## Scan before the run
 
-`decoy run` and `decoy validate` check for sensitive columns that your rules leave unmasked. The check reads the first 10,000 rows of each local source that a `mask` table reads. It needs no `scan before` line. It only reports: no exit code and no output changes.
+`decoy run` and `decoy validate` check for sensitive columns that your rules leave unmasked. The check reads the first 10,000 rows of each local source that a `mask` table reads. It needs no `scan before` line. Without one it only reports: no exit code and no output changes. `decoy validate` only reports in every case.
+
+The check comes after the ordinary checks have passed. A missing source, or an S3 or GCS source, stops the command before it. A pipeline that only generates tables has nothing to check.
 
 ```
 notice: 2 sensitive-looking columns are not fully masked:
@@ -67,13 +69,15 @@ notice: 2 sensitive-looking columns are not fully masked:
 
 A column is named when the pipeline does not show that every value of the detected kind is replaced. That covers a `keep` column, a rule with a `when` condition, and a rule that can leave a value readable, such as `bucketize`, `top_code`, `formula` or a `truncate` longer than the value. A rule that replaces each value, such as `hash`, `faker`, `redact` or `fpe` over a charset that holds the value's characters, is not named. The check can miss a column or name a wrong one, so no notice does not mean that a file is clean.
 
-To keep a column as it is, confirm it. `decoy validate` prints the statement to add:
+To keep a column as it is, confirm it. `decoy validate` prints an entry for each column and detected kind. Add the ones you want to `scan after(dismissed: [...])`, with a comma between two entries:
 
 `scan after(dismissed: [{table: people, column: ssn, detector_id: ssn, source: regex, strategy: passthrough}])`
 
-A confirmation is for one column, one detected kind and `passthrough`. A new kind in that column brings the notice back. It needs no `integrity: true`.
+If the pipeline already has a `scan after(...)` statement, add `dismissed: [...]` to that statement. In a YAML pipeline the entries are list items under `post_scan`, `dismissed`.
 
-A file that the check cannot read gives one line, `the check before the run could not read the source`, and the run goes on. A source that is not a local file is reported as not checked. `--quiet` prints nothing. `--json` carries the findings in `pre_scan`.
+A confirmation is for one column and one detected kind, so a new kind in that column brings the notice back. An entry with `strategy: passthrough` is for a column that you keep. An entry without `strategy` is for a column that has no rule (`strategy: null` in YAML). A confirmation needs no `integrity: true`, and a confirmed column also passes under `on_findings: fail`.
+
+If this extra scan fails after the ordinary checks have passed, you get one line, `the check before the run could not read the source`, and the run goes on. With a `scan before` line, a failed scan stops the run. `--quiet` prints nothing. When the check ran, `--json` carries its result in `pre_scan`.
 
 `scan before(...)` chooses the detectors of this check and can make it stop a run:
 
@@ -83,7 +87,7 @@ A file that the check cannot read gives one line, `the check before the run coul
 | `scan before(regex, on_findings: fail)` | A named column stops masking before masked output is published. The exit code is 4 |
 | `scan before(regex, ner)` | Add a model. If the model is not installed, the run stops with exit 1 and says how to install it |
 
-A finding names the table and the column. It never shows a cell value. If a source header looks like data, the table is reported as not checked. With a `scan before` line, that table fails closed: the run exits 4.
+A finding names the table and the column. It never shows a cell value, but it does show the column names of a header that you declared. If a source header looks like data, the table is reported as not checked. Not every such header is recognised, so declare `header: false` for a file without one. With a `scan before` line, that table fails closed: the run exits 4.
 
 `decoy.mask()` runs the scan only for a pipeline with a `scan before` line. When the scan finds a flagged column that is not masked, under `warn` it issues one `PreScanWarning` with `warnings.warn` and then masks. Under `fail` it raises `PreScanBlockedError` when it finds an unmasked flagged column; `exc.verdict.findings` lists the findings. A scan error that the scan itself detects raises `PreScanFailedError`. Other failures can raise different exceptions, including `MemoryError`. To catch every failure, catch `Exception` as well. The two error messages are fixed text.
 
