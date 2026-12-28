@@ -5,8 +5,8 @@ Status: plan
 This is the one Decoy roadmap for all four repos (engine, CLI, platform, web). It is an index: it
 says what the goal is, what is in each release and where each item lives. Status detail lives in the
 group files. History lives in the shipped log ([`RECENTLY-SHIPPED.md`](RECENTLY-SHIPPED.md)) and in
-git. The roadmap as it stood before the 2026-11-18 split, with its history notes, is kept whole in
-[archive/2026-11-18-roadmap-before-split.md](archive/2026-11-18-roadmap-before-split.md).
+git. The roadmap as it stood before the 2026-11-18 split, with its history notes, is kept whole behind the history tag
+([history.md](history.md)).
 
 Path shorthand: `E:` is the engine repo (`decoy-data/decoy-engine`), `C:` is this repo
 (`decoy-data/decoy`), `P:` is the platform repo (`decoy-data/decoy-platform`). "Vault" is
@@ -185,4 +185,4 @@ Platform V1 has its own track, in four phases: [roadmap/platform-v1.md](roadmap/
 | [roadmap/findings-register.md](roadmap/findings-register.md) | review notes and reconciliation findings G1 to G24 |
 | [roadmap/feature-checklist.md](roadmap/feature-checklist.md) | the 29 Council-V1 features and where each lands |
 | [roadmap/sources.md](roadmap/sources.md) | source documents |
-| [RECENTLY-SHIPPED.md](RECENTLY-SHIPPED.md) | the shipped log; older entries in [archive/](archive/README.md) |
+| [RECENTLY-SHIPPED.md](RECENTLY-SHIPPED.md) | the shipped log; older entries behind the history tag, see [history.md](history.md) |

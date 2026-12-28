@@ -4,7 +4,7 @@ Status: current
 
 Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Path shorthand (`E:`, `C:`, `P:`, vault) is defined there.
 
-Moved here whole from the roadmap on 2026-11-18. Section numbers in the text (3, 4, 5.2, 5.3, 6) are the old roadmap's; the old text is in the [snapshot](../archive/2026-11-18-roadmap-before-split.md). Which row is in 0.1.0 is decided by the group files, not by this page.
+Moved here whole from the roadmap on 2026-11-18. Section numbers in the text (3, 4, 5.2, 5.3, 6) are the old roadmap's; the old text is in the roadmap snapshot of 2026-11-18, behind the history tag. Which row is in 0.1.0 is decided by the group files, not by this page.
 
 ## 3. How work moves (dev loop and merge rule)
 

@@ -22,8 +22,8 @@ comes from `scripts/dev/docs_history_notes.toml`.
 
 | Path | What it was | Named by | Where it stands now |
 |---|---|---:|---|
-| `docs/archive/2026-11-18-roadmap-before-split.md` | Roadmap before the 2026-11-18 split (snapshot) | 12 | - |
-| `docs/archive/README.md` | Docs archive | 2 | - |
+| `docs/archive/2026-11-18-roadmap-before-split.md` | Roadmap before the 2026-11-18 split (snapshot) | 0 | - |
+| `docs/archive/README.md` | Docs archive | 0 | - |
 | `docs/archive/shipped-2026-10-11-to-2026-10-24.md` | Shipped log archive: 2026-10-11 to 2026-10-24 | 1 | Kept in `docs/roadmap/platform-parked.md` and `docs/benchmarks.md` in the engine repository and `docs/benchmarks.md` in the engine repository. |
 | `docs/archive/shipped-programs-history.md` | Shipped log archive: programs and older history | 1 | Kept in `docs/benchmarks.md` in the engine repository and `docs/benchmarks.md` in the engine repository and `docs/execution-backends.md` in the engine repository. |
 | `docs/archive/shipped-up-to-2026-10-11.md` | Shipped log archive: up to 2026-10-11 | 0 | - |

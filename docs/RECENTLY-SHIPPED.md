@@ -1656,4 +1656,4 @@ import, CLI e2e until #71). Fixes are in flight and not shipped, so they are not
 ## Older entries
 
 Entries dated 2026-10-26 and earlier, and the program-level history, are in
-[archive/](archive/README.md).
+the history tag ([history.md](history.md)).
