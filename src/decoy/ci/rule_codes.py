@@ -228,12 +228,20 @@ _ENGINE_LITERAL_CODES: frozenset[str] = frozenset(
         "digest_mismatch",  # profiling/bound_baseline.py:112
         "field_missing",  # execution/_isolated_memwatch.py:44
         "kat-corrupt",  # execution/native/_companion_status.py:144
+        "keep",  # contracts/keep_part/email_keep.py:32
+        "keep_bits",  # contracts/keep_part/ip_keep.py:61
         "load-error",  # execution/native/_companion_status.py:288
         "magic",  # declared_casting/_quarantine_local.py:424
         "measured",  # execution/_probe.py:509
         "missing_tag",  # profiling/scan_set_read.py:54
         "out_of_range",  # _canonical/_json.py:417
         "oversized",  # _canonical/_json.py:358
+        "param_binding",  # run_result/_model.py:430
+        "param_secret_ref",  # run_result/_params.py:69
+        "params_empty",  # run_result/_params.py:66
+        "params_pair",  # run_result/_model.py:473
+        "params_unique",  # run_result/_model.py:458
+        "parts_entry",  # records/_payloads.py:71
         "path_base_value",  # records/_payloads.py:109
         "plain",  # execution/native/_fpe_ext.py:229
         "pool_duplicate_rate",  # execution/native/_pool_quality.py:464
@@ -243,6 +251,7 @@ _ENGINE_LITERAL_CODES: frozenset[str] = frozenset(
         "scan_core_table",  # profiling/_scan_core.py:98
         "scan_diff_unknown_kind",  # profiling/scan_diff.py:287
         "stopped",  # execution/_isolated_memwatch.py:44
+        "strategy",  # plan/_output_type/_mask.py:255
         "thread_start_failed",  # execution/_isolated_memwatch.py:44
         "type",  # config/_declared_casting.py:55
         "unreachable",  # secret_providers/_preflight.py:216
