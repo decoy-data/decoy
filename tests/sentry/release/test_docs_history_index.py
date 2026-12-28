@@ -245,3 +245,16 @@ def test_swapping_a_required_row_for_a_left_out_file_is_a_problem(tmp_path: Path
     assert history.index_problems(repo) != []
     other = _index_repo(tmp_path / "o", ["docs/plans/a.md"], left_out=("docs/plans/c.md",))
     assert history.index_problems(other) != []
+
+
+def test_the_header_names_the_commit_of_an_annotated_tag(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, {"docs/plans/a.md": "# A\n"})
+    _git(repo, "tag", "-a", "-m", "history", history.TAG)
+    commit = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "--short", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    text = history.build(repo, history.TAG)
+    assert f"points at commit `{commit}`" in text
