@@ -41,19 +41,21 @@ DEFAULT_SHIFT_DAYS = 365
 FLAGGED = ("BIRTHDATE", "ADDRESS")
 NOT_FLAGGED = ("FIRST", "LAST", "MAIDEN", "SSN", "CITY", "ZIP")
 # Every proposal that is not `redact`, the safe default for a column the scan did not recognise.
+# `Id` is hashed by its name. The count and code columns are hashed because only their values
+# look like a code.
 PROPOSED = {
-    "organizations": {"ZIP": "truncate", "PHONE": "faker", "UTILIZATION": "hash"},
-    "providers": {"ZIP": "truncate", "UTILIZATION": "hash"},
+    "organizations": {"Id": "hash", "ZIP": "truncate", "PHONE": "faker", "UTILIZATION": "hash"},
+    "providers": {"Id": "hash", "ZIP": "truncate", "UTILIZATION": "hash"},
     "payers": {
-        "NAME": "faker", "PHONE": "faker", "COVERED_ENCOUNTERS": "truncate",
+        "Id": "hash", "NAME": "faker", "PHONE": "faker", "COVERED_ENCOUNTERS": "hash",
         "COVERED_PROCEDURES": "hash", "COVERED_IMMUNIZATIONS": "hash", "UNIQUE_CUSTOMERS": "hash",
-        "MEMBER_MONTHS": "truncate",
+        "MEMBER_MONTHS": "hash",
     },
-    "patients": {"BIRTHDATE": "date_shift", "DEATHDATE": "date_shift"},
-    "encounters": {"START": "date_shift", "STOP": "date_shift"},
+    "patients": {"Id": "hash", "BIRTHDATE": "date_shift", "DEATHDATE": "date_shift"},
+    "encounters": {"Id": "hash", "START": "date_shift", "STOP": "date_shift"},
     "conditions": {"START": "date_shift", "STOP": "date_shift"},
     "medications": {"START": "date_shift", "STOP": "date_shift"},
-    "observations": {"DATE": "date_shift", "CODE": "truncate"},
+    "observations": {"DATE": "date_shift", "CODE": "hash"},
     "procedures": {"DATE": "date_shift"},
     "immunizations": {"DATE": "date_shift"},
 }  # fmt: skip
@@ -205,7 +207,7 @@ def test_no_column_of_the_mask_pipeline_is_proposed_to_be_kept(trip):
         (table, name)
         for table, names in SENSITIVE.items()
         for name in names
-        if proposed[table][name]["strategy"] not in ("redact", "date_shift")
+        if proposed[table][name]["strategy"] not in ("redact", "date_shift", "hash")
     ]
     assert weak == []
 

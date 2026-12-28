@@ -231,16 +231,18 @@ def test_an_empty_parquet_source_still_writes_a_zero_row_parquet(tmp_path: Path)
 # mask_api, demo, tokenize, unmask) were regenerated on the CSV-WRITE-FAST head: CSV writer moved to
 # pyarrow. The detokenize and run_parquet rows are the originals. chunked_parquet moved with
 # PARQUET-CHUNKED-NULLABLE-INT S2: the file no longer carries the `pandas` schema key, which the
-# oracle added and `run_mask_chunked` does not (types and values are unchanged).
+# oracle added and `run_mask_chunked` does not (types and values are unchanged). The masked rows
+# moved with engine 0.28.24, which changes the output of every keyed strategy except `hash` once;
+# `detokenize` and `unmask` did not move.
 _BASE_SHA: dict[str, str] = {
-    "chunked_csv": "b2dc81999fe264b6cf883fbc3e4a3362a72e2466da2bb6a8bae10706dac82ad9",
-    "chunked_parquet": "14cb73ee8789b65262c94ef009e3c1875af5f50826fb3a09a495a8bff07715ef",
+    "chunked_csv": "484440d9c08006120c094c28f38404b0f957e30e25e9e5ab808688d213b26e67",
+    "chunked_parquet": "279299851063b67c39c82752b5d5f0057cdb7ef21f7c472d70c2300f8e60ad43",
     "demo": DEMO_MASKED_SHA256,
     "detokenize": "22bc0317beeb6d82d44f6e003f9441d41e63e9efd59122173a11393b425fc909",
-    "mask_api": "b2dc81999fe264b6cf883fbc3e4a3362a72e2466da2bb6a8bae10706dac82ad9",
-    "run_csv": "b2dc81999fe264b6cf883fbc3e4a3362a72e2466da2bb6a8bae10706dac82ad9",
-    "run_parquet": "6d611367d3417191be67df04ab33e8b47dbc9652c1b2c1cd156aef2481d6951e",
-    "tokenize": "dfb3919d535b8f5fa556da41116e03a0195fb48a75be8d5928084b82e5a52e00",
+    "mask_api": "484440d9c08006120c094c28f38404b0f957e30e25e9e5ab808688d213b26e67",
+    "run_csv": "484440d9c08006120c094c28f38404b0f957e30e25e9e5ab808688d213b26e67",
+    "run_parquet": "abad89d8156307c8412db8a5cd53ca6487b4c290dfbadcf85307c93e806fffe5",
+    "tokenize": "1244ea31fc64e730e0162dd7e034b60261377f1a3764de9aa42b886a91a0a62e",
     "unmask": "c583b2fcf81abac52ae8a151e38ef00e021073dc1fd9d5c4381b795c0434d99f",
 }
 

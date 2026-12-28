@@ -44,8 +44,18 @@ the right answer depends on your data:
 | `warn` | Keeps its key, and the run reports how many there were |
 | `fail` | Stops the run |
 
+`decoy validate` refuses some links that would leave a child key unmasked, with
+`relationship_child_rule_mismatch` or `relationship_orphan_policy_unmasked`. For the first,
+mask the parent key; in a YAML pipeline you can also write `strategy: from_parent` on the child
+key. For the second, change the orphan policy: a link that keeps unmatched keys above needs a
+policy below that allows them.
+
 The parent key needs a namespace (`in customer_identity`). A key of several columns is written
 with brackets on the parent side, and can name its own namespace with `in`.
+
+`decoy init` reads each file it is given. When a key has one name in one file and another name in
+the next, give both columns the same namespace. Values join only when they also have the same
+stored type.
 
 ## Columns that must agree
 

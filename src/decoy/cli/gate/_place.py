@@ -5,15 +5,15 @@ few checks a config value (`...fpe_join_group.<value>`). So this module is the o
 exception's `.path`: it walks the text left to right against the loaded config and keeps only
 what the config declares, under four rules.
 
-1. A name slot (after `tables`, `columns`, `generate_columns`, `sources`, `targets`) takes a
-   declared name only when exactly one declared name fits the rest of the path (equal to it, or
-   followed by `.` or `[`) and the name passes the name-slot display rule. Zero or several fits,
-   or a name the rule refuses, cut the path before the slot keyword, and no table or column is
-   set below that point.
+1. A name slot (after `tables`, `columns`, `generate_columns`, `relationships`, `sources` or
+   `targets`) takes a declared name only when exactly one declared name fits the rest of the
+   path (equal to it, or followed by `.` or `[`) and the name passes the name-slot display
+   rule. Zero or several fits, or a name the rule refuses, cut the path before the slot
+   keyword, and no table or column is set below that point.
 2. After a column, at most one `provider_config` or `strategy_config`, then ONE token (a schema
    key, or a key written at that node). That token ends the path.
-3. An index (`[n]`, `.n`, `*`) is taken only directly at a `tables`, `columns` or
-   `generate_columns` slot. Elsewhere it ends the path.
+3. An index (`[n]`, `.n`, `*`) is taken only directly at a `tables`, `columns`,
+   `generate_columns` or `relationships` slot. Elsewhere it ends the path.
 4. A declared name that is all digits or `*` cuts at the slot.
 
 Anywhere else only schema keys (property names of the pipeline schema) pass. With no config
@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING, cast
 
 from decoy import operands
 from decoy._display import Loc, is_plain
-from decoy._safe_slots import name_slot
+from decoy._safe_slots import count_slot, name_slot
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
@@ -70,11 +70,18 @@ class ConfigPlace:
     table: str | None = None
     column: str | None = None
     option: str | None = None
+    relationship: int | None = None
 
     def where(self) -> SafeText | None:
-        """` At table 'T', column 'C'[, option 'O'].`, or None without a table and a column."""
+        """` At table 'T', column 'C'[, option 'O'].` or ` At relationships[N].`, or None when the
+        path names neither a column nor a relationship."""
         from decoy_engine.safe_output import SafeText
 
+        if self.relationship is not None:
+            counts = {"n": count_slot(self.relationship)}
+            return cast(
+                "SafeText", SafeText.literal_template(" At relationships[{n}].", counts=counts)
+            )
         if self.table is None or self.column is None:
             return None
         names = {"table": name_slot(self.table), "column": name_slot(self.column)}
@@ -83,11 +90,21 @@ class ConfigPlace:
                 "SafeText",
                 SafeText.literal_template(" At table '{table}', column '{column}'.", names=names),
             )
-        names["option"] = name_slot(self.option)
+        # One slot for each token: the name rule refuses a dot, so a joined name never shows.
+        node, _, key = self.option.partition(".")
+        names["option"] = name_slot(node)
+        if not key:
+            return cast(
+                "SafeText",
+                SafeText.literal_template(
+                    " At table '{table}', column '{column}', option '{option}'.", names=names
+                ),
+            )
+        names["key"] = name_slot(key)
         return cast(
             "SafeText",
             SafeText.literal_template(
-                " At table '{table}', column '{column}', option '{option}'.", names=names
+                " At table '{table}', column '{column}', option '{option}.{key}'.", names=names
             ),
         )
 
@@ -96,6 +113,7 @@ _SLOTS = {
     "tables": "list",
     "columns": "list",
     "generate_columns": "list",
+    "relationships": "list",
     "sources": "map",
     "targets": "map",
 }
@@ -144,6 +162,7 @@ class _Walk:
         self.end = 0
         self.table: str | None = None
         self.column: str | None = None
+        self.relationship: int | None = None
         self.in_column = False
         self.cut = 0
         self.options: list[str] = []
@@ -230,6 +249,8 @@ class _Walk:
         value = None
         if tok.isdigit() and isinstance(entries, list) and int(tok) < len(entries):
             value = entries[int(tok)]
+            if word == "relationships":
+                self.relationship = int(tok)
         name = value.get("name") if isinstance(value, dict) else None
         self.pos = stop
         self.attribute(
@@ -277,4 +298,6 @@ def config_place(path: object, config: object) -> ConfigPlace:
     option = ".".join(walk.options) if column is not None and walk.options else None
     table = walk.table
     # A declared name is one segment: the walk's own spans go to the one tokenizer.
-    return ConfigPlace(Loc.tokenize(path[: walk.end], spans=walk.spans), table, column, option)
+    return ConfigPlace(
+        Loc.tokenize(path[: walk.end], spans=walk.spans), table, column, option, walk.relationship
+    )
