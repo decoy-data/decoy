@@ -11,6 +11,13 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-28
+
+- Row OPTION-KEYS closed (2026-12-28). Decoy refuses a masking option it does not know before the run starts, and names the table and the column. The check covers every built-in mask strategy, nested children and `from_parent`; the options of a custom provider are not checked. Slices: engine #1183 in 0.28.24, CLI #769.
+- Row STRATEGY-KEYS closed (2026-12-28). Each keyed masking strategy uses its own key. The masked output of every keyed strategy except `hash` changed once with engine 0.28.24. Slices: engine #1184, CLI #769.
+- Row UNMASK-ORIGIN closed (2026-12-28). `decoy unmask` reverses an `fpe` column only when the config shows that this rule wrote each of its values, also for foreign keys. It needs the release, config and secret that masked the file. The vault gives back the values it recorded. Every other column stays masked: the terminal counts these columns, and `--json` names them. Slices: engine #1185 and #1189, CLI #769.
+- Row CELL-ERROR-CODE closed (2026-12-28). When a strategy refuses a cell that it cannot read, the run stops with the same reason code on every route that can run the job, with and without the native companion. Slices: engine #1189, CLI #769.
+
 ## 2026-12-26
 
 - Row 90 REL-PKG closed (2026-12-26). The release tooling builds a signed bundle with its own Python for Linux x86_64, Linux aarch64 and macOS arm64, with a file manifest, SBOM, `LICENSE.md` and `NOTICE`. `install.sh` and `decoy upgrade` check the signature before they unpack anything, also without a network. The last open item was the first signed release of the native companion: engine `native-v0.2.0` is public since 2026-12-26, and the CLI release scripts fetch and check it. An audit of the row then found three installer faults (the version of an offline install, the launcher path of a custom home, and a URL in download errors); they are fixed. The first signed CLI bundle belongs to row 94. Slices: CLI #66, #67, #281, #282, #611 and #612; engine #353, #1172 and #1179.
