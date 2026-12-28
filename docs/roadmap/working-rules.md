@@ -19,8 +19,8 @@ exact merge head; the full suite runs only on an escalation trigger from `testin
 schema, dependency lock, pin, test tooling and the rest) and is diffed against the saved main
 baseline, never a second main run. Slices that need a full suite may ride a merge train (decided
 2026-11-10, `~/dev-rules/profiles/local-operations.md`): reviewed heads merge into one batch branch
-2 or 3 times a day, the suite runs once on the batch head, then each PR merges in order. Gates run locally and on self-hosted runners; hosted GitHub CI
-is off for billing. The V1 bar: only a function break, data loss or a non-admin leak blocks a merge;
+2 or 3 times a day, the suite runs once on the batch head, then each PR merges in order. Gates run locally and on self-hosted runners. GitHub-hosted CI (`ci.yml`, `hygiene.yml`) also
+runs on every pull request. The V1 bar: only a function break, data loss or a non-admin leak blocks a merge;
 everything else goes to the corrective backlog (vault `handoffs/V2-CORRECTIVE-BACKLOG.md`), where each entry is tagged 1.x or 2.0 ([post-1.0-plan.md](post-1.0-plan.md)). A
 slice is done when this roadmap and the shipped log ([`RECENTLY-SHIPPED.md`](../RECENTLY-SHIPPED.md))
 say so. Commits and PR titles follow Conventional Commits (`~/dev-rules/workspace-and-vcs.md`).

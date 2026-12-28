@@ -2,7 +2,7 @@
 
 Status: record
 
-Older material moved out of the live docs so each live file stays under about 800 lines.
+Older material moved out of the live docs.
 
 | File | What it holds |
 |---|---|

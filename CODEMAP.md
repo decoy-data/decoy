@@ -8,7 +8,7 @@ Installable Typer/Rich CLI that wraps `decoy-engine` for local validation, runs,
 
 | Area | Stack |
 |---|---|
-| Runtime | Python 3.10 |
+| Runtime | Python 3.12 |
 | CLI | Typer, Rich |
 | Engine | Imports sibling/package `decoy-engine` |
 | Tests | pytest, Typer CliRunner/subprocess e2e |
