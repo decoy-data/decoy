@@ -157,3 +157,14 @@ may_differ = [
   "plain_one_table:tree",
   "plain_three_tables:tree",
 ]
+
+["FIRST-STEPS"]
+note = "a run refuses an s3 source or target in the pre-run gate, so the two refusal records take the gate's line and its --json members. No other record changes"
+must_differ = [
+  "s3_source_refused:stderr_codes",
+  "s3_source_refused:stderr_text",
+  "s3_target_refused:json/error",
+  "s3_target_refused:json/error_kind",
+  "s3_target_refused:json/hint",
+  "s3_target_refused:json/messages",
+]
