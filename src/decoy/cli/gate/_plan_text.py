@@ -7,9 +7,11 @@ parts that hold no value: the catalog summary (`failure_text`), the names in the
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, cast
 
-from decoy.cli.gate._place import config_place
+from decoy._safe_slots import name_slot
+from decoy.cli.gate._place import ConfigPlace, config_place
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
@@ -23,13 +25,28 @@ def plan_error_text(exc: Exception, config: object) -> SafeText:
 
     text = failure_text(exc)
     place = config_place(getattr(exc, "path", None), config)
-    for part in (place.where(), _fix(getattr(exc, "code", None))):
+    for part in (*_where(place, exc), _fix(getattr(exc, "code", None))):
         if part is not None:
             text = cast(
                 "SafeText",
                 SafeText.literal_template("{head}{part}", texts={"head": text, "part": part}),
             )
     return text
+
+
+def _where(place: ConfigPlace, exc: Exception) -> tuple[SafeText | None, ...]:
+    """Where the refusal is, and the second column it is about (`exc.reference`): the one that a
+    condition compares, or that a table step reads."""
+    from decoy_engine.safe_output import SafeText
+
+    read = getattr(exc, "reference", None)
+    if not isinstance(read, str):
+        return (place.where(),)
+    if place.column is None:
+        return (replace(place, column=read).where(),)
+    names = {"column": name_slot(read)}
+    reads = SafeText.literal_template(" It compares column '{column}'.", names=names)
+    return place.where(), cast("SafeText", reads)
 
 
 def _fix(code: object) -> SafeText | None:
@@ -74,6 +91,19 @@ def _fix(code: object) -> SafeText | None:
     if code == reasons.plan.STRATEGY_OPTION_UNKNOWN:
         return cast(
             "SafeText", SafeText.const(" Correct the spelling of the option, or remove it.")
+        )
+    # Engine 0.28.24 does not have these two codes: the lookup is direct when the pin moves past it.
+    if code is not None and code in (
+        getattr(reasons.plan, "WHEN_LITERAL_TYPE_MISMATCH", None),
+        getattr(reasons.plan, "EXPRESSION_LITERAL_TYPE_MISMATCH", None),
+    ):
+        return cast(
+            "SafeText",
+            SafeText.const(
+                " Put quotes around a value for a text column, and none around a number or True. "
+                "To use a CSV column as a number, declare it, for example "
+                "`age as integer : passthrough` (YAML: `logical_type` and `parse_format`)."
+            ),
         )
     if code == reasons.plan.STATISTICAL_SNAPSHOT_UNREADABLE:
         return cast(
