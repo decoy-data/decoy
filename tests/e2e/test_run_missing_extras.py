@@ -208,7 +208,7 @@ class TestCloudEndpointUnsupportedByRun:
 
 def _lat_lng_pipeline(tmp_path: Path) -> Path:
     src = tmp_path / "places.csv"
-    src.write_text("pos\n" + "37.775938728915946,-122.41795063018799\n" * 3, encoding="utf-8")
+    src.write_text("pos\n" + '"37.775938728915946,-122.41795063018799"\n' * 3, encoding="utf-8")
     cfg = {
         "version": 2,
         "global_settings": {"seed": 42},

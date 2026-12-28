@@ -441,20 +441,21 @@ class TestValuesPandasRefuses:
 
     @pytest.mark.parametrize("flag", ["--json", "--verbose"])
     @pytest.mark.parametrize("case", sorted(REFUSED_SOURCES))
-    def test_at_c14_a_read_refused_value_is_coded_and_value_free(
+    def test_a_condition_on_a_time_of_day_is_refused_before_the_run(
         self, tmp_path: Path, case: str, flag: str
     ) -> None:
-        cfg = typed_config(tmp_path, REFUSED_SOURCES[case], when={"email": "t != 'q'"})
+        """No literal has the type of a time of day, so the value is never read."""
+        cfg = typed_config(tmp_path, REFUSED_SOURCES[case], when={"email": "t != '2020-01-01'"})
         result = _run_chunked(cfg, 2, flag)
-        assert result.exit_code == 3, result.output
-        assert "chunked_passthrough_value_unrepresentable" in result.output
+        assert result.exit_code == 1, result.output
+        assert "when_literal_type_mismatch" in result.output
         for marker in ("987654321", "out of range", "nanoseconds", "-1000000"):
             assert marker not in result.output, marker
         assert not _out(tmp_path, "parquet").exists()
 
 
 def _late_run(tmp_path: Path, case: str, *flags: str, when: bool = False):
-    when_map = {"email": "t != 'q'"} if when else None
+    when_map = {"email": "t != '2020-01-01'"} if when else None
     cfg = typed_config(tmp_path, late_source(case), when=when_map)
     return _run_chunked(cfg, 20_000, *flags)
 
@@ -468,12 +469,12 @@ class TestLateRefusedValue:
         assert out.column("t").equals(late_source(case).column("t"))
 
     @pytest.mark.parametrize("flags", [("--json",), ("--verbose",)])
-    def test_a_read_column_is_coded_and_value_free(
+    def test_a_condition_on_it_is_refused_before_the_run(
         self, tmp_path: Path, case: str, flags: tuple[str, ...]
     ) -> None:
         result = _late_run(tmp_path, case, *flags, when=True)
-        assert result.exit_code == 3, result.output
-        assert "chunked_passthrough_value_unrepresentable" in result.output
+        assert result.exit_code == 1, result.output
+        assert "when_literal_type_mismatch" in result.output
         for marker in LATE[case][2]:
             assert marker not in result.output, marker
         assert not _out(tmp_path, "parquet").exists()
@@ -550,7 +551,7 @@ class TestFarDateRefused:
     def test_a_date_before_year_1_is_refused_with_a_coded_value_free_error(
         self, tmp_path: Path, flags: tuple[str, ...], when: bool
     ) -> None:
-        when_map = {"email": "t != 'q'"} if when else None
+        when_map = {"email": "t != '2020-01-01'"} if when else None
         cfg = typed_config(tmp_path, far_date_source(), when=when_map)
         result = _run_chunked(cfg, 20_000, *flags)
         assert result.exit_code == 3, result.output

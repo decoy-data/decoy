@@ -359,13 +359,13 @@ def _fpe_join_group(root: Path) -> Path:
 
 @case("targetless_table_late_bad_value", sizes=(LATE_SIZE,))
 def _targetless_late(root: Path) -> Path:
-    """C6: a table with no target is skipped before masking; its late bad value is never read."""
+    """C6: a table with no target is skipped, whatever its columns hold."""
     src = _dirs(root)
     frame(10)[["ssn", "email"]].to_csv(src / "good.csv", index=False)
     pq.write_table(late_source("time64_ns"), src / "audit.parquet")
     audit = [
         {"name": "t", "strategy": "passthrough"},
-        {"name": "email", "strategy": "hash", "namespace": "audit_ns", "when": "t != 'q'"},
+        {"name": "email", "strategy": "hash", "namespace": "audit_ns"},
     ]
     tables = [
         {"name": "good", "columns": [FPE_SSN, HASH_EMAIL]},

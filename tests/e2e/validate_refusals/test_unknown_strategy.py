@@ -1,7 +1,7 @@
 """An unknown strategy name is refused at validate and compile, not only at run.
 
-The known names are the engine's public `strategy_catalog()`. An FK child column takes its value
-from the parent, and a composite column is drawn by its provider, so the run never looks those
+The known names are the engine's public `strategy_catalog()`. An FK child column is judged by the
+rule of its parent key, and a composite column is drawn by its provider, so the run never looks those
 names up and neither does this check. The message names the table and column by location and never echoes the name.
 
 Mutation: dropping the check turns the refusal tests red; checking FK child columns too turns
@@ -58,7 +58,7 @@ def test_run_agrees_and_writes_nothing(tmp_path: Path) -> None:
 
 
 @pytest.mark.usefixtures("mask_secret")
-def test_an_fk_child_column_is_not_looked_up(tmp_path: Path) -> None:
+def test_an_fk_child_column_is_judged_by_its_parent_key(tmp_path: Path) -> None:
     (tmp_path / "child.csv").write_text("parent_id\n1\n2\n", encoding="utf-8")
 
     def add_child(cfg: dict[str, Any]) -> None:
@@ -88,9 +88,12 @@ def test_an_fk_child_column_is_not_looked_up(tmp_path: Path) -> None:
 
     cfg = write(tmp_path, keyed)
 
-    for command in (["validate"], ["validate", "compile"], ["run", "--no-native"]):
-        result = decoy(*command, cfg)
-        assert result.exit_code == 0, result.output
+    result = decoy("validate", cfg, "--json")
+
+    assert result.exit_code == 1, result.output
+    codes = [m["code"] for m in json.loads(result.stdout)["messages"]]
+    assert "relationship_child_rule_differs" in codes and CODE not in codes
+    assert "inherited_name" not in result.output
 
 
 def test_from_parent_without_a_relationship_is_refused(tmp_path: Path) -> None:

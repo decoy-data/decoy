@@ -113,7 +113,8 @@ def test_each_column_that_changed_is_named_and_the_note_says_how(fmt: str) -> No
     notes, out = _noted("patients.yaml"), _output("patients.yaml")
     words = {
         "type": re.compile(r"becomes text"),
-        "length": re.compile(r"characters?\b|length can change|is REDACTED"),
+        # The note of a ZIP rule names the empty cell first and leaves the cut to `--json`.
+        "length": re.compile(r"characters?\b|length can change|is REDACTED|can come out empty"),
         "unique": re.compile(r"can repeat|is REDACTED"),
     }
     missing = [
