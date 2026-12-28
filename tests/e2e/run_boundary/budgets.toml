@@ -144,6 +144,20 @@ may_differ = [
   "route_decline_shown:tree",
 ]
 
+["REL-0.28.24"]
+note = "engine 0.28.24 repin: the output of every keyed strategy except hash changes once, so the shuffled t1.csv of route_decline_shown changes once, in both runs; each _decoy_publication.json digest moves because the publication descriptor carries engine_version. No other table output may change"
+must_differ = ["route_decline_shown:tree"]
+may_differ = [
+  "chunked_fk_parent_child:tree",
+  "chunked_one_table_fails:tree",
+  "chunked_progress_events:tree",
+  "chunked_three_tables:tree",
+  "evidence_decoy:tree",
+  "evidence_yaml:tree",
+  "plain_one_table:tree",
+  "plain_three_tables:tree",
+]
+
 ["FP-C1"]
 note = "the evidence manifest of a pipeline file gains one key, compiled_pipeline_fingerprint"
 must_differ = [
