@@ -416,10 +416,7 @@ def _spy_snapshot_document(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, An
     seen: list[dict[str, Any]] = []
 
     def _spy(df: Any, **kwargs: Any) -> Any:
-        # The writer's calls only: `fit` also asks the engine which text columns are sensitive,
-        # with `include_values`, which these plain fits do not pass to the writer.
-        if not kwargs.get("include_values"):
-            seen.append(kwargs)
+        seen.append(kwargs)
         return real(df, **kwargs)
 
     monkeypatch.setattr("decoy_engine.distribution_snapshot_document", _spy)

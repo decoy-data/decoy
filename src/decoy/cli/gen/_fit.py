@@ -38,8 +38,6 @@ if TYPE_CHECKING:
 FIT_SAMPLE_SEED = 42
 _COUNT_CHUNK = 100_000
 _CODE_SCAN_CHUNK = 50_000
-# Columns read as text at a time for the sensitive-column check, to bound the memory it takes.
-_TEXT_COLUMN_GROUP = 4
 
 
 def parse_joint_pairs(specs: Iterable[str]) -> list[tuple[str, str]] | None:
@@ -150,11 +148,10 @@ def read_fit_csv(source: Any, **kwargs: Any) -> Any:
 def strict_csv() -> Iterator[None]:
     """Turn pandas' ParserWarning into an error for the reads inside, and mute the rest.
 
-    Also wraps the engine's profiling calls of the fit path, which parse text as dates.
     With `index_col=False`, pandas drops the extra fields of an over-wide first record and only
     warns; as an error the read fails and fit refuses the file instead of fitting cut rows. The
     date parser's FutureWarning and UserWarning quote the whole cell (an unknown time zone, for
-    one), so they are dropped here and never reach stderr.
+    one), so they are dropped here, at the one read choke point, and never reach stderr.
     """
     import pandas as pd
 
@@ -167,7 +164,9 @@ def strict_csv() -> Iterator[None]:
 
 
 def _zero_padded_code_columns(
-    chunks: Iterable[pd.DataFrame], parse_dates: Sequence[str]
+    chunks: Iterable[pd.DataFrame],
+    parse_dates: Sequence[str],
+    long_exponents: set[str] | None = None,
 ) -> list[str]:
     """Columns to keep as text: every non-blank cell is digits and one has a leading zero.
 
@@ -177,8 +176,11 @@ def _zero_padded_code_columns(
     the date parse. `chunks` is the file read with every column as text, so the type guess cannot
     drop a zero before it is checked. Only two flags per column outlive a chunk, so the text of
     the whole file is never held at once.
+
+    `long_exponents`, when given, collects every column (a `parse_dates` one too) with a cell such
+    as `1e2147483648`: pandas can crash when it guesses a type for it, so it is read as text.
     """
-    from decoy_engine.profiling import ascii_digits_mask, leading_zero_mask
+    from decoy_engine.profiling import ascii_digits_mask, leading_zero_mask, long_exponent_mask
 
     skip = set(parse_dates)
     seen: dict[str, bool] = {}  # column -> a non-blank cell was seen
@@ -187,6 +189,8 @@ def _zero_padded_code_columns(
     order: list[str] = []
     for chunk in chunks:
         for column in chunk.columns:
+            if long_exponents is not None and long_exponent_mask(chunk[column]).any():
+                long_exponents.add(column)
             if column in skip:
                 continue
             if column not in seen:
@@ -203,18 +207,6 @@ def _zero_padded_code_columns(
 
 def _holds_text(column: pd.Series) -> bool:
     return all(isinstance(cell, str) for cell in column.dropna())
-
-
-def _sensitive_on_text(text: pd.DataFrame, label: str) -> list[str]:
-    """The columns of `text` that hold values a snapshot must not keep, by the engine's rule.
-
-    With `include_values` the document lists exactly those columns; no other floor adds to the
-    list. The document holds values, so only its column names leave this function.
-    """
-    from decoy_engine import distribution_snapshot_document
-
-    document = distribution_snapshot_document(text, source_label=label, include_values=True)
-    return list(document["redacted_columns"])
 
 
 _ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -361,6 +353,9 @@ def fit_exact_snapshot(
         read_target = sample_text
     read_failed = False
     text_codes: list[str] = []
+    long_exponents: set[str] = set()
+    typed: list[int] = []  # positions of the columns the typed read does not hold as text
+    as_written: Any = None
     try:
         with strict_csv():
             # Default missing-value rules, as the final parse applies them: `NA` and blank are
@@ -369,15 +364,22 @@ def fit_exact_snapshot(
             with read_fit_csv(
                 read_target, dtype=str, index_col=False, chunksize=_CODE_SCAN_CHUNK
             ) as code_chunks:
-                text_codes = _zero_padded_code_columns(code_chunks, parse_dates)
+                text_codes = _zero_padded_code_columns(code_chunks, parse_dates, long_exponents)
             if hasattr(read_target, "seek"):
                 read_target.seek(0)
             df = read_fit_csv(
                 read_target,
                 parse_dates=list(parse_dates) or False,
                 index_col=False,
-                dtype={column: str for column in text_codes} or None,
+                dtype={column: str for column in [*text_codes, *long_exponents]} or None,
             )
+            # The other columns once more as text, for the sensitive-column detectors: a type
+            # guess can turn a value into one that no detector knows.
+            typed = [i for i, name in enumerate(df.columns) if not _holds_text(df[name])]
+            if typed:
+                if hasattr(read_target, "seek"):
+                    read_target.seek(0)
+                as_written = read_fit_csv(read_target, dtype=str, index_col=False, usecols=typed)
     except Exception:
         read_failed = True
     if read_failed:
@@ -387,27 +389,14 @@ def fit_exact_snapshot(
     if missing:
         raise FitSourceError(_missing_columns_text("--parse-dates"))
 
-    # What a column holds is decided on the text of the file. A type guess can turn a number into
-    # another one (`123456789` into `123456789.0`, `02134` into `2134`) that no detector knows.
-    # A column the typed read holds as text is that text already.
-    typed = [i for i, name in enumerate(df.columns) if not _holds_text(df[name])]
-    on_text: dict[str, pd.Series] = {}
-    for start in range(0, len(typed), _TEXT_COLUMN_GROUP):
-        group = typed[start : start + _TEXT_COLUMN_GROUP]
-        if hasattr(read_target, "seek"):
-            read_target.seek(0)
-        try:
-            with strict_csv():
-                text = read_fit_csv(read_target, dtype=str, index_col=False, usecols=group)
-        except (OSError, ValueError, Warning):  # a parse error, or `strict_csv`'s warning
-            read_failed = True
-        if read_failed:
-            raise unreadable()
-        if len(text) != len(df):
+    # `df` as the file writes it. Taken before any column of `df` is converted below.
+    detection_text: Any = None
+    if as_written is not None:
+        if len(as_written) != len(df):
             raise FitSourceError(csv_changed_text(), "fit_source_changed")
-        with strict_csv():  # the profiler's date warnings quote cells
-            flagged = _sensitive_on_text(text, source.name)
-        on_text.update({name: text[name] for name in flagged})
+        detection_text = df.copy(deep=False)
+        for read_at, position in enumerate(typed):
+            detection_text.isetitem(position, as_written.iloc[:, read_at])
 
     if preserve_values_by_column:
         _read_far_dates_as_calendar(
@@ -418,29 +407,19 @@ def fit_exact_snapshot(
     # No profile_row_cap: it profiles head rows only, and a sensitive column can start late.
     bins_kwargs = {} if numeric_bins is None else {"numeric_bins": numeric_bins}
     preserve_refused = False
-
-    def build_snapshot() -> dict[str, Any]:
-        with strict_csv():  # the engine looks for dates in text columns; same warnings
-            return distribution_snapshot_document(
-                df,
-                source_label=source.name,
-                include_values=include_values,
-                joint_columns=list(joint_pairs) if joint_pairs else None,
-                contingency_top_k=contingency_top_k or DEFAULT_CONTINGENCY_TOP_K,
-                fanout_columns=list(fanout_columns),
-                padded_code_columns=text_codes,
-                preserve_values_by_column=preserve_values_by_column,
-                **bins_kwargs,
-            )
-
     try:
-        snapshot = build_snapshot()
-        # A column only the text shows as sensitive goes in as text, so the engine withholds it.
-        missed = [name for name in on_text if name not in snapshot["redacted_columns"]]
-        if missed:
-            for name in missed:
-                df[name] = on_text[name]
-            snapshot = build_snapshot()
+        snapshot = distribution_snapshot_document(
+            df,
+            source_label=source.name,
+            include_values=include_values,
+            joint_columns=list(joint_pairs) if joint_pairs else None,
+            contingency_top_k=contingency_top_k or DEFAULT_CONTINGENCY_TOP_K,
+            fanout_columns=list(fanout_columns),
+            padded_code_columns=text_codes,
+            preserve_values_by_column=preserve_values_by_column,
+            detection_text=detection_text,
+            **bins_kwargs,
+        )
     except (ValueError, TypeError):
         # Only the declaration can raise these here; the engine text is fixed, and the CLI's own
         # text names no column or date.

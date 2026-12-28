@@ -11,7 +11,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Fixed
 
-- **`decoy report integrity` and `decoy fit` decide what a column holds from the text of the file.** `report integrity` reads both files as text, as `decoy run` does. An exact `decoy fit`, and `decoy init --preset generate`, check every column for sensitive values as the file writes it, whatever type its statistics use. A snapshot keeps no values of a column the detectors flag, unless you pass `--include-values`. A column flagged only as text is summarized as text; other columns keep the type of the typed read. An exact `decoy fit` prints no cell in a date warning.
+- **`decoy report integrity` and `decoy fit` decide what a column holds from the text of the file.** `report integrity` reads both files as text, as `decoy run` does. An exact `decoy fit`, and `decoy init --preset generate`, look for sensitive values in every column as the file writes it, whatever type its statistics use. A snapshot keeps no values of a column the detectors flag, unless you pass `--include-values`. An exact `decoy fit` prints no cell in a date warning.
+- **`decoy fit` reads a column with a very long exponent as text.** A cell such as `1e2147483648` no longer ends the process.
 
 ### Added
 

@@ -9,11 +9,12 @@ from __future__ import annotations
 import json
 import random
 import re
+import subprocess
+import sys
 import warnings
 from collections.abc import Callable
 from pathlib import Path
 
-import decoy_engine
 import pytest
 from typer.testing import CliRunner
 
@@ -21,14 +22,6 @@ from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_FINDINGS
 
 runner = CliRunner()
-
-# A CSV can hold `123456789.0` as text. Reading it needs an engine newer than 0.28.23; run these
-# against such an engine source with `--runxfail`.
-_EXPORTED_DECIMALS = pytest.mark.xfail(
-    decoy_engine.__version__ == "0.28.23",
-    reason="needs an engine that reads `123456789.0` as a whole number",
-    strict=True,
-)
 
 PEOPLE = 20
 ROWS_EACH = 20
@@ -186,7 +179,6 @@ def _fit_column(tmp_path: Path, column: str, cells: list[str], *flags: str) -> d
     return json.loads(out.read_text())["columns"][column]
 
 
-@_EXPORTED_DECIMALS
 @pytest.mark.parametrize("empty", [False, True], ids=["full", "one_empty"])
 @pytest.mark.parametrize("kind", ["ssn", "card", "phone"])
 def test_integrity_finds_a_kept_column_written_with_decimals(
@@ -207,7 +199,6 @@ def test_integrity_finds_a_kept_column_written_with_decimals(
     _no_value_in(result.stdout + result.stderr, values, tmp_path)
 
 
-@_EXPORTED_DECIMALS
 @pytest.mark.parametrize("empty", [False, True], ids=["full", "one_empty"])
 @pytest.mark.parametrize("kind", ["ssn", "card", "phone"])
 def test_fit_keeps_no_value_of_a_column_written_with_decimals(
@@ -325,3 +316,26 @@ def test_fit_prints_no_cell_in_a_date_warning(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     assert not [w for w in seen if "FAKE" in str(w.message)]
     assert "FAKE" not in result.output
+
+
+@pytest.mark.parametrize(
+    "extra", [[], ["--parse-dates", "code"], ["--rows", "20"]], ids=["plain", "dates", "sampled"]
+)
+@pytest.mark.parametrize("other", ["7", "a1"], ids=["numbers", "text"])
+def test_fit_reads_a_cell_with_a_very_long_exponent(
+    tmp_path: Path, other: str, extra: list[str]
+) -> None:
+    # pandas can crash on such a cell when it guesses a column type, so the run is a subprocess.
+    source = tmp_path / "t.csv"
+    _write(source, "code", ["1e2147483648", *([other] * 39)])
+    out = tmp_path / "snapshot.json"
+
+    result = subprocess.run(
+        [sys.executable, "-m", "decoy", "fit", str(source), "-o", str(out), *extra],
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 0, result.returncode
+    assert "Traceback" not in result.stderr
+    assert "code" in json.loads(out.read_text())["columns"]
