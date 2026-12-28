@@ -295,6 +295,18 @@ def name_text(name: str) -> SafeText:
     return cast("SafeText", SafeText.literal_template("{name}", names={"name": slot}))
 
 
+def ref_text(ref: str) -> SafeText:
+    """A table name, or `table.column`, as typed text. Each part takes the name rule on its own; a
+    reference with more than one dot does not say where the table ends, so it is withheld."""
+    from decoy_engine.safe_output import SafeText
+
+    parts = ref.split(".")
+    if len(parts) != 2:
+        return name_text(ref)
+    texts = {"table": name_text(parts[0]), "column": name_text(parts[1])}
+    return cast("SafeText", SafeText.literal_template("{table}.{column}", texts=texts))
+
+
 def path_text(path: str | os.PathLike[str]) -> SafeText | None:
     """A local path an operand named, as typed text; `None` when the path rule refuses it.
 

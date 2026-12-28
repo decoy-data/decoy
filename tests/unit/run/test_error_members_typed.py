@@ -64,6 +64,34 @@ def test_the_reason_member_keeps_registry_words_and_versions(scope) -> None:
         assert shown[field] == payload[field]
 
 
+@pytest.mark.parametrize(
+    ("ref", "shown"),
+    [
+        ("patients", "patients"),
+        ("patients.dob", "patients.dob"),
+        (f"{MARKER}.dob", "<withheld>.dob"),
+        ("patients.555-01 0199", "patients.<withheld>"),
+        ("a.b.c", "<withheld>"),
+    ],
+)
+def test_an_object_reference_takes_the_name_rule_for_each_part(scope, ref: str, shown: str) -> None:
+    from decoy._safe_messages import ref_text, render
+
+    assert render(ref_text(ref)) == shown
+
+
+def test_the_hint_names_the_column_an_engine_error_carries(scope) -> None:
+    from decoy._safe_messages import render
+    from decoy.cli.run._errors import _column_hint
+
+    error = ValueError("cell text")
+    assert _column_hint(error) is None
+    error.table, error.column = MARKER, "dob"  # type: ignore[attr-defined]
+    hint = _column_hint(error)
+    assert hint is not None
+    assert render(hint) == "the run stopped at column dob of table <withheld>."
+
+
 def test_validation_names_take_the_name_rule(scope) -> None:
     metrics = {
         "validation": {

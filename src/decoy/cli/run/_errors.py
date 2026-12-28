@@ -13,6 +13,7 @@ from decoy._safe_messages import (
     fallback_text,
     label_of,
     message_of,
+    name_text,
     store_text,
     token_text,
 )
@@ -92,6 +93,22 @@ _CAPACITY_HINT = fallback_text(
     "this job needs more memory than this host has; use a larger tier or reduce the job."
 )
 _VERBOSE_HINT = fallback_text("rerun with --verbose for the full traceback.")
+
+
+def _column_hint(exc: Exception) -> SafeText | None:
+    """Where the run stopped, for an engine error that names its column."""
+    from decoy_engine.safe_output import SafeText
+
+    table, column = getattr(exc, "table", None), getattr(exc, "column", None)
+    if not (isinstance(table, str) and isinstance(column, str)):
+        return None
+    texts = {"table": name_text(table), "column": name_text(column)}
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "the run stopped at column {column} of table {table}.", texts=texts
+        ),
+    )
 
 
 class OutDirUsageError(LayoutError):
@@ -280,7 +297,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     elif pre_run or keyed_refusal or verdict:
         hint = None  # the refusal or verdict says it all; a verdict is not a crash
     else:
-        hint = _VERBOSE_HINT
+        hint = _column_hint(engine_exc) or _VERBOSE_HINT
 
     # The one code of the envelope: the refusal's, the post-scan reason, the capacity code or
     # the native gate's. Only a valid reason code is promoted; `emit_error` would refuse the rest.

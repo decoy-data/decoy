@@ -8,7 +8,8 @@ types each field by what that producer writes there:
 - a schema word the producer wrote (a reason code, a status, a version, a detector id) is marked
   source-owned with `operands.owned` and shown by the engine's token rule, with no comparison
   against the operands, so an ordinary file name never turns a status into `<withheld>`;
-- a table or column name takes the name rule (`name_text`), which withholds an operand;
+- a table or column name takes the name rule (`name_text`), which withholds an operand, and a
+  `table.column` reference takes it for each part (`ref_text`);
 - a path takes the path rule (`path_text`);
 - counts, booleans and `None` stay as they are.
 
@@ -22,7 +23,7 @@ from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Protocol
 
 from decoy import operands
-from decoy._safe_messages import name_text, token_text
+from decoy._safe_messages import name_text, ref_text, token_text
 from decoy.ui.output import ErrorContext, error_context, owned_context
 
 if TYPE_CHECKING:
@@ -74,8 +75,9 @@ def reason_member(record: ReasonRecord) -> ErrorContext:
     payload = record.to_payload()
     context = payload.get("context") or {}
     counts = context.get("counts") or {}
+    object_ref = context.get("object_ref")
     fields = error_context(
-        object_ref=_name(context.get("object_ref")),
+        object_ref=ref_text(object_ref) if isinstance(object_ref, str) else None,
         operation=_word(context, "operation"),
         storage_ref=_name(context.get("storage_ref")),
         publication_state=_word(context, "publication_state"),
