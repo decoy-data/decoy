@@ -10,9 +10,12 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from decoy_engine.plan import PlanCompileError
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from decoy.cli.gate import run_config_only_checks
+from decoy.lang import compile_text
 from tests.engine_capability import checks_source_types, reads_declared_types
 
 _PAGE = Path(__file__).resolve().parents[2] / "docs/guides/decoy-language/02-masking.md"
@@ -118,6 +121,10 @@ pipeline {{
     (folder / "ok.decoy").write_text(program.format(condition="n == 1"), "utf-8")
     (folder / "bad.decoy").write_text(program.format(condition="n == '1'"), "utf-8")
     assert _decoy("validate", "ok.decoy")[0] == 0
+    config = compile_text(program.format(condition="n == '1'")).config
+    with pytest.raises(PlanCompileError) as caught:  # the config checks alone, not the compile
+        run_config_only_checks(config, base_dir=folder)
+    assert caught.value.code == "when_literal_type_mismatch"
     code, said = _decoy("validate", "bad.decoy", "--json")
     assert code != 0
     found = json.loads(CliRunner().invoke(app, ["validate", "bad.decoy", "--json"]).stdout)
