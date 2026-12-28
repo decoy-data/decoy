@@ -282,15 +282,18 @@ def _as_dates(cells: pd.Series) -> pd.Series:
 
 @contextlib.contextmanager
 def strict_csv() -> Iterator[None]:
-    """Mute the date parser for the reads inside.
+    """Mute the date parser for the reads inside, and refuse a field that pandas drops.
 
     Its FutureWarning and UserWarning quote the whole cell (an unknown time zone, for one), so they
-    never reach stderr. The strict part, refusing a record wider than the header, is in the reads
-    themselves: the engine's reader and `_checked`.
+    never reach stderr. A pandas warning about a dropped field becomes an error, so the fit stops.
+    Engine 0.28.24 reads in a way that gives no such warning: there `_checked` and the parser refuse
+    a wide record. Remove the rule when the pinned engine checks the width itself.
     """
     with warnings.catch_warnings():
+        # The later filter wins, so the error rule stays ahead of the two that ignore.
         warnings.simplefilter("ignore", FutureWarning)
         warnings.simplefilter("ignore", UserWarning)
+        warnings.filterwarnings("error", message="Length of header or names does not match")
         yield
 
 

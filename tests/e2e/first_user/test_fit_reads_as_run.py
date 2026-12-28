@@ -26,6 +26,7 @@ from decoy.cli.gen._fit import (
     read_fit_csv,
     read_fit_frame,
     read_fit_lexemes,
+    strict_csv,
 )
 
 runner = CliRunner()
@@ -86,6 +87,12 @@ def test_a_value_past_the_last_name_is_refused(
     assert "CANARY" not in result.output
     assert not out.exists()
     assert not dp_frames
+
+
+def test_the_warning_of_pandas_about_a_dropped_field_stops_a_fit(tmp_path: Path) -> None:
+    path = _csv(tmp_path / "wide.csv", ",CANARY")
+    with strict_csv(), pytest.raises(pd.errors.ParserWarning):
+        pd.read_csv(path, index_col=False)
 
 
 @needs_width_check
