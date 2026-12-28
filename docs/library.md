@@ -1,7 +1,7 @@
 # The local record library
 
-Decoy keeps small, value-free records about your pipelines (scan snapshots, run results,
-evidence manifests, sample-run metadata) in one library per project. This page describes what
+By default, Decoy uses the project library for saved scan snapshots, run results and evidence
+manifests. This page describes what
 exists so far. `decoy run` stores its evidence and run-result records (below), and `decoy scan --save` stores
 a scan record; sample records arrive in a later release. `decoy library path`, `fsck`, `list`, `show`, `diff` and `ref`
 read, check and name what is there.

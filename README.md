@@ -38,13 +38,8 @@ A pipeline runs these steps in order:
 The token vault (reversible tokens) and CI checks are part of version 1. The threat model for
 version 1 is accidental leaks. It does not defend against a hostile process on the same host.
 
-Some of this is not on `main` yet. Planned and in progress, with their roadmap rows:
-
-- Reading from and writing to S3 and GCS (row 64). Today a source or target on S3 or GCS is refused with a clear error.
-- Stage-then-deliver output (row 61) and `decoy run --sample N` (row 63).
-- The guided `decoy init` wizard (row 32b).
-- Scans over many tables with saved snapshots (rows 27 to 30).
-- More generate types, relations and a catalog command (rows 24n to 24s).
+`decoy run` cannot read from or write to S3 and GCS yet. It refuses such a source or target with an
+error. The [roadmap](docs/ROADMAP.md) lists this work (row 64) and the other planned features.
 
 ## Install
 
@@ -104,7 +99,8 @@ decoy validate pipeline.yaml
 
 Then run the pipeline. With the signed bundle, use `decoy run pipeline.yaml`. On a source
 install, which has no native companion, use `decoy run pipeline.yaml --no-native`. If `decoy init`
-reports keyed columns (`hash`, `fpe` or `date_shift`), set a mask secret first:
+reports keyed columns, set a mask secret first. Rules such as `faker`, `hash`, `fpe` and
+`date_shift` are keyed.
 
 ```sh
 export DECOY_MASK_SECRET=$(openssl rand -hex 32)

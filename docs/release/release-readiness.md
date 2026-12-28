@@ -59,8 +59,8 @@ the gates were rerun against the new value: record it under Reruns, or the check
 
 ## Licensor
 
-The final legal name from counsel's answer (Q1), filled at G7. Every copyright and licensor line in the
-license files must equal it.
+The licensor is Cameron Keeperman (decided 2026-12-27); the name is filled at G7. Every copyright
+and licensor line in the license files must equal it.
 
 - licensor:
 
