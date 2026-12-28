@@ -83,7 +83,7 @@ class TestAt1BadCsvByteIsValueFree:
         cfg = _csv_config(tmp_path, [*good, *bad])
         result = _run(cfg, flag, route=route)
         assert result.exit_code == 3, result.output
-        assert "chunked_passthrough_value_unrepresentable" in result.output
+        assert "source_decode_failed" in result.output
         for marker in ("0xff", "\\xff", "�", "leakcell", "secret@x.com", "position"):
             assert marker not in result.output, marker
         assert not (tmp_path / "out.csv").exists()
@@ -110,7 +110,7 @@ class TestAt3DecoderFailureIsValueFree:
         cfg = _source_config(tmp_path, src, "csv")
         result = _run(cfg, flag, route=route)
         assert result.exit_code == 3, result.output
-        assert "chunked_passthrough_value_unrepresentable" in result.output
+        assert "source_decode_failed" in result.output
         for marker in ("LEAKCELL", "b'LE'", "gzipped", "secret@x.com"):
             assert marker not in result.output, marker
 
@@ -123,7 +123,7 @@ class TestAt3DecoderFailureIsValueFree:
         cfg = _source_config(tmp_path, src, "parquet")
         result = _run(cfg, flag, route=route)
         assert result.exit_code == 3, result.output
-        assert "chunked_passthrough_value_unrepresentable" in result.output
+        assert "source_decode_failed" in result.output
         assert "unexpected_error" not in result.output
         assert "decompression" not in result.output.lower()
 
@@ -140,7 +140,7 @@ class TestAt3DecoderFailureIsValueFree:
         cfg = _source_config(tmp_path, src, "csv")
         result = _run(cfg, flag, route=route)
         assert result.exit_code == 3, result.output
-        assert "chunked_passthrough_value_unrepresentable" in result.output
+        assert "source_decode_failed" in result.output
         assert "unexpected_error" not in result.output
         assert "lzma" not in result.output.lower()
 

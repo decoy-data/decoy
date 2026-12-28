@@ -500,7 +500,7 @@ _NUL_BYTE = b"\xff\xfe\x00zz_marker\n1\n"
 @pytest.mark.parametrize(
     ("data", "code"),
     [
-        (_NOT_UTF8, "chunked_passthrough_value_unrepresentable"),
+        (_NOT_UTF8, "source_decode_failed"),
         (_NUL_BYTE, "source_file.nul_byte"),
     ],
     ids=["not_utf8", "nul_byte"],
@@ -548,7 +548,7 @@ def _tokenize_config(tmp_path: Path) -> Path:
 
 _BROKEN = {
     "missing": ("source_file.file_not_found", None),
-    "malformed": ("chunked_passthrough_value_unrepresentable", _NOT_UTF8),
+    "malformed": ("source_decode_failed", _NOT_UTF8),
     "nul_byte": ("source_file.nul_byte", _NUL_BYTE),
 }
 

@@ -273,12 +273,15 @@ def test_the_stream_gets_the_targeted_tables_and_their_sources_only(
 
 
 class TestAtS2mAValueCarryingErrorLeavesNoCause:
-    def test_a_coded_error_is_rebuilt_without_its_cause(self) -> None:
+    @pytest.mark.parametrize(
+        "name", ["CHUNKED_PASSTHROUGH_VALUE_UNREPRESENTABLE", "SOURCE_DECODE_FAILED"]
+    )
+    def test_a_coded_error_is_rebuilt_without_its_cause(self, name: str) -> None:
         from decoy_engine import ExecutionError, reasons
 
         from decoy.cli.run._value_free import value_free_error
 
-        code = reasons.runtime.CHUNKED_PASSTHROUGH_VALUE_UNREPRESENTABLE
+        code = getattr(reasons.runtime, name)
         try:
             try:
                 raise ValueError("cell leakcell@x.com is bad")
@@ -307,7 +310,7 @@ class TestAtS2mAValueCarryingErrorLeavesNoCause:
 
         fresh = value_free_error(make())
         assert fresh is not None
-        assert fresh.code == "chunked_passthrough_value_unrepresentable"  # type: ignore[attr-defined]
+        assert fresh.code == "source_decode_failed"  # type: ignore[attr-defined]
         assert fresh.__cause__ is None and fresh.__context__ is None
         assert "leakcell" not in str(fresh)
 
@@ -336,5 +339,5 @@ class TestAtS2mAValueCarryingErrorLeavesNoCause:
         cfg = _build(tmp_path, "corrupt_row_group_pq")
         result = _run(cfg, "--verbose", size=50_000)
         assert result.exit_code == 3, result.output
-        assert "chunked_passthrough_value_unrepresentable" in result.output
+        assert "source_decode_failed" in result.output
         assert printed == []

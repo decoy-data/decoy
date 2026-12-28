@@ -31,9 +31,9 @@ def value_free_error(exc: Exception) -> Exception | None:
 
     Two kinds qualify. An engine error with the code `chunked_passthrough_value_unrepresentable`
     chains the cell-quoting library error as its cause: it is rebuilt with the registry text of
-    its code and no cause, because the chained error can quote the cell. A read failure the
-    engine leaves uncoded (a csv decode or parse error, a corrupt gzip or xz member, a Parquet
-    decoder error) is replaced by that same code. Engine 0.28.19 drops free text, so the
+    its code and no cause, because the chained error can quote the cell. So is one with the code
+    `source_decode_failed`. A read failure the engine leaves uncoded (a csv decode or parse error,
+    a corrupt gzip or xz member, a Parquet decoder error) is replaced by `source_decode_failed`. Engine 0.28.19 drops free text, so the
     replacement carries the registry text only.
 
     A decoder failure is an `OSError` (or a subclass such as `gzip.BadGzipFile`) with no errno,
@@ -49,11 +49,12 @@ def value_free_error(exc: Exception) -> Exception | None:
     import pyarrow as pa
     from decoy_engine import ExecutionError, reasons
 
-    code = reasons.runtime.CHUNKED_PASSTHROUGH_VALUE_UNREPRESENTABLE
+    code = reasons.runtime.SOURCE_DECODE_FAILED
+    rebuilt = (code, reasons.runtime.CHUNKED_PASSTHROUGH_VALUE_UNREPRESENTABLE)
     if is_out_of_memory(exc):
         return None
     if isinstance(exc, ExecutionError):
-        return ExecutionError(code=code) if exc.code == code else None
+        return ExecutionError(code=exc.code) if exc.code in rebuilt else None
     if getattr(exc, "code", None) is not None:
         return None
     read_types: tuple[type[Exception], ...] = (
