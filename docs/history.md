@@ -24,10 +24,10 @@ comes from `scripts/dev/docs_history_notes.toml`.
 |---|---|---:|---|
 | `docs/archive/2026-11-18-roadmap-before-split.md` | Roadmap before the 2026-11-18 split (snapshot) | 12 | - |
 | `docs/archive/README.md` | Docs archive | 2 | - |
-| `docs/archive/shipped-2026-10-11-to-2026-10-24.md` | Shipped log archive: 2026-10-11 to 2026-10-24 | 0 | - |
-| `docs/archive/shipped-programs-history.md` | Shipped log archive: programs and older history | 0 | - |
+| `docs/archive/shipped-2026-10-11-to-2026-10-24.md` | Shipped log archive: 2026-10-11 to 2026-10-24 | 1 | Kept in `docs/roadmap/platform-parked.md` and `docs/benchmarks.md` in the engine repository and `docs/benchmarks.md` in the engine repository. |
+| `docs/archive/shipped-programs-history.md` | Shipped log archive: programs and older history | 1 | Kept in `docs/benchmarks.md` in the engine repository and `docs/benchmarks.md` in the engine repository and `docs/execution-backends.md` in the engine repository. |
 | `docs/archive/shipped-up-to-2026-10-11.md` | Shipped log archive: up to 2026-10-11 | 0 | - |
-| `docs/plans/2026-06-26-cli-capability-adds.md` | Decoy CLI — Capability Adds (C1) Implementation Plan | 0 | - |
+| `docs/plans/2026-06-26-cli-capability-adds.md` | Decoy CLI — Capability Adds (C1) Implementation Plan | 1 | Kept in `docs/roadmap/feature-backlog.md`. |
 | `docs/plans/2026-07-24-dps-cli-fit-rewire.md` | DPS-CLI: rewire `decoy fit` to the typed-carrier DP API | 3 | The two fit modes and the --epsilon rule are in the docstring of src/decoy/cli/fit/__init__.py. |
 | `docs/plans/2026-07-24-oom-checker-cli-v1.md` | Plan: OOM checker, CLI-first v1 | 6 | The limits of the capacity check are in the docstring of src/decoy/cli/preflight/__init__.py. The narrow error match is in src/decoy/cli/run/_errors.py. |
 | `docs/plans/2026-09-24-cli-native-packaging-default-on.md` | Phase 3.1: CLI native packaging default-on-when-present | 4 | The native gate and its known gap are in the docstring of src/decoy/_native_gate.py. |
@@ -38,14 +38,14 @@ comes from `scripts/dev/docs_history_notes.toml`.
 | `docs/plans/2026-10-23-cli-redesign-s2-validate-gate.md` | S2 build plan — the `validate` pre-run gate | 0 | - |
 | `docs/plans/2026-10-23-cli-redesign-s3-scan-list-show.md` | S3 build plan — `scan` + `list`/`show` | 0 | - |
 | `docs/plans/2026-10-23-cli-redesign-s4-report-stateless.md` | S4 build plan — `report` consolidation + stateless CLI (D3) | 0 | - |
-| `docs/plans/2026-10-23-cli-redesign-s5-run-flags.md` | S5 build plan — `run` capability flags (+ disguise-wiring escalation) | 0 | - |
-| `docs/plans/2026-10-23-cli-redesign-s6-query.md` | S6 build plan — `decoy query` (+ privacy-metrics deferral) | 0 | - |
+| `docs/plans/2026-10-23-cli-redesign-s5-run-flags.md` | S5 build plan — `run` capability flags (+ disguise-wiring escalation) | 1 | Kept in `docs/roadmap/feature-backlog.md`. |
+| `docs/plans/2026-10-23-cli-redesign-s6-query.md` | S6 build plan — `decoy query` (+ privacy-metrics deferral) | 1 | Kept in `docs/roadmap/feature-backlog.md` and `docs/roadmap/feature-backlog.md`. |
 | `docs/plans/2026-10-23-cli-redesign-sprints.md` | Decoy CLI redesign — sprint plan | 0 | - |
 | `docs/plans/2026-10-23-validate-consolidation-writeup.md` | CLI check consolidation: `decoy validate` as the single pre-run gate (writeup) | 0 | - |
 | `docs/plans/2026-10-24-cli-duckdb-in-source.md` | Build plan, DuckDB-in CLI source (B-1 slice) | 2 | - |
 | `docs/plans/2026-10-28-b1-cli-tokenize-completion-remote.md` | B-1 CLI tokenize/detokenize + local vault: completion plan for a remote worker | 1 | - |
 | `docs/plans/2026-10-28-b2-cli-launch-completion-remote.md` | B-2 CLI-LAUNCH packaging: completion plan + remediation addendum | 0 | - |
-| `docs/plans/2026-10-30-init-wizard-spec.md` | `decoy init` wizard: design spec | 0 | - |
+| `docs/plans/2026-10-30-init-wizard-spec.md` | `decoy init` wizard: design spec | 1 | Kept in `docs/guides/decoy-language/05-checks-and-subsets.md`. |
 | `docs/plans/2026-11-06-validate-always.md` | VALIDATE-ALWAYS: `decoy run` runs the whole `decoy validate` gate first | 4 | The shared gate and its refusal text are in src/decoy/cli/gate/_layers.py. |
 | `docs/plans/2026-11-07-init-wizard.md` | INIT-WIZARD: `decoy init` as a review wizard (CLI roadmap row 32b) | 0 | - |
 | `docs/plans/2026-11-08-init-wizard-phase-1a.md` | INIT-WIZARD Phase 1a: the first `decoy init` wizard (CLI roadmap row 32b) | 1 | - |
@@ -104,7 +104,7 @@ comes from `scripts/dev/docs_history_notes.toml`.
 | `docs/records/2026-11-08-cli-qa-distribution-integrity.md` | QA record: distribution integrity (masking + generation), first-user pass | 2 | - |
 | `docs/records/2026-11-08-cli-qa-first-user.md` | Decoy CLI QA report | 2 | - |
 | `docs/records/2026-11-08-cli-qa-generation.md` | QA record: synthetic generation (no masking), first-user pass | 5 | - |
-| `docs/records/2026-11-08-generation-completeness-audit.md` | Audit: generation strategies, completeness and usability across industries | 1 | - |
+| `docs/records/2026-11-08-generation-completeness-audit.md` | Audit: generation strategies, completeness and usability across industries | 2 | Kept in `docs/roadmap/feature-backlog.md`. |
 | `docs/records/2026-11-08-merge-v2-log.md` | V2-LOG from the 2026-11-08 merges | 0 | - |
 | `docs/records/2026-11-10-cli-qa-generation-distribution-models.md` | QA record: distribution models for data generation (ten-question pass) | 8 | - |
 | `docs/records/2026-11-10-di-repro/README.md` | Repro scripts: distribution-model QA re-test | 0 | - |
@@ -137,9 +137,9 @@ comes from `scripts/dev/docs_history_notes.toml`.
 | `docs/records/2026-11-19-decoy-language-agent-trial.md` | Decoy language agent trial (milestone 6) | 0 | - |
 | `docs/records/2026-11-21-engine-clean-architecture-review.md` | Engine clean-architecture review (2026-11-21) | 1 | - |
 | `docs/records/2026-11-26-cli-par-s1-build.md` | CLI-PAR S1 build record | 0 | - |
-| `docs/records/2026-12-08-run-stream-m1.md` | RUN-STREAM M1: how far `decoy run` streams, and what it costs | 2 | - |
-| `docs/records/2026-12-09-run-stream-m1-native.md` | RUN-STREAM M1 native cells: Mac mini with a healthy companion | 2 | - |
-| `docs/records/2026-12-09-seed-and-mask-key.md` | The seed and the mask key: one thing to learn for masking (2026-12-09) | 2 | - |
+| `docs/records/2026-12-08-run-stream-m1.md` | RUN-STREAM M1: how far `decoy run` streams, and what it costs | 3 | Kept in `docs/benchmarks.md` in the engine repository. |
+| `docs/records/2026-12-09-run-stream-m1-native.md` | RUN-STREAM M1 native cells: Mac mini with a healthy companion | 3 | Kept in `docs/benchmarks.md` in the engine repository. |
+| `docs/records/2026-12-09-seed-and-mask-key.md` | The seed and the mask key: one thing to learn for masking (2026-12-09) | 2 | Kept in `docs/roadmap/decisions.md`. |
 | `docs/records/2026-12-10-enterprise-readiness-reconciliation.md` | Enterprise readiness after 1.5: reconciliation with the roadmap (2026-12-10) | 2 | - |
 | `docs/records/2026-12-11-standard-run-8c32g.json` | data file (json) | 0 | - |
 | `docs/records/2026-12-11-standard-run-8c32g.md` | Standard run: 10M rows, 3 tables, 8 cores and 32 GiB | 0 | - |

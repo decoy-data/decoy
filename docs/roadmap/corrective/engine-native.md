@@ -109,3 +109,7 @@ Themes (added 2026-12-11; the counts come from keyword matching, so read them as
 - [TEXT-REDACT-RUST-SPLICE S2a, 2026-12-06] one cell spliced output >2 GiB raises text_splice_output_invalid not oracle (text_splice.rs:206); same as text_redact, not plausible.
 - [TEXT-REDACT-RUST-SPLICE S2b, 2026-12-06] test_chunked_ooc_real.py:145 three-driver size check has no red run of its own.
 - [UF-S2, 2026-11-29] kernel/_scalar.py passthrough combine_chunks fails on multi-chunk dictionaries Arrow cannot unify (list labels); tests/physical flat package 63 modules, move unified-slice tests to a subpackage; project pandas metadata to selected fields only if a completing-oracle case appears.
+
+## Notes kept from closed plans
+
+- [F34 E1, 2026-11-02] NFC/NFKC through the standard-library `unicodedata` follows the Python version for code points assigned after Unicode 13.0 (`execution/_strategies/_tokenize.py`, `execution/_chunked_carry.py`, `execution/_transforms.py`, `plan/column_access/_declarations.py`); the generation pool and cell_text already use pinned `unicodedata2`. Move these to the pinned module. [bucket: 1.x patch]

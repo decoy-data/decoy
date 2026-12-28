@@ -89,3 +89,7 @@ Non-breaking ideas, so 1.x by rule. A candidate becomes a row in the table above
 No user-visible change. Merges at any time and never gates a release.
 
 None.
+
+## Notes kept from closed plans
+
+- A no-lookup remap is only oracle-correct when the key's `fk_key_value` is the identity (string, bytes, integer, date, timestamp, non-integral numbers). Bool, whole-valued float and whole-valued decimal keys, and FPE without a shared `fpe_join_group`, must keep the lookup (decided 2026-09-01).

@@ -49,3 +49,7 @@ Non-breaking ideas, so 1.x by rule. A candidate becomes a row in the table above
 No user-visible change. Merges at any time and never gates a release.
 
 None.
+
+## Notes kept from closed plans
+
+- Known limits of the E1 bundle types (decided 2026-11-02): labels are ordinal by position, so bundles are not unlinkable across bundles beyond that; per-node timings are not bucketed; `Version` still accepts a four-part version.

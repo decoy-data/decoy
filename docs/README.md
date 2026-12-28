@@ -20,6 +20,7 @@ Engine pages are in the [engine repository](https://github.com/decoy-data/decoy-
 | Exit codes and CI | [ci-contracts.md](ci-contracts.md) |
 | Compatibility | [engine contract](https://github.com/decoy-data/decoy-engine/blob/main/docs/compatibility-contract.md) and [versioning](release/versioning.md) |
 | Routes | [engine execution backends](https://github.com/decoy-data/decoy-engine/blob/main/docs/execution-backends.md) |
+| Measured speed and memory | [engine benchmarks](https://github.com/decoy-data/decoy-engine/blob/main/docs/benchmarks.md) |
 | Release steps | [runbook](release/runbook.md) and [gates](release/gates.md) |
 | Testing and contributing | [CONTRIBUTING](../CONTRIBUTING.md) |
 | QA | [qa/](qa/beta-program.md) |

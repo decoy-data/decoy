@@ -61,3 +61,7 @@ Themes (added 2026-12-11; the counts come from keyword matching, so read them as
 - [Vault key floor, 2026-11-12] The key buffer is used without a private copy. Only matters against hostile in-process code, which is out of the V1 threat model. [bucket: 1.x patch]
 - [X0a platform, undated] Registry row metadata (kind, name, fields) is mutable: retargeting to a smaller inventory while adding a key passes. [bucket: 1.x patch]
 - [X0a platform, undated] Reason schema applies only to the new entries format, not the 650-key legacy inventory. [bucket: 1.x patch]
+
+## Notes kept from closed plans
+
+- [VALIDATE-ALWAYS follow-ups, 2026-11-06] `decoy run` runs the full validate gate. Not yet gated: `decoy demo`, `decoy tokenize` (layout check only) and `decoy.mask()` (FU-1, add a sentry walk over every command that calls `run_pipeline`); the `--duckdb-source` relations, which are read before the gate (FU-2); `validate preflight`, whose body should fold onto the gate (FU-5). Gate warnings should also go into the run result as a `checks[]` entry (FU-3). (decided 2026-11-06)

@@ -51,6 +51,8 @@ pipeline {
 | `delivery(strict)` | All tables are written, or none |
 | `namespace <name> for table.column, ...` | Declares a namespace for columns outright |
 
+A quarantine file holds the original, unmasked rows that failed. Write it outside the output folder, and keep it out of shared folders and git.
+
 ## Check the output
 
 `scan after(regex, integrity: true)` scans the output of the run. A `keep` column that still matches a detector counts as a warning in the `Post-scan` line, and the report file says so. If you mean to keep that column, confirm it in the statement: `scan after(integrity: true, dismissed: [{table: people, column: ssn, detector_id: ssn, source: regex, strategy: passthrough}])`.

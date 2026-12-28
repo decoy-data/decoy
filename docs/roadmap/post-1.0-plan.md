@@ -140,3 +140,7 @@ bucket tag. The tags are a first pass. These are the counts:
 6. The ten `check` entries in the vault file (`grep '\[check:'`) each name the open question or the missing fact.
 7. Platform V2 plan feature 1 (reversible tokenization vault, de-tokenize half) waits on an auth-model decision: who may
    de-tokenize, under what policy, with what key custody.
+
+## Notes kept from closed plans
+
+- Column-shape candidates not built (decided 2026-11-21): exact Decimal bucketize and fractional top_code; named shapes (shape us_date = date(...)) and a table-level shape block; typed CSV reading (csv(..., types: {...})); `as` on keep and link columns; optional windowed_date anchor_format (default iso8601). Each is an output change with its own row.

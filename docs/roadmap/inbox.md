@@ -163,3 +163,11 @@ Carried whole from the old section 5.6.
   `vault_key_mismatch` message still says "the config's seed does not decrypt this vault"
   (`vault.py:520-524`).
 - 2026-11-25, V2-LOG, CLI-SPLIT S1: `cli/report/_compare.py` builds its warning set-diff key with a local `json.dumps(sort_keys=True)`; fold it into the one canonical-bytes helper once that helper sits outside `distribution/signing.py`, which the CLI report package should not import. Its baseline reason still says "when report.py is next split": a moved entry must equal its base entry, so reword it in a follow-up after #411 merges.
+
+## Notes kept from closed plans
+
+- 2026-11-28, V2-LOG, TEST-SPEED E1 to E2 (built: `CellMemo` in test_auto_chunk_output_delta.py): the memo drops the accidental "run every cell twice" on the companion-present job (decided 2026-11-28); repeat-run determinism stays with the nightly `determinism` job. Not done: matrix cuts E3 to E8 of the test-reduction report (each needs a mutation check on the kept cells and an owner call), a shared test-memo helper with a key sentry if a second user appears, and building the proof manifest once per CI run as an artifact for the sentry lane and the proof page.
+
+- 2026-11-13, V2-LOG, GEN-REL: the validate-time rules for `anchor_via` and per-parent aggregates run only in the `PipelineConfig` validator. A raw config dict sent to `compile_plan` skips them. A repeated parent key then fails at run time with `runtime.parent_lookup_key_not_unique`, and a self-reference lookup fails as `runtime.windowed_date_anchor_invalid`, which names the symptom and not the cause. [bucket: 1.x patch]
+
+- 2026-11-13, V2-LOG, GEN-REL: the per-parent aggregate matches parent keys by raw pandas equality, not `config.value_key`. This is safe while validation limits the key to a non-null `sequence`. If parent keys widen, `True` and `1` would share a group and a list key would crash `groupby`. A raw config that skips `PipelineConfig` validation also reaches the text join for a `sequence` child (`ArrowTypeError` for `sum`, `TypeError` for `mean`). [bucket: 1.x patch]

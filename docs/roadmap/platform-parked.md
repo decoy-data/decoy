@@ -100,3 +100,7 @@ Non-breaking ideas, so 1.x by rule. A candidate becomes a row in the table above
 | Login rate limit, lockout and password policy (F45) | findings-register, after V1 | New platform feature. |
 | Multi-process API support | findings-register, after V1 | New platform capability. |
 | 4 MCP server in the platform (`/mcp`) | Platform V2 candidate plan (`P:docs/backlog/v2-candidate-plan.md`) | New endpoint. |
+
+## Notes kept from closed plans
+
+- SSO is tested only against mock identity providers; no real-IdP test has run (recorded 2026-10-25). Public copy must say "supported, documented for", not "tested with", until one does. The audit log is "tamper-evident", not proof of no edits.

@@ -135,3 +135,11 @@ Themes (added 2026-12-11; the counts come from keyword matching, so read them as
 - [NO-ROW, 2026-11-03] `PinnedSourceFileAccess._reauthorize` falls back to `inner.stat(original)` when the inner policy has no `select`. Fail closed or require `select` in the constructor. [bucket: 1.x patch]
 - [VAULT-ORDER, 2026-11-02] exc_info path admin log; symlinked vaults dir; cleanup unlink unguarded; no strict-umask/concurrent tests; B-6/F22 seam rework). F06 ; 05c13745 ; (rmtree ignore_errors; detail token normalized. [bucket: 1.x patch]
 - [X4d, 2026-11-05] scripts/audit/stage2b_cloud_gcs_e2e.py:118,120 GCS calls without explicit timeout/retry; SDK exception survives as __cause__ of translated errors (admin-only); client close on with-exit in profile readers untranslated. Devbox shared engine venv has native companion ABI 2 while the tree expects ABI 3 (gates env step fails locally; GCP VMs bootstrap fresh). [bucket: 1.x patch]
+
+## Notes kept from closed plans
+
+- [F06 r7, 2026-10-30] `out_of_core/_budget.check_temp_disk_budget` puts the temp root path in its `ExecutionError` message (a path on an error surface). Same on main. Report the byte figures only. Also `format_batch` rewrites `batch.positions` in place (`declared_casting/_boundary.py` ~348); carried forward, no known fault.
+
+- [E1, 2026-10-07] Under a strict file policy a failed write is reported as "file could not be read", because the one guard (`fileaccess/_errors.py` `guarded`) serves reads and writes alike. Give writes their own error text. [bucket: 1.x patch]
+
+- [G7-1, 2026-11-25] #789 follow-ups, all open: (1) `connectors/s3.py` `_Resumable._resume` does not check the range response (206, exact Content-Range, length) the way `_clients.check_ranged_response` does, so a 200 reply could replay bytes already yielded. (2) The Parquet `to_frame` working set is no smaller than before: the Arrow-to-pandas step is not streamed per row group. (3) `ParquetFile(pre_buffer=True)` is not used because coalesced ranges can pass the 8 MiB piece cap; measure first. (4) An S3 object with a stored `Content-Encoding` is not refused (GCS is, as `stored_content_encoding`). (5) `profile/` has no public connectors API for range checks and version pinning. Tier: 1.x.

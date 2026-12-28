@@ -64,3 +64,7 @@ Non-breaking ideas, so 1.x by rule. A candidate becomes a row in the table above
 No user-visible change. Merges at any time and never gates a release.
 
 None.
+
+## Notes kept from closed plans
+
+- EBCDIC (CP1047) fixed-width files need their own decision: codec availability, record separators and block-record files. Adding an `encoding` field does not solve them (decided 2026-07-22).
