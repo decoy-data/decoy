@@ -1,6 +1,6 @@
 # B-2 CLI-LAUNCH packaging: completion plan + remediation addendum
 
-Status: plan (§4 code residual DISPATCHABLE now; §5 release ACTIVATION blocked on open decisions by the product owner + release infra, see §7).
+Status: record
 Feature: F44 (signed distribution, containers, SBOM, upgrade recovery).
 Tier: R2 (security-sensitive supply-chain surface + a consequential public distribution).
 Branches: CLI `claude/.../youthful-ride-0azacx` (repo `decoy`, 6 ahead / 1 behind) + engine `claude/.../youthful-ride-0azacx` (additive release workflow, ~40 behind).

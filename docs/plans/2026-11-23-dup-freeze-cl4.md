@@ -1,4 +1,4 @@
-Status: plan
+Status: record
 
 # 24zf DUP-FREEZE CL4: one exit-code owner and one error emitter on the run, demo, fit and scan hot lanes
 

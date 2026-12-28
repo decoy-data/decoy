@@ -1,6 +1,6 @@
 # 24zk PROP-SHIMS D6 manifest half: `report diff` refuses an evidence manifest entry with no `format`
 
-Status: plan (build-ready)
+Status: record
 Revision: 4
 Repo: decoy (CLI), branch `docs/plans-prop-shims-d6-manifest`, planned against CLI `origin/main`
 `fffca916`.

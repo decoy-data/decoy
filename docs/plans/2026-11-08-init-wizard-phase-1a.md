@@ -1,4 +1,4 @@
-Status: plan
+Status: record
 
 # INIT-WIZARD Phase 1a: the first `decoy init` wizard (CLI roadmap row 32b)
 

@@ -1,4 +1,4 @@
-Status: plan
+Status: record
 
 # DECOY-LANG: a small language for writing Decoy pipelines
 

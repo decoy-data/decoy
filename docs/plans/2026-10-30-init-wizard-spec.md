@@ -1,6 +1,6 @@
 # `decoy init` wizard: design spec
 
-Status: plan
+Status: record
 
 Version: v3, 2026-11-08. Created 2026-10-30 (v1); revised 2026-11-08 after a UX review
 (v2, section 18 records what was settled); revised again 2026-11-08 to apply the spec review (v3).

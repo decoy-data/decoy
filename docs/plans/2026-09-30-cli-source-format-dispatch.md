@@ -1,6 +1,6 @@
 # CLI source reading by declared format (Rust engine program A5a + A5b)
 
-Status: plan (revision 2: split into A5a engine and A5b CLI)
+Status: record
 
 Date: 2026-09-30. Program: decoy-engine `docs/plans/2026-09-30-rust-engine-program.md`, Phase A (record gap P5). Branch `fix/cli-source-format-dispatch`, off decoy-cli main `b8274b0`.
 

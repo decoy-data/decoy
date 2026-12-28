@@ -1,4 +1,4 @@
-Status: plan (2026-11-20)
+Status: record
 
 # QA-BETA: agent beta testing, a shared corpus and a mechanical oracle for the V1 QA pass
 

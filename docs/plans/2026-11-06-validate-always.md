@@ -1,6 +1,6 @@
 # VALIDATE-ALWAYS: `decoy run` runs the whole `decoy validate` gate first
 
-Status: plan (2026-11-06, not built). CLI only. Roadmap row 23.
+Status: record
 
 Revision note r2 (applying Q1-Q3, 2026-11-06). Q1 to Q3 were decided with the
 recommended options. H1 keeps the `missing_extra` envelope

@@ -1,4 +1,4 @@
-Status: plan
+Status: record
 
 # NATIVE-MISSING-WARN C1: the CLI prints the engine's native fallback notice
 

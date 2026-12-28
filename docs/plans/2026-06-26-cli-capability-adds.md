@@ -1,6 +1,6 @@
 # Decoy CLI — Capability Adds (C1) Implementation Plan
 
-Status: plan
+Status: record
 Decided: 2026-06-26
 
 ## Context

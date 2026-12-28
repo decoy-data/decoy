@@ -1,4 +1,4 @@
-Status: plan
+Status: record
 
 # FREEZE-OUTPUT O2: compressed CSV targets stop storing the staging name and the write time
 

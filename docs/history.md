@@ -9,7 +9,7 @@ index stands in for it with commit `3a1e792b`.
 Read an old file:
 
 ```
-git show docs-history-2026-12:docs/plans/NAME.md
+git show docs-history-2026-12:docs/plans/<name>.md
 git ls-tree -r --name-only docs-history-2026-12 docs/plans docs/records docs/archive
 git grep -n WORDS docs-history-2026-12 -- docs/plans docs/records docs/archive
 ```
@@ -22,17 +22,17 @@ comes from `scripts/dev/docs_history_notes.toml`.
 
 | Path | What it was | Named by | Where it stands now |
 |---|---|---:|---|
-| `docs/archive/2026-11-18-roadmap-before-split.md` | Roadmap before the 2026-11-18 split (snapshot) | 0 | - |
-| `docs/archive/README.md` | Docs archive | 0 | - |
+| `docs/archive/2026-11-18-roadmap-before-split.md` | Roadmap before the 2026-11-18 split (snapshot) | 12 | - |
+| `docs/archive/README.md` | Docs archive | 2 | - |
 | `docs/archive/shipped-2026-10-11-to-2026-10-24.md` | Shipped log archive: 2026-10-11 to 2026-10-24 | 0 | - |
 | `docs/archive/shipped-programs-history.md` | Shipped log archive: programs and older history | 0 | - |
 | `docs/archive/shipped-up-to-2026-10-11.md` | Shipped log archive: up to 2026-10-11 | 0 | - |
 | `docs/plans/2026-06-26-cli-capability-adds.md` | Decoy CLI — Capability Adds (C1) Implementation Plan | 0 | - |
-| `docs/plans/2026-07-24-dps-cli-fit-rewire.md` | DPS-CLI: rewire `decoy fit` to the typed-carrier DP API | 2 | The two fit modes and the --epsilon rule are in the docstring of src/decoy/cli/fit/__init__.py. |
-| `docs/plans/2026-07-24-oom-checker-cli-v1.md` | Plan: OOM checker, CLI-first v1 | 5 | The limits of the capacity check are in the docstring of src/decoy/cli/preflight/__init__.py. The narrow error match is in src/decoy/cli/run/_errors.py. |
-| `docs/plans/2026-09-24-cli-native-packaging-default-on.md` | Phase 3.1: CLI native packaging default-on-when-present | 3 | The native gate and its known gap are in the docstring of src/decoy/_native_gate.py. |
+| `docs/plans/2026-07-24-dps-cli-fit-rewire.md` | DPS-CLI: rewire `decoy fit` to the typed-carrier DP API | 3 | The two fit modes and the --epsilon rule are in the docstring of src/decoy/cli/fit/__init__.py. |
+| `docs/plans/2026-07-24-oom-checker-cli-v1.md` | Plan: OOM checker, CLI-first v1 | 6 | The limits of the capacity check are in the docstring of src/decoy/cli/preflight/__init__.py. The narrow error match is in src/decoy/cli/run/_errors.py. |
+| `docs/plans/2026-09-24-cli-native-packaging-default-on.md` | Phase 3.1: CLI native packaging default-on-when-present | 4 | The native gate and its known gap are in the docstring of src/decoy/_native_gate.py. |
 | `docs/plans/2026-09-30-cli-source-format-dispatch.md` | CLI source reading by declared format (Rust engine program A5a + A5b) | 1 | - |
-| `docs/plans/2026-10-22-cli-distribution-and-packaging-spec.md` | Decoy CLI Distribution and Packaging Spec | 2 | - |
+| `docs/plans/2026-10-22-cli-distribution-and-packaging-spec.md` | Decoy CLI Distribution and Packaging Spec | 3 | - |
 | `docs/plans/2026-10-23-cli-interface-redesign.md` | Decoy CLI interface redesign — pre-release capability audit & command-surface plan | 0 | - |
 | `docs/plans/2026-10-23-cli-redesign-s1-foundations.md` | S1 build plan — Foundations: conventions, deletions, anti-drift | 1 | - |
 | `docs/plans/2026-10-23-cli-redesign-s2-validate-gate.md` | S2 build plan — the `validate` pre-run gate | 0 | - |
@@ -46,27 +46,27 @@ comes from `scripts/dev/docs_history_notes.toml`.
 | `docs/plans/2026-10-28-b1-cli-tokenize-completion-remote.md` | B-1 CLI tokenize/detokenize + local vault: completion plan for a remote worker | 1 | - |
 | `docs/plans/2026-10-28-b2-cli-launch-completion-remote.md` | B-2 CLI-LAUNCH packaging: completion plan + remediation addendum | 0 | - |
 | `docs/plans/2026-10-30-init-wizard-spec.md` | `decoy init` wizard: design spec | 0 | - |
-| `docs/plans/2026-11-06-validate-always.md` | VALIDATE-ALWAYS: `decoy run` runs the whole `decoy validate` gate first | 3 | The shared gate and its refusal text are in src/decoy/cli/gate/_layers.py. |
+| `docs/plans/2026-11-06-validate-always.md` | VALIDATE-ALWAYS: `decoy run` runs the whole `decoy validate` gate first | 4 | The shared gate and its refusal text are in src/decoy/cli/gate/_layers.py. |
 | `docs/plans/2026-11-07-init-wizard.md` | INIT-WIZARD: `decoy init` as a review wizard (CLI roadmap row 32b) | 0 | - |
 | `docs/plans/2026-11-08-init-wizard-phase-1a.md` | INIT-WIZARD Phase 1a: the first `decoy init` wizard (CLI roadmap row 32b) | 1 | - |
 | `docs/plans/2026-11-19-decoy-language-commands.md` | DECOY-LANG commands: `decoy` reads, formats, converts and writes `.decoy` | 2 | - |
-| `docs/plans/2026-11-19-decoy-language-completion.md` | DECOY-LANG: plan to completion | 3 | - |
+| `docs/plans/2026-11-19-decoy-language-completion.md` | DECOY-LANG: plan to completion | 4 | - |
 | `docs/plans/2026-11-19-decoy-language-syntax-trial.md` | DECOY-LANG step 0: syntax trial for groups A, B and D | 0 | - |
-| `docs/plans/2026-11-19-decoy-language.md` | DECOY-LANG: a small language for writing Decoy pipelines | 2 | - |
+| `docs/plans/2026-11-19-decoy-language.md` | DECOY-LANG: a small language for writing Decoy pipelines | 3 | - |
 | `docs/plans/2026-11-20-qa-beta-program.md` | QA-BETA: agent beta testing, a shared corpus and a mechanical oracle for the V1 QA pass | 5 | - |
 | `docs/plans/2026-11-22-native-missing-warn-c1.md` | NATIVE-MISSING-WARN C1: the CLI prints the engine's native fallback notice | 0 | - |
 | `docs/plans/2026-11-23-dup-freeze-cl4.md` | 24zf DUP-FREEZE CL4: one exit-code owner and one error emitter on the run, demo, fit and scan hot la | 1 | - |
 | `docs/plans/2026-11-23-freeze-output-o2.md` | FREEZE-OUTPUT O2: compressed CSV targets stop storing the staging name and the write time | 0 | - |
 | `docs/plans/2026-11-25-cli-split-fit.md` | CLI-SPLIT S3: split `cli/fit.py` into a package | 0 | - |
 | `docs/plans/2026-11-25-prop-shims-d6-manifest.md` | 24zk PROP-SHIMS D6 manifest half: `report diff` refuses an evidence manifest entry with no `format` | 0 | - |
-| `docs/plans/2026-11-28-d6-manifest-display-boundary.md` | D6-manifest redesign: one display boundary for report output (PR #416) | 4 | The URL display rules are in the docstring of src/decoy/safe_url.py. |
+| `docs/plans/2026-11-28-d6-manifest-display-boundary.md` | D6-manifest redesign: one display boundary for report output (PR #416) | 5 | The URL display rules are in the docstring of src/decoy/safe_url.py. |
 | `docs/plans/2026-12-02-cli-split-preflight.md` | CLI-SPLIT S2: split `cli/preflight.py` into a package | 0 | - |
 | `docs/plans/2026-12-03-94-s0a2.md` | CLI-REL S0a2: build_bundle split and `_rel_inputs` (roadmap row 94) | 0 | - |
 | `docs/plans/2026-12-10-1-1-production-pipelines.md` | Decoy 1.1a: run in production pipelines, the core lanes | 1 | - |
 | `docs/plans/2026-12-10-1-1b-resume.md` | Decoy 1.1b: `decoy run --resume RUN_DIR`, first cut (roadmap row 85, F23 resume, CLI half) | 2 | - |
 | `docs/plans/2026-12-10-1-1c-evidence-sidecar.md` | Decoy 1.1c: the compiled pipeline in run evidence, first cut (LANG-SIDECAR) | 1 | - |
 | `docs/plans/2026-12-10-1-1d-behavior-version.md` | Decoy 1.1d: BEHAVIOR-VERSION, the key and the contract for its first use | 0 | - |
-| `docs/plans/2026-12-10-1-2a-secret-stores-params.md` | Release 1.2a: secret stores and parameters (rows 83, PIPE-PARAMS with RUN-PARAMS, CLIENT-KEYS parts  | 0 | - |
+| `docs/plans/2026-12-10-1-2a-secret-stores-params.md` | Release 1.2a: secret stores and parameters (rows 83, PIPE-PARAMS with RUN-PARAMS, CLIENT-KEYS parts  | 1 | - |
 | `docs/plans/2026-12-10-release-hygiene.md` | RELEASE-HYGIENE: a clean public main in both repos | 0 | - |
 | `docs/plans/2026-12-16-repo-cleanup.md` | REPO-CLEANUP: branches, rows and docs cleaned before launch | 0 | - |
 | `docs/plans/2026-12-16-synthea-prodsim.md` | SYNTHEA-PRODSIM: Synthea data in the CLI test suite, and a CLI prod-sim harness | 1 | - |
@@ -76,15 +76,15 @@ comes from `scripts/dev/docs_history_notes.toml`.
 | `docs/plans/stubs/1-2c-rotation-and-key-id.md` | 1.2c stub: rotation, remap and the evidence key identifier (row 79b, CLIENT-KEYS part 3) | 0 | - |
 | `docs/plans/stubs/1-2d-evidence-and-signing.md` | 1.2d stub: evidence registry, signed evidence and the crypto inventory (EV-0, row 72) | 0 | - |
 | `docs/plans/stubs/1-2e-scan-baseline-and-drift.md` | 1.2e stub: scan baseline in evidence, drift and the structure check (rows 30, 32, DRIFT-LIGHT) | 0 | - |
-| `docs/plans/stubs/tnr-check-table.md` | TNR-CHECK-TABLE stub: one table of plan compile checks | 0 | - |
-| `docs/plans/stubs/tnr-cli-commands.md` | TNR-CLI-COMMANDS stub: one refusal path and smaller command bodies | 0 | - |
-| `docs/plans/stubs/tnr-cli-publish.md` | TNR-CLI-PUBLISH stub: one publication mechanism | 0 | - |
-| `docs/plans/stubs/tnr-cli-run-state.md` | TNR-CLI-RUN-STATE stub: typed run state in place of `RunContext` | 0 | - |
-| `docs/plans/stubs/tnr-dead-private.md` | TNR-DEAD-PRIVATE stub: private engine code with no production caller | 0 | - |
-| `docs/plans/stubs/tnr-ooc-pass.md` | TNR-OOC-PASS stub: one per-table pass for the out-of-core route | 0 | - |
-| `docs/plans/stubs/tnr-postcheck-one.md` | TNR-POSTCHECK-ONE stub: one post-mask check engine | 0 | - |
-| `docs/plans/stubs/tnr-reason-catalog.md` | TNR-REASON-CATALOG stub: declare each reason code once | 0 | - |
-| `docs/plans/stubs/tnr-stage-dir.md` | TNR-STAGE-DIR stub: one stage folder in file access | 0 | - |
+| `docs/plans/stubs/tnr-check-table.md` | TNR-CHECK-TABLE stub: one table of plan compile checks | 1 | - |
+| `docs/plans/stubs/tnr-cli-commands.md` | TNR-CLI-COMMANDS stub: one refusal path and smaller command bodies | 1 | - |
+| `docs/plans/stubs/tnr-cli-publish.md` | TNR-CLI-PUBLISH stub: one publication mechanism | 1 | - |
+| `docs/plans/stubs/tnr-cli-run-state.md` | TNR-CLI-RUN-STATE stub: typed run state in place of `RunContext` | 1 | - |
+| `docs/plans/stubs/tnr-dead-private.md` | TNR-DEAD-PRIVATE stub: private engine code with no production caller | 1 | - |
+| `docs/plans/stubs/tnr-ooc-pass.md` | TNR-OOC-PASS stub: one per-table pass for the out-of-core route | 1 | - |
+| `docs/plans/stubs/tnr-postcheck-one.md` | TNR-POSTCHECK-ONE stub: one post-mask check engine | 1 | - |
+| `docs/plans/stubs/tnr-reason-catalog.md` | TNR-REASON-CATALOG stub: declare each reason code once | 1 | - |
+| `docs/plans/stubs/tnr-stage-dir.md` | TNR-STAGE-DIR stub: one stage folder in file access | 1 | - |
 | `docs/records/2026-10-31-main-health-cli.md` | Main health audit: decoy CLI (repo `decoy`), `origin/main` d28fae25 | 0 | - |
 | `docs/records/2026-11-02-f13-cli-mask-secret.md` | F13 CLI slices 4a-0, 4a, 4b: evidence record | 0 | - |
 | `docs/records/2026-11-02-f13-cli-v1-fixes-round-2.md` | F13 CLI 4a/4b: V1 fixes, second pass: evidence record | 0 | - |
@@ -101,12 +101,12 @@ comes from `scripts/dev/docs_history_notes.toml`.
 | `docs/records/2026-11-08-cli-baseline-build.md` | CLI-BASELINE build record (roadmap row 5b) | 0 | - |
 | `docs/records/2026-11-08-cli-mac-tests-s1-build.md` | CLI-MAC-TESTS S1 build record (DP refusal code and host-target distribution tests) | 0 | - |
 | `docs/records/2026-11-08-cli-mac-tests-s2-build.md` | CLI-MAC-TESTS S2 build record | 0 | - |
-| `docs/records/2026-11-08-cli-qa-distribution-integrity.md` | QA record: distribution integrity (masking + generation), first-user pass | 1 | - |
-| `docs/records/2026-11-08-cli-qa-first-user.md` | Decoy CLI QA report | 1 | - |
-| `docs/records/2026-11-08-cli-qa-generation.md` | QA record: synthetic generation (no masking), first-user pass | 2 | - |
-| `docs/records/2026-11-08-generation-completeness-audit.md` | Audit: generation strategies, completeness and usability across industries | 0 | - |
+| `docs/records/2026-11-08-cli-qa-distribution-integrity.md` | QA record: distribution integrity (masking + generation), first-user pass | 2 | - |
+| `docs/records/2026-11-08-cli-qa-first-user.md` | Decoy CLI QA report | 2 | - |
+| `docs/records/2026-11-08-cli-qa-generation.md` | QA record: synthetic generation (no masking), first-user pass | 5 | - |
+| `docs/records/2026-11-08-generation-completeness-audit.md` | Audit: generation strategies, completeness and usability across industries | 1 | - |
 | `docs/records/2026-11-08-merge-v2-log.md` | V2-LOG from the 2026-11-08 merges | 0 | - |
-| `docs/records/2026-11-10-cli-qa-generation-distribution-models.md` | QA record: distribution models for data generation (ten-question pass) | 3 | - |
+| `docs/records/2026-11-10-cli-qa-generation-distribution-models.md` | QA record: distribution models for data generation (ten-question pass) | 8 | - |
 | `docs/records/2026-11-10-di-repro/README.md` | Repro scripts: distribution-model QA re-test | 0 | - |
 | `docs/records/2026-11-10-di-repro/c1_ident.yaml` | data file (yaml) | 0 | - |
 | `docs/records/2026-11-10-di-repro/c1_indep.yaml` | data file (yaml) | 0 | - |
@@ -132,22 +132,22 @@ comes from `scripts/dev/docs_history_notes.toml`.
 | `docs/records/2026-11-14-config-explicit-c1a-build.md` | CONFIG-EXPLICIT C1a build record (2026-11-14) | 0 | - |
 | `docs/records/2026-11-14-qa-readiness-map.md` | V1 QA readiness map: engine QA sections against the roadmap | 0 | - |
 | `docs/records/2026-11-15-proportionality-audit/REMEDIATION.md` | Remediation report: over-built code, tests and docs (engine and CLI) | 4 | - |
-| `docs/records/2026-11-18-1.0-scope-triage.md` | 1.0 scope triage (2026-11-18): what blocks 1.0 and what moves to 1.x | 0 | - |
+| `docs/records/2026-11-18-1.0-scope-triage.md` | 1.0 scope triage (2026-11-18): what blocks 1.0 and what moves to 1.x | 4 | - |
 | `docs/records/2026-11-18-win-lane.md` | Windows proof lane on the Dell (WIN-RUN) | 2 | - |
 | `docs/records/2026-11-19-decoy-language-agent-trial.md` | Decoy language agent trial (milestone 6) | 0 | - |
-| `docs/records/2026-11-21-engine-clean-architecture-review.md` | Engine clean-architecture review (2026-11-21) | 0 | - |
+| `docs/records/2026-11-21-engine-clean-architecture-review.md` | Engine clean-architecture review (2026-11-21) | 1 | - |
 | `docs/records/2026-11-26-cli-par-s1-build.md` | CLI-PAR S1 build record | 0 | - |
 | `docs/records/2026-12-08-run-stream-m1.md` | RUN-STREAM M1: how far `decoy run` streams, and what it costs | 2 | - |
 | `docs/records/2026-12-09-run-stream-m1-native.md` | RUN-STREAM M1 native cells: Mac mini with a healthy companion | 2 | - |
-| `docs/records/2026-12-09-seed-and-mask-key.md` | The seed and the mask key: one thing to learn for masking (2026-12-09) | 0 | - |
-| `docs/records/2026-12-10-enterprise-readiness-reconciliation.md` | Enterprise readiness after 1.5: reconciliation with the roadmap (2026-12-10) | 1 | - |
+| `docs/records/2026-12-09-seed-and-mask-key.md` | The seed and the mask key: one thing to learn for masking (2026-12-09) | 2 | - |
+| `docs/records/2026-12-10-enterprise-readiness-reconciliation.md` | Enterprise readiness after 1.5: reconciliation with the roadmap (2026-12-10) | 2 | - |
 | `docs/records/2026-12-11-standard-run-8c32g.json` | data file (json) | 0 | - |
 | `docs/records/2026-12-11-standard-run-8c32g.md` | Standard run: 10M rows, 3 tables, 8 cores and 32 GiB | 0 | - |
 | `docs/records/2026-12-22-later-row-triage.md` | Later row triage | 0 | - |
-| `docs/records/2026-12-23-cli-qa-checklist-reconciliation.md` | CLI QA checklist reconciled with the roadmap (2026-12-23) | 0 | - |
-| `docs/records/2026-12-23-structure-review-pass-2.md` | Structure review, pass 2 (2026-12-23) | 0 | - |
+| `docs/records/2026-12-23-cli-qa-checklist-reconciliation.md` | CLI QA checklist reconciled with the roadmap (2026-12-23) | 2 | - |
+| `docs/records/2026-12-23-structure-review-pass-2.md` | Structure review, pass 2 (2026-12-23) | 11 | - |
 | `docs/records/2026-12-26-cli-qa-exit-codes.md` | CLI QA run: exit codes and the output contract | 0 | - |
-| `docs/records/2026-12-26-cli-qa-health.md` | CLI QA run: health group, CI integration and release build (groups 13 and 16) | 0 | - |
+| `docs/records/2026-12-26-cli-qa-health.md` | CLI QA run: health group, CI integration and release build (groups 13 and 16) | 1 | - |
 | `docs/records/lib-l1b2-evidence.md` | LIB L1b.2 (store core): build evidence | 0 | - |
 | `docs/records/lib-l1b3-evidence.md` | LIB L1b.3 (refs and the retention policy model): build evidence | 0 | - |
 | `docs/records/lib-l1c1-evidence.md` | LIB L1c.1 (index, freshness, remote filesystems): build evidence | 0 | - |
