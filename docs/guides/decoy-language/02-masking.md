@@ -197,7 +197,8 @@ Each column of a CSV file is text here, so `age >= 18` needs `age as integer`. W
 `decoy validate` refuses the comparison, names the column and says what to write. Dates written as
 `YYYY-MM-DD` need no `as`: their text has the order of the days. A column written `as integer` leaves
 as a number, so `007` in the source is `7` in the output. An empty cell stays empty, and `age >= 18`
-does not hold for it. A cell with other text, such as `n/a`, stops the run.
+does not hold for it. A cell with `NA`, `n/a` or `null` counts as empty. A cell with any other text
+stops the run.
 
 `name = expression` adds a column. It takes an expression only; to fill a column with generated
 values, use a `generate` block ([page 4](04-generating.md)).

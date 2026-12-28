@@ -69,7 +69,7 @@ def test_the_block_validates_and_runs(folder: Path) -> None:
 
 
 @reads_declared_types
-@pytest.mark.parametrize("cell", ["", '""'], ids=["empty", "quoted"])
+@pytest.mark.parametrize("cell", ["", '""', "NA", "n/a", "null"])
 def test_an_empty_cell_is_no_number_and_stops_nothing(cell: str, folder: Path) -> None:
     """The guide says so: `age >= 18` does not hold for it."""
     with (folder / "signups.csv").open("a", encoding="utf-8") as handle:
@@ -83,11 +83,11 @@ def test_an_empty_cell_is_no_number_and_stops_nothing(cell: str, folder: Path) -
 @reads_declared_types
 def test_a_cell_with_other_text_stops_the_run(folder: Path) -> None:
     with (folder / "signups.csv").open("a", encoding="utf-8") as handle:
-        handle.write("7,gus@example.invalid,Gus,Kay,ACTIVE,n/a,2024-03-01,n7\n")
+        handle.write("7,gus@example.invalid,Gus,Kay,ACTIVE,planted,2024-03-01,n7\n")
     (folder / "p.decoy").write_text(_block(), "utf-8")
     code, said = _decoy("run", "p.decoy", "--mask-secret", "env:DECOY_MASK_SECRET")
     assert code != 0
-    assert "gus@" not in said and "n/a" not in said
+    assert "gus@" not in said and "planted" not in said
     assert [p for p in folder.rglob("signups.csv") if p.parent != folder] == []
 
 
