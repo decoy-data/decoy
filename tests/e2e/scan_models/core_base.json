@@ -27,7 +27,8 @@
           "pii_candidate": false,
           "detector_hits": [],
           "leading_zero_count": 0,
-          "model_hits": []
+          "model_hits": [],
+          "cell_scan": null
         },
         {
           "name": "email",
@@ -62,7 +63,17 @@
               "band": null,
               "rate_bucket": ">=50%"
             }
-          ]
+          ],
+          "cell_scan": {
+            "cells_checked": 20,
+            "cells_hit": 20,
+            "detectors": [
+              {
+                "detector_id": "email",
+                "cells": 20
+              }
+            ]
+          }
         },
         {
           "name": "notes",
@@ -85,7 +96,12 @@
               "band": null,
               "rate_bucket": ">=50%"
             }
-          ]
+          ],
+          "cell_scan": {
+            "cells_checked": 20,
+            "cells_hit": 0,
+            "detectors": []
+          }
         }
       ],
       "key_candidates": [

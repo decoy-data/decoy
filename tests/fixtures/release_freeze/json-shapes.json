@@ -621,6 +621,9 @@
     "paths": {
       "/basis": "string",
       "/command": "string",
+      "/field/cell_scan/cells_checked": "integer",
+      "/field/cell_scan/cells_hit": "integer",
+      "/field/cell_scan/detectors": "[]",
       "/field/detector_hits": "[]",
       "/field/distinct_count": "integer",
       "/field/dtype": "string",

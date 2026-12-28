@@ -2,11 +2,11 @@
   "exit_code": 3,
   "json": {
     "command": "run",
-    "error": "chunked_passthrough_value_unrepresentable: Chunked passthrough value unrepresentable.",
+    "error": "source_decode_failed: A source could not be decoded: it holds bytes that are not text, or a damaged stream.",
     "hint": "rerun with --verbose for the full traceback.",
     "mode": "mask",
     "reason": {
-      "code": "chunked_passthrough_value_unrepresentable",
+      "code": "source_decode_failed",
       "context": {
         "cleanup_state": null,
         "counts": {},
@@ -44,7 +44,7 @@
         "category": "runtime",
         "error_class": "ExecutionError",
         "reason": {
-          "code": "chunked_passthrough_value_unrepresentable",
+          "code": "source_decode_failed",
           "context": {
             "cleanup_state": null,
             "counts": {},
