@@ -84,6 +84,7 @@ def test_a_declared_path_is_kept_whole(
         ("tables.people.columns.nosuch.faker_type", "tables.people"),
         ("tables.people.columns.email.notakey", "tables.people.columns.email"),
         ("relationships[...].parent", "relationships"),
+        (f"relationships[0].{CANARY}", "relationships[0]"),
         ("namespaces.{a,b}.declared_by", "namespaces"),
         (
             "tables.*.columns.*.provider_config.fpe_join_group." + CANARY,
@@ -114,8 +115,19 @@ def test_where_names_table_column_and_option_through_slots() -> None:
     text = place("tables.people.generate_columns.who.faker_type").where()
     assert text is not None
     assert str(text) == " At table 'people', column 'who', option 'faker_type'."
+    text = place(f"{PROVIDER}.charset").where()
+    assert str(text) == " At table 'people', column 'email', option 'provider_config.charset'."
     assert place("tables.people.columns.person.email").where() is None
     assert place("tables.people").where() is None
+
+
+def test_where_names_a_relationship_by_its_index() -> None:
+    config = {"relationships": [{"namespace": CANARY}, {"namespace": CANARY}]}
+    got = config_place("relationships[1].orphan_policy", config)
+    assert got.location == "relationships[1].orphan_policy"
+    assert str(got.where()) == " At relationships[1]."
+    assert config_place("relationships[2].orphan_policy", config).where() is None
+    assert config_place("relationships", config).where() is None
 
 
 def test_a_dotted_column_name_is_cut_when_a_shorter_name_is_declared() -> None:

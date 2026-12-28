@@ -106,6 +106,13 @@ def json_notes(records: list[NoteRecord]) -> list[dict[str, Any]]:
     ]
 
 
+def schema_fit_count(notes: list[dict[str, Any]]) -> int:
+    """How many columns have a note that says the output may not fit the old schema."""
+    from decoy_engine.profiling.starter import NoteKind
+
+    return sum(NoteKind.SCHEMA_FIT.value in n["kinds"] for n in notes)
+
+
 def withheld_count(notes: list[dict[str, Any]]) -> int:
     """How many entries of the `notes` member carry `<withheld>` in place of the long note."""
     return sum(n["note"] == WITHHELD for n in notes)
@@ -118,5 +125,6 @@ __all__ = [
     "legend_lines",
     "note_records",
     "review_map",
+    "schema_fit_count",
     "withheld_count",
 ]

@@ -244,6 +244,29 @@ def _parent_unseen_message(table: object, detail: Mapping[str, Any]) -> str:
     )
 
 
+def _group_value_empty_message(table: object, column: object, detail: Mapping[str, Any]) -> str:
+    """`date_shift_group_value_empty`: how many rows had no group value."""
+    rows, group_by = detail.get("rows"), detail.get("group_by")
+    subject = "1 row" if rows == 1 else f"{rows} rows"
+    verb = "has" if rows == 1 else "have"
+    return (
+        f"{subject} in table {table} {verb} no value in {group_by}, so column {column} cannot "
+        "shift there with a group. A date that does shift there uses its own value. "
+        f"Fill in {group_by} and run again."
+    )
+
+
+def _zip_unreadable_message(table: object, column: object, detail: Mapping[str, Any]) -> str:
+    """`geo_generalize_zip_unreadable`: how many cells are not a ZIP code, never which values."""
+    rows = detail.get("rows")
+    subject = "1 cell" if rows == 1 else f"{rows} cells"
+    verb = "is" if rows == 1 else "are"
+    return (
+        f"{subject} in {table}.{column} {verb} not a 5 or 9 digit ZIP code and came out "
+        "empty. To keep them, store the ZIP codes as text with all their digits and run again."
+    )
+
+
 def warning_record(
     code_: str,
     *,
@@ -254,9 +277,11 @@ def warning_record(
 ) -> dict[str, Any]:
     """One warning as the card and `--json` carry it: code, table, column, message, detail."""
     from decoy_engine.reasons.warning import (
+        DATE_SHIFT_GROUP_VALUE_EMPTY,
         FIT_JOINT_CELLS_TRUNCATED,
         GENERATION_CONDITION_PARENT_UNSEEN,
         GENERATION_FIDELITY_BELOW_THRESHOLD,
+        GEO_GENERALIZE_ZIP_UNREADABLE,
         SEED_IGNORED_WITH_MASTER_KEY,
     )
 
@@ -271,6 +296,10 @@ def warning_record(
             message = _parent_unseen_message(table, detail)
         elif code_ == SEED_IGNORED_WITH_MASTER_KEY:
             message = SEED_IGNORED_MESSAGE
+        elif code_ == DATE_SHIFT_GROUP_VALUE_EMPTY:
+            message = _group_value_empty_message(table, column, detail)
+        elif code_ == GEO_GENERALIZE_ZIP_UNREADABLE:
+            message = _zip_unreadable_message(table, column, detail)
         else:
             message = _generic_message(code_, table, column, detail)
     return {"code": code_, "table": table, "column": column, "message": message, "detail": detail}

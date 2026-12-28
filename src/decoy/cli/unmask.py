@@ -4,8 +4,10 @@ Capability-gaps WS1 (2026-06-12). The inverse of the fpe leg of
 `decoy run`: the SAME pipeline config the mask run used carries the
 mask secret reference (`--mask-secret` or `global_settings.mask_secret_ref`) plus per-column
 namespace/charset, which is exactly what `decoy_engine.unmask_pipeline`
-needs to re-derive the Feistel key and invert the permutation. One-way strategies (hash, redact, faker,
-date_shift, ...) pass through unchanged and are reported irreversible.
+needs to re-derive the key and invert the permutation. An fpe column is reversed only when the
+config proves how every value in it was made; one that fpe made only in part (a `when:` gate, a kept
+orphan key) keeps its masked values and is reported not_reversed_mixed. One-way strategies (hash,
+redact, faker, date_shift, ...) pass through unchanged and are reported irreversible.
 
 SECURITY: anyone holding the mask secret and the config can reverse its
 fpe columns. The secret is the decryption key; the config only names it.
@@ -13,8 +15,9 @@ fpe columns. The secret is the decryption key; the config only names it.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import typer
 
@@ -25,6 +28,7 @@ from decoy._safe_messages import coded_failure
 from decoy.cli._sources import read_file, refusal_message
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.extras import refusal_text, secret_refusal_text
+from decoy.cli.gate import schema_refusal_text
 from decoy.cli.io import (
     TargetFormatError,
     check_output_path,
@@ -62,15 +66,43 @@ Examples:
     Also recover one-way columns the mask run vaulted
     (decoy run ... --vault vault.bin with vault: true columns).
 
-Only `strategy: fpe` columns reverse from the config alone; hash,
-redact, faker and the other one-way strategies pass through unchanged
-unless the column was vaulted at mask time. --mask-secret (or the
+Only values made by `strategy: fpe` reverse from the config alone. Other
+values need the vault of the mask run. A column that is not reversed keeps
+its masked values, and the report says so. --mask-secret (or the
 config's global_settings.mask_secret_ref) must name the secret the mask
 run used; the vault file is a re-identification map, store it separately from the
-masked output.
+masked output. Unmask an fpe column with the Decoy build that masked it.
 
 See also: decoy run, decoy explain transforms.
 """
+
+
+# The words of the engine's detail for an unlisted foreign key under a masked parent key. The
+# report has no field for it.
+_PARENT_VALUE = "parent's masked value"
+
+
+def _shape_is_readable(raw: dict[str, Any]) -> bool:
+    """False when `tables` or a table's `columns` is no list, or a table or column name no text."""
+    tables = raw.get("tables")
+    if tables is None:
+        return True
+    return isinstance(tables, list) and all(
+        isinstance(columns := t.get("columns") or [], list)
+        and all(_named_by_text(item) for item in (t, *columns) if isinstance(item, dict))
+        for t in tables
+        if isinstance(t, dict)
+    )
+
+
+def _named_by_text(item: dict[str, Any]) -> bool:
+    return item.get("name") is None or isinstance(item["name"], str)
+
+
+def _notes(detail: str, warnings: tuple[str, ...]) -> str:
+    """`detail` without the sentences a warning already says, so each shows once."""
+    sentences = re.split(r"(?<=\.) ", detail)
+    return " ".join(s for s in sentences if not any(s in w for w in warnings))
 
 
 def unmask(
@@ -131,11 +163,11 @@ def unmask(
 ) -> None:
     """Recover fpe-masked columns from a masked file using the pipeline config.
 
-    Reverses every `strategy: fpe` column (format-preserving encryption is
-    a keyed bijection; the key derives from the mask secret + namespace).
-    Other strategies are one-way and pass through unchanged with an
-    `irreversible` report entry. Exits 0 on success, 1 on a config/usage
-    error, 3 on a runtime failure.
+    Reverses the values that `strategy: fpe` made (format-preserving
+    encryption is a keyed bijection; the key derives from the mask secret +
+    namespace), and restores vaulted values with --vault. The report says what
+    happened to each column. Exits 0 on success, 1 on a config/usage error,
+    3 on a runtime failure.
     """
     state = setup_output(json_, quiet, verbose)
     ref = resolve_pipeline(config, state, "unmask")
@@ -173,6 +205,17 @@ def unmask(
             _emit_error(coded_failure(exc))
             raise typer.Exit(code=EXIT_INPUT)
 
+    if not _shape_is_readable(raw):
+        # The engine's own refusal of the shape, before the tables are read here.
+        from decoy_engine import parse_pipeline_config
+        from decoy_engine.config import PipelineConfigError
+
+        try:
+            parse_pipeline_config(raw)
+        except PipelineConfigError as exc:
+            _emit_error(schema_refusal_text(exc, raw))
+            raise typer.Exit(code=EXIT_INPUT)
+
     mask_tables = [
         t.get("name")
         for t in (raw.get("tables") or [])
@@ -194,6 +237,7 @@ def unmask(
 
     import pyarrow as pa
     from decoy_engine import VaultError, reasons, unmask_pipeline
+    from decoy_engine.config import PipelineConfigError
     from decoy_engine.errors import ConfigError
     from decoy_engine.execution import ExecutionError
     from decoy_engine.keyprovider import MaskSecretError
@@ -254,6 +298,9 @@ def unmask(
     except PlanCompileError as exc:
         _emit_error(refusal_text(exc, raw))
         raise typer.Exit(code=EXIT_INPUT)
+    except PipelineConfigError as exc:
+        _emit_error(schema_refusal_text(exc, raw))
+        raise typer.Exit(code=EXIT_INPUT)
     except (ExecutionError, ConfigError, VaultError) as exc:
         # The engine re-raises a vault's failure as an ExecutionError with the vault's own code.
         failure_code = getattr(exc, "code", None)
@@ -288,6 +335,7 @@ def unmask(
             "strategy": r.strategy,
             "status": r.status,
             "detail": r.detail,
+            "cause": r.cause,
         }
         for r in result.columns
     ]
@@ -303,6 +351,7 @@ def unmask(
                 "output": str(out_path),
                 "table": target_table,
                 "columns": entries,
+                "warnings": list(result.warnings),
             },
         )
         return
@@ -319,7 +368,7 @@ def unmask(
     # Complete census: every present-column status the engine can emit
     # (enumerated from decoy_engine/unmask.py), so the counts always sum to
     # the number of real columns and no status can silently vanish. Keeping
-    # all six -- not just the ones a given run happens to hit -- is what makes
+    # all seven -- not just the ones a given run happens to hit -- is what makes
     # the arithmetic honest if a previously-unreachable status starts firing.
     _CENSUS_STATUSES = (
         "reversed",
@@ -327,6 +376,7 @@ def unmask(
         "vault_reversed",
         "vault_miss",
         "irreversible",
+        "not_reversed_mixed",
         "untouched",
     )
     counts = {
@@ -349,6 +399,8 @@ def unmask(
         summary = summary[:-1] + f", {counts['vault_reversed']} vault-reversed."
     if counts["vault_miss"]:
         summary = summary[:-1] + f", {counts['vault_miss']} vault-miss."
+    if counts["not_reversed_mixed"]:
+        summary = summary[:-1] + f", {counts['not_reversed_mixed']} not reversed (mixed)."
     # Absent configured tables are their own clause so real columns and
     # missing tables are never conflated in one count.
     if table_missing:
@@ -356,21 +408,26 @@ def unmask(
     state.console.print(success("OK"), code(str(out_path)))
     state.console.print(summary)
     for e in entries:
-        if (
-            e["status"]
-            in (
-                "reversed",
-                "reversed_unverified",
-                "vault_reversed",
-                "vault_miss",
-                "table_missing",
-            )
-            and e["detail"]
-        ):
+        if e["status"] in (
+            "untouched",
+            "reversed",
+            "reversed_unverified",
+            "vault_reversed",
+            "vault_miss",
+            "not_reversed_mixed",
+            "table_missing",
+        ) and (note := _notes(e["detail"], result.warnings)):
+            # An untouched column is noted only when it may hold a masked key.
+            if e["status"] == "untouched" and _PARENT_VALUE not in note:
+                continue
             # table_missing carries column "*"; name the table instead so the
             # note identifies which configured table was absent.
             label = e["column"] if e["column"] != "*" else e["table"]
-            state.console.print(" ", warn("note:"), f"{label}: {e['detail']}")
+            line = f"{label}: {note}"
+            state.console.print(" ", warn("note:"), line, markup=False, highlight=False)
+    for line in result.warnings:
+        # The engine's line quotes table and column names: print it as plain text.
+        state.console.print(" ", warn("warning:"), line, markup=False, highlight=False)
 
 
 UNMASK_EPILOG = _UNMASK_EPILOG

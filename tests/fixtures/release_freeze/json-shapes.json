@@ -695,6 +695,7 @@
   },
   "unmask": {
     "paths": {
+      "/columns[]/cause": "string",
       "/columns[]/column": "string",
       "/columns[]/detail": "string",
       "/columns[]/status": "string",
@@ -705,7 +706,8 @@
       "/input": "string",
       "/output": "string",
       "/status": "string",
-      "/table": "string"
+      "/table": "string",
+      "/warnings": "[]"
     }
   },
   "upgrade": {
