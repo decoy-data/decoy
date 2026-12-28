@@ -9,12 +9,44 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, Protocol
 
 import yaml
 from rich.console import Console
 
 from decoy.ui.theme import warn
+
+
+class PreScanKindView(Protocol):
+    """The fields of the engine's `PreScanKind` this package reads."""
+
+    detector_id: str
+    source: str
+    model_id: str | None
+    model_version: str | None
+
+
+class PreScanFindingView(Protocol):
+    """The fields of the engine's `PreScanFinding` this package reads."""
+
+    table: str
+    column: str
+    sources: tuple[str, ...]
+    partial: bool
+    kinds: tuple[PreScanKindView, ...]
+    strategy: str | None
+    confirm_strategy: str | None
+
+
+class PreScanVerdictView(Protocol):
+    """The fields of the engine's `PreScanVerdict` this package reads."""
+
+    status: str
+    findings: tuple[PreScanFindingView, ...]
+    detectors: tuple[str, ...]
+    tables_scanned: tuple[str, ...]
+    blocking: bool
+
 
 # What each detector looks for, in words. A detector without a name shows its id.
 KIND_NAMES: dict[str, str] = {
@@ -61,16 +93,16 @@ def _shown(name: str) -> str:
     return name if name.isprintable() else name.encode("unicode_escape").decode("ascii")
 
 
-def _kinds(finding: Any) -> str:
+def _kinds(finding: PreScanFindingView) -> str:
     words = (KIND_NAMES.get(k.detector_id, k.detector_id) for k in finding.kinds)
     return ", ".join(dict.fromkeys(words))
 
 
-def _state(finding: Any) -> str:
+def _state(finding: PreScanFindingView) -> str:
     return "masked only in some rows" if finding.partial else "stays unmasked"
 
 
-def _rows(columns: Sequence[Any]) -> list[str]:
+def _rows(columns: Sequence[PreScanFindingView]) -> list[str]:
     names = [f"{_shown(f.table)}.{_shown(f.column)}" for f in columns]
     kinds = [_kinds(f) for f in columns]
     wide, wider = max(map(len, names)), max(map(len, kinds))
@@ -80,7 +112,7 @@ def _rows(columns: Sequence[Any]) -> list[str]:
     ]
 
 
-def _entries(columns: Sequence[Any]) -> list[dict[str, Any]]:
+def _entries(columns: Sequence[PreScanFindingView]) -> list[dict[str, Any]]:
     """One `post_scan.dismissed` entry per column and kind."""
     entries = []
     for finding in columns:
@@ -106,7 +138,7 @@ def _decoy_value(value: str | None) -> str:
     return json.dumps(value)
 
 
-def _how_with_entries(columns: Sequence[Any], *, decoy_file: bool) -> list[str]:
+def _how_with_entries(columns: Sequence[PreScanFindingView], *, decoy_file: bool) -> list[str]:
     entries = _entries(columns)
     if decoy_file:
         maps = ", ".join(
@@ -129,7 +161,9 @@ def _how_with_entries(columns: Sequence[Any], *, decoy_file: bool) -> list[str]:
     return lines
 
 
-def print_unmasked(console: Console, verdict: Any, *, entries_for: str | None = None) -> None:
+def print_unmasked(
+    console: Console, verdict: PreScanVerdictView, *, entries_for: str | None = None
+) -> None:
     """Print the block for `verdict`, nothing when it names nothing.
 
     `entries_for` is the pipeline file when the entries that confirm a column are wanted

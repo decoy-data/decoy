@@ -14,44 +14,11 @@ Without a block, and in `decoy validate`, the check only reports: every failure 
 
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Protocol
 
 from decoy.cli.run._context import RunContext
 from decoy.ui.output import ErrorContext, OutputMode, error_context, plain_record
 from decoy.ui.records import name, word
-from decoy.ui.unmasked import print_unmasked
-
-
-class PreScanKindView(Protocol):
-    """The fields of the engine's `PreScanKind` this package reads."""
-
-    detector_id: str
-    source: str
-    model_id: str | None
-    model_version: str | None
-
-
-class PreScanFindingView(Protocol):
-    """The fields of the engine's `PreScanFinding` this package reads."""
-
-    table: str
-    column: str
-    sources: tuple[str, ...]
-    partial: bool
-    kinds: tuple[PreScanKindView, ...]
-    strategy: str | None
-    confirm_strategy: str | None
-
-
-class PreScanVerdictView(Protocol):
-    """The fields of the engine's `PreScanVerdict` this package reads."""
-
-    status: str
-    findings: tuple[PreScanFindingView, ...]
-    detectors: tuple[str, ...]
-    tables_scanned: tuple[str, ...]
-    blocking: bool
-
+from decoy.ui.unmasked import PreScanFindingView, PreScanVerdictView, print_unmasked
 
 _DRIFT_TEXT = (
     "scan_baseline.on_drift is set, but this run does not compare the scan with the baseline yet."
@@ -112,6 +79,31 @@ def _scan(
     return core, unmatched
 
 
+def _scan_or_fail(config_dict: dict, base_dir: Path, names: list[str]) -> tuple[dict, list[str]]:
+    """`_scan`, with its failures mapped: a refusal keeps its own exit, a capacity failure is
+    `MemoryError`, and anything else is `PreScanFailedError` with no cause."""
+    from decoy_engine import parse_pipeline_config
+    from decoy_engine.profiling import PreScanFailedError
+
+    policy = parse_pipeline_config(config_dict).pre_scan
+    scanned: tuple[dict, list[str]] | None = None
+    capacity = False
+    try:
+        scanned = _scan(config_dict, base_dir, names, policy)
+    except _pass_through():
+        raise
+    except Exception as exc:
+        if _capacity_refusal(exc):
+            raise
+        # The engine wraps a failure as `ScanSourceError` with the class name only.
+        capacity = getattr(exc, "cause_class", None) in _CAPACITY_CLASSES
+    if capacity:
+        raise MemoryError
+    if scanned is None:
+        raise PreScanFailedError()
+    return scanned
+
+
 def check_pre_scan(
     config_dict: dict, base_dir: Path, *, default: bool = False, report_only: bool = False
 ) -> PreScanVerdictView | PreScanModelRefused | None:
@@ -127,23 +119,25 @@ def check_pre_scan(
     written = pre_scan_models(config_dict)
     if written is None and not default:
         return None
-    if not (report_only or written is None):
-        return _verdict(config_dict, base_dir, written, report_only=False)
+    only_reports = report_only or written is None
     from decoy_engine.profiling import PreScanVerdict
 
     try:
-        outcome = _verdict(config_dict, base_dir, written, report_only=True)
+        outcome = _verdict(config_dict, base_dir, written, report_only=only_reports)
     except Exception:
         # A check that only reports never ends a run, and its cause can quote a cell.
+        if not only_reports:
+            raise
         return PreScanVerdict.not_run()
-    return PreScanVerdict.not_run() if isinstance(outcome, PreScanModelRefused) else outcome
+    if only_reports and isinstance(outcome, PreScanModelRefused):
+        return PreScanVerdict.not_run()
+    return outcome
 
 
 def _verdict(
     config_dict: dict, base_dir: Path, written: tuple | None, *, report_only: bool
 ) -> PreScanVerdictView | PreScanModelRefused | None:
-    from decoy_engine import classify_table_kinds, parse_pipeline_config
-    from decoy_engine.profiling import PreScanFailedError
+    from decoy_engine import classify_table_kinds
     from decoy_engine.verification import check_unmasked_columns
 
     from decoy.cli.io import load_detector_set
@@ -159,25 +153,10 @@ def _verdict(
         # Only a local file is read here; any other source is reported as not checked.
         sources = config_dict.get("sources") or {}
         names = [n for n in names if (sources.get(n) or {}).get("type") == "file"]
-    scanned: tuple[dict, list[str]] | None = ({"tables": []}, [])
-    failed = capacity = False
+    core: dict = {"tables": []}
+    unmatched: list[str] = []
     if names:
-        policy = parse_pipeline_config(config_dict).pre_scan
-        try:
-            scanned = _scan(config_dict, base_dir, names, policy)
-        except _pass_through():
-            raise
-        except Exception as exc:
-            if _capacity_refusal(exc):
-                raise
-            # The engine wraps a failure as `ScanSourceError` with the class name only.
-            capacity = getattr(exc, "cause_class", None) in _CAPACITY_CLASSES
-            failed = True
-    if capacity:
-        raise MemoryError
-    if failed or scanned is None:
-        raise PreScanFailedError()
-    core, unmatched = scanned
+        core, unmatched = _scan_or_fail(config_dict, base_dir, names)
     verdict = check_unmasked_columns(config_dict, core, report_only=report_only)
     # Fail closed under a block: a table whose names cannot be matched is never judged covered,
     # whatever `on_findings` says. Its finding names the table only (a data-like header is a
