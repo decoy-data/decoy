@@ -4,7 +4,7 @@ Status: current
 
 Part of the roadmap: [ROADMAP.md](../../ROADMAP.md). Path shorthand (`E:`, `C:`, `P:`, vault) is defined there.
 
-Rows keep their number from the pre-split track. A row number or section number that is not in a group file is a closed row (see the [shipped log](../../RECENTLY-SHIPPED.md)) or an old section in the roadmap snapshot of 2026-11-18 (behind the history tag).
+Rows keep their number from the pre-split track. A row number or section number that is not in a group file is a closed row (see the [shipped log](../../RECENTLY-SHIPPED.md) for the last 30 days, or the [log at the history tag](https://github.com/decoy-data/decoy/blob/docs-history-2026-12/docs/RECENTLY-SHIPPED.md) for older ones) or an old section in the roadmap snapshot of 2026-11-18 (behind the history tag).
 
 ## 0.1.0
 
@@ -18,7 +18,7 @@ Engine fast-path gaps close in 0.1.0 (decided 2026-11-22). Every masking strateg
 | CHILD-KEY-RULE | The rule of a foreign key child column must agree with the rule of its parent key (added 2026-12-26 for 0.1.0) | engine | OPEN | engine branch `fix/child-key-rule` | OPTION-VALUES |
 | DATE-SHIFT-PERSON | The dates of one person move together, and a shifted date is never the source date (added 2026-12-27 for 0.1.0). The `hipaa` template groups its dates by patient. HIPAA identifiers provides example masking rules for 21 patient-data columns. Review your data for additional identifiers listed in 45 CFR 164.514(b)(2). It is not a Safe Harbor certification | engine, CLI, web | OPEN | plans on the private tracker | STRATEGY-KEYS |
 
-Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md).
+Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md) for the last 30 days, and older ones in the [log at the history tag](https://github.com/decoy-data/decoy/blob/docs-history-2026-12/docs/RECENTLY-SHIPPED.md).
 
 Row 79 is split (decided 2026-11-22). 0.1.0 holds only the authenticated, versioned vault header and the tamper refusal, because the vault format freezes at 0.1.0. The domain-version object, rotation and remap are row 79b in Later, slot 0.1.2.
 
