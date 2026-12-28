@@ -12,7 +12,7 @@ Decided 2026-12-25: "let's build a roadmap for platform to bring us to V1. first
 triage, then audit and reform roadmap." ([decisions.md](decisions.md)).
 
 Sources: the restart direction, drift measurement and catch-up plan
-([`P:docs/plans/2026-12-14-platform-restart-direction.md`](https://github.com/decoy-data/decoy-platform/blob/main/docs/plans/2026-12-14-platform-restart-direction.md),
+([`P:the `platform-restart-direction` plan (2026-12-14)`](https://github.com/decoy-data/decoy-platform/blob/main/the `platform-restart-direction` plan (2026-12-14)),
 "restart plan" below), the pause record ([`P:docs/PARKED.md`](https://github.com/decoy-data/decoy-platform/blob/main/docs/PARKED.md)),
 the R2 gates ([release-gates.md](release-gates.md)) and the platform file of the corrective backlog
 ([corrective/platform.md](corrective/platform.md)).

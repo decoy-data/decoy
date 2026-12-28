@@ -66,7 +66,6 @@ FILE_PATHS: dict[str, str] = {
 
 _UNREVIEWED = "key shape not reviewed for moves; a move re-keys by review"
 NO_INFERENCE: dict[str, str] = {
-    "docs-dead-paths": "a path named in text that leads nowhere, not a site",
     "root-help-omitted": "a logical command name, not a site",
     "readme-table-omitted": "a logical command name, not a site",
     "kind-canary-pending": "a logical canary name, not a site",

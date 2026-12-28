@@ -6,7 +6,7 @@ exists so far. `decoy run` stores its evidence and run-result records (below), a
 a scan record; sample records arrive in a later release. `decoy library path`, `fsck`, `list`, `show`, `diff` and `ref`
 read, check and name what is there.
 
-Code: `src/decoy/cli/library/`. Plan: `plan/local-record-library:docs/plans/2026-11-05-local-record-library.md`.
+Code: `src/decoy/cli/library/`. Plan: `plan/local-record-library:the `local-record-library` plan (2026-11-05)`.
 
 ## Where the library lives
 

@@ -16,7 +16,7 @@ works, ref updates refuse with `library_lock_unavailable`, and queries parse the
 
 `put` is the only writer under `library/objects/` and `records.encode` is called only here
 (G-LIB-WRITER, tests/sentry/io_policy/test_library_writer.py). Plan sections 4.2, 4.3, 4.5, 4.8
-and 4.9 of `plan/local-record-library:docs/plans/2026-11-05-local-record-library.md`.
+and 4.9 of `plan/local-record-library:the `local-record-library` plan (2026-11-05)`.
 """
 
 from __future__ import annotations

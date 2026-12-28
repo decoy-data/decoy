@@ -18,7 +18,7 @@ Blocks the 0.1.0 release.
 
 Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md).
 
-QA pass 2026-12-07 (record `docs/records/qa-config-2026-12-07.md` on CLI branch `qa/config-2026-12-07`): CFG 11 pass 1 fail, PLAN 11 pass, PROJ 13 pass 1 fail 4 blocked, GATE 13 pass 3 fail 3 blocked. Findings QA-CONFIG-1 to QA-CONFIG-5 are filed. Mac only.
+QA pass 2026-12-07 (record the `qa-config-2026-12-07` record on CLI branch `qa/config-2026-12-07`): CFG 11 pass 1 fail, PLAN 11 pass, PROJ 13 pass 1 fail 4 blocked, GATE 13 pass 3 fail 3 blocked. Findings QA-CONFIG-1 to QA-CONFIG-5 are filed. Mac only.
 
 ## Later (1.x)
 

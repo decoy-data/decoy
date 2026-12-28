@@ -32,7 +32,7 @@ comes from `scripts/dev/docs_history_notes.toml`.
 | `docs/plans/2026-07-24-oom-checker-cli-v1.md` | Plan: OOM checker, CLI-first v1 | 6 | The limits of the capacity check are in the docstring of src/decoy/cli/preflight/__init__.py. The narrow error match is in src/decoy/cli/run/_errors.py. |
 | `docs/plans/2026-09-24-cli-native-packaging-default-on.md` | Phase 3.1: CLI native packaging default-on-when-present | 3 | The native gate and its known gap are in the docstring of src/decoy/_native_gate.py. |
 | `docs/plans/2026-09-30-cli-source-format-dispatch.md` | CLI source reading by declared format (Rust engine program A5a + A5b) | 1 | - |
-| `docs/plans/2026-10-22-cli-distribution-and-packaging-spec.md` | Decoy CLI Distribution and Packaging Spec | 3 | - |
+| `docs/plans/2026-10-22-cli-distribution-and-packaging-spec.md` | Decoy CLI Distribution and Packaging Spec | 1 | - |
 | `docs/plans/2026-10-23-cli-interface-redesign.md` | Decoy CLI interface redesign — pre-release capability audit & command-surface plan | 0 | - |
 | `docs/plans/2026-10-23-cli-redesign-s1-foundations.md` | S1 build plan — Foundations: conventions, deletions, anti-drift | 1 | - |
 | `docs/plans/2026-10-23-cli-redesign-s2-validate-gate.md` | S2 build plan — the `validate` pre-run gate | 0 | - |
@@ -48,12 +48,12 @@ comes from `scripts/dev/docs_history_notes.toml`.
 | `docs/plans/2026-10-30-init-wizard-spec.md` | `decoy init` wizard: design spec | 1 | Kept in `docs/guides/decoy-language/05-checks-and-subsets.md`. |
 | `docs/plans/2026-11-06-validate-always.md` | VALIDATE-ALWAYS: `decoy run` runs the whole `decoy validate` gate first | 4 | The shared gate and its refusal text are in src/decoy/cli/gate/_layers.py. |
 | `docs/plans/2026-11-07-init-wizard.md` | INIT-WIZARD: `decoy init` as a review wizard (CLI roadmap row 32b) | 0 | - |
-| `docs/plans/2026-11-08-init-wizard-phase-1a.md` | INIT-WIZARD Phase 1a: the first `decoy init` wizard (CLI roadmap row 32b) | 1 | - |
+| `docs/plans/2026-11-08-init-wizard-phase-1a.md` | INIT-WIZARD Phase 1a: the first `decoy init` wizard (CLI roadmap row 32b) | 0 | - |
 | `docs/plans/2026-11-19-decoy-language-commands.md` | DECOY-LANG commands: `decoy` reads, formats, converts and writes `.decoy` | 2 | - |
 | `docs/plans/2026-11-19-decoy-language-completion.md` | DECOY-LANG: plan to completion | 4 | - |
 | `docs/plans/2026-11-19-decoy-language-syntax-trial.md` | DECOY-LANG step 0: syntax trial for groups A, B and D | 0 | - |
 | `docs/plans/2026-11-19-decoy-language.md` | DECOY-LANG: a small language for writing Decoy pipelines | 0 | - |
-| `docs/plans/2026-11-20-qa-beta-program.md` | QA-BETA: agent beta testing, a shared corpus and a mechanical oracle for the V1 QA pass | 5 | - |
+| `docs/plans/2026-11-20-qa-beta-program.md` | QA-BETA: agent beta testing, a shared corpus and a mechanical oracle for the V1 QA pass | 4 | - |
 | `docs/plans/2026-11-22-native-missing-warn-c1.md` | NATIVE-MISSING-WARN C1: the CLI prints the engine's native fallback notice | 0 | - |
 | `docs/plans/2026-11-23-dup-freeze-cl4.md` | 24zf DUP-FREEZE CL4: one exit-code owner and one error emitter on the run, demo, fit and scan hot la | 1 | - |
 | `docs/plans/2026-11-23-freeze-output-o2.md` | FREEZE-OUTPUT O2: compressed CSV targets stop storing the staging name and the write time | 0 | - |
@@ -62,16 +62,16 @@ comes from `scripts/dev/docs_history_notes.toml`.
 | `docs/plans/2026-11-28-d6-manifest-display-boundary.md` | D6-manifest redesign: one display boundary for report output (PR #416) | 5 | The URL display rules are in the docstring of src/decoy/safe_url.py. |
 | `docs/plans/2026-12-02-cli-split-preflight.md` | CLI-SPLIT S2: split `cli/preflight.py` into a package | 0 | - |
 | `docs/plans/2026-12-03-94-s0a2.md` | CLI-REL S0a2: build_bundle split and `_rel_inputs` (roadmap row 94) | 0 | - |
-| `docs/plans/2026-12-10-1-1-production-pipelines.md` | Decoy 1.1a: run in production pipelines, the core lanes | 1 | - |
-| `docs/plans/2026-12-10-1-1b-resume.md` | Decoy 1.1b: `decoy run --resume RUN_DIR`, first cut (roadmap row 85, F23 resume, CLI half) | 2 | - |
-| `docs/plans/2026-12-10-1-1c-evidence-sidecar.md` | Decoy 1.1c: the compiled pipeline in run evidence, first cut (LANG-SIDECAR) | 1 | - |
+| `docs/plans/2026-12-10-1-1-production-pipelines.md` | Decoy 1.1a: run in production pipelines, the core lanes | 0 | - |
+| `docs/plans/2026-12-10-1-1b-resume.md` | Decoy 1.1b: `decoy run --resume RUN_DIR`, first cut (roadmap row 85, F23 resume, CLI half) | 0 | - |
+| `docs/plans/2026-12-10-1-1c-evidence-sidecar.md` | Decoy 1.1c: the compiled pipeline in run evidence, first cut (LANG-SIDECAR) | 0 | - |
 | `docs/plans/2026-12-10-1-1d-behavior-version.md` | Decoy 1.1d: BEHAVIOR-VERSION, the key and the contract for its first use | 0 | - |
 | `docs/plans/2026-12-10-1-2a-secret-stores-params.md` | Release 1.2a: secret stores and parameters (rows 83, PIPE-PARAMS with RUN-PARAMS, CLIENT-KEYS parts  | 1 | - |
 | `docs/plans/2026-12-10-release-hygiene.md` | RELEASE-HYGIENE: a clean public main in both repos | 0 | - |
 | `docs/plans/2026-12-16-repo-cleanup.md` | REPO-CLEANUP: branches, rows and docs cleaned before launch | 0 | - |
 | `docs/plans/2026-12-16-synthea-prodsim.md` | SYNTHEA-PRODSIM: Synthea data in the CLI test suite, and a CLI prod-sim harness | 1 | - |
 | `docs/plans/stubs/1-1e-cloud-pipelines.md` | Stub 1.1e: cloud pipelines (roadmap row 64 CLI-CLOUD) | 0 | - |
-| `docs/plans/stubs/1-1f-scan-baselines.md` | Stub 1.1f: a pinned scan baseline and `decoy scan --compare` (roadmap row 29, SCAN-MULTI S3-cli) | 1 | - |
+| `docs/plans/stubs/1-1f-scan-baselines.md` | Stub 1.1f: a pinned scan baseline and `decoy scan --compare` (roadmap row 29, SCAN-MULTI S3-cli) | 0 | - |
 | `docs/plans/stubs/1-2b-token-vault-mac.md` | 1.2b stub: token vault MAC and optional encryption (row TOKEN-VAULT-MAC) | 0 | - |
 | `docs/plans/stubs/1-2c-rotation-and-key-id.md` | 1.2c stub: rotation, remap and the evidence key identifier (row 79b, CLIENT-KEYS part 3) | 0 | - |
 | `docs/plans/stubs/1-2d-evidence-and-signing.md` | 1.2d stub: evidence registry, signed evidence and the crypto inventory (EV-0, row 72) | 0 | - |
@@ -92,7 +92,7 @@ comes from `scripts/dev/docs_history_notes.toml`.
 | `docs/records/2026-11-04-x0a-cli-build.md` | X0a CLI build record (part 1a: ratchet framework and sentry manifest) | 0 | - |
 | `docs/records/2026-11-04-x0a-cli-registry.md` | X0a CLI registry record (part 1b: register the CLI allowlists) | 0 | - |
 | `docs/records/2026-11-06-ci-l1-build.md` | CI-L1a build record (make the CLI main CI green) | 0 | - |
-| `docs/records/2026-11-07-atomic-output-build.md` | ATOMIC-OUTPUT build record (2026-11-07) | 2 | - |
+| `docs/records/2026-11-07-atomic-output-build.md` | ATOMIC-OUTPUT build record (2026-11-07) | 1 | - |
 | `docs/records/2026-11-07-cli-dialect-build.md` | CLI-DIALECT Part C build record (read CSV sources with their declared dialect) | 0 | - |
 | `docs/records/2026-11-07-cli-fmt-a2-build.md` | CLI-FMT Part A2 build record | 0 | - |
 | `docs/records/2026-11-07-cli-fmt-b-build.md` | CLI-FMT Part B build record | 0 | - |
@@ -118,10 +118,10 @@ comes from `scripts/dev/docs_history_notes.toml`.
 | `docs/records/2026-11-10-di-repro/run-output.txt` | data file (txt) | 0 | - |
 | `docs/records/2026-11-10-di-repro/run.sh` | data file (sh) | 0 | - |
 | `docs/records/2026-11-10-di-repro/types_gen.yaml` | data file (yaml) | 0 | - |
-| `docs/records/2026-11-11-f13-5v1-closeout.md` | F13 slice 5-v1 closeout: the CLI mask-secret tests | 1 | - |
+| `docs/records/2026-11-11-f13-5v1-closeout.md` | F13 slice 5-v1 closeout: the CLI mask-secret tests | 0 | - |
 | `docs/records/2026-11-12-ci-l1b-build.md` | CI-L1b build: CLI lane registries and the lane sentry | 0 | - |
 | `docs/records/2026-11-12-duplication-census/README.md` | Census: duplicated code and uncentralized cross-cutting concerns (engine and CLI) | 0 | - |
-| `docs/records/2026-11-12-duplication-census/REMEDIATION.md` | Remediation report: duplicated code and uncentralized concerns (engine and CLI) | 2 | - |
+| `docs/records/2026-11-12-duplication-census/REMEDIATION.md` | Remediation report: duplicated code and uncentralized concerns (engine and CLI) | 1 | - |
 | `docs/records/2026-11-12-duplication-census/census.py` | data file (py) | 0 | - |
 | `docs/records/2026-11-12-duplication-census/cli.md` | CLI duplication and cross-cutting census: triage | 0 | - |
 | `docs/records/2026-11-12-duplication-census/engine-clones.md` | Engine duplication census: triage | 0 | - |
@@ -131,14 +131,14 @@ comes from `scripts/dev/docs_history_notes.toml`.
 | `docs/records/2026-11-12-f30-c1b-build.md` | F30 C1b build record (2026-11-12) | 0 | - |
 | `docs/records/2026-11-14-config-explicit-c1a-build.md` | CONFIG-EXPLICIT C1a build record (2026-11-14) | 0 | - |
 | `docs/records/2026-11-14-qa-readiness-map.md` | V1 QA readiness map: engine QA sections against the roadmap | 0 | - |
-| `docs/records/2026-11-15-proportionality-audit/REMEDIATION.md` | Remediation report: over-built code, tests and docs (engine and CLI) | 3 | - |
+| `docs/records/2026-11-15-proportionality-audit/REMEDIATION.md` | Remediation report: over-built code, tests and docs (engine and CLI) | 0 | - |
 | `docs/records/2026-11-18-1.0-scope-triage.md` | 1.0 scope triage (2026-11-18): what blocks 1.0 and what moves to 1.x | 0 | - |
-| `docs/records/2026-11-18-win-lane.md` | Windows proof lane on the Dell (WIN-RUN) | 2 | - |
+| `docs/records/2026-11-18-win-lane.md` | Windows proof lane on the Dell (WIN-RUN) | 1 | - |
 | `docs/records/2026-11-19-decoy-language-agent-trial.md` | Decoy language agent trial (milestone 6) | 0 | - |
 | `docs/records/2026-11-21-engine-clean-architecture-review.md` | Engine clean-architecture review (2026-11-21) | 1 | - |
 | `docs/records/2026-11-26-cli-par-s1-build.md` | CLI-PAR S1 build record | 0 | - |
-| `docs/records/2026-12-08-run-stream-m1.md` | RUN-STREAM M1: how far `decoy run` streams, and what it costs | 3 | Kept in `docs/benchmarks.md` in the engine repository. |
-| `docs/records/2026-12-09-run-stream-m1-native.md` | RUN-STREAM M1 native cells: Mac mini with a healthy companion | 3 | Kept in `docs/benchmarks.md` in the engine repository. |
+| `docs/records/2026-12-08-run-stream-m1.md` | RUN-STREAM M1: how far `decoy run` streams, and what it costs | 1 | Kept in `docs/benchmarks.md` in the engine repository. |
+| `docs/records/2026-12-09-run-stream-m1-native.md` | RUN-STREAM M1 native cells: Mac mini with a healthy companion | 1 | Kept in `docs/benchmarks.md` in the engine repository. |
 | `docs/records/2026-12-09-seed-and-mask-key.md` | The seed and the mask key: one thing to learn for masking (2026-12-09) | 2 | Kept in `docs/roadmap/decisions.md`. |
 | `docs/records/2026-12-10-enterprise-readiness-reconciliation.md` | Enterprise readiness after 1.5: reconciliation with the roadmap (2026-12-10) | 2 | - |
 | `docs/records/2026-12-11-standard-run-8c32g.json` | data file (json) | 0 | - |

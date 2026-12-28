@@ -7,7 +7,7 @@ ext4 documentation on rename and fsync; `os.replace` as the successor to the dep
 `atomic_write` context manager is the shape of `staged_local_target`; the engine's
 `fileaccess.write_private` recipe, mirrored without its file-access policy so it runs on Windows.
 Creation and every mode change live in `_private_file`, the one module Windows ACLs will change.
-Local plan: `plan/local-record-library:docs/plans/2026-11-05-local-record-library.md` section 4.9.
+Local plan: `plan/local-record-library:the `local-record-library` plan (2026-11-05)` section 4.9.
 
 Rules this module owns (tests/sentry/test_atomic_writer.py fails when `os.replace`,
 `os.rename`, `os.link` or `tempfile.mkstemp` appear elsewhere in `src/decoy/` outside its
