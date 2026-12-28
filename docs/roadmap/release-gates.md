@@ -21,8 +21,8 @@ R1 ships as 0.1.0: see [release names](../ROADMAP.md#release-names).
   read, not run. 20.1 is overstated ([findings-register.md](findings-register.md)).
 - **R1-c** signing key and license review (maintainer and counsel); needed for the first signed
   release, not before. Engine, native companion and CLI are FSL-1.1-ALv2 (decided
-  2026-11-10); counsel confirms the licensor entity (Decoy Labs LLC is a placeholder until
-  the LLC is formed) and a contributor license agreement. Platform `LICENSE-COMMERCIAL.md`, decoy-web
+  2026-11-10), and the licensor is Cameron Keeperman (decided 2026-12-27). Still open: counsel
+  confirms a contributor license agreement. Platform `LICENSE-COMMERCIAL.md`, decoy-web
   no LICENSE file.
 - **R1 gate:** canonical CLI release smoke with recorded runs (G3: `smoke-log.md` had no green runs);
   a filled `release-readiness.md` instance; claims and license checkpoint; docs honesty; local gates

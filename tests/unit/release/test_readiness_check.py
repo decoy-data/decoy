@@ -400,6 +400,15 @@ def test_release_mode_refuses_counsel_markers_and_licensor_mismatch(capsys, env)
     assert code == 0, out
 
 
+def test_the_license_files_of_this_repo_name_the_decided_licensor():
+    """The real files, not a fixture: one name (decided 2026-12-27), and no earlier one left over."""
+    name = "Cameron Keeperman"
+    found = rc.check_legal({"licensor": name}, "", {"cli": ROOT})
+    assert [f for f in found if "licensor" in f[1]] == []
+    for file in ("LICENSE.md", "NOTICE", "LICENSING.md", "TRADEMARKS.md"):
+        assert name in (ROOT / file).read_text(encoding="utf-8"), file
+
+
 def test_licensor_mismatch_and_blank_licensor(capsys, env):
     _, cli, engine, _ = env
     (cli / "NOTICE").write_text("Copyright 2026 Decoy Labs LLC\n")
