@@ -1,4 +1,5 @@
 Status: plan
+Tracks: NO-INFER-FIT (docs/roadmap/groups/generate.md)
 
 # NO-INFER-FIT: `decoy fit` reads declared column types
 
