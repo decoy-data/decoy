@@ -88,10 +88,11 @@ def test_a_value_past_the_last_name_is_refused(
     assert not dp_frames
 
 
+@needs_width_check
 def test_a_wide_record_at_the_start_of_a_chunk_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """There engine 0.28.24 drops the value with a warning, and a sampled fit reads the file once."""
+    """Engine 0.28.24 drops the value there without a word, and a sampled fit reads the file once."""
     monkeypatch.setattr("decoy.cli.gen._fit._COUNT_CHUNK", 20)
     out = tmp_path / "snap.json"
     result = _fit(_csv(tmp_path / "wide.csv", ",CANARY", 40), out, "--rows", "10")
