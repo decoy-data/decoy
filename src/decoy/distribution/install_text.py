@@ -100,59 +100,85 @@ def install_failed() -> SafeText:
     return _typed(SafeText.const("the upgrade failed and the installed runtime is unchanged"))
 
 
-def download_failed(status: int | None, *, pinned: bool) -> tuple[SafeText, str]:
-    """The text and the code of a release file that could not be downloaded. `status` is the
-    HTTP status, or None when the connection failed; `pinned` is true for `--version`."""
+def download_failed(
+    asked: str, status: int | None, *, pinned: bool, unreadable: bool
+) -> tuple[SafeText, str]:
+    """The text and the code of a file `decoy upgrade` needs and did not get.
+
+    `asked` is `document`, `document_signature`, `bundle` or `bundle_signature`. `status` is
+    the HTTP status, or None when the connection failed. `pinned` is true for `--version`.
+    `unreadable` is a signature that arrived but cannot be read.
+    """
     from decoy_engine.safe_output import SafeText
 
-    if status == 404 and pinned:
-        code, text = (
-            "upgrade_version_not_found",
+    document = asked.startswith("document")
+    if asked.endswith("signature") and (unreadable or status == 404):
+        code = TrustCode.SIGNATURE_INVALID.value
+        text = (
             SafeText.const(
-                "that version was not found on the download server. Check the version number, or "
-                "run `decoy upgrade` to get the latest release. The installed version is unchanged."
-            ),
+                "the version-document signature is missing or cannot be read -- refusing. "
+                "The installed version is unchanged."
+            )
+            if document
+            else SafeText.const(
+                "the bundle signature is missing or cannot be read -- refusing. "
+                "The installed version is unchanged."
+            )
+        )
+    elif status == 404 and document:
+        code = "upgrade_endpoint_unreachable"
+        text = SafeText.const(
+            "the version document was not found on the server. Check any mirror you set and run "
+            "`decoy upgrade` again later. The installed version is unchanged."
+        )
+    elif status == 404 and pinned:
+        code = "upgrade_version_not_found"
+        text = SafeText.const(
+            "that version was not found on the download server. Check the version number, or "
+            "run `decoy upgrade` to get the latest release. The installed version is unchanged."
         )
     elif status == 404:
-        code, text = (
-            "upgrade_version_not_found",
-            SafeText.const(
-                "the latest release was not found on the download server. Run `decoy upgrade` again "
-                "later. The installed version is unchanged."
-            ),
+        code = "upgrade_version_not_found"
+        text = SafeText.const(
+            "the latest release was not found on the download server. Run `decoy upgrade` again "
+            "later. The installed version is unchanged."
+        )
+    elif status == 403 and pinned and not document:
+        code = "upgrade_download_refused"
+        text = SafeText.const(
+            "the download server refused the request (HTTP 403). The version may not be there: "
+            "check the version number, and any proxy or mirror you set. "
+            "The installed version is unchanged."
         )
     elif status == 403:
-        code, text = (
-            "upgrade_download_refused",
-            SafeText.const(
-                "the download server refused the request (HTTP 403). The version may not be there: "
-                "check the version number, and any proxy or mirror you set. "
-                "The installed version is unchanged."
-            ),
+        code = "upgrade_download_refused"
+        text = SafeText.const(
+            "the download server refused the request (HTTP 403). Check any proxy or mirror you "
+            "set. The installed version is unchanged."
         )
-    elif status is not None and status >= 500:
-        code, text = (
-            "upgrade_server_error",
-            SafeText.const(
-                "the download server answered with a server error. Run `decoy upgrade` again later. "
-                "The installed version is unchanged."
-            ),
+    elif status is not None and 500 <= status <= 599:
+        code = "upgrade_server_error"
+        text = SafeText.const(
+            "the download server answered with a server error. Run `decoy upgrade` again later. "
+            "The installed version is unchanged."
+        )
+    elif status is None and document:
+        code = "upgrade_endpoint_unreachable"
+        text = SafeText.const(
+            "could not reach the version endpoint. Check the network and run `decoy upgrade` "
+            "again. The installed version is unchanged."
         )
     elif status is None:
-        code, text = (
-            "upgrade_connection_lost",
-            SafeText.const(
-                "the connection to the download server failed or was cut. Check the network and run "
-                "`decoy upgrade` again. The installed version is unchanged."
-            ),
+        code = "upgrade_connection_lost"
+        text = SafeText.const(
+            "the connection to the download server failed or was cut. Check the network and run "
+            "`decoy upgrade` again. The installed version is unchanged."
         )
     else:
-        code, text = (
-            "upgrade_download_failed",
-            SafeText.const(
-                "the release could not be downloaded. Check any proxy or mirror you set and run "
-                "`decoy upgrade` again. The installed version is unchanged."
-            ),
+        code = "upgrade_download_failed"
+        text = SafeText.const(
+            "the download failed. Check any proxy or mirror you set and run `decoy upgrade` "
+            "again. The installed version is unchanged."
         )
     return _typed(text), code
 
