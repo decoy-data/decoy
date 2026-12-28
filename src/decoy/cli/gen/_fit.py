@@ -123,10 +123,10 @@ def _header_is_data_text() -> SafeText:
 def _header_looks_like_data(source: Path) -> bool:
     """Whether `decoy scan` and `decoy init` would warn that row 1 of `source` is data. The column
     names become keys of the snapshot, so a value there would be published."""
+    from decoy_engine.reasons.warning import SCAN_HEADER_SUSPECT
+
     from decoy.cli._sources import csv_file_source, scan_prepared_sources
     from decoy.cli.scanning import scan_descriptors
-
-    from decoy_engine.reasons.warning import SCAN_HEADER_SUSPECT
 
     declared = csv_file_source(source.resolve(), has_header=True)
     prepared = scan_prepared_sources({"sources": {"data": declared}}, base_dir=Path.cwd())
