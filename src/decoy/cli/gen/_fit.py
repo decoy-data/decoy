@@ -108,6 +108,34 @@ def csv_changed_text() -> SafeText:
     )
 
 
+def _header_is_data_text() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "the first row of the CSV looks like data, not column names. The first row is read "
+            "as the column names: add a header row, then run the command again."
+        ),
+    )
+
+
+def _header_looks_like_data(source: Path) -> bool:
+    """Whether `decoy scan` and `decoy init` would warn that row 1 of `source` is data. The column
+    names become keys of the snapshot, so a value there would be published."""
+    from decoy.cli._sources import csv_file_source, scan_prepared_sources
+    from decoy.cli.scanning import scan_descriptors
+
+    declared = csv_file_source(source.resolve(), has_header=True)
+    prepared = scan_prepared_sources({"sources": {"data": declared}}, base_dir=Path.cwd())
+    scanned = scan_descriptors(prepared, rows=1, strategy="head", integrity=False).core
+    return any(
+        warning["code"] == "scan_header_suspect"
+        for table in scanned["tables"]
+        for warning in table["warnings"]
+    )
+
+
 def _missing_columns_text(flag: str) -> SafeText:
     """`<flag> column(s) not in the CSV.` The flag is one of this file's two literals. The
     rejected names came from the command line and are not echoed."""
@@ -311,6 +339,7 @@ def fit_exact_snapshot(
     kept_rows: list[list[Any]] = []
     sample_header: list[Any] = []
     read_failed = False
+    header_is_data = False
     for phase in ("count", "select"):
         if phase == "select":
             if rows_total <= row_limit:
@@ -319,6 +348,8 @@ def fit_exact_snapshot(
             seen = 0
         try:
             with strict_csv():
+                if phase == "count":
+                    header_is_data = _header_looks_like_data(source)
                 for chunk in read_fit_csv(
                     source,
                     chunksize=_COUNT_CHUNK,
@@ -340,13 +371,16 @@ def fit_exact_snapshot(
             read_failed = True
         if read_failed:
             raise unreadable()
+        if header_is_data:
+            raise FitSourceError(_header_is_data_text(), "fit_header_looks_like_data")
     read_target: Any = source
     if kept is not None:
         if seen != rows_total:
             raise FitSourceError(csv_changed_text(), "fit_source_changed")
         # The sampled records as CSV text, parsed below exactly as if they were the file.
         sample_text = io.StringIO()
-        sample_writer = csv.writer(sample_text, lineterminator="\n")
+        # Every field quoted: a bare carriage return in a cell would end the record on re-read.
+        sample_writer = csv.writer(sample_text, lineterminator="\n", quoting=csv.QUOTE_ALL)
         sample_writer.writerow(sample_header)
         sample_writer.writerows(kept_rows)
         sample_text.seek(0)
@@ -384,6 +418,8 @@ def fit_exact_snapshot(
         read_failed = True
     if read_failed:
         raise unreadable()
+    if kept is not None and len(df) != len(kept_rows):
+        raise FitSourceError(csv_changed_text(), "fit_source_changed")
 
     missing = [c for c in parse_dates if c not in df.columns]
     if missing:

@@ -81,6 +81,22 @@ def source_mismatch_text(source: str, declared: str) -> SafeText:
     )
 
 
+def _take_value_checks(report: dict, typed: dict) -> None:
+    """Put the foreign key and policy findings of the typed comparison into `report` and count
+    the severities again."""
+    from decoy_engine.verification.postmask import severity_counts
+
+    for bucket in ("fk_preservation", "policy_validation"):
+        report[bucket] = typed[bucket]
+    found = (
+        finding["severity"]
+        for bucket in ("residual_pii", "fk_preservation", "policy_validation")
+        for finding in report[bucket]
+    )
+    counts = ("pass_count", "warning_count", "fail_count", "error_count")
+    report.update(zip(counts, severity_counts(found), strict=True))
+
+
 def _integrity(
     masked: Path = typer.Argument(
         ...,
@@ -138,9 +154,10 @@ def _integrity(
 
     Runs the three post-mask check buckets (residual_pii, fk_preservation,
     policy_validation) that `post_scan: {integrity: true}` runs inside a
-    pipeline; this verb runs the same checks standalone. Both files are read
-    as text, as `decoy run` reads them. The residual PII check can use the
-    source to grade what its detectors find. With --config
+    pipeline; this verb runs the same checks standalone. The detectors read
+    both files as text, as `decoy run` does; with --config the policy check
+    compares values, so `01` and `1` are the same. The residual PII check can
+    use the source to grade what its detectors find. With --config
     it also compares the masked columns of the config's first table with the
     source, row by row: an unchanged cell under redact fails, under another
     masking strategy it warns. Redact on a composite column, with a `when`
@@ -237,6 +254,16 @@ def _integrity(
         )
         report["config_sha256"] = config_sha
         if config_path is not None:
+            # The value checks compare typed cells, so `01` and `1` are one value; only the
+            # detectors need the text.
+            typed = run_post_mask(
+                source_frames={
+                    table_name: read_report_source(source, config_dict, source_dir, gated)
+                },
+                output_frames={table_name: read_report_source(masked, {}, Path.cwd())},
+                config=config_dict,
+            )
+            _take_value_checks(report, typed)
             unmasked = source_identity_findings(
                 {str(name): source_df[name].tolist() for name in source_df.columns},
                 {str(name): masked_df[name].tolist() for name in masked_df.columns},

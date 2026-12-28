@@ -339,3 +339,79 @@ def test_fit_reads_a_cell_with_a_very_long_exponent(
     assert result.returncode == 0, result.returncode
     assert "Traceback" not in result.stderr
     assert "code" in json.loads(out.read_text())["columns"]
+
+
+def test_sampled_fit_keeps_each_cell_in_its_column(tmp_path: Path) -> None:
+    values = _values(KINDS["ssn_zero"][1])
+    source = tmp_path / "t.csv"
+    records = [f'r{i},"left\rright",{values[i % PEOPLE]}' for i in range(40)]
+    source.write_bytes(("row,note,ssn\n" + "\n".join(records) + "\n").encode())
+    out = tmp_path / "snapshot.json"
+
+    result = runner.invoke(app, ["fit", str(source), "-o", str(out), "--rows", "20", "--json"])
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["rows_used"] == 20
+    columns = json.loads(out.read_text())["columns"]
+    assert [(n, c["non_null_count"]) for n, c in columns.items()] == [
+        ("row", 20),
+        ("note", 20),
+        ("ssn", 20),
+    ]
+    _no_value_in(out.read_text() + result.stdout + result.stderr, values, tmp_path)
+
+
+@pytest.mark.parametrize(
+    "command", [["fit"], ["init", "--preset", "generate"]], ids=["fit", "init_generate"]
+)
+def test_fit_refuses_a_first_row_that_looks_like_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: list[str]
+) -> None:
+    values = _values(KINDS["ssn_zero"][1])
+    source = tmp_path / "t.csv"
+    source.write_text("\n".join(values) + "\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    result = runner.invoke(app, [*command, str(source)])
+
+    assert result.exit_code == 1, result.output
+    assert "header row" in " ".join(result.output.split())
+    assert [p.name for p in tmp_path.iterdir()] == ["t.csv"]
+    _no_value_in(result.stdout + result.stderr, values, tmp_path)
+
+
+def test_integrity_compares_a_masked_column_by_value_too(tmp_path: Path) -> None:
+    source = tmp_path / "t.csv"
+    _write(source, "code", ["01", "02"])
+    masked = tmp_path / "m.csv"
+    _write(masked, "code", ["1", "2"])
+    config = tmp_path / "pipeline.yaml"
+    config.write_text(
+        """version: 2
+global_settings: {seed: 1}
+sources:
+  t: {type: file, format: csv, path: t.csv, has_header: true}
+targets:
+  t: {type: file, format: csv, path: out/t.csv}
+tables:
+  - name: t
+    columns:
+      - {name: row, strategy: passthrough}
+      - {name: code, strategy: redact}
+""",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        [
+            *("report", "integrity", str(masked), "--source", str(source)),
+            *("--config", str(config), "--allow-source-mismatch", "--json"),
+        ],
+    )
+
+    assert result.exit_code == EXIT_FINDINGS, result.output
+    report = json.loads(result.stdout)["report"]
+    (code,) = [f for f in report["policy_validation"] if f["column"] == "code"]
+    assert (code["bytes_identical"], code["severity"]) == (True, "fail")
+    assert report["fail_count"] == 1

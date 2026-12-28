@@ -1902,9 +1902,10 @@ Verify a masked file&#x27;s integrity against its pre-mask source.
 
 Runs the three post-mask check buckets (residual_pii, fk_preservation,
 policy_validation) that `post_scan: {integrity: true}` runs inside a
-pipeline; this verb runs the same checks standalone. Both files are read
-as text, as `decoy run` reads them. The residual PII check can use the
-source to grade what its detectors find. With --config
+pipeline; this verb runs the same checks standalone. The detectors read
+both files as text, as `decoy run` does; with --config the policy check
+compares values, so `01` and `1` are the same. The residual PII check can
+use the source to grade what its detectors find. With --config
 it also compares the masked columns of the config&#x27;s first table with the
 source, row by row: an unchanged cell under redact fails, under another
 masking strategy it warns. Redact on a composite column, with a `when`
