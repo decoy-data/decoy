@@ -161,6 +161,11 @@ def _pre_scan_fact(verdict: PreScanVerdictView) -> str:
     return verdict.status if not found else f"{verdict.status} ({found} unmasked)"
 
 
+def _pre_scan_worth_a_line(ctx: RunContext) -> bool:
+    """A config without a `pre_scan` block says nothing on the card when nothing is found."""
+    return ctx._pre_scan.status != "passed" or isinstance(ctx.config_dict.get("pre_scan"), dict)
+
+
 def _generation_route(metrics: dict) -> dict | None:
     """The engine's `generation_route` block, or None when it is absent or not well formed.
 
@@ -304,7 +309,7 @@ def finish(ctx: RunContext, disclosure: Disclosure) -> None:
         facts.extend(ctx.layout.summary_facts(outputs=outputs_shown(ctx)))
     if _warnings:
         facts.append(("Warnings", str(len(_warnings))))
-    if ctx._pre_scan is not None:
+    if ctx._pre_scan is not None and _pre_scan_worth_a_line(ctx):
         facts.append(("Pre-scan", _pre_scan_fact(ctx._pre_scan)))
     if checks is not None:
         facts.append(("Checks", check_results.summary(checks)))

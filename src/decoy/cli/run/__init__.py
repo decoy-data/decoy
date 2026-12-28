@@ -24,7 +24,12 @@ from decoy.cli.io import resolve_path as _resolve_path
 from decoy.cli.run import _flow
 from decoy.cli.run._context import DEFAULT_CHUNK_SIZE, Mode, NotifyOn, RunContext
 from decoy.cli.run._execute import _load_sources_from_config, check_before_read
-from decoy.cli.run._pre_scan import PreScanModelRefused, check_pre_scan, finding_line
+from decoy.cli.run._pre_scan import (
+    PreScanModelRefused,
+    check_pre_scan,
+    finding_line,
+    pre_scan_member,
+)
 from decoy.cli.run._prepare import _has_kind
 from decoy.cli.run._vault import vault_write_failed_text
 from decoy.ui.output import setup_output
@@ -40,6 +45,7 @@ __all__ = [
     "check_before_read",
     "check_pre_scan",
     "finding_line",
+    "pre_scan_member",
     "run",
     "vault_write_failed_text",
 ]
@@ -62,9 +68,11 @@ Examples:
     Prints the rows and writes nothing.
 
   decoy run pipeline.yaml
-    A pipeline with a `pre_scan` block (`scan before(...)` in .decoy) scans the
-    sources first. Under `on_findings: fail`, a flagged column that is not
-    masked stops the run with exit 4 before any masked output is published.
+    Before masking, the run reads the first 10,000 rows of each local source
+    file and names the sensitive-looking columns that stay unmasked. It only
+    reports. With a `pre_scan` block (`scan before(...)` in .decoy) and
+    `on_findings: fail`, such a column stops the run with exit 4 before any
+    masked output is published.
 
   decoy run pipeline.yaml --json
     Suppress chrome and emit a structured result for scripting.
