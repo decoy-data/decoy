@@ -41,6 +41,9 @@
   "global_settings": {
    "engine": "decoy_engine.plan:compile_plan"
   },
+  "global_settings.behavior_version": {
+   "engine": "decoy_engine.behavior:resolve"
+  },
   "global_settings.dp": {
    "engine": "decoy_engine.plan:compile_plan",
    "scope": "package",
@@ -244,7 +247,9 @@
    }
   },
   "pre_scan.on_findings": {
-   "engine": "decoy_engine.profiling:evaluate_pre_scan"
+   "engine": "decoy_engine.profiling:evaluate_pre_scan",
+   "scope": "package",
+   "via": "decoy_engine.profiling.pre_scan._check:_evaluate"
   }
  }
 }
