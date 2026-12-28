@@ -344,7 +344,7 @@ def test_fit_reads_a_cell_with_a_very_long_exponent(
 def test_sampled_fit_keeps_each_cell_in_its_column(tmp_path: Path) -> None:
     values = _values(KINDS["ssn_zero"][1])
     source = tmp_path / "t.csv"
-    records = [f'r{i},"left\rright",{values[i % PEOPLE]}' for i in range(40)]
+    records = [f'r{i},"left\r\nright, ""q""",{values[i % PEOPLE]}' for i in range(40)]
     source.write_bytes(("row,note,ssn\n" + "\n".join(records) + "\n").encode())
     out = tmp_path / "snapshot.json"
 
@@ -361,6 +361,22 @@ def test_sampled_fit_keeps_each_cell_in_its_column(tmp_path: Path) -> None:
     _no_value_in(out.read_text() + result.stdout + result.stderr, values, tmp_path)
 
 
+@pytest.mark.parametrize("extra", [[], ["--rows", "20"]], ids=["whole", "sampled"])
+def test_fit_refuses_a_lone_carriage_return_as_scan_does(tmp_path: Path, extra: list[str]) -> None:
+    values = _values(KINDS["ssn_zero"][1])
+    source = tmp_path / "t.csv"
+    records = [f'r{i},"left\rright",{values[i % PEOPLE]}' for i in range(40)]
+    source.write_bytes(("row,note,ssn\n" + "\n".join(records) + "\n").encode())
+    out = tmp_path / "snapshot.json"
+
+    result = runner.invoke(app, ["fit", str(source), "-o", str(out), "--json", *extra])
+
+    assert result.exit_code == 1, result.output
+    assert json.loads(result.stdout)["code"] == "source_file.lone_cr"
+    assert not out.exists()
+    _no_value_in(result.stdout + result.stderr, values, tmp_path)
+
+
 @pytest.mark.parametrize(
     "command", [["fit"], ["init", "--preset", "generate"]], ids=["fit", "init_generate"]
 )
@@ -372,7 +388,9 @@ def test_fit_refuses_a_first_row_that_looks_like_data(
     source.write_text("\n".join(values) + "\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
 
-    result = runner.invoke(app, [*command, str(source)])
+    out = ["-o", "out.yaml" if command[0] == "init" else "out.json"]
+
+    result = runner.invoke(app, [*command, str(source), *out])
 
     assert result.exit_code == 1, result.output
     assert "header row" in " ".join(result.output.split())

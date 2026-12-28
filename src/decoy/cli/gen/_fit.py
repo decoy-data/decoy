@@ -126,11 +126,13 @@ def _header_looks_like_data(source: Path) -> bool:
     from decoy.cli._sources import csv_file_source, scan_prepared_sources
     from decoy.cli.scanning import scan_descriptors
 
+    from decoy_engine.reasons.warning import SCAN_HEADER_SUSPECT
+
     declared = csv_file_source(source.resolve(), has_header=True)
     prepared = scan_prepared_sources({"sources": {"data": declared}}, base_dir=Path.cwd())
     scanned = scan_descriptors(prepared, rows=1, strategy="head", integrity=False).core
     return any(
-        warning["code"] == "scan_header_suspect"
+        warning["code"] == str(SCAN_HEADER_SUSPECT)
         for table in scanned["tables"]
         for warning in table["warnings"]
     )
@@ -311,7 +313,7 @@ def fit_exact_snapshot(
         if bad_bins is not None:  # raised outside the except block: no exception context
             raise bad_bins
     import numpy as np
-    from decoy_engine import distribution_snapshot_document
+    from decoy_engine import PipelineValidationError, distribution_snapshot_document
     from decoy_engine.quality.snapshot import DEFAULT_CONTINGENCY_TOP_K, DistributionSnapshotError
     from decoy_engine.reasons.quality import (
         CONTINGENCY_TOP_K_INVALID,
@@ -340,6 +342,7 @@ def fit_exact_snapshot(
     sample_header: list[Any] = []
     read_failed = False
     header_is_data = False
+    refused: FitSourceError | None = None  # the engine's own refusal of the file, value-free
     for phase in ("count", "select"):
         if phase == "select":
             if rows_total <= row_limit:
@@ -367,8 +370,12 @@ def fit_exact_snapshot(
                     picked = chunk.iloc[kept[lo:hi] - seen]
                     kept_rows.extend(picked.fillna("").to_numpy().tolist())
                     seen += len(chunk)
+        except PipelineValidationError as exc:
+            refused = FitSourceError(failure_text(exc), exc.code)
         except Exception:
             read_failed = True
+        if refused is not None:  # raised outside the except block: no exception context
+            raise refused
         if read_failed:
             raise unreadable()
         if header_is_data:
