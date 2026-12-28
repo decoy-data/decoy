@@ -306,7 +306,7 @@ _PYARROW_PARQUET = {
     "read_metadata",
 }
 _PYARROW_DATASET = {"dataset", "parquet_dataset"}
-_ENGINE = {"read_csv_source", "read_fixed_width", "resolve_csv_dialect"}
+_ENGINE = {"read_csv_source", "read_csv_bytes", "read_fixed_width", "resolve_csv_dialect"}
 
 
 def is_raw_reader(package: str, name: str) -> bool:

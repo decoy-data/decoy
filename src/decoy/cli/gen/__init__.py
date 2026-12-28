@@ -11,7 +11,9 @@ from decoy.cli.gen._fit import (
     fit_exact_snapshot,
     parse_joint_pairs,
     read_fit_csv,
+    read_fit_lexemes,
     strict_csv,
+    unreadable_error,
     unreadable_text,
 )
 from decoy.cli.gen._preview import (
@@ -40,6 +42,7 @@ __all__ = [
     "generation_info",
     "parse_joint_pairs",
     "read_fit_csv",
+    "read_fit_lexemes",
     "refusal",
     "render_preview",
     "sample_tables",
@@ -47,5 +50,6 @@ __all__ = [
     "scale_row_counts",
     "strict_csv",
     "type_entries",
+    "unreadable_error",
     "unreadable_text",
 ]

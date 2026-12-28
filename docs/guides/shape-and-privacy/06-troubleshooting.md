@@ -35,6 +35,15 @@ no longer match the ones that were checked. Run the command again.
 `could not read <file> as a CSV.` The text never repeats the parser's message,
 because that message can quote a cell. Check the file's encoding and quoting.
 
+`fit` reads the file by the rules of `decoy run`. When the content is the reason,
+the text also says which rule, and `--json` gives its code:
+
+| Code | What to do |
+|---|---|
+| `source_file.column_count_mismatch` | A record has more fields than the header. Put quotes around a value that holds a comma, or name every column in the header. |
+| `source_file.lone_cr` | A carriage return stands alone in the file. Save the file with LF or CRLF line ends. |
+| `source_file.nul_byte` | The file holds a NUL byte. Export it again as text. |
+
 ### `dp_columns_omitted`
 
 ```text

@@ -31,13 +31,14 @@ def test_the_text_read_is_chunked(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(_fit, "read_fit_csv", spy)
     _fit.fit_exact_snapshot(src, row_limit=1000)
 
-    # The row-count pass also reads text, but only the first column (`usecols`); the code scan
-    # reads every column and so is the one that must not return a whole frame.
-    scans = [c for c in calls if c.get("dtype") is str and "usecols" not in c]
-    assert len(scans) == 1
-    chunksize = scans[0].get("chunksize")
-    assert isinstance(chunksize, int)
-    assert chunksize > 0
+    # The row-count pass also reads text, but only the first column. The code scan and the read of
+    # the code columns see every column, so they must not return a whole frame.
+    scans = [c for c in calls if "nrows" not in c and "columns" not in c]
+    assert len(scans) == 2
+    for scan in scans:
+        chunksize = scan.get("chunksize")
+        assert isinstance(chunksize, int)
+        assert chunksize > 0
 
 
 @pytest.mark.parametrize("size", [1, 2, 3, 100])

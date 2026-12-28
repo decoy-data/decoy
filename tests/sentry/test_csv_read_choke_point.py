@@ -10,7 +10,7 @@ spelling (`pd.read_csv`, `from pandas import read_csv`, an `import ... as` alias
 - `pyarrow.dataset`: `dataset`, `parquet_dataset`;
 - `pyarrow.parquet` (and its `core` submodule): `read_table`, `read_pandas`, `ParquetFile`, `ParquetDataset`,
   `read_schema`, `read_metadata`;
-- `decoy_engine`: `read_csv_source`, `read_fixed_width` and `resolve_csv_dialect` (the names-file
+- `decoy_engine`: `read_csv_source`, `read_csv_bytes`, `read_fixed_width` and `resolve_csv_dialect` (the names-file
   read sits inside it, so it is called only where `column_names_file` is resolved).
 
 A call outside `cli/_sources.py` fails unless its (file, enclosing function) is in ALLOWLIST with
@@ -64,7 +64,7 @@ def _owns_csv(package: str, name: str) -> bool:
         return True
     if name in {"read_table", "read_fwf"}:
         return top == "pandas"
-    return top == "decoy_engine" and name == "read_csv_source"
+    return top == "decoy_engine" and name in {"read_csv_source", "read_csv_bytes"}
 
 
 def read_sites(source: str) -> list[tuple[int, str]]:
@@ -88,9 +88,8 @@ def _extra(found: dict[tuple[str, str], int]) -> dict[tuple[str, str], int]:
 
 
 def test_allowlist_is_pinned_at_its_target() -> None:
-    """BD-C1: the one allowed reader takes a caller-named file with its own parse flags, so it
-    cannot move to `read_csv_frame` (a declared source)."""
-    assert set(_allowed()) == {("cli/gen/_fit.py", "read_fit_csv")}
+    """No CSV read stays outside: `decoy fit` reads through `read_csv_frame` too."""
+    assert set(_allowed()) == set()
 
 
 def test_a_seeded_direct_read_is_rejected(tmp_path: Path) -> None:
@@ -118,11 +117,15 @@ def test_allowlist_has_reasons_and_unique_identities() -> None:
     assert all(len(a.reason) >= 15 for a in ALLOWLIST)
 
 
-# The callers of `cli/gen/_fit.py::read_fit_csv`, pinned by (file, function). The allowlist above
-# covers the one pandas call inside it; this pins who may reach that call.
+# The callers of `cli/gen/_fit.py::read_fit_csv`, pinned by (file, function): the fit path adds
+# a check of its own to the read, so no other command may take it for the general one.
 FIT_READER = "read_fit_csv"
 FIT_READER_CALLERS = frozenset(
-    {("cli/fit/_command.py", "fit"), ("cli/gen/_fit.py", "fit_exact_snapshot")}
+    {
+        ("cli/fit/_command.py", "fit"),
+        ("cli/gen/_fit.py", "fit_exact_snapshot"),
+        ("cli/gen/_fit.py", "read_fit_frame"),
+    }
 )
 
 
@@ -187,7 +190,7 @@ def test_a_third_read_fit_csv_caller_is_red(tmp_path: Path) -> None:
 def test_the_choke_point_reads_through_the_engine() -> None:
     source = (SRC / CHOKE_POINT).read_text(encoding="utf-8")
     sites = call_sites(source, qualified_match=_owns_csv, qualified_scopes=False)
-    assert [scope for _l, scope in sites] == ["read_csv_frame"]
+    assert [scope for _l, scope in sites] == ["read_csv_frame", "read_csv_lexemes"]
 
 
 @pytest.mark.parametrize(

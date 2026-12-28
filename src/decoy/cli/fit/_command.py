@@ -32,8 +32,9 @@ from decoy.cli.gen import (
     fit_exact_snapshot,
     parse_joint_pairs,
     read_fit_csv,
+    read_fit_lexemes,
     strict_csv,
-    unreadable_text,
+    unreadable_error,
 )
 from decoy.cli.io import side_file_default
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
@@ -391,19 +392,10 @@ def fit(
             raise typer.Exit(code=EXIT_INPUT)
         cell_cap = int(text)
 
-    def _unreadable() -> None:
-        # No str(exc): a pandas parse error can quote a source cell.
-        _emit_error(unreadable_text(source))
-        raise typer.Exit(code=EXIT_INPUT)
+    def _refuse(error: FitSourceError) -> None:
+        _emit_error(own_text(error), err_code=error.code)
+        raise typer.Exit(code=exit_code_for(error))
 
-    # DP mode ingests every cell as its literal CSV lexeme: dtype=str disables
-    # column-wide dtype inference (so one row cannot change how another is
-    # boxed), and keep_default_na=False disables pandas' NA grammar (so
-    # "NA"/"null"/"" stay the exact lexemes the engine's per-cell text/number
-    # codecs see). Both are required for D6 boxing invariance and stability-1.
-    # _build_typed_frame below converts only flags; number and text columns
-    # reach the engine as raw strings.
-    dp_read_kwargs: dict[str, Any] = {"dtype": str, "keep_default_na": False, "index_col": False}
     omitted_column_count = 0
     dp_header: list[str] = []
     dp_kwargs: dict[str, Any] = {}
@@ -418,13 +410,13 @@ def fit(
         # Header only: the name checks and the engine's request check below
         # decide from column names and options, so no data row is read when the
         # request is invalid or this install cannot run a DP fit.
-        header_failed = False
+        header_error: FitSourceError | None = None
         try:
-            dp_header = list(read_fit_csv(source, nrows=0, **dp_read_kwargs).columns)
-        except Exception:
-            header_failed = True
-        if header_failed:
-            _unreadable()
+            dp_header = list(read_fit_csv(source, nrows=0).columns)
+        except Exception as exc:
+            header_error = unreadable_error(source, exc)
+        if header_error is not None:  # raised outside the except block: no exception context
+            _refuse(header_error)
 
         # D3: only declared columns are ever released; an undeclared
         # source column is a usage error by default (the foot-gun of silently
@@ -503,23 +495,27 @@ def fit(
         except FitSourceError as exc:
             source_error = exc
         if source_error is not None:  # raised outside the except block: no exception context
-            _emit_error(own_text(source_error), err_code=source_error.code)
-            raise typer.Exit(code=exit_code_for(source_error))
+            _refuse(source_error)
         snapshot, rows_used, rows_total = fitted.snapshot, fitted.rows_used, fitted.rows_total
         fit_warnings = [
             warning_record(w.code, column=w.column, detail=w.detail)
             for w in snapshot_joint_warnings(snapshot, contingency_top_k=cell_cap)
         ]
     else:
-        # DP mode reads the literal lexemes (see dp_read_kwargs above).
-        read_failed = False
+        # DP mode ingests every cell as its literal CSV lexeme: no column-wide
+        # type guess (so one row cannot change how another is boxed) and no NA
+        # grammar (so "NA"/"null"/"" stay the exact lexemes the engine's per-cell
+        # text/number codecs see). Both are required for D6 boxing invariance and
+        # stability-1. _build_typed_frame below converts only flags; number and
+        # text columns reach the engine as raw strings.
+        read_error: FitSourceError | None = None
         try:
             with strict_csv():
-                df = read_fit_csv(source, **dp_read_kwargs)
-        except Exception:
-            read_failed = True
-        if read_failed:
-            _unreadable()
+                df = read_fit_lexemes(source)
+        except Exception as exc:
+            read_error = unreadable_error(source, exc)
+        if read_error is not None:
+            _refuse(read_error)
         rows_used = rows_total = len(df)
         # The name checks ran on the header. A file replaced between the two
         # reads would reach the typed frame with names nobody checked.
