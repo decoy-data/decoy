@@ -272,6 +272,12 @@ kind = "json"
 consumer = "tests/sentry/release/test_old_org_refs.py"
 
 [[sentry]]
+id = "docs-dead-paths"
+baseline = "tests/sentry/baselines/docs-dead-paths.json"
+kind = "json"
+consumer = "tests/sentry/release/test_docs_history_index.py"
+
+[[sentry]]
 id = "serial-resources"
 baseline = "tests/sentry/baselines/serial-resources.json"
 kind = "json"
