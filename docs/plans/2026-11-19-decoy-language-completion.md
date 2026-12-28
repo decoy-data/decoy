@@ -1,4 +1,5 @@
 Status: current
+Tracks: DECOY-LANG (docs/roadmap/groups/config.md)
 
 # DECOY-LANG: plan to completion
 
