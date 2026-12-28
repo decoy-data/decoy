@@ -109,10 +109,11 @@ tables:
 
 def _no_value_in(text: str, values: list[str], tmp_path: Path) -> None:
     # The temporary paths hold digit runs of their own, so they are taken out, and a value
-    # counts only where it is not part of a longer number.
+    # counts only where it is not part of a longer number or word.
     shown = text.replace(str(tmp_path), "")
     forms = {form for v in values for form in (v, v.lstrip("0"))}
-    assert not [f for f in forms if re.search(rf"(?<![0-9]){f}(?![0-9])", shown)], "a real value"
+    word = "0-9A-Za-z"  # a run id is hex: digits between letters are not a value
+    assert not [f for f in forms if re.search(rf"(?<![{word}]){f}(?![{word}])", shown)], "a value"
 
 
 @pytest.mark.parametrize("empty", [False, True], ids=["full", "one_empty"])

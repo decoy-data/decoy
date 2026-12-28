@@ -315,6 +315,7 @@ def fit_exact_snapshot(
     import numpy as np
     from decoy_engine import PipelineValidationError, distribution_snapshot_document
     from decoy_engine.quality.snapshot import DEFAULT_CONTINGENCY_TOP_K, DistributionSnapshotError
+    from decoy_engine.reasons.config import SOURCE_FILE_LONE_CR
     from decoy_engine.reasons.quality import (
         CONTINGENCY_TOP_K_INVALID,
         CONTINGENCY_TOP_K_KIND_UNSUPPORTED,
@@ -342,7 +343,7 @@ def fit_exact_snapshot(
     sample_header: list[Any] = []
     read_failed = False
     header_is_data = False
-    refused: FitSourceError | None = None  # the engine's own refusal of the file, value-free
+    refused: FitSourceError | None = None  # the lone-carriage-return refusal, value-free
     for phase in ("count", "select"):
         if phase == "select":
             if rows_total <= row_limit:
@@ -371,7 +372,11 @@ def fit_exact_snapshot(
                     kept_rows.extend(picked.fillna("").to_numpy().tolist())
                     seen += len(chunk)
         except PipelineValidationError as exc:
-            refused = FitSourceError(failure_text(exc), exc.code)
+            # Named to the user: the engine takes LF and CRLF only. Any other refusal of the
+            # file reads as before, "could not read".
+            if exc.code == str(SOURCE_FILE_LONE_CR):
+                refused = FitSourceError(failure_text(exc), exc.code)
+            read_failed = True
         except Exception:
             read_failed = True
         if refused is not None:  # raised outside the except block: no exception context
