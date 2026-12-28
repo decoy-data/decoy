@@ -7,8 +7,8 @@ program on this page is compiled by `tests/unit/lang/test_docs.py`, so the page 
 from the compiler.
 
 Any `decoy` command that takes a pipeline file takes a `.decoy` file, for example
-`decoy validate pipeline.decoy`. Converting from YAML and formatting are not available from the
-command line yet.
+`decoy validate pipeline.decoy`. `decoy convert` turns YAML into `.decoy` and `.decoy` into YAML.
+`decoy fmt` prints a `.decoy` file in the standard layout.
 
 ## Shape of a file
 
@@ -44,6 +44,7 @@ Sources and targets: `csv("path", header: true)` (a csv source must say `header:
 end in `.csv` or `.parquet`, or the call needs `format: csv` or `format: parquet`. A CSV source has
 a header row; one without is `csv("p.csv", header: false, column_names: [a, b])`. Other options
 pass through: `delimiter: "|"`, `credentials: "name"`.
+`decoy run` refuses an `s3` or `gcs` source or target in this release, even when `decoy validate` passes.
 
 A rule is `columns : strategy(...)` followed by optional words, in this order:
 

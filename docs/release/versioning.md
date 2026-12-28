@@ -72,7 +72,7 @@ The connector SDK and the custom provider functions belong to the engine and are
 
 The first public release, `0.1.0`, is gated on:
 
-- The licensor confirmed by counsel (license FSL-1.1-ALv2).
+- License files that name the licensor, Cameron Keeperman (decided 2026-12-27). The license is FSL-1.1-ALv2.
 - Publication of the signed bundles to the download host.
 - A recorded canonical smoke install on each supported platform.
 - The completed release readiness instance.
