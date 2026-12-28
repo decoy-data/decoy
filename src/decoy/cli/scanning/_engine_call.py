@@ -69,13 +69,15 @@ def scan_descriptors(
     strategy: str,
     pre_scan: PreScanConfig | None = None,
     integrity: bool = True,
+    count_rows: bool = True,
     on_stage: Callable[[], None] | None = None,
 ) -> ScanRun:
     """Scan the declared sources of a scan capability and build the value-free `scan-set/v1` core.
 
     `prepared` comes from `scan_prepared_sources`; the engine is fed only what the capability
     holds (descriptors, selection, relationships and their positions), never a mapping the caller
-    built. G-ONE-DECLARED-READ checks both sides of that.
+    built. G-ONE-DECLARED-READ checks both sides of that. `count_rows=False` is for a caller that
+    shows no table total: a head scan then reads only its sample.
     """
     # Resolved at call time so a test can replace the engine functions on `decoy_engine`.
     from decoy_engine import PreparedDeclaredSources, scan_set_to_dict, scan_sources
@@ -95,6 +97,7 @@ def scan_descriptors(
         sample_rows=None if whole else rows,
         strategy="full" if whole else strategy,  # type: ignore[arg-type]
         pre_scan=pre_scan,
+        count_rows=count_rows,
     )
     stage()
     core = scan_set_to_dict(result, detail=False)

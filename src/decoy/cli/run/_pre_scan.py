@@ -85,9 +85,14 @@ def _scan(
     from decoy.cli.scanning import DEFAULT_SCAN_ROWS, scan_descriptors
 
     prepared = scan_prepared_sources(config_dict, base_dir=base_dir, tables=names)
-    # The integrity pass would read relationship keys without the head limit.
+    # The integrity pass and the row total would both read past the head.
     run = scan_descriptors(
-        prepared, rows=DEFAULT_SCAN_ROWS, strategy="head", pre_scan=policy, integrity=False
+        prepared,
+        rows=DEFAULT_SCAN_ROWS,
+        strategy="head",
+        pre_scan=policy,
+        integrity=False,
+        count_rows=False,
     )
     real = {t.name: [f.name for f in t.profile.fields] for t in run.result.tables}
     core = run.core

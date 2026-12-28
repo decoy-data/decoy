@@ -106,6 +106,7 @@ def test_t3_scan_call_is_head_sample_without_integrity(tmp_path: Path) -> None:
     assert kwargs["integrity"] is False
     assert engine.call_args.kwargs["integrity"] is False
     assert engine.call_args.kwargs["sample_rows"] == 10_000
+    assert engine.call_args.kwargs["count_rows"] is False
 
 
 # C1-T4: B4, uncovered under warn.

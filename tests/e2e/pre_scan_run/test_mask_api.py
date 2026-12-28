@@ -189,3 +189,26 @@ def test_t7_a_bare_import_does_not_load_the_engine() -> None:
         "sys.exit(any(m.split('.')[0] == 'decoy_engine' for m in sys.modules))"
     )
     assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
+
+
+def test_a_malformed_record_past_the_head_keeps_the_findings_of_the_head(tmp_path: Path) -> None:
+    from decoy.cli.run import check_pre_scan
+
+    write_sources(tmp_path)
+    cfg = config(tmp_path, pre_scan=WARN, email="passthrough")
+    records = [f"{i:06d}{f'u{i}@example.invalid':<28}123-45-6789" for i in range(10_001)]
+    text = "\n".join([*records, "short", ""])
+    (tmp_path / "customers.txt").write_text(text, encoding="utf-8")
+    columns = [
+        {"name": "id", "start": 0, "width": 6},
+        {"name": "email", "start": 6, "width": 28},
+        {"name": "ssn", "start": 34, "width": 11},
+    ]
+    cfg["sources"]["customers"] = {
+        "type": "file",
+        "format": "fixed_width",
+        "path": str(tmp_path / "customers.txt"),
+        "layout": {"columns": columns},
+    }
+    verdict = check_pre_scan(cfg, tmp_path)
+    assert verdict is not None and verdict.code == "uncovered_pii"
