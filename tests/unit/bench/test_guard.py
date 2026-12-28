@@ -308,9 +308,11 @@ def test_demanding_a_per_row_date_change_rejects_a_zero_shift(
 # --- MASK-SCAN ---------------------------------------------------------------------------------
 
 
-def test_an_ordinary_mask_result_fails_pre_scan(runs, fixture_dir, tmp_path):
+def test_an_ordinary_mask_result_carries_the_same_pre_scan_check(runs, fixture_dir, tmp_path):
+    # Every run checks for unmasked sensitive columns, so the check alone no longer tells a
+    # MASK result from a MASK-SCAN one.
     folder = _copy(runs, "MASK", tmp_path)
-    assert _check(folder, fixture_dir, "MASK-SCAN").checks["pre_scan"] is False
+    assert _check(folder, fixture_dir, "MASK-SCAN").checks["pre_scan"] is True
 
 
 def test_a_warned_pre_scan_fails(runs, fixture_dir, tmp_path):

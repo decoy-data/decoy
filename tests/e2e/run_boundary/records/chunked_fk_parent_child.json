@@ -34,6 +34,17 @@
       "name": "orders",
       "yaml": "<root>/pipelines/orders/pipeline.yaml"
     },
+    "pre_scan": {
+      "detectors": [
+        "regex"
+      ],
+      "findings": [],
+      "status": "passed",
+      "tables_scanned": [
+        "customers",
+        "orders"
+      ]
+    },
     "project": {
       "implicit": false,
       "root": "<root>",
@@ -41,7 +52,20 @@
     },
     "resources": "<host>",
     "result": {
-      "checks": [],
+      "checks": [
+        {
+          "blocking": false,
+          "codes": [],
+          "counts": {
+            "error": 0,
+            "fail": 0,
+            "pass": 0,
+            "warning": 0
+          },
+          "id": "pre_scan",
+          "status": "passed"
+        }
+      ],
       "command": "run",
       "config": {
         "file_sha256": "sha256:899e4d2641d9ecf9b925704620a74bd1713091f177dd3799a0abbadcab667c23",

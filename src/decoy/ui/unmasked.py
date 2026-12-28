@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Sequence
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 import yaml
 from rich.console import Console
@@ -162,11 +162,14 @@ def _how_with_entries(columns: Sequence[PreScanFindingView], *, decoy_file: bool
 
 
 def print_unmasked(
-    console: Console, verdict: PreScanVerdictView, *, entries_for: str | None = None
+    console: Console,
+    verdict: PreScanVerdictView,
+    *,
+    entries: Literal["yaml", "decoy"] | None = None,
 ) -> None:
     """Print the block for `verdict`, nothing when it names nothing.
 
-    `entries_for` is the pipeline file when the entries that confirm a column are wanted
+    `entries` asks for the entries that confirm a column, in the form of the pipeline file
     (`decoy validate`); `decoy run` points there instead."""
     lines: list[tuple[bool, str]] = []
     if verdict.status == "not_run":
@@ -180,10 +183,10 @@ def print_unmasked(
         lines += [(False, row) for row in _rows(shown)]
         if count > MAX_ROWS:
             lines.append((False, f"  and {count - MAX_ROWS} more"))
-        if entries_for is None:
+        if entries is None:
             lines.append((False, RUN_HOW))
         else:
-            how = _how_with_entries(shown, decoy_file=entries_for.endswith(".decoy"))
+            how = _how_with_entries(shown, decoy_file=entries == "decoy")
             lines += [(False, line) for line in how]
     lines += [
         (True, f"{_shown(f.table)} was not checked for unmasked sensitive columns.")

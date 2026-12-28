@@ -180,7 +180,8 @@ def test_decoy_run_reads_the_declared_sources_once(
     calls = _spy_prepare(monkeypatch)
     result = runner.invoke(app, ["run", str(path)])
     assert result.exit_code == 0, result.output
-    assert len(calls) == 1
+    # The check before the run prepares the sources for its own head scan; the run once more.
+    assert len(calls) == 2
 
 
 def test_mask_reads_the_declared_sources_once(

@@ -47,7 +47,7 @@ from typing import Any
 
 import typer
 
-from decoy._config_file import config_refusal
+from decoy._config_file import config_refusal, is_decoy_path
 from decoy.cli._default_group import make_default_group
 from decoy.cli.exit_codes import EXIT_OK, exit_code_for
 from decoy.cli.gate import (
@@ -351,7 +351,8 @@ def _gate(
         unmasked=unmasked,
     )
     if unmasked is not None and state.mode is OutputMode.default:
-        print_unmasked(state.err_console, unmasked, entries_for=str(config_path))
+        form = "decoy" if is_decoy_path(config_path) else "yaml"
+        print_unmasked(state.err_console, unmasked, entries=form)
     code = gate_exit_code(result, fail_on_warning)
     if code != EXIT_OK:
         raise typer.Exit(code=code)

@@ -113,6 +113,7 @@ def test_success_document(tmp_path: Path) -> None:
         "output_dir",
         "native_route",
         "generation_route",
+        "pre_scan",
         "library",
     }
 

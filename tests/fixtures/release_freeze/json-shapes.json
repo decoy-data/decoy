@@ -462,6 +462,10 @@
       "/post_scan/detectors[]/model_version": "null",
       "/post_scan/detectors[]/source": "string",
       "/post_scan/report": "string",
+      "/pre_scan/detectors[]": "string",
+      "/pre_scan/findings": "[]",
+      "/pre_scan/status": "string",
+      "/pre_scan/tables_scanned[]": "string",
       "/project/implicit": "boolean",
       "/project/root": "string",
       "/project/skipped": "[]",
@@ -719,6 +723,10 @@
       "/command": "string",
       "/config": "string",
       "/messages": "[]",
+      "/pre_scan/detectors[]": "string",
+      "/pre_scan/findings": "[]",
+      "/pre_scan/status": "string",
+      "/pre_scan/tables_scanned[]": "string",
       "/status": "string"
     }
   },
