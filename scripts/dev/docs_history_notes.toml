@@ -1,0 +1,9 @@
+# The hand-written last column of docs/history.md: where the lasting decision of an old file
+# stands now. One line per path. A path with no line shows "-". Keep a line only when the reason
+# or decision lives somewhere a reader can open without the old file.
+
+"docs/plans/2026-07-24-oom-checker-cli-v1.md" = "The limits of the capacity check are in the docstring of src/decoy/cli/preflight/__init__.py. The narrow error match is in src/decoy/cli/run/_errors.py."
+"docs/plans/2026-07-24-dps-cli-fit-rewire.md" = "The two fit modes and the --epsilon rule are in the docstring of src/decoy/cli/fit/__init__.py."
+"docs/plans/2026-11-06-validate-always.md" = "The shared gate and its refusal text are in src/decoy/cli/gate/_layers.py."
+"docs/plans/2026-11-28-d6-manifest-display-boundary.md" = "The URL display rules are in the docstring of src/decoy/safe_url.py."
+"docs/plans/2026-09-24-cli-native-packaging-default-on.md" = "The native gate and its known gap are in the docstring of src/decoy/_native_gate.py."
