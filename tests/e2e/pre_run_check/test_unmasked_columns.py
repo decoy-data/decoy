@@ -166,22 +166,152 @@ def test_the_printed_entry_confirms_a_column_in_yaml(tmp_path: Path, integrity: 
         assert rows["ssn"]["dismissed"] is True
 
 
-def test_the_printed_line_confirms_a_column_in_decoy(tmp_path: Path) -> None:
-    rows = "".join(f"    {name} : passthrough\n" for name in FRAME.columns)
-    head = "decoy 1\n\npipeline {\n  seed 7\n"
-    body = (
-        '\n  mask people from csv("people.csv", header: true) to csv("out.csv") {\n'
-        f"{rows}  }}\n}}\n"
+KEEP_ALL = "keep ssn, email, card, country"
+# The source column is dropped, and the new column of that name, made from the card column, has no
+# rule.
+NO_RULE = "drop ssn\n    ssn = card == country\n    keep email, card, country"
+
+
+def _program(root: Path, statement: str = "", *, table: str = KEEP_ALL) -> Path:
+    """A `.decoy` pipeline over people.csv with one pipeline statement and one table body."""
+    path = root / "pipeline.decoy"
+    path.write_text(
+        f"decoy 1\n\npipeline {{\n  seed 7\n  {statement}\n"
+        '  mask people from csv("people.csv", header: true) to csv("out.csv") {\n'
+        f"    {table}\n  }}\n}}\n",
+        encoding="utf-8",
     )
-    program = tmp_path / "pipeline.decoy"
-    program.write_text(head + body, encoding="utf-8")
-    shown = _cli("validate", program).stderr
-    (statement,) = [s.strip() for s in shown.splitlines() if s.strip().startswith("scan after(")]
-    program.write_text(f"{head}  {statement}\n{body}", encoding="utf-8")
-    for command in ("validate", "run"):
-        result = _cli(command, program)
-        assert result.exit_code == 0, result.output
-        assert HEAD not in result.output
+    return path
+
+
+def _printed(stderr: str, column: str) -> str:
+    """The one line `validate` prints to confirm `column`, as a user copies it."""
+    (line,) = [x.strip() for x in stderr.splitlines() if f"column: {column}," in x]
+    return line
+
+
+def test_validate_says_where_an_entry_goes(tmp_path: Path) -> None:
+    in_yaml = _cli("validate", _config(tmp_path)).stderr
+    assert in_yaml.count("add its entry to the pipeline file under post_scan, dismissed.") == 1
+    in_decoy = _cli("validate", _program(tmp_path)).stderr
+    place = "add its entry to the pipeline file in scan after(dismissed: [...])."
+    assert in_decoy.count(place) == 1
+
+
+@pytest.mark.parametrize("command", ["run", "validate"])
+@pytest.mark.parametrize("table", [KEEP_ALL, NO_RULE], ids=["kept", "no_rule"])
+def test_one_pasted_entry_confirms_one_column_in_decoy(
+    tmp_path: Path, command: str, table: str
+) -> None:
+    entry = _printed(_cli("validate", _program(tmp_path, table=table)).stderr, "ssn")
+    assert ("strategy: passthrough" in entry) is (table == KEEP_ALL)
+    program = _program(tmp_path, f"scan after(dismissed: [{entry}])", table=table)
+    result = _cli(command, program)
+    assert result.exit_code == 0, result.output
+    assert sorted(_named(result.stderr)) == ["card", "email"]
+
+
+def test_an_entry_for_a_column_without_a_rule_survives_convert(tmp_path: Path) -> None:
+    program = _program(tmp_path, table=NO_RULE)
+    entry = _printed(_cli("validate", program).stderr, "ssn")
+    program = _program(tmp_path, f"scan after(dismissed: [{entry}])", table=NO_RULE)
+    as_yaml, back = tmp_path / "back.yaml", tmp_path / "back.decoy"
+    assert _cli("convert", program, "-o", as_yaml).exit_code == 0
+    in_yaml = _printed(_cli("validate", _without_dismissals(as_yaml)).stderr, "ssn")
+    assert yaml.safe_load(as_yaml.read_text("utf-8"))["post_scan"]["dismissed"] == (
+        yaml.safe_load(in_yaml)
+    )
+    assert _cli("convert", as_yaml, "-o", back).exit_code == 0
+    assert entry in back.read_text("utf-8")
+    for path in (as_yaml, back):
+        assert sorted(_named(_cli("validate", path).stderr)) == ["card", "email"]
+
+
+def _without_dismissals(path: Path) -> Path:
+    raw = yaml.safe_load(path.read_text("utf-8"))
+    del raw["post_scan"]
+    bare = path.with_name("bare.yaml")
+    bare.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
+    return bare
+
+
+def test_an_entry_is_pasted_beside_an_existing_block_in_yaml(tmp_path: Path) -> None:
+    stderr = _cli("validate", _config(tmp_path)).stderr
+    first, second = _printed(stderr, "email"), _printed(stderr, "ssn")
+    path = _config(tmp_path)
+    block = f"post_scan:\n  integrity: true\n  dismissed:\n    {first}\n"
+    base = path.read_text("utf-8")
+    path.write_text(base + block, encoding="utf-8")
+    assert sorted(_named(_cli("validate", path).stderr)) == ["card", "ssn"]
+    path.write_text(f"{base}{block}    {second}\n", encoding="utf-8")
+    _assert_confirmed_after_the_run_too(path, tmp_path)
+
+
+def test_an_entry_is_pasted_beside_an_existing_block_in_decoy(tmp_path: Path) -> None:
+    stderr = _cli("validate", _program(tmp_path)).stderr
+    first, second = _printed(stderr, "email"), _printed(stderr, "ssn")
+    path = _program(tmp_path, f"scan after(integrity: true, dismissed: [{first}])")
+    assert sorted(_named(_cli("validate", path).stderr)) == ["card", "ssn"]
+    path = _program(tmp_path, f"scan after(integrity: true, dismissed: [{first}, {second}])")
+    _assert_confirmed_after_the_run_too(path, tmp_path)
+
+
+def _assert_confirmed_after_the_run_too(path: Path, root: Path) -> None:
+    """`integrity: true` still holds: the check after the run ran and read the entries."""
+    report = root / "report.json"
+    result = _cli("run", path, "--integrity-out", report)
+    assert result.exit_code == 0, result.output
+    assert list(_named(result.stderr)) == ["card"]
+    rows = json.loads(report.read_text("utf-8"))["residual_pii"]
+    assert {r["column"] for r in rows if r["dismissed"]} == {"email", "ssn"}
+
+
+ODD_NAMES = ["contact:rocket:", "[bold]mail[/bold]", 'it\'s "x"', "caf\u00e9", "a\u202eb", "null"]
+
+
+@pytest.mark.parametrize("form", ["yaml", "decoy"])
+@pytest.mark.parametrize("name", ODD_NAMES)
+def test_a_pasted_entry_holds_the_name_of_the_json_finding(
+    tmp_path: Path, form: str, name: str
+) -> None:
+    pd.DataFrame({name: EMAILS}).to_csv(tmp_path / "people.csv", index=False)
+    quoted = "keep '" + name.replace("'", "''") + "'"
+    if form == "decoy":
+        path = _program(tmp_path, table=quoted)
+    else:
+        path = _config(tmp_path, columns=[{"name": name, "strategy": "passthrough"}])
+    result = _cli("validate", path)
+    (entry,) = [x.strip() for x in result.stderr.splitlines() if "detector_id: email" in x]
+    assert entry.isprintable()
+    (finding,) = _doc(_cli("validate", path, "--json"))["pre_scan"]["findings"]
+    assert finding["column"] == name
+    if form == "decoy":
+        path = _program(tmp_path, f"scan after(dismissed: [{entry}])", table=quoted)
+    else:
+        assert yaml.safe_load(entry)[0]["column"] == name
+        with path.open("a", encoding="utf-8") as file:
+            file.write(f"post_scan:\n  dismissed:\n    {entry}\n")
+    assert HEAD not in _cli("validate", path).stderr
+
+
+def test_a_column_with_two_kinds_has_an_entry_for_each(tmp_path: Path) -> None:
+    names = ["Anna", "Maria", "James", "Peter", "Laura", "David"] * 5
+    pd.DataFrame({"first_name": names}).to_csv(tmp_path / "people.csv", index=False)
+    program = _program(tmp_path, table="keep first_name")
+    line = _printed(_cli("validate", program).stderr, "first_name")
+    assert line.count("detector_id: ") == 2
+    program = _program(tmp_path, f"scan after(dismissed: [{line}])", table="keep first_name")
+    assert HEAD not in _cli("validate", program).stderr
+    cfg = _config(tmp_path, columns=[{"name": "first_name", "strategy": "passthrough"}])
+    assert len(_entries(_cli("validate", cfg).stderr)) == 2
+
+
+@pytest.mark.parametrize("name", ODD_NAMES[:2])
+def test_the_list_shows_a_name_as_it_is(tmp_path: Path, name: str) -> None:
+    pd.DataFrame({name: EMAILS}).to_csv(tmp_path / "people.csv", index=False)
+    cfg = _config(tmp_path, columns=[{"name": name, "strategy": "passthrough"}])
+    for command in ("run", "validate"):
+        assert f"  people.{name}  email address" in _cli(command, cfg).stderr
 
 
 def test_a_confirmation_holds_when_a_rule_with_when_takes_over_part(tmp_path: Path) -> None:
@@ -231,6 +361,7 @@ def test_a_scan_that_fails_says_one_line_and_goes_on(tmp_path: Path, command: st
     assert result.stderr.count(FAILED_LINE) == 1
     assert HEAD not in result.stderr and SSNS[0] not in result.output
     assert document["pre_scan"]["status"] == "not_run"
+    assert "Pre-scan" not in result.output and "not_run" not in result.output
     if command == "run":
         assert (tmp_path / "out.csv").exists()
 
@@ -256,6 +387,7 @@ def test_a_headerless_file_declared_with_a_header_names_the_table(
     result = _cli(command, _config(tmp_path, columns=columns))
     assert result.exit_code == 0, result.output
     assert "people was not checked" in result.stderr
+    assert "unmasked)" not in result.stdout  # the card counts columns, and this names a table
     assert not [v for v in VALUES if v in result.stderr]
 
 
@@ -322,16 +454,23 @@ def test_every_source_form_gives_the_same_block(tmp_path: Path) -> None:
     assert _block(_cli("run", cfg, "--duckdb-source", f"people={db}").stderr) == expected
 
 
-def test_a_cloud_source_is_said_to_be_unchecked_by_validate(tmp_path: Path) -> None:
+@pytest.mark.parametrize("command", ["run", "validate"])
+@pytest.mark.parametrize("source", ["s3", "missing"])
+def test_a_source_the_ordinary_checks_refuse_is_not_scanned(
+    tmp_path: Path, command: str, source: str
+) -> None:
     cfg = _config(tmp_path)
     raw = yaml.safe_load(cfg.read_text("utf-8"))
-    raw["sources"]["people"] = {"type": "s3", "bucket": "b", "key": "p.csv", "format": "csv"}
+    if source == "s3":
+        raw["sources"]["people"] = {"type": "s3", "bucket": "b", "key": "p.csv", "format": "csv"}
+    else:
+        raw["sources"]["people"]["path"] = str(tmp_path / "absent.csv")
     cfg.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
     with mock.patch("decoy.cli.scanning.scan_descriptors") as scan:
-        result = _cli("validate", cfg)
+        result = _cli(command, cfg)
     assert scan.call_count == 0
-    if result.exit_code == 0:
-        assert "people was not checked" in result.stderr
+    assert result.exit_code == 1, result.output
+    assert "not checked" not in result.stderr and FAILED_LINE not in result.stderr
 
 
 def test_every_detector_has_a_name() -> None:

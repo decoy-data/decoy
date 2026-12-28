@@ -59,9 +59,15 @@ from decoy.cli.gate import (
     run_gate,
 )
 from decoy.cli.io import pipeline_argument, resolve_pipeline
+from decoy.cli.lang import dismissal_text
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.theme import accent, code, error, hint, success, warn
-from decoy.ui.unmasked import PreScanVerdictView, print_unmasked
+from decoy.ui.unmasked import YAML_ENTRIES, EntryForm, PreScanVerdictView, print_unmasked
+
+_DECOY_ENTRIES = EntryForm(
+    "in scan after(dismissed: [...])",
+    lambda entries: [", ".join(dismissal_text(entry) for entry in entries)],
+)
 
 _VALIDATE_EPILOG = """\
 Options of `decoy validate CONFIG` (the whole gate; the subcommands below have
@@ -351,7 +357,7 @@ def _gate(
         unmasked=unmasked,
     )
     if unmasked is not None and state.mode is OutputMode.default:
-        form = "decoy" if is_decoy_path(config_path) else "yaml"
+        form = _DECOY_ENTRIES if is_decoy_path(config_path) else YAML_ENTRIES
         print_unmasked(state.err_console, unmasked, entries=form)
     code = gate_exit_code(result, fail_on_warning)
     if code != EXIT_OK:

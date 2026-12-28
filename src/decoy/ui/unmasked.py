@@ -6,13 +6,13 @@ value from the data, and nothing here reads a source.
 
 from __future__ import annotations
 
-import json
-import re
-from collections.abc import Sequence
-from typing import Any, Literal, Protocol
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, Protocol
 
 import yaml
 from rich.console import Console
+from rich.text import Text
 
 from decoy.ui.theme import warn
 
@@ -79,8 +79,6 @@ KIND_NAMES: dict[str, str] = {
     "vehicle_id": "vehicle number",
 }
 MAX_ROWS = 10
-_BARE_WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-_NOT_BARE = frozenset({"true", "false", "null"})
 NOT_RUN_LINE = "the check before the run could not read the source."
 RUN_HOW = (
     "  To keep a column as it is, confirm it: `decoy validate CONFIG` prints the entry. "
@@ -112,52 +110,52 @@ def _rows(columns: Sequence[PreScanFindingView]) -> list[str]:
     ]
 
 
-def _entries(columns: Sequence[PreScanFindingView]) -> list[dict[str, Any]]:
-    """One `post_scan.dismissed` entry per column and kind."""
+def _yaml_item(entries: Sequence[Mapping[str, Any]]) -> list[str]:
+    """Each entry as one item of a YAML list."""
+    return [
+        "- "
+        + yaml.safe_dump(
+            dict(entry), default_flow_style=True, sort_keys=False, width=1 << 30
+        ).strip()
+        for entry in entries
+    ]
+
+
+@dataclass(frozen=True)
+class EntryForm:
+    """How a pipeline file holds the entries that confirm a column."""
+
+    where: str  # the place in the file, in words
+    lines: Callable[[Sequence[Mapping[str, Any]]], list[str]]  # the entries of one column
+
+
+YAML_ENTRIES = EntryForm("under post_scan, dismissed", _yaml_item)
+
+
+def _entries(finding: PreScanFindingView) -> list[dict[str, Any]]:
+    """The `post_scan.dismissed` entries that confirm one column: one for each kind."""
     entries = []
-    for finding in columns:
-        for kind in finding.kinds:
-            entry = {
-                "table": finding.table,
-                "column": finding.column,
-                "detector_id": kind.detector_id,
-                "source": kind.source,
-                "strategy": finding.confirm_strategy,
-            }
-            if kind.model_id is not None:
-                entry |= {"model_id": kind.model_id, "model_version": kind.model_version}
-            entries.append(entry)
+    for kind in finding.kinds:
+        entry = {
+            "table": finding.table,
+            "column": finding.column,
+            "detector_id": kind.detector_id,
+            "source": kind.source,
+            "strategy": finding.confirm_strategy,
+        }
+        if kind.model_id is not None:
+            entry |= {"model_id": kind.model_id, "model_version": kind.model_version}
+        entries.append(entry)
     return entries
 
 
-def _decoy_value(value: str | None) -> str:
-    if value is None:
-        return "null"
-    if _BARE_WORD.fullmatch(value) and value not in _NOT_BARE:
-        return value
-    return json.dumps(value)
-
-
-def _how_with_entries(columns: Sequence[PreScanFindingView], *, decoy_file: bool) -> list[str]:
-    entries = _entries(columns)
-    if decoy_file:
-        maps = ", ".join(
-            "{" + ", ".join(f"{k}: {_decoy_value(v)}" for k, v in e.items()) + "}" for e in entries
-        )
-        return [
-            "  To keep a column as it is, add its entry to `dismissed` in `scan after(...)`. "
-            "To mask it, give it a rule.",
-            f"    scan after(dismissed: [{maps}])",
-        ]
+def _how_with_entries(columns: Sequence[PreScanFindingView], form: EntryForm) -> list[str]:
     lines = [
-        "  To keep a column as it is, add its entry to the pipeline file. "
-        "To mask it, give it a rule.",
-        "    post_scan:",
-        "      dismissed:",
+        f"  To keep a column as it is, add its entry to the pipeline file {form.where}. "
+        "To mask it, give it a rule."
     ]
-    for entry in entries:
-        flow = yaml.safe_dump(entry, default_flow_style=True, sort_keys=False, width=1 << 30)
-        lines.append(f"        - {flow.strip()}")
+    for finding in columns:
+        lines += [f"    {line}" for line in form.lines(_entries(finding))]
     return lines
 
 
@@ -165,7 +163,7 @@ def print_unmasked(
     console: Console,
     verdict: PreScanVerdictView,
     *,
-    entries: Literal["yaml", "decoy"] | None = None,
+    entries: EntryForm | None = None,
 ) -> None:
     """Print the block for `verdict`, nothing when it names nothing.
 
@@ -186,14 +184,14 @@ def print_unmasked(
         if entries is None:
             lines.append((False, RUN_HOW))
         else:
-            how = _how_with_entries(shown, decoy_file=entries == "decoy")
-            lines += [(False, line) for line in how]
+            lines += [(False, line) for line in _how_with_entries(shown, entries)]
     lines += [
         (True, f"{_shown(f.table)} was not checked for unmasked sensitive columns.")
         for f in verdict.findings
         if not f.column
     ]
     for notice, line in lines:
+        # `Text`, so a name is printed as it is: Rich reads markup and emoji codes in a string.
         # `soft_wrap` keeps a printed entry on one line, so it can be pasted.
-        parts = (warn("notice:"), line) if notice else (line,)
-        console.print(*parts, markup=False, highlight=False, soft_wrap=True)
+        parts = (warn("notice:"), Text(line)) if notice else (Text(line),)
+        console.print(*parts, soft_wrap=True)
