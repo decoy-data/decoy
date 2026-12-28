@@ -45,17 +45,14 @@ def _doubted(config_path: Path) -> list[str]:
 
 
 # `gdpr` shuffles `salary`. Five-digit salaries look like ZIP codes, and a shuffle keeps every
-# value, so the check names the column. Strict, so the mark goes when either side changes.
-_DOUBTED = pytest.mark.xfail(strict=True, reason="gdpr: shuffle of salaries read as ZIP codes")
+# value, so the check names that column, and only that one.
+_KNOWN = {"gdpr": ["users.salary shuffle ['us_zip']"]}
 
 
-@pytest.mark.parametrize(
-    "name",
-    [pytest.param(n, marks=_DOUBTED) if n == "gdpr" else n for n in _MASK_TEMPLATES],
-)
+@pytest.mark.parametrize("name", _MASK_TEMPLATES)
 def test_a_shipped_template_is_not_doubted(name: str, tmp_path: Path) -> None:
     config_path, _, _ = _materialize(name, tmp_path)
-    assert _doubted(config_path) == []
+    assert _doubted(config_path) == _KNOWN.get(name, [])
 
 
 @pytest.mark.parametrize("sample", SAMPLES, ids=lambda p: f"{p.parent.name}/{p.stem}")
