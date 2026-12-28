@@ -13,7 +13,7 @@ The owner's words (2026-12-16): "the 'prod-sim' work for the decoy CLI might be 
 The row has two parts.
 
 - Part A. Synthea in the test suite. A small, realistic multi-table set (linked keys, dates, nulls, messy text) drives end-to-end tests of masking and generation through the real CLI (`decoy run`, and `decoy init` and `decoy scan` where they help).
-- Part B. CLI prod-sim. A CI-style harness runs many `decoy run` jobs at once, with mixed sizes (about 1k, 10k and 100k rows), on the Linux test machine test node. It runs nightly or on demand, never per PR.
+- Part B. CLI prod-sim. A CI-style harness runs many `decoy run` jobs at once, with mixed sizes (about 1k, 10k and 100k rows), on the Linux test machine. It runs nightly or on demand, never per PR.
 
 Update (2026-12-26): the dates in this plan no longer apply. The nightly prod-sim runs now, and QA runs through the first quarter of 2027.
 
@@ -92,7 +92,7 @@ Custom code that remains: one Synthea subset module (ported), the e2e tests, one
 
 ### 4.4 Nodes
 
-- the Linux test machine WSL2 (the prod-sim host; the host check in `scripts/qa/prodsim/run.py` refuses any other machine): 26 threads, about 43 GB, vm-run slots 0 to 5, three T3 lanes. User systemd units run there (the gate runners), so `systemd-run --user` should work. B0 confirms it.
+- the Linux test machine (under WSL2) (the prod-sim host; the host check in `scripts/qa/prodsim/run.py` refuses any other machine): 26 threads, about 43 GB, vm-run slots 0 to 5, three T3 lanes. User systemd units run there (the gate runners), so `systemd-run --user` should work. B0 confirms it.
 - `~/bin/vm-run`: usage `vm-run <repo> <worktree-dir> <command...>` (`~/bin/vm-run:4`). The second argument is a worktree path; vm-run makes the run label from it (`LABEL=w<md5 of path>-<pid>-<time>`). `VMRUN_TIMEOUT_MIN` default 90, stall guard 15 min, exit 124 on stall or timeout.
 - Native companion on the Linux test machine: the vm-run and T3 venvs (`venv-engine*`, `venv-cli*`) have no native companion, so native tests skip there. `venv-native-lock` is lock-faithful with the companion (built 2026-11-23, node directory). It is an engine venv; P1 builds the CLI equivalent (5.4).
 - The CLI passes the engine route summary to `build_run_result` (`C:src/decoy/cli/run/_result.py`). The engine serializer (`E:src/decoy_engine/run_result/_build.py`) publishes `execution_mode`, `route_reason`, `chunked`, `native` and `sink` under `result.route` in CLI stdout. P0 adds the three backend evidence fields that the summary already computes. Below, `route` paths are relative to the `result` document. `route.native.state`, when present, is informational. `decoy info --json` reports `native_companion`.
@@ -219,7 +219,7 @@ Isolation checks after the burst:
 - A job marked `uses_scratch` must have written to its `TMPDIR`: the harness samples the folder while the job runs (with the RSS sample) and records the peak file count. A peak of zero fails the job, so the empty-after check cannot pass on a job that never used scratch.
 - The needle sweep reads every job's stdout and stderr, with the refusal-set rule of 5.3 check 4 built per tier.
 
-Results are value-free: job id, tier, mode, exit, expected exit, route, `compiled_kernel_ran`, `executed_backends`, `backend_mix`, native state, digest match, wall seconds, peak RSS bytes, peak scratch file count, reason code, and for B2 cells the notice host limit and the scope's `memory.max`. No cell value, data path or source text. The the Linux test machine keeps the last 30 nights under `~/decoy/prodsim/`.
+Results are value-free: job id, tier, mode, exit, expected exit, route, `compiled_kernel_ran`, `executed_backends`, `backend_mix`, native state, digest match, wall seconds, peak RSS bytes, peak scratch file count, reason code, and for B2 cells the notice host limit and the scope's `memory.max`. No cell value, data path or source text. The Linux test machine keeps the last 30 nights under `~/decoy/prodsim/`.
 
 #### 5.4.1 Memory cells (B2)
 
@@ -280,13 +280,13 @@ Order: part A first (A0 to A4), then part B (B0 to B4), so that part B is a rele
 
 Expected size: about 2,750 code lines for the 10 QA slices, plus the engine serializer and CLI pin PRs, plus about 300 KB of fixture CSV under D-1 (a). P0 adds three run-result fields. New repo paths: `scripts/dev/qa-module.sh`, `scripts/qa/corpus/synthea.py`, `scripts/qa/prodsim/`, `docs/qa/prodsim/jobs.toml`, `tests/e2e/synthea/`, `tests/unit/qa/prodsim/`, `tests/fixtures/synthea_small/` (D-1 a). Only P0 changes `src/`. A slice that needs more stops and reports.
 
-Builder briefs carry the commit rule (Conventional Commits subject, no body unless it says why, last line `cam`), the test-scope block of `testing.md` and the test runbook. Builders run tests on the nodes through `vm-run`, never on the development machine. A slice that touches `tests/conftest.py` or another shared fixture escalates to a full suite (testing rulebook trigger); this plan adds none.
+Builder briefs carry the commit rule (Conventional Commits subject, no body unless it says why), the test-scope block of `testing.md` and the test runbook. Builders run tests on the nodes through `vm-run`, never on the development machine. A slice that touches `tests/conftest.py` or another shared fixture escalates to a full suite (testing rulebook trigger); this plan adds none.
 
 ## 7. Acceptance tests
 
 | Id | Check | Pass |
 |---|---|---|
-| AT-1 | Run A2, A3 and A4 on CI (3.10, 3.11, 3.12). After A4, run `VMRUN_LINUX=1 vm-run cli "$PWD" '$PY -m pytest -q tests/e2e/synthea'` in the standard the Linux test machine venv via vm-run. | CI passes. Each Synthea test takes under 30 s on CI. The the Linux test machine command exits 0. |
+| AT-1 | Run A2, A3 and A4 on CI (3.10, 3.11, 3.12). After A4, run `VMRUN_LINUX=1 vm-run cli "$PWD" '$PY -m pytest -q tests/e2e/synthea'` in the standard the Linux test machine venv via vm-run. | CI passes. Each Synthea test takes under 30 s on CI. The Linux test machine command exits 0. |
 | AT-2 | Start from a passing A2 run. In a copy of its output, change one non-null `encounters.PATIENT` to a key absent from the emitted `patients.Id` set. Separately, require a non-null source SSN and rerun with `patients.SSN` set to passthrough. Apply check 4 directly to that run. Add two passing controls for check 4. In one, mask the city `Boston` and keep the organization name `Boston Medical Center`. In the other, shift a date within range so it equals another row's input date. | I2 reports an orphan at the edited row. Check 4 reports the unchanged SSN in `patients.SSN` on `output-data-files`. Both overlap controls pass check 4. |
 | AT-3 | The A2 rerun check on the Mac and on the Linux test machine. | Data file digests equal within each node and across the two. |
 | AT-4 | A3 generation with the same master key on the Mac and the Linux test machine. | Byte-equal files. Every generated child key is in its parent. |

@@ -26,7 +26,7 @@ pipeline {
   scan after(regex, integrity: true)
   expect leak_check(customers.email, min_rows: 50)
   expect fk_intact
-  quarantine("out/quarantine.jsonl", triggers: [validation_fail])
+  quarantine("private/quarantine.jsonl", triggers: [validation_fail])
   delivery(strict)
 
   mask customers from csv("customers.csv", header: true) to csv("out/customers.csv") {
@@ -51,7 +51,7 @@ pipeline {
 | `delivery(strict)` | All tables are written, or none |
 | `namespace <name> for table.column, ...` | Declares a namespace for columns outright |
 
-A quarantine file can hold original values from the rows that failed. The example above writes it next to the output to stay short. For real data, send it to a private folder that you do not share, and keep it out of git.
+A quarantine file can hold original values from the rows that failed. The example writes it to `private/`, a folder beside the shared `out/` folder. Do not share `private/`, and keep it out of git.
 
 ## Check the output
 
