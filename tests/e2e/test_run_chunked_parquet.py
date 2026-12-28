@@ -13,6 +13,7 @@ plain path's free format mixing. Contracts pinned here:
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from pathlib import Path
 
@@ -491,6 +492,27 @@ class TestLateRefusedValue:
         assert not _out(tmp_path, "parquet").exists()
 
 
+_FAR_DATE_NUMBER = re.compile(r"(?<![\w.])(?:-?1000000|-?0?768)(?![\w.])")
+
+
+def _places_for_a_value(output: str, tmp_path: Path) -> list[str]:
+    """The text a source value could stand in: the string values of a `--json` document, else the
+    whole output. Folder names, numbers such as timings, and digits inside an id are not places."""
+    try:
+        document = json.loads(output)
+    except ValueError:
+        return [output.replace(str(tmp_path), "")]
+    found: list[str] = []
+    pending = [document]
+    while pending:
+        node = pending.pop()
+        if isinstance(node, str):
+            found.append(node.replace(str(tmp_path), ""))
+        elif isinstance(node, (dict, list)):
+            pending.extend(node.values() if isinstance(node, dict) else node)
+    return found
+
+
 _FAR_DATE_MESSAGE = (
     "The source date column holds a date outside the supported calendar range, outside the"
     " nanosecond range, or in an unknown time zone."
@@ -503,6 +525,16 @@ class TestFarDateRefused:
         result = _run_chunked(typed_config(tmp_path, src), 2)
         assert result.exit_code == 0, result.output
         assert pq.read_table(_out(tmp_path, "parquet")).column("t").equals(src.column("t"))
+
+    def test_the_check_finds_a_value_and_passes_over_ids_and_timings(self, tmp_path: Path) -> None:
+        def found(output: str) -> bool:
+            texts = _places_for_a_value(output, tmp_path)
+            return any(_FAR_DATE_NUMBER.search(text) for text in texts)
+
+        for leak in ("bad year -768", '{"error": "got 1000000"}', '{"a": ["-0768-01-01"]}'):
+            assert found(leak), leak
+        clean = '{"s": 5.768, "n": 768, "id": "a768f", "p": "run-595768", "t": "T1.768Z"}'
+        assert not found(clean), clean
 
     @pytest.mark.parametrize(
         ("flags", "when"),
@@ -528,9 +560,8 @@ class TestFarDateRefused:
         if "--json" in flags:
             # Only the JSON result names the table; the text message does not name table or column.
             assert '"name": "t"' in result.output
-        # The JSON result carries timings such as 5.59840...60768, so a bare "0768" matches digits
-        # of a float. Number-shaped markers must stand alone, not sit inside a longer number.
         for marker in ("year -768", "out of range"):
             assert marker not in result.output, marker
-        assert not re.search(r"(?<![\d.])(?:-?1000000|-?0?768)(?!\d)", result.output)
+        for text in _places_for_a_value(result.output, tmp_path):
+            assert not _FAR_DATE_NUMBER.search(text), text
         assert not _out(tmp_path, "parquet").exists()

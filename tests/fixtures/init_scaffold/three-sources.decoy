@@ -4,9 +4,12 @@
 # Each line marked with ? was suggested by the scan. Check it, then remove the ? before the note.
 # The note at the end of a line says why the scan chose it:
 #   found X: a detector matched the sampled values; the rule is that detector's default.
-#   unique whole numbers, likely a key: hash keeps joins; use keep to leave the values alone.
+#   values look like X, name gives no hint: hash, which keeps different values apart.
+#   unique whole numbers, likely a key: a join needs hash, one namespace and the same stored type.
+#   key by its name: hash keeps equal values equal; a join needs the same namespace and type.
 #   no PII found, redact for review: no usable match. check suggested rule: confirm the rule set.
 #   model says X: an optional model also flagged this; init --json shows the model and rate.
+#   becomes X, X characters, can repeat: the output may not fit the old type, length or unique rule.
 # `decoy init --json` also prints the full note for each column.
 # `decoy validate` lists the lines that are still marked.
 #
@@ -21,28 +24,28 @@
 # To read a file instead, change the `secret ref("env:DECOY_MASK_SECRET")` line to "file:/PATH".
 # `--mask-secret` and a declared reference are refused together: remove the reference
 # first to pass the flag. See `decoy explain keys`.
-# Keyed columns: "people.id, people.email, people.dob, orders.order_id, customers.id".
+# Keyed columns: "people.id, people.email, people.dob, orders.order_id, orders.customer_id, customers.id, customers.full_name".
 decoy 1
 
 pipeline {
   secret ref("env:DECOY_MASK_SECRET")
 
   mask people from csv("people.csv", header: true) to csv("people.masked.csv") {
-    id                      : hash in id ?  # unique whole numbers, likely a key
-    email                   : faker(person_email) ?  # found email; model says person_name
+    id                      : hash in id ?  # unique whole numbers, likely a key; number becomes text, 64 characters
+    email                   : faker(person_email) ?  # found email; model says person_name; length can change, values can repeat
     dob as date("%Y-%m-%d") : date_shift in dob ?  # found iso_date
-    notes                   : redact ?  # redact for review; model says person_name
+    notes                   : redact ?  # redact for review; model says person_name; every value is REDACTED
   }
 
   mask orders from csv("orders.csv", header: true) to csv("orders.masked.csv") {
-    order_id    : hash in order_id ?  # unique whole numbers, likely a key
-    customer_id : redact ?  # no PII found, safe default
-    amount      : redact ?  # no PII found, safe default
+    order_id    : hash in order_id ?  # unique whole numbers, likely a key; number becomes text, 64 characters
+    customer_id : hash in customer_id ?  # key by its name, hash keeps equal values equal; number becomes text, 64 characters
+    amount      : redact ?  # no PII found, safe default; number becomes text, every value is REDACTED
   }
 
   mask customers from parquet("customers.parquet") to parquet("customers.masked.parquet") {
-    id        : hash in id ?  # unique whole numbers, likely a key
-    full_name : truncate(length: 3) ?  # found icd10
-    phone     : redact ?  # no PII found, safe default
+    id        : hash in id ?  # unique whole numbers, likely a key; number becomes text, 64 characters
+    full_name : hash in full_name ?  # values look like icd10, name gives no hint; 64 characters
+    phone     : redact ?  # no PII found, safe default; every value is REDACTED
   }
 }

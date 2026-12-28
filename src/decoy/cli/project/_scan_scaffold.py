@@ -58,6 +58,7 @@ from decoy.cli.project._scan_notes import (
     legend_lines,
     note_records,
     review_map,
+    schema_fit_count,
     withheld_count,
 )
 from decoy.cli.scanning import (
@@ -265,6 +266,9 @@ def report_scaffold(
             f"({scaffold.suggestion_counts['shared_key']} columns) set to hash, "
             "one namespace per group. Check the note beside each suggested key."
         )
+    if changed := schema_fit_count(scaffold.notes):
+        line = _init_text.columns_may_not_fit(changed, scaffold.column_count)
+        state.console.print(render(line))
     if withheld := withheld_count(scaffold.notes):
         state.console.print(render(_init_text.notes_withheld(withheld)))
     if scaffold.kind == "decoy":
