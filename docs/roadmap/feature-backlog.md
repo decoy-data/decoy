@@ -306,15 +306,4 @@ Platform V1 is parked and its rows are in [platform-parked.md](platform-parked.m
 
 ## Notes kept from closed plans
 
-- Frozen-plan replay: `decoy run --plan <frozen-plan.yaml>` would run a precompiled plan for byte-reproducibility and audit, skipping profile and compile (deferred 2026-06-26). Its blocker, no public plan loader, is gone: the engine now has `plan_from_yaml`. Not built; `decoy plan -o` already writes the artifact.
-
-- Disguise wiring is unbuilt (decided 2026-10-23). `init --preset` exists for hipaa, pci and gdpr only; the other engine disguises (ccpa, cpni, ferpa, glba, sox and the rest) need compliance-reviewed templates, each carrying an `x-derived-from-disguise` marker. `scan --suggest` needs an engine `recommend_disguises(profile)` that evaluates `TriggerSpec`; the CLI must not copy trigger logic. `run --pin` needs the engine to export pinned generation.
-
-- `decoy query "SELECT ..." --table NAME=PATH.parquet` (read-only SQL over masked Parquet via engine `run_discovery_sql`) was built (commit d1f138d0) and held out of the first release (revert f5dfae60) because the engine validator had a stacked-write bypass and a file-read hole. The engine is now locked down. Design kept: `--table NAME=PATH` primary (supports JOIN), query `row_limit+1` to set `truncated`, map `DiscoverySqlError` and raw `duckdb.Error` to EXIT_USAGE.
-
-- `report fidelity --privacy` (distance-to-closest-record and membership-inference metrics) is unbuilt (decided 2026-10-23). It needs the engine quality metrics (`compute_dcr`, `compute_attack_metrics`) exported at the top level, then a one-flag CLI slice.
-
-- Generation: the number of child rows per parent follows a chosen distribution (Poisson, zipf, "80% have one"). Today only `min_per_parent` and `max_per_parent` exist (found 2026-11-08).
-Generation: date columns take a weekday, hour-of-day or season pattern. There is no calendar model; dates are uniform or decay windows (found 2026-11-08).
-
-- Design notes from the 2026-06 out-of-core plan. Unique draws at scale: use a keyed bijection over the pool index (cycle-walking FF1), not derive_index, which can collide. DP at scale: the epsilon budget is global, so use two passes (statistics, then the calibrated mechanism); spending epsilon per chunk is a privacy bug. Children can derive parent keys from the index with no resident parent map when keys are index-derivable. (decided 2026-06-30)
+- `decoy query` (read-only SQL over masked Parquet) is deferred and not in the first release. Its design is in `docs/plans/2026-10-23-cli-redesign-s6-query.md`.

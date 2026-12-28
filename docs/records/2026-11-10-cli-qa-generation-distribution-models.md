@@ -26,7 +26,7 @@ Scope: `decoy fit`, `type: statistical` generation, `condition_on`, `decoy repor
 - Re-tested the same day on engine `5c24a75e` (main, after #450) and CLI `9f603536` (main),
   macOS arm64, CPython 3.10, with the CLI installed against engine main in place of its
   0.19.0 pin. Scripts and data generators are in
-  [`2026-11-10-di-repro/`](2026-11-10-di-repro/README.md); `run.sh` prints every number in
+  [`2026-11-10-di-repro/`](https://github.com/decoy-data/decoy/blob/docs-history-2026-12/docs/records/2026-11-10-di-repro/README.md); `run.sh` prints every number in
   the status table below. Two fit paths were tested:
   - `decoy fit`: CLI main still calls `compute_distribution_snapshot` (`cli/fit.py:422`), so
     its snapshots have no `cell_format` block and no redaction.

@@ -51,7 +51,7 @@ pipeline {
 | `delivery(strict)` | All tables are written, or none |
 | `namespace <name> for table.column, ...` | Declares a namespace for columns outright |
 
-A quarantine file holds the original, unmasked rows that failed. Write it outside the output folder, and keep it out of shared folders and git.
+A quarantine file can hold original values from the rows that failed. The example above writes it next to the output to stay short. For real data, send it to a private folder that you do not share, and keep it out of git.
 
 ## Check the output
 

@@ -79,7 +79,3 @@ Themes (added 2026-12-11; the counts come from keyword matching, so read them as
 - [NTD S2c, 2026-12-08] `generation/pool/_sampler.py:148` `derive_positional_indices` shares a name with `determinism.derive_positional_indices`; rename to `checked_positional_indices`.
 - [POSTSCAN PS-3, 2026-11-12] three generation modules each special-case a sequence as unique by construction (`generation/_admission.py`, `_window_admission.py`, `_bounds.py`); after this slice the config layer owns one `declares_unique` predicate and those three should read it. The public `validate_config` is schema-only and does not run the parent-key rule (no route to generation skips it). On the engine `run_pipeline` path the refusal comes after profiling reads the sources, not before any read. [bucket: 1.x patch]
 - [RW-C1, 2026-11-15] testflight case for generate type inherit (GEN-REL slice 6), corrective backlog 2026-11-15. [bucket: 1.x patch]
-
-## Notes kept from closed plans
-
-- [GEN-INHERIT E2, 2026-11-13] The draw-site catalogue entry gen.categorical (execution/native/_draw_sites_gen.py) still says "single whole-column call"; a conditional categorical (condition_on plus by) makes one call per row on the same stream. Describe both shapes and re-pin the catalogue digest. Also the public option catalogue GenerateTypeOptions has no field for TypeOptions.together, so a consumer sees condition_on and by as independently optional (only the JSON schema dependentRequired shows the pairing). [bucket: 1.x patch]

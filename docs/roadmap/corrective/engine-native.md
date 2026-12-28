@@ -112,4 +112,4 @@ Themes (added 2026-12-11; the counts come from keyword matching, so read them as
 
 ## Notes kept from closed plans
 
-- [F34 E1, 2026-11-02] NFC/NFKC through the standard-library `unicodedata` follows the Python version for code points assigned after Unicode 13.0 (`execution/_strategies/_tokenize.py`, `execution/_chunked_carry.py`, `execution/_transforms.py`, `plan/column_access/_declarations.py`); the generation pool and cell_text already use pinned `unicodedata2`. Move these to the pinned module. [bucket: 1.x patch]
+- [F34 E1, 2026-11-02] NFC/NFKC through the standard-library `unicodedata` follows the Python version for code points assigned after Unicode 13.0. Checked against engine 0.28.24 on 2026-12-28: `execution/_strategies/_tokenize.py`, `execution/_chunked_carry.py`, `execution/_transforms.py` and `plan/column_access/_declarations.py` still use `unicodedata`, not the pinned `unicodedata2`. Move them to the pinned module. [bucket: 1.x patch]
