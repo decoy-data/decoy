@@ -51,7 +51,7 @@ pipeline {
 | `delivery(strict)` | All tables are written, or none |
 | `namespace <name> for table.column, ...` | Declares a namespace for columns outright |
 
-A quarantine file can hold original values from the rows that failed. The example writes it to `private/`, a folder beside the shared `out/` folder. Do not share `private/`, and keep it out of git.
+A quarantine file can hold original values from the rows that failed. Paths in the program are relative to the run folder `out/<name>/<run-id>/`. The example writes the CSV files to `out/<name>/<run-id>/out/` and the quarantine file to `out/<name>/<run-id>/private/`. Share only the first folder. Do not share `private/`, and keep it out of git.
 
 ## Check the output
 
