@@ -47,6 +47,7 @@ ROW = re.compile(r"^\| `([^`]+)` \|")
 LINK = re.compile(r"\]\(([^)#\s]+)")
 # `E:docs/plans/x.md` names a file in another repository, `branch/name:docs/plans/x.md` one on a branch.
 REPO_PREFIX = re.compile(r"(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9/_.-]*:$")
+REVIEW_WORDS = re.compile(r"\b(BLOCKER|Round \d+)\b")
 FILE_NAME = re.compile(r"\.[A-Za-z0-9]+$")
 BLOB_MAIN = re.compile(r"github\.com/[^/]+/([^/]+)/blob/main/$")
 SKIP_SUFFIX = (".png", ".jpg", ".gz", ".whl", ".zip", ".parquet", ".so", ".pyc", ".ico", ".woff2")
