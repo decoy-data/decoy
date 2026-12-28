@@ -96,11 +96,14 @@ _PINNED = ("--version", "98.0.0")
         ("bundle_signature", "404", (), "upgrade_signature_invalid", "the bundle signature"),
         ("bundle_signature", "not-ascii", (), "upgrade_signature_invalid", "the bundle signature"),
         ("bundle_signature", "not-base64", (), "upgrade_signature_invalid", "the bundle signature"),
+        ("bundle_signature", "403", _PINNED, "upgrade_download_refused", "proxy or mirror"),
         ("bundle_signature", "503", (), "upgrade_server_error", "server error"),
         ("document", "404", (), "upgrade_endpoint_unreachable", "version document was not found"),
         ("document", "403", _PINNED, "upgrade_download_refused", "proxy or mirror"),
         ("document", "503", (), "upgrade_server_error", "server error"),
-        ("document", "drop", (), "upgrade_endpoint_unreachable", "could not reach"),
+        ("document", "drop", (), "upgrade_endpoint_unreachable", "could not be downloaded"),
+        ("document", "cut", (), "upgrade_endpoint_unreachable", "could not be downloaded"),
+        ("document_signature", "cut", (), "upgrade_endpoint_unreachable", "or its signature"),
         (
             "document_signature",
             "404",
@@ -144,7 +147,7 @@ def test_a_failed_download_has_its_own_code_and_text(
     assert error["code"] == code, error
     assert said in error["error"]
     assert "The installed version is unchanged." in error["error"]
-    if broken == "document" and args == _PINNED:
+    if broken != "bundle" and args == _PINNED:
         assert "version number" not in error["error"]
     assert human.exit_code == EXIT_RUNTIME
     for shown in (human.output, str(error)):

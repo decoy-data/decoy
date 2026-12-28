@@ -143,7 +143,7 @@ def download_failed(
             "the latest release was not found on the download server. Run `decoy upgrade` again "
             "later. The installed version is unchanged."
         )
-    elif status == 403 and pinned and not document:
+    elif status == 403 and pinned and asked == "bundle":
         code = "upgrade_download_refused"
         text = SafeText.const(
             "the download server refused the request (HTTP 403). The version may not be there: "
@@ -165,8 +165,8 @@ def download_failed(
     elif status is None and document:
         code = "upgrade_endpoint_unreachable"
         text = SafeText.const(
-            "could not reach the version endpoint. Check the network and run `decoy upgrade` "
-            "again. The installed version is unchanged."
+            "the version document or its signature could not be downloaded. Check the network and "
+            "run `decoy upgrade` again. The installed version is unchanged."
         )
     elif status is None:
         code = "upgrade_connection_lost"
