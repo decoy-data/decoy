@@ -267,7 +267,7 @@ def read_csv_frame(
     dtype: type[str] | None,
     nrows: int | None = None,
     chunk_size: int | None = None,
-    **modes: Any,
+    **options: Any,
 ) -> Any:
     """Read a declared CSV source through the engine reader, the one CSV read point.
 
@@ -276,8 +276,8 @@ def read_csv_frame(
     every cell as text (`dtype=str`), while `decoy init` and the report verbs keep pandas
     dtypes (`dtype=None`) so their inference and scores do not change. With `chunk_size` the
     engine scans a headerless file at this call and the result is an iterator of frames
-    (a `pandas.DataFrame` without it; the return type is `Any` for that reason). `modes` are the
-    engine reader's own: `columns`, `exact_text`, `text_columns` and `date_columns`.
+    (a `pandas.DataFrame` without it; the return type is `Any` for that reason). `options` are the
+    engine reader's own: `columns`, `exact_text` and `column_types`.
     """
     from decoy_engine import read_csv_source, resolve_csv_dialect
 
@@ -293,17 +293,17 @@ def read_csv_frame(
         dtype=dtype,
         nrows=nrows,
         chunksize=chunk_size,
-        **modes,
+        **options,
     )
 
 
-def read_csv_sample(table_name: str, raw: bytes, *, dtype: type[str] | None, **modes: Any) -> Any:
+def read_csv_sample(table_name: str, raw: bytes, *, dtype: type[str] | None, **options: Any) -> Any:
     """Rows the caller picked from a CSV file, read by the rules of `read_csv_frame`.
 
     They stay in memory: no file is opened, and none is written that would hold source values."""
     from decoy_engine.profile import read_csv_bytes
 
-    return read_csv_bytes(raw, table=table_name, dtype=dtype, **{"exact_text": False, **modes})
+    return read_csv_bytes(raw, table=table_name, dtype=dtype, **{"exact_text": False, **options})
 
 
 def duckdb_probe_raw(raw: Any, flags: list[Any]) -> dict[str, Any] | None:

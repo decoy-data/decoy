@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import json
 import warnings
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -172,7 +173,7 @@ def test_the_typed_frame_is_that_of_the_pandas_options(
     for source in (path, path.read_bytes()):
         with warnings.catch_warnings():
             warnings.simplefilter("error")  # a warning of the date parser can quote a cell
-            got = read_fit_csv(source, dtype=None, text_columns=["zip"], date_columns=["d"])
+            got = read_fit_csv(source, dtype=None, column_types={"zip": str, "d": date})
         pd.testing.assert_frame_equal(got, expected)
 
 

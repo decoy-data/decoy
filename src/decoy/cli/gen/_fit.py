@@ -357,9 +357,8 @@ def fit_exact_snapshot(
             code_chunks = read_fit_csv(read_target, dtype=str, chunk_size=_CODE_SCAN_CHUNK)
         header, text_codes = _zero_padded_code_columns(code_chunks, parse_dates)
         if set(parse_dates) <= set(header):
-            df = read_fit_csv(
-                read_target, dtype=None, text_columns=text_codes, date_columns=parse_dates
-            )
+            types = {**dict.fromkeys(text_codes, str), **dict.fromkeys(parse_dates, date)}
+            df = read_fit_csv(read_target, dtype=None, column_types=types)
         else:
             refused = FitSourceError(_missing_columns_text("--parse-dates"))
     except Exception as exc:
