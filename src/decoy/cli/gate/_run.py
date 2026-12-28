@@ -23,6 +23,7 @@ from decoy._safe_messages import (
 )
 from decoy._safe_slots import count_slot
 from decoy.cli.exit_codes import EXIT_CAPACITY
+from decoy.cli.gate._config_rules import cloud_endpoint_findings
 from decoy.cli.gate._layers import (
     GateFinding,
     GateResult,
@@ -223,6 +224,13 @@ def check_config_before_admit(raw: dict[str, Any]) -> dict[str, Any]:
     if validated is None:
         raise PreRunCheckError.from_findings(findings)
     return validated
+
+
+def check_endpoints_before_admit(validated: dict[str, Any]) -> None:
+    """Refuse a cloud source or target, as the gate does, before the mask secret is read."""
+    findings = cloud_endpoint_findings(validated)
+    if findings:
+        raise PreRunCheckError.from_findings(findings)
 
 
 def check_static_before_acquire(

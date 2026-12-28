@@ -126,7 +126,7 @@ Examples:
     failure; with a fixed output folder it is still written. (--fidelity, --check-output and
     --check-output-enforce are refused with --chunked; --explain-plan is allowed.)
 
-See also: decoy validate compile --explain, decoy report fidelity, decoy validate config, decoy explain chunked, decoy explain vault.
+See also: decoy validate compile --explain, decoy report fidelity, decoy validate, decoy explain chunked, decoy explain vault.
 """
 
 

@@ -3,7 +3,7 @@
 # A single-table mask: takes a CSV in, writes a masked CSV out. Edit the
 # source + target paths, then:
 #
-#   decoy validate config pipeline.yaml && decoy run pipeline.yaml
+#   decoy validate pipeline.yaml && decoy run pipeline.yaml
 #
 # Run `decoy explain pipeline` for the V2 pipeline shape.
 #

@@ -15,11 +15,8 @@ Engine fast-path gaps close in 0.1.0 (decided 2026-11-22). Every masking strateg
 | # | Item | Repo | State | Branch, plan or handoff | After |
 |---|---|---|---|---|---|
 | OPTION-VALUES | Every strategy option value is checked before a run (added 2026-12-26 for 0.1.0): `text_redact` token and detector ids, day bounds as whole numbers, `joint_mask` column lists, the table list on every entry point, and date formats that hold a full date | engine | OPEN | engine branch `fix/option-value-rules` | |
-| OPTION-KEYS | A strategy option that Decoy does not know is refused at compile (added 2026-12-26 for 0.1.0) | engine | OPEN | engine branch `fix/unknown-options` | OPTION-VALUES |
 | CHILD-KEY-RULE | The rule of a foreign key child column must agree with the rule of its parent key (added 2026-12-26 for 0.1.0) | engine | OPEN | engine branch `fix/child-key-rule` | OPTION-VALUES |
-| STRATEGY-KEYS | Each keyed strategy derives its own key (added 2026-12-26 for 0.1.0). The output of every keyed strategy except `hash` changes once, before the first public release | engine | OPEN | engine branch `wip/key-separation` | |
 | DATE-SHIFT-PERSON | The dates of one person move together, and a shifted date is never the source date (added 2026-12-27 for 0.1.0). The `hipaa` template groups its dates by patient. HIPAA identifiers provides example masking rules for 21 patient-data columns. Review your data for additional identifiers listed in 45 CFR 164.514(b)(2). It is not a Safe Harbor certification | engine, CLI, web | OPEN | plans on the private tracker | STRATEGY-KEYS |
-| UNMASK-ORIGIN | `decoy unmask` returns a value only when the config proves how it was masked, also for foreign keys. Every other column stays masked and is reported (added 2026-12-27 for 0.1.0) | engine, CLI | OPEN | engine branch `fix/unmask-origin` | STRATEGY-KEYS |
 
 Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md).
 

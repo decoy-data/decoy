@@ -123,7 +123,7 @@ Examples:
 Outside a project, `init` needs -o: run `decoy project new .` first to make the folder a project.
 Pick another project with `decoy --project DIR init ...`.
 
-See also: decoy project new, decoy validate config, decoy run, decoy scan, decoy list templates.
+See also: decoy project new, decoy validate, decoy run, decoy scan, decoy list templates.
 """
 
 
@@ -302,6 +302,18 @@ def _rule_count(body: str) -> int:
 # --- Source suffix rule shared by the preset path ---
 
 
+_PLAIN_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
+
+
+def _prints_as_a_name(name: str) -> bool:
+    """Whether a printed command may name the pipeline: a plain word that no `validate`
+    subcommand takes. Otherwise the command names the file."""
+    from decoy.cli.validate import validate_app
+
+    taken = {command.name for command in validate_app.registered_commands}
+    return _PLAIN_NAME.fullmatch(name) is not None and name not in taken
+
+
 def _scaffold_source(input_file: Path) -> dict[str, Any]:
     """The source descriptor the scaffold declares for `input_file`, from its suffix.
 
@@ -456,7 +468,7 @@ def _init(
     # What the user types next: the pipeline's name in a project, else the file.
     next_ref = (
         run_reference(destination.yaml, destination.name)
-        if destination.is_member and destination.name
+        if destination.is_member and destination.name and _prints_as_a_name(destination.name)
         else str(out)
     )
     shown = shown_path(out) if destination.yaml is not None else "-"
@@ -607,7 +619,9 @@ def _init(
 
     state.console.print()
     state.console.print(success("OK"), "wrote", code(shown), "(preset:", code(chosen) + ")")
-    state.console.print(hint("Next:"), code(_mask_secret_guidance.validate_command(next_ref)))
+    state.console.print(
+        hint("Next:"), code(_mask_secret_guidance.validate_command(next_ref)), soft_wrap=True
+    )
     _say_keyed(state, rendered.keyed)
 
 

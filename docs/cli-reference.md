@@ -211,7 +211,7 @@ Examples:
     failure; with a fixed output folder it is still written. (--fidelity, --check-output and
     --check-output-enforce are refused with --chunked; --explain-plan is allowed.)
 
-See also: decoy validate compile --explain, decoy report fidelity, decoy validate config, decoy explain chunked, decoy explain vault.
+See also: decoy validate compile --explain, decoy report fidelity, decoy validate, decoy explain chunked, decoy explain vault.
 
 
 ## `decoy unmask`
@@ -577,7 +577,7 @@ Examples:
 Outside a project, `init` needs -o: run `decoy project new .` first to make the folder a project.
 Pick another project with `decoy --project DIR init ...`.
 
-See also: decoy project new, decoy validate config, decoy run, decoy scan, decoy list templates.
+See also: decoy project new, decoy validate, decoy run, decoy scan, decoy list templates.
 
 
 ## `decoy demo`

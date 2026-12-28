@@ -67,7 +67,7 @@ def _seeding_fact(config: dict, *, keyed: bool) -> str:
 
 
 def subset_summary_line(metrics: dict | None) -> str | None:
-    """The one human line for the engine's subset record; None when the config has no block."""
+    """The one human line for the engine's subset record; None without a record."""
     if not metrics:
         return None
     if not metrics.get("applied"):
@@ -335,7 +335,9 @@ def finish(ctx: RunContext, disclosure: Disclosure) -> None:
         status="ok",
     )
 
-    subset_line = subset_summary_line(ctx._subset_metrics)
+    # A sample records a subset of its own, so the line also needs the pipeline's block.
+    declared = ctx.config_dict.get("subset") is not None
+    subset_line = subset_summary_line(ctx._subset_metrics) if declared else None
     if subset_line is not None:
         ctx.state.console.print(subset_line, markup=False, highlight=False, soft_wrap=True)
 

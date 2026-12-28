@@ -178,11 +178,11 @@ def test_walkthrough(home: Path, seed: _Seed, monkeypatch: pytest.MonkeyPatch) -
     assert made.exit_code == EXIT_OK, made.output
     assert "scaffolded pipelines/members-mask/pipeline.yaml from" in made.stdout
     assert str(source) in made.stdout
-    assert "decoy validate config members-mask" in made.stdout
+    assert "decoy validate members-mask" in made.stdout
     made = _decoy("init", "members-generate", "--preset", "generate", "--yaml", input="\n" * 12)
     assert made.exit_code == EXIT_OK, made.output
     assert "wrote pipelines/members-generate/pipeline.yaml (preset: generate)" in made.stdout
-    assert "decoy validate config members-generate" in made.stdout
+    assert "decoy validate members-generate" in made.stdout
     for name in ("members-mask", "members-generate"):
         assert (acme / "pipelines" / name / "pipeline.yaml").is_file()
 

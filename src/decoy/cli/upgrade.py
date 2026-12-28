@@ -14,10 +14,11 @@ environment it does not own.
 
 from __future__ import annotations
 
+import base64
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, NoReturn, TypeVar
+from typing import TYPE_CHECKING, NoReturn, TypeVar, cast
 
 import typer
 
@@ -82,6 +83,87 @@ def _fetch(url: str, purpose: "_outbound.Purpose" = "upgrade_artifact") -> bytes
 
     with _outbound.open_url(url, purpose=purpose, timeout=30) as resp:
         return resp.read()
+
+
+class _DownloadFailed(Exception):
+    """A required file did not arrive, or its signature cannot be read. Holds which file and the
+    HTTP status, never the URL."""
+
+    def __init__(self, asked: str, status: int | None, *, unreadable: bool = False) -> None:
+        super().__init__(asked, status)
+        self.asked = asked
+        self.status = status
+        self.unreadable = unreadable
+
+
+def _attempt(call: Callable[[], _T]) -> tuple[_T | None, Exception | None]:
+    """Run one network step: its result, or the failure.
+
+    The failure is handled by the caller outside the `except`, so no `__context__` carries the
+    URL (defect class 3).
+    """
+    try:
+        return call(), None
+    except Exception as exc:
+        return None, exc
+
+
+def _reads_as_signature(data: bytes) -> bool:
+    """Whether downloaded signature bytes are base64 text at all; the key check comes later."""
+    try:
+        return bool(base64.b64decode(data.decode("ascii").strip(), validate=True))
+    except ValueError:
+        return False
+
+
+def _download(url: str, asked: str, *purpose: "_outbound.Purpose") -> bytes:
+    """`_fetch` for one required file: the one place a failed download is classified.
+
+    `asked` names the file: `document`, `document_signature`, `bundle` or `bundle_signature`.
+    """
+    # Loaded here for the same reason `_fetch` loads `_outbound` late.
+    from urllib.error import HTTPError, URLError
+
+    from decoy import _outbound
+
+    data, failure = _attempt(lambda: _fetch(url, *purpose))
+    if failure is None:
+        fetched = cast("bytes", data)
+        if asked.endswith("signature") and not _reads_as_signature(fetched):
+            raise _DownloadFailed(asked, None, unreadable=True)
+        return fetched
+    if isinstance(failure, _outbound.OutboundRefused):
+        raise failure
+    status: int | None = None
+    if isinstance(failure, HTTPError):
+        status = failure.code
+    elif isinstance(failure, URLError) and isinstance(failure.reason, FileNotFoundError):
+        status = 404  # a `file:` mirror without the file
+    raise _DownloadFailed(asked, status)
+
+
+def _release_files() -> Callable[[str], bytes]:
+    """The installer's downloader. It asks for the bundle and then for its signature; the
+    `.sha256` sidecar is optional and the installer drops its failure."""
+    have_bundle = False
+
+    def download(url: str) -> bytes:
+        nonlocal have_bundle
+        if url.endswith(".sha256"):
+            return _download(url, "bundle")
+        data = _download(url, "bundle_signature" if have_bundle else "bundle")
+        have_bundle = True
+        return data
+
+    return download
+
+
+def _refuse_download(state, failure: _DownloadFailed, *, pinned: bool) -> NoReturn:
+    text, code = install_text.download_failed(
+        failure.asked, failure.status, pinned=pinned, unreadable=failure.unreadable
+    )
+    emit_error(state, "upgrade", text, code=code)
+    raise typer.Exit(code=EXIT_RUNTIME) from None
 
 
 def _refuse_scheme(state, url: str) -> None:
@@ -167,13 +249,12 @@ def upgrade(
 
     doc_url = vd.resolve_version_url(url)
     _refuse_scheme(state, doc_url)
-    failure: BaseException | None = None
-    try:
-        doc_bytes = _fetch(doc_url, "upgrade_document")
-        doc_sig = _fetch(doc_url + ".sig", "upgrade_document").decode("ascii").strip()
-    except Exception as exc:
-        failure = exc
-    # Refused outside the `except`, so no `__context__` carries the URL (defect class 3).
+    fetched, failure = _attempt(
+        lambda: (
+            _download(doc_url, "document", "upgrade_document"),
+            _download(doc_url + ".sig", "document_signature", "upgrade_document"),
+        )
+    )
     if isinstance(failure, _outbound.OutboundRefused):
         _refuse(
             state,
@@ -181,8 +262,12 @@ def upgrade(
             failure.code,
             failure,
         )
+    if isinstance(failure, _DownloadFailed):
+        _refuse_download(state, failure, pinned=version is not None)
     if failure is not None:
         _refuse(state, install_text.endpoint_unreachable(), "upgrade_endpoint_unreachable", failure)
+    doc_bytes, sig_bytes = cast("tuple[bytes, bytes]", fetched)
+    doc_sig = sig_bytes.decode("ascii").strip()
 
     # The trust decision: which key verifies the document, and what a rotation changes. The same
     # question is asked again under the install lock, which is the one that counts.
@@ -270,11 +355,13 @@ def upgrade(
             version_doc_sig_b64=doc_sig,
             home=home,
             pin_version=version,
-            download=_fetch,
+            download=_release_files(),
             post_swap_validate=_post_swap,
         )
-    except (_outbound.OutboundRefused, *_FAILURES) as exc:
+    except (_outbound.OutboundRefused, _DownloadFailed, *_FAILURES) as exc:
         install_failure = exc
+    if isinstance(install_failure, _DownloadFailed):
+        _refuse_download(state, install_failure, pinned=version is not None)
     if isinstance(install_failure, _outbound.OutboundRefused):
         _refuse(
             state,

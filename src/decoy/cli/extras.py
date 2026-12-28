@@ -166,6 +166,10 @@ CLOUD_KEY_FIELD: dict[str, str] = {t: field for t, (_, field) in _CLOUD_ENDPOINT
 CLOUD_ENDPOINT_TYPES: frozenset[str] = frozenset(_CLOUD_ENDPOINT_MODULE)
 
 
+# The finding code the gate gives this refusal.
+CLOUD_ENDPOINT_UNSUPPORTED = "cloud_endpoint_unsupported"
+
+
 class UnsupportedCloudEndpointError(SafeMessageError):
     """Experimental: neither `decoy run` nor `decoy.mask()` can read from or write to
     S3/GCS yet: the local I/O helpers both entry points share
@@ -178,17 +182,19 @@ class UnsupportedCloudEndpointError(SafeMessageError):
     failure is loud and typed instead of a false success that drops data."""
 
 
-def check_cloud_endpoints_supported(config_dict: dict) -> None:
+def check_cloud_endpoints_supported(config_dict: dict, *, targets: bool = True) -> None:
     """Refuse a pipeline whose `sources`/`targets` declare an s3 or gcs
     endpoint: `decoy run` and `decoy.mask()` cannot execute against one yet
     (see UnsupportedCloudEndpointError). This is separate from
     check_cloud_endpoints below (which only checks the SDK is installed)
     because that check stays useful for a command that validates a config
     without executing it; execution needs both checks, this one first.
+
+    `targets=False` is for a run that never opens a target (the `--rows` preview).
     """
     for endpoint_kind, endpoints in (
         ("source", config_dict.get("sources") or {}),
-        ("target", config_dict.get("targets") or {}),
+        ("target", (config_dict.get("targets") or {}) if targets else {}),
     ):
         if not isinstance(endpoints, dict):
             continue

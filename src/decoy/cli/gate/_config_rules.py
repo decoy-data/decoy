@@ -9,7 +9,7 @@ from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, cast
 
 from decoy._display import Loc
-from decoy._safe_messages import text_of
+from decoy._safe_messages import message_of, text_of
 from decoy.cli.gate._layers import GateFinding
 
 if TYPE_CHECKING:
@@ -39,6 +39,25 @@ def secret_ref_findings(raw: dict[str, Any]) -> list[GateFinding]:
             Loc.of("global_settings", "mask_secret_ref"),
         )
     ]
+
+
+def cloud_endpoint_findings(raw: dict[str, Any], *, targets: bool = True) -> list[GateFinding]:
+    """The s3 or gcs source or target that `decoy run` cannot read or write, as a finding.
+
+    The rule and its text are the run's own check, so `decoy validate` cannot disagree.
+    """
+    from decoy.cli.extras import (
+        CLOUD_ENDPOINT_UNSUPPORTED,
+        UnsupportedCloudEndpointError,
+        check_cloud_endpoints_supported,
+    )
+
+    try:
+        check_cloud_endpoints_supported(raw, targets=targets)
+    except UnsupportedCloudEndpointError as exc:
+        message = cast("SafeText", message_of(exc))
+        return [GateFinding("config", "error", CLOUD_ENDPOINT_UNSUPPORTED, message)]
+    return []
 
 
 def fk_parents(config: Mapping[str, Any]) -> dict[tuple[str, str], list[tuple[str, str]]]:
