@@ -216,6 +216,11 @@ def _note_drift(ctx: RunContext) -> None:
         ctx.add_cli_warning(DRIFT_NOT_CHECKED, _DRIFT_TEXT)
 
 
+def block_written(ctx: RunContext) -> bool:
+    """Whether the pipeline wrote a `pre_scan` block, so the check was asked for."""
+    return isinstance((ctx.config_dict or {}).get("pre_scan"), dict)
+
+
 def run_pre_scan(ctx: RunContext) -> None:
     """The run-start step of `decoy run`: scan, record the check, print the unmasked columns,
     and stop under `on_findings: fail`. Ends no run itself: it raises typed errors."""

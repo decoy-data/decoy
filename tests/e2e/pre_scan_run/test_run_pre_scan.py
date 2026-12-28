@@ -72,7 +72,7 @@ def test_t1_post_scan_only_block_keeps_its_result_without_a_check(tmp_path: Path
         result = _run(cfg, "--result", str(out))
     assert result.exit_code == 4, result.output
     doc = json.loads(out.read_text(encoding="utf-8"))
-    assert [c["id"] for c in doc["checks"]] == ["pre_scan", "post_scan_integrity"]
+    assert [c["id"] for c in doc["checks"]] == ["pre_scan"]
     assert doc["checks"][0]["status"] == "passed" and doc["exit_code"] == 4
 
 

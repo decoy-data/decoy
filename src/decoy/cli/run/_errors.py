@@ -50,7 +50,7 @@ from decoy.cli.run._error_text import (
 )
 from decoy.cli.run._notify import _dispatch_run_notifications
 from decoy.cli.run._outputs import failure_output_members
-from decoy.cli.run._pre_scan import pre_scan_record
+from decoy.cli.run._pre_scan import block_written, pre_scan_record
 from decoy.cli.run._value_free import is_out_of_memory, value_free_error
 from decoy.cli.run._vault import VAULT_COMMIT_FAILED_HINT, _VaultWriteError
 from decoy.operands import owned
@@ -208,9 +208,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         error_class=type(exc).__name__,
         blocking_failed=verdict,
         vault_failed=isinstance(exc, _VaultWriteError),
-        blocked=exc
-        if isinstance(exc, PostScanBlockedError) and ctx._pre_scan is not None
-        else None,
+        blocked=exc if isinstance(exc, PostScanBlockedError) and block_written(ctx) else None,
     )
     # CLI QA fix (2026-06-02, F8): engine exceptions can quote source-row content verbatim
     # (pandas / pyarrow). `safe_error_text` keeps only text the producer fixes.

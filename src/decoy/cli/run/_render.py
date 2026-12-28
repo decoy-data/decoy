@@ -24,7 +24,7 @@ from decoy.cli.run._outputs import (
     restricted_entry,
     restricted_table_name,
 )
-from decoy.cli.run._pre_scan import PreScanVerdictView, pre_scan_member
+from decoy.cli.run._pre_scan import PreScanVerdictView, block_written, pre_scan_member
 from decoy.cli.run._prepare import _has_kind
 from decoy.cli.run._result_file import store_record
 from decoy.ui import checks as check_results
@@ -163,7 +163,7 @@ def _pre_scan_fact(verdict: PreScanVerdictView) -> str:
 
 def _pre_scan_worth_a_line(ctx: RunContext) -> bool:
     """A config without a `pre_scan` block says nothing on the card when nothing is found."""
-    return ctx._pre_scan.status != "passed" or isinstance(ctx.config_dict.get("pre_scan"), dict)
+    return ctx._pre_scan.status != "passed" or block_written(ctx)
 
 
 def _generation_route(metrics: dict) -> dict | None:
