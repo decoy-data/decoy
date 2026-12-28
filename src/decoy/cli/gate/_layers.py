@@ -358,7 +358,11 @@ def _run_config_base(
     from decoy_engine.safe_output import SafeText
     from decoy_engine.subset import SubsetError, split_subset_config
 
-    from decoy.cli.gate._config_rules import secret_ref_findings, unknown_strategy_findings
+    from decoy.cli.gate._config_rules import (
+        cloud_endpoint_findings,
+        secret_ref_findings,
+        unknown_strategy_findings,
+    )
 
     # Ahead of the schema, so a reference of the wrong type gets this refusal, not a schema one.
     bad_ref = secret_ref_findings(raw)
@@ -367,6 +371,14 @@ def _run_config_base(
     validated, schema_refusals = validated_or_findings(raw)
     if validated is None:
         return None, (), schema_refusals
+    from decoy.cli.io import OutputPlacement
+
+    placement = placement or OutputPlacement()
+    # Ahead of every later check, as `decoy run` refuses it before it reads the mask secret. A
+    # layout fault keeps its own code, and a preview opens no target.
+    cloud = cloud_endpoint_findings(raw, targets=placement.kind != "preview")
+    if cloud and not layout_findings(config_path, raw, placement):
+        return None, (), cloud
     unknown = unknown_strategy_findings(validated)
     if unknown:
         return None, (), unknown
@@ -398,11 +410,7 @@ def _run_config_base(
     except SubsetError as exc:
         return None, (), [_subset_finding("config", exc, raw)]
 
-    from decoy.cli.io import (
-        OutputPlacement,
-        fixed_target_overwrites,
-        target_format_issues,
-    )
+    from decoy.cli.io import fixed_target_overwrites, target_format_issues
     from decoy.cli.preflight import _check_target_overwrite, _PreflightAccumulator
 
     advisory = _PreflightAccumulator()
@@ -420,7 +428,6 @@ def _run_config_base(
     )
     # Plan 3.14: the layout faults found without a write. One stops the gate here, so the
     # preflight layer never reads a source for a run that cannot place its output.
-    placement = placement or OutputPlacement()
     layout = layout_findings(config_path, raw, placement)
     if layout:
         return None, (), findings + layout
@@ -584,7 +591,6 @@ def _run_preflight_layer(
     an error the compile layer already reports, so it becomes a not-checked warning. Matching
     the location too keeps a same-code failure at another config path.
     """
-    from decoy.cli._sources import remote_source_names
     from decoy.cli.preflight import (
         CAPACITY_CHECK,
         PLAN_UNCOMPILABLE_CHECK,
@@ -596,7 +602,6 @@ def _run_preflight_layer(
     from decoy.cli.preflight._text import (
         chunked_advisory,
         plan_not_compiled_note,
-        remote_columns_unchecked,
     )
 
     acc = _PreflightAccumulator()
@@ -611,13 +616,6 @@ def _run_preflight_layer(
         except SubsetError:
             pass  # the compile layer reports it; the estimate then says "not applicable"
     _check_source_files(raw, config.parent, acc)
-    for name in remote_source_names(raw):
-        acc.add_warn(
-            name=Loc.of("source", name, "declared_columns"),
-            code="source.declared_columns_not_checked",
-            message=remote_columns_unchecked(name),
-            location=Loc.of("sources", name),
-        )
     _check_capacity(capacity_raw, config, acc)
     _check_native(raw, acc)
 

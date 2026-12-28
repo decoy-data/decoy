@@ -1231,7 +1231,12 @@ def test_upgrade_force_local_reinstalls_not_swap(tmp_path, monkeypatch):
         raise AssertionError("--force must reinstall, not swap to the local runtime")
 
     monkeypatch.setattr(upg.installer, "activate_local_version", must_not_activate)
-    monkeypatch.setattr(upg, "_fetch", lambda url, purpose="upgrade_artifact": b"{}")
+    # The signature file must read as base64; its value is not checked here.
+    monkeypatch.setattr(
+        upg,
+        "_fetch",
+        lambda url, purpose="upgrade_artifact": b"AAAA" if url.endswith(".sig") else b"{}",
+    )
     monkeypatch.setattr(upg.key_rotation, "resolve_main_key", lambda *a: _DECISION)
     monkeypatch.setattr(upg.vd, "parse_document", lambda data: {"latest": "0.1.0"})
     monkeypatch.setattr(upg.vd, "newer_available", lambda cur, doc: False)

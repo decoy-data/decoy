@@ -10,7 +10,7 @@
 #   model says X: an optional model also flagged this; init --json shows the model and rate.
 #   becomes X, X characters, can repeat: the output may not fit the old type, length or unique rule.
 # `decoy init --json` also prints the full note for each column.
-# When you are satisfied with the choices, run `decoy validate config p.yaml`.
+# When you are satisfied with the choices, run `decoy validate p.yaml`.
 #
 # Run `decoy explain pipeline` for the V2 pipeline shape.
 #

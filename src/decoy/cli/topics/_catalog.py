@@ -133,9 +133,9 @@ def build_topics(transforms_body: Callable[[], str]) -> dict[str, Topic]:
                 "Legacy V1 shape (REJECTED by `decoy validate`): `version: '1.0'`,\n"
                 "`input:`, `output:`, `masking_rules:`. Old YAML on disk must be\n"
                 "re-authored to the V2 shape above.\n\n"
-                "Validate any pipeline before running it: `decoy validate config pipeline.yaml`."
+                "Validate any pipeline before running it: `decoy validate pipeline.yaml`."
             ),
-            see_also=("decoy validate config --help", "decoy list templates"),
+            see_also=("decoy validate --help", "decoy list templates"),
         ),
         "yaml": Topic(
             name="yaml",
@@ -144,7 +144,7 @@ def build_topics(transforms_body: Callable[[], str]) -> dict[str, Topic]:
                 "Start from a template, edit paths, validate, then run on a small fixture:\n\n"
                 "  decoy list templates\n"
                 "  decoy show template minimal --yaml > pipeline.yaml\n"
-                "  decoy validate config pipeline.yaml\n"
+                "  decoy validate pipeline.yaml\n"
                 "  decoy run pipeline.yaml\n\n"
                 "Two kinds of table:\n"
                 "  mask      sources + tables with columns + targets (V2 PipelineConfig shape).\n"
@@ -172,7 +172,7 @@ def build_topics(transforms_body: Callable[[], str]) -> dict[str, Topic]:
             see_also=(
                 "decoy explain pipeline",
                 "decoy list templates",
-                "decoy validate config --help",
+                "decoy validate --help",
             ),
         ),
         "scan": Topic(

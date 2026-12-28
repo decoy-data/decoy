@@ -428,7 +428,7 @@ def _compile_error(state, config: Path, exc: Exception, raw: object) -> None:
             " ",
             hint("hint:"),
             "run",
-            code("decoy validate config <config>"),
+            code("decoy validate <config>"),
             "for full validation.",
         )
 

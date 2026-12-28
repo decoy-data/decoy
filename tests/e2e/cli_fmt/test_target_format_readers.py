@@ -594,7 +594,8 @@ def test_a_corrupt_or_missing_output_carries_no_refusal_text(tmp_path: Path) -> 
 # did not move.
 # Re-recorded for engine 0.28.24: a note now says what may not fit (email, name, age) and the
 # legend words changed; no rule changed. The scan digest did not move.
-_INIT_YAML_SHA256 = "0676ba9988576817f2a9a20d1f6087980047f84859d180cd378a1552a6010e4c"
+# Re-recorded: the scaffold header names `decoy validate <file>`; the scan digest did not move.
+_INIT_YAML_SHA256 = "be2059c9fb227c27a464abdd15acd18bd701ea4d99017b1e4b76abaef73e95e8"
 # The scan digest moved once more when the scan JSON gained `model_hit_count` (SCAN-ML C2b); dropping
 # that one `"model_hit_count": 0, ` member gives the old 04acddad digest back.
 _SCAN_JSON_SHA256 = "2128a039cb3af9f91827db54f809de7058e50b5eb287bea3c32aa6cdd64f343e"

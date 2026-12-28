@@ -17,7 +17,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_WARNINGS
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
@@ -123,7 +123,7 @@ def test_g5c_every_registered_cloud_type_has_a_case() -> None:
 
 
 @pytest.mark.parametrize("kind", sorted(_REMOTE))
-def test_g5c_a_remote_source_is_not_opened_and_warns(
+def test_g5c_a_remote_source_is_refused_and_never_opened(
     tmp_path: Path, monkeypatch: Any, kind: str
 ) -> None:
     def _no_network(*_a: Any, **_k: Any) -> None:
@@ -134,12 +134,9 @@ def test_g5c_a_remote_source_is_not_opened_and_warns(
     config = _remote_config(tmp_path, kind)
 
     result = _validate(config)
-    assert result.exit_code == EXIT_OK, result.output
-    warnings = [m for m in json.loads(result.stdout)["messages"] if m["severity"] == "warning"]
-    assert any("declared columns not checked" in m["message"] for m in warnings), result.output
-
-    strict = _validate(config, "--fail-on-warning")
-    assert strict.exit_code == EXIT_WARNINGS, strict.output
+    assert result.exit_code == EXIT_INPUT, result.output
+    errors = [m for m in json.loads(result.stdout)["messages"] if m["severity"] == "error"]
+    assert [m["code"] for m in errors] == ["cloud_endpoint_unsupported"], result.output
 
 
 def test_g6_fpe_without_a_namespace_exits_1_at_validate(tmp_path: Path) -> None:
