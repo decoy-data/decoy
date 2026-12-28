@@ -36,7 +36,7 @@ NOT_TEXT_ON_WINDOWS = [
     "a\u00a0b.yaml",
     "C:\\my folder\\",
     "folder\\",
-    'x" & calc & "',
+    'x" & y & "',
     "\u201cx.yaml",
 ]
 
