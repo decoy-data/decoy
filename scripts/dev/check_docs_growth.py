@@ -17,7 +17,8 @@ Diff rules, from the merge base of REF and HEAD:
   4. A new record in `docs/records/` has a `Tracks:` line: the open row or issue it supports.
   5. A new Markdown file at the top of `docs/` is linked from `docs/README.md`.
   6. No new folder under `docs/`.
-  7. A comment or docstring in `src/` does not name a new plan or record path.
+  7. A comment or docstring in a source tree (`src/`, `decoy-engine-native/src/`) does not name a
+     new plan or record path.
 Exit 0 clean, 1 on a finding, 2 when the base cannot be read (it needs the full history).
 """
 
@@ -42,6 +43,7 @@ ROW_LINE = re.compile(r"^(?:Roadmap row|Row):[ \t]*([A-Za-z0-9][A-Za-z0-9._-]*)"
 TRACKS_LINE = re.compile(r"^Tracks:[ \t]*\S", re.MULTILINE)
 STATUS_RECORD = re.compile(r"^Status:[ \t]*record\b", re.MULTILINE | re.IGNORECASE)
 SOURCE_SUFFIX = (".py", ".rs")
+SOURCE_ROOTS = ("src/", "decoy-engine-native/src/")
 ROADMAP_GROUPS = "docs/roadmap/groups"
 
 
@@ -57,7 +59,9 @@ def _git(repo: Path, *args: str) -> str:
 
 
 def open_rows(repo: Path) -> set[str] | None:
-    """The ids of the rows in the roadmap group tables that are not closed, or None.
+    """The ids of the rows in the roadmap group tables that are open, or None.
+
+    A row is open unless its state starts with CLOSED or MERGED. PARTLY MERGED is open.
 
     A row id is the first cell. A row without a number has its id as the first word of the
     second cell. The table layout is the one `docs/roadmap/groups/*.md` use.
@@ -71,7 +75,7 @@ def open_rows(repo: Path) -> set[str] | None:
             cells = [c.strip() for c in line.split("|")]
             if len(cells) < 6 or cells[1] == "#" or cells[1].startswith("-"):
                 continue
-            if cells[4].upper().startswith("CLOSED"):
+            if cells[4].upper().startswith(("CLOSED", "MERGED")):
                 continue
             first = cells[1] or (cells[2].split() or [""])[0]
             if first:
@@ -170,7 +174,7 @@ def check(repo: Path, base: str) -> list[str]:
     for status, name in ((c[0], c[1]) for c in changes):
         if (
             status not in ("A", "M")
-            or not name.startswith("src/")
+            or not name.startswith(SOURCE_ROOTS)
             or not name.endswith(SOURCE_SUFFIX)
         ):
             continue
