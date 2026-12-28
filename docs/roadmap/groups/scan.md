@@ -4,7 +4,7 @@ Status: current
 
 Part of the roadmap: [ROADMAP.md](../../ROADMAP.md). Path shorthand (`E:`, `C:`, `P:`, vault) is defined there.
 
-Rows keep their number from the pre-split track. A row number or section number that is not in a group file is a closed row (see the [shipped log](../../RECENTLY-SHIPPED.md), which keeps 30 days; older entries are behind the history tag) or an old section in the roadmap snapshot of 2026-11-18 (behind the history tag).
+Rows keep their number from the pre-split track. A row number or section number that is not in a group file is a closed row (see the [shipped log](../../RECENTLY-SHIPPED.md) for the last 30 days, or the [log at the history tag](https://github.com/decoy-data/decoy/blob/docs-history-2026-12/docs/RECENTLY-SHIPPED.md) for older ones) or an old section in the roadmap snapshot of 2026-11-18 (behind the history tag).
 
 ## 0.1.0
 
@@ -14,7 +14,7 @@ Blocks the 0.1.0 release.
 |---|---|---|---|---|---|
 | SCAN-SOURCE-TEXT | The detectors read a number column as it stands in the file (added 2026-12-27 for 0.1.0): `decoy scan`, `init`, `fit` and `report integrity` name what a column holds also when it has empty cells or leading zeros | engine, CLI | OPEN | plans on the private tracker | |
 
-Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md).
+Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md) for the last 30 days, and older ones in the [log at the history tag](https://github.com/decoy-data/decoy/blob/docs-history-2026-12/docs/RECENTLY-SHIPPED.md).
 
 QA pass 2026-12-07 (record the `qa-scan-2026-12-07` record on CLI branch `qa/scan-2026-12-07`): CLI 9 of 17 pass, 8 are 1.x or not built. Engine 14 of 15 pass, 1 is 1.x. No finding filed. Mac only.
 

@@ -4,7 +4,7 @@ Status: current
 
 Part of the roadmap: [ROADMAP.md](../../ROADMAP.md). Path shorthand (`E:`, `C:`, `P:`, vault) is defined there.
 
-Rows keep their number from the pre-split track. A row number or section number that is not in a group file is a closed row (see the [shipped log](../../RECENTLY-SHIPPED.md), which keeps 30 days; older entries are behind the history tag) or an old section in the roadmap snapshot of 2026-11-18 (behind the history tag).
+Rows keep their number from the pre-split track. A row number or section number that is not in a group file is a closed row (see the [shipped log](../../RECENTLY-SHIPPED.md) for the last 30 days, or the [log at the history tag](https://github.com/decoy-data/decoy/blob/docs-history-2026-12/docs/RECENTLY-SHIPPED.md) for older ones) or an old section in the roadmap snapshot of 2026-11-18 (behind the history tag).
 
 ## 0.1.0
 
@@ -14,7 +14,7 @@ Blocks the 0.1.0 release.
 |---|---|---|---|---|---|
 | POST-SCAN-KEPT | The post-scan reports a sensitive column that stays unmasked as a warning, and the user can confirm the choice (added 2026-12-27 for 0.1.0) | engine, CLI | OPEN | plan on the private tracker | |
 
-Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md).
+Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md) for the last 30 days, and older ones in the [log at the history tag](https://github.com/decoy-data/decoy/blob/docs-history-2026-12/docs/RECENTLY-SHIPPED.md).
 
 QA pass 2026-12-07 (record the `qa-trust-2026-12-07` record on CLI branch `qa/trust-2026-12-07`): CLI group 10 8 pass 2 fail 3 1.x, engine 18 11 pass. Findings QA-TRUST-1 and QA-TRUST-2 are filed. Mac only, low priority pass.
 

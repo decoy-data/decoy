@@ -1,8 +1,10 @@
 """The shipped log keeps the last 30 days. Older entries are behind the history tag.
 
-The window is measured from the newest entry of the file, not from today's date. A test that read
-the calendar would go red on its own. This one can only go red for a pull request that adds an
-entry newer than the oldest one by more than 30 days, and that pull request removes the old ones.
+The rule: the newest and the oldest dated heading are at most 30 days apart. The window is
+measured from the dates in the file, not from today's date, so a test that read the calendar cannot
+make it go red on its own. It goes red when a change adds an entry that is more than 30 days newer
+than the oldest one, or adds an old entry beneath newer ones. The change then removes the old
+entries, which stay in git history and at the tag.
 """
 
 from __future__ import annotations
