@@ -360,7 +360,7 @@ Landing steps:
 
 | Id | Branch, PR | State | Conflicts | Plan and code review | Size | Dark |
 |---|---|---|---|---|---|---|
-| 86-E0 | `feat/f01-e0`, #667; 9 ahead, 94 behind | built; a record, not a feature | 0 | spike against plan `docs/plans/2026-11-17-f01-postgres-target.md` rev 3. pg-gate: 71 pass, 4 fail. Cell e fails on all four statement paths: a real negative result (DuckDB `interrupt()` does not cancel the server statement). It needs an expected-fail marker. Fallback cell e2 passes | 1 / 510, record 37 lines | n/a |
+| 86-E0 | `feat/f01-e0`, #667; 9 ahead, 94 behind | built; a record, not a feature | 0 | spike against plan the `f01-postgres-target` plan (2026-11-17) rev 3. pg-gate: 71 pass, 4 fail. Cell e fails on all four statement paths: a real negative result (DuckDB `interrupt()` does not cancel the server statement). It needs an expected-fail marker. Fallback cell e2 passes | 1 / 510, record 37 lines | n/a |
 | WAREHOUSE.1 | engine warehouse and tokenization work at `2d8d7b21`, no PR; 11 ahead, 467 behind | re-plan, old branch as reference | 9 files, 7 source (`_tokenize.py`, `_pipeline.py`, adapters, `connectors/postgres_snapshot.py`, draw-site inventory) | no plan review found | 1365 / 1732 including the tokenize part; L | no |
 | WAREHOUSE.2 | platform warehouse and tokenization work at `40c435cf`, no PR; 22 ahead, 312 behind | re-plan, old branch as reference; parked with the platform | 36 files, nearly all in the vault | none found | about 3.5k added lines outside the vault | no |
 | WAREHOUSE.3 | platform `plan/v2-duckdb-plans`, no PR; 32 ahead, 59 behind | built (docs), merge as-is | 0 | 17 plan drafts, an audit and a master note; review state per plan not checked | 5353 doc lines | n/a |
@@ -466,7 +466,7 @@ Still to do:
 4. Rename `v2-v3-expansion-candidates.md` to `expansion-candidates.md`. Not done here because the archive
    snapshot, the 2026-11-18 handoff and a 2026-11-08 record link to the old name.
 5. Platform branch `fix/file-access-authz-v2`: an old plan-doc branch (4 commits, 2026-10-02, plan rev 1
-   to 3.1 of `docs/plans/2026-10-02-file-access-authz-engine-platform.md`). Main has the same plan file
+   to 3.1 of the `file-access-authz-engine-platform` plan (2026-10-02)). Main has the same plan file
    at a later revision, so the branch holds no lost work. It is not part of this program. Delete it with
    the next platform branch cleanup.
 

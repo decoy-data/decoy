@@ -1,4 +1,5 @@
 Status: current
+Tracks: DECOY-LANG (docs/roadmap/groups/config.md)
 
 # DECOY-LANG: plan to completion
 
@@ -11,7 +12,7 @@ Risk: R2 (a new component with a compatibility surface).
 A last review of the fixes is still required before any merge to the main branch. All
 work is on the branch `claude/.../sweet-einstein-u3104u`.
 
-Date: 2026-11-19. Design and syntax: [2026-11-19-decoy-language.md](2026-11-19-decoy-language.md).
+Date: 2026-11-19. Design and syntax: [2026-11-19-decoy-language.md](https://github.com/decoy-data/decoy/blob/docs-history-2026-12/docs/plans/2026-11-19-decoy-language.md).
 This page is the one place that tracks what is built and what is left.
 
 ## Where this is going
@@ -325,7 +326,7 @@ block, because that statement keeps no position.
 
 ## Agent trial result
 
-Record: [../records/2026-11-19-decoy-language-agent-trial.md](../records/2026-11-19-decoy-language-agent-trial.md).
+Record: [../records/2026-11-19-decoy-language-agent-trial.md](https://github.com/decoy-data/decoy/blob/docs-history-2026-12/docs/records/2026-11-19-decoy-language-agent-trial.md).
 Twenty tasks, one agent per format, closed-book and first-attempt. Both formats: 20 of 20 files
 valid. Doing what the task asked: 20 of 20 in `.decoy`, 19 of 20 in YAML. The `.decoy` files were
 243 lines against 678, written from a one-page reference against 220 KB of YAML documentation.

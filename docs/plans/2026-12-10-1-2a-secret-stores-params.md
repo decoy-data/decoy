@@ -1,4 +1,5 @@
 Status: plan
+Tracks: PIPE-PARAMS (docs/roadmap/groups/config.md)
 
 # Release 1.2a: secret stores and parameters (rows 83, PIPE-PARAMS with RUN-PARAMS, CLIENT-KEYS parts 1 and 2)
 

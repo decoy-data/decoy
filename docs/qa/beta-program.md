@@ -96,8 +96,8 @@ composite key; a cycle (the docs refuse it in V1); wide (200 columns); free text
 emails inside; dates in five formats and bad dates; heavy nulls (90%); all-null and constant
 columns; duplicate keys; a header-only file; an empty file; one malformed file per format.
 
-**Size tiers.** S is 1k rows, M is 100k, L is 1M. L runs only on the Dell,
-never on the devbox. Nothing above L runs. Larger sizes are extrapolated from the S to L timings
+**Size tiers.** S is 1k rows, M is 100k, L is 1M. L runs only on the Linux test machine,
+never on the development machine. Nothing above L runs. Larger sizes are extrapolated from the S to L timings
 (decision A-2). `mask-big` (checklist RUN-07, RUN-08) covers large single runs.
 
 **Generated data.** The generator uses NumPy and the standard library, not Faker. The product
@@ -140,11 +140,11 @@ launcher stops a tester 10 minutes after its time box ends.
 
 | Persona | Mission | Node |
 |---|---|---|
-| P1 Solo developer | install from the download page steps, run the demo, mask a mix of local files, change settings between runs, re-run, `fit` a table then generate from it and grade it with `report fidelity`, upgrade | Dell (Linux) |
-| P2 Data engineer | DuckDB sources, subsetting a three-level FK chain, chunked and native runs on M and L items, scans of a new source; connector sources and targets once their group closes | Dell |
+| P1 Solo developer | install from the download page steps, run the demo, mask a mix of local files, change settings between runs, re-run, `fit` a table then generate from it and grade it with `report fidelity`, upgrade | the Linux test machine (Linux) |
+| P2 Data engineer | DuckDB sources, subsetting a three-level FK chain, chunked and native runs on M and L items, scans of a new source; connector sources and targets once their group closes | the Linux test machine |
 | P3 CI engineer | Set Decoy up in CI the way a company would. Pin the install. Read secrets from the environment. Run `decoy ci check` and use exit codes as gates. Keep evidence and result files as artifacts. Write down every step a company needs. | GitHub-hosted runner in a private sandbox repo (question Q2; fallback is a shell script on a test node) |
-| P4 Compliance reviewer | evidence records, `decoy report verify`, the vault and `decoy unmask` with and without the vault file and mask secret, post-scan reports, what an auditor can and cannot see | Dell |
-| P5 Careless user | wrong flags, wrong file types, missing secret, interrupted runs (Ctrl-C mid-write), full disk, read-only output folder, re-running into an existing output | Dell |
+| P4 Compliance reviewer | evidence records, `decoy report verify`, the vault and `decoy unmask` with and without the vault file and mask secret, post-scan reports, what an auditor can and cannot see | the Linux test machine |
+| P5 Careless user | wrong flags, wrong file types, missing secret, interrupted runs (Ctrl-C mid-write), full disk, read-only output folder, re-running into an existing output | the Linux test machine |
 
 P3's notes become the draft of a "Running Decoy in CI" guide. After triage they go to REL-DOCS
 (row 92).
@@ -382,10 +382,10 @@ dev loop.
 
 ## Capacity and nodes
 
-- One tester runs at a time on the Dell: the launcher holds one node lock per rootless Podman user,
+- One tester runs at a time on the Linux test machine: the launcher holds one node lock per rootless Podman user,
   and the node has one such user. There are no cloud test nodes (decided 2026-12-08).
 - - Each charter has a time box. Usage is checked each tick.
-- L runs use the Dell only.
+- L runs use the Linux test machine only.
 - macOS runs return with the Mac slice.
 - Windows cells wait for rows 89 (WIN-FEAS) and 6 (WIN-RUNNER), as in the checklist.
 - Each run has a timeout. A stall is recorded as a `stall` event, never as a finding. The test stall guard

@@ -1,7 +1,7 @@
 """Walk from the workflows to the CI lanes: which pytest marker and path runs where, on which event.
 
 Mirror of engine tests/sentry/tooling/_ci_lanes.py (CI-E2a, engine main 426e6d05). The rules
-(M markers, T triggers, R registries) come from the engine plan docs/plans/2026-11-11-ci-e2.md;
+(M markers, T triggers, R registries) come from the engine plan the `ci-e2` plan (2026-11-11);
 the CLI cases are seeded in test_ci_lanes.py. Pure functions over parsed data, so a seeded case is a
 modified copy of the real tree and needs no files on disk.
 

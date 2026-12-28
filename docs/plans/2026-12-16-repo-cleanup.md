@@ -207,7 +207,7 @@ Builder briefs carry the commit rule (Conventional Commits subject, no body unle
 | AT-8 | Any run without `--apply`. | Origin refs are byte-equal before and after. |
 | AT-9 | After D1-C and D1-E. | Every file in `docs/plans/` has a `Status:` line, and no file holds a done-word other than `record`. |
 
-All checks run read-only against public repos; checks that exercise pushes use only disposable bare destinations. Only the separately authorized admin operations change public refs. Test-node command: `pytest -q ~/bin/tests/test_branch_analysis.py ~/bin/tests/test_branch_prune.py ~/bin/tests/test_slice_cleanup_remote_gone.py ~/bin/tests/test_roadmap_rows.py` (all pass required). Exercise recovery on disposable fixtures before either admin apply. The `~/bin` tests use pytest with temp repos under `~/scratch/repo-cleanup/` and need no project venv. The CLI T0 sentries run on a test node through the usual runner, never on the devbox.
+All checks run read-only against public repos; checks that exercise pushes use only disposable bare destinations. Only the separately authorized admin operations change public refs. Test-node command: `pytest -q ~/bin/tests/test_branch_analysis.py ~/bin/tests/test_branch_prune.py ~/bin/tests/test_slice_cleanup_remote_gone.py ~/bin/tests/test_roadmap_rows.py` (all pass required). Exercise recovery on disposable fixtures before either admin apply. The `~/bin` tests use pytest with temp repos under `~/scratch/repo-cleanup/` and need no project venv. The CLI T0 sentries run on a test node through the usual runner, never on the development machine.
 
 ## 8. Open decisions
 

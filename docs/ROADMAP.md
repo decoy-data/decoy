@@ -5,8 +5,8 @@ Status: plan
 This is the one Decoy roadmap for all four repos (engine, CLI, platform, web). It is an index: it
 says what the goal is, what is in each release and where each item lives. Status detail lives in the
 group files. History lives in the shipped log ([`RECENTLY-SHIPPED.md`](RECENTLY-SHIPPED.md)) and in
-git. The roadmap as it stood before the 2026-11-18 split, with its history notes, is kept whole in
-[archive/2026-11-18-roadmap-before-split.md](archive/2026-11-18-roadmap-before-split.md).
+git. The roadmap as it stood before the 2026-11-18 split, with its history notes, is kept whole behind the history tag
+([history.md](history.md)).
 
 Path shorthand: `E:` is the engine repo (`decoy-data/decoy-engine`), `C:` is this repo
 (`decoy-data/decoy`), `P:` is the platform repo (`decoy-data/decoy-platform`). "Vault" is
@@ -29,7 +29,7 @@ roadmap (decided 2026-12-25). The rows written before the pause are in
 [roadmap/platform-parked.md](roadmap/platform-parked.md) until triage has re-checked them. Decided: "Platform is paid, so we don't need to release that at the same time as Decoy
 CLI."
 
-**0.1.0 scope is cut** (2026-11-18, [record](records/2026-11-18-1.0-scope-triage.md)). 0.1.0 is the rows in the 0.1.0 tables of the group files below and nothing else. This replaces the 2026-11-05 rule that every track row ships in 0.1.0. The additive rows move to 1.x.
+**0.1.0 scope is cut** (2026-11-18). 0.1.0 is the rows in the 0.1.0 tables of the group files below and nothing else. This replaces the 2026-11-05 rule that every track row ships in 0.1.0. The additive rows move to 1.x.
 
 **Schedule (decided 2026-12-26).** 0.1.0 comes out in the first quarter of 2027. There is no fixed day. QA and bug fixes run through that quarter, and work on 0.1.1 and later runs at the same time. The rows of 0.1.0 and the fixes that block it come first. 0.1.0 is for developers to use, and the full product is built in the releases after it. Until 1.0 there is no promise that two releases write the same bytes for the same job: see [the versioning policy](release/versioning.md#before-10). 1.0 is the first version with full support, and it has no date.
 
@@ -185,5 +185,4 @@ Platform V1 has its own track, in four phases: [roadmap/platform-v1.md](roadmap/
 | [roadmap/findings-register.md](roadmap/findings-register.md) | review notes and reconciliation findings G1 to G24 |
 | [roadmap/feature-checklist.md](roadmap/feature-checklist.md) | the 29 Council-V1 features and where each lands |
 | [roadmap/sources.md](roadmap/sources.md) | source documents |
-| [RECENTLY-SHIPPED.md](RECENTLY-SHIPPED.md) | the shipped log; older entries in [archive/](archive/README.md) |
-| [records/2026-11-18-1.0-scope-triage.md](records/2026-11-18-1.0-scope-triage.md) | the 0.1.0 scope cut, row by row, with reasons |
+| [RECENTLY-SHIPPED.md](RECENTLY-SHIPPED.md) | the shipped log; older entries behind the history tag, see [history.md](history.md) |

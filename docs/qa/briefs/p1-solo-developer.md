@@ -43,7 +43,7 @@ Find the item ids in `docs/qa/corpus/manifest.toml`. Use only items that match t
 
 ## Node
 
-Dell (Linux). Install from the signed release inputs in `/qa/dist`, then repeat the install
+the Linux test machine (Linux). Install from the signed release inputs in `/qa/dist`, then repeat the install
 and the demo.
 
 ## Debrief questions

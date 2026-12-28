@@ -1,6 +1,6 @@
 """DELIV BE0-C: the CLI refuses `delivery: best_effort` at config validation, in both file kinds.
 
-Plan: docs/plans/2026-11-25-deliv-be0.md (decoy-engine), section 12. Every cell uses a source
+Plan: the `deliv-be0` plan (2026-11-25) (decoy-engine), section 12. Every cell uses a source
 path that does not exist, so a source-layer message would show up if the refusal came second.
 """
 
