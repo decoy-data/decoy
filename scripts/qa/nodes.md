@@ -6,9 +6,9 @@ One-time setup for the Linux QA node. The launcher runs nothing here as root on 
 tester OS users exist. The values below are the ones in
 `scripts/qa/proxy/topology.toml`; a guard test keeps both equal.
 
-## Dell (Linux, rootless Podman)
+## the Linux test machine (Linux, rootless Podman)
 
-The Dell is WSL2 Ubuntu 22.04 with rootless Podman 3.4. Keep everything on the WSL ext4 file
+The the Linux test machine is WSL2 Ubuntu 22.04 with rootless Podman 3.4. Keep everything on the WSL ext4 file
 system, never under `/mnt/c`, where file modes are not real.
 
 1. Select the cgroupfs manager, because there is no systemd user session:
@@ -49,7 +49,7 @@ system, never under `/mnt/c`, where file modes are not real.
 
    Podman 3.4 writes the network config with CNI version 1.0.0. If the node's `firewall` plugin
    rejects it (`plugin firewall does not support config version "1.0.0"`), set `cniVersion` to
-   `0.4.0` in `~/.config/cni/net.d/qa-internal.conflist`, as the default network has it. The Dell
+   `0.4.0` in `~/.config/cni/net.d/qa-internal.conflist`, as the default network has it. The the Linux test machine
    needs this.
 
 4. Build the tester image from the repository root. The Containerfile copies exactly
@@ -67,7 +67,7 @@ system, never under `/mnt/c`, where file modes are not real.
    folder as a 0600 file, at `~/.config/decoy-qa/agent-token`. It is never in argv and never in
    this file.
 
-## Sandbox tests on the Dell
+## Sandbox tests on the Linux test machine
 
 The tests in `tests/e2e/qa` start a real Squid, two networks and tester containers. They run
 only when `DECOY_QA_NODE_E2E=1` is set; without it every test skips, so a generic CI job never

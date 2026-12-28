@@ -43,7 +43,7 @@ Graphify note: `graphify query` on the cached engine graph (built 2026-11-21 16:
 - `ci.yml` job `layers-gate`: `if: github.event_name != 'pull_request'`, so only the nightly schedule and manual dispatch. It passed on the 2026-11-20 and 2026-11-21 nightly runs.
 - It does not run in the fast tier on every push (that tier runs `env,ruff,format,mypy,sentry`, and the sentry step ignores this file), and not in PR CI.
 
-**What it reports now.** Run once through `vm-run engine` (Dell node, tree `54db2e5f2`): `scripts/dev/gates.sh --steps layers` gives **PASS, 15 passed, 0 failed**. The contract is kept, the snapshot matches the config, and all meta-tests (seeded violations go red) pass. The ignore list has 30 lines. It was 32 at #480 and has been 30 since #650, so the ratchet works but the debt has not gone down in 10 days.
+**What it reports now.** Run once through `vm-run engine` (the Linux test machine node, tree `54db2e5f2`): `scripts/dev/gates.sh --steps layers` gives **PASS, 15 passed, 0 failed**. The contract is kept, the snapshot matches the config, and all meta-tests (seeded violations go red) pass. The ignore list has 30 lines. It was 32 at #480 and has been 30 since #650, so the ratchet works but the debt has not gone down in 10 days.
 
 **Gap in what it checks.** The contract is a measured order of today's imports, not a policy direction. `connectors` is in tier 4 and `io` and `fileaccess` are in tier 5, below `plan` (tier 3). So a new `plan -> connectors` or `plan -> io` import would pass the sentry. Also, `kernel` (described as backend-neutral) sits in tier 2 next to `execution`.
 
