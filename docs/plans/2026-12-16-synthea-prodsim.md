@@ -92,7 +92,7 @@ Custom code that remains: one Synthea subset module (ported), the e2e tests, one
 
 ### 4.4 Nodes
 
-- the Linux test machine WSL2 (`the Linux ssh alias`, hostname `the test machine`): 26 threads, about 43 GB, vm-run slots 0 to 5, three T3 lanes. User systemd units run there (the gate runners), so `systemd-run --user` should work. B0 confirms it.
+- the Linux test machine WSL2 (the prod-sim host; the host check in `scripts/qa/prodsim/run.py` refuses any other machine): 26 threads, about 43 GB, vm-run slots 0 to 5, three T3 lanes. User systemd units run there (the gate runners), so `systemd-run --user` should work. B0 confirms it.
 - `~/bin/vm-run`: usage `vm-run <repo> <worktree-dir> <command...>` (`~/bin/vm-run:4`). The second argument is a worktree path; vm-run makes the run label from it (`LABEL=w<md5 of path>-<pid>-<time>`). `VMRUN_TIMEOUT_MIN` default 90, stall guard 15 min, exit 124 on stall or timeout.
 - Native companion on the Linux test machine: the vm-run and T3 venvs (`venv-engine*`, `venv-cli*`) have no native companion, so native tests skip there. `venv-native-lock` is lock-faithful with the companion (built 2026-11-23, node directory). It is an engine venv; P1 builds the CLI equivalent (5.4).
 - The CLI passes the engine route summary to `build_run_result` (`C:src/decoy/cli/run/_result.py`). The engine serializer (`E:src/decoy_engine/run_result/_build.py`) publishes `execution_mode`, `route_reason`, `chunked`, `native` and `sink` under `result.route` in CLI stdout. P0 adds the three backend evidence fields that the summary already computes. Below, `route` paths are relative to the `result` document. `route.native.state`, when present, is informational. `decoy info --json` reports `native_companion`.
@@ -196,7 +196,7 @@ New package `C:scripts/qa/prodsim/`, not shipped in the wheel, under the CODEMAP
 
 ```
 scripts/dev/qa-module.sh scripts.qa.prodsim.run --jobs docs/qa/prodsim/jobs.toml --corpus-root ~/decoy-qa-corpus --work DIR --concurrency N --native-venv PATH
-  0. host check: hostname the test machine, cgroup v2,
+  0. host check: the hostname is the configured prod-sim host, cgroup v2,
      the native venv's `decoy info --json` reports a working native_companion; else exit 2
   1. build tiers s, m, l with synthea.py (cached by tier and source sha256)
   2. serial pass: each job once, alone, under scripts.bench.supervise -> reference digests

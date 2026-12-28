@@ -1,3 +1,5 @@
+Tracks: row 94, CLI-REL (docs/roadmap/groups/release.md)
+
 # Decoy CLI Distribution and Packaging Spec
 
 License superseded 2026-11-12: FSL-1.1-ALv2 (decided); the BUSL-1.1 text below is the earlier decision.
