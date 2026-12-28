@@ -6,6 +6,7 @@ Both commands give the same finding code, the same text and the same exit code.
 from __future__ import annotations
 
 import json
+import socket
 from pathlib import Path
 
 import pytest
@@ -97,3 +98,73 @@ def test_ci_check_keeps_the_code_as_a_rule_id() -> None:
 
     code = CLOUD_ENDPOINT_UNSUPPORTED
     assert rule_code(code, validation_codes()) == code
+
+
+def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _refuse(*_a: object, **_k: object) -> None:
+        raise AssertionError("no network call may be made")
+
+    monkeypatch.setattr(socket.socket, "connect", _refuse)
+    monkeypatch.setattr(socket, "getaddrinfo", _refuse)
+
+
+def test_a_preview_with_a_cloud_target_still_previews(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`--rows` opens no target, so the run does not ask for one."""
+    _no_network(monkeypatch)
+    config = {
+        "version": 2,
+        "global_settings": {"seed": 3},
+        "tables": [
+            {
+                "name": "people",
+                "row_count": 50,
+                "generate_columns": [{"name": "id", "type": "sequence", "start": 1, "step": 1}],
+            }
+        ],
+        "targets": {"people": _S3_TARGET},
+    }
+    path = tmp_path / "pipeline.yaml"
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+    result = runner.invoke(app, ["run", str(path), "--rows", "5", "--no-native", "--json"])
+
+    assert result.exit_code == 0, result.output
+    (table,) = json.loads(result.stdout)["tables"]
+    assert len(table["sample"]) == 5
+
+
+def test_a_sample_with_a_cloud_target_still_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A sample writes its own local files, so a cloud target is never opened."""
+    _no_network(monkeypatch)
+    (tmp_path / "decoy.yaml").write_text("kind: decoy-project/v1\n", encoding="utf-8")
+    path = str(_pipeline(tmp_path, target=_S3_TARGET))
+
+    result = runner.invoke(app, ["run", path, "--sample", "1", "--no-native"])
+
+    assert result.exit_code == 0, result.output
+
+
+def test_both_commands_refuse_before_the_mask_secret_is_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from decoy import _mask_secret
+
+    def _read(*_a: object, **_k: object) -> None:
+        raise AssertionError("the mask secret must not be read")
+
+    monkeypatch.setattr(_mask_secret, "admitted_key_provider", _read)
+    monkeypatch.delenv("DECOY_UNSET_FOR_TEST", raising=False)
+    path = _pipeline(tmp_path, source=_S3_SOURCE)
+    config = yaml.safe_load(path.read_text(encoding="utf-8"))
+    config["global_settings"]["mask_secret_ref"] = "env:DECOY_UNSET_FOR_TEST"
+    config["tables"][0]["columns"][1] = {"name": "email", "strategy": "hash", "namespace": "n"}
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+    refused = _refusal("validate", str(path))
+
+    assert [code for code, _ in refused[1]] == ["cloud_endpoint_unsupported"]
+    assert _refusal("run", str(path), "--no-native") == refused

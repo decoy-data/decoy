@@ -222,7 +222,6 @@ CLI_GATE_SNAPSHOT = frozenset(
         "config.variable_token",
         "missing_extra",
         "source.declared_columns",
-        "source.declared_columns_not_checked",
         "native.companion",
         "pipeline.validation_error",
         "target_format_suffix_mismatch",

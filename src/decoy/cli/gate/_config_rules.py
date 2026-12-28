@@ -41,7 +41,7 @@ def secret_ref_findings(raw: dict[str, Any]) -> list[GateFinding]:
     ]
 
 
-def cloud_endpoint_findings(raw: dict[str, Any]) -> list[GateFinding]:
+def cloud_endpoint_findings(raw: dict[str, Any], *, targets: bool = True) -> list[GateFinding]:
     """The s3 or gcs source or target that `decoy run` cannot read or write, as a finding.
 
     The rule and its text are the run's own check, so `decoy validate` cannot disagree.
@@ -53,7 +53,7 @@ def cloud_endpoint_findings(raw: dict[str, Any]) -> list[GateFinding]:
     )
 
     try:
-        check_cloud_endpoints_supported(raw)
+        check_cloud_endpoints_supported(raw, targets=targets)
     except UnsupportedCloudEndpointError as exc:
         message = cast("SafeText", message_of(exc))
         return [GateFinding("config", "error", CLOUD_ENDPOINT_UNSUPPORTED, message)]

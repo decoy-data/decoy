@@ -21,6 +21,7 @@ from decoy.cli.gate import (
     PreRunCheckError,
     check_before_run,
     check_config_before_admit,
+    check_endpoints_before_admit,
     check_static_before_acquire,
     early_schema_findings,
     layout_findings,
@@ -372,6 +373,7 @@ def _admit(ctx: RunContext, scopes: contextlib.ExitStack) -> AdmittedRun:
         # Held on the context so a refusal at admission names the ref, as every other
         # refusal does (`secret_refusal_text` reads it).
         ctx.config_dict = validated
+        check_endpoints_before_admit(validated)
         key_provider = scopes.enter_context(_mask_secret.admitted_key_provider(validated))
     ctx.key_provider = key_provider
     return AdmittedRun(flags, key_provider)
