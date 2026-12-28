@@ -232,6 +232,19 @@ def notes_withheld(count: int) -> SafeText:
     )
 
 
+def columns_may_not_fit(count: int, total: int) -> SafeText:
+    """The summary of the notes that say a masked column may not fit its old schema."""
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.literal_template(
+            "{count} of {total} columns may not fit the old column type, length or unique rule. "
+            "The note beside each column says why.",
+            counts={"count": count_slot(count), "total": count_slot(total)},
+        )
+    )
+
+
 def scaffold_invalid(exc: BaseException) -> SafeText:
     from decoy_engine.safe_output import SafeText
 

@@ -418,7 +418,8 @@ def test_the_yaml_twin_gives_the_same_hint(cards, workdir) -> None:
 
 
 def test_an_unkeyed_decoy_scaffold_has_neither(people, workdir) -> None:
-    pd.DataFrame({"city": [f"c{i}" for i in range(30)]}).to_csv(workdir / "c.csv", index=False)
+    # Not `c0`, `c1`: `init` reads those as diagnosis codes and writes a keyed `hash`.
+    pd.DataFrame({"city": [f"town {i}" for i in range(30)]}).to_csv(workdir / "c.csv", index=False)
     result = _init("c.csv", "--has-header", "-o", "c.decoy")
     assert result.exit_code == 0, _text(result)
     assert "REQUIRED" not in (workdir / "c.decoy").read_text(encoding="utf-8")
