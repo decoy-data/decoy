@@ -261,7 +261,7 @@ def test_an_unreadable_csv_names_an_ordinary_file_as_typed_and_never_a_cell(
     tmp_path: Path, strict: bool
 ) -> None:
     path = tmp_path / "bad.csv"
-    path.write_text(f"a,b\n1,2,{CANARY}\n", encoding="utf-8")
+    path.write_text(f'a,b\n1,"{CANARY}\n', encoding="utf-8")
     with strict_checks() if strict else contextlib.nullcontext():
         with pytest.raises(FitSourceError) as info:
             fit_exact_snapshot(path, row_limit=100)
@@ -278,7 +278,7 @@ def test_an_unreadable_csv_with_a_refused_path_gets_the_fixed_line(
     """The path rule refuses a bracket (engine 0.28.16). The line then names no path, in
     production and under strict checks alike. Mutation: build the template from the raw slot."""
     path = tmp_path / "bad[vault].csv"
-    path.write_text(f"a,b\n1,2,{CANARY}\n", encoding="utf-8")
+    path.write_text(f'a,b\n1,"{CANARY}\n', encoding="utf-8")
     with strict_checks() if strict else contextlib.nullcontext():
         with pytest.raises(FitSourceError) as info:
             fit_exact_snapshot(path, row_limit=100)
