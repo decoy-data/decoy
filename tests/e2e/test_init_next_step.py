@@ -91,19 +91,18 @@ def _codes(argv: list[str]) -> list[str]:
     return [m["code"] for m in json.loads(result.stdout)["messages"]]
 
 
-@pytest.mark.parametrize("name", ["config", "compile", "preflight", "-x", "a b"])
+@pytest.mark.parametrize("name", ["config", "compile", "preflight"])
 def test_a_name_that_cannot_be_typed_is_printed_as_its_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
-    """A subcommand word, a leading dash or a space: the command names the pipeline's file, and
-    running it reads that very file."""
+    """A subcommand word: the command names the pipeline's file, and running it reads that very
+    file."""
     _project(tmp_path, monkeypatch)
 
     result = runner.invoke(
         app, ["init", "--source", "in.csv", "--has-header", "--yaml", "--", name], env=ENV
     )
-    if result.exit_code != 0:
-        pytest.skip("init takes no such name")
+    assert result.exit_code == 0, result.output
     argv = _printed_validate(result.output)
     written = tmp_path / "pipelines" / name / "pipeline.yaml"
 
