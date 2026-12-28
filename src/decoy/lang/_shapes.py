@@ -2,6 +2,7 @@
 
     dob, admitted as date("%m/%d/%Y") : date_shift(min_days: -30, max_days: 30) in dates
     age           as integer          : top_code(upper: 89)
+    visits        as integer          : passthrough
     income        as decimal(precision: 12, scale: 2) : bucketize(width: 10000)
 
 Three shapes exist in V1. The language owns their spelling and what each one writes; the engine
@@ -9,6 +10,10 @@ catalog (`StrategyInfo.shape`) owns which strategy reads which shape. So this mo
 list of strategies: a strategy takes `as date(...)` when its catalog row says that it reads a
 date and names `provider_config.date_format` as the setting, and takes `as integer` when the
 row is a number strategy that names `logical_type` and admits `integer`.
+
+A kept column (`age as integer : passthrough`) is the one case the catalog cannot say: no strategy
+reads its value, but the table's `where`, `name = ...` and `sort by` do. It takes the shapes that
+declare a type.
 
 `date(...)` lowers to `date_format` and not to an F06 date on purpose: the shifted date is
 written back in the text format the column had, which is what a CSV user expects.
@@ -37,6 +42,7 @@ from decoy.lang._codes import (
 )
 from decoy.lang._errors import SourceMap, Span, fail
 from decoy.lang._hints import remove_as_hint, write_shapes_hint
+from decoy.lang._links import KEEP_STRATEGY
 
 DATE_FORMAT = "date_format"
 INTEGER_FORMAT = "integer/ascii/v1"
@@ -84,8 +90,11 @@ def strategy_shapes() -> dict[str, Any]:
 
 
 def admits(name: str, strategy: str) -> bool:
-    """Whether the catalog says `strategy` reads a column written `as <name>`."""
+    """Whether a column under `strategy` can be written `as <name>`: the catalog says that the
+    strategy reads it, or the column is kept and the shape declares a type for the table's steps."""
     spec, read = SHAPES[name], strategy_shapes().get(strategy)
+    if strategy == KEEP_STRATEGY:
+        return spec.declaration == "logical_type"
     return (
         read is not None
         and read.family == spec.family
@@ -139,8 +148,7 @@ def lower_shape(
     if name not in SHAPES:
         raise fail(SHAPE_UNKNOWN, shape.span)
     values = _arguments(name, shape.call, shape.span)
-    read = strategy_shapes().get(strategy)
-    if read is None:
+    if strategy != KEEP_STRATEGY and strategy_shapes().get(strategy) is None:
         raise fail(SHAPE_NOT_READ, shape.span, remove_as_hint(), strategy=strategy)
     if not admits(name, strategy):
         raise fail(
