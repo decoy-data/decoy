@@ -1,6 +1,6 @@
 # CLI-SPLIT S2: split `cli/preflight.py` into a package
 
-Status: plan
+Status: record
 
 Row: CLI-SPLIT (`docs/roadmap/groups/health.md`), slice S2, the last open split. S1 (`cli/report/`, CLI #411) and S3 (`cli/fit/`, CLI #413) are merged.
 

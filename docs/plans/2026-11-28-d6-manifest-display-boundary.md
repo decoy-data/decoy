@@ -1,4 +1,5 @@
 Status: plan, revision 5
+Tracks: D6, the spec of the report display boundary (src/decoy/safe_url.py)
 
 Changelog, revision 5 (build): an ordinary `?`/`#` share whose line holds an `@` fails closed (step 4, row 65), because the shown `//host` followed by the rest of the line read as suspect on a second pass (A4); the sentry has no `sentry_registry.toml` row (section 5).
 

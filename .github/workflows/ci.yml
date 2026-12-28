@@ -284,3 +284,13 @@ jobs:
       - name: Baselines only shrink
         if: github.event_name == 'pull_request'
         run: python scripts/dev/ratchet_check.py --base ${{ github.event.pull_request.base.sha }}
+
+      # Old plans and records are behind a history tag. The index must list them, and the
+      # checkout above has the full history and the tags, so the tag or its pinned commit is here.
+      # A shallow or tagless checkout fails with a clear text (exit 2).
+      - name: Docs history index matches its history tag
+        run: python3 scripts/dev/docs_history.py --check
+
+      - name: Docs do not grow in forbidden ways
+        if: github.event_name == 'pull_request'
+        run: python3 scripts/dev/check_docs_growth.py --base ${{ github.event.pull_request.base.sha }}

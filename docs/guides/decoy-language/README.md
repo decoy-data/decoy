@@ -43,5 +43,4 @@ Two commands work on the file itself: `decoy fmt` puts it in the canonical layou
 
 Every complete program on these pages is compiled by `tests/unit/lang/test_docs.py`.
 
-Design and status: [docs/plans/2026-11-19-decoy-language.md](../../plans/2026-11-19-decoy-language.md),
-[docs/plans/2026-11-19-decoy-language-completion.md](../../plans/2026-11-19-decoy-language-completion.md).
+Design and status: [docs/plans/2026-11-19-decoy-language-completion.md](../../plans/2026-11-19-decoy-language-completion.md).

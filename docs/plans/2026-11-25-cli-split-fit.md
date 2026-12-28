@@ -1,6 +1,6 @@
 # CLI-SPLIT S3: split `cli/fit.py` into a package
 
-Status: plan
+Status: record
 
 Row: CLI-SPLIT (`docs/roadmap/groups/health.md`, PR #410), slice S3 of 3. S1 is `cli/report.py` (PR #411), S2 is `cli/preflight.py` (`docs/plans/2026-11-25-cli-split-preflight.md`).
 
