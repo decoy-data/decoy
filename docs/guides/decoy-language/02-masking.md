@@ -60,19 +60,24 @@ be told how to read it. Write that after the column names with `as`:
 dob, admitted as date("%m/%d/%Y") : date_shift(min_days: -30, max_days: 30) in dates
 age as integer                    : top_code(upper: 89)
 income as decimal(precision: 12, scale: 2) : bucketize(width: 10000)
+visits as integer                 : passthrough
 ```
 
 | Written | Means | Compiles to |
 |---|---|---|
 | `as date("<format>")` | Dates written as text in this format, for `date_shift` and `bucket_perturb` | `date_format` |
-| `as integer` | Whole numbers written as text, for `top_code` and `bucketize` | `logical_type: integer` with its `parse_format` |
-| `as decimal(precision: p, scale: s)` | Decimal numbers written as text, for `bucketize` | `logical_type: decimal` with its `parse_format` |
+| `as integer` | Whole numbers written as text, for `top_code`, `bucketize` and `passthrough` | `logical_type: integer` with its `parse_format` |
+| `as decimal(precision: p, scale: s)` | Decimal numbers written as text, for `bucketize` and `passthrough` | `logical_type: decimal` with its `parse_format` |
 
 The engine decides which strategy reads which shape. `as` on `hash` is `lang.shape_not_read`,
 `as integer` on `date_shift` is `lang.shape_wrong_family`, and writing `date_format: ...` next to
 `as date(...)` is `lang.option_repeated`. A column from a typed source such as Parquet needs no
 `as`. A `let` takes no `as`, so one `let` serves a CSV table and a Parquet table: write the shape
 on the rule that uses it. A `{a, b}` group takes none either.
+
+`passthrough` keeps the value, as `keep` does. Write `age as integer : passthrough` in place of
+`keep age` when a CSV column is a number for `where`, `name = ...` or `sort by`
+([below](#shaping-the-table-first)). `keep a, b` takes no `as`.
 
 `as` is a word only in this place. A column called `as` still works without quotes.
 
@@ -182,10 +187,17 @@ pipeline {
     full_name : faker(person_name)
     email     : faker(person_email)
     first_name, last_name : redact
-    keep id, status, age, signup_date
+    age as integer : passthrough
+    keep id, status, signup_date
   }
 }
 ```
+
+Each column of a CSV file is text here, so `age >= 18` needs `age as integer`. Without it
+`decoy validate` refuses the comparison, names the column and says what to write. Dates written as
+`YYYY-MM-DD` need no `as`: their text has the order of the days. A column written `as integer` leaves
+as a number, so `007` in the source is `7` in the output. An empty cell stays empty, and `age >= 18`
+does not hold for it. A cell with other text, such as `n/a`, stops the run.
 
 `name = expression` adds a column. It takes an expression only; to fill a column with generated
 values, use a `generate` block ([page 4](04-generating.md)).

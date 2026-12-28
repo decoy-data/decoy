@@ -58,6 +58,8 @@ A rule is `columns : strategy(...)` followed by optional words, in this order:
 
 A text column that a date or number strategy reads says how, after the names: `dob as date("%m/%d/%Y") : date_shift(...)`,
 `age as integer : top_code(upper: 89)`, `pay as decimal(precision: 12, scale: 2) : bucketize(width: 100)`. Not on a `let` or a `{...}` group.
+A CSV column is text for `where`, `name = ...` and `sort by`. For a kept column that they use as a number, write
+`age as integer : passthrough`, not `keep age`.
 
 Strategies: `redact`, `hash`, `fpe`, `tokenize`, `faker(<provider>)`, `date_shift`, `truncate`,
 `bucketize`, `bucket_perturb`, `top_code`, `shuffle`, `categorical`, `geo_generalize`, `code_set`,
@@ -97,7 +99,8 @@ pipeline {
     zip                : geo_generalize(type: zip, cascade: [zip3, state, suppress], k_threshold: 20000)
     card_number        : fpe(charset: digits, validate_luhn: true) in pan_identity vaulted
     ssn                : redact when country == 'US'
-    keep age, status, country
+    age as integer     : passthrough
+    keep status, country
   }
 }
 ```

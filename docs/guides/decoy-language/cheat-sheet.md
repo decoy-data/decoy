@@ -73,6 +73,7 @@ account               : faker(synthetic_account_number) in accounts deterministi
 tax_id                : redact when country == 'US' and age >= 18
 {given, family, mail} : faker(composite_name_email)
 guess                 : faker(person_phone) ?
+age as integer        : passthrough
 keep id, tier
 ```
 
@@ -108,7 +109,11 @@ dedupe on email
 dedupe
 drop internal_notes
 full_name : faker(person_name)
+age as integer : passthrough
 ```
+
+A CSV column is text for these steps. `age >= 18` needs `age as integer : passthrough` in place of
+`keep age`, or `as integer` on the rule that masks `age`.
 
 Expressions: `+ - * / //`, `== != < <= > >=`, `and or not`, `in [...]`, `concat(a, b)`,
 `slice(s, 0, 3)`, `days_between(a, b)`, `if(cond, a, b)`. Booleans are `True` and `False` there.
