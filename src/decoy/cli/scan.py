@@ -39,6 +39,7 @@ import typer
 
 from decoy import operands
 from decoy._safe_messages import text_of
+from decoy._shell_args import scan_fields_command, scan_show_command
 from decoy.cli import scanning as _scanning
 from decoy.cli._default_group import make_default_group
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT
@@ -458,7 +459,7 @@ def _fields(
 
     if rows and not loc.is_stdin:
         first = rows[0]["name"]
-        state.console.print(hint("Next:"), code(f"decoy scan show {loc} {first}"))
+        state.console.print(hint("Next:"), code(scan_show_command(str(loc), first)))
 
 
 # ---------------------------------------------------------------------------
@@ -549,9 +550,7 @@ def _show(
         qi_str = ", ".join("(" + " + ".join(g) + ")" for g in qi_member)
         facts.append(("Quasi-identifier in", qi_str))
 
-    next_hint = None
-    if not loc.is_stdin:
-        next_hint = f"decoy scan fields {loc}"
+    next_hint = None if loc.is_stdin else scan_fields_command(str(loc))
 
     render_card(
         state,
@@ -699,10 +698,8 @@ def _diff(
 
     status_token = "warn" if drift else "ok"
     next_hint = None
-    if pii_increased and not new_loc.is_stdin:
-        next_hint = f"decoy scan show {new_loc} {pii_increased[0]['name']}"
-    elif new_high_pii and not new_loc.is_stdin:
-        next_hint = f"decoy scan show {new_loc} {new_high_pii[0]['name']}"
+    if (worth := pii_increased or new_high_pii) and not new_loc.is_stdin:
+        next_hint = scan_show_command(str(new_loc), worth[0]["name"])
 
     render_card(
         state,

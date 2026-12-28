@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from decoy._shell_args import path_arg
 from decoy.safe_url import DisplayCopy, display_path
 from decoy.ui.card import render_card
 from decoy.ui.output import OutputState
@@ -58,7 +59,7 @@ def render_manifest_card(
         state,
         command="decoy report show",
         facts=facts,
-        next_hint=f"decoy report verify {display_path(evidence_file)}",
+        next_hint=f"decoy report verify {path_arg(display_path(evidence_file))}",
         status="ok" if hash_ok else "warn",
     )
 

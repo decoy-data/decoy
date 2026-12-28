@@ -22,6 +22,7 @@ import typer
 
 from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
 from decoy._safe_messages import text_of
+from decoy._shell_args import path_arg, scan_fields_command
 from decoy.cli._sources import (
     csv_file_source,
     scan_gate_refusals,
@@ -574,11 +575,10 @@ def _render_single(
     facts.extend(_model_hits_fact(hit_counts))
     if saved is not None:
         facts.append(("Saved", saved))
-        next_hint = f"decoy scan fields {saved}"
+        next_hint = scan_fields_command(saved)
     else:
-        name = Path(t["source"]).name
         next_hint = (
-            f"decoy scan {name}{header_flag} --output scan.json  "
+            f"decoy scan {path_arg(Path(t['source']).name)}{header_flag} --output scan.json  "
             "(then: decoy scan fields scan.json)"
         )
     render_card(state, command="decoy scan", facts=facts, next_hint=next_hint, status="ok")
@@ -600,7 +600,7 @@ def _render_multi(
     ]
     if saved is not None:
         facts.append(("Saved", saved))
-        next_hint = f"decoy scan fields {saved} --table {tables[0]['name']}"
+        next_hint = scan_fields_command(saved, tables[0]["name"])
     else:
         next_hint = "add --output scan.json to save this scan"
     render_card(state, command="decoy scan", facts=facts, next_hint=next_hint, status="ok")

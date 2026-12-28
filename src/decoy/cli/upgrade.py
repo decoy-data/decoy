@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, NoReturn, TypeVar, cast
 
 import typer
 
+from decoy._shell_args import name_arg
 from decoy._version import __version__
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME
 from decoy.distribution import (
@@ -449,5 +450,7 @@ def _report_outcome(state, outcome, action: str) -> None:
     # --version <previous>` activates it in place (local swap), it does not re-download.
     if outcome.rollback_version:
         state.console.print(
-            " ", hint("rollback:"), f"decoy upgrade --version {outcome.rollback_version}"
+            " ",
+            hint("rollback:"),
+            f"decoy upgrade --version {name_arg(outcome.rollback_version, '<version>')}",
         )

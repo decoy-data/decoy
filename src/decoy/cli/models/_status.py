@@ -13,6 +13,7 @@ from decoy_engine.detection.ner import DEFAULT_NER_MODEL
 from decoy_engine.safe_output import SafeText
 
 from decoy._safe_messages import render
+from decoy._shell_args import name_arg
 from decoy.cli.extras import install_line
 
 _CLASSIFIER_HINTS = {
@@ -31,7 +32,7 @@ _NER_HINT = cast("SafeText", SafeText.const("run `decoy models install ner`."))
 
 
 def install_command_text(model: str = DEFAULT_NER_MODEL) -> str:
-    suffix = "" if model == DEFAULT_NER_MODEL else f" --model {model}"
+    suffix = "" if model == DEFAULT_NER_MODEL else f" --model {name_arg(model, 'NAME')}"
     return f"{install_line('ner')}{suffix}"  # the one text, shared with the missing-extra hints
 
 
