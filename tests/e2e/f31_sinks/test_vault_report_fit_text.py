@@ -132,10 +132,14 @@ def test_fit_dp_read_failure_shares_the_csv_refusal(tmp_path, monkeypatch) -> No
     src = _csv(tmp_path / "s.csv")
     import decoy.cli.fit._command as command
 
-    def read(path):
+    real = command.read_fit_csv
+
+    def read(path, **kwargs):
+        if kwargs.get("nrows") == 0:
+            return real(path, **kwargs)
         raise ValueError(f"cell {CANARY}")
 
-    monkeypatch.setattr(command, "read_fit_lexemes", read)
+    monkeypatch.setattr(command, "read_fit_csv", read)
     human, js = _both(["fit", str(src), *_dp_args("--dp-text", "a")])
     assert human.exit_code == js.exit_code == EXIT_INPUT
     assert _error_line(human) == "error: could not read the source file as a CSV."
@@ -157,10 +161,13 @@ def test_fit_dp_changed_source_and_missing_columns_are_typed(tmp_path, monkeypat
 
     import decoy.cli.fit._command as command
 
-    real = command.read_fit_lexemes
-    monkeypatch.setattr(
-        command, "read_fit_lexemes", lambda path: real(path).rename(columns={"a": "z"})
-    )
+    real = command.read_fit_csv
+
+    def read(path, **kwargs):
+        frame = real(path, **kwargs)
+        return frame if kwargs.get("nrows") == 0 else frame.rename(columns={"a": "z"})
+
+    monkeypatch.setattr(command, "read_fit_csv", read)
     human, js = _both(["fit", str(src), *_dp_args("--dp-text", "a")])
     assert _json_error(js)["error"] == (
         "the CSV changed while it was being read; run the command again."

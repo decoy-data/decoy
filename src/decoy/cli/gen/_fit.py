@@ -8,13 +8,11 @@ codes are those of a run.
 
 from __future__ import annotations
 
-import contextlib
 import csv
 import io
 import os
 import re
-import warnings
-from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -31,7 +29,6 @@ from decoy._safe_slots import count_slot
 
 if TYPE_CHECKING:
     import pandas as pd
-    from decoy_engine import FileAccess
     from decoy_engine.safe_output import SafeText
 
 # Fixed so the same file always gives the same sample. Part of the documented behavior: change
@@ -170,125 +167,24 @@ class ExactFit:
     rows_total: int
 
 
-class RowLabelsError(ValueError):
-    """The reader took a field of the file as a row label: a record is wider than the header.
+def read_fit_csv(source: Path | bytes, *, dtype: type[str] | None, **options: Any) -> Any:
+    """The one read of the fit path: the file the user named, or the rows sampled from it (`bytes`).
 
-    Engine 0.28.24 reads such a file; a later one refuses it with its own code. This keeps a fit
-    from learning values under the wrong names on both."""
+    `options` are those of the engine reader. The path keeps the name the user gave, link or not,
+    because the engine takes the compression from its suffix."""
+    from decoy.cli._sources import csv_file_source, read_csv_frame, read_csv_sample
 
-
-@dataclass(frozen=True)
-class SampledCsv:
-    """Rows picked from the file at `path`, as CSV text, to be read as if they were the file."""
-
-    path: Path
-    text: str
-
-
-def _served(source: Path | SampledCsv) -> tuple[Path, FileAccess | None]:
-    """The path to read, and for a sample the policy that serves it from memory."""
-    from decoy.cli._sources import text_file_access
-
-    if isinstance(source, Path):
-        return source.resolve(), None
-    # A name of its own: the suffix of the file says how the file is packed, not the sample.
-    path = source.path.resolve().with_name("sample.csv")
-    return path, text_file_access(path, source.text)
-
-
-def read_fit_csv(
-    source: Path | SampledCsv,
-    *,
-    nrows: int | None = None,
-    chunksize: int | None = None,
-    columns: Sequence[str] | None = None,
-) -> Any:
-    """The file with every cell as text: a frame, or an iterator of frames with `chunksize`."""
-    from decoy.cli._sources import csv_file_source, read_csv_frame
-
-    path, access = _served(source)
-    read = read_csv_frame(
-        _TABLE,
-        csv_file_source(path),
-        path.parent,
-        dtype=str,
-        nrows=nrows,
-        chunk_size=chunksize,
-        columns=columns,
-        file_access=access,
-    )
-    return _checked(read) if chunksize is None else _checked_chunks(read)
-
-
-def read_fit_lexemes(source: Path) -> pd.DataFrame:
-    """The whole file as the exact text of every cell, for the DP fit: `NA` and blank stay text."""
-    from decoy.cli._sources import read_csv_lexemes
-
-    return _checked(cast("pd.DataFrame", read_csv_lexemes(_TABLE, source.resolve())))
-
-
-def read_fit_frame(
-    source: Path | SampledCsv, *, text: Collection[str], dates: Collection[str]
-) -> pd.DataFrame:
-    """The file with guessed types, except that the `text` columns are text and `dates` are dates.
-
-    A date column that is not one stays text. The text of those columns is read in chunks, and only
-    theirs is kept."""
-    from decoy.cli._sources import dates_or_text, read_report_source
-
-    path, access = _served(source)
-    frame = _checked(read_report_source(path, {}, path.parent, file_access=access))
-    wanted = [name for name in frame.columns if name in text or name in dates]
-    if not wanted or frame.empty:  # a file with no record has no date to parse
-        return frame
-    cells: dict[str, list[Any]] = {name: [] for name in wanted}
-    with contextlib.closing(read_fit_csv(source, chunksize=_CODE_SCAN_CHUNK)) as chunks:
-        for chunk in chunks:
-            for name in wanted:
-                cells[name].extend(chunk[name])
-    if len(cells[wanted[0]]) != len(frame):
-        raise ValueError("the file changed between two reads")
-    for name in wanted:
-        column = frame[name].astype(object)
-        column[:] = cells[name]
-        frame[name] = dates_or_text(column.to_numpy()) if name in dates else column
-    return frame
-
-
-def _checked(frame: pd.DataFrame) -> pd.DataFrame:
-    if not isinstance(frame.index, type(frame.iloc[:0].reset_index(drop=True).index)):
-        raise RowLabelsError
-    return frame
-
-
-def _checked_chunks(chunks: Iterator[pd.DataFrame]) -> Iterator[pd.DataFrame]:
-    with contextlib.closing(chunks):  # type: ignore[type-var]
-        for chunk in chunks:
-            yield _checked(chunk)
-
-
-@contextlib.contextmanager
-def strict_csv() -> Iterator[None]:
-    """Mute the date parser for the reads inside, and refuse a field that pandas drops.
-
-    Its FutureWarning and UserWarning quote the whole cell (an unknown time zone, for one), so they
-    never reach stderr. A pandas warning about a dropped field becomes an error, so the fit stops.
-    Engine 0.28.24 reads in a way that gives no such warning: there the parser and `_checked` refuse
-    a wide record, but not one that is the first of a later block of the file. Remove the rule when
-    the pinned engine checks the width itself.
-    """
-    with warnings.catch_warnings():
-        # The later filter wins, so the error rule stays ahead of the two that ignore.
-        warnings.simplefilter("ignore", FutureWarning)
-        warnings.simplefilter("ignore", UserWarning)
-        warnings.filterwarnings("error", message="Length of header or names does not match")
-        yield
+    if isinstance(source, bytes):
+        return read_csv_sample(_TABLE, source, dtype=dtype, **options)
+    path = source.absolute()
+    return read_csv_frame(_TABLE, csv_file_source(path), path.parent, dtype=dtype, **options)
 
 
 def _zero_padded_code_columns(
     chunks: Iterable[pd.DataFrame], parse_dates: Sequence[str]
-) -> list[str]:
-    """Columns to keep as text: every non-blank cell is digits and one has a leading zero.
+) -> tuple[list[str], list[str]]:
+    """The header, and the columns to keep as text: codes, whose every non-blank cell is digits and
+    one has a leading zero.
 
     A ZIP or an account number such as `00501` is a code, not a quantity. Read as a number it
     loses the zero, and the generated values come out short. The digit and leading-zero checks
@@ -303,13 +199,13 @@ def _zero_padded_code_columns(
     seen: dict[str, bool] = {}  # column -> a non-blank cell was seen
     all_digits: dict[str, bool] = {}
     any_zero: dict[str, bool] = {}
-    order: list[str] = []
+    header: list[str] = []
     for chunk in chunks:
-        for column in chunk.columns:
+        header = list(chunk.columns)
+        for column in header:
             if column in skip:
                 continue
             if column not in seen:
-                order.append(column)
                 seen[column], all_digits[column], any_zero[column] = False, True, False
             filled = chunk[column].dropna()
             if filled.empty:
@@ -317,7 +213,7 @@ def _zero_padded_code_columns(
             seen[column] = True
             all_digits[column] = all_digits[column] and bool(ascii_digits_mask(filled).all())
             any_zero[column] = any_zero[column] or bool(leading_zero_mask(filled).any())
-    return [c for c in order if seen[c] and all_digits[c] and any_zero[c]]
+    return header, [c for c in seen if seen[c] and all_digits[c] and any_zero[c]]
 
 
 _ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -421,25 +317,26 @@ def fit_exact_snapshot(
             kept = sample_positions(rows_total, row_limit, FIT_SAMPLE_SEED, keep_order=True)
             seen = 0
         try:
-            with strict_csv():
-                # The first column is enough to count records.
-                counted = (
-                    list(read_fit_csv(source, nrows=0).columns)[:1] if phase == "count" else None
-                )
-                for chunk in read_fit_csv(source, chunksize=_COUNT_CHUNK, columns=counted):
-                    if kept is None:
-                        rows_total += len(chunk)
-                        continue
-                    lo, hi = np.searchsorted(kept, [seen, seen + len(chunk)])
-                    sample_header = list(chunk.columns)
-                    picked = chunk.iloc[kept[lo:hi] - seen]
-                    kept_rows.extend(picked.fillna("").to_numpy().tolist())
-                    seen += len(chunk)
+            for chunk in read_fit_csv(
+                source,
+                dtype=str,
+                chunk_size=_COUNT_CHUNK,
+                columns=1 if kept is None else None,
+                # Literal text, so the parse below sees what the file holds.
+                exact_text=True,
+            ):
+                if kept is None:
+                    rows_total += len(chunk)
+                    continue
+                lo, hi = np.searchsorted(kept, [seen, seen + len(chunk)])
+                sample_header = list(chunk.columns)
+                kept_rows.extend(chunk.iloc[kept[lo:hi] - seen].fillna("").to_numpy().tolist())
+                seen += len(chunk)
         except Exception as exc:
             refused = unreadable_error(source, exc)
         if refused is not None:
             raise refused
-    read_target: Path | SampledCsv = source
+    read_target: Path | bytes = source
     if kept is not None:
         if seen != rows_total:
             raise FitSourceError(csv_changed_text(), "fit_source_changed")
@@ -448,26 +345,27 @@ def fit_exact_snapshot(
         sample_writer = csv.writer(sample_text, lineterminator="\n")
         sample_writer.writerow(sample_header)
         sample_writer.writerows(kept_rows)
-        read_target = SampledCsv(source, sample_text.getvalue())
+        read_target = sample_text.getvalue().encode()
     text_codes: list[str] = []
     try:
-        with strict_csv():
-            # Default missing-value rules, as the final parse applies them: `NA` and blank are
-            # missing. This text read is the only extra read, in chunks so the whole
-            # file's text is never held; the typed parse below needs the code columns known first.
-            with contextlib.closing(
-                read_fit_csv(read_target, chunksize=_CODE_SCAN_CHUNK)
-            ) as code_chunks:
-                text_codes = _zero_padded_code_columns(code_chunks, parse_dates)
-            df = read_fit_frame(read_target, text=text_codes, dates=parse_dates)
+        # Default missing-value rules, as the final parse applies them: `NA` and blank are
+        # missing. This text read is the only extra read, in chunks so the whole
+        # file's text is never held; the typed parse below needs the code columns known first.
+        if isinstance(read_target, bytes):
+            code_chunks = iter([read_fit_csv(read_target, dtype=str)])
+        else:
+            code_chunks = read_fit_csv(read_target, dtype=str, chunk_size=_CODE_SCAN_CHUNK)
+        header, text_codes = _zero_padded_code_columns(code_chunks, parse_dates)
+        if set(parse_dates) <= set(header):
+            df = read_fit_csv(
+                read_target, dtype=None, text_columns=text_codes, date_columns=parse_dates
+            )
+        else:
+            refused = FitSourceError(_missing_columns_text("--parse-dates"))
     except Exception as exc:
         refused = unreadable_error(source, exc)
     if refused is not None:
         raise refused
-
-    missing = [c for c in parse_dates if c not in df.columns]
-    if missing:
-        raise FitSourceError(_missing_columns_text("--parse-dates"))
 
     if preserve_values_by_column:
         _read_far_dates_as_calendar(

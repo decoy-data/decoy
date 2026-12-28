@@ -117,15 +117,11 @@ def test_allowlist_has_reasons_and_unique_identities() -> None:
     assert all(len(a.reason) >= 15 for a in ALLOWLIST)
 
 
-# The callers of `cli/gen/_fit.py::read_fit_csv`, pinned by (file, function): the fit path adds
-# a check of its own to the read, so no other command may take it for the general one.
+# The callers of `cli/gen/_fit.py::read_fit_csv`, pinned by (file, function): it reads a file
+# the user names, with no declared source, so no other command may take it for the general read.
 FIT_READER = "read_fit_csv"
 FIT_READER_CALLERS = frozenset(
-    {
-        ("cli/fit/_command.py", "fit"),
-        ("cli/gen/_fit.py", "fit_exact_snapshot"),
-        ("cli/gen/_fit.py", "read_fit_frame"),
-    }
+    {("cli/fit/_command.py", "fit"), ("cli/gen/_fit.py", "fit_exact_snapshot")}
 )
 
 
@@ -190,7 +186,7 @@ def test_a_third_read_fit_csv_caller_is_red(tmp_path: Path) -> None:
 def test_the_choke_point_reads_through_the_engine() -> None:
     source = (SRC / CHOKE_POINT).read_text(encoding="utf-8")
     sites = call_sites(source, qualified_match=_owns_csv, qualified_scopes=False)
-    assert [scope for _l, scope in sites] == ["read_csv_frame", "read_csv_lexemes"]
+    assert [scope for _l, scope in sites] == ["read_csv_frame", "read_csv_sample"]
 
 
 @pytest.mark.parametrize(

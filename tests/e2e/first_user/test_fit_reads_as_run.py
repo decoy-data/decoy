@@ -1,18 +1,14 @@
-"""`decoy fit` reads a CSV as `decoy run` does: the engine's records, types and refusal codes.
-
-A test marked `needs_width_check` states what the engine after 0.28.24 gives. It must fail on the
-older engine, so it turns into a plain test, or an error here, with the next pin.
-"""
+"""`decoy fit` reads a CSV as `decoy run` does: the engine's records, types and refusal codes."""
 
 from __future__ import annotations
 
 import gzip
-import importlib.util
 import json
 import warnings
 from pathlib import Path
 from typing import Any
 
+import decoy_engine
 import pandas as pd
 import pytest
 from click.testing import Result
@@ -20,21 +16,10 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_INPUT
-from decoy.cli.gen._fit import (
-    RowLabelsError,
-    SampledCsv,
-    read_fit_csv,
-    read_fit_frame,
-    read_fit_lexemes,
-    strict_csv,
-)
+from decoy.cli.gen import read_fit_csv
 
 runner = CliRunner()
 
-HAS_WIDTH_CHECK = importlib.util.find_spec("decoy_engine.io.csv_widths") is not None
-needs_width_check = pytest.mark.xfail(
-    condition=not HAS_WIDTH_CHECK, reason="needs the engine after 0.28.24", strict=True
-)
 ROWS = 60
 WIDE = "source_file.column_count_mismatch"
 DP = ["--epsilon", "1", "--delta", "1e-6", "--dp-text", "id", "--dp-text", "kind"]
@@ -89,25 +74,19 @@ def test_a_value_past_the_last_name_is_refused(
     assert not dp_frames
 
 
-def test_the_warning_of_pandas_about_a_dropped_field_stops_a_fit(tmp_path: Path) -> None:
-    path = _csv(tmp_path / "wide.csv", ",CANARY")
-    with strict_csv(), pytest.raises(pd.errors.ParserWarning):
-        pd.read_csv(path, index_col=False)
-
-
-@needs_width_check
+@pytest.mark.parametrize("mode", MODES, ids=MODE_IDS)
 def test_a_wide_record_at_the_start_of_a_chunk_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dp_frames: list[Any], mode: tuple[str, ...]
 ) -> None:
-    """Engine 0.28.24 drops the value there without a word, and a sampled fit reads the file once."""
     monkeypatch.setattr("decoy.cli.gen._fit._COUNT_CHUNK", 20)
+    monkeypatch.setattr("decoy.cli.gen._fit._CODE_SCAN_CHUNK", 20)
     out = tmp_path / "snap.json"
-    result = _fit(_csv(tmp_path / "wide.csv", ",CANARY", 40), out, "--rows", "10")
+    result = _fit(_csv(tmp_path / "wide.csv", ",CANARY", 40), out, *mode)
     assert result.exit_code == EXIT_INPUT, result.output
     assert not out.exists()
+    assert not dp_frames
 
 
-@needs_width_check
 @pytest.mark.parametrize("mode", MODES, ids=MODE_IDS)
 @pytest.mark.parametrize("at", [None, 30])
 def test_the_refusal_names_the_code_of_the_engine(
@@ -119,7 +98,6 @@ def test_the_refusal_names_the_code_of_the_engine(
     assert body["error"].endswith("as a CSV. Source file column count mismatch.")
 
 
-@needs_width_check
 @pytest.mark.parametrize("mode", MODES[:2], ids=MODE_IDS[:2])
 @pytest.mark.parametrize("end", [",", ",,,", ',""'])
 @pytest.mark.parametrize("at", [None, 30])
@@ -137,7 +115,6 @@ def test_empty_extra_fields_change_no_snapshot(
     assert snapshots[0] == snapshots[1]
 
 
-@needs_width_check
 def test_empty_extra_fields_change_no_private_fit(
     tmp_path: Path, dp_frames: list[pd.DataFrame]
 ) -> None:
@@ -192,9 +169,11 @@ def test_the_typed_frame_is_that_of_the_pandas_options(
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         expected = pd.read_csv(path, parse_dates=["d"], dtype={"zip": str})
-        for source in (path, SampledCsv(tmp_path / "other.csv.gz", path.read_text())):
-            got = read_fit_frame(source, text=["zip"], dates=["d"])
-            pd.testing.assert_frame_equal(got, expected)
+    for source in (path, path.read_bytes()):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")  # a warning of the date parser can quote a cell
+            got = read_fit_csv(source, dtype=None, text_columns=["zip"], date_columns=["d"])
+        pd.testing.assert_frame_equal(got, expected)
 
 
 def test_the_exact_text_is_that_of_the_file(tmp_path: Path) -> None:
@@ -204,26 +183,83 @@ def test_the_exact_text_is_that_of_the_file(tmp_path: Path) -> None:
     packed.write_bytes(gzip.compress(text.encode()))
     rows = [["NA", ""], ["", " x "], ["null", "1,\n2"], ["short", ""], ["007", "1e5"]]
     for path in (plain, packed):
-        assert read_fit_lexemes(path).values.tolist() == rows
+        assert read_fit_csv(path, dtype=str, exact_text=True).values.tolist() == rows
 
 
-def test_a_sample_is_read_from_memory_and_the_files_stay_readable(tmp_path: Path) -> None:
-    path = tmp_path / "a.csv"
-    path.write_text("a\n1\n")
-    picked = SampledCsv(path, "a\n5\n6\n")
-    assert read_fit_frame(picked, text=(), dates=())["a"].tolist() == [5, 6]
-    assert [len(c) for c in read_fit_csv(picked, chunksize=1)] == [1, 1]
-    assert read_fit_csv(path)["a"].tolist() == ["1"]
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["a.csv"]
+def test_a_sampled_fit_opens_no_other_file(tmp_path: Path) -> None:
+    """The names a sample could be given are links to another file here."""
+    src = tmp_path / "input.csv"
+    src.write_text("id\n1\n2\n3\n4\n")
+    (tmp_path / "unrelated.csv").write_text("other\n7\n8\n9\n")
+    for name in ("sample.csv", "data.csv", "data"):
+        (tmp_path / name).symlink_to(tmp_path / "unrelated.csv")
+    before = sorted(p.name for p in tmp_path.iterdir())
+    result = _fit(src, tmp_path / "s.json", "--rows", "2")
+    assert result.exit_code == 0, result.output
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted([*before, "home", "s.json"])
+    snapshot = json.loads((tmp_path / "s.json").read_text())
+    assert list(snapshot["columns"]) == ["id"]
+    assert snapshot["row_count"] == 2
 
 
-def test_a_reader_that_makes_row_labels_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("mode", MODES, ids=MODE_IDS)
+@pytest.mark.parametrize("relative", [False, True], ids=["absolute", "relative"])
+def test_a_link_gives_the_compression_by_its_own_name(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    dp_frames: list[pd.DataFrame],
+    mode: tuple[str, ...],
+    relative: bool,
 ) -> None:
-    labelled = pd.DataFrame({"a": ["1"]}, index=["r0"])
-    monkeypatch.setattr("decoy.cli._sources.read_csv_frame", lambda *a, **k: labelled)
-    with pytest.raises(RowLabelsError):
-        read_fit_csv(tmp_path / "a.csv")
+    plain = _csv(tmp_path / "plain.csv")
+    (tmp_path / "blob").write_bytes(gzip.compress(plain.read_bytes()))
+    link = tmp_path / "events.csv.gz"
+    link.symlink_to(tmp_path / "blob")
+    monkeypatch.chdir(tmp_path)
+    columns = []
+    for source in (plain, Path(link.name) if relative else link):
+        out = tmp_path / "s.json"
+        result = _fit(source, out, *mode)
+        assert result.exit_code == 0, result.output
+        columns.append(json.loads(out.read_text())["columns"])
+        out.unlink()
+    assert columns[0] == columns[1]
+
+
+@pytest.mark.parametrize(
+    ("mode", "file_reads", "parses"),
+    [((), 3, 3), (("--rows", "20"), 2, 4), (tuple(DP), 2, 2)],
+    ids=MODE_IDS,
+)
+def test_the_passes_over_the_file_are_counted(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    dp_frames: list[pd.DataFrame],
+    mode: tuple[str, ...],
+    file_reads: int,
+    parses: int,
+) -> None:
+    """Exact: count, code scan, typed read. Sampled: count and pick, then two parses of the rows in
+    memory. Private: the header, then the text."""
+    asked: list[object] = []
+    parsed: list[object] = []
+    engine_read, pandas_read = decoy_engine.read_csv_source, pd.read_csv
+
+    def from_file(*args: Any, **options: Any) -> Any:
+        asked.append(options)
+        return engine_read(*args, **options)
+
+    def parse(*args: Any, **options: Any) -> Any:
+        parsed.append(options)
+        return pandas_read(*args, **options)
+
+    monkeypatch.setattr(decoy_engine, "read_csv_source", from_file)
+    monkeypatch.setattr(pd, "read_csv", parse)
+    src = tmp_path / "codes.csv"
+    src.write_text("id,kind\n" + "".join(f"{i:05d},k\n" for i in range(ROWS)))
+    result = _fit(src, tmp_path / "s.json", *mode)
+    assert result.exit_code == 0, result.output
+    assert (len(asked), len(parsed)) == (file_reads, parses)
 
 
 def test_an_unknown_date_column_is_named_as_missing(tmp_path: Path) -> None:

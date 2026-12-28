@@ -31,14 +31,13 @@ def test_the_text_read_is_chunked(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(_fit, "read_fit_csv", spy)
     _fit.fit_exact_snapshot(src, row_limit=1000)
 
-    # The row-count pass also reads text, but only the first column. The code scan and the read of
-    # the code columns see every column, so they must not return a whole frame.
-    scans = [c for c in calls if "nrows" not in c and "columns" not in c]
-    assert len(scans) == 2
-    for scan in scans:
-        chunksize = scan.get("chunksize")
-        assert isinstance(chunksize, int)
-        assert chunksize > 0
+    # The row-count pass also reads text, but only the first column; the code scan
+    # reads every column and so is the one that must not return a whole frame.
+    scans = [c for c in calls if c.get("dtype") is str and "columns" not in c]
+    assert len(scans) == 1
+    chunksize = scans[0].get("chunk_size")
+    assert isinstance(chunksize, int)
+    assert chunksize > 0
 
 
 @pytest.mark.parametrize("size", [1, 2, 3, 100])
@@ -53,10 +52,10 @@ def test_flags_carry_across_chunk_boundaries(size: int) -> None:
         },
         dtype=object,
     )
-    found = _fit._zero_padded_code_columns(iter(_chunks(frame, size)), parse_dates=())
+    found = _fit._zero_padded_code_columns(iter(_chunks(frame, size)), parse_dates=())[1]
     assert found == ["late_zero", "blank_then_code"]
 
 
 def test_parse_dates_columns_are_left_to_the_date_parse() -> None:
     frame = pd.DataFrame({"d": ["0101", "0202"], "z": ["00501", "02138"]}, dtype=object)
-    assert _fit._zero_padded_code_columns(iter([frame]), parse_dates=["d"]) == ["z"]
+    assert _fit._zero_padded_code_columns(iter([frame]), parse_dates=["d"]) == (["d", "z"], ["z"])

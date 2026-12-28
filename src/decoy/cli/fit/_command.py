@@ -32,8 +32,6 @@ from decoy.cli.gen import (
     fit_exact_snapshot,
     parse_joint_pairs,
     read_fit_csv,
-    read_fit_lexemes,
-    strict_csv,
     unreadable_error,
 )
 from decoy.cli.io import side_file_default
@@ -412,7 +410,7 @@ def fit(
         # request is invalid or this install cannot run a DP fit.
         header_error: FitSourceError | None = None
         try:
-            dp_header = list(read_fit_csv(source, nrows=0).columns)
+            dp_header = list(read_fit_csv(source, dtype=str, nrows=0).columns)
         except Exception as exc:
             header_error = unreadable_error(source, exc)
         if header_error is not None:  # raised outside the except block: no exception context
@@ -510,8 +508,7 @@ def fit(
         # text columns reach the engine as raw strings.
         read_error: FitSourceError | None = None
         try:
-            with strict_csv():
-                df = read_fit_lexemes(source)
+            df = read_fit_csv(source, dtype=str, exact_text=True)
         except Exception as exc:
             read_error = unreadable_error(source, exc)
         if read_error is not None:

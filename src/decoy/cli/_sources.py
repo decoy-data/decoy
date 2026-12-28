@@ -26,8 +26,7 @@ import pyarrow as pa
 from decoy._safe_messages import SafeMessageError, failure_text
 
 if TYPE_CHECKING:
-    import numpy as np
-    from decoy_engine import DeclarationRequest, FileAccess, PreparedDeclaredSources
+    from decoy_engine import DeclarationRequest, PreparedDeclaredSources
 
     from decoy._safe_messages import SafeText
 
@@ -268,8 +267,7 @@ def read_csv_frame(
     dtype: type[str] | None,
     nrows: int | None = None,
     chunk_size: int | None = None,
-    columns: Sequence[str] | None = None,
-    file_access: FileAccess | None = None,
+    **modes: Any,
 ) -> Any:
     """Read a declared CSV source through the engine reader, the one CSV read point.
 
@@ -278,9 +276,8 @@ def read_csv_frame(
     every cell as text (`dtype=str`), while `decoy init` and the report verbs keep pandas
     dtypes (`dtype=None`) so their inference and scores do not change. With `chunk_size` the
     engine scans a headerless file at this call and the result is an iterator of frames
-    (a `pandas.DataFrame` without it; the return type is `Any` for that reason). `columns` parses
-    only those columns. `file_access` is the engine's file policy; `text_file_access` makes the one
-    that serves a text from memory.
+    (a `pandas.DataFrame` without it; the return type is `Any` for that reason). `modes` are the
+    engine reader's own: `columns`, `exact_text`, `text_columns` and `date_columns`.
     """
     from decoy_engine import read_csv_source, resolve_csv_dialect
 
@@ -296,55 +293,17 @@ def read_csv_frame(
         dtype=dtype,
         nrows=nrows,
         chunksize=chunk_size,
-        columns=columns,
-        file_access=file_access,
+        **modes,
     )
 
 
-def text_file_access(path: Path, text: str) -> FileAccess:
-    """The local file policy, except that a read of `path` gives `text` and opens no file.
+def read_csv_sample(table_name: str, raw: bytes, *, dtype: type[str] | None, **modes: Any) -> Any:
+    """Rows the caller picked from a CSV file, read by the rules of `read_csv_frame`.
 
-    For rows the CLI has picked from a file and must read again as if they were the file. They
-    stay in memory: a temporary file would put source values on disk."""
-    from decoy_engine.fileaccess import FileHandle, FileRequest, LocalFileAccess
-    from decoy_engine.fileaccess.adapters.memory import MemoryHandle
-
-    data = text.encode("utf-8")
-
-    class _TextAccess(LocalFileAccess):
-        # A subclass, not a policy of its own: a policy that is not local shuts the ambient one off
-        # for the rest of the process.
-        def open_read(self, req: FileRequest) -> FileHandle:  # type: ignore[override]
-            if req.locator == str(path):
-                return MemoryHandle(data, req.field_key)
-            return super().open_read(req)
-
-    return _TextAccess()
-
-
-def dates_or_text(cells: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
-    """The cells as dates, or as they are when one is no date: the rule of pandas' `parse_dates`.
-
-    The caller names a column and no format, so the format is guessed."""
-    import pandas as pd
-
-    try:
-        return pd.to_datetime(cells).to_numpy()
-    except (ValueError, TypeError):
-        return cells
-
-
-def read_csv_lexemes(table_name: str, path: Path) -> object:
-    """A CSV file with a header row as one `pandas.DataFrame` of the exact text of every cell.
-
-    No missing-value rule: `NA` and an empty cell stay the text they are. A compressed file is
-    unpacked first, by its suffix, as `read_csv_frame` does."""
+    They stay in memory: no file is opened, and none is written that would hold source values."""
     from decoy_engine.profile import read_csv_bytes
-    from pandas.io.common import get_handle
 
-    with get_handle(path, "rb", compression="infer", is_text=False) as opened:
-        raw = opened.handle.read()
-    return read_csv_bytes(raw, table=table_name, field_key=f"sources.{table_name}.path")
+    return read_csv_bytes(raw, table=table_name, dtype=dtype, **{"exact_text": False, **modes})
 
 
 def duckdb_probe_raw(raw: Any, flags: list[Any]) -> dict[str, Any] | None:
@@ -492,7 +451,6 @@ def read_report_source(
     table: str | None = None,
     *,
     as_text: bool = False,
-    file_access: FileAccess | None = None,
 ) -> Any:
     """Read the `--source` file of a report verb, with its declared dialect when it has one.
 
@@ -500,8 +458,7 @@ def read_report_source(
     (the table `gate_report_source` selected), or, with no `table`, when a csv source resolves
     to this very file. Any other file, or no config, reads with the default dialect. Pandas
     dtypes are kept, so the scores are the ones the verbs gave before; `as_text` reads every
-    cell as its text. `decoy fit` reads its typed frame here too, a sample from memory with
-    `file_access` (`text_file_access`).
+    cell as its text.
     """
     target = path.resolve()
     for name, src in (config_dict.get("sources") or {}).items():
@@ -517,9 +474,7 @@ def read_report_source(
     # The user's own path is relative to the current folder, never to the config directory.
     if as_text:
         return read_csv_frame(path.stem, csv_file_source(target), config_dir, dtype=str)
-    return read_csv_frame(
-        path.stem, csv_file_source(target), config_dir, dtype=None, file_access=file_access
-    )
+    return read_csv_frame(path.stem, csv_file_source(target), config_dir, dtype=None)
 
 
 def table_to_frame(table: pa.Table) -> object:
