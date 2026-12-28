@@ -144,7 +144,7 @@ presets are `minimal`, `hipaa`, `pci`, `gdpr` and `generate`. The file
 | `decoy explain <topic>`          | In-CLI reference: exit codes, providers, strategies, generation.              |
 
 Six more commands are not in the table. `decoy subset` cuts a foreign-key-complete subset of
-Parquet tables (use `--dry-run` first). `decoy unmask` recovers `fpe` columns from a masked file.
+Parquet tables (use `--dry-run` first). `decoy unmask` recovers `fpe` columns from a masked file, with the build that masked it.
 `decoy doctor` checks the runtime. `decoy upgrade` upgrades or rolls back. `decoy info` and
 `decoy schema` print the banner and the pipeline JSON Schema. Every flag is in the generated
 [command reference](docs/cli-reference.md). `decoy --help` and `decoy <command> --help` show the
@@ -241,7 +241,7 @@ vulnerability privately as described in [SECURITY.md](SECURITY.md). The trademar
 
 Functional Source License, Version 1.1, Apache 2.0 Future License
 (FSL-1.1-ALv2). `decoy-engine` moves to the same license from its first FSL
-release onward; engine 0.22.0 and earlier stay Apache-2.0; 0.23.0 and later, including the 0.28.23 this CLI pins
+release onward; engine 0.22.0 and earlier stay Apache-2.0; 0.23.0 and later, including the 0.28.24 this CLI pins
 today, are FSL-1.1-ALv2. You may use, modify and
 redistribute Decoy for any purpose except a Competing Use: offering it, or
 something substantially similar built from it, to others as a commercial

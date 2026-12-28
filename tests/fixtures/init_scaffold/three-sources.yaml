@@ -3,9 +3,12 @@
 # Detectors that ran: regex; classifier lgbm-v1 0.1.0; ner en_core_web_sm 3.8.0.
 # The note beside each column says why the scan chose it:
 #   found X: a detector matched the sampled values; the rule is that detector's default.
-#   unique whole numbers, likely a key: hash keeps joins; use keep to leave the values alone.
+#   values look like X, name gives no hint: hash, which keeps different values apart.
+#   unique whole numbers, likely a key: a join needs hash, one namespace and the same stored type.
+#   key by its name: hash keeps equal values equal; a join needs the same namespace and type.
 #   no PII found, redact for review: no usable match. check suggested rule: confirm the rule set.
 #   model says X: an optional model also flagged this; init --json shows the model and rate.
+#   becomes X, X characters, can repeat: the output may not fit the old type, length or unique rule.
 # `decoy init --json` also prints the full note for each column.
 # When you are satisfied with the choices, run `decoy validate config p.yaml`.
 #
@@ -20,7 +23,7 @@
 # To read a file instead, point global_settings.mask_secret_ref at "file:/PATH".
 # `--mask-secret` and a declared reference are refused together: remove the reference
 # first to pass the flag. See `decoy explain keys`.
-# Keyed columns: "people.id, people.email, people.dob, orders.order_id, customers.id".
+# Keyed columns: "people.id, people.email, people.dob, orders.order_id, orders.customer_id, customers.id, customers.full_name".
 
 version: 2
 
@@ -49,10 +52,10 @@ sources:
 tables:
   - name: people
     columns:
-      - name: id  # unique whole numbers, likely a key
+      - name: id  # unique whole numbers, likely a key; number becomes text, 64 characters
         strategy: hash
         namespace: id
-      - name: email  # found email; model says person_name
+      - name: email  # found email; model says person_name; length can change, values can repeat
         strategy: faker
         provider: person_email
       - name: dob  # found iso_date
@@ -60,27 +63,27 @@ tables:
         namespace: dob
         provider_config:
           date_format: '%Y-%m-%d'
-      - name: notes  # redact for review; model says person_name
+      - name: notes  # redact for review; model says person_name; every value is REDACTED
         strategy: redact
   - name: orders
     columns:
-      - name: order_id  # unique whole numbers, likely a key
+      - name: order_id  # unique whole numbers, likely a key; number becomes text, 64 characters
         strategy: hash
         namespace: order_id
-      - name: customer_id  # no PII found, safe default
-        strategy: redact
-      - name: amount  # no PII found, safe default
+      - name: customer_id  # key by its name, hash keeps equal values equal; number becomes text, 64 characters
+        strategy: hash
+        namespace: customer_id
+      - name: amount  # no PII found, safe default; number becomes text, every value is REDACTED
         strategy: redact
   - name: customers
     columns:
-      - name: id  # unique whole numbers, likely a key
+      - name: id  # unique whole numbers, likely a key; number becomes text, 64 characters
         strategy: hash
         namespace: id
-      - name: full_name  # found icd10
-        strategy: truncate
-        provider_config:
-          length: 3
-      - name: phone  # no PII found, safe default
+      - name: full_name  # values look like icd10, name gives no hint; 64 characters
+        strategy: hash
+        namespace: full_name
+      - name: phone  # no PII found, safe default; every value is REDACTED
         strategy: redact
 
 targets:

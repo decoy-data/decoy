@@ -93,7 +93,7 @@ pipeline {
     first_name, last_name : faker(person_name) in people deterministic
     full_name          : faker(person_name)
     dob, admitted      : shift
-    zip                : geo_generalize(type: zip, cascade: [zip5, zip3, state, suppress], k_threshold: 20000)
+    zip                : geo_generalize(type: zip, cascade: [zip3, state, suppress], k_threshold: 20000)
     card_number        : fpe(charset: digits, validate_luhn: true) in pan_identity vaulted
     ssn                : redact when country == 'US'
     keep age, status, country

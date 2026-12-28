@@ -68,7 +68,7 @@ columns.
 | `digits` | A word: the same as `"digits"` |
 | `"out/people.csv"` | Text, with the JSON escapes (`\n`, `\"`, `\\`) |
 | `'C:\data\people.csv'` | Text taken exactly as written |
-| `[zip5, zip3, state]` | A list |
+| `[zip3, state, suppress]` | A list |
 | `{min: 1, max: 9}` | A map |
 
 A table or column name that is a word of the language, or has a space in it, goes in single
