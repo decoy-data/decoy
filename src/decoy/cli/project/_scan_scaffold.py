@@ -276,12 +276,14 @@ def report_scaffold(
             hint("Next:"),
             "check each line marked with ?, remove the ? before the note when it is right, then",
             code_style(_mask_secret_guidance.validate_command(next_ref)),
+            soft_wrap=True,
         )
         return True
     state.console.print(
         hint("Next:"),
         "check the note beside each column, edit as needed, then",
         code_style(_mask_secret_guidance.validate_command(next_ref)),
+        soft_wrap=True,
     )
     return True
 

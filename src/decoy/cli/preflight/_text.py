@@ -124,20 +124,6 @@ def declared_columns_refused(code: str, source: str | None, summary: SafeText) -
     )
 
 
-def remote_columns_unchecked(table: str) -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    return _typed(
-        SafeText.literal_template(
-            "Source '{table}': declared columns not checked: remote source, checked at run.",
-            names={"table": name_slot(table)},
-        )
-    )
-
-
-# --- output targets -----------------------------------------------------------------------------
-
-
 def target_path_invalid(table: str) -> SafeText:
     from decoy_engine.safe_output import SafeText
 

@@ -274,30 +274,37 @@ def _init_cards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *flags: str):
 
 @pytest.mark.parametrize("kind", ["decoy", "yaml"])
 @pytest.mark.parametrize(
-    ("out", "printed"),
-    [
-        ("plain-cards", "plain-cards"),  # a plain name prints as typed
-        ("./-cards", "<your-file>"),  # a leading dash would be read as an option
-        ("my cards", "<your-file>"),  # a space splits the argument
-        ("nb\u00a0cards", "<your-file>"),  # a nonbreaking space is not a printable header char
-    ],
+    "stem",
+    ["plain-cards", "./-cards", "my cards", "nb\u00a0cards", "it's [new] cards"],
+    ids=["plain", "leading-dash", "space", "nonbreaking-space", "quote-and-brackets"],
 )
-def test_scaffold_commands_print_a_plain_file_name_or_the_placeholder(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str, out: str, printed: str
+def test_scaffold_commands_name_the_written_file_as_one_argument(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str, stem: str
 ) -> None:
-    """One allowlist at one formatter: a name outside [A-Za-z0-9._/-] (or starting with `-`) is
-    never printed, in the header or in the terminal `Next:` line, and init still succeeds."""
-    name = f"{out}.{kind}"
+    """One formatter: the header and the `Next:` line name the file init wrote, quoted so a
+    shell reads it as one argument, and never as an option."""
+    name = f"{stem}.{kind}"
     flags = ["--yaml"] if kind == "yaml" else []
-    result = _init_cards(tmp_path, monkeypatch, *flags, "-o", name)
+    result = _init_cards(tmp_path, monkeypatch, *flags, f"--output={name}")
     assert result.exit_code == 0, result.output
-    body = (tmp_path / Path(name).name).read_text(encoding="utf-8")
+    written = tmp_path / Path(name)
+    body = written.read_text(encoding="utf-8")
     argv = _printed_run_command(body)
-    assert argv[1] == (f"{printed}.{kind}" if printed != "<your-file>" else printed), argv
-    shown = " ".join(result.output.split())
-    assert f"decoy validate config {argv[1]}" in shown, result.output
-    if kind == "yaml":
-        assert f"decoy validate config {argv[1]}" in body
+    assert not argv[1].startswith("-"), argv
+    assert Path(argv[1]).resolve() == written.resolve(), argv
+    (shown,) = [line for line in result.output.splitlines() if "decoy validate " in line]
+    command = shlex.split(shown[shown.index("decoy validate ") :])
+    assert command == ["decoy", "validate", argv[1]], result.output
+
+
+def test_a_windows_command_uses_double_quotes(monkeypatch: pytest.MonkeyPatch) -> None:
+    from decoy import _mask_secret_guidance as guidance
+
+    monkeypatch.setattr(guidance, "_WINDOWS", True)
+
+    assert guidance.validate_command("my cards.yaml") == 'decoy validate "my cards.yaml"'
+    assert guidance.file_ref("C:\\work\\pipeline.yaml") == "C:\\work\\pipeline.yaml"
+    assert guidance.file_ref("-cards.yaml") == "./-cards.yaml"
 
 
 @pytest.mark.companion_requirement
