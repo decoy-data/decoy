@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from decoy import _shell_args
+from decoy import safe_url
 from decoy.__main__ import app
 from tests.scan_docs import scan_set_doc
 
@@ -49,7 +49,7 @@ def test_scan_fields_and_show_print_one_argument_per_name(
     shown_scan: str,
     shown_field: str,
 ) -> None:
-    monkeypatch.setattr(_shell_args, "_WINDOWS", windows)
+    monkeypatch.setattr(safe_url, "_WINDOWS", windows)
     _scan_file(scan, field)
     assert _next(["scan", "fields", scan]) == f"decoy scan show {shown_scan} {shown_field}"
     assert _next(["scan", "show", scan, field]) == f"decoy scan fields {shown_scan}"
@@ -62,7 +62,7 @@ def test_scan_fields_and_show_print_one_argument_per_name(
 def test_scan_diff_prints_one_argument_per_name(
     monkeypatch: pytest.MonkeyPatch, windows: bool, scan: str, shown: str
 ) -> None:
-    monkeypatch.setattr(_shell_args, "_WINDOWS", windows)
+    monkeypatch.setattr(safe_url, "_WINDOWS", windows)
     Path("old.json").write_text(json.dumps(scan_set_doc([], table="t")), encoding="utf-8")
     _scan_file(scan, "e mail")
     assert _next(["scan", "diff", "old.json", scan]) == f"decoy scan show {shown}"
@@ -75,7 +75,7 @@ def test_scan_diff_prints_one_argument_per_name(
 def test_scan_of_a_file_prints_its_name_and_the_saved_path_as_one_argument(
     monkeypatch: pytest.MonkeyPatch, windows: bool, source: str, shown: str
 ) -> None:
-    monkeypatch.setattr(_shell_args, "_WINDOWS", windows)
+    monkeypatch.setattr(safe_url, "_WINDOWS", windows)
     Path(source).write_text("note\nalpha\nbeta\n", encoding="utf-8")
     assert _next(["scan", source, "--has-header"]).startswith(f"decoy scan {shown} ")
     saved = source.replace(".csv", ".json")

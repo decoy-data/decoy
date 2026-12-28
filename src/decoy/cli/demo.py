@@ -17,7 +17,6 @@ import typer
 from decoy import _mask_secret
 from decoy._atomic import ATOMIC_WRITE_FAILED, WriteMode, write_atomic
 from decoy._safe_messages import atomic_write_text, failure_text, message_of, render
-from decoy._shell_args import path_arg
 from decoy.cli._sources import (
     csv_file_source,
     read_source,
@@ -33,6 +32,7 @@ from decoy.cli.io import (
     prepared_sources,
     quiet_hooks,
 )
+from decoy.safe_url import path_arg
 from decoy.ui.card import render_card
 from decoy.ui.output import (
     OutputMode,

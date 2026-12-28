@@ -18,8 +18,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from decoy._config_file import ConfigFileError, load_pipeline
-from decoy._shell_args import breaks_a_line
 from decoy.cli.project import ScaffoldError, init_text
+from decoy.safe_url import breaks_a_line
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText

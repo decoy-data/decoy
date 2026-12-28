@@ -22,7 +22,6 @@ import typer
 
 from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
 from decoy._safe_messages import text_of
-from decoy._shell_args import path_arg, scan_fields_command
 from decoy.cli._sources import (
     csv_file_source,
     scan_gate_refusals,
@@ -42,7 +41,7 @@ from decoy.cli.scanning._layout import _check_layout_columns, _parse_layout
 from decoy.cli.scanning._save import ScanSaveRequest
 from decoy.cli.usage import is_stdout_output
 from decoy.operands import TABLE_NAME_REFUSED, name_refused, operand_refused, operand_text
-from decoy.safe_url import Locator
+from decoy.safe_url import Locator, path_arg, scan_fields_command
 from decoy.ui.card import render_card
 from decoy.ui.output import (
     OutputMode,

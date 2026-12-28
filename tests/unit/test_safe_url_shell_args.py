@@ -9,8 +9,8 @@ import shlex
 
 import pytest
 
-from decoy import _shell_args
-from decoy._shell_args import FILE_PLACEHOLDER, name_arg, path_arg
+from decoy import safe_url
+from decoy.safe_url import FILE_PLACEHOLDER, name_arg, path_arg
 
 # Names a Windows shell would read as more than text, or could read as a quote.
 NOT_TEXT_ON_WINDOWS = [
@@ -85,7 +85,7 @@ def test_a_line_break_gets_the_placeholder_and_a_leading_dash_is_not_an_option(
 def test_the_running_system_decides_when_no_platform_is_given(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(_shell_args, "_WINDOWS", True)
+    monkeypatch.setattr(safe_url, "_WINDOWS", True)
     assert path_arg("$(x).yaml") == FILE_PLACEHOLDER
-    monkeypatch.setattr(_shell_args, "_WINDOWS", False)
+    monkeypatch.setattr(safe_url, "_WINDOWS", False)
     assert path_arg("$(x).yaml") == "'$(x).yaml'"

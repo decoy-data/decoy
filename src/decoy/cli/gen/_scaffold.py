@@ -22,7 +22,6 @@ from decoy import _atomic, _mask_secret_guidance
 from decoy._atomic_batch import LocalTarget
 from decoy._config_file import load_pipeline
 from decoy._resources import ResourceError, read_fit_max_rows
-from decoy._shell_args import path_arg
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.gen import _scaffold_text as _text
 from decoy.cli.gen._fit import FitSourceError, fit_exact_snapshot
@@ -34,6 +33,7 @@ from decoy.cli.project import (
     publish_init_files,
 )
 from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text
+from decoy.safe_url import path_arg
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
 from decoy.ui.theme import code, hint, success
 
@@ -130,14 +130,13 @@ def build_config(
             layout.table: {"type": "file", "format": "csv", "path": layout.target_name},
         },
     }
-    ref = path_arg(str(layout.config))
     header = (
         "# Decoy generate scaffold.\n"
         f"# Fitted from {layout.source_name} by `decoy init`; the shape comes from the "
         "snapshot beside this file.\n"
         + (f"# NOTICE: {notice_for(opt_in, layout.config)}\n" if opt_in else "")
         + f"# Next: {_mask_secret_guidance.validate_command(str(layout.config))}\n"
-        + f"# Then: decoy run {ref}  (add --rows 5 to preview first)\n\n"
+        + f"# Then: decoy run {path_arg(str(layout.config))}  (add --rows 5 to preview first)\n\n"
     )
     return header + yaml.safe_dump(body, sort_keys=False)
 
@@ -353,14 +352,13 @@ def _report(
         state.console.print(
             success("OK"), "wrote", code(str(layout.config)), "and", code(str(layout.snapshot))
         )
-        ref = path_arg(str(layout.config))
         state.console.print(
             hint("Next:"),
             code(_mask_secret_guidance.validate_command(str(layout.config))),
             "then",
-            code(f"decoy run {ref} --rows 5"),
+            code(f"decoy run {path_arg(str(layout.config))} --rows 5"),
             "to preview, then",
-            code(f"decoy run {ref}"),
+            code(f"decoy run {path_arg(str(layout.config))}"),
             soft_wrap=True,
         )
     if opt_in and state.mode is not OutputMode.json:

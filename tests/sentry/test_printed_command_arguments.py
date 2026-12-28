@@ -1,4 +1,4 @@
-"""Sentry: a value put into a printed command goes through `decoy._shell_args`.
+"""Sentry: a value put into a printed command goes through `decoy.safe_url`.
 
 It reads every f-string under `src/` and looks at each value that follows the start of a command
 a reader copies.
@@ -16,7 +16,7 @@ WRITERS = frozenset({"path_arg", "name_arg"})
 # bundled preset's name.
 FIXED = frozenset({"header_flag", "status", "preset"})
 _COMMAND = re.compile(
-    r"(\bdecoy (scan|run|validate|report|unmask|show|upgrade|models|list|fit|init)\b[^`\n]* "
+    r"(\bdecoy (scan|run|validate|report|unmask|show|upgrade|models|list|fit|init)\b[^`\n:]* "
     r"|\bhead |--(table|model|config|output)[ =])$"
 )
 
@@ -50,7 +50,7 @@ def test_every_value_in_a_printed_command_goes_through_the_writer() -> None:
         for path in sorted(SRC.rglob("*.py"))
         if (lines := unwritten_values(path.read_text(encoding="utf-8")))
     }
-    assert not found, f"use _shell_args.path_arg or name_arg: {found}"
+    assert not found, f"use safe_url.path_arg or name_arg: {found}"
 
 
 def test_the_sentry_sees_a_raw_value() -> None:

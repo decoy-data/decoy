@@ -39,7 +39,6 @@ import typer
 
 from decoy import operands
 from decoy._safe_messages import text_of
-from decoy._shell_args import scan_fields_command, scan_show_command
 from decoy.cli import scanning as _scanning
 from decoy.cli._default_group import make_default_group
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT
@@ -62,7 +61,7 @@ from decoy.cli.scanning import (
 )
 from decoy.cli.scanning._diff_render import render_diff_tables
 from decoy.cli.scanning._help import DIFF_EPILOG, FIELDS_EPILOG, SHOW_EPILOG
-from decoy.safe_url import Locator
+from decoy.safe_url import Locator, scan_fields_command, scan_show_command
 from decoy.ui.card import render_card
 from decoy.ui.output import (
     OutputMode,

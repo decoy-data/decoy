@@ -34,7 +34,7 @@ layers =
     _safe_messages
     _safe_slots
     operands
-    _display | _text_codes | _env_flags | _shell_args
+    _display | _text_codes | _env_flags
 ignore_imports =
     decoy.ci.adapters -> decoy.cli.evidence
     decoy.ci.adapters -> decoy.cli.exit_codes

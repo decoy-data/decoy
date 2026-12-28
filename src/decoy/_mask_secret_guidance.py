@@ -14,7 +14,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, cast
 
 from decoy._safe_slots import token_slot
-from decoy._shell_args import path_arg
+from decoy.safe_url import path_arg
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText

@@ -13,8 +13,8 @@ from decoy_engine.detection.ner import DEFAULT_NER_MODEL
 from decoy_engine.safe_output import SafeText
 
 from decoy._safe_messages import render
-from decoy._shell_args import name_arg
 from decoy.cli.extras import install_line
+from decoy.safe_url import name_arg
 
 _CLASSIFIER_HINTS = {
     "disabled": cast("SafeText", SafeText.const("unset DECOY_ML_DISABLED to use the classifier.")),

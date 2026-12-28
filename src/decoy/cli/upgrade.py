@@ -22,7 +22,6 @@ from typing import TYPE_CHECKING, NoReturn, TypeVar, cast
 
 import typer
 
-from decoy._shell_args import name_arg
 from decoy._version import __version__
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME
 from decoy.distribution import (
@@ -35,6 +34,7 @@ from decoy.distribution import (
 )
 from decoy.distribution import version_document as vd
 from decoy.distribution.errors import TrustCode, UnknownFormat
+from decoy.safe_url import name_arg
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.theme import hint, success
 
