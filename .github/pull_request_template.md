@@ -11,4 +11,5 @@
 ## Contributor checklist
 
 - [ ] I have signed off this commit with `git commit -s` per [CONTRIBUTING.md](../CONTRIBUTING.md) (Developer Certificate of Origin).
+- [ ] If this pull request finishes a roadmap row, it deletes the plan of that row (see [docs/README.md](../docs/README.md)).
 - [ ] I understand that this contribution will be licensed under the Functional Source License 1.1, Apache 2.0 Future License (FSL-1.1-ALv2).

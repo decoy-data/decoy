@@ -221,7 +221,7 @@ def test_at_c1_plain_fit_floors_unflagged_columns_and_takes_numeric_bins(tmp_pat
     ranges = doc["columns"]["visit_date"]["stats"]["year_bins"]
     assert ranges
     assert all(set(r) == {"start_year", "end_year", "count"} for r in ranges)
-    # Engine contract (engine plan docs/plans/2026-11-20-24f-interior-bin-floor.md, G9): "If
+    # Engine contract (engine plan the `24f-interior-bin-floor` plan (2026-11-20), G9): "If
     # `add_numeric_shape` attached an `exact_values` or `quantile_grid` block and that block can be
     # released, the accompanying histogram is one bin `[lo, hi]` holding the finite count." The
     # same plan withdraws the old promise: "The parent plan's promise 'at least `numeric_bins`

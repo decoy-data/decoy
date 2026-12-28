@@ -5,7 +5,7 @@ exception (``exc``, ``err``, ``e``, ``error``, ``ex``, ``exception``, ``cause``,
 annotated with an exception type. A copy is ``str()``, ``repr()`` or ``format()`` of that name,
 an f-string ``{NAME}`` or ``{NAME!r}``, ``% NAME``, a text attribute (``NAME.args``,
 ``NAME.message``), or a traceback formatter. These rules are ported from the F31 audit script
-(``docs/plans/evidence/2026-11-24-f31-audit/copies.py``) and from the engine scanner
+(`E:docs/plans/evidence/2026-11-24-f31-audit/copies.py` in the engine repository) and from the engine scanner
 ``tests/sentry/safe_output/_copies.py`` (AE4). The CLI cannot import the engine test tree.
 
 Two buckets are counted apart so the audit figure stays comparable:

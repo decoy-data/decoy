@@ -15,7 +15,7 @@ parked; fixed-width output is V1 through CLI-FMT.
 
 **CI lanes (rows 1 to 5).** Plan `P:docs/plans/2026-11-05-ci-lanes.md` (merged as platform #187,
 approved). CI-E0 MERGED (engine #383). The platform slices CI-P1 to CI-P3 are parked with the
-platform. The engine has a self-hosted gate (engine #380) on the Mac runner user `decoyci`;
+platform. The engine has a self-hosted gate (engine #380) on the Mac runner;
 decoy-test-1 is a second Linux gate runner.
 
 **FILE-SIZE (row 7).** Port the engine census pattern to the CLI: a `C:tests/sentry/test_module_size.py`

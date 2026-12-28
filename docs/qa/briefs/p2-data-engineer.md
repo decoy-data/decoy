@@ -37,7 +37,7 @@ Find the item ids in `docs/qa/corpus/manifest.toml`. Use only items that match t
 
 ## Node
 
-Dell (Linux). Run size tier L only here or on a GCP test node, never on the devbox.
+the Linux test machine (Linux). Run size tier L only here or on a GCP test node, never on the development machine.
 
 ## Debrief questions
 

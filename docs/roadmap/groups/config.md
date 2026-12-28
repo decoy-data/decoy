@@ -4,7 +4,7 @@ Status: current
 
 Part of the roadmap: [ROADMAP.md](../../ROADMAP.md). Path shorthand (`E:`, `C:`, `P:`, vault) is defined there.
 
-Rows keep their number from the pre-split track. A row number or section number that is not in a group file is a closed row (see the [shipped log](../../RECENTLY-SHIPPED.md)) or an old section in the [snapshot](../../archive/2026-11-18-roadmap-before-split.md).
+Rows keep their number from the pre-split track. A row number or section number that is not in a group file is a closed row (see the [shipped log](../../RECENTLY-SHIPPED.md)) or an old section in the roadmap snapshot of 2026-11-18 (behind the history tag).
 
 ## 0.1.0
 
@@ -18,7 +18,7 @@ Blocks the 0.1.0 release.
 
 Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md).
 
-QA pass 2026-12-07 (record `docs/records/qa-config-2026-12-07.md` on CLI branch `qa/config-2026-12-07`): CFG 11 pass 1 fail, PLAN 11 pass, PROJ 13 pass 1 fail 4 blocked, GATE 13 pass 3 fail 3 blocked. Findings QA-CONFIG-1 to QA-CONFIG-5 are filed. Mac only.
+QA pass 2026-12-07 (record the `qa-config-2026-12-07` record on CLI branch `qa/config-2026-12-07`): CFG 11 pass 1 fail, PLAN 11 pass, PROJ 13 pass 1 fail 4 blocked, GATE 13 pass 3 fail 3 blocked. Findings QA-CONFIG-1 to QA-CONFIG-5 are filed. Mac only.
 
 ## Later (1.x)
 

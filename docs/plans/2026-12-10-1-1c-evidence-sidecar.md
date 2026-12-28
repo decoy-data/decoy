@@ -1,4 +1,5 @@
 Status: plan
+Tracks: LANG-SIDECAR (docs/roadmap/groups/config.md)
 
 # Decoy 1.1c: the compiled pipeline in run evidence, first cut (LANG-SIDECAR)
 

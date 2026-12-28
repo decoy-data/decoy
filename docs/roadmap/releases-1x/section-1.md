@@ -46,7 +46,7 @@ generate providers. Each table has one row per strategy or provider and one colu
 
 | Plan | State | What it covers |
 |---|---|---|
-| Routing 1.x: engine `docs/plans/2026-12-10-routing-1x.md` on branch `E:plan/routing-1x` | in review | TNR-PLAN with ROUTE-RULES as one program, with the `stream_table` and `run_sequential` parts of TNR-LIFECYCLE; then PER-COLUMN-ROUTING-S2, UNIFIED-MULTI-TABLE, FK-CHUNKED-NATIVE. TNR-ROUTES lands after it, between two minors. The mask strategy-by-route table |
+| Routing 1.x: engine the `routing-1x` plan (2026-12-10) on branch `E:plan/routing-1x` | in review | TNR-PLAN with ROUTE-RULES as one program, with the `stream_table` and `run_sequential` parts of TNR-LIFECYCLE; then PER-COLUMN-ROUTING-S2, UNIFIED-MULTI-TABLE, FK-CHUNKED-NATIVE. TNR-ROUTES lands after it, between two minors. The mask strategy-by-route table |
 | Generate speed catalog: engine branch `E:plan/gen-speed` | planned; not written | the generate strategy-by-route table and the rows that close its gaps |
 | CHUNK-PARALLEL ([run](../groups/run.md)) | not planned | several chunks in flight under the memory budget. Moved from 0.1.3 (decided 2026-12-10), so that all speed work comes before the benchmark sweep |
 | RUST-DATE-TEXT ([mask](../groups/mask.md)) | not planned | Rust date parse and format, full-Unicode text paths, batch-level hash, index and group_key kernels. Moved from the old 0.1.2, so that all speed work comes before the benchmark sweep. About 3 slices |
