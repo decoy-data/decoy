@@ -31,8 +31,8 @@ def _env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv("DECOY_LIBRARY", raising=False)
 
 
-def _doubted(config_path: Path) -> list[str]:
-    """The masked columns the check names, as `table.column strategy kinds`."""
+def _named(config_path: Path) -> list[str]:
+    """Every column the check names, as `table.column strategy kinds`."""
     result = runner.invoke(app, ["validate", str(config_path), "--json"])
     assert result.exit_code == 0, result.output
     member = json.loads(result.stdout.strip().splitlines()[-1])["pre_scan"]
@@ -40,8 +40,12 @@ def _doubted(config_path: Path) -> list[str]:
     return [
         f"{f['table']}.{f['column']} {f['strategy']} {[k['detector_id'] for k in f['kinds']]}"
         for f in member["findings"]
-        if f["strategy"] not in (None, "passthrough")
     ]
+
+
+def _doubted(config_path: Path) -> list[str]:
+    """The columns with a masking rule among them."""
+    return [n for n in _named(config_path) if n.split(" ")[1] not in ("None", "passthrough")]
 
 
 # `gdpr` shuffles `salary`. Five-digit salaries look like ZIP codes, and a shuffle keeps every
@@ -52,7 +56,7 @@ _KNOWN = {"gdpr": ["users.salary shuffle ['us_zip']"]}
 @pytest.mark.parametrize("name", _MASK_TEMPLATES)
 def test_a_shipped_template_is_not_doubted(name: str, tmp_path: Path) -> None:
     config_path, _, _ = _materialize(name, tmp_path)
-    assert _doubted(config_path) == _KNOWN.get(name, [])
+    assert _named(config_path) == _KNOWN.get(name, [])
 
 
 @pytest.mark.parametrize("sample", SAMPLES, ids=lambda p: f"{p.parent.name}/{p.stem}")
