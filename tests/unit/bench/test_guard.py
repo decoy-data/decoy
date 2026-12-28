@@ -308,11 +308,21 @@ def test_demanding_a_per_row_date_change_rejects_a_zero_shift(
 # --- MASK-SCAN ---------------------------------------------------------------------------------
 
 
-def test_an_ordinary_mask_result_carries_the_same_pre_scan_check(runs, fixture_dir, tmp_path):
-    # Every run checks for unmasked sensitive columns, so the check alone no longer tells a
-    # MASK result from a MASK-SCAN one.
+def test_an_ordinary_mask_result_is_no_pre_scan_evidence(runs, fixture_dir, tmp_path):
+    # Every run carries the check, with the same count, so the scan policy tells them apart.
     folder = _copy(runs, "MASK", tmp_path)
-    assert _check(folder, fixture_dir, "MASK-SCAN").checks["pre_scan"] is True
+    checks = json.loads((folder / "result.json").read_text())["checks"]
+    assert [(c["id"], c["status"]) for c in checks] == [(sc.PRE_SCAN_CHECK_ID, "passed")]
+    assert _check(folder, fixture_dir, "MASK-SCAN").checks["pre_scan"] is False
+
+
+def test_a_program_with_another_scan_policy_fails(runs, fixture_dir, tmp_path):
+    folder = _copy(runs, "MASK-SCAN", tmp_path)
+    program = folder / "pipeline.decoy"
+    text = program.read_text()
+    program.write_text(text.replace("(regex)", "(regex, on_findings: fail)"))
+    assert program.read_text() != text
+    assert _check(folder, fixture_dir, "MASK-SCAN").checks["pre_scan"] is False
 
 
 def test_a_warned_pre_scan_fails(runs, fixture_dir, tmp_path):
