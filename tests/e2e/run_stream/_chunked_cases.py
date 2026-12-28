@@ -365,7 +365,7 @@ def _targetless_late(root: Path) -> Path:
     pq.write_table(late_source("time64_ns"), src / "audit.parquet")
     audit = [
         {"name": "t", "strategy": "passthrough"},
-        {"name": "email", "strategy": "hash", "namespace": "audit_ns", "when": "t != 'q'"},
+        {"name": "email", "strategy": "hash", "namespace": "audit_ns", "when": "email != 'q'"},
     ]
     tables = [
         {"name": "good", "columns": [FPE_SSN, HASH_EMAIL]},

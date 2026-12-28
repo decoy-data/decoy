@@ -135,6 +135,37 @@ def test_a_quoted_shape_word_is_the_same_shape() -> None:
     assert column["logical_type"] == "integer"
 
 
+# -- a kept column ----------------------------------------------------------------------------
+
+
+def test_a_kept_column_takes_a_number_type() -> None:
+    [age, score] = _columns(
+        "age as integer : passthrough\n    score as decimal(precision: 9, scale: 2) : passthrough"
+    )
+    assert age == {
+        "name": "age",
+        "strategy": "passthrough",
+        "logical_type": "integer",
+        "parse_format": {"id": "integer/ascii/v1"},
+    }
+    assert score["logical_type"] == "decimal"
+    assert score["parse_format"] == {"id": "decimal/plain/v1", "precision": 9, "scale": 2}
+
+
+def test_a_list_of_kept_columns_takes_the_type_on_each() -> None:
+    columns = _columns("age, visits as integer : passthrough")
+    assert [(c["name"], c["logical_type"]) for c in columns] == [
+        ("age", "integer"),
+        ("visits", "integer"),
+    ]
+
+
+def test_a_kept_column_takes_no_date_format() -> None:
+    [problem] = _problems('d as date("%Y-%m-%d") : passthrough')
+    assert problem.code == "lang.shape_wrong_family"
+    assert "as integer" in str(problem.hint) and "as decimal(" in str(problem.hint)
+
+
 # -- the language errors ----------------------------------------------------------------------
 
 
