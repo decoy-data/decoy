@@ -14,7 +14,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, cast
 
 from decoy._safe_slots import token_slot
-from decoy.safe_url import path_arg
+from decoy.safe_url import name_arg, path_arg
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
@@ -66,6 +66,11 @@ INIT_HINT = (
 
 SECRET_REF = "env:DECOY_MASK_SECRET"
 _RUN_OPTIONS = "--no-native"
+
+
+def show_template_command(preset: str) -> str:
+    """The line that prints a bundled preset's full text."""
+    return f"decoy show template {name_arg(preset, '<preset>')}"
 
 
 def validate_command(filename: str) -> str:

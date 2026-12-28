@@ -198,7 +198,7 @@ def _decoy_from_mapping(
     header = [
         f"# Decoy pipeline from the {preset} preset, with the paths you gave.",
         "# Written by `decoy init`. The preset's own comments are not kept here:",
-        f"# `decoy show template {preset}` prints the full text.",
+        f"# `{_mask_secret_guidance.show_template_command(preset)}` prints the full text.",
     ]
     if keyed:
         header += ["#", *_mask_secret_guidance.decoy_comment(filename).splitlines()]
