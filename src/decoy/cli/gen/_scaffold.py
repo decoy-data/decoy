@@ -129,13 +129,14 @@ def build_config(
             layout.table: {"type": "file", "format": "csv", "path": layout.target_name},
         },
     }
+    ref = _mask_secret_guidance.file_ref(str(layout.config))
     header = (
         "# Decoy generate scaffold.\n"
         f"# Fitted from {layout.source_name} by `decoy init`; the shape comes from the "
         "snapshot beside this file.\n"
         + (f"# NOTICE: {notice_for(opt_in, layout.config)}\n" if opt_in else "")
         + f"# Next: {_mask_secret_guidance.validate_command(str(layout.config))}\n"
-        + f"# Then: decoy run {layout.config}  (add --rows 5 to preview first)\n\n"
+        + f"# Then: decoy run {ref}  (add --rows 5 to preview first)\n\n"
     )
     return header + yaml.safe_dump(body, sort_keys=False)
 
@@ -351,13 +352,15 @@ def _report(
         state.console.print(
             success("OK"), "wrote", code(str(layout.config)), "and", code(str(layout.snapshot))
         )
+        ref = _mask_secret_guidance.file_ref(str(layout.config))
         state.console.print(
             hint("Next:"),
             code(_mask_secret_guidance.validate_command(str(layout.config))),
             "then",
-            code(f"decoy run {layout.config} --rows 5"),
+            code(f"decoy run {ref} --rows 5"),
             "to preview, then",
-            code(f"decoy run {layout.config}"),
+            code(f"decoy run {ref}"),
+            soft_wrap=True,
         )
     if opt_in and state.mode is not OutputMode.json:
         state.err_console.print(hint("notice:"), notice_for(opt_in, layout.config), markup=False)

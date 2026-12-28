@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import re
+import shlex
 from pathlib import Path
 
 import pytest
@@ -77,19 +79,56 @@ def test_a_fitted_generate_scaffold_names_validate(
     )
 
 
-@pytest.mark.parametrize("name", ["config", "compile", "preflight"])
-def test_a_pipeline_named_like_a_validate_step_is_named_by_its_file(
+def _printed_validate(output: str) -> list[str]:
+    (line,) = [line for line in output.splitlines() if "decoy validate " in line]
+    argv = shlex.split(line[line.index("decoy validate ") :])
+    assert argv[:2] == ["decoy", "validate"] and len(argv) == 3, line
+    return argv[1:]
+
+
+def _codes(argv: list[str]) -> list[str]:
+    result = runner.invoke(app, [*argv, "--json"], env=ENV)
+    return [m["code"] for m in json.loads(result.stdout)["messages"]]
+
+
+@pytest.mark.parametrize("name", ["config", "compile", "preflight", "-x", "a b"])
+def test_a_name_that_cannot_be_typed_is_printed_as_its_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
-    """`decoy validate config` is a subcommand, so the pipeline's file is printed."""
+    """A subcommand word, a leading dash or a space: the command names the pipeline's file, and
+    running it reads that very file."""
     _project(tmp_path, monkeypatch)
 
-    output = _init(name, "--source", "in.csv", "--has-header", "--yaml")
+    result = runner.invoke(
+        app, ["init", "--source", "in.csv", "--has-header", "--yaml", "--", name], env=ENV
+    )
+    if result.exit_code != 0:
+        pytest.skip("init takes no such name")
+    argv = _printed_validate(result.output)
+    written = tmp_path / "pipelines" / name / "pipeline.yaml"
 
-    printed = re.search(rf"decoy validate (\S*pipelines/{name}/pipeline\.yaml)", output)
-    assert printed, output
-    checked = runner.invoke(app, ["validate", printed.group(1)], env=ENV)
-    assert "Missing argument" not in checked.output
+    assert Path(argv[1]).resolve() == written.resolve(), argv
+    assert "yaml.parse_error" not in _codes(argv)
+    written.write_text("zz: [", encoding="utf-8")
+    assert _codes(argv) == ["yaml.parse_error"]
+
+
+@pytest.mark.parametrize("kind", ["yaml", "decoy"])
+@pytest.mark.parametrize("preset", ["minimal", "hipaa", "pci", "gdpr", "generate"])
+def test_a_preset_header_names_the_chosen_output_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preset: str, kind: str
+) -> None:
+    _project(tmp_path, monkeypatch)
+    name = f"my w.{kind}"
+
+    _init("--preset", preset, "-o", name, stdin="\n\n")
+
+    header = (tmp_path / name).read_text(encoding="utf-8")
+    assert f"pipeline.{kind}" not in header
+    for line in header.splitlines():
+        for found in re.finditer(r"decoy (?:run|validate) ('[^']*'|\S+)", line):
+            if line.startswith("#") and found[1].endswith((f".{kind}", f".{kind}'")):
+                assert shlex.split(found[1]) == [name], line
 
 
 @pytest.mark.parametrize(

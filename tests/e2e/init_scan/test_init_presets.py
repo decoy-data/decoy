@@ -315,7 +315,9 @@ def test_the_yaml_flag_writes_the_yaml_member_byte_for_byte(project: Path) -> No
     assert result.exit_code == 0, result.output
     member = project / "pipelines" / "orders"
     assert [p.name for p in member.iterdir()] == ["pipeline.yaml"]
-    assert (member / "pipeline.yaml").read_text(encoding="utf-8") == _template("minimal").body
+    # Only the two header commands differ: they name the pipeline that was written.
+    body = _template("minimal").body.replace("pipeline.yaml", "orders")
+    assert (member / "pipeline.yaml").read_text(encoding="utf-8") == body
 
 
 @pytest.mark.companion_requirement

@@ -9,7 +9,10 @@ nothing from the pipeline, the environment or the exception can ride along.
 
 from __future__ import annotations
 
+import os
 import re
+import shlex
+import unicodedata
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, cast
 
@@ -65,22 +68,31 @@ INIT_HINT = (
 
 SECRET_REF = "env:DECOY_MASK_SECRET"
 _RUN_OPTIONS = "--no-native"
-_PLAIN_FILE = re.compile(r"[A-Za-z0-9._/][A-Za-z0-9._/-]*")
 FILE_PLACEHOLDER = "<your-file>"
+# A Windows argument that needs no quotes.
+_PLAIN_WINDOWS = re.compile(r"[A-Za-z0-9._\\/:~-]+")
+_WINDOWS = os.name == "nt"
+
+
+def breaks_a_line(text: str) -> bool:
+    """Whether `text` holds a control character or a line separator, so it is not one line."""
+    return any(unicodedata.category(c) in {"Cc", "Cs", "Zl", "Zp"} for c in text)
 
 
 def file_ref(name: str) -> str:
-    """The file name as a printed command may carry it, or the fixed placeholder.
+    """The path or pipeline name as one argument of a printed command.
 
-    One allowlist for every command that names a scaffold file: letters, digits, `.`, `_`, `/`
-    and `-` (not first). Anything else (a space, a leading dash, a nonbreaking space, a control
-    character) prints `<your-file>`, so no shell quoting or header check has to guess.
+    Quoted for the shell of this system (POSIX quoting, double quotes on Windows), and a leading
+    dash gets `./` so it is not read as an option. A name that is not one line cannot be printed
+    in a command or a file header, and gets the fixed placeholder.
     """
-    return name if _PLAIN_FILE.fullmatch(name) else FILE_PLACEHOLDER
-
-
-# A pipeline with one of these names cannot follow `decoy validate`: the word picks a subcommand.
-VALIDATE_SUBCOMMANDS = frozenset({"config", "compile", "preflight"})
+    if breaks_a_line(name):
+        return FILE_PLACEHOLDER
+    if name.startswith("-"):
+        name = f"./{name}"
+    if _WINDOWS:
+        return name if _PLAIN_WINDOWS.fullmatch(name) else f'"{name}"'
+    return shlex.quote(name)
 
 
 def validate_command(filename: str) -> str:
@@ -131,14 +143,17 @@ DECOY_COMMENT = decoy_comment("pipeline.decoy")
 
 
 def preset_with_filename(body: str, kind: str, filename: str) -> str:
-    """A bundled preset text with its header run line naming `filename` instead of the default.
+    """A bundled preset text whose header commands name `filename` instead of the default.
 
-    Only the one known default line (`pipeline.<kind>`) is replaced, so the secret setup, the rest
-    of the header and the preset body stay as they are. An unkeyed preset has no such line and is
-    returned unchanged.
+    Only a `decoy run` or `decoy validate` of `pipeline.<kind>` on a comment line changes, so the
+    secret setup, the rest of the header and the preset body stay as they are.
     """
-    known = f"#   {run_command(f'pipeline.{kind}')}\n"
-    return body.replace(known, f"#   {run_command(filename)}\n", 1)
+    command = re.compile(rf"(decoy (?:run|validate) )pipeline\.{kind}(?![\w.-])")
+    ref = file_ref(filename)
+    return "".join(
+        command.sub(lambda match: match[1] + ref, line) if line.startswith("#") else line
+        for line in body.splitlines(keepends=True)
+    )
 
 
 # The comment block of the bundled example that declares the reference. On the current engine pin
