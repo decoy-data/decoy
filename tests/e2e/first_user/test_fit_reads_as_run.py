@@ -295,6 +295,14 @@ def test_a_private_fit_gets_the_exact_text(tmp_path: Path, dp_frames: list[pd.Da
     assert dp_frames[0].values.tolist() == [["007", "NA"], ["", "null"], ["1.50", " x "]]
 
 
+def test_a_sample_keeps_a_cell_of_blanks_as_a_record(tmp_path: Path) -> None:
+    src = tmp_path / "blanks.csv"
+    src.write_text("label\n" + '" "\n' * ROWS)
+    result = _fit(src, tmp_path / "s.json", "--rows", "20")
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["rows_used"] == 20
+
+
 def test_a_file_that_changes_before_the_last_read_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
