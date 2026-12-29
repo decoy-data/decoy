@@ -52,7 +52,7 @@ def _masked(folder: Path, config: str, *flags: str) -> dict[str, list[str]]:
     """The masked `cust_id` of each target of `config`."""
     _decoy("run", config, *flags)
     out = {}
-    for name, target in load_pipeline(folder / config)["targets"].items():
+    for name, target in load_pipeline(folder / config).config["targets"].items():
         path = folder / target["path"]
         read = pq.read_table if path.suffix == ".parquet" else pacsv.read_csv
         out[name] = [str(v) for v in read(path)["cust_id"].to_pylist()]
@@ -64,7 +64,7 @@ def test_every_row_joins_after_init_and_run(two_types: Path, suffix: str) -> Non
     name = f"both.{suffix}"
     text = _init(two_types, name, "a.parquet", "b.csv")
     assert "read_as_text" in text and "read as text" in text
-    assert load_pipeline(two_types / name)["sources"]["a"]["read_as_text"] == ["cust_id"]
+    assert load_pipeline(two_types / name).config["sources"]["a"]["read_as_text"] == ["cust_id"]
     _decoy("validate", "config", name)
     masked = _masked(two_types, name)
     assert masked["b"] == masked["a"][::-1]
