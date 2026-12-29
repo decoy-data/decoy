@@ -138,8 +138,9 @@ of their own: `mask.text_redact_option_invalid`, `mask.text_mask_option_invalid`
 
 Some options also have a rule for the value:
 
-- `min_days`, `max_days` and `jitter_days` are whole numbers of at most 36,500 days. Write `30`,
-  not `30.0` or `"30"`. A `date_shift` window of 0 to 0 is refused, because it moves nothing.
+- `min_days` and `max_days` are whole numbers from -36,500 to 36,500, and `jitter_days` is a whole
+  number from 1 to 36,500. Write `30`, not `30.0` or `"30"`. A `date_shift` window of 0 to 0 is
+  refused, because it moves nothing.
 - The date format of a `date_shift` column writes a full date. `%Y-%m-%d` is accepted and `%Y-%m`
   is refused.
 - The date format of a `bucket_perturb` column writes a day when the bucket is `week` or `month`.
@@ -147,19 +148,24 @@ Some options also have a rule for the value:
 
 ### Options of `date_shift` and `bucket_perturb`
 
-Both need `in <namespace>`. On a text column, both also need `as date("<format>")`.
+Both need `in <namespace>`. On a text column, both also need the format of the dates. Write it as
+`as date("<format>")` after the column name, or as the `date_format` option.
 
 | Strategy | Option | Values | Default |
 |---|---|---|---|
-| `date_shift` | `min_days`, `max_days` | whole days | -365 and 365 |
-| `date_shift` | `jitter_days` | whole days; shifts by at most this many days either way | none |
+| `date_shift` | `min_days`, `max_days` | the smallest and the largest shift in days; you can give one of the two | -365 and 365 |
+| `date_shift` | `jitter_days` | shifts by at most this many days either way | none |
+| `date_shift` | `group_by` | the name of another column; rows with the same value there get the same shift | each date on its own |
 | `bucket_perturb` | `bucket` | `"week"`, `"month"`, `"quarter"`: the masked date stays in the same one | `"month"` |
 
-Give `min_days` and `max_days`, or `jitter_days` alone. A rule that has both is refused.
+Give `min_days` and `max_days`, or `jitter_days` alone. A rule that has both is refused. With
+`group_by`, the days between two dates of one group stay the same, for example the length of a
+hospital stay.
 
 ```decoy-mask
-admitted as date("%Y-%m-%d") : date_shift(jitter_days: 30) in dates
+admitted as date("%Y-%m-%d") : date_shift(jitter_days: 30, group_by: "patient") in dates
 dob as date("%Y-%m-%d")      : bucket_perturb(bucket: "quarter") in dates
+keep patient
 ```
 
 ### Options of `text_mask`
@@ -171,29 +177,31 @@ note : text_mask(sub_floor_span: "redact")
 ```
 
 It finds the values in the table below. It does not find dates. It finds names and places only with
-`ner: true`, which needs the `ner` extra (see [Install](../../install.md)). By default it also
-replaces all the text between the values it finds, so a date or a name that it does not find does not
-stay in the output.
+`ner`, which needs the `ner` extra (see [Install](../../install.md)). By default it also replaces all
+the text between the values it finds.
 
 | Detector id | What it does to a found value by default |
 |---|---|
 | `ssn`, `npi`, `pan`, `us_phone`, `us_zip` | Format-preserving encryption (`fpe`) |
 | `email`, `iban`, `icd10`, `ipv4`, `street_address`, `url` | Replaces it with the token |
+| `person_name`, `location` (with `ner`) | A made-up value (`faker`) |
 
 | Option | Values | Default |
 |---|---|---|
 | `detectors` | A list of the detector ids to look for, such as `["ssn", "email"]`. An unknown id is refused. | All of them |
-| `per_detector_strategy` | A map from detector id to `redact`, `passthrough` or, for the `fpe` ids, `fpe` | As in the table above |
+| `per_detector_strategy` | A map from detector id to `redact` or `passthrough`. The `fpe` ids also take `fpe`, and `person_name` and `location` take `faker`. | As in the table above |
 | `unmatched_span_policy` | What happens to the other text: `"redact"` writes the token, `"replace_with_token"` writes `[UNMATCHED]`, `"passthrough"` keeps it | `"redact"` |
 | `token` | The text that replaces a redacted value | `"[REDACTED]"` |
-| `sub_floor_span` | `"redact"` or `"synthetic"`. A 5-digit ZIP is too short to encrypt, so say what to write instead. Without this option, a run that finds one stops with `fpe_unencryptable_domain`. | none |
-| `ner` | `true`, or a map with `entities` (`person_name`, `location`) and `model` | off |
+| `sub_floor_span` | What to write for a 5-digit ZIP, which is too short to encrypt: `"redact"` writes the token, `"synthetic"` writes another 5-digit number | none |
+| `ner` | `true`, `false`, or a map with `entities` (`person_name`, `location`) and `model` | off |
 
-With `"passthrough"`, every value that no detector finds stays in the output, dates and names
-included. Use it only for text that you know holds nothing else.
+In engine 0.28.24, set `sub_floor_span` when `us_zip` uses `fpe`, which is its default. Without it,
+a run that finds a 5-digit ZIP stops with `fpe_unencryptable_domain`.
+
+This rule looks for two kinds of value and removes the SSN:
 
 ```decoy-mask
-note : text_mask(detectors: ["ssn", "us_phone"], per_detector_strategy: {ssn: redact}, unmatched_span_policy: "passthrough")
+note : text_mask(detectors: ["ssn", "us_phone"], per_detector_strategy: {ssn: redact})
 ```
 
 ### Dates such as 9999-12-31
@@ -209,8 +217,8 @@ expires as date("%Y-%m-%d") : date_shift(min_days: -30, max_days: 30, preserve_v
 
 Write each value as an ISO date, `YYYY-MM-DD`. A row that holds a listed date keeps its value, and
 the run reports how many rows it kept, never which dates. Every other row is masked as usual. A text
-column also needs its `as date("<format>")`. Do not use `preserve_values` together with `group_by`;
-the engine refuses that pair at plan time.
+column also needs its `as date("<format>")`. `preserve_values` can be used together with
+`group_by`.
 
 ## Shaping the table first
 
