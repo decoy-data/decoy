@@ -110,6 +110,12 @@ DataInput = "str | Path | pd.DataFrame | Mapping[str, pd.DataFrame | pa.Table] |
 ConfigInput = "str | Path | dict"
 
 
+def _warn(warning: str | Warning) -> None:
+    """Issue a warning of the package: the one place that does. Python prints the source line that
+    `stacklevel` points at, and the caller's line may hold a key or a cell, so it points here."""
+    warnings.warn(warning, stacklevel=1)
+
+
 def _mask_pre_scan(config_dict: dict, base_dir: Path) -> None:
     """The run-start pre-scan of `mask`, the same core `decoy run` calls (`check_pre_scan`).
 
@@ -128,7 +134,7 @@ def _mask_pre_scan(config_dict: dict, base_dir: Path) -> None:
         raise PreScanBlockedError(outcome)
     if outcome.findings:
         text = "; ".join(finding_line(f) for f in outcome.findings)
-        warnings.warn(PreScanWarning(text), stacklevel=1)  # caller's line may hold a key
+        _warn(PreScanWarning(text))
 
 
 def _load_config_dict(config: Any) -> dict:
@@ -315,9 +321,9 @@ def _arrow_schema(value: pd.DataFrame | pa.Table) -> pa.Schema:
 
 def _warn_split_namespaces(config_dict: dict, base_dir: Path) -> None:
     """Warn when equal IDs of two tables get different masked values, for example a table handed
-    over with numbers beside a CSV source. `stacklevel` names the caller of `mask()`."""
+    over with numbers beside a CSV source."""
     for found in split_namespace_warnings(config_dict, base_dir):
-        warnings.warn(found["message"], stacklevel=3)
+        _warn(f"{found['code']}: {found['message']}")
 
 
 def _gate_in_memory_data(raw: dict, items: list[tuple[str, Any]]) -> None:
@@ -619,7 +625,7 @@ def mask(
         # `warnings.warn` for both, which would raise under a caller's
         # `-W error` policy for the ordinary case.
         if gate_result.warn_message:
-            warnings.warn(gate_result.warn_message, stacklevel=2)
+            _warn(gate_result.warn_message)
 
         base_dir = Path(config).parent if isinstance(config, (str, Path)) else Path.cwd()
         # Library callers get fixed, predictable paths: no run folder, claim, `LATEST` or `current`.
@@ -628,7 +634,7 @@ def mask(
         sink = DeliverySink.open(
             layout,
             config_dict,
-            quiet_hooks(lambda item: warnings.warn(item.message, stacklevel=2)),
+            quiet_hooks(lambda item: _warn(item.message)),
             mint_invocation_id(),
         )
         # Every `sources:` entry now names a real file, so the CLI's loader reads them all.
