@@ -299,12 +299,13 @@ def test_scaffold_commands_name_the_written_file_as_one_argument(
 
 def test_a_windows_command_uses_double_quotes(monkeypatch: pytest.MonkeyPatch) -> None:
     from decoy import _mask_secret_guidance as guidance
+    from decoy import safe_url
 
-    monkeypatch.setattr(guidance, "_WINDOWS", True)
+    monkeypatch.setattr(safe_url, "_WINDOWS", True)
 
     assert guidance.validate_command("my cards.yaml") == 'decoy validate "my cards.yaml"'
-    assert guidance.file_ref("C:\\work\\pipeline.yaml") == "C:\\work\\pipeline.yaml"
-    assert guidance.file_ref("-cards.yaml") == "./-cards.yaml"
+    assert safe_url.path_arg("C:\\work\\pipeline.yaml") == "C:\\work\\pipeline.yaml"
+    assert safe_url.path_arg("-cards.yaml") == "./-cards.yaml"
 
 
 @pytest.mark.companion_requirement

@@ -32,6 +32,7 @@ from decoy.cli.io import (
     prepared_sources,
     quiet_hooks,
 )
+from decoy.safe_url import path_arg
 from decoy.ui.card import render_card
 from decoy.ui.output import (
     OutputMode,
@@ -236,7 +237,7 @@ def _run_single_demo(state: OutputState, out_dir: Path) -> int:
             ("PII columns", f"{pii_columns} of {len(scanned['fields'])}"),
             ("Masked output", str(masked_csv)),
         ],
-        next_hint=f"head {masked_csv}",
+        next_hint=f"head {path_arg(str(masked_csv))}",
         status="ok",
     )
     state.console.print(success("OK"), "demo complete.")

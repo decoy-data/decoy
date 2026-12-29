@@ -9,6 +9,10 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A printed command carries your file, column and table names as one argument.** On Linux and macOS each name is quoted for the shell. On Windows a name of letters, digits, spaces and `._-\/:~()+=,@#[]{}'` is printed, in double quotes where needed, which PowerShell and cmd.exe both read as text. Any other name, and a name that ends in a backslash, is shown as `<your-file>`, `<field>` or `<table>`: type the name yourself. This covers the `Next:` lines of `decoy scan`, `init`, `demo` and the evidence card, and the commands written into a new pipeline file.
+
 ### Added
 
 - **The masking guide lists the options of `text_mask`, `bucket_perturb` and `date_shift`.** It has the detector ids of `text_mask` and what each one does by default, the option values, and the rules that stop a run: a missing `in <namespace>`, `jitter_days` beside `min_days`, and a 5-digit ZIP that `fpe` finds without `sub_floor_span`. A test runs the new examples. No change to `decoy` commands.
