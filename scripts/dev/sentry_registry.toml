@@ -118,6 +118,12 @@ kind = "json"
 consumer = "tests/sentry/test_engine_reason_code_copies.py"
 
 [[sentry]]
+id = "code-health"
+baseline = "tests/sentry/baselines/code-health.json"
+kind = "json"
+consumer = "tests/sentry/layout/test_code_health.py"
+
+[[sentry]]
 id = "module-size"
 baseline = "tests/sentry/baselines/module-size.json"
 kind = "json"

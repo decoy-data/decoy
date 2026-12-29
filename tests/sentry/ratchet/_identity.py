@@ -32,6 +32,7 @@ IDENTITY: dict[str, Identity] = {
     "canonical-json-allow": Identity("F", _S),
     "library-writer-allow": Identity("F", _S),
     "module-size": Identity("F", ""),
+    "code-health": Identity("FNB", ""),
     "engine-internal-allow": Identity("FB", _S),
     "engine-reason-code-copies": Identity("FB", _S),
     "lint-debt": Identity("FB", ""),
