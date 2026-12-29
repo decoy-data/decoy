@@ -44,7 +44,7 @@ def _extract(tmp_path: Path, bundle: Path, name: str) -> Path:
 
 def _contents(root: Path) -> dict[str, object]:
     return {
-        p.relative_to(root).as_posix(): os.readlink(p) if p.is_symlink() else p.read_bytes()
+        p.relative_to(root).as_posix(): p.readlink() if p.is_symlink() else p.read_bytes()
         for p in root.rglob("*")
         if p.is_symlink() or p.is_file()
     }
