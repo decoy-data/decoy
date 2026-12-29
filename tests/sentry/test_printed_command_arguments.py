@@ -13,15 +13,21 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from typer.main import get_command
+
+from decoy.__main__ import app
 
 SRC = Path(__file__).resolve().parents[2] / "src" / "decoy"
 WRITERS = frozenset({"path_arg", "name_arg"})
 # Values that are no name or path of the user: a fixed flag string and an event's status word.
 FIXED = frozenset({"header_flag", "status"})
 PRINTERS = frozenset({"print", "echo", "secho"})
+# Helpers that only colour the text they are given.
+STYLES = frozenset({"code", "hint"})
+# Every command and group the app registers, so a new one is read without an edit here.
+_COMMANDS = "|".join(re.escape(name) for name in sorted(get_command(app).commands))  # type: ignore[attr-defined]
 _COMMAND = re.compile(
-    r"(\bdecoy (scan|run|validate|report|unmask|show|upgrade|models|list|fit|init)\b[^`\n:]* "
-    r"|\bhead |--(table|model|config|output)[ =])$"
+    rf"(\bdecoy ({_COMMANDS})\b[^`\n:]* |\bhead |--(table|model|config|output|vault)[ =])$"
 )
 
 
@@ -30,6 +36,8 @@ def _name(node: ast.expr) -> str | None:
 
 
 def _passes(value: ast.expr) -> bool:
+    if isinstance(value, ast.Call) and _name(value.func) in STYLES and len(value.args) == 1:
+        value = value.args[0]
     if isinstance(value, ast.Call):
         return _name(value.func) in WRITERS
     name = getattr(value, "id", None)
@@ -112,6 +120,8 @@ def test_every_value_in_a_printed_command_goes_through_the_writer() -> None:
         '"decoy validate " + filename',
         '"decoy validate {}".format(filename)',
         'f"# `decoy show template {preset}`"',
+        'print("reverse with: decoy detokenize", code(config.name), "<output> --vault", vault)',
+        'f"decoy doctor {path}"',
     ],
 )
 def test_the_sentry_sees_a_raw_value(source: str) -> None:
@@ -125,6 +135,7 @@ def test_the_sentry_sees_a_raw_value(source: str) -> None:
         'print("decoy validate", path_arg(filename))',
         '"decoy validate {}".format(path_arg(filename))',
         'print("wrote", filename)',
+        'print("reverse with: decoy detokenize", code(path_arg(name)))',
         'print(code("decoy init --preset"), "from", code("decoy list templates") + ";")',
     ],
 )
