@@ -364,7 +364,7 @@ def _trusted(pubkey: Path | None) -> str:
 
 def _copies(args: argparse.Namespace, key: Ed25519PrivateKey, root: Path) -> tuple[Bundle, Bundle]:
     inputs = (
-        ("previous", args.previous, _trusted(args.previous_pubkey)),
+        ("previous", args.previous, _trusted(args.previous_pubkey or args.pubkey)),
         ("bundle", args.bundle, _trusted(args.pubkey)),
     )
     made = []
@@ -423,7 +423,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--bundle", type=Path, required=True, help="the candidate bundle")
     parser.add_argument("--previous", type=Path, required=True, help="an earlier signed bundle")
     parser.add_argument("--pubkey", type=Path, help="key the bundle is signed with")
-    parser.add_argument("--previous-pubkey", type=Path, help="key of the earlier bundle")
+    parser.add_argument(
+        "--previous-pubkey", type=Path, help="key of the earlier bundle; default: --pubkey"
+    )
     parser.add_argument("--record", type=Path, help="a new file; default: <check>-record.json here")
     parser.add_argument("--fault", choices=FAULTS, help="break the document; the check must fail")
     return parser
