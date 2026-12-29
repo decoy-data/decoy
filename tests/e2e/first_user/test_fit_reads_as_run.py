@@ -246,11 +246,11 @@ def test_the_passes_over_the_file_are_counted(
     parsed: list[object] = []
     engine_read, pandas_read = decoy_engine.read_csv_source, pd.read_csv
 
-    def from_file(*args: Any, **options: Any) -> Any:
+    def from_file(*args: object, **options: object) -> object:
         asked.append(options)
         return engine_read(*args, **options)
 
-    def parse(*args: Any, **options: Any) -> Any:
+    def parse(*args: object, **options: object) -> object:
         parsed.append(options)
         return pandas_read(*args, **options)
 
