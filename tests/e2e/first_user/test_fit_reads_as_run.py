@@ -243,7 +243,7 @@ def test_the_passes_over_the_file_are_counted(
 ) -> None:
     """Exact: count, code scan, typed read. Sampled: count and pick, then two parses of the rows in
     memory. Private: the header, then the text."""
-    asked: list[object] = []
+    asked: list[dict[str, object]] = []
     parsed: list[object] = []
     engine_read, pandas_read = decoy_engine.read_csv_source, pd.read_csv
 
@@ -262,6 +262,28 @@ def test_the_passes_over_the_file_are_counted(
     result = _fit(src, tmp_path / "s.json", *mode)
     assert result.exit_code == 0, result.output
     assert (len(asked), len(parsed)) == (file_reads, parses)
+    if mode != tuple(DP):
+        assert asked[0]["columns"] == 1  # one column is enough to count records
+
+
+@pytest.mark.parametrize("mode", MODES[:2], ids=MODE_IDS[:2])
+def test_codes_are_fitted_as_text_and_dates_as_dates(tmp_path: Path, mode: tuple[str, ...]) -> None:
+    src = tmp_path / "kinds.csv"
+    rows = "".join(f"{i:05d},2024-01-{i % 28 + 1:02d}\n" for i in range(ROWS))
+    src.write_text("zip,day\n" + rows)
+    out = tmp_path / "s.json"
+    assert _fit(src, out, "--parse-dates", "day", *mode).exit_code == 0
+    kinds = {name: c["kind"] for name, c in json.loads(out.read_text())["columns"].items()}
+    assert kinds["day"] == "datetime"
+    assert kinds["zip"] != "numeric"
+
+
+def test_a_private_fit_gets_the_exact_text(tmp_path: Path, dp_frames: list[pd.DataFrame]) -> None:
+    src = tmp_path / "exact.csv"
+    src.write_text("id,kind\n007,NA\n,null\n1.50, x \n")
+    result = _fit(src, tmp_path / "s.json", *DP)
+    assert result.exit_code == 0, result.output
+    assert dp_frames[0].values.tolist() == [["007", "NA"], ["", "null"], ["1.50", " x "]]
 
 
 def test_an_unknown_date_column_is_named_as_missing(tmp_path: Path) -> None:
