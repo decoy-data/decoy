@@ -183,7 +183,7 @@ def test_report_fidelity_counts_the_words_of_a_text_column(tmp_path: Path) -> No
     args = ["report", "fidelity", "in.csv", "t.csv", "--config", "p.yaml"]
     result = CliRunner().invoke(app, [*args, "--json"])
     assert result.exit_code == 0, result.output
-    marginal = json.loads(result.output)["report"]["marginal"]
+    marginal = json.loads(result.output)["marginal"]
     (words,) = [column for column in marginal["columns"] if column["column"] == "v"]
     assert words["method"] == "tvd" and words["similarity"] == 1.0, words
 
@@ -201,3 +201,19 @@ def test_report_integrity_still_compares_a_number_column_as_numbers(tmp_path: Pa
     checked = json.loads(result.output)["report"]["policy_validation"]
     (numbers,) = [row for row in checked if row["column"] == "v"]
     assert numbers["bytes_identical"] is True, numbers
+
+
+def test_report_integrity_counts_a_word_as_a_value_for_the_detectors(tmp_path: Path) -> None:
+    """The share of cells that match a detector counts the word, in the output as in the source."""
+    kept = {"name": "v", "strategy": "truncate", "provider_config": {"length": 11}, **TEXT}
+    _keyed_config(tmp_path, kept)
+    (tmp_path / "in.csv").write_text(
+        "id,ssn,v\n1,123456789,123-45-6789\n2,987654321,321-54-9876\n3,111223333,NA\n"
+    )
+    run = CliRunner().invoke(app, ["run", "p.yaml", "--no-native"])
+    assert run.exit_code == 0, run.output
+    args = ["report", "integrity", "t.csv", "--source", "in.csv", "--config", "p.yaml", "--json"]
+    result = CliRunner().invoke(app, args)
+    found = json.loads(result.output)["report"]["residual_pii"]
+    (column,) = [row for row in found if (row["column"], row["detector_id"]) == ("v", "ssn")]
+    assert round(column["match_rate"], 2) == 0.67, column

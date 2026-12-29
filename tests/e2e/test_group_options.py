@@ -12,23 +12,29 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 
+_MEMBERS = ("first_name", "last_name", "email")
+
 
 def _config(folder: Path, first: dict[str, Any], email: dict[str, Any]) -> None:
-    (folder / "in.csv").write_text("first_name,email\nAnn,ann@example.invalid\n", "utf-8")
-    group = {"strategy": "faker", "provider": "composite_name_email"}
+    (folder / "in.csv").write_text(
+        "first_name,last_name,email\nAnn,Lee,ann@example.invalid\n", "utf-8"
+    )
+    written = {"first_name": first, "email": email}
+    columns = [
+        {
+            "name": name,
+            "strategy": "faker",
+            "provider": "composite_name_email",
+            "coherent_with": [other for other in _MEMBERS if other != name],
+            **written.get(name, {}),
+        }
+        for name in _MEMBERS
+    ]
     config = {
         "version": 2,
         "global_settings": {"seed": 7, "mask_secret_ref": "env:DECOY_MASK_SECRET"},
         "sources": {"t": {"type": "file", "format": "csv", "path": "in.csv", "has_header": True}},
-        "tables": [
-            {
-                "name": "t",
-                "columns": [
-                    {**group, "name": "first_name", "coherent_with": ["email"], **first},
-                    {**group, "name": "email", "coherent_with": ["first_name"], **email},
-                ],
-            }
-        ],
+        "tables": [{"name": "t", "columns": columns}],
         "targets": {"t": {"type": "file", "format": "csv", "path": "t.csv"}},
     }
     (folder / "p.yaml").write_text(yaml.safe_dump(config), "utf-8")
@@ -44,7 +50,7 @@ def _folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DECOY_MASK_SECRET", "a" * 64)
 
 
-def test_an_option_on_the_second_column_counts(tmp_path: Path) -> None:
+def test_an_option_on_a_later_column_counts(tmp_path: Path) -> None:
     _config(tmp_path, {}, _pool("corp.test"))
     result = CliRunner().invoke(app, ["run", "p.yaml"])
     assert result.exit_code == 0, result.output
@@ -58,6 +64,6 @@ def test_an_option_on_the_second_column_counts(tmp_path: Path) -> None:
 def test_two_values_for_one_option_are_refused(command: str, tmp_path: Path) -> None:
     _config(tmp_path, _pool("one.test"), _pool("two.test"))
     result = CliRunner().invoke(app, [command, "p.yaml"])
-    assert result.exit_code == 2, result.output
-    assert "composite_wiring_inconsistent" in result.output
+    assert result.exit_code == 1, result.output
+    assert "Composite wiring inconsistent" in result.output
     assert list(tmp_path.rglob("t.csv")) == []
