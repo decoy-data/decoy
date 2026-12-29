@@ -39,18 +39,18 @@ from typing import TYPE_CHECKING, cast
 
 import typer
 
+from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
 from decoy._display import Loc, shown, shown_items
 from decoy._safe_messages import (
     FallbackText,
+    atomic_write_text,
     checked,
     failure_text,
     loc_text,
-    name_text,
     render,
     token_text,
 )
-from decoy._safe_slots import path_slot
 from decoy.cli import gen
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.io import Phrase, pipeline_argument, refuse_output_on_input, resolve_pipeline
@@ -175,7 +175,9 @@ def compile(
     from decoy.cli.plan import (
         empty_profile_for_no_profile,
         find_first_unique_column,
-        write_plan_artifact,
+        render_plan_artifact,
+        text_no_profile_unique,
+        text_profile_unparsed,
     )
 
     state = setup_output(json_, quiet, verbose)
@@ -236,7 +238,7 @@ def compile(
         try:
             profile = profile_from_json(profile_path.read_text(encoding="utf-8"))
         except (ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
-            _simple_error(state, config_path, _text_profile_unparsed(profile_path))
+            _simple_error(state, config_path, text_profile_unparsed(profile_path))
             raise typer.Exit(code=EXIT_INPUT) from exc
     else:
         # H2 (reused from cli/plan.py): --no-profile cannot run the
@@ -245,7 +247,7 @@ def compile(
         unique_column = find_first_unique_column(raw)
         if unique_column is not None:
             _simple_error(
-                state, config_path, _text_no_profile_unique(unique_column[0], unique_column[1])
+                state, config_path, text_no_profile_unique(unique_column[0], unique_column[1])
             )
             raise typer.Exit(code=EXIT_INPUT)
         profile = None
@@ -282,9 +284,14 @@ def compile(
 
     # --output: also write the frozen plan artifact (absorbs the old `plan` command).
     if out is not None:
-        failure = write_plan_artifact(out, plan, out_format)
-        if failure is not None:
-            _simple_error(state, config_path, failure)
+        try:
+            write_local_target(
+                out,
+                render_plan_artifact(plan, out_format).encode("utf-8"),
+                WriteMode.REPLACE,
+            )
+        except AtomicWriteError as exc:
+            _simple_error(state, config_path, _text_artifact_not_written(exc))
             raise typer.Exit(code=EXIT_RUNTIME)
 
     # Extract per-column info from the validated dump, so values show as the engine
@@ -314,19 +321,7 @@ def compile(
         if relationships:
             payload["relationships"] = relationships
         if explain:
-            payload["tables"] = tables_info
-            payload["ordering"] = [
-                {"table": shown(n.table), "columns": [shown(c) for c in n.columns]}
-                for n in plan.ordering
-            ]
-            if generation is not None:
-                payload["generation"] = _shown_generation(generation)
-            payload["honesty_note"] = (
-                "Strategies are declared in the pipeline config by the user. "
-                "compile --explain verifies those declarations; it does not "
-                "guarantee the strategy is correct for the data or that all PII "
-                "is covered. Use decoy scan to inspect source data."
-            )
+            payload |= _explain_payload(tables_info, plan, generation)
         emit_json(state, payload)
         return
 
@@ -345,6 +340,24 @@ def compile(
 
     if out is not None:
         state.console.print(hint("Wrote plan artifact:"), code(str(out)))
+
+
+def _explain_payload(tables_info: list[dict], plan, generation: dict | None) -> dict:
+    """What `--explain` adds to the JSON document."""
+    payload: dict = {}
+    payload["tables"] = tables_info
+    payload["ordering"] = [
+        {"table": shown(n.table), "columns": [shown(c) for c in n.columns]} for n in plan.ordering
+    ]
+    if generation is not None:
+        payload["generation"] = _shown_generation(generation)
+    payload["honesty_note"] = (
+        "Strategies are declared in the pipeline config by the user. "
+        "compile --explain verifies those declarations; it does not "
+        "guarantee the strategy is correct for the data or that all PII "
+        "is covered. Use decoy scan to inspect source data."
+    )
+    return payload
 
 
 def _simple_error(
@@ -680,27 +693,14 @@ def _text_format() -> SafeText:
     return cast("SafeText", SafeText.const("--format must be one of yaml, json."))
 
 
-def _text_profile_unparsed(path: Path) -> SafeText:
+def _text_artifact_not_written(exc: AtomicWriteError) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
         "SafeText",
         SafeText.literal_template(
-            "--profile {path} did not parse as a Profile JSON.", paths={"path": path_slot(path)}
-        ),
-    )
-
-
-def _text_no_profile_unique(table: str, column: str) -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    return cast(
-        "SafeText",
-        SafeText.literal_template(
-            "--no-profile is incompatible with cardinality_mode: unique (offending column: "
-            "tables.{table}.columns.{column}). The basic_uniqueness_pre_flight check requires "
-            "profile data; pass --profile <profile.json>, or remove the unique cardinality_mode.",
-            texts={"table": name_text(table), "column": name_text(column)},
+            "could not write the plan artifact: {reason}",
+            texts={"reason": atomic_write_text(exc.code, exc.errno)},
         ),
     )
 

@@ -24,7 +24,7 @@ import pyarrow as pa
 
 from decoy._display import Loc
 from decoy._mask_secret import secret_file
-from decoy.cli._sources import parquet_schema, resolve_path, resolved_source_config
+from decoy.cli._sources import parquet_schema, resolved_source_config
 from decoy.cli.io._layout_errors import Label, Phrase
 
 if TYPE_CHECKING:
@@ -87,6 +87,8 @@ def pipeline_source_facts(
 
 def _snapshot_files(config_dict: dict, base_dir: Path) -> list[tuple[Label, Path]]:
     """The fitted snapshot of every statistical generate column, read by a compile."""
+    from decoy_engine.fileaccess import config_relative
+
     found: list[tuple[Label, Path]] = []
     tables = config_dict.get("tables")
     for table in tables if isinstance(tables, list) else []:
@@ -96,7 +98,7 @@ def _snapshot_files(config_dict: dict, base_dir: Path) -> list[tuple[Label, Path
                 continue
             value = column.get("snapshot_file")
             if isinstance(value, str) and value and "\x00" not in value:
-                found.append((Phrase.SNAPSHOT_FILE, resolve_path(value, base_dir)))
+                found.append((Phrase.SNAPSHOT_FILE, Path(config_relative(value, base_dir))))
     return found
 
 

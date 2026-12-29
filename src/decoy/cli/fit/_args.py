@@ -201,16 +201,19 @@ def _joint_cell_cap(joint_max_cells: str | None) -> int:
     # ASCII digits only: int() also takes "1_000", "+30" and non-ASCII digits.
     text = joint_max_cells.strip()
     parsed: object = int(text) if text.isascii() and text.isdigit() else joint_max_cells
+    refused_code = None
     try:
         check_contingency_top_k(parsed)
     except DistributionSnapshotError as exc:
         # Named override: the engine type is a flag validator here, and the owner map's 3
         # for it is right for a snapshot that fails at run time (24ze G-C1 carries it).
+        refused_code = exc.code
+    if refused_code is not None:
         raise _FitUsageError(
             SafeText.literal_template(
                 "--joint-max-cells must be a whole number from 1 to {top}.",
                 counts={"top": count_slot(MAX_CONTINGENCY_TOP_K)},
             ),
-            code=exc.code,
-        ) from None
+            code=refused_code,
+        )
     return int(text)

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json as _json
-from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -32,6 +31,7 @@ from decoy.cli.report._shared import _write_out
 from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text
 from decoy.ui.output import (
     OutputMode,
+    OutputState,
     emit_error,
     emit_json,
     setup_output,
@@ -348,8 +348,23 @@ def _fidelity(
             raise typer.Exit(code=EXIT_INPUT)
     strategy_map = _build_strategy_map(config_dict)
 
-    policy_config = _load_policy(policy, _emit_error)
-    if policy_config is None:
+    if policy is not None:
+        import yaml as _yaml
+
+        try:
+            policy_config = _yaml.safe_load(policy.read_text(encoding="utf-8")) or {}
+        except OSError:
+            _emit_error(_policy_text(policy, unreadable=True))
+            raise typer.Exit(code=EXIT_INPUT)
+        except Exception as exc:
+            # A tag constructor (`!!int x`) raises ValueError, not YAMLError, and its text
+            # quotes the scalar. sanitize_yaml_error reads only the error mark.
+            _emit_error(typed_yaml_error(exc))
+            raise typer.Exit(code=EXIT_INPUT)
+        if not isinstance(policy_config, dict):
+            _emit_error(_policy_text(policy, unreadable=False))
+            raise typer.Exit(code=EXIT_INPUT)
+    else:
         thresholds: dict[str, Any] = {}
         if min_score is not None:
             thresholds["overall"] = {"min": min_score}
@@ -387,6 +402,21 @@ def _fidelity(
     written = _write_out(state, target, text)
 
     verdict = policy_result["verdict"]
+    _show_report(state, report, policy_result, written, (src_df, out_df))
+
+    if verdict == "fail" or (verdict == "warn" and fail_on_warning):
+        raise typer.Exit(code=EXIT_FINDINGS)
+
+
+def _show_report(
+    state: OutputState,
+    report: dict,
+    policy_result: dict,
+    written: Path | None,
+    frames: tuple[Any, Any],
+) -> None:
+    """Print the report: the JSON envelope, the console view or nothing."""
+    verdict = policy_result["verdict"]
     status = "ok" if verdict == "pass" else verdict
 
     if state.mode is OutputMode.json:
@@ -397,30 +427,5 @@ def _fidelity(
         emit_json(state, envelope)
     elif state.mode is not OutputMode.quiet:
         render_fidelity_report(
-            state, report, policy_result, null_rates=null_rate_pairs(report, src_df, out_df)
+            state, report, policy_result, null_rates=null_rate_pairs(report, *frames)
         )
-
-    if verdict == "fail" or (verdict == "warn" and fail_on_warning):
-        raise typer.Exit(code=EXIT_FINDINGS)
-
-
-def _load_policy(policy: Path | None, emit: Callable[..., None]) -> dict[str, Any] | None:
-    """The mapping in the `--policy` file, or None when there is none. Exits on a bad file."""
-    if policy is None:
-        return None
-    import yaml as _yaml
-
-    try:
-        policy_config = _yaml.safe_load(policy.read_text(encoding="utf-8")) or {}
-    except OSError:
-        emit(_policy_text(policy, unreadable=True))
-        raise typer.Exit(code=EXIT_INPUT)
-    except Exception as exc:
-        # A tag constructor (`!!int x`) raises ValueError, not YAMLError, and its text
-        # quotes the scalar. sanitize_yaml_error reads only the error mark.
-        emit(typed_yaml_error(exc))
-        raise typer.Exit(code=EXIT_INPUT)
-    if not isinstance(policy_config, dict):
-        emit(_policy_text(policy, unreadable=False))
-        raise typer.Exit(code=EXIT_INPUT)
-    return policy_config

@@ -581,6 +581,8 @@ def detokenize(
         _emit_error(vault_text.detokenize_missing_namespace(missing_ns))
         raise typer.Exit(code=EXIT_INPUT)
 
+    import pandas as pd
+
     # Read the tokenized file in the format tokenize wrote it: the table's declared target
     # format when the input is that target file, the suffix rule for any other path. CSV is
     # read all-text so a token matches the vault byte-for-byte; Parquet columns are already
@@ -614,7 +616,7 @@ def detokenize(
         _emit_error(coded_failure(exc))
         raise typer.Exit(code=EXIT_INPUT)
 
-    recovered, misses, entries = _reverse_columns(token_vault, df, columns)
+    recovered, misses, entries = _reverse_columns(token_vault, df, columns, pd.isna)
 
     if misses:
         _emit_error(vault_text.detokenize_misses(misses))
@@ -659,12 +661,10 @@ def detokenize(
 
 
 def _reverse_columns(
-    token_vault: LocalTokenVault, df: Any, columns: list[tuple[str, str]]
+    token_vault: LocalTokenVault, df: Any, columns: list[tuple[str, str]], is_null: Any
 ) -> tuple[dict[str, list], list[tuple[str, int, str]], list[dict]]:
     """The plaintext of every tokenize column, the misses and the report entries. Closes the
     vault."""
-    import pandas as pd
-
     entries: list[dict] = []
     # Reverse everything first; write nothing until every requested token
     # resolves. A single miss means a wrong vault, wrong namespace, or a value
@@ -678,7 +678,7 @@ def _reverse_columns(
             reversed_count = 0
             out_values: list = []
             for value in df[col].tolist():
-                if pd.isna(value):
+                if is_null(value):
                     out_values.append(value)  # null preserved; nothing to reverse
                     continue
                 plaintext = token_vault.reverse(ns, value)

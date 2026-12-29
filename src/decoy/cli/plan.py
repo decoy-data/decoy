@@ -28,8 +28,8 @@ from typing import TYPE_CHECKING, cast
 
 import yaml
 
-from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
-from decoy._safe_messages import atomic_write_text
+from decoy._safe_messages import name_text
+from decoy._safe_slots import path_slot
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
@@ -53,23 +53,29 @@ def render_plan_artifact(plan_obj, fmt: str = "yaml") -> str:
     return rendered
 
 
-def write_plan_artifact(out: Path, plan_obj, fmt: str) -> SafeText | None:
-    """Write the plan artifact; the refusal to show when it cannot be written."""
+def text_profile_unparsed(path: Path) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
-    try:
-        write_local_target(
-            out, render_plan_artifact(plan_obj, fmt).encode("utf-8"), WriteMode.REPLACE
-        )
-    except AtomicWriteError as exc:
-        return cast(
-            "SafeText",
-            SafeText.literal_template(
-                "could not write the plan artifact: {reason}",
-                texts={"reason": atomic_write_text(exc.code, exc.errno)},
-            ),
-        )
-    return None
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "--profile {path} did not parse as a Profile JSON.", paths={"path": path_slot(path)}
+        ),
+    )
+
+
+def text_no_profile_unique(table: str, column: str) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "--no-profile is incompatible with cardinality_mode: unique (offending column: "
+            "tables.{table}.columns.{column}). The basic_uniqueness_pre_flight check requires "
+            "profile data; pass --profile <profile.json>, or remove the unique cardinality_mode.",
+            texts={"table": name_text(table), "column": name_text(column)},
+        ),
+    )
 
 
 def empty_profile_for_no_profile(config_dict: dict, engine_version: str):

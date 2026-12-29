@@ -11,7 +11,7 @@ import sys
 import traceback
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import typer
 
@@ -137,24 +137,22 @@ def _refuse_on_input(
     refuse_output_on_input(target, *inputs, pipelines=pipelines, flag=flag)
 
 
-def _flush_debug_log(sink: DebugSink, exit_code: int) -> int:
-    """Write the debug log, if one was asked for; the exit code of the command after it."""
-    if sink.enabled:
-        try:
-            sink.flush()
-        except (OSError, AtomicWriteError):
-            typer.echo("error: could not write the debug log.", err=True)
-            # The operator asked for a diagnostic that does not exist; a clean report must not
-            # hide that, but a worse code from the checks themselves is never masked.
-            if exit_code == EXIT_OK:
-                exit_code = EXIT_RUNTIME
-        else:
-            typer.echo(
-                "warning: an UNSAFE debug log was written; it may contain secrets or sample "
-                "values. Do not share, parse, or upload it.",
-                err=True,
-            )
-    return exit_code
+def _load(manifest: str) -> tuple[Any, Any, SafeText | FallbackText | None, list[str]]:
+    """The loaded manifest, or the report and hint of its refusal, and the deferred traces."""
+    deferred: list[str] = []
+    loaded = None
+    manifest_hint: SafeText | FallbackText | None = None
+    report = None
+    try:
+        loaded = load_manifest(Path(manifest))
+    except ManifestError as err:
+        report = manifest_refusal(err)
+        manifest_hint = _manifest_hint(err, manifest)
+    except Exception:
+        # Nothing may escape as a traceback (Typer prints locals): the report is the output.
+        report = unexpected_failure_report()
+        deferred.append(traceback.format_exc())
+    return loaded, report, manifest_hint, deferred
 
 
 _DEFAULT_UNREADABLE = fallback_text(
@@ -237,18 +235,7 @@ def check(
     state = setup_output(False, quiet, verbose)
     to_stdout = output == "-"
 
-    deferred: list[str] = []
-    loaded = None
-    manifest_hint: SafeText | FallbackText | None = None
-    try:
-        loaded = load_manifest(Path(manifest))
-    except ManifestError as err:
-        report = manifest_refusal(err)
-        manifest_hint = _manifest_hint(err, manifest)
-    except Exception:
-        # Nothing may escape as a traceback (Typer prints locals): the report is the output.
-        report = unexpected_failure_report()
-        deferred.append(traceback.format_exc())
+    loaded, report, manifest_hint, deferred = _load(manifest)
     root = loaded.root if loaded else Path.cwd().resolve()
 
     sink_path: Path | None = None
@@ -284,7 +271,22 @@ def check(
             typer.echo("error: could not write the report.", err=True)
             raise typer.Exit(code=EXIT_RUNTIME) from None
 
-    exit_code = _flush_debug_log(sink, report.exit_code)
+    exit_code = report.exit_code
+    if sink.enabled:
+        try:
+            sink.flush()
+        except (OSError, AtomicWriteError):
+            typer.echo("error: could not write the debug log.", err=True)
+            # The operator asked for a diagnostic that does not exist; a clean report must not
+            # hide that, but a worse code from the checks themselves is never masked.
+            if exit_code == EXIT_OK:
+                exit_code = EXIT_RUNTIME
+        else:
+            typer.echo(
+                "warning: an UNSAFE debug log was written; it may contain secrets or sample "
+                "values. Do not share, parse, or upload it.",
+                err=True,
+            )
 
     if not quiet:
         if manifest_hint is not None:
