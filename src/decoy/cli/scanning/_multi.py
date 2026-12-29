@@ -41,7 +41,7 @@ from decoy.cli.scanning._layout import _check_layout_columns, _parse_layout
 from decoy.cli.scanning._save import ScanSaveRequest
 from decoy.cli.usage import is_stdout_output
 from decoy.operands import TABLE_NAME_REFUSED, name_refused, operand_refused, operand_text
-from decoy.safe_url import Locator
+from decoy.safe_url import Locator, path_arg, scan_fields_command
 from decoy.ui.card import render_card
 from decoy.ui.output import (
     OutputMode,
@@ -574,11 +574,10 @@ def _render_single(
     facts.extend(_model_hits_fact(hit_counts))
     if saved is not None:
         facts.append(("Saved", saved))
-        next_hint = f"decoy scan fields {saved}"
+        next_hint = scan_fields_command(saved)
     else:
-        name = Path(t["source"]).name
         next_hint = (
-            f"decoy scan {name}{header_flag} --output scan.json  "
+            f"decoy scan {path_arg(Path(t['source']).name)}{header_flag} --output scan.json  "
             "(then: decoy scan fields scan.json)"
         )
     render_card(state, command="decoy scan", facts=facts, next_hint=next_hint, status="ok")
@@ -600,7 +599,7 @@ def _render_multi(
     ]
     if saved is not None:
         facts.append(("Saved", saved))
-        next_hint = f"decoy scan fields {saved} --table {tables[0]['name']}"
+        next_hint = scan_fields_command(saved, tables[0]["name"])
     else:
         next_hint = "add --output scan.json to save this scan"
     render_card(state, command="decoy scan", facts=facts, next_hint=next_hint, status="ok")

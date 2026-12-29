@@ -34,6 +34,7 @@ from decoy.distribution import (
 )
 from decoy.distribution import version_document as vd
 from decoy.distribution.errors import TrustCode, UnknownFormat
+from decoy.safe_url import name_arg
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.theme import hint, success
 
@@ -449,5 +450,7 @@ def _report_outcome(state, outcome, action: str) -> None:
     # --version <previous>` activates it in place (local swap), it does not re-download.
     if outcome.rollback_version:
         state.console.print(
-            " ", hint("rollback:"), f"decoy upgrade --version {outcome.rollback_version}"
+            " ",
+            hint("rollback:"),
+            f"decoy upgrade --version {name_arg(outcome.rollback_version, '<version>')}",
         )

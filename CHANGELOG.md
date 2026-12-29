@@ -9,6 +9,10 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A printed command carries your file, column and table names as one argument.** On Linux and macOS each name is quoted for the shell. On Windows a name of letters, digits, spaces and `._-\/:~()+=,@#[]{}'` is printed, in double quotes where needed, which PowerShell and cmd.exe both read as text. Any other name, and a name that ends in a backslash, is shown as `<your-file>`, `<field>` or `<table>`: type the name yourself. This covers the `Next:` lines of `decoy scan`, `init`, `demo` and the evidence card, and the commands written into a new pipeline file.
+
 ### Added
 
 - **The release checks prove that a private fit runs in the finished bundle.** The smoke of a signed or published release has a new step, `dp_fit`. On `linux-x86_64` it compares the bundle's package set with the certified rows of the engine and runs one small `decoy fit --epsilon`; a bundle with no certified row fails with `smoke_dp_not_certified`. On `linux-aarch64` and `macos-arm64` the fit must refuse with `dp_platform_uncertified`. `python -m packaging_tools.smoke_dp` runs the same check on a stage that is not signed yet. Release tooling only.
