@@ -200,3 +200,17 @@ must_differ = [
   "route_decline_shown:json/result/checks",
   "route_decline_shown:tree",
 ]
+
+["REL-0.28.26"]
+note = "engine 0.28.26 repin: each _decoy_publication.json digest moves because the publication descriptor carries engine_version. No table output may change"
+must_differ = [
+  "chunked_fk_parent_child:tree",
+  "chunked_one_table_fails:tree",
+  "chunked_progress_events:tree",
+  "chunked_three_tables:tree",
+  "evidence_decoy:tree",
+  "evidence_yaml:tree",
+  "plain_one_table:tree",
+  "plain_three_tables:tree",
+  "route_decline_shown:tree",
+]
