@@ -295,6 +295,34 @@ def test_a_private_fit_gets_the_exact_text(tmp_path: Path, dp_frames: list[pd.Da
     assert dp_frames[0].values.tolist() == [["007", "NA"], ["", "null"], ["1.50", " x "]]
 
 
+def test_a_file_that_changes_before_the_last_read_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    src = tmp_path / "numbers.csv"
+    src.write_text("n\n" + "".join(f"{i}\n" for i in range(ROWS)))
+    engine_read = decoy_engine.read_csv_source
+
+    def shorter(*args: object, **options: object) -> object:
+        read = engine_read(*args, **options)
+        return read.head(ROWS - 1) if isinstance(options.get("columns"), list) else read
+
+    monkeypatch.setattr(decoy_engine, "read_csv_source", shorter)
+    result = _fit(src, tmp_path / "s.json")
+    assert result.exit_code == EXIT_INPUT, result.output
+    assert json.loads(result.stdout)["code"] == "fit_source_changed"
+    assert not (tmp_path / "s.json").exists()
+
+
+def test_a_number_column_with_an_empty_cell_prints_nothing_on_stderr(tmp_path: Path) -> None:
+    src = tmp_path / "blank.csv"
+    src.write_text("name,n\n" + "".join(f"k{i},{i if i % 7 else ''}\n" for i in range(ROWS)))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        result = _fit(src, tmp_path / "s.json")
+    assert result.exit_code == 0, result.output
+    assert not result.stderr
+
+
 def test_an_unknown_date_column_is_named_as_missing(tmp_path: Path) -> None:
     result = _fit(_csv(tmp_path / "a.csv"), tmp_path / "s.json", "--parse-dates", "nosuch")
     assert result.exit_code == EXIT_INPUT

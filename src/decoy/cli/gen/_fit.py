@@ -415,8 +415,7 @@ def fit_exact_snapshot(
             raise FitSourceError(csv_changed_text(), "fit_source_changed")
         # The sampled records as CSV text, parsed below exactly as if they were the file.
         sample_text = io.StringIO()
-        # Every field quoted: a bare carriage return in a cell would end the record on re-read.
-        sample_writer = csv.writer(sample_text, lineterminator="\n", quoting=csv.QUOTE_ALL)
+        sample_writer = csv.writer(sample_text, lineterminator="\n")
         sample_writer.writerow(sample_header)
         sample_writer.writerows(kept_rows)
         read_target = sample_text.getvalue().encode()
