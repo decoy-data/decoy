@@ -1,0 +1,306 @@
+{
+ "sentry_id": "code-health",
+ "created_in": "CODE-HEALTH",
+ "entries": {
+  "src/decoy/__main__.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 760
+  },
+  "src/decoy/_atomic.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 788
+  },
+  "src/decoy/_atomic_batch.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 777
+  },
+  "src/decoy/_atomic_batch.py::_run::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 129
+  },
+  "src/decoy/_safe_messages.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 622
+  },
+  "src/decoy/api.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 797
+  },
+  "src/decoy/api.py::mask::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 255
+  },
+  "src/decoy/ci/contracts.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 630
+  },
+  "src/decoy/cli/ci.py::check::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 124
+  },
+  "src/decoy/cli/cockpit.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 729
+  },
+  "src/decoy/cli/cockpit.py::doctor::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 116
+  },
+  "src/decoy/cli/compile_explain.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 753
+  },
+  "src/decoy/cli/compile_explain.py::compile::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 248
+  },
+  "src/decoy/cli/evidence.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 784
+  },
+  "src/decoy/cli/evidence.py::build_manifest::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 184
+  },
+  "src/decoy/cli/evidence.py::build_manifest::params": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 14
+  },
+  "src/decoy/cli/exit_codes.py::exit_code_for::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 101
+  },
+  "src/decoy/cli/fit/_command.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 647
+  },
+  "src/decoy/cli/fit/_command.py::fit::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 520
+  },
+  "src/decoy/cli/fit/_command.py::fit::params": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 19
+  },
+  "src/decoy/cli/gate/_layers.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 780
+  },
+  "src/decoy/cli/gate/_layers.py::_run_compile_layer::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 117
+  },
+  "src/decoy/cli/gate/_layers.py::_run_config_base::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 107
+  },
+  "src/decoy/cli/gen/_fit.py::fit_exact_snapshot::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 169
+  },
+  "src/decoy/cli/init.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 748
+  },
+  "src/decoy/cli/init.py::_init::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 291
+  },
+  "src/decoy/cli/init.py::_init::params": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 17
+  },
+  "src/decoy/cli/io/_delivery.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 792
+  },
+  "src/decoy/cli/io/_layout.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 799
+  },
+  "src/decoy/cli/io/_layout_errors.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 793
+  },
+  "src/decoy/cli/io/_placement.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 772
+  },
+  "src/decoy/cli/io/_placement.py::layout_issues::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 151
+  },
+  "src/decoy/cli/io/_targets.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 778
+  },
+  "src/decoy/cli/library/_export.py::export_command::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 107
+  },
+  "src/decoy/cli/preflight/__init__.py::preflight::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 153
+  },
+  "src/decoy/cli/preflight/_capacity.py::_check_capacity::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 160
+  },
+  "src/decoy/cli/preflight/_render.py::_emit_preflight_result::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 104
+  },
+  "src/decoy/cli/report/_compare.py::compare_data::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 173
+  },
+  "src/decoy/cli/report/_compare.py::compare_manifests::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 104
+  },
+  "src/decoy/cli/report/_diff.py::_diff::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 191
+  },
+  "src/decoy/cli/report/_fidelity.py::_fidelity::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 232
+  },
+  "src/decoy/cli/report/_fidelity.py::_fidelity::params": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 14
+  },
+  "src/decoy/cli/report/_html.py::_html_document::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 178
+  },
+  "src/decoy/cli/report/_integrity.py::_integrity::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 241
+  },
+  "src/decoy/cli/report/_markdown.py::_markdown_document::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 156
+  },
+  "src/decoy/cli/report/_verify.py::_verify::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 104
+  },
+  "src/decoy/cli/run/__init__.py::run::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 386
+  },
+  "src/decoy/cli/run/__init__.py::run::params": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 34
+  },
+  "src/decoy/cli/run/_errors.py::fail::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 214
+  },
+  "src/decoy/cli/run/_flow.py::_phases::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 168
+  },
+  "src/decoy/cli/run/_prepare.py::_stage_and_load::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 153
+  },
+  "src/decoy/cli/run/_render.py::finish::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 164
+  },
+  "src/decoy/cli/scan.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 732
+  },
+  "src/decoy/cli/scan.py::_diff::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 152
+  },
+  "src/decoy/cli/scan.py::_fields::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 107
+  },
+  "src/decoy/cli/scan.py::_scan::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 129
+  },
+  "src/decoy/cli/scan.py::_scan::params": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 18
+  },
+  "src/decoy/cli/scanning/_multi.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 758
+  },
+  "src/decoy/cli/scanning/_multi.py::run_scan::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 139
+  },
+  "src/decoy/cli/scanning/_multi.py::run_scan::params": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 13
+  },
+  "src/decoy/cli/setup/__init__.py::setup_command::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 105
+  },
+  "src/decoy/cli/subset.py::subset::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 182
+  },
+  "src/decoy/cli/tokenize.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 717
+  },
+  "src/decoy/cli/tokenize.py::detokenize::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 272
+  },
+  "src/decoy/cli/tokenize.py::tokenize::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 308
+  },
+  "src/decoy/cli/topics/_catalog.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 645
+  },
+  "src/decoy/cli/topics/_catalog.py::build_topics::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 617
+  },
+  "src/decoy/cli/unmask.py::unmask::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 323
+  },
+  "src/decoy/cli/upgrade.py::upgrade::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 193
+  },
+  "src/decoy/distribution/installer.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 759
+  },
+  "src/decoy/distribution/installer.py::install_version::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 203
+  },
+  "src/decoy/lang/_convert.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 673
+  },
+  "src/decoy/lang/_links.py::relationships::lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 105
+  },
+  "src/decoy/ui/output.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 619
+  },
+  "src/decoy/ui/summary.py::None::file-lines": {
+   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
+   "max": 752
+  }
+ }
+}
