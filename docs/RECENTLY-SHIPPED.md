@@ -952,31 +952,6 @@ Other merges:
 
 - **Engine #845 (2026-11-29, `afc27abb0`):** TEST-SPEED E1 to E2. Two slow test files do their setup once. The proof manifest test drops from about 9 minutes to under 1 on the Linux test machine. The auto-chunk output test drops from about 38 minutes to 19.
 
-## 2026-11-28: C2a project delivery, engine main green, spent census row removed
-
-No row closed. Rows moved:
-
-- CLI delivery (row 61, C2a): CLI #435 makes a project run deliver through the engine's strict stage on POSIX. The run stages its output, binds it, swaps `LATEST` and re-points `current` under one lock. A plain run outside a project uses the same delivery sink without the strict route.
-
-Other merges:
-
-- **Engine #789 (2026-11-28, `e37baf5b5`):** F25 G7-1 (row 58). Reading an S3 or GCS table no longer downloads the whole object. Parquet is read one column chunk per ranged request, and CSV streams in 1 MiB ranges. Each ranged read is pinned to the object version seen at open, so a changed object stops the read with `source_changed`. A GCS object stored gzip-compressed is refused. The memory target was not met: peak growth was 683 MiB against a target under 132 MiB, and the rest is logged for V2.
-- **Engine #828 (2026-11-28, `8414da35c`):** COLUMN-SHAPE-RULE E5. Scan records each column's value shape, and the starter rules and the strategy catalog read it, so a rule is only suggested where the shape fits.
-- **Engine #829 (2026-11-28, `12c7bd2a8`):** PER-COLUMN-ROUTING S0. Moves the chunked oracle step into its own module before per-column routing starts. No behavior change.
-- **Engine #803 (2026-11-28, `7910475ed`):** FPE-CHECKSUM-NATIVE S1. Every route and the wrapper now ask one function whether an FPE checksum scheme can run natively. No behavior change: every scheme still declines as before.
-- **Engine #837 (2026-11-28, `733342ce9`):** date-range sentinel S4. Text masking redacts a date span that a shift pushes past the calendar, and keeps four-digit years when a shifted span prints.
-- **Engine #842 (2026-11-28, `e7e752396`):** date-range sentinel S5b. A plan now refuses fitted date bins that fall outside the sampled year range when it compiles, and every route uses the same live-bin year rule.
-- **Engine #805 (2026-11-28, `9ab6058b3`):** PREFLIGHT-ARROW-PROFILE S1b. The bounded profile of a local, S3 or GCS Parquet source, or of a `pa.Table`, is computed from Arrow without pandas. A time value with nanoseconds, or a date outside years 1 to 9999, no longer makes `profile_source` or `estimate_job_capacity` fail on a valid file.
-- **Engine #843 (2026-11-28, `550791eff`):** RATCHET-BURNDOWN BD-A0. Docs only. A ledger lists every sentry guard with its helper, current count and target floor, so each burndown slice has a signed target.
-- **Engine #846 (2026-11-28):** engine main was red after #812. A validators entry refusal was built with `config_position`, which raises `TypeError` on a config root key (rule S7 from #807). The fix uses `config_root_position` for that one call and adds a regression test.
-- **Engine #847 (2026-11-28):** removes the spent platform-census approval row for `_fdtree.py`. An approval row counts once, so the next raise of that cap needs a fresh row. Row 58 adds it. The cap does not change.
-
-Merges added to the log on 2026-12-04:
-- **CLI #416 (2026-11-28, `e0a8b6dd0`):** PROP-SHIMS: `decoy report diff` refuses a manifest output entry with no `format` (`target_format_unrecorded`) instead of guessing CSV or Parquet from the file suffix.
-- **Engine #807 (2026-11-28, `ecb01f046`):** BUCKET-TOPCODE-NATIVE S1k: array kernel for `bucketize` and `top_code`. Nothing calls it yet.
-- **Engine #812 (2026-11-28, `f388ed82e`):** EXPECT-OFF-ROUTE S2: `expect` validators run on the resident route that was chosen.
-- **Engine #827 (2026-11-28, `eb6c6a986`):** RUN-STREAM: compressed CSV (gzip, bzip2, xz, zip, tar, zstd) gets the lazy CSV backend, and the run result gains an optional `route.sink`.
-
 ## 2026-11-30: engine 0.28.6 repin and scan model evidence (CLI)
 
 - **CLI**: the engine repin to 0.28.6 (tag `v0.28.6`, `a17827133`). `requirements-certified.txt` keeps its 70 pins; fingerprint is now `1aa87845...`, a certified row in the engine. `decoy scan` shows model hits in the card, `--show-fields` and `--json`.
