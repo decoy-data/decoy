@@ -309,3 +309,9 @@ def test_a_frame_read_keeps_the_word_as_the_joins_guide_says(tmp_path: Path) -> 
     frame = pd.read_csv("in.csv", dtype=str, keep_default_na=False, na_values=[""])
     assert frame["v"].tolist()[0] == "NA"
     assert pd.read_csv("in.csv", dtype=str)["v"].isna().all()
+
+
+def test_a_text_column_is_compared_as_text(tmp_path: Path) -> None:
+    """A `string` column has no number reading: `007` and `7` are two values."""
+    found = _integrity(tmp_path, "1,x,7\n2,y,8\n", TEXT, "1,x,007\n2,y,8\n")
+    assert found["bytes_identical"] is False, found
