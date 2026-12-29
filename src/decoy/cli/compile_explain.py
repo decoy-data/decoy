@@ -182,7 +182,6 @@ def compile(
 
     state = setup_output(json_, quiet, verbose)
     config_path = resolve_pipeline(config, state, "validate compile").yaml
-    refuse_output_on_input(out, (Phrase.INPUT_FILE, profile_path), pipelines=(config_path,))
 
     if out_format not in ("yaml", "json"):
         _simple_error(state, config_path, _text_format())
@@ -194,6 +193,8 @@ def compile(
         refusal = config_refusal(exc)
         _simple_error(state, config_path, refusal["message"], code=refusal["code"])
         raise typer.Exit(code=exit_code_for(exc))
+
+    refuse_output_on_input(out, (Phrase.INPUT_FILE, profile_path), pipelines=(config_path,))
 
     # `compile_plan` takes the raw mapping and never runs the schema. Refuse best_effort delivery
     # first: the profile read and the no-profile unique-column check below would otherwise win

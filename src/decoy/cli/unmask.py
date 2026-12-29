@@ -200,14 +200,6 @@ def unmask(
         _emit_error(exc.shown)
         raise typer.Exit(code=EXIT_INPUT)
 
-    out_path = output if output is not None else side_file_default("unmasked", masked)
-    refuse_output_on_input(
-        out_path,
-        (Phrase.INPUT_FILE, masked),
-        (Phrase.VAULT, vault),
-        pipelines=(config_path,),
-    )
-
     if output is not None:
         try:
             check_output_path(output)
@@ -244,6 +236,14 @@ def unmask(
             hint_text=vault_text.unmask_needs_table_hint(),
         )
         raise typer.Exit(code=EXIT_INPUT)
+
+    out_path = output if output is not None else side_file_default("unmasked", masked)
+    refuse_output_on_input(
+        out_path,
+        (Phrase.INPUT_FILE, masked),
+        (Phrase.VAULT, vault),
+        pipelines=(config_path,),
+    )
 
     import pyarrow as pa
     from decoy_engine import VaultError, reasons, unmask_pipeline

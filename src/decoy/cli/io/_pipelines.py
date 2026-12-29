@@ -454,13 +454,12 @@ def pipeline_label(yaml: Path, project: Project | None = None) -> str:
 
 
 def _sources_of(pipeline: Path) -> tuple[tuple[Label, Path], ...]:
-    """The local file sources of one pipeline; none when it cannot be read, which the command
-    then reports itself."""
+    """The local file sources of one pipeline; none when it cannot be read, or the engine that
+    reads it cannot be imported, which the command then reports itself."""
     try:
-        config = load_config_mapping(pipeline)
-    except (ConfigFileError, OSError):
+        return source_inputs(load_config_mapping(pipeline), pipeline.parent)
+    except (ConfigFileError, OSError, ImportError, ValueError, SyntaxError):
         return ()
-    return source_inputs(config, pipeline.parent)
 
 
 def refuse_output_on_input(
