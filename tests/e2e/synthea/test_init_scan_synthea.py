@@ -51,7 +51,7 @@ PROPOSED = {
     "payers": {
         "Id": "hash", "NAME": "faker", "PHONE": "faker", "COVERED_ENCOUNTERS": "hash",
         "COVERED_PROCEDURES": "hash", "COVERED_IMMUNIZATIONS": "hash", "UNIQUE_CUSTOMERS": "hash",
-        "MEMBER_MONTHS": "hash",
+        "MEMBER_MONTHS": "hash", "ZIP": "geo_generalize",
     },
     "patients": {
         "Id": "hash", "BIRTHDATE": "date_shift", "DEATHDATE": "date_shift", "ZIP": "geo_generalize",
@@ -180,7 +180,7 @@ def rule(strategy: str, options: dict[str, Any]) -> i1_leaks.Rule:
         assert "min_days" not in options and "max_days" not in options
         return i1_leaks.Rule(strategy, range=DEFAULT_SHIFT_DAYS)
     if strategy == "geo_generalize":
-        # Every ZIP code of the subset is in an area the rule may show, so each keeps 3 digits.
+        # Every full ZIP code of the subset is in an area the rule may show, so it keeps 3 digits.
         assert options == {"type": "zip", "cascade": ["zip3", "suppress"]}
         return i1_leaks.Rule("truncate", prefix=3)
     return i1_leaks.Rule(strategy)
@@ -200,11 +200,20 @@ def test_every_proposed_replacement_holds_in_the_output(trip):
         }
         for table in TABLES
     }
-    erased = erased_cells(trip.ran.source, outputs, rules)
-    assert erased == []
+    # A ZIP code that lost its leading zero comes out empty, and no other cell does.
+    short = {
+        f"{table}/ZIP/{i}"
+        for table in TABLES
+        for i, row in enumerate(trip.ran.source[table])
+        if proposed[table].get("ZIP", {}).get("strategy") == "geo_generalize"
+        and row["ZIP"] is not None
+        and len(str(row["ZIP"]).partition("-")[0]) != 5
+    }
+    assert short
+    assert set(erased_cells(trip.ran.source, outputs, rules)) == short
     for table in TABLES:
         found = i1_leaks.check_cells(table, rules[table], trip.ran.source[table], outputs[table])
-        assert found == []
+        assert [v for v in found if v.coordinate not in short] == []
 
 
 def test_no_column_of_the_mask_pipeline_is_proposed_to_be_kept(trip):
