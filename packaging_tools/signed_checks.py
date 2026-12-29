@@ -301,14 +301,10 @@ def _copies(args: argparse.Namespace, key: Ed25519PrivateKey, root: Path) -> tup
 
 def run_check(args: argparse.Namespace, record: dict) -> None:
     """Make the copies and run the one check, filling ``record``. Raises on anything but a pass."""
-    trusted = (
-        args.pubkey.read_text(encoding="utf-8") if args.pubkey else release_key.committed_main_pem()
-    )
     key = Ed25519PrivateKey.generate()
     record["test_pinned_key"] = signing.fingerprint(sign_release.public_key_pem(key))
-    record["input_trusted_key"] = signing.fingerprint(trusted)
     with run_folder() as root:
-        previous, bundle = _copies(args, trusted, key, root)
+        previous, bundle = _copies(args, key, root)
         record["previous"], record["bundle"] = previous.record(), bundle.record()
         record["target"] = bundle.target
         endpoint = Endpoint(root)
@@ -342,7 +338,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("check", choices=sorted(CHECKS))
     parser.add_argument("--bundle", type=Path, required=True, help="the candidate bundle")
     parser.add_argument("--previous", type=Path, required=True, help="an earlier signed bundle")
-    parser.add_argument("--pubkey", type=Path, help="key the inputs are signed with")
+    parser.add_argument("--pubkey", type=Path, help="key the bundle is signed with")
+    parser.add_argument("--previous-pubkey", type=Path, help="key of the earlier bundle")
     parser.add_argument("--record", type=Path, help="default: <check>-record.json here")
     parser.add_argument("--fault", choices=FAULTS, help="break the document; the check must fail")
     return parser

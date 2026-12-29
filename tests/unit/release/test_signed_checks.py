@@ -71,6 +71,7 @@ def test_copy_differs_only_in_the_pinned_key(tmp_path: Path) -> None:
     assert verify_extracted.verify_extracted(new, expected_public_pem=public_pem(release))
     assert source.read_bytes() == before
     assert made.version == "1.0.0"
+    assert made.record()["signed_by"] == made.source_pin
 
 
 def test_the_release_set_check_refuses_a_copy(tmp_path: Path) -> None:
@@ -193,7 +194,7 @@ def test_an_unusable_input_is_recorded(tmp_path: Path) -> None:
     code = signed_checks.main(
         [
             *("inst09", "--bundle", str(source), "--previous", str(source)),
-            *("--pubkey", str(pubkey), "--record", str(record)),
+            *("--previous-pubkey", str(pubkey), "--record", str(record)),
         ]
     )
     written = json.loads(record.read_text())
