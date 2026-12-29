@@ -140,6 +140,10 @@ CALLER_NAMED: dict[tuple[str, str], str] = {
         "cli/io/_source_facts.py",
         "_local_parquet_schema",
     ): "reads only the Parquet footer schema for the compile layer, never a row, and runs before any column check by design",
+    (
+        "cli/gen/_fit.py",
+        "read_fit_csv",
+    ): "reads the CSV the user names to `decoy fit`; no declared source",
 }
 
 REQUIRED: tuple[tuple[str, str], ...] = (

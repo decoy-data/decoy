@@ -36,7 +36,6 @@ _FIT_BASE_NAMES = frozenset(
         "read_fit_max_rows",
         "setup_output",
         "side_file_default",
-        "strict_csv",
         "success",
         "typer",
         "warn",

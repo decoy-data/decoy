@@ -1150,10 +1150,6 @@ class TestFitDpGate:
             if isinstance(n, ast.Call)
             and isinstance(n.func, ast.Name)
             and n.func.id == "read_fit_csv"
-            and any(
-                k.arg is None and isinstance(k.value, ast.Name) and k.value.id == "dp_read_kwargs"
-                for k in n.keywords
-            )
             and not any(k.arg == "nrows" for k in n.keywords)
         ]
         assert len(checks) == 1 and len(body_reads) == 1

@@ -57,7 +57,6 @@ from decoy.cli.gen import FIT_SAMPLE_SEED as FIT_SAMPLE_SEED
 from decoy.cli.gen import FitSourceError as FitSourceError
 from decoy.cli.gen import fit_exact_snapshot as fit_exact_snapshot
 from decoy.cli.gen import read_fit_csv as read_fit_csv
-from decoy.cli.gen import strict_csv as strict_csv
 from decoy.cli.io import side_file_default as side_file_default
 from decoy.ui.output import OutputMode as OutputMode
 from decoy.ui.output import emit_error as emit_error
