@@ -16,7 +16,7 @@ The sentry `tests/sentry/io_policy/test_source_facts_single_builder.py` bans any
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -29,6 +29,8 @@ from decoy.cli.io._layout_errors import Label, Phrase
 
 if TYPE_CHECKING:
     from decoy_engine.contracts.column_shape import SourceFacts
+
+    SourceFactsReader = Callable[[dict[str, Any]], SourceFacts]
 
 # What a footer read can raise: I/O errors, a bad magic number (ArrowInvalid is a ValueError),
 # other pyarrow errors, and a few metadata paths that raise RuntimeError. Any other exception is
@@ -83,6 +85,19 @@ def pipeline_source_facts(
             if schema is not None:
                 caller[table] = schema
     return build_source_facts(caller=caller)
+
+
+def facts_read_once(base_dir: Path, *, staged: Collection[str] = ()) -> SourceFactsReader:
+    """`pipeline_source_facts` for the checks of one config: the first call reads each footer, and
+    the later ones get the same facts, so two checks cannot judge two states of a file."""
+    held: list[SourceFacts] = []
+
+    def read(config: dict[str, Any]) -> SourceFacts:
+        if not held:
+            held.append(pipeline_source_facts(config, base_dir, staged=staged))
+        return held[0]
+
+    return read
 
 
 def _snapshot_files(config_dict: dict, base_dir: Path) -> list[tuple[Label, Path]]:

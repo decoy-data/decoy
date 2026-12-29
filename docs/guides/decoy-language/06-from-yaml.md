@@ -82,7 +82,7 @@ pipeline {
 | other `global_settings` | `settings { }` |
 | `sources`, `targets` | `from ...` and `to ...` on the table |
 | `tables[].columns[]` | `column : strategy(...)` |
-| `strategy: passthrough` | `keep column` |
+| `strategy: passthrough` | `keep column`; with a plain integer declaration, `column as integer : passthrough`; with a plain decimal one, `column as decimal(precision: 9, scale: 2) : passthrough` |
 | `provider`, `provider_config` | The first value and the options of the call |
 | `namespace`, `deterministic`, `vault`, `when` | `in`, `deterministic`, `vaulted`, `when` after the call; `deterministic: false` on a `faker` rule is `positional`, which the engine refuses |
 | `coherent_with` | `{a, b} : rule` |

@@ -10,13 +10,15 @@ calls in this module only.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from decoy_engine.plan import Plan
     from decoy_engine.profile import Profile
+
+    from decoy.cli.io._source_facts import SourceFactsReader
 
 
 def validated_dump(raw: Mapping[str, Any]) -> dict[str, Any]:
@@ -31,13 +33,21 @@ def run_config_only_checks(
     *,
     base_dir: Path,
     validated: dict[str, Any] | None = None,
+    facts: SourceFactsReader | None = None,
 ) -> Sequence[str]:
-    """The profile-free plan-compile checks, run on the validated dump."""
+    """The profile-free plan-compile checks, run on the validated dump.
+
+    They get the footer schema of each local Parquet source, as the compile does, so both judge a
+    column by the same type. A gate that runs both passes one `facts_read_once` as `facts`."""
     import decoy_engine
 
+    from decoy.cli.io import facts_read_once
+
     # Looked up on the module so a test can spy the call through `decoy_engine`.
+    checks = decoy_engine.run_config_only_checks
     dump = validated if validated is not None else validated_dump(raw)
-    return decoy_engine.run_config_only_checks(dump, base_dir=base_dir)
+    read = facts or facts_read_once(base_dir)
+    return checks(dump, base_dir=base_dir, sources=read(dump))
 
 
 def compile_plan(
@@ -47,7 +57,7 @@ def compile_plan(
     decoy_engine_version: str,
     base_dir: Path,
     no_profile: bool = False,
-    staged: Collection[str] = (),
+    facts: SourceFactsReader | None = None,
     validated: dict[str, Any] | None = None,
 ) -> Plan:
     """Compile the config the run would execute: the validated dump with any `subset:` split off.
@@ -58,7 +68,7 @@ def compile_plan(
     from decoy_engine import plan as engine_plan
     from decoy_engine.subset import split_subset_config
 
-    from decoy.cli.io import pipeline_source_facts
+    from decoy.cli.io import facts_read_once
 
     dump = validated if validated is not None else validated_dump(raw)
     run_config = split_subset_config(dump).run_config
@@ -68,5 +78,5 @@ def compile_plan(
         decoy_engine_version=decoy_engine_version,
         no_profile=no_profile,
         base_dir=base_dir,
-        sources=pipeline_source_facts(run_config, base_dir, staged=staged),
+        sources=(facts or facts_read_once(base_dir))(run_config),
     )

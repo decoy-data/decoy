@@ -18,7 +18,7 @@
    "reason": "existing run-time type inference at 1.x row 0; typed replacements delete it, never add",
    "max": 2
   },
-  "decoy/cli/gen/_fit.py::read_fit_csv::read_csv:no-dtype": {
+  "decoy/cli/gen/_fit.py::_read_for_fit::dtype=None": {
    "reason": "existing run-time type inference at 1.x row 0; typed replacements delete it, never add",
    "max": 1
   },

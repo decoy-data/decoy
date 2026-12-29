@@ -230,6 +230,14 @@ stay as they are.
 - **Unmask an `fpe` column with the build that masked it.** Do this before you upgrade, or roll back
   to that build with `decoy upgrade --version "<previous-version>"`.
 
+Engine 0.28.25 changes a few masked values and no key:
+
+- A `faker` or composite value that equals its source except for letter case or spacing is drawn
+  again.
+- An IBAN in free text is masked at the full length of its country.
+
+Mask the source again with this build if you join those columns with older output.
+
 ### What upgrade and rollback change on disk
 
 These are the managed writes that stay on disk after the command.

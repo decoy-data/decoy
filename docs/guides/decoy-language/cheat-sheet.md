@@ -65,7 +65,7 @@ customer_id           : hash in customer_ids
 card                  : fpe(charset: digits, validate_luhn: true) in cards
 dob, admitted as date("%Y-%m-%d") : date_shift(min_days: -30, max_days: 30) in dates
 batch_code            : truncate(length: 3)
-# the ZIP rule of the hipaa preset; init from a data file and the pci preset write truncate(length: 3)
+# the ZIP rule of the hipaa preset; init from a data file writes the cascade [zip3, suppress], the pci preset truncate(length: 3)
 zip                   : geo_generalize(type: zip, cascade: [zip3, state, suppress], k_threshold: 20000)
 salary                : shuffle
 first_name, last_name : faker(person_name) in people deterministic
@@ -73,6 +73,7 @@ account               : faker(synthetic_account_number) in accounts deterministi
 tax_id                : redact when country == 'US' and age >= 18
 {given, family, mail} : faker(composite_name_email)
 guess                 : faker(person_phone) ?
+age as integer        : passthrough
 keep id, tier
 ```
 
@@ -108,7 +109,11 @@ dedupe on email
 dedupe
 drop internal_notes
 full_name : faker(person_name)
+age as integer : passthrough
 ```
+
+A CSV column is text for these steps. `age >= 18` needs `age as integer : passthrough` in place of
+`keep age`, or `as integer` on the rule that masks `age`.
 
 Expressions: `+ - * / //`, `== != < <= > >=`, `and or not`, `in [...]`, `concat(a, b)`,
 `slice(s, 0, 3)`, `days_between(a, b)`, `if(cond, a, b)`. Booleans are `True` and `False` there.
@@ -180,7 +185,7 @@ mask orders from csv("o.csv", header: true) to csv("out/o.csv") { customer_id <-
 mask vips from csv("v.csv", header: true) to csv("out/v.csv") { customer_id : hash in customer_ids }
 ```
 
-`scan before(...)` scans the mask sources at run start. Add `on_findings: fail` to stop the run (exit 4) when a flagged column is not masked; the default prints a warning and goes on. A source header that looks like data blocks under either setting.
+`decoy run` and `decoy validate` name the sensitive columns that stay unmasked, without any line. `scan before(...)` chooses the detectors. Add `on_findings: fail` to stop the run (exit 4) when a flagged column is not masked; the default prints a notice and goes on. With a `scan before` line, a source header that looks like data blocks under either setting.
 
 ## Names you will reach for
 

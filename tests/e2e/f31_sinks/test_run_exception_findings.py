@@ -93,8 +93,9 @@ def test_a_post_scan_block_names_no_operand(tmp_path: Path, monkeypatch) -> None
     _quiet(result, sent)
     assert body["status"] == "error" and body["code"] == "post_scan.ner_blocked"
     document = _findings(body)
-    # The engine raised before any check ran, so the list is empty; the verdict still holds.
-    assert document["checks"] == []
+    # The engine raised before any of its checks ran, so only the check before the run is
+    # listed; the verdict still holds.
+    assert [c["id"] for c in document["checks"]] == ["pre_scan"]
     # The report was written beside the first target and says which config it checked.
     report = tmp_path / "masked" / f"{MARKER}.post-scan.json"
     assert json.loads(report.read_text(encoding="utf-8"))["config_sha256"] == sha256(

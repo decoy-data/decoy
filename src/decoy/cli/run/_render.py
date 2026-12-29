@@ -24,7 +24,7 @@ from decoy.cli.run._outputs import (
     restricted_entry,
     restricted_table_name,
 )
-from decoy.cli.run._pre_scan import PreScanVerdictView, pre_scan_member
+from decoy.cli.run._pre_scan import PreScanVerdictView, block_written, pre_scan_member
 from decoy.cli.run._prepare import _has_kind
 from decoy.cli.run._result_file import store_record
 from decoy.ui import checks as check_results
@@ -156,9 +156,17 @@ def _checks(ctx: RunContext) -> dict | None:
 
 
 def _pre_scan_fact(verdict: PreScanVerdictView) -> str:
-    """The card's `Pre-scan` value: the status and how many columns it left unmasked."""
-    found = len(verdict.findings)
+    """The card's `Pre-scan` value: the status and how many columns it left unmasked. A finding
+    without a column names a table that was not checked."""
+    found = sum(1 for finding in verdict.findings if finding.column)
     return verdict.status if not found else f"{verdict.status} ({found} unmasked)"
+
+
+def _pre_scan_worth_a_line(ctx: RunContext) -> bool:
+    """A config without a `pre_scan` block says nothing on the card when nothing is found. A
+    check that did not run has its line on stderr."""
+    status = ctx._pre_scan.status
+    return status != "not_run" and (status != "passed" or block_written(ctx))
 
 
 def _generation_route(metrics: dict) -> dict | None:
@@ -304,7 +312,7 @@ def finish(ctx: RunContext, disclosure: Disclosure) -> None:
         facts.extend(ctx.layout.summary_facts(outputs=outputs_shown(ctx)))
     if _warnings:
         facts.append(("Warnings", str(len(_warnings))))
-    if ctx._pre_scan is not None:
+    if ctx._pre_scan is not None and _pre_scan_worth_a_line(ctx):
         facts.append(("Pre-scan", _pre_scan_fact(ctx._pre_scan)))
     if checks is not None:
         facts.append(("Checks", check_results.summary(checks)))

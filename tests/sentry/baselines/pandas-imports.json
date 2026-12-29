@@ -34,14 +34,6 @@
    "reason": "existing pandas use at 1.x row 0; the 1.x removal rows delete it, never add",
    "max": 1
   },
-  "decoy/cli/gen/_fit.py::read_fit_csv::import pandas": {
-   "reason": "existing pandas use at 1.x row 0; the 1.x removal rows delete it, never add",
-   "max": 1
-  },
-  "decoy/cli/gen/_fit.py::strict_csv::import pandas": {
-   "reason": "existing pandas use at 1.x row 0; the 1.x removal rows delete it, never add",
-   "max": 1
-  },
   "decoy/cli/io/_targets.py::None::import pandas": {
    "reason": "existing pandas use at 1.x row 0; the 1.x removal rows delete it, never add",
    "max": 1

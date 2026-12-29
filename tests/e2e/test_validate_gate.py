@@ -603,7 +603,9 @@ def test_vj1_both_commands_print_one_document_shape(
 ) -> None:
     """AT-VJ1. Mutation: put back the top-level `error` key or drop `checks_run` on one path."""
     gate, single = _both(make(tmp_path), *extra)
-    assert set(gate) == set(single) == VJ_KEYS
+    # `validate` alone runs the check of unmasked columns, and only on a config without errors.
+    assert set(single) == VJ_KEYS
+    assert set(gate) == VJ_KEYS | ({"pre_scan"} if status != "error" else set())
     assert gate["status"] == single["status"] == status
     assert gate["command"] == "validate"
     assert single["command"] == "validate config"

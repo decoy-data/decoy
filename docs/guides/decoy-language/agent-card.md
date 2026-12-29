@@ -58,6 +58,8 @@ A rule is `columns : strategy(...)` followed by optional words, in this order:
 
 A text column that a date or number strategy reads says how, after the names: `dob as date("%m/%d/%Y") : date_shift(...)`,
 `age as integer : top_code(upper: 89)`, `pay as decimal(precision: 12, scale: 2) : bucketize(width: 100)`. Not on a `let` or a `{...}` group.
+A CSV column is text for `where`, `name = ...` and `sort by`. For a kept column that they use as a number, write
+`age as integer : passthrough`, not `keep age`.
 
 Strategies: `redact`, `hash`, `fpe`, `tokenize`, `faker(<provider>)`, `date_shift`, `truncate`,
 `bucketize`, `bucket_perturb`, `top_code`, `shuffle`, `categorical`, `geo_generalize`, `code_set`,
@@ -97,7 +99,8 @@ pipeline {
     zip                : geo_generalize(type: zip, cascade: [zip3, state, suppress], k_threshold: 20000)
     card_number        : fpe(charset: digits, validate_luhn: true) in pan_identity vaulted
     ssn                : redact when country == 'US'
-    keep age, status, country
+    age as integer     : passthrough
+    keep status, country
   }
 }
 ```
@@ -230,10 +233,11 @@ pipeline {
   separated by commas; `start <table> keys key in [1, 2]`; `follow parent.key -> child.key`
   with `both`, `downward`, `upward` or `none`; `budget(...)`; `allow dangling`. A subset follows
   every foreign key both ways unless a `follow` line says otherwise, so `follow` is optional.
-- `scan before(...)` scans each mask source at the start of `decoy run` and `decoy.mask()`. When the
-  pre-scan finds a flagged column that is not masked, `on_findings: fail` stops masking before masked
-  output is published: `decoy run` exits 4 and `decoy.mask()` raises `PreScanBlockedError`. The default
-  `warn` prints one line per finding in `decoy run` (none with `--quiet`) and issues one `PreScanWarning` in `decoy.mask()`.
+- `decoy run` and `decoy validate` name the sensitive columns that stay unmasked, with or without a
+  `scan before` line. `scan before(...)` chooses the detectors, and `decoy.mask()` scans only with it.
+  When a flagged column is not masked, `on_findings: fail` stops masking before masked output is
+  published: `decoy run` exits 4 and `decoy.mask()` raises `PreScanBlockedError`. The default `warn`
+  prints a notice in `decoy run` (none with `--quiet`) and issues one `PreScanWarning` in `decoy.mask()`.
 - `scan before(...)` and `scan after(...)` take detectors. `regex` is always one of them; `ner` and
   `classifier` are added to it: `scan before(regex, ner)`. After masking, any detector beyond
   `regex` needs `integrity: true`.

@@ -195,11 +195,11 @@ def csv_with_date_zip_pan_id(tmp_path: Path) -> Path:
     return csv
 
 
-def test_init_scaffold_round_trips_date_shift_truncate_fpe(
+def test_init_scaffold_round_trips_date_shift_zip_fpe(
     csv_with_date_zip_pan_id: Path, tmp_path: Path
 ):
     """`decoy init <file>` on data with date/zip/PAN/id columns must produce
-    a YAML that (a) picks date_shift/truncate/fpe/hash per the inference
+    a YAML that (a) picks date_shift/geo_generalize/fpe/hash per the inference
     table and (b) validates cleanly through the REAL engine `PipelineConfig`,
     imported independently here (not reusing the CLI's own validator) so
     this test genuinely proves admissibility rather than testing itself.
@@ -224,7 +224,7 @@ def test_init_scaffold_round_trips_date_shift_truncate_fpe(
 
     body = out.read_text(encoding="utf-8")
     assert "strategy: date_shift" in body
-    assert "strategy: truncate" in body
+    assert "strategy: geo_generalize" in body
     assert "strategy: fpe" in body
     assert "strategy: hash" in body
     # The phantom container must never appear.

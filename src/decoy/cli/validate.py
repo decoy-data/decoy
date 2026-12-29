@@ -42,17 +42,32 @@ fidelity check relocated to `decoy report fidelity`
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import typer
 
-from decoy._config_file import config_refusal
+from decoy._config_file import config_refusal, is_decoy_path
 from decoy.cli._default_group import make_default_group
 from decoy.cli.exit_codes import EXIT_OK, exit_code_for
-from decoy.cli.gate import GateFinding, finding_message, gate_exit_code, run_config_gate, run_gate
+from decoy.cli.gate import (
+    GateFinding,
+    GateResult,
+    finding_message,
+    gate_exit_code,
+    run_config_gate,
+    run_gate,
+)
 from decoy.cli.io import pipeline_argument, resolve_pipeline
+from decoy.cli.lang import dismissal_text
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.theme import accent, code, error, hint, success, warn
+from decoy.ui.unmasked import YAML_ENTRIES, EntryForm, PreScanVerdictView, print_unmasked
+
+_DECOY_ENTRIES = EntryForm(
+    "in scan after(dismissed: [...])",
+    lambda entries: [", ".join(dismissal_text(entry) for entry in entries)],
+)
 
 _VALIDATE_EPILOG = """\
 Options of `decoy validate CONFIG` (the whole gate; the subcommands below have
@@ -331,6 +346,7 @@ def _gate(
     except OSError as exc:
         emit_error(state, "validate", **config_refusal(exc))
         raise typer.Exit(code=exit_code_for(exc))
+    unmasked = _check_unmasked(state.mode, result, config_path)
     _emit_gate(
         state,
         result.findings,
@@ -338,10 +354,31 @@ def _gate(
         fail_on_warning,
         ran_layers=set(result.ran_layers),
         checks_run=result.checks_run,
+        unmasked=unmasked,
     )
+    if unmasked is not None and state.mode is OutputMode.default:
+        form = _DECOY_ENTRIES if is_decoy_path(config_path) else YAML_ENTRIES
+        print_unmasked(state.err_console, unmasked, entries=form)
     code = gate_exit_code(result, fail_on_warning)
     if code != EXIT_OK:
         raise typer.Exit(code=code)
+
+
+def _check_unmasked(
+    mode: OutputMode, result: GateResult, config_path: Path
+) -> PreScanVerdictView | None:
+    """The unmasked sensitive columns of a config that passed the gate, else None.
+
+    It only reports: no gate finding, so the exit code is the same with it or without."""
+    if mode is OutputMode.quiet or result.config is None:
+        return None
+    if any(f.severity == "error" for f in result.findings):
+        return None
+    from decoy.cli.run import PreScanModelRefused, check_pre_scan
+
+    outcome = check_pre_scan(result.config, config_path.parent, default=True, report_only=True)
+    # A check that only reports gives no model refusal; the test keeps the type honest.
+    return None if isinstance(outcome, PreScanModelRefused) else outcome
 
 
 def _emit_gate(
@@ -351,6 +388,7 @@ def _emit_gate(
     fail_on_warning: bool,
     ran_layers: set[str],
     checks_run: tuple[str, ...],
+    unmasked: PreScanVerdictView | None = None,
 ) -> None:
     """Render the aggregate gate result: a grouped human report, or the one
     validation-result document (`validation_body`) with `messages[]` items
@@ -363,6 +401,11 @@ def _emit_gate(
     has_warning = any(f.severity == "warning" for f in findings)
 
     if state.mode is OutputMode.json:
+        member: dict[str, Any] = {}
+        if unmasked is not None:
+            from decoy.cli.run import pre_scan_member
+
+            member = {"pre_scan": pre_scan_member(unmasked)}
         emit_json(
             state,
             {
@@ -370,6 +413,7 @@ def _emit_gate(
                 **validation_body(
                     findings, config_str, checks_run, fail_on_warning=fail_on_warning
                 ),
+                **member,
             },
         )
         return

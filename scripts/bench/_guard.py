@@ -285,7 +285,18 @@ def column_predicates(s: _Session) -> bool:
     return True
 
 
+def _scan_policy(program: str) -> object:
+    from decoy.lang import lower_text
+
+    return lower_text(program).config.get("pre_scan")
+
+
 def pre_scan(s: _Session) -> bool:
+    # Every mask run carries this check, so the result alone does not show that the program asked
+    # for the scan. `result_doc` ties the result to the program file.
+    asked = _scan_policy(s.context.pipeline.read_text(encoding="utf-8"))
+    if asked is None or asked != _scan_policy(s.scenario.body):
+        return False
     expected = scenarios.PRE_SCAN_PASSED_COUNT
     found = {c.get("id"): c for c in s.doc.get("checks", ())}.get(scenarios.PRE_SCAN_CHECK_ID)
     if expected is None or found is None:

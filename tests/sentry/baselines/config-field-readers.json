@@ -244,7 +244,8 @@
    }
   },
   "pre_scan.on_findings": {
-   "engine": "decoy_engine.profiling:evaluate_pre_scan"
+   "engine": "decoy_engine.profiling:evaluate_pre_scan",
+   "scope": "package"
   }
  }
 }

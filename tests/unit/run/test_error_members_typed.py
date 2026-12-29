@@ -43,7 +43,17 @@ def test_a_status_word_equal_to_an_operand_stem_still_shows(scope) -> None:
         "status": "failed",
         "detectors": ["regex"],
         "tables_scanned": [MARKER, "orders"],
-        "findings": [{"table": MARKER, "column": "c", "sources": ["regex"], "partial": False}],
+        "findings": [
+            {
+                "table": MARKER,
+                "column": "c",
+                "sources": ["regex"],
+                "partial": False,
+                "kinds": [],
+                "strategy": None,
+                "confirm_strategy": None,
+            }
+        ],
     }
 
 

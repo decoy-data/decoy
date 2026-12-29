@@ -267,15 +267,19 @@ def read_csv_frame(
     dtype: type[str] | None,
     nrows: int | None = None,
     chunk_size: int | None = None,
+    columns: Sequence[str] | int | None = None,
+    exact_text: bool = False,
+    column_types: Mapping[str, type] | None = None,
 ) -> Any:
     """Read a declared CSV source through the engine reader, the one CSV read point.
 
     The source's `has_header`, `column_names` and `delimiter` apply; omitted keys take the
     engine defaults. `dtype` is a parameter because the callers differ: `decoy run` reads
-    every cell as text (`dtype=str`), while `decoy init` and the report verbs keep pandas
-    dtypes (`dtype=None`) so their inference and scores do not change. With `chunk_size` the
+    every cell as text (`dtype=str`), as `report integrity` does, while `report fidelity`
+    keeps pandas dtypes (`dtype=None`) for its scores. With `chunk_size` the
     engine scans a headerless file at this call and the result is an iterator of frames
-    (a `pandas.DataFrame` without it; the return type is `Any` for that reason).
+    (a `pandas.DataFrame` without it; the return type is `Any` for that reason). `columns`,
+    `exact_text` and `column_types` are the engine reader's own.
     """
     from decoy_engine import read_csv_source, resolve_csv_dialect
 
@@ -291,7 +295,25 @@ def read_csv_frame(
         dtype=dtype,
         nrows=nrows,
         chunksize=chunk_size,
+        columns=columns,
+        exact_text=exact_text,
+        column_types=column_types,
     )
+
+
+def read_csv_sample(
+    table_name: str,
+    raw: bytes,
+    *,
+    dtype: type[str] | None,
+    column_types: Mapping[str, type] | None = None,
+) -> object:
+    """Rows the caller picked from a CSV file, as a `pandas.DataFrame` by the rules of `read_csv_frame`.
+
+    They stay in memory: no file is opened, and none is written that would hold source values."""
+    from decoy_engine.profile import read_csv_bytes
+
+    return read_csv_bytes(raw, table=table_name, dtype=dtype, column_types=column_types)
 
 
 def duckdb_probe_raw(raw: Any, flags: list[Any]) -> dict[str, Any] | None:
@@ -445,8 +467,8 @@ def read_report_source(
     The declared dialect applies when `table` names a `format: csv` source of `config_dict`
     (the table `gate_report_source` selected), or, with no `table`, when a csv source resolves
     to this very file. Any other file, or no config, reads with the default dialect. Pandas
-    dtypes are kept, so the scores are the ones the verbs gave before; `as_text` reads every
-    cell as its text.
+    dtypes are kept for the fidelity scores; `as_text` reads every cell as its text, which a
+    check for sensitive values needs.
     """
     target = path.resolve()
     for name, src in (config_dict.get("sources") or {}).items():

@@ -94,6 +94,16 @@
       "name": "orders",
       "yaml": "<root>/pipelines/orders/pipeline.yaml"
     },
+    "pre_scan": {
+      "detectors": [
+        "regex"
+      ],
+      "findings": [],
+      "status": "passed",
+      "tables_scanned": [
+        "t1"
+      ]
+    },
     "project": {
       "implicit": false,
       "root": "<root>",
@@ -101,7 +111,20 @@
     },
     "resources": "<host>",
     "result": {
-      "checks": [],
+      "checks": [
+        {
+          "blocking": false,
+          "codes": [],
+          "counts": {
+            "error": 0,
+            "fail": 0,
+            "pass": 0,
+            "warning": 0
+          },
+          "id": "pre_scan",
+          "status": "passed"
+        }
+      ],
       "command": "run",
       "config": {
         "file_sha256": "sha256:616dce7c3a501afbf55c4ffe3ee305cb1b183fe2f6ec109f45ccb1276bac2e27",
@@ -207,7 +230,7 @@
     "out/orders/.20260101T000001000000Z-00000000.decoy-lock": "<marker>",
     "out/orders/.LATEST.decoy-lock": "<marker>",
     "out/orders/20260101T000001000000Z-00000000/.decoy-publication-stage": "<marker>",
-    "out/orders/20260101T000001000000Z-00000000/_decoy_publication.json": "5e4b7d97335dda19621f42000132d9560269808cb34c12c3076d901d17fa9e3f",
+    "out/orders/20260101T000001000000Z-00000000/_decoy_publication.json": "33fdc0facdc3bdf6fbff58147365d71f180a09c3f2fb0f20946fd1d6318da801",
     "out/orders/20260101T000001000000Z-00000000/t1.csv": "6931449ec43d48816f919772307af6ec84d48d061b41c4abee8af394430cfa3d",
     "out/orders/PIPELINE": "1564bcaf954e747d3109253128f046c0e1ecc816e1b079633c8ce5752853fd98"
   }
