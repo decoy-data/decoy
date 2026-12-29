@@ -508,12 +508,11 @@ Use this inside a project (`decoy project new DIR`) to get a working pipeline yo
 end to end, then edit the rules to match your data. The wizard is the only interactive
 prompt in the CLI -- every other command is one-shot.
 
-A key-named column found in two or more csv or parquet files is set to `hash` in one
-namespace per group, for the files where it is stored as text or as a whole number. A
-whole-number key of a Parquet file is read as text (`read_as_text` in its source), so one ID gets
-one masked value there and in a csv file. It stays a number if a related key must stay one, such
-as a decimal. A float or timezone-naive timestamp copy of that key gets no `hash`
-and a note says why; the other copies can still form a group. Check each note.
+A key-named column found in two or more csv or parquet files is set to `hash` in one namespace per
+group, where it is stored as text or as a whole number. A whole-number key of a Parquet file is read
+as text (`read_as_text`), so it matches a csv file, unless a related key such as a decimal must stay
+a number. A float or timezone-naive timestamp copy of that key gets no `hash` and a note says why;
+the other copies can still form a group. Check each note.
 
 **Usage**:
 
