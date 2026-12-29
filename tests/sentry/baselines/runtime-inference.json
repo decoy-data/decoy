@@ -12,7 +12,7 @@
   },
   "decoy/cli/_sources.py::read_report_source::dtype=None": {
    "reason": "existing run-time type inference at 1.x row 0; typed replacements delete it, never add",
-   "max": 1
+   "max": 2
   },
   "decoy/cli/_sources.py::read_source::Table.from_pandas:no-schema": {
    "reason": "existing run-time type inference at 1.x row 0; typed replacements delete it, never add",

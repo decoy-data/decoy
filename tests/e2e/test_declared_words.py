@@ -250,20 +250,16 @@ def test_an_empty_cell_beside_a_leading_zero_is_still_the_same_number(tmp_path: 
     assert found["bytes_identical"] is True, found
 
 
-@pytest.mark.parametrize("declared", [None, {"type": "s3", "format": "csv"}])
-def test_the_chosen_table_is_read_by_its_columns_without_a_local_source(
-    declared: dict[str, str] | None, tmp_path: Path
-) -> None:
+def test_the_chosen_table_is_read_by_its_columns_without_a_local_source(tmp_path: Path) -> None:
     config = _keyed_config(tmp_path)
     loaded = yaml.safe_load(config.read_text("utf-8"))
-    del loaded["sources"]["t"]
-    if declared:
-        loaded["sources"]["t"] = {**declared, "bucket": "b", "path": "in.csv"}
+    loaded["sources"]["t"] = {"type": "s3", "format": "csv", "bucket": "b", "key": "in.csv"}
     config.write_text(yaml.safe_dump(loaded), "utf-8")
     for name in ("before.csv", "after.csv"):
         (tmp_path / name).write_text("id,ssn,v\n1,x,NA\n2,y,null\n3,z,\n")
     args = ["after.csv", "--config", "p.yaml", "--json"]
     integrity = CliRunner().invoke(app, ["report", "integrity", "--source", "before.csv", *args])
+    assert integrity.exit_code == 0, integrity.output
     checked = json.loads(integrity.stdout)["report"]["policy_validation"]
     (words,) = [row for row in checked if row["column"] == "v"]
     assert (words["source_distinct"], words["output_distinct"]) == (2, 2), words
@@ -287,3 +283,28 @@ def test_report_diff_counts_a_word_of_a_written_file_as_a_value(tmp_path: Path) 
     (table,) = json.loads(result.stdout)["table_deltas"]
     (column,) = [delta for delta in table["column_deltas"] if delta["column"] == "v"]
     assert column["null_count_delta"] == 1 and column["unique_count_delta"] == -1, column
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    ['sentinel_to_null: {id: "sentinel/exact/v1", values: ["NA"]}', 'error_policy: "null"'],
+)
+def test_the_language_takes_the_options_for_a_word(arguments: str, tmp_path: Path) -> None:
+    """The guides say so: a `.decoy` file can ask for an empty cell."""
+    (tmp_path / "in.csv").write_text("id,v\n1,40\n2,NA\n")
+    (tmp_path / "p.decoy").write_text(
+        'decoy 1\n\npipeline {\n  mask t from csv("in.csv", header: true) to csv("t.csv") {\n'
+        f"    v as integer : passthrough({arguments})\n    keep id\n  }}\n}}\n"
+    )
+    result = CliRunner().invoke(app, ["run", "p.decoy"])
+    assert result.exit_code == 0, result.output
+    assert _cells(next(tmp_path.rglob("t.csv"))) == ["40", ""]
+
+
+def test_a_frame_read_keeps_the_word_as_the_joins_guide_says(tmp_path: Path) -> None:
+    import pandas as pd
+
+    (tmp_path / "in.csv").write_text("v\nNA\n\n")
+    frame = pd.read_csv("in.csv", dtype=str, keep_default_na=False, na_values=[""])
+    assert frame["v"].tolist()[0] == "NA"
+    assert pd.read_csv("in.csv", dtype=str)["v"].isna().all()

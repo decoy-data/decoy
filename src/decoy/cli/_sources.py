@@ -413,7 +413,7 @@ def gate_report_source(
     declared source whose resolved path is `source`, else the config's only table. The engine
     checks the table's own descriptor with `path` set to `source`, so the bytes read are the bytes
     checked, and a declared dialect applies. A selected table with no file source has nothing to check.
-    Returns the selected table, or None when nothing was selected to check.
+    Returns the selected table (the report reads by its declared columns), or None without one.
     """
     from decoy_engine import PipelineValidationError
 
@@ -430,7 +430,7 @@ def gate_report_source(
             raise ReportSourceError(REPORT_SOURCE_AMBIGUOUS.typed(), REPORT_SOURCE_AMBIGUOUS.code)
     descriptor = sources.get(table)
     if descriptor is None or descriptor.get("type", "file") != "file":
-        return None  # no file source for the selected table: nothing to check
+        return table  # no file source: nothing to check
     # `read_report_source` reads any source that is not `format: csv` as a default CSV, so the
     # check uses the descriptor the reader will use, not the declared reader.
     target = str(source.resolve())
@@ -473,36 +473,38 @@ def read_report_source(
     name, source = table or path.stem, csv_file_source(target)
     declared = {} if written else config_dict.get("sources") or {}
     for declared_name, src in declared.items():
-        if not (isinstance(src, dict) and src.get("format") == "csv" and src.get("path")):
+        local = isinstance(src, dict) and src.get("type", "file") == "file"
+        if not (local and src.get("format") == "csv" and src.get("path")):
             continue
         if declared_name == table or (
             table is None and resolve_path(src["path"], config_dir).resolve() == target
         ):
             name, source = declared_name, {**src, "path": str(target)}
             break
+    declared = declared_sources(config_dict, {name: source})[name]
     if as_text:
-        source = declared_sources(config_dict, {name: source})[name]
-        return read_csv_frame(name, source, config_dir, dtype=str)
-    # A number column keeps its number type here; a word is a value in a text column only.
-    source = declared_sources(_string_columns_only(config_dict), {name: source})[name]
-    return read_csv_frame(name, source, config_dir, dtype=None)
+        return read_csv_frame(name, declared, config_dir, dtype=str)
+    # A declared column keeps only an empty field empty, and reads as numbers if no cell drops.
+    exact = read_csv_frame(name, declared, config_dir, dtype=None)
+    typed = read_csv_frame(name, source, config_dir, dtype=None)
+    for column, kind in _declared_types(config_dict, name).items():
+        if (
+            kind != "string"
+            and column in exact
+            and exact[column].isna().equals(typed[column].isna())
+        ):
+            exact[column] = typed[column]
+    return exact
 
 
-def _string_columns_only(config_dict: Mapping[str, Any]) -> dict[str, Any]:
-    """The config with no declared column but those of type `string`."""
-    tables = [
-        {
-            **table,
-            "columns": [
-                column
-                for column in table.get("columns") or []
-                if isinstance(column, dict) and column.get("logical_type") == "string"
-            ],
-        }
-        for table in config_dict.get("tables") or []
-        if isinstance(table, dict)
-    ]
-    return {**config_dict, "tables": tables}
+def _declared_types(config_dict: Mapping[str, Any], table: str) -> dict[str, str]:
+    return {
+        column["name"]: column["logical_type"]
+        for entry in config_dict.get("tables") or []
+        if isinstance(entry, dict) and entry.get("name") == table
+        for column in entry.get("columns") or []
+        if isinstance(column, dict) and column.get("logical_type")
+    }
 
 
 def table_to_frame(table: pa.Table) -> object:
@@ -525,6 +527,7 @@ def read_file(
     *,
     table: str,
     config: Mapping[str, Any] | None = None,
+    written: bool = False,
 ) -> Any:
     """Read one whole file whose format is already decided; returns a `pandas.DataFrame`.
 
@@ -535,6 +538,9 @@ def read_file(
     if fmt == "csv":
         # Absolute, so `resolve_path` does not join a relative path onto its own folder.
         source = csv_file_source(path.resolve())
+        if written:  # a run writes only an empty field for an empty cell
+            frame = read_csv_frame(table, source, path.parent, dtype=str, exact_text=True)
+            return frame.mask(frame == "")
         source = declared_sources(config or {}, {table: source})[table]
         return read_csv_frame(table, source, path.parent, dtype=str)
     if fmt == "parquet":
