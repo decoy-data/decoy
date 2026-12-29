@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json as _json
-from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -174,32 +173,6 @@ def _build_strategy_map(config_dict: dict[str, Any]) -> dict[str, str]:
             if isinstance(gen_col, dict) and gen_col.get("name"):
                 strategy_map[gen_col["name"]] = "generate"
     return strategy_map
-
-
-def _read_frames(
-    source: Path,
-    output: Path,
-    config_dict: dict[str, Any],
-    config_dir: Path,
-    emit_error: Callable[..., None],
-) -> tuple[Any, Any]:
-    """The two files as frames, read by the columns that the config declares for the table."""
-    try:
-        table = gate_report_source(config_dict, config_dir, source)
-        src_df = read_report_source(source, config_dict, config_dir, table)
-    except ReportSourceError as exc:
-        emit_error(own_text(exc), code=exc.code)
-        raise typer.Exit(code=EXIT_INPUT)
-    except Exception as exc:
-        emit_error(_read_failure_text(source, exc, is_source=True))
-        raise typer.Exit(code=EXIT_INPUT)
-    declared = {"tables": config_dict.get("tables")}
-    try:
-        out_df = read_report_source(output, declared, config_dir, table)
-    except Exception as exc:
-        emit_error(_read_failure_text(output, exc, is_source=False))
-        raise typer.Exit(code=EXIT_INPUT)
-    return src_df, out_df
 
 
 def _fidelity(
@@ -400,9 +373,22 @@ def _fidelity(
         policy_config = {"mode": mode, "thresholds": thresholds}
 
     from decoy_engine.quality import apply_quality_policy, compute_quality_report
-
     config_dir = pipeline_path.parent if pipeline_path is not None else Path.cwd()
-    src_df, out_df = _read_frames(source, output, config_dict, config_dir, _emit_error)
+    try:
+        table = gate_report_source(config_dict, config_dir, source)
+        src_df = read_report_source(source, config_dict, config_dir, table)
+    except ReportSourceError as exc:
+        _emit_error(own_text(exc), code=exc.code)
+        raise typer.Exit(code=EXIT_INPUT)
+    except Exception as exc:
+        _emit_error(_read_failure_text(source, exc, is_source=True))
+        raise typer.Exit(code=EXIT_INPUT)
+    try:
+        declared = {"tables": config_dict.get("tables")}
+        out_df = read_report_source(output, declared, config_dir, table)
+    except Exception as exc:
+        _emit_error(_read_failure_text(output, exc, is_source=False))
+        raise typer.Exit(code=EXIT_INPUT)
 
     report = compute_quality_report(
         src_df,
