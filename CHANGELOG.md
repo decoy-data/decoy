@@ -9,6 +9,11 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ## [Unreleased]
 
+### Changed
+
+- **`decoy init` joins an ID that is a number in a Parquet file and text in a CSV file.** It writes `read_as_text` in the Parquet source for each whole-number column that it sets to `hash`, so the ID gets the same masked value in both files. Two separate pipelines give it one value too, if both columns have the same namespace and `hash` settings, both runs have the same mask secret, and the ID is spelled the same. `init` uses the column name as the namespace, so give name variants such as `cust_id` and `custId` one namespace. If a related key must stay a number, such as a decimal, no key of that relationship gets the line. The note beside the column says why. `decoy run --duckdb-source` and `mask(data=...)` keep the setting of the source that they replace. If such data holds an ID as a number and the other table holds it as text, `decoy run` and `mask()` warn with `namespace_key_types_differ` and name both columns; hand the ID over as text (`dtype=str`). A Parquet source in a folder such as `tenant=west` gets no extra column from the folder name, in a run that reads the file whole too (decided 2026-12-29). A new scaffold gives such a column other masked values than an older one; a pipeline that you already have does not change. The two golden scaffolds in `tests/fixtures/init_scaffold/` gain the line, its note and its legend line.
+- **The warnings of `mask()` point to the package, not to your line.** A filter on the module of a warning now needs `decoy.api`.
+
 ### Fixed
 
 - **A printed command carries your file, column and table names as one argument.** On Linux and macOS each name is quoted for the shell. On Windows a name of letters, digits, spaces and `._-\/:~()+=,@#[]{}'` is printed, in double quotes where needed, which PowerShell and cmd.exe both read as text. Any other name, and a name that ends in a backslash, is shown as `<your-file>`, `<field>` or `<table>`: type the name yourself. This covers the `Next:` lines of `decoy scan`, `init`, `demo` and the evidence card, and the commands written into a new pipeline file.

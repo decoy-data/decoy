@@ -415,10 +415,10 @@ def _init(
     end to end, then edit the rules to match your data. The wizard is the only interactive
     prompt in the CLI -- every other command is one-shot.
 
-    A key-named column found in two or more csv or parquet files is set to `hash` in one
-    namespace per group, for the files where it is stored as text or as a whole number (one
-    shape per group). A float or timezone-naive timestamp copy of that key gets no `hash` and a
-    note says why; the other copies can still form a group. Check each note.
+    A key-named column in two or more csv or parquet files is set to `hash` in one namespace per
+    group, if it is text or a whole number. A whole-number key of a Parquet file is read as text, as
+    in a csv file (`read_as_text`), unless a related key such as a decimal must stay a number. A
+    float or timezone-naive timestamp copy gets no `hash`; a note says why. Check each note.
     """
     state = setup_output(json_, quiet, verbose)
     given = list(tokens or [])

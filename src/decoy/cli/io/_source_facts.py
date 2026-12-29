@@ -24,6 +24,8 @@ import pyarrow as pa
 
 from decoy._display import Loc
 from decoy._mask_secret import secret_file
+from decoy._safe_messages import name_text
+from decoy._safe_slots import name_refused
 from decoy.cli._sources import parquet_schema, resolved_source_config
 from decoy.cli.io._layout_errors import Label, Phrase
 
@@ -113,6 +115,41 @@ def _snapshot_files(config_dict: dict, base_dir: Path) -> list[tuple[Label, Path
             value = column.get("snapshot_file") if isinstance(column, dict) else None
             if isinstance(value, str) and value and "\x00" not in value:
                 found.append((Phrase.SNAPSHOT_FILE, Path(config_relative(value, base_dir))))
+    return found
+
+
+def split_namespace_warnings(config: dict[str, Any], base_dir: Path) -> list[dict[str, str]]:
+    """One warning for each namespace that a number column and a text column of two tables share,
+    with its code, table and column. Their equal IDs get different masked values. A name that the
+    display rule refuses is left out.
+
+    A CSV source is text, but a table handed to `mask()` or a DuckDB relation in its place can
+    hold the same IDs as numbers. The engine judges the types; nothing is converted here."""
+    from decoy_engine.plan import namespace_type_splits
+    from decoy_engine.reasons.plan import NAMESPACE_KEY_TYPES_DIFFER
+    from decoy_engine.safe_output import SafeText
+
+    found = []
+    for number, text in namespace_type_splits(
+        config, sources=pipeline_source_facts(config, base_dir)
+    ):
+        message = SafeText.literal_template(
+            "column {number_column} of table {number_table} holds numbers and column "
+            "{text_column} of table {text_table} holds text. They share a namespace, but equal "
+            "IDs get different masked values. If they are one ID, supply both as text.",
+            texts={
+                "number_table": name_text(number[0]),
+                "number_column": name_text(number[1]),
+                "text_table": name_text(text[0]),
+                "text_column": name_text(text[1]),
+            },
+        )
+        where = {
+            member: str(name_text(name))
+            for member, name in zip(("table", "column"), number, strict=True)
+            if not name_refused(name)
+        }
+        found.append({"code": str(NAMESPACE_KEY_TYPES_DIFFER), "message": str(message), **where})
     return found
 
 

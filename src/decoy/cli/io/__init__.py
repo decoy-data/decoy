@@ -29,6 +29,7 @@ from decoy.cli._sources import (
     parquet_schema,
     prepared_sources,
     read_source,
+    replaced_source,
     resolve_path,
     resolved_source_config,
     scan_gate_refusals,
@@ -210,7 +211,12 @@ from decoy.cli.io._scratch_leftovers import run_start_line as scratch_run_line
 from decoy.cli.io._side_lock import SideFile as SideFile
 from decoy.cli.io._side_lock import SideFileUnwritable as SideFileUnwritable
 from decoy.cli.io._small_file import UnsafeFileError, read_small_file
-from decoy.cli.io._source_facts import facts_read_once, pipeline_source_facts, source_inputs
+from decoy.cli.io._source_facts import (
+    facts_read_once,
+    pipeline_source_facts,
+    source_inputs,
+    split_namespace_warnings,
+)
 from decoy.cli.io._targets import (
     STREAMING_UNSUPPORTED,
     TARGET_SUFFIX,
@@ -411,6 +417,7 @@ __all__ = [
     "refuse_output_on_input",
     "refuse_unchecked_chunked",
     "relative_outputs",
+    "replaced_source",
     "replaces_final",
     "report_dest",
     "report_detectors",
@@ -438,6 +445,7 @@ __all__ = [
     "side_file_default",
     "side_file_name",
     "source_inputs",
+    "split_namespace_warnings",
     "table_name",
     "table_records",
     "target_format_issues",
