@@ -6,8 +6,8 @@
 The check validates structure and identity, not truth: whether a row's criterion was met
 comes from running the command the row names. It always checks that every template row is
 present once, that each result is ``pass``, ``fail`` or ``accepted-known-limit``, that a
-``pass`` row cites evidence and an ``accepted-known-limit`` row names V2-LOG ids. With
-``--candidate`` the G7 identity must equal the candidate record field for field. With
+``pass`` row cites evidence and an ``accepted-known-limit`` row names V2-LOG ids. The mixed
+job run (row 20) takes no known limit and cites the path of its record. With ``--candidate`` the G7 identity must equal the candidate record field for field. With
 ``--engine-repo`` every ``accepted-known-limit`` cell in the CLI and engine frozen-surface
 maps must be listed by an instance row. ``--release`` adds: no ``fail`` row, a complete
 identity that did not drift from G3 (and G5 for the digest) unless a rerun is recorded,
@@ -26,10 +26,12 @@ import re
 import sys
 from pathlib import Path
 
-ROW_IDS = tuple(str(i) for i in range(1, 20))
+ROW_IDS = tuple(str(i) for i in range(1, 21))
 # Rows whose evidence is a person's check, not a link (no tool reads decoy-web's proof sync
 # or the worker-bootstrap gates today).
 MANUAL_ROWS = frozenset({"12", "14"})
+# Rows that a release needs as `pass`, with the path of a record: a limit cannot stand in for them.
+RECORD_ROWS = frozenset({"20"})
 RESULTS = ("pass", "fail", "accepted-known-limit")
 CANDIDATE_SCHEMA = "decoy-release-candidate/v1"
 IDENTITY_FIELDS = {
@@ -138,6 +140,8 @@ def parse_keys(text: str) -> dict[str, str]:
 def _evidence_ok(row_id: str, evidence: str) -> bool:
     if row_id in MANUAL_ROWS:
         return bool(_DATE.search(evidence) and _HEX_WORD.search(evidence))
+    if row_id in RECORD_ROWS:
+        return bool(_PATH.fullmatch(evidence))
     return any(p.fullmatch(evidence) for p in (_URL, _PATH, _SHA))
 
 
@@ -163,6 +167,8 @@ def check_rows(rows: list[dict[str, str]], release: bool) -> tuple[list[tuple[st
             found.append((step, "readiness_result_invalid"))
         elif result == "pass" and not _evidence_ok(rid, evidence):
             found.append((step, "readiness_evidence_missing"))
+        elif result == "accepted-known-limit" and rid in RECORD_ROWS:
+            found.append((step, "readiness_limit_not_allowed"))
         elif result == "accepted-known-limit":
             ids = _limit_ids(evidence)
             if evidence and all(_LIMIT_ID.fullmatch(i) for i in ids):

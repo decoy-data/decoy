@@ -14,6 +14,16 @@ Status: record
 
 This log keeps the last 30 days. Older entries are behind the tag `docs-history-2026-12`, in [this file at the tag](https://github.com/decoy-data/decoy/blob/docs-history-2026-12/docs/RECENTLY-SHIPPED.md).
 
+## 2026-12-29
+
+- Row SYNTHEA-PRODSIM closed (2026-12-29). The CLI suite has a linked Synthea test set, and tests check masking, generation, `init` and `scan` on it. `scripts/qa/prodsim` runs 18 `decoy run` jobs of mixed sizes alone and then together, and compares each output. It ran on schedule and passed on 2026-12-27 (engine 0.28.23), 2026-12-28 and 2026-12-29 (both engine 0.28.24): 18 of 18 jobs each night, the two jobs under a memory limit included. The release readiness template asks for a pass on the release candidate. Slices: engine #1178, CLI #744, #745, #747, #751 and #752.
+- Row SCAN-SOURCE-TEXT closed (2026-12-29). `decoy scan`, `init`, `fit` and `report integrity` judge a column by the text of the file, so an empty cell or a leading zero no longer hides what a number column holds. `report integrity` ends with 4 for a kept sensitive number column. A fit file holds no value of a column that the detectors flag, unless you pass `--include-values`. For a CSV file this holds when the file is local. Slices: engine #1192, CLI #783.
+- Row PRE-RUN-CHECK closed (2026-12-29). `decoy validate` and the start of `decoy run` count the columns of a local source file that look sensitive and are not proven masked, and the terminal names up to ten of them. `validate` also prints the entries that confirm each named column. They read the first 10,000 rows. Without a `pre_scan` block this only reports. Slices: engine #1194, CLI #783.
+- Row ZIP-STARTER closed (2026-12-29). `decoy init` writes `geo_generalize` for a ZIP column. A cell comes out with its first three digits, or empty when it is not a ZIP code of 5 or 9 digits or when its area is withheld. The run counts the cells that it could not read. The rule works for text and for whole numbers, and it runs in chunks. Slices: engine #1189 and #1191, CLI #783.
+- Row OPTION-VALUES closed (2026-12-29). `decoy validate` and `decoy run` refuse an option value that a strategy or a built-in provider cannot use, and name the option and the valid values: `text_redact` tokens and detector ids, day bounds, `joint_mask` column lists, quoted numbers and yes/no values, `date_shift` formats that cannot write a full date, and `bucket_perturb` formats that are too coarse for their bucket. Every entry point refuses a table list that is no list. The options of a provider that you register yourself are not checked. Slices: engine #1183, #1197 and #1201, CLI #783.
+- Row CHILD-KEY-RULE closed (2026-12-29). A foreign key column whose rule is not the rule of its parent key is refused by `decoy validate` and `decoy run`. The message gives the edit: write `from_parent`, or the rule of the parent key. One case may differ: with `orphan_policy: remap` on the next relationship, the rule of a middle key also masks the orphan keys of the table below, so it can stay when it has no `when:`. Slices: engine #1183 and #1195, CLI #783.
+- Row POST-SCAN-KEPT closed (2026-12-29). The scan after a run reports a sensitive column that stays unmasked as a warning, and an entry under `post_scan`, `dismissed` confirms it. Rows that a `when:` keeps and a kept child key no longer stop the run. A kept child key also gets a notice that its values stay readable; no entry removes it, and it does not stop the run. Slices: engine #1187 and #1201, CLI #783.
+
 ## 2026-12-28
 
 - Row OPTION-KEYS closed (2026-12-28). Decoy refuses a masking option it does not know before the run starts, and names the table and the column. The check covers every built-in mask strategy, nested children and `from_parent`; the options of a custom provider are not checked. Slices: engine #1183 in 0.28.24, CLI #769.
@@ -941,31 +951,6 @@ No row closed. All four are engine merges after the 0.28.5 pin, so each waits on
 Other merges:
 
 - **Engine #845 (2026-11-29, `afc27abb0`):** TEST-SPEED E1 to E2. Two slow test files do their setup once. The proof manifest test drops from about 9 minutes to under 1 on the Linux test machine. The auto-chunk output test drops from about 38 minutes to 19.
-
-## 2026-11-28: C2a project delivery, engine main green, spent census row removed
-
-No row closed. Rows moved:
-
-- CLI delivery (row 61, C2a): CLI #435 makes a project run deliver through the engine's strict stage on POSIX. The run stages its output, binds it, swaps `LATEST` and re-points `current` under one lock. A plain run outside a project uses the same delivery sink without the strict route.
-
-Other merges:
-
-- **Engine #789 (2026-11-28, `e37baf5b5`):** F25 G7-1 (row 58). Reading an S3 or GCS table no longer downloads the whole object. Parquet is read one column chunk per ranged request, and CSV streams in 1 MiB ranges. Each ranged read is pinned to the object version seen at open, so a changed object stops the read with `source_changed`. A GCS object stored gzip-compressed is refused. The memory target was not met: peak growth was 683 MiB against a target under 132 MiB, and the rest is logged for V2.
-- **Engine #828 (2026-11-28, `8414da35c`):** COLUMN-SHAPE-RULE E5. Scan records each column's value shape, and the starter rules and the strategy catalog read it, so a rule is only suggested where the shape fits.
-- **Engine #829 (2026-11-28, `12c7bd2a8`):** PER-COLUMN-ROUTING S0. Moves the chunked oracle step into its own module before per-column routing starts. No behavior change.
-- **Engine #803 (2026-11-28, `7910475ed`):** FPE-CHECKSUM-NATIVE S1. Every route and the wrapper now ask one function whether an FPE checksum scheme can run natively. No behavior change: every scheme still declines as before.
-- **Engine #837 (2026-11-28, `733342ce9`):** date-range sentinel S4. Text masking redacts a date span that a shift pushes past the calendar, and keeps four-digit years when a shifted span prints.
-- **Engine #842 (2026-11-28, `e7e752396`):** date-range sentinel S5b. A plan now refuses fitted date bins that fall outside the sampled year range when it compiles, and every route uses the same live-bin year rule.
-- **Engine #805 (2026-11-28, `9ab6058b3`):** PREFLIGHT-ARROW-PROFILE S1b. The bounded profile of a local, S3 or GCS Parquet source, or of a `pa.Table`, is computed from Arrow without pandas. A time value with nanoseconds, or a date outside years 1 to 9999, no longer makes `profile_source` or `estimate_job_capacity` fail on a valid file.
-- **Engine #843 (2026-11-28, `550791eff`):** RATCHET-BURNDOWN BD-A0. Docs only. A ledger lists every sentry guard with its helper, current count and target floor, so each burndown slice has a signed target.
-- **Engine #846 (2026-11-28):** engine main was red after #812. A validators entry refusal was built with `config_position`, which raises `TypeError` on a config root key (rule S7 from #807). The fix uses `config_root_position` for that one call and adds a regression test.
-- **Engine #847 (2026-11-28):** removes the spent platform-census approval row for `_fdtree.py`. An approval row counts once, so the next raise of that cap needs a fresh row. Row 58 adds it. The cap does not change.
-
-Merges added to the log on 2026-12-04:
-- **CLI #416 (2026-11-28, `e0a8b6dd0`):** PROP-SHIMS: `decoy report diff` refuses a manifest output entry with no `format` (`target_format_unrecorded`) instead of guessing CSV or Parquet from the file suffix.
-- **Engine #807 (2026-11-28, `ecb01f046`):** BUCKET-TOPCODE-NATIVE S1k: array kernel for `bucketize` and `top_code`. Nothing calls it yet.
-- **Engine #812 (2026-11-28, `f388ed82e`):** EXPECT-OFF-ROUTE S2: `expect` validators run on the resident route that was chosen.
-- **Engine #827 (2026-11-28, `eb6c6a986`):** RUN-STREAM: compressed CSV (gzip, bzip2, xz, zip, tar, zstd) gets the lazy CSV backend, and the run result gains an optional `route.sink`.
 
 ## 2026-11-30: engine 0.28.6 repin and scan model evidence (CLI)
 
