@@ -89,6 +89,34 @@ should land elsewhere has three ways out:
 A target or quarantine file that is the same file as a file source of the run is refused
 (`layout.output_path_is_source`). Give the output another path.
 
+The same code refuses these outputs, before the report or output is written, when they would
+replace a protected input. "The pipeline inputs" are:
+
+- the pipeline file
+- its file sources
+- the snapshot files of its generate columns (`snapshot_file`)
+- the key file of a `file:` mask secret (from the YAML or `--mask-secret`)
+
+- `run` and `tokenize`, targets and the quarantine file: the pipeline inputs.
+- `unmask --output` and `detokenize --output`: the input file, the vault and the pipeline inputs.
+  The default `unmask` name is held to the same rule.
+- `report render --output`, and `report show --output` when it writes a report: the evidence file.
+- `report integrity` and `report fidelity --output`: both data files, the policy file and the
+  pipeline inputs. The default report path in a run folder is held to the same rule.
+- `validate compile --output`: the pipeline inputs and the `--profile` file.
+- `fit --output`: the source.
+- `ci check --output` and `--unsafe-debug-log`: the manifest, the drift files, the evidence
+  manifests and the files those record (not in `--context pre-commit`, which skips that check),
+  and the pipeline inputs of each listed pipeline. A symlink as the output is refused first,
+  because a `ci check` output must be a regular file.
+
+When the sources of a pipeline cannot be listed (a source path that cannot be resolved), an
+existing output is not replaced. Give a new file. `ci check` reports on a pipeline that does not
+load and replaces an earlier report as before; it cannot know the sources of that pipeline.
+
+A link, a hard link, `..` and, where the disk ignores letter case, another case name the same file. A new file, or an existing file the command does
+not read, is written as before.
+
 ### Runs that overlap
 
 Two runs of one pipeline may overlap, for example when a scheduled job starts before the last one

@@ -48,14 +48,12 @@ from decoy._safe_messages import (
     checked,
     failure_text,
     loc_text,
-    name_text,
     render,
     token_text,
 )
-from decoy._safe_slots import path_slot
 from decoy.cli import gen
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
-from decoy.cli.io import pipeline_argument, resolve_pipeline
+from decoy.cli.io import Phrase, pipeline_argument, refuse_output_on_input, resolve_pipeline
 from decoy.cli.lang import keep_note
 from decoy.ui.output import OutputMode, emit_error, emit_json, error_context, setup_output
 from decoy.ui.summary import column_draw, column_namespace
@@ -178,6 +176,8 @@ def compile(
         empty_profile_for_no_profile,
         find_first_unique_column,
         render_plan_artifact,
+        text_no_profile_unique,
+        text_profile_unparsed,
     )
 
     state = setup_output(json_, quiet, verbose)
@@ -193,6 +193,8 @@ def compile(
         refusal = config_refusal(exc)
         _simple_error(state, config_path, refusal["message"], code=refusal["code"])
         raise typer.Exit(code=exit_code_for(exc))
+
+    refuse_output_on_input(out, (Phrase.INPUT_FILE, profile_path), pipelines=(config_path,))
 
     # `compile_plan` takes the raw mapping and never runs the schema. Refuse best_effort delivery
     # first: the profile read and the no-profile unique-column check below would otherwise win
@@ -236,7 +238,7 @@ def compile(
         try:
             profile = profile_from_json(profile_path.read_text(encoding="utf-8"))
         except (ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
-            _simple_error(state, config_path, _text_profile_unparsed(profile_path))
+            _simple_error(state, config_path, text_profile_unparsed(profile_path))
             raise typer.Exit(code=EXIT_INPUT) from exc
     else:
         # H2 (reused from cli/plan.py): --no-profile cannot run the
@@ -245,7 +247,7 @@ def compile(
         unique_column = find_first_unique_column(raw)
         if unique_column is not None:
             _simple_error(
-                state, config_path, _text_no_profile_unique(unique_column[0], unique_column[1])
+                state, config_path, text_no_profile_unique(unique_column[0], unique_column[1])
             )
             raise typer.Exit(code=EXIT_INPUT)
         profile = None
@@ -319,19 +321,7 @@ def compile(
         if relationships:
             payload["relationships"] = relationships
         if explain:
-            payload["tables"] = tables_info
-            payload["ordering"] = [
-                {"table": shown(n.table), "columns": [shown(c) for c in n.columns]}
-                for n in plan.ordering
-            ]
-            if generation is not None:
-                payload["generation"] = _shown_generation(generation)
-            payload["honesty_note"] = (
-                "Strategies are declared in the pipeline config by the user. "
-                "compile --explain verifies those declarations; it does not "
-                "guarantee the strategy is correct for the data or that all PII "
-                "is covered. Use decoy scan to inspect source data."
-            )
+            payload |= _explain_payload(tables_info, plan, generation)
         emit_json(state, payload)
         return
 
@@ -350,6 +340,24 @@ def compile(
 
     if out is not None:
         state.console.print(hint("Wrote plan artifact:"), code(str(out)))
+
+
+def _explain_payload(tables_info: list[dict], plan, generation: dict | None) -> dict:
+    """What `--explain` adds to the JSON document."""
+    payload: dict = {}
+    payload["tables"] = tables_info
+    payload["ordering"] = [
+        {"table": shown(n.table), "columns": [shown(c) for c in n.columns]} for n in plan.ordering
+    ]
+    if generation is not None:
+        payload["generation"] = _shown_generation(generation)
+    payload["honesty_note"] = (
+        "Strategies are declared in the pipeline config by the user. "
+        "compile --explain verifies those declarations; it does not "
+        "guarantee the strategy is correct for the data or that all PII "
+        "is covered. Use decoy scan to inspect source data."
+    )
+    return payload
 
 
 def _simple_error(
@@ -683,31 +691,6 @@ def _text_format() -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast("SafeText", SafeText.const("--format must be one of yaml, json."))
-
-
-def _text_profile_unparsed(path: Path) -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    return cast(
-        "SafeText",
-        SafeText.literal_template(
-            "--profile {path} did not parse as a Profile JSON.", paths={"path": path_slot(path)}
-        ),
-    )
-
-
-def _text_no_profile_unique(table: str, column: str) -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    return cast(
-        "SafeText",
-        SafeText.literal_template(
-            "--no-profile is incompatible with cardinality_mode: unique (offending column: "
-            "tables.{table}.columns.{column}). The basic_uniqueness_pre_flight check requires "
-            "profile data; pass --profile <profile.json>, or remove the unique cardinality_mode.",
-            texts={"table": name_text(table), "column": name_text(column)},
-        ),
-    )
 
 
 def _text_artifact_not_written(exc: AtomicWriteError) -> SafeText:

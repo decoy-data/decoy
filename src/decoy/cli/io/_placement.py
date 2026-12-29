@@ -62,7 +62,7 @@ from decoy.cli.io._layout_errors import (
 from decoy.cli.io._run_id import is_run_id
 from decoy.cli.io._run_outputs import OutputKind, RunOutput, replaces_final, run_outputs
 from decoy.cli.io._small_file import UnsafeFileError, read_small_file
-from decoy.cli.io._source_facts import protected_inputs, source_inputs
+from decoy.cli.io._source_facts import protected_inputs
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
@@ -91,6 +91,7 @@ class OutputPlacement:
     inputs: tuple[Path, ...] = ()
     library: Path | None = None
     result_allowlist: bool = False
+    secret_ref: str | None = None
 
     @classmethod
     def fixed(
@@ -551,14 +552,9 @@ def layout_issues(
         written = run_outputs(
             config_dict, placement, config, where, strict=strict, batch=batch_folder(root)
         )
-        clash = resolved_output_collisions(
-            written,
-            protected_inputs(config, config_dict, placement.inputs),
-            placement.library,
-        )
-        on_source = output_over_source(
-            written, source_inputs(config_dict, config.parent, placement.inputs)
-        )
+        protected = protected_inputs(config, config_dict, placement.inputs, placement.secret_ref)
+        clash = resolved_output_collisions(written, protected, placement.library)
+        on_source = output_over_source(written, protected)
         if on_source is not None:
             output, source = on_source
             issues.append(

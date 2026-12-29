@@ -28,6 +28,7 @@ def _sample_placement(scratch: Path):
         sample=5,
         _library=None,
         _sample_dir=scratch,
+        mask_secret=None,
     )
     return output_placement(ctx)  # type: ignore[arg-type]
 

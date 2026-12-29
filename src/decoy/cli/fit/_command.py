@@ -22,6 +22,7 @@ from decoy.cli.fit._args import (
     _build_column_schema,
     _build_typed_frame,
     _FitUsageError,
+    _joint_cell_cap,
     _parse_preserve_dates,
     _parse_rows,
 )
@@ -35,7 +36,7 @@ from decoy.cli.gen import (
     strict_csv,
     unreadable_text,
 )
-from decoy.cli.io import side_file_default
+from decoy.cli.io import Phrase, refuse_output_on_input, side_file_default
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.theme import code, hint, success, warn
 
@@ -288,6 +289,8 @@ def fit(
 
     state = setup_output(json_, quiet, verbose)
 
+    refuse_output_on_input(output, (Phrase.INPUT_FILE, source))
+
     def _emit_error(
         message: SafeText | FallbackText,
         *,
@@ -356,40 +359,14 @@ def fit(
                     ),
                     code="fit_rows_setting_invalid",
                 )
+        cell_cap = _joint_cell_cap(joint_max_cells)
     except _FitUsageError as exc:
         _emit_error(own_text(exc), err_code=exc.code)
         raise typer.Exit(code=EXIT_INPUT)
 
     from decoy_engine import snapshot_joint_warnings
-    from decoy_engine.quality.snapshot import (
-        DEFAULT_CONTINGENCY_TOP_K,
-        MAX_CONTINGENCY_TOP_K,
-        DistributionSnapshotError,
-        check_contingency_top_k,
-    )
 
     from decoy.ui.summary import warning_record
-
-    # The engine owns the bound; the CLI only turns the text into a number for it.
-    cell_cap = DEFAULT_CONTINGENCY_TOP_K
-    if joint_max_cells is not None:
-        # ASCII digits only: int() also takes "1_000", "+30" and non-ASCII digits.
-        text = joint_max_cells.strip()
-        parsed: object = int(text) if text.isascii() and text.isdigit() else joint_max_cells
-        try:
-            check_contingency_top_k(parsed)
-        except DistributionSnapshotError as exc:
-            # Named override: the engine type is a flag validator here, and the owner map's 3
-            # for it is right for a snapshot that fails at run time (24ze G-C1 carries it).
-            _emit_error(
-                SafeText.literal_template(
-                    "--joint-max-cells must be a whole number from 1 to {top}.",
-                    counts={"top": count_slot(MAX_CONTINGENCY_TOP_K)},
-                ),
-                err_code=exc.code,
-            )
-            raise typer.Exit(code=EXIT_INPUT)
-        cell_cap = int(text)
 
     def _unreadable() -> None:
         # No str(exc): a pandas parse error can quote a source cell.

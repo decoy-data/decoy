@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any
 import pyarrow as pa
 
 from decoy._display import Loc
+from decoy._mask_secret import secret_file
 from decoy.cli._sources import parquet_schema, resolved_source_config
 from decoy.cli.io._layout_errors import Label, Phrase
 
@@ -84,10 +85,30 @@ def pipeline_source_facts(
     return build_source_facts(caller=caller)
 
 
+def _snapshot_files(config_dict: dict, base_dir: Path) -> list[tuple[Label, Path]]:
+    """The `snapshot_file` of every generate column that names one. A compile reads them for more
+    than one column type, so the type is not asked."""
+    from decoy_engine.fileaccess import config_relative
+
+    found: list[tuple[Label, Path]] = []
+    tables = config_dict.get("tables")
+    for table in tables if isinstance(tables, list) else []:
+        columns = table.get("generate_columns") if isinstance(table, dict) else None
+        for column in columns if isinstance(columns, list) else []:
+            value = column.get("snapshot_file") if isinstance(column, dict) else None
+            if isinstance(value, str) and value and "\x00" not in value:
+                found.append((Phrase.SNAPSHOT_FILE, Path(config_relative(value, base_dir))))
+    return found
+
+
 def source_inputs(
-    config_dict: dict, base_dir: Path, inputs: tuple[Path, ...] = ()
+    config_dict: dict,
+    base_dir: Path,
+    inputs: tuple[Path, ...] = (),
+    secret_ref: str | None = None,
 ) -> tuple[tuple[Label, Path], ...]:
-    """Every local file source of the run and the `inputs` paths, as `(label, path)`.
+    """Every local file a run reads: file sources, snapshot files, the key file of a `file:`
+    mask secret (`secret_ref` is the flag) and the `inputs` paths, as `(label, path)`.
 
     Source paths come from the CLI's one resolver (`resolved_source_config`), over the engine's
     `FILE_SOURCE_PATH_FIELDS`, so a relative path joins `base_dir` as a run reads it. A remote
@@ -107,16 +128,22 @@ def source_inputs(
                 value = spec.get(field)
                 if isinstance(value, str) and value and "://" not in value and "\x00" not in value:
                     found.append((Loc.of("sources", name, field), Path(resolved[name][field])))
+    found.extend(_snapshot_files(config_dict, base_dir))
+    if (key := secret_file(config_dict, secret_ref)) is not None:
+        found.append((Phrase.KEY_FILE, key))
     found.extend((Phrase.DUCKDB_SOURCE, path) for path in inputs)
     return tuple(found)
 
 
 def protected_inputs(
-    config: Path, config_dict: dict, inputs: tuple[Path, ...] = ()
+    config: Path,
+    config_dict: dict,
+    inputs: tuple[Path, ...] = (),
+    secret_ref: str | None = None,
 ) -> tuple[tuple[Label, Path], ...]:
-    """The pipeline file and the run's sources (`source_inputs`), that no typed side file may be
-    written onto."""
+    """The pipeline file and what the run reads (`source_inputs`), that no output may be written
+    onto."""
     return (
         (Phrase.PIPELINE_FILE, Path(config)),
-        *source_inputs(config_dict, Path(config).parent, inputs),
+        *source_inputs(config_dict, Path(config).parent, inputs, secret_ref),
     )

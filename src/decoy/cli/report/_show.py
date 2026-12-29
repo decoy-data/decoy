@@ -7,7 +7,7 @@ from pathlib import Path
 import typer
 
 from decoy.cli import evidence
-from decoy.cli.io import ReportTarget
+from decoy.cli.io import Phrase, ReportTarget, refuse_output_on_input
 from decoy.cli.report._html import render_html
 from decoy.cli.report._markdown import render_markdown
 from decoy.cli.report._shared import _load_manifest, _write_out, refuse_format
@@ -104,6 +104,7 @@ def _show(
 
     # --format + --output: write file report
     if out is not None:
+        refuse_output_on_input(out, (Phrase.INPUT_FILE, evidence_file))
         fmt = (format_ or "html").lower().strip()
         if fmt not in ("html", "markdown", "md"):
             refuse_format(state, "report show")

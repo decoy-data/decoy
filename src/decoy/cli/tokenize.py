@@ -23,9 +23,11 @@ or a token; both surface counts and column/namespace names only.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import typer
 
@@ -43,6 +45,7 @@ from decoy.cli.io import (
     LayoutError,
     NotDelivered,
     OutputPlacement,
+    Phrase,
     RunLayout,
     TargetFormatError,
     TargetTableMissingError,
@@ -57,6 +60,7 @@ from decoy.cli.io import (
     pipeline_argument,
     quiet_hooks,
     refuse_missing_targets,
+    refuse_output_on_input,
     resolve_pipeline,
     side_file_default,
     write_private_table,
@@ -101,37 +105,7 @@ re-identification map, so keep it off shared storage and out of backups.
 
 See also: decoy detokenize, decoy run, decoy explain tokenize.
 """
-
-DETOKENIZE_EPILOG = """\
-Examples:
-
-  decoy detokenize pipeline.yaml tokenized.csv --vault tokens.db
-    Restore every tokenize column in tokenized.csv from the local vault,
-    writing tokenized.detokenized.csv.
-
-  decoy detokenize pipeline.yaml tokenized.csv --vault tokens.db -o recovered.csv
-    Choose the output path.
-
-  decoy detokenize pipeline.yaml tokenized.csv --vault tokens.db --table accounts
-    Disambiguate when the config tokenizes more than one table.
-
-The config supplies each tokenize column's namespace; the vault supplies the
-reverse mapping. The tokenized file is read in the format tokenize wrote it: the
-table's declared target format when the file is that target, otherwise by its
-extension (.parquet or .pq is Parquet, anything else CSV). The recovered file is
-written as Parquet for Parquet input and CSV otherwise. A missing vault, a vault
-that is not a decoy token vault, or a token that is not in the vault under the
-column's namespace (a wrong vault or wrong namespace) fails closed -- no output is written -- rather than emit a
-value it cannot vouch for. So does a file missing any tokenize column the
-config declares for the table, and an already-existing default output
-(<tokenized>.detokenized.<ext>); pass -o to choose a path deliberately.
-
-The recovered file is cleartext PII. On Linux and macOS it is written
-owner-only (0600), like the vault; on Windows it inherits its folder's permissions. Protect
-any copy you make.
-
-See also: decoy tokenize, decoy explain tokenize.
-"""
+DETOKENIZE_EPILOG = vault_text.DETOKENIZE_EPILOG
 
 
 def tokenize(
@@ -292,7 +266,7 @@ def tokenize(
         if out_dir is not None
         else OutputPlacement(typed=typed)
     )
-    findings = layout_findings(config_path, raw, placement)
+    findings = layout_findings(config_path, raw, replace(placement, secret_ref=mask_secret))
     if findings:
         # The renderer `run` uses: the summary, the first code and every finding.
         refusal = PreRunCheckError.from_findings(findings)
@@ -522,6 +496,13 @@ def detokenize(
         _emit_error(_slot_problem)
         raise typer.Exit(code=EXIT_INPUT)
 
+    refuse_output_on_input(
+        output,
+        (Phrase.INPUT_FILE, tokenized),
+        (Phrase.VAULT, vault),
+        pipelines=(config_path,),
+    )
+
     from decoy_engine import parse_pipeline_config
     from decoy_engine.config import PipelineConfigError
     from decoy_engine.errors import ConfigError
@@ -592,7 +573,7 @@ def detokenize(
     # only in final extension (a.csv / a.tsv) or a re-run would silently clobber
     # recovered PII. An explicit --output is the operator's deliberate choice.
     if output is None and out_path.exists():
-        _emit_error(vault_text.detokenize_output_exists(out_path))
+        _emit_error(vault_text.detokenize_output_exists())
         raise typer.Exit(code=EXIT_INPUT)
 
     columns = list(iter_tokenize_columns(config_dict, target_table))
@@ -636,43 +617,7 @@ def detokenize(
         _emit_error(coded_failure(exc))
         raise typer.Exit(code=EXIT_INPUT)
 
-    entries: list[dict] = []
-    # Reverse everything first; write nothing until every requested token
-    # resolves. A single miss means a wrong vault, wrong namespace, or a value
-    # that was never tokenized -- fail closed rather than emit a column that is
-    # part recovered, part surrogate.
-    misses: list[tuple[str, int, str]] = []
-    recovered: dict[str, list] = {}
-    try:
-        for col, ns in columns:
-            col_miss = 0
-            reversed_count = 0
-            out_values: list = []
-            for value in df[col].tolist():
-                if pd.isna(value):
-                    out_values.append(value)  # null preserved; nothing to reverse
-                    continue
-                plaintext = token_vault.reverse(ns, value)
-                if plaintext is None:
-                    col_miss += 1
-                    out_values.append(value)
-                else:
-                    reversed_count += 1
-                    out_values.append(plaintext)
-            recovered[col] = out_values
-            if col_miss:
-                misses.append((col, col_miss, ns))
-            entries.append(
-                {
-                    "column": col,
-                    "namespace": ns,
-                    "status": "reversed" if col_miss == 0 else "miss",
-                    "reversed": reversed_count,
-                    "misses": col_miss,
-                }
-            )
-    finally:
-        token_vault.close()
+    recovered, misses, entries = _reverse_columns(token_vault, df, columns, pd.isna)
 
     if misses:
         _emit_error(vault_text.detokenize_misses(misses))
@@ -714,3 +659,52 @@ def detokenize(
     total_reversed = sum(e.get("reversed", 0) for e in entries)
     state.console.print(success("OK"), code(str(out_path)))
     state.console.print(f"  {len(entries)} column(s) reversed, {total_reversed} value(s).")
+
+
+def _reverse_columns(
+    token_vault: LocalTokenVault,
+    df: Mapping[str, Any],
+    columns: list[tuple[str, str]],
+    is_null: Callable[[object], bool],
+) -> tuple[dict[str, list], list[tuple[str, int, str]], list[dict]]:
+    """The plaintext of every tokenize column, the misses and the report entries. Closes the
+    vault."""
+    entries: list[dict] = []
+    # Reverse everything first; write nothing until every requested token
+    # resolves. A single miss means a wrong vault, wrong namespace, or a value
+    # that was never tokenized -- fail closed rather than emit a column that is
+    # part recovered, part surrogate.
+    misses: list[tuple[str, int, str]] = []
+    recovered: dict[str, list] = {}
+    try:
+        for col, ns in columns:
+            col_miss = 0
+            reversed_count = 0
+            out_values: list = []
+            for value in df[col].tolist():
+                if is_null(value):
+                    out_values.append(value)  # null preserved; nothing to reverse
+                    continue
+                plaintext = token_vault.reverse(ns, value)
+                if plaintext is None:
+                    col_miss += 1
+                    out_values.append(value)
+                else:
+                    reversed_count += 1
+                    out_values.append(plaintext)
+            recovered[col] = out_values
+            if col_miss:
+                misses.append((col, col_miss, ns))
+            entries.append(
+                {
+                    "column": col,
+                    "namespace": ns,
+                    "status": "reversed" if col_miss == 0 else "miss",
+                    "reversed": reversed_count,
+                    "misses": col_miss,
+                }
+            )
+    finally:
+        token_vault.close()
+
+    return recovered, misses, entries
