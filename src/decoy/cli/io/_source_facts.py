@@ -16,7 +16,7 @@ The sentry `tests/sentry/io_policy/test_source_facts_single_builder.py` bans any
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Mapping, MutableMapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -87,6 +87,33 @@ def pipeline_source_facts(
             if schema is not None:
                 caller[table] = schema
     return build_source_facts(caller=caller)
+
+
+def take_number_readings(
+    exact: MutableMapping[str, Any],
+    read_typed: Callable[[], Mapping[str, Any]],
+    config_dict: Mapping[str, Any],
+    table: str,
+) -> MutableMapping[str, Any]:
+    """`exact` with the number reading of each declared column of `table` that is not `string`,
+    where that reading drops no cell and keeps every digit. `read_typed` is called only for one."""
+    columns = [
+        column["name"]
+        for entry in config_dict.get("tables") or []
+        if isinstance(entry, dict) and entry.get("name") == table
+        for column in entry.get("columns") or []
+        if isinstance(column, dict)
+        and column.get("logical_type") not in (None, "string")
+        and column.get("name") in exact
+    ]
+    typed = read_typed() if columns else None
+    for name in columns:
+        numbers = typed[name]
+        # A float holds every whole number only below 2**53.
+        rounded = numbers.dtype.kind == "f" and bool((numbers.abs() >= 2**53).any())
+        if not rounded and exact[name].isna().equals(numbers.isna()):
+            exact[name] = numbers
+    return exact
 
 
 def facts_read_once(base_dir: Path, *, staged: Collection[str] = ()) -> SourceFactsReader:

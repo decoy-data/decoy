@@ -485,7 +485,7 @@ def read_report_source(
     if as_text:
         return read_csv_frame(name, declared, config_dir, dtype=str)
     # A declared column keeps only an empty field empty; a number column may then read as one.
-    from decoy.cli.report._integrity import take_number_readings
+    from decoy.cli.io._source_facts import take_number_readings
 
     exact = read_csv_frame(name, declared, config_dir, dtype=None)
     return take_number_readings(
