@@ -403,3 +403,119 @@ def test_another_name_for_the_source_is_refused_without_a_run(
     monkeypatch.chdir(tmp_path)
     (tmp_path / "in.csv").write_text(SOURCE, encoding="utf-8")
     _refused(tmp_path, ["fit", "in.csv"], _spelling(tmp_path, "in.csv", kind))
+
+
+def _key_file(work: Path) -> Path:
+    key = work / "mask.key"
+    key.write_bytes(b"k" * 40)
+    key.chmod(0o600)
+    return key
+
+
+def _edit(path: Path, change) -> None:
+    config = yaml.safe_load(path.read_text(encoding="utf-8"))
+    change(config)
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+
+def _set_secret(work: Path, name: str, ref: str | None) -> None:
+    def change(config: dict) -> None:
+        config["global_settings"].pop("mask_secret_ref")
+        if ref is not None:
+            config["global_settings"]["mask_secret_ref"] = ref
+
+    _edit(work / name, change)
+
+
+def _refused_run(work: Path, args: list[str], *kept: Path) -> str:
+    before = {path: path.read_bytes() for path in kept}
+    result = runner.invoke(app, args)
+    assert result.exit_code == EXIT_INPUT, result.output
+    flat = "".join(result.output.split())
+    assert CODE in flat, result.output
+    assert {path: path.read_bytes() for path in kept} == before
+    return flat
+
+
+@pytest.mark.parametrize("given", ["yaml", "flag"])
+def test_unmask_keeps_the_key_file(work: Path, given: str) -> None:
+    key = _key_file(work)
+    _set_secret(work, "p.yaml", f"file:{key}" if given == "yaml" else None)
+    flag = [] if given == "yaml" else ["--mask-secret", f"file:{key}"]
+    shown = _refused_run(work, [*UNMASK, *flag, "--output", "mask.key"], key)
+    assert "maskkeyfile" in shown
+
+
+def test_detokenize_keeps_the_key_file(work: Path) -> None:
+    key = _key_file(work)
+    _set_secret(work, "t.yaml", f"file:{key}")
+    _refused_run(work, [*DETOK, "--output", "mask.key"], key)
+
+
+@pytest.mark.parametrize("given", ["yaml", "flag"])
+@pytest.mark.parametrize("command", ["run", "tokenize"])
+def test_a_target_that_is_the_key_file_is_refused(work: Path, command: str, given: str) -> None:
+    key = _key_file(work)
+    name = "p.yaml" if command == "run" else "t.yaml"
+    _set_secret(work, name, f"file:{key}" if given == "yaml" else None)
+    _edit(work / name, lambda c: c["targets"]["a"].update(path=str(key)))
+    args = [command, name] + (["--vault", "new.db"] if command == "tokenize" else [])
+    args += [] if given == "yaml" else ["--mask-secret", f"file:{key}"]
+    _refused_run(work, args, key)
+
+
+@pytest.mark.parametrize("command", ["run", "tokenize"])
+def test_a_target_that_is_the_loaded_pipeline_is_refused(work: Path, command: str) -> None:
+    name = "p.yaml" if command == "run" else "t.yaml"
+    _edit(work / name, lambda c: c["targets"]["a"].update(path=name))
+    args = [command, name, "--out-dir", "."]
+    args += ["--vault", "new.db"] if command == "tokenize" else []
+    _refused_run(work, args, work / name)
+
+
+def test_compile_keeps_a_snapshot_file_it_reads(work: Path) -> None:
+    _ok("fit", "in.csv", "--output", "snap.json")
+    config = {
+        "version": 2,
+        "global_settings": {"seed": 3},
+        "tables": [
+            {
+                "name": "g",
+                "row_count": 3,
+                "generate_columns": [
+                    {"name": "email", "type": "statistical", "snapshot_file": "snap.json"}
+                ],
+            }
+        ],
+        "targets": {"g": {"type": "file", "format": "csv", "path": "gen.csv"}},
+    }
+    (work / "g.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
+    _ok("validate", "compile", "g.yaml", "--output", "plan.yaml")
+    _refused(work, ["validate", "compile", "g.yaml"], "snap.json")
+
+
+@pytest.mark.parametrize("flag", ["--output", "--unsafe-debug-log"])
+@pytest.mark.parametrize("name", ["masked.csv", "in.csv", "p.yaml"])
+def test_ci_check_keeps_a_file_an_evidence_check_hashes(work: Path, flag: str, name: str) -> None:
+    (work / ".decoy-ci.yaml").write_text(
+        "schema_version: decoy-ci/v1\nchecks: {evidence: [{id: e, manifest: ev.json}]}\n",
+        encoding="utf-8",
+    )
+    _refused_run(work, [*CI[:2], "--context", "ci", flag, name], work / name)
+
+
+@pytest.mark.parametrize("mode", ["--json", "--quiet"])
+def test_report_show_that_writes_nothing_is_not_refused(work: Path, mode: str) -> None:
+    before = _tree(work)
+    result = runner.invoke(app, ["report", "show", "ev.json", mode, "--output", "ev.json"])
+    assert result.exit_code == EXIT_OK, result.output
+    assert _tree(work) == before
+
+
+def test_an_existing_default_detokenize_output_is_refused_without_its_path(work: Path) -> None:
+    (work / "tok.detokenized.csv").write_text("kept\\n", encoding="utf-8")
+    result = runner.invoke(app, DETOK)
+    assert result.exit_code == EXIT_INPUT, result.output
+    flat = "".join(result.output.split())
+    assert "detokenize_output_exists" in flat
+    assert str(work) not in flat and "tok.detokenized.csv" not in flat
