@@ -54,6 +54,7 @@ CREATED_IN = {
     "exception-context": "B2",
     "private-file-sinks": "X7c-S3",
     "engine-reason-code-copies": "GEN-CLI-C2",
+    "code-health": "CODE-HEALTH",
     "module-size": "LAYOUT-C2",
     "package-fanout": "LAYOUT-C2",
     "import-layers": "LAYOUT-C3",
