@@ -484,7 +484,7 @@ def _no_constant(name: str) -> Any:
     raise ValueError(f"{name} is not JSON")
 
 
-def read_manifest(path: Path, project: Path | None = None, seen: Any = id) -> dict[str, Any]:
+def read_manifest(path: Path, project: Path | None = None, seen: Callable = id) -> dict[str, Any]:
     """The one way a manifest file is read: parsed, checked by `check_manifest`, and every
     stored file path sent through `resolve_manifest_path` and on to `seen` (`project` is `--project`).
 

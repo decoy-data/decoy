@@ -23,6 +23,7 @@ or a token; both surface counts and column/namespace names only.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
@@ -661,7 +662,10 @@ def detokenize(
 
 
 def _reverse_columns(
-    token_vault: LocalTokenVault, df: Any, columns: list[tuple[str, str]], is_null: Any
+    token_vault: LocalTokenVault,
+    df: Mapping[str, Any],
+    columns: list[tuple[str, str]],
+    is_null: Callable[[object], bool],
 ) -> tuple[dict[str, list], list[tuple[str, int, str]], list[dict]]:
     """The plaintext of every tokenize column, the misses and the report entries. Closes the
     vault."""

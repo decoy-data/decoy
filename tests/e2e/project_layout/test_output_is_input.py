@@ -483,7 +483,7 @@ def test_compile_keeps_a_snapshot_file_it_reads(work: Path) -> None:
                 "name": "g",
                 "row_count": 3,
                 "generate_columns": [
-                    {"name": "email", "type": "statistical", "snapshot_file": "snap.json"}
+                    {"name": "card", "type": "statistical", "snapshot_file": "snap.json"}
                 ],
             }
         ],
@@ -498,7 +498,8 @@ def test_compile_keeps_a_snapshot_file_it_reads(work: Path) -> None:
 @pytest.mark.parametrize("name", ["masked.csv", "in.csv", "p.yaml"])
 def test_ci_check_keeps_a_file_an_evidence_check_hashes(work: Path, flag: str, name: str) -> None:
     (work / ".decoy-ci.yaml").write_text(
-        "schema_version: decoy-ci/v1\nchecks: {evidence: [{id: e, manifest: ev.json}]}\n",
+        "schema_version: decoy-ci/v1\npipelines: [{id: a, path: t.yaml}]\n"
+        "checks: {evidence: [{id: e, manifest: ev.json}]}\n",
         encoding="utf-8",
     )
     _refused_run(work, [*CI[:2], "--context", "ci", flag, name], work / name)
