@@ -19,6 +19,7 @@ carries only the verify side, in `decoy.distribution`.
 | `install/install.ps1`      | Windows installer (gated off this cycle; not shipped -- kept corrected for re-enablement) |
 | `install/uninstall.sh`     | POSIX uninstaller                                                 |
 | `smoke_install.py`         | end-to-end acceptance smoke                                       |
+| `signed_checks.py`         | INST-07, 09 and 15 on test copies with a throwaway key            |
 | `smoke_dp.py`              | the check that a private fit runs in the finished bundle          |
 | `channel_document.py`      | the live update channel: the one reader, the prior rule, the served files |
 | `release_evidence.py`      | the sign-inputs and evidence formats one release run hands to the next |

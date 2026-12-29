@@ -149,22 +149,39 @@ The two scripts are not executable files; run them through Python.
      version and help, a successful `upgrade --force` redownload and a successful repeat scan.
    - INST-04: remove the signature sidecar the installer selects on that host.
    - INST-17 replays the dependent install cells.
-4. Plan the isolated QA fixtures before G5. Record their versions, freshness windows, serials, target bundles
-   and endpoints before G3. The owner-approved workflow needs a supported fixture-signing path for any
-   release-key signatures. Hold the freeze if that path is missing. Keep fixture bytes outside the candidate
-   manifest and publication.
-   - INST-07: install a verified earlier bundle, upgrade to the G5 candidate so the earlier runtime is
-     retained, pin back offline, then upgrade to the candidate and verify each active version.
-   - INST-09: use a fresh signed document with a valid freshness window and serial for that disposable
-     home, listing a yanked version above the floor and absent locally. Check exit 3, unchanged runtime and
-     zero artifact fetches after the verified document. The CLI returns `upgrade_install_failed` for a
-     yanked version, and the checklist requires that diagnostic. Run a control with the same version removed
-     from the signed yank list; only the control reaches the artifact fetch.
-   - INST-15: use a valid newer-version document on an isolated trusted HTTPS endpoint, an interactive
-     terminal and fresh cadence state for each notice and suppression cell.
+4. INST-07, INST-09 and INST-15 need a signed version document that no release run makes as a test. Run
+   them with `packaging_tools.signed_checks`, from the candidate's checkout, on each launch platform, with the
+   candidate bundle and an earlier verified bundle (each with its `.sig` beside it):
 
-   Hold G6 if a required fixture is unavailable or a cell fails. Record a pass for each applicable RC cell
-   before G7.
+   ```bash
+   python -m packaging_tools.signed_checks inst07 --previous OLD.tar.gz --bundle NEW.tar.gz --record inst07.json
+   python -m packaging_tools.signed_checks inst09 --previous OLD.tar.gz --bundle NEW.tar.gz --record inst09.json
+   python -m packaging_tools.signed_checks inst15 --previous OLD.tar.gz --bundle NEW.tar.gz --record inst15.json
+   ```
+
+   Both inputs must be signed by the committed release key (`--pubkey` and `--previous-pubkey` name another
+   key). The run makes a copy of each that pins a throwaway key, and refuses a copy whose manifest differs from
+   the input in any file but the pinned key. It installs the copy with the installer into a temporary home and
+   serves the document from a loopback HTTPS endpoint that the installed runtime trusts through
+   `SSL_CERT_FILE`. Exit 0 and `"result": "pass"` in the record file are the pass. Attach the record to the QA
+   record. The copies are not a release: the private key is not saved, the run folder is removed on every exit
+   (`kill -9` leaves the folder), and shipped clients and the release-set check refuse them.
+
+   | Command | What a pass proves |
+   |---|---|
+   | `inst07` (INST-07) | the earlier version installs, upgrades to the candidate, pins back with the endpoint off and upgrades again; each step shows the expected active version |
+   | `inst09` (INST-09) | a withdrawn version that is not installed is refused with exit 3 and `upgrade_install_failed`, with no bundle request and no change; with the version taken off the list, it installs |
+   | `inst15` (INST-15) | in a terminal, the candidate prints one notice on stderr and sends only the `Host`, `User-Agent`, `Accept-Encoding` and `Connection` headers; `--no-update-check` and `DECOY_NO_UPDATE_CHECK=1` send nothing; the earlier version announces the candidate and takes it |
+
+   To see a check fail, add `--fault bad-signature`, `expired`, `old-serial`, `withdrawn` (`inst07`, `inst15`)
+   or `not-withdrawn` (`inst09`).
+
+   These checks do not prove that the release key signs what the shipped pin accepts, or that the real update
+   endpoint and download host work. The candidate checks (step 1 and INST-12) and the
+   [published smoke](#published-smoke) cover those after the release exists.
+
+   Hold G6 if an earlier verified bundle is unavailable or a cell fails. Record a pass for each applicable RC
+   cell before G7.
 5. GEN-05 on the Linux x86_64 bundle is the step `dp_fit` of the smoke in step 1. Cite its smoke-log row in
    the QA record. BLD-06 also runs the wheel runbook
    (`docs/release/fresh-install-smoke.md`) from the G3 SHA. Keep its wheel evidence in the dated QA record.
