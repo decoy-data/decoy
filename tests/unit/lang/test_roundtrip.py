@@ -294,6 +294,26 @@ def test_shapes_print_and_round_trip() -> None:
     assert [typed(sorted_items(c)) for c in compiled] == [typed(sorted_items(c)) for c in expected]
 
 
+def test_a_kept_column_with_a_type_round_trips() -> None:
+    kept = {**_number("age", "integer", _INTEGER), "strategy": "passthrough"}
+    kept.pop("provider_config", None)
+    config = _config([kept, {"name": "id", "strategy": "passthrough"}])
+    text = convert_config(config)
+    assert "age as integer : passthrough" in _squashed(text)
+    assert "keep id" in text
+    assert format_text(text) == text
+    assert _model(compile_text(text).config) == _model(config)
+
+
+def test_a_kept_column_with_a_contract_that_as_cannot_say_keeps_its_options() -> None:
+    kept = {**_number("age", "integer", _INTEGER, error_policy="null"), "strategy": "passthrough"}
+    kept.pop("provider_config", None)
+    config = _config([kept])
+    text = convert_config(config)
+    assert " as " not in text and "error_policy" in text
+    assert _model(compile_text(text).config) == _model(config)
+
+
 def sorted_items(column: dict[str, Any]) -> dict[str, Any]:
     """The column with keys in one order, so the comparison is on values and their types."""
     return {key: column[key] for key in sorted(column)}

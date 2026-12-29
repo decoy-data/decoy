@@ -44,6 +44,7 @@ if TYPE_CHECKING:
     from decoy_engine.subset import SubsetError
 
     from decoy.cli.io import OutputPlacement
+    from decoy.cli.io._source_facts import SourceFactsReader
 
 
 class GateRoute(Enum):
@@ -343,7 +344,10 @@ def validated_or_findings(
 
 
 def _run_config_base(
-    raw: dict[str, Any], config_path: Path, placement: OutputPlacement | None = None
+    raw: dict[str, Any],
+    config_path: Path,
+    placement: OutputPlacement | None = None,
+    facts: SourceFactsReader | None = None,
 ) -> tuple[dict[str, Any] | None, tuple[str, ...], list[GateFinding]]:
     """The config layer: schema validation, the profile-free plan-compile checks, the
     target-overwrite advisory, the target format contradictions (`target_format_issues`, the
@@ -355,11 +359,11 @@ def _run_config_base(
     caller short-circuits (compile and preflight both need a valid config).
     """
     from decoy_engine.plan import PlanCompileError
-    from decoy_engine.safe_output import SafeText
     from decoy_engine.subset import SubsetError, split_subset_config
 
     from decoy.cli.gate._config_rules import (
         cloud_endpoint_findings,
+        overwrite_findings,
         secret_ref_findings,
         unknown_strategy_findings,
     )
@@ -384,7 +388,9 @@ def _run_config_base(
         return None, (), unknown
 
     try:
-        checks_run = run_config_only_checks(raw, base_dir=config_path.parent, validated=validated)
+        checks_run = run_config_only_checks(
+            raw, base_dir=config_path.parent, validated=validated, facts=facts
+        )
     except PlanCompileError as exc:
         err_code, message, extra = _plan_error_fields(exc, raw)
         # The direct command has never carried a config-layer location (a frozen contract): the
@@ -410,7 +416,7 @@ def _run_config_base(
     except SubsetError as exc:
         return None, (), [_subset_finding("config", exc, raw)]
 
-    from decoy.cli.io import fixed_target_overwrites, target_format_issues
+    from decoy.cli.io import target_format_issues
     from decoy.cli.preflight import _check_target_overwrite, _PreflightAccumulator
 
     advisory = _PreflightAccumulator()
@@ -433,21 +439,7 @@ def _run_config_base(
         return None, (), findings + layout
     # A fixed --out-dir is overwritten in place, so each existing relative target is advised.
     if placement.kind == "fixed" and placement.directory is not None:
-        findings.extend(
-            GateFinding(
-                "config",
-                "warning",
-                Loc.of("target", table, "would_overwrite"),
-                cast(
-                    "SafeText",
-                    SafeText.const(
-                        "Output target already exists in --out-dir and would be overwritten."
-                    ),
-                ),
-                location,
-            )
-            for table, location in fixed_target_overwrites(raw, placement.directory.resolve())
-        )
+        findings.extend(overwrite_findings(raw, placement.directory))
     return validated, tuple(checks_run), findings
 
 
@@ -455,7 +447,7 @@ def _run_compile_layer(
     raw: dict[str, Any],
     config_dir: Path,
     validated: dict[str, Any],
-    staged: Collection[str] = (),
+    facts: SourceFactsReader | None = None,
 ) -> list[GateFinding]:
     """The compile layer: a no-profile compile and its plan-compile checks,
     composed from the same helpers `validate compile --no-profile` uses (the
@@ -466,8 +458,8 @@ def _run_compile_layer(
     any plan-compile warnings). Never raises on a compile error -- the gate runs
     all layers and aggregates rather than short-circuiting here.
 
-    The compile gets the footer schema of each local Parquet source (`pipeline_source_facts`),
-    so a typed column needs no declaration. A table in `staged` is a placeholder and gets none.
+    The compile gets the footer schema of each local Parquet source (`facts_read_once`),
+    so a typed column needs no declaration.
     """
     from decoy_engine import __version__ as engine_version
     from decoy_engine.plan import PlanCompileError
@@ -519,7 +511,7 @@ def _run_compile_layer(
             decoy_engine_version=engine_version,
             no_profile=True,
             base_dir=config_dir,
-            staged=staged,
+            facts=facts,
             validated=validated,
         )
     except PlanCompileError as exc:
@@ -679,18 +671,21 @@ def run_static_gate(
 ) -> StaticGate:
     """The config layer, short-circuiting on failure, then the compile layer.
 
-    Neither layer reads a source row. The compile layer reads the footer of each local Parquet
-    source for its schema (a table in `staged` is a placeholder and is skipped), and preflight
-    does the rest of the source checks, so a caller can run this before any source is staged or
+    Neither layer reads a source row. Together they read the footer of each local Parquet source
+    once, for its schema (a table in `staged` is a placeholder and is skipped), and preflight does
+    the rest of the source checks, so a caller can run this before any source is staged or
     acquired. `run_gate_on_config` calls it, so there is one ordering."""
-    config, checks_run, config_findings = _run_config_base(raw, config_path, placement)
+    from decoy.cli.io import facts_read_once
+
+    facts = facts_read_once(config_path.parent, staged=staged)
+    config, checks_run, config_findings = _run_config_base(raw, config_path, placement, facts)
     if config is None:
         return StaticGate(None, (), config_findings, [])
     return StaticGate(
         config,
         checks_run,
         config_findings,
-        _run_compile_layer(raw, config_path.parent, config, staged),
+        _run_compile_layer(raw, config_path.parent, config, facts),
     )
 
 

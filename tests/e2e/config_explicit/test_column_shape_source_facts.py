@@ -29,6 +29,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from tests.csv_sources import file_source
+from tests.engine_capability import checks_source_types
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 
 pytestmark = pytest.mark.usefixtures("mask_secret")
@@ -468,3 +469,40 @@ def test_bucketize_on_zero_row_float_parquet(tmp_path: Path) -> None:
     chunked = runner.invoke(app, ["run", str(cfg), "--chunked", "--json"])
     assert chunked.exit_code == 0, chunked.output
     assert out.num_rows == 0
+
+
+def test_a_file_named_like_the_staged_table_is_not_read(tmp_path: Path) -> None:
+    """A `--duckdb-source` table has a placeholder until it is staged. A file beside the config
+    with the same name says nothing about it."""
+    _parquet(tmp_path / "staged.parquet", {"age": pa.array(["x"]), "note": pa.array(["y"])})
+    db = tmp_path / "in.duckdb"
+    with duckdb.connect(str(db)) as con:
+        con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1, 'a'), (2, 'b')) v(age, note)")
+    cols = [
+        {"name": "age", "strategy": "passthrough"},
+        {"name": "note", "strategy": "redact", "when": "age == 1"},
+    ]
+    cfg = _config(tmp_path, {"t": (tmp_path / "staged.parquet", "parquet", cols)})
+    result = runner.invoke(app, ["run", str(cfg), "--duckdb-source", f"t={db}", "--json"])
+    assert result.exit_code == 0, _code(result)
+    out = _out(tmp_path)
+    assert out["age"].to_pylist() == [1, 2]
+    assert out["note"].to_pylist()[0] != "a" and out["note"].to_pylist()[1] == "b"
+
+
+@checks_source_types
+def test_a_time_column_gets_no_advice_that_cannot_help(tmp_path: Path) -> None:
+    """No literal matches a time, so neither quotes nor a declared type repair the condition."""
+    path = _parquet(
+        tmp_path / "t.parquet", {"t": pa.array([dt.time(1)], pa.time64("us")), "s": pa.array(["a"])}
+    )
+    cols = [
+        {"name": "t", "strategy": "passthrough"},
+        {"name": "s", "strategy": "redact", "when": "t != 'q'"},
+    ]
+    cfg = _config(tmp_path, {"t": (path, "parquet", cols)})
+    result = runner.invoke(app, ["validate", str(cfg)])
+    said = " ".join(result.output.split())
+    assert result.exit_code != 0
+    assert "A when: condition compares" in said and "It compares column 't'." in said
+    assert "quotes" not in said and "as integer" not in said
