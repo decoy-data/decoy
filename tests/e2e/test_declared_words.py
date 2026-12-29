@@ -217,3 +217,73 @@ def test_report_integrity_counts_a_word_as_a_value_for_the_detectors(tmp_path: P
     found = json.loads(result.output)["report"]["residual_pii"]
     (column,) = [row for row in found if (row["column"], row["detector_id"]) == ("v", "ssn")]
     assert round(column["match_rate"], 2) == 0.67, column
+
+
+def _integrity(folder: Path, output: str, column: dict[str, Any], source: str) -> dict[str, Any]:
+    """The policy finding of `report integrity` on `v` for these two files."""
+    _keyed_config(folder, {"name": "v", "strategy": "passthrough", **column})
+    (folder / "in.csv").write_text(f"id,ssn,v\n{source}")
+    (folder / "out.csv").write_text(f"id,ssn,v\n{output}")
+    args = ["report", "integrity", "out.csv", "--source", "in.csv", "--config", "p.yaml", "--json"]
+    result = CliRunner().invoke(app, args)
+    checked = json.loads(result.stdout)["report"]["policy_validation"]
+    (found,) = [row for row in checked if row["column"] == "v"]
+    return found
+
+
+DATE = {"logical_type": "date", "parse_format": {"id": "date/iso8601/v1"}}
+
+
+@pytest.mark.parametrize(("column", "cell"), [(INTEGER, "40"), (DATE, "2024-01-05")])
+def test_a_word_in_the_output_is_not_an_empty_cell(
+    column: dict[str, Any], cell: str, tmp_path: Path
+) -> None:
+    source = f"1,x,{cell}\n2,y,\n"
+    same = _integrity(tmp_path, source, column, source)
+    assert same["bytes_identical"] is True, same
+    found = _integrity(tmp_path, f"1,x,{cell}\n2,y,NA\n", column, source)
+    assert found["bytes_identical"] is False, found
+
+
+def test_an_empty_cell_beside_a_leading_zero_is_still_the_same_number(tmp_path: Path) -> None:
+    found = _integrity(tmp_path, "1,x,7\n2,y,\n", INTEGER, "1,x,007\n2,y,\n")
+    assert found["bytes_identical"] is True, found
+
+
+@pytest.mark.parametrize("declared", [None, {"type": "s3", "format": "csv"}])
+def test_the_chosen_table_is_read_by_its_columns_without_a_local_source(
+    declared: dict[str, str] | None, tmp_path: Path
+) -> None:
+    config = _keyed_config(tmp_path)
+    loaded = yaml.safe_load(config.read_text("utf-8"))
+    del loaded["sources"]["t"]
+    if declared:
+        loaded["sources"]["t"] = {**declared, "bucket": "b", "path": "in.csv"}
+    config.write_text(yaml.safe_dump(loaded), "utf-8")
+    for name in ("before.csv", "after.csv"):
+        (tmp_path / name).write_text("id,ssn,v\n1,x,NA\n2,y,null\n3,z,\n")
+    args = ["after.csv", "--config", "p.yaml", "--json"]
+    integrity = CliRunner().invoke(app, ["report", "integrity", "--source", "before.csv", *args])
+    checked = json.loads(integrity.stdout)["report"]["policy_validation"]
+    (words,) = [row for row in checked if row["column"] == "v"]
+    assert (words["source_distinct"], words["output_distinct"]) == (2, 2), words
+    fidelity = CliRunner().invoke(app, ["report", "fidelity", "before.csv", *args])
+    marginal = json.loads(fidelity.stdout)["marginal"]
+    (column,) = [c for c in marginal["columns"] if c["column"] == "v"]
+    assert column["method"] == "tvd" and column["similarity"] == 1.0, column
+
+
+def test_report_diff_counts_a_word_of_a_written_file_as_a_value(tmp_path: Path) -> None:
+    """A run writes only an empty field for an empty cell, so `NA` in its output is a value."""
+    for run, word in (("a", "NA"), ("b", "")):
+        folder = tmp_path / run
+        folder.mkdir()
+        config = _keyed_config(folder)
+        (folder / "in.csv").write_text(f"id,ssn,v\n1,123456789,{word}\n2,987654321,x\n")
+        args = ["run", str(config), "--no-native", "--evidence-out", str(folder / "e.json")]
+        done = CliRunner().invoke(app, args)
+        assert done.exit_code == 0, done.output
+    result = CliRunner().invoke(app, ["report", "diff", "a/e.json", "b/e.json", "--json"])
+    (table,) = json.loads(result.stdout)["table_deltas"]
+    (column,) = [delta for delta in table["column_deltas"] if delta["column"] == "v"]
+    assert column["null_count_delta"] == 1 and column["unique_count_delta"] == -1, column
