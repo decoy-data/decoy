@@ -27,6 +27,7 @@ config = {{
     "version": 2,
     "global_settings": {{"mask_secret_ref": "env:DECOY_MASK_SECRET"}},
     "tables": [{{"name": n, "columns": [{{"name": "cust_id", **keyed}}]}} for n in ("a", "b")],
+    "targets": {{n: {{"type": "file", "format": "csv", "path": f"{{n}}.csv"}} for n in ("a", "b")}},
 }}
 if {broken}:
     real = decoy.api._native_gate.pre_execution_gate
@@ -34,6 +35,7 @@ if {broken}:
         real(**k), warn_message="the companion is broken"
     )
     config["tables"].pop()
+    config["targets"].pop("b")
     decoy.mask({{"a": pd.DataFrame({{"cust_id": [{cell}]}})}}, config, native=False)
 else:
     decoy.mask({{"a": pd.DataFrame({{"cust_id": [{cell}]}}), "b": pd.DataFrame({{"cust_id": ["x"]}})}}, config, native=False)
