@@ -32,11 +32,12 @@ def run_config_only_checks(
     *,
     base_dir: Path,
     validated: dict[str, Any] | None = None,
+    staged: Collection[str] = (),
 ) -> Sequence[str]:
     """The profile-free plan-compile checks, run on the validated dump.
 
     They get the footer schema of each local Parquet source, as the compile does, so both judge a
-    column by the same type."""
+    column by the same type. A table in `staged` is a placeholder and gets none."""
     import decoy_engine
 
     from decoy.cli.io import pipeline_source_facts
@@ -47,7 +48,8 @@ def run_config_only_checks(
     # Engine 0.28.24 has no `sources` here. The check goes when the pin moves past it.
     if "sources" not in inspect.signature(checks).parameters:
         return checks(dump, base_dir=base_dir)
-    return checks(dump, base_dir=base_dir, sources=pipeline_source_facts(dump, base_dir))
+    facts = pipeline_source_facts(dump, base_dir, staged=staged)
+    return checks(dump, base_dir=base_dir, sources=facts)
 
 
 def compile_plan(

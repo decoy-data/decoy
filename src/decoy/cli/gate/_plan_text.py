@@ -43,7 +43,9 @@ def _where(place: ConfigPlace, exc: Exception) -> tuple[SafeText | None, ...]:
     if not isinstance(read, str):
         return (place.where(),)
     if place.column is None:
-        return (replace(place, column=read).where(),)
+        place = replace(place, column=read)
+        if place.table is not None:
+            return (place.where(),)
     names = {"column": name_slot(read)}
     reads = SafeText.literal_template(" It compares column '{column}'.", names=names)
     return place.where(), cast("SafeText", reads)
@@ -91,19 +93,6 @@ def _fix(code: object) -> SafeText | None:
     if code == reasons.plan.STRATEGY_OPTION_UNKNOWN:
         return cast(
             "SafeText", SafeText.const(" Correct the spelling of the option, or remove it.")
-        )
-    # Engine 0.28.24 does not have these two codes: the lookup is direct when the pin moves past it.
-    if code is not None and code in (
-        getattr(reasons.plan, "WHEN_LITERAL_TYPE_MISMATCH", None),
-        getattr(reasons.plan, "EXPRESSION_LITERAL_TYPE_MISMATCH", None),
-    ):
-        return cast(
-            "SafeText",
-            SafeText.const(
-                " Put quotes around a value for a text column, and none around a number or True. "
-                "To use a CSV column as a number, declare it, for example "
-                "`age as integer : passthrough` (YAML: `logical_type` and `parse_format`)."
-            ),
         )
     if code == reasons.plan.STATISTICAL_SNAPSHOT_UNREADABLE:
         return cast(

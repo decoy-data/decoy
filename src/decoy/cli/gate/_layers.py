@@ -343,7 +343,10 @@ def validated_or_findings(
 
 
 def _run_config_base(
-    raw: dict[str, Any], config_path: Path, placement: OutputPlacement | None = None
+    raw: dict[str, Any],
+    config_path: Path,
+    placement: OutputPlacement | None = None,
+    staged: Collection[str] = (),
 ) -> tuple[dict[str, Any] | None, tuple[str, ...], list[GateFinding]]:
     """The config layer: schema validation, the profile-free plan-compile checks, the
     target-overwrite advisory, the target format contradictions (`target_format_issues`, the
@@ -384,7 +387,9 @@ def _run_config_base(
         return None, (), unknown
 
     try:
-        checks_run = run_config_only_checks(raw, base_dir=config_path.parent, validated=validated)
+        checks_run = run_config_only_checks(
+            raw, base_dir=config_path.parent, validated=validated, staged=staged
+        )
     except PlanCompileError as exc:
         err_code, message, extra = _plan_error_fields(exc, raw)
         # The direct command has never carried a config-layer location (a frozen contract): the
@@ -679,11 +684,11 @@ def run_static_gate(
 ) -> StaticGate:
     """The config layer, short-circuiting on failure, then the compile layer.
 
-    Neither layer reads a source row. The compile layer reads the footer of each local Parquet
+    Neither layer reads a source row. Both read the footer of each local Parquet
     source for its schema (a table in `staged` is a placeholder and is skipped), and preflight
     does the rest of the source checks, so a caller can run this before any source is staged or
     acquired. `run_gate_on_config` calls it, so there is one ordering."""
-    config, checks_run, config_findings = _run_config_base(raw, config_path, placement)
+    config, checks_run, config_findings = _run_config_base(raw, config_path, placement, staged)
     if config is None:
         return StaticGate(None, (), config_findings, [])
     return StaticGate(
