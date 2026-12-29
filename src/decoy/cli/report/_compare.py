@@ -274,8 +274,8 @@ def compare_data(
             continue
         (fmt_a, layout_a), (fmt_b, layout_b) = formats
         try:
-            df_a = read_file(found[0], fmt_a, layout_a, table=table)
-            df_b = read_file(found[1], fmt_b, layout_b, table=table)
+            df_a = read_file(found[0], fmt_a, layout_a, table=table, written=True)
+            df_b = read_file(found[1], fmt_b, layout_b, table=table, written=True)
         except (OSError, ValueError, DecoyError):
             # Unreadable (corrupt, truncated, or not its recorded format): treat it as missing so
             # --require-data still fails. The parser message is dropped: it can echo cell values.

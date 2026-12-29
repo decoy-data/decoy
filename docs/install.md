@@ -238,6 +238,17 @@ Engine 0.28.25 changes a few masked values and no key:
 
 Mask the source again with this build if you join those columns with older output.
 
+Engine 0.28.26 changes these masked values and no key:
+
+- A column group (`coherent_with`) that has an option on a later column, which now counts.
+- A `monotone_walk` whose group value is a float such as `101.0`, an integer read as a float, or
+  empty.
+- A `group_key` over a float `group_by` that holds whole values. Mask the tables that share such a
+  key again together.
+- A CSV column with a declared type that holds a word such as `NA`, which is text now.
+
+Mask the source again with this build if you join those columns with older output.
+
 ### What upgrade and rollback change on disk
 
 These are the managed writes that stay on disk after the command.

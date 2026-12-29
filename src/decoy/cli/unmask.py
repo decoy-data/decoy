@@ -269,7 +269,7 @@ def unmask(
 
     inexact: ExecutionError | None = None
     try:
-        df = read_file(masked, in_format, in_layout, table=target_table)
+        df = read_file(masked, in_format, in_layout, table=target_table, config=raw)
     except ExecutionError as exc:
         inexact = exc
     except Exception as exc:

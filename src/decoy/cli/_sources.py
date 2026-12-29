@@ -17,6 +17,7 @@ for CLI-written files lives with their writer, in `cli/io/_targets.py`.
 
 from __future__ import annotations
 
+import errno
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -67,6 +68,22 @@ def resolved_source_config(config_dict: dict[str, Any], base_dir: Path) -> dict[
                     descriptor[field] = str(resolve_path(value, base_dir))
         resolved[name] = descriptor
     return {**config_dict, "sources": resolved}
+
+
+def declared_sources(
+    config_dict: Mapping[str, Any], sources: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
+    """The source descriptors to read a config's CSV files with, `sources` or the config's own.
+
+    In a column with a declared type a word such as `NA` is text and only an empty field is an
+    empty cell. A reader learns those columns from the descriptor, so every read of a file that
+    holds a table of the config goes through this."""
+    from decoy_engine.declared_casting import profile_descriptors
+
+    found = config_dict.get("sources") if sources is None else sources
+    if not isinstance(found, Mapping):
+        return {}
+    return profile_descriptors({**config_dict, "sources": found})
 
 
 def names_schema(names: Iterable[str]) -> pa.Schema:
@@ -233,8 +250,8 @@ def scan_prepared_sources(
 
 
 # The CSV dialect keys of a file-source descriptor, the engine's `CsvDialect` fields plus
-# `column_names_file`. The one list: `csv_file_source` accepts exactly these, and the `data=`
-# override in `decoy.api` carries exactly these over from a declared source.
+# `column_names_file`. The one list: `csv_file_source` accepts exactly these, and `replaced_source`
+# carries exactly these over from a declared source.
 CSV_DIALECT_KEYS: tuple[str, ...] = ("has_header", "column_names", "column_names_file", "delimiter")
 
 
@@ -250,6 +267,35 @@ def csv_file_source(path: str | Path, **dialect: Any) -> dict[str, Any]:
     if unknown:
         raise TypeError(f"csv_file_source: unknown dialect key(s) {unknown}")
     return {"type": "file", "format": "csv", "path": str(path), "has_header": True, **dialect}
+
+
+def replaced_source(declared: object, path: Path, *, staged: bool = False) -> dict[str, Any]:
+    """The descriptor of the local file that a run reads in place of a declared source.
+
+    `declared` is the config's own entry, if any. The user's own file (`mask(data=path)`) is laid
+    out as a declared file source says: its format, `layout` for fixed_width, and any CSV dialect
+    key win over the suffix. They are carried as they are, so schema validation judges a missing
+    format or a key the format does not take. With a cloud declaration or none, the suffix
+    decides. A `staged` file is a Parquet copy that the CLI wrote itself.
+
+    Every Parquet replacement keeps the declared `read_as_text`. An integer key would otherwise
+    get another masked value than the same ID in a CSV file.
+    """
+    from decoy.cli.io._targets import format_for_path
+
+    if not staged and isinstance(declared, dict) and declared.get("type", "file") == "file":
+        keys = ["format", *CSV_DIALECT_KEYS, "read_as_text"]
+        if declared.get("format") == "fixed_width":
+            keys.append("layout")
+        kept = {key: declared[key] for key in keys if key in declared}
+        return {"type": "file", "path": str(path), **kept}
+    fmt = "parquet" if staged else format_for_path(path)
+    if fmt == "csv":
+        return csv_file_source(path)
+    entry = {"type": "file", "format": fmt, "path": str(path)}
+    if fmt == "parquet" and isinstance(declared, dict) and "read_as_text" in declared:
+        entry["read_as_text"] = declared["read_as_text"]
+    return entry
 
 
 def _unknown_format(table_name: str, fmt: object, kind: str = "source") -> ValueError:
@@ -316,56 +362,6 @@ def read_csv_sample(
     return read_csv_bytes(raw, table=table_name, dtype=dtype, column_types=column_types)
 
 
-def duckdb_probe_raw(raw: Any, flags: list[Any]) -> dict[str, Any] | None:
-    """The raw config with a placeholder Parquet source for each flagged, declared table.
-
-    Staging has not run when a `--duckdb-source` run is checked, and the model requires a source
-    per mask table, so a copy stands one in for each flagged table. No file is opened. None when
-    `raw` is not a mapping or its `sources` is not one; a flag naming an undeclared table is left
-    to the membership check.
-    """
-    if not isinstance(raw, dict):
-        return None
-    # A null `sources` block is an omitted one, as in staging.
-    sources = raw.get("sources")
-    if sources is not None and not isinstance(sources, dict):
-        return None
-    tables = raw.get("tables")
-    declared = (
-        {t.get("name") for t in tables if isinstance(t, dict)}
-        if isinstance(tables, list)
-        else set()
-    )
-    probe_sources = dict(sources or {})
-    for flag in flags:
-        if flag.table in declared:
-            probe_sources[flag.table] = {
-                "type": "file",
-                "format": "parquet",
-                "path": "staged.parquet",
-            }
-    return {**raw, "sources": probe_sources}
-
-
-def duckdb_probe_config(raw: Any, flags: list[Any]) -> dict[str, Any] | None:
-    """`duckdb_probe_raw` validated, or None when the config does not parse.
-
-    The one deliberate parse before the gate (r11 ruling 4, r12.1): it opens no file. The caller
-    refuses a None through the gate, so an invalid config keeps the gate's own error and no
-    database is opened for it.
-    """
-    from decoy_engine import ConfigError, PipelineValidationError, parse_pipeline_config
-    from decoy_engine.config import PipelineConfigError
-
-    probe = duckdb_probe_raw(raw, flags)
-    if probe is None:
-        return None
-    try:
-        return parse_pipeline_config(probe).model_dump()
-    except (PipelineConfigError, PipelineValidationError, ConfigError):
-        return None
-
-
 def check_declared_before_acquire(
     validated: dict[str, Any], flags: list[Any], base_dir: Path
 ) -> None:
@@ -417,7 +413,7 @@ def gate_report_source(
     declared source whose resolved path is `source`, else the config's only table. The engine
     checks the table's own descriptor with `path` set to `source`, so the bytes read are the bytes
     checked, and a declared dialect applies. A selected table with no file source has nothing to check.
-    Returns the selected table, or None when nothing was selected to check.
+    Returns the selected table (the report reads by its declared columns), or None without one.
     """
     from decoy_engine import PipelineValidationError
 
@@ -434,7 +430,7 @@ def gate_report_source(
             raise ReportSourceError(REPORT_SOURCE_AMBIGUOUS.typed(), REPORT_SOURCE_AMBIGUOUS.code)
     descriptor = sources.get(table)
     if descriptor is None or descriptor.get("type", "file") != "file":
-        return None  # no file source for the selected table: nothing to check
+        return table  # no file source: nothing to check
     # `read_report_source` reads any source that is not `format: csv` as a default CSV, so the
     # check uses the descriptor the reader will use, not the declared reader.
     target = str(source.resolve())
@@ -461,6 +457,7 @@ def read_report_source(
     table: str | None = None,
     *,
     as_text: bool = False,
+    written: bool = False,
 ) -> Any:
     """Read the `--source` file of a report verb, with its declared dialect when it has one.
 
@@ -468,23 +465,32 @@ def read_report_source(
     (the table `gate_report_source` selected), or, with no `table`, when a csv source resolves
     to this very file. Any other file, or no config, reads with the default dialect. Pandas
     dtypes are kept for the fidelity scores; `as_text` reads every cell as its text, which a
-    check for sensitive values needs.
+    check for sensitive values needs. `written` is for the file that a run wrote for `table`:
+    the declared columns apply to it, the source's dialect does not.
     """
     target = path.resolve()
-    for name, src in (config_dict.get("sources") or {}).items():
-        if not (isinstance(src, dict) and src.get("format") == "csv" and src.get("path")):
+    # The user's own path is relative to the current folder, never to the config directory.
+    name, source = table or path.stem, csv_file_source(target)
+    declared = {} if written else config_dict.get("sources") or {}
+    for declared_name, src in declared.items():
+        local = isinstance(src, dict) and src.get("type", "file") == "file"
+        if not (local and src.get("format") == "csv" and src.get("path")):
             continue
-        if name == table or (
+        if declared_name == table or (
             table is None and resolve_path(src["path"], config_dir).resolve() == target
         ):
-            declared = {**src, "path": str(target)}
-            if as_text:
-                return read_csv_frame(name, declared, config_dir, dtype=str)
-            return read_csv_frame(name, declared, config_dir, dtype=None)
-    # The user's own path is relative to the current folder, never to the config directory.
+            name, source = declared_name, {**src, "path": str(target)}
+            break
+    declared = declared_sources(config_dict, {name: source})[name]
     if as_text:
-        return read_csv_frame(path.stem, csv_file_source(target), config_dir, dtype=str)
-    return read_csv_frame(path.stem, csv_file_source(target), config_dir, dtype=None)
+        return read_csv_frame(name, declared, config_dir, dtype=str)
+    # A declared column keeps only an empty field empty; a number column may then read as one.
+    from decoy.cli.io._source_facts import take_number_readings
+
+    exact = read_csv_frame(name, declared, config_dir, dtype=None)
+    return take_number_readings(
+        exact, lambda: read_csv_frame(name, source, config_dir, dtype=None), config_dict, name
+    )
 
 
 def table_to_frame(table: pa.Table) -> object:
@@ -500,7 +506,15 @@ def table_to_frame(table: pa.Table) -> object:
     return table_to_pandas_exact(table)
 
 
-def read_file(path: Path, fmt: str, layout: Mapping[str, Any] | None, *, table: str) -> Any:
+def read_file(
+    path: Path,
+    fmt: str,
+    layout: Mapping[str, Any] | None,
+    *,
+    table: str,
+    config: Mapping[str, Any] | None = None,
+    written: bool = False,
+) -> Any:
     """Read one whole file whose format is already decided; returns a `pandas.DataFrame`.
 
     csv is read all-text through `read_csv_frame` (tokens and masked values match byte for
@@ -509,14 +523,17 @@ def read_file(path: Path, fmt: str, layout: Mapping[str, Any] | None, *, table: 
     """
     if fmt == "csv":
         # Absolute, so `resolve_path` does not join a relative path onto its own folder.
-        return read_csv_frame(table, csv_file_source(path.resolve()), path.parent, dtype=str)
+        source = csv_file_source(path.resolve())
+        if written:  # a run writes only an empty field for an empty cell
+            frame = read_csv_frame(table, source, path.parent, dtype=str, exact_text=True)
+            return frame.mask(frame == "")
+        source = declared_sources(config or {}, {table: source})[table]
+        return read_csv_frame(table, source, path.parent, dtype=str)
     if fmt == "parquet":
-        import pyarrow.parquet as pq
-
-        # One file, opened as bytes: a path lets PyArrow read a `key=value` parent folder as a
-        # Hive partition and add a column the file does not hold.
-        with path.open("rb") as handle:
-            return table_to_frame(pq.read_table(handle))
+        # The reader takes a folder as one table, and an output is one file.
+        if not path.is_file():
+            raise FileNotFoundError(errno.ENOENT, "not a regular file", str(path))
+        return table_to_frame(_read_parquet(table, {}, path.resolve()))
     if fmt == "fixed_width" and layout is not None:
         from decoy_engine import read_fixed_width
 
@@ -528,16 +545,14 @@ def read_source(table_name: str, src: dict[str, Any], base_dir: Path) -> pa.Tabl
     """Read one file source whole, per its declared `format`.
 
     csv keeps the `dtype=str` contract (every column arrives as a string);
-    parquet keeps its native types; fixed_width goes through the engine's
-    public reader so the columns are typed per the declared layout, the same
-    way the platform reads it.
+    parquet keeps its native types, except the columns in `read_as_text`;
+    fixed_width goes through the engine's public reader so the columns are typed
+    per the declared layout, the same way the platform reads it.
     """
     fmt = src.get("format")
     path = resolve_path(src["path"], base_dir)
     if fmt == "parquet":
-        import pyarrow.parquet as pq
-
-        return pq.read_table(str(path))
+        return _read_parquet(table_name, src, path)
     if fmt == "csv":
         frame = read_csv_frame(table_name, src, base_dir, dtype=str)
         return pa.Table.from_pandas(frame, preserve_index=False)
@@ -547,6 +562,18 @@ def read_source(table_name: str, src: dict[str, Any], base_dir: Path) -> pa.Tabl
         df = read_fixed_width(path, src["layout"])
         return pa.Table.from_pandas(df, preserve_index=False)
     raise _unknown_format(table_name, fmt)
+
+
+def _read_parquet(table: str, src: Mapping[str, Any], path: Path) -> pa.Table:
+    """The one whole read of a Parquet file: the engine's own reader of a source.
+
+    So a column in `read_as_text` of `src` is the text that a run reads, with the engine's
+    refusals, and a `key=value` folder in the path adds no column."""
+    from decoy_engine.profile import build_lazy_source
+
+    descriptor = {**src, "type": "file", "format": "parquet", "path": str(path)}
+    source: Any = build_lazy_source(table, descriptor)
+    return source.to_table()
 
 
 def parquet_schema(path: Path) -> pa.Schema:

@@ -78,3 +78,12 @@ def test_the_text_examples(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     # The narrowed rule writes the token for the SSN: only the phone number is left as digits.
     assert len(re.findall(r"\d{3}-\d{2,3}-\d{4}", masked["narrowed"])) == 1
     assert len(re.findall(r"\d{3}-\d{2,3}-\d{4}", masked["plain"])) == 2
+
+
+def test_a_plain_text_rule_writes_the_token_for_a_five_digit_zip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The guide says so: with no `sub_floor_span` the run finishes."""
+    rules = "note : text_mask"
+    (out,) = _run(tmp_path, monkeypatch, rules, [{"note": "zip 60614 end"}])
+    assert "60614" not in out["note"] and "[REDACTED]" in out["note"]

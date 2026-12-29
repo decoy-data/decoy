@@ -98,6 +98,38 @@ pipeline {
 | `subset` | `subset { }` |
 | anything else | `options { }` |
 
+## Words for no value
+
+In a CSV column with a `logical_type`, only an empty field is empty. A word such as `NA`, `n/a` or
+`null` is text. A text column keeps or masks it. A number, date or currency column follows
+`error_policy`: `fail` (the default) stops the run, `null` empties the cell and counts it,
+`quarantine` stores the row. To read some words as empty cells, list them:
+
+```yaml
+- name: age
+  strategy: passthrough
+  logical_type: integer
+  parse_format: {id: integer/ascii/v1}
+  sentinel_to_null: {id: sentinel/exact/v1, values: ["NA", "n/a"]}
+```
+
+In the language, `sentinel_to_null` and `error_policy` are arguments of the strategy:
+
+```text
+age as integer : passthrough(sentinel_to_null: {id: "sentinel/exact/v1", values: ["NA", "n/a"]})
+score as integer : passthrough(error_policy: "null")
+```
+
+A column with no `logical_type` reads such words as empty cells, as before. An `as date("...")` clause
+sets the date format and declares no `logical_type`.
+
+## Options of a column group
+
+The columns of a `coherent_with` group share their options: an option written on any one of them
+counts for the group. Write one value for an option, on one column or the same on each. Two different
+values are refused, also between two groups that a relationship links. A `keep` list stays on every
+masked member of an address group. A `{a, b}` group in the language has one set of options.
+
 ## What the converter will not write
 
 | Your YAML has | Why it is refused |
