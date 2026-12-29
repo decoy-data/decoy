@@ -137,18 +137,12 @@ def _refuse_on_input(
     refuse_output_on_input(target, *inputs, pipelines=pipelines, flag=flag)
 
 
-def _echo_progress(report: Any, verbose: bool, summary: bool) -> None:
-    """The per-check lines of `--verbose` and the one-line summary of a written report."""
-    if verbose:
-        for c in report.checks:
-            reason = f" reason={c.reason_code}" if c.reason_code else ""
-            typer.echo(f"check {c.id}: {c.status}{reason} findings={c.finding_count}", err=True)
-    if summary:
-        typer.echo(
-            f"decoy ci check: status={report.status} exit={report.exit_code} "
-            f"checks={len(report.checks)} findings={len(report.findings)}",
-            err=True,
-        )
+def _open_sink(path: Path | None, traces: list[str]) -> DebugSink:
+    """The debug sink, holding the traces of a manifest that did not load."""
+    sink = DebugSink(path)
+    for trace in traces:
+        sink.add("manifest-load", trace)
+    return sink
 
 
 _DEFAULT_UNREADABLE = fallback_text(
@@ -255,9 +249,7 @@ def check(
         raise _refuse(fallback_text("the debug log must not be the report path"))
     _refuse_on_input(out_path, Phrase.OUTPUT, Path(manifest), loaded)
     _refuse_on_input(sink_path, Phrase.DEBUG_LOG, Path(manifest), loaded)
-    sink = DebugSink(sink_path)
-    for trace in deferred:
-        sink.add("manifest-load", trace)
+    sink = _open_sink(sink_path, deferred)
 
     if loaded is not None:
         try:
@@ -301,7 +293,16 @@ def check(
         machine_on_stdout = to_stdout and format_ in (ReportFormat.json, ReportFormat.sarif)
         if PRECOMMIT_NOTE in report.notes and not machine_on_stdout:
             typer.echo(NOTE_TEXTS[PRECOMMIT_NOTE], err=True)
-        _echo_progress(report, verbose, not to_stdout)
+        if verbose:
+            for c in report.checks:
+                reason = f" reason={c.reason_code}" if c.reason_code else ""
+                typer.echo(f"check {c.id}: {c.status}{reason} findings={c.finding_count}", err=True)
+        if not to_stdout:
+            typer.echo(
+                f"decoy ci check: status={report.status} exit={report.exit_code} "
+                f"checks={len(report.checks)} findings={len(report.findings)}",
+                err=True,
+            )
 
     if exit_code != EXIT_OK:
         raise typer.Exit(code=exit_code)
