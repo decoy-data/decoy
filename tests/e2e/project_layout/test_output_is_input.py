@@ -86,7 +86,7 @@ INTEGRITY = ["report", "integrity", "masked.csv", "--source", "in.csv", "--confi
 FIDELITY = ["report", "fidelity", "in.csv", "masked.csv", "--config", "p.yaml"]
 FIDELITY += ["--policy", "policy.yaml"]
 COMPILE = ["validate", "compile", "p.yaml"]
-FIT = ["fit", "in.csv", "--integer", "card", "--text", "email"]
+FIT = ["fit", "in.csv"]
 CI = ["ci", "check", "--context", "pre-commit"]
 
 REFUSED = [
@@ -307,12 +307,18 @@ OVER_SOURCE = {
 }
 
 
+# The pipeline loads and only the list of its sources cannot be made.
+SOURCES_UNLISTABLE = ("nul-path", "surrogate-path", "link-loop")
+
+
 @posix_only
 @pytest.mark.parametrize("broken", [*UNLISTABLE, *ENGINE_BREAKS])
 @pytest.mark.parametrize("command", OVER_SOURCE)
 def test_a_source_is_kept_when_the_sources_cannot_be_listed(
     work: Path, command: str, broken: str
 ) -> None:
+    if command == "ci" and broken not in SOURCES_UNLISTABLE:
+        return  # `ci check` reports on a pipeline that does not load; see the test below
     args = [*OVER_SOURCE[command], "--output", "in.csv"]
     source = (work / "in.csv").read_bytes()
     if broken in ENGINE_BREAKS:
@@ -338,3 +344,45 @@ def test_a_new_output_is_written_when_the_sources_cannot_be_listed(work: Path, b
     result = runner.invoke(app, [*UNMASK, "--output", "new.csv"])
     assert result.exit_code == EXIT_OK, result.output
     assert (work / "new.csv").is_file()
+
+
+def test_ci_check_replaces_an_old_report_when_a_pipeline_does_not_load(work: Path) -> None:
+    (work / "p.yaml").write_text(UNLISTABLE["unparseable"](""), encoding="utf-8")
+    (work / "report.json").write_text("an earlier report", encoding="utf-8")
+    result = runner.invoke(app, [*CI, "--output", "report.json"])
+    assert CODE not in "".join(result.output.split()), result.output
+    assert "decoy-ci-report/v1" in (work / "report.json").read_text(encoding="utf-8")
+
+
+def _run_output(tmp_path: Path) -> tuple[Path, Path, Path]:
+    """A project run; returns the source, the masked file and the run's reports folder."""
+    root = tmp_path / "proj"
+    (root / "pipelines" / "orders").mkdir(parents=True)
+    (root / "decoy.yaml").write_text("kind: decoy-project/v1\n", encoding="utf-8")
+    src = root / "a.csv"
+    src.write_text("email\na@example.com\nb@example.com\n", encoding="utf-8")
+    config = {
+        "version": 2,
+        "global_settings": {"seed": 3},
+        "sources": {"a": {"type": "file", "path": str(src), "format": "csv", "has_header": True}},
+        "tables": [{"name": "a", "columns": [{"name": "email", "strategy": "redact"}]}],
+        "targets": {"a": {"type": "file", "format": "csv", "path": "masked.csv"}},
+    }
+    pipeline = root / "pipelines" / "orders" / "pipeline.yaml"
+    pipeline.write_text(yaml.safe_dump(config), encoding="utf-8")
+    _ok("run", str(pipeline))
+    (masked,) = (root / "out" / "orders").glob("[0-9]*/masked.csv")
+    (masked.parent / "reports").mkdir(mode=0o700)
+    return src, masked, masked.parent / "reports"
+
+
+@pytest.mark.parametrize("kind", ["integrity", "fidelity"])
+def test_a_default_report_path_that_is_a_source_is_refused(tmp_path: Path, kind: str) -> None:
+    src, masked, reports = _run_output(tmp_path)
+    held = reports / f"{kind}.json"
+    held.write_bytes(src.read_bytes())
+    args = [str(masked), "--source", str(held)] if kind == "integrity" else [str(held), str(masked)]
+    result = runner.invoke(app, ["report", kind, *args])
+    assert result.exit_code == EXIT_INPUT, result.output
+    assert CODE in "".join(result.output.split()), result.output
+    assert held.read_bytes() == src.read_bytes()
