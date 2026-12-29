@@ -489,12 +489,7 @@ def read_file(path: Path, fmt: str, layout: Mapping[str, Any] | None, *, table: 
         # Absolute, so `resolve_path` does not join a relative path onto its own folder.
         return read_csv_frame(table, csv_file_source(path.resolve()), path.parent, dtype=str)
     if fmt == "parquet":
-        import pyarrow.parquet as pq
-
-        # One file, opened as bytes: a path lets PyArrow read a `key=value` parent folder as a
-        # Hive partition and add a column the file does not hold.
-        with path.open("rb") as handle:
-            return table_to_frame(pq.read_table(handle))
+        return table_to_frame(_read_parquet(table, {}, path.resolve()))
     if fmt == "fixed_width" and layout is not None:
         from decoy_engine import read_fixed_width
 
@@ -506,16 +501,14 @@ def read_source(table_name: str, src: dict[str, Any], base_dir: Path) -> pa.Tabl
     """Read one file source whole, per its declared `format`.
 
     csv keeps the `dtype=str` contract (every column arrives as a string);
-    parquet keeps its native types; fixed_width goes through the engine's
+    parquet keeps its native types, except the columns in `read_as_text`; fixed_width goes through the engine's
     public reader so the columns are typed per the declared layout, the same
     way the platform reads it.
     """
     fmt = src.get("format")
     path = resolve_path(src["path"], base_dir)
     if fmt == "parquet":
-        import pyarrow.parquet as pq
-
-        return pq.read_table(str(path))
+        return _read_parquet(table_name, src, path)
     if fmt == "csv":
         frame = read_csv_frame(table_name, src, base_dir, dtype=str)
         return pa.Table.from_pandas(frame, preserve_index=False)
@@ -525,6 +518,18 @@ def read_source(table_name: str, src: dict[str, Any], base_dir: Path) -> pa.Tabl
         df = read_fixed_width(path, src["layout"])
         return pa.Table.from_pandas(df, preserve_index=False)
     raise _unknown_format(table_name, fmt)
+
+
+def _read_parquet(table: str, src: Mapping[str, Any], path: Path) -> pa.Table:
+    """The one whole read of a Parquet file: the engine's own reader of a source.
+
+    So a column in `read_as_text` of `src` is the text that a run reads, with the engine's
+    refusals, and a `key=value` folder in the path adds no column."""
+    from decoy_engine.profile import build_lazy_source
+
+    descriptor = {**src, "type": "file", "format": "parquet", "path": str(path)}
+    source: Any = build_lazy_source(table, descriptor)
+    return source.to_table()
 
 
 def parquet_schema(path: Path) -> pa.Schema:
