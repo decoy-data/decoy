@@ -320,7 +320,8 @@ def test_a_file_that_changes_before_the_last_read_is_refused(
 )
 def test_a_number_column_with_an_empty_cell_prints_nothing_on_stderr(tmp_path: Path) -> None:
     src = tmp_path / "blank.csv"
-    src.write_text("name,n\n" + "".join(f"k{i},{i if i % 7 else ''}\n" for i in range(ROWS)))
+    cells = ["1", "2", "4.5", ""]  # few values, so nothing else decides about the column first
+    src.write_text("name,n\n" + "".join(f"k{i % 3},{cells[i % 4]}\n" for i in range(ROWS)))
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         result = _fit(src, tmp_path / "s.json")
