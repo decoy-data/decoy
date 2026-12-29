@@ -24,6 +24,7 @@ from decoy.cli.report._shared import _write_out
 from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text
 from decoy.ui.output import (
     OutputMode,
+    OutputState,
     emit_error,
     emit_json,
     print_traceback,
@@ -95,6 +96,58 @@ def _take_value_checks(report: dict, typed: dict) -> None:
     )
     counts = ("pass_count", "warning_count", "fail_count", "error_count")
     report.update(zip(counts, severity_counts(found), strict=True))
+
+
+def _check_files(
+    state: OutputState,
+    source: Path,
+    masked: Path,
+    table: str,
+    config: dict,
+    source_dir: Path,
+    config_sha: str | None,
+) -> dict:
+    """The report of the two files. `config_sha` is None for a call without `--config`, which has
+    no policy or foreign key check. A source the declaration refuses is a `ReportSourceError`."""
+    from decoy_engine.verification.postmask import run_post_mask
+
+    from decoy.cli.io import report_detectors
+
+    gated = gate_report_source(config, source_dir, source, table)
+    detectors = report_detectors(state, config)  # before either CSV is read
+    # As text, as `decoy run` reads them: a number column with an empty cell or a leading
+    # zero would otherwise reach the detectors as other values.
+    before = read_report_source(source, config, source_dir, gated, as_text=True)
+    after = read_report_source(masked, {}, Path.cwd(), as_text=True)
+    report = run_post_mask(
+        source_frames={table: before},
+        output_frames={table: after},
+        config=config,
+        detectors=detectors,
+    )
+    report["config_sha256"] = config_sha
+    if config_sha is None:
+        return report
+    # The value checks compare typed cells, so `01` and `1` are one value; only the
+    # detectors need the text.
+    typed = run_post_mask(
+        source_frames={table: read_report_source(source, config, source_dir, gated)},
+        output_frames={table: read_report_source(masked, {}, Path.cwd())},
+        config=config,
+    )
+    _take_value_checks(report, typed)
+    unmasked = source_identity_findings(
+        {str(name): before[name].tolist() for name in before.columns},
+        {str(name): after[name].tolist() for name in after.columns},
+        table,
+        config,
+        report.get("residual_pii") or [],
+    )
+    report["residual_pii"] = [*(report.get("residual_pii") or []), *unmasked]
+    for finding in unmasked:
+        key = f"{finding['severity']}_count"
+        report[key] = int(report.get(key) or 0) + 1
+    return report
 
 
 def _integrity(
@@ -187,9 +240,7 @@ def _integrity(
     source_str = str(source)
 
     try:
-        from decoy_engine.verification.postmask import run_post_mask
-
-        from decoy.cli.io import bare_report_config, read_report_config, report_detectors
+        from decoy.cli.io import bare_report_config, read_report_config
 
         table_name: str
         config_sha: str | None = None
@@ -236,45 +287,12 @@ def _integrity(
 
         source_dir = config_path.parent if config_path else Path.cwd()
         try:
-            gated = gate_report_source(config_dict, source_dir, source, table_name)
+            report = _check_files(
+                state, source, masked, table_name, config_dict, source_dir, config_sha
+            )
         except ReportSourceError as exc:
             emit_error(state, "report integrity", own_text(exc), code=exc.code)
             raise typer.Exit(code=EXIT_INPUT)
-        detectors = report_detectors(state, config_dict)  # before either CSV is read
-        # As text, as `decoy run` reads them: a number column with an empty cell or a leading
-        # zero would otherwise reach the detectors as other values.
-        source_df = read_report_source(source, config_dict, source_dir, gated, as_text=True)
-        masked_df = read_report_source(masked, {}, Path.cwd(), as_text=True)
-
-        report = run_post_mask(
-            source_frames={table_name: source_df},
-            output_frames={table_name: masked_df},
-            config=config_dict,
-            detectors=detectors,
-        )
-        report["config_sha256"] = config_sha
-        if config_path is not None:
-            # The value checks compare typed cells, so `01` and `1` are one value; only the
-            # detectors need the text.
-            typed = run_post_mask(
-                source_frames={
-                    table_name: read_report_source(source, config_dict, source_dir, gated)
-                },
-                output_frames={table_name: read_report_source(masked, {}, Path.cwd())},
-                config=config_dict,
-            )
-            _take_value_checks(report, typed)
-            unmasked = source_identity_findings(
-                {str(name): source_df[name].tolist() for name in source_df.columns},
-                {str(name): masked_df[name].tolist() for name in masked_df.columns},
-                table_name,
-                config_dict,
-                report.get("residual_pii") or [],
-            )
-            report["residual_pii"] = [*(report.get("residual_pii") or []), *unmasked]
-            for finding in unmasked:
-                key = f"{finding['severity']}_count"
-                report[key] = int(report.get(key) or 0) + 1
 
         target = report_dest("integrity", masked, ref, out)
         written = _write_out(state, target, _json.dumps(report, indent=2))

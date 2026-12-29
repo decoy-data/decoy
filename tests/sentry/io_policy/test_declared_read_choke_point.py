@@ -152,7 +152,7 @@ REQUIRED: tuple[tuple[str, str], ...] = (
     ("cli/demo.py", "_run_v2_mask"),
     ("cli/subset.py", "subset"),
     ("cli/report/_fidelity.py", "_fidelity"),
-    ("cli/report/_integrity.py", "_integrity"),
+    ("cli/report/_integrity.py", "_check_files"),
     ("api.py", "_stage_data_sources"),
     ("api.py", "_gate_in_memory_data"),
 )
