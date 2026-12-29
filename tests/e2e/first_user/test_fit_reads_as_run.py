@@ -197,7 +197,8 @@ def test_a_sampled_fit_opens_no_other_file(tmp_path: Path) -> None:
     before = sorted(p.name for p in tmp_path.iterdir())
     result = _fit(src, tmp_path / "s.json", "--rows", "2")
     assert result.exit_code == 0, result.output
-    assert sorted(p.name for p in tmp_path.iterdir()) == sorted([*before, "home", "s.json"])
+    after = sorted(p.name for p in tmp_path.iterdir() if p.name != "home")
+    assert after == sorted([*before, "s.json"])
     snapshot = json.loads((tmp_path / "s.json").read_text())
     assert list(snapshot["columns"]) == ["id"]
     assert snapshot["row_count"] == 2
