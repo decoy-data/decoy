@@ -12,11 +12,13 @@ import json
 from pathlib import Path
 from unittest import mock
 
+import pandas as pd
 import pytest
 import yaml
 
 from decoy.cli.io import DeliverySink
 from decoy.cli.run import _deliver
+from tests.csv_sources import file_source
 from tests.e2e.integrity._fixtures import blocked_error
 from tests.e2e.sample._support import home_env, project, run, scratch_dirs, snapshot
 
@@ -137,6 +139,32 @@ def test_failed_enforced_checks_exit_4(tmp_path: Path, output: list[str]) -> Non
         res = run(yml, "--sample", "5", "--check-output-enforce", *output)
 
     _clean(res, root, tmp_path, before)
+
+
+def test_a_withheld_sample_shows_every_column_warning_alike(tmp_path: Path) -> None:
+    """The CLI's own warning about a column goes the way of the engine's: both stay in the output."""
+    root, yml = project(tmp_path)
+    parents, children = pd.read_csv(root / "parents.csv"), pd.read_csv(root / "children.csv")
+    parents.to_parquet(root / "parents.parquet", index=False)
+    children.assign(visit="2024-03-01", mrn="").to_csv(root / "children.csv", index=False)
+    cfg = yaml.safe_load(yml.read_text(encoding="utf-8"))
+    del cfg["relationships"]
+    cfg["sources"]["parents"] = file_source(root / "parents.parquet", "parquet")
+    shift = {"min_days": -30, "max_days": 30, "date_format": "%Y-%m-%d", "group_by": "mrn"}
+    cfg["tables"][1]["columns"] += [
+        {"name": "mrn", "strategy": "passthrough"},
+        {"name": "visit", "strategy": "date_shift", "namespace": "d", "provider_config": shift},
+    ]
+    yml.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+
+    with mock.patch.object(_deliver, "_enforced", _withhold):
+        res = run(yml, "--sample", "5", "--check-output-enforce", "--json")
+
+    assert res.exit_code == 4, res.output[-800:]
+    assert scratch_dirs(root) == []
+    shown = {w["code"]: (w["table"], w["column"]) for w in _body(res)["warnings"]}
+    assert shown["date_shift_group_value_empty"] == ("children", "visit")
+    assert shown["namespace_key_types_differ"] == ("parents", "id")
 
 
 def test_a_late_report_failure_exits_3_and_keeps_no_folder(

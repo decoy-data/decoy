@@ -20,6 +20,7 @@ from typer.testing import CliRunner
 import decoy
 from decoy.__main__ import app
 from decoy._config_file import load_pipeline
+from decoy.cli.io import split_namespace_warnings
 from tests.e2e.init_scan.conftest import clear_marks
 from tests.keyed_secret import TEST_MASK_SECRET
 
@@ -146,3 +147,24 @@ def test_a_run_warns_when_duckdb_ids_are_numbers(two_types: Path, flags: tuple[s
     assert "column cust_id of table b holds numbers" in " ".join(
         (human.output + human.stderr).split()
     )
+
+
+def test_a_refused_name_is_in_no_part_of_the_warning(tmp_path: Path) -> None:
+    """The display rule refuses a name with a space, so the text withholds it and the member is
+    left out."""
+    pq.write_table(pa.table({"cust id": [7]}), tmp_path / "a.parquet")
+    pacsv.write_csv(pa.table({"cust_id": [7]}), tmp_path / "b.csv")
+    keyed = {"strategy": "hash", "namespace": "k"}
+    config = {
+        "sources": {
+            "a": {"type": "file", "format": "parquet", "path": "a.parquet"},
+            "b": {"type": "file", "format": "csv", "path": "b.csv", "has_header": True},
+        },
+        "tables": [
+            {"name": "a", "columns": [{"name": "cust id", **keyed}]},
+            {"name": "b", "columns": [{"name": "cust_id", **keyed}]},
+        ],
+    }
+    (found,) = split_namespace_warnings(config, tmp_path)
+    assert found["table"] == "a" and "column" not in found
+    assert "<withheld> of table a" in found["message"] and "cust id" not in str(found)
