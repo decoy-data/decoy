@@ -17,6 +17,7 @@ This log keeps the last 30 days. Older entries are behind the tag `docs-history-
 ## 2026-12-29
 
 - Row SYNTHEA-PRODSIM closed (2026-12-29). The CLI suite has a linked Synthea test set, and tests check masking, generation, `init` and `scan` on it. `scripts/qa/prodsim` runs 18 `decoy run` jobs of mixed sizes alone and then together, and compares each output. It ran on schedule and passed on 2026-12-27 (engine 0.28.23), 2026-12-28 and 2026-12-29 (both engine 0.28.24): 18 of 18 jobs each night, the two jobs under a memory limit included. The release readiness template asks for a pass on the release candidate. Slices: engine #1178, CLI #744, #745, #747, #751 and #752.
+- Row SCAN-SOURCE-TEXT closed (2026-12-29). `decoy scan`, `init`, `fit` and `report integrity` judge a column by the text of the file, so an empty cell or a leading zero no longer hides what a number column holds. `report integrity` ends with 4 for a kept sensitive number column. A fit file holds no value of a column that the detectors flag, unless you pass `--include-values`. A CSV file in S3 or Google Cloud Storage is still read by type. Slices: engine #1192, CLI: the pin of engine 0.28.25.
 
 ## 2026-12-28
 
