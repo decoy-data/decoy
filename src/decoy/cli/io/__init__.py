@@ -210,7 +210,7 @@ from decoy.cli.io._scratch_leftovers import run_start_line as scratch_run_line
 from decoy.cli.io._side_lock import SideFile as SideFile
 from decoy.cli.io._side_lock import SideFileUnwritable as SideFileUnwritable
 from decoy.cli.io._small_file import UnsafeFileError, read_small_file
-from decoy.cli.io._source_facts import pipeline_source_facts
+from decoy.cli.io._source_facts import facts_read_once, pipeline_source_facts
 from decoy.cli.io._targets import (
     STREAMING_UNSUPPORTED,
     TARGET_SUFFIX,
@@ -344,6 +344,7 @@ __all__ = [
     "entry_format",
     "explicit_project",
     "explicit_via",
+    "facts_read_once",
     "find_project",
     "fixed_target_overwrites",
     "flag_nul",
