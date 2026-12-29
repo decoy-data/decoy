@@ -200,9 +200,11 @@ the text between the values it finds.
 | `sub_floor_span` | What to write for a value that cannot be encrypted, such as a 5-digit ZIP, which is too short: `"redact"` writes the token, `"synthetic"` writes a made-up number of the same length | `"redact"` |
 | `ner` | `true`, `false`, or a map with `entities` (`person_name`, `location`) and `model` | off |
 
-`us_zip` uses `fpe` by default, and a 5-digit ZIP is too short for it. The run writes the token in its
-place, finishes, and counts the value in the warning `text_mask_sub_floor_span_handled`. A value with
-a wrong check digit, or with a digit that is not ASCII, is redacted and counted in the same way.
+`us_zip` uses `fpe` by default, and a 5-digit ZIP is too short for it. With the default settings the
+run writes the token in its place, finishes, and counts the value in the warning
+`text_mask_sub_floor_span_handled`. A value with a wrong check digit, or with a digit that is not
+ASCII, is redacted and counted in the same way. `sub_floor_span: "synthetic"` writes a made-up number
+for ASCII digits instead, and a detector set to `passthrough` keeps what it finds.
 
 This rule looks for two kinds of value and removes the SSN:
 
@@ -258,12 +260,13 @@ Each column of a CSV file is text here, so `age >= 18` needs `age as integer`. W
 `YYYY-MM-DD` need no `as`: their text has the order of the days. A column written `as integer` leaves
 as a number, so `007` in the source is `7` in the output. An empty field stays empty, and `age >= 18`
 does not hold for it. Any other cell that is not a whole number stops the run, also a word for no
-value such as `NA`, `n/a`, `null` or `NULL`. To read such a word as an empty cell, remove it from the
-file, or write the pipeline as YAML and list the word in `sentinel_to_null` on the column (see
-[Words for no value](06-from-yaml.md#words-for-no-value)).
+value such as `NA`, `n/a`, `null` or `NULL`. To read such a word as an empty cell, list it on the
+strategy, as in `age as integer : passthrough(sentinel_to_null: {id: "sentinel/exact/v1", values:
+["NA"]})` (see [Words for no value](06-from-yaml.md#words-for-no-value)).
 
-In a column written `as` a type, only an empty field is empty. In a column with no `as`, words such as
-`NA` are still read as empty cells.
+In a column with a declared type, such as `as integer` or `as decimal(...)`, only an empty field is
+empty. In a column with no declared type, words such as `NA` are still read as empty cells. An
+`as date("...")` clause sets the date format and declares no type.
 
 `name = expression` adds a column. It takes an expression only; to fill a column with generated
 values, use a `generate` block ([page 4](04-generating.md)).

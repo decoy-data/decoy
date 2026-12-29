@@ -113,8 +113,15 @@ In a CSV column with a `logical_type`, only an empty field is empty. A word such
   sentinel_to_null: {id: sentinel/exact/v1, values: ["NA", "n/a"]}
 ```
 
-The language has no form for `sentinel_to_null` or `error_policy`, so a pipeline that needs one stays
-in YAML. A column with no `logical_type` reads such words as empty cells, as before.
+In the language, `sentinel_to_null` and `error_policy` are arguments of the strategy:
+
+```text
+age as integer : passthrough(sentinel_to_null: {id: "sentinel/exact/v1", values: ["NA", "n/a"]})
+score as integer : passthrough(error_policy: "null")
+```
+
+A column with no `logical_type` reads such words as empty cells, as before. An `as date("...")` clause
+sets the date format and declares no `logical_type`.
 
 ## Options of a column group
 

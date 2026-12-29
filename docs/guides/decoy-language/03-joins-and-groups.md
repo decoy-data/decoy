@@ -59,10 +59,11 @@ stored type.
 
 The number `7` and the text `7` get different masked values. A CSV file gives every ID as text, and
 `decoy init` writes `read_as_text` for the whole-number IDs of a Parquet file, so the two files
-join. If you hand data over in place of a file, hand the IDs over as text too:
+join. If you hand data over in place of a file, hand the IDs over as text too, and keep words such as
+`NA` as text. pandas reads them as missing unless you say otherwise:
 
 ```python
-orders = pd.read_csv("orders.csv", dtype=str)
+orders = pd.read_csv("orders.csv", dtype=str, keep_default_na=False, na_values=[""])
 decoy.mask(data={"orders": orders}, config="pipeline.decoy")
 ```
 
