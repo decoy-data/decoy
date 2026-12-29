@@ -393,3 +393,13 @@ def test_a_default_report_path_that_is_a_source_is_refused(tmp_path: Path, kind:
     assert result.exit_code == EXIT_INPUT, result.output
     assert CODE in "".join(result.output.split()), result.output
     assert held.read_bytes() == src.read_bytes()
+
+
+@pytest.mark.parametrize("kind", ["absolute", "dotdot", "hardlink", "case"])
+def test_another_name_for_the_source_is_refused_without_a_run(
+    tmp_path: Path, monkeypatch, kind: str
+) -> None:
+    """Needs no run and no vault, so it holds on every platform."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "in.csv").write_text(SOURCE, encoding="utf-8")
+    _refused(tmp_path, ["fit", "in.csv"], _spelling(tmp_path, "in.csv", kind))
