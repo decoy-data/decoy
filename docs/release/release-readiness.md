@@ -10,7 +10,7 @@ in each row. The gates G0 to G8 are in `docs/release/gates.md`.
 Result values: `pass`, `fail`, `accepted-known-limit`. A `pass` row cites evidence: an https run URL, a
 repo-relative record path or a commit SHA. An `accepted-known-limit` row lists the known-limit ids (such as `RG-F1-KL-1`) of its cells,
 separated by `;`. Rows 12 and 14 are manual: their evidence names the reviewer, the commit read (7 or more
-hex digits) and the date (YYYY-MM-DD).
+hex digits) and the date (YYYY-MM-DD). Row 20 takes no known limit, and its evidence is a record path.
 
 ## Rows
 

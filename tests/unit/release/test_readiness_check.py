@@ -47,6 +47,7 @@ SIGNOFF = {
     "signoff.decision": "go",
 }
 PASS_EVIDENCE = "https://github.com/example/decoy/actions/runs/1"
+RECORD_EVIDENCE = "docs/qa/prodsim/records/results.json"
 MANUAL_EVIDENCE = "Reviewer R read commit abcdef1 on 2026-12-04"
 LEGAL_FILES = {
     "cli": ("LICENSE.md", "NOTICE", "LICENSING.md", "TRADEMARKS.md", "CONTRIBUTING.md"),
@@ -76,6 +77,8 @@ def _fill(*, rows=None, keys=None, markers=()):
 def _default_row(row_id, criterion):
     if row_id in rc.MANUAL_ROWS:
         return "pass", MANUAL_EVIDENCE
+    if row_id in rc.RECORD_ROWS:
+        return "pass", RECORD_EVIDENCE
     return "pass", PASS_EVIDENCE
 
 
@@ -221,6 +224,17 @@ def test_a_known_limit_row_without_an_id_is_refused(capsys, tmp_path):
         code, out = _run(capsys, tmp_path, _fill(rows={"4": ("accepted-known-limit", bad)}))
         assert code == 1, bad
         assert "row 4: readiness_known_limit_id_missing" in out
+
+
+@pytest.mark.parametrize("evidence", ["a" * 40, "https://example.com/run/1"])
+def test_the_mixed_job_row_needs_the_path_of_its_record(capsys, tmp_path, evidence):
+    code, out = _run(capsys, tmp_path, _fill(rows={"20": ("pass", evidence)}))
+    assert code == 1 and "row 20: readiness_evidence_missing" in out
+
+
+def test_the_mixed_job_row_takes_no_known_limit(capsys, tmp_path):
+    code, out = _run(capsys, tmp_path, _fill(rows={"20": ("accepted-known-limit", CLI_LIMIT)}))
+    assert code == 1 and "row 20: readiness_limit_not_allowed" in out
 
 
 def test_duplicate_json_keys_refused(capsys, env):
