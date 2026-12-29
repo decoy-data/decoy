@@ -385,8 +385,7 @@ def _fidelity(
         _emit_error(_read_failure_text(source, exc, is_source=True))
         raise typer.Exit(code=EXIT_INPUT)
     try:
-        declared = {"tables": config_dict.get("tables")}
-        out_df = read_report_source(output, declared, config_dir, table)
+        out_df = read_report_source(output, {"tables": config_dict.get("tables")}, config_dir, table)
     except Exception as exc:
         _emit_error(_read_failure_text(output, exc, is_source=False))
         raise typer.Exit(code=EXIT_INPUT)
