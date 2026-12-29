@@ -358,7 +358,6 @@ def _run_config_base(
     caller short-circuits (compile and preflight both need a valid config).
     """
     from decoy_engine.plan import PlanCompileError
-    from decoy_engine.safe_output import SafeText
     from decoy_engine.subset import SubsetError, split_subset_config
 
     from decoy.cli.gate._config_rules import (
