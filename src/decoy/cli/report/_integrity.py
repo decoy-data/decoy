@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json as _json
+from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import typer
 
@@ -71,6 +72,33 @@ See also: decoy report verify, decoy report fidelity, decoy explain exit-codes.
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
+
+
+def take_number_readings(
+    exact: Any,
+    read_typed: Callable[[], Any],
+    config_dict: Mapping[str, Any],
+    table: str,
+) -> Any:
+    """`exact` with the number reading of each declared column of `table` that is not `string`,
+    where that reading drops no cell and keeps every digit. `read_typed` is called only for one."""
+    columns = [
+        column["name"]
+        for entry in config_dict.get("tables") or []
+        if isinstance(entry, dict) and entry.get("name") == table
+        for column in entry.get("columns") or []
+        if isinstance(column, dict)
+        and column.get("logical_type") not in (None, "string")
+        and column.get("name") in exact
+    ]
+    typed = read_typed() if columns else None
+    for name in columns:
+        numbers = typed[name]
+        # A float holds every whole number only below 2**53.
+        rounded = numbers.dtype.kind == "f" and bool((numbers.abs() >= 2**53).any())
+        if not rounded and exact[name].isna().equals(numbers.isna()):
+            exact[name] = numbers
+    return exact
 
 
 def source_mismatch_text(source: str, declared: str) -> SafeText:

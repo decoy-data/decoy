@@ -484,27 +484,13 @@ def read_report_source(
     declared = declared_sources(config_dict, {name: source})[name]
     if as_text:
         return read_csv_frame(name, declared, config_dir, dtype=str)
-    # A declared column keeps only an empty field empty, and reads as numbers if no cell drops.
+    # A declared column keeps only an empty field empty; a number column may then read as one.
+    from decoy.cli.report._integrity import take_number_readings
+
     exact = read_csv_frame(name, declared, config_dir, dtype=None)
-    typed = read_csv_frame(name, source, config_dir, dtype=None)
-    for column, kind in _declared_types(config_dict, name).items():
-        if (
-            kind != "string"
-            and column in exact
-            and exact[column].isna().equals(typed[column].isna())
-        ):
-            exact[column] = typed[column]
-    return exact
-
-
-def _declared_types(config_dict: Mapping[str, Any], table: str) -> dict[str, str]:
-    return {
-        column["name"]: column["logical_type"]
-        for entry in config_dict.get("tables") or []
-        if isinstance(entry, dict) and entry.get("name") == table
-        for column in entry.get("columns") or []
-        if isinstance(column, dict) and column.get("logical_type")
-    }
+    return take_number_readings(
+        exact, lambda: read_csv_frame(name, source, config_dir, dtype=None), config_dict, name
+    )
 
 
 def table_to_frame(table: pa.Table) -> object:
