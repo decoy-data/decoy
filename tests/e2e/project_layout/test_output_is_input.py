@@ -520,3 +520,31 @@ def test_an_existing_default_detokenize_output_is_refused_without_its_path(work:
     flat = "".join(result.output.split())
     assert "detokenize_output_exists" in flat
     assert str(work) not in flat and "tok.detokenized.csv" not in flat
+
+
+def test_compile_keeps_the_snapshot_of_a_fitted_reference(work: Path) -> None:
+    (work / "fanout.json").write_text("{}", encoding="utf-8")
+    column = {
+        "name": "parent",
+        "type": "reference",
+        "distribution": "fitted",
+        "snapshot_file": "fanout.json",
+    }
+    config = {"version": 2, "tables": [{"name": "g", "generate_columns": [column]}]}
+    (work / "g.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
+    _refused(work, ["validate", "compile", "g.yaml"], "fanout.json")
+
+
+@pytest.mark.parametrize("flag", ["--output", "--unsafe-debug-log"])
+def test_ci_check_writes_a_file_that_only_a_skipped_evidence_check_names(
+    work: Path, flag: str
+) -> None:
+    (work / ".decoy-ci.yaml").write_text(
+        "schema_version: decoy-ci/v1\npipelines: [{id: a, path: t.yaml}]\n"
+        "checks: {evidence: [{id: e, manifest: ev.json}]}\n",
+        encoding="utf-8",
+    )
+    (work / "masked.csv").unlink()
+    result = runner.invoke(app, [*CI, flag, "masked.csv"])
+    assert CODE not in "".join(result.output.split()), result.output
+    assert (work / "masked.csv").is_file()
