@@ -66,6 +66,7 @@ class Bundle:
     source_name: str
     source_sha256: str
     source_pin: str
+    signed_by: str
 
     def record(self) -> dict[str, str]:
         return {
@@ -73,6 +74,7 @@ class Bundle:
             "version": self.version,
             "sha256": self.source_sha256,
             "pinned_key": self.source_pin,
+            "signed_by": self.signed_by,
         }
 
 
@@ -125,6 +127,7 @@ def retrust(source: Path, *, trusted_pem: str, key: Ed25519PrivateKey, work: Pat
         source.name,
         manifest_mod.sha256_bytes(data),
         source_pin,
+        signing.fingerprint(trusted_pem),
     )
 
 

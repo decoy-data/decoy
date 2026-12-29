@@ -5,7 +5,8 @@ macos-arm64), with the two signed bundles and their ``.sig`` files:
 
     python -m packaging_tools.signed_checks inst07 --previous OLD.tar.gz --bundle NEW.tar.gz
 
-The inputs must be signed by the committed release key (``--pubkey`` names another one). The run
+The inputs must be signed by the committed release key. ``--pubkey`` names another key for the
+bundle and ``--previous-pubkey`` one for the earlier bundle (a key that was rotated out). The run
 installs copies that pin a throwaway key; see `packaging_tools._test_channel`. It writes a record
 file and exits 0 on pass, 1 on fail, 2 when it could not start. ``--fault`` breaks the version
 document on purpose: the check must then fail.
@@ -275,11 +276,17 @@ def run_folder() -> Iterator[Path]:
             signal.signal(number, handler)
 
 
-def _copies(
-    args: argparse.Namespace, trusted_pem: str, key: Ed25519PrivateKey, root: Path
-) -> tuple[Bundle, Bundle]:
+def _trusted(pubkey: Path | None) -> str:
+    return pubkey.read_text(encoding="utf-8") if pubkey else release_key.committed_main_pem()
+
+
+def _copies(args: argparse.Namespace, key: Ed25519PrivateKey, root: Path) -> tuple[Bundle, Bundle]:
+    inputs = (
+        ("previous", args.previous, _trusted(args.previous_pubkey)),
+        ("bundle", args.bundle, _trusted(args.pubkey)),
+    )
     made = []
-    for name, source in (("previous", args.previous), ("bundle", args.bundle)):
+    for name, source, trusted_pem in inputs:
         work = root / "copies" / name
         work.mkdir(parents=True)
         print(f"signed-check: making the test copy of {source.name}", flush=True)
