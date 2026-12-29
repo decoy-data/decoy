@@ -313,6 +313,13 @@ def _arrow_schema(value: pd.DataFrame | pa.Table) -> pa.Schema:
     return _class_only(lambda: pa.Schema.from_pandas(value, preserve_index=False))
 
 
+def _warn_split_namespaces(config_dict: dict, base_dir: Path) -> None:
+    """Warn when equal IDs of two tables get different masked values, for example a table handed
+    over with numbers beside a CSV source. `stacklevel` names the caller of `mask()`."""
+    for found in split_namespace_warnings(config_dict, base_dir):
+        warnings.warn(found["message"], stacklevel=3)
+
+
 def _gate_in_memory_data(raw: dict, items: list[tuple[str, Any]]) -> None:
     """Refuse an undeclared table or column of in-memory data before any temp file is written.
 
@@ -624,11 +631,9 @@ def mask(
             quiet_hooks(lambda item: warnings.warn(item.message, stacklevel=2)),
             mint_invocation_id(),
         )
-        # Every `sources:` entry now points at a real file (the caller's own path or a staged
-        # temp file), so the CLI's loader handles both uniformly, as in `decoy run pipeline.yaml`.
+        # Every `sources:` entry now names a real file, so the CLI's loader reads them all.
         prepared = check_before_read(config_dict, base_dir, chunked=False)
-        for found in split_namespace_warnings(config_dict, base_dir):
-            warnings.warn(found["message"], stacklevel=2)
+        _warn_split_namespaces(config_dict, base_dir)
         _mask_pre_scan(config_dict, base_dir)
         sources = _load_sources_from_config(config_dict, base_dir, prepared=prepared)
 

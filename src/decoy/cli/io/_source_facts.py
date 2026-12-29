@@ -24,6 +24,7 @@ import pyarrow as pa
 
 from decoy._display import Loc
 from decoy._safe_messages import name_text
+from decoy._safe_slots import name_refused
 from decoy.cli._sources import parquet_schema, resolved_source_config
 from decoy.cli.io._layout_errors import Label, Phrase
 
@@ -87,7 +88,8 @@ def pipeline_source_facts(
 
 def split_namespace_warnings(config: dict[str, Any], base_dir: Path) -> list[dict[str, str]]:
     """One warning for each namespace that a number column and a text column of two tables share,
-    with its code, table and column. Their equal IDs get different masked values.
+    with its code, table and column. A name that
+    the display rule refuses is left out. Their equal IDs get different masked values.
 
     A CSV source is text, but a table handed to `mask()` or a DuckDB relation in its place can
     hold the same IDs as numbers. The engine judges the types; nothing is converted here."""
@@ -110,7 +112,11 @@ def split_namespace_warnings(config: dict[str, Any], base_dir: Path) -> list[dic
                 "text_column": name_text(text[1]),
             },
         )
-        where = {"table": number[0], "column": number[1]}
+        where = {
+            member: str(name_text(name))
+            for member, name in zip(("table", "column"), number, strict=True)
+            if not name_refused(name)
+        }
         found.append({"code": str(NAMESPACE_KEY_TYPES_DIFFER), "message": str(message), **where})
     return found
 
