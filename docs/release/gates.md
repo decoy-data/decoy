@@ -159,26 +159,34 @@ The two scripts are not executable files; run them through Python.
    python -m packaging_tools.signed_checks inst15 --previous OLD.tar.gz --bundle NEW.tar.gz --record inst15.json
    ```
 
-   Both inputs must be signed by the committed release key (`--pubkey` and `--previous-pubkey` name another
-   key). The run makes a copy of each that pins a throwaway key, and refuses a copy whose manifest differs from
-   the input in any file but the pinned key. It installs the copy with the installer into a temporary home and
-   serves the document from a loopback HTTPS endpoint that the installed runtime trusts through
-   `SSL_CERT_FILE`. Exit 0 and `"result": "pass"` in the record file are the pass. Attach the record to the QA
-   record. The copies are not a release: the private key is not saved, the run folder is removed on every exit
-   (`kill -9` leaves the folder), and shipped clients and the release-set check refuse them.
+   Both inputs must be signed by the committed release key and pin it (`--pubkey` names another key). Two
+   bundles that pin different keys are refused: a key change between them is outside these checks. The run
+   makes a copy of each that pins a throwaway key, and refuses a copy whose manifest differs from the input in
+   any file but the pinned key. It installs the copy with the installer into a temporary home and serves the
+   document from a loopback HTTPS endpoint that the installed runtime trusts through `SSL_CERT_FILE`. An
+   upgrade to the latest version runs with no bundle override and must ask for the bundle and signature URLs
+   of the document; only the pin to a version that is not the latest sets `DECOY_BUNDLE_BASE`. The record file
+   must be a new path. Exit 0 and `"result": "pass"` in it are the pass. Attach the record to the QA record.
+
+   The copies are not a release: shipped clients and the release-set check refuse them, and the run removes its
+   folder on success, failure, Ctrl-C and SIGTERM. A hard kill (`kill -9`, power loss) leaves the folder
+   `decoy-signed-check-*` in the temporary directory. It can hold the throwaway private key while a sidecar is
+   being signed, and later the test installer and the copies that installer accepts. The new-version notice of
+   any client reads an update document without checking its signature. Delete the folder.
 
    | Command | What a pass proves |
    |---|---|
    | `inst07` (INST-07) | the earlier version installs, upgrades to the candidate, pins back with the endpoint off and upgrades again; each step shows the expected active version |
-   | `inst09` (INST-09) | a withdrawn version that is not installed is refused with exit 3 and `upgrade_install_failed`, with no bundle request and no change; with the version taken off the list, it installs |
-   | `inst15` (INST-15) | in a terminal, the candidate prints one notice on stderr and sends only the `Host`, `User-Agent`, `Accept-Encoding` and `Connection` headers; `--no-update-check` and `DECOY_NO_UPDATE_CHECK=1` send nothing; the earlier version announces the candidate and takes it |
+   | `inst09` (INST-09) | a withdrawn version that is not installed is refused with exit 3 and `upgrade_install_failed` after the document and its signature are fetched, with no bundle request and the runtime unchanged; the same command installs it once it is off the list |
+   | `inst15` (INST-15) | in a terminal, the candidate prints one notice on stderr and sends one `GET` with exactly the `Host`, `User-Agent`, `Accept-Encoding` and `Connection` headers, each once; `--no-update-check` and `DECOY_NO_UPDATE_CHECK=1` send nothing; the earlier version announces the candidate and takes it |
 
-   To see a check fail, add `--fault bad-signature`, `expired`, `old-serial`, `withdrawn` (`inst07`, `inst15`)
+   To see a check fail, add `--fault bad-signature`, `expired`, `old-serial`, `withdrawn` or `wrong-url` (`inst07`, `inst15`)
    or `not-withdrawn` (`inst09`).
 
-   These checks do not prove that the release key signs what the shipped pin accepts, or that the real update
-   endpoint and download host work. The candidate checks (step 1 and INST-12) and the
-   [published smoke](#published-smoke) cover those after the release exists.
+   These checks do not prove that the release key signs what the shipped pin accepts (the candidate checks in
+   step 1 and INST-12 do), or that the real update endpoint works. The [published smoke](#published-smoke)
+   downloads the real release files but serves the update document locally. The live endpoint is proved by
+   `check-channel`, run after the website merge (the release steps of [the release runbook](runbook.md)).
 
    Hold G6 if an earlier verified bundle is unavailable or a cell fails. Record a pass for each applicable RC
    cell before G7.

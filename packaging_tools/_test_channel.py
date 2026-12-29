@@ -36,24 +36,23 @@ from cryptography.x509.oid import NameOID
 
 from decoy.distribution import (
     installer,
-    release_identity,
     signing,
     targets,
     verify_extracted,
 )
 from decoy.distribution import manifest as manifest_mod
 from decoy.distribution import version_document as vd
-from packaging_tools import sign_release
+from packaging_tools import candidate, sign_release
+from packaging_tools._verified_install import StepFailed
 
 _PIN_GLOB = "**/site-packages/decoy/distribution/release_key.pub.pem"
 _COMMAND_TIMEOUT = 900
 _DOCUMENT_PATH = "cli/version.json"
-_ARTIFACT_DIR = "releases"
-_SIDECARS = ("", ".sha256", ".sig", ".sshsig")
-
-
-class Unusable(Exception):
-    """An input the check cannot start from. The message is a fixed code."""
+DOCUMENT_URL_PATHS = (f"/{_DOCUMENT_PATH}", f"/{_DOCUMENT_PATH}.sig")
+# The latest release is served where only the signed document says it is; an earlier one is
+# served in the release layout under the bundle base.
+_SIGNED_DIR = "signed"
+_PINNED_DIR = "releases"
 
 
 @dataclass(frozen=True)
@@ -66,7 +65,6 @@ class Bundle:
     source_name: str
     source_sha256: str
     source_pin: str
-    signed_by: str
 
     def record(self) -> dict[str, str]:
         return {
@@ -74,7 +72,6 @@ class Bundle:
             "version": self.version,
             "sha256": self.source_sha256,
             "pinned_key": self.source_pin,
-            "signed_by": self.signed_by,
         }
 
 
@@ -85,30 +82,33 @@ def _files(manifest: dict) -> dict[str, dict]:
 def retrust(source: Path, *, trusted_pem: str, key: Ed25519PrivateKey, work: Path) -> Bundle:
     """A copy of the signed bundle ``source`` that pins ``key``'s public half, under ``work``.
 
-    ``source`` must be signed by ``trusted_pem``. The pin file is the one file that may differ
-    between the two manifests; anything else is refused."""
+    ``source`` must be signed by ``trusted_pem`` and pin it, as a release does. The pin file is
+    the one file that may differ between the two manifests; anything else is refused."""
     try:
         data = source.read_bytes()
         signature = source.with_name(source.name + ".sig").read_text(encoding="ascii").strip()
     except (OSError, ValueError):
-        raise Unusable("input_bundle_or_signature_unreadable") from None
+        raise StepFailed("signed_check_input_unreadable") from None
     if not signing.verify_detached(data, signature, expected_public_pem=trusted_pem):
-        raise Unusable("input_signature_invalid")
+        raise StepFailed("signed_check_input_signature")
     unpacked = work / "unpacked"
     stage = installer.extract_bundle(data, unpacked)
     if verify_extracted.verify_extracted(stage, expected_public_pem=trusted_pem):
-        raise Unusable("input_manifest_invalid")
+        raise StepFailed("signed_check_input_manifest")
     pins = list(stage.glob(_PIN_GLOB))
     if len(pins) != 1:
-        raise Unusable("input_has_no_single_pinned_key")
+        raise StepFailed("signed_check_pin_missing")
     old = json.loads((stage / manifest_mod.MANIFEST_NAME).read_bytes())
-    source_pin = signing.fingerprint(pins[0].read_text(encoding="utf-8"))
+    source_pin = signing.fingerprint_or_none(pins[0].read_text(encoding="utf-8"))
+    # Replacing a wrong pin would repair the bundle under test.
+    if source_pin is None or source_pin != signing.fingerprint(trusted_pem):
+        raise StepFailed("signed_check_foreign_pin")
     pins[0].write_text(sign_release.public_key_pem(key), encoding="utf-8")
     new = manifest_mod.compute_manifest(stage, version=old["version"], target=old["target"])
     before, after = _files(old), _files(new)
     changed = {p for p in before.keys() | after.keys() if before.get(p) != after.get(p)}
     if changed != {pins[0].relative_to(stage).as_posix()}:
-        raise Unusable("copy_differs_in_more_than_the_pinned_key")
+        raise StepFailed("signed_check_copy_differs")
     manifest_bytes = signing.canonical_bytes(new)
     (stage / manifest_mod.MANIFEST_NAME).write_bytes(manifest_bytes)
     (stage / manifest_mod.MANIFEST_SIG_NAME).write_text(
@@ -127,7 +127,6 @@ def retrust(source: Path, *, trusted_pem: str, key: Ed25519PrivateKey, work: Pat
         source.name,
         manifest_mod.sha256_bytes(data),
         source_pin,
-        signing.fingerprint(trusted_pem),
     )
 
 
@@ -158,14 +157,14 @@ def loopback_identity() -> tuple[bytes, bytes]:
 
 
 class Endpoint:
-    """A loopback HTTPS server over ``served`` that keeps each request's path and headers.
+    """A loopback HTTPS server over ``served`` that keeps each request line with all its headers.
 
     ``trust_file`` holds the certificate only; the server's key file is removed once loaded."""
 
     def __init__(self, run: Path) -> None:
         self.served = run / "served"
         self.served.mkdir()
-        self.requests: list[tuple[str, dict[str, str]]] = []
+        self.requests: list[tuple[str, list[tuple[str, str]]]] = []
         self.trust_file = run / "trust.pem"
         cert, key = loopback_identity()
         self.trust_file.write_bytes(cert)
@@ -177,15 +176,19 @@ class Endpoint:
         finally:
             identity.unlink()
         self._server: http.server.ThreadingHTTPServer | None = None
+        self.port = 0
         self.base = ""
 
     def start(self) -> None:
         endpoint = self
 
         class Handler(http.server.SimpleHTTPRequestHandler):
-            def do_GET(self) -> None:
-                endpoint.requests.append((self.path, dict(self.headers.items())))
-                super().do_GET()
+            def parse_request(self) -> bool:
+                # Every method passes here, the ones the server then refuses included.
+                parsed = super().parse_request()
+                headers = list(self.headers.items()) if parsed else []
+                endpoint.requests.append((self.requestline, headers))
+                return parsed
 
             def log_message(self, format: str, *args: object) -> None:
                 pass
@@ -195,7 +198,8 @@ class Endpoint:
 
         self._server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), make)
         self._server.socket = self._context.wrap_socket(self._server.socket, server_side=True)
-        self.base = f"https://127.0.0.1:{self._server.server_address[1]}"
+        self.port = self._server.server_address[1]
+        self.base = f"https://127.0.0.1:{self.port}"
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
 
     def stop(self) -> None:
@@ -204,8 +208,23 @@ class Endpoint:
             self._server.server_close()
             self._server = None
 
-    def artifacts_asked(self, since: int) -> list[str]:
-        return [p for p, _ in self.requests[since:] if p.startswith(f"/{_ARTIFACT_DIR}/")]
+    @property
+    def bundle_base(self) -> str:
+        return f"{self.base}/{_PINNED_DIR}"
+
+    def paths_asked(self, since: int) -> list[str]:
+        """The path of each request after the first ``since``, in order."""
+        return [[*line.split(" "), ""][1] for line, _ in self.requests[since:]]
+
+    def bundles_asked(self, since: int) -> list[str]:
+        return [p for p in self.paths_asked(since) if p not in DOCUMENT_URL_PATHS]
+
+    def _serve_files(self, bundle: Bundle, folder: Path) -> None:
+        folder.mkdir(parents=True, exist_ok=True)
+        for suffix in ("", *candidate.SIDECARS):
+            link = folder / (bundle.path.name + suffix)
+            if not link.exists():
+                link.symlink_to(bundle.path.with_name(bundle.path.name + suffix))
 
     def publish(
         self,
@@ -216,21 +235,24 @@ class Endpoint:
         bundles: tuple[Bundle, ...] = (),
         yanked: tuple[str, ...] = (),
         expired: bool = False,
-    ) -> None:
-        """Serve each bundle at its release path and a version document signed by ``key``."""
+        wrong_url: bool = False,
+    ) -> list[str]:
+        """Serve each bundle and a version document signed by ``key``. Returns the paths of the
+        document's bundle and signature URLs: what an upgrade to ``latest`` must ask for.
+        ``wrong_url`` makes the document name a bundle that is not there."""
         artifacts: dict[str, dict[str, str]] = {}
+        named: list[str] = []
         for bundle in bundles:
             name = bundle.path.name
-            folder = self.served / _ARTIFACT_DIR / f"v{bundle.version}"
-            folder.mkdir(parents=True, exist_ok=True)
-            for suffix in _SIDECARS:
-                link = folder / (name + suffix)
-                if not link.exists():
-                    link.symlink_to(bundle.path.with_name(name + suffix))
-            if bundle.version == latest:
-                url = release_identity.artifact_url(latest, name, f"{self.base}/{_ARTIFACT_DIR}")
-                digest = manifest_mod.sha256_file(bundle.path)
-                artifacts[bundle.target] = {"url": url, "sha256": digest, "sig": url + ".sig"}
+            self._serve_files(bundle, self.served / _PINNED_DIR / f"v{bundle.version}")
+            if bundle.version != latest:
+                continue
+            self._serve_files(bundle, self.served / _SIGNED_DIR)
+            path = f"/{_SIGNED_DIR}/{'missing-' if wrong_url else ''}{name}"
+            url = self.base + path
+            digest = manifest_mod.sha256_file(bundle.path)
+            artifacts[bundle.target] = {"url": url, "sha256": digest, "sig": url + ".sig"}
+            named = [path, path + ".sig"]
         times = {}
         if expired:
             times = {"generated": "2000-01-01T00:00:00Z", "expires": "2000-01-31T00:00:00Z"}
@@ -251,16 +273,12 @@ class Endpoint:
         path.with_name(path.name + ".sig").write_text(
             sign_release.sign_bytes(data, key) + "\n", encoding="utf-8"
         )
+        return named
 
 
-@dataclass(frozen=True)
-class Ran:
-    code: int
-    out: str
-    err: str
-
-
-def run_in_terminal(argv: list[str], *, env: dict[str, str], cwd: Path) -> Ran:
+def run_in_terminal(
+    argv: list[str], *, env: dict[str, str], cwd: Path
+) -> subprocess.CompletedProcess:
     """Run ``argv`` with a terminal on stdin and stdout and a second one on stderr, so the
     product sees an interactive session and the two streams stay apart."""
     import pty  # POSIX only, and this module is also imported for `loopback_identity`
@@ -301,7 +319,7 @@ def run_in_terminal(argv: list[str], *, env: dict[str, str], cwd: Path) -> Ran:
         b"".join(chunks[end]).decode("utf-8", "replace").replace("\r\n", "\n")
         for end in (out_read, err_read)
     )
-    return Ran(code, out, err)
+    return subprocess.CompletedProcess(argv, code, out, err)
 
 
 class Machine:
@@ -325,12 +343,14 @@ class Machine:
             "DECOY_HOME": str(self.home),
             "DECOY_BIN_DIR": str(self.root / "bin"),
             "DECOY_VERSION_URL": f"{self.endpoint.base}/{_DOCUMENT_PATH}",
-            "DECOY_BUNDLE_BASE": f"{self.endpoint.base}/{_ARTIFACT_DIR}",
             "SSL_CERT_FILE": str(self.endpoint.trust_file),
+            # A named bypass also keeps the system's proxy settings out on macOS.
+            "no_proxy": "127.0.0.1",
+            "NO_PROXY": "127.0.0.1",
             **extra,
         }
 
-    def install(self, bundle: Bundle, public_pem: str) -> Ran:
+    def install(self, bundle: Bundle, public_pem: str) -> subprocess.CompletedProcess:
         """The shipped installer, rendered with ``public_pem`` as a release renders it."""
         script = self.root / "install.sh"
         template = sign_release.INSTALLER_TEMPLATE.read_text(encoding="utf-8")
@@ -340,14 +360,16 @@ class Machine:
             self.env(DECOY_LOCAL_BUNDLE=str(bundle.path), DECOY_NO_UPDATE_CHECK="1"),
         )
 
-    def decoy(self, *args: str, terminal: bool = False, **extra: str) -> Ran:
+    def decoy(
+        self, *args: str, terminal: bool = False, **extra: str
+    ) -> subprocess.CompletedProcess:
         argv = [str(self.root / "bin" / "decoy"), *args]
         if terminal:
             return run_in_terminal(argv, env=self.env(**extra), cwd=self.root)
         return self._run(argv, self.env(**extra))
 
-    def _run(self, argv: list[str], env: dict[str, str]) -> Ran:
-        done = subprocess.run(
+    def _run(self, argv: list[str], env: dict[str, str]) -> subprocess.CompletedProcess:
+        return subprocess.run(
             argv,
             env=env,
             cwd=self.root,
@@ -356,4 +378,3 @@ class Machine:
             stdin=subprocess.DEVNULL,
             timeout=_COMMAND_TIMEOUT,
         )
-        return Ran(done.returncode, done.stdout, done.stderr)

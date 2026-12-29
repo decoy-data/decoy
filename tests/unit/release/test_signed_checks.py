@@ -8,8 +8,10 @@ import json
 import os
 import signal
 import ssl
+import subprocess
 import sys
 import tempfile
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -26,12 +28,20 @@ pytestmark = pytest.mark.skipif(sys.platform.startswith("win"), reason="the chec
 if not sys.platform.startswith("win"):
     from packaging_tools import _test_channel as channel
     from packaging_tools import candidate, signed_checks
+    from packaging_tools._verified_install import StepFailed
 
 PIN = "python/lib/python3.12/site-packages/decoy/distribution/release_key.pub.pem"
 
 
-def _source(tmp_path: Path, key: Ed25519PrivateKey, version: str = "1.0.0") -> Path:
-    data = _write_bundle(tmp_path / "source", key, version, extra={PIN: public_pem(key)})
+def _source(
+    tmp_path: Path,
+    key: Ed25519PrivateKey,
+    version: str = "1.0.0",
+    *,
+    pin: Ed25519PrivateKey | None = None,
+) -> Path:
+    extra = {PIN: public_pem(pin or key)}
+    data = _write_bundle(tmp_path / "source", key, version, extra=extra)
     path = tmp_path / "source" / f"decoy-{version}-linux-x86_64.tar.gz"
     path.write_bytes(data)
     path.with_name(path.name + ".sig").write_text(base64.b64encode(key.sign(data)).decode("ascii"))
@@ -71,7 +81,6 @@ def test_copy_differs_only_in_the_pinned_key(tmp_path: Path) -> None:
     assert verify_extracted.verify_extracted(new, expected_public_pem=public_pem(release))
     assert source.read_bytes() == before
     assert made.version == "1.0.0"
-    assert made.record()["signed_by"] == made.source_pin
 
 
 def test_the_release_set_check_refuses_a_copy(tmp_path: Path) -> None:
@@ -84,27 +93,85 @@ def test_the_release_set_check_refuses_a_copy(tmp_path: Path) -> None:
         candidate.check_pin_files(_extract(tmp_path, made.path, "check"), pins)
 
 
-@pytest.mark.parametrize("broken", ["other_key", "changed_byte", "no_signature"])
-def test_an_input_that_does_not_verify_is_refused(tmp_path: Path, broken: str) -> None:
+@pytest.mark.parametrize(
+    ("broken", "code"),
+    [
+        ("other_key", "signed_check_input_signature"),
+        ("changed_byte", "signed_check_input_signature"),
+        ("no_signature", "signed_check_input_unreadable"),
+        ("foreign_pin", "signed_check_foreign_pin"),
+    ],
+)
+def test_an_input_that_does_not_verify_is_refused(tmp_path: Path, broken: str, code: str) -> None:
     release = Ed25519PrivateKey.generate()
-    source = _source(tmp_path, release)
+    foreign = Ed25519PrivateKey.generate() if broken == "foreign_pin" else None
+    source = _source(tmp_path, release, pin=foreign)
     trusted = release
     if broken == "other_key":
         trusted = Ed25519PrivateKey.generate()
     elif broken == "changed_byte":
         source.write_bytes(source.read_bytes() + b"x")
-    else:
+    elif broken == "no_signature":
         source.with_name(source.name + ".sig").unlink()
-    with pytest.raises(channel.Unusable):
+    with pytest.raises(StepFailed) as refused:
         channel.retrust(
             source, trusted_pem=public_pem(trusted), key=Ed25519PrivateKey.generate(), work=tmp_path
         )
+    assert refused.value.code == code
+
+
+def test_two_bundles_that_pin_different_keys_are_refused(tmp_path: Path) -> None:
+    old, new = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+    pubkeys = []
+    for name, key in (("old", old), ("new", new)):
+        pubkeys.append(tmp_path / f"{name}.pem")
+        pubkeys[-1].write_text(public_pem(key))
+    record = tmp_path / "record.json"
+    code = signed_checks.main(
+        [
+            "inst07",
+            *("--previous", str(_source(tmp_path / "a", old, "1.0.0"))),
+            *("--bundle", str(_source(tmp_path / "b", new, "2.0.0"))),
+            *("--previous-pubkey", str(pubkeys[0]), "--pubkey", str(pubkeys[1])),
+            *("--record", str(record)),
+        ]
+    )
+    assert code == 2
+    assert json.loads(record.read_text())["error"] == "signed_check_key_changed"
 
 
 def _session(tmp_path: Path, fault: str | None):
     endpoint = channel.Endpoint(tmp_path)
     key = Ed25519PrivateKey.generate()
     return signed_checks.Session(tmp_path, endpoint, key, None, None, fault, [])
+
+
+@pytest.mark.parametrize("fault", [None, "wrong-url"])
+def test_the_document_names_its_own_urls_for_the_latest_bundle(
+    tmp_path: Path, fault: str | None
+) -> None:
+    release = Ed25519PrivateKey.generate()
+    work = tmp_path / "work"
+    work.mkdir()
+    bundle = channel.retrust(
+        _source(tmp_path, release),
+        trusted_pem=public_pem(release),
+        key=Ed25519PrivateKey.generate(),
+        work=work,
+    )
+    session = _session(tmp_path, fault)
+    session.endpoint.start()
+    try:
+        named = session.publish("1.0.0", 10, bundles=(bundle,))
+    finally:
+        session.endpoint.stop()
+    served = session.endpoint.served
+    payload = vd.parse_document((served / "cli" / "version.json").read_bytes())
+    entry = payload["artifacts"]["linux-x86_64"]
+    assert [entry["url"], entry["sig"]] == [session.endpoint.base + path for path in named]
+    assert all(not path.startswith("/releases/") for path in named)
+    assert all((served / path[1:]).exists() is (fault is None) for path in named)
+    assert (served / "releases" / "v1.0.0" / bundle.path.name).exists()
 
 
 @pytest.mark.parametrize("fault", [None, "bad-signature", "expired", "withdrawn"])
@@ -129,7 +196,7 @@ def test_published_document_carries_the_fault(tmp_path: Path, fault: str | None)
         vd.check_fresh(payload)
 
 
-def test_endpoint_serves_https_and_keeps_the_request(tmp_path: Path) -> None:
+def test_endpoint_serves_https_and_keeps_every_request(tmp_path: Path) -> None:
     session = _session(tmp_path, None)
     session.publish("2.0.0", 10)
     session.endpoint.start()
@@ -138,11 +205,66 @@ def test_endpoint_serves_https_and_keeps_the_request(tmp_path: Path) -> None:
         url = f"{session.endpoint.base}/cli/version.json"
         with urllib.request.urlopen(url, context=context) as response:
             assert vd.parse_document(response.read())["latest"] == "2.0.0"
+        post = urllib.request.Request(url, data=b"x", method="POST")
+        with pytest.raises(urllib.error.HTTPError):
+            urllib.request.urlopen(post, context=context)
     finally:
         session.endpoint.stop()
-    assert [path for path, _ in session.endpoint.requests] == ["/cli/version.json"]
+    assert [line for line, _ in session.endpoint.requests] == [
+        "GET /cli/version.json HTTP/1.1",
+        "POST /cli/version.json HTTP/1.1",
+    ]
+    assert session.endpoint.paths_asked(1) == ["/cli/version.json"]
     assert b"PRIVATE KEY" not in session.endpoint.trust_file.read_bytes()
     assert not (tmp_path / "server.pem").exists()
+
+
+_BARE = [
+    ("Host", "127.0.0.1:5"),
+    ("User-Agent", "decoy-update-check"),
+    ("Accept-Encoding", "identity"),
+    ("Connection", "close"),
+]
+_LINE = "GET /cli/version.json HTTP/1.1"
+
+
+@pytest.mark.parametrize(
+    ("requests", "bare"),
+    [
+        ([(_LINE, _BARE)], True),
+        ([(_LINE, _BARE), (_LINE, _BARE)], False),
+        ([], False),
+        ([(_LINE.replace("GET", "POST"), _BARE)], False),
+        ([(_LINE.replace(".json", ".json?id=1"), _BARE)], False),
+        ([(_LINE, [*_BARE, ("Authorization", "secret")])], False),
+        ([(_LINE, [*_BARE, _BARE[1]])], False),
+        ([(_LINE, [("Host", "elsewhere:5"), *_BARE[1:]])], False),
+        ([(_LINE, [*_BARE[:2], ("Accept-Encoding", "gzip"), _BARE[3]])], False),
+    ],
+)
+def test_the_notice_request_contract(requests: list, bare: bool) -> None:
+    assert signed_checks.bare_request(requests, 5) is bare
+
+
+@pytest.mark.parametrize("asked", [["/signed/b", "/signed/b.sig"], ["/releases/v2/b"], []])
+def test_an_upgrade_must_use_the_urls_of_the_document(
+    tmp_path: Path, monkeypatch, asked: list[str]
+) -> None:
+    session = _session(tmp_path, None)
+
+    class Upgraded:
+        def decoy(self, *args: str, **how: object) -> subprocess.CompletedProcess:
+            session.endpoint.requests.extend((f"GET {path} HTTP/1.1", []) for path in asked)
+            return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(session, "active", lambda *args: None)
+    expected = ["/signed/b", "/signed/b.sig"]
+    if asked == expected:
+        session.upgraded(Upgraded(), "upgrade", "2", expected)
+        return
+    with pytest.raises(signed_checks.CheckFailed):
+        session.upgraded(Upgraded(), "upgrade", "2", expected)
+    assert session.steps[-1]["reason"] == "other_bundle_requests"
 
 
 def test_a_terminal_run_sees_two_terminals(tmp_path: Path) -> None:
@@ -151,7 +273,7 @@ def test_a_terminal_run_sees_two_terminals(tmp_path: Path) -> None:
         "print('err', sys.stderr.isatty(), file=sys.stderr); sys.exit(3)"
     )
     ran = channel.run_in_terminal([sys.executable, "-c", code], env=dict(os.environ), cwd=tmp_path)
-    assert (ran.code, ran.out, ran.err) == (3, "out True True\n", "err True\n")
+    assert (ran.returncode, ran.stdout, ran.stderr) == (3, "out True True\n", "err True\n")
 
 
 def test_the_machine_passes_nothing_of_the_caller_on(tmp_path: Path, monkeypatch) -> None:
@@ -163,6 +285,8 @@ def test_the_machine_passes_nothing_of_the_caller_on(tmp_path: Path, monkeypatch
         env
     )
     assert env["HOME"].startswith(str(tmp_path))
+    assert "DECOY_BUNDLE_BASE" not in env
+    assert env["no_proxy"] == env["NO_PROXY"] == "127.0.0.1"
 
 
 @pytest.mark.parametrize("how", ["error", "interrupt", "terminate"])
@@ -199,7 +323,7 @@ def test_an_unusable_input_is_recorded(tmp_path: Path) -> None:
     )
     written = json.loads(record.read_text())
     assert code == 2
-    assert (written["result"], written["error"]) == ("fail", "input_signature_invalid")
+    assert (written["result"], written["error"]) == ("fail", "signed_check_input_signature")
     assert written["test_pin"] is True
     assert "PRIVATE KEY" not in record.read_text()
 
@@ -212,12 +336,48 @@ def test_a_fault_of_another_check_is_refused(tmp_path: Path) -> None:
     assert stopped.value.code == 2
 
 
-def test_a_failed_step_stops_the_check(tmp_path: Path) -> None:
+def test_a_failed_step_keeps_no_child_output(tmp_path: Path) -> None:
     session = _session(tmp_path, None)
-    session.expect("first", True, "not kept")
+    session.expect("first", True, "not_kept")
+    ran = subprocess.CompletedProcess(["decoy"], 3, "token=abc", "Authorization: abc")
     with pytest.raises(signed_checks.CheckFailed):
-        session.expect("second", False, "why")
+        session.expect("second", False, "why", ran=ran, count=2)
     assert session.steps == [
-        {"name": "first", "result": "pass", "detail": ""},
-        {"name": "second", "result": "fail", "detail": "why"},
+        {"name": "first", "result": "pass"},
+        {"name": "second", "result": "fail", "reason": "why", "exit": 3, "count": 2},
     ]
+
+
+@pytest.mark.parametrize("taken", ["file", "link_to_input", "dangling_link", "no_folder"])
+def test_the_record_may_not_replace_anything(tmp_path: Path, taken: str) -> None:
+    source = _source(tmp_path, Ed25519PrivateKey.generate())
+    before = source.read_bytes()
+    record = tmp_path / "record.json"
+    if taken == "file":
+        record.write_text("an earlier record")
+    elif taken == "link_to_input":
+        record.symlink_to(source)
+    elif taken == "dangling_link":
+        record.symlink_to(tmp_path / "nowhere")
+    else:
+        record = tmp_path / "missing" / "record.json"
+    code = signed_checks.main(
+        [
+            *("inst09", "--bundle", str(source), "--previous", str(source)),
+            *("--record", str(record)),
+        ]
+    )
+    assert code == 2
+    assert source.read_bytes() == before
+    assert not (tmp_path / "nowhere").exists()
+    if taken == "file":
+        assert record.read_text() == "an earlier record"
+
+
+def test_the_record_is_readable_by_its_owner_only(tmp_path: Path) -> None:
+    record = tmp_path / "record.json"
+    source = _source(tmp_path, Ed25519PrivateKey.generate())
+    signed_checks.main(
+        ["inst09", "--bundle", str(source), "--previous", str(source), "--record", str(record)]
+    )
+    assert record.stat().st_mode & 0o777 == 0o600
