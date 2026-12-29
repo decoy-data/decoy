@@ -504,5 +504,5 @@ def test_a_time_column_gets_no_advice_that_cannot_help(tmp_path: Path) -> None:
     result = runner.invoke(app, ["validate", str(cfg)])
     said = " ".join(result.output.split())
     assert result.exit_code != 0
-    assert "when_literal_type_mismatch" in said and "It compares column 't'." in said
+    assert "A when: condition compares" in said and "It compares column 't'." in said
     assert "quotes" not in said and "as integer" not in said
