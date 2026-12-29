@@ -196,7 +196,7 @@ def test_a_missing_row_or_an_unknown_row_is_refused(capsys, tmp_path):
     kept = "\n".join(ln for ln in text.splitlines() if not ln.startswith("| 9 |"))
     code, out = _run(capsys, tmp_path, kept + "\n")
     assert code == 1 and "row 9: readiness_row_missing" in out
-    extra = text.replace("| 9 |", "| 20 |")
+    extra = text.replace("| 9 |", "| 21 |")
     code, out = _run(capsys, tmp_path, extra)
     assert code == 1 and "readiness_row_unknown" in out
     dup = text + next(ln for ln in text.splitlines() if ln.startswith("| 9 |")) + "\n"
