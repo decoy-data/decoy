@@ -253,7 +253,7 @@ def csv_file_source(path: str | Path, **dialect: Any) -> dict[str, Any]:
     return {"type": "file", "format": "csv", "path": str(path), "has_header": True, **dialect}
 
 
-def replaced_source(declared: Any, path: Path, *, staged: bool = False) -> dict[str, Any]:
+def replaced_source(declared: object, path: Path, *, staged: bool = False) -> dict[str, Any]:
     """The descriptor of the local file that a run reads in place of a declared source.
 
     `declared` is the config's own entry, if any. The user's own file (`mask(data=path)`) is laid

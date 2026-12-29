@@ -15,7 +15,6 @@ from decoy._config_file import read_config_bytes
 from decoy._safe_messages import SafeMessageError, fallback_text, joined, name_text
 from decoy._safe_slots import count_slot
 from decoy.cli import gen
-from decoy.cli._sources import replaced_source
 from decoy.cli.gate import (
     GateFinding,
     GateRoute,
@@ -38,6 +37,7 @@ from decoy.cli.io import (
     parse_flags,
     preflight_detectors,
     quarantine_enabled,
+    replaced_source,
 )
 from decoy.cli.run._context import RunContext, UsageRefusal, output_placement
 from decoy.cli.run._execute import (
