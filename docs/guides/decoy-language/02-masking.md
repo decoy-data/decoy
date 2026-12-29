@@ -43,7 +43,7 @@ A masked column picks its value one of two ways. `decoy run` and `decoy validate
 | Draw | Meaning |
 |---|---|
 | by value | Equal source values give equal output, in any row order and in any subset of rows. The mask secret decides the output, so the run needs one. |
-| by position | The row position selects the draw. No masking strategy draws this way in engine 0.28.25; the label stays in the output for a draw that would. |
+| by position | The row position selects the draw. No masking strategy draws this way in engine 0.28.26; the label stays in the output for a draw that would. |
 
 A plain `faker` rule draws by value. With no explicit namespace or binding, columns using the same provider, locale, pool size and provider settings share a namespace. For example, two default `person_first_name` columns can agree across tables. Give them distinct namespaces to keep their mappings separate. Output never prints a namespace. `decoy run --json` and `validate compile --explain` show `ns#` and 8 hex characters of its SHA-256 instead, so columns that share a namespace show the same value.
 
@@ -197,11 +197,12 @@ the text between the values it finds.
 | `per_detector_strategy` | A map from detector id to `redact` or `passthrough`. The `fpe` ids also take `fpe`, and `person_name` and `location` take `faker`. | As in the table above |
 | `unmatched_span_policy` | What happens to the other text: `"redact"` writes the token, `"replace_with_token"` writes `[UNMATCHED]`, `"passthrough"` keeps it | `"redact"` |
 | `token` | The text that replaces a redacted value | `"[REDACTED]"` |
-| `sub_floor_span` | What to write for a 5-digit ZIP, which is too short to encrypt: `"redact"` writes the token, `"synthetic"` writes a made-up 5-digit number | none |
+| `sub_floor_span` | What to write for a value that cannot be encrypted, such as a 5-digit ZIP, which is too short: `"redact"` writes the token, `"synthetic"` writes a made-up number of the same length | `"redact"` |
 | `ner` | `true`, `false`, or a map with `entities` (`person_name`, `location`) and `model` | off |
 
-In engine 0.28.25, set `sub_floor_span` when `us_zip` uses `fpe`, which is its default. Without it,
-a run that finds a 5-digit ZIP stops with `fpe_unencryptable_domain`.
+`us_zip` uses `fpe` by default, and a 5-digit ZIP is too short for it. The run writes the token in its
+place, finishes, and counts the value in the warning `text_mask_sub_floor_span_handled`. A value with
+a wrong check digit, or with a digit that is not ASCII, is redacted and counted in the same way.
 
 This rule looks for two kinds of value and removes the SSN:
 
@@ -255,9 +256,14 @@ pipeline {
 Each column of a CSV file is text here, so `age >= 18` needs `age as integer`. Without it
 `decoy validate` refuses the comparison and names the column. Dates written as
 `YYYY-MM-DD` need no `as`: their text has the order of the days. A column written `as integer` leaves
-as a number, so `007` in the source is `7` in the output. An empty cell stays empty, and `age >= 18`
-does not hold for it. The usual words for a missing value, such as `NA`, `n/a`, `null` and `NULL`,
-count as empty too. Any other cell that is not a whole number stops the run.
+as a number, so `007` in the source is `7` in the output. An empty field stays empty, and `age >= 18`
+does not hold for it. Any other cell that is not a whole number stops the run, also a word for no
+value such as `NA`, `n/a`, `null` or `NULL`. To read such a word as an empty cell, remove it from the
+file, or write the pipeline as YAML and list the word in `sentinel_to_null` on the column (see
+[Words for no value](06-from-yaml.md#words-for-no-value)).
+
+In a column written `as` a type, only an empty field is empty. In a column with no `as`, words such as
+`NA` are still read as empty cells.
 
 `name = expression` adds a column. It takes an expression only; to fill a column with generated
 values, use a `generate` block ([page 4](04-generating.md)).
