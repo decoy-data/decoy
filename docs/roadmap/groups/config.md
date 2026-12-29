@@ -13,7 +13,6 @@ Blocks the 0.1.0 release.
 | # | Item | Repo | State | Branch, plan or handoff | After |
 |---|---|---|---|---|---|
 | INIT-STARTERS | `decoy init` picks a starter that fits the column (added 2026-12-27 for 0.1.0): a key keeps its number of different values and still joins, every value of a sensitive column changes, and the review notes name each column whose type, length or uniqueness will change. The notes for diagnosis and ZIP codes follow the text of the rule they name | engine, CLI | OPEN | plans on the private tracker | |
-| PRE-RUN-CHECK | `decoy validate` and the start of `decoy run` list the columns that look sensitive and stay unmasked, before any output exists. It reuses the scan. Report only (moved from 0.1.1 to 0.1.0, decided 2026-12-27) | engine, CLI | NOT STARTED | plan not written | INIT-STARTERS |
 | ZIP-STARTER | A ZIP column gets a starter that writes the right three digits or an empty cell (added 2026-12-27 for 0.1.0): it reads ZIP codes stored as text or as whole numbers, counts the cells it cannot read, and runs in chunks, so a large file does not need to fit into memory | engine, CLI | OPEN | plans on the private tracker | INIT-STARTERS |
 
 Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md) for the last 30 days, and older ones in the [log at the history tag](https://github.com/decoy-data/decoy/blob/docs-history-2026-12/docs/RECENTLY-SHIPPED.md).
