@@ -444,7 +444,7 @@ class TestValuesPandasRefuses:
     def test_at_c14_a_read_refused_value_is_coded_and_value_free(
         self, tmp_path: Path, case: str, flag: str
     ) -> None:
-        cfg = typed_config(tmp_path, REFUSED_SOURCES[case], when={"email": "t != 'q'"})
+        cfg = typed_config(tmp_path, REFUSED_SOURCES[case], when={"email": "t == t"})
         result = _run_chunked(cfg, 2, flag)
         assert result.exit_code == 3, result.output
         assert "chunked_passthrough_value_unrepresentable" in result.output
@@ -454,7 +454,7 @@ class TestValuesPandasRefuses:
 
 
 def _late_run(tmp_path: Path, case: str, *flags: str, when: bool = False):
-    when_map = {"email": "t != 'q'"} if when else None
+    when_map = {"email": "t == t"} if when else None
     cfg = typed_config(tmp_path, late_source(case), when=when_map)
     return _run_chunked(cfg, 20_000, *flags)
 
@@ -550,7 +550,7 @@ class TestFarDateRefused:
     def test_a_date_before_year_1_is_refused_with_a_coded_value_free_error(
         self, tmp_path: Path, flags: tuple[str, ...], when: bool
     ) -> None:
-        when_map = {"email": "t != 'q'"} if when else None
+        when_map = {"email": "t == t"} if when else None
         cfg = typed_config(tmp_path, far_date_source(), when=when_map)
         result = _run_chunked(cfg, 20_000, *flags)
         assert result.exit_code == 3, result.output
