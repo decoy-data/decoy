@@ -14,6 +14,7 @@ import pyarrow.parquet as pq
 import pytest
 from typer.testing import CliRunner
 
+import decoy
 from decoy.__main__ import app
 from decoy._config_file import load_pipeline
 from tests.e2e.init_scan.conftest import clear_marks
@@ -82,3 +83,24 @@ def test_a_chunked_run_gives_the_same_values(two_types: Path) -> None:
     _init(two_types, "a.decoy", "a.parquet")
     whole = _masked(two_types, "a.decoy")
     assert _masked(two_types, "a.decoy", "--chunked") == whole
+
+
+@pytest.mark.parametrize("given", ["path", "table", "frame"])
+def test_mask_with_data_keeps_the_declaration(two_types: Path, given: str) -> None:
+    _init(two_types, "both.decoy", "a.parquet", "b.csv")
+    table = pq.read_table(two_types / "a.parquet")
+    data = {"path": two_types / "a.parquet", "table": table, "frame": table.to_pandas()}[given]
+    out = decoy.mask({"a": data}, two_types / "both.decoy")
+    assert list(out["b"]["cust_id"]) == list(out["a"]["cust_id"])[::-1]
+    assert list(out["a"]["cust_id"]) == _masked(two_types, "both.decoy")["a"]
+
+
+@pytest.mark.parametrize("flags", [(), ("--chunked",)])
+def test_a_duckdb_source_keeps_the_declaration(two_types: Path, flags: tuple[str, ...]) -> None:
+    import duckdb
+
+    _init(two_types, "a.decoy", "a.parquet")
+    with duckdb.connect(str(two_types / "shop.duckdb")) as shop:
+        shop.execute(f"CREATE TABLE a AS SELECT * FROM '{two_types / 'a.parquet'}'")
+    expected = _masked(two_types, "a.decoy")
+    assert _masked(two_types, "a.decoy", "--duckdb-source", "a=shop.duckdb", *flags) == expected

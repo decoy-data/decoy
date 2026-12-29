@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
+import pytest
 
 from decoy.cli._sources import read_file, read_source
 
@@ -36,3 +37,11 @@ def test_a_source_read_gives_the_declared_column_as_text(tmp_path: Path) -> None
     assert plain.schema.names == ["id", "n"] and plain["id"].type == pa.int64()
     table = read_source("t", {**source, "read_as_text": ["id"]}, tmp_path)
     assert table.to_pydict() == {"id": [str(2**53 + 1), None], "n": [1, 2]}
+
+
+def test_a_folder_is_not_read_as_one_output_file(tmp_path: Path) -> None:
+    folder = tmp_path / "out.parquet"
+    folder.mkdir()
+    pq.write_table(pa.table({"n": [1]}), folder / "part-0.parquet")
+    with pytest.raises(OSError, match="regular file"):
+        read_file(folder, "parquet", None, table="t")
