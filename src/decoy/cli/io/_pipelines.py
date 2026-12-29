@@ -453,31 +453,54 @@ def pipeline_label(yaml: Path, project: Project | None = None) -> str:
     return project_relative_posix(found.root, yaml)
 
 
-def _sources_of(pipeline: Path) -> tuple[tuple[Label, Path], ...]:
-    """The local file sources of one pipeline; none when it cannot be read, or the engine that
-    reads it cannot be imported, which the command then reports itself."""
+# What loading a pipeline raises. ImportError, ValueError and SyntaxError come from an engine
+# that cannot be imported (the loader and the path fields are the engine's).
+_UNLOADABLE = (ConfigFileError, OSError, ImportError, ValueError, SyntaxError)
+# Listing a loaded pipeline's sources also raises ValueError for a path with a NUL byte or a lone
+# surrogate, and RuntimeError for a symlink loop.
+_UNLISTABLE = (*_UNLOADABLE, RuntimeError)
+
+
+def _sources_of(pipeline: Path, *, reports: bool) -> tuple[tuple[Label, Path], ...] | None:
+    """The local file sources of one pipeline, or None when they cannot be listed.
+
+    A pipeline that does not load has none to hold for a command that loads it too, which then
+    refuses it and writes nothing; a command that `reports` on it writes all the same."""
     try:
-        return source_inputs(load_config_mapping(pipeline), pipeline.parent)
-    except (ConfigFileError, OSError, ImportError, ValueError, SyntaxError):
-        return ()
+        config = load_config_mapping(pipeline)
+    except _UNLOADABLE:
+        return None if reports else ()
+    try:
+        return source_inputs(config, pipeline.parent)
+    except _UNLISTABLE:
+        return None
 
 
 def refuse_output_on_input(
     output: Path | None,
     *inputs: tuple[Label, Path | None],
     pipelines: tuple[Path | None, ...] = (),
+    reports: bool = False,
     flag: Phrase = Phrase.OUTPUT,
 ) -> None:
     """Raise `layout.output_path_is_source` when `output` is one of `inputs`, one of `pipelines`
-    or a source of one of them. `flag` names the output. A missing output or input (None) is
-    skipped."""
+    or a source of one of them, or when it exists and a pipeline's sources cannot be listed.
+
+    `reports` is True for a command that writes its output when a pipeline does not load.
+    `flag` names the output. A missing output or input (None) is skipped."""
     if output is None:
         return
     held = [(label, path) for label, path in inputs if path is not None]
+    unlisted = False
     for pipeline in pipelines:
-        if pipeline is not None:
-            held += [(Phrase.PIPELINE_FILE, pipeline), *_sources_of(pipeline)]
+        if pipeline is None:
+            continue
+        sources = _sources_of(pipeline, reports=reports)
+        unlisted = unlisted or sources is None
+        held += [(Phrase.PIPELINE_FILE, pipeline), *(sources or ())]
     written = RunOutput(flag, OutputKind.TARGET, output)
     found = output_over_source((written,), tuple(held))
+    if found is None and unlisted and output.exists():
+        found = (flag, Phrase.UNCHECKED)
     if found is not None:
         raise InputPathRefusal(OUTPUT_PATH_IS_SOURCE.error(output=found[0], source=found[1]))

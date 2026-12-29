@@ -240,11 +240,13 @@ def test_subset_writes_nothing_over_an_input(work: Path, name: str) -> None:
         assert _tree(work) == before
 
 
-def _without_engine(work: Path, *args: str) -> subprocess.CompletedProcess[str]:
+def _without_engine(
+    work: Path, *args: str, engine: str = "raise ImportError('blocked')"
+) -> subprocess.CompletedProcess[str]:
     """`decoy` in a child whose `decoy_engine` cannot be imported."""
     probe = work / "probe"
     probe.mkdir(exist_ok=True)
-    (probe / "decoy_engine.py").write_text("raise ImportError('blocked')\n", encoding="utf-8")
+    (probe / "decoy_engine.py").write_text(engine + "\n", encoding="utf-8")
     path = os.pathsep.join(filter(None, [str(probe), os.environ.get("PYTHONPATH")]))
     return subprocess.run(
         [sys.executable, "-m", "decoy", "--no-update-check", *args],
@@ -268,3 +270,71 @@ def test_ci_check_still_reports_without_the_engine(tmp_path: Path) -> None:
     refused = _without_engine(tmp_path, *args, str(tmp_path / "p.yaml"))
     assert refused.returncode != EXIT_OK
     assert (tmp_path / "p.yaml").read_text(encoding="utf-8") == pipeline
+
+
+def _second_source(path: str):
+    """A pipeline that loads, with a second source whose path cannot be resolved."""
+
+    def _edit(text: str) -> str:
+        config = yaml.safe_load(text)
+        config["sources"]["b"] = {"type": "file", "path": path, "format": "csv"}
+        return yaml.safe_dump(config)
+
+    return _edit
+
+
+# Each makes the list of a pipeline's sources raise; the comment names what is raised.
+UNLISTABLE = {
+    "unparseable": lambda _text: "a: [\n",  # ConfigFileError
+    "nul-path": _second_source("x\0y"),  # ValueError
+    "surrogate-path": _second_source("\ud800"),  # UnicodeEncodeError, a ValueError
+    "link-loop": _second_source("loop/x"),  # RuntimeError
+}
+# An engine that cannot be imported raises its own error where the pipeline loads.
+ENGINE_BREAKS = {
+    "engine-import": "raise ImportError('blocked')",
+    "engine-oserror": "raise OSError('blocked')",
+    "engine-valueerror": "raise ValueError('blocked')",
+    "engine-truncated": "x = (",  # SyntaxError
+}
+OVER_SOURCE = {
+    "unmask": UNMASK,
+    "detokenize": DETOK,
+    "integrity": INTEGRITY,
+    "fidelity": FIDELITY,
+    "compile": COMPILE,
+    "ci": CI,
+}
+
+
+@posix_only
+@pytest.mark.parametrize("broken", [*UNLISTABLE, *ENGINE_BREAKS])
+@pytest.mark.parametrize("command", OVER_SOURCE)
+def test_a_source_is_kept_when_the_sources_cannot_be_listed(
+    work: Path, command: str, broken: str
+) -> None:
+    args = [*OVER_SOURCE[command], "--output", "in.csv"]
+    source = (work / "in.csv").read_bytes()
+    if broken in ENGINE_BREAKS:
+        result = _without_engine(work, *args, engine=ENGINE_BREAKS[broken])
+        code, shown = result.returncode, result.stdout + result.stderr
+    else:
+        (work / "loop").symlink_to("loop")
+        for name in ("p.yaml", "t.yaml"):
+            text = (work / name).read_text(encoding="utf-8")
+            (work / name).write_text(UNLISTABLE[broken](text), encoding="utf-8")
+        ran = runner.invoke(app, args)
+        code, shown = ran.exit_code, ran.output
+    assert (work / "in.csv").read_bytes() == source, shown
+    assert code != EXIT_OK, shown
+
+
+@posix_only
+@pytest.mark.parametrize("broken", ["nul-path", "surrogate-path", "link-loop"])
+def test_a_new_output_is_written_when_the_sources_cannot_be_listed(work: Path, broken: str) -> None:
+    (work / "loop").symlink_to("loop")
+    text = (work / "p.yaml").read_text(encoding="utf-8")
+    (work / "p.yaml").write_text(UNLISTABLE[broken](text), encoding="utf-8")
+    result = runner.invoke(app, [*UNMASK, "--output", "new.csv"])
+    assert result.exit_code == EXIT_OK, result.output
+    assert (work / "new.csv").is_file()

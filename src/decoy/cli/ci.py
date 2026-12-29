@@ -133,7 +133,7 @@ def _refuse_on_input(
         named += [loaded.resolve(ev.manifest) for ev in checks.evidence]
         pipelines = tuple(loaded.resolve(ref.path) for ref in loaded.manifest.pipelines)
     inputs = [(Phrase.INPUT_FILE, path) for path in named]
-    refuse_output_on_input(target, *inputs, pipelines=pipelines, flag=flag)
+    refuse_output_on_input(target, *inputs, pipelines=pipelines, reports=True, flag=flag)
 
 
 _DEFAULT_UNREADABLE = fallback_text(
