@@ -590,7 +590,7 @@ def detokenize(
     # typed (tokens are strings), so no dtype coercion.
     inexact: ExecutionError | None = None
     try:
-        df = read_file(tokenized, in_format, in_layout, table=target_table)
+        df = read_file(tokenized, in_format, in_layout, table=target_table, config=config_dict)
     except ExecutionError as exc:
         inexact = exc
     except Exception as exc:

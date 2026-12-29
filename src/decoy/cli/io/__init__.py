@@ -23,6 +23,7 @@ from decoy.cli._duckdb_source import (
 )
 from decoy.cli._sources import (
     check_declared_before_acquire,
+    declared_sources,
     duckdb_probe_config,
     duckdb_probe_raw,
     names_schema,
@@ -341,6 +342,7 @@ __all__ = [
     "contained_path",
     "create_run_folder",
     "declared_format",
+    "declared_sources",
     "deliverable",
     "delivery_root",
     "duckdb_probe_config",

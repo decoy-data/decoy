@@ -70,6 +70,22 @@ def resolved_source_config(config_dict: dict[str, Any], base_dir: Path) -> dict[
     return {**config_dict, "sources": resolved}
 
 
+def declared_sources(
+    config_dict: Mapping[str, Any], sources: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
+    """The source descriptors to read a config's CSV files with, `sources` or the config's own.
+
+    In a column with a declared type a word such as `NA` is text and only an empty field is an
+    empty cell. A reader learns those columns from the descriptor, so every read of a file that
+    holds a table of the config goes through this."""
+    from decoy_engine.declared_casting import profile_descriptors
+
+    found = config_dict.get("sources") if sources is None else sources
+    if not isinstance(found, Mapping):
+        return {}
+    return profile_descriptors({**config_dict, "sources": found})
+
+
 def names_schema(names: Iterable[str]) -> pa.Schema:
     """An all-string Arrow schema holding only column names, for a declaration request."""
     return pa.schema([pa.field(name, pa.string()) for name in names])
@@ -507,12 +523,16 @@ def read_report_source(
         ):
             declared = {**src, "path": str(target)}
             if as_text:
+                declared = declared_sources(config_dict, {name: declared})[name]
                 return read_csv_frame(name, declared, config_dir, dtype=str)
             return read_csv_frame(name, declared, config_dir, dtype=None)
     # The user's own path is relative to the current folder, never to the config directory.
+    source = csv_file_source(target)
     if as_text:
-        return read_csv_frame(path.stem, csv_file_source(target), config_dir, dtype=str)
-    return read_csv_frame(path.stem, csv_file_source(target), config_dir, dtype=None)
+        name = table or path.stem
+        source = declared_sources(config_dict, {name: source})[name]
+        return read_csv_frame(name, source, config_dir, dtype=str)
+    return read_csv_frame(path.stem, source, config_dir, dtype=None)
 
 
 def table_to_frame(table: pa.Table) -> object:
@@ -528,7 +548,14 @@ def table_to_frame(table: pa.Table) -> object:
     return table_to_pandas_exact(table)
 
 
-def read_file(path: Path, fmt: str, layout: Mapping[str, Any] | None, *, table: str) -> Any:
+def read_file(
+    path: Path,
+    fmt: str,
+    layout: Mapping[str, Any] | None,
+    *,
+    table: str,
+    config: Mapping[str, Any] | None = None,
+) -> Any:
     """Read one whole file whose format is already decided; returns a `pandas.DataFrame`.
 
     csv is read all-text through `read_csv_frame` (tokens and masked values match byte for
@@ -537,7 +564,9 @@ def read_file(path: Path, fmt: str, layout: Mapping[str, Any] | None, *, table: 
     """
     if fmt == "csv":
         # Absolute, so `resolve_path` does not join a relative path onto its own folder.
-        return read_csv_frame(table, csv_file_source(path.resolve()), path.parent, dtype=str)
+        source = csv_file_source(path.resolve())
+        source = declared_sources(config or {}, {table: source})[table]
+        return read_csv_frame(table, source, path.parent, dtype=str)
     if fmt == "parquet":
         # The reader takes a folder as one table, and an output is one file.
         if not path.is_file():

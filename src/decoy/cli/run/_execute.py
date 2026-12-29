@@ -18,6 +18,7 @@ from decoy.cli.io import (
     TargetSink,
     check_target_formats,
     declared_file_path,
+    declared_sources,
     duckdb_probe_config,
     lazy_sources,
     open_run_layout,
@@ -276,9 +277,7 @@ def _load_sources_from_config(
         check_before_read(config_dict, base_dir, chunked=False)
 
     out: dict[str, Any] = {}
-    sources = config_dict.get("sources") or {}
-    if not isinstance(sources, dict):
-        return out
+    sources = declared_sources(config_dict)
     candidates = lazy_sources(config_dict, base_dir) if lazy else {}
     for table_name, src in sources.items():
         if not _native_gate.source_is_materialized(src):
