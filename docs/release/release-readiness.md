@@ -35,6 +35,7 @@ hex digits) and the date (YYYY-MM-DD).
 | 17 | G7 | Legal-file markers: every `TODO` in the license file list (plan 5.6) | Each is classified in the Legal markers list below by the owner | | | Owner |
 | 18 | G8 | Owner sign-off | The sign-off block below is filled. Evidence: record path | | | Owner |
 | 19 | G7 | Install size, per target | Archive size, installed size and peak free space during install are recorded for `linux-x86_64`, `linux-aarch64` and `macos-arm64`, and `docs/install.md` "Install size" points to them. Evidence: record path | | | worker |
+| 20 | G4 | `scripts/dev/qa-module.sh scripts.qa.prodsim.run --jobs docs/qa/prodsim/jobs.toml --work DIR --native-venv DIR` at the CLI SHA | Exit 0: every job passes alone and in the burst, the jobs under a memory limit included. Evidence: the path of the record that holds `results.json` | | | worker |
 
 ## Identity
 

@@ -14,6 +14,10 @@ Status: record
 
 This log keeps the last 30 days. Older entries are behind the tag `docs-history-2026-12`, in [this file at the tag](https://github.com/decoy-data/decoy/blob/docs-history-2026-12/docs/RECENTLY-SHIPPED.md).
 
+## 2026-12-29
+
+- Row SYNTHEA-PRODSIM closed (2026-12-29). The CLI suite has a linked Synthea test set, and tests check masking, generation, `init` and `scan` on it. `scripts/qa/prodsim` runs 18 `decoy run` jobs of mixed sizes alone and then together, and compares each output. It ran on schedule and passed on 2026-12-27 (engine 0.28.23), 2026-12-28 and 2026-12-29 (both engine 0.28.24): 18 of 18 jobs each night, the two jobs under a memory limit included. The release readiness template asks for a pass on the release candidate. Slices: engine #1178, CLI #744, #745, #747, #751 and #752.
+
 ## 2026-12-28
 
 - Row OPTION-KEYS closed (2026-12-28). Decoy refuses a masking option it does not know before the run starts, and names the table and the column. The check covers every built-in mask strategy, nested children and `from_parent`; the options of a custom provider are not checked. Slices: engine #1183 in 0.28.24, CLI #769.

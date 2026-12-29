@@ -152,7 +152,7 @@ def _release(capsys, env, text=None, *, markers=(), extra=(), engine=True):
 
 def test_template_rows_are_complete():
     rows = rc.parse_rows(TEMPLATE.read_text(encoding="utf-8"))
-    assert [r["id"] for r in rows] == [str(i) for i in range(1, 20)]
+    assert [r["id"] for r in rows] == [str(i) for i in range(1, 21)]
     assert tuple(r["id"] for r in rows) == rc.ROW_IDS
     for r in rows:
         assert r["gate"] and r["command"] and r["criterion"] and r["owner"], r["id"]
