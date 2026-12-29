@@ -161,7 +161,7 @@ The two scripts are not executable files; run them through Python.
 
    Both inputs must be signed by the committed release key and pin it (`--pubkey` names another key). Two
    bundles that pin different keys are refused: a key change between them is outside these checks. The run
-   makes a copy of each that pins a throwaway key, and refuses a copy whose manifest differs from the input in
+   makes a copy of each that pins a throwaway key, for all three checks (decided 2026-12-29), and refuses a copy whose manifest differs from the input in
    any file but the pinned key. It installs the copy with the installer into a temporary home and serves the
    document from a loopback HTTPS endpoint that the installed runtime trusts through `SSL_CERT_FILE`. An
    upgrade to the latest version runs with no bundle override and must ask for the bundle and signature URLs
