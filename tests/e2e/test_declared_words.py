@@ -186,3 +186,18 @@ def test_report_fidelity_counts_the_words_of_a_text_column(tmp_path: Path) -> No
     marginal = json.loads(result.output)["report"]["marginal"]
     (words,) = [column for column in marginal["columns"] if column["column"] == "v"]
     assert words["method"] == "tvd" and words["similarity"] == 1.0, words
+
+
+def test_report_integrity_still_compares_a_number_column_as_numbers(tmp_path: Path) -> None:
+    """A run writes `007` of an integer column as `7`, which is the same value."""
+    _keyed_config(tmp_path, {"name": "v", "strategy": "passthrough", **INTEGER})
+    (tmp_path / "in.csv").write_text("id,ssn,v\n1,123456789,007\n2,987654321,8\n3,111223333,9\n")
+    run = CliRunner().invoke(app, ["run", "p.yaml", "--no-native"])
+    assert run.exit_code == 0, run.output
+    assert _cells(tmp_path / "t.csv") == ["7", "8", "9"]
+    args = ["report", "integrity", "t.csv", "--source", "in.csv", "--config", "p.yaml", "--json"]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0, result.output
+    checked = json.loads(result.output)["report"]["policy_validation"]
+    (numbers,) = [row for row in checked if row["column"] == "v"]
+    assert numbers["bytes_identical"] is True, numbers
