@@ -29,7 +29,7 @@ from typing import Any, overload
 import typer
 
 from decoy import operands
-from decoy._config_file import PIPELINE_SUFFIXES
+from decoy._config_file import PIPELINE_SUFFIXES, ConfigFileError, load_config_mapping
 from decoy._safe_messages import text_of
 from decoy.cli.completers import pipeline_names
 from decoy.cli.exit_codes import EXIT_INPUT
@@ -39,11 +39,13 @@ from decoy.cli.io._layout_errors import (
     INPUT_UNREADABLE,
     INPUT_WRONG_KIND,
     LATEST_INVALID,
+    OUTPUT_PATH_IS_SOURCE,
     PIPELINE_NAME_INVALID,
     PIPELINE_UNKNOWN,
     PROJECT_MISMATCH,
     PROJECT_NOT_FOUND,
     InputPathRefusal,
+    Label,
     LayoutError,
     LayoutWarning,
     Phrase,
@@ -56,9 +58,12 @@ from decoy.cli.io._member_file import (
     planned_member,
     project_relative_posix,
 )
+from decoy.cli.io._placement import output_over_source
 from decoy.cli.io._pointer import read_latest
 from decoy.cli.io._project import Project, find_project
 from decoy.cli.io._run_id import is_run_id
+from decoy.cli.io._run_outputs import OutputKind, RunOutput
+from decoy.cli.io._source_facts import source_inputs
 from decoy.safe_url import NOT_SHOWN
 from decoy.ui.output import OutputMode, OutputState, emit_error
 
@@ -446,3 +451,34 @@ def pipeline_label(yaml: Path, project: Project | None = None) -> str:
     """
     found = project or find_project(yaml.resolve().parent, None)
     return project_relative_posix(found.root, yaml)
+
+
+def _sources_of(pipeline: Path) -> tuple[tuple[Label, Path], ...]:
+    """The local file sources of one pipeline; none when it cannot be read, which the command
+    then reports itself."""
+    try:
+        config = load_config_mapping(pipeline)
+    except (ConfigFileError, OSError):
+        return ()
+    return source_inputs(config, pipeline.parent)
+
+
+def refuse_output_on_input(
+    output: Path | None,
+    *inputs: tuple[Label, Path | None],
+    pipelines: tuple[Path | None, ...] = (),
+    flag: Phrase = Phrase.OUTPUT,
+) -> None:
+    """Raise `layout.output_path_is_source` when `output` is one of `inputs`, one of `pipelines`
+    or a source of one of them. `flag` names the output. A missing output or input (None) is
+    skipped."""
+    if output is None:
+        return
+    held = [(label, path) for label, path in inputs if path is not None]
+    for pipeline in pipelines:
+        if pipeline is not None:
+            held += [(Phrase.PIPELINE_FILE, pipeline), *_sources_of(pipeline)]
+    written = RunOutput(flag, OutputKind.TARGET, output)
+    found = output_over_source((written,), tuple(held))
+    if found is not None:
+        raise InputPathRefusal(OUTPUT_PATH_IS_SOURCE.error(output=found[0], source=found[1]))

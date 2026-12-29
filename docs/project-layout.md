@@ -89,6 +89,22 @@ should land elsewhere has three ways out:
 A target or quarantine file that is the same file as a file source of the run is refused
 (`layout.output_path_is_source`). Give the output another path.
 
+The same code refuses a typed output that is a file its own command reads, before anything is
+written or a key is read:
+
+- `unmask --output` and `detokenize --output`: the input file, the vault, the pipeline file and its
+  sources. The default `unmask` name is held to the same rule.
+- `report render` and `report show --output`: the evidence file.
+- `report integrity` and `report fidelity --output`: both data files, the policy file, the pipeline
+  file and its sources.
+- `validate compile --output`: the pipeline file, its sources and the `--profile` file.
+- `fit --output`: the source.
+- `ci check --output` and `--unsafe-debug-log`: the manifest, the drift and evidence files it names,
+  its pipelines and their sources.
+
+A link, a hard link and `..` name the same file. A new file, or an existing file the command does
+not read, is written as before.
+
 ### Runs that overlap
 
 Two runs of one pipeline may overlap, for example when a scheduled job starts before the last one

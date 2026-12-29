@@ -7,7 +7,7 @@ from pathlib import Path
 import typer
 
 from decoy.cli import evidence
-from decoy.cli.io import ReportTarget
+from decoy.cli.io import Phrase, ReportTarget, refuse_output_on_input
 from decoy.cli.report._html import render_html
 from decoy.cli.report._markdown import render_markdown
 from decoy.cli.report._shared import _load_manifest, _write_out, refuse_format
@@ -82,6 +82,7 @@ def _show(
     Reads only the file it is given; never connects to a server or catalog.
     """
     state = setup_output(json_, quiet, verbose)
+    refuse_output_on_input(out, (Phrase.INPUT_FILE, evidence_file))
     manifest = _load_manifest(evidence_file, state, "report show")
     # The one display copy: JSON, the card and the written reports all print it.
     shown = evidence.display_manifest(manifest)

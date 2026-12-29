@@ -35,7 +35,7 @@ from decoy.cli.gen import (
     strict_csv,
     unreadable_text,
 )
-from decoy.cli.io import side_file_default
+from decoy.cli.io import Phrase, refuse_output_on_input, side_file_default
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.theme import code, hint, success, warn
 
@@ -287,6 +287,8 @@ def fit(
     from decoy_engine.safe_output import SafeText
 
     state = setup_output(json_, quiet, verbose)
+
+    refuse_output_on_input(output, (Phrase.INPUT_FILE, source))
 
     def _emit_error(
         message: SafeText | FallbackText,
