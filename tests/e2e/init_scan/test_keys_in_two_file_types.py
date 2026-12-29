@@ -6,8 +6,11 @@ The Parquet file stores the ID as an integer and a CSV cell is text, so `init` w
 
 from __future__ import annotations
 
+import json
+import warnings
 from pathlib import Path
 
+import pandas as pd
 import pyarrow as pa
 import pyarrow.csv as pacsv
 import pyarrow.parquet as pq
@@ -104,3 +107,42 @@ def test_a_duckdb_source_keeps_the_declaration(two_types: Path, flags: tuple[str
         shop.execute(f"CREATE TABLE a AS SELECT * FROM '{two_types / 'a.parquet'}'")
     expected = _masked(two_types, "a.decoy")
     assert _masked(two_types, "a.decoy", "--duckdb-source", "a=shop.duckdb", *flags) == expected
+
+
+def _numbers_for_orders(folder: Path) -> pd.DataFrame:
+    """A scaffold over both files, and `b.csv` read as pandas does by itself: the IDs are integers."""
+    _init(folder, "both.decoy", "a.parquet", "b.csv")
+    return pd.read_csv(folder / "b.csv")
+
+
+def test_mask_warns_when_handed_over_ids_are_numbers(two_types: Path) -> None:
+    """The table is not converted. The warning names both columns, because the IDs do not join."""
+    orders = _numbers_for_orders(two_types)
+    with pytest.warns(UserWarning, match=r"column cust_id of table b holds numbers") as shown:
+        out = decoy.mask({"b": orders}, two_types / "both.decoy")
+    (text,) = [str(w.message) for w in shown if "holds numbers" in str(w.message)]
+    assert "column cust_id of table a holds text" in text and "as text" in text
+    assert not set(out["a"]["cust_id"]) & set(out["b"]["cust_id"])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        joined = decoy.mask({"b": orders.astype({"cust_id": str})}, two_types / "both.decoy")
+    assert list(joined["b"]["cust_id"]) == list(joined["a"]["cust_id"])[::-1]
+
+
+@pytest.mark.parametrize("flags", [(), ("--chunked",)])
+def test_a_run_warns_when_duckdb_ids_are_numbers(two_types: Path, flags: tuple[str, ...]) -> None:
+    import duckdb
+
+    orders = _numbers_for_orders(two_types)
+    with duckdb.connect(str(two_types / "shop.duckdb")) as shop:
+        shop.register("orders", orders)
+        shop.execute("CREATE TABLE b AS SELECT * FROM orders")
+    args = ("run", "both.decoy", "--duckdb-source", "b=shop.duckdb", *flags)
+    shown = json.loads(_decoy(*args, "--json"))["warnings"]
+    (found,) = [w for w in shown if w["code"] == "namespace_key_types_differ"]
+    assert (found["table"], found["column"]) == ("b", "cust_id")
+    assert "column cust_id of table a holds text" in found["message"]
+    human = runner.invoke(app, list(args))
+    assert "column cust_id of table b holds numbers" in " ".join(
+        (human.output + human.stderr).split()
+    )
