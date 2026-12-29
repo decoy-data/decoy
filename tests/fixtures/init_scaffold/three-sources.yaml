@@ -8,6 +8,7 @@
 #   key by its name: hash keeps equal values equal; a join needs the same namespace and type.
 #   no PII found, redact for review: no usable match. check suggested rule: confirm the rule set.
 #   model says X: an optional model also flagged this; init --json shows the model and rate.
+#   read as text: read_as_text in the source makes a whole number equal the same ID stored as text.
 #   becomes X, X characters, can repeat: the output may not fit the old type, length or unique rule.
 # `decoy init --json` also prints the full note for each column.
 # When you are satisfied with the choices, run `decoy validate p.yaml`.
@@ -48,6 +49,8 @@ sources:
     format: parquet
     path: customers.parquet
     layout: null
+    read_as_text:
+    - id
 
 tables:
   - name: people
@@ -77,7 +80,7 @@ tables:
         strategy: redact
   - name: customers
     columns:
-      - name: id  # unique whole numbers, likely a key; number becomes text, 64 characters
+      - name: id  # unique whole numbers, likely a key; read as text; number becomes text, 64 characters
         strategy: hash
         namespace: id
       - name: full_name  # values look like icd10, name gives no hint; 64 characters
