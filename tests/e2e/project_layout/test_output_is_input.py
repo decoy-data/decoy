@@ -142,10 +142,17 @@ def _spelling(root: Path, name: str, kind: str) -> str:
     return name.upper()
 
 
-@posix_only
 @pytest.mark.parametrize("name", ["masked.csv", "in.csv", "v.bin", "p.yaml"])
 @pytest.mark.parametrize(
-    "kind", ["absolute", "dotdot", "symlink", "folder-symlink", "hardlink", "case"]
+    "kind",
+    [
+        "absolute",
+        "dotdot",
+        pytest.param("symlink", marks=posix_only),
+        pytest.param("folder-symlink", marks=posix_only),
+        "hardlink",
+        "case",
+    ],
 )
 def test_unmask_refuses_another_spelling_of_an_input(work: Path, name: str, kind: str) -> None:
     _refused(work, UNMASK, _spelling(work, name, kind))

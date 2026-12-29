@@ -30,7 +30,7 @@ import typer
 
 from decoy import operands
 from decoy._config_file import PIPELINE_SUFFIXES, ConfigFileError, load_config_mapping
-from decoy._safe_messages import text_of
+from decoy._safe_messages import message_of, store_text, text_of
 from decoy.cli.completers import pipeline_names
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io._layout import pipeline_folder, project_out_folder, same_path
@@ -44,7 +44,6 @@ from decoy.cli.io._layout_errors import (
     PIPELINE_UNKNOWN,
     PROJECT_MISMATCH,
     PROJECT_NOT_FOUND,
-    InputPathRefusal,
     Label,
     LayoutError,
     LayoutWarning,
@@ -145,6 +144,20 @@ def _operand(_raw: str | Path) -> RawPath:
     user typed is never echoed in a refusal, whether or not it exists (a character check cannot
     tell a credential from a file name). This is the one helper every refusal site uses."""
     return RawPath(NOT_SHOWN)
+
+
+class InputPathRefusal(LayoutError):
+    """A file or folder the command line names is missing, the wrong kind or unreadable.
+
+    The command line is well formed and what it points at is wrong, so it exits 1 (it is a
+    `LayoutError`, which `exit_code_for` maps to `EXIT_INPUT`). Built by `path_problem`, raised
+    after parsing and rendered once by the crash guard through `emit_error`, so `--json` is known.
+    """
+
+    def __init__(self, error: LayoutError) -> None:
+        text = message_of(error)
+        super().__init__(error.code, str(text))
+        store_text(self, text)
 
 
 def path_problem(
@@ -461,15 +474,15 @@ _UNLOADABLE = (ConfigFileError, OSError, ImportError, ValueError, SyntaxError)
 _UNLISTABLE = (*_UNLOADABLE, RuntimeError)
 
 
-def _sources_of(pipeline: Path, *, reports: bool) -> tuple[tuple[Label, Path], ...] | None:
+def _sources_of(pipeline: Path) -> tuple[tuple[Label, Path], ...] | None:
     """The local file sources of one pipeline, or None when they cannot be listed.
 
-    A pipeline that does not load has none to hold for a command that loads it too, which then
-    refuses it and writes nothing; a command that `reports` on it writes all the same."""
+    A pipeline that does not load has none to hold: a command that loads it then refuses it and
+    writes nothing, and `ci check` reports on it."""
     try:
         config = load_config_mapping(pipeline)
     except _UNLOADABLE:
-        return None if reports else ()
+        return ()
     try:
         return source_inputs(config, pipeline.parent)
     except _UNLISTABLE:
@@ -480,13 +493,11 @@ def refuse_output_on_input(
     output: Path | None,
     *inputs: tuple[Label, Path | None],
     pipelines: tuple[Path | None, ...] = (),
-    reports: bool = False,
     flag: Phrase = Phrase.OUTPUT,
 ) -> None:
     """Raise `layout.output_path_is_source` when `output` is one of `inputs`, one of `pipelines`
     or a source of one of them, or when it exists and a pipeline's sources cannot be listed.
 
-    `reports` is True for a command that writes its output when a pipeline does not load.
     `flag` names the output. A missing output or input (None) is skipped."""
     if output is None:
         return
@@ -495,7 +506,7 @@ def refuse_output_on_input(
     for pipeline in pipelines:
         if pipeline is None:
             continue
-        sources = _sources_of(pipeline, reports=reports)
+        sources = _sources_of(pipeline)
         unlisted = unlisted or sources is None
         held += [(Phrase.PIPELINE_FILE, pipeline), *(sources or ())]
     written = RunOutput(flag, OutputKind.TARGET, output)

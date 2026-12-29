@@ -30,6 +30,7 @@ from decoy.cli.report._shared import _write_out
 from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text
 from decoy.ui.output import (
     OutputMode,
+    OutputState,
     emit_error,
     emit_json,
     print_traceback,
@@ -160,7 +161,6 @@ def _integrity(
     1 EXIT_INPUT for missing files; 3 EXIT_RUNTIME for a config the schema
     refuses or an unexpected exception.
     """
-    from decoy.ui.table import make_table
 
     state = setup_output(json_, quiet, verbose)
     if operand_refused(masked) or operand_refused(source):
@@ -171,8 +171,9 @@ def _integrity(
         raise typer.Exit(code=EXIT_INPUT)
     ref = resolve_pipeline(config, state, "report integrity")
     config_path = ref.yaml if ref else None
+    target = report_dest("integrity", masked, ref, out)  # a default path is held off inputs too
     refuse_output_on_input(
-        out,
+        target.path,
         (Phrase.INPUT_FILE, masked),
         (Phrase.INPUT_FILE, source),
         pipelines=(config_path,),
@@ -260,7 +261,6 @@ def _integrity(
                 key = f"{finding['severity']}_count"
                 report[key] = int(report.get(key) or 0) + 1
 
-        target = report_dest("integrity", masked, ref, out)
         written = _write_out(state, target, _json.dumps(report, indent=2))
 
         # Decide exit code based on the report's severity counters.
@@ -281,36 +281,7 @@ def _integrity(
                 },
             )
         elif state.mode is not OutputMode.quiet:
-            # A 3-row summary, then the residual-PII rows. FK and policy findings
-            # are other record types and stay in the JSON payload only.
-            table = make_table("Bucket", "Findings", "Severities", title="Post-scan integrity")
-            for bucket in ("residual_pii", "fk_preservation", "policy_validation"):
-                findings = report.get(bucket) or []
-                if not findings:
-                    table.add_row(bucket, "0", success("clean"))
-                    continue
-                sevs: dict[str, int] = {}
-                for f in findings:
-                    sev = (f.get("severity") if isinstance(f, dict) else None) or "info"
-                    sevs[sev] = sevs.get(sev, 0) + 1
-                sev_text = ", ".join(f"{k}:{v}" for k, v in sorted(sevs.items()))
-                table.add_row(bucket, str(len(findings)), sev_text)
-            state.console.print(table)
-            render_residual_pii(state, report.get("residual_pii") or [])
-            counters = (
-                f"pass={report.get('pass_count', 0)}  "
-                f"warning={report.get('warning_count', 0)}  "
-                f"fail={fail_count}  "
-                f"error={error_count}"
-            )
-            state.console.print(counters)
-            if exit_code == 0:
-                state.console.print(success("OK"), "no fail or error findings.")
-            else:
-                state.console.print(
-                    risk_high("FINDINGS"),
-                    f"{fail_count + error_count} fail/error findings; review the report.",
-                )
+            _render_summary(state, report, fail_count, error_count, exit_code)
 
         if exit_code != 0:
             raise typer.Exit(code=exit_code)
@@ -334,3 +305,41 @@ def _integrity(
         if state.verbose:
             print_traceback(state)
         raise typer.Exit(code=EXIT_RUNTIME)
+
+
+def _render_summary(
+    state: OutputState, report: dict, fail_count: int, error_count: int, exit_code: int
+) -> None:
+    """The console summary of one post-scan report."""
+    from decoy.ui.table import make_table
+
+    # A 3-row summary, then the residual-PII rows. FK and policy findings
+    # are other record types and stay in the JSON payload only.
+    table = make_table("Bucket", "Findings", "Severities", title="Post-scan integrity")
+    for bucket in ("residual_pii", "fk_preservation", "policy_validation"):
+        findings = report.get(bucket) or []
+        if not findings:
+            table.add_row(bucket, "0", success("clean"))
+            continue
+        sevs: dict[str, int] = {}
+        for f in findings:
+            sev = (f.get("severity") if isinstance(f, dict) else None) or "info"
+            sevs[sev] = sevs.get(sev, 0) + 1
+        sev_text = ", ".join(f"{k}:{v}" for k, v in sorted(sevs.items()))
+        table.add_row(bucket, str(len(findings)), sev_text)
+    state.console.print(table)
+    render_residual_pii(state, report.get("residual_pii") or [])
+    counters = (
+        f"pass={report.get('pass_count', 0)}  "
+        f"warning={report.get('warning_count', 0)}  "
+        f"fail={fail_count}  "
+        f"error={error_count}"
+    )
+    state.console.print(counters)
+    if exit_code == 0:
+        state.console.print(success("OK"), "no fail or error findings.")
+    else:
+        state.console.print(
+            risk_high("FINDINGS"),
+            f"{fail_count + error_count} fail/error findings; review the report.",
+        )

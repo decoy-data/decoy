@@ -109,7 +109,6 @@ from decoy.cli.io._layout_errors import (
     WARNING_CODES,
     WARNING_DESCRIPTORS,
     Descriptor,
-    InputPathRefusal,
     Label,
     LayoutError,
     LayoutWarning,
@@ -137,6 +136,7 @@ from decoy.cli.io._member_file import (
 )
 from decoy.cli.io._pipelines import (
     INPUT_PATHS_META,
+    InputPathRefusal,
     PipelineEntry,
     PipelineRef,
     PipelineToken,

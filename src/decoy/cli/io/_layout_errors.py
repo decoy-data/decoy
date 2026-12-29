@@ -20,7 +20,6 @@ from decoy._display import Loc
 from decoy._safe_messages import (
     joined,
     loc_text,
-    message_of,
     name_text,
     record_sink_miss,
     store_text,
@@ -53,20 +52,6 @@ class LayoutError(Exception):
         super().__init__(message)
         self.code = code
         self.message = message
-
-
-class InputPathRefusal(LayoutError):
-    """A file or folder the command line names is missing, the wrong kind or unreadable.
-
-    The command line is well formed and what it points at is wrong, so it exits 1 (it is a
-    `LayoutError`, which `exit_code_for` maps to `EXIT_INPUT`). Built by `path_problem`, raised
-    after parsing and rendered once by the crash guard through `emit_error`, so `--json` is known.
-    """
-
-    def __init__(self, error: LayoutError) -> None:
-        text = message_of(error)
-        super().__init__(error.code, str(text))
-        store_text(self, text)
 
 
 _P = ParamSpec("_P")

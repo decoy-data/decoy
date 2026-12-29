@@ -133,7 +133,27 @@ def _refuse_on_input(
         named += [loaded.resolve(ev.manifest) for ev in checks.evidence]
         pipelines = tuple(loaded.resolve(ref.path) for ref in loaded.manifest.pipelines)
     inputs = [(Phrase.INPUT_FILE, path) for path in named]
-    refuse_output_on_input(target, *inputs, pipelines=pipelines, reports=True, flag=flag)
+    refuse_output_on_input(target, *inputs, pipelines=pipelines, flag=flag)
+
+
+def _flush_debug_log(sink: DebugSink, exit_code: int) -> int:
+    """Write the debug log, if one was asked for; the exit code of the command after it."""
+    if sink.enabled:
+        try:
+            sink.flush()
+        except (OSError, AtomicWriteError):
+            typer.echo("error: could not write the debug log.", err=True)
+            # The operator asked for a diagnostic that does not exist; a clean report must not
+            # hide that, but a worse code from the checks themselves is never masked.
+            if exit_code == EXIT_OK:
+                exit_code = EXIT_RUNTIME
+        else:
+            typer.echo(
+                "warning: an UNSAFE debug log was written; it may contain secrets or sample "
+                "values. Do not share, parse, or upload it.",
+                err=True,
+            )
+    return exit_code
 
 
 _DEFAULT_UNREADABLE = fallback_text(
@@ -263,22 +283,7 @@ def check(
             typer.echo("error: could not write the report.", err=True)
             raise typer.Exit(code=EXIT_RUNTIME) from None
 
-    exit_code = report.exit_code
-    if sink.enabled:
-        try:
-            sink.flush()
-        except (OSError, AtomicWriteError):
-            typer.echo("error: could not write the debug log.", err=True)
-            # The operator asked for a diagnostic that does not exist; a clean report must not
-            # hide that, but a worse code from the checks themselves is never masked.
-            if exit_code == EXIT_OK:
-                exit_code = EXIT_RUNTIME
-        else:
-            typer.echo(
-                "warning: an UNSAFE debug log was written; it may contain secrets or sample "
-                "values. Do not share, parse, or upload it.",
-                err=True,
-            )
+    exit_code = _flush_debug_log(sink, report.exit_code)
 
     if not quiet:
         if manifest_hint is not None:

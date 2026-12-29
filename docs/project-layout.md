@@ -96,16 +96,17 @@ written or a key is read:
   sources. The default `unmask` name is held to the same rule.
 - `report render` and `report show --output`: the evidence file.
 - `report integrity` and `report fidelity --output`: both data files, the policy file, the pipeline
-  file and its sources.
+  file and its sources. The default report path in a run folder is held to the same rule.
 - `validate compile --output`: the pipeline file, its sources and the `--profile` file.
 - `fit --output`: the source.
 - `ci check --output` and `--unsafe-debug-log`: the manifest, the drift and evidence files it names,
   its pipelines and their sources.
 
-When the sources of a pipeline cannot be listed (a source path that cannot be resolved, or for
-`ci check` a pipeline that does not load), an existing output is not replaced. Give a new file.
+When the sources of a pipeline cannot be listed (a source path that cannot be resolved), an
+existing output is not replaced. Give a new file. `ci check` reports on a pipeline that does not
+load and replaces an earlier report as before; it cannot know the sources of that pipeline.
 
-A link, a hard link and `..` name the same file. A new file, or an existing file the command does
+A link, a hard link, `..` and, where the disk ignores letter case, another case name the same file. A new file, or an existing file the command does
 not read, is written as before.
 
 ### Runs that overlap
