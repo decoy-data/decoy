@@ -6,6 +6,7 @@ language package, and it does so inside the function bodies, so a run of any oth
 loads the compiler or `lark`.
 """
 
+from decoy.cli.lang._confirm import dismissal_text
 from decoy.cli.lang._convert import CONVERT_EPILOG, convert_command
 from decoy.cli.lang._fmt import FMT_EPILOG, fmt_command
 from decoy.cli.lang._keep import keep_note
@@ -17,6 +18,7 @@ __all__ = [
     "FMT_EPILOG",
     "convert_command",
     "decoy_scaffold",
+    "dismissal_text",
     "fmt_command",
     "keep_note",
     "publish_text",

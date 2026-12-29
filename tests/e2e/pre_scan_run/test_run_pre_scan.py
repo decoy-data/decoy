@@ -27,8 +27,8 @@ SCAN = "decoy.cli.io.scan_prepared_sources"
 DESCRIBE = "decoy.cli.scanning.scan_descriptors"
 ENGINE_SCAN = "decoy_engine.scan_sources"
 PROFILER = "decoy_engine.profiling.scan_set._read_and_profile"
-WARN_LINE = "pre-scan: customers.email looks like PII (regex) and is not masked"
-SSN_LINE = "pre-scan: customers.ssn looks like PII (regex) and is not masked"
+WARN_LINE = "customers.email email address stays unmasked"
+SSN_LINE = "customers.ssn SSN stays unmasked"
 FAIL = {"detectors": ["regex"], "on_findings": "fail"}
 
 
@@ -55,15 +55,14 @@ def _lines(text: str, needle: str) -> int:
     return sum(needle in " ".join(line.split()) for line in text.splitlines())
 
 
-# C1-T1: B1, nothing declared means no scan and no pre_scan member or check.
-def test_t1_absent_block_never_scans(tmp_path: Path) -> None:
+# C1-T1: B1 as changed by PRE-RUN-CHECK: without a block the check still runs, report only.
+def test_t1_absent_block_checks_and_only_reports(tmp_path: Path) -> None:
     cfg = write_pipeline(tmp_path, email="passthrough")
-    with mock.patch(SCAN) as scan, mock.patch(DESCRIBE) as describe:
-        result = _run(cfg)
+    result = _run(cfg)
     assert result.exit_code == 0, result.output
-    assert scan.call_count == 0 and describe.call_count == 0
     doc = _doc(result)
-    assert "pre_scan" not in doc and _checks(doc) == []
+    assert doc["pre_scan"]["status"] == "warned"
+    assert [c["id"] for c in _checks(doc)] == ["pre_scan"]
 
 
 def test_t1_post_scan_only_block_keeps_its_result_without_a_check(tmp_path: Path) -> None:
@@ -73,7 +72,8 @@ def test_t1_post_scan_only_block_keeps_its_result_without_a_check(tmp_path: Path
         result = _run(cfg, "--result", str(out))
     assert result.exit_code == 4, result.output
     doc = json.loads(out.read_text(encoding="utf-8"))
-    assert doc["checks"] == [] and doc["exit_code"] == 4
+    assert [c["id"] for c in doc["checks"]] == ["pre_scan"]
+    assert doc["checks"][0]["status"] == "passed" and doc["exit_code"] == 4
 
 
 # C1-T2: B2 and B3, a clean scan passes.
@@ -142,14 +142,25 @@ def test_t5_fail_stops_before_load_and_write(tmp_path: Path) -> None:
         "status": "failed",
         "detectors": ["regex"],
         "tables_scanned": ["customers", "orders"],
-        "findings": [
-            {"table": "customers", "column": "email", "sources": ["regex"], "partial": False},
-            {"table": "customers", "column": "ssn", "sources": ["regex"], "partial": False},
-        ],
+        "findings": [_kept_finding("email"), _kept_finding("ssn")],
     }
     check = _checks(doc)[0]
     assert check["id"] == "pre_scan" and check["blocking"] is True and check["status"] == "failed"
     assert doc["result"]["status"] == "findings" and doc["result"]["exit_code"] == 4
+
+
+def _kept_finding(column: str) -> dict:
+    return {
+        "table": "customers",
+        "column": column,
+        "sources": ["regex"],
+        "partial": False,
+        "kinds": [
+            {"detector_id": column, "source": "regex", "model_id": None, "model_version": None}
+        ],
+        "strategy": "passthrough",
+        "confirm_strategy": "passthrough",
+    }
 
 
 # C1-T6: B7, the gate keeps an unreadable source; a scan parser failure is exit 3 with fixed text.
@@ -545,16 +556,11 @@ def test_t18_drift_warning_once(tmp_path: Path, pre_scan: dict | None) -> None:
         yaml.safe_dump(config(tmp_path, pre_scan=pre_scan, extra=_baseline(tmp_path))),
         encoding="utf-8",
     )
-    from decoy.cli.io import scan_prepared_sources
-
-    with mock.patch(SCAN, wraps=scan_prepared_sources) as scan:
-        result = _run(cfg)
-    if pre_scan is None:
-        assert scan.call_count == 0
+    result = _run(cfg)
     assert result.exit_code == 0, result.output
     doc = _doc(result)
     assert [w["code"] for w in doc["warnings"]].count("drift_not_checked") == 1
-    assert ("pre_scan" in doc) is (pre_scan is not None)
+    assert "pre_scan" in doc
     human = runner.invoke(app, ["run", str(cfg)])
     assert _lines(human.output, "does not compare the scan") == 1
 

@@ -161,3 +161,26 @@ def test_best_effort_delivery_is_refused_on_its_own_line() -> None:
     assert (first.code, first.span.line) == ("lang.config", 12)
     assert first.engine_code == "delivery_best_effort_unreleased", first.engine_code
     assert "delivery_best_effort_unreleased" not in first.message
+
+
+_DISMISSED = "dismissed: [{table: people, column: id, detector_id: us_zip, source: regex%s}]"
+
+
+@pytest.mark.parametrize("strategy", [None, "passthrough"])
+def test_a_dismissal_without_a_strategy_is_for_a_column_without_a_rule(
+    strategy: str | None,
+) -> None:
+    written = _DISMISSED % ("" if strategy is None else f", strategy: {strategy}")
+    text = _PIPELINE.replace("integrity: true", f"integrity: true, {written}")
+    config = _config(text)
+    (entry,) = config["post_scan"]["dismissed"]
+    assert entry["strategy"] == strategy
+    printed = convert_config(config)
+    assert written in printed
+    assert _config(printed)["post_scan"] == config["post_scan"]
+
+
+@pytest.mark.parametrize("bad", ["yes", "[yes]", "{table: people}"])
+def test_a_dismissal_list_of_another_form_is_refused(bad: str) -> None:
+    text = _PIPELINE.replace("integrity: true", f"integrity: true, dismissed: {bad}")
+    assert _errors(text)

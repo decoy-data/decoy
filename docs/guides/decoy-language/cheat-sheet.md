@@ -180,7 +180,7 @@ mask orders from csv("o.csv", header: true) to csv("out/o.csv") { customer_id <-
 mask vips from csv("v.csv", header: true) to csv("out/v.csv") { customer_id : hash in customer_ids }
 ```
 
-`scan before(...)` scans the mask sources at run start. Add `on_findings: fail` to stop the run (exit 4) when a flagged column is not masked; the default prints a warning and goes on. A source header that looks like data blocks under either setting.
+`decoy run` and `decoy validate` name the sensitive columns that stay unmasked, without any line. `scan before(...)` chooses the detectors. Add `on_findings: fail` to stop the run (exit 4) when a flagged column is not masked; the default prints a notice and goes on. With a `scan before` line, a source header that looks like data blocks under either setting.
 
 ## Names you will reach for
 

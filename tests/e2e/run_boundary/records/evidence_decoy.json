@@ -94,6 +94,16 @@
       "name": "orders",
       "yaml": "<root>/pipelines/orders/pipeline.decoy"
     },
+    "pre_scan": {
+      "detectors": [
+        "regex"
+      ],
+      "findings": [],
+      "status": "passed",
+      "tables_scanned": [
+        "t1"
+      ]
+    },
     "project": {
       "implicit": false,
       "root": "<root>",
@@ -101,7 +111,20 @@
     },
     "resources": "<host>",
     "result": {
-      "checks": [],
+      "checks": [
+        {
+          "blocking": false,
+          "codes": [],
+          "counts": {
+            "error": 0,
+            "fail": 0,
+            "pass": 0,
+            "warning": 0
+          },
+          "id": "pre_scan",
+          "status": "passed"
+        }
+      ],
       "command": "run",
       "config": {
         "file_sha256": "sha256:820c0f242fc8aceb7e12d538299ae895a504a27040e677fbfd1e3dc1402611cb",

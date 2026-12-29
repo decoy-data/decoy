@@ -320,7 +320,7 @@ _RECIPIENT_PARTS = ("ops", "person", "example.org", "example.net")
 
 def test_run_notify_email_list_is_fully_redacted_in_json(tmp_path: Path, monkeypatch):
     monkeypatch.delenv("DECOY_NOTIFY_SMTP_HOST", raising=False)
-    cfg = _write_mask_config(tmp_path)
+    cfg = _masked_names(tmp_path)
     result = runner.invoke(app, ["run", str(cfg), "--notify", f"email:{_RECIPIENT_LIST}", "--json"])
     assert result.exit_code == 0, result.output
     entry = _json.loads(result.stdout)["notify"][0]
@@ -329,9 +329,19 @@ def test_run_notify_email_list_is_fully_redacted_in_json(tmp_path: Path, monkeyp
         assert part not in result.stdout
 
 
+def _masked_names(tmp_path: Path) -> Path:
+    """The mask config with `name` masked: the kept column would print "person name", which holds
+    a part of the recipient list these tests search the output for."""
+    cfg = _write_mask_config(tmp_path)
+    raw = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+    raw["tables"][0]["columns"][1]["strategy"] = "redact"
+    cfg.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    return cfg
+
+
 def test_run_notify_email_list_is_fully_redacted_in_warning(tmp_path: Path, monkeypatch):
     monkeypatch.delenv("DECOY_NOTIFY_SMTP_HOST", raising=False)
-    cfg = _write_mask_config(tmp_path)
+    cfg = _masked_names(tmp_path)
     result = runner.invoke(app, ["run", str(cfg), "--notify", f"email:{_RECIPIENT_LIST}"])
     assert result.exit_code == 0, result.output
     assert "did not deliver" in result.output

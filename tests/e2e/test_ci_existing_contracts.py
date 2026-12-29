@@ -36,7 +36,9 @@ def test_validate_gate_json_shape_is_unchanged(tmp_path: Path) -> None:
     assert proc.returncode == EXIT_OK, proc.stderr
     payload = json.loads(proc.stdout)
     # VJ: `checks_run` joined the document so `validate config` and `validate` print one shape.
-    assert list(payload) == ["command", "status", "config", "messages", "checks_run"]
+    # PRE-RUN-CHECK: `validate` also carries the check of unmasked sensitive columns.
+    assert list(payload) == ["command", "status", "config", "messages", "checks_run", "pre_scan"]
+    assert payload.pop("pre_scan")["status"] == "passed"
     checks_run = payload.pop("checks_run")
     assert checks_run and all(isinstance(name, str) for name in checks_run)
     assert payload == {

@@ -30,10 +30,34 @@
       }
     ],
     "pipeline": null,
+    "pre_scan": {
+      "detectors": [
+        "regex"
+      ],
+      "findings": [],
+      "status": "passed",
+      "tables_scanned": [
+        "t1",
+        "t2"
+      ]
+    },
     "project": null,
     "resources": "<host>",
     "result": {
-      "checks": [],
+      "checks": [
+        {
+          "blocking": false,
+          "codes": [],
+          "counts": {
+            "error": 0,
+            "fail": 0,
+            "pass": 0,
+            "warning": 0
+          },
+          "id": "pre_scan",
+          "status": "passed"
+        }
+      ],
       "command": "run",
       "config": {
         "file_sha256": "sha256:5ba76f6ae23f0a1fbde9a56d9158fa2d000fe167f3cc4bc0f36b408a9058b19a",

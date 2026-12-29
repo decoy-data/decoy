@@ -39,11 +39,20 @@ class Shape:
     variadic: str | None = None  # the list option all plain values fill
     positional: tuple[str, ...] = ()  # or the options they fill, in order
     fixed: dict[str, Any] = field(default_factory=dict)
+    # A key each map of a list option has as null when the program leaves it out: (option, key).
+    # The language has no word for null, and the engine wants the key written.
+    null_when_absent: tuple[str, str] | None = None
 
 
 SHAPES = {
     "scan before": Shape("pre_scan", "`scan before(...)`", variadic="detectors"),
-    "scan after": Shape("post_scan", "`scan after(...)`", variadic="detectors"),
+    # A dismissal without `strategy` is for a column without a rule.
+    "scan after": Shape(
+        "post_scan",
+        "`scan after(...)`",
+        variadic="detectors",
+        null_when_absent=("dismissed", "strategy"),
+    ),
     # Writing the statement turns quarantine on; a pipeline without it has none.
     "quarantine": Shape(
         "quarantine",
@@ -134,8 +143,18 @@ def _shaped(
     if problem is not None:
         problems.append(problem)
         return
+    if shape.null_when_absent is not None:
+        _fill_null(out, *shape.null_when_absent)
     spans[(shape.key,)] = block.span
     config[shape.key] = out
+
+
+def _fill_null(out: dict[str, Any], option: str, key: str) -> None:
+    """Any other form of the option is left as written, for the engine to refuse."""
+    entries = out.get(option)
+    for entry in entries if isinstance(entries, list) else ():
+        if isinstance(entry, dict):
+            entry.setdefault(key, None)
 
 
 def _expect(
