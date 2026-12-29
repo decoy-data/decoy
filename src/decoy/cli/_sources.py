@@ -303,7 +303,7 @@ def read_csv_sample(table_name: str, raw: bytes, *, dtype: type[str] | None, **o
     They stay in memory: no file is opened, and none is written that would hold source values."""
     from decoy_engine.profile import read_csv_bytes
 
-    return read_csv_bytes(raw, table=table_name, dtype=dtype, **{"exact_text": False, **options})
+    return read_csv_bytes(raw, table=table_name, dtype=dtype, **options)
 
 
 def duckdb_probe_raw(raw: Any, flags: list[Any]) -> dict[str, Any] | None:
