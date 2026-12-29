@@ -20,11 +20,18 @@ from decoy.cli._sources import (
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, exit_code_for
 from decoy.cli.gate import config_failure_text
 from decoy.cli.gen import parse_joint_pairs
-from decoy.cli.io import pipeline_option, report_dest, resolve_pipeline
+from decoy.cli.io import (
+    Phrase,
+    pipeline_option,
+    refuse_output_on_input,
+    report_dest,
+    resolve_pipeline,
+)
 from decoy.cli.report._shared import _write_out
 from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text
 from decoy.ui.output import (
     OutputMode,
+    OutputState,
     emit_error,
     emit_json,
     setup_output,
@@ -284,7 +291,6 @@ def _fidelity(
     that crashed -- rather than EXIT_RUNTIME (reserved for the CLI/engine
     blowing up unexpectedly).
     """
-    import yaml as _yaml
     from decoy_engine.safe_output import SafeText
 
     state = setup_output(json_, quiet, verbose)
@@ -317,6 +323,15 @@ def _fidelity(
         _emit_error(SafeText.const("--mode must be one of report, warn, fail."))
         raise typer.Exit(code=EXIT_INPUT)
 
+    target = report_dest("fidelity", output, ref, report_out)  # a default path is checked too
+    refuse_output_on_input(
+        target.path,
+        (Phrase.INPUT_FILE, source),
+        (Phrase.INPUT_FILE, output),
+        (Phrase.INPUT_FILE, policy),
+        pipelines=(pipeline_path,),
+    )
+
     config_dict: dict[str, Any] = {}
     if pipeline_path is not None:
         from decoy_engine import parse_pipeline_config
@@ -334,6 +349,8 @@ def _fidelity(
     strategy_map = _build_strategy_map(config_dict)
 
     if policy is not None:
+        import yaml as _yaml
+
         try:
             policy_config = _yaml.safe_load(policy.read_text(encoding="utf-8")) or {}
         except OSError:
@@ -382,8 +399,23 @@ def _fidelity(
     policy_result = apply_quality_policy(report, policy_config, strategy_map=strategy_map)
 
     text = _json.dumps({**report, "policy": policy_result}, indent=2)
-    written = _write_out(state, report_dest("fidelity", output, ref, report_out), text)
+    written = _write_out(state, target, text)
 
+    verdict = policy_result["verdict"]
+    _show_report(state, report, policy_result, written, (src_df, out_df))
+
+    if verdict == "fail" or (verdict == "warn" and fail_on_warning):
+        raise typer.Exit(code=EXIT_FINDINGS)
+
+
+def _show_report(
+    state: OutputState,
+    report: dict,
+    policy_result: dict,
+    written: Path | None,
+    frames: tuple[Any, Any],
+) -> None:
+    """Print the report: the JSON envelope, the console view or nothing."""
     verdict = policy_result["verdict"]
     status = "ok" if verdict == "pass" else verdict
 
@@ -395,8 +427,5 @@ def _fidelity(
         emit_json(state, envelope)
     elif state.mode is not OutputMode.quiet:
         render_fidelity_report(
-            state, report, policy_result, null_rates=null_rate_pairs(report, src_df, out_df)
+            state, report, policy_result, null_rates=null_rate_pairs(report, *frames)
         )
-
-    if verdict == "fail" or (verdict == "warn" and fail_on_warning):
-        raise typer.Exit(code=EXIT_FINDINGS)

@@ -216,6 +216,21 @@ def drift_outcome(loaded: LoadedManifest, check: DriftCheck, sink: DebugSink) ->
 # ---------------------------------------------------------------------------
 
 
+def evidence_files(path: Path) -> list[Path]:
+    """The evidence manifest and every file its check hashes; the manifest alone when it
+    cannot be read."""
+    found = [path]
+    try:
+        from decoy.cli.evidence import ManifestError, read_manifest
+    except (ImportError, OSError, ValueError, SyntaxError):
+        return found
+    try:
+        read_manifest(path, seen=found.append)
+    except (ManifestError, ImportError, OSError, ValueError):
+        pass
+    return found
+
+
 def evidence_outcome(loaded: LoadedManifest, check: EvidenceCheck, sink: DebugSink) -> CheckOutcome:
     check_id = f"evidence.{check.id}"
     try:

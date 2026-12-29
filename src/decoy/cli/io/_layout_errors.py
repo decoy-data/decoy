@@ -20,7 +20,6 @@ from decoy._display import Loc
 from decoy._safe_messages import (
     joined,
     loc_text,
-    message_of,
     name_text,
     record_sink_miss,
     store_text,
@@ -53,20 +52,6 @@ class LayoutError(Exception):
         super().__init__(message)
         self.code = code
         self.message = message
-
-
-class InputPathRefusal(LayoutError):
-    """A file or folder the command line names is missing, the wrong kind or unreadable.
-
-    The command line is well formed and what it points at is wrong, so it exits 1 (it is a
-    `LayoutError`, which `exit_code_for` maps to `EXIT_INPUT`). Built by `path_problem`, raised
-    after parsing and rendered once by the crash guard through `emit_error`, so `--json` is known.
-    """
-
-    def __init__(self, error: LayoutError) -> None:
-        text = message_of(error)
-        super().__init__(error.code, str(text))
-        store_text(self, text)
 
 
 _P = ParamSpec("_P")
@@ -129,6 +114,11 @@ class Phrase(Enum):
     CHUNKED = "--chunked"
     QUARANTINE_ENABLED = "quarantine.enabled"
     SCAFFOLD_OUT = "-o"
+    OUTPUT = "--output"
+    DEBUG_LOG = "--unsafe-debug-log"
+    UNCHECKED = "unchecked"
+    KEY_FILE = "key_file"
+    SNAPSHOT_FILE = "snapshot_file"
 
     def text(self) -> SafeText:
         from decoy_engine.safe_output import SafeText
@@ -158,6 +148,11 @@ class Phrase(Enum):
             Phrase.CHUNKED: SafeText.const("--chunked"),
             Phrase.QUARANTINE_ENABLED: SafeText.const("quarantine.enabled"),
             Phrase.SCAFFOLD_OUT: SafeText.const("-o"),
+            Phrase.OUTPUT: SafeText.const("--output"),
+            Phrase.DEBUG_LOG: SafeText.const("--unsafe-debug-log"),
+            Phrase.UNCHECKED: SafeText.const("a file that may be a source of the pipeline"),
+            Phrase.KEY_FILE: SafeText.const("the mask key file"),
+            Phrase.SNAPSHOT_FILE: SafeText.const("a snapshot file of the pipeline"),
         }
         return cast("SafeText", words[self])
 
@@ -450,8 +445,7 @@ def _output_path_is_source(*, output: Place, source: Place) -> SafeText:
     return cast(
         "SafeText",
         SafeText.literal_template(
-            "The output {output} and the source {source} are one file. "
-            "Give the output another path.",
+            "The output {output} would replace {source}. Give the output another path.",
             texts={"output": _where(output), "source": _where(source)},
         ),
     )

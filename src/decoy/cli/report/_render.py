@@ -9,7 +9,7 @@ import typer
 from decoy._atomic import WriteMode, write_local_target
 from decoy.cli import evidence
 from decoy.cli.exit_codes import EXIT_INPUT
-from decoy.cli.io import ReportTarget
+from decoy.cli.io import Phrase, ReportTarget, refuse_output_on_input
 from decoy.cli.report._html import render_html
 from decoy.cli.report._markdown import render_markdown
 from decoy.cli.report._shared import _load_manifest, refuse_format
@@ -84,6 +84,7 @@ def _render(
     Markdown output is plain text.
     """
     state = setup_output(json_, quiet, verbose)
+    refuse_output_on_input(out, (Phrase.INPUT_FILE, evidence_file))
     manifest = _load_manifest(evidence_file, state, "report render")
 
     fmt = format_.lower().strip()

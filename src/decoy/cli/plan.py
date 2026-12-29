@@ -23,8 +23,16 @@ module does NOT hand-maintain a parallel skip list.
 from __future__ import annotations
 
 import json
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 import yaml
+
+from decoy._safe_messages import name_text
+from decoy._safe_slots import path_slot
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
 
 
 def render_plan_artifact(plan_obj, fmt: str = "yaml") -> str:
@@ -43,6 +51,31 @@ def render_plan_artifact(plan_obj, fmt: str = "yaml") -> str:
     if fmt == "json":
         rendered = json.dumps(yaml.safe_load(rendered), indent=2, sort_keys=False) + "\n"
     return rendered
+
+
+def text_profile_unparsed(path: Path) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "--profile {path} did not parse as a Profile JSON.", paths={"path": path_slot(path)}
+        ),
+    )
+
+
+def text_no_profile_unique(table: str, column: str) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "--no-profile is incompatible with cardinality_mode: unique (offending column: "
+            "tables.{table}.columns.{column}). The basic_uniqueness_pre_flight check requires "
+            "profile data; pass --profile <profile.json>, or remove the unique cardinality_mode.",
+            texts={"table": name_text(table), "column": name_text(column)},
+        ),
+    )
 
 
 def empty_profile_for_no_profile(config_dict: dict, engine_version: str):

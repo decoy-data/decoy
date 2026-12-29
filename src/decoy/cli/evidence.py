@@ -484,9 +484,9 @@ def _no_constant(name: str) -> Any:
     raise ValueError(f"{name} is not JSON")
 
 
-def read_manifest(path: Path, project: Path | None = None) -> dict[str, Any]:
+def read_manifest(path: Path, project: Path | None = None, seen: Callable = id) -> dict[str, Any]:
     """The one way a manifest file is read: parsed, checked by `check_manifest`, and every
-    stored file path sent through `resolve_manifest_path` (`project` is the typed `--project`).
+    stored file path sent through `resolve_manifest_path` and on to `seen` (`project` is `--project`).
 
     Raises `ManifestError` with kind `missing` (no regular file there), `unreadable` (I/O,
     encoding, or not JSON; NaN and Infinity are refused because the hash cannot carry them),
@@ -518,7 +518,7 @@ def read_manifest(path: Path, project: Path | None = None) -> dict[str, Any]:
         raise ManifestError("unreadable", refusal, text=typed)
     manifest = check_manifest(parsed)
     for _at, _table, field, raw, _recorded_fp in _stored_files(manifest):
-        resolve_manifest_path(manifest, raw, manifest_file=path, project=project, field=field)
+        seen(resolve_manifest_path(manifest, raw, manifest_file=path, project=project, field=field))
     return manifest
 
 

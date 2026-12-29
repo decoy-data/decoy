@@ -223,14 +223,13 @@ def detokenize_needs_table_hint() -> SafeText:
     )
 
 
-def detokenize_output_exists(path: object) -> SafeText:
+def detokenize_output_exists() -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return _typed(
-        SafeText.literal_template(
-            "detokenize_output_exists: {path} already exists; refusing to "
-            "overwrite it. Move it aside or pass --output.",
-            paths={"path": path_slot(path)},  # type: ignore[arg-type]
+        SafeText.const(
+            "detokenize_output_exists: The default recovered file already exists; refusing to "
+            "overwrite it. Move it aside or pass --output."
         )
     )
 
@@ -395,3 +394,35 @@ def unmask_failed(exc: BaseException) -> SafeText:
     return _typed(
         SafeText.literal_template("unmask failed: {label}", texts={"label": label_of(exc)})
     )
+
+
+DETOKENIZE_EPILOG = """\
+Examples:
+
+  decoy detokenize pipeline.yaml tokenized.csv --vault tokens.db
+    Restore every tokenize column in tokenized.csv from the local vault,
+    writing tokenized.detokenized.csv.
+
+  decoy detokenize pipeline.yaml tokenized.csv --vault tokens.db -o recovered.csv
+    Choose the output path.
+
+  decoy detokenize pipeline.yaml tokenized.csv --vault tokens.db --table accounts
+    Disambiguate when the config tokenizes more than one table.
+
+The config supplies each tokenize column's namespace; the vault supplies the
+reverse mapping. The tokenized file is read in the format tokenize wrote it: the
+table's declared target format when the file is that target, otherwise by its
+extension (.parquet or .pq is Parquet, anything else CSV). The recovered file is
+written as Parquet for Parquet input and CSV otherwise. A missing vault, a vault
+that is not a decoy token vault, or a token that is not in the vault under the
+column's namespace (a wrong vault or wrong namespace) fails closed -- no output is written -- rather than emit a
+value it cannot vouch for. So does a file missing any tokenize column the
+config declares for the table, and an already-existing default output
+(<tokenized>.detokenized.<ext>); pass -o to choose a path deliberately.
+
+The recovered file is cleartext PII. On Linux and macOS it is written
+owner-only (0600), like the vault; on Windows it inherits its folder's permissions. Protect
+any copy you make.
+
+See also: decoy tokenize, decoy explain tokenize.
+"""

@@ -6,6 +6,7 @@ import math
 from typing import Any
 
 from decoy._safe_messages import SafeMessageError
+from decoy._safe_slots import count_slot
 
 
 class _FitUsageError(SafeMessageError):
@@ -182,3 +183,37 @@ def _build_typed_frame(df: Any, column_schema: dict[str, dict[str, Any]]) -> Any
         if spec.get("carrier") == "flag":
             out[col] = out[col].map(_map_flag_token)
     return out
+
+
+def _joint_cell_cap(joint_max_cells: str | None) -> int:
+    """The `--joint-max-cells` text as a cell count, or the engine's default."""
+    from decoy_engine.quality.snapshot import (
+        DEFAULT_CONTINGENCY_TOP_K,
+        MAX_CONTINGENCY_TOP_K,
+        DistributionSnapshotError,
+        check_contingency_top_k,
+    )
+    from decoy_engine.safe_output import SafeText
+
+    # The engine owns the bound; the CLI only turns the text into a number for it.
+    if joint_max_cells is None:
+        return DEFAULT_CONTINGENCY_TOP_K
+    # ASCII digits only: int() also takes "1_000", "+30" and non-ASCII digits.
+    text = joint_max_cells.strip()
+    parsed: object = int(text) if text.isascii() and text.isdigit() else joint_max_cells
+    refused_code = None
+    try:
+        check_contingency_top_k(parsed)
+    except DistributionSnapshotError as exc:
+        # Named override: the engine type is a flag validator here, and the owner map's 3
+        # for it is right for a snapshot that fails at run time (24ze G-C1 carries it).
+        refused_code = exc.code
+    if refused_code is not None:
+        raise _FitUsageError(
+            SafeText.literal_template(
+                "--joint-max-cells must be a whole number from 1 to {top}.",
+                counts={"top": count_slot(MAX_CONTINGENCY_TOP_K)},
+            ),
+            code=refused_code,
+        )
+    return int(text)

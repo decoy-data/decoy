@@ -27,10 +27,11 @@ from decoy._safe_messages import (
 )
 from decoy._version import __version__
 from decoy.ci import reporting
+from decoy.ci.adapters import evidence_files
 from decoy.ci.contracts import NOTE_TEXTS, SafeCiReport
 from decoy.ci.debug import DebugSink
 from decoy.ci.engine_logging import engine_logging_silenced
-from decoy.ci.manifest import ManifestError, load_manifest
+from decoy.ci.manifest import LoadedManifest, ManifestError, load_manifest
 from decoy.ci.runner import (
     PRECOMMIT_NOTE,
     Context,
@@ -39,6 +40,7 @@ from decoy.ci.runner import (
     unexpected_failure_report,
 )
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME
+from decoy.cli.io import Phrase, refuse_output_on_input
 from decoy.ui.output import emit_error, setup_output
 
 if TYPE_CHECKING:
@@ -118,6 +120,35 @@ def _safe_target(raw: str, root: Path) -> Path:
     if unsafe_final:
         raise _refuse(fallback_text("an output path must be a regular file, not a symlink"))
     return final
+
+
+def _refuse_on_input(
+    target: Path | None,
+    flag: Phrase,
+    manifest: Path,
+    loaded: LoadedManifest | None,
+    context: Context,
+) -> None:
+    """Refuse a report or debug log that is the manifest or a file the manifest names. The files
+    of an evidence check count only where the check runs."""
+    named: list[Path] = [manifest]
+    pipelines: tuple[Path, ...] = ()
+    if loaded is not None:
+        checks = loaded.manifest.checks
+        named += [loaded.resolve(rel) for d in checks.drift for rel in (d.baseline, d.current)]
+        evidence = () if context is Context.pre_commit else checks.evidence
+        named += [f for ev in evidence for f in evidence_files(loaded.resolve(ev.manifest))]
+        pipelines = tuple(loaded.resolve(ref.path) for ref in loaded.manifest.pipelines)
+    inputs = [(Phrase.INPUT_FILE, path) for path in named]
+    refuse_output_on_input(target, *inputs, pipelines=pipelines, flag=flag)
+
+
+def _open_sink(path: Path | None, traces: list[str]) -> DebugSink:
+    """The debug sink, holding the traces of a manifest that did not load."""
+    sink = DebugSink(path)
+    for trace in traces:
+        sink.add("manifest-load", trace)
+    return sink
 
 
 _DEFAULT_UNREADABLE = fallback_text(
@@ -222,9 +253,9 @@ def check(
     out_path = None if to_stdout else _safe_target(output, root)
     if sink_path is not None and out_path is not None and sink_path == out_path:
         raise _refuse(fallback_text("the debug log must not be the report path"))
-    sink = DebugSink(sink_path)
-    for trace in deferred:
-        sink.add("manifest-load", trace)
+    _refuse_on_input(out_path, Phrase.OUTPUT, Path(manifest), loaded, context)
+    _refuse_on_input(sink_path, Phrase.DEBUG_LOG, Path(manifest), loaded, context)
+    sink = _open_sink(sink_path, deferred)
 
     if loaded is not None:
         try:

@@ -29,8 +29,8 @@ from typing import Any, overload
 import typer
 
 from decoy import operands
-from decoy._config_file import PIPELINE_SUFFIXES
-from decoy._safe_messages import text_of
+from decoy._config_file import PIPELINE_SUFFIXES, ConfigFileError, load_config_mapping
+from decoy._safe_messages import message_of, store_text, text_of
 from decoy.cli.completers import pipeline_names
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io._layout import pipeline_folder, project_out_folder, same_path
@@ -39,11 +39,12 @@ from decoy.cli.io._layout_errors import (
     INPUT_UNREADABLE,
     INPUT_WRONG_KIND,
     LATEST_INVALID,
+    OUTPUT_PATH_IS_SOURCE,
     PIPELINE_NAME_INVALID,
     PIPELINE_UNKNOWN,
     PROJECT_MISMATCH,
     PROJECT_NOT_FOUND,
-    InputPathRefusal,
+    Label,
     LayoutError,
     LayoutWarning,
     Phrase,
@@ -56,9 +57,12 @@ from decoy.cli.io._member_file import (
     planned_member,
     project_relative_posix,
 )
+from decoy.cli.io._placement import output_over_source
 from decoy.cli.io._pointer import read_latest
 from decoy.cli.io._project import Project, find_project
 from decoy.cli.io._run_id import is_run_id
+from decoy.cli.io._run_outputs import OutputKind, RunOutput
+from decoy.cli.io._source_facts import source_inputs
 from decoy.safe_url import NOT_SHOWN
 from decoy.ui.output import OutputMode, OutputState, emit_error
 
@@ -140,6 +144,20 @@ def _operand(_raw: str | Path) -> RawPath:
     user typed is never echoed in a refusal, whether or not it exists (a character check cannot
     tell a credential from a file name). This is the one helper every refusal site uses."""
     return RawPath(NOT_SHOWN)
+
+
+class InputPathRefusal(LayoutError):
+    """A file or folder the command line names is missing, the wrong kind or unreadable.
+
+    The command line is well formed and what it points at is wrong, so it exits 1 (it is a
+    `LayoutError`, which `exit_code_for` maps to `EXIT_INPUT`). Built by `path_problem`, raised
+    after parsing and rendered once by the crash guard through `emit_error`, so `--json` is known.
+    """
+
+    def __init__(self, error: LayoutError) -> None:
+        text = message_of(error)
+        super().__init__(error.code, str(text))
+        store_text(self, text)
 
 
 def path_problem(
@@ -446,3 +464,54 @@ def pipeline_label(yaml: Path, project: Project | None = None) -> str:
     """
     found = project or find_project(yaml.resolve().parent, None)
     return project_relative_posix(found.root, yaml)
+
+
+# What loading a pipeline raises. ImportError, ValueError and SyntaxError come from an engine
+# that cannot be imported (the loader and the path fields are the engine's).
+_UNLOADABLE = (ConfigFileError, OSError, ImportError, ValueError, SyntaxError)
+# Listing a loaded pipeline's sources also raises ValueError for a path with a NUL byte or a lone
+# surrogate, and RuntimeError for a symlink loop.
+_UNLISTABLE = (*_UNLOADABLE, RuntimeError)
+
+
+def _sources_of(pipeline: Path) -> tuple[tuple[Label, Path], ...] | None:
+    """The local file sources of one pipeline, or None when they cannot be listed.
+
+    A pipeline that does not load has none to hold: a command that loads it then refuses it and
+    writes nothing, and `ci check` reports on it."""
+    try:
+        config = load_config_mapping(pipeline)
+    except _UNLOADABLE:
+        return ()
+    try:
+        return source_inputs(config, pipeline.parent)
+    except _UNLISTABLE:
+        return None
+
+
+def refuse_output_on_input(
+    output: Path | None,
+    *inputs: tuple[Label, Path | None],
+    pipelines: tuple[Path | None, ...] = (),
+    flag: Phrase = Phrase.OUTPUT,
+) -> None:
+    """Raise `layout.output_path_is_source` when `output` is one of `inputs`, one of `pipelines`
+    or a source of one of them, or when it exists and a pipeline's sources cannot be listed.
+
+    `flag` names the output. A missing output or input (None) is skipped."""
+    if output is None:
+        return
+    held = [(label, path) for label, path in inputs if path is not None]
+    unlisted = False
+    for pipeline in pipelines:
+        if pipeline is None:
+            continue
+        sources = _sources_of(pipeline)
+        unlisted = unlisted or sources is None
+        held += [(Phrase.PIPELINE_FILE, pipeline), *(sources or ())]
+    written = RunOutput(flag, OutputKind.TARGET, output)
+    found = output_over_source((written,), tuple(held))
+    if found is None and unlisted and output.exists():
+        found = (flag, Phrase.UNCHECKED)
+    if found is not None:
+        raise InputPathRefusal(OUTPUT_PATH_IS_SOURCE.error(output=found[0], source=found[1]))
