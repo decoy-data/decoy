@@ -315,3 +315,17 @@ def test_a_text_column_is_compared_as_text(tmp_path: Path) -> None:
     """A `string` column has no number reading: `007` and `7` are two values."""
     found = _integrity(tmp_path, "1,x,7\n2,y,8\n", TEXT, "1,x,007\n2,y,8\n")
     assert found["bytes_identical"] is False, found
+
+
+@pytest.mark.parametrize("written", [9007199254740992, 9007199254740993])
+def test_two_large_ids_beside_an_empty_cell_stay_two_numbers(written: int, tmp_path: Path) -> None:
+    """A float holds no whole number past 2**53 exactly; 9007199254740993 is not ...992."""
+    source = "1,x,9007199254740992\n2,y,\n"
+    found = _integrity(tmp_path, f"1,x,{written}\n2,y,\n", INTEGER, source)
+    unchanged = written == 9007199254740992
+    assert found["bytes_identical"] is unchanged, found
+    args = ["report", "fidelity", "in.csv", "out.csv", "--config", "p.yaml", "--json"]
+    result = CliRunner().invoke(app, args)
+    marginal = json.loads(result.stdout)["marginal"]
+    (column,) = [c for c in marginal["columns"] if c["column"] == "v"]
+    assert (column["similarity"] == 1.0) is unchanged, column
