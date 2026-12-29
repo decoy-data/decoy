@@ -89,7 +89,7 @@ If this extra scan fails after the ordinary checks have passed, you get one line
 | `scan before(regex, on_findings: fail)` | A named column stops masking before masked output is published. The exit code is 4 |
 | `scan before(regex, ner)` | Add a model. If the model is not installed, the run stops with exit 1 and says how to install it |
 
-A finding names the table and the column. It never shows a cell value, but it does show the column names of a header that you declared. If a source header looks like data, the table is reported as not checked. Not every such header is recognised, so declare `header: false` for a file without one. With a `scan before` line, that table fails closed: the run exits 4.
+A finding names the table and the column. The column names come from the header that you declared, so declare `header: false` for a file without one. If a source header looks like data, the notice names the table and says that it was not checked. With a `scan before` line, the run then exits 4.
 
 `decoy.mask()` runs the scan only for a pipeline with a `scan before` line. When the scan finds a flagged column that is not masked, under `warn` it issues one `PreScanWarning` with `warnings.warn` and then masks. Under `fail` it raises `PreScanBlockedError` when it finds an unmasked flagged column; `exc.verdict.findings` lists the findings. A scan error that the scan itself detects raises `PreScanFailedError`. Other failures can raise different exceptions, including `MemoryError`. To catch every failure, catch `Exception` as well. The two error messages are fixed text.
 
