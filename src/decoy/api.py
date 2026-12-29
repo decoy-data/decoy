@@ -40,6 +40,7 @@ from decoy_engine.profiling import PreScanBlockedError, PreScanFailedError, PreS
 
 from decoy import _mask_secret, _mask_secret_guidance, _native_gate
 from decoy.cli._sources import (
+    names_schema,
     replaced_source,
     resolved_source_config,
     table_to_frame,
@@ -315,7 +316,8 @@ def _gate_in_memory_data(raw: dict, items: list[tuple[str, Any]]) -> None:
     """Refuse an undeclared table or column of in-memory data before any temp file is written.
 
     The config is not validated yet at this point, so a config whose `tables` block is not a
-    list of named mappings is left for schema validation to report. Path data is not opened
+    list of named mappings is left for schema validation to report. The names are judged here
+    and the types in the read of the temp file, which applies `read_as_text`. Path data is not opened
     here: its descriptor is checked by `_load_sources_from_config`."""
     tables = raw.get("tables")
     if not isinstance(tables, list) or not all(
@@ -323,7 +325,7 @@ def _gate_in_memory_data(raw: dict, items: list[tuple[str, Any]]) -> None:
     ):
         return
     schemas = {
-        name: _arrow_schema(value)
+        name: names_schema(_arrow_schema(value).names)
         for name, value in items
         if isinstance(value, (pd.DataFrame, pa.Table))
     }
