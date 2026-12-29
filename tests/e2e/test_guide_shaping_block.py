@@ -16,7 +16,6 @@ from typer.testing import CliRunner
 from decoy.__main__ import app
 from decoy.cli.gate import run_config_only_checks
 from decoy.lang import compile_text
-from tests.engine_capability import checks_source_types, reads_declared_types
 
 _PAGE = Path(__file__).resolve().parents[2] / "docs/guides/decoy-language/02-masking.md"
 _HEADER = "id,email,first_name,last_name,status,age,signup_date,internal_notes"
@@ -54,7 +53,6 @@ def _output(folder: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(handle))
 
 
-@reads_declared_types
 def test_the_block_validates_and_runs(folder: Path) -> None:
     (folder / "p.decoy").write_text(_block(), "utf-8")
     code, said = _decoy("validate", "p.decoy")
@@ -71,7 +69,6 @@ def test_the_block_validates_and_runs(folder: Path) -> None:
     assert all(r["email"] not in source and r["first_name"] == "REDACTED" for r in rows)
 
 
-@reads_declared_types
 @pytest.mark.parametrize("cell", ["", '""', "NA", "n/a", "null", "NULL"])
 def test_an_empty_cell_is_no_number_and_stops_nothing(cell: str, folder: Path) -> None:
     """The guide says so: `age >= 18` does not hold for it."""
@@ -83,7 +80,6 @@ def test_an_empty_cell_is_no_number_and_stops_nothing(cell: str, folder: Path) -
     assert [r["id"] for r in _output(folder)] == ["4", "6", "1"]
 
 
-@reads_declared_types
 def test_a_cell_with_other_text_stops_the_run(folder: Path) -> None:
     with (folder / "signups.csv").open("a", encoding="utf-8") as handle:
         handle.write("7,gus@example.invalid,Gus,Kay,ACTIVE,planted,2024-03-01,n7\n")
@@ -94,7 +90,6 @@ def test_a_cell_with_other_text_stops_the_run(folder: Path) -> None:
     assert [p for p in folder.rglob("signups.csv") if p.parent != folder] == []
 
 
-@reads_declared_types
 def test_the_block_without_the_type_is_refused_with_the_column(folder: Path) -> None:
     text = _block().replace("age as integer : passthrough", "keep age")
     assert "keep age" in text
@@ -106,7 +101,6 @@ def test_the_block_without_the_type_is_refused_with_the_column(folder: Path) -> 
     assert ">= 18" not in said
 
 
-@reads_declared_types
 def test_the_column_is_named_when_the_table_name_cannot_be(folder: Path) -> None:
     text = _block().replace("age as integer : passthrough", "keep age")
     text = text.replace("mask signups from", "mask 'customer records' from")
@@ -117,7 +111,6 @@ def test_the_column_is_named_when_the_table_name_cannot_be(folder: Path) -> None
     assert "It compares column 'age'." in said and "customer records" not in said
 
 
-@checks_source_types
 def test_validate_judges_a_parquet_column_by_its_type(folder: Path) -> None:
     pq.write_table(pa.table({"n": [1, 2], "s": ["a", "b"]}), folder / "in.parquet")
     program = """decoy 1

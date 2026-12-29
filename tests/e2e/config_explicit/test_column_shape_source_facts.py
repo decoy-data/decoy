@@ -29,7 +29,6 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from tests.csv_sources import file_source
-from tests.engine_capability import checks_source_types
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 
 pytestmark = pytest.mark.usefixtures("mask_secret")
@@ -490,7 +489,6 @@ def test_a_file_named_like_the_staged_table_is_not_read(tmp_path: Path) -> None:
     assert out["note"].to_pylist()[0] != "a" and out["note"].to_pylist()[1] == "b"
 
 
-@checks_source_types
 def test_a_time_column_gets_no_advice_that_cannot_help(tmp_path: Path) -> None:
     """No literal matches a time, so neither quotes nor a declared type repair the condition."""
     path = _parquet(
