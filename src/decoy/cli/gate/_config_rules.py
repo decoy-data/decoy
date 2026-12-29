@@ -13,6 +13,8 @@ from decoy._safe_messages import message_of, text_of
 from decoy.cli.gate._layers import GateFinding
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from decoy_engine.plan import Plan
     from decoy_engine.safe_output import SafeText
 
@@ -58,6 +60,25 @@ def cloud_endpoint_findings(raw: dict[str, Any], *, targets: bool = True) -> lis
         message = cast("SafeText", message_of(exc))
         return [GateFinding("config", "error", CLOUD_ENDPOINT_UNSUPPORTED, message)]
     return []
+
+
+def overwrite_findings(raw: dict[str, Any], directory: Path) -> list[GateFinding]:
+    """The advice for each relative target that a run would overwrite in a fixed `--out-dir`."""
+    from decoy_engine.safe_output import SafeText
+
+    from decoy.cli.io import fixed_target_overwrites
+
+    text = SafeText.const("Output target already exists in --out-dir and would be overwritten.")
+    return [
+        GateFinding(
+            "config",
+            "warning",
+            Loc.of("target", table, "would_overwrite"),
+            cast("SafeText", text),
+            location,
+        )
+        for table, location in fixed_target_overwrites(raw, directory.resolve())
+    ]
 
 
 def fk_parents(config: Mapping[str, Any]) -> dict[tuple[str, str], list[tuple[str, str]]]:

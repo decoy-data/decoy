@@ -363,6 +363,7 @@ def _run_config_base(
 
     from decoy.cli.gate._config_rules import (
         cloud_endpoint_findings,
+        overwrite_findings,
         secret_ref_findings,
         unknown_strategy_findings,
     )
@@ -415,7 +416,7 @@ def _run_config_base(
     except SubsetError as exc:
         return None, (), [_subset_finding("config", exc, raw)]
 
-    from decoy.cli.io import fixed_target_overwrites, target_format_issues
+    from decoy.cli.io import target_format_issues
     from decoy.cli.preflight import _check_target_overwrite, _PreflightAccumulator
 
     advisory = _PreflightAccumulator()
@@ -438,21 +439,7 @@ def _run_config_base(
         return None, (), findings + layout
     # A fixed --out-dir is overwritten in place, so each existing relative target is advised.
     if placement.kind == "fixed" and placement.directory is not None:
-        findings.extend(
-            GateFinding(
-                "config",
-                "warning",
-                Loc.of("target", table, "would_overwrite"),
-                cast(
-                    "SafeText",
-                    SafeText.const(
-                        "Output target already exists in --out-dir and would be overwritten."
-                    ),
-                ),
-                location,
-            )
-            for table, location in fixed_target_overwrites(raw, placement.directory.resolve())
-        )
+        findings.extend(overwrite_findings(raw, placement.directory))
     return validated, tuple(checks_run), findings
 
 
@@ -684,9 +671,8 @@ def run_static_gate(
 ) -> StaticGate:
     """The config layer, short-circuiting on failure, then the compile layer.
 
-    Neither layer reads a source row. Both read the footer of each local Parquet
-    source for its schema (a table in `staged` is a placeholder and is skipped), and preflight
-    does the rest of the source checks, so a caller can run this before any source is staged or
+    Neither layer reads a source row. Both read the footer of each local Parquet source for its
+    schema (a table in `staged` is a placeholder and is skipped), and preflight does the rest of the source checks, so a caller can run this before any source is staged or
     acquired. `run_gate_on_config` calls it, so there is one ordering."""
     config, checks_run, config_findings = _run_config_base(raw, config_path, placement, staged)
     if config is None:
