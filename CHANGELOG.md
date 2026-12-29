@@ -12,6 +12,9 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 ### Fixed
 
 - **A printed command carries your file, column and table names as one argument.** On Linux and macOS each name is quoted for the shell. On Windows a name of letters, digits, spaces and `._-\/:~()+=,@#[]{}'` is printed, in double quotes where needed, which PowerShell and cmd.exe both read as text. Any other name, and a name that ends in a backslash, is shown as `<your-file>`, `<field>` or `<table>`: type the name yourself. This covers the `Next:` lines of `decoy scan`, `init`, `demo` and the evidence card, and the commands written into a new pipeline file.
+- **`decoy report integrity` and `decoy fit` decide what a column holds from the text of the file.** The detectors read every column as the file writes it, so `report integrity` ends with 4 for a kept sensitive number column that has empty cells or leading zeros. With `--config`, its policy and foreign key checks compare values, so `01` and `1` are the same value. An exact `decoy fit`, and `decoy init --preset generate`, keep the type of the typed read for the statistics, and a snapshot keeps no values of a column the detectors flag, unless you pass `--include-values`. An exact `decoy fit` prints no cell in a date warning.
+- **`decoy fit` reads a column containing a long exponent such as `1e2147483648` as text.**
+- **`decoy fit` refuses a CSV whose first row looks like data, not column names.** The first row is read as the column names, so add a header row. A header where every name is a number or a date counts as data too.
 
 ### Added
 

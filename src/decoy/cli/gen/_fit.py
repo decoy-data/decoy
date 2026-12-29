@@ -138,6 +138,36 @@ def csv_changed_text() -> SafeText:
     )
 
 
+def _header_is_data_text() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "the first row of the CSV looks like data, not column names. The first row is read "
+            "as the column names: add a header row, then run the command again."
+        ),
+    )
+
+
+def _header_looks_like_data(source: Path) -> bool:
+    """Whether `decoy scan` and `decoy init` would warn that row 1 of `source` is data. The column
+    names become keys of the snapshot, so a value there would be published."""
+    from decoy_engine.reasons.warning import SCAN_HEADER_SUSPECT
+
+    from decoy.cli._sources import csv_file_source, scan_prepared_sources
+    from decoy.cli.scanning import scan_descriptors
+
+    declared = csv_file_source(source.absolute(), has_header=True)
+    prepared = scan_prepared_sources({"sources": {"data": declared}}, base_dir=Path.cwd())
+    scanned = scan_descriptors(prepared, rows=1, strategy="head", integrity=False).core
+    return any(
+        warning["code"] == str(SCAN_HEADER_SUSPECT)
+        for table in scanned["tables"]
+        for warning in table["warnings"]
+    )
+
+
 def _missing_columns_text(flag: str) -> SafeText:
     """`<flag> column(s) not in the CSV.` The flag is one of this file's two literals. The
     rejected names came from the command line and are not echoed."""
@@ -214,6 +244,44 @@ def _zero_padded_code_columns(
             all_digits[column] = all_digits[column] and bool(ascii_digits_mask(filled).all())
             any_zero[column] = any_zero[column] or bool(leading_zero_mask(filled).any())
     return header, [c for c in seen if seen[c] and all_digits[c] and any_zero[c]]
+
+
+def _read_for_fit(
+    source: Path | bytes, parse_dates: Sequence[str]
+) -> tuple[pd.DataFrame, list[str], pd.DataFrame | None]:
+    """The frame with guessed types, its code columns, and the same frame as the file writes it.
+
+    The sensitive-column detectors take the last one: a type guess can turn a value into one that
+    no detector knows. It is None when every column is text already."""
+    # Default missing-value rules, as the typed read applies them: `NA` and blank are missing. The
+    # text of a file is read in chunks, so it is never held at once; the typed read needs the code
+    # columns known first.
+    text: pd.DataFrame | None = None
+    if isinstance(source, bytes):
+        text = read_fit_csv(source, dtype=str)
+        chunks: Iterable[pd.DataFrame] = [text]
+    else:
+        chunks = read_fit_csv(source, dtype=str, chunk_size=_CODE_SCAN_CHUNK)
+    header, codes = _zero_padded_code_columns(chunks, parse_dates)
+    if not set(parse_dates) <= set(header):
+        raise FitSourceError(_missing_columns_text("--parse-dates"))
+    types = {**dict.fromkeys(codes, str), **dict.fromkeys(parse_dates, date)}
+    frame = read_fit_csv(source, dtype=None, column_types=types)
+    guessed = [name for name in frame.columns if not _holds_text(frame[name])]
+    if not guessed:
+        return frame, codes, None
+    if text is None:
+        text = read_fit_csv(source, dtype=str, columns=guessed)
+    if len(text) != len(frame):
+        raise FitSourceError(csv_changed_text(), "fit_source_changed")
+    written = frame.copy(deep=False)
+    for name in guessed:
+        written[name] = text[name]
+    return frame, codes, written
+
+
+def _holds_text(column: pd.Series) -> bool:
+    return all(isinstance(cell, str) for cell in column.dropna())
 
 
 _ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -310,6 +378,7 @@ def fit_exact_snapshot(
     kept_rows: list[list[Any]] = []
     sample_header: list[Any] = []
     refused: FitSourceError | None = None
+    header_is_data = False
     for phase in ("count", "select"):
         if phase == "select":
             if rows_total <= row_limit:
@@ -317,6 +386,8 @@ def fit_exact_snapshot(
             kept = sample_positions(rows_total, row_limit, FIT_SAMPLE_SEED, keep_order=True)
             seen = 0
         try:
+            if phase == "count":
+                header_is_data = _header_looks_like_data(source)
             for chunk in read_fit_csv(
                 source,
                 dtype=str,
@@ -334,6 +405,8 @@ def fit_exact_snapshot(
                 seen += len(chunk)
         except Exception as exc:
             refused = unreadable_error(source, exc)
+        if refused is None and header_is_data:
+            refused = FitSourceError(_header_is_data_text(), "fit_header_looks_like_data")
         if refused is not None:
             raise refused
     read_target: Path | bytes = source
@@ -342,25 +415,17 @@ def fit_exact_snapshot(
             raise FitSourceError(csv_changed_text(), "fit_source_changed")
         # The sampled records as CSV text, parsed below exactly as if they were the file.
         sample_text = io.StringIO()
-        sample_writer = csv.writer(sample_text, lineterminator="\n")
+        # Every field quoted: a bare carriage return in a cell would end the record on re-read.
+        sample_writer = csv.writer(sample_text, lineterminator="\n", quoting=csv.QUOTE_ALL)
         sample_writer.writerow(sample_header)
         sample_writer.writerows(kept_rows)
         read_target = sample_text.getvalue().encode()
-    text_codes: list[str] = []
     try:
-        # Default missing-value rules, as the final parse applies them: `NA` and blank are
-        # missing. This text read is the only extra read, in chunks so the whole
-        # file's text is never held; the typed parse below needs the code columns known first.
-        if isinstance(read_target, bytes):
-            code_chunks = iter([read_fit_csv(read_target, dtype=str)])
-        else:
-            code_chunks = read_fit_csv(read_target, dtype=str, chunk_size=_CODE_SCAN_CHUNK)
-        header, text_codes = _zero_padded_code_columns(code_chunks, parse_dates)
-        if set(parse_dates) <= set(header):
-            types = {**dict.fromkeys(text_codes, str), **dict.fromkeys(parse_dates, date)}
-            df = read_fit_csv(read_target, dtype=None, column_types=types)
-        else:
-            refused = FitSourceError(_missing_columns_text("--parse-dates"))
+        df, text_codes, as_written = _read_for_fit(read_target, parse_dates)
+        if kept is not None and len(df) != len(kept_rows):
+            refused = FitSourceError(csv_changed_text(), "fit_source_changed")
+    except FitSourceError as exc:
+        refused = exc
     except Exception as exc:
         refused = unreadable_error(source, exc)
     if refused is not None:
@@ -385,6 +450,7 @@ def fit_exact_snapshot(
             fanout_columns=list(fanout_columns),
             padded_code_columns=text_codes,
             preserve_values_by_column=preserve_values_by_column,
+            detection_text=as_written,
             **bins_kwargs,
         )
     except (ValueError, TypeError):
