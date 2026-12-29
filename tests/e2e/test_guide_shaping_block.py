@@ -72,7 +72,7 @@ def test_the_block_validates_and_runs(folder: Path) -> None:
 
 
 @reads_declared_types
-@pytest.mark.parametrize("cell", ["", '""', "NA", "n/a", "null"])
+@pytest.mark.parametrize("cell", ["", '""', "NA", "n/a", "null", "NULL"])
 def test_an_empty_cell_is_no_number_and_stops_nothing(cell: str, folder: Path) -> None:
     """The guide says so: `age >= 18` does not hold for it."""
     with (folder / "signups.csv").open("a", encoding="utf-8") as handle:
@@ -95,15 +95,26 @@ def test_a_cell_with_other_text_stops_the_run(folder: Path) -> None:
 
 
 @reads_declared_types
-def test_the_block_without_the_type_is_refused_with_the_edit(folder: Path) -> None:
+def test_the_block_without_the_type_is_refused_with_the_column(folder: Path) -> None:
     text = _block().replace("age as integer : passthrough", "keep age")
     assert "keep age" in text
     (folder / "p.decoy").write_text(text, "utf-8")
     assert "expression_literal_type_mismatch" in _decoy("validate", "p.decoy", "--json")[1]
     code, said = _decoy("validate", "p.decoy")
     assert code != 0
-    assert "column 'age'" in said and "age as integer : passthrough" in said
+    assert "column 'age'" in said
     assert ">= 18" not in said
+
+
+@reads_declared_types
+def test_the_column_is_named_when_the_table_name_cannot_be(folder: Path) -> None:
+    text = _block().replace("age as integer : passthrough", "keep age")
+    text = text.replace("mask signups from", "mask 'customer records' from")
+    assert "customer records" in text
+    (folder / "p.decoy").write_text(text, "utf-8")
+    code, said = _decoy("validate", "p.decoy")
+    assert code != 0
+    assert "It compares column 'age'." in said and "customer records" not in said
 
 
 @checks_source_types
