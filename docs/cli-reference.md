@@ -510,8 +510,9 @@ prompt in the CLI -- every other command is one-shot.
 
 A key-named column found in two or more csv or parquet files is set to `hash` in one
 namespace per group, for the files where it is stored as text or as a whole number. A
-whole-number key of a Parquet file is read as text (`read_as_text` in its source), so it matches
-the same key in a csv file. A float or timezone-naive timestamp copy of that key gets no `hash`
+whole-number key of a Parquet file is read as text (`read_as_text` in its source), so one ID gets
+one masked value there and in a csv file. It stays a number if a related key must stay one, such
+as a decimal. A float or timezone-naive timestamp copy of that key gets no `hash`
 and a note says why; the other copies can still form a group. Check each note.
 
 **Usage**:

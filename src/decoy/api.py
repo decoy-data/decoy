@@ -40,8 +40,7 @@ from decoy_engine.profiling import PreScanBlockedError, PreScanFailedError, PreS
 
 from decoy import _mask_secret, _mask_secret_guidance, _native_gate
 from decoy.cli._sources import (
-    CSV_DIALECT_KEYS,
-    csv_file_source,
+    replaced_source,
     resolved_source_config,
     table_to_frame,
 )
@@ -288,36 +287,10 @@ def _stage_source_entry(name: str, value: Any, tmp_paths: list[Path], declared: 
     stringification) purely so profiling has real bytes to read; the
     temp path is tracked in `tmp_paths` for post-run cleanup.
 
-    `declared` is the config's own `sources[name]` entry, if any. A path
-    `value` replaces the source with a local file. When the declaration
-    is a file source with a `format`, that format (and `layout`, for
-    fixed_width) and any CSV dialect keys (`CSV_DIALECT_KEYS`) are the user's statement of how the bytes are laid out
-    and win over the file suffix; a file declaration without a valid
-    format is left for schema validation to reject. A cloud (s3/gcs)
-    declaration, or none at all, falls back to inferring the format from
-    the suffix."""
+    `declared` is the config's own `sources[name]` entry, if any;
+    `replaced_source` says what the new descriptor keeps of it."""
     if isinstance(value, (str, Path)):
-        path = Path(value)
-        if isinstance(declared, dict) and declared.get("type", "file") == "file":
-            # Fresh descriptor, never a spread of `declared`: only a file
-            # source's format/layout carry over. A missing or invalid declared
-            # format is carried as-is so schema validation rejects it rather
-            # than the override's suffix repairing it.
-            entry: dict[str, Any] = {"type": "file", "path": str(path)}
-            if "format" in declared:
-                entry["format"] = declared["format"]
-            if declared.get("format") == "fixed_width" and "layout" in declared:
-                entry["layout"] = declared["layout"]
-            # Carried whatever the format: schema validation rejects a dialect key on a
-            # non-csv source instead of the override dropping it silently.
-            for key in CSV_DIALECT_KEYS:
-                if key in declared:
-                    entry[key] = declared[key]
-            return entry
-        fmt = format_for_path(path)
-        if fmt == "csv":
-            return csv_file_source(path)
-        return {"type": "file", "format": fmt, "path": str(path)}
+        return replaced_source(declared, Path(value))
 
     table = _to_pa_table(value)
     from decoy._private_file import create_private_temp
@@ -328,7 +301,7 @@ def _stage_source_entry(name: str, value: Any, tmp_paths: list[Path], declared: 
     import pyarrow.parquet as pq
 
     pq.write_table(table, str(tmp_path))
-    return {"type": "file", "format": "parquet", "path": str(tmp_path)}
+    return replaced_source(declared, tmp_path, staged=True)
 
 
 def _arrow_schema(value: pd.DataFrame | pa.Table) -> pa.Schema:

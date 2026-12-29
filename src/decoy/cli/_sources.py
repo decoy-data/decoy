@@ -17,6 +17,7 @@ for CLI-written files lives with their writer, in `cli/io/_targets.py`.
 
 from __future__ import annotations
 
+import errno
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -233,8 +234,8 @@ def scan_prepared_sources(
 
 
 # The CSV dialect keys of a file-source descriptor, the engine's `CsvDialect` fields plus
-# `column_names_file`. The one list: `csv_file_source` accepts exactly these, and the `data=`
-# override in `decoy.api` carries exactly these over from a declared source.
+# `column_names_file`. The one list: `csv_file_source` accepts exactly these, and `replaced_source`
+# carries exactly these over from a declared source.
 CSV_DIALECT_KEYS: tuple[str, ...] = ("has_header", "column_names", "column_names_file", "delimiter")
 
 
@@ -250,6 +251,35 @@ def csv_file_source(path: str | Path, **dialect: Any) -> dict[str, Any]:
     if unknown:
         raise TypeError(f"csv_file_source: unknown dialect key(s) {unknown}")
     return {"type": "file", "format": "csv", "path": str(path), "has_header": True, **dialect}
+
+
+def replaced_source(declared: Any, path: Path, *, staged: bool = False) -> dict[str, Any]:
+    """The descriptor of the local file that a run reads in place of a declared source.
+
+    `declared` is the config's own entry, if any. The user's own file (`mask(data=path)`) is laid
+    out as a declared file source says: its format, `layout` for fixed_width, and any CSV dialect
+    key win over the suffix. They are carried as they are, so schema validation judges a missing
+    format or a key the format does not take. With a cloud declaration or none, the suffix
+    decides. A `staged` file is a Parquet copy that the CLI wrote itself.
+
+    Every Parquet replacement keeps the declared `read_as_text`. An integer key would otherwise
+    get another masked value than the same ID in a CSV file.
+    """
+    from decoy.cli.io._targets import format_for_path
+
+    if not staged and isinstance(declared, dict) and declared.get("type", "file") == "file":
+        keys = ["format", *CSV_DIALECT_KEYS, "read_as_text"]
+        if declared.get("format") == "fixed_width":
+            keys.append("layout")
+        kept = {key: declared[key] for key in keys if key in declared}
+        return {"type": "file", "path": str(path), **kept}
+    fmt = "parquet" if staged else format_for_path(path)
+    if fmt == "csv":
+        return csv_file_source(path)
+    entry = {"type": "file", "format": fmt, "path": str(path)}
+    if fmt == "parquet" and isinstance(declared, dict) and "read_as_text" in declared:
+        entry["read_as_text"] = declared["read_as_text"]
+    return entry
 
 
 def _unknown_format(table_name: str, fmt: object, kind: str = "source") -> ValueError:
@@ -317,11 +347,9 @@ def duckdb_probe_raw(raw: Any, flags: list[Any]) -> dict[str, Any] | None:
     probe_sources = dict(sources or {})
     for flag in flags:
         if flag.table in declared:
-            probe_sources[flag.table] = {
-                "type": "file",
-                "format": "parquet",
-                "path": "staged.parquet",
-            }
+            probe_sources[flag.table] = replaced_source(
+                probe_sources.get(flag.table), Path("staged.parquet"), staged=True
+            )
     return {**raw, "sources": probe_sources}
 
 
@@ -489,6 +517,9 @@ def read_file(path: Path, fmt: str, layout: Mapping[str, Any] | None, *, table: 
         # Absolute, so `resolve_path` does not join a relative path onto its own folder.
         return read_csv_frame(table, csv_file_source(path.resolve()), path.parent, dtype=str)
     if fmt == "parquet":
+        # The reader takes a folder as one table, and an output is one file.
+        if not path.is_file():
+            raise FileNotFoundError(errno.ENOENT, "not a regular file", str(path))
         return table_to_frame(_read_parquet(table, {}, path.resolve()))
     if fmt == "fixed_width" and layout is not None:
         from decoy_engine import read_fixed_width
@@ -501,9 +532,9 @@ def read_source(table_name: str, src: dict[str, Any], base_dir: Path) -> pa.Tabl
     """Read one file source whole, per its declared `format`.
 
     csv keeps the `dtype=str` contract (every column arrives as a string);
-    parquet keeps its native types, except the columns in `read_as_text`; fixed_width goes through the engine's
-    public reader so the columns are typed per the declared layout, the same
-    way the platform reads it.
+    parquet keeps its native types, except the columns in `read_as_text`;
+    fixed_width goes through the engine's public reader so the columns are typed
+    per the declared layout, the same way the platform reads it.
     """
     fmt = src.get("format")
     path = resolve_path(src["path"], base_dir)

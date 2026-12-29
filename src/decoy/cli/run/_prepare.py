@@ -15,6 +15,7 @@ from decoy._config_file import read_config_bytes
 from decoy._safe_messages import SafeMessageError, fallback_text, joined, name_text
 from decoy._safe_slots import count_slot
 from decoy.cli import gen
+from decoy.cli._sources import replaced_source
 from decoy.cli.gate import (
     GateFinding,
     GateRoute,
@@ -411,11 +412,9 @@ def _stage_and_load(ctx: RunContext, admitted: AdmittedRun) -> None:
         for _flag, _db in zip(_flags, output_placement(ctx).inputs, strict=True):
             _tbl = _flag.table
             _parquet = acquire_relation(_db, _tbl, ctx._duckdb_tmpdir)
-            _raw_sources[_tbl] = {
-                "type": "file",
-                "format": "parquet",
-                "path": str(_parquet),
-            }
+            _raw_sources[_tbl] = replaced_source(
+                _raw_sources.get(_tbl), Path(_parquet), staged=True
+            )
 
     if (
         not ctx.duckdb_source
