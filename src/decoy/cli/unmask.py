@@ -374,6 +374,37 @@ def unmask(
     table_missing = [e for e in entries if e["status"] == "table_missing"]
     column_entries = [e for e in entries if e["status"] != "table_missing"]
 
+    summary = _census_summary(column_entries, table_missing)
+    state.console.print(success("OK"), code(str(out_path)))
+    state.console.print(summary)
+    for e in entries:
+        if e["status"] in (
+            "untouched",
+            "reversed",
+            "reversed_unverified",
+            "vault_reversed",
+            "vault_miss",
+            "not_reversed_mixed",
+            "table_missing",
+        ) and (note := _notes(e["detail"], result.warnings)):
+            # An untouched column is noted only when it may hold a masked key.
+            if e["status"] == "untouched" and _PARENT_VALUE not in note:
+                continue
+            # table_missing carries column "*"; name the table instead so the
+            # note identifies which configured table was absent.
+            label = e["column"] if e["column"] != "*" else e["table"]
+            line = f"{label}: {note}"
+            state.console.print(" ", warn("note:"), line, markup=False, highlight=False)
+    for line in result.warnings:
+        # The engine's line quotes table and column names: print it as plain text.
+        state.console.print(" ", warn("warning:"), line, markup=False, highlight=False)
+
+
+UNMASK_EPILOG = _UNMASK_EPILOG
+
+
+def _census_summary(column_entries: list[dict], table_missing: list[dict]) -> str:
+    """One line that counts every column by what happened to it."""
     # Complete census: every present-column status the engine can emit
     # (enumerated from decoy_engine/unmask.py), so the counts always sum to
     # the number of real columns and no status can silently vanish. Keeping
@@ -414,29 +445,4 @@ def unmask(
     # missing tables are never conflated in one count.
     if table_missing:
         summary = summary[:-1] + (f", {len(table_missing)} configured table(s) not in this input.")
-    state.console.print(success("OK"), code(str(out_path)))
-    state.console.print(summary)
-    for e in entries:
-        if e["status"] in (
-            "untouched",
-            "reversed",
-            "reversed_unverified",
-            "vault_reversed",
-            "vault_miss",
-            "not_reversed_mixed",
-            "table_missing",
-        ) and (note := _notes(e["detail"], result.warnings)):
-            # An untouched column is noted only when it may hold a masked key.
-            if e["status"] == "untouched" and _PARENT_VALUE not in note:
-                continue
-            # table_missing carries column "*"; name the table instead so the
-            # note identifies which configured table was absent.
-            label = e["column"] if e["column"] != "*" else e["table"]
-            line = f"{label}: {note}"
-            state.console.print(" ", warn("note:"), line, markup=False, highlight=False)
-    for line in result.warnings:
-        # The engine's line quotes table and column names: print it as plain text.
-        state.console.print(" ", warn("warning:"), line, markup=False, highlight=False)
-
-
-UNMASK_EPILOG = _UNMASK_EPILOG
+    return summary

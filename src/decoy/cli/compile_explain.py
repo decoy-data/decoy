@@ -39,12 +39,10 @@ from typing import TYPE_CHECKING, cast
 
 import typer
 
-from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
 from decoy._display import Loc, shown, shown_items
 from decoy._safe_messages import (
     FallbackText,
-    atomic_write_text,
     checked,
     failure_text,
     loc_text,
@@ -177,7 +175,7 @@ def compile(
     from decoy.cli.plan import (
         empty_profile_for_no_profile,
         find_first_unique_column,
-        render_plan_artifact,
+        write_plan_artifact,
     )
 
     state = setup_output(json_, quiet, verbose)
@@ -284,14 +282,9 @@ def compile(
 
     # --output: also write the frozen plan artifact (absorbs the old `plan` command).
     if out is not None:
-        try:
-            write_local_target(
-                out,
-                render_plan_artifact(plan, out_format).encode("utf-8"),
-                WriteMode.REPLACE,
-            )
-        except AtomicWriteError as exc:
-            _simple_error(state, config_path, _text_artifact_not_written(exc))
+        failure = write_plan_artifact(out, plan, out_format)
+        if failure is not None:
+            _simple_error(state, config_path, failure)
             raise typer.Exit(code=EXIT_RUNTIME)
 
     # Extract per-column info from the validated dump, so values show as the engine
@@ -708,18 +701,6 @@ def _text_no_profile_unique(table: str, column: str) -> SafeText:
             "tables.{table}.columns.{column}). The basic_uniqueness_pre_flight check requires "
             "profile data; pass --profile <profile.json>, or remove the unique cardinality_mode.",
             texts={"table": name_text(table), "column": name_text(column)},
-        ),
-    )
-
-
-def _text_artifact_not_written(exc: AtomicWriteError) -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    return cast(
-        "SafeText",
-        SafeText.literal_template(
-            "could not write the plan artifact: {reason}",
-            texts={"reason": atomic_write_text(exc.code, exc.errno)},
         ),
     )
 

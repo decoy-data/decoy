@@ -23,8 +23,16 @@ module does NOT hand-maintain a parallel skip list.
 from __future__ import annotations
 
 import json
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 import yaml
+
+from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
+from decoy._safe_messages import atomic_write_text
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
 
 
 def render_plan_artifact(plan_obj, fmt: str = "yaml") -> str:
@@ -43,6 +51,25 @@ def render_plan_artifact(plan_obj, fmt: str = "yaml") -> str:
     if fmt == "json":
         rendered = json.dumps(yaml.safe_load(rendered), indent=2, sort_keys=False) + "\n"
     return rendered
+
+
+def write_plan_artifact(out: Path, plan_obj, fmt: str) -> SafeText | None:
+    """Write the plan artifact; the refusal to show when it cannot be written."""
+    from decoy_engine.safe_output import SafeText
+
+    try:
+        write_local_target(
+            out, render_plan_artifact(plan_obj, fmt).encode("utf-8"), WriteMode.REPLACE
+        )
+    except AtomicWriteError as exc:
+        return cast(
+            "SafeText",
+            SafeText.literal_template(
+                "could not write the plan artifact: {reason}",
+                texts={"reason": atomic_write_text(exc.code, exc.errno)},
+            ),
+        )
+    return None
 
 
 def empty_profile_for_no_profile(config_dict: dict, engine_version: str):
