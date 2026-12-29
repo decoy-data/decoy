@@ -14,7 +14,6 @@ Engine fast-path gaps close in 0.1.0 (decided 2026-11-22). Every masking strateg
 
 | # | Item | Repo | State | Branch, plan or handoff | After |
 |---|---|---|---|---|---|
-| CHILD-KEY-RULE | The rule of a foreign key child column must agree with the rule of its parent key (added 2026-12-26 for 0.1.0) | engine | OPEN | engine branch `fix/child-key-rule` | OPTION-VALUES |
 | DATE-SHIFT-PERSON | The dates of one person move together, and a shifted date is never the source date (added 2026-12-27 for 0.1.0). The `hipaa` template groups its dates by patient. HIPAA identifiers provides example masking rules for 21 patient-data columns. Review your data for additional identifiers listed in 45 CFR 164.514(b)(2). It is not a Safe Harbor certification | engine, CLI, web | OPEN | plans on the private tracker | STRATEGY-KEYS |
 
 Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md) for the last 30 days, and older ones in the [log at the history tag](https://github.com/decoy-data/decoy/blob/docs-history-2026-12/docs/RECENTLY-SHIPPED.md).
