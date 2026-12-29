@@ -85,7 +85,7 @@ rule it touches, and (b) each file it adds or grows, with its line count before 
 package it lands in. A gate that finds a plan missing either sends it back.
 
 **4.5 No new execution route before 1.0.** The engine has many execution routes. No row adds a new
-route, and no slice adds a route name, before 1.0 unless the owner approves it. A native operator
+route, and no slice adds a route name, before 1.0 unless a recorded decision allows it. A native operator
 on a route that exists is not a new route. A long parameter list becomes a few typed objects when
 that code is touched (the row ROUTE-RULES holds a part of this).
 
