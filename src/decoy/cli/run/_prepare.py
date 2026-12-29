@@ -38,6 +38,7 @@ from decoy.cli.io import (
     preflight_detectors,
     quarantine_enabled,
     replaced_source,
+    split_namespace_warnings,
 )
 from decoy.cli.run._context import RunContext, UsageRefusal, output_placement
 from decoy.cli.run._execute import (
@@ -440,6 +441,8 @@ def _stage_and_load(ctx: RunContext, admitted: AdmittedRun) -> None:
         output_placement(ctx),
         skip_subset=ctx.no_subset,
     )
+    for found in split_namespace_warnings(ctx.config_dict, ctx.config.parent):
+        ctx.add_cli_warning(**found)
 
     # Stamp the same ref on the gate's config that `_admit` admitted, so the vault writer and the
     # engine read one ref.

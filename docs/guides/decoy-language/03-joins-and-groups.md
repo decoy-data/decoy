@@ -57,6 +57,20 @@ with brackets on the parent side, and can name its own namespace with `in`.
 the next, give both columns the same namespace. Values join only when they also have the same
 stored type.
 
+The number `7` and the text `7` get different masked values. A CSV file gives every ID as text, and
+`decoy init` writes `read_as_text` for the whole-number IDs of a Parquet file, so the two files
+join. If you hand data over in place of a file, hand the IDs over as text too:
+
+```python
+orders = pd.read_csv("orders.csv", dtype=str)
+decoy.mask(data={"orders": orders}, config="pipeline.decoy")
+```
+
+For `decoy run --duckdb-source`, store the ID as `VARCHAR` in the DuckDB table. If one column holds
+numbers and the other text, `mask()` and `decoy run` warn with `namespace_key_types_differ` and name
+both columns. They do not convert the table. If the two columns are the keys of a relationship, the
+run is refused instead.
+
 ## Columns that must agree
 
 Some columns only make sense together: a first name, a last name and an email built from them.

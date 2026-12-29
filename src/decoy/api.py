@@ -61,6 +61,7 @@ from decoy.cli.io import (
     run_outputs,
     scan_prepared_sources,
     source_inputs,
+    split_namespace_warnings,
 )
 from decoy.cli.io._targets import claimed_format, format_for_path
 from decoy.cli.run import (
@@ -626,6 +627,8 @@ def mask(
         # Every `sources:` entry now points at a real file (the caller's own path or a staged
         # temp file), so the CLI's loader handles both uniformly, as in `decoy run pipeline.yaml`.
         prepared = check_before_read(config_dict, base_dir, chunked=False)
+        for found in split_namespace_warnings(config_dict, base_dir):
+            warnings.warn(found["message"], stacklevel=2)
         _mask_pre_scan(config_dict, base_dir)
         sources = _load_sources_from_config(config_dict, base_dir, prepared=prepared)
 

@@ -401,15 +401,22 @@ class RunContext:
     elapsed: float = field(init=False)
     notify_results: list[dict] = field(init=False)
 
-    def add_cli_warning(self, code: str, message: str) -> None:
-        """Record a CLI warning for the run summary, the only place it is printed."""
+    def add_cli_warning(self, code: str, message: str, **at: str) -> None:
+        """Record a CLI warning for the run summary, the only place it is printed. `at` is the
+        `table` and `column` it is about, if any."""
         from decoy_engine.reasons.decoy import DELIVERY_POINTER_MOVED, DELIVERY_ROLLED_BACK
+        from decoy_engine.reasons.plan import NAMESPACE_KEY_TYPES_DIFFER
         from decoy_engine.reasons.warning import DRIFT_NOT_CHECKED
 
-        engine_codes = (DELIVERY_POINTER_MOVED, DELIVERY_ROLLED_BACK, DRIFT_NOT_CHECKED)
+        engine_codes = (
+            DELIVERY_POINTER_MOVED,
+            DELIVERY_ROLLED_BACK,
+            DRIFT_NOT_CHECKED,
+            NAMESPACE_KEY_TYPES_DIFFER,
+        )
         if code not in CLI_WARNING_CODES and code not in engine_codes:
             raise ValueError(f"unknown CLI warning code: {code!r}")
-        self._cli_warnings.append({"code": code, "message": message})
+        self._cli_warnings.append({"code": code, "message": message, **at})
 
 
 def sample_discarded(ctx: RunContext) -> bool:
