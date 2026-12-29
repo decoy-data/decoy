@@ -85,15 +85,24 @@ rule it touches, and (b) each file it adds or grows, with its line count before 
 package it lands in. A gate that finds a plan missing either sends it back.
 
 **4.5 No new execution route before 1.0.** The engine has many execution routes. No row adds a new
-route, and no slice adds a route name, before 1.0 unless a recorded decision allows it. A native operator
-on a route that exists is not a new route. A long parameter list becomes a few typed objects when
-that code is touched (the row ROUTE-RULES holds a part of this).
+route, and no slice adds a route name, before 1.0 unless a recorded decision allows it. A native
+operator on a route that exists is not a new route. Typed objects instead of long parameter lists
+are a recommendation when that code is touched; the row ROUTE-RULES holds a part of this.
 
-**4.6 Code health does not get worse.** A function over 100 lines, a parameter list over 12 and a
-file over 600 lines may not grow. A new function stays within 100 lines and 12 parameters. The
-sentry `tests/sentry/layout/test_code_health.py` holds the baseline `tests/sentry/baselines/code-health.json`,
-which can only shrink. When a change touches a function in the baseline, it takes a step out into a
-named helper instead of adding to it.
+**4.6 Code health does not get worse.** The sentry `tests/sentry/layout/test_code_health.py` holds
+the baseline `tests/sentry/baselines/code-health.json`, which lists every function over 100 lines
+and every parameter list over 12 that exists today. It checks four things:
+
+- A function or parameter list in the baseline may not exceed its recorded `max`.
+- A new function stays within 100 lines and 12 parameters. A new one over a limit fails.
+- An entry is lowered (`python3 scripts/dev/code_health.py --write`) when the number falls 10 lines,
+  or 1 parameter, below its `max`, and deleted when the function is within its limit or gone.
+- A moved or renamed function keeps its entry: the key is renamed in the same change, and the
+  ratchet (`scripts/dev/ratchet_check.py`) accepts it as a move.
+
+Moving a step into a named helper is one way to stay within the `max`. File size has its own
+sentry, `test_module_size.py`. After a merge conflict in the baseline, take the larger number for
+each key, then run `--write`.
 
 ## 5.2 Sequencing rules
 
