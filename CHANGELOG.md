@@ -11,7 +11,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
-- **`decoy init` joins an ID that is a number in a Parquet file and text in a CSV file.** It writes `read_as_text` in the Parquet source for each whole-number column that it sets to `hash`, so the ID gets the same masked value in both files, also in two separate pipelines with one mask secret. The note beside the column says why. Every read of a Parquet source in the CLI keeps the setting. A new scaffold gives such a column other masked values than an older one; a pipeline that you already have does not change. The two golden scaffolds in `tests/fixtures/init_scaffold/` gain the line, its note and its legend line.
+- **`decoy init` joins an ID that is a number in a Parquet file and text in a CSV file.** It writes `read_as_text` in the Parquet source for each whole-number column that it sets to `hash`, so the ID gets the same masked value in both files. Two separate pipelines give it one value too, if both columns have the same namespace and `hash` settings, both runs have the same mask secret, and the ID is spelled the same. `init` uses the column name as the namespace, so give name variants such as `cust_id` and `custId` one namespace. If a related key must stay a number, such as a decimal, no key of that relationship gets the line. The note beside the column says why. Every read of a Parquet source in the CLI keeps the setting. A new scaffold gives such a column other masked values than an older one; a pipeline that you already have does not change. The two golden scaffolds in `tests/fixtures/init_scaffold/` gain the line, its note and its legend line.
 
 ### Fixed
 
