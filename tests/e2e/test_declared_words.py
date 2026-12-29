@@ -10,6 +10,7 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
+import decoy
 from decoy.__main__ import app
 
 INTEGER = {"logical_type": "integer", "parse_format": {"id": "integer/ascii/v1"}}
@@ -88,3 +89,83 @@ def test_a_word_in_a_column_with_no_type_is_empty(tmp_path: Path) -> None:
     code, said, cells = _run(tmp_path, "NA", {})
     assert code == 0, said
     assert cells == ["40", ""]
+
+
+_TEXT_WITH_WORDS = {"name": "v", "strategy": "passthrough", **TEXT}
+
+
+def _keyed_config(folder: Path, column: dict[str, Any] = _TEXT_WITH_WORDS) -> Path:
+    """A pipeline with a reversible `fpe` column and a declared text column that holds words."""
+    (folder / "in.csv").write_text("id,ssn,v\n1,123456789,NA\n2,987654321,null\n3,111223333,\n")
+    secret = folder / "mask.secret"
+    secret.write_text("a" * 64, "utf-8")
+    secret.chmod(0o600)
+    ssn = {"name": "ssn", "strategy": "fpe", "namespace": "n", "provider_config": {}}
+    ssn["provider_config"] = {"charset": "digits"}
+    config = {
+        "version": 2,
+        "global_settings": {"seed": 7, "mask_secret_ref": f"file:{secret}"},
+        "sources": {"t": {"type": "file", "format": "csv", "path": "in.csv", "has_header": True}},
+        "tables": [
+            {"name": "t", "columns": [{"name": "id", "strategy": "passthrough"}, ssn, column]}
+        ],
+        "targets": {"t": {"type": "file", "format": "csv", "path": str(folder / "t.csv")}},
+    }
+    (folder / "p.yaml").write_text(yaml.safe_dump(config), "utf-8")
+    return folder / "p.yaml"
+
+
+def _cells(path: Path, name: str = "v") -> list[str]:
+    with path.open(encoding="utf-8", newline="") as handle:
+        return [row[name] for row in csv.DictReader(handle)]
+
+
+@pytest.mark.parametrize("options", [["--no-native"], ["--chunked", "--no-native"], []])
+def test_every_run_route_keeps_the_word(options: list[str], tmp_path: Path) -> None:
+    _keyed_config(tmp_path)
+    result = CliRunner().invoke(app, ["run", "p.yaml", *options])
+    assert result.exit_code == 0, result.output
+    assert _cells(tmp_path / "t.csv") == ["NA", "null", ""]
+
+
+def test_mask_keeps_the_word(tmp_path: Path) -> None:
+    _keyed_config(tmp_path)
+    frame = decoy.mask(None, "p.yaml", native=False)
+    assert frame["v"].tolist()[:2] == ["NA", "null"]
+
+
+def test_unmask_keeps_the_word(tmp_path: Path) -> None:
+    _keyed_config(tmp_path)
+    run = CliRunner().invoke(app, ["run", "p.yaml", "--no-native"])
+    assert run.exit_code == 0, run.output
+    result = CliRunner().invoke(app, ["unmask", "p.yaml", "t.csv", "-o", "back.csv"])
+    assert result.exit_code == 0, result.output
+    assert _cells(tmp_path / "back.csv") == ["NA", "null", ""]
+    assert _cells(tmp_path / "back.csv", "ssn")[0] == "123456789"
+
+
+def test_tokenize_and_detokenize_keep_the_word(tmp_path: Path) -> None:
+    config = _keyed_config(tmp_path)
+    loaded = yaml.safe_load(config.read_text("utf-8"))
+    loaded["tables"][0]["columns"][1] = {"name": "ssn", "strategy": "tokenize", "namespace": "n"}
+    config.write_text(yaml.safe_dump(loaded), "utf-8")
+    made = CliRunner().invoke(app, ["tokenize", "p.yaml", "--vault", "v.db"])
+    assert made.exit_code == 0, made.output
+    assert _cells(tmp_path / "t.csv") == ["NA", "null", ""]
+    back = CliRunner().invoke(
+        app, ["detokenize", "p.yaml", "t.csv", "--vault", "v.db", "-o", "b.csv"]
+    )
+    assert back.exit_code == 0, back.output
+    assert _cells(tmp_path / "b.csv") == ["NA", "null", ""]
+
+
+@pytest.mark.parametrize("strategy", ["passthrough", "redact"])
+def test_report_integrity_reads_the_word_as_the_run_does(strategy: str, tmp_path: Path) -> None:
+    _keyed_config(tmp_path, {"name": "v", "strategy": strategy, **TEXT})
+    run = CliRunner().invoke(app, ["run", "p.yaml", "--no-native"])
+    assert run.exit_code == 0, run.output
+    result = CliRunner().invoke(
+        app, ["report", "integrity", "in.csv", "t.csv", "--config", "p.yaml", "--json"]
+    )
+    print(result.output)
+    assert result.exit_code == 0, result.output
