@@ -121,7 +121,11 @@ def test_allowlist_has_reasons_and_unique_identities() -> None:
 # the user names, with no declared source, so no other command may take it for the general read.
 FIT_READER = "read_fit_csv"
 FIT_READER_CALLERS = frozenset(
-    {("cli/fit/_command.py", "fit"), ("cli/gen/_fit.py", "fit_exact_snapshot")}
+    {
+        ("cli/fit/_command.py", "fit"),
+        ("cli/gen/_fit.py", "fit_exact_snapshot"),
+        ("cli/gen/_fit.py", "_read_for_fit"),
+    }
 )
 
 
