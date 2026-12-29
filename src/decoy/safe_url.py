@@ -518,6 +518,11 @@ def name_arg(name: str, placeholder: str, *, windows: bool | None = None) -> str
     return _argument(name, placeholder, windows)
 
 
+def detokenize_command(config: str, vault: str) -> str:
+    """The `decoy detokenize` line that reverses a run; the reader fills in `<output>`."""
+    return f"decoy detokenize {path_arg(config)} <output> --vault {path_arg(vault)}"
+
+
 def scan_fields_command(scan: str, table: str | None = None) -> str:
     """The `decoy scan fields` line for a saved scan, for one of its tables when given."""
     line = f"decoy scan fields {path_arg(scan)}"

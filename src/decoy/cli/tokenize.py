@@ -62,7 +62,7 @@ from decoy.cli.io import (
     write_private_table,
 )
 from decoy.cli.reports import vault_kept_text, vault_text
-from decoy.safe_url import path_arg
+from decoy.safe_url import detokenize_command
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.progress import spinner
 from decoy.ui.theme import code, hint, success, warn
@@ -437,10 +437,8 @@ def tokenize(
     state.console.print(
         " ",
         hint("hint:"),
-        "reverse with: decoy detokenize",
-        code(path_arg(config_path.name)),
-        "<output> --vault",
-        code(path_arg(str(vault))),
+        "reverse with:",
+        code(detokenize_command(config_path.name, str(vault))),
     )
 
 
