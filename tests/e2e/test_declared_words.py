@@ -259,7 +259,8 @@ def test_the_chosen_table_is_read_by_its_columns_without_a_local_source(tmp_path
         (tmp_path / name).write_text("id,ssn,v\n1,x,NA\n2,y,null\n3,z,\n")
     args = ["after.csv", "--config", "p.yaml", "--json"]
     integrity = CliRunner().invoke(app, ["report", "integrity", "--source", "before.csv", *args])
-    assert integrity.exit_code == 0, integrity.output
+    # 4: the made-up files keep their `ssn` cells, which the report finds.
+    assert integrity.exit_code == 4, integrity.output
     checked = json.loads(integrity.stdout)["report"]["policy_validation"]
     (words,) = [row for row in checked if row["column"] == "v"]
     assert (words["source_distinct"], words["output_distinct"]) == (2, 2), words
