@@ -223,14 +223,14 @@ def detokenize_needs_table_hint() -> SafeText:
     )
 
 
-def detokenize_output_exists(path: object) -> SafeText:
+def detokenize_output_exists() -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return _typed(
-        SafeText.literal_template(
-            "detokenize_output_exists: {path} already exists; refusing to "
-            "overwrite it. Move it aside or pass --output.",
-            paths={"path": path_slot(path)},  # type: ignore[arg-type]
+        SafeText.const(
+            "detokenize_output_exists: the default output (the input's name with "
+            "`.detokenized` before the extension) already exists; refusing to overwrite it. "
+            "Move it aside or pass --output."
         )
     )
 

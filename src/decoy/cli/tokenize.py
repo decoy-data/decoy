@@ -23,6 +23,7 @@ or a token; both surface counts and column/namespace names only.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -264,7 +265,7 @@ def tokenize(
         if out_dir is not None
         else OutputPlacement(typed=typed)
     )
-    findings = layout_findings(config_path, raw, placement)
+    findings = layout_findings(config_path, raw, replace(placement, secret_ref=mask_secret))
     if findings:
         # The renderer `run` uses: the summary, the first code and every finding.
         refusal = PreRunCheckError.from_findings(findings)
@@ -571,7 +572,7 @@ def detokenize(
     # only in final extension (a.csv / a.tsv) or a re-run would silently clobber
     # recovered PII. An explicit --output is the operator's deliberate choice.
     if output is None and out_path.exists():
-        _emit_error(vault_text.detokenize_output_exists(out_path))
+        _emit_error(vault_text.detokenize_output_exists())
         raise typer.Exit(code=EXIT_INPUT)
 
     columns = list(iter_tokenize_columns(config_dict, target_table))

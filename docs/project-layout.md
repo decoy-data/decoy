@@ -89,18 +89,20 @@ should land elsewhere has three ways out:
 A target or quarantine file that is the same file as a file source of the run is refused
 (`layout.output_path_is_source`). Give the output another path.
 
-The same code refuses a typed output that is a file its own command reads, before anything is
-written or a key is read:
+The same code refuses these outputs when they would replace a file their command reads. "The
+pipeline inputs" are the pipeline file, its file sources, the fitted snapshot files of its generate
+columns and the key file of a `file:` mask secret (from the YAML or `--mask-secret`).
 
-- `unmask --output` and `detokenize --output`: the input file, the vault, the pipeline file and its
-  sources. The default `unmask` name is held to the same rule.
-- `report render` and `report show --output`: the evidence file.
-- `report integrity` and `report fidelity --output`: both data files, the policy file, the pipeline
-  file and its sources. The default report path in a run folder is held to the same rule.
-- `validate compile --output`: the pipeline file, its sources and the `--profile` file.
+- `run` and `tokenize`, targets and the quarantine file: the pipeline inputs.
+- `unmask --output` and `detokenize --output`: the input file, the vault and the pipeline inputs.
+  The default `unmask` name is held to the same rule.
+- `report render --output`, and `report show --output` when it writes a report: the evidence file.
+- `report integrity` and `report fidelity --output`: both data files, the policy file and the
+  pipeline inputs. The default report path in a run folder is held to the same rule.
+- `validate compile --output`: the pipeline inputs and the `--profile` file.
 - `fit --output`: the source.
-- `ci check --output` and `--unsafe-debug-log`: the manifest, the drift and evidence files it names,
-  its pipelines and their sources.
+- `ci check --output` and `--unsafe-debug-log`: the manifest, the drift files, the evidence
+  manifests and the files those record, and the pipeline inputs of each listed pipeline.
 
 When the sources of a pipeline cannot be listed (a source path that cannot be resolved), an
 existing output is not replaced. Give a new file. `ci check` reports on a pipeline that does not

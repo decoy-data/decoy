@@ -242,6 +242,7 @@ def unmask(
         out_path,
         (Phrase.INPUT_FILE, masked),
         (Phrase.VAULT, vault),
+        (Phrase.KEY_FILE, _mask_secret.secret_file(raw)),
         pipelines=(config_path,),
     )
 

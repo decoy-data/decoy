@@ -30,6 +30,7 @@ import os
 import stat
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, NoReturn
 
 from decoy._safe_messages import FallbackText, SafeMessageError, fallback_text
@@ -166,6 +167,22 @@ def apply_mask_secret(
     problem = None if ref is None else mask_secret_ref_problem(ref)
     if problem is not None:
         raise error(problem)
+
+
+def secret_file(config_dict: object, ref: object = None) -> Path | None:
+    """The file that a `file:` mask secret names, from `ref` (a flag) or else the config."""
+    if ref is None and isinstance(config_dict, dict):
+        settings = config_dict.get("global_settings")
+        ref = settings.get("mask_secret_ref") if isinstance(settings, dict) else None
+    if not isinstance(ref, str) or ref[: len("file:")].lower() != "file:" or "\x00" in ref:
+        return None
+    from decoy_engine import DecoyError
+    from decoy_engine.secret_providers import parse_ref
+
+    try:
+        return Path(parse_ref(ref).locator)
+    except (DecoyError, ValueError):
+        return None  # a malformed reference is refused where the key is read
 
 
 UNSAFE_CODE = "secret_file_permissions_unsafe"

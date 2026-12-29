@@ -82,7 +82,6 @@ def _show(
     Reads only the file it is given; never connects to a server or catalog.
     """
     state = setup_output(json_, quiet, verbose)
-    refuse_output_on_input(out, (Phrase.INPUT_FILE, evidence_file))
     manifest = _load_manifest(evidence_file, state, "report show")
     # The one display copy: JSON, the card and the written reports all print it.
     shown = evidence.display_manifest(manifest)
@@ -105,6 +104,7 @@ def _show(
 
     # --format + --output: write file report
     if out is not None:
+        refuse_output_on_input(out, (Phrase.INPUT_FILE, evidence_file))
         fmt = (format_ or "html").lower().strip()
         if fmt not in ("html", "markdown", "md"):
             refuse_format(state, "report show")

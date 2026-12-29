@@ -222,15 +222,15 @@ def test_detokenize_needs_a_table_when_two_tokenize(tmp_path: Path) -> None:
     )
 
 
-def test_detokenize_output_exists_names_the_path(tmp_path: Path) -> None:
+def test_detokenize_output_exists_describes_the_default_output(tmp_path: Path) -> None:
     cfg, vault = _vault_for(tmp_path)
     (tmp_path / "tokenized.detokenized.csv").write_text("x")
-    out = tmp_path / "tokenized.detokenized.csv"
     _check(
         ["detokenize", str(cfg), str(tmp_path / "tokenized.csv"), "--vault", str(vault)],
         EXIT_INPUT,
-        f"detokenize_output_exists: {out} already exists; refusing to overwrite it. "
-        "Move it aside or pass --output.",
+        "detokenize_output_exists: the default output (the input's name with `.detokenized` "
+        "before the extension) already exists; refusing to overwrite it. Move it aside or "
+        "pass --output.",
     )
 
 

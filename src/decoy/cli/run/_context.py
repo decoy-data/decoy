@@ -7,7 +7,7 @@ misspelled field raise `AttributeError` instead of quietly adding an attribute.
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
@@ -476,7 +476,7 @@ def output_placement(ctx: RunContext) -> OutputPlacement:
     library = library_choice(ctx).root
     if ctx._sample_dir is not None:
         # Judged on the scratch folder, kept after a discard so a late `--result` check agrees.
-        return OutputPlacement.fixed(
+        sample = OutputPlacement.fixed(
             ctx._sample_dir,
             typed,
             ctx.chunked,
@@ -484,9 +484,12 @@ def output_placement(ctx: RunContext) -> OutputPlacement:
             library,
             result_allowlist=True,
         )
+        return replace(sample, secret_ref=ctx.mask_secret)
     if ctx.out_dir is not None:
-        return OutputPlacement.fixed(ctx.out_dir, typed, ctx.chunked, tuple(databases), library)
+        fixed = OutputPlacement.fixed(ctx.out_dir, typed, ctx.chunked, tuple(databases), library)
+        return replace(fixed, secret_ref=ctx.mask_secret)
     return OutputPlacement(
+        secret_ref=ctx.mask_secret,
         typed=typed,
         chunked=ctx.chunked,
         inputs=tuple(databases),

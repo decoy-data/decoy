@@ -517,7 +517,7 @@ def read_manifest(path: Path, project: Path | None = None) -> dict[str, Any]:
     if refusal is not None:
         raise ManifestError("unreadable", refusal, text=typed)
     manifest = check_manifest(parsed)
-    for _at, _table, field, raw, _recorded_fp in _stored_files(manifest):
+    for _at, _table, field, raw, _recorded_fp in stored_files(manifest):
         resolve_manifest_path(manifest, raw, manifest_file=path, project=project, field=field)
     return manifest
 
@@ -553,7 +553,7 @@ def digest_preview(value: object, width: int) -> str:
     return "(not a digest)"
 
 
-def _stored_files(
+def stored_files(
     manifest: dict[str, Any],
 ) -> list[tuple[int, str, tuple[str, ...], str, str]]:
     """(0 pipeline / 1 input / 2 output, table, field, recorded path, recorded fingerprint) for
@@ -711,7 +711,7 @@ def verify_manifest_issues(
                 manifest, raw, manifest_file=manifest_file, project=project, field=field
             ),
         )
-        for at, table, field, raw, recorded in _stored_files(manifest)
+        for at, table, field, raw, recorded in stored_files(manifest)
     ]
 
     issues: list[EvidenceIssue] = []

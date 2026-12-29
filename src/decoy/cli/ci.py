@@ -27,6 +27,7 @@ from decoy._safe_messages import (
 )
 from decoy._version import __version__
 from decoy.ci import reporting
+from decoy.ci.adapters import evidence_files
 from decoy.ci.contracts import NOTE_TEXTS, SafeCiReport
 from decoy.ci.debug import DebugSink
 from decoy.ci.engine_logging import engine_logging_silenced
@@ -130,7 +131,7 @@ def _refuse_on_input(
     if loaded is not None:
         checks = loaded.manifest.checks
         named += [loaded.resolve(rel) for d in checks.drift for rel in (d.baseline, d.current)]
-        named += [loaded.resolve(ev.manifest) for ev in checks.evidence]
+        named += [f for ev in checks.evidence for f in evidence_files(loaded.resolve(ev.manifest))]
         pipelines = tuple(loaded.resolve(ref.path) for ref in loaded.manifest.pipelines)
     inputs = [(Phrase.INPUT_FILE, path) for path in named]
     refuse_output_on_input(target, *inputs, pipelines=pipelines, flag=flag)
