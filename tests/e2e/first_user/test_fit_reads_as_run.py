@@ -229,20 +229,29 @@ def test_a_link_gives_the_compression_by_its_own_name(
 
 
 @pytest.mark.parametrize(
-    ("mode", "file_reads", "parses"),
-    [((), 3, 3), (("--rows", "20"), 2, 4), (tuple(DP), 2, 2)],
-    ids=MODE_IDS,
+    ("mode", "cell", "file_reads", "parses"),
+    [
+        ((), "k", 3, 3),
+        ((), "7", 4, 4),
+        (("--rows", "20"), "k", 2, 4),
+        (("--rows", "20"), "7", 2, 4),
+        (tuple(DP), "7", 2, 2),
+    ],
+    ids=["exact", "exact with numbers", "sampled", "sampled with numbers", "dp"],
 )
 def test_the_passes_over_the_file_are_counted(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     dp_frames: list[pd.DataFrame],
     mode: tuple[str, ...],
+    cell: str,
     file_reads: int,
     parses: int,
 ) -> None:
-    """Exact: count, code scan, typed read. Sampled: count and pick, then two parses of the rows in
-    memory. Private: the header, then the text."""
+    """Exact: count, code scan, typed read, and the text of the columns that are not text. Sampled:
+    count and pick, then two parses of the rows in memory. Private: the header, then the text.
+    The check of the header reads the head of the file only, so it is no pass and left out."""
+    monkeypatch.setattr("decoy.cli.gen._fit._header_looks_like_data", lambda _: False)
     asked: list[dict[str, object]] = []
     parsed: list[object] = []
     engine_read, pandas_read = decoy_engine.read_csv_source, pd.read_csv
@@ -258,7 +267,7 @@ def test_the_passes_over_the_file_are_counted(
     monkeypatch.setattr(decoy_engine, "read_csv_source", from_file)
     monkeypatch.setattr(pd, "read_csv", parse)
     src = tmp_path / "codes.csv"
-    src.write_text("id,kind\n" + "".join(f"{i:05d},k\n" for i in range(ROWS)))
+    src.write_text("id,kind\n" + "".join(f"{i:05d},{cell}\n" for i in range(ROWS)))
     result = _fit(src, tmp_path / "s.json", *mode)
     assert result.exit_code == 0, result.output
     assert (len(asked), len(parsed)) == (file_reads, parses)
