@@ -65,7 +65,7 @@ customer_id           : hash in customer_ids
 card                  : fpe(charset: digits, validate_luhn: true) in cards
 dob, admitted as date("%Y-%m-%d") : date_shift(min_days: -30, max_days: 30) in dates
 batch_code            : truncate(length: 3)
-# the ZIP rule of the hipaa preset; init from a data file and the pci preset write truncate(length: 3)
+# the ZIP rule of the hipaa preset; init from a data file writes the cascade [zip3, suppress], the pci preset truncate(length: 3)
 zip                   : geo_generalize(type: zip, cascade: [zip3, state, suppress], k_threshold: 20000)
 salary                : shuffle
 first_name, last_name : faker(person_name) in people deterministic

@@ -38,20 +38,24 @@ CSV = tuple(f"{t}.csv" for t in TABLES)
 # dates no shift lands there.
 DEFAULT_SHIFT_DAYS = 365
 # The columns of `patients` that a scan should at least flag.
-FLAGGED = ("BIRTHDATE", "ADDRESS")
-NOT_FLAGGED = ("FIRST", "LAST", "MAIDEN", "SSN", "CITY", "ZIP")
+FLAGGED = ("BIRTHDATE", "ADDRESS", "ZIP")
+NOT_FLAGGED = ("FIRST", "LAST", "MAIDEN", "SSN", "CITY")
 # Every proposal that is not `redact`, the safe default for a column the scan did not recognise.
 # `Id` is hashed by its name. The count and code columns are hashed because only their values
 # look like a code.
 PROPOSED = {
-    "organizations": {"Id": "hash", "ZIP": "truncate", "PHONE": "faker", "UTILIZATION": "hash"},
-    "providers": {"Id": "hash", "ZIP": "truncate", "UTILIZATION": "hash"},
+    "organizations": {
+        "Id": "hash", "ZIP": "geo_generalize", "PHONE": "faker", "UTILIZATION": "hash",
+    },
+    "providers": {"Id": "hash", "ZIP": "geo_generalize", "UTILIZATION": "hash"},
     "payers": {
         "Id": "hash", "NAME": "faker", "PHONE": "faker", "COVERED_ENCOUNTERS": "hash",
         "COVERED_PROCEDURES": "hash", "COVERED_IMMUNIZATIONS": "hash", "UNIQUE_CUSTOMERS": "hash",
         "MEMBER_MONTHS": "hash",
     },
-    "patients": {"Id": "hash", "BIRTHDATE": "date_shift", "DEATHDATE": "date_shift"},
+    "patients": {
+        "Id": "hash", "BIRTHDATE": "date_shift", "DEATHDATE": "date_shift", "ZIP": "geo_generalize",
+    },
     "encounters": {"Id": "hash", "START": "date_shift", "STOP": "date_shift"},
     "conditions": {"START": "date_shift", "STOP": "date_shift"},
     "medications": {"START": "date_shift", "STOP": "date_shift"},
@@ -95,9 +99,9 @@ def test_the_scan_flags_the_column(scanned, column):
 @pytest.mark.xfail(
     strict=True,
     raises=AssertionError,
-    reason="the default detectors do not flag Synthea's name, SSN, city and ZIP columns: the "
+    reason="the default detectors do not flag Synthea's name, SSN and city columns: the "
     "headers FIRST, LAST and MAIDEN have no name hint, the SSNs use the never-issued area 999, "
-    "and the city and ZIP values score below the candidate threshold",
+    "and the city values score below the candidate threshold",
 )
 @pytest.mark.parametrize("column", NOT_FLAGGED)
 def test_the_scan_flags_the_identity_column(scanned, column):
@@ -175,8 +179,10 @@ def rule(strategy: str, options: dict[str, Any]) -> i1_leaks.Rule:
     if strategy == "date_shift":
         assert "min_days" not in options and "max_days" not in options
         return i1_leaks.Rule(strategy, range=DEFAULT_SHIFT_DAYS)
-    if strategy == "truncate":
-        return i1_leaks.Rule(strategy, prefix=options["length"])
+    if strategy == "geo_generalize":
+        # Every ZIP code of the subset is in an area the rule may show, so each keeps 3 digits.
+        assert options == {"type": "zip", "cascade": ["zip3", "suppress"]}
+        return i1_leaks.Rule("truncate", prefix=3)
     return i1_leaks.Rule(strategy)
 
 
@@ -207,7 +213,8 @@ def test_no_column_of_the_mask_pipeline_is_proposed_to_be_kept(trip):
         (table, name)
         for table, names in SENSITIVE.items()
         for name in names
-        if proposed[table][name]["strategy"] not in ("redact", "date_shift", "hash")
+        if proposed[table][name]["strategy"]
+        not in ("redact", "date_shift", "hash", "geo_generalize")
     ]
     assert weak == []
 

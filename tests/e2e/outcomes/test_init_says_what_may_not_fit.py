@@ -111,6 +111,10 @@ def test_each_column_that_changed_is_named_and_the_note_says_how(fmt: str) -> No
     source = _patients()
     _init(_write(source, fmt, "patients"), "patients.yaml")
     notes, out = _noted("patients.yaml"), _output("patients.yaml")
+    # The short note of a ZIP column says that a cell can be empty; its full note has the length.
+    assert "can come out empty" in notes["zip"]
+    document = json.loads(_init(f"patients.{fmt}", "again.yaml", "--json"))
+    notes["zip"] += next(n["note"] for n in document["notes"] if n["column"] == "zip")
     words = {
         "type": re.compile(r"becomes text"),
         "length": re.compile(r"characters?\b|length can change|is REDACTED"),
