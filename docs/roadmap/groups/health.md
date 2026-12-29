@@ -4,13 +4,13 @@ Status: current
 
 Part of the roadmap: [ROADMAP.md](../../ROADMAP.md). Path shorthand (`E:`, `C:`, `P:`, vault) is defined there.
 
-Rows keep their number from the pre-split track. A row number or section number that is not in a group file is a closed row (see the [shipped log](../../RECENTLY-SHIPPED.md)) or an old section in the roadmap snapshot of 2026-11-18 (behind the history tag).
+Rows keep their number from the pre-split track. A row number or section number that is not in a group file is a closed row (see the [shipped log](../../RECENTLY-SHIPPED.md) for the last 30 days, or the [log at the history tag](https://github.com/decoy-data/decoy/blob/docs-history-2026-12/docs/RECENTLY-SHIPPED.md) for older ones) or an old section in the roadmap snapshot of 2026-11-18 (behind the history tag).
 
 ## 0.1.0
 
 Blocks the 0.1.0 release.
 
-No 0.1.0 row is open. Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md).
+No 0.1.0 row is open. Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md) for the last 30 days, and older ones in the [log at the history tag](https://github.com/decoy-data/decoy/blob/docs-history-2026-12/docs/RECENTLY-SHIPPED.md).
 
 QA pass 2026-12-26 for checklist groups 13 and 16 (record [2026-12-26-cli-qa-health.md](../../records/2026-12-26-cli-qa-health.md)): 8 of 14 checks pass, 2 failed and their findings are fixed (CLI #746), 4 wait for the release candidate or for Windows. Group 15 (help and docs) waits for row 92.
 

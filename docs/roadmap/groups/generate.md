@@ -4,7 +4,7 @@ Status: current
 
 Part of the roadmap: [ROADMAP.md](../../ROADMAP.md). Path shorthand (`E:`, `C:`, `P:`, vault) is defined there.
 
-Rows keep their number from the pre-split track. A row number or section number that is not in a group file is a closed row (see the [shipped log](../../RECENTLY-SHIPPED.md)) or an old section in the roadmap snapshot of 2026-11-18 (behind the history tag).
+Rows keep their number from the pre-split track. A row number or section number that is not in a group file is a closed row (see the [shipped log](../../RECENTLY-SHIPPED.md) for the last 30 days, or the [log at the history tag](https://github.com/decoy-data/decoy/blob/docs-history-2026-12/docs/RECENTLY-SHIPPED.md) for older ones) or an old section in the roadmap snapshot of 2026-11-18 (behind the history tag).
 
 ## 0.1.0
 
@@ -12,7 +12,7 @@ Blocks the 0.1.0 release.
 
 Engine fast-path gaps close in 0.1.0 (decided 2026-11-22). Every masking strategy and generation provider runs its fastest path by default in V1; pandas is not a shipped default. The named pandas exceptions in 0.1.0 are shuffle, geo_generalize, joint_mask, nested, tokenize, formula, derived, derived_aggregate, grouped_series and windowed_date (the last five added, decided 2026-12-02). They show on the run card and in the docs.
 
-No 0.1.0 row is open. Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md).
+No 0.1.0 row is open. Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md) for the last 30 days, and older ones in the [log at the history tag](https://github.com/decoy-data/decoy/blob/docs-history-2026-12/docs/RECENTLY-SHIPPED.md).
 
 Row 24n is split. 0.1.0 holds only the new failures (an empty parent under `orphan_policy: fail`, impossible settings). The new capabilities (a date window anchored to a parent column, per-parent aggregates, self-reference as a hierarchy) are Later.
 
@@ -51,7 +51,7 @@ Non-breaking ideas, so 1.x by rule. A candidate becomes a row in the table above
 | A certified DP stack for normal users (a DP fit on a default install works) | ROADMAP row 24g | Turns the `dp_stack_uncertified` message into a success. Exit code 3 stays for the cases still refused. |
 | GEN-PROVIDERS per-provider options and `unique` | ROADMAP row 24p | New optional keys on `type: provider`. |
 | F2 follow-up: dirty generated output (nullable, NaN, nested) on the mixed route | Platform V2 candidate plan (`P:docs/backlog/v2-candidate-plan.md`) | Lifts a decline. |
-| HC5-FIT-CLI: `decoy fit` wiring for `high_cardinality_columns`; the engine half is merged (carried from CLI #321) | `E:docs/backlog/hc-5-cli-fit-wiring.md` | A new option on `fit`. |
+| HC5-FIT-CLI: `decoy fit` wiring for `high_cardinality_columns`; the engine half is merged (carried from CLI #321) | `decoy fit` reads the `high_cardinality` flags of the `generate_columns` and passes their source columns on through the existing `fit_exact_snapshot` call (`cli/gen/_fit.py`), not around it, so the labels it keeps stay under the redaction guard of `decoy fit`. It refuses a flagged column that lacks `allow_real_categories: true` on the same entry, before it spends fit time. It calls the engine's `warn_on_low_categorical_retention` after the snapshot and shows its warnings like other fit diagnostics. A `DistributionSnapshotError` (string-like source only, up to 100,000 distinct values and 16 MiB of labels) ends the run with its code and message, not a traceback. The engine half is merged | A new option on `fit`. |
 | Generate columns on a masked table: a masked table declares generate columns that add new columns beside its masked ones (today a table is either masked through `columns` or generated through `generate_columns`, never both) | Decided 2026-11-19 | New optional config on a masked table; existing configs unchanged. This is FB-018, placed: see the [placement table](../releases-1x/section-5.md#corrective-themes-placed-elsewhere). |
 | GEN-CROSS-ARCH: the same seeded generate job gives different data on arm64 (Mac) and x86_64 (Linux). Found 2026-11-25: testflight job c_hr_selfref `synthetic_events` hashes differ by CPU, each stable across runs and hash seeds. Goldens and CI are Linux. Decided 2026-11-25: 1.x | testflight investigation, engine PR #819 | Makes arm64 output match x86_64. Linux output, the golden platform, stays the same. |
 

@@ -36,10 +36,10 @@ A row that has left its group file is closed.
 | Row | State on the run date |
 |---|---|
 | 17 | closed (not in a group file) |
-| 24a | closed (shipped log) |
-| 24zf | closed (shipped log) |
+| 24a | closed ([shipped log at the history tag](https://github.com/decoy-data/decoy/blob/docs-history-2026-12/docs/RECENTLY-SHIPPED.md)) |
+| 24zf | closed ([shipped log at the history tag](https://github.com/decoy-data/decoy/blob/docs-history-2026-12/docs/RECENTLY-SHIPPED.md)) |
 | 61 | closed (shipped log) |
-| 62 | closed (shipped log) |
+| 62 | closed ([shipped log at the history tag](https://github.com/decoy-data/decoy/blob/docs-history-2026-12/docs/RECENTLY-SHIPPED.md)) |
 | PRE-FREEZE | closed (shipped log) |
 
 ## Results
