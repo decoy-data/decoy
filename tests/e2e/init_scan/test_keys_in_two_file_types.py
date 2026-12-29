@@ -49,13 +49,13 @@ def _init(folder: Path, name: str, *files: str) -> str:
 
 
 def _masked(folder: Path, config: str, *flags: str) -> dict[str, list[str]]:
-    """The masked `cust_id` of each target of `config`."""
+    """The masked `cust_id` of each file that a run of `config` just wrote."""
+    before = set(folder.rglob("*.masked.*"))
     _decoy("run", config, *flags)
     out = {}
-    for name, target in load_pipeline(folder / config).config["targets"].items():
-        path = folder / target["path"]
+    for path in set(folder.rglob("*.masked.*")) - before:
         read = pq.read_table if path.suffix == ".parquet" else pacsv.read_csv
-        out[name] = [str(v) for v in read(path)["cust_id"].to_pylist()]
+        out[path.name.split(".")[0]] = [str(v) for v in read(path)["cust_id"].to_pylist()]
     return out
 
 

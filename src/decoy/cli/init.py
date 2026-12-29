@@ -416,9 +416,10 @@ def _init(
     prompt in the CLI -- every other command is one-shot.
 
     A key-named column found in two or more csv or parquet files is set to `hash` in one
-    namespace per group, for the files where it is stored as text or as a whole number (one
-    shape per group). A float or timezone-naive timestamp copy of that key gets no `hash` and a
-    note says why; the other copies can still form a group. Check each note.
+    namespace per group, for the files where it is stored as text or as a whole number. A
+    whole-number key of a Parquet file is read as text (`read_as_text` in its source), so it matches
+    the same key in a csv file. A float or timezone-naive timestamp copy of that key gets no `hash`
+    and a note says why; the other copies can still form a group. Check each note.
     """
     state = setup_output(json_, quiet, verbose)
     given = list(tokens or [])
