@@ -86,7 +86,8 @@ def pipeline_source_facts(
 
 
 def _snapshot_files(config_dict: dict, base_dir: Path) -> list[tuple[Label, Path]]:
-    """The fitted snapshot of every statistical generate column, read by a compile."""
+    """The `snapshot_file` of every generate column that names one. A compile reads them for more
+    than one column type, so the type is not asked."""
     from decoy_engine.fileaccess import config_relative
 
     found: list[tuple[Label, Path]] = []
@@ -94,9 +95,7 @@ def _snapshot_files(config_dict: dict, base_dir: Path) -> list[tuple[Label, Path
     for table in tables if isinstance(tables, list) else []:
         columns = table.get("generate_columns") if isinstance(table, dict) else None
         for column in columns if isinstance(columns, list) else []:
-            if not (isinstance(column, dict) and column.get("type") == "statistical"):
-                continue
-            value = column.get("snapshot_file")
+            value = column.get("snapshot_file") if isinstance(column, dict) else None
             if isinstance(value, str) and value and "\x00" not in value:
                 found.append((Phrase.SNAPSHOT_FILE, Path(config_relative(value, base_dir))))
     return found

@@ -11,7 +11,7 @@ import sys
 import traceback
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import typer
 
@@ -123,15 +123,21 @@ def _safe_target(raw: str, root: Path) -> Path:
 
 
 def _refuse_on_input(
-    target: Path | None, flag: Phrase, manifest: Path, loaded: LoadedManifest | None
+    target: Path | None,
+    flag: Phrase,
+    manifest: Path,
+    loaded: LoadedManifest | None,
+    context: Context,
 ) -> None:
-    """Refuse a report or debug log that is the manifest or a file the manifest names."""
+    """Refuse a report or debug log that is the manifest or a file the manifest names. The files
+    of an evidence check count only where the check runs."""
     named: list[Path] = [manifest]
     pipelines: tuple[Path, ...] = ()
     if loaded is not None:
         checks = loaded.manifest.checks
         named += [loaded.resolve(rel) for d in checks.drift for rel in (d.baseline, d.current)]
-        named += [f for ev in checks.evidence for f in evidence_files(loaded.resolve(ev.manifest))]
+        evidence = () if context is Context.pre_commit else checks.evidence
+        named += [f for ev in evidence for f in evidence_files(loaded.resolve(ev.manifest))]
         pipelines = tuple(loaded.resolve(ref.path) for ref in loaded.manifest.pipelines)
     inputs = [(Phrase.INPUT_FILE, path) for path in named]
     refuse_output_on_input(target, *inputs, pipelines=pipelines, flag=flag)
@@ -247,8 +253,8 @@ def check(
     out_path = None if to_stdout else _safe_target(output, root)
     if sink_path is not None and out_path is not None and sink_path == out_path:
         raise _refuse(fallback_text("the debug log must not be the report path"))
-    _refuse_on_input(out_path, Phrase.OUTPUT, Path(manifest), loaded)
-    _refuse_on_input(sink_path, Phrase.DEBUG_LOG, Path(manifest), loaded)
+    _refuse_on_input(out_path, Phrase.OUTPUT, Path(manifest), loaded, context)
+    _refuse_on_input(sink_path, Phrase.DEBUG_LOG, Path(manifest), loaded, context)
     sink = _open_sink(sink_path, deferred)
 
     if loaded is not None:

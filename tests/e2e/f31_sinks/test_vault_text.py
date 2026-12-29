@@ -228,9 +228,8 @@ def test_detokenize_output_exists_describes_the_default_output(tmp_path: Path) -
     _check(
         ["detokenize", str(cfg), str(tmp_path / "tokenized.csv"), "--vault", str(vault)],
         EXIT_INPUT,
-        "detokenize_output_exists: the default output (the input's name with `.detokenized` "
-        "before the extension) already exists; refusing to overwrite it. Move it aside or "
-        "pass --output.",
+        "detokenize_output_exists: The default recovered file already exists; refusing to "
+        "overwrite it. Move it aside or pass --output.",
     )
 
 

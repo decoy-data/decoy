@@ -228,9 +228,8 @@ def detokenize_output_exists() -> SafeText:
 
     return _typed(
         SafeText.const(
-            "detokenize_output_exists: the default output (the input's name with "
-            "`.detokenized` before the extension) already exists; refusing to overwrite it. "
-            "Move it aside or pass --output."
+            "detokenize_output_exists: The default recovered file already exists; refusing to "
+            "overwrite it. Move it aside or pass --output."
         )
     )
 
