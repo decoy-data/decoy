@@ -18,14 +18,14 @@ from decoy.cli._duckdb_source import (
     DuckDBFlag,
     DuckDBSourceError,
     acquire_relation,
+    duckdb_probe_config,
+    duckdb_probe_raw,
     parse_flag,
     parse_flags,
 )
 from decoy.cli._sources import (
     check_declared_before_acquire,
     declared_sources,
-    duckdb_probe_config,
-    duckdb_probe_raw,
     names_schema,
     parquet_schema,
     prepared_sources,

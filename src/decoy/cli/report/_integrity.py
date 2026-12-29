@@ -124,8 +124,9 @@ def _check_files(
     # As text, as `decoy run` reads them: a number column with an empty cell or a leading
     # zero would otherwise reach the detectors as other values.
     before = read_report_source(source, config, source_dir, gated, as_text=True)
-    tables = {"tables": config.get("tables")}
-    after = read_report_source(masked, tables, Path.cwd(), gated, as_text=True)
+    # The masked file holds the same table, so it is read by the same declared columns.
+    declared = {"tables": config.get("tables")}
+    after = read_report_source(masked, declared, Path.cwd(), gated, as_text=True)
     report = run_post_mask(
         source_frames={table: before},
         output_frames={table: after},
@@ -139,7 +140,7 @@ def _check_files(
     # detectors need the text.
     typed = run_post_mask(
         source_frames={table: read_report_source(source, config, source_dir, gated)},
-        output_frames={table: read_report_source(masked, {}, Path.cwd())},
+        output_frames={table: read_report_source(masked, declared, Path.cwd(), gated)},
         config=config,
     )
     _take_value_checks(report, typed)

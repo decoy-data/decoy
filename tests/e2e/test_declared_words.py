@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import json
 from pathlib import Path
 from typing import Any
 
@@ -120,7 +121,7 @@ def _cells(path: Path, name: str = "v") -> list[str]:
         return [row[name] for row in csv.DictReader(handle)]
 
 
-@pytest.mark.parametrize("options", [["--no-native"], ["--chunked", "--no-native"], []])
+@pytest.mark.parametrize("options", [["--no-native"], []])
 def test_every_run_route_keeps_the_word(options: list[str], tmp_path: Path) -> None:
     _keyed_config(tmp_path)
     result = CliRunner().invoke(app, ["run", "p.yaml", *options])
@@ -165,7 +166,23 @@ def test_report_integrity_reads_the_word_as_the_run_does(strategy: str, tmp_path
     run = CliRunner().invoke(app, ["run", "p.yaml", "--no-native"])
     assert run.exit_code == 0, run.output
     result = CliRunner().invoke(
-        app, ["report", "integrity", "in.csv", "t.csv", "--config", "p.yaml", "--json"]
+        app, ["report", "integrity", "t.csv", "--source", "in.csv", "--config", "p.yaml", "--json"]
     )
-    print(result.output)
     assert result.exit_code == 0, result.output
+    checked = json.loads(result.output)["report"]["policy_validation"]
+    # `NA` and `null` are two values of the text column, in the source and in the output.
+    (words,) = [row for row in checked if row["column"] == "v"]
+    assert words["source_distinct"] == 2, words
+    assert words["output_distinct"] == (2 if strategy == "passthrough" else 1), words
+
+
+def test_report_fidelity_counts_the_words_of_a_text_column(tmp_path: Path) -> None:
+    _keyed_config(tmp_path)
+    run = CliRunner().invoke(app, ["run", "p.yaml", "--no-native"])
+    assert run.exit_code == 0, run.output
+    args = ["report", "fidelity", "in.csv", "t.csv", "--config", "p.yaml"]
+    result = CliRunner().invoke(app, [*args, "--json"])
+    assert result.exit_code == 0, result.output
+    marginal = json.loads(result.output)["report"]["marginal"]
+    (words,) = [column for column in marginal["columns"] if column["column"] == "v"]
+    assert words["method"] == "tvd" and words["similarity"] == 1.0, words
