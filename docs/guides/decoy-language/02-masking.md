@@ -30,7 +30,7 @@ They come in this order, each optional.
 
 | Word | What it does |
 |---|---|
-| `in <namespace>` | Columns in the same namespace turn equal inputs into equal outputs. Use one name across tables for values that must still match. `hash`, `fpe` and `tokenize` need one; the engine checks this when it plans the run. |
+| `in <namespace>` | Columns in the same namespace turn equal inputs into equal outputs. Use one name across tables for values that must still match. `hash`, `fpe`, `tokenize`, `date_shift` and `bucket_perturb` need one; the engine checks this when it plans the run. |
 | `deterministic` | For `categorical`, draw by source value. A plain `faker` rule already draws by value. For `shuffle`, repeat a namespace-scoped permutation. Equal inputs can still receive different outputs. |
 | `positional` | The word lowers to `deterministic: false`, which the engine refuses on every `faker` rule (`faker_requires_value_key`), inside a composite group too. Do not write it. A `faker` column draws by value. |
 | `vaulted` | Records the mapping in the token vault so it can be reversed later. |
@@ -144,6 +144,57 @@ Some options also have a rule for the value:
   is refused.
 - The date format of a `bucket_perturb` column writes a day when the bucket is `week` or `month`.
   For a `quarter` bucket, a format with a month is enough.
+
+### Options of `date_shift` and `bucket_perturb`
+
+Both need `in <namespace>`. On a text column, both also need `as date("<format>")`.
+
+| Strategy | Option | Values | Default |
+|---|---|---|---|
+| `date_shift` | `min_days`, `max_days` | whole days | -365 and 365 |
+| `date_shift` | `jitter_days` | whole days; shifts by at most this many days either way | none |
+| `bucket_perturb` | `bucket` | `"week"`, `"month"`, `"quarter"`: the masked date stays in the same one | `"month"` |
+
+Give `min_days` and `max_days`, or `jitter_days` alone. A rule that has both is refused.
+
+```decoy-mask
+admitted as date("%Y-%m-%d") : date_shift(jitter_days: 30) in dates
+dob as date("%Y-%m-%d")      : bucket_perturb(bucket: "quarter") in dates
+```
+
+### Options of `text_mask`
+
+`text_mask` finds sensitive values inside free text and masks each one.
+
+```decoy-mask
+note : text_mask(sub_floor_span: "redact")
+```
+
+It finds the values in the table below. It does not find dates. It finds names and places only with
+`ner: true`, which needs the `ner` extra (see [Install](../../install.md)). By default it also
+replaces all the text between the values it finds, so a date or a name that it does not find does not
+stay in the output.
+
+| Detector id | What it does to a found value by default |
+|---|---|
+| `ssn`, `npi`, `pan`, `us_phone`, `us_zip` | Format-preserving encryption (`fpe`) |
+| `email`, `iban`, `icd10`, `ipv4`, `street_address`, `url` | Replaces it with the token |
+
+| Option | Values | Default |
+|---|---|---|
+| `detectors` | A list of the detector ids to look for, such as `["ssn", "email"]`. An unknown id is refused. | All of them |
+| `per_detector_strategy` | A map from detector id to `redact`, `passthrough` or, for the `fpe` ids, `fpe` | As in the table above |
+| `unmatched_span_policy` | What happens to the other text: `"redact"` writes the token, `"replace_with_token"` writes `[UNMATCHED]`, `"passthrough"` keeps it | `"redact"` |
+| `token` | The text that replaces a redacted value | `"[REDACTED]"` |
+| `sub_floor_span` | `"redact"` or `"synthetic"`. A 5-digit ZIP is too short to encrypt, so say what to write instead. Without this option, a run that finds one stops with `fpe_unencryptable_domain`. | none |
+| `ner` | `true`, or a map with `entities` (`person_name`, `location`) and `model` | off |
+
+With `"passthrough"`, every value that no detector finds stays in the output, dates and names
+included. Use it only for text that you know holds nothing else.
+
+```decoy-mask
+note : text_mask(detectors: ["ssn", "us_phone"], per_detector_strategy: {ssn: redact}, unmatched_span_policy: "passthrough")
+```
 
 ### Dates such as 9999-12-31
 
