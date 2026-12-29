@@ -139,7 +139,9 @@ def test_a_run_warns_when_duckdb_ids_are_numbers(two_types: Path, flags: tuple[s
         shop.register("orders", orders)
         shop.execute("CREATE TABLE b AS SELECT * FROM orders")
     args = ("run", "both.decoy", "--duckdb-source", "b=shop.duckdb", *flags)
-    shown = json.loads(_decoy(*args, "--json"))["warnings"]
+    result = runner.invoke(app, [*args, "--json"])
+    assert result.exit_code == 0, result.output
+    shown = json.loads(result.stdout)["warnings"]
     (found,) = [w for w in shown if w["code"] == "namespace_key_types_differ"]
     assert (found["table"], found["column"]) == ("b", "cust_id")
     assert "column cust_id of table a holds text" in found["message"]
