@@ -55,6 +55,7 @@ Choke points the CLI V1 track builds on or adds:
 | Scratch and quotas | the F25 scratch manager | registration sentry | F25 |
 | Publication and delivery | F22 publication descriptor, DELIV transactional sink | delivery tests | F22, CLI delivery |
 | Module size | the size census per repo | `test_module_size.py` | FILE-SIZE |
+| Code health | `scripts/dev/code_health.py` and its baseline | `tests/sentry/layout/test_code_health.py` | every row |
 
 A plan that adds a call site names the choke point it goes through. A plan that adds a new concern
 names its registry and its guard test, or says why none is needed. A review finding that is a class
@@ -82,6 +83,17 @@ before they write code, and every build handoff says so.
 **4.4 Plans name both.** Every PLAN states (a) the registry or choke point for each cross-cutting
 rule it touches, and (b) each file it adds or grows, with its line count before and after and the
 package it lands in. A gate that finds a plan missing either sends it back.
+
+**4.5 No new execution route before 1.0.** The engine has many execution routes. No row adds a new
+route, and no slice adds a route name, before 1.0 unless the owner approves it. A native operator
+on a route that exists is not a new route. A long parameter list becomes a few typed objects when
+that code is touched (the row ROUTE-RULES holds a part of this).
+
+**4.6 Code health does not get worse.** A function over 100 lines, a parameter list over 12 and a
+file over 600 lines may not grow. A new function stays within 100 lines and 12 parameters. The
+sentry `tests/sentry/layout/test_code_health.py` holds the baseline `tests/sentry/baselines/code-health.json`,
+which can only shrink. When a change touches a function in the baseline, it takes a step out into a
+named helper instead of adding to it.
 
 ## 5.2 Sequencing rules
 
