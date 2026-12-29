@@ -412,8 +412,7 @@ run-metadata hashes or a frozen surface is flagged here with what it needs.
    compatibility contract and the compat corpus. That release adds them.
 2. **Copula DP route (COPULA.5).** Decide at the COPULA.5 plan, after the survey of established tools
    the dev rules ask for. The two routes are DPCopula style (the old V2-4.5 outline: noise on the
-   correlation release of this model) and PrivBayes (DPS-4 in
-   `E:docs/backlog/dps-dp-synthetic-implementation.md`). COPULA.1 to COPULA.3 do not depend on it.
+   correlation release of this model) and PrivBayes (DPS-4): a DP mutual-information greedy build of a Bayesian network over candidate pairs, then 2- and 3-way marginals measured under a Gaussian mechanism with an RDP or zCDP path in `PrivacyBudget`, then a sampler that conditions on k parents (the engine has a single-parent `condition_on` sampler). Start it only when joint-distribution DP is confirmed as a buyer priority. COPULA.1 to COPULA.3 do not depend on it.
 3. **Faker locales (INTL-IDS.3).** Land it before the 1.0 freeze, together with FAKER-MIGRATE, which
    already regenerates the goldens. This is a named exception to the land rule. (Lapsed:
    FAKER-MIGRATE closed without INTL-IDS.3 on 2026-12-03. It is a 1.x item in 1.6.)

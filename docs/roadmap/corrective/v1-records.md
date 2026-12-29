@@ -15,7 +15,7 @@ Themes: none. These lines are records, not work.
 - [PS-8, 2026-11-13] PS-8 hold, must close in PS-10 (V1, not V2): `test_non_routed_runs_never_enter_the_new_code[sequential|out_of_core]` in engine tests/unit/execution/test_b6a_publish.py runs with no sink, because a keys job with a sink stays resident until PS-10 makes staged sink output readable. While the hold lasts, the sink-calls assertion is vacuous for those two params. PS-10 must give the RecordingSink back to both params, and its acceptance tests must include that restore. [bucket: V1]
 - [POSTSCAN PS-11, 2026-11-14] Moved to V1 row LOADER-SRC, engine PR #584 (refused before the loader runs, plus a post-plan guard). Was: config with tables[] strategies but no `sources`, run with a source_loader, applies no strategies; raw input out with only an undeclared_output_columns warning. Possible silent passthrough on the loader entry point. Repro a scratch file args `1 0 1`. [bucket: V1]
 - [F21 s1b, 2026-11-04] F21 s1b F3 graph_state parse gap: now fixed inside F21 s1b before merge. [bucket: V1]
-- [S2-FK-GUIDES, 2026-12-11] three s2-fk guides (leak remediation, its follow-up, sequential wiring): finished build guides for an FK leak class; record only. (source: engine repo docs/backlog/)
+- [S2-FK-GUIDES, 2026-12-11] three s2-fk guides (leak remediation, its follow-up, sequential wiring): finished build guides for an FK leak class; record only. (source: the engine backlog, behind the history tag)
 - [V1-RECORD, undated] Job-authored `mask_secret_ref` opening a host file or env var (F13 3a-iii): non-admin job author reaches host data. [bucket: V1]
 - [V1-RECORD, undated] Exception message text (`str(exc)`) that reaches `Job.log`, API error nodes or notifications, including master-key and KMS failures (F13 3a-i T-i.4). [bucket: V1]
 - [V1-RECORD, undated] `JobLogger` free-text methods that write into the user-visible `Job.log` (F31 core). [bucket: V1]
@@ -25,5 +25,5 @@ Themes: none. These lines are records, not work.
 - [V1-RECORD, undated] Workflow claim race and cancel overwrite (claim-race fix): double execution and lost cancel are function bugs. [bucket: V1]
 - [V1-RECORD, undated] Migration locking that deadlocks the claimer (PRODUCT-RENAME S0a backlog item 1). [bucket: V1]
 - [V1-RECORD, undated] Secret files readable by group or world (A-4 E1 permission check). [bucket: V1]
-- [TOP-CODE-FLOAT64, 2026-12-11] top-code float64 numeric domain: resolved (Option A prime); record only. (source: engine repo docs/backlog/top-code-float64-numeric-domain.md)
+- [TOP-CODE-FLOAT64, 2026-12-11] top-code float64 numeric domain: resolved (Option A prime); record only; the rule is in the `top_code` section of the engine strategy page. (source: the engine backlog, behind the history tag)
 - [V1-CANDIDATE, 2026-11-10] numeric_stats raises "Too many bins for data range" on a narrow-range column of huge ints (e.g. [2**53+1, 2**53+3, 2**53+5]*40) at fit. Found in #458. Needs a small fix row. [bucket: V1]
