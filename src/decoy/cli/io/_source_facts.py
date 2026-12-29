@@ -88,8 +88,8 @@ def pipeline_source_facts(
 
 def split_namespace_warnings(config: dict[str, Any], base_dir: Path) -> list[dict[str, str]]:
     """One warning for each namespace that a number column and a text column of two tables share,
-    with its code, table and column. A name that
-    the display rule refuses is left out. Their equal IDs get different masked values.
+    with its code, table and column. Their equal IDs get different masked values. A name that the
+    display rule refuses is left out.
 
     A CSV source is text, but a table handed to `mask()` or a DuckDB relation in its place can
     hold the same IDs as numbers. The engine judges the types; nothing is converted here."""
