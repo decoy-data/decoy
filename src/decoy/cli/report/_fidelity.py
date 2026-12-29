@@ -373,6 +373,7 @@ def _fidelity(
         policy_config = {"mode": mode, "thresholds": thresholds}
 
     from decoy_engine.quality import apply_quality_policy, compute_quality_report
+
     config_dir = pipeline_path.parent if pipeline_path is not None else Path.cwd()
     try:
         table = gate_report_source(config_dict, config_dir, source)
@@ -384,8 +385,7 @@ def _fidelity(
         _emit_error(_read_failure_text(source, exc, is_source=True))
         raise typer.Exit(code=EXIT_INPUT)
     try:
-        declared = {"tables": config_dict.get("tables")}
-        out_df = read_report_source(output, declared, config_dir, table)
+        out_df = read_report_source(output, config_dict, config_dir, table, written=True)
     except Exception as exc:
         _emit_error(_read_failure_text(output, exc, is_source=False))
         raise typer.Exit(code=EXIT_INPUT)

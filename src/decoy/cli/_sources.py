@@ -457,6 +457,7 @@ def read_report_source(
     table: str | None = None,
     *,
     as_text: bool = False,
+    written: bool = False,
 ) -> Any:
     """Read the `--source` file of a report verb, with its declared dialect when it has one.
 
@@ -464,12 +465,14 @@ def read_report_source(
     (the table `gate_report_source` selected), or, with no `table`, when a csv source resolves
     to this very file. Any other file, or no config, reads with the default dialect. Pandas
     dtypes are kept for the fidelity scores; `as_text` reads every cell as its text, which a
-    check for sensitive values needs.
+    check for sensitive values needs. `written` is for the file that a run wrote for `table`:
+    the declared columns apply to it, the source's dialect does not.
     """
     target = path.resolve()
     # The user's own path is relative to the current folder, never to the config directory.
     name, source = table or path.stem, csv_file_source(target)
-    for declared_name, src in (config_dict.get("sources") or {}).items():
+    declared = {} if written else config_dict.get("sources") or {}
+    for declared_name, src in declared.items():
         if not (isinstance(src, dict) and src.get("format") == "csv" and src.get("path")):
             continue
         if declared_name == table or (
