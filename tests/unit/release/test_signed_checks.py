@@ -191,8 +191,10 @@ def test_an_unusable_input_is_recorded(tmp_path: Path) -> None:
     source = _source(tmp_path, release)
     record = tmp_path / "record.json"
     code = signed_checks.main(
-        ["inst09", "--bundle", str(source), "--previous", str(source)]
-        + ["--pubkey", str(pubkey), "--record", str(record)]
+        [
+            *("inst09", "--bundle", str(source), "--previous", str(source)),
+            *("--pubkey", str(pubkey), "--record", str(record)),
+        ]
     )
     written = json.loads(record.read_text())
     assert code == 2
