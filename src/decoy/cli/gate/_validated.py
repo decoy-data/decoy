@@ -10,7 +10,6 @@ calls in this module only.
 
 from __future__ import annotations
 
-import inspect
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -47,9 +46,6 @@ def run_config_only_checks(
     # Looked up on the module so a test can spy the call through `decoy_engine`.
     checks = decoy_engine.run_config_only_checks
     dump = validated if validated is not None else validated_dump(raw)
-    # Engine 0.28.24 has no `sources` here. The check goes when the pin moves past it.
-    if "sources" not in inspect.signature(checks).parameters:
-        return checks(dump, base_dir=base_dir)
     read = facts or facts_read_once(base_dir)
     return checks(dump, base_dir=base_dir, sources=read(dump))
 
