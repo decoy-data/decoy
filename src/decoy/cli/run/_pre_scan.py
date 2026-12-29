@@ -218,7 +218,9 @@ def _note_drift(ctx: RunContext) -> None:
 
 def block_written(ctx: RunContext) -> bool:
     """Whether the pipeline wrote a `pre_scan` block, so the check was asked for."""
-    return isinstance((ctx.config_dict or {}).get("pre_scan"), dict)
+    from decoy_engine.config import pre_scan_requested
+
+    return pre_scan_requested(ctx.config_dict or {})
 
 
 def run_pre_scan(ctx: RunContext) -> None:
