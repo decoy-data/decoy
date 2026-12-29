@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
+import json
 import re
 from pathlib import Path
 
@@ -25,6 +26,7 @@ def _snippets(heading: str) -> list[str]:
 def _run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rules: str, rows: list[dict[str, str]]
 ) -> list[dict[str, str]]:
+    tmp_path.mkdir(exist_ok=True)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("DECOY_MASK_SECRET", "ab" * 32)
     program = (
@@ -37,10 +39,11 @@ def _run(
         writer.writeheader()
         writer.writerows(rows)
     (tmp_path / "p.decoy").write_text(program, encoding="utf-8")
-    result = CliRunner().invoke(app, ["run", "p.decoy", "--mask-secret", "env:DECOY_MASK_SECRET"])
+    argv = ["run", "p.decoy", "--mask-secret", "env:DECOY_MASK_SECRET", "--json"]
+    result = CliRunner().invoke(app, argv)
     assert result.exit_code == 0, result.output
-    written = next(tmp_path.rglob("b.csv"))
-    with written.open(newline="", encoding="utf-8") as handle:
+    (written,) = json.loads(result.stdout)["outputs"]
+    with Path(written["path"]).open(newline="", encoding="utf-8") as handle:
         return list(csv.DictReader(handle))
 
 
@@ -66,9 +69,12 @@ def test_the_date_example(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
 def test_the_text_examples(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     plain, narrowed = _snippets("Options of `text_mask`")
     note = "ssn 123-45-6789 zip 60614 phone 312-555-0188 ok"
-    for rules in (plain, narrowed):
-        (out,) = _run(tmp_path, monkeypatch, rules, [{"note": note}])
-        masked = out["note"]
-        assert "[REDACTED]" in masked
+    masked = {}
+    for name, rules in (("plain", plain), ("narrowed", narrowed)):
+        (out,) = _run(tmp_path / name, monkeypatch, rules, [{"note": note}])
+        masked[name] = out["note"]
         for value in ("123-45-6789", "60614", "312-555-0188", "ssn", "zip", "phone"):
-            assert value not in masked
+            assert value not in masked[name]
+    # The narrowed rule writes the token for the SSN: only the phone number is left as digits.
+    assert len(re.findall(r"\d{3}-\d{2,3}-\d{4}", masked["narrowed"])) == 1
+    assert len(re.findall(r"\d{3}-\d{2,3}-\d{4}", masked["plain"])) == 2

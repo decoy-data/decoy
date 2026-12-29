@@ -188,11 +188,11 @@ the text between the values it finds.
 
 | Option | Values | Default |
 |---|---|---|
-| `detectors` | A list of the detector ids to look for, such as `["ssn", "email"]`. An unknown id is refused. | All of them |
+| `detectors` | A list of the 11 built-in ids to look for, such as `["ssn", "email"]`. An unknown id is refused. Choose names and places with `ner.entities`. | All 11 |
 | `per_detector_strategy` | A map from detector id to `redact` or `passthrough`. The `fpe` ids also take `fpe`, and `person_name` and `location` take `faker`. | As in the table above |
 | `unmatched_span_policy` | What happens to the other text: `"redact"` writes the token, `"replace_with_token"` writes `[UNMATCHED]`, `"passthrough"` keeps it | `"redact"` |
 | `token` | The text that replaces a redacted value | `"[REDACTED]"` |
-| `sub_floor_span` | What to write for a 5-digit ZIP, which is too short to encrypt: `"redact"` writes the token, `"synthetic"` writes another 5-digit number | none |
+| `sub_floor_span` | What to write for a 5-digit ZIP, which is too short to encrypt: `"redact"` writes the token, `"synthetic"` writes a made-up 5-digit number | none |
 | `ner` | `true`, `false`, or a map with `entities` (`person_name`, `location`) and `model` | off |
 
 In engine 0.28.24, set `sub_floor_span` when `us_zip` uses `fpe`, which is its default. Without it,
