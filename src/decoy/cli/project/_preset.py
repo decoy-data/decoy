@@ -17,7 +17,8 @@ from decoy.cli._sources import (
 from decoy.cli.exit_codes import EXIT_RUNTIME
 from decoy.cli.project._columns import UnsafeNameError, render_scaffold
 from decoy.cli.project._common import refuse
-from decoy.cli.project._scaffold import SOURCE_SUFFIXES, ScaffoldError
+from decoy.cli.project._init_errors import ScaffoldError
+from decoy.cli.project._scaffold import SOURCE_SUFFIXES
 from decoy.ui.output import OutputMode, OutputState
 from decoy.ui.theme import warn
 
