@@ -18,6 +18,7 @@ runner = CliRunner(env={"COLUMNS": "200"})
 
 BAD = "qa-not-a-date"
 BAD_2 = "qa-not-a-day"
+IN_FILE = "in the quarantine file that the config names"
 
 
 @pytest.fixture(autouse=True)
@@ -65,13 +66,11 @@ def _said(result: Result) -> str:
     return result.stdout + result.stderr
 
 
-def test_the_card_names_the_table_the_count_and_the_file() -> None:
+def test_the_card_says_the_count_and_names_no_place() -> None:
     _pipeline(ONE_BAD, ["v"])
     result = _run()
-    lines = [line.strip() for line in result.output.splitlines()]
-    (line,) = [line for line in lines if line.startswith("1 row set aside: ")]
-    assert Path(line.split(": ", 1)[1]).is_file() and line.endswith("q.jsonl"), result.output
-    assert BAD not in _said(result)
+    assert _line(result) == f"1 row set aside, {IN_FILE}"
+    assert "q.jsonl" not in result.output and BAD not in _said(result)
 
 
 def test_two_bad_columns_in_one_row_set_one_row_aside() -> None:
@@ -94,13 +93,10 @@ def test_json_and_the_evidence_file_carry_the_same_count() -> None:
     result = _run("--json", "--evidence-out", "ev.json", "--result", "r.json")
     (table,) = json.loads(result.stdout)["tables"]
     assert table["quarantined_rows"] == 1
-    assert Path(table["quarantine_file"]).name == "q.jsonl"
-    assert Path(table["quarantine_file"]).is_file()
     evidence = json.loads(Path("ev.json").read_text(encoding="utf-8"))
     (warning,) = [w for w in evidence["warnings"] if w["code"] == "rows_quarantined"]
-    # Written before the delivery is known: the count and no place.
     assert warning["detail"] == {"at": 0, "table": "t", "rows": 1}
-    assert "quarantine_file_state" not in table
+    assert not [key for key in table if key.startswith("quarantine_file")]
     assert [t["row_errors"] for t in json.loads(Path("r.json").read_text())["tables"]] == [1]
     for text in (_said(result), Path("ev.json").read_text(), Path("r.json").read_text()):
         assert BAD not in text
@@ -112,32 +108,20 @@ def test_report_show_and_render_show_the_count() -> None:
     _pipeline(ONE_BAD, ["v"])
     _run("--evidence-out", "ev.json")
     shown = runner.invoke(app, ["report", "show", "ev.json"])
-    assert "Set aside" in shown.output, shown.output
+    assert "Set aside" in shown.output and IN_FILE in shown.output, shown.output
     markdown = runner.invoke(
         app, ["report", "render", "ev.json", "--format", "markdown", "-o", "r.md"]
     )
     assert markdown.exit_code == 0, markdown.output
     text = Path("r.md").read_text(encoding="utf-8")
     assert "| Table | Rows | Set aside |" in text and "| t | 2 | 1 |" in text, text
+    assert IN_FILE in text
     html = runner.invoke(app, ["report", "render", "ev.json", "--format", "html", "-o", "r.html"])
     assert html.exit_code == 0, html.output
     page = Path("r.html").read_text(encoding="utf-8")
     assert "<th>Set aside</th>" in page and "<td>t</td><td>2</td><td>1</td>" in page
+    assert IN_FILE in page
     assert BAD not in shown.output + text + page
-
-
-def test_a_run_folder_names_the_file_where_it_lies() -> None:
-    assert runner.invoke(app, ["project", "new", "."]).exit_code == 0
-    folder = Path("pipelines/p")
-    folder.mkdir(parents=True)
-    _pipeline(ONE_BAD, ["v"])
-    Path("in.csv").rename(folder / "in.csv")
-    Path("p.yaml").rename(folder / "pipeline.yaml")
-    result = runner.invoke(app, ["run", "p", "--json"])
-    assert result.exit_code == 0, result.output
-    (table,) = json.loads(result.stdout)["tables"]
-    assert Path(table["quarantine_file"]).is_file()
-    assert Path(table["quarantine_file"]).parent == Path(table["path"]).parent
 
 
 def test_a_run_that_sets_nothing_aside_says_nothing_of_it() -> None:
@@ -181,24 +165,8 @@ def test_a_withheld_run_says_the_count_and_nothing_of_the_file(
 
     assert result.exit_code == EXIT_FINDINGS, result.output
     assert _line(result) == "1 row set aside"
-    assert "q.jsonl" not in result.output and "quarantine file" not in result.output
+    assert "q.jsonl" not in result.output and IN_FILE not in result.output
     assert BAD not in _said(result)
-
-
-def test_evidence_of_a_delivered_run_in_place_names_the_file(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _project(monkeypatch, ONE_BAD, pointer=False)
-    result = runner.invoke(app, ["run", "p", "--evidence-out", "ev.json"])
-    assert result.exit_code == 0, result.output
-    evidence = json.loads(Path("ev.json").read_text(encoding="utf-8"))
-    (warning,) = [w for w in evidence["warnings"] if w["code"] == "rows_quarantined"]
-    assert Path(warning["detail"]["path"]).name == "q.jsonl"
-    shown = runner.invoke(
-        app, ["report", "render", "ev.json", "--format", "markdown", "-o", "r.md"]
-    )
-    assert shown.exit_code == 0, shown.output
-    assert "| Table | Rows | Set aside | Quarantine file |" in Path("r.md").read_text()
 
 
 def test_a_failure_right_after_the_engine_returns_holds_the_count() -> None:
@@ -257,7 +225,6 @@ def test_an_uncertain_commit_says_the_count_and_nothing_of_the_file(
     assert "q.jsonl" not in card.output and "may exist" not in card.output, card.output
     payload = json.loads(document.stdout[document.stdout.index("{") :])
     assert payload["tables"][0]["quarantined_rows"] == 1
-    assert "quarantine_file" not in payload["tables"][0]
 
 
 def test_a_failure_after_publication_holds_the_count(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -276,24 +243,76 @@ def test_a_failure_after_publication_holds_the_count(monkeypatch: pytest.MonkeyP
     assert document["quarantine"] == [{"table": "t", "rows": 1}]
 
 
-def test_a_findings_run_names_the_file_below_the_output_folder() -> None:
-    """A fixed folder keeps its output when the check fails, and the card is restricted."""
+def test_a_findings_run_that_delivered_names_no_place() -> None:
+    """A fixed folder keeps its output when the check fails."""
     leaky = {"strategy": "truncate", "namespace": "code", "provider_config": {"length": 3}}
     _pipeline(
         f"v,code\n2020-01-02,AAAAA\n2020-01-03,AAA\n{BAD},BBBBB\n",
         ["v"],
         tables=[{"name": "t", "columns": [_shift("v"), {"name": "code", **leaky}]}],
-        quarantine={
-            "enabled": True,
-            "output_path": "review/bad/q.jsonl",
-            "triggers": ["format_error", "mask_error"],
-        },
     )
     args = ["run", "p.yaml", "--check-output-enforce", "--out-dir", "built"]
     result = runner.invoke(app, args)
     assert result.exit_code == EXIT_FINDINGS, result.output
-    assert Path("built/review/bad/q.jsonl").is_file()
-    assert "1 row set aside: review/bad/q.jsonl" in result.output, result.output
+    assert _line(result) == f"1 row set aside, {IN_FILE}"
+    assert "q.jsonl" not in result.output
+
+
+@pytest.mark.parametrize("flags", [[], ["--json"]], ids=["terminal", "json"])
+def test_a_delivery_that_delivers_nothing_still_says_the_count(
+    monkeypatch: pytest.MonkeyPatch, flags: list[str]
+) -> None:
+    from unittest import mock
+
+    from decoy_engine.publication import LocalPointerStore
+
+    _project(monkeypatch, ONE_BAD, pointer=True)
+    with mock.patch.object(LocalPointerStore, "replace_if", lambda *_a: "conflict"):
+        result = runner.invoke(app, ["run", "p", *flags])
+
+    assert result.exit_code == 3, result.output
+    assert "nothing was delivered" in _said(result), result.output
+    if flags:
+        document = json.loads(result.stdout[result.stdout.index("{") :])
+        assert document["quarantine"] == [{"table": "t", "rows": 1}]
+    else:
+        assert "rows set aside: t 1" in result.stderr.splitlines(), result.stderr
+
+
+def test_a_report_file_named_like_the_table_keeps_the_count() -> None:
+    _pipeline(ONE_BAD, ["v"])
+    _run("--evidence-out", "ev.json")
+    args = ["report", "render", "ev.json", "--format", "markdown", "-o", "t.md"]
+    assert runner.invoke(app, args).exit_code == 0
+    assert "| t | 2 | 1 |" in Path("t.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "detail",
+    [
+        {"at": 0, "table": "t", "rows": SECRET},
+        {"at": 0, "table": f"https://u:{SECRET}@host/x", "rows": 1},
+        {"at": 0, "table": "t", "rows": 1, "path": f"q.jsonl?token={SECRET}"},
+        {"at": 0, "table": "t", "rows": 1, "extra": SECRET},
+    ],
+    ids=["rows", "table", "path", "extra"],
+)
+def test_reports_print_only_the_checked_fields_of_the_warning(detail: dict) -> None:
+    _pipeline(ONE_BAD, ["v"])
+    _run("--evidence-out", "ev.json")
+    evidence = json.loads(Path("ev.json").read_text(encoding="utf-8"))
+    for warning in evidence["warnings"]:
+        warning.update(detail=detail, provider=SECRET, column=SECRET)
+    Path("bad.json").write_text(json.dumps(evidence), encoding="utf-8")
+    seen = [
+        _said(runner.invoke(app, ["report", "show", "bad.json", *extra]))
+        for extra in ([], ["--json"])
+    ]
+    for kind in ("markdown", "html"):
+        args = ["report", "render", "bad.json", "--format", kind, "-o", f"r.{kind}"]
+        assert runner.invoke(app, args).exit_code == 0
+        seen.append(Path(f"r.{kind}").read_text(encoding="utf-8"))
+    assert not [text for text in seen if SECRET in text], seen
 
 
 def _manifest(*details: dict, tables: tuple[str, ...] = ("a", "b")) -> dict:
@@ -317,8 +336,8 @@ def test_two_tables_that_display_alike_keep_their_own_counts() -> None:
     names = ["https://u:p@host/x", "https://v:q@host/x"]
     manifest = _manifest(tables=tuple(names))
     manifest["warnings"] = [
-        quarantine_warning(names, names[0], 1, None),
-        quarantine_warning(names, names[1], 7, None),
+        quarantine_warning(names, names[0], 1),
+        quarantine_warning(names, names[1], 7),
     ]
     text = render_markdown(manifest)
     assert [row[1:] for row in _count_rows(text)] == [["2", "1"], ["3", "7"]], text
@@ -362,4 +381,4 @@ def test_the_writer_refuses_a_count_that_is_no_row_count(rows: object) -> None:
     from decoy.cli.manifest import quarantine_warning
 
     with pytest.raises(ValueError):
-        quarantine_warning(["a"], "a", rows, None)  # type: ignore[arg-type]
+        quarantine_warning(["a"], "a", rows)  # type: ignore[arg-type]
