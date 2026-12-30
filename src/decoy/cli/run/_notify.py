@@ -255,6 +255,13 @@ def notify_end(
     )
 
 
+def _record_reasons(results: list, record: Callable[[str, str], None] | None) -> None:
+    """Each reason Decoy itself did not deliver for, as a warning of the run."""
+    for r in results:
+        if record is not None and r.reason is not None:
+            record(r.reason, f"notify {r.kind} did not deliver: {r.detail}")
+
+
 def _warn_outcomes(results: list, state) -> None:
     """One stderr line for each channel that did not deliver, and for a mail that went out
     unencrypted. The channel kind and fixed words only: the host is part of the target the user
@@ -326,10 +333,8 @@ def _dispatch_run_notifications(
             from_addr=os.environ.get("DECOY_NOTIFY_SMTP_FROM") or None,
         )
         results = dispatch(event, channels, webhook_secret=webhook_secret, smtp=smtp)
+        _record_reasons(results, record)
         _warn_outcomes(results, state)
-        for r in results:
-            if record is not None and r.reason is not None:
-                record(r.reason, f"notify {r.kind} did not deliver: {r.detail}")
         entries: list[dict] = []
         for r in results:
             entry = {"kind": r.kind, "delivered": r.delivered}
