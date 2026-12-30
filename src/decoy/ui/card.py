@@ -66,8 +66,12 @@ def print_next(console: Console, text: str) -> None:
     console.print(hint("Next:"), code(text), soft_wrap=True)
 
 
-# No path is ever said: the config is where the reader looks it up.
-QUARANTINE_FILE_TEXT = "in the quarantine file that the config names"
+def set_aside_sentence(table: str, rows: int) -> str:
+    """The one sentence for the rows a quarantine took. `table` is `table NAME`, or `table N`
+    for a place with no name. It says nothing of where the rows are."""
+    noun, verb = ("row", "was") if rows == 1 else ("rows", "were")
+    were = "is" if rows == 1 else "are"
+    return f"{rows} {noun} of {table} {verb} set aside and {were} not in the output."
 
 
 def render_table_lines(state: OutputState, table_records: list[dict[str, Any]]) -> None:
@@ -80,11 +84,9 @@ def render_table_lines(state: OutputState, table_records: list[dict[str, Any]]) 
         count = "rows n/a" if rows is None else f"{rows} rows"
         where = "no file" if rec.get("path") is None else str(rec["path"])
         lines = [f"  {rec.get('name', '?')}  {count}  {where}"]
-        aside = rec.get("quarantined_rows")
-        if aside:
-            noun = "row" if aside == 1 else "rows"
-            where = f", {QUARANTINE_FILE_TEXT}" if rec.get("quarantine_kept") else ""
-            lines.append(f"    {aside} {noun} set aside{where}")
+        if aside := rec.get("quarantined_rows"):
+            name = f"table {rec.get('name', '?')}"
+            lines.append(f"    {set_aside_sentence(name, aside)}")
         # Names and paths come from the config: print them as plain text, never folded.
         for line in lines:
             state.console.print(line, markup=False, highlight=False, soft_wrap=True)

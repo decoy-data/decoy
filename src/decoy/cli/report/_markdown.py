@@ -107,11 +107,11 @@ def _markdown_document(manifest: DisplayCopy) -> str:
         lines.append("")
 
     # --- Row Counts ---
-    columns, counted, note = row_count_table(manifest)
+    columns, counted, said = row_count_table(manifest)
     if counted:
         lines += ["## Row Counts", "", f"| {' | '.join(columns)} |", "|---" * len(columns) + "|"]
         lines += [f"| {' | '.join(map(str, row))} |" for row in counted]
-        lines += ["", note, ""] if note else [""]
+        lines += ["", *said, ""] if said else [""]
 
     # --- Masking Strategies ---
     if strategies_list:

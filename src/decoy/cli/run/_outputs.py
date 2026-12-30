@@ -21,10 +21,10 @@ from decoy.cli.io import Ledger, PublishedOutput
 from decoy.cli.manifest import ROWS_QUARANTINED
 from decoy.cli.run._context import (
     RunContext,
-    sample_discarded,
     shown_published,
 )
 from decoy.ui import records
+from decoy.ui.card import set_aside_sentence
 from decoy.ui.output import (
     Classified,
     ErrorContext,
@@ -174,13 +174,6 @@ def rows_set_aside(config: Mapping[str, Any], execution: _Finished) -> dict[str,
     return {table: len(found) for table, found in rows.items() if found}
 
 
-def quarantine_kept(ctx: RunContext) -> bool:
-    """Whether the quarantine file of this run is where the config says: only after a delivery
-    that fully succeeded."""
-    sink = ctx._sink
-    return sink is not None and sink.confirmed and not sink.withheld and not sample_discarded(ctx)
-
-
 def _counted(ctx: RunContext) -> list[tuple[str, int]]:
     """The rows set aside per table; none for a context that never ran the engine."""
     return list(getattr(ctx, "_set_aside", {}).items())
@@ -207,8 +200,9 @@ def set_aside_line(ctx: RunContext) -> str | None:
     """The one terminal line of those counts, for a run that ends in an error."""
     if not (counts := _counted(ctx)):
         return None
-    said = ", ".join(f"{restricted_table_name(table)} {rows}" for table, rows in counts)
-    return f"rows set aside: {said}"
+    return " ".join(
+        set_aside_sentence(f"table {restricted_table_name(table)}", rows) for table, rows in counts
+    )
 
 
 def restricted_table_name(table: str) -> str:

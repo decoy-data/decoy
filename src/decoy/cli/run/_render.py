@@ -23,7 +23,6 @@ from decoy.cli.run._outputs import (
     output_withheld,
     outputs_in_folder,
     published_members,
-    quarantine_kept,
     restricted_entry,
     restricted_table_name,
     seed_warnings,
@@ -111,12 +110,8 @@ def _where_written(ctx: RunContext, disclosure: Disclosure) -> dict:
 def _with_set_aside(ctx: RunContext, records: list[dict]) -> list[dict]:
     """`records` with the rows each table set aside. Unchanged when it set none aside."""
     aside = ctx._set_aside
-    # A key of the terminal lines only: the `--json` record holds the count.
-    said = ctx.state.mode is not OutputMode.json and quarantine_kept(ctx)
-    kept = {"quarantine_kept": True} if said else {}
     return [
-        {**r, "quarantined_rows": aside[r["name"]], **kept} if r["name"] in aside else r
-        for r in records
+        {**r, "quarantined_rows": aside[r["name"]]} if r["name"] in aside else r for r in records
     ]
 
 
