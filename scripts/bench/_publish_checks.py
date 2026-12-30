@@ -12,8 +12,9 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable, Mapping, Sequence
-from typing import Any
+from typing import Any, get_args
 
+from decoy_engine.run_result import NativeRoute, RunResult
 from scripts.bench import _limits, scenarios
 
 UNUSABLE = "attempt record unusable"
@@ -95,8 +96,16 @@ def timed_run(run: object, scenario: str) -> dict:
     }  # fmt: skip
 
 
-_EXECUTION_MODES = ("full_frame", "sequential", "out_of_core", "chunked", "other")
-_NATIVE_STATES = ("pandas", "native", "unified_slice")
+def _words(annotation: object) -> tuple[str, ...]:
+    """Every string of a `Literal`, also when it is optional."""
+    found = [a for a in get_args(annotation) if a is not type(None)]
+    return tuple(w for a in found for w in ((a,) if isinstance(a, str) else _words(a)))
+
+
+# The words the engine writes, read from its result model, so none is copied here.
+_ROUTE: Any = RunResult.model_fields["route"].annotation
+_EXECUTION_MODES = _words(_ROUTE.model_fields["execution_mode"].annotation)
+_NATIVE_STATES = _words(NativeRoute.model_fields["state"].annotation)
 _SAFE_REF = re.compile(r"[a-z][a-z0-9_.]{0,63}")
 
 

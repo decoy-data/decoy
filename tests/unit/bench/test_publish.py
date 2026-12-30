@@ -380,29 +380,6 @@ def test_a_folder_whose_key_is_not_in_the_manifest_is_refused(tmp_path):
     assert "other" not in str(raised.value)
 
 
-def test_published_is_refused_when_a_headline_cell_is_not_measured(tmp_path):
-    cell = ("MASK", M1, "Medium", H)
-    manifest = make_manifest(tmp_path, [cell])
-    put(tmp_path, manifest, cell)
-    with pytest.raises(pub.Refused, match="headline"):
-        publish(tmp_path, manifest, require_published=True)
-
-
-def test_published_is_derived_from_the_headline_rule(tmp_path):
-    cells = [
-        (s, z, c, f"h-{c}") for s in ("MASK", "GENERATE") for z in (M1, M10)
-        for c in ("Medium", "Laptop")
-    ]  # fmt: skip
-    manifest = make_manifest(tmp_path, cells)
-    for cell in cells:
-        put(tmp_path, manifest, cell)
-    doc = publish(tmp_path, manifest, require_published=True)
-    assert doc["status"] == "published"
-    assert sum(c["state"] == "measured" for c in doc["cells"]) == 8
-    edit(tmp_path, cells[0], lambda d: d.update(state="timeout", reason="did not finish in 2 h"))
-    assert publish(tmp_path, manifest)["status"] == "placeholder"
-
-
 def test_the_key_and_the_marker_never_reach_the_site_file(tmp_path):
     cell = ("MASK", M1, "Medium", H)
     manifest = make_manifest(tmp_path, [cell])
@@ -693,7 +670,7 @@ def test_an_unreadable_manifest_or_a_bad_commit_is_refused(tmp_path, capsys):
     capsys.readouterr()
 
 
-def test_require_published_exits_1_when_the_headline_rule_fails(tmp_path):
+def test_require_published_exits_1_when_the_small_set_is_not_measured(tmp_path):
     golden_campaign(tmp_path)
     out = tmp_path / "p.json"
     code = pub.main(
@@ -864,26 +841,6 @@ def test_a_generate_input_list_with_a_null_entry_is_unusable(tmp_path):
 
 
 # --- S5b: the 64 GiB class is gone ---------------------------------------------------------------
-
-
-def test_the_headline_holds_on_medium_and_laptop_without_small(tmp_path):
-    cells = [
-        (s, z, c, f"h-{c}")
-        for s in ("MASK", "GENERATE")
-        for z in (M1, M10)
-        for c in ("Medium", "Laptop")
-    ]
-    manifest = make_manifest(tmp_path, cells)
-    for cell in cells:
-        put(tmp_path, manifest, cell)
-    doc = publish(tmp_path, manifest)
-    assert pub.headline_holds(doc["cells"]) is True
-    without = [
-        c
-        for c in doc["cells"]
-        if (c["scenario"], c["class"], c["rows_per_table"]) != ("GENERATE", "Laptop", 10_000_000)
-    ]
-    assert pub.headline_holds(without) is False
 
 
 def test_a_manifest_cell_of_the_retired_class_is_refused(tmp_path):

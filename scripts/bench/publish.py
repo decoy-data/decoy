@@ -11,7 +11,8 @@ the manifest, exactly five timed invocations succeeded with every required check
 route and the delivered rows are the same over the five, and the displayed coordinate holds.
 Anything else is a cell state with a reason and never stops the publisher. Only a campaign-level
 fault refuses (exit 1): a provisional attempt in release mode, an attempt on another candidate, an
-attempt folder the manifest does not list, or `--require-published` when the headline rule fails.
+attempt folder the manifest does not list, or `--require-published` when a required
+job of the small set is not measured.
 
 Output text is fixed. A reason read from a record is published only when it matches a known shape
 (`safe_reason`), so no source value, key or marker passes from a record into the file.
@@ -25,13 +26,14 @@ import os
 import re
 import sys
 import tempfile
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from packaging_tools import candidate as cand
-from scripts.bench import _attempt, _limits, _release, fixtures, scenarios, supervise
+from scripts.bench import _attempt, _limits, _release, calibrate, fixtures, scenarios, supervise
 from scripts.bench._publish_checks import (
     PREFLIGHT,
     UNUSABLE,
@@ -51,12 +53,13 @@ MEMORY_LABEL = (
     f"highest sampled RSS of the process tree, 100 ms, highest of {scenarios.TIMED_RUNS} timed runs"
 )
 BYTES_LABEL = "from the median run"
-REPEAT_SCENARIO, REPEAT_BASE, REPEAT_SIZE = "MASK-REPEAT", "MASK", "1M"
 REPEAT_TOLERANCE_PERCENT = 10  # the repeat median may differ from the MASK median by at most this
-HEADLINE_SCENARIOS, HEADLINE_SIZES = ("MASK", "GENERATE"), ("1M", "10M")
-HEADLINE_CLASSES = ("Medium", "Laptop")
 EXIT_REFUSED, EXIT_USAGE = 1, 2
 DIFFERS = "fixture or pipeline differs from the manifest"
+NOT_THE_CLASS = "machine facts differ from the class"
+SHARED_ID = "invocation id is shared with another attempt"
+# Files that are evidence. `--out` never replaces one.
+RECORD_FILES = (_attempt.STARTED, _attempt.ATTEMPT, _attempt.COMMANDS, calibrate.RECORD_NAME)
 _COMMIT = re.compile(r"[0-9a-f]{40}")
 
 
@@ -208,6 +211,8 @@ def _attempt_cell(doc: Mapping[str, Any], key: Sequence[str], base: dict, c: _Ca
     scenario = key[0]
     state, reason = doc["state"], doc.get("reason")
     if state == "ok":
+        if not _limits.record_fits_class(scenarios.CLASSES[key[2]], doc.get("host")):
+            raise Unqualified(NOT_THE_CLASS)
         return _measured(doc, key, base, c)
     if state == "timeout":
         return {**base, "state": "timeout", "reason": "Did not finish in 2 h"}
@@ -229,8 +234,32 @@ def _capacity_codes() -> frozenset[str]:
     return supervise.default_capacity_codes()
 
 
-def _cell(key: tuple[str, str, str, str], c: _Campaign) -> tuple[dict, Mapping[str, Any] | None]:
-    """The cell for one manifest key, and the host block of its attempt when it has one."""
+def _invocation_ids(doc: Mapping[str, Any]) -> frozenset[str]:
+    runs = doc.get("invocations")
+    ids = (
+        (r.get("invocation_id") for r in runs if isinstance(r, dict))
+        if isinstance(runs, list)
+        else ()
+    )
+    return frozenset(i for i in ids if isinstance(i, str) and i)
+
+
+def _refuse_shared_ids(cells: Sequence[dict], ids: Sequence[frozenset[str]]) -> list[dict]:
+    """A run counts once in the campaign: two attempts that name one id are both not measured."""
+    seen = Counter(i for found in ids for i in found)
+    keep = ("scenario", "rows_per_table", "class", "host", "note")
+    return [
+        {**{k: x[k] for k in keep}, "state": "not_measured", "reason": SHARED_ID}
+        if x["state"] == "measured" and any(seen[i] > 1 for i in found)
+        else x
+        for x, found in zip(cells, ids, strict=True)
+    ]
+
+
+def _cell(
+    key: tuple[str, str, str, str], c: _Campaign
+) -> tuple[dict, Mapping[str, Any] | None, frozenset[str]]:
+    """The cell for one manifest key, and the host block and invocation ids of its attempt."""
     scenario, size, cls, host = key
     base = {
         "scenario": scenario, "rows_per_table": scenarios.SIZES[size], "class": cls, "host": host,
@@ -243,9 +272,9 @@ def _cell(key: tuple[str, str, str, str], c: _Campaign) -> tuple[dict, Mapping[s
     folder = _attempt.cell_folder(c.records, where)
     stub = {**base, "state": "not_measured"}
     if not (folder / _attempt.STARTED).is_file():
-        return {**stub, "reason": "not run"}, None
+        return {**stub, "reason": "not run"}, None, frozenset()
     if not (folder / _attempt.ATTEMPT).exists():
-        return {**stub, "reason": "attempt interrupted"}, None
+        return {**stub, "reason": "attempt interrupted"}, None, frozenset()
     doc = _read_json(folder / _attempt.ATTEMPT)
     want_cell = {
         "campaign": c.manifest.campaign,
@@ -261,13 +290,14 @@ def _cell(key: tuple[str, str, str, str], c: _Campaign) -> tuple[dict, Mapping[s
         or any(doc["cell"].get(k) != v for k, v in want_cell.items())
         or not isinstance(doc.get("state"), str)
     ):  # fmt: skip
-        return {**stub, "reason": UNUSABLE}, None
+        return {**stub, "reason": UNUSABLE}, None, frozenset()
     _check_campaign(doc, c)
     host_block = doc.get("host") if isinstance(doc.get("host"), dict) else None
+    ids = _invocation_ids(doc)
     try:
-        return _attempt_cell(doc, key, base, c), host_block
+        return _attempt_cell(doc, key, base, c), host_block, ids
     except Unqualified as why:
-        return {**stub, "reason": str(why)}, host_block
+        return {**stub, "reason": str(why)}, host_block, ids
 
 
 # --- repeatability, classes, scenarios -----------------------------------------------------------
@@ -283,11 +313,11 @@ def _median_ns(cells: Mapping[tuple, dict], key: tuple) -> int | None:
 def _repeatability(cells: Sequence[dict]) -> dict[str, str]:
     """`passed`, `failed` or `not_shown` per host. A host passes only when every class it ran does."""
     index = {(x["scenario"], x["rows_per_table"], x["class"], x["host"]): x for x in cells}
-    size = scenarios.SIZES[REPEAT_SIZE]
+    size = scenarios.SIZES[scenarios.REPEAT_SIZE]
     outcomes: dict[str, set[str]] = {}
     for cls, host in sorted({(x["class"], x["host"]) for x in cells}):
-        base = _median_ns(index, (REPEAT_BASE, size, cls, host))
-        repeat = _median_ns(index, (REPEAT_SCENARIO, size, cls, host))
+        base = _median_ns(index, (scenarios.REPEAT_BASE, size, cls, host))
+        repeat = _median_ns(index, (scenarios.REPEAT_SCENARIO, size, cls, host))
         if base is None or repeat is None:
             result = "not_shown"
         else:
@@ -365,17 +395,24 @@ def _scenario_block(name: str) -> dict:
 
 
 def headline_holds(cells: Sequence[dict]) -> bool:
-    """MASK and GENERATE measured at 1M and 10M on Medium and Laptop, on every listed host."""
-    for s in HEADLINE_SCENARIOS:
-        for z in HEADLINE_SIZES:
-            for k in HEADLINE_CLASSES:
-                listed = [
-                    x for x in cells
-                    if (x["scenario"], x["rows_per_table"], x["class"]) == (s, scenarios.SIZES[z], k)
-                ]  # fmt: skip
-                # Every host the manifest lists for the coordinate, so one host cannot hide another.
-                if not listed or any(x["state"] != "measured" for x in listed):
-                    return False
+    """What the site can read: one cell for each place of the small set, and every required job
+    measured. An optional job may be in any state: a run that did not finish is a result too.
+
+    No coordinate may be listed twice, because the page has one place for it.
+    """
+    places = Counter((x["scenario"], x["rows_per_table"], x["class"]) for x in cells)
+    if any(n > 1 for n in places.values()):
+        return False
+    measured = {
+        (x["scenario"], x["rows_per_table"], x["class"]) for x in cells if x["state"] == "measured"
+    }
+    for s, z in scenarios.SMALL_SET:
+        for k in scenarios.SMALL_SET_CLASSES:
+            place = (s, scenarios.SIZES[z], k)
+            if places[place] != 1 or (
+                (s, z) not in scenarios.OPTIONAL_JOBS and place not in measured
+            ):
+                return False
     return True
 
 
@@ -385,7 +422,9 @@ def headline_holds(cells: Sequence[dict]) -> bool:
 def _check_listed(manifest: _release.Manifest, records: Path) -> None:
     root = records / manifest.campaign
     for path in sorted(root.glob("*/*/*/*")) if root.is_dir() else ():
-        if path.is_dir() and tuple(path.relative_to(root).parts) not in manifest.cells:
+        parts = tuple(path.relative_to(root).parts)
+        # `calibrate.py` writes its records beside the cells, at the same depth.
+        if path.is_dir() and parts[0] != calibrate.FOLDER and parts not in manifest.cells:
             raise Refused("attempt folder not in the manifest")
 
 
@@ -406,16 +445,19 @@ def publish(
     c = _Campaign(manifest, records, commit, provisional)
     hosts: dict[tuple[str, str], Mapping[str, Any] | None] = {}
     cells = []
+    ids = []
     for key in sorted(manifest.cells, key=_order):
-        cell, block = _cell(key, c)
+        cell, block, found = _cell(key, c)
         cells.append(cell)
+        ids.append(found)
         if (key[2], key[3]) not in hosts or hosts[(key[2], key[3])] is None:
             hosts[(key[2], key[3])] = block
+    cells = _refuse_shared_ids(cells, ids)
     repeat = _repeatability(cells)
     cells = _apply_repeatability(cells, repeat)
     published = headline_holds(cells) and not provisional
     if require_published and not published:
-        raise Refused("published asked for but the headline rule does not hold")
+        raise Refused("published asked for but the small set is not all measured")
     doc: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "generated_by": GENERATED_BY,
@@ -453,6 +495,15 @@ def _write(path: Path, data: bytes) -> None:
         raise
 
 
+def _is_evidence(out: Path, campaign: Path, records: Path) -> bool:
+    """True when writing `out` would replace the manifest or a record. The write replaces the
+    directory entry, so the folder is resolved and the name is kept."""
+    target = out.parent.resolve() / out.name
+    if target in (campaign.resolve(), campaign.parent.resolve() / campaign.name):
+        return True
+    return target.name in RECORD_FILES and target.is_relative_to(records.resolve())
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="scripts.bench.publish", description=__doc__)
     parser.add_argument("--campaign", required=True, type=Path, help="the campaign manifest")
@@ -476,6 +527,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     commit = args.evidence_commit
     if not isinstance(commit, str) or _COMMIT.fullmatch(commit) is None:
         return _fail("--evidence-commit must be 40 lowercase hex characters", EXIT_USAGE)
+    if args.out is not None and _is_evidence(args.out, args.campaign, args.records):
+        return _fail("refused: --out names the manifest or a record")
     try:
         manifest = _release.read_manifest(args.campaign)
     except _release.ManifestRefused as refusal:

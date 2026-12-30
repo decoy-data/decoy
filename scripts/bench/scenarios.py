@@ -173,6 +173,15 @@ _MASK_ORDERS = (
     '  mask orders from parquet("@SRC@/orders.parquet") '
     'to parquet("@OUT@/orders.parquet") {\n' + _ORDER_RULES + "  }\n"
 )
+# The ids of a large fixture run to six digits, which the scan before the run reads as medical
+# record numbers. They are a key the run keeps, so the scenario confirms the column with the entry
+# `decoy validate` prints, as a user would. With no detectors and no `integrity`, the statement adds
+# no check after the run.
+_SCAN_CONFIRMED = (
+    "  scan before(regex)\n"
+    "  scan after(dismissed: [{table: customers, column: customer_id, detector_id: mrn, "
+    "source: regex, strategy: passthrough}])\n"
+)
 _SUBSET = """\
   subset {
     start customers sample 10% by customer_id
@@ -235,7 +244,7 @@ SCENARIOS: dict[str, Scenario] = {
             ("1M", "10M", "100M"),
             ("customers",),
             ("customers",),
-            _pipeline("perf_mask_scan", "  scan before(regex)\n", _MASK_CUSTOMERS),
+            _pipeline("perf_mask_scan", _SCAN_CONFIRMED, _MASK_CUSTOMERS),
         ),
         Scenario(
             "SUBSET-MASK",
@@ -264,6 +273,20 @@ SCENARIOS: dict[str, Scenario] = {
         ),
     )
 }
+# The jobs of the published performance table, as (scenario, size), each on every class of
+# `SMALL_SET_CLASSES`. The 100M run is optional: `publish.py` marks a file published without it.
+SMALL_SET: tuple[tuple[str, str], ...] = (
+    ("MASK", "1M"),
+    ("MASK", "10M"),
+    ("MASK", "100M"),
+    ("MASK-SCAN", "10M"),
+    ("GENERATE", "10M"),
+    ("SUBSET-MASK", "10M"),
+)
+SMALL_SET_CLASSES: tuple[str, ...] = ("Small", "Medium")
+OPTIONAL_JOBS: frozenset[tuple[str, str]] = frozenset({("MASK", "100M")})
+# The repeatability job: run last on each host and compared with the same job of `REPEAT_BASE`.
+REPEAT_SCENARIO, REPEAT_BASE, REPEAT_SIZE = "MASK-REPEAT", "MASK", "1M"
 # MASK-CSV (question Q5) is not defined here: it needs a CSV fixture writer and typed
 # CSV guards, and the owner has not decided whether V1 keeps it.
 
@@ -385,6 +408,15 @@ REQUIRED_CHECKS: dict[str, tuple[str, ...]] = {
 # Frozen from the 1k run (PRE-SCAN-RUN C1).
 PRE_SCAN_CHECK_ID = "pre_scan"
 PRE_SCAN_PASSED_COUNT: int | None = 2
+
+
+def pre_scan_passed_count(rows: int) -> int | None:
+    """The pass count of MASK-SCAN at `rows`. The confirmed key counts as one more pass once its
+    ids are long enough for the scan to flag it (four characters), so not on the 1k fixture."""
+    if PRE_SCAN_PASSED_COUNT is None:
+        return None
+    return PRE_SCAN_PASSED_COUNT + (rows > SIZES["1k"])
+
 
 # --- subset ---------------------------------------------------------------------------------
 

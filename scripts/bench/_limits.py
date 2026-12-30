@@ -18,6 +18,8 @@ so an unknown container runtime fails without being named.
    0, no ancestor caps memory below the class, no `memory.high` or `cpu.max` quota anywhere, and
    no `RLIMIT_*` has a finite soft limit except the named ones that are finite on a default host.
    The child inherits all of it.
+   The CPUs come from `taskset` inside the scope: a user scope on the pinned host has no cpuset
+   controller, so `AllowedCPUs` changes nothing there.
 
 Then the bundle values: the engine's public `resolve_conservative_ooc_budget_bytes()` and
 `detect_usable_cpus()` run in the installed bundle's Python under the child's environment, so the
@@ -458,6 +460,24 @@ def host_block(facts: HostFacts, bundle: BundleValues | None) -> dict[str, objec
         "resolver_budget_bytes": bundle.budget_bytes if bundle else None,
         "bundle_cpus": bundle.cpus if bundle else None,
     }
+
+
+def record_fits_class(cls: scenarios.MachineClass, block: object) -> bool:
+    """True when a recorded `host` block shows the class: its processors and, on Linux, the scope's
+    memory limit with no swap; on the Mac, the installed memory."""
+    if (
+        not isinstance(block, dict)
+        or type(block.get("cpus")) is not int
+        or block["cpus"] != cls.cpus
+    ):
+        return False
+    if cls.name == "Laptop":
+        return block.get("platform") == "darwin" and block.get("mem_bytes") == LAPTOP_HW_MEMSIZE
+    return (
+        block.get("platform") == "linux"
+        and block.get("memory_limit_bytes") == cls.nominal_bytes
+        and block.get("swap_max") == "0"
+    )
 
 
 def class_check(

@@ -297,7 +297,7 @@ def pre_scan(s: _Session) -> bool:
     asked = _scan_policy(s.context.pipeline.read_text(encoding="utf-8"))
     if asked is None or asked != _scan_policy(s.scenario.body):
         return False
-    expected = scenarios.PRE_SCAN_PASSED_COUNT
+    expected = scenarios.pre_scan_passed_count(s.context.rows)
     found = {c.get("id"): c for c in s.doc.get("checks", ())}.get(scenarios.PRE_SCAN_CHECK_ID)
     if expected is None or found is None:
         return False
