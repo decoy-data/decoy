@@ -36,6 +36,17 @@ def test_one_column_holding_a_separator_warns_once(command: str, sep: str, setti
 
 
 @pytest.mark.parametrize(
+    ("text", "seen"),
+    [("id,note\n1,a\n", "a comma"), ("id;note\n1;a\n", "';'")],
+)
+def test_a_tsv_warns_about_the_separator_it_does_not_use(text: str, seen: str) -> None:
+    Path("t.tsv").write_text(text, encoding="utf-8")
+    result = runner.invoke(app, ["scan", "t.tsv", "--has-header"])
+    assert result.exit_code == 0, result.output
+    assert f"holds {seen}" in result.stderr and "not by tabs" in result.stderr
+
+
+@pytest.mark.parametrize(
     ("name", "text"),
     [
         ("one.csv", "note\na;b\n"),
@@ -46,5 +57,13 @@ def test_one_column_holding_a_separator_warns_once(command: str, sep: str, setti
 def test_an_ordinary_file_does_not_warn(name: str, text: str) -> None:
     Path(name).write_text(text, encoding="utf-8")
     result = runner.invoke(app, ["scan", name, "--has-header"])
+    assert result.exit_code == 0, result.output
+    assert "separated" not in result.stderr
+
+
+def test_a_name_the_user_typed_is_not_judged() -> None:
+    Path("n.csv").write_text("1\n2\n", encoding="utf-8")
+    args = ["scan", "n.csv", "--no-header", "--column-names", "gross|net"]
+    result = runner.invoke(app, args)
     assert result.exit_code == 0, result.output
     assert "separated" not in result.stderr

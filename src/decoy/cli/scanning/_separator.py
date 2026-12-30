@@ -13,29 +13,37 @@ from typing import Any
 from decoy.ui.output import OutputMode, OutputState
 from decoy.ui.theme import warn
 
-# character: (how it is named, what to do instead of saving the file with commas)
+# character: (as a header holds it, as a file is separated by it, the setting that reads it)
 _SEPARATORS = {
-    ";": ("';'", 'set delimiter: ";"'),
-    "\t": ("a tab", 'name it .tsv, or set delimiter: "\\t"'),
-    "|": ("'|'", 'set delimiter: "|"'),
+    ",": ("a comma", "commas", 'name it .csv, or set delimiter: ","'),
+    ";": ("';'", "semicolons", 'set delimiter: ";"'),
+    "\t": ("a tab", "tabs", 'name it .tsv, or set delimiter: "\\t"'),
+    "|": ("'|'", "pipes", 'set delimiter: "|"'),
 }
 
 
 def separator_warnings(core: Mapping[str, Any]) -> list[str]:
-    """One line per delimited table of the scan whose only column name holds a separator."""
+    """One line per CSV table whose header line reads as one name that holds a separator.
+
+    Only a header of the file is judged: with `has_header: false` the names are the user's own.
+    """
     lines = []
     for table in core["tables"]:
-        if table["descriptor"].get("format") != "csv" or len(table["fields"]) != 1:
+        source = table["descriptor"]
+        headed = source.get("format") == "csv" and source.get("has_header") is not False
+        if not headed or len(table["fields"]) != 1:
             continue
+        used = str(source.get("delimiter") or ",")
         name = str(table["fields"][0]["name"])
-        found = next((c for c in _SEPARATORS if c in name), None)
-        if found is None:
+        found = next((c for c in _SEPARATORS if c != used and c in name), None)
+        if found is None or used not in _SEPARATORS:
             continue
-        shown, setting = _SEPARATORS[found]
+        held, others, setting = _SEPARATORS[found]
+        expected = _SEPARATORS[used][1]
         lines.append(
-            f"table {table['name']!r}: its one column name holds {shown}, so the file may be "
-            f"separated by {shown} and not by commas. Only that one column was checked. Save the "
-            f"file with commas, or {setting} on its source in the pipeline."
+            f"table {table['name']!r}: its one column name holds {held}, so the file may be "
+            f"separated by {others} and not by {expected}. Only that one column was checked. Save "
+            f"the file with {expected}, or {setting} on its source in the pipeline."
         )
     return lines
 
