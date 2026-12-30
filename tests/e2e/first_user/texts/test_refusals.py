@@ -122,7 +122,11 @@ def test_fit_takes_a_column_named_like_a_header_flag() -> None:
 # first part reads as a port, so no name on its own looks like a credential.
 @pytest.mark.parametrize(
     "names",
-    [f"https://user:12345,{SECRET}@example.org", f"id,https://user:12345,67,{SECRET}@example.org"],
+    [
+        f"https://user:12345,{SECRET}@example.org",
+        f"id,https://user:12345,67,{SECRET}@example.org",
+        f"//user:12345,{SECRET}@example.org",
+    ],
 )
 def test_a_password_split_by_commas_is_refused(names: str) -> None:
     args = ["scan", "n.csv", "--no-header", "--column-names", names]
@@ -148,7 +152,8 @@ def test_valid_names_pass_on_every_route(names: list[str]) -> None:
     scanned = runner.invoke(app, ["scan", *flags, "-o", "s.json"])
     assert scanned.exit_code == 0, scanned.output
     made = runner.invoke(app, ["init", *flags, "-o", "p.yaml"])
-    assert "URL with credentials" not in made.output + made.stderr, made.output
+    assert made.exit_code == 0, made.output + made.stderr
+    assert Path("p.yaml").exists()
     core = decoy.scan("two.csv", has_header=False, column_names=names)
     assert [f["name"] for f in core["tables"][0]["fields"]] == names
 
