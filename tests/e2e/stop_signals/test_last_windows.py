@@ -169,6 +169,7 @@ def test_tokenize_ends_its_clean_up_after_a_failure_that_a_stop_arrives_in(proje
     running.held("undo")
 
     running.signal(signal.SIGTERM)
+    running.let_go()
 
     assert running.wait() == 143, running.err
     assert not (project.root / "vault.db").exists()
