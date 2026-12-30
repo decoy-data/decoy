@@ -31,7 +31,7 @@ from decoy.cli.run._pre_scan import PreScanVerdictView, block_written, pre_scan_
 from decoy.cli.run._result_file import store_record
 from decoy.ui import checks as check_results
 from decoy.ui import records
-from decoy.ui.card import render_card
+from decoy.ui.card import render_card, render_table_lines
 from decoy.ui.output import OutputMode
 from decoy.ui.summary import (
     draw_fact,
@@ -41,7 +41,6 @@ from decoy.ui.summary import (
     render_fidelity,
     render_generated_fidelity_pointer,
     render_post_validation,
-    render_table_lines,
     render_warnings,
     warning_records,
 )
@@ -108,10 +107,18 @@ def _where_written(ctx: RunContext, disclosure: Disclosure) -> dict:
     return {**published_members(ctx), **described}
 
 
+def _with_set_aside(ctx: RunContext, records: list[dict]) -> list[dict]:
+    """`records` with the rows each table set aside. Unchanged when it set none aside."""
+    aside = ctx._set_aside
+    return [
+        {**r, "quarantined_rows": aside[r["name"]]} if r["name"] in aside else r for r in records
+    ]
+
+
 def _tables(ctx: RunContext, disclosure: Disclosure) -> list[dict]:
     """The table records both renderers show. A restricted run shows each table and path as its
     one output entry does (`restricted_entry`), and a table with no file by its restricted name."""
-    tables = _deliver.shown_tables(ctx)
+    tables = _with_set_aside(ctx, _deliver.shown_tables(ctx))
     if disclosure is Disclosure.ORDINARY:
         return tables
     shown = []

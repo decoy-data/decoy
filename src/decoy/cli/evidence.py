@@ -29,8 +29,7 @@ change. `report diff` refuses an entry without `format` (written by an older CLI
 `target_format_unrecorded`; it applies no suffix rule, because the old writer put CSV bytes into
 a `.pq` path. `manifest_hash` covers the new keys on new manifests; old manifests verify unchanged.
 
-Path base (additive to cli-local-1)
------------------------------------
+Path base (additive to cli-local-1):
 A run in a project with a `decoy.yaml` marker records `path_base: "project"` and writes every
 path inside the project relative to its root (POSIX); paths outside it are absolute. A run with
 no marker records absolute paths and no `path_base`. A stored path becomes a file path only in
@@ -82,6 +81,7 @@ from decoy.cli.manifest import (
     ManifestError,
     malformed_error,
     outside_project_error,
+    with_set_aside,
 )
 from decoy.cli.manifest import manifest_refusal as manifest_refusal
 from decoy.cli.manifest import manifest_text as manifest_text
@@ -243,7 +243,7 @@ def build_manifest(
     cli_version: str,
     engine_version: str,
     key_label: str | None = None,
-    warnings: list[str] | None = None,
+    warnings: list[Any] | None = None,
     timings: Any = None,
     engine_warnings: Any = None,
     run_id: str | None = None,
@@ -538,7 +538,7 @@ def evidence_location_fields() -> frozenset[tuple[str, ...]]:
 
 def display_manifest(manifest: Mapping[str, Any]) -> DisplayCopy:
     """The one display copy of a manifest (`manifest_hash` as recorded: never verified)."""
-    return display_copy(manifest, evidence_location_fields())
+    return with_set_aside(manifest, display_copy(manifest, evidence_location_fields()))
 
 
 def manifest_hash_ok(manifest: dict[str, Any]) -> bool:
