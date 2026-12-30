@@ -70,6 +70,7 @@ from decoy.cli.scanning import (
     detectors_line,
     is_fixed_width_path,
     preflight,
+    require_header_row,
     resolve_pre_scan,
     resolve_sources,
     scan_descriptors,
@@ -301,10 +302,27 @@ def classify_tokens(
         refuse(state, _init_text.source_empty(), code=SOURCE_EMPTY)
     flags = o.given_flags()
     # A scan flag beside `--preset` never gets here: the flag table refuses it from argv.
-    if flags and preset is None and source is None and not given:
+    if flags and source is None and not given:
         refuse(state, _init_text.flags_without_source(flags), code=SCAN_FLAG_WITHOUT_SOURCE)
     suffix = any(is_fixed_width_path(Path(t)) for t in given)
     return preset is None and source is None and bool(given) and bool(flags or suffix)
+
+
+def file_to_fit(
+    state: OutputState, preset: str | None, source: Path | None, o: ScanOptions
+) -> Path | None:
+    """The CSV `--preset generate` fits, after its header row is declared; None for no fit.
+
+    With no file that preset prints its static template, so a header flag declares nothing."""
+    if preset != "generate":
+        return None
+    if source is None:
+        flags = o.given_flags()
+        if flags:
+            refuse(state, _init_text.flags_without_source(flags), code=SCAN_FLAG_WITHOUT_SOURCE)
+        return None
+    require_header_row(state, "init", o.has_header)
+    return source
 
 
 def _target(descriptor: dict[str, Any], shown: Locator) -> dict[str, Any]:

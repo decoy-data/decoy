@@ -33,9 +33,7 @@ MODES = {"text": [], "json": ["--json"], "quiet": ["--quiet"], "verbose": ["--ve
 def _folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("DECOY_HOME", str(tmp_path / "home"))
-    Path("people.csv").write_text(
-        "".join(",".join(row) + "\n" for row in PEOPLE), encoding="utf-8"
-    )
+    Path("people.csv").write_text("".join(",".join(row) + "\n" for row in PEOPLE), encoding="utf-8")
 
 
 def _assert_refused(result: Result, text: str) -> None:

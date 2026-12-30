@@ -36,6 +36,7 @@ from decoy.cli.explain import EXPLAIN_EPILOG
 from decoy.cli.explain import explain as explain_command
 from decoy.cli.fit import FIT_EPILOG
 from decoy.cli.fit import fit as fit_command
+from decoy.cli.fit._header import FitCommand
 from decoy.cli.info import INFO_EPILOG
 from decoy.cli.info import info as info_command
 from decoy.cli.init import INIT_EPILOG, init_command
@@ -61,7 +62,7 @@ from decoy.cli.unmask import UNMASK_EPILOG
 from decoy.cli.unmask import unmask as unmask_command
 from decoy.cli.upgrade import UPGRADE_EPILOG
 from decoy.cli.upgrade import upgrade as upgrade_command
-from decoy.cli.usage import FitCommand, check_flag_rules
+from decoy.cli.usage import check_flag_rules
 from decoy.cli.validate import validate_app
 from decoy.ui import help_layout, stdout_guard
 from decoy.ui.output import (

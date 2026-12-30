@@ -85,6 +85,8 @@ class FlagRule:
     `covered`: every value of `flags[0]` (a repeated `COLUMN=...` option) names a column that is
     also a value of `flags[1]`.
 
+    `but`: the value of `flags[0]` the row does not apply to.
+
     `requires_any` is the one n-ary kind: `flags[0]` needs at least one of the others (two or
     more). Every other kind takes exactly two operands."""
 
@@ -92,6 +94,7 @@ class FlagRule:
     kind: Kind
     flags: tuple[str, ...]
     code: str
+    but: str = ""
 
 
 def _exclusive(path: str, first: str, others: Iterable[str], code: str) -> list[FlagRule]:
@@ -199,8 +202,6 @@ FLAG_RULES: tuple[FlagRule, ...] = (
         "init",
         "--preset",
         [
-            "--has-header",
-            "--no-header",
             "--column-names",
             "--format",
             "--layout",
@@ -209,6 +210,11 @@ FLAG_RULES: tuple[FlagRule, ...] = (
             "--ner-model",
         ],
         INIT_PRESET_SCAN_FLAG,
+    ),
+    # `--preset generate` fits a CSV, so it takes the header declaration.
+    *(
+        FlagRule("init", "exclusive", ("--preset", flag), INIT_PRESET_SCAN_FLAG, but="generate")
+        for flag in ("--has-header", "--no-header")
     ),
     *_exclusive("scan diff", "--latest", ["old", "new"], SCAN_DIFF_LATEST),
     FlagRule("show", "requires", ("--yaml", "kind=template"), SHOW_YAML_TEMPLATE),
@@ -396,6 +402,8 @@ def check_flag_rules(ctx: typer.Context, path: str, rules: Sequence[FlagRule] = 
         if any(p is None for p in params):
             continue
         given = [_given(ctx, p, o) for p, o in zip(params, rule.flags, strict=True) if p]
+        if rule.but and ctx.params.get(getattr(params[0], "name", None) or "") == rule.but:
+            continue
         wanted, rest = given[0], given[1:]
         if rule.kind == "covered":
             first, second = (p for p in params if p is not None)
