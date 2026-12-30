@@ -180,7 +180,8 @@ def _validate_pair(config_text: str, staged_snapshot: Path) -> _Changes:
     holds the exact bytes about to be published. The copy of the config the gate reads names
     it by absolute path; the published config names the snapshot relative to itself.
     """
-    from decoy_engine.reasons import plan as plan_reasons
+    from decoy_engine.reasons.plan import STATISTICAL_REAL_CATEGORIES_NOT_ALLOWED as opt_in_code
+    from decoy_engine.reasons.plan import STATISTICAL_SNAPSHOT_VALUES_REDACTED as withheld_code
 
     from decoy.cli.gate import GateRoute, run_gate_on_config
 
@@ -201,8 +202,8 @@ def _validate_pair(config_text: str, staged_snapshot: Path) -> _Changes:
             continue
         where = finding.logical_path or finding.lookup_text or ""
         answered = {
-            plan_reasons.STATISTICAL_REAL_CATEGORIES_NOT_ALLOWED: opt_in,
-            plan_reasons.STATISTICAL_SNAPSHOT_VALUES_REDACTED: placeholders,
+            opt_in_code: opt_in,
+            withheld_code: placeholders,
         }.get(finding.code)
         if answered is None or not where.startswith(prefix):
             others.append(finding)
@@ -278,8 +279,8 @@ def scaffold_generate(
     changes = _Changes()
     try:
         layout.config.parent.mkdir(parents=True, exist_ok=True)
-        # The gate can name more columns once the first reason is answered, so it may ask twice.
-        for last in (False, False, True):
+        # Each pass answers more columns, so it ends.
+        while True:
             try:
                 _publish_pair(
                     state,
@@ -292,8 +293,6 @@ def scaffold_generate(
                 )
                 break
             except _Rewrite as again:  # nothing was changed
-                if last:
-                    raise ScaffoldInvalid([]) from None
                 changes = again.changes
     except ScaffoldInvalid as exc:
         invalid = exc

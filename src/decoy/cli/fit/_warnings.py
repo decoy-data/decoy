@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from decoy._safe_messages import name_text, render
+from decoy.operands import owned
 
 
 def fit_warning_records(
@@ -29,9 +30,10 @@ def fit_warning_records(
             shown = render(name_text(name))
             message = f"--joint names {shown}, which is not a column of the CSV: pair not recorded."
             records.append(warning_record("fit_joint_column_unknown", message=message))
-    for name in dict.fromkeys(parse_dates):
-        if columns[name]["kind"] != "datetime":
-            shown = render(name_text(name))
+    # A column of the CSV is a name the file gave, so the operand rule does not withhold it.
+    for column, entry in columns.items():
+        if column in parse_dates and entry["kind"] != "datetime":
+            shown = render(name_text(owned(column)))
             message = f"--parse-dates names {shown}, which holds no dates: not fitted as dates."
             records.append(warning_record("fit_parse_dates_without_dates", message=message))
     return records

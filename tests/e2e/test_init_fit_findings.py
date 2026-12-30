@@ -12,7 +12,7 @@ from typer.testing import CliRunner
 from decoy.__main__ import app
 
 runner = CliRunner()
-SECRET = "0123456789abcdef0123456789abcdef"
+SECRET = "0123456789abcdef" * 4
 ENV = {"COLUMNS": "400", "DECOY_MASK_SECRET": SECRET}
 
 
@@ -57,7 +57,8 @@ def test_a_preset_takes_the_columns_of_the_file(name: str) -> None:
     _ok("init", "--preset", "minimal", "--source", "c.csv", "--has-header", "-o", name, "--yes")
     _ok("validate", name)
     _ok("run", name, "--no-native")
-    assert "qamark1" not in Path("c.masked.csv").read_text(encoding="utf-8")
+    (masked,) = set(p.resolve() for p in Path().rglob("c.masked.csv"))
+    assert "qamark1" not in masked.read_text(encoding="utf-8")
 
 
 def test_a_column_the_preset_has_no_rule_for_is_redacted() -> None:
@@ -124,8 +125,8 @@ def test_generate_writes_a_placeholder_for_a_withheld_column() -> None:
     assert columns["id"]["type"] == "statistical"
     _ok("validate", "g.yaml")
     _ok("run", "g.yaml", "--mode", "generate", "--no-native")
-    for name in ("g.yaml", "p.snapshot.json", "p.synthetic.csv"):
-        assert "qamark" not in Path(name).read_text(encoding="utf-8")
+    for path in (Path("g.yaml"), Path("p.snapshot.json"), *Path().rglob("p.synthetic.csv")):
+        assert "qamark" not in path.read_text(encoding="utf-8")
 
 
 # --- fit says which option it ignored -----------------------------------------------------------
@@ -179,7 +180,7 @@ def _generate(column: str) -> None:
 def test_a_master_key_from_the_environment_is_named() -> None:
     _generate("id = sequence(1)")
     result = _invoke("run", "g.decoy", "--no-native", env={"DECOY_MASTER_KEY": "ab" * 32})
-    assert result.exit_code == 1, result.output
+    assert result.exit_code == 2, result.output
     assert "DECOY_MASTER_KEY" in result.output
 
 

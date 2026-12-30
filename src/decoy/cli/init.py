@@ -29,12 +29,6 @@ from decoy import _mask_secret_guidance, operands
 from decoy._atomic import ATOMIC_TARGET_EXISTS, AtomicWriteError
 from decoy._atomic_batch import LocalTarget
 from decoy._safe_messages import text_of
-from decoy.cli._preset_body import (
-    columns_from_file,
-    entry_path_line,
-    replace_yaml_path,
-    say_kept,
-)
 from decoy.cli._sources import csv_file_source
 from decoy.cli.completers import init_presets
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
@@ -53,6 +47,10 @@ from decoy.cli.project import (
     check_destination,
     check_token_count,
     classify_tokens,
+    columns_from_file,
+    own_decoy,
+    own_yaml,
+    say_kept,
     confirm_overwrites,
     file_to_fit,
     guard_init_outputs,
@@ -69,6 +67,7 @@ from decoy.cli.project import (
     scaffold_kind,
     source_text,
     target_text,
+    yaml_quote,
 )
 from decoy.cli.scan import InputFormat
 from decoy.cli.scanning import (
@@ -175,64 +174,34 @@ def _render_preset(
     keyed = _mask_secret_guidance.config_is_keyed(config)
     name = filename or f"pipeline.{kind}"
     source, has_header = read  # the data file the columns come from
-    own, kept = columns_from_file(preset in _PATHED_PRESETS, config, source, has_header)
+    own, warnings = columns_from_file(preset in _PATHED_PRESETS, config, source, has_header)
     if own is not None:
         keyed = _mask_secret_guidance.config_is_keyed(own)
-        header = _preset_header(preset, keyed, name, "with your file's paths and columns")
-        body = "".join(f"{line}\n" for line in header) + yaml.safe_dump(own, sort_keys=False)
-        text = body if kind == "yaml" else _decoy_from_mapping(state, own, header)
-        return _Rendered(body, text, keyed, kept)
+        what = "with your file's paths and columns"
+        body = own_yaml(state, preset, own, keyed, name, what)
+        text = (
+            body
+            if kind == "yaml"
+            else own_decoy(state, preset, own, keyed, name, what, decoy_scaffold)
+        )
+        return _Rendered(body, text, keyed, warnings)
     if kind == "yaml":
         text = _mask_secret_guidance.preset_with_filename(body, kind, name)
-        return _Rendered(body, text, keyed, kept)
+        return _Rendered(body, text, keyed, warnings)
     template = get_template(preset)
     assert template is not None  # `_render` raised for an unknown preset
-    if not _paths_changed(template.body, preset, input_path, output_path):
+    paths = None
+    if preset in _PATHED_PRESETS and input_path and output_path:
+        paths = (input_path, output_path)
+    if paths is None or paths == (
+        _template_path(template.body, "sources"),
+        _template_path(template.body, "targets"),
+    ):
         text = _mask_secret_guidance.preset_with_filename(template.decoy_body, kind, name)
-        return _Rendered(body, text, keyed, kept)
-    header = _preset_header(preset, keyed, name, "with the paths you gave")
-    return _Rendered(body, _decoy_from_mapping(state, config, header), keyed, kept)
-
-
-def _paths_changed(
-    template_body: str, preset: str, input_path: str | None, output_path: str | None
-) -> bool:
-    """True when `_render` put a path into the preset that the bundled template does not have.
-
-    Only the two paths are ever edited, so equal paths mean the same config, however they are
-    quoted in the YAML.
-    """
-    if preset not in _PATHED_PRESETS or not (input_path and output_path):
-        return False
-    return (input_path, output_path) != (
-        _template_path(template_body, "sources"),
-        _template_path(template_body, "targets"),
-    )
-
-
-def _preset_header(preset: str, keyed: bool, filename: str, what: str) -> list[str]:
-    """The comment lines above a preset that the CLI rewrote."""
-    header = [
-        f"# Decoy pipeline from the {preset} preset, {what}.",
-        "# Written by `decoy init`. The preset's own comments are not kept here:",
-        f"# `{_mask_secret_guidance.show_template_command(preset)}` prints the full text.",
-    ]
-    if keyed:
-        header += ["#", *_mask_secret_guidance.decoy_comment(filename).splitlines()]
-    return header
-
-
-def _decoy_from_mapping(state: OutputState, config: dict[str, Any], header: list[str]) -> str:
-    """`.decoy` text for a rewritten preset, or a fixed-text exit 3 when it cannot be written."""
-    failed: ScaffoldError | None = None
-    text = ""
-    try:
-        text = decoy_scaffold(config, {}, header=header)
-    except ScaffoldError as exc:
-        failed = exc
-    if failed is not None:
-        refuse(state, text_of(failed), exit_code=EXIT_RUNTIME)
-    return text
+        return _Rendered(body, text, keyed, warnings)
+    what = "with the paths you gave"
+    text = own_decoy(state, preset, config, keyed, name, what, decoy_scaffold)
+    return _Rendered(body, text, keyed, warnings)
 
 
 def _render(preset: str, input_path: str | None, output_path: str | None) -> str:
@@ -247,15 +216,44 @@ def _render(preset: str, input_path: str | None, output_path: str | None) -> str
         raise PresetTemplateError(init_text.unknown_preset())
     body = template.body
     if preset in _PATHED_PRESETS and input_path and output_path:
-        body = replace_yaml_path(body, "sources", input_path)
-        body = replace_yaml_path(body, "targets", output_path)
+        body = _replace_yaml_path(body, "sources", input_path)
+        body = _replace_yaml_path(body, "targets", output_path)
     return body
+
+
+# A plain-scalar value and an optional trailing comment; quoted values are replaced whole.
+_PLAIN_VALUE_WITH_COMMENT = re.compile(r"(?P<value>[^'\"#][^#]*?)(?P<comment>[ \t]+#.*)?\Z")
+
+
+def _entry_path_line(lines: list[str], key: str) -> int:
+    """Index of the `path:` key directly under the first entry of the top-level `key:` block.
+
+    A deeper `path:` (inside a nested mapping) and the next entry's `path:` are not it.
+    """
+    head = next((i for i, line in enumerate(lines) if line.rstrip() == f"{key}:"), None)
+    entry_indent = child_indent = None
+    for i in range(len(lines) if head is None else head + 1, len(lines)):
+        text = lines[i].rstrip("\n")
+        stripped = text.lstrip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(text) - len(stripped)
+        if indent == 0 or (entry_indent is not None and indent <= entry_indent):
+            break
+        if entry_indent is None:
+            entry_indent = indent
+            continue
+        if child_indent is None:
+            child_indent = indent
+        if indent == child_indent and stripped.startswith("path:"):
+            return i
+    raise PresetTemplateError(init_text.template_has_no_path(key))
 
 
 def _template_path(body: str, key: str) -> str:
     """The path of the first entry under a template's top-level `key:` block."""
     lines = body.splitlines(keepends=True)
-    line = lines[entry_path_line(lines, key)]
+    line = lines[_entry_path_line(lines, key)]
     return str(yaml.safe_load(line.split("path:", 1)[1]))
 
 
@@ -265,6 +263,24 @@ def _yaml_sources(body: str) -> list[str]:
         return [_template_path(body, "sources")]
     except ValueError:
         return []
+
+
+def _replace_yaml_path(body: str, key: str, new_path: str) -> str:
+    """Rewrite the path of the first entry under the top-level `key:` block.
+
+    Avoids a YAML round-tripper for two paths. A trailing comment on a plain value is
+    kept. A template whose shape no longer matches raises instead of silently keeping
+    its own path.
+    """
+    lines = body.splitlines(keepends=True)
+    i = _entry_path_line(lines, key)
+    prefix, rest = lines[i].split("path:", 1)
+    ending = "\n" if rest.endswith("\n") else ""
+    rest = rest.rstrip("\n").strip()
+    match = _PLAIN_VALUE_WITH_COMMENT.match(rest)
+    comment = (match.group("comment") or "") if match else ""
+    lines[i] = f"{prefix}path: {yaml_quote(new_path)}{comment}{ending}"
+    return "".join(lines)
 
 
 def _rule_count(body: str) -> int:
@@ -504,39 +520,29 @@ def _init(
     # A source named with a template: its paths go into the pathed presets.
     given_in, given_out = _preset_paths(state, input_file, destination)
 
-    if state.mode is OutputMode.json:
-        # Non-interactive: produce a scaffold with the chosen (or default) preset.
-        chosen = preset or "minimal"
-        rendered = _render_preset(
-            state, chosen, given_in, given_out, kind, next_ref, (input_file, has_header)
-        )
-        inputs = protected_inputs(out, sources, layout, _yaml_sources(rendered.yaml))
-        prepare(state, destination)
-        _write_yaml(state, out, rendered.text, inputs, replace=replace)
-        emit_json(
-            state,
-            {
-                "command": "init",
-                "status": "ok",
-                "out": str(out),
-                "preset": chosen,
-                "rule_count": _rule_count(rendered.yaml),
-                **rendered.warnings,
-                **placed_members(destination),
-            },
-        )
-        return
-
+    # --json, --quiet, or a preset with its file and --yes: nothing to ask.
     unasked = yes and preset is not None and input_file is not None
-    if state.mode is OutputMode.quiet or unasked:
-        chosen = preset or "minimal"
-        rendered = _render_preset(
-            state, chosen, given_in, given_out, kind, next_ref, (input_file, has_header)
-        )
+    if state.mode is not OutputMode.default or unasked:
+        chosen = preset or "minimal"  # `--json` with no preset takes the default one
+        read = (input_file, has_header)
+        rendered = _render_preset(state, chosen, given_in, given_out, kind, next_ref, read)
         inputs = protected_inputs(out, sources, layout, _yaml_sources(rendered.yaml))
         prepare(state, destination)
         _write_yaml(state, out, rendered.text, inputs, replace=replace)
-        if state.mode is not OutputMode.quiet:
+        if state.mode is OutputMode.json:
+            emit_json(
+                state,
+                {
+                    "command": "init",
+                    "status": "ok",
+                    "out": str(out),
+                    "preset": chosen,
+                    "rule_count": _rule_count(rendered.yaml),
+                    **rendered.warnings,
+                    **placed_members(destination),
+                },
+            )
+        elif state.mode is not OutputMode.quiet:
             _say_written(state, chosen, shown, next_ref, rendered)
         return
 
