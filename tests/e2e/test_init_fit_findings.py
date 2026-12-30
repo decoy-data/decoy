@@ -100,8 +100,9 @@ def test_json_says_the_columns_are_the_presets() -> None:
 
 
 def test_the_header_flag_without_a_file_is_refused() -> None:
-    result = _invoke("init", "--preset", "minimal", "-o", "p.yaml", "--has-header")
+    result = _invoke("init", "--preset", "minimal", "-o", "p.yaml", "--has-header", "--json")
     assert result.exit_code == 1, result.output
+    assert "--has-header" in result.output
     assert not Path("p.yaml").exists()
 
 
