@@ -186,10 +186,34 @@ def test_a_child_with_no_value_to_compare_is_not_compared() -> None:
 
 
 def test_a_column_the_detectors_compared_is_not_called_uncompared() -> None:
-    rows = "".join(f"qamark{i},person{i}@example.com\n" for i in range(3))
-    Path("in.csv").write_text("k,amount\n" + rows, encoding="utf-8")
+    """A passthrough child of a passthrough parent: identity compares nothing, but the run may
+    write the column, so the detectors compare it with the source."""
+    emails = "".join(f"person{i}@example.com\n" for i in range(3))
+    Path("in.csv").write_text(
+        "k,amount\n" + "".join(f"qamark{i},person{i}@example.com\n" for i in range(3)), "utf-8"
+    )
+    Path("parent.csv").write_text("id\n" + emails, encoding="utf-8")
+    config = yaml.safe_load(Path("p.yaml").read_text(encoding="utf-8"))
+    config["sources"]["p"] = {
+        "type": "file",
+        "format": "csv",
+        "has_header": True,
+        "path": "parent.csv",
+    }
+    config["tables"].append({"name": "p", "columns": [{"name": "id", "strategy": "passthrough"}]})
+    config["targets"]["p"] = {"type": "file", "format": "csv", "path": "pm.csv"}
+    edge = {
+        "parent": {"table": "p", "columns": ["id"]},
+        "children": [{"table": "t", "columns": ["amount"]}],
+        "orphan_policy": "preserve",
+        "namespace": "ns",
+    }
+    _config(sources=config["sources"], tables=config["tables"], targets=config["targets"])
+    _config(relationships=[edge])
     masked = "k,amount\n" + "".join(f"REDACTED,person{i}@example.com\n" for i in range(3))
+
     report = json.loads(_check(masked, "--config", "p.yaml", "--json").stdout)["report"]
+
     assert any(f["column"] == "amount" and f["source_compared"] for f in report["residual_pii"])
     (finding,) = [f for f in report["policy_validation"] if f["column"] == "amount"]
-    assert "compared with the source by another check" in finding["message"]
+    assert "compared with the source by another check" in finding["message"], finding

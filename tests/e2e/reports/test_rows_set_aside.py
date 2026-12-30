@@ -205,7 +205,7 @@ def test_a_failure_right_after_the_engine_returns_holds_the_count() -> None:
     from unittest import mock
 
     _pipeline(ONE_BAD, ["v"])
-    boom = "decoy.cli.run._execute._require_local_io_endpoints"
+    boom = "decoy.cli.io._delivery.DeliverySink.settle_quarantine"  # the first step after it
     with mock.patch(boom, side_effect=RuntimeError("boom")):
         result = runner.invoke(app, ["run", "p.yaml", "--json"])
 
