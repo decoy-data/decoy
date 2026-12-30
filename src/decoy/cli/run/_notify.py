@@ -118,19 +118,24 @@ def run_reason(exc: BaseException) -> tuple[str, str]:
 
     from decoy.cli.gate import PreRunCheckError
 
-    record = engine_record(exc)
-    own = None
-    if isinstance(exc, PreRunCheckError):
-        own = safe_registered_code(exc.code or exc.summary_code)
-    elif is_decoy_class(type(exc)):
-        own = getattr(exc, "code", None)
-    code = "".join(own) if is_reason_code(own) else "".join(record.code)
-    if code == record.code:
-        return code, f"{record.namespace}.{code}"
-    known = reasons.lookup(code)
-    if not known:
-        return code, f"decoy.{reasons.decoy.UNREGISTERED_REASON}"
-    return code, f"{known[0].namespace}.{code}"
+    try:
+        record = engine_record(exc)
+        own = None
+        if isinstance(exc, PreRunCheckError):
+            own = safe_registered_code(exc.code or exc.summary_code)
+        elif is_decoy_class(type(exc)):
+            own = getattr(exc, "code", None)
+        code = "".join(own) if is_reason_code(own) else "".join(record.code)
+        if code == record.code:
+            return code, f"{record.namespace}.{code}"
+        known = reasons.lookup(code)
+        if not known:
+            return code, f"decoy.{reasons.decoy.UNREGISTERED_REASON}"
+        return code, f"{known[0].namespace}.{code}"
+    except (AttributeError, ImportError, LookupError, RuntimeError, TypeError, ValueError):
+        # A reason is a nicety: no failure to read it may change how the run ends.
+        unknown = str(reasons.decoy.UNEXPECTED_ERROR)
+        return unknown, f"decoy.{unknown}"
 
 
 def resolve_reason(ctx: RunContext, exc: BaseException) -> tuple[str, str]:

@@ -21,63 +21,75 @@ PASSWORD = "made-up-smtp-password-7Q4Z"
 # ── loopback servers ─────────────────────────────────────────────────────────
 
 
+class _Smtp(socketserver.BaseRequestHandler):
+    """One connection to a `Mail` server."""
+
+    def handle(self) -> None:
+        self.mail: Mail = self.server.mail  # type: ignore[attr-defined]
+        implicit = self.mail.tls == "implicit"
+        try:
+            sock = self.request
+            if implicit:
+                sock = self.mail.context.wrap_socket(sock, server_side=True)
+            sock.sendall(b"220 localhost\r\n")
+            self._serve(sock, secure=implicit)
+        except (OSError, ssl.SSLError):
+            return
+
+    def _serve(self, sock, *, secure: bool) -> None:
+        lines = sock.makefile("rb")
+        for raw in lines:
+            command = raw.decode().strip()
+            verb = command.split(" ", 1)[0].upper()
+            self.mail.commands.append(command)
+            if secure:
+                self.mail.encrypted.append(verb)
+            if verb == "STARTTLS":
+                self._start_tls(sock)
+                if self.mail.tls != "refuses":
+                    return
+                continue
+            if verb == "DATA":
+                sock.sendall(b"354 go\r\n")
+                body = iter(lines.readline, b".\r\n")
+                self.mail.messages.append("".join(line.decode() for line in body))
+            sock.sendall(self._reply(verb, secure))
+            if verb == "QUIT":
+                return
+
+    def _start_tls(self, sock) -> None:
+        if self.mail.tls == "refuses":
+            sock.sendall(b"454 not now\r\n")
+        elif self.mail.tls == "breaks":
+            sock.sendall(b"220 go\r\nthis is not a TLS record\r\n")
+        else:
+            sock.sendall(b"220 go\r\n")
+            self._serve(self.mail.context.wrap_socket(sock, server_side=True), secure=True)
+
+    def _reply(self, verb: str, secure: bool) -> bytes:
+        offers = self.mail.tls in ("starttls", "refuses", "breaks") and not secure
+        offer = "250-STARTTLS\r\n" if offers else ""
+        replies = {
+            "EHLO": f"250-localhost\r\n{offer}250 AUTH PLAIN\r\n",
+            "AUTH": "235 ok\r\n",
+            "QUIT": "250 ok\r\n" if self.mail.tls == "bad-quit" else "221 bye\r\n",
+        }
+        return replies.get(verb, "250 ok\r\n").encode()
+
+
 class Mail:
     """A small SMTP server. `tls` is "none", "starttls" or "implicit"; "refuses" and "breaks"
     offer STARTTLS and then fail it, and "bad-quit" answers QUIT with the wrong code."""
 
     def __init__(self, tls: str, pem: Path) -> None:
+        self.tls = tls
         self.commands: list[str] = []
         self.encrypted: list[str] = []
         self.messages: list[str] = []
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        context.load_cert_chain(pem)
-        mail = self
-
-        class Handler(socketserver.BaseRequestHandler):
-            def handle(self) -> None:
-                try:
-                    sock = self.request
-                    if tls == "implicit":
-                        sock = context.wrap_socket(sock, server_side=True)
-                    sock.sendall(b"220 localhost\r\n")
-                    self._serve(sock, secure=tls == "implicit")
-                except (OSError, ssl.SSLError):
-                    return
-
-            def _serve(self, sock, *, secure: bool) -> None:
-                lines = sock.makefile("rb")
-                for raw in lines:
-                    command = raw.decode().strip()
-                    verb = command.split(" ", 1)[0].upper()
-                    mail.commands.append(command)
-                    if secure:
-                        mail.encrypted.append(verb)
-                    if verb == "STARTTLS" and tls == "refuses":
-                        sock.sendall(b"454 not now\r\n")
-                        continue
-                    if verb == "STARTTLS" and tls == "breaks":
-                        sock.sendall(b"220 go\r\nthis is not a TLS record\r\n")
-                        return
-                    if verb == "STARTTLS":
-                        sock.sendall(b"220 go\r\n")
-                        self._serve(context.wrap_socket(sock, server_side=True), secure=True)
-                        return
-                    if verb == "DATA":
-                        sock.sendall(b"354 go\r\n")
-                        body = iter(lines.readline, b".\r\n")
-                        mail.messages.append("".join(line.decode() for line in body))
-                    offers = tls in ("starttls", "refuses", "breaks") and not secure
-                    offer = "250-STARTTLS\r\n" if offers else ""
-                    reply = {
-                        "EHLO": f"250-localhost\r\n{offer}250 AUTH PLAIN\r\n",
-                        "AUTH": "235 ok\r\n",
-                        "QUIT": "250 ok\r\n" if tls == "bad-quit" else "221 bye\r\n",
-                    }.get(verb, "250 ok\r\n")
-                    sock.sendall(reply.encode())
-                    if verb == "QUIT":
-                        return
-
-        self.server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler)
+        self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.context.load_cert_chain(pem)
+        self.server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), _Smtp)
+        self.server.mail = self  # type: ignore[attr-defined]
         self.server.daemon_threads = True
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
