@@ -41,7 +41,7 @@ _package = sys.modules["decoy"]
 _FORCING = 2
 # How long the parent of `run --all` waits for a child it told to stop.
 _CHILD_WAIT_S = 60.0
-_NO_LIMIT_S = 1e8  # years
+_NO_LIMIT_S = 1e6  # eleven days; a larger one overflows the system's poll
 _FINISHING = b"decoy: a delivery is being finished; one more signal ends it at once\n"
 
 _received: int | None = None

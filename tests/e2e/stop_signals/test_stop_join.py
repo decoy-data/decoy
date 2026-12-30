@@ -13,6 +13,8 @@ import pytest
 from tests.e2e.stop_signals._harness import WRITTEN
 from tests.e2e.stop_signals.test_stop_result import STOPS, SWAPPED
 
+pytestmark = pytest.mark.serial  # waits on the clock and on a pipe that fills
+
 
 def _outputs(project, name: str) -> list:
     return list((project.root / "out" / name).rglob("*.csv"))

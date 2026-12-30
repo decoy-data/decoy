@@ -301,6 +301,11 @@ def run_all(
     summary = _exit_summary(rows, not_run)
     if summary == EXIT_OK and all(_delivered(record) for record in records):
         stdout_guard.note_outputs_published()
+    failure = None
+    if summary > _SIGNAL_EXITS:
+        failure = _init_text.pipelines_stopped(len(not_run), len(entries))
+    elif summary != EXIT_OK:
+        failure = _summary_text(rows, summary)
     if state.mode is OutputMode.json:
         body: dict = {
             "command": "run",
@@ -310,15 +315,11 @@ def run_all(
         }
         if not_run:
             body["not_run"] = not_run
-        if summary > _SIGNAL_EXITS:
-            body["error"] = render(_init_text.pipelines_stopped(len(not_run), len(entries)))
-        elif summary != EXIT_OK:
-            body["error"] = render(_summary_text(rows, summary))
+        if failure is not None:
+            body["error"] = render(failure)
         emit_json(state, body)
     elif state.mode is OutputMode.default:
         _render(state, rows, summary)
-    elif summary > _SIGNAL_EXITS:
-        emit_error(state, "run", _init_text.pipelines_stopped(len(not_run), len(entries)))
-    elif summary != EXIT_OK:
-        emit_error(state, "run", _summary_text(rows, summary))
+    elif failure is not None:
+        emit_error(state, "run", failure)
     raise typer.Exit(code=summary)
