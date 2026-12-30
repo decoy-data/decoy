@@ -52,6 +52,23 @@ def test_a_withheld_run_is_findings_and_leaves_no_vault(project, cli, flags, hol
     assert again.wait() == 0, again.out + again.err
 
 
+def test_a_second_signal_ends_a_run_that_only_notifies(project, cli) -> None:
+    notifying = {
+        "target": "decoy.cli.run._flow:_dispatch_run_notifications",
+        "when": "before",
+        "label": "notify",
+    }
+    running = cli(["run", "p"], [notifying])
+    running.held("notify")
+
+    running.signal(signal.SIGTERM)
+    time.sleep(0.5)
+    running.signal(signal.SIGINT)
+
+    assert running.wait() == 143, running.err
+    assert "the output is not complete" in running.err
+
+
 def test_a_stop_during_the_last_pipeline_is_the_outcome_of_run_all(project, cli) -> None:
     running = cli(["run", "--all", "--json"], in_children=[SWAPPED])
     running.held("swapped")
