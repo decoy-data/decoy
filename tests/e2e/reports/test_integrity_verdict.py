@@ -100,3 +100,45 @@ def test_an_empty_source_and_an_empty_output_pass() -> None:
     result = _check("k,amount\n")
     assert result.exit_code == 0, result.output
     assert _last(result) == "OK no fail or error findings."
+
+
+def _config(**changes: object) -> None:
+    config = yaml.safe_load(Path("p.yaml").read_text(encoding="utf-8"))
+    config.update(changes)
+    Path("p.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
+
+
+def test_a_passthrough_child_compared_through_its_parent_is_not_called_uncompared() -> None:
+    columns = [{"name": "k", "strategy": "redact"}, {"name": "amount", "strategy": "passthrough"}]
+    edge = {
+        "parent": {"table": "t", "columns": ["k"]},
+        "child": {"table": "t", "columns": ["amount"]},
+    }
+    _config(tables=[{"name": "t", "columns": columns}], relationships=[edge])
+    result = _check("k,amount\nREDACTED,1\nREDACTED,2\nREDACTED,3\n", "--config", "p.yaml")
+    assert "not compared" not in result.stdout, result.output
+
+
+def test_another_row_count_keeps_the_passthrough_label_and_warning() -> None:
+    result = _check("k,amount\nREDACTED,1\n", "--config", "p.yaml")
+    assert "1 passthrough column not compared with the source." in result.stdout, result.output
+    report = json.loads(_check("k,amount\nREDACTED,1\n", "--config", "p.yaml", "--json").stdout)
+    (finding,) = [f for f in report["report"]["policy_validation"] if f["column"] == "amount"]
+    assert finding["severity"] == "warning" and "row count mismatch" in finding["message"]
+    assert "not compared" in finding["message"]
+
+
+def test_both_row_counts_stand_beside_another_failure() -> None:
+    result = _check("k,amount\nqamark1,1\n", "--config", "p.yaml")
+    assert result.exit_code == EXIT_FINDINGS, result.output
+    last = _last(result)
+    assert last.startswith("FINDINGS") and "source has 3 rows, output has 1" in last, last
+
+
+def test_an_empty_output_of_a_subset_pipeline_warns() -> None:
+    subset = {"seeds": [{"table": "t", "mode": "sample", "key_columns": ["k"], "fraction": 0.25}]}
+    _config(subset=subset)
+    result = _check("k,amount\n", "--config", "p.yaml")
+    assert result.exit_code == 0, result.output
+    assert "an empty selection can be meant" in result.stdout, result.output
+    assert _last(result).startswith("WARNING")

@@ -97,12 +97,16 @@ def test_json_and_the_evidence_file_carry_the_same_count() -> None:
     assert Path(table["quarantine_file"]).name == "q.jsonl"
     assert Path(table["quarantine_file"]).is_file()
     evidence = json.loads(Path("ev.json").read_text(encoding="utf-8"))
-    assert {
-        "code": "rows_quarantined",
-        "provider": None,
-        "column": None,
-        "detail": {"table": "t", "rows": 1},
-    } in evidence["warnings"]
+    (warning,) = [w for w in evidence["warnings"] if w["code"] == "rows_quarantined"]
+    detail = warning["detail"]
+    assert (detail["at"], detail["table"], detail["rows"], detail["file"]) == (
+        0,
+        "t",
+        1,
+        "published",
+    )
+    assert Path(detail["path"]).name == "q.jsonl"
+    assert table["quarantine_file_state"] == "published"
     assert [t["row_errors"] for t in json.loads(Path("r.json").read_text())["tables"]] == [1]
     for text in (_said(result), Path("ev.json").read_text(), Path("r.json").read_text()):
         assert BAD not in text
@@ -181,3 +185,139 @@ def test_a_withheld_run_names_no_quarantine_file(
     assert "1 row set aside: the quarantine file was not kept" in text, result.output
     assert list(Path().rglob("q.jsonl")) == []
     assert BAD not in _said(result)
+
+
+SECRET = "F05SECRET"
+
+
+def test_a_password_in_the_quarantine_path_reaches_no_text() -> None:
+    _pipeline(
+        ONE_BAD,
+        ["v"],
+        quarantine={
+            "enabled": True,
+            "output_path": f"d/https://user:{SECRET}@host/q.jsonl",
+            "triggers": ["format_error", "mask_error"],
+        },
+    )
+    seen = []
+    for extra in ([], ["--json"], ["--evidence-out", "ev.json"]):
+        result = runner.invoke(app, ["run", "p.yaml", *extra])
+        seen.append(_said(result))
+    for path in Path().rglob("*.json"):
+        seen.append(path.read_text(encoding="utf-8"))
+    for command in (["report", "show", "ev.json"],):
+        if Path("ev.json").exists():
+            seen.append(_said(runner.invoke(app, command)))
+    assert not [text for text in seen if SECRET in text]
+
+
+def test_an_uncertain_commit_says_the_file_may_exist() -> None:
+    from unittest import mock
+
+    from decoy_engine.publication import LocalPointerStore
+
+    assert runner.invoke(app, ["project", "new", "."]).exit_code == 0
+    folder = Path("pipelines/p")
+    folder.mkdir(parents=True)
+    _pipeline(ONE_BAD, ["v"])
+    Path("in.csv").rename(folder / "in.csv")
+    Path("p.yaml").rename(folder / "pipeline.yaml")
+    real = LocalPointerStore.replace_if
+
+    def replace_then_doubt(self, expected, payload):
+        real(self, expected, payload)
+        return "uncertain"
+
+    with mock.patch.object(LocalPointerStore, "replace_if", replace_then_doubt):
+        card = runner.invoke(app, ["run", "p"])
+        document = runner.invoke(app, ["run", "p", "--json"])
+
+    text = " ".join(card.output.split())
+    assert "the quarantine file may exist" in text and "not kept" not in text, card.output
+    payload = json.loads(document.stdout[document.stdout.index("{") :])
+    assert payload["tables"][0]["quarantine_file_state"] == "uncertain"
+    assert payload["tables"][0]["quarantine_file"]
+
+
+def test_a_failure_after_publication_names_the_quarantine_file() -> None:
+    from unittest import mock
+
+    from decoy._atomic import AtomicWriteError
+
+    _pipeline(ONE_BAD, ["v"])
+    Path("p.yaml").write_text(
+        Path("p.yaml")
+        .read_text()
+        .replace("path: out.csv", f"path: {Path('o.csv').resolve()}")
+        .replace("output_path: q.jsonl", f"output_path: {Path('q.jsonl').resolve()}"),
+        encoding="utf-8",
+    )
+    refuse = AtomicWriteError("atomic.write_failed", 28)
+    with mock.patch("decoy.cli.run._evidence._put", side_effect=refuse):
+        result = runner.invoke(app, ["run", "p.yaml", "--json", "--evidence-out", "ev.json"])
+
+    assert result.exit_code != 0 and Path("q.jsonl").is_file(), result.output
+    (entry,) = json.loads(result.stdout)["quarantine"]
+    assert entry["rows"] == 1 and entry["file"] == "published"
+    assert entry["path"].endswith("q.jsonl") and entry["table"] == "t"
+
+
+def test_a_findings_run_names_the_file_below_the_pipeline_folder() -> None:
+    leaky = {"strategy": "truncate", "namespace": "code", "provider_config": {"length": 3}}
+    _pipeline(
+        f"v,code\n2020-01-02,AAAAA\n2020-01-03,AAA\n{BAD},BBBBB\n",
+        ["v"],
+        tables=[{"name": "t", "columns": [_shift("v"), {"name": "code", **leaky}]}],
+        quarantine={
+            "enabled": True,
+            "output_path": "review/bad/q.jsonl",
+            "triggers": ["format_error", "mask_error"],
+        },
+    )
+    result = runner.invoke(app, ["run", "p.yaml", "--check-output-enforce"])
+    assert result.exit_code == EXIT_FINDINGS, result.output
+    assert "review/bad/q.jsonl" in result.output, result.output
+
+
+def _manifest(*details: dict, tables: tuple[str, ...] = ("a", "b")) -> dict:
+    warnings = [
+        {"code": "rows_quarantined", "provider": None, "column": None, "detail": d} for d in details
+    ]
+    counts = {name: 2 + i for i, name in enumerate(tables)}
+    return {"schema_version": "cli-evidence/v1", "row_counts": counts, "warnings": warnings}
+
+
+def test_two_tables_that_display_alike_keep_their_own_counts() -> None:
+    from decoy.cli.report._markdown import render_markdown
+
+    names = ("https://u:p@host/x", "https://v:q@host/x")
+    manifest = _manifest(
+        {"at": 0, "table": "x", "rows": 1, "file": "published"},
+        {"at": 1, "table": "x", "rows": 7, "file": "published"},
+        tables=names,
+    )
+    text = render_markdown(manifest)
+    rows = [line for line in text.splitlines() if line.startswith("| https://")]
+    assert [row.split("|")[2:4] for row in rows] == [[" 2 ", " 1 "], [" 3 ", " 7 "]], text
+
+
+@pytest.mark.parametrize(
+    "details",
+    [
+        ({"at": 0, "table": "a", "rows": -1},),
+        ({"at": 0, "table": "a", "rows": 0},),
+        ({"at": 0, "table": "a", "rows": True},),
+        ({"at": 0, "table": "a", "rows": "999"},),
+        ({"at": 0, "table": "a"},),
+        ({"at": 9, "table": "a", "rows": 999},),
+        ({"at": 0, "table": "a", "rows": 999}, {"at": 0, "table": "a", "rows": 999}),
+    ],
+    ids=["negative", "zero", "boolean", "text", "missing", "no-such-table", "twice"],
+)
+def test_a_warning_with_no_usable_count_gives_none(details: tuple) -> None:
+    from decoy.cli.report._markdown import render_markdown
+
+    text = render_markdown(_manifest(*details))
+    assert "Set aside" not in text and "999" not in text, text
+    assert "rows_quarantined" in text  # still listed as a warning
