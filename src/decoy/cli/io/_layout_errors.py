@@ -119,6 +119,8 @@ class Phrase(Enum):
     UNCHECKED = "unchecked"
     KEY_FILE = "key_file"
     SNAPSHOT_FILE = "snapshot_file"
+    PROJECT_FILE = "project_file"
+    VAULT_FILE = "vault_file"
 
     def text(self) -> SafeText:
         from decoy_engine.safe_output import SafeText
@@ -153,6 +155,8 @@ class Phrase(Enum):
             Phrase.UNCHECKED: SafeText.const("a file that may be a source of the pipeline"),
             Phrase.KEY_FILE: SafeText.const("the mask key file"),
             Phrase.SNAPSHOT_FILE: SafeText.const("a snapshot file of the pipeline"),
+            Phrase.PROJECT_FILE: SafeText.const("a file of the project"),
+            Phrase.VAULT_FILE: SafeText.const("a vault"),
         }
         return cast("SafeText", words[self])
 

@@ -24,20 +24,22 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import sqlite3
 import sys
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Literal
 
-from decoy_engine import RecordError, RecordNeedsNewer, records
+from decoy_engine import DecodedRecord, RecordError, RecordNeedsNewer, records
 
 from decoy.cli.library import _fsck_codes as C
 from decoy.cli.library import _index, _refs
 from decoy.cli.library._errors import (
     LIBRARY_FILE_TOO_LARGE,
+    LIBRARY_LAYOUT_NEWER,
     LIBRARY_PATH_UNSAFE,
     LIBRARY_READ_FAILED,
     RECORD_INVALID,
@@ -58,7 +60,6 @@ from decoy.cli.library._fs import (
 from decoy.cli.library._paths import (
     INDEX_FILE,
     LAYOUT_FILE,
-    LAYOUT_VERSION,
     LIBRARY,
     LOGS,
     OBJECTS,
@@ -73,6 +74,7 @@ from decoy.cli.library._store import (
     MAX_LAYOUT_BYTES,
     MAX_RECORD_BYTES,
     Library,
+    layout_fault,
     open_library,
 )
 
@@ -126,6 +128,7 @@ class _Walk:
         self.library = Library(root)  # no open: fsck must not catch the index up first
         self.present: set[str] = set()
         self.indexable: set[str] = set()
+        self.rows: dict[str, _index.IndexRow] = {}  # what the index should say of each
         self.objects = 0
         self.dangling_refs: list[Entry] = []
 
@@ -158,9 +161,8 @@ class _Walk:
             return []
         return walk_tree(self.root, path)
 
-    def layout_newer(self) -> bool:
-        """True when the walk must stop: a `LAYOUT` this version did not write, or one it
-        cannot read. Either way nothing is repaired."""
+    def layout_stops(self) -> bool:
+        """True when the walk must stop: a `LAYOUT` that is newer, damaged or unreadable. Either way nothing is repaired."""
         data: bytes | None = None
         try:
             data = read_capped(self.root, self.lib / LAYOUT_FILE, MAX_LAYOUT_BYTES)
@@ -169,13 +171,11 @@ class _Walk:
             return True
         if data is None:
             return False
-        found: object = None
-        with contextlib.suppress(ValueError):
-            found = json.loads(data)
-        version = found.get("layout") if isinstance(found, dict) else None
-        if version == LAYOUT_VERSION and not isinstance(version, bool):
+        fault = layout_fault(data)
+        if fault is None:
             return False
-        self.add(C.LAYOUT_NEWER, self.lib / LAYOUT_FILE)
+        kind = C.LAYOUT_NEWER if fault == LIBRARY_LAYOUT_NEWER else C.LAYOUT_DAMAGED
+        self.add(kind, self.lib / LAYOUT_FILE)
         return True
 
     def objects_and_links(self) -> None:
@@ -213,6 +213,8 @@ class _Walk:
             else:
                 self.indexable.add(record_id)
                 raw = getattr(decoded, "raw", {})
+                known = isinstance(decoded, DecodedRecord)
+                self.rows[record_id] = _index.row_from(raw, 0, known)
                 links += [(record_id, str(link.get("id"))) for link in raw.get("links") or ()]
         for src, dst in links:
             if dst not in self.present:
@@ -222,6 +224,8 @@ class _Walk:
         refs_dir = self.lib / REFS
         if not self.folder(refs_dir):
             return
+        for folder in _refs.misplaced_folders(self.root, refs_dir):
+            self.add(C.REF_UNREADABLE, folder)
         for entry, read, record_id in _refs.iter_refs(self.root, refs_dir):
             if entry.kind == "link":
                 self.add(C.PATH_LINKED, entry.path)
@@ -242,13 +246,21 @@ class _Walk:
         if found_kind != "file":
             self.add(C.INDEX_NOT_FILE, path)  # a FIFO would block the open
             return
-        found = _indexed_ids(self.root, path)
+        found = _indexed_rows(self.root, path)
         if found is None:
             self.add(C.INDEX_CORRUPT, path)
             return
-        version, ids = found
-        if version != _index.SCHEMA_VERSION or (self.indexable - ids) or (ids - self.present):
+        version, rows = found
+        stale = version != _index.SCHEMA_VERSION or (self.indexable - set(rows))
+        if stale or (set(rows) - self.present) or self.altered(rows):
             self.add(C.INDEX_STALE, path)
+
+    def altered(self, rows: Mapping[str, _index.IndexRow]) -> bool:
+        """Whether a row says something else than its record. The size is left out: a checkout
+        with other line ends changes it and nothing else."""
+        return any(
+            replace(row, size=0) != self.rows[rid] for rid, row in rows.items() if rid in self.rows
+        )
 
     def temps(self) -> None:
         tmp = self.lib / TMP
@@ -309,16 +321,16 @@ def _mode_entries(root: Path, path: Path) -> list[Entry]:
     return [] if entry is None else [entry]
 
 
-def _indexed_ids(root: Path, path: Path) -> tuple[int, set[str]] | None:
-    """The index's schema version and ids, read-only; None when it is not a readable index."""
+def _indexed_rows(root: Path, path: Path) -> tuple[int, dict[str, _index.IndexRow]] | None:
+    """The index's schema version and rows, read-only; None when it is not a readable index."""
     conn: sqlite3.Connection | None = None
     try:
         conn = open_database_readonly(root, path)
         version = int(conn.execute("PRAGMA user_version").fetchone()[0])
         if version != _index.SCHEMA_VERSION:
-            return version, set()
-        return version, {r[0] for r in conn.execute("SELECT id FROM records")}
-    except sqlite3.Error:
+            return version, {}
+        return version, {row.id: row for row in _index.all_rows(conn)}
+    except (sqlite3.Error, TypeError, ValueError):
         return None
     finally:
         if conn is not None:
@@ -339,9 +351,12 @@ def check(
     with `repair` and unused: a check needs no lock."""
     del probe
     walk = _Walk(root, time.time() if now is None else now)
+    if os.path.lexists(root) and not os.path.isdir(root):  # `.decoy` itself is a file
+        walk.add(C.PATH_LINKED, ".")
+        return _report(walk)
     if not walk.folder(walk.lib):
         return _report(walk)
-    if not walk.layout_newer():
+    if not walk.layout_stops():
         walk.objects_and_links()
         walk.refs()
         walk.index()
@@ -367,13 +382,13 @@ def _still_corrupt(root: Path, source: Path) -> bool | None:
     if expected is None:
         return True  # a stray name: no record can live there
     parsed: object = None
-    with contextlib.suppress(ValueError):
+    with contextlib.suppress(ValueError, RecursionError):
         parsed = json.loads(data)
     if not isinstance(parsed, dict):
         return True
     try:
         return bool(records.record_id(parsed) != expected)
-    except (RecordError, TypeError, ValueError):
+    except (RecordError, RecursionError, TypeError, ValueError):
         return True
 
 
@@ -423,7 +438,7 @@ def repair(
     kinds = [(f, C.descriptor(f)) for f in before.items]
     linked = {f.target for f, kind in kinds if kind is C.PATH_LINKED}
     lib = root / LIBRARY
-    if any(kind.blocks_repair for _f, kind in kinds) or LIBRARY in linked:
+    if any(kind.blocks_repair for _f, kind in kinds) or linked & {".", LIBRARY}:
         return (), before
     if kind_of(root, lib) != "dir":
         return (), before

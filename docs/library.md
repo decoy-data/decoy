@@ -66,7 +66,7 @@ indentation is still the same record. Any unique prefix of 8 or more hex digits 
   `record_link_missing` and nothing is written.
 - Two Decoy processes may write records to one library at once; record writes take no lock.
 - A library whose `LAYOUT` names a version this Decoy does not write refuses writes with
-  `library_layout_newer`.
+  `library_layout_newer`. A `LAYOUT` that holds no version number is `library_layout_damaged`.
 
 ## What `decoy run` stores
 
@@ -303,9 +303,11 @@ degraded mode and why. It creates nothing.
 - no library folder is a link (`path_linked`); fsck reports the link and never looks inside it;
 - the index is a regular file (`index_not_file`: a pipe there is never opened).
 
-An entry fsck cannot read is its own finding and the check goes on: `layout_unreadable` (fsck
-then stops, and repair changes nothing), `object_unreadable` (a record file or fan folder),
-`ref_unreadable` and `log_unreadable`. A ref may start with a byte order mark.
+A `LAYOUT` that holds no version number is `layout_damaged` (fsck then stops, and repair changes
+nothing). An entry fsck cannot read is its own finding and the check goes on: `layout_unreadable`
+(fsck then stops, and repair changes nothing), `object_unreadable` (a record file or fan folder),
+`ref_unreadable` and `log_unreadable`. A folder where a ref file belongs is
+`ref_unreadable`. A ref may start with a byte order mark.
 
 Each problem prints one line: `finding`, `warning` or `note`, a code (`object_corrupt`,
 `payload_invalid`, `ref_dangling`, `index_stale`, `temp_stale`, `mode_open`, ...) and the path
@@ -333,8 +335,10 @@ the protection cannot be applied, the command stops before it writes any row
 
 - Staging folders (`<owner>-<invocation id>-<random>`) are deleted when their command finishes,
   whether it succeeded or failed.
-- Sample output (`<owner>-<invocation id>`) stays until its time limit (24 hours by default,
-  `retention.scratch.sample_ttl_hours`); removing expired output arrives with `decoy run --sample`.
+- Sample output and scan detail stay until their time limit (24 hours by default,
+  `retention.scratch.sample_ttl_hours`). Decoy has no background job: an expired folder is removed
+  by the next `decoy run --sample`, `decoy scan --output-detail` or `decoy run` that records
+  into this library, at most 32 folders at a time. A folder that a running command holds stays.
 - Deletes go file by file. A file another program has open (on Windows, a sample open in Excel)
   is skipped and reported with `library_delete_skipped`, and the next cleanup removes it.
 - A `scratch/` that is a link, or a link on the way to the folder being deleted, is refused with
@@ -374,5 +378,5 @@ the path of a record file.
 
 `--output-detail` writes the per-table detail (top values, min, max), which can hold cell
 values, to `.decoy/scratch/scan-detail-*/scan-detail.json`. The file is private to you and
-removed after 24 hours (`decoy library clean` removes it sooner). It needs the library, so it is
+removed by the first such command after 24 hours (`decoy library clean` removes it at any time). It needs the library, so it is
 refused when `DECOY_LIBRARY=off`.

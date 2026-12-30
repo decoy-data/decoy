@@ -48,6 +48,7 @@ class ActionCode:
 
 
 LAYOUT_NEWER = FsckCode(LIBRARY_LAYOUT_NEWER, "finding", blocks_repair=True)
+LAYOUT_DAMAGED = FsckCode("layout_damaged", "finding", blocks_repair=True)
 LAYOUT_UNREADABLE = FsckCode("layout_unreadable", "finding", blocks_repair=True)
 PATH_LINKED = FsckCode("path_linked", "finding")
 OBJECT_CORRUPT = FsckCode("object_corrupt", "finding", repair="quarantine")
@@ -73,6 +74,7 @@ LOG_UNREADABLE = FsckCode("log_unreadable", "finding")
 
 FINDINGS: tuple[FsckCode, ...] = (
     LAYOUT_NEWER,
+    LAYOUT_DAMAGED,
     LAYOUT_UNREADABLE,
     PATH_LINKED,
     OBJECT_CORRUPT,

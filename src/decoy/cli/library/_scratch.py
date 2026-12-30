@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING
 from decoy_engine import DecoyError, open_protected_dir, protected_scratch_dir
 from decoy_engine.reasons import runtime, warning
 
+from decoy._private_file import PrivateFileError, advisory_lock_available, lock_exclusive
 from decoy.cli.io import LayoutWarning
 from decoy.cli.library._errors import (
     LIBRARY_PATH_UNSAFE,
@@ -69,6 +70,7 @@ __all__ = [
 EXPIRES_FILE = "expires-at"
 _STAMP = "%Y-%m-%dT%H:%M:%SZ"
 _MAX_STAMP_BYTES = 64
+SWEEP_LIMIT = 32  # folders one command removes; the rest wait for the next
 
 _OWNER = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
 _ENGINE_CODES = frozenset({runtime.SCRATCH_ACL_FAILED, runtime.SCRATCH_UNSAFE})
@@ -157,7 +159,11 @@ def allocate(
         )  # fmt: skip
         stamp = (datetime.now(timezone.utc) + ttl).strftime(_STAMP)
         kept.write(EXPIRES_FILE, stamp.encode("ascii"))
-        yield kept
+        held = _claim(kept.path)
+        try:
+            yield kept
+        finally:
+            _release(held)
         return
     failure: BaseException | None = None
     fresh = None
@@ -176,14 +182,31 @@ def allocate(
         fresh.__exit__(None, None, None)
 
 
+def _claim(folder: Path) -> int | None:
+    """Lock a kept folder's expiry file, which marks the folder as in use; the lock's descriptor,
+    or None where there is no advisory lock or another process holds it."""
+    if not advisory_lock_available():
+        return None
+    try:
+        return lock_exclusive(folder / EXPIRES_FILE)
+    except PrivateFileError:
+        return None
+
+
+def _release(held: int | None) -> None:
+    if held is not None:
+        os.close(held)
+
+
 def sweep_expired(library: Library, *, now: datetime | None = None) -> list[str]:
     """Remove the kept allocations whose recorded expiry has passed; return their names.
 
     Runs when a command opens scratch or stores a record, so a value-bearing allocation (a scan
     detail file) does not outlive its TTL. Only a folder with a valid `EXPIRES_FILE` is judged:
     staging folders and anything else under `scratch/` are left for `decoy library clean`. Best
-    effort: a folder that cannot be removed now is tried again by the next command, and no fault
-    here ever fails the command that triggered the sweep.
+    effort: a folder that cannot be removed now, or that a running command holds, is tried again
+    by the next command, one call removes at most `SWEEP_LIMIT`, and no fault here ever fails
+    the command that triggered the sweep.
     """
     scratch = library.root / SCRATCH
     removed: list[str] = []
@@ -192,9 +215,18 @@ def sweep_expired(library: Library, *, now: datetime | None = None) -> list[str]
             return removed
         moment = now or datetime.now(timezone.utc)
         for entry in entries(library.root, scratch) or []:
-            if entry.kind == "dir" and _expired(library.root, entry.path, moment):
+            if len(removed) >= SWEEP_LIMIT:
+                break
+            if entry.kind != "dir" or not _expired(library.root, entry.path, moment):
+                continue
+            held = _claim(entry.path)
+            if held is None and advisory_lock_available():
+                continue  # in use
+            try:
                 delete_tree(library.root, entry.path)
                 removed.append(entry.name)
+            finally:
+                _release(held)
     except (LibraryError, OSError):
         return removed
     return removed
@@ -205,7 +237,8 @@ def _expired(root: Path, folder: Path, now: datetime) -> bool:
     if data is None:
         return False
     try:
-        return datetime.strptime(data.decode("ascii"), _STAMP).replace(tzinfo=timezone.utc) <= now
+        text = data.decode("ascii").strip()  # an editor's newline is not part of the time
+        return datetime.strptime(text, _STAMP).replace(tzinfo=timezone.utc) <= now
     except (UnicodeDecodeError, ValueError):
         return False
 

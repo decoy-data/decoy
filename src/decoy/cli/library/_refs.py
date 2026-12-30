@@ -40,7 +40,9 @@ from decoy.cli.library._fs import (
     entry_of,
     read_capped,
     remove_file,
+    remove_tree,
     replace_file,
+    walk_tree,
 )
 from decoy.cli.library._paths import REFS, record_digest
 
@@ -180,6 +182,28 @@ def iter_refs(root: Path, refs_dir: Path) -> Iterator[tuple[Entry, bool, str | N
                 yield entry, False, None
 
 
+def _drop_emptied_scope(library: Library, folder: Path) -> None:
+    """Remove `refs/<kind>/<scope>/` once its last ref went, as git prunes empty ref folders."""
+    if folder.parent.parent == library.library_dir / REFS and not entries(library.root, folder):
+        remove_tree(library.root, folder)
+
+
+def misplaced_folders(root: Path, refs_dir: Path) -> list[Path]:
+    """Folders where a ref file belongs: any below `<kind>/<scope>/`, and an empty one in the
+    place of a one-part name (a scope holds refs; `baseline` is reserved as one)."""
+    found: list[Path] = []
+    for entry in walk_tree(root, refs_dir, unreadable=[]):
+        if entry.kind != "dir":
+            continue
+        parts = entry.path.relative_to(refs_dir).parts
+        empty_name = (
+            len(parts) == 2 and parts[1] not in _RESERVED_NAMES and not entries(root, entry.path)
+        )
+        if len(parts) > 2 or empty_name:
+            found.append(entry.path)
+    return found
+
+
 def _folder_entry(root: Path, folder: Path) -> Entry | None:
     try:
         return entry_of(root, folder)
@@ -202,4 +226,5 @@ def remove_refs(library: Library, entries_: list[Entry]) -> list[Path]:
                 continue
             if remove_file(library.root, entry.path, inode=entry.inode):
                 removed.append(entry.path)
+                _drop_emptied_scope(library, entry.path.parent)
     return removed

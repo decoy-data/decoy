@@ -27,6 +27,7 @@ __all__ = [
     "LIBRARY_FILE_TOO_LARGE",
     "LIBRARY_INDEX_CORRUPT",
     "LIBRARY_INDEX_FAILED",
+    "LIBRARY_LAYOUT_DAMAGED",
     "LIBRARY_LAYOUT_NEWER",
     "LIBRARY_LOCK_UNAVAILABLE",
     "LIBRARY_PATH_TOO_LONG",
@@ -63,6 +64,7 @@ LIBRARY_PATH_TOO_LONG = "library_path_too_long"
 # refused before any read, write or remove, so nothing outside the library is touched.
 LIBRARY_PATH_UNSAFE = "library_path_unsafe"
 LIBRARY_LAYOUT_NEWER = "library_layout_newer"
+LIBRARY_LAYOUT_DAMAGED = "library_layout_damaged"  # not a layout file at all
 RECORD_LINK_MISSING = "record_link_missing"
 RECORD_NOT_FOUND = "record_not_found"
 # A ref kind that is not a registered kind, or a name outside the ref grammar (plan 4.5).

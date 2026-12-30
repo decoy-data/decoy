@@ -105,6 +105,8 @@ replace a protected input. "The pipeline inputs" are:
   pipeline inputs. The default report path in a run folder is held to the same rule.
 - `validate compile --output`: the pipeline inputs and the `--profile` file.
 - `fit --output`: the source.
+- `library export --output`: any vault, and the `decoy.yaml`, pipeline files, sources and
+  `LATEST` pointers of the project.
 - `ci check --output` and `--unsafe-debug-log`: the manifest, the drift files, the evidence
   manifests and the files those record (not in `--context pre-commit`, which skips that check),
   and the pipeline inputs of each listed pipeline. A symlink as the output is refused first,
