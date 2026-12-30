@@ -75,14 +75,19 @@ def _finding_dict(f: SafeFinding) -> dict[str, Any]:
 
 def _note_dict(note: ReportNote) -> dict[str, str]:
     found = {"note_id": note.note_id}
+    if note.check_id is not None:
+        found["check_id"] = note.check_id
     if note.table is not None:
         found["table"] = place_label(note.table)
     return found
 
 
 def _note_line(note: ReportNote) -> str:
-    table = f" (table {place_label(note.table)})" if note.table is not None else ""
-    return f"- {contracts.NOTE_TEXTS[note.note_id]}{table}"
+    about = [note.check_id] if note.check_id is not None else []
+    if note.table is not None:
+        about.append(f"table {place_label(note.table)}")
+    suffix = f" ({', '.join(about)})" if about else ""
+    return f"- {contracts.NOTE_TEXTS[note.note_id]}{suffix}"
 
 
 def report_to_dict(report: SafeCiReport) -> dict[str, Any]:

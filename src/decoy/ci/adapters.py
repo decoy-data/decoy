@@ -181,7 +181,7 @@ def _drift_results(
     baseline: Path, current: Path, check_id: str, level: str, location: SourceLocation | None
 ) -> tuple[list[SafeFinding], list[ReportNote]]:
     """The findings and notes of two saved scans. A higher risk score alone is a note: the score
-    moves a little with every delivery, so it never changes the exit code."""
+    can vary between deliveries, so it never changes the exit code."""
     # An absolute path always: the shared loader treats the literal "-" as stdin.
     from decoy.cli.io import load_scan_set
 
@@ -189,7 +189,7 @@ def _drift_results(
     notes: list[ReportNote] = []
     for place, diff in _table_diffs(load_scan_set(str(baseline)), load_scan_set(str(current))):
         if diff.risk_delta is not None and diff.risk_delta > 0:
-            notes.append(ReportNote(_RISK_ROSE_NOTE, place))
+            notes.append(ReportNote(_RISK_ROSE_NOTE, place, check_id))
         findings += [
             SafeFinding.create(
                 rule_id=rule,

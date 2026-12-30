@@ -103,16 +103,19 @@ def place_label(table: int) -> str:
 
 @dataclass(frozen=True)
 class ReportNote:
-    """A registered note, and the table it is about when the scan holds several."""
+    """A registered note, the check that raised it, and the table when the scan holds several."""
 
     note_id: str
     table: int | None = None
+    check_id: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.note_id, str) or self.note_id not in NOTE_TEXTS:
             raise UnsafeFindingError("notes must be registered note ids")
         if self.table is not None:
             _pos_int(self.table, "table")
+        if self.check_id is not None:
+            _token(self.check_id, "check id")
 
 
 # ---------------------------------------------------------------------------
