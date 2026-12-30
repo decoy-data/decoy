@@ -229,6 +229,19 @@ must_differ = [
   "route_decline_shown:tree",
 ]
 
+["OUTPUT-CONTRACT"]
+note = "a script can rely on the output contract: a failed or refused run gives its reason code as the json member code, and the result document lists the warnings of the run itself. No table output may change"
+must_differ = [
+  "chunked_fk_parent_child:json/result/warnings/[1]/code",
+  "chunked_fk_parent_child:json/result/warnings/[1]/column",
+  "chunked_fk_parent_child:json/result/warnings/[1]/count",
+  "chunked_fk_parent_child:json/result/warnings/[1]/table",
+  "chunked_one_table_fails:json/code",
+  "plain_three_tables_one_fails:json/code",
+  "s3_target_refused:json/code",
+  "two_tables_one_target_refused:json/code",
+]
+
 ["REL-0.28.28"]
 note = "engine 0.28.28 repin: each _decoy_publication.json digest moves because the publication descriptor carries engine_version. Each digest is named; no other leaf may change"
 must_differ = [
