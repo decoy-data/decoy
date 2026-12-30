@@ -6,6 +6,7 @@ import os
 import shutil
 import sqlite3
 import time
+import uuid
 from datetime import timedelta
 from pathlib import Path
 
@@ -13,6 +14,7 @@ import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from decoy._private_file import advisory_lock_available
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_OK
 from tests.keyed_secret import secret_env
 
@@ -55,56 +57,105 @@ def _run(*args: str):
 # -- export ------------------------------------------------------------------------------------
 
 
-def _latest(project: Path) -> Path:
-    return project / "out" / "p" / "LATEST"
+def _export(target: str | Path):
+    return _decoy("library", "export", "-o", str(target))
 
 
-PROTECTED = {
-    "vault": lambda p: p / "v.bin",
-    "source": lambda p: p / "data.csv",
-    "project-file": lambda p: p / "decoy.yaml",
-    "pipeline": lambda p: p / "pipelines" / "p" / "pipeline.yaml",
-    "latest": _latest,
-    "ignore-file": lambda p: p / ".decoy" / ".gitignore",
+PRESENT = {
+    "vault": "v.bin",
+    "source": "data.csv",
+    "project-file": "decoy.yaml",
+    "pipeline": "pipelines/p/pipeline.yaml",
+    "latest": "out/p/LATEST",
+    "ignore-file": ".decoy/.gitignore",
+    "policy": ".decoy/library.yaml",
+    "attributes": ".decoy/.gitattributes",
+    "other-text": "notes.txt",
 }
 
 
-@pytest.mark.parametrize("name", list(PROTECTED))
-def test_export_refuses_a_protected_file(project: Path, name: str) -> None:
+@pytest.mark.parametrize("name", list(PRESENT))
+def test_export_replaces_nothing_but_an_export(project: Path, name: str) -> None:
     _run("--vault", "v.bin")
-    target = PROTECTED[name](project)
+    target = project / PRESENT[name]
+    if not target.exists():
+        target.write_text("kept: true\n", encoding="utf-8")
     before = target.read_bytes()
 
-    result = _decoy("library", "export", "-o", str(target))
+    result = _export(target)
 
     assert result.exit_code != 0, result.output
-    assert "layout.output_path_is_source" in result.output or "would replace" in result.output
+    assert "export_destination_unsafe" in result.output
     assert target.read_bytes() == before
 
 
-def test_export_refuses_a_token_vault(project: Path) -> None:
+@pytest.mark.parametrize("make", ["new", "empty", "earlier-export"])
+def test_export_writes_a_new_file_an_empty_one_and_an_earlier_export(
+    project: Path, make: str
+) -> None:
     _run()
-    path = project / "tokens.db"
-    con = sqlite3.connect(path)
-    con.execute("create table token_map (namespace text, plaintext text, token text)")
-    con.commit()
-    con.close()
-    before = path.read_bytes()
+    target = project / "e.jsonl"
+    if make == "empty":
+        target.write_bytes(b"")
+    if make == "earlier-export":
+        assert _export(target).exit_code == 0
 
-    result = _decoy("library", "export", "-o", "tokens.db")
-
-    assert result.exit_code != 0, result.output
-    assert path.read_bytes() == before
-
-
-def test_export_still_replaces_an_ordinary_file(project: Path) -> None:
-    _run()
-    (project / "old.jsonl").write_text("old", encoding="utf-8")
-
-    result = _decoy("library", "export", "-o", "old.jsonl")
+    result = _export(target)
 
     assert result.exit_code == 0, result.output
-    assert (project / "old.jsonl").read_text(encoding="utf-8") != "old"
+    assert b'"type":"header"' in target.read_bytes().splitlines()[0]
+    assert target.stat().st_mode & 0o777 == 0o600 or os.name != "posix"
+
+
+def test_export_of_a_project_with_two_pipeline_files_still_writes_a_new_file(
+    project: Path,
+) -> None:
+    _run()
+    (project / "pipelines" / "p" / "pipeline.decoy").write_text("x", encoding="utf-8")
+
+    assert _export("new.jsonl").exit_code == 0
+
+
+@pytest.mark.skipif(os.name != "posix" or os.geteuid() == 0, reason="file modes that stop an open")
+def test_export_refuses_a_file_it_cannot_read(project: Path) -> None:
+    _run()
+    target = project / "locked.bin"
+    target.write_bytes(b"keep")
+    target.chmod(0)
+
+    result = _export(target)
+
+    target.chmod(0o600)
+    assert result.exit_code != 0, result.output
+    assert target.read_bytes() == b"keep"
+
+
+@pytest.mark.parametrize("appears", ["absent", "replaced"])
+def test_export_looks_again_when_it_publishes(
+    project: Path, monkeypatch: pytest.MonkeyPatch, appears: str
+) -> None:
+    from decoy.cli.library import _fs
+
+    _run()
+    target = project / "e.jsonl"
+    if appears == "replaced":
+        assert _export(target).exit_code == 0
+    real = _fs._replaceable
+    seen: list[int] = []
+
+    def changes_after_the_first_look(path):
+        verdict = real(path)
+        if not seen:
+            target.write_bytes(b"somebody else's file")
+        seen.append(1)
+        return verdict
+
+    monkeypatch.setattr(_fs, "_replaceable", changes_after_the_first_look)
+
+    result = _export(target)
+
+    assert result.exit_code != 0, result.output
+    assert target.read_bytes() == b"somebody else's file"
 
 
 # -- expired scratch ---------------------------------------------------------------------------
@@ -138,12 +189,13 @@ def test_the_next_command_removes_expired_scratch(project: Path, later: str, sta
     assert [f for f in old if f.exists()] == []
 
 
+@pytest.mark.skipif(not advisory_lock_available(), reason="needs the advisory lock")
 def test_a_folder_in_use_is_not_removed(project: Path) -> None:
     from decoy.cli.library import open_library, resolve_project_root
     from decoy.cli.library._scratch import sweep_expired
 
     library = open_library(resolve_project_root(project).path)
-    with library.scratch("sample", "busy", ttl=timedelta(0)) as held:
+    with library.scratch("sample", str(uuid.uuid4()), ttl=timedelta(0)) as held:
         assert sweep_expired(library) == []
         assert held.path.exists()
     assert sweep_expired(library) != []
@@ -154,7 +206,7 @@ def test_a_sweep_takes_a_bounded_number(project: Path, monkeypatch: pytest.Monke
 
     library = open_library(resolve_project_root(project).path)
     for n in range(3):
-        with library.scratch("sample", f"n{n}", ttl=timedelta(hours=1)):
+        with library.scratch("sample", str(uuid.uuid4()), ttl=timedelta(hours=1)):
             pass
     _expire(project)
     monkeypatch.setattr(_scratch, "SWEEP_LIMIT", 2)
@@ -241,6 +293,113 @@ def test_a_folder_that_is_not_decoys_own_stays(project: Path) -> None:
     assert other.exists()
 
 
+def test_a_folder_that_is_not_decoys_allocation_stays_though_its_time_is_past(
+    project: Path,
+) -> None:
+    _run("--sample", "2")
+    other = project / ".decoy" / "scratch" / "mine"
+    other.mkdir()
+    (other / "expires-at").write_text(PAST + "\n", encoding="ascii")
+
+    _run()
+
+    assert other.exists()
+
+
+def test_a_deadline_further_away_than_the_limit_is_a_broken_one(project: Path) -> None:
+    _run("--sample", "2")
+    [folder] = sorted((project / ".decoy" / "scratch").iterdir())
+    (folder / "expires-at").write_text("2999-01-01T00:00:00Z", encoding="ascii")
+    _age(folder)
+
+    _run()
+
+    assert not folder.exists()
+
+
+def test_a_folder_that_cannot_be_deleted_is_kept_named_and_does_not_block_the_rest(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from decoy.cli.library import _scratch, open_library, resolve_project_root
+
+    library = open_library(resolve_project_root(project).path)
+    for _ in range(3):
+        with library.scratch("sample", str(uuid.uuid4()), ttl=timedelta(hours=1)):
+            pass
+    first, *rest = _expire(project)
+    real = _scratch.delete_tree
+
+    def held_open(root, folder):
+        if folder == first:
+            (first / "expires-at").unlink()  # the rows stay, the deadline went
+            return _scratch.DeleteReport(1, ("rows.csv",))
+        return real(root, folder)
+
+    monkeypatch.setattr(_scratch, "delete_tree", held_open)
+    monkeypatch.setattr(_scratch, "SWEEP_LIMIT", 2)
+
+    removed = _scratch.sweep_expired(library)
+
+    assert sorted(removed) == sorted(f.name for f in rest)
+    assert first.exists() and (first / "expires-at").is_file()
+
+
+@pytest.mark.skipif(not advisory_lock_available(), reason="needs the advisory lock")
+def test_scan_detail_holds_its_folder_until_the_file_is_published(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from decoy.cli.library import _scratch
+
+    looked: list[tuple[int | None, bool]] = []
+    real = _scratch.ScratchAllocation.write
+
+    def write(self, name, data):
+        if name == "scan-detail.json":
+            looked.append(_scratch._claim(self.path))
+        return real(self, name, data)
+
+    monkeypatch.setattr(_scratch.ScratchAllocation, "write", write)
+
+    assert _decoy("scan", "data.csv", "--has-header", "--output-detail").exit_code == 0
+
+    assert looked == [(None, True)]  # busy: the scan holds it
+    [folder] = sorted((project / ".decoy" / "scratch").iterdir())
+    held, busy = _scratch._claim(folder)
+    assert not busy  # and lets go once the file is there
+    os.close(held)
+
+
+@pytest.mark.skipif(not advisory_lock_available(), reason="needs the advisory lock")
+def test_a_folder_whose_lock_cannot_be_had_is_not_given_out(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from decoy.cli.library import _scratch
+
+    monkeypatch.setattr(_scratch, "_claim", lambda folder: (None, False))
+
+    result = _decoy("run", "p", "--no-native", "--sample", "2")
+
+    assert result.exit_code != 0, result.output
+    assert "library_lock_unavailable" in result.output
+    scratch = project / ".decoy" / "scratch"
+    assert list(scratch.iterdir()) == []
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
+@pytest.mark.parametrize("flags", [(), ("--quiet",)], ids=["plain", "quiet"])
+def test_fsck_is_clean_right_after_a_sample(project: Path, flags) -> None:
+    before = os.umask(0o022)
+    try:
+        _run("--sample", "2", *flags)
+    finally:
+        os.umask(before)
+
+    scratch = project / ".decoy" / "scratch"
+    assert [p for p in scratch.rglob("*") if p.is_file() and p.stat().st_mode & 0o077] == []
+    result = _fsck()
+    assert result.exit_code == EXIT_OK, result.output
+
+
 # -- fsck --------------------------------------------------------------------------------------
 
 
@@ -297,6 +456,22 @@ def test_fsck_names_a_folder_where_a_ref_belongs(project: Path, ref: str) -> Non
 
     assert result.exit_code == EXIT_FINDINGS, result.output
     assert "ref_unreadable" in result.output
+
+
+@pytest.mark.skipif(
+    os.name != "posix" or os.geteuid() == 0, reason="file modes that stop a listing"
+)
+def test_fsck_reports_a_scope_it_cannot_list_and_goes_on(project: Path) -> None:
+    _run()
+    scope = project / ".decoy" / "library" / "refs" / "evidence" / "p"
+    scope.mkdir(parents=True)
+    scope.chmod(0)
+
+    result = _fsck()
+
+    scope.chmod(0o700)
+    assert result.exit_code == EXIT_FINDINGS, result.output
+    assert "ref_unreadable" in result.output and "records checked" in result.output
 
 
 def test_a_scope_that_repair_emptied_is_no_finding(project: Path) -> None:
