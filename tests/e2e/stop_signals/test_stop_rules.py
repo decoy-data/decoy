@@ -207,6 +207,7 @@ def test_the_exit_follows_the_first_signal_whatever_the_code_made_of_it(
     assert running.wait() == code, running.err
 
 
+@pytest.mark.serial  # it waits on the clock for a process that may never end
 def test_a_report_nobody_reads_can_still_be_ended(project, cli) -> None:
     """The first signal cleans up. The second ends a process blocked on a full pipe."""
     reader, writer = os.pipe()
