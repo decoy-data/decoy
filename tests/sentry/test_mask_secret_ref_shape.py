@@ -189,6 +189,7 @@ def _expected_json(surface: str, cfg: Path, vault: Path, remedy: str) -> str:
             "command": "run",
             "status": "error",
             "error": remedy,
+            "code": "secret_provider_unknown",
             "hint": "rerun with --verbose for the full traceback.",
             "mode": "mask",
         },

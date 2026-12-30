@@ -115,7 +115,7 @@ def test_blocked_json_envelope_carries_code_report_and_counts(
     assert len(lines) == 1, result.stdout
     doc = json.loads(lines[0])
     jsonschema.validate(doc, SCHEMA)
-    assert doc["status"] == "error"
+    assert doc["status"] == "findings"
     assert doc["error"] == _summary()
     assert doc["error_kind"] == "post_scan_blocked"
     assert doc["code"] == "post_scan.ner_blocked"

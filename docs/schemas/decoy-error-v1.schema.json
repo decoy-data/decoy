@@ -12,12 +12,13 @@
       "description": "The command the user typed, such as `fit` or `report verify`."
     },
     "status": {
-      "const": "error"
+      "enum": ["error", "findings", "cancelled"],
+      "description": "`findings` goes with exit 4, `cancelled` with a stopped run, `error` with every other failure."
     },
     "error": {
       "type": "string",
       "minLength": 1,
-      "description": "The error text, value-free: fixed words and checked names, counts and paths, never a data value. A reason code is never folded into it."
+      "description": "The error text, value-free: fixed words and checked names, counts and paths, never a data value. A reason code is the `code` member; some engine texts also begin with it."
     },
     "code": {
       "type": "string",

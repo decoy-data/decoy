@@ -69,7 +69,7 @@ def test_enforced_findings_json_names_no_config_operand(tmp_path: Path, monkeypa
     for text in (result.stdout, result.stderr, written, json.dumps(sent)):
         assert MARKER not in text.lower()
     # The verdict and the identity of the config stay: only the operand name goes.
-    assert body["status"] == "ok" and body["config"] is None
+    assert body["status"] == "findings" and body["config"] is None
     assert [c["code"] for c in body["report"]["failed_checks"]] == ["leakage"]
     config = body["result"]["config"]
     assert config["name"] is None and config["file_sha256"] and config["semantic_hash"]

@@ -91,7 +91,7 @@ ARMS: dict[str, tuple] = {
     "generic": (
         lambda: RuntimeError("boom"),
         EXIT_RUNTIME,
-        ["command", "status", "error", "hint", "mode", "pre_scan", *TAIL],
+        ["command", "status", "error", "code", "hint", "mode", "pre_scan", *TAIL],
         [VERBOSE_HINT],
     ),
     "capacity": (
@@ -115,7 +115,7 @@ ARMS: dict[str, tuple] = {
     "vault commit": (
         _vault_exc,
         EXIT_RUNTIME,
-        ["command", "status", "error", "hint", "mode", "pre_scan", *TAIL],
+        ["command", "status", "error", "code", "hint", "mode", "pre_scan", *TAIL],
         None,  # the vault hint text is the module constant; checked by identity below
     ),
 }  # fmt: skip

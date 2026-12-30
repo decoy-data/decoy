@@ -64,7 +64,7 @@ from decoy.cli.io._run_id import is_run_id
 from decoy.cli.io._run_outputs import OutputKind, RunOutput
 from decoy.cli.io._source_facts import source_inputs
 from decoy.safe_url import NOT_SHOWN
-from decoy.ui.output import OutputMode, OutputState, emit_error
+from decoy.ui.output import OutputState, emit_error
 
 
 @dataclass(frozen=True)
@@ -449,8 +449,7 @@ def resolve_pipeline(token: str | None, state: OutputState, command: str) -> Pip
     # the 13 call sites (the forwarder entry in `tests/sentry/cli_text/test_json_command_names.py`).
     # The body is the descriptor's stored text, rendered once for both modes; a bare `LayoutError`
     # shows its closed class label and keeps its code in the separate member.
-    if state.mode is not OutputMode.quiet:
-        emit_error(state, command, text_of(failure), code=failure.code)
+    emit_error(state, command, text_of(failure), code=failure.code)
     raise typer.Exit(code=EXIT_INPUT)
 
 
