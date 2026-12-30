@@ -36,6 +36,7 @@ sources:
   customers:
     type: file
     format: csv
+    has_header: true
     path: ./customers.csv
 tables:
   - name: customers
@@ -55,6 +56,8 @@ tables:
         strategy: shuffle
       - name: amount
         strategy: bucketize
+        logical_type: integer
+        parse_format: integer/ascii/v1
         provider_config:
           width: 50
       - name: signup_date
@@ -86,8 +89,11 @@ decoy validate mask.yaml
 ## Option A: a quick check during the run
 
 ```bash
-decoy run mask.yaml --fidelity
+decoy run mask.yaml --fidelity --out-dir output
 ```
+
+`--out-dir output` writes the masked file to `output/masked.csv`, where the commands below read
+it. Without the flag, each run writes to a new folder under `out/mask/`.
 
 ```text
 Fidelity (quick inline check)
@@ -108,7 +114,7 @@ run decoy report fidelity .
 ## Option B: the full report after the run
 
 ```bash
-decoy report fidelity customers.csv masked.csv --config mask.yaml
+decoy report fidelity customers.csv output/masked.csv --config mask.yaml
 ```
 
 ```text
@@ -164,7 +170,7 @@ Masking a column can break its link to another column. `shuffle` always does.
 Add `--joint` to score a pair:
 
 ```bash
-decoy report fidelity customers.csv masked.csv --config mask.yaml --joint state,tier
+decoy report fidelity customers.csv output/masked.csv --config mask.yaml --joint state,tier
 ```
 
 In this run the pair scored 0.66 while `state` and `tier` each scored 1.000 on
@@ -176,7 +182,7 @@ By default the command only reports, and exits 0. To gate on the result, set a
 mode and a threshold.
 
 ```bash
-decoy report fidelity customers.csv masked.csv --mode fail --min-score 0.99
+decoy report fidelity customers.csv output/masked.csv --mode fail --min-score 0.99
 ```
 
 ```text
@@ -210,7 +216,7 @@ thresholds:
 ```
 
 ```bash
-decoy report fidelity customers.csv masked.csv --config mask.yaml --policy policy.yaml
+decoy report fidelity customers.csv output/masked.csv --config mask.yaml --policy policy.yaml
 ```
 
 ```text

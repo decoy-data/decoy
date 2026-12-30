@@ -164,8 +164,8 @@ A generate table builds rows from column types. No source rows reach the output.
 ```console
 $ decoy init source.csv --preset generate --has-header -o pipeline.yaml   # fit the CSV, write config + snapshot
 $ decoy run pipeline.yaml --rows 5                            # preview a few rows, writes nothing
-$ decoy run pipeline.yaml                                     # generate and write the targets
-$ decoy report fidelity source.csv synthetic.csv --generate   # score the output against the source
+$ decoy run pipeline.yaml --out-dir output                    # generate and write the files to output/
+$ decoy report fidelity source.csv output/source.synthetic.csv --generate   # score the output
 ```
 
 [`examples/generate_example.yaml`](examples/generate_example.yaml) is a complete generate

@@ -13,6 +13,7 @@ from pathlib import Path
 
 from decoy._source_positions import Position
 from decoy.ci.contracts import (
+    TABLE_LABEL,
     CheckOutcome,
     DriftCheck,
     EvidenceCheck,
@@ -139,57 +140,66 @@ def validation_outcome(
 # ---------------------------------------------------------------------------
 
 
-def _load_scan(path: Path) -> dict:
+_DRIFT_RULES = (
+    ("drift.pii_bucket_increased", "ci.drift_pii_bucket_increased", "pii_increased"),
+    ("drift.new_high_pii_field", "ci.drift_new_high_pii_field", "new_high_pii"),
+    ("drift.new_quasi_identifier_group", "ci.drift_new_quasi_identifier_group", "qi_added"),
+)
+
+
+def _table_label(name: str, position: int) -> str:
+    """The table as the report shows it: its name, or `#N` when the name rule or the report's
+    character set refuses it."""
+    from decoy._safe_messages import name_text
+
+    shown = str(name_text(name))
+    return shown if TABLE_LABEL.fullmatch(shown) else f"#{position}"
+
+
+def _drift_findings(
+    baseline: Path, current: Path, check_id: str, level: str, location: SourceLocation | None
+) -> list[SafeFinding]:
+    """The findings of every table pair of two saved scans."""
     # An absolute path always: the shared loader treats the literal "-" as stdin.
-    from decoy.cli.io import load_scan_set, select_table
+    from decoy.cli.io import load_scan_set, pair_tables
+    from decoy.cli.scanning import diff_scan_sets
 
-    return select_table(load_scan_set(str(path)), None)
-
-
-def drift_outcome(loaded: LoadedManifest, check: DriftCheck, sink: DebugSink) -> CheckOutcome:
-    check_id = f"drift.{check.id}"
-    try:
-        from decoy.cli.scanning import diff_scan_sets
-
-        baseline = loaded.resolve(check.baseline)
-        current = loaded.resolve(check.current)
-        if not baseline.is_file() or not current.is_file():
-            return refused(check_id, "drift", "ci.input_missing")
-        try:
-            diff = diff_scan_sets(_load_scan(baseline), _load_scan(current))
-        except (OSError, ValueError, AttributeError, TypeError, KeyError) as exc:
-            sink.add(check_id, f"unreadable scan: {exc!r}")
-            return refused(check_id, "drift", "ci.drift_unreadable")
-        rel = loaded.repo_relative(current)
-        from decoy.ci.contracts import SourceLocation
-
-        location = SourceLocation(uri=rel) if rel else None
-        level = "error" if check.blocking else "warning"
-        buckets = (
-            (
-                "drift.pii_bucket_increased",
-                "ci.drift_pii_bucket_increased",
-                len(diff.pii_increased),
-            ),
-            ("drift.new_high_pii_field", "ci.drift_new_high_pii_field", len(diff.new_high_pii)),
-            (
-                "drift.new_quasi_identifier_group",
-                "ci.drift_new_quasi_identifier_group",
-                len(diff.qi_added),
-            ),
-        )
-        findings = [
+    findings: list[SafeFinding] = []
+    pairs = pair_tables(load_scan_set(str(baseline)), load_scan_set(str(current)))
+    for position, (name, old, new) in enumerate(pairs, start=1):
+        diff = diff_scan_sets(old, new)
+        table = None if name is None else _table_label(name, position)
+        findings += [
             SafeFinding.create(
                 rule_id=rule,
                 level=level,
                 safe_message_id=message,
                 check_id=check_id,
                 location=location,
-                occurrences=count,
+                occurrences=len(getattr(diff, bucket)),
+                table=table,
             )
-            for rule, message, count in buckets
-            if count
+            for rule, message, bucket in _DRIFT_RULES
+            if getattr(diff, bucket)
         ]
+    return findings
+
+
+def drift_outcome(loaded: LoadedManifest, check: DriftCheck, sink: DebugSink) -> CheckOutcome:
+    check_id = f"drift.{check.id}"
+    try:
+        baseline = loaded.resolve(check.baseline)
+        current = loaded.resolve(check.current)
+        if not baseline.is_file() or not current.is_file():
+            return refused(check_id, "drift", "ci.input_missing")
+        rel = loaded.repo_relative(current)
+        location = SourceLocation(uri=rel) if rel else None
+        level = "error" if check.blocking else "warning"
+        try:
+            findings = _drift_findings(baseline, current, check_id, level, location)
+        except (OSError, ValueError, AttributeError, TypeError, KeyError) as exc:
+            sink.add(check_id, f"unreadable scan: {exc!r}")
+            return refused(check_id, "drift", "ci.drift_unreadable")
         if findings and check.blocking:
             return CheckOutcome.create(
                 id=check_id,

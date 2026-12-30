@@ -45,6 +45,18 @@ index and reports `ci.git_failure`). Reported URIs are relative to that root.
 Default when `checks` is omitted: full validation of every declared pipeline with warnings
 blocking. Drift, evidence, regression, and staged scans must be requested explicitly.
 
+## Drift over several tables
+
+A saved scan can hold more than one table. When each side holds one table, the two are compared,
+whatever they are called. Otherwise tables are paired by name. A table that only `current`
+holds counts as new, so its high-PII fields are findings. A removed table is not drift. Two
+scans that share no table are refused (`ci.drift_unreadable`).
+
+When more than one table is compared, each drift finding names its table: a `table` member in
+JSON, a `logicalLocations` entry of kind `table` in SARIF, and `table NAME` on the Markdown
+line. A name that could hold a value, or that has a character outside letters, digits, `_`,
+`.`, `-` and space, is shown as `#N`, the table's place in the current scan.
+
 ## Outcomes and exit integers
 
 The process exit integer is always one of the existing public constants
@@ -125,7 +137,8 @@ Safe-field allowlist (nothing else is ever emitted): rule/check/message/note/rea
 fixed registries, severity, a repository-relative URI, one-based region numbers, a SHA-256
 fingerprint of `(rule_id, repo-relative path, logical config path)`, and counts. No message
 text from the engine, no exceptions, no matched values, no literals, no snippets, no
-absolute paths. Reports contain only fixed authored text (`safe_message_id`).
+absolute paths. Reports contain only fixed authored text (`safe_message_id`), and the table name
+of a drift finding over several tables.
 
 Check kinds: `validation`, `drift`, `evidence`, `regression`, `staged_scan`, `manifest`.
 Check statuses: `ok`, `noop`, `findings`, `partial`, `refused`, `failed`.

@@ -25,9 +25,9 @@ Workflow:
                     `decoy fit source.csv --has-header` and write the config by hand.
   decoy run pipeline.yaml --rows 5
                     Preview a few rows of every table. Nothing is written.
-  decoy run pipeline.yaml
-                    Generate the tables and write the targets.
-  decoy report fidelity source.csv synthetic.csv --generate
+  decoy run pipeline.yaml --out-dir output
+                    Generate the tables and write the files to output/.
+  decoy report fidelity source.csv output/source.synthetic.csv --generate
                     Score the generated file against the source.
 
 Paths:

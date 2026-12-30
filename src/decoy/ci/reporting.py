@@ -51,6 +51,21 @@ def _location_dict(loc: SourceLocation | None) -> dict[str, Any] | None:
     }
 
 
+def _finding_dict(f: SafeFinding) -> dict[str, Any]:
+    found = {
+        "rule_id": f.rule_id,
+        "level": f.level,
+        "safe_message_id": f.safe_message_id,
+        "check_id": f.check_id,
+        "location": _location_dict(f.location),
+        "fingerprint": f.fingerprint,
+        "occurrences": f.occurrences,
+    }
+    if f.table is not None:
+        found["table"] = f.table
+    return found
+
+
 def report_to_dict(report: SafeCiReport) -> dict[str, Any]:
     report.validate()
     return {
@@ -68,18 +83,7 @@ def report_to_dict(report: SafeCiReport) -> dict[str, Any]:
             for c in report.checks
         ],
         "notes": [{"note_id": n} for n in report.notes],
-        "findings": [
-            {
-                "rule_id": f.rule_id,
-                "level": f.level,
-                "safe_message_id": f.safe_message_id,
-                "check_id": f.check_id,
-                "location": _location_dict(f.location),
-                "fingerprint": f.fingerprint,
-                "occurrences": f.occurrences,
-            }
-            for f in report.findings
-        ],
+        "findings": [_finding_dict(f) for f in report.findings],
     }
 
 
@@ -117,8 +121,11 @@ def _sarif_result(f: SafeFinding) -> dict[str, Any]:
         "message": {"text": _message_text(f.safe_message_id)},
         "partialFingerprints": {_FINGERPRINT_KEY: f.fingerprint},
     }
-    if f.location is not None:
-        result["locations"] = [_sarif_location(f.location)]
+    location = _sarif_location(f.location) if f.location is not None else {}
+    if f.table is not None:
+        location["logicalLocations"] = [{"name": f.table, "kind": "table"}]
+    if location:
+        result["locations"] = [location]
     if f.occurrences > 1:
         result["occurrenceCount"] = f.occurrences
     return result
@@ -212,6 +219,7 @@ def render_markdown(report: SafeCiReport) -> str:
                 current = heading
                 lines += [f"### {f.rule_id} ({f.level})", "", _message_text(f.safe_message_id), ""]
             count = f" x{f.occurrences}" if f.occurrences > 1 else ""
-            lines.append(f"- {_where(f.location)}{count} ({f.check_id})")
+            table = f", table {f.table}" if f.table is not None else ""
+            lines.append(f"- {_where(f.location)}{count} ({f.check_id}{table})")
         lines.append("")
     return "\n".join(lines).rstrip("\n") + "\n"

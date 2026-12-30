@@ -151,6 +151,28 @@ def select_pair(
     return select_table(old, table), select_table(new, table)
 
 
+def pair_tables(
+    old: dict[str, Any], new: dict[str, Any]
+) -> list[tuple[str | None, dict[str, Any], dict[str, Any]]]:
+    """Every table that `ci check` compares, as (name, old, new).
+
+    Two single tables are one pair with no name, whatever they are called, as for `diff`.
+    Otherwise tables pair by name. A table that only `new` holds pairs with an empty one, so
+    its fields count as new. A removed table is not compared.
+    """
+    held = [[str(t["name"]) for t in side["tables"]] for side in (old, new)]
+    if [len(names) for names in held] == [1, 1]:
+        return [(None, *select_pair(old, new, None))]
+    repeated = any(len(set(names)) != len(names) for names in held)
+    if repeated or not set(held[0]) & set(held[1]):
+        raise ScanSetFormatError(_text.no_shared_table())
+    before = dict(zip(held[0], old["tables"], strict=True))
+    return [
+        (name, dict(before.get(name, {})), dict(table))
+        for name, table in zip(held[1], new["tables"], strict=True)
+    ]
+
+
 def _from_core(data: dict[str, Any]) -> dict[str, Any]:
     from decoy_engine.profiling import ScanSetCoreRead
 

@@ -13,6 +13,7 @@ files that the earlier ones wrote.
 
 from __future__ import annotations
 
+import json
 import re
 import shlex
 import uuid
@@ -211,7 +212,8 @@ def test_the_explain_generation_workflow_runs_as_printed(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _source(folder)
-    text = CliRunner().invoke(app, ["explain", "generation"]).output
+    said = CliRunner().invoke(app, ["explain", "generation", "--json"])
+    text = json.loads(said.stdout)["body"]
     workflow = text.split("Workflow:", 1)[1].split("Paths:", 1)[0]
     lines = [s for s in (line.strip() for line in workflow.splitlines()) if s.startswith("decoy ")]
     ran = _follow(lines, monkeypatch)

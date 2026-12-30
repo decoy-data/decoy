@@ -206,6 +206,7 @@ from decoy.cli.io._run_outputs import OutputKind, RunOutput, replaces_final, run
 from decoy.cli.io._scan_set import (
     ScanSetFormatError,
     load_scan_set,
+    pair_tables,
     scan_set_from_data,
     select_pair,
     select_table,
@@ -380,6 +381,7 @@ __all__ = [
     "list_pipelines",
     "load_detector_set",
     "load_scan_set",
+    "pair_tables",
     "looks_like_path",
     "member_destination",
     "member_file",

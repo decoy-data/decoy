@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, EXIT_OK
 from tests.ci_support import (
     MANIFEST_NAME,
     ci_check,
@@ -22,8 +24,6 @@ from tests.ci_support import (
     write_clean_pipeline,
 )
 from tests.scan_docs import scan_set_doc
-
-from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, EXIT_OK
 
 _NAMES = ("one", "two", "three")
 _DRIFT = "  drift:\n    - {id: d, baseline: base.json, current: cur.json}\n"
