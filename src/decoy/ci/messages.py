@@ -1,7 +1,8 @@
-"""The fixed authored text of a CI report: the only prose one can carry.
+"""What a CI report draws from: its fixed authored text, the only prose it can carry, and the
+closed set of reason codes.
 
 A finding and a note name an entry here by id, so no message from a check can reach a report.
-`decoy.ci.contracts` enforces that and re-exports both tables.
+`decoy.ci.contracts` enforces that and re-exports all three.
 """
 
 from __future__ import annotations
@@ -23,4 +24,26 @@ NOTE_TEXTS: dict[str, str] = {
         "Running in pre-commit mode; validation narrowed from 'full' to 'config' and only "
         "validation plus the staged scan ran (no source or preflight reads)."
     ),
+    "ci.drift_risk_score_rose": "The re-identification risk score rose against the saved baseline",
 }
+
+REASON_CODES: frozenset[str] = frozenset(
+    {
+        "ci.manifest_unreadable",
+        "ci.manifest_invalid",
+        "ci.manifest_version_unsupported",
+        "ci.manifest_path_rejected",
+        "ci.input_missing",
+        "ci.evidence_unreadable",
+        "ci.drift_unreadable",
+        "ci.regression_runner_unavailable",
+        "ci.no_staged_files",
+        "ci.staged_scan_limit",
+        "ci.staged_unsupported_entry",
+        "ci.staged_unmerged",
+        "ci.git_failure",
+        "ci.check_runtime_failure",
+        "ci.capacity_refused",
+        "ci.precommit_not_applicable",
+    }
+)

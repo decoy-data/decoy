@@ -1,7 +1,7 @@
 """Thin adapters from Decoy's EXISTING check results to value-free `CheckOutcome`s.
 
 Nothing here re-implements a check. Each adapter calls the same seam the direct command
-uses (`validate.run_gate`, `scanning.diff_scan_sets`, `evidence.verify_manifest_issues`),
+uses (`validate.run_gate`, the engine's `diff_scan_documents`, `evidence.verify_manifest_issues`),
 keeps only codes, severities, counts and logical paths from the result, and discards the
 raw prose before the report boundary. Any exception becomes a `failed` check with a fixed
 reason; its text goes to the unsafe debug sink and nowhere else.
@@ -10,6 +10,7 @@ reason; its text goes to the unsafe debug sink and nowhere else.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from decoy._source_positions import Position
 from decoy.ci.contracts import (
@@ -18,6 +19,7 @@ from decoy.ci.contracts import (
     EvidenceCheck,
     PipelineRef,
     RegressionRef,
+    ReportNote,
     SafeFinding,
     SourceLocation,
 )
@@ -32,6 +34,9 @@ from decoy.cli.exit_codes import (
     EXIT_RUNTIME,
     EXIT_WARNINGS,
 )
+
+if TYPE_CHECKING:
+    from decoy_engine.profiling import TableDiff
 
 
 def _source_location(rel: str, position: Position | None) -> SourceLocation | None:
@@ -144,20 +149,47 @@ _DRIFT_RULES = (
     ("drift.new_high_pii_field", "ci.drift_new_high_pii_field", "new_high_pii"),
     ("drift.new_quasi_identifier_group", "ci.drift_new_quasi_identifier_group", "qi_added"),
 )
+_RISK_ROSE_NOTE = "ci.drift_risk_score_rose"
 
 
-def _drift_findings(
+def _table_diffs(old: dict, new: dict) -> list[tuple[int | None, TableDiff]]:
+    """Each compared table as (its place in the current scan from 1, its diff).
+
+    The engine matches tables by name and refuses a repeated one. The CI rules are here: two
+    one-table scans compare whatever the tables are called, scans that share no table are not
+    compared, an added table is compared with an empty one, and a place is given only when the
+    current scan holds several tables.
+    """
+    from decoy_engine.profiling import diff_scan_documents, diff_scan_tables
+
+    if len(old["tables"]) == 1 and len(new["tables"]) == 1:
+        return [(None, diff_scan_tables(old["tables"][0], new["tables"][0]))]
+    matched = {diff.table: diff for diff in diff_scan_documents(old, new).tables}
+    if not matched:
+        raise ValueError("the two scans share no table")
+    several = len(new["tables"]) > 1
+    return [
+        (
+            place if several else None,
+            matched[table["name"]] if table["name"] in matched else diff_scan_tables({}, table),
+        )
+        for place, table in enumerate(new["tables"], start=1)
+    ]
+
+
+def _drift_results(
     baseline: Path, current: Path, check_id: str, level: str, location: SourceLocation | None
-) -> list[SafeFinding]:
-    """The findings of every table pair of two saved scans."""
+) -> tuple[list[SafeFinding], list[ReportNote]]:
+    """The findings and notes of two saved scans. A higher risk score alone is a note: the score
+    moves a little with every delivery, so it never changes the exit code."""
     # An absolute path always: the shared loader treats the literal "-" as stdin.
-    from decoy.cli.io import load_scan_set, pair_tables
-    from decoy.cli.scanning import diff_scan_sets
+    from decoy.cli.io import load_scan_set
 
     findings: list[SafeFinding] = []
-    pairs = pair_tables(load_scan_set(str(baseline)), load_scan_set(str(current)))
-    for place, old, new in pairs:
-        diff = diff_scan_sets(old, new)
+    notes: list[ReportNote] = []
+    for place, diff in _table_diffs(load_scan_set(str(baseline)), load_scan_set(str(current))):
+        if diff.risk_delta is not None and diff.risk_delta > 0:
+            notes.append(ReportNote(_RISK_ROSE_NOTE, place))
         findings += [
             SafeFinding.create(
                 rule_id=rule,
@@ -171,7 +203,7 @@ def _drift_findings(
             for rule, message, bucket in _DRIFT_RULES
             if getattr(diff, bucket)
         ]
-    return findings
+    return findings, notes
 
 
 def drift_outcome(loaded: LoadedManifest, check: DriftCheck, sink: DebugSink) -> CheckOutcome:
@@ -185,7 +217,7 @@ def drift_outcome(loaded: LoadedManifest, check: DriftCheck, sink: DebugSink) ->
         location = SourceLocation(uri=rel) if rel else None
         level = "error" if check.blocking else "warning"
         try:
-            findings = _drift_findings(baseline, current, check_id, level, location)
+            findings, notes = _drift_results(baseline, current, check_id, level, location)
         except (OSError, ValueError, AttributeError, TypeError, KeyError) as exc:
             sink.add(check_id, f"unreadable scan: {exc!r}")
             return refused(check_id, "drift", "ci.drift_unreadable")
@@ -197,6 +229,7 @@ def drift_outcome(loaded: LoadedManifest, check: DriftCheck, sink: DebugSink) ->
                 reason_code=None,
                 findings=findings,
                 exit_code=EXIT_FINDINGS,
+                notes=notes,
             )
         return CheckOutcome.create(
             id=check_id,
@@ -205,6 +238,7 @@ def drift_outcome(loaded: LoadedManifest, check: DriftCheck, sink: DebugSink) ->
             reason_code=None,
             findings=findings,
             exit_code=EXIT_OK,
+            notes=notes,
         )
     except Exception:
         return failed(check_id, "drift", sink)

@@ -38,8 +38,15 @@ mask secret. Keep it: a new secret gives new masked values (`decoy explain keys`
 `decoy project new DIR` makes the folder, the marker, `pipelines/`, `out/` and `.decoy/`. Run it
 again and it fills in only what is missing. It refuses your home folder, a parent of it and `/`.
 
-`decoy init NAME [--source FILE] [--preset P]` writes `pipelines/NAME/pipeline.decoy`
-(`pipeline.yaml` with `--yaml`):
+`decoy init NAME [--source FILE] [--preset P]` writes `pipelines/NAME/pipeline.decoy`, or
+`pipeline.yaml` with `--yaml`. The one other case that writes `pipeline.yaml` is the `generate`
+preset with a data file as its source, which also writes the file's snapshot beside it:
+
+```console
+$ decoy init members-gen --source ~/data/members.csv --preset generate --has-header
+```
+
+The rules for `NAME` and the source:
 
 - `NAME` follows the pipeline name rule: 1 to 64 letters, digits, `_`, `.` or `-`, starting with
   a letter or digit. An invalid name exits 1 with `layout.pipeline_name_invalid`.

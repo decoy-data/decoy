@@ -45,18 +45,30 @@ index and reports `ci.git_failure`). Reported URIs are relative to that root.
 Default when `checks` is omitted: full validation of every declared pipeline with warnings
 blocking. Drift, evidence, regression, and staged scans must be requested explicitly.
 
-## Drift over several tables
+## What drift reports
+
+A drift check has findings, and a blocking pair then fails (exit 4), when a shared field moves
+to a higher PII bucket, a new high-PII field appears, or a new quasi-identifier group appears.
+
+A re-identification risk score that rises is only a note (`ci.drift_risk_score_rose`), also with
+the same buckets and groups. It never changes the exit code, the check status or the finding
+count, and the note holds no number. The score moves a little with every delivery, so a rule
+that fails on it would need a threshold, and there is none yet. SARIF does not carry notes.
 
 A saved scan can hold more than one table. When each side holds one table, the two are compared,
 whatever they are called. Otherwise tables are paired by name. A table that only `current`
 holds counts as new, so its high-PII fields are findings. A removed table is not drift. Two
 scans that share no table are refused (`ci.drift_unreadable`).
 
-When more than one table is compared, each drift finding says which table as `#N`, its place in
-the current scan: the scan lists its tables in this order. It is the `table` member in JSON, a
-`logicalLocations` entry of kind `table` in SARIF, and `table #N` on the Markdown line. No table
-name is reported, and the fingerprint is made from the place too. If the tables of a scan change
-order, their findings get new fingerprints.
+When the current scan holds more than one table, each drift finding and risk note says which
+table as `#N`, its place in the current scan: the scan lists its tables in this order. It is the
+`table` member in JSON, a `logicalLocations` entry of kind `table` in SARIF (findings only), and
+`table #N` in Markdown. No table name is reported.
+
+A finding's fingerprint names a rule at a position in the current scan, not a table. If two
+tables that trigger the same rule change places, the report has the same two fingerprints, and
+an alert that a service already holds then points at the other table. A table that moves to a
+new position gets a new fingerprint.
 
 ## Outcomes and exit integers
 
@@ -138,8 +150,8 @@ Safe-field allowlist (nothing else is ever emitted): rule/check/message/note/rea
 fixed registries, severity, a repository-relative URI, one-based region numbers, a SHA-256
 fingerprint of `(rule_id, repo-relative path, logical config path)`, and counts. No message
 text from the engine, no exceptions, no matched values, no literals, no snippets, no
-absolute paths. Reports contain only fixed authored text (`safe_message_id`), and the place
-of the table (`#N`) on a drift finding over several tables.
+absolute paths. Reports contain only fixed authored text (`safe_message_id` and note ids), and
+the place of the table (`#N`) over several tables.
 
 Check kinds: `validation`, `drift`, `evidence`, `regression`, `staged_scan`, `manifest`.
 Check statuses: `ok`, `noop`, `findings`, `partial`, `refused`, `failed`.
@@ -156,7 +168,7 @@ Reason codes: `ci.manifest_unreadable`, `ci.manifest_invalid`, `ci.manifest_vers
 `ci.staged_unsupported_entry`, `ci.staged_unmerged`, `ci.git_failure`,
 `ci.check_runtime_failure`, `ci.capacity_refused`, `ci.precommit_not_applicable`.
 
-Note ids: `ci.precommit_mode_narrowed`.
+Note ids: `ci.precommit_mode_narrowed`, `ci.drift_risk_score_rose`.
 
 ## SARIF 2.1.0 (`--format sarif`)
 

@@ -56,8 +56,8 @@ tables:
         strategy: shuffle
       - name: amount
         strategy: bucketize
-        logical_type: integer
-        parse_format: {id: integer/ascii/v1}
+        logical_type: decimal
+        parse_format: {id: decimal/plain/v1, precision: 12, scale: 2}
         provider_config:
           width: 50
       - name: signup_date

@@ -206,7 +206,6 @@ from decoy.cli.io._run_outputs import OutputKind, RunOutput, replaces_final, run
 from decoy.cli.io._scan_set import (
     ScanSetFormatError,
     load_scan_set,
-    pair_tables,
     scan_set_from_data,
     select_pair,
     select_table,
@@ -398,7 +397,6 @@ __all__ = [
     "output_over_source",
     "overlaps_root",
     "owning_pipeline",
-    "pair_tables",
     "parquet_schema",
     "parse_flag",
     "parse_flags",

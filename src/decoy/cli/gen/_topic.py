@@ -23,6 +23,9 @@ Workflow:
   decoy init source.csv --preset generate --has-header -o pipeline.yaml
                     Fit the CSV and write a config plus its snapshot file. Or run
                     `decoy fit source.csv --has-header` and write the config by hand.
+                    If init names columns that hold category values, add
+                    `allow_real_categories: true` to each in pipeline.yaml before you run
+                    it (the output may then repeat CSV values), or change their type.
   decoy run pipeline.yaml --rows 5
                     Preview a few rows of every table. Nothing is written.
   decoy run pipeline.yaml --out-dir output
