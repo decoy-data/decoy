@@ -290,3 +290,19 @@ def test_a_run_with_findings_exports_a_finished_run(
         collector.close()
     status, attributes = _root_span(collector)
     assert status == 1 and attributes["decoy.outcome"] == "success", attributes
+
+
+def test_a_plan_exports_a_finished_run(tmp_path: Path) -> None:
+    """A plan returns with no record to write."""
+    pytest.importorskip("opentelemetry.sdk")
+    from tests.unit.test_telemetry_exporter import Listener
+
+    collector = Listener()
+    try:
+        result = run(pipeline(tmp_path), "--explain-plan", "--otel-endpoint", collector.url)
+        assert result.exit_code == 0, result.output
+        assert collector.handled.wait(10)
+    finally:
+        collector.close()
+    status, attributes = _root_span(collector)
+    assert status == 1 and attributes["decoy.outcome"] == "success", attributes
