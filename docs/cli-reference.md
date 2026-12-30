@@ -1877,7 +1877,7 @@ Examples:
     Pass the pipeline config so intentional loss (hash, bucketize, ...)
     is not flagged as accidental drift.
 
-  decoy report fidelity source.csv synthetic.csv --generate
+  decoy report fidelity source.csv out/pipeline/current/source.synthetic.csv --generate
     Row counts are expected to differ (synthetic generation, not masking).
 
   decoy report fidelity source.csv output.csv --mode fail --min-grade B
