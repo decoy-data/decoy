@@ -179,3 +179,17 @@ def test_a_subset_the_engine_published_is_not_reported_as_success(
     _stopped(running, signum, code)
 
     assert running.out.strip() == ""
+
+
+@pytest.mark.parametrize(("signum", "code"), STOPS)
+def test_the_evidence_follows_outputs_delivered_before_the_stop(project, cli, signum, code) -> None:
+    _old(project, "evidence.json")
+    hold = {"target": "decoy.cli.run._evidence:_put", "when": "before", "label": "evidence"}
+    running = cli(["run", "p", "--evidence-out", "evidence.json"], [hold])
+    running.held("evidence")
+
+    running.signal(signum)
+
+    assert running.wait() == code, running.err
+    assert list((project.root / "out").rglob("p.csv"))  # delivered before the stop
+    assert (project.root / "evidence.json").read_text(encoding="utf-8").startswith("{")
