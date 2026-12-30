@@ -47,10 +47,7 @@ def _hold(spec: dict, point: dict) -> None:
             return original(*args, **kwargs)
         state["done"] = True
         if point.get("when") == "before":
-            if point.get("in_exec"):  # the wait is in code that `exec` compiled from text
-                exec("_wait_for_release(spec, point['label'])", globals(), locals())
-            else:
-                _wait_for_release(spec, point["label"])
+            _wait_for_release(spec, point["label"])
             return original(*args, **kwargs)
         result = original(*args, **kwargs)
         try:
@@ -84,9 +81,9 @@ def install(spec: dict) -> None:
 def main() -> None:
     install(json.loads(sys.argv[1]))
     sys.argv = ["decoy", "--no-update-check", *sys.argv[2:]]
-    from decoy.__main__ import app
+    from decoy._start import main as console_script
 
-    app()
+    console_script()
 
 
 if __name__ == "__main__":

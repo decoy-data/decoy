@@ -30,6 +30,10 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Fixed
 
+- **A stopped run reports what it delivered.** A stop that arrived after delivery had begun could leave `status: cancelled` and `outcome: nothing` beside complete files and a moved `LATEST`. The run now finishes its report, and the exit code is still 130, 143 or 129.
+- **A stop while Decoy loads exits with 130, 143 or 129,** with no traceback.
+- **A stopped command other than `run` writes one object with `--json`,** with the code `run_cancelled`.
+- **`2>&1 | head` no longer ends with exit 120.** With both streams closed the exit code is 3, as for standard output alone.
 - **`--check-output-enforce` says what happened to the output.** In a project run folder the summary said `outputs were written` although the output was withheld. The summary, `--json` and `--result` now agree: `withheld` when no file of the output is on disk, else written. On Windows a table that the run holds in memory is written before the check ends, so it says `written`.
 - **The progress events and the run record name the `mask` phase for jobs that the compiled native package runs (engine 0.28.27).**
 - **The `Next:` lines of `decoy scan` say what to run and repeat nothing that you typed.** After a scan with no saved file: run the same command again with `--output scan.json`. Where a command needs a table, the line says `--table NAME`. On every command with a summary box, the `Next:` line now stands below the box, on one line.

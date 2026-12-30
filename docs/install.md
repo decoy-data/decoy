@@ -462,6 +462,15 @@ let the command finish with its usual, complete output, and the exit code is 130
 both cases. With `decoy run --all`, the running pipeline is stopped the same way and no further
 pipeline starts.
 
+A stop that arrives once `decoy run` has begun to deliver lets the run finish: the summary, `--json`
+and `--result` say what was delivered, and the exit code still says that the run was stopped. While
+such a run only sends its notifications or writes its report, a second signal ends it.
+
+A stop while Decoy is still loading ends it at once, with the exit code alone. `--json` is one object
+from the moment the command line has been read, and `--result` is written once `decoy run` has found
+its pipeline. A stopped command other than `run` writes a short object with `--json`, with the code
+`run_cancelled`.
+
 A second signal does not cut the clean-up short. To end at once during the clean-up, press Ctrl-C
 two more times. When the command is over, a second signal ends the process, so output that nothing
 reads does not have to hold it. A signal that is ignored when Decoy starts, as under `nohup`, stays
