@@ -152,8 +152,8 @@ def build_config(
         "# Decoy generate scaffold.\n"
         f"# Fitted from {layout.source_name} by `decoy init`; the shape comes from the "
         "snapshot beside this file.\n"
-        + (f"# NOTICE: {placeholder_notice(withheld)}\n" if withheld else "")
         + (f"# NOTICE: {notice_for(opt_in, layout.config)}\n" if opt_in else "")
+        + (f"# NOTICE: {placeholder_notice(withheld)}\n" if withheld else "")
         + f"# Next: {_mask_secret_guidance.validate_command(str(layout.config))}\n"
         + f"# Then: decoy run {path_arg(str(layout.config))}  (add --rows 5 to preview first)\n\n"
     )
