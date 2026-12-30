@@ -105,22 +105,21 @@ def _show(
     template = get_template(name)
     if template is None:
         guess = get_close_matches(name, template_names(), n=1, cutoff=0.5)
-        if state.mode is not OutputMode.quiet:
-            from decoy_engine.safe_output import SafeText
+        from decoy_engine.safe_output import SafeText
 
-            emit_error(
-                state,
-                "show template",
-                SafeText.const("unknown template"),
-                hint=(
-                    SafeText.literal_template(
-                        "did you mean {name}?", names={"name": token_slot(guess[0])}
-                    )
-                    if guess
-                    else SafeText.const("list every template with decoy list templates.")
-                ),
-                context=error_context(did_you_mean=operands.owned(guess[0]) if guess else None),
-            )
+        emit_error(
+            state,
+            "show template",
+            SafeText.const("unknown template"),
+            hint=(
+                SafeText.literal_template(
+                    "did you mean {name}?", names={"name": token_slot(guess[0])}
+                )
+                if guess
+                else SafeText.const("list every template with decoy list templates.")
+            ),
+            context=error_context(did_you_mean=operands.owned(guess[0]) if guess else None),
+        )
         raise typer.Exit(code=EXIT_INPUT)
 
     body = template.body if yaml_ else template.decoy_body

@@ -7,8 +7,8 @@ from typing import Any
 from rich.text import Text
 
 from decoy.cli.preflight._result import CAPACITY_CHECK, _PreflightAccumulator
-from decoy.ui.output import OutputMode, emit_json
-from decoy.ui.theme import code, error, hint, success, warn
+from decoy.ui.output import OutputMode, emit_error, emit_json, is_reason_code
+from decoy.ui.theme import error, hint, success, warn
 
 
 def _emit_preflight_result(
@@ -56,6 +56,14 @@ def _emit_preflight_result(
         return
 
     if state.mode is OutputMode.quiet:
+        # One line for a refusal, as `validate` keeps it.
+        refusing = ("fail", "warn") if fail_on_warning else ("fail",)
+        for status in refusing:
+            for chk in acc.checks:
+                if chk.status == status:
+                    code = chk.code if is_reason_code(chk.code) else None
+                    emit_error(state, "validate preflight", chk.text, code=code)
+                    return
         return
 
     # Human-readable: print warnings then failures, then overall result.

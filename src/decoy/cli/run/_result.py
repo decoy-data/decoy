@@ -281,9 +281,31 @@ def _build(
     if blocked is not None:
         document = _with_verdict_blocking(document, blocked, len(ctx._pre_checks))
     restricted = disclosure is Disclosure.RESTRICTED
-    return verified_payload(
-        document, _guarded(document.to_payload(), restricted)
-    ), document.exit_code
+    payload = document.to_payload()
+    payload["warnings"] = [*payload["warnings"], *_own_warnings(ctx, restricted=restricted)]
+    return verified_payload(document, _guarded(payload, restricted)), document.exit_code
+
+
+def _own_warnings(ctx: RunContext, *, restricted: bool) -> list[dict]:
+    """The warnings of the run that the engine did not raise, counted as the engine counts its
+    own, which are in the document already. A restricted run names no table or column."""
+    from decoy_engine.reasons import approve_name
+
+    from decoy.cli.run._render import seed_warnings
+
+    counts: dict[tuple, int] = {}
+    raw, keyed = getattr(ctx, "raw_cfg", None), getattr(ctx, "resolver", None) is not None
+    seeded = seed_warnings(raw, key_in_effect=keyed)
+    for warning in (*seeded, *ctx._cli_warnings):
+        at = tuple(
+            None if restricted else approve_name(warning.get(part)) for part in ("table", "column")
+        )
+        key = (warning["code"], *at)
+        counts[key] = counts.get(key, 0) + 1
+    return [
+        {"code": code, "table": table, "column": column, "count": count}
+        for (code, table, column), count in counts.items()
+    ]
 
 
 def _guarded(payload: dict, restricted: bool) -> dict:
@@ -448,6 +470,8 @@ def emit(ctx: RunContext, document: Document, payload: dict | None) -> None:
     """
     document = write_file(ctx, document)
     if payload is not None:
+        if document.exit_code == exit_codes.EXIT_FINDINGS:
+            payload = {**payload, "status": "findings"}
         if ctx.library_outcome is not None and "library" in payload:
             library = library_member(ctx.library_outcome, restricted=document.restricted)
             payload = {**payload, "library": library}

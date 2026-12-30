@@ -8,13 +8,19 @@ is one stderr line with a code and no path, and never changes the exit integer.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_target
 from decoy.cli.io import RESULT_PREFIX, result_not_replaceable
 from decoy.cli.run._context import RunContext, library_choice, library_label, output_placement
 from decoy.ui.output import OutputMode, ResultStatus, VerifiedPayload
 from decoy.ui.theme import warn
+
+if TYPE_CHECKING:
+    from decoy.cli.io import OutputPlacement
 
 
 @dataclass(frozen=True)
@@ -38,7 +44,7 @@ def _placement_refused(ctx: RunContext) -> str | None:
     fault blocks the write: the result path is then not known to be clear of the outputs. Fails
     closed on an error, and then the code names the exception class.
     """
-    from decoy.cli.gate import layout_findings, parse_pipeline_yaml
+    from decoy.cli.gate import parse_pipeline_yaml
 
     try:
         raw = getattr(ctx, "raw", None)
@@ -46,10 +52,36 @@ def _placement_refused(ctx: RunContext) -> str | None:
             pipeline = parse_pipeline_yaml(ctx.config)[0]
             raw = pipeline.config if pipeline is not None else None
         config = raw if isinstance(raw, dict) else {}
-        found = layout_findings(ctx.config, config, output_placement(ctx))
+        clear = _adds_no_fault(ctx.config, config, output_placement(ctx))
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
         return f"output_path_refused_{type(exc).__name__}"
-    return "output_path_refused" if found else None
+    return None if clear else "output_path_refused"
+
+
+def _adds_no_fault(config_path: Path, config: dict, placement: OutputPlacement) -> bool:
+    """Whether `--result` adds no layout fault to the run's. A run with faults judges each declared
+    output alone, so a fault between the outputs cannot hide one that names the result file."""
+    from decoy.cli.gate import layout_findings
+
+    if not layout_findings(config_path, config, placement):
+        return True
+    without = replace(placement, typed=tuple(t for t in placement.typed if t[0] != "--result"))
+
+    def faults(one: dict, at: OutputPlacement) -> set[tuple]:
+        return {(f.code, str(f.text), f.location) for f in layout_findings(config_path, one, at)}
+
+    return all(faults(one, placement) <= faults(one, without) for one in _one_output_each(config))
+
+
+def _one_output_each(config: dict) -> Iterator[dict]:
+    """The config with no output, then with each declared output alone."""
+    bare = {k: v for k, v in config.items() if k not in ("targets", "quarantine")}
+    yield {**bare, "targets": {}}
+    targets = config.get("targets")
+    for name, spec in targets.items() if isinstance(targets, dict) else ():
+        yield {**bare, "targets": {name: spec}}
+    if "quarantine" in config:
+        yield {**bare, "targets": {}, "quarantine": config["quarantine"]}
 
 
 def store_record(ctx: RunContext, document: Document) -> None:

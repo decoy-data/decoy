@@ -115,16 +115,15 @@ def _strategies_inspect(
     listing = listings.get(name)
     if listing is None:
         known = sorted(listings)
-        if state.mode is not OutputMode.quiet:
-            from decoy_engine.safe_output import SafeText
+        from decoy_engine.safe_output import SafeText
 
-            emit_error(
-                state,
-                "show strategy",
-                SafeText.const("unknown strategy"),
-                hint=SafeText.const("list strategies with decoy list strategies."),
-                context=error_context(known=[operands.owned(n) for n in known]),
-            )
+        emit_error(
+            state,
+            "show strategy",
+            SafeText.const("unknown strategy"),
+            hint=SafeText.const("list strategies with decoy list strategies."),
+            context=error_context(known=[operands.owned(n) for n in known]),
+        )
         raise typer.Exit(code=EXIT_INPUT)
 
     summary = listing.summary
@@ -388,16 +387,15 @@ def _providers_inspect(
 
     if not registry.has(name):
         known = sorted(registry.known_providers())
-        if state.mode is not OutputMode.quiet:
-            from decoy_engine.safe_output import SafeText
+        from decoy_engine.safe_output import SafeText
 
-            emit_error(
-                state,
-                "show provider",
-                SafeText.const("unknown provider"),
-                hint=SafeText.const("list providers with decoy list providers."),
-                context=error_context(known=[operands.owned(n) for n in known]),
-            )
+        emit_error(
+            state,
+            "show provider",
+            SafeText.const("unknown provider"),
+            hint=SafeText.const("list providers with decoy list providers."),
+            context=error_context(known=[operands.owned(n) for n in known]),
+        )
         raise typer.Exit(code=EXIT_INPUT)
 
     cap = registry.get_capabilities(name)

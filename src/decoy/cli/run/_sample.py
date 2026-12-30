@@ -214,5 +214,11 @@ def attach_request(ctx: RunContext) -> None:
 
 def settle(ctx: RunContext) -> None:
     """After the engine run: a blocked sample keeps nothing, so its folder is removed now."""
-    if ctx.sample is not None and _deliver.blocking_failed(ctx):
+    if ctx.sample is None:
+        return
+    if _deliver.blocking_failed(ctx):
         discard_scratch(ctx)
+    elif ctx._sample_dir is not None:
+        for path in ctx._sample_dir.rglob("*"):
+            if path.is_file() and not path.is_symlink():
+                path.chmod(0o600)  # sample rows, as private as the rest of the library

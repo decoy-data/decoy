@@ -60,7 +60,7 @@ from decoy.cli.gate import (
 )
 from decoy.cli.io import pipeline_argument, resolve_pipeline
 from decoy.cli.lang import dismissal_text
-from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
+from decoy.ui.output import OutputMode, emit_error, emit_json, is_reason_code, setup_output
 from decoy.ui.theme import accent, code, error, hint, success, warn
 from decoy.ui.unmasked import YAML_ENTRIES, EntryForm, PreScanVerdictView, print_unmasked
 
@@ -219,6 +219,20 @@ def validation_body(
     }
 
 
+def _quiet_refusal(
+    state: Any, command: str, findings: list[GateFinding], fail_on_warning: bool
+) -> None:
+    """The one line a refused gate keeps under `--quiet`: its first error, or its first warning
+    when `--fail-on-warning` refuses for one."""
+    refusing = ("error", "warning") if fail_on_warning else ("error",)
+    for severity in refusing:
+        for found in findings:
+            if found.severity == severity:
+                code = found.code if is_reason_code(found.code) else None
+                emit_error(state, command, found.text, code=code)
+                return
+
+
 def _emit_result(
     state: Any,
     findings: list[GateFinding],
@@ -245,6 +259,7 @@ def _emit_result(
         return
 
     if state.mode is OutputMode.quiet:
+        _quiet_refusal(state, "validate config", findings, fail_on_warning)
         return
 
     # Human-readable output.
@@ -419,6 +434,7 @@ def _emit_gate(
         return
 
     if state.mode is OutputMode.quiet:
+        _quiet_refusal(state, "validate", findings, fail_on_warning)
         return
 
     # Human-readable: group by layer, in canonical order. Only layers that

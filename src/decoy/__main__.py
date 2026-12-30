@@ -26,6 +26,7 @@ from decoy.cli.demo import DEMO_EPILOG
 from decoy.cli.demo import _demo as demo_command
 from decoy.cli.exit_codes import (
     _EXIT_CRASH,
+    EXIT_CAPACITY,
     EXIT_INPUT,
     EXIT_RUNTIME,
     EXIT_USAGE,
@@ -155,6 +156,7 @@ def _prompt_exit(exc: BaseException) -> int | None:
 
 
 _SEEN_CTXS = "decoy.guard.contexts"
+_JSON_ASKED = "decoy.guard.json"  # the typed tokens, for a refusal that nothing parsed
 
 
 _PATH_INTENT = "_decoy_path_intent"
@@ -271,22 +273,10 @@ def _command_path(parent: typer.Context | None, command: _Command) -> str:
     return _public_path(names)
 
 
-def _json_requested(command: _Command, args: list[str], parent: typer.Context | None) -> bool:
-    """Whether `--json` came before the token that broke parsing.
-
-    Click raises before any `handle_parse_result`, so `ctx.params` is empty by then. The command's
-    own parser is run again in resilient mode on the saved tokens: it keeps what it read before
-    the bad token, and `--` and the values other options take are handled as in a real run. No
-    callback or type conversion runs. `--json` typed after the bad token reads as not given.
-    """
-    if not any(getattr(p, "name", None) == "json_" for p in getattr(command, "params", ())):
-        return False
-    try:
-        scratch = command.context_class(command, parent=parent, resilient_parsing=True)
-        opts, _rest, _order = command.make_parser(scratch).parse_args(list(args))
-    except _USAGE_ERROR:
-        return False
-    return bool(opts.get("json_"))
+def _json_requested(args: list[str]) -> bool:
+    """Whether the typed tokens ask for `--json`: the word anywhere before `--`, so a refusal is one
+    document wherever the flag stands, also after the word that broke parsing."""
+    return "--json" in (args[: args.index("--")] if "--" in args else args)
 
 
 def _usage_refusal(exc: BaseException, command: object, name: str, json_: bool) -> int:
@@ -336,7 +326,7 @@ def _record_contexts(cmd: Any) -> Any:
                 exc,
                 wrapped,
                 _command_path(parent, wrapped),
-                _json_requested(wrapped, saved, parent),
+                _json_requested(saved),
             )
         else:
             sub.meta.setdefault(_SEEN_CTXS, []).append(sub)
@@ -382,9 +372,9 @@ def _parsed_verbose(ctx: Any) -> bool:
 
 
 def _parsed_json(ctx) -> bool:
-    """Whether `--json` was parsed on any recorded command (every `--json` option is `json_`)."""
+    """Whether `--json` was typed, or parsed on a recorded command (the option is `json_`)."""
     seen = ctx.meta.get(_SEEN_CTXS, [])
-    return any(bool(c.params.get("json_")) for c in seen)
+    return ctx.meta.get(_JSON_ASKED, False) or any(bool(c.params.get("json_")) for c in seen)
 
 
 def _command_name(ctx) -> str:
@@ -502,6 +492,10 @@ def _report_crash(name: str, *, command: str, json_: bool, verbose: bool, debug:
 def _handle_unexpected(exc: Exception, ctx) -> int | None:
     """Report an exception no command caught. The exit code, or None to re-raise (debug)."""
     debug = _debug_on()
+    if isinstance(exc, MemoryError) and not debug:  # the documented capacity exit, not a crash
+        state = setup_output(json_=_parsed_json(ctx), quiet=False, verbose=False)
+        emit_error(state, _command_name(ctx), fallback_text("the command ran out of memory."))
+        return EXIT_CAPACITY
     flag = None if debug else _env_flag_report(exc)
     if flag is not None:
         message, code, exit_code = flag
@@ -548,12 +542,13 @@ class _GuardedGroup(TyperGroup):
         saved = list(args)
         try:
             root = super().make_context(info_name, args, parent=parent, **extra)
+            root.meta[_JSON_ASKED] = _json_requested(saved)
             _record_operands(root)
             return root
         except _USAGE_ERROR as exc:
             if _is_help_request(exc) or extra.get("resilient_parsing"):
                 raise
-            exit_code = _usage_refusal(exc, self, "decoy", _json_requested(self, saved, parent))
+            exit_code = _usage_refusal(exc, self, "decoy", _json_requested(saved))
         raise typer.Exit(exit_code)
 
     def resolve_command(self, ctx: Any, args: list[str]) -> Any:

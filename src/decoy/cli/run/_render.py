@@ -46,7 +46,7 @@ from decoy.ui.summary import (
 )
 
 
-def _seed_warnings(raw_cfg: dict | None, *, key_in_effect: bool) -> list[dict]:
+def seed_warnings(raw_cfg: dict | None, *, key_in_effect: bool) -> list[dict]:
     """The `seed_ignored_with_master_key` warning: a key is set, the YAML sets a seed and the
     config has a generate table, where the key and `--key-label` decide the output instead."""
     from decoy_engine.reasons.warning import SEED_IGNORED_WITH_MASTER_KEY
@@ -250,7 +250,7 @@ def finish(ctx: RunContext, disclosure: Disclosure) -> None:
     checks = _checks(ctx)
     _warnings = warning_records(
         ctx._ev_engine_warnings,
-        [*_seed_warnings(ctx.raw_cfg, key_in_effect=ctx.resolver is not None), *ctx._cli_warnings],
+        [*seed_warnings(ctx.raw_cfg, key_in_effect=ctx.resolver is not None), *ctx._cli_warnings],
     )
 
     if ctx.state.mode is OutputMode.json:
@@ -425,7 +425,7 @@ def finish_preview(ctx: RunContext) -> None:
     """Render a `--rows` preview: the sampled rows (or the `--json` payload) and the warnings."""
     warnings = warning_records(
         ctx._ev_engine_warnings,
-        _seed_warnings(ctx.raw_cfg, key_in_effect=ctx.resolver is not None),
+        seed_warnings(ctx.raw_cfg, key_in_effect=ctx.resolver is not None),
     )
     document = _result.build(ctx, disclosure=select_disclosure(failed=False, blocking_failed=False))
     checks = _checks(ctx)

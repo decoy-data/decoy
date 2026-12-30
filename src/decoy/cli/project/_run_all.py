@@ -248,7 +248,7 @@ def run_all(
     if state.mode is OutputMode.json:
         body: dict = {
             "command": "run",
-            "status": "ok" if summary == EXIT_OK else "failed",
+            "status": "ok" if summary == EXIT_OK else "error",
             "pipelines": records,
             "exit_code": summary,
         }

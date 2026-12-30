@@ -335,6 +335,9 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         human_line = _result.HumanLine(_coded_line(error_text, exc.summary_code))
     elif pre_run or verdict:
         human_line = _result.HumanLine(error_text)
+    if code is None and (own := _own_code(exc)) is not None:
+        # For the document only: the terminal line stays as it was.
+        human_line, code = human_line or _result.HumanLine(error_text), own
     _result.finish_error(
         ctx,
         document,
@@ -348,6 +351,13 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         else None,
     )
     raise AssertionError("a failed run has a non-zero exit code")  # pragma: no cover
+
+
+def _own_code(exc: Exception) -> str | None:
+    """The reason code an error of Decoy or its engine carries, if it has one."""
+    value = getattr(exc, "code", None) or getattr(exc, "summary_code", None)
+    ours = type(exc).__module__.startswith("decoy")
+    return value if ours and is_reason_code(value) else None
 
 
 def _capacity_line(error_text: SafeText | FallbackText) -> SafeText | FallbackText:
@@ -419,15 +429,7 @@ def refused(ctx: RunContext, refusal: RunRefusal) -> NoReturn:
             context=_inside_run(ctx),
             stderr_line=True,
         )
-    # A refusal with no code was silent under `--quiet`; one with a code was not.
-    silent = ctx.state.mode is OutputMode.quiet and refusal.code is None
-    _result.finish_error(
-        ctx,
-        document,
-        refusal.text,
-        code=refusal.code,
-        human=not silent,
-    )
+    _result.finish_error(ctx, document, refusal.text, code=refusal.code)
     raise AssertionError("a refusal has a non-zero exit code")  # pragma: no cover
 
 
