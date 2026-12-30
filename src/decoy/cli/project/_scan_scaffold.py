@@ -323,7 +323,7 @@ def file_to_fit(
     state: OutputState, preset: str | None, source: Path | None, o: ScanOptions
 ) -> Path | None:
     """The CSV `--preset generate` fits, its header declared; None: no file, so no flags."""
-    if preset != "generate" and (preset is None or source is not None):
+    if preset != "generate":
         return None
     if source is None:
         flags = o.given_flags()
