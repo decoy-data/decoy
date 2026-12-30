@@ -1,7 +1,8 @@
 """`decoy ci check` drift over saved scans of one, two and three tables.
 
-The scans are real ones (`decoy scan ... -o`). A finding names its table only when more than
-one table is compared, so the report of a one-table pair does not change.
+The scans are real ones (`decoy scan ... -o`). A finding says which table, by its place in the
+current scan, only when more than one table is compared, so the report of a one-table pair does
+not change. No table name reaches the report.
 """
 
 from __future__ import annotations
@@ -66,19 +67,19 @@ def test_a_scan_compared_with_its_own_copy_has_no_drift(repo: Path, count: int) 
 
 
 @pytest.mark.parametrize("count", [2, 3])
-def test_drift_names_the_table_that_changed(repo: Path, count: int) -> None:
+def test_drift_says_which_table_changed(repo: Path, count: int) -> None:
     _scan(repo, _NAMES[:count], "base.json")
     _scan(repo, _NAMES[:count], "cur.json", with_email="two")
     code, report = _check(repo)
     assert code == EXIT_FINDINGS, report
-    assert {f["table"] for f in report["findings"]} == {"two"}
+    assert {f["table"] for f in report["findings"]} == {"#2"}
     assert "drift.new_high_pii_field" in {f["rule_id"] for f in report["findings"]}
     sarif = _check(repo, "sarif")[1]
     results = sarif["runs"][0]["results"]
     assert results
     for result in results:
-        assert result["locations"][0]["logicalLocations"] == [{"name": "two", "kind": "table"}]
-    assert "(drift.d, table two)" in _check(repo, "markdown")[1]
+        assert result["locations"][0]["logicalLocations"] == [{"name": "#2", "kind": "table"}]
+    assert "(drift.d, table #2)" in _check(repo, "markdown")[1]
 
 
 def test_a_one_table_finding_has_no_table_member(repo: Path) -> None:
@@ -103,7 +104,7 @@ def test_the_same_change_in_two_tables_is_two_findings(repo: Path) -> None:
     _write_tables(repo, "cur.json", {"one": 0.9, "two": 0.9})
     code, report = _check(repo)
     assert code == EXIT_FINDINGS
-    assert sorted(f["table"] for f in report["findings"]) == ["one", "two"]
+    assert sorted(f["table"] for f in report["findings"]) == ["#1", "#2"]
     assert len({f["fingerprint"] for f in report["findings"]}) == 2
 
 
@@ -113,7 +114,7 @@ def test_the_fields_of_an_added_table_are_new_fields(repo: Path) -> None:
     code, report = _check(repo)
     assert code == EXIT_FINDINGS, report
     assert [(f["rule_id"], f["table"]) for f in report["findings"]] == [
-        ("drift.new_high_pii_field", "two")
+        ("drift.new_high_pii_field", "#2")
     ]
 
 
@@ -148,10 +149,25 @@ def test_two_single_tables_compare_whatever_they_are_called(repo: Path) -> None:
     assert [f["rule_id"] for f in report["findings"]] == ["drift.pii_bucket_increased"]
 
 
-def test_a_table_name_that_is_a_value_is_shown_by_position(repo: Path) -> None:
-    _write_tables(repo, "base.json", {"one": 0.1, "qa@example.invalid": 0.1})
-    _write_tables(repo, "cur.json", {"one": 0.1, "qa@example.invalid": 0.9})
-    code, report = _check(repo)
-    assert code == EXIT_FINDINGS
-    assert [f["table"] for f in report["findings"]] == ["#2"]
-    assert "example.invalid" not in json.dumps(report)
+_PRIVATE_NAMES = ("jane_doe", "sk_live_4f9a8b7c6d5e4f3a", "qa@example.invalid")
+
+
+@pytest.mark.parametrize("fmt", ["json", "sarif", "markdown"])
+def test_a_table_name_reaches_no_output(repo: Path, fmt: str) -> None:
+    _write_tables(repo, "base.json", dict.fromkeys(_PRIVATE_NAMES, 0.1))
+    _write_tables(repo, "cur.json", dict.fromkeys(_PRIVATE_NAMES, 0.9))
+    proc = ci_check(repo, "--format", fmt)
+    assert proc.returncode == EXIT_FINDINGS, proc.stderr
+    assert "#3" in proc.stdout
+    for name in _PRIVATE_NAMES:
+        assert name not in proc.stdout + proc.stderr
+
+
+def test_the_fingerprint_is_not_made_from_the_table_name(repo: Path) -> None:
+    """A hash of a name can be tested against a list of names, so it takes the position."""
+    seen = []
+    for second in ("jane_doe", "john_roe"):
+        _write_tables(repo, "base.json", {"one": 0.1, second: 0.1})
+        _write_tables(repo, "cur.json", {"one": 0.1, second: 0.9})
+        seen.append([f["fingerprint"] for f in _check(repo)[1]["findings"]])
+    assert seen[0] == seen[1]
