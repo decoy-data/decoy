@@ -408,6 +408,15 @@ def pass_scan_json() -> SafeText:
     return _typed(SafeText.const("pass the JSON file produced by decoy scan --output scan.json"))
 
 
+def add_table_flag(table: str | None) -> SafeText | None:
+    """`table` is a name from the saved scan, so it goes through the display rule."""
+    from decoy_engine.safe_output import SafeText
+
+    if table is None:
+        return None
+    return _typed(SafeText.literal_template("add --table {name}", texts={"name": name_text(table)}))
+
+
 def load_not_found() -> SafeText:
     """The refusal of a scan that is not there. It names no file: a missing operand is never
     shown, since it may be a connection string or a bare token."""

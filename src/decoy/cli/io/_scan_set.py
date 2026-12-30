@@ -49,7 +49,10 @@ SAVED_SCAN_SCHEMA_UNSUPPORTED = "scan.saved_scan_schema_unsupported"
 class ScanSetFormatError(ValueError):
     """The input is not a saved scan this CLI can read. The message is fixed text."""
 
-    def __init__(self, message: SafeText, code: str | None = None) -> None:
+    def __init__(
+        self, message: SafeText, code: str | None = None, *, a_table: str | None = None
+    ) -> None:
+        self.a_table = a_table  # one table the scan holds, when the refusal is about `--table`
         text = message if code is None else coded(code, message)
         store_text(self, text)
         kept = message_of(self)
@@ -122,11 +125,11 @@ def select_table(scan_set: dict[str, Any], table: str | None) -> dict[str, Any]:
     if table is None:
         if len(tables) == 1:
             return dict(tables[0])
-        raise ScanSetFormatError(_text.several_tables(names))
+        raise ScanSetFormatError(_text.several_tables(names), a_table=names[0])
     for t in tables:
         if t["name"] == table:
             return dict(t)
-    raise ScanSetFormatError(_text.no_such_table(names))
+    raise ScanSetFormatError(_text.no_such_table(names), a_table=names[0])
 
 
 def _from_core(data: dict[str, Any]) -> dict[str, Any]:
