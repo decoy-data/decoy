@@ -3,6 +3,7 @@
 The engine's own message can quote a config value, so it is never shown. The text is built from
 parts that hold no value: the catalog summary (`failure_text`), the names in the error's `path` that the config declares
 (table, column and option, as name slots, from `config_place`) and, for a few codes, a fix the CLI writes itself.
+For a type mismatch the fix is the engine's fixed text for its kind.
 """
 
 from __future__ import annotations
@@ -25,7 +26,8 @@ def plan_error_text(exc: Exception, config: object) -> SafeText:
 
     text = failure_text(exc)
     place = config_place(getattr(exc, "path", None), config)
-    for part in (*_where(place, exc), _fix(getattr(exc, "code", None))):
+    fix = _type_fix(getattr(exc, "problem", None)) or _fix(getattr(exc, "code", None))
+    for part in (*_where(place, exc), fix):
         if part is not None:
             text = cast(
                 "SafeText",
@@ -49,6 +51,18 @@ def _where(place: ConfigPlace, exc: Exception) -> tuple[SafeText | None, ...]:
     names = {"column": name_slot(read)}
     reads = SafeText.literal_template(" It compares column '{column}'.", names=names)
     return place.where(), cast("SafeText", reads)
+
+
+def _type_fix(problem: str | None) -> SafeText | None:
+    """What is wrong and what to write for a type mismatch: the engine's text for its kind, which
+    comes from a closed list and holds no name or value."""
+    from decoy_engine import reasons
+    from decoy_engine.safe_output import SafeText
+
+    if problem is None:
+        return None
+    texts = {"fix": reasons.type_problem_text(problem)}
+    return cast("SafeText", SafeText.literal_template(" {fix}", texts=texts))
 
 
 def _fix(code: object) -> SafeText | None:
