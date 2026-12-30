@@ -9,6 +9,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import typer
+
 from decoy._env_flags import env_int, whole_number_problem
 from decoy._safe_messages import SafeMessageError, SinkMissError, message_of
 from decoy._safe_slots import token_slot
@@ -104,12 +106,12 @@ def _begin_trace(otel):
 
 
 def run_reason(exc: BaseException) -> tuple[str, str]:
-    """The reason code of a refused or failed run, and the engine namespace that registers it.
+    """The reason code of a refused or failed run, and its `namespace.code` for a span.
 
-    A notification sends the code and a trace sends both, so neither names a Python class. A
-    code the registry does not know reads `unregistered_reason`, and an error with no code
-    reads `unexpected_error`. A refusal of the pre-run check can name its finding by a check
-    that holds a table name, so its code is sent only when the registry knows it.
+    Neither names a Python class. An error with no code reads `unexpected_error`. A refusal of
+    the pre-run check can name its finding by a check that holds a table name, so its code is
+    given only when the engine registry knows it. A span holds registered codes only, so a
+    code of the CLI's own reads `unregistered_reason` there.
     """
     from decoy_engine import reasons
     from decoy_engine.progress import safe_registered_code
@@ -119,20 +121,22 @@ def run_reason(exc: BaseException) -> tuple[str, str]:
 
     record = failure_reason(exc, exc).record  # type: ignore[arg-type]
     if record is not None:
-        return "".join(record.code), record.namespace
+        code = "".join(record.code)
+        return code, f"{record.namespace}.{code}"
     own = getattr(exc, "code", None)
     if isinstance(exc, PreRunCheckError):
         own = safe_registered_code(own or exc.summary_code)
     code = "".join(own) if is_reason_code(own) else str(reasons.decoy.UNEXPECTED_ERROR)
     known = reasons.lookup(code)
-    if known:
-        return code, known[0].namespace
-    return str(reasons.decoy.UNREGISTERED_REASON), "decoy"
+    if not known:
+        return code, f"decoy.{reasons.decoy.UNREGISTERED_REASON}"
+    return code, f"{known[0].namespace}.{code}"
 
 
 def _end_trace(otel, trace, *, ok: bool, error: BaseException | None = None) -> None:
     """Close the recorder, end the root and flush within the bounded budget. Runs on every
-    exit path after the exit code is decided, and can never raise into it."""
+    exit path after the exit code is decided, and can never raise into it. An exit that was
+    already under way carries no error to name."""
     if otel is None:
         return
     try:
@@ -140,12 +144,11 @@ def _end_trace(otel, trace, *, ok: bool, error: BaseException | None = None) -> 
 
         try:
             if trace is not None:
-                if ok or error is None:
+                if ok or error is None or isinstance(error, typer.Exit):
                     trace.finish(ok=ok)
                 else:
-                    code, namespace = run_reason(error)
                     trace.finish(
-                        ok=False, error_class=type(error).__name__, reason=f"{namespace}.{code}"
+                        ok=False, error_class=type(error).__name__, reason=run_reason(error)[1]
                     )
         finally:
             telemetry.flush_bounded(otel)
@@ -206,8 +209,9 @@ def notify_failure(ctx: RunContext, exc: Exception, disclosure: Disclosure) -> l
 
     summary = None
     if ctx.notify_channels:
-        code, _ = run_reason(exc)
-        summary = SafeText.literal_template("{code}", names={"code": token_slot(code)})
+        summary = SafeText.literal_template(
+            "{code}", names={"code": token_slot(run_reason(exc)[0])}
+        )
     return _dispatch_run_notifications(
         ctx.notify_channels,
         notify_on=ctx.notify_on.value,
