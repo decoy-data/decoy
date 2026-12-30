@@ -107,20 +107,35 @@ def _vault_pipeline(project: Project) -> None:
     )
 
 
+VAULT_RUN = ["run", "v.yaml", "--vault", "vault.db", "--out-dir", "o", "--json"]
+
+
 @pytest.mark.parametrize(("signum", "code"), STOPS)
-@pytest.mark.parametrize("swallow", ["raise", "return"])
-def test_an_interrupt_lost_in_the_engine_commits_and_publishes_nothing(
-    project, cli, swallow, signum, code
+def test_a_command_that_finishes_after_a_lost_interrupt_is_complete_and_not_0(
+    project, cli, signum, code
 ) -> None:
     _vault_pipeline(project)
-    args = ["run", "v.yaml", "--vault", "vault.db", "--out-dir", "o", "--json"]
-    running = cli(args, [{**ENGINE_CALL, "swallow": swallow}])
+    running = cli(VAULT_RUN, [{**ENGINE_CALL, "swallow": "return"}])
     running.held("engine")
 
     running.signal(signum)
 
     assert running.wait() == code, running.err
-    assert json.loads(running.out)["result"]["status"] == "cancelled"
+    assert json.loads(running.out)["result"]["status"] == "succeeded", running.out
+    assert len((project.root / "o" / "t.csv").read_text(encoding="utf-8").splitlines()) == 4
+    assert (project.root / "vault.db").stat().st_size
+    assert project.scratch() == []
+
+
+@pytest.mark.parametrize(("signum", "code"), STOPS)
+def test_an_error_made_of_the_interrupt_exits_by_the_signal(project, cli, signum, code) -> None:
+    _vault_pipeline(project)
+    running = cli(VAULT_RUN, [{**ENGINE_CALL, "swallow": "raise"}])
+    running.held("engine")
+
+    running.signal(signum)
+
+    assert running.wait() == code, running.err
     assert not (project.root / "vault.db").exists()
     assert not (project.root / "o" / "t.csv").exists()
     assert project.scratch() == []
@@ -139,34 +154,6 @@ def test_an_interrupt_duckdb_reports_as_its_own_error_ends_the_run(
     assert running.wait() == code, running.err
     assert json.loads(running.out)["result"]["status"] == "cancelled"
     _nothing_left(project, running)
-
-
-@pytest.mark.parametrize(("signum", "code"), STOPS)
-@pytest.mark.parametrize(
-    "extra", [["--rows", "2"], ["--explain-plan"]], ids=["preview", "explain-plan"]
-)
-def test_a_stopped_preview_or_plan_prints_no_success(project, cli, extra, signum, code) -> None:
-    (project.root / "g.yaml").write_text(
-        "version: 2\n"
-        "global_settings: {seed: 1}\n"
-        "sources: {}\n"
-        "tables: [{name: t, row_count: 5, generate_columns: "
-        "[{name: qacolumn, type: sequence, start: 1}]}]\n"
-        "targets: {t: {type: file, format: csv, path: t.csv}}\n",
-        encoding="utf-8",
-    )
-    rows = extra[0] == "--rows"
-    call = "decoy_engine:run_pipeline" if rows else "decoy_engine:explain_pipeline"
-    running = cli(
-        ["run", "g.yaml", *extra], [{"target": call, "label": "engine", "swallow": "return"}]
-    )
-    running.held("engine")
-
-    running.signal(signum)
-
-    assert running.wait() == code, running.err
-    assert "qacolumn" not in running.out
-    assert project.files() == ["g.yaml"]
 
 
 @pytest.mark.parametrize(

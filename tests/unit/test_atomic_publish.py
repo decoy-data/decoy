@@ -712,26 +712,3 @@ def test_a_private_empty_file_is_owner_only_whatever_the_umask(tmp_path, umask: 
             path.write_bytes(b"rows")
     finally:
         os.umask(previous)
-
-
-@pytest.mark.parametrize("files", [1, 2], ids=["one", "batch"])
-def test_a_refusing_commit_gate_keeps_the_old_files(tmp_path, monkeypatch, files: int) -> None:
-    names = ["a.json", "b.yaml"][:files]
-    for name in names:
-        (tmp_path / name).write_text("old", encoding="utf-8")
-
-    def refuse() -> None:
-        raise KeyboardInterrupt
-
-    monkeypatch.setattr(_atomic, "commit_gate", refuse)
-    targets = [LocalTarget(tmp_path / name, b"new", WriteMode.REPLACE) for name in names]
-
-    with pytest.raises(KeyboardInterrupt):
-        if files == 1:
-            with _atomic.staged_local_target(tmp_path / names[0]) as staged:
-                staged.write_bytes(b"new")
-        else:
-            publish_local_targets(targets)
-
-    assert sorted(p.name for p in tmp_path.iterdir()) == names
-    assert {(tmp_path / name).read_text(encoding="utf-8") for name in names} == {"old"}

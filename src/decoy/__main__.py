@@ -627,7 +627,7 @@ class _ProcessApp(typer.Typer):
 
     def __call__(self, *args: object, **kwargs: object) -> object:
         lost = stdout_guard.reported(lost_exit=EXIT_RUNTIME, keep_exit=interrupted_exit)
-        with stop_signals.handled(), lost:
+        with lost, stop_signals.handled():  # signals are given back before the last flush
             try:
                 return super().__call__(*args, **kwargs)
             except Exception as exc:

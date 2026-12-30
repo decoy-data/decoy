@@ -11,24 +11,24 @@ while a clean-up is already running waits for it (`deferred`). Two further Ctrl-
 at once, for a person who will not wait. A signal the parent ignored (`nohup`) or that already has
 a handler is left alone.
 
-A stopped process commits and publishes nothing more: the gate of `decoy._atomic`, which every
-publisher passes, refuses, and standard output takes only the report of the stop. Once the clean-up
-is over, that report gives the signals back to the system, so a second one ends a process that
-blocks on a full pipe.
+A stop is delivered as an interrupt. Where it arrives, the command cleans up and ends. Where a
+library swallows it, the command may finish, with its output complete and as usual. Either way the
+exit code says which signal came. Once the command is over, the signals go back to the system
+before anything more is written, so a second one ends a process that blocks on a full pipe.
 """
 
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import os
 import signal
 import subprocess
 import sys
 import threading
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from functools import partial
 from types import FrameType
-
-from decoy import _atomic
 
 # The second further Ctrl-C ends the process without waiting.
 _FORCING_CTRL_C = 2
@@ -37,9 +37,7 @@ _received: int | None = None
 _further_ctrl_c = 0
 _deferring = 0  # how many clean-ups are running, in the main thread
 _held_back = False  # whether the first signal is waiting for them
-_replaced: dict[int, object] = {}  # the handlers `handled` installed over
-_reporting = 0  # how many reports of the stop are being written
-_following = 0  # how many writes are completing a delivery that happened before the stop
+_reports: list[Callable[[], object]] | None = None  # what `handled` writes at its end
 
 
 def received() -> int | None:
@@ -48,64 +46,18 @@ def received() -> int | None:
 
 
 def raise_if_stopped() -> None:
-    """Raise the interrupt again where it was lost. A run that was told to stop must not go on
-    to commit or publish, nor report success."""
+    """Raise the interrupt again, for a library that is known to replace it (DuckDB does)."""
     if _received is not None:
         raise KeyboardInterrupt
 
 
-def silenced() -> bool:
-    """Whether standard output takes no more writes: stopped, and this is not the report of it."""
-    return _received is not None and not _reporting
-
-
-def _release() -> None:
-    """Once stopped and cleaned up, a further signal ends the process as the system would."""
-    if _received is None or _deferring:
-        return
-    for signum in _replaced:
-        signal.signal(signum, signal.SIG_DFL)
-
-
-@contextlib.contextmanager
-def reporting() -> Iterator[None]:
-    """Around the report of how a run ended. Its writes are not commits, and after a stop they
-    reach standard output. Call it only when the clean-up is over."""
-    global _reporting
-    _release()
-    _reporting += 1
-    try:
-        yield
-    finally:
-        _reporting -= 1
-
-
-@contextlib.contextmanager
-def following_a_delivery() -> Iterator[None]:
-    """Around writes that complete a delivery already made (its evidence), which a stop that came
-    after it must not leave half done."""
-    global _following
-    _following += 1
-    try:
-        yield
-    finally:
-        _following -= 1
-
-
-def _refuse_to_commit() -> None:
-    if not _reporting and not _following:
-        raise_if_stopped()
-
-
-@contextlib.contextmanager
-def after_native_work() -> Iterator[None]:
-    """Around a call into native code: a stop signal that arrived during it ends the run here.
-
-    A library may take the interrupt and go on, or turn it into its own error. DuckDB does."""
-    try:
-        yield
-    finally:
-        raise_if_stopped()
+def report_last(write: Callable[[], None]) -> None:
+    """Write the report of a stopped run when the command is over, or now outside `handled`. It
+    runs in the caller's context, so it shows the command line as the command would."""
+    if _reports is None:
+        write()
+    else:
+        _reports.append(partial(contextvars.copy_context().run, write))
 
 
 @contextlib.contextmanager
@@ -169,37 +121,35 @@ def _defaults() -> dict[int, object]:
 
 @contextlib.contextmanager
 def handled() -> Iterator[None]:
-    """Handle the stop signals around one process run.
+    """Handle the stop signals around one process run, the one place that ends doing so.
 
-    A process that got one exits with 128 plus the first signal, however the interrupt came out,
-    so a stopped run never reports success. The handlers stay once a signal has arrived, so a late
-    one cannot cut the interpreter's own clean-up short."""
-    global _received, _further_ctrl_c, _held_back, _replaced, _reporting, _following
+    A process that got one exits with 128 plus the first signal, however the command ended, so a
+    stopped run is never 0. The default actions come back first and the report is written after,
+    so whoever flushes the streams outside this scope can be ended too."""
+    global _received, _further_ctrl_c, _held_back, _reports
     if threading.current_thread() is not threading.main_thread():
         yield
         return
-    _received, _further_ctrl_c, _held_back, _reporting, _following = None, 0, False, 0, 0
-    _replaced = {s: h for s, h in _defaults().items() if signal.getsignal(s) == h}
-    for signum in _replaced:
+    _received, _further_ctrl_c, _held_back = None, 0, False
+    reports = _reports = []
+    replaced = {s: h for s, h in _defaults().items() if signal.getsignal(s) == h}
+    for signum in replaced:
         signal.signal(signum, _on_signal)
-    gate, _atomic.commit_gate = _atomic.commit_gate, _refuse_to_commit
     try:
         yield
     except BaseException:
         if _received is None:
             raise
     finally:
-        _atomic.commit_gate = gate
-        if _received is None:
-            for signum, handler in _replaced.items():
-                signal.signal(signum, handler)  # type: ignore[arg-type]
+        _reports = None
+        for signum, handler in replaced.items():
+            stopped = _received is not None
+            signal.signal(signum, signal.SIG_DFL if stopped else handler)  # type: ignore[arg-type]
+        with contextlib.suppress(Exception):  # a report that fails leaves the exit as it is
+            for report in reports:
+                report()
     if _received is not None:
-        from decoy.ui.stdout_guard import drop_dead_streams
-
-        _release()
-        drop_dead_streams()
-        status = 128 + _received
-        sys.exit(status)
+        sys.exit(128 + _received)
 
 
 def run_child(cmd: Sequence[str], *, env: Mapping[str, str]) -> subprocess.CompletedProcess[str]:

@@ -456,14 +456,15 @@ wrote it and you did not change it. A PATH line you added by hand stays; remove 
 ## Leftover scratch after an interrupted run
 
 A run that you stop cleans up after itself. This holds for Ctrl-C, for SIGTERM (a container stop,
-a CI cancel, `timeout`, `kill`) and for SIGHUP (a closed terminal or SSH session). The command
-removes its scratch folders and its unfinished output files, publishes no output that it had not
-published yet, and exits with 130, 143 or 129. With `decoy run --all`, the running pipeline is
-stopped the same way and no further pipeline starts.
+a CI cancel, `timeout`, `kill`) and for SIGHUP (a closed terminal or SSH session). A stop
+interrupts the command, which then cleans up and ends; a library that swallows the interrupt can
+let the command finish with its usual, complete output, and the exit code is 130, 143 or 129 in
+both cases. With `decoy run --all`, the running pipeline is stopped the same way and no further
+pipeline starts.
 
 A second signal does not cut the clean-up short. To end at once during the clean-up, press Ctrl-C
-two more times. Once the clean-up is over, a second signal ends the process, so a report that
-nothing reads cannot hold it. A signal that is ignored when Decoy starts, as under `nohup`, stays
+two more times. When the command is over, a second signal ends the process, so output that nothing
+reads does not have to hold it. A signal that is ignored when Decoy starts, as under `nohup`, stays
 ignored. A long step inside a native library finishes before Decoy can stop, so a container stop
 with a short grace period can still kill the process.
 

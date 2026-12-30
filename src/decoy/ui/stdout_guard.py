@@ -10,11 +10,10 @@ from __future__ import annotations
 import contextlib
 import io
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from typing import BinaryIO, TextIO
 
 from decoy._safe_messages import fallback_text
-from decoy.ui import stop_signals
 from decoy.ui.output import emit_crash_text
 
 _LOST = fallback_text("could not write to standard output.")
@@ -47,7 +46,7 @@ class _Guard:
         # Click writes `b""` to ask whether a stream is binary: refuse bytes as a text stream does.
         if not isinstance(text, str):
             raise TypeError("write() argument must be str")
-        if text and not self.lost and not stop_signals.silenced():
+        if text and not self.lost:
             if self.stream is None:
                 self.lost = True
             else:
@@ -104,7 +103,7 @@ class _BinaryGuard:
         # Click writes `""` to ask whether a stream is text: refuse it as a binary stream does.
         if not isinstance(data, bytes | bytearray | memoryview):
             raise TypeError("a bytes-like object is required")
-        if not self.owner.lost and not stop_signals.silenced():
+        if not self.owner.lost:
             try:
                 taken = self.raw_buffer.write(data)
             except OSError:
@@ -139,17 +138,15 @@ def drop_stream(name: str, stream: TextIO | None) -> None:
             stream.close()
 
 
-def drop_dead_streams() -> None:
-    """After SIGHUP the terminal is gone. Left alone, the interpreter's flush at exit fails on
-    what could not be written and replaces the exit status with 120. A stream that was closed
-    before the start is absent and has nothing to flush."""
-    for name in ("stdout", "stderr"):
-        stream = getattr(sys, name)
-        try:
-            if stream is not None:
-                stream.flush()
-        except (OSError, ValueError):
-            drop_stream(name, stream)
+def _drop_dead_stderr() -> None:
+    """After SIGHUP the terminal is gone, and a flush at exit that fails replaces the exit status
+    with 120. A stream that was closed before the start is absent."""
+    if sys.stderr is None:
+        return
+    try:
+        sys.stderr.flush()
+    except (OSError, ValueError):
+        drop_stream("stderr", sys.stderr)
 
 
 def _finish(guard: _Guard) -> bool:
@@ -167,10 +164,9 @@ def _finish(guard: _Guard) -> bool:
 
 
 @contextlib.contextmanager
-def reported(*, lost_exit: int, keep_exit: Callable[[], int]) -> Iterator[None]:
+def reported(*, lost_exit: int, keep_exit: int) -> Iterator[None]:
     """Guard `sys.stdout` for one process run. When output was lost, the run ends with
-    `lost_exit` whatever it was about to exit with, the exit of a stopped run excepted
-    (`keep_exit`, read at the end because the signal says which it is)."""
+    `lost_exit` whatever it was about to exit with, `keep_exit` (Ctrl-C) excepted."""
     global _published
     _published = False
     guard = _Guard(sys.stdout)
@@ -182,6 +178,9 @@ def reported(*, lost_exit: int, keep_exit: Callable[[], int]) -> Iterator[None]:
         ending = exc
         raise
     finally:
-        interrupted = isinstance(ending, SystemExit) and ending.code == keep_exit()
-        if _finish(guard) and not interrupted:
+        interrupted = isinstance(ending, SystemExit) and ending.code == keep_exit
+        lost = _finish(guard)
+        if interrupted:
+            _drop_dead_stderr()
+        if lost and not interrupted:
             sys.exit(lost_exit)

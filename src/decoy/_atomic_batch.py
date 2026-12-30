@@ -592,7 +592,6 @@ def _run(
                 if check is not None:
                     check([Path(tmp) for tmp, _created in staged])
                 planned = _plan(reals, existing, staged, privates, backups)
-                _atomic.commit_gate()
                 if journal is not None:
                     began = True  # set first: a begin that fails after its rename leaves a file
                     _before_commit(journal.begin, planned)
@@ -637,10 +636,11 @@ def _run(
                     raise
     except BaseException as exc:
         pending = exc
-    # Cleanup runs outside the handler, so an interrupt in it is raised with no chained fault (the
-    # fault's text can name a path). Backups settle first, and only once the commit is durable: a
-    # journal that could come back after a crash still needs them. Every temp is still tried after
-    # an interrupt, and only the first interrupt is raised once all cleanup has run.
+    # Cleanup runs outside the handler, so an interrupt in it is raised with no chained fault
+    # (the fault's text can name a path). Backups settle first, and only once the commit is
+    # durable: a journal that could come back after a crash still needs them. Every temp is
+    # still tried after an interrupt, and only the first interrupt is raised once all cleanup
+    # has run.
     if outcome.committed and not durable and sync_failed is None and journal is not None:
         try:  # an interrupt cut the commit's sync short: the backups go only once it is done
             _sync_directories(journal.folder, None)

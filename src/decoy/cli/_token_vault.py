@@ -52,7 +52,6 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from decoy import _atomic
 from decoy._private_file import (
     PRIVATE_BUSY,
     PRIVATE_MODE_FAILED,
@@ -409,7 +408,6 @@ class LocalTokenVault:
 
     def commit(self) -> None:
         """Make accumulated writes durable. Call only after the run succeeds."""
-        _atomic.commit_gate()
         self._conn.commit()
         self._committed = True
 

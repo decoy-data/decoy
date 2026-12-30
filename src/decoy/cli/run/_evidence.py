@@ -30,7 +30,6 @@ from decoy.cli.run._context import (
     library_choice,
     library_label,
 )
-from decoy.ui import stop_signals
 from decoy.ui.output import OutputMode
 from decoy.ui.theme import warn
 
@@ -294,8 +293,7 @@ def _replace(ctx: RunContext, attempt: Path, final: Path) -> None:
     route (`--chunked`, a fixed folder), and one cleanup warning inside the strict stage."""
     failed = None
     try:
-        with stop_signals.following_a_delivery():
-            _put(final, attempt.read_bytes())
+        _put(final, attempt.read_bytes())
     except AtomicWriteError as exc:
         failed = atomic_write_text(exc.code, exc.errno)
     if failed is None:

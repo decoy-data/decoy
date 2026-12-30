@@ -6,7 +6,6 @@ import binascii
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from decoy import _atomic
 from decoy._atomic import destination_entry
 from decoy._safe_messages import FixedMessageError, SafeMessageError, fallback_text
 from decoy._safe_slots import count_slot
@@ -73,7 +72,6 @@ def _commit_vault(vault_writer, vault: Path) -> None:
     from decoy_engine import VaultError
 
     failed = False
-    _atomic.commit_gate()
     try:
         vault_writer.write(destination_entry(vault))
     except VaultError:

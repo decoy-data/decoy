@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING
 
 from rich.text import Text
 
-from decoy import _atomic
 from decoy._atomic import ATOMIC_WRITE_FAILED
 from decoy._safe_messages import atomic_write_text, token_text
 from decoy.cli.io import (
@@ -292,7 +291,6 @@ def deliver(ctx: RunContext) -> None:
         ctx._table_records = table_records(ctx._ev_row_counts, sink.final_paths() or ctx._published)
     busy = False
     unwritable: SideFileUnwritable | None = None
-    _atomic.commit_gate()  # the engine publishes the run folder and the vault in this call
     try:
         receipt = sink.deliver(decision, ctx._published)
     except SideFileBusy:

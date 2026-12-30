@@ -9,6 +9,7 @@ import signal
 import subprocess
 import sys
 import time
+from collections.abc import Iterator
 
 import pytest
 
@@ -198,7 +199,7 @@ def test_the_first_interrupt_of_a_git_call_is_passed_on(tmp_path, monkeypatch, w
 def test_the_exit_follows_the_first_signal_whatever_the_code_made_of_it(
     project, cli, signum, code
 ) -> None:
-    """Code that takes the interrupt and goes on still cannot turn the run into a success."""
+    """Code that takes the interrupt and goes on still cannot turn the exit into a success."""
     running = cli(["run", "p"], [{**WRITTEN, "swallow": "return"}])
     running.held("written")
 
@@ -207,9 +208,9 @@ def test_the_exit_follows_the_first_signal_whatever_the_code_made_of_it(
     assert running.wait() == code, running.err
 
 
-@pytest.mark.serial  # it waits on the clock for a process that may never end
-def test_a_report_nobody_reads_can_still_be_ended(project, cli) -> None:
-    """The first signal cleans up. The second ends a process blocked on a full pipe."""
+@contextlib.contextmanager
+def _full_pipe() -> Iterator[int]:
+    """The write end of a pipe that is full and that nobody reads."""
     reader, writer = os.pipe()
     os.set_blocking(writer, False)
     with contextlib.suppress(BlockingIOError):
@@ -217,23 +218,90 @@ def test_a_report_nobody_reads_can_still_be_ended(project, cli) -> None:
             os.write(writer, b"x" * 65536)
     os.set_blocking(writer, True)
     try:
-        args = ["run", "p", "--json", "--duckdb-source", project.duckdb()]
-        running = cli(args, [SNAPSHOT], stdout=writer)
-        running.held("snapshot")
-        running.signal(signal.SIGTERM)
-        deadline = time.monotonic() + 60
-        while running.proc.poll() is None:
-            assert time.monotonic() < deadline, "the process could not be ended"
-            with contextlib.suppress(subprocess.TimeoutExpired):
-                running.proc.wait(timeout=0.5)
-            if running.proc.poll() is None and not project.scratch():  # only the report is left
-                running.signal(signal.SIGTERM)
+        yield writer
     finally:
         os.close(reader)
         os.close(writer)
 
+
+def _signal_until_it_ends(project, running) -> None:
+    """Send SIGTERM again each time the clean-up is seen to be over, until the process ends."""
+    deadline = time.monotonic() + 60
+    while running.proc.poll() is None:
+        assert time.monotonic() < deadline, "the process could not be ended"
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            running.proc.wait(timeout=0.5)
+        if running.proc.poll() is None and not project.scratch():
+            running.signal(signal.SIGTERM)
+
+
+@pytest.mark.serial  # it waits on the clock for a process that may never end
+def test_a_report_nobody_reads_can_still_be_ended(project, cli) -> None:
+    """The first signal cleans up. The second ends a process blocked on its report."""
+    with _full_pipe() as writer:
+        args = ["run", "p", "--json", "--duckdb-source", project.duckdb()]
+        running = cli(args, [SNAPSHOT], stdout=writer)
+        running.held("snapshot")
+        running.signal(signal.SIGTERM)
+        _signal_until_it_ends(project, running)
+
     assert running.proc.returncode == -signal.SIGTERM
     assert project.scratch() == []
+
+
+@pytest.mark.serial  # it waits on the clock for a process that may never end
+def test_output_nobody_reads_can_still_be_ended(project, cli) -> None:
+    """A stop with no report: the summary blocks, and what is left of it is flushed last."""
+    with _full_pipe() as writer:
+        args = ["run", "p", "--duckdb-source", project.duckdb()]
+        running = cli(args, [SNAPSHOT], stdout=writer)
+        running.held("snapshot")
+        running.let_go()
+        deadline = time.monotonic() + 60
+        while project.scratch() or not project.files():
+            assert time.monotonic() < deadline, "the run did not get to its summary"
+            time.sleep(0.1)
+        time.sleep(3)  # the summary is now blocked
+        running.signal(signal.SIGTERM)
+        time.sleep(1)
+        _signal_until_it_ends(project, running)
+
+    assert running.proc.returncode == -signal.SIGTERM
+    assert project.scratch() == []
+
+
+@pytest.mark.parametrize("second", [signal.SIGTERM, signal.SIGHUP, signal.SIGINT])
+def test_an_error_report_does_not_open_the_clean_up_to_a_second_signal(
+    project, cli, second
+) -> None:
+    """The interrupt comes out as an ordinary error, which `tokenize` reports before it cleans
+    up."""
+    (project.root / "k.yaml").write_text(
+        "version: 2\n"
+        "global_settings: {mask_secret_ref: 'env:QA_SECRET'}\n"
+        "sources: {t: {type: file, format: csv, has_header: true, path: data.csv}}\n"
+        "tables: [{name: t, columns: [{name: a, strategy: hash, namespace: n, vault: true}]}]\n"
+        "targets: {t: {type: file, format: csv, path: t.csv}}\n",
+        encoding="utf-8",
+    )
+    holds = [
+        {"target": "decoy_engine:run_pipeline", "label": "engine", "swallow": "raise"},
+        {
+            "target": "decoy.cli._token_vault:LocalTokenVault.discard_unwritten",
+            "when": "before",
+            "label": "cleanup",
+        },
+    ]
+    running = cli(["tokenize", "k.yaml", "--vault", "vault.db", "--json"], holds)
+    running.held("engine")
+    running.signal(signal.SIGTERM)
+    running.held("cleanup")
+
+    running.signal(second)
+    running.let_go()
+
+    assert running.wait() == 143, running.err
+    assert not (project.root / "vault.db").exists()
 
 
 @pytest.mark.parametrize("closed", [1, 2], ids=["stdout", "stderr"])

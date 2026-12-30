@@ -33,6 +33,9 @@ def _wait_for_release(spec: dict, label: str) -> None:
 def _hold(spec: dict, point: dict) -> None:
     module_name, attribute = point["target"].split(":")
     module = importlib.import_module(module_name)
+    while "." in attribute:  # a method: `Class.name`
+        owner, attribute = attribute.split(".", 1)
+        module = getattr(module, owner)
     original = getattr(module, attribute)
     state = {"done": False, "skip": point.get("skip", 0)}
 
