@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -126,3 +127,30 @@ def test_generate_with_no_file_takes_no_header_flag(name: list[str]) -> None:
     assert result.exit_code == 1, result.output
     assert "need a data file" in result.stderr
     assert not Path("p.yaml").exists()
+
+
+@pytest.mark.parametrize("flags", [["--has-header"], ["--no-header"], []])
+@pytest.mark.parametrize(
+    "files",
+    [
+        ["a.csv", "b.csv"],
+        ["a.csv", "a.csv"],
+        ["a.csv", "b.csv", "c.csv"],
+        ["a.csv", "--source", "b.csv"],
+    ],
+    ids=["two", "twice", "three", "file-and-source"],
+)
+def test_generate_fits_one_file_and_refuses_more(files: list[str], flags: list[str]) -> None:
+    for name in ("a.csv", "b.csv", "c.csv"):
+        Path(name).write_text("n\n1\n2\n", encoding="utf-8")
+    args = ["init", *files, "--preset", "generate", "-o", "p.yaml", *flags, "--json"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 2, result.output
+    assert json.loads(result.stdout)["code"].startswith("usage.")
+    assert not Path("p.yaml").exists()
+    assert list(Path().glob("*.snapshot.json")) == []
+
+
+def test_the_app_imports_no_private_module_of_fit() -> None:
+    source = Path(sys.modules["decoy.__main__"].__file__ or "").read_text(encoding="utf-8")
+    assert "decoy.cli.fit._" not in source
