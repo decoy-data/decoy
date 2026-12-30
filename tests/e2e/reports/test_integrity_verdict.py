@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 
 import pytest
 import yaml
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_FINDINGS
@@ -36,12 +35,12 @@ def _folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Path("p.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
 
 
-def _check(output: str, *args: str) -> Any:
+def _check(output: str, *args: str) -> Result:
     Path("m.csv").write_text(output, encoding="utf-8")
     return runner.invoke(app, ["report", "integrity", "m.csv", "--source", "in.csv", *args])
 
 
-def _last(result: Any) -> str:
+def _last(result: Result) -> str:
     return result.stdout.strip().splitlines()[-1]
 
 

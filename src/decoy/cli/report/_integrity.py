@@ -62,8 +62,8 @@ Examples:
   decoy report integrity masked.csv --source source.csv --output report.json
     Write JSON to file + render a Rich summary on stdout.
 
-Exit codes: 0 no fail/error findings; 4 EXIT_FINDINGS (one or more, an
-output with no rows included); 1 EXIT_INPUT for missing files;
+Exit codes: 0 clean (no fail/error findings); 4 EXIT_FINDINGS (one or
+more, an output with no rows included); 1 EXIT_INPUT for missing files;
 3 EXIT_RUNTIME for a config the schema refuses or an unexpected exception.
 
 See also: decoy report verify, decoy report fidelity, decoy explain exit-codes.

@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from decoy import operands
 from decoy._display import WITHHELD
@@ -27,6 +27,9 @@ from decoy.ui.output import (
     rendered_context,
     typed_record,
 )
+
+if TYPE_CHECKING:
+    from decoy_engine.execution import ExecutionResult
 
 
 def published_members(ctx: RunContext) -> dict:
@@ -128,7 +131,7 @@ def restricted_entry(ctx: RunContext, table: str, path: "os.PathLike[str] | str"
     return rendered_context(typed_record(restricted_output(ctx, table, path)))
 
 
-def rows_set_aside(config: Mapping[str, Any], execution: Any) -> dict[str, int]:
+def rows_set_aside(config: Mapping[str, Any], execution: ExecutionResult | None) -> dict[str, int]:
     """The rows the quarantine took from each table, each row counted once.
 
     A table's `row_errors` count errors, so a row with two bad cells is two of them, and a row a

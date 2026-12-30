@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from decoy.ui.output import OutputState
 
-def render_table_lines(state: Any, table_records: list[dict[str, Any]]) -> None:
+
+def render_table_lines(state: OutputState, table_records: list[dict[str, Any]]) -> None:
     """Table, rows and file; then the rows set aside, when there are any."""
     if not table_records:
         return

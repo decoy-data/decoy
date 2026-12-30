@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 import yaml
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
 from tests.keyed_secret import TEST_MASK_SECRET_REF, secret_env
@@ -32,7 +32,7 @@ def _shift(name: str) -> dict[str, Any]:
     return {"name": name, "strategy": "date_shift", "namespace": name, "provider_config": config}
 
 
-def _pipeline(rows: str, columns: list[str], **extra: Any) -> str:
+def _pipeline(rows: str, columns: list[str], **extra: object) -> str:
     Path("in.csv").write_text(rows, encoding="utf-8")
     config = {
         "version": 2,
@@ -54,13 +54,13 @@ def _pipeline(rows: str, columns: list[str], **extra: Any) -> str:
 ONE_BAD = f"v\n2020-01-02\n2020-01-03\n{BAD}\n"
 
 
-def _run(*args: str) -> Any:
+def _run(*args: str) -> Result:
     result = runner.invoke(app, ["run", "p.yaml", *args])
     assert result.exit_code == 0, result.output
     return result
 
 
-def _said(result: Any) -> str:
+def _said(result: Result) -> str:
     return result.stdout + result.stderr
 
 
@@ -68,7 +68,8 @@ def test_the_card_names_the_table_the_count_and_the_file() -> None:
     _pipeline(ONE_BAD, ["v"])
     result = _run()
     lines = [line.strip() for line in result.output.splitlines()]
-    assert "1 row set aside: q.jsonl" in lines, result.output
+    (line,) = [line for line in lines if line.startswith("1 row set aside: ")]
+    assert Path(line.split(": ", 1)[1]).is_file() and line.endswith("q.jsonl"), result.output
     assert BAD not in _said(result)
 
 
@@ -92,7 +93,8 @@ def test_json_and_the_evidence_file_carry_the_same_count() -> None:
     result = _run("--json", "--evidence-out", "ev.json", "--result", "r.json")
     (table,) = json.loads(result.stdout)["tables"]
     assert table["quarantined_rows"] == 1
-    assert Path(table["quarantine_file"]).resolve() == Path("q.jsonl").resolve()
+    assert Path(table["quarantine_file"]).name == "q.jsonl"
+    assert Path(table["quarantine_file"]).is_file()
     evidence = json.loads(Path("ev.json").read_text(encoding="utf-8"))
     assert {
         "code": "rows_quarantined",
@@ -112,14 +114,17 @@ def test_report_show_and_render_show_the_count() -> None:
     _run("--evidence-out", "ev.json")
     shown = runner.invoke(app, ["report", "show", "ev.json"])
     assert "Set aside" in shown.output, shown.output
-    markdown = runner.invoke(app, ["report", "render", "ev.json", "--format", "markdown"])
-    assert "| Table | Rows | Set aside |" in markdown.output, markdown.output
-    assert "| t | 2 | 1 |" in markdown.output
+    markdown = runner.invoke(
+        app, ["report", "render", "ev.json", "--format", "markdown", "-o", "r.md"]
+    )
+    assert markdown.exit_code == 0, markdown.output
+    text = Path("r.md").read_text(encoding="utf-8")
+    assert "| Table | Rows | Set aside |" in text and "| t | 2 | 1 |" in text, text
     html = runner.invoke(app, ["report", "render", "ev.json", "--format", "html", "-o", "r.html"])
     assert html.exit_code == 0, html.output
     page = Path("r.html").read_text(encoding="utf-8")
     assert "<th>Set aside</th>" in page and "<td>t</td><td>2</td><td>1</td>" in page
-    assert BAD not in shown.output + markdown.output + page
+    assert BAD not in shown.output + text + page
 
 
 def test_a_run_folder_names_the_file_where_it_lies() -> None:
