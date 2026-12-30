@@ -193,3 +193,15 @@ def test_a_sample_file_is_private_when_it_is_written(
     assert result.exit_code == 0, result.output
     assert modes and set(modes) == {0o600}, modes
     assert after == 0o022
+
+
+def test_run_all_under_quiet_counts_as_the_json_summary_does(project: Path) -> None:
+    path = pipeline(project, "blocked", {"strategy": "passthrough"}, "a@example.com\n" * 20)
+    config = yaml.safe_load(path.read_text("utf-8"))
+    config["pre_scan"] = {"on_findings": "fail"}
+    path.write_text(yaml.safe_dump(config), "utf-8")
+    said = document(decoy("run", "--all", "--json", "--no-native"))["error"]
+    result = decoy("run", "--all", "--quiet", "--no-native")
+    assert result.exit_code == 4, result.output
+    assert result.stdout == "" and "failed" not in result.stderr, result.stderr
+    assert result.stderr.splitlines() == [f"error: {said}"], result.stderr
