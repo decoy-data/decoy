@@ -9,6 +9,7 @@
 #   key by its name: hash keeps equal values equal; a join needs the same namespace and type.
 #   no PII found, redact for review: no usable match. check suggested rule: confirm the rule set.
 #   model says X: an optional model also flagged this; init --json shows the model and rate.
+#   read as text: read_as_text in the source makes a whole number equal the same ID stored as text.
 #   becomes X, X characters, can repeat: the output may not fit the old type, length or unique rule.
 # `decoy init --json` also prints the full note for each column.
 # `decoy validate` lists the lines that are still marked.
@@ -43,8 +44,8 @@ pipeline {
     amount      : redact ?  # no PII found, safe default; number becomes text, every value is REDACTED
   }
 
-  mask customers from parquet("customers.parquet") to parquet("customers.masked.parquet") {
-    id        : hash in id ?  # unique whole numbers, likely a key; number becomes text, 64 characters
+  mask customers from parquet("customers.parquet", read_as_text: [id]) to parquet("customers.masked.parquet") {
+    id        : hash in id ?  # unique whole numbers, likely a key; read as text; number becomes text, 64 characters
     full_name : hash in full_name ?  # values look like icd10, name gives no hint; 64 characters
     phone     : redact ?  # no PII found, safe default; every value is REDACTED
   }

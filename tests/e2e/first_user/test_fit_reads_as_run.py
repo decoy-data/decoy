@@ -321,11 +321,6 @@ def test_a_file_that_changes_before_the_last_read_is_refused(
     assert not (tmp_path / "s.json").exists()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="the engine release after 0.28.25 gives no pandas warning for an empty number cell",
-)
 def test_a_number_column_with_an_empty_cell_prints_nothing_on_stderr(tmp_path: Path) -> None:
     src = tmp_path / "blank.csv"
     cells = ["1", "2", "4.5", ""]  # few values, so nothing else decides about the column first

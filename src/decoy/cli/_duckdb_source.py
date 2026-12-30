@@ -25,9 +25,10 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple, cast, overload
+from typing import TYPE_CHECKING, Any, NamedTuple, cast, overload
 
 from decoy._safe_messages import SafeMessageError, label_of
+from decoy.cli._sources import replaced_source
 
 # A relation name we will interpolate into `COPY (SELECT * FROM <name>)`. The
 # allowlist is exactly a simple SQL identifier, so the name cannot carry a
@@ -254,3 +255,51 @@ def _text_table_not_declared() -> SafeText:
             "--duckdb-source: a flag names a table that is not in the pipeline `tables:`"
         ),
     )
+
+
+def duckdb_probe_raw(raw: object, flags: list[DuckDBFlag]) -> dict[str, Any] | None:
+    """The raw config with a placeholder Parquet source for each flagged, declared table.
+
+    Staging has not run when a `--duckdb-source` run is checked, and the model requires a source
+    per mask table, so a copy stands one in for each flagged table. No file is opened. None when
+    `raw` is not a mapping or its `sources` is not one; a flag naming an undeclared table is left
+    to the membership check.
+    """
+    if not isinstance(raw, dict):
+        return None
+    # A null `sources` block is an omitted one, as in staging.
+    sources = raw.get("sources")
+    if sources is not None and not isinstance(sources, dict):
+        return None
+    tables = raw.get("tables")
+    declared = (
+        {t.get("name") for t in tables if isinstance(t, dict)}
+        if isinstance(tables, list)
+        else set()
+    )
+    probe_sources = dict(sources or {})
+    for flag in flags:
+        if flag.table in declared:
+            probe_sources[flag.table] = replaced_source(
+                probe_sources.get(flag.table), Path("staged.parquet"), staged=True
+            )
+    return {**raw, "sources": probe_sources}
+
+
+def duckdb_probe_config(raw: object, flags: list[DuckDBFlag]) -> dict[str, Any] | None:
+    """`duckdb_probe_raw` validated, or None when the config does not parse.
+
+    The one deliberate parse before the gate (r11 ruling 4, r12.1): it opens no file. The caller
+    refuses a None through the gate, so an invalid config keeps the gate's own error and no
+    database is opened for it.
+    """
+    from decoy_engine import ConfigError, PipelineValidationError, parse_pipeline_config
+    from decoy_engine.config import PipelineConfigError
+
+    probe = duckdb_probe_raw(raw, flags)
+    if probe is None:
+        return None
+    try:
+        return parse_pipeline_config(probe).model_dump()
+    except (PipelineConfigError, PipelineValidationError, ConfigError):
+        return None

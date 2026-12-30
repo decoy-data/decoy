@@ -17,6 +17,7 @@ import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from decoy._config_file import load_pipeline
 from tests.e2e.init_scan.conftest import clear_marks, columns_of, hashed_namespace
 from tests.keyed_secret import TEST_MASK_SECRET
 
@@ -130,29 +131,27 @@ def test_the_masked_files_still_join(
 
 
 @pytest.mark.parametrize("kind", KINDS)
-def test_a_text_key_and_an_integer_key_do_not_form_a_group(key_work: Path, kind: str) -> None:
+def test_a_text_key_and_an_integer_key_form_a_group(key_work: Path, kind: str) -> None:
+    """The run reads the integer key as text. The group is a suggestion from the names: here the
+    two files hold different IDs."""
     _write(key_work / "customers.csv", _customers(ints=False))
     _write(key_work / "orders.parquet", _orders(ints=True))
     flags = ("customers.csv", "orders.parquet")
-    solo = {}
-    for file in flags:
-        assert _init(file, "-o", f"{file.split('.')[0]}.{kind}").exit_code == 0
-        solo[file.split(".")[0]] = columns_of(
-            kind, (key_work / f"{file.split('.')[0]}.{kind}").read_text(encoding="utf-8")
-        )
-
     counted = _init(*flags, "-o", f"p.{kind}", "--json")
     assert counted.exit_code == 0, _text(counted)
-    assert json.loads(counted.stdout)["link_candidate_count"] == 0
+    assert json.loads(counted.stdout)["link_candidate_count"] == 1
     shown = _init(*flags, "-o", f"q.{kind}")
-    assert SUMMARY not in _text(shown)
+    assert SUMMARY in _text(shown)
 
     text = (key_work / f"p.{kind}").read_text(encoding="utf-8")
-    assert LIKELY not in text
     columns = columns_of(kind, text)
     for table in ("customers", "orders"):
-        key = (table, "customer_id")
-        assert columns[key] == solo[table][key]
+        entry, note = columns[(table, "customer_id")]
+        assert hashed_namespace(kind, entry) == "customer_id"
+        assert LIKELY in note, note
+    sources = load_pipeline(key_work / f"p.{kind}").config["sources"]
+    assert sources["orders"]["read_as_text"] == ["customer_id"]
+    assert "read_as_text" not in sources["customers"]
 
     _validate_and_run(key_work, f"p.{kind}")
 
