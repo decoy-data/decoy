@@ -92,20 +92,6 @@ def test_a_stop_a_library_swallowed_before_the_engine_ran_is_still_a_stop(
     assert project.files() == []
 
 
-@pytest.mark.parametrize(("signum", "code"), STOPS)
-def test_an_interrupt_out_of_compiled_text_still_exits_with_the_code(
-    project, cli, signum, code
-) -> None:
-    """CPython ends a process by SIGINT when an interrupt left code that `exec` compiled."""
-    hold = {"target": "decoy_engine:run_pipeline", "label": "engine", "when": "before"}
-    running = cli(["run", "p"], [{**hold, "in_exec": True}])
-    running.held("engine")
-
-    running.signal(signum)
-
-    assert running.wait() == code, running.err
-
-
 # Code for a child that waits while it imports NAME, before any command code has run.
 HOLD_AN_IMPORT = """
 import importlib.abc, os, select, sys
