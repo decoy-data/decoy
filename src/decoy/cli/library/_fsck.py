@@ -70,6 +70,7 @@ from decoy.cli.library._paths import (
     id_from_name,
     object_entries,
 )
+from decoy.cli.library._scratch import unknown_age
 from decoy.cli.library._store import (
     MAX_LAYOUT_BYTES,
     MAX_RECORD_BYTES,
@@ -262,6 +263,10 @@ class _Walk:
             replace(row, size=0) != self.rows[rid] for rid, row in rows.items() if rid in self.rows
         )
 
+    def scratch(self) -> None:
+        for folder in unknown_age(self.root):
+            self.add(C.SCRATCH_KEPT, folder)
+
     def temps(self) -> None:
         tmp = self.lib / TMP
         if not self.folder(tmp):
@@ -361,6 +366,7 @@ def check(
         walk.refs()
         walk.index()
         walk.temps()
+        walk.scratch()
         walk.modes()
         walk.logs()
     return _report(walk)

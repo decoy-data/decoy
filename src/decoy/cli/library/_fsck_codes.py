@@ -64,6 +64,7 @@ INDEX_MISSING = FsckCode("index_missing", "finding")
 INDEX_NOT_FILE = FsckCode("index_not_file", "finding")
 INDEX_CORRUPT = FsckCode("index_corrupt", "finding")
 INDEX_STALE = FsckCode("index_stale", "finding")
+SCRATCH_KEPT = FsckCode("scratch_kept", "warning")
 TEMP_STALE = FsckCode("temp_stale", "finding", repair="delete_temp")
 MODE_OPEN = FsckCode("mode_open", "finding")
 MODE_OPEN_ADVISORY = FsckCode("mode_open", "note")
@@ -90,6 +91,7 @@ FINDINGS: tuple[FsckCode, ...] = (
     INDEX_NOT_FILE,
     INDEX_CORRUPT,
     INDEX_STALE,
+    SCRATCH_KEPT,
     TEMP_STALE,
     MODE_OPEN,
     MODE_OPEN_ADVISORY,

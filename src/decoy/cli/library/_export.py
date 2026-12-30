@@ -23,15 +23,15 @@ from typing import TYPE_CHECKING
 
 import typer
 
-from decoy._safe_messages import label_of, message_of
-from decoy.cli.exit_codes import EXIT_OK
+from decoy._safe_messages import label_of, message_of, text_of
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from decoy.cli.library._cli import library_option, start
-from decoy.cli.library._export_guard import refuse_protected_target
 from decoy.ui.output import OutputMode, OutputState
 from decoy.ui.theme import warn
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
+    from decoy.cli.library._exporting import ExportLines
 
 __all__ = ["export_command"]
 
@@ -43,6 +43,24 @@ def _say(state: OutputState, *parts: object) -> None:
 
 def _notice(state: OutputState, *parts: object) -> None:
     state.err_console.print(warn("notice:"), *parts, markup=False, highlight=False)
+
+
+def _say_withheld(state: OutputState, made: ExportLines, include_logs: bool) -> None:
+    if made.cannot_strip:
+        _notice(
+            state,
+            f"withheld {len(made.cannot_strip)} record(s) this version cannot strip: "
+            f"{', '.join(made.cannot_strip)};",
+            "rerun with --keep-paths to include them byte for byte",
+        )
+    if made.links_withheld:
+        _notice(
+            state,
+            f"withheld {len(made.links_withheld)} record(s) that link to a withheld record "
+            f"(an export is always closed): {', '.join(made.links_withheld)}",
+        )
+    if include_logs:
+        _notice(state, "no job logs exist yet; none exported")
 
 
 def export_command(
@@ -84,6 +102,7 @@ def export_command(
     """Export records as one self-verifying JSON Lines file the platform can import."""
     from decoy_engine import RecordError
 
+    from decoy.cli.io import export_target_problem
     from decoy.cli.library import (
         LibraryError,
         TargetError,
@@ -105,7 +124,9 @@ def export_command(
             cutoff = None
         if cutoff is None:
             cmd.fail(refusal_text.since_invalid())
-    root = refuse_protected_target(cmd, out, cmd.root(library))
+    root = cmd.root(library)
+    if problem := export_target_problem(out, root.path):
+        cmd.fail(text_of(problem), EXIT_INPUT, code=problem.code)
     opened = cmd.library(root.path)
     caught: Exception | None = None
     try:
@@ -135,20 +156,6 @@ def export_command(
     if caught is not None:
         cmd.fail_library(caught)
     header = json.loads(made.lines[0])
-    if made.cannot_strip:
-        _notice(
-            state,
-            f"withheld {len(made.cannot_strip)} record(s) this version cannot strip: "
-            f"{', '.join(made.cannot_strip)};",
-            "rerun with --keep-paths to include them byte for byte",
-        )
-    if made.links_withheld:
-        _notice(
-            state,
-            f"withheld {len(made.links_withheld)} record(s) that link to a withheld record "
-            f"(an export is always closed): {', '.join(made.links_withheld)}",
-        )
-    if include_logs:
-        _notice(state, "no job logs exist yet; none exported")
+    _say_withheld(state, made, include_logs)
     _say(state, f"exported {header['record_count']} records to {out}")
     raise typer.Exit(code=EXIT_OK)

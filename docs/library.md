@@ -335,10 +335,12 @@ the protection cannot be applied, the command stops before it writes any row
 
 - Staging folders (`<owner>-<invocation id>-<random>`) are deleted when their command finishes,
   whether it succeeded or failed.
-- Sample output and scan detail stay until their time limit (24 hours by default,
-  `retention.scratch.sample_ttl_hours`). Decoy has no background job: an expired folder is removed
+- Sample output and scan detail stay until their time limit, 24 hours. Decoy has no background job: an expired folder is removed
   by the next `decoy run --sample`, `decoy scan --output-detail` or `decoy run` that records
-  into this library, at most 32 folders at a time. A folder that a running command holds stays.
+  into this library, at most 32 folders at a time. A folder that a running command holds stays. If a
+  folder's `expires-at` is missing or cannot be read, the folder goes once nothing in it has
+  changed for 24 hours; until then it is kept, with a warning and a `scratch_kept` line in
+  `library fsck`.
 - Deletes go file by file. A file another program has open (on Windows, a sample open in Excel)
   is skipped and reported with `library_delete_skipped`, and the next cleanup removes it.
 - A `scratch/` that is a link, or a link on the way to the folder being deleted, is refused with

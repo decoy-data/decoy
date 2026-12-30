@@ -59,6 +59,11 @@ class Project:
     origin: str = field(default="marker", compare=False)
     start: str = field(default="cwd", compare=False)
 
+    @property
+    def marker(self) -> Path:
+        """Where the project's marker file is, or would be."""
+        return self.root / MARKER_NAME
+
 
 def _device(path: Path) -> int | None:
     try:

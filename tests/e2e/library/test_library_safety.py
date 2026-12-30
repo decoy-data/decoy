@@ -154,7 +154,7 @@ def test_a_sweep_takes_a_bounded_number(project: Path, monkeypatch: pytest.Monke
 
     library = open_library(resolve_project_root(project).path)
     for n in range(3):
-        with library.scratch("sample", f"n{n}", ttl=timedelta(0)):
+        with library.scratch("sample", f"n{n}", ttl=timedelta(hours=1)):
             pass
     _expire(project)
     monkeypatch.setattr(_scratch, "SWEEP_LIMIT", 2)
@@ -210,7 +210,7 @@ def test_a_folder_of_unknown_age_is_kept_and_named(project: Path, how: str) -> N
     result = _run()
 
     assert folder.exists()
-    assert result.output.count("expiry cannot be read") == 1, result.output
+    assert " ".join(result.output.split()).count("expiry cannot be read") == 1, result.output
     checked = _fsck()
     assert checked.exit_code == EXIT_OK, checked.output
     assert f"warning scratch_kept scratch/{folder.name}" in checked.output
