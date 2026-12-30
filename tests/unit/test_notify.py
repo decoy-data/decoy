@@ -223,20 +223,11 @@ def test_send_webhook_unsigned_when_no_secret():
 
 
 def test_send_webhook_4xx_is_not_retried():
-    class _FakeResponse:
-        status = 404
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            return False
-
     calls = {"n": 0}
 
     def _fake_urlopen(req, timeout=None):
         calls["n"] += 1
-        return _FakeResponse()
+        raise urllib.error.HTTPError(req.full_url, 404, "not found", None, None)  # type: ignore[arg-type]
 
     with mock.patch(
         "decoy._outbound._open", lambda _opener, req, timeout: _fake_urlopen(req, timeout=timeout)

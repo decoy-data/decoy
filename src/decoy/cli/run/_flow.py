@@ -304,7 +304,7 @@ def _phases(ctx: RunContext) -> None:
                 _sample.discard_scratch(ctx)
         # Last, so a Ctrl-C during the bounded flush cannot skip the cleanup above. The exit
         # code is decided by now (`fail` raised its typer.Exit above).
-        _end_trace(_otel, _trace, ok=finished, error=_failure)
+        _end_trace(_otel, _trace, ok=finished, ctx=ctx, error=_failure)
 
     ctx.elapsed = time.perf_counter() - ctx.started
 

@@ -11,17 +11,8 @@ target and signing key directly instead of pulling them off a persisted
 dispatcher.py` for the mirrored source; every non-stdlib behavior below
 cites its line anchor.
 
-Deliberately NOT mirrored: the platform's `_send_email` call convention.
-`dispatcher.py:600`'s `_send_email` calls
-`api/auth/email.py:send_email(rule.channel_target, subject, body)` --
-three positional args against the real signature
-`send_email(db, *, to, subject, body, html_body=None)`. That is a
-signature mismatch that raises `TypeError`, silently swallowed by
-`_deliver`'s broad `except Exception`, so the platform's email channel is
-effectively broken today. This module's `send_email` is a fresh stdlib
-`smtplib` implementation (mirroring `api/auth/email.py`'s STARTTLS +
-login pattern, which IS correct in isolation), not a port of that broken
-call site.
+Not mirrored: the platform's `_send_email` call, which does not match the signature it calls
+and drops every mail. `send_email` here is its own `smtplib` send.
 
 Redaction is by construction, mirroring `_outcome_facts`'s discipline
 (`dispatcher.py:129-150`, `:137-142`): `build_run_event` returns facts
@@ -33,12 +24,8 @@ host/domain only, no port, never the full URL or address (see `_host_only` /
 `_redact_email`).
 
 Best-effort, always: `dispatch()` never raises. A channel failure is
-recorded in its `NotifyResult` and logged via `logger.warning`; it never
-propagates to the caller. This mirrors the platform's own rule
-(`dispatcher.py:14-17`): "alerting must never take a job down." The CLI's
-`decoy run --notify` wraps the call site in its own try/except as a second
-line of defense (belt and suspenders), but this module's own contract
-already guarantees it.
+recorded in its `NotifyResult` and logged via `logger.warning`, as the
+platform does (`dispatcher.py:14-17`): "alerting must never take a job down."
 """
 
 from __future__ import annotations
@@ -93,10 +80,12 @@ _BAD_CERTIFICATE = (
     "the mail server's certificate could not be checked, so the password was not sent "
     "and no mail was sent"
 )
+_TLS_FAILED = "the encrypted connection to the mail server failed, so no mail was sent"
 _REDIRECTED = "the server answered with a redirect, which is not followed"
 _REASON_CODES: dict[str, str] = {
     _NEEDS_ENCRYPTION: "notify_password_needs_encryption",
     _BAD_CERTIFICATE: "notify_certificate_refused",
+    _TLS_FAILED: "notify_tls_failed",
     _REDIRECTED: "notify_redirect_not_followed",
 }
 _UNENCRYPTED = "sent over an unencrypted connection"
@@ -352,9 +341,6 @@ def send_webhook(
                         if signed
                         else "delivered unsigned (DECOY_NOTIFY_WEBHOOK_SECRET not set)"
                     )
-                if 400 <= status_code < 500:
-                    logger.warning("webhook returned HTTP %s (4xx, not retrying)", status_code)
-                    return False, f"http {status_code}"
                 logger.warning(
                     "webhook returned HTTP %s (attempt %d/%d)",
                     status_code,
@@ -367,6 +353,9 @@ def send_webhook(
         except urllib.error.URLError as exc:
             if _is_redirect(exc):
                 return False, _REDIRECTED
+            if isinstance(exc, urllib.error.HTTPError) and 400 <= exc.code < 500:
+                logger.warning("webhook returned HTTP %s (4xx, not retrying)", exc.code)
+                return False, f"http {exc.code}"
             logger.warning(
                 "webhook unreachable (attempt %d/%d): %s",
                 attempt + 1,
@@ -449,14 +438,20 @@ def _mail_message(to_addr: str, from_addr: str, event: dict[str, Any]) -> MIMETe
     return msg
 
 
-def _start_tls(server, context: ssl.SSLContext | None) -> bool:
-    """Switch `server` to TLS where it offers STARTTLS. Whether the connection is now encrypted."""
+def _start_tls(server, context: ssl.SSLContext | None) -> tuple[bool, str | None]:
+    """Switch `server` to TLS where it offers STARTTLS. Whether the connection is now
+    encrypted, and why no mail may go if the server offered TLS and it failed."""
     server.ehlo()
     if not server.has_extn("starttls"):
-        return False
-    server.starttls(context=context)  # raises unless the server switched to TLS
+        return False, None
+    try:
+        server.starttls(context=context)  # raises unless the server switched to TLS
+    except ssl.SSLCertVerificationError:
+        return False, _BAD_CERTIFICATE
+    except OSError:  # an SMTP refusal of STARTTLS is one too
+        return False, _TLS_FAILED
     server.ehlo()
-    return True
+    return True, None
 
 
 def send_email(
@@ -467,11 +462,8 @@ def send_email(
 ) -> tuple[bool, str | None]:
     """Send a plain-text email via stdlib smtplib.
 
-    A fresh implementation (TLS where offered + optional login), NOT a
-    port of the platform's broken `_send_email` call site (see module
-    docstring). Mirrors `api/auth/email.py`'s send pattern, which is
-    correct in isolation. Returns (delivered, detail); "email not
-    configured" is a best-effort failure, not a run failure (D3).
+    Returns (delivered, detail); "email not configured" is a best-effort
+    failure, not a run failure (D3).
 
     Port 465 is TLS from the start; any other port uses STARTTLS when the
     server advertises it. A password is sent only over TLS with a checked
@@ -487,6 +479,8 @@ def send_email(
     msg = _mail_message(to_addr, str(smtp.from_addr), event)
     login = (smtp.user, smtp.password) if smtp.user and smtp.password else None
     implicit = smtp.port == _IMPLICIT_TLS_PORT
+    # Decided before the connection closes, so a bad goodbye cannot replace it.
+    refusal: str | None = None
     try:
         # `smtplib` checks no certificate unless it is handed a context.
         context = ssl.create_default_context() if login else None
@@ -496,19 +490,24 @@ def send_email(
             else smtplib.SMTP(smtp.host, smtp.port, timeout=10)
         )
         with connection as server:
-            encrypted = implicit or _start_tls(server, context)
-            if login:
-                if not encrypted:
-                    return False, _NEEDS_ENCRYPTION
-                server.login(*login)
-            server.send_message(msg)
-        return True, None if encrypted else _UNENCRYPTED
-    except ssl.SSLCertVerificationError:
-        logger.warning("SMTP certificate check failed")
-        return False, _BAD_CERTIFICATE
+            encrypted, refusal = (True, None) if implicit else _start_tls(server, context)
+            if login and not encrypted:
+                refusal = refusal or _NEEDS_ENCRYPTION
+            if refusal is None:
+                if login:
+                    server.login(*login)
+                server.send_message(msg)
+    except ssl.SSLError as exc:
+        certificate = isinstance(exc, ssl.SSLCertVerificationError)
+        refusal = _BAD_CERTIFICATE if certificate else _TLS_FAILED
     except Exception as exc:
-        logger.warning("SMTP send failed: %s", type(exc).__name__)
-        return False, "smtp send failed"
+        if refusal is None:
+            logger.warning("SMTP send failed: %s", type(exc).__name__)
+            return False, "smtp send failed"
+    if refusal is not None:
+        logger.warning("SMTP mail not sent: %s", _REASON_CODES[refusal])
+        return False, refusal
+    return True, None if encrypted else _UNENCRYPTED
 
 
 # ── fan-out ──────────────────────────────────────────────────────────────

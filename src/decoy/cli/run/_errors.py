@@ -383,21 +383,30 @@ def refused(ctx: RunContext, refusal: RunRefusal) -> NoReturn:
     The exit is the document's: 1 for a usage refusal, 3 for the evidence write. A refusal
     names flags and codes only, so its text goes to the terminal and the envelope as is.
     """
+    disclosure = select_disclosure(failed=True, blocking_failed=False)
+    # A refusal of a run that had started (exit 3) is a failed run, and is notified as one.
+    notified = False
+    if refusal.category == "runtime":
+        ctx.notify_results = notify_failure(ctx, refusal, disclosure)
+        notified = bool(ctx.notify_channels)
     document = _result.build(
         ctx,
-        disclosure=select_disclosure(failed=True, blocking_failed=False),
+        disclosure=disclosure,
         category=refusal.category,
         error_class=type(refusal).__name__,
         early=_early(ctx),
     )
     if isinstance(refusal, (EvidenceWriteRefusal, IntegrityWriteRefusal)):
         # The outputs are already written, so the error shows in every mode, `--quiet` included.
+        context = _inside_run(ctx)
+        if notified:
+            context["notify"] = notify_member(ctx.notify_results)
         _result.finish_error(
             ctx,
             document,
             refusal.text,
             code=refusal.code,
-            context=_inside_run(ctx),
+            context=context,
             stderr_line=True,
         )
     # A refusal with no code was silent under `--quiet`; one with a code was not.
@@ -407,6 +416,7 @@ def refused(ctx: RunContext, refusal: RunRefusal) -> NoReturn:
         document,
         refusal.text,
         code=refusal.code,
+        context=error_context(notify=notify_member(ctx.notify_results)) if notified else None,
         human=not silent,
     )
     raise AssertionError("a refusal has a non-zero exit code")  # pragma: no cover

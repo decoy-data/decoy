@@ -405,6 +405,7 @@ class RunContext:
     # Set by the success tail.
     elapsed: float = field(init=False)
     notify_results: list[dict] = field(init=False)
+    reason: tuple[str, str] | None = field(init=False, default=None)  # see `resolve_reason`
 
     def __post_init__(self) -> None:
         self._duckdb = tuple(_duckdb_flag(value) for value in self.duckdb_source)

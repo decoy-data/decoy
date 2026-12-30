@@ -133,7 +133,15 @@ def run_reason(exc: BaseException) -> tuple[str, str]:
     return code, f"{known[0].namespace}.{code}"
 
 
-def _end_trace(otel, trace, *, ok: bool, error: BaseException | None = None) -> None:
+def resolve_reason(ctx: RunContext, exc: BaseException) -> tuple[str, str]:
+    """`run_reason`, once for the run. The first reader passes the error as the run's output
+    names it, after any rewrite, and every later reader gets that answer."""
+    if ctx.reason is None:
+        ctx.reason = run_reason(exc)
+    return ctx.reason
+
+
+def _end_trace(otel, trace, *, ok: bool, ctx: RunContext, error: BaseException | None) -> None:
     """Close the recorder, end the root and flush within the bounded budget. Runs on every
     exit path after the exit code is decided, and can never raise into it. An exit that was
     already under way carries no error to name."""
@@ -147,9 +155,8 @@ def _end_trace(otel, trace, *, ok: bool, error: BaseException | None = None) -> 
                 if ok or error is None or isinstance(error, typer.Exit):
                     trace.finish(ok=ok)
                 else:
-                    trace.finish(
-                        ok=False, error_class=type(error).__name__, reason=run_reason(error)[1]
-                    )
+                    reason = resolve_reason(ctx, error)[1]
+                    trace.finish(ok=False, error_class=type(error).__name__, reason=reason)
         finally:
             telemetry.flush_bounded(otel)
     except Exception:
@@ -203,15 +210,14 @@ def _sent_name(config_path: str) -> str:
     return display_location(label)
 
 
-def notify_failure(ctx: RunContext, exc: Exception, disclosure: Disclosure) -> list[dict]:
+def notify_failure(ctx: RunContext, exc: BaseException, disclosure: Disclosure) -> list[dict]:
     """The notifications of a refused or failed run: its reason code, never its error text."""
     from decoy_engine.safe_output import SafeText
 
+    code = resolve_reason(ctx, exc)[0]  # also with no channel: the span reads it
     summary = None
     if ctx.notify_channels:
-        summary = SafeText.literal_template(
-            "{code}", names={"code": token_slot(run_reason(exc)[0])}
-        )
+        summary = SafeText.literal_template("{code}", names={"code": token_slot(code)})
     return _dispatch_run_notifications(
         ctx.notify_channels,
         notify_on=ctx.notify_on.value,
