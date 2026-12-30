@@ -163,7 +163,9 @@ The two scripts are not executable files; run them through Python.
    bundles that pin different keys are refused: a key change between them is outside these checks. The run
    makes a copy of each that pins a throwaway key, for all three checks (decided 2026-12-29), and refuses a copy whose manifest differs from the input in
    any file but the pinned key. It installs the copy with the installer into a temporary home and serves the
-   document from a loopback HTTPS endpoint that the installed runtime trusts through `SSL_CERT_FILE`. An
+   document and the downloads from two loopback HTTPS ports that the installed runtime trusts through
+   `SSL_CERT_FILE`; the document lists every target. The check runs with a lowered release floor
+   (`min_supported` 0.0.1) until a second release exists. An
    upgrade to the latest version runs with no bundle override and must ask for the bundle and signature URLs
    of the document; only the pin to a version that is not the latest sets `DECOY_BUNDLE_BASE`. The record file
    must be a new path. Exit 0 and `"result": "pass"` in it are the pass. Attach the record to the QA record.
@@ -177,10 +179,10 @@ The two scripts are not executable files; run them through Python.
    | Command | What a pass proves |
    |---|---|
    | `inst07` (INST-07) | the earlier version installs, upgrades to the candidate, pins back with the endpoint off and upgrades again; each step shows the expected active version |
-   | `inst09` (INST-09) | a withdrawn version that is not installed is refused with exit 3 and `upgrade_install_failed` after the document and its signature are fetched, with no bundle request and the runtime unchanged; the same command installs it once it is off the list |
+   | `inst09` (INST-09) | a withdrawn version that is not installed is refused with exit 3 and `upgrade_install_failed` after the document and its signature are answered with 200, with no bundle request; the runtime then answers its exact version and scans a small made-up file; the same command installs the version once it is off the list, while another version stays withdrawn |
    | `inst15` (INST-15) | in a terminal, the candidate prints one notice on stderr and sends one `GET` with exactly the `Host`, `User-Agent`, `Accept-Encoding` and `Connection` headers, each once; `--no-update-check` and `DECOY_NO_UPDATE_CHECK=1` send nothing; the earlier version announces the candidate and takes it |
 
-   To see a check fail, add `--fault bad-signature`, `expired`, `old-serial`, `withdrawn` or `wrong-url` (`inst07`, `inst15`)
+   To see a check fail, add `--fault bad-signature`, `expired`, `old-serial`, `withdrawn`, `wrong-url` or `first-artifact` (`inst07`, `inst15`)
    or `not-withdrawn` (`inst09`).
 
    These checks do not prove that the release key signs what the shipped pin accepts (the candidate checks in
