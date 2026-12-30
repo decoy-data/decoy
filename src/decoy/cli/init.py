@@ -417,8 +417,7 @@ def _init(
     check_token_count(given, source, preset)
     kind, kind_refusal = scaffold_kind(out, yaml_)  # decided once, before any read
     many = len(given) > 1 or scanned
-    # The classified source is admitted by `_source_check` inside placement; the explicit extra
-    # files are admitted here, before placement derives a name or path from any of them.
+    # `_source_check` admits the classified source; the extra files are admitted before placement.
     refuse_unusable_sources(state, [source, *(given[1:] if many else [])])
     # Placement is settled before anything is read, asked or written. Several files, an explicit
     # --format or a fixed-width suffix make the tokens inputs, never names; the name comes from file 1.
@@ -517,8 +516,7 @@ def _init(
     given_in, given_out = _preset_paths(state, input_file, destination)
 
     # --json, --quiet, or a preset with its file and --yes: nothing to ask.
-    unasked = yes and preset is not None and input_file is not None
-    if state.mode is not OutputMode.default or unasked:
+    if state.mode is not OutputMode.default or (yes and preset and input_file is not None):
         chosen = preset or "minimal"  # `--json` with no preset takes the default one
         read = (input_file, has_header, sources)
         rendered = _render_preset(state, chosen, given_in, given_out, kind, next_ref, read)
