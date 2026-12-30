@@ -105,8 +105,9 @@ Examples:
     465) with a certificate this computer trusts.
     A message describes how the pipeline ended. If stdout cannot be written
     afterwards, the process can still exit 3.
-    When Decoy does not deliver, stderr says why, and --json and the run
-    result hold one of these codes:
+    When Decoy itself refuses a delivery, stderr says why, and --json and
+    the run result hold one of these codes. Any other failed delivery has
+    no code.
       notify_password_needs_encryption  no TLS offered; password not sent
       notify_certificate_refused        the certificate could not be checked
       notify_tls_failed                 setting up TLS failed

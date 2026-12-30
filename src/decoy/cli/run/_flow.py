@@ -155,6 +155,13 @@ def _close_trace(ctx: RunContext, *, ok: bool, error: BaseException | None = Non
         close(ok=ok, error=error)
 
 
+def _records_written(ctx: RunContext) -> int:
+    """The last write of the run is done, so its trace is a success whatever follows: an exit
+    for findings leaves by an exception. The exit the run ends with."""
+    _close_trace(ctx, ok=True)
+    return run_exit_code(None, blocking_failed=_deliver.blocking_failed(ctx))
+
+
 def execute(ctx: RunContext) -> None:
     """Run the phases in order, and give every end of the run its document.
 
@@ -172,15 +179,18 @@ def execute(ctx: RunContext) -> None:
     ctx.started = time.perf_counter()
     try:
         _phases(ctx)
+        _close_trace(ctx, ok=True)  # a preview or a plan returns without records
     except RunRefusal as refusal:
         _close_trace(ctx, ok=False, error=refusal)
         _errors.refused(ctx, refusal)
     except KeyboardInterrupt:
-        _close_trace(ctx, ok=False)
         stop_signals.report_last(partial(_errors.interrupted, ctx))
         raise
+    except Exception as exc:
+        _close_trace(ctx, ok=False, error=exc)
+        raise
     finally:
-        _close_trace(ctx, ok=True)  # its records are written; a failed run is closed by now
+        _close_trace(ctx, ok=False)  # a stop; every other end has closed it
         with stop_signals.deferred():
             _deliver.release_target(ctx)
         stop_signals.report_last(partial(_deliver.show_cleanup, ctx))  # stderr may block
@@ -346,7 +356,7 @@ def _phases(ctx: RunContext) -> None:
         _evidence.write_evidence(ctx, disclosure)
         _render.commit_latest(ctx)
 
-    ended = run_exit_code(None, blocking_failed=_deliver.blocking_failed(ctx))
+    ended = _records_written(ctx)
     ctx.notify_results = notify_end(ctx, ended, disclosure)
 
     if ctx._sink is not None and ctx._sink.confirmed and not sample_discarded(ctx):
