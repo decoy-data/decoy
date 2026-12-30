@@ -145,11 +145,9 @@ def test_the_library_leaves_signal_handling_to_its_caller(project) -> None:
 )
 @pytest.mark.parametrize("fails", [False, True], ids=["after-success", "after-a-failure"])
 def test_a_first_signal_during_the_clean_up_waits_for_it(project, cli, signum, code, fails) -> None:
-    args = ["run", "p", "--duckdb-source", project.duckdb()]
-    if fails:  # an output folder that cannot be written, so the run ends by its error path
-        (project.root / "o").write_text("a file, not a folder", encoding="utf-8")
-        args += ["--out-dir", "o"]
-    running = cli(args, [CLEANUP])
+    broken = [{"target": "decoy_engine:run_pipeline", "fail": True, "label": "-"}]
+    holds = [CLEANUP, *(broken if fails else [])]  # a failing engine ends it by the error path
+    running = cli(["run", "p", "--duckdb-source", project.duckdb()], holds)
     running.held("cleanup")
 
     running.signal(signum)
@@ -186,3 +184,20 @@ def test_the_first_interrupt_of_a_git_call_is_passed_on(tmp_path, monkeypatch, w
 
     assert got.value is first
     assert started[0].poll() == -signal.SIGKILL
+
+
+@pytest.mark.parametrize(
+    ("signum", "code"),
+    [(signal.SIGTERM, 143), (signal.SIGHUP, 129), (signal.SIGINT, 130)],
+    ids=["sigterm", "sighup", "ctrl-c"],
+)
+def test_the_exit_follows_the_first_signal_whatever_the_code_made_of_it(
+    project, cli, signum, code
+) -> None:
+    """Code that takes the interrupt and goes on still cannot turn the run into a success."""
+    running = cli(["run", "p"], [{**WRITTEN, "swallow": "return"}])
+    running.held("written")
+
+    running.signal(signum)
+
+    assert running.wait() == code, running.err
