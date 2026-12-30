@@ -280,7 +280,7 @@ def test_an_error_report_does_not_open_the_clean_up_to_a_second_signal(
         "version: 2\n"
         "global_settings: {mask_secret_ref: 'env:QA_SECRET'}\n"
         "sources: {t: {type: file, format: csv, has_header: true, path: data.csv}}\n"
-        "tables: [{name: t, columns: [{name: a, strategy: hash, namespace: n, vault: true}]}]\n"
+        "tables: [{name: t, columns: [{name: a, strategy: tokenize, namespace: n}]}]\n"
         "targets: {t: {type: file, format: csv, path: t.csv}}\n",
         encoding="utf-8",
     )
@@ -313,4 +313,5 @@ def test_a_stream_closed_before_the_start_keeps_the_exit_of_the_signal(
 
     running.signal(signal.SIGTERM)
 
-    assert running.proc.wait(timeout=120) == 143
+    code = running.wait()
+    assert code == 143, running.err + running.out

@@ -10,7 +10,7 @@ from __future__ import annotations
 import contextlib
 import io
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import BinaryIO, TextIO
 
 from decoy._safe_messages import fallback_text
@@ -164,9 +164,10 @@ def _finish(guard: _Guard) -> bool:
 
 
 @contextlib.contextmanager
-def reported(*, lost_exit: int, keep_exit: int) -> Iterator[None]:
+def reported(*, lost_exit: int, keep_exit: Callable[[], int]) -> Iterator[None]:
     """Guard `sys.stdout` for one process run. When output was lost, the run ends with
-    `lost_exit` whatever it was about to exit with, `keep_exit` (Ctrl-C) excepted."""
+    `lost_exit` whatever it was about to exit with, the exit of a stopped run excepted
+    (`keep_exit`, read at the end because the signal says which it is)."""
     global _published
     _published = False
     guard = _Guard(sys.stdout)
@@ -178,7 +179,7 @@ def reported(*, lost_exit: int, keep_exit: int) -> Iterator[None]:
         ending = exc
         raise
     finally:
-        interrupted = isinstance(ending, SystemExit) and ending.code == keep_exit
+        interrupted = isinstance(ending, SystemExit) and ending.code == keep_exit()
         lost = _finish(guard)
         if interrupted:
             _drop_dead_stderr()
