@@ -101,6 +101,17 @@ def test_a_stop_between_two_resident_tables_delivers_both(project, cli) -> None:
     assert len(_outputs(project)) == 2
 
 
+def test_a_stop_while_the_second_resident_table_is_staged_publishes_neither(project, cli) -> None:
+    _two_tables(project)
+    running = cli(["run", "two"], [*RESIDENT, {**WRITTEN, "skip": 1}])
+    running.held("written")
+
+    running.signal(signal.SIGTERM)
+
+    assert running.wait() == 143, running.err
+    assert _outputs(project) == []
+
+
 def _noticed(running) -> None:
     """Wait for the line on stderr, so the next signal is known to be a further one."""
     seen, deadline = b"", time.monotonic() + 60
