@@ -47,7 +47,10 @@ def _hold(spec: dict, point: dict) -> None:
             return original(*args, **kwargs)
         state["done"] = True
         if point.get("when") == "before":
-            _wait_for_release(spec, point["label"])
+            if point.get("in_exec"):  # the wait is in code that `exec` compiled from text
+                exec("_wait_for_release(spec, point['label'])", globals(), locals())
+            else:
+                _wait_for_release(spec, point["label"])
             return original(*args, **kwargs)
         result = original(*args, **kwargs)
         try:
