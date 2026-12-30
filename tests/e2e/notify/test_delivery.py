@@ -69,6 +69,9 @@ def test_json_and_result_name_the_refused_mail(tmp_path: Path, mail) -> None:
     expected = warning_entry("notify_password_needs_encryption")
     assert expected in json.loads(out.read_text(encoding="utf-8"))["warnings"]
     assert expected in payload["result"]["warnings"]
+    # The `warnings` list of --json says it in words too, as it does for every warning.
+    (listed,) = [w for w in payload["warnings"] if w["code"] == expected["code"]]
+    assert listed["message"] == f"notify email did not deliver: {NEEDS_ENCRYPTION}"
 
 
 def test_a_failed_run_says_why_the_mail_was_not_sent(tmp_path: Path, mail) -> None:

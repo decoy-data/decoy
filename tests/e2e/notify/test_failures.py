@@ -246,3 +246,47 @@ def test_a_stopped_run_does_not_export_success(
         collector.close()
     status, attributes = _root_span(collector)
     assert status == 2 and attributes["decoy.outcome"] == "failed", attributes
+
+
+def test_an_error_after_the_outputs_does_not_export_success(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The manifest reads the pipeline again for its fingerprint, after the outputs."""
+    pytest.importorskip("opentelemetry.sdk")
+    from tests.unit.test_telemetry_exporter import Listener
+
+    def unreadable(*args: object, **kwargs: object) -> None:
+        raise OSError("made-up read failure")
+
+    monkeypatch.setattr(_delivery, "strict_route", lambda root: False)
+    monkeypatch.setattr(_evidence, "_manifest", unreadable)
+    collector = Listener()
+    try:
+        flags = ("--evidence-out", str(tmp_path / "evidence.json"))
+        result = run(pipeline(tmp_path), *flags, "--otel-endpoint", collector.url)
+        assert result.exit_code != 0, result.output
+        assert collector.handled.wait(10)
+    finally:
+        collector.close()
+    status, attributes = _root_span(collector)
+    assert status == 2 and attributes["decoy.outcome"] == "failed", attributes
+    assert attributes["decoy.reason"] == "decoy.unexpected_error"
+
+
+def test_a_run_with_findings_exports_a_finished_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Exit 4 leaves by an exception after the records; the pipeline itself ran."""
+    pytest.importorskip("opentelemetry.sdk")
+    from tests.unit.test_telemetry_exporter import Listener
+
+    monkeypatch.setattr("decoy.cli.run._deliver.blocking_failed", lambda ctx: True)
+    collector = Listener()
+    try:
+        result = run(pipeline(tmp_path), "--otel-endpoint", collector.url)
+        assert result.exit_code == 4, result.output
+        assert collector.handled.wait(10)
+    finally:
+        collector.close()
+    status, attributes = _root_span(collector)
+    assert status == 1 and attributes["decoy.outcome"] == "success", attributes
