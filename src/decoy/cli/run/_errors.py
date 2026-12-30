@@ -46,7 +46,7 @@ from decoy.cli.run._error_text import (
     safe_error_text,
     typed,
 )
-from decoy.cli.run._notify import notify_failure
+from decoy.cli.run._notify import notify_end
 from decoy.cli.run._outputs import failure_output_members
 from decoy.cli.run._pre_scan import block_written, pre_scan_record
 from decoy.cli.run._value_free import is_out_of_memory, value_free_error
@@ -199,7 +199,8 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     # Chosen on error entry, before the blocked-report handling below and before any output.
     disclosure = select_disclosure(failed=True, blocking_failed=verdict)
     # Sent before the document is built, so the document can say what was not delivered.
-    ctx.notify_results = notify_failure(ctx, engine_exc, disclosure)
+    ended = _exit_codes.run_exit_code(category, blocking_failed=verdict)
+    ctx.notify_results = notify_end(ctx, ended, disclosure, error=engine_exc)
     document = _result.build(
         ctx,
         disclosure=disclosure,
@@ -394,7 +395,8 @@ def refused(ctx: RunContext, refusal: RunRefusal) -> NoReturn:
     # A refusal of a run that had started (exit 3) is a failed run, and is notified as one.
     notified = False
     if refusal.category == "runtime":
-        ctx.notify_results = notify_failure(ctx, refusal, disclosure)
+        ended = _exit_codes.run_exit_code(refusal.category)
+        ctx.notify_results = notify_end(ctx, ended, disclosure, error=refusal)
         notified = bool(ctx.notify_channels)
     document = _result.build(
         ctx,

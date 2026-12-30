@@ -48,14 +48,17 @@ if TYPE_CHECKING:
 # preview can tell whether it was passed.
 DEFAULT_CHUNK_SIZE = 100_000
 
-# The machine-readable `code` of each warning the CLI raises itself. Closed: a new code is
-# added here, so the `--json` `warnings` vocabulary has one list. The engine-owned
-# `delivery_rolled_back` is also accepted (`add_cli_warning`); it is read lazily so the engine
-# stays out of CLI startup.
+# The `code` of each warning the CLI raises itself. Closed, so `--json` has one list; the
+# engine codes `add_cli_warning` also takes are read there, lazily, to keep startup light.
 CLI_WARNING_CODES: frozenset[str] = frozenset(
     {
         "chunked_key_check_not_run",
         "delivery_cleanup_incomplete",
+        # What Decoy itself did not send (`decoy.notify`).
+        "notify_certificate_refused",
+        "notify_password_needs_encryption",
+        "notify_redirect_not_followed",
+        "notify_tls_failed",
         "post_scan_report_write_failed",
         "run_result_build_failed",
         "run_result_write_failed",
@@ -63,8 +66,7 @@ CLI_WARNING_CODES: frozenset[str] = frozenset(
 )
 
 
-# The one owner of the delivery-cleanup warning: its code, its text, and the typed record the
-# failure envelope shows. `_deliver` records it, `with_cleanup` projects it, nothing else spells it.
+# The delivery-cleanup warning: `_deliver` records it, `with_cleanup` projects it.
 CLEANUP_CODE = "delivery_cleanup_incomplete"
 CLEANUP_TEXT = (
     "delivery finished, but cleaning up after it did not: a temporary file may remain beside "

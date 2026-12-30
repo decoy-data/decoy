@@ -3,17 +3,17 @@
 from __future__ import annotations
 
 import os
-from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, cast
 
 import typer
 
 from decoy._env_flags import env_int, whole_number_problem
 from decoy._safe_messages import SafeMessageError, SinkMissError, engine_record, message_of
 from decoy._safe_slots import is_decoy_class, token_slot
+from decoy.cli import exit_codes
 from decoy.cli.extras import MissingExtraError, translate_missing_extra
 from decoy.cli.run._context import Disclosure, RunContext, UsageRefusal
 from decoy.safe_url import display_location
@@ -22,6 +22,7 @@ from decoy.ui.theme import warn
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
+    from decoy.notify import RunStatus
 
 _DEFAULT_SMTP_PORT = 587
 
@@ -215,35 +216,43 @@ def _sent_name(config_path: str) -> str:
     return display_location(label)
 
 
-def notify_failure(ctx: RunContext, exc: BaseException, disclosure: Disclosure) -> list[dict]:
-    """The notifications of a refused or failed run: its reason code, never its error text."""
+def sent_word(exit_code: int) -> RunStatus:
+    """The word a message and `--notify-on` use, from the run's one outcome word. A receiver
+    already matches `success` and `failure`, so `ok` and `error` are sent as those."""
+    word = exit_codes.outcome_word(exit_code)
+    return cast("RunStatus", {"ok": "success", "error": "failure"}.get(word, word))
+
+
+def notify_end(
+    ctx: RunContext,
+    exit_code: int,
+    disclosure: Disclosure,
+    *,
+    error: BaseException | None = None,
+) -> list[dict]:
+    """The one call that notifies how a run ended: the success tail, a failed run and a
+    refusal. A message about an `error` holds its reason code, never its text. A stopped run
+    sends nothing yet; it would call this with `exit_codes.interrupted_exit()`."""
     from decoy_engine.safe_output import SafeText
 
-    code = resolve_reason(ctx, exc)[0]  # also with no channel: the span reads it
     summary = None
-    if ctx.notify_channels:
-        summary = SafeText.literal_template("{code}", names={"code": token_slot(code)})
+    if error is not None:
+        code = resolve_reason(ctx, error)[0]  # also with no channel: the span reads it
+        if ctx.notify_channels:
+            summary = SafeText.literal_template("{code}", names={"code": token_slot(code)})
     return _dispatch_run_notifications(
         ctx.notify_channels,
         notify_on=ctx.notify_on.value,
-        status="failure",
+        status=sent_word(exit_code),
         disclosure=disclosure,
-        config_path=None,
-        row_count=None,
+        config_path=None if error else ctx.config_str,
+        row_count=None if error else ctx._notify_row_count,
         started_at=ctx._run_started_at,
         finished_at=datetime.now(timezone.utc),
         error_summary=summary,  # type: ignore[arg-type]
         state=ctx.state,
+        record=ctx.add_cli_warning,
     )
-
-
-def result_warnings(results: Sequence[Mapping[str, Any]]) -> list[dict]:
-    """The run result `warnings` for the channels Decoy itself did not deliver to."""
-    counts = Counter(r["reason"] for r in results if "reason" in r)
-    return [
-        {"code": code, "table": None, "column": None, "count": count}
-        for code, count in counts.items()
-    ]
 
 
 def _warn_outcomes(results: list, state) -> None:
@@ -275,6 +284,7 @@ def _dispatch_run_notifications(
     finished_at,
     error_summary: SafeText | None,
     state,
+    record: Callable[[str, str], None] | None = None,
 ) -> list[dict]:
     """Best-effort post-run notification fan-out (N3).
 
@@ -317,6 +327,9 @@ def _dispatch_run_notifications(
         )
         results = dispatch(event, channels, webhook_secret=webhook_secret, smtp=smtp)
         _warn_outcomes(results, state)
+        for r in results:
+            if record is not None and r.reason is not None:
+                record(r.reason, f"notify {r.kind} did not deliver: {r.detail}")
         entries: list[dict] = []
         for r in results:
             entry = {"kind": r.kind, "delivered": r.delivered}

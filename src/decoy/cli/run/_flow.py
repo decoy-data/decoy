@@ -10,7 +10,7 @@ from rich.text import Text
 
 from decoy._env_flags import RUN_ALL_QUIET
 from decoy._safe_messages import message_of
-from decoy.cli.exit_codes import parameter_is_input
+from decoy.cli.exit_codes import parameter_is_input, run_exit_code
 from decoy.cli.io import (
     INTEGRITY_WRITE_FAILED,
     LayoutError,
@@ -44,9 +44,9 @@ from decoy.cli.run._context import (
 )
 from decoy.cli.run._notify import (
     _begin_trace,
-    _dispatch_run_notifications,
     _end_trace,
     _start_telemetry,
+    notify_end,
     parse_channels,
 )
 from decoy.cli.run._prepare import (
@@ -337,18 +337,8 @@ def _phases(ctx: RunContext) -> None:
         _evidence.write_evidence(ctx, disclosure)
         _render.commit_latest(ctx)
 
-    ctx.notify_results = _dispatch_run_notifications(
-        ctx.notify_channels,
-        notify_on=ctx.notify_on.value,
-        status="success",
-        disclosure=disclosure,
-        config_path=ctx.config_str,
-        row_count=ctx._notify_row_count,
-        started_at=ctx._run_started_at,
-        finished_at=datetime.now(timezone.utc),
-        error_summary=None,
-        state=ctx.state,
-    )
+    ended = run_exit_code(None, blocking_failed=_deliver.blocking_failed(ctx))
+    ctx.notify_results = notify_end(ctx, ended, disclosure)
 
     if ctx._sink is not None and ctx._sink.confirmed and not sample_discarded(ctx):
         stdout_guard.note_outputs_published()

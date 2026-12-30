@@ -56,7 +56,7 @@ logger = logging.getLogger(__name__)
 logger.addFilter(SafeRecordFilter())
 
 ChannelKind = Literal["webhook", "slack", "email"]
-RunStatus = Literal["success", "failure"]
+RunStatus = Literal["success", "failure", "findings", "cancelled"]
 
 _VALID_CHANNEL_KINDS: frozenset[str] = frozenset({"webhook", "slack", "email"})
 
@@ -225,12 +225,12 @@ def should_notify(notify_on: str, status: RunStatus) -> bool:
     """Filter for --notify-on {success, failure, always} (D3).
 
     Mirrors the platform's job_completed `condition_args {"status": [...]}`
-    filter (`dispatcher.py:677-707`): an empty/absent filter fires on both
-    terminal outcomes; here "always" is the explicit spelling of that.
+    filter (`dispatcher.py:677-707`); "always" spells its empty filter.
+    "failure" takes every outcome that is not a success.
     """
-    if notify_on == "always":
-        return True
-    return notify_on == status
+    if notify_on == "failure":
+        return status != "success"
+    return notify_on in ("always", status)
 
 
 def build_run_event(
@@ -267,9 +267,9 @@ def build_run_event(
     """
     if occurred_at is None:
         occurred_at = datetime.now(timezone.utc)
-    severity = "error" if status == "failure" else "info"
-    # A failure names no config: the caller passes None, so the recipient gets the outcome, the
-    # counts and the fixed summary only (the path is an operand of the failed run).
+    severity = "info" if status == "success" else "error"
+    # A run that did not succeed names no config: the caller passes None, so the recipient gets
+    # the outcome, the counts and the reason code (the path is an operand of that run).
     detail = f"decoy run {status}" if config_path is None else f"decoy run {status}: {config_path}"
     if row_count is not None:
         detail += f" ({row_count} rows)"
