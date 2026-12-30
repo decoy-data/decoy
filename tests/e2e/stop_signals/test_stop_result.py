@@ -118,7 +118,7 @@ class Hold(importlib.abc.MetaPathFinder):
         sys.meta_path.remove(self)
         release = os.open(RELEASE, os.O_RDONLY | os.O_NONBLOCK)
         ready = os.open(READY, os.O_WRONLY)
-        os.write(ready, f"import {os.getpid()}\\\\n".encode())
+        os.write(ready, f"import {os.getpid()}\\n".encode())
         os.close(ready)
         while not (select.select([release], [], [], 0.05)[0] and os.read(release, 1)):
             pass
