@@ -130,7 +130,7 @@ def test_a_passthrough_child_compared_through_its_parent_is_not_called_uncompare
     assert "not compared" not in result.stdout, result.output
     report = json.loads(_check(MASKED, "--config", "p.yaml", "--json").stdout)["report"]
     (finding,) = [f for f in report["policy_validation"] if f["column"] == "amount"]
-    assert "compared under the parent's strategy" in finding["message"]
+    assert "compared with the source by another check" in finding["message"]
 
 
 def test_another_row_count_keeps_the_passthrough_label_and_warning() -> None:
@@ -156,3 +156,40 @@ def test_an_empty_output_of_a_subset_pipeline_warns() -> None:
     assert result.exit_code == 0, result.output
     assert "an empty selection can be meant" in result.stdout, result.output
     assert _last(result).startswith("WARNING")
+
+
+def test_a_child_with_no_value_to_compare_is_not_compared() -> None:
+    Path("in.csv").write_text("k,amount\nqamark1,\nqamark2,\nqamark3,\n", encoding="utf-8")
+    Path("parent.csv").write_text("id\n1\n2\n3\n", encoding="utf-8")
+    config = yaml.safe_load(Path("p.yaml").read_text(encoding="utf-8"))
+    config["sources"]["p"] = {
+        "type": "file",
+        "format": "csv",
+        "has_header": True,
+        "path": "parent.csv",
+    }
+    config["tables"].append({"name": "p", "columns": [{"name": "id", "strategy": "redact"}]})
+    config["targets"]["p"] = {"type": "file", "format": "csv", "path": "pm.csv"}
+    edge = {
+        "parent": {"table": "p", "columns": ["id"]},
+        "children": [{"table": "t", "columns": ["amount"]}],
+        "orphan_policy": "preserve",
+        "namespace": "ns",
+    }
+    _config(sources=config["sources"], tables=config["tables"], targets=config["targets"])
+    _config(relationships=[edge])
+
+    result = _check("k,amount\nREDACTED,\nREDACTED,\nREDACTED,\n", "--config", "p.yaml")
+
+    assert result.exit_code == 0, result.output
+    assert "1 passthrough column not compared with the source." in result.stdout, result.output
+
+
+def test_a_column_the_detectors_compared_is_not_called_uncompared() -> None:
+    rows = "".join(f"qamark{i},person{i}@example.com\n" for i in range(3))
+    Path("in.csv").write_text("k,amount\n" + rows, encoding="utf-8")
+    masked = "k,amount\n" + "".join(f"REDACTED,person{i}@example.com\n" for i in range(3))
+    report = json.loads(_check(masked, "--config", "p.yaml", "--json").stdout)["report"]
+    assert any(f["column"] == "amount" and f["source_compared"] for f in report["residual_pii"])
+    (finding,) = [f for f in report["policy_validation"] if f["column"] == "amount"]
+    assert "compared with the source by another check" in finding["message"]
