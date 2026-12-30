@@ -31,14 +31,14 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 ### Fixed
 
 - **A script can rely on the status word, `code`, `--json`, `--result` and `--quiet`.**
-  - **Breaking:** a `decoy run` that ends with exit 4 and still prints its result now says `status: "findings"` under `--json`, not `"ok"`. A failed `decoy run --all --json` says `status: "error"`, not `"failed"`.
-  - A failed `run --json` has the `code` member for an error that carries a reason code, such as `fpe_unencryptable_value`, `atomic_write_failed` or `layout.output_dir_unusable`.
-  - `--quiet` keeps stdout empty and now says one line on stderr for a refusal of `validate`, `validate config`, `validate preflight`, an unknown pipeline, strategy, provider or template, `project new` and `run --rows`.
-  - `--result` is written for a refusal about the targets, such as targets in two folders or a target that is the source. It is still not written onto a file of the run.
+  - **Breaking:** one word per outcome. A `decoy run` that ends with exit 4 says `findings`, on the card, under `--json` and in `--result`, also when a check before or after the run blocked it (it said `ok` or `error`). A stopped run says `cancelled`. Every other failure says `error`. `decoy run --all` says `findings` with exit 4 when no pipeline failed in another way, and a failed child or aggregate says `error`, not `failed`.
+  - A failed `run --json` has the `code` member: the code of its first finding, of its error or of its reason record, such as `run_cancelled` or `fpe_unencryptable_value`.
+  - `--quiet` keeps stdout empty and says one line on stderr, without a hint, for a refusal of `validate`, `validate config`, `validate preflight`, `explain`, `show`, `project new`, `project show`, an unknown pipeline name and `run --rows`.
+  - `--result` is written for a refusal about the targets, such as targets in two folders or a target that is the source. A refused run writes it only to a new or empty file or over an earlier result, never onto a file that the run reads or writes.
   - The result document lists the warnings that `--json` lists, such as `delivery_pointer_moved`.
-  - `--json` answers with one document also when the flag stands after the word that Decoy does not know, and `schema -o FILE --json` answers on stdout.
+  - `--json` answers with one document also when the flag stands after the word that Decoy does not know. `--json` given as the value of an option is not the flag. `schema -o FILE --json` answers on stdout, and `schema -o /dev/stdout` writes one document.
   - A command that runs out of memory ends with exit 5, not 3.
-  - `decoy library fsck` is clean after `decoy run --sample`: the sample files are now readable by you only.
+  - The sample files of `decoy run --sample` are readable by you only from the moment they are written, and `decoy library fsck` is clean after a sample.
 
 - **`--check-output-enforce` says what happened to the output.** In a project run folder the summary said `outputs were written` although the output was withheld. The summary, `--json` and `--result` now agree: `withheld` when no file of the output is on disk, else written. On Windows a table that the run holds in memory is written before the check ends, so it says `written`.
 - **The progress events and the run record name the `mask` phase for jobs that the compiled native package runs (engine 0.28.27).**
