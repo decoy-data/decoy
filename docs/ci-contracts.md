@@ -52,9 +52,9 @@ to a higher PII bucket, a new high-PII field appears, or a new quasi-identifier 
 
 A re-identification risk score that rises is only a note (`ci.drift_risk_score_rose`), also with
 the same buckets and groups. It never changes the exit code, the check status or the finding
-count, and the note holds no number. The score can vary between deliveries, so a rule that
+count, and the note holds neither the scores nor their difference. The score can vary between deliveries, so a rule that
 fails on it would need a threshold, and there is none yet. The note names its check (`check_id`
-in JSON, `(drift.ID)` in Markdown), so two checks with a rise give two notes. SARIF does not
+in JSON, `(drift.ID)` in Markdown), and there is one note for each rising table in each check. SARIF does not
 carry notes.
 
 A saved scan can hold more than one table. When each side holds one table, the two are compared,
