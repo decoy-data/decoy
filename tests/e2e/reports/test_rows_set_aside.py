@@ -405,7 +405,9 @@ def test_the_run_result_counts_the_rows_among_its_warnings(
 
     assert result.exit_code == (0 if delivers else 3), result.output
     document = json.loads(result.stdout[result.stdout.index("{") :])
-    assert COUNTED in document["result"]["warnings"], document["result"]["warnings"]
-    assert COUNTED in json.loads(Path("r.json").read_text(encoding="utf-8"))["warnings"]
+    # A run that ends in an error is restricted: its result names no table.
+    counted = COUNTED if delivers else {**COUNTED, "table": None}
+    assert counted in document["result"]["warnings"], document["result"]["warnings"]
+    assert counted in json.loads(Path("r.json").read_text(encoding="utf-8"))["warnings"]
     if not delivers:
         assert document["code"] and document["quarantine"] == [{"table": "t", "rows": 1}]

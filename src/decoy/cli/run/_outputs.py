@@ -181,27 +181,32 @@ def quarantine_kept(ctx: RunContext) -> bool:
     return sink is not None and sink.confirmed and not sink.withheld and not sample_discarded(ctx)
 
 
+def _counted(ctx: RunContext) -> list[tuple[str, int]]:
+    """The rows set aside per table; none for a context that never ran the engine."""
+    return list(getattr(ctx, "_set_aside", {}).items())
+
+
 def with_set_aside_counts(ctx: RunContext, context: ErrorContext) -> ErrorContext:
     """`context` with the `quarantine` member of a run that ends in an error: table and rows."""
-    if ctx._set_aside:
+    if counts := _counted(ctx):
         context["quarantine"] = [
             typed_record(error_context(table=records.name(table), rows=rows))
-            for table, rows in ctx._set_aside.items()
+            for table, rows in counts
         ]
     return context
 
 
 def set_aside_warnings(ctx: RunContext) -> list[dict]:
     """The counts as warnings of the run result: one per table, its `count` the rows."""
-    counts = ctx._set_aside.items()
-    return [{"code": ROWS_QUARANTINED, "table": table, "count": rows} for table, rows in counts]
+    return [
+        {"code": ROWS_QUARANTINED, "table": table, "count": rows} for table, rows in _counted(ctx)
+    ]
 
 
 def set_aside_line(ctx: RunContext) -> str | None:
     """The one terminal line of those counts, for a run that ends in an error."""
-    if not ctx._set_aside:
+    if not (counts := _counted(ctx)):
         return None
-    counts = ctx._set_aside.items()
     said = ", ".join(f"{restricted_table_name(table)} {rows}" for table, rows in counts)
     return f"rows set aside: {said}"
 
