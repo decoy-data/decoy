@@ -30,6 +30,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Fixed
 
+- **A withheld run writes no table on a host without the `LATEST` swap either.** Tables returned whole were written before the check decided; they are now withheld like the rest.
 - **A stopped or refused run leaves no vault behind.** `run --vault` wrote the vault before the tables, so a stop while they were written could leave a vault that blocked the next run. The vault is now written once the tables are ready, just before they are published.
 - **A delivery that hangs can be ended.** After a stop, a second signal says that a delivery is being finished and a third ends the process. `run --all` passes signals on to the pipeline it is running and waits at most 60 seconds for it.
 - **A stopped `run --all` keeps what its pipelines reported.** A pipeline that had delivered was recorded as a failed one. Its report stays, no further pipeline starts, and the document lists the rest under `not_run` with `status: cancelled`.
