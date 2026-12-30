@@ -397,6 +397,12 @@ The recovered file is cleartext PII. On Linux and macOS it is written
 owner-only (0600), like the vault; on Windows it inherits its folder's permissions. Protect
 any copy you make.
 
+Text comes back in one Unicode spelling (NFC): an accented letter that the source
+wrote as two characters returns as one. `fpe` gives text back exactly. In a CSV
+column with no declared type, words such as NA, N/A, null, None and NaN are read
+as empty, so neither detokenize nor unmask can return them. To keep them, declare
+the column with logical_type: string and parse_format: {id: string/exact/v1}.
+
 See also: decoy tokenize, decoy explain tokenize.
 
 
@@ -531,7 +537,7 @@ $ decoy init [OPTIONS] [NAME|FILE...]
 * `--source TEXT`: The data to scaffold from, when NAME is given.
 * `-o, --output TEXT`: Write the pipeline here instead of pipelines/NAME/pipeline.decoy, in or outside a project. The name picks the kind: .decoy, .yaml or .yml. Use `-` to write to stdout (not with --json: exit 2).
 * `--yaml`: Write YAML instead of .decoy (a scan scaffold or a preset). Not with a .decoy -o name.
-* `--preset TEXT`: Skip the preset prompt and use this template directly. Not with a scan flag (exit 2); `generate` with one CSV file takes --has-header.
+* `--preset TEXT`: Skip the preset prompt and use this template directly. With a data file, the columns come from that file. Not with a scan flag (exit 2), except --has-header: it says that row 1 of the CSV holds the column names.
 * `--has-header / --no-header`: Required for every CSV: does row 1 hold the column names? (as `decoy scan`)
 * `--column-names TEXT`: Comma-separated names for one headerless CSV (needs --no-header: exit 2).
 * `--format [delimited|parquet|fixed-width]`: Input format: delimited, parquet or fixed-width (one file).
