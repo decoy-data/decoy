@@ -14,9 +14,13 @@ Status: record
 
 This log keeps the last 30 days. Older entries are behind the tag `docs-history-2026-12`, in [this file at the tag](https://github.com/decoy-data/decoy/blob/docs-history-2026-12/docs/RECENTLY-SHIPPED.md).
 
+## 2026-12-30
+
+- Row INIT-STARTERS closed (2026-12-30). `decoy init` picks a starter that fits the column: a key keeps its number of different values, also when a Parquet file stores it as a decimal, and a whole-number key still joins with the same key stored as text; where a decimal key and a text key cannot join, the note beside the column says why; every value of a sensitive column changes; and the review notes name each column whose type, length or uniqueness changes. Slices: engine #1205 (release 0.28.27), and the CLI change that pins that release.
+
 ## 2026-12-29
 
-- Row DATE-SHIFT-PERSON closed (2026-12-29). The `hipaa` template moves all dates of one patient by the same number of days, from 1 to 30, earlier or later, so a stay keeps its length and a masked date is never the source date. A row without a record number is shifted by its own date. The template and the website say "HIPAA identifiers" and name the one identifier category without a general rule. Slices: engine #1188, CLI #769, website #68.
+- Row DATE-SHIFT-PERSON closed (2026-12-29). The `hipaa` template moves all dates of one patient by the same number of days, from 1 to 30, earlier or later, so a stay keeps its length and a masked date is never the source date. A row without a record number is shifted by its own date. The template and the website say "HIPAA identifiers". Only the website names the one identifier category without a general rule (R); the template asks you to add your own rules for such identifiers. Slices: engine #1188, CLI #769, website #68.
 - Row SYNTHEA-PRODSIM closed (2026-12-29). The CLI suite has a linked Synthea test set, and tests check masking, generation, `init` and `scan` on it. `scripts/qa/prodsim` runs 18 `decoy run` jobs of mixed sizes alone and then together, and compares each output. It ran on schedule and passed on 2026-12-27 (engine 0.28.23), 2026-12-28 and 2026-12-29 (both engine 0.28.24): 18 of 18 jobs each night, the two jobs under a memory limit included. The release readiness template asks for a pass on the release candidate. Slices: engine #1178, CLI #744, #745, #747, #751 and #752.
 - Row SCAN-SOURCE-TEXT closed (2026-12-29). `decoy scan`, `init`, `fit` and `report integrity` judge a column by the text of the file, so an empty cell or a leading zero no longer hides what a number column holds. `report integrity` ends with 4 for a kept sensitive number column. A fit file holds no value of a column that the detectors flag, unless you pass `--include-values`. For a CSV file this holds when the file is local. Slices: engine #1192, CLI #783.
 - Row PRE-RUN-CHECK closed (2026-12-29). `decoy validate` and the start of `decoy run` count the columns of a local source file that look sensitive and are not proven masked, and the terminal names up to ten of them. `validate` also prints the entries that confirm each named column. They read the first 10,000 rows. Without a `pre_scan` block this only reports. Slices: engine #1194, CLI #783.
@@ -913,45 +917,6 @@ Merges added to the log on 2026-12-04:
 - **Engine #870 (2026-11-30, `5a1ab0107`):** GEN-STREAM-ALL S2a: generated `lookup` columns stream in batches, so the full table is no longer held in memory. Only lookups with the same output on both routes are admitted.
 - **Engine #872 (2026-11-30, `5f60b7764`):** RATCHET-BURNDOWN MK-E1: the ratchet follows pure code moves and renames, so a moved finding is not a new exemption.
 - **Engine #875 (2026-11-30, `5cb00ec53`):** BUCKET-TOPCODE-NATIVE A2: native scalar entries for `bucketize` and `top_code`, with their config declines. No route calls them yet.
-
-## 2026-11-29 (later): C2b fixed-folder delivery, FPE S2b-core, FREEZE-OUTPUT and FIXED-LIST-NULL closed
-
-Rows closed: FREEZE-OUTPUT (every slice merged; O2 was CLI #403, 2026-11-23) and FIXED-LIST-NULL (engine #781, 2026-11-24). Both were already merged and are now marked in the roadmap. Rows moved:
-
-- CLI delivery (row 61, C2b): CLI #443 (2026-11-29, `f5748cc3`) makes a run into one fixed folder replace its files together or not at all. This covers `--out-dir` and a project whose file targets are absolute paths in one folder. Each output is written beside its target under a hidden stage name, then moved into place under a journal. If a replace fails, every old file comes back and the run exits 3. If the process dies part way, the next run restores the old files first, or refuses a journal it cannot trust.
-- FPE-CHECKSUM-NATIVE (S2b-core): engine #859 (2026-11-29, `44bda3388`) adds a native checksum batch path. A known-answer test locks it in both directions. It waits on the next engine release.
-- WHEN-READS-SOURCE (S2): engine #783 (2026-11-29, `a380fecfb`) makes a `when:` rule read the original value of every column it names. The row is not closed in the row state yet.
-- EXPERIMENTAL-TIER (S1): CLI #441 (2026-11-29, `aab8a15e`) labels `decoy.mask`, `decoy.scan` and three error classes as experimental. No behavior changes.
-- PERF-GUIDE (S1a): CLI #440 (2026-11-29, `83602db3`) adds a seeded fixture writer for the benchmark data.
-
-Other merges:
-
-- **CLI #439 (2026-11-29, `f0483eed`):** caps `duckdb` below 2.0 to match the engine pin. The Postgres source loads its extension offline and fails closed on a DuckDB version mismatch.
-- **CLI #442 (2026-11-29, `0f91f04d`):** a test proves that plain and chunked runs write equal Parquet and CSV output.
-- **CLI #444 and #445 (2026-11-29, `7cd08273` and `19204b9a`):** every config-error route is tested on `.decoy` and its YAML twin. `decoy fmt` and `decoy convert` are added.
-- **Engine #861 (2026-11-29, `578cb6be0`):** a test fixture change. The error-text fixture names a declared table as its target. No product change.
-- **Engine #856 (2026-11-29, `e7e3e1339`), being reverted:** UF-S2 kept untouched passthrough columns in Arrow. It turned the native companion tests red on main. Engine #860 reverts it, and the change returns on its own branch. Do not count it as shipped.
-
-Merges added to the log on 2026-12-04:
-- **CLI #447 (2026-11-29, `75f452473`):** Roadmap update for 2026-11-29. Docs only.
-- **CLI #448 (2026-11-29, `67ec90f28`):** CLI-HELP-TRUTH S1: three `decoy run` help texts now say what the code does. For example, `--vault` no longer says it needs an extra.
-- **Engine #824 (2026-11-29, `15927fba7`):** LOCATOR-CREDENTIALS E-S1: one recognizer finds passwords and tokens in file locations and URLs. A location shown in an error or log has its credential part redacted.
-- **Engine #825 (2026-11-29, `b943fce90`):** PROP-FALLBACK E-F1: `geo_generalize`, targets and the DP import stop falling back without notice. Each refuses with a coded error.
-- **Engine #850 (2026-11-29, `b2f349193`):** RATCHET-GROWTH RG-E3: the gate also runs the base branch's ratchet checker, so a change cannot loosen the checker that judges it.
-- **Engine #857 (2026-11-29, `3f500786f`):** ENGINE-EXPORT-REMOTE-PATH E1: a default library export no longer leaks a URL, host, query token or user info. A path field keeps its file name only when it is a local path.
-- **Engine #858 (2026-11-29, `4b58b443c`):** DuckDB is capped below 2.0, so a fresh install cannot pull an untested major version.
-
-## 2026-11-29: DATE-SHIFT-TYPED S1b-1b, F31-AUDIT AE3, ENGINE-SELECT S1, TEST-SPEED E1 to E2
-
-No row closed. All four are engine merges after the 0.28.5 pin, so each waits on the next engine release. Rows moved:
-
-- DATE-SHIFT-TYPED (S1b-1b): engine #849 (2026-11-29, `866a2217a`) adds a sentry for the source-read boundary. An Arrow-to-pandas read outside the one conversion point now fails the check, however the call is spelled. Existing reads sit in a baseline that can only shrink.
-- F31-AUDIT (AE3): engine #809 (2026-11-29, `327b78977`) adds a log filter on every engine handler. An exception in a log record prints as its type label, and a traceback prints file and line only, with no source lines or values. Text built before the log call (an f-string or `str(exc)`) is a known gap, held by an expected-fail test.
-- ENGINE-SELECT (S1): engine #834 (2026-11-29, `e17eb1faa`) adds the tools that build and read a measured test impact map. Nothing uses the map yet. The map should let engine t1 run select far fewer tests than the import scan does now.
-
-Other merges:
-
-- **Engine #845 (2026-11-29, `afc27abb0`):** TEST-SPEED E1 to E2. Two slow test files do their setup once. The proof manifest test drops from about 9 minutes to under 1 on the Linux test machine. The auto-chunk output test drops from about 38 minutes to 19.
 
 ## 2026-11-30: engine 0.28.6 repin and scan model evidence (CLI)
 
