@@ -228,3 +228,11 @@ must_differ = [
   "plain_three_tables:tree",
   "route_decline_shown:tree",
 ]
+
+["OUTPUT-CONTRACT"]
+note = "a script can rely on the output contract: a failed run gives its reason code as the json member code, and the result document lists the warnings of the run itself. No table output may change"
+must_differ = [
+  "chunked_fk_parent_child:json/result/warnings",
+  "chunked_one_table_fails:json/code",
+  "plain_three_tables_one_fails:json/code",
+]
