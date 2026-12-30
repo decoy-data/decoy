@@ -97,13 +97,30 @@ def test_a_row_the_scan_reads_as_data_keeps_the_preset() -> None:
     assert "c0" not in _rules(_config()) and "first_name" in _rules(_config())
 
 
-def test_a_file_that_cannot_be_read_writes_nothing() -> None:
+def test_an_unreadable_parquet_file_keeps_the_preset_and_says_so() -> None:
     Path("c.parquet").write_bytes(b"not a parquet file")
+    result = _ok("init", "--preset", "minimal", "--source", "c.parquet", "-o", "p.yaml", "--yes")
+    assert "init.preset_columns_kept" in result.stderr
+    assert "first_name" in _rules(_config())
+    assert _config()["sources"]["people"]["format"] == "parquet"
+
+
+def test_a_csv_that_cannot_be_read_with_the_flag_writes_nothing() -> None:
+    Path("c.csv").write_bytes(b"a,b\x00\n1,2\n")
     result = _invoke(
-        "init", "--preset", "minimal", "--source", "c.parquet", "-o", "p.yaml", "--yes"
+        "init", "--preset", "minimal", "--source", "c.csv", "--has-header", "-o", "p.yaml", "--yes"
     )
     assert result.exit_code != 0, result.output
     assert not Path("p.yaml").exists()
+
+
+@pytest.mark.parametrize("flags", [[], ["--has-header"]])
+def test_a_tsv_file_is_read_by_tab_whatever_columns_are_written(flags: list[str]) -> None:
+    header = "first_name\tlast_name\temail\tssn\taccount_status"
+    _csv("c.tsv", header, "a\tb\tqamark@example.invalid\tc\topen")
+    for name in ("p.yaml", "p.decoy"):
+        _ok("init", "--preset", "minimal", "--source", "c.tsv", *flags, "-o", name, "--yes")
+        _ok("run", name, "--no-native")
 
 
 def test_a_parquet_file_gives_its_columns() -> None:
@@ -192,11 +209,32 @@ def test_a_second_file_is_named_as_not_used() -> None:
     assert "init.extra_source_ignored" in result.stderr and "file 2" in result.stderr
 
 
-def test_the_header_flag_without_a_file_is_refused() -> None:
-    result = _invoke("init", "--preset", "minimal", "-o", "p.yaml", "--has-header", "--json")
-    assert result.exit_code == 1, result.output
-    assert "--has-header" in result.output
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--preset", "minimal", "-o", "p.yaml"],
+        ["member", "--preset", "minimal", "-o", "p.yaml"],
+        ["--preset", "generate-banking", "-o", "p.yaml"],
+        ["--preset", "generate-banking", "--source", "c.csv", "-o", "p.yaml"],
+    ],
+)
+def test_the_header_flag_where_no_file_is_read_is_a_usage_error(argv: list[str]) -> None:
+    _csv("c.csv", "email", "qamark@example.invalid")
+    result = _invoke("init", *argv, "--has-header", "--json")
+    assert result.exit_code == 2, result.output
+    assert "usage.init_preset_scan_flag" in result.output
     assert not Path("p.yaml").exists()
+
+
+def test_fit_and_init_judge_row_one_in_one_place(monkeypatch: pytest.MonkeyPatch) -> None:
+    import decoy.cli.scanning as scanning
+
+    monkeypatch.setattr(scanning, "scan_first_row", lambda declared: (["email"], True))
+    _csv("c.csv", "email", "qamark@example.invalid")
+    fitted = _invoke("fit", "c.csv", "--has-header")
+    assert fitted.exit_code == 1 and "looks like data" in _words(fitted.output)
+    kept = _ok("init", "--preset", "minimal", "--source", "c.csv", "--has-header", "-o", "p.yaml")
+    assert "init.preset_columns_kept" in kept.stderr
 
 
 def test_preset_with_source_and_yes_asks_nothing() -> None:

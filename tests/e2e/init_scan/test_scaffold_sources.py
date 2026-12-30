@@ -254,6 +254,7 @@ def test_a_name_with_one_source_keeps_the_name(workdir) -> None:
     "flags",
     [
         ["--detectors", "ner"],
+        ["--has-header"],
         ["--no-header"],
         ["--column-names", "a,b"],
         ["--format", "delimited"],
