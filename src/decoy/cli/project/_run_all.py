@@ -22,7 +22,6 @@ module never imports the run package, which calls it.
 
 from __future__ import annotations
 
-import contextlib
 import json
 import os
 import sys
@@ -229,7 +228,7 @@ def _fan_out(
     fan-out and keeps what the finished children said."""
     records: list[dict] = []
     rows: list[tuple[str, int, str]] = []
-    with contextlib.suppress(KeyboardInterrupt):
+    try:
         for position, entry in enumerate(entries, start=1):
             if stop_signals.received() is not None:
                 break
@@ -247,6 +246,9 @@ def _fan_out(
                 code, record = _record(entry.name, returncode, _parse(stdout))
                 records.append(record)
                 rows.append((entry.name, code, str(record.get("output_dir", "-"))))
+    except KeyboardInterrupt:
+        if stop_signals.received() is None:  # not a stop signal: the caller's to handle
+            raise
     return records, rows
 
 
@@ -315,6 +317,10 @@ def run_all(
         }
         if not_run:
             body["not_run"] = not_run
+        if summary > _SIGNAL_EXITS:
+            from decoy_engine import reasons  # loaded only for a stopped command
+
+            body["code"] = str(reasons.decoy.RUN_CANCELLED)
         if failure is not None:
             body["error"] = render(failure)
         emit_json(state, body)

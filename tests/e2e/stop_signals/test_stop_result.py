@@ -187,7 +187,9 @@ def test_a_stopped_run_all_writes_one_document(project, cli) -> None:
 
     running.signal(signal.SIGTERM)
 
-    _stopped_document(running, 143)
+    assert running.wait() == 143, running.err
+    document = json.loads(running.out)  # one object: the fan-out's own, not a second one
+    assert (document["status"], document["code"]) == ("cancelled", "run_cancelled"), document
 
 
 @pytest.mark.parametrize("args", [["list", "strategies"], ["run", "p"]], ids=["list", "run"])

@@ -51,6 +51,7 @@ _held_back = False  # whether the first signal is waiting for them
 _reports: list[Callable[[], object]] | None = None  # what `handled` writes at its end
 _finishing = False  # a delivery has begun: a first stop is recorded and not raised
 _writing = False  # only the report is left: after a stop the signals go back to the system
+_in_document = False  # the one document is on its way to stdout
 _held_further = 0  # further signals while a delivery is held or a child is waited for
 _waited_for: subprocess.Popen[str] | None = None  # the child of `run --all` that was told to stop
 
@@ -81,13 +82,6 @@ def writing_report() -> None:
     _writing = True
     if _received is not None:
         _give_back()
-
-
-def writing_document() -> None:
-    """Call before the first byte of the command's one document: a first stop waits, so what
-    reads it gets a whole one, and a second ends a process that nobody reads."""
-    finish_command()
-    writing_report()
 
 
 def _give_back() -> None:
@@ -122,6 +116,18 @@ def report_last(write: Callable[[], None]) -> None:
         write()
     else:
         _reports.append(partial(contextvars.copy_context().run, write))
+
+
+@contextlib.contextmanager
+def writing_document() -> Iterator[None]:
+    """While the command's one document goes to stdout a first stop waits, so what reads it gets
+    a whole one, and a second ends a process that nobody reads."""
+    global _in_document
+    before, _in_document = _in_document, True
+    try:
+        yield
+    finally:
+        _in_document = before
 
 
 @contextlib.contextmanager
@@ -162,6 +168,8 @@ def _on_signal(signum: int, _frame: FrameType | None) -> None:
     global _received, _further_ctrl_c, _held_back, _held_further
     if _received is None:
         _received = signum
+        if _in_document:
+            return
         if _finishing:
             if _writing:
                 _give_back()
@@ -170,6 +178,8 @@ def _on_signal(signum: int, _frame: FrameType | None) -> None:
             _held_back = True
             return
         raise KeyboardInterrupt
+    if _in_document:
+        os._exit(128 + _received)
     child = _waited_for
     if child is not None or (_finishing and not _writing):
         _held_further += 1

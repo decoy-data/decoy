@@ -218,10 +218,10 @@ def emit_json(state: _HasMode, payload: dict) -> None:
     if state.mode is OutputMode.json and not stdout_written_by_name():
         global _stdout_claimed
         text = _json.dumps(payload, default=json_cell) + "\n"  # raises before stdout is touched
-        stop_signals.writing_document()
-        _stdout_claimed = True
-        sys.stdout.write(text)
-        sys.stdout.flush()
+        with stop_signals.writing_document():
+            _stdout_claimed = True
+            sys.stdout.write(text)
+            sys.stdout.flush()
 
 
 JsonValue: TypeAlias = "None | bool | int | float | str | list[JsonValue] | dict[str, JsonValue]"
@@ -570,9 +570,9 @@ def emit_json_document(state: OutputState, doc: object, *, indent: int | None) -
     if state.mode is not OutputMode.default:
         raise ValueError("emit_json_document writes only in default output mode.")
     text = _json.dumps(doc, indent=indent) + "\n"
-    stop_signals.writing_document()
-    sys.stdout.write(text)
-    sys.stdout.flush()
+    with stop_signals.writing_document():
+        sys.stdout.write(text)
+        sys.stdout.flush()
 
 
 # The engine logger whose records name the detectors that ran (SCAN-ML plan 4.8).

@@ -7,6 +7,7 @@ schema file for IDE auto-complete.
 
 from __future__ import annotations
 
+import contextlib
 import json as _json
 from pathlib import Path
 from typing import Optional
@@ -50,9 +51,9 @@ def _write_schema(state: OutputState, output: Path, content: str) -> None:
     )
     if problem is not None:
         raise problem
-    if state.mode is OutputMode.json:  # the file is this command's document
-        stop_signals.writing_document()
-    publish_text(state, "schema", output, content, owner_only=False)
+    its_document = state.mode is OutputMode.json  # then the file is what the reader waits for
+    with stop_signals.writing_document() if its_document else contextlib.nullcontext():
+        publish_text(state, "schema", output, content, owner_only=False)
 
 
 def schema(
