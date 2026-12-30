@@ -149,7 +149,8 @@ def handled() -> Iterator[None]:
             for report in reports:
                 report()
     if _received is not None:
-        sys.exit(128 + _received)
+        status = 128 + _received
+        sys.exit(status)
 
 
 def run_child(cmd: Sequence[str], *, env: Mapping[str, str]) -> subprocess.CompletedProcess[str]:
