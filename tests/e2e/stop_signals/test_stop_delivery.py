@@ -112,6 +112,7 @@ def _noticed(running) -> None:
             seen += chunk
 
 
+@pytest.mark.serial  # waits on the clock between signals
 @pytest.mark.parametrize(("signum", "code"), STOPS)
 @pytest.mark.parametrize("command", [["run", "p"], ["run", "--all"]], ids=["run", "run-all"])
 def test_a_third_signal_ends_a_delivery_that_is_stuck(project, cli, command, signum, code) -> None:

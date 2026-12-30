@@ -417,7 +417,6 @@ def execute(ctx: RunContext) -> None:
     from decoy_engine import run_pipeline
 
     ctx._post_scan_file = report_file(ctx.integrity_out, layout, ctx.config_dict, ctx.config)
-    run_pipeline = stop_signals.unless_stopped(run_pipeline)  # a stop may have been lost
     with ExitStack():
         result = run_pipeline(
             resolved_source_config(ctx.config_dict, ctx.config.parent),
@@ -431,6 +430,7 @@ def execute(ctx: RunContext) -> None:
             # means the engine got no sink, and the result must not say `used`.
             **({} if (target := open_target_sink(ctx)) is None else {"sink": target}),
             **pipeline_kwargs(ctx),
+            **stop_signals.before_call(),  # last: a stop may have been lost
         )
         # Before the vault, the quarantine file and the first table: a declared table neither
         # returned nor streamed refuses the run with nothing published.
@@ -488,7 +488,6 @@ def execute_preview(ctx: RunContext) -> None:
     from decoy_engine.generation import generation_order
 
     assert ctx.rows is not None
-    run_pipeline = stop_signals.unless_stopped(run_pipeline)
     instance_locale = (ctx.config_dict.get("global_settings") or {}).get("default_locale")
     result = run_pipeline(
         resolved_source_config(ctx.config_dict, ctx.config.parent),
@@ -502,6 +501,7 @@ def execute_preview(ctx: RunContext) -> None:
         quarantine_path=None,
         tuning=RunTuning(**_native_gate.tuning_fields(ctx.gate_result)),
         **_resources.run_pipeline_kwargs(ctx._res),
+        **stop_signals.before_call(),
     )
     ctx._execution = result
     order = [name for name, _parents in generation_order(ctx.config_dict)]

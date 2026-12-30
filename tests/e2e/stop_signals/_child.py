@@ -30,6 +30,20 @@ def _wait_for_release(spec: dict, label: str) -> None:
         os.close(release)
 
 
+def _replacement(original, point: dict):
+    """A constant of the test's own (or a function that returns it), or the function itself
+    leaving a file behind when it is called."""
+    if "value" in point:
+        value = point["value"]
+        return (lambda *a, **k: value) if callable(original) else value
+
+    def marked(*args, **kwargs):
+        Path(point["mark"]).touch()
+        return original(*args, **kwargs)
+
+    return marked
+
+
 def _hold(spec: dict, point: dict) -> None:
     module_name, attribute = point["target"].split(":")
     module = importlib.import_module(module_name)
@@ -37,17 +51,8 @@ def _hold(spec: dict, point: dict) -> None:
         owner, attribute = attribute.split(".", 1)
         module = getattr(module, owner)
     original = getattr(module, attribute)
-    if "value" in point:  # a constant of the test's own, or a function that returns one
-        value = point["value"]
-        setattr(module, attribute, (lambda *a, **k: value) if callable(original) else value)
-        return
-    if "mark" in point:  # leave a file behind when the function is called at all
-
-        def marked(*args, **kwargs):
-            Path(point["mark"]).touch()
-            return original(*args, **kwargs)
-
-        setattr(module, attribute, marked)
+    if "value" in point or "mark" in point:
+        setattr(module, attribute, _replacement(original, point))
         return
     state = {"done": False, "skip": point.get("skip", 0)}
 

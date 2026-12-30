@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
-import functools
 import os
 import signal
 import subprocess
@@ -31,9 +30,12 @@ import threading
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from functools import partial
 from types import FrameType
-from typing import Any
+from typing import NoReturn
 
-from decoy import _atomic, _end_at_once, _stop_signals
+from decoy import _atomic
+
+# Read from the loaded package and not imported: the package imports upward, which this may not.
+_package = sys.modules["decoy"]
 
 # The second further signal ends the process without waiting.
 _FORCING = 2
@@ -81,7 +83,7 @@ def writing_report() -> None:
 
 
 def _give_back() -> None:
-    for signum in _stop_signals():
+    for signum in _package._stop_signals():
         if signal.getsignal(signum) == _on_signal:
             signal.signal(signum, signal.SIG_DFL)
 
@@ -93,15 +95,11 @@ def raise_if_stopped() -> None:
         raise KeyboardInterrupt
 
 
-def unless_stopped(call: Callable[..., Any]) -> Callable[..., Any]:
-    """`call`, looking for a stop after its arguments are built and right before it runs."""
-
-    @functools.wraps(call)  # the signature is read to choose the progress keyword
-    def looked(*args: Any, **kwargs: Any) -> Any:
-        raise_if_stopped()
-        return call(*args, **kwargs)
-
-    return looked
+def before_call() -> dict[str, NoReturn]:
+    """`raise_if_stopped` for the last `**` of a call: after its other arguments are built and
+    right before it runs. Adds no argument."""
+    raise_if_stopped()
+    return {}
 
 
 def report_pending() -> bool:
@@ -191,7 +189,7 @@ def _end_now(child: subprocess.Popen[str] | None, status: int) -> None:
 
 def _is_default(handler: object, default: object) -> bool:
     """Also the handler that stands for the default while Decoy loads."""
-    return handler == default or handler is _end_at_once
+    return handler == default or handler is _package._end_at_once
 
 
 @contextlib.contextmanager
@@ -209,7 +207,9 @@ def handled() -> Iterator[None]:
     _finishing = _writing = False
     _held_further = 0
     reports = _reports = []
-    replaced = {s: h for s, h in _stop_signals().items() if _is_default(signal.getsignal(s), h)}
+    replaced = {
+        s: h for s, h in _package._stop_signals().items() if _is_default(signal.getsignal(s), h)
+    }
     for signum in replaced:
         signal.signal(signum, _on_signal)
     hold, _atomic.uninterrupted = _atomic.uninterrupted, deferred
