@@ -130,6 +130,21 @@ def test_export_refuses_a_file_it_cannot_read(project: Path) -> None:
     assert target.read_bytes() == b"keep"
 
 
+@pytest.mark.skipif(os.name != "posix", reason="named pipes")
+def test_export_sends_nothing_into_a_named_pipe(project: Path) -> None:
+    _run()
+    pipe = project / "pipe"
+    os.mkfifo(pipe)
+    reader = os.open(pipe, os.O_RDONLY | os.O_NONBLOCK)
+    try:
+        result = _export(pipe)
+
+        assert result.exit_code != 0, result.output
+        assert os.read(reader, 1) == b""
+    finally:
+        os.close(reader)
+
+
 def test_export_creates_a_new_file_once(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from decoy.cli.library import _fs
 
