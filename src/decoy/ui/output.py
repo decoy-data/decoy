@@ -124,10 +124,7 @@ def print_traceback(state: OutputState) -> None:
 
 
 class _AtWidth:
-    """Render a renderable at a fixed width, wider than the console if need be.
-
-    `Console.print(width=...)` only narrows (it clamps to the console width).
-    """
+    """Render at a fixed width, even wider than the console (`print(width=...)` only narrows)."""
 
     def __init__(self, renderable: RenderableType, width: int) -> None:
         self.renderable = renderable
@@ -189,9 +186,8 @@ def json_cell(value: object) -> str:
     return str(value)
 
 
-# Whether this invocation has handed a `--json` document to stdout. Set after the payload
-# serialized and before the first byte is written. From then on bytes may be out, so the crash
-# guard writes its failure document only while this is False.
+# Whether this invocation has handed a `--json` document to stdout: set before its first byte,
+# so the crash guard adds no failure document once bytes may be out.
 _stdout_claimed = False
 
 
@@ -568,9 +564,8 @@ def emit_json_document(state: OutputState, doc: object, *, indent: int | None) -
     """Write one raw JSON document to stdout in default mode.
 
     This is the document a user pipes to a file (`decoy schema`, `decoy scan --output -`), not
-    the `--json` envelope. In `--json` mode stdout belongs to the envelope and in `--quiet`
-    mode to nothing, so a call there is a bug in the caller, not a case to ignore. The message
-    names no part of the document.
+    the `--json` envelope. A call in `--json` or `--quiet` mode is a bug in the caller, not a
+    case to ignore. The message names no part of the document.
     """
     if state.mode is not OutputMode.default:
         raise ValueError("emit_json_document writes only in default output mode.")
