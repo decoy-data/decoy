@@ -147,13 +147,15 @@ def test_the_library_leaves_signal_handling_to_its_caller(project) -> None:
 def test_a_first_signal_during_the_clean_up_waits_for_it(project, cli, signum, code, fails) -> None:
     broken = [{"target": "decoy_engine:run_pipeline", "fail": True, "label": "-"}]
     holds = [CLEANUP, *(broken if fails else [])]  # a failing engine ends it by the error path
-    running = cli(["run", "p", "--duckdb-source", project.duckdb()], holds)
+    running = cli(["run", "p", "--json", "--duckdb-source", project.duckdb()], holds)
     running.held("cleanup")
 
     running.signal(signum)
     running.let_go()
 
     assert running.wait() == code, running.err
+    # The held signal is passed on: the run reports itself stopped, not finished or failed.
+    assert json.loads(running.out)["result"]["status"] == "cancelled", running.out
     assert project.scratch() == []
     assert not running.left_running()
 

@@ -127,8 +127,10 @@ def test_an_interrupt_lost_in_the_engine_commits_and_publishes_nothing(
 
 
 @pytest.mark.parametrize(("signum", "code"), STOPS)
-def test_an_interrupt_lost_in_duckdb_ends_the_run(project, cli, signum, code) -> None:
-    hold = {**DUCKDB_COPY, "swallow": "return"}
+def test_an_interrupt_duckdb_reports_as_its_own_error_ends_the_run(
+    project, cli, signum, code
+) -> None:
+    hold = {**DUCKDB_COPY, "swallow": "raise"}
     running = cli(["run", "p", "--json", "--duckdb-source", project.duckdb()], [hold])
     running.held("duckdb")
 
