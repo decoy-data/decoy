@@ -372,16 +372,16 @@ def test_check_output_enforce_exits_findings_on_failure(leaky_config: Path, tmp_
 
 
 @pytest.mark.parametrize(
-    ("project_run", "lock", "said"),
+    ("project_run", "pointer", "said"),
     [(False, True, "written"), (True, True, "withheld"), (True, False, "withheld")],
     ids=["fixed-folder", "run-folder", "run-folder-without-pointer"],
 )
 def test_check_output_enforce_says_whether_the_output_was_written(
-    leaky_config: Path, tmp_path: Path, monkeypatch, project_run: bool, lock: bool, said: str
+    leaky_config: Path, tmp_path: Path, monkeypatch, project_run: bool, pointer: bool, said: str
 ):
     monkeypatch.chdir(tmp_path)
-    if not lock:  # a host with no folder lock has no `LATEST` swap, as Windows
-        monkeypatch.setattr("decoy._private_file.advisory_lock_available", lambda: False)
+    if not pointer:  # as on a host without the engine's `LATEST` swap: the files are staged
+        monkeypatch.setattr("decoy.cli.io._pointer._pointer_supported", lambda: False)
     if project_run:
         assert runner.invoke(app, ["project", "new", "."]).exit_code == 0
         folder = tmp_path / "pipelines" / "p"
