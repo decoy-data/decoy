@@ -64,9 +64,9 @@ def _attempt_name(ctx: RunContext, final: Path, role: str) -> Path:
     return final.with_name(f".{stem}{suffix}")
 
 
-def _quarantine_warnings(ctx: RunContext, *, staged: bool) -> list[dict]:
-    """The manifest's `rows_quarantined` entries. A manifest written `staged` is written before
-    the delivery is known, so it holds the counts and no file."""
+def _quarantine_warnings(ctx: RunContext) -> list[dict]:
+    """The manifest's `rows_quarantined` entries. A manifest staged before the delivery is
+    known holds the counts and no file (`quarantine_place` names none then)."""
     tables = ctx._ev_row_counts or {}
     root = _marked_project_root(ctx.config)
 
@@ -75,9 +75,7 @@ def _quarantine_warnings(ctx: RunContext, *, staged: bool) -> list[dict]:
         return path.resolve().relative_to(root.resolve()).as_posix() if inside else str(path)
 
     counted = {t: n for t, n in ctx._set_aside.items() if t in tables}
-    place = None
-    if counted and not staged:
-        place = quarantine_place(ctx, Disclosure.ORDINARY, written)
+    place = quarantine_place(ctx, Disclosure.ORDINARY, written) if counted else None
     return [quarantine_warning(list(tables), t, n, place) for t, n in counted.items()]
 
 
@@ -106,7 +104,7 @@ def _manifest(ctx: RunContext, staged_file: Callable[[str], Path] | None) -> dic
         evidence_path=ctx.evidence_out,
         timings=ctx._ev_timings,
         engine_warnings=ctx._ev_engine_warnings,
-        warnings=_quarantine_warnings(ctx, staged=staged_file is not None),
+        warnings=_quarantine_warnings(ctx),
     )
 
 
