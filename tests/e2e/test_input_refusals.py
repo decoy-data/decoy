@@ -60,7 +60,6 @@ def test_fit_of_a_missing_file_under_json_prints_one_error_object(tmp_path: Path
     doc = json.loads(result.stdout)
     assert (doc["command"], doc["status"], doc["code"]) == (
         "fit",
-        "--has-header",
         "error",
         "layout.input_missing",
     )

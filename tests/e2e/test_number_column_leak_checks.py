@@ -388,8 +388,8 @@ def test_fit_refuses_a_lone_carriage_return_as_scan_does(tmp_path: Path, extra: 
 
 @pytest.mark.parametrize(
     "command",
-    [["fit", "--has-header"], ["init", "--preset", "generate"]],
-    ids=["fit", "--has-header", "init_generate"],
+    [["fit", "--has-header"], ["init", "--has-header", "--preset", "generate"]],
+    ids=["fit", "init_generate"],
 )
 def test_fit_refuses_a_first_row_that_looks_like_data(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: list[str]

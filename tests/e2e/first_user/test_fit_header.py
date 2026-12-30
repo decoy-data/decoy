@@ -41,7 +41,7 @@ def _assert_refused(result: Result, text: str) -> None:
     said = result.stdout + result.stderr
     assert result.exit_code == 1, said
     assert text in said, said
-    files = [p for p in Path(".").rglob("*") if p.is_file() and p.name != "people.csv"]
+    files = [p for p in Path().rglob("*") if p.is_file() and p.name != "people.csv"]
     for cell in (cell for row in PEOPLE for cell in row):
         assert cell not in said, (cell, said)
         for path in files:
@@ -70,7 +70,7 @@ def test_the_refusal_is_the_one_of_scan() -> None:
     fitted = runner.invoke(app, [*FIT, "--json"])
     a, b = json.loads(scanned.stdout), json.loads(fitted.stdout)
     assert fitted.exit_code == scanned.exit_code == 1
-    assert b["message"] == a["message"]
+    assert b["error"] == a["error"]
     assert set(b) == set(a)
 
 

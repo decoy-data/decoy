@@ -420,7 +420,6 @@ def _artifact_cases(tmp_path: Path) -> dict[str, tuple[list[str], int]]:
 
 _ARTIFACTS = [
     "fit",
-    "--has-header",
     "scan",
     "evidence",
     "report_render",

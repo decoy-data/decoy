@@ -30,6 +30,12 @@ platform and a certified package set.
 The CSV changed between the header read and the data read, so the column names
 no longer match the ones that were checked. Run the command again.
 
+### `say whether the first row is a header`
+
+`fit` takes the column names from row 1. Add `--has-header` to the command. If
+the file has no header row, add one first: `--no-header` is refused. `decoy init
+<file.csv> --preset generate` asks for the same flag.
+
 ### A CSV that `fit` cannot read
 
 `could not read <file> as a CSV.` The text never repeats the parser's message,

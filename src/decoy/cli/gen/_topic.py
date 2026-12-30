@@ -20,7 +20,7 @@ A generate table builds rows from column types, with no source rows in the outpu
 
 Workflow:
 
-  decoy init source.csv --preset generate -o pipeline.yaml
+  decoy init source.csv --preset generate --has-header -o pipeline.yaml
                     Fit the CSV and write a config plus its snapshot file. Or run
                     `decoy fit source.csv --has-header` and write the config by hand.
   decoy run pipeline.yaml --rows 5

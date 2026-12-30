@@ -386,6 +386,16 @@ def _given(ctx: typer.Context, param: _Param, operand: str) -> bool:
     return not (value is None or value is False or (isinstance(value, (list, tuple)) and not value))
 
 
+def _rule_params(ctx: typer.Context, rule: FlagRule) -> list[_Param] | None:
+    """The parameters of `rule`, or None when the row does not apply to this command line."""
+    params = [p for o in rule.flags if (p := _param(ctx.command, o)) is not None]
+    if len(params) != len(rule.flags):
+        return None
+    if rule.but and ctx.params.get(params[0].name or "") == rule.but:
+        return None
+    return params
+
+
 def check_flag_rules(ctx: typer.Context, path: str, rules: Sequence[FlagRule] = FLAG_RULES) -> None:
     """Raise `FlagRuleRefusal` for the first row `ctx` breaks. Never reads a file.
 
@@ -398,15 +408,13 @@ def check_flag_rules(ctx: typer.Context, path: str, rules: Sequence[FlagRule] = 
     for rule in rules:
         if rule.path not in ("*", path):
             continue
-        params = [_param(ctx.command, o) for o in rule.flags]
-        if any(p is None for p in params):
+        params = _rule_params(ctx, rule)
+        if params is None:
             continue
-        given = [_given(ctx, p, o) for p, o in zip(params, rule.flags, strict=True) if p]
-        if rule.but and ctx.params.get(getattr(params[0], "name", None) or "") == rule.but:
-            continue
+        given = [_given(ctx, p, o) for p, o in zip(params, rule.flags, strict=True)]
         wanted, rest = given[0], given[1:]
         if rule.kind == "covered":
-            first, second = (p for p in params if p is not None)
+            first, second = params
             broken = wanted and _uncovered(ctx, first, second)
         elif rule.kind == "unless":
             broken = not wanted and not rest[0]
@@ -420,9 +428,7 @@ def check_flag_rules(ctx: typer.Context, path: str, rules: Sequence[FlagRule] = 
             # Spellings the command declares: the program's words even when the user typed the
             # same one (`old` beside a file called `old.json`).
             names = tuple(
-                operands.owned(_spelling(p, o))
-                for p, o in zip(params, rule.flags, strict=True)
-                if p is not None
+                operands.owned(_spelling(p, o)) for p, o in zip(params, rule.flags, strict=True)
             )
             raise FlagRuleRefusal(rule, names, ctx=ctx)
 

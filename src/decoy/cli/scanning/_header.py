@@ -7,8 +7,6 @@ and nothing else.
 
 from __future__ import annotations
 
-from typing import Any
-
 import typer
 
 from decoy.cli.exit_codes import EXIT_INPUT
@@ -16,7 +14,7 @@ from decoy.cli.scanning import _scan_text
 from decoy.ui.output import OutputState, emit_error
 
 
-def header_option(help_text: str) -> Any:
+def header_option(help_text: str) -> bool | None:
     """The one declaration of the flag pair: not given is None, so no command guesses."""
     return typer.Option(None, "--has-header/--no-header", help=help_text)
 

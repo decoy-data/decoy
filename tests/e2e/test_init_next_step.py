@@ -71,7 +71,7 @@ def test_a_fitted_generate_scaffold_names_validate(
     rows = "".join(f"{i},{20 + i % 40}\n" for i in range(1, 101))
     (tmp_path / "ages.csv").write_text("id,age\n" + rows, encoding="utf-8")
 
-    output = _init("ages.csv", "--preset", "generate", "-o", "gen/pipeline.yaml")
+    output = _init("ages.csv", "--preset", "generate", "--has-header", "-o", "gen/pipeline.yaml")
 
     assert re.search(r"Next:\s+decoy validate gen/pipeline.yaml", output), output
     assert "decoy validate gen/pipeline.yaml" in (tmp_path / "gen/pipeline.yaml").read_text(

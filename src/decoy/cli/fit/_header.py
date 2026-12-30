@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import typer
 from typer.core import TyperCommand
 from typer.main import get_click_param
@@ -25,13 +23,13 @@ class FitCommand(TyperCommand):
     The body has no use for the value, so the option is declared and consumed here instead of
     lengthening the body's parameter list."""
 
-    def __init__(self, name: str | None, **kwargs: Any) -> None:
-        super().__init__(name, **{**kwargs, "epilog": FIT_EPILOG})
+    def __init__(self, name: str | None, **kwargs: object) -> None:
+        super().__init__(name, **{**kwargs, "epilog": FIT_EPILOG})  # type: ignore[arg-type]
         option = header_option(_HELP)
         meta = ParamMeta(name="has_header", default=option, annotation=bool)
         self.params.insert(2, get_click_param(meta)[0])  # listed after SOURCE and --output
 
-    def invoke(self, ctx: typer.Context) -> Any:  # type: ignore[override]
+    def invoke(self, ctx: typer.Context) -> object:  # type: ignore[override]
         given = ctx.params.pop("has_header")
         if not given:
             flags = ctx.params

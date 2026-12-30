@@ -115,7 +115,7 @@ Examples:
   decoy init --preset generate -o -
     Print the generate template as .decoy text on stdout and nothing else there (--yaml: YAML).
 
-  decoy init people.csv --preset generate -o gen/pipeline.yaml
+  decoy init people.csv --preset generate --has-header -o gen/pipeline.yaml
     Fit people.csv, then write gen/people.snapshot.json and a generate config
     that names it. Both files are written together or not at all.
 

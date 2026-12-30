@@ -10,10 +10,10 @@ python "$here/make_data.py" .
 cp "$here"/*.yaml .
 log() { echo "== $*"; }
 
-log fit c1;      decoy fit c1.csv -o c1.snapshot.json
+log fit c1;      decoy fit c1.csv --has-header -o c1.snapshot.json
 log run c1;      decoy run c1_ident.yaml; decoy run c1_indep.yaml
 
-log fit types;   decoy fit types.csv --parse-dates day -o types.snapshot.json
+log fit types;   decoy fit types.csv --has-header --parse-dates day -o types.snapshot.json
 log run types;   decoy run types_gen.yaml
 log report;      decoy report fidelity types.csv out/types_out.csv --generate --json > out/fidelity.json
                  decoy report fidelity types.csv out/types_out.csv --generate > out/fidelity.txt 2>&1
@@ -26,10 +26,10 @@ decoy run h5_gen.yaml --json > out/h5_stdout.json 2> out/h5_stderr.txt; echo "h5
 grep -rl fidelity logs 2>/dev/null | sed 's/^/h5 log file: /'
 grep -c 'generation_fidelity_below_threshold' out/h5_stdout.json out/h5_stderr.txt logs/* 2>/dev/null
 
-log fit cond;    decoy fit cond.csv --joint parent,kid -o cond.snapshot.json
+log fit cond;    decoy fit cond.csv --has-header --joint parent,kid -o cond.snapshot.json
 log run cond;    decoy run cond_gen.yaml > out/cond_run.txt 2>&1; echo "cond rc=$?"; cat out/cond_run.txt
 
-log fit leak;    decoy fit leak.csv -o leak.snapshot.json > out/leak_fit.txt 2>&1; echo "leak fit rc=$?"; cat out/leak_fit.txt
+log fit leak;    decoy fit leak.csv --has-header -o leak.snapshot.json > out/leak_fit.txt 2>&1; echo "leak fit rc=$?"; cat out/leak_fit.txt
 log run leak;    decoy run leak_gen.yaml > out/leak_run.txt 2>&1; echo "leak rc=$?"; cat out/leak_run.txt
 
 log engine-level snapshots: cell_format and redaction

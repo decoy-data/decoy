@@ -267,7 +267,7 @@ class TestDateWarningsStayValueFree:
 
 
 def test_help_lists_the_option() -> None:
-    result = runner.invoke(app, ["fit", "--help"])
+    result = runner.invoke(app, ["fit", "--help"], env={"COLUMNS": "200"})
     assert result.exit_code == 0
     # The option's own help line; the examples at the foot of the help also name the flag.
     assert "Count one calendar date" in " ".join(result.output.split())
