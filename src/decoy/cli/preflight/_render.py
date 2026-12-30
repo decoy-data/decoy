@@ -8,7 +8,7 @@ from rich.text import Text
 
 from decoy.cli.preflight._result import CAPACITY_CHECK, _PreflightAccumulator
 from decoy.ui.output import OutputMode, emit_error, emit_json, is_reason_code
-from decoy.ui.theme import error, hint, success, warn
+from decoy.ui.theme import code, error, hint, success, warn
 
 
 def _quiet_refusal(state: Any, acc: _PreflightAccumulator, fail_on_warning: bool) -> None:
@@ -16,8 +16,8 @@ def _quiet_refusal(state: Any, acc: _PreflightAccumulator, fail_on_warning: bool
     for status in ("fail", "warn") if fail_on_warning else ("fail",):
         for chk in acc.checks:
             if chk.status == status:
-                code = chk.code if is_reason_code(chk.code) else None
-                emit_error(state, "validate preflight", chk.text, code=code)
+                reason = chk.code if is_reason_code(chk.code) else None
+                emit_error(state, "validate preflight", chk.text, code=reason)
                 return
 
 
@@ -68,7 +68,6 @@ def _emit_preflight_result(
     if state.mode is OutputMode.quiet:
         _quiet_refusal(state, acc, fail_on_warning)
         return
-
     # Human-readable: print warnings then failures, then overall result.
     # The print below reads `chk.text`, the message after the safe-text check.
     for chk in acc.checks:
