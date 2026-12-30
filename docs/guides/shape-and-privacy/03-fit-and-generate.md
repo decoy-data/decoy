@@ -220,8 +220,11 @@ decoy validate gen.yaml
 ```
 
 ```bash
-decoy run gen.yaml
+decoy run gen.yaml --out-dir output
 ```
+
+`--out-dir output` writes the file to `output/synthetic.csv`. Without the flag, each run writes
+to a new folder under `out/gen/`.
 
 ```text
 customer_id,full_name,state,tier,amount,signup_date
@@ -303,7 +306,7 @@ This needs engine 0.24.0 or later. The CLI pins a later one.
 ## Step 3: check the result
 
 ```bash
-decoy report fidelity customers.csv synthetic.csv --generate --joint state,tier
+decoy report fidelity customers.csv output/synthetic.csv --generate --joint state,tier
 ```
 
 ```text

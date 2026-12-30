@@ -41,6 +41,7 @@ from decoy.cli.run._context import (
 )
 from decoy.cli.run._deliver import deliver as _deliver
 from decoy.cli.run._deliver import open_sink
+from decoy.cli.run._outputs import rows_set_aside
 from decoy.cli.run._sink_policy import open_target_sink, record_rows, sink_unused_reason
 from decoy.cli.run._vault import _commit_vault
 from decoy.ui import stop_signals
@@ -432,6 +433,7 @@ def execute(ctx: RunContext) -> None:
             **pipeline_kwargs(ctx),
             **stop_signals.before_call(),  # last: a stop may have been lost
         )
+        ctx._set_aside = rows_set_aside(ctx.config_dict, result)  # before anything can fail
         # Before the vault, the quarantine file and the first table: a declared table neither
         # returned nor streamed refuses the run with nothing published.
         refuse_missing_targets(

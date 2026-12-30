@@ -118,9 +118,7 @@ def _reasons() -> dict[str, SafeText]:
     return {
         "size": SafeText.const('must be a size such as 8GiB, 512MiB or 4000000000, or "auto"'),
         "count": SafeText.const('must be a whole number from 1 to 65535, or "auto"'),
-        "version": SafeText.const(
-            'schema_version must be a string like "1.0" with major version 1'
-        ),
+        "version": SafeText.const('must be a string like "1.0" with major version 1'),
         "table": SafeText.const("resources must be a table"),
         "fit_table": SafeText.const("fit must be a table"),
         "rows": SafeText.const("must be a whole number of 1 or more"),

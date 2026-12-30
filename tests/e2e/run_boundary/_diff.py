@@ -9,12 +9,15 @@ array `["x"]` never equals an object `{"[0]": "x"}` and a key that holds a slash
 nested path. A path becomes text only for a message (`render`).
 A budget entry is `"<scenario>:<path>"`, parsed once at load: the path is split on "/" and a
 segment `[n]` is an array index. The scenario `*` matches every scenario and the path may stop at
-any prefix, for example `route_decline_shown:json/native_route`. An object key that itself holds
-a "/" or looks like `[n]` is covered by an entry for its parent, never named by one.
+any prefix, for example `route_decline_shown:json/native_route`. A segment in single quotes is an
+object key taken as written, so a key that holds a "/" or looks like `[n]` can be named:
+`plain:tree/'out/run/report.json'`. A path with a quoted segment names that one leaf, not a
+prefix, and as a `must_differ` it needs a value of one plain type on both sides that changed.
 """
 
 from __future__ import annotations
 
+import re
 import tomllib
 from dataclasses import dataclass, field
 from typing import Any
@@ -23,11 +26,30 @@ BUDGET_FILE = "tests/e2e/run_boundary/budgets.toml"
 RECORD_DIR = "tests/e2e/run_boundary/records/"
 _ABSENT = object()
 Path = tuple[str | int, ...]
+# One segment of a budget path, then the "/" before the next one or the end.
+_SEGMENT = re.compile(r"(?:'([^']+)'|([^/']+))(/(?=.)|\Z)")
 
 
 def render(path: Path) -> str:
     """A path as text, for messages only."""
     return "/".join(f"[{seg}]" if isinstance(seg, int) else seg for seg in path)
+
+
+def _path(text: str) -> Path:
+    """The segments of a budget path; a quoted one is a key as written, `[n]` else is an index."""
+    path: list[str | int] = []
+    at = 0
+    while at < len(text):
+        found = _SEGMENT.match(text, at)
+        if found is None:
+            raise ValueError("a budget path has an empty or unclosed segment")
+        literal, bare = found.group(1), found.group(2)
+        if bare and bare.startswith("[") and bare.endswith("]") and bare[1:-1].isdigit():
+            path.append(int(bare[1:-1]))
+        else:
+            path.append(literal or bare)
+        at = found.end()
+    return tuple(path)
 
 
 @dataclass(frozen=True)
@@ -36,23 +58,16 @@ class Entry:
 
     scenario: str
     path: Path
+    one_leaf: bool = False  # a quoted segment: this leaf, not what lies under it
 
     @classmethod
     def parse(cls, text: str) -> Entry:
         scenario, _, rest = text.partition(":")
-        segments = rest.split("/") if rest else []
-        if "" in segments:
-            raise ValueError("a budget path has an empty segment")
-        path = tuple(
-            int(seg[1:-1])
-            if seg.startswith("[") and seg.endswith("]") and seg[1:-1].isdigit()
-            else seg
-            for seg in segments
-        )
-        return cls(scenario, path)
+        return cls(scenario, _path(rest), "'" in rest)
 
     def covers(self, scenario: str, path: Path) -> bool:
-        return self.scenario in ("*", scenario) and path[: len(self.path)] == self.path
+        named = path if self.one_leaf else path[: len(self.path)]
+        return self.scenario in ("*", scenario) and named == self.path
 
     def __str__(self) -> str:
         return f"{self.scenario}:{render(self.path)}"
@@ -121,6 +136,14 @@ def diff_paths(base: dict[str, Any], head: dict[str, Any]) -> list[Path]:
     return sorted((p for p in a.keys() | b.keys() if _typed(a, p) != _typed(b, p)), key=render)
 
 
+def _same_kind(base: dict[str, Any], head: dict[str, Any], path: Path) -> bool:
+    """Whether `path` is a plain value of one JSON type in both records."""
+    a, b = flatten(base), flatten(head)
+    if path not in a or path not in b or isinstance(a[path], (dict, list)):
+        return False
+    return type(a[path]) is type(b[path])
+
+
 def compare(
     base: dict[str, dict[str, Any]],
     head: dict[str, dict[str, Any]],
@@ -153,6 +176,10 @@ def compare(
             if not any(entry.covers(name, path) for entry in allowed):
                 verdict.problems.append(f"{name}: {render(path)} differs outside the budget")
     for entry in budget.must_differ:
-        if not any(entry.covers(name, path) for name, path in seen):
+        if not any(
+            entry.covers(name, path)
+            and (not entry.one_leaf or _same_kind(base[name], head[name], path))
+            for name, path in seen
+        ):
             verdict.problems.append(f"budget entry {entry} has no diff")
     return verdict
