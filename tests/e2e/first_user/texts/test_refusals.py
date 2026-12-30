@@ -151,3 +151,19 @@ def test_valid_names_pass_on_every_route(names: list[str]) -> None:
     assert "URL with credentials" not in made.output + made.stderr, made.output
     core = decoy.scan("two.csv", has_header=False, column_names=names)
     assert [f["name"] for f in core["tables"][0]["fields"]] == names
+
+
+@pytest.mark.parametrize("table", ["a", "c", "nope"])
+def test_diff_of_single_table_scans_says_to_leave_the_table_out(table: str) -> None:
+    _scan_of("old.json", "a")
+    _scan_of("new.json", "c")
+    result = _diff("--table", table)
+    assert result.exit_code == 1, result.output
+    assert "leave out --table" in result.stderr, result.stderr
+    assert "add --table" not in result.stderr, result.stderr
+
+
+def test_the_one_table_both_scans_hold_may_still_be_named() -> None:
+    _scan_of("old.json", "a")
+    _scan_of("new.json", "a")
+    assert _diff("--table", "a").exit_code == 0

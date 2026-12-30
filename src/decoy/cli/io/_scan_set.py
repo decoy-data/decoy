@@ -146,6 +146,8 @@ def select_pair(
             raise ScanSetFormatError(_text.no_shared_table(), way_out=_text.other_pair())
         if table not in shared:
             raise ScanSetFormatError(_text.choose_shared_table(), way_out=_text.add_table_flag())
+    elif table is not None and all(len(names) == 1 for names in held) and held != [[table]] * 2:
+        raise ScanSetFormatError(_text.one_table_each(), way_out=_text.leave_out_table())
     return select_table(old, table), select_table(new, table)
 
 

@@ -84,6 +84,20 @@ def choose_shared_table() -> SafeText:
     )
 
 
+def one_table_each() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText", SafeText.const("each scan holds one table, so they compare as they are")
+    )
+
+
+def leave_out_table() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast("SafeText", SafeText.const("leave out --table"))
+
+
 def several_tables(names: Sequence[str]) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
