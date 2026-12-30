@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 import typer
 import yaml
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
 
@@ -44,7 +44,7 @@ def _pipeline(folder: Path, *, generate: bool = False) -> None:
     (folder / "p.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
 
 
-def _decoy(*args: str) -> Any:
+def _decoy(*args: str) -> Result:
     return CliRunner().invoke(app, list(args))
 
 
