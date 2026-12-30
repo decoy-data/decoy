@@ -48,8 +48,8 @@ _held_back = False  # whether the first signal is waiting for them
 _reports: list[Callable[[], object]] | None = None  # what `handled` writes at its end
 _finishing = False  # a delivery has begun: a first stop is recorded and not raised
 _writing = False  # only the report is left: after a stop the signals go back to the system
-_held_further = 0  # further signals while a delivery is held
-_relay: Callable[[int], None] | None = None  # tells a child being waited for of further signals
+_held_further = 0  # further signals while a delivery is held or a child is waited for
+_waited_for: subprocess.Popen[str] | None = None  # the child of `run --all` that was told to stop
 
 
 def received() -> int | None:
@@ -164,18 +164,29 @@ def _on_signal(signum: int, _frame: FrameType | None) -> None:
             _held_back = True
             return
         raise KeyboardInterrupt
-    if _relay is not None:
-        _relay(signum)
-    if _finishing and not _writing:
+    child = _waited_for
+    if child is not None or (_finishing and not _writing):
         _held_further += 1
         if _held_further >= _FORCING:
-            os._exit(128 + _received)
-        with contextlib.suppress(OSError):
-            os.write(2, _FINISHING)  # unbuffered: safe inside a handler
+            _end_now(child, 128 + _received)
+        if child is not None:
+            _pass_on(child, signum)  # the child says what it is doing
+        else:
+            with contextlib.suppress(OSError):
+                os.write(2, _FINISHING)  # unbuffered: safe inside a handler
     elif signum == signal.SIGINT:
         _further_ctrl_c += 1
         if _further_ctrl_c >= _FORCING:
             os._exit(128 + signum)
+
+
+def _end_now(child: subprocess.Popen[str] | None, status: int) -> None:
+    """End this process at once, and first the child it waits for."""
+    if child is not None:
+        child.kill()
+        with contextlib.suppress(OSError):
+            os.waitpid(child.pid, 0)  # not `child.wait`: the interrupted wait may hold its lock
+    os._exit(status)
 
 
 def _is_default(handler: object, default: object) -> bool:
@@ -253,16 +264,16 @@ def _pass_on(child: subprocess.Popen[str], signum: int) -> None:
 
 
 def _end_child(child: subprocess.Popen[str]) -> None:
-    global _relay
+    global _waited_for
     if sys.platform == "win32":
         child.kill()
         return
-    _relay = partial(_pass_on, child)
+    _waited_for = child
     try:
-        _relay(_received or signal.SIGINT)
+        _pass_on(child, _received or signal.SIGINT)
         child.communicate(timeout=_CHILD_WAIT_S)
     except subprocess.TimeoutExpired:
         child.kill()
         child.communicate()
     finally:
-        _relay = None
+        _waited_for = None

@@ -32,7 +32,21 @@ def _vaulted(project: Project) -> None:
     path = project.root / "pipelines" / "p" / "pipeline.yaml"
     text = path.read_text(encoding="utf-8")
     path.write_text(
-        text.replace("strategy: redact}", "strategy: redact, vault: true}"), encoding="utf-8"
+        text.replace("strategy: redact}", "strategy: redact, vault: true, namespace: n}"),
+        encoding="utf-8",
+    )
+
+
+def _generating(project: Project) -> None:
+    folder = project.root / "pipelines" / "made"
+    folder.mkdir(parents=True)
+    (folder / "pipeline.yaml").write_text(
+        "version: 2\n"
+        "global_settings: {mask_secret_ref: 'env:QA_SECRET'}\n"
+        "tables:\n"
+        "  - {name: t, row_count: 5, columns: [{name: a, strategy: sequence}]}\n"
+        "targets: {t: {type: file, format: csv, path: t.csv}}\n",
+        encoding="utf-8",
     )
 
 
@@ -129,7 +143,7 @@ def test_run_all_waits_a_bounded_time_for_a_stopped_child(project, cli) -> None:
 @pytest.mark.parametrize(
     ("args", "swallow_at"),
     [
-        (["run", "p", "--rows", "2"], "decoy.cli.run._flow:_note_leftover_scratch"),
+        (["run", "made", "--rows", "2"], "decoy.cli.run._flow:_note_leftover_scratch"),
         (["run", "--all"], "decoy.cli.project._run_all:_project_or_fail"),
     ],
     ids=["rows", "run-all"],
@@ -137,6 +151,8 @@ def test_run_all_waits_a_bounded_time_for_a_stopped_child(project, cli) -> None:
 def test_a_swallowed_stop_starts_no_engine_call_and_no_child(
     project, cli, args, swallow_at
 ) -> None:
+    if "--rows" in args:
+        _generating(project)
     started = project.root / "home" / "started"
     called = "decoy_engine:run_pipeline" if "--rows" in args else "subprocess:Popen"
     holds = [
