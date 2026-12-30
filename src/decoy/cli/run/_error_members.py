@@ -110,11 +110,11 @@ def notify_member(results: Sequence[Mapping[str, Any]]) -> list[ErrorContext]:
 
     The target host is left out: it is part of the URL or address the user typed.
     """
-    return [
-        error_context(
-            kind=_word(r, "kind"),
-            delivered=r.get("delivered") is True,
-            **({"reason": _word(r, "reason")} if "reason" in r else {}),
-        )
-        for r in results
-    ]
+    return [_notify_entry(r) for r in results]
+
+
+def _notify_entry(result: Mapping[str, Any]) -> ErrorContext:
+    kind, delivered = _word(result, "kind"), result.get("delivered") is True
+    if "reason" not in result:
+        return error_context(kind=kind, delivered=delivered)
+    return error_context(kind=kind, delivered=delivered, reason=_word(result, "reason"))

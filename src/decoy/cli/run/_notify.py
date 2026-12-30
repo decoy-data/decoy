@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING, Any
 import typer
 
 from decoy._env_flags import env_int, whole_number_problem
-from decoy._safe_messages import SafeMessageError, SinkMissError, message_of
-from decoy._safe_slots import token_slot
+from decoy._safe_messages import SafeMessageError, SinkMissError, engine_record, message_of
+from decoy._safe_slots import is_decoy_class, token_slot
 from decoy.cli.extras import MissingExtraError, translate_missing_extra
 from decoy.cli.run._context import Disclosure, RunContext, UsageRefusal
 from decoy.safe_url import display_location
@@ -117,16 +117,16 @@ def run_reason(exc: BaseException) -> tuple[str, str]:
     from decoy_engine.progress import safe_registered_code
 
     from decoy.cli.gate import PreRunCheckError
-    from decoy.cli.run._error_text import failure_reason
 
-    record = failure_reason(exc, exc).record  # type: ignore[arg-type]
-    if record is not None:
-        code = "".join(record.code)
-        return code, f"{record.namespace}.{code}"
-    own = getattr(exc, "code", None)
+    record = engine_record(exc)
+    own = None
     if isinstance(exc, PreRunCheckError):
-        own = safe_registered_code(own or exc.summary_code)
-    code = "".join(own) if is_reason_code(own) else str(reasons.decoy.UNEXPECTED_ERROR)
+        own = safe_registered_code(exc.code or exc.summary_code)
+    elif is_decoy_class(type(exc)):
+        own = getattr(exc, "code", None)
+    code = "".join(own) if is_reason_code(own) else "".join(record.code)
+    if code == record.code:
+        return code, f"{record.namespace}.{code}"
     known = reasons.lookup(code)
     if not known:
         return code, f"decoy.{reasons.decoy.UNREGISTERED_REASON}"

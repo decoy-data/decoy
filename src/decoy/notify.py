@@ -102,10 +102,14 @@ _REASON_CODES: dict[str, str] = {
 _UNENCRYPTED = "sent over an unencrypted connection"
 
 # How to give each kind its secret, for the refusal of a secret in the address.
-_SECRET_HINTS: dict[str, str] = {
-    "webhook": "To let the receiver check the sender, set DECOY_NOTIFY_WEBHOOK_SECRET: "
-    "Decoy signs each body with it.",
-    "slack": "Give the incoming webhook URL as Slack shows it: its token is in the path.",
+_SECRET_HINTS: dict[str, SafeText] = {
+    "webhook": SafeText.const(
+        "To let the receiver check the sender, set DECOY_NOTIFY_WEBHOOK_SECRET: "
+        "Decoy signs each body with it."
+    ),
+    "slack": SafeText.const(
+        "Give the incoming webhook URL as Slack shows it: its token is in the path."
+    ),
 }
 
 
@@ -213,7 +217,7 @@ def parse_notify_spec(spec: str) -> NotifyChannel:
                     "cannot be read. Give the URL without it. {hint}",
                     texts={
                         "kind": token_text(kind),
-                        "hint": SafeText.const(_SECRET_HINTS[kind]),
+                        "hint": _SECRET_HINTS[kind],
                     },
                 ),
                 code="notify_url_credentials_refused",
@@ -426,6 +430,35 @@ def send_slack(url: str, event: dict[str, Any]) -> tuple[bool, str | None]:
         return False, "unreachable"
 
 
+def _mail_message(to_addr: str, from_addr: str, event: dict[str, Any]) -> MIMEText:
+    sev = str(event.get("severity", "info")).upper()
+    subject = f"[Decoy / {sev}] {event.get('kind', 'run')}"
+    lines = [
+        str(event.get("detail", "A decoy run notification fired.")),
+        "",
+        f"Status: {event.get('status', '')}",
+    ]
+    if event.get("config"):
+        lines.append(f"Config: {event['config']}")
+    if event.get("row_count") is not None:
+        lines.append(f"Rows: {event['row_count']}")
+    msg = MIMEText("\n".join(lines), "plain")
+    msg["Subject"] = subject
+    msg["From"] = from_addr
+    msg["To"] = to_addr
+    return msg
+
+
+def _start_tls(server, context: ssl.SSLContext | None) -> bool:
+    """Switch `server` to TLS where it offers STARTTLS. Whether the connection is now encrypted."""
+    server.ehlo()
+    if not server.has_extn("starttls"):
+        return False
+    server.starttls(context=context)  # raises unless the server switched to TLS
+    server.ehlo()
+    return True
+
+
 def send_email(
     to_addr: str,
     event: dict[str, Any],
@@ -451,22 +484,7 @@ def send_email(
     if smtp is None or not smtp.configured:
         return False, "email not configured (set DECOY_NOTIFY_SMTP_HOST / DECOY_NOTIFY_SMTP_FROM)"
 
-    sev = str(event.get("severity", "info")).upper()
-    subject = f"[Decoy / {sev}] {event.get('kind', 'run')}"
-    lines = [
-        str(event.get("detail", "A decoy run notification fired.")),
-        "",
-        f"Status: {event.get('status', '')}",
-    ]
-    if event.get("config"):
-        lines.append(f"Config: {event['config']}")
-    if event.get("row_count") is not None:
-        lines.append(f"Rows: {event['row_count']}")
-    msg = MIMEText("\n".join(lines), "plain")
-    msg["Subject"] = subject
-    msg["From"] = smtp.from_addr
-    msg["To"] = to_addr
-
+    msg = _mail_message(to_addr, str(smtp.from_addr), event)
     login = (smtp.user, smtp.password) if smtp.user and smtp.password else None
     implicit = smtp.port == _IMPLICIT_TLS_PORT
     try:
@@ -478,13 +496,7 @@ def send_email(
             else smtplib.SMTP(smtp.host, smtp.port, timeout=10)
         )
         with connection as server:
-            encrypted = implicit
-            if not implicit:
-                server.ehlo()
-                if server.has_extn("starttls"):
-                    server.starttls(context=context)  # raises unless the server switched to TLS
-                    server.ehlo()
-                    encrypted = True
+            encrypted = implicit or _start_tls(server, context)
             if login:
                 if not encrypted:
                     return False, _NEEDS_ENCRYPTION
