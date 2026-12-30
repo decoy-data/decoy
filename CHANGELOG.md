@@ -37,7 +37,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
     |---|---|---|---|
     | succeeded | `ok` | `succeeded` | 0 |
     | has findings, or a check blocked it | `findings` | `findings` | 4 |
-    | failed or was refused | `error` | `failed`, or `partially_delivered` for a best-effort delivery | 1, 2, 3 or 5 |
+    | failed or was refused | `error` | `failed` | 1, 2, 3 or 5 |
     | was stopped | `cancelled` | `cancelled` | 130, or the signal's |
 
   - A failed `run --json` has the `code` member where the failure has one: the code of its first finding, of its error or of its reason record, such as `run_cancelled` or `fpe_unencryptable_value`.
