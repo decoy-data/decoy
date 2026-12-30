@@ -73,7 +73,15 @@ def parse_flags(values: Iterable[str]) -> list[DuckDBFlag]:
     A relative path is read from the current folder, like every path typed on the command line.
     It is resolved here, once, so whatever looks at the database looks at the same one."""
     parsed = (parse_flag(v) for v in values)
-    return [DuckDBFlag(table, Path(typed).resolve()) for table, typed in parsed]
+    return [DuckDBFlag(table, _resolved(typed)) for table, typed in parsed]
+
+
+def _resolved(typed: str) -> Path:
+    try:
+        return Path(typed).resolve()
+    except (OSError, RuntimeError):  # a symlink loop raises `RuntimeError` before Python 3.13
+        pass
+    raise DuckDBSourceError(_text_unresolvable())
 
 
 def parse_flag(value: str) -> tuple[str, str]:
@@ -165,6 +173,12 @@ def acquire_relation(db_path: Path, relation: str, dest_dir: Path | None) -> Pat
 
 
 # --- the fixed text of each refusal, as typed text ------------------------------------
+
+
+def _text_unresolvable() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast("SafeText", SafeText.const("--duckdb-source: the database path cannot be resolved"))
 
 
 def _text_expected_table_eq_path() -> SafeText:

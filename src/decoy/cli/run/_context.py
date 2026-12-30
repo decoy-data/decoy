@@ -232,11 +232,11 @@ def library_label(config: Path, *, restricted: bool) -> LabelResolution:
         )
 
 
-def _duckdb_flag(value: str) -> DuckDBFlag | None:
+def _duckdb_flag(value: str) -> DuckDBFlag | DuckDBSourceError:
     try:
         (flag,) = parse_flags([value])
-    except DuckDBSourceError:
-        return None
+    except DuckDBSourceError as refusal:
+        return refusal
     return flag
 
 
@@ -351,7 +351,7 @@ class RunContext:
     _ev_engine_warnings: tuple = field(init=False, default=())
     # The library's `StoreOutcome` for this run's evidence record; None until stored or skipped.
     library_outcome: Any = field(init=False, default=None)
-    _duckdb: tuple[Any, ...] = field(init=False, default=())  # parsed once; None: did not parse
+    _duckdb: tuple[Any, ...] = field(init=False, default=())  # parsed once: flag or refusal
     # The library root this run resolved, once (`library_choice`); None until first asked.
     _library: Any = field(init=False, default=None)
     # Row count for the --notify event; unconditional (unlike _ev_row_counts,
@@ -414,10 +414,10 @@ class RunContext:
         self._duckdb = tuple(_duckdb_flag(value) for value in self.duckdb_source)
 
     def duckdb_flags(self) -> list[DuckDBFlag]:
-        """Every `--duckdb-source` flag; a flag that does not parse refuses here."""
-        for value, flag in zip(self.duckdb_source, self._duckdb, strict=True):
-            if flag is None:
-                parse_flags([value])
+        """Every `--duckdb-source` flag; the first that did not parse or resolve refuses here."""
+        for flag in self._duckdb:
+            if isinstance(flag, DuckDBSourceError):
+                raise flag
         return list(self._duckdb)
 
     def add_cli_warning(self, code: str, message: str, **at: str) -> None:
@@ -491,7 +491,7 @@ def output_placement(ctx: RunContext) -> OutputPlacement:
         if path is not None
     )
     # A good entry stays protected beside a bad one, whose refusal still writes a result document.
-    databases = [flag.database for flag in ctx._duckdb if flag is not None]
+    databases = [flag.database for flag in ctx._duckdb if isinstance(flag, DuckDBFlag)]
     library = library_choice(ctx).root
     if ctx._sample_dir is not None:
         # Judged on the scratch folder, kept after a discard so a late `--result` check agrees.
