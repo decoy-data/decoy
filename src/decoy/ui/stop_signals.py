@@ -41,6 +41,7 @@ _deferring = 0  # how many clean-ups are running, in the main thread
 _held_back = False  # whether the first signal is waiting for them
 _reports: list[Callable[[], object]] | None = None  # what `handled` writes at its end
 _finishing = False  # a delivery has begun: a first stop is recorded and not raised
+_writing = False  # only the report is left: after a stop the signals go back to the system
 
 
 def received() -> int | None:
@@ -60,6 +61,21 @@ def finish_command() -> None:
     finishes and reports, so its report is what is on disk; `handled` still exits by the signal."""
     global _finishing
     _finishing = True
+
+
+def writing_report() -> None:
+    """Call when nothing but telling the outcome is left to do. From a stop on, a further signal
+    then ends a process that blocks on its output or on a notification."""
+    global _writing
+    _writing = True
+    if _received is not None:
+        _give_back()
+
+
+def _give_back() -> None:
+    for signum in _defaults():
+        if signal.getsignal(signum) == _on_signal:
+            signal.signal(signum, signal.SIG_DFL)
 
 
 def raise_if_stopped() -> None:
@@ -122,6 +138,8 @@ def _on_signal(signum: int, _frame: FrameType | None) -> None:
     if _received is None:
         _received = signum
         if _finishing:
+            if _writing:
+                _give_back()
             return
         if _deferring:
             _held_back = True
@@ -156,11 +174,12 @@ def handled() -> Iterator[None]:
     A process that got one exits with 128 plus the first signal, however the command ended, so a
     stopped run is never 0. The default actions come back first and the report is written after,
     so whoever flushes the streams outside this scope can be ended too."""
-    global _received, _further_ctrl_c, _held_back, _reports, _finishing
+    global _received, _further_ctrl_c, _held_back, _reports, _finishing, _writing
     if threading.current_thread() is not threading.main_thread():
         yield
         return
-    _received, _further_ctrl_c, _held_back, _finishing = None, 0, False, False
+    _received, _further_ctrl_c, _held_back = None, 0, False
+    _finishing = _writing = False
     reports = _reports = []
     replaced = {s: h for s, h in _defaults().items() if _is_default(signal.getsignal(s), h)}
     for signum in replaced:

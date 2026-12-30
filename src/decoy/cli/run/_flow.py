@@ -337,6 +337,7 @@ def _phases(ctx: RunContext) -> None:
         _evidence.write_evidence(ctx, disclosure)
         _render.commit_latest(ctx)
 
+    stop_signals.writing_report()  # the outputs and their records are in place
     ctx.notify_results = _dispatch_run_notifications(
         ctx.notify_channels,
         notify_on=ctx.notify_on.value,
