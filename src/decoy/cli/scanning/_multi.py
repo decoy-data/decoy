@@ -38,6 +38,7 @@ from decoy.cli.scanning._engine_call import (
     scan_descriptors,
 )
 from decoy.cli.scanning._layout import _check_layout_columns, _parse_layout
+from decoy.cli.scanning._names import split_names
 from decoy.cli.scanning._save import ScanSaveRequest
 from decoy.cli.scanning._separator import warn_separators
 from decoy.cli.usage import is_stdout_output
@@ -228,15 +229,6 @@ def is_fixed_width_path(path: Path) -> bool:
     return path.suffix.lower() in _FIXED_WIDTH_EXTENSIONS
 
 
-def _split_names(raw: str | Sequence[str], spelling: ScanSpelling) -> list[str]:
-    names = [n.strip() for n in (raw.split(",") if isinstance(raw, str) else raw)]
-    if any(not n for n in names):
-        raise ScanUsageError(_scan_text.names_empty(spelling.api))
-    if len(set(names)) != len(names):
-        raise ScanUsageError(_scan_text.names_repeat(spelling.api))
-    return names
-
-
 def _check_header_flags(
     paths: Sequence[Locator],
     kinds: Sequence[str],
@@ -300,7 +292,7 @@ def resolve_sources(
             raise ScanUsageError(*_scan_text.table_collision())
         shown[name] = p
     kinds = [_kind(p, fmt) for p in locs]
-    names = _split_names(column_names, spelling) if column_names is not None else None
+    names = split_names(column_names, spelling.api) if column_names is not None else None
     _check_header_flags(locs, kinds, has_header, names, spelling)
     layout_columns = _layout_columns(place, spelling) if "fixed_width" in kinds else None
     sources: dict[str, dict[str, Any]] = {}
