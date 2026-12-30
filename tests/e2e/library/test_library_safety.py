@@ -145,6 +145,27 @@ def test_export_sends_nothing_into_a_named_pipe(project: Path) -> None:
         os.close(reader)
 
 
+@pytest.mark.parametrize("change", ["notes-added", "record-gone", "line-altered"])
+def test_export_replaces_only_a_whole_export(project: Path, change: str) -> None:
+    _run()
+    target = project / "e.jsonl"
+    assert _export(target).exit_code == 0
+    lines = target.read_bytes().splitlines(keepends=True)
+    if change == "notes-added":
+        lines.append(b"my notes\n")
+    elif change == "record-gone":
+        lines.pop()
+    else:
+        lines[-1] = lines[-1].replace(b'"created_at":"2', b'"created_at":"1')
+    target.write_bytes(b"".join(lines))
+    before = target.read_bytes()
+
+    result = _export(target)
+
+    assert result.exit_code != 0, result.output
+    assert target.read_bytes() == before
+
+
 def test_export_creates_a_new_file_once(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from decoy.cli.library import _fs
 
@@ -430,6 +451,88 @@ def test_fsck_is_clean_right_after_a_sample(project: Path, flags) -> None:
     assert [p for p in scratch.rglob("*") if p.is_file() and p.stat().st_mode & 0o077] == []
     result = _fsck()
     assert result.exit_code == EXIT_OK, result.output
+
+
+def _library(project: Path):
+    from decoy.cli.library import open_library, resolve_project_root
+
+    return open_library(resolve_project_root(project).path)
+
+
+@pytest.mark.parametrize("name", ["busy", "0" * 32])
+def test_a_kept_folder_needs_a_name_recovery_knows(project: Path, name: str) -> None:
+    library = _library(project)
+    before = sorted(str(p) for p in (project / ".decoy").rglob("*"))
+
+    with pytest.raises(ValueError), library.scratch("sample", name, ttl=timedelta(hours=1)):
+        pass
+
+    assert sorted(str(p) for p in (project / ".decoy").rglob("*")) == before
+
+
+@pytest.mark.parametrize("name", ["sample-" + "0" * 32, "mine-kept"])
+def test_an_older_folder_with_another_name_stays_and_fsck_names_it(
+    project: Path, name: str
+) -> None:
+    _run("--sample", "2")
+    other = project / ".decoy" / "scratch" / name
+    other.mkdir(mode=0o700)
+    (other / "expires-at").write_text(PAST, encoding="ascii")
+    _age(other)
+
+    _run()
+
+    assert other.exists()
+    assert f"warning scratch_kept scratch/{name}" in _fsck().output
+
+
+@owner_only
+def test_a_walk_that_cannot_read_everything_gives_no_age(project: Path) -> None:
+    _run("--sample", "2")
+    [folder] = sorted((project / ".decoy" / "scratch").iterdir())
+    (folder / "expires-at").unlink()
+    hidden = folder / "sub"
+    hidden.mkdir()
+    _age(folder)
+    hidden.chmod(0)
+
+    result = _run()
+
+    hidden.chmod(0o700)
+    assert folder.exists() and list(folder.glob("*.csv"))
+    assert "expiry cannot be read" in " ".join(result.output.split())
+
+
+@owner_only
+def test_a_scratch_root_that_cannot_be_listed_is_said_once(project: Path) -> None:
+    _run("--sample", "2")
+    scratch = project / ".decoy" / "scratch"
+    scratch.chmod(0)
+
+    result = _run()
+    checked = _fsck()
+
+    scratch.chmod(0o700)
+    said = " ".join(result.output.split())
+    assert said.count("scratch/ cannot be listed") == 1, result.output
+    assert "warning scratch_kept scratch" in checked.output, checked.output
+
+
+def test_a_folder_that_is_already_there_is_refused_and_left(project: Path) -> None:
+    from decoy.cli.library import LibraryError
+
+    library = _library(project)
+    name = str(uuid.uuid4())
+    with library.scratch("sample", name, ttl=timedelta(hours=1)) as first:
+        first.write("rows.csv", b"a\n")
+
+    with (
+        pytest.raises(LibraryError),
+        library.scratch("sample", name, ttl=timedelta(hours=1)),
+    ):
+        pass
+
+    assert (first.path / "rows.csv").read_bytes() == b"a\n"
 
 
 # -- fsck --------------------------------------------------------------------------------------

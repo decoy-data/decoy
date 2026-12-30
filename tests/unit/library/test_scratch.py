@@ -21,6 +21,9 @@ from tests.unit.library._helpers import INVOCATION
 from decoy.cli.io import DECOY_DIR
 from decoy.cli.library import LibraryError, _scratch, open_library
 
+OTHER = "7a1f2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d"
+
+
 posix_only = pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
 
 
@@ -277,7 +280,7 @@ def test_sweep_removes_only_the_expired_kept_allocations(root: Path) -> None:
     library = open_library(root, probe=_local)
     with library.scratch("scan-detail", INVOCATION, ttl=timedelta(hours=24)) as kept:
         pass
-    with library.scratch("sample", "b" * 32, ttl=timedelta(hours=1)) as soon:
+    with library.scratch("sample", OTHER, ttl=timedelta(hours=1)) as soon:
         pass
     staging_dir = root / "scratch" / "staging-x"
     staging_dir.mkdir()
