@@ -31,7 +31,7 @@ from decoy.cli.run._context import (
     library_choice,
     library_label,
 )
-from decoy.cli.run._outputs import set_aside
+from decoy.cli.run._outputs import quarantine_place
 from decoy.ui.output import OutputMode
 from decoy.ui.theme import warn
 
@@ -65,20 +65,20 @@ def _attempt_name(ctx: RunContext, final: Path, role: str) -> Path:
 
 
 def _quarantine_warnings(ctx: RunContext, *, staged: bool) -> list[dict]:
-    """The manifest's `rows_quarantined` entries. A manifest written `staged` goes live only
-    with a delivered run, and so does the file it names."""
+    """The manifest's `rows_quarantined` entries. A manifest written `staged` is written before
+    the delivery is known, so it holds the counts and no file."""
+    tables = ctx._ev_row_counts or {}
     root = _marked_project_root(ctx.config)
 
     def written(path: Path) -> str:
         inside = root is not None and root.resolve() in path.resolve().parents
         return path.resolve().relative_to(root.resolve()).as_posix() if inside else str(path)
 
-    names = sorted(ctx._ev_row_counts or {})
-    return [
-        quarantine_warning(names.index(one.table), one.name, one.rows, one.file, one.path)
-        for one in set_aside(ctx, Disclosure.ORDINARY, written, delivering=staged)
-        if one.table in names
-    ]
+    counted = {t: n for t, n in ctx._set_aside.items() if t in tables}
+    place = None
+    if counted and not staged:
+        place = quarantine_place(ctx, Disclosure.ORDINARY, written)
+    return [quarantine_warning(list(tables), t, n, place) for t, n in counted.items()]
 
 
 def _manifest(ctx: RunContext, staged_file: Callable[[str], Path] | None) -> dict | None:

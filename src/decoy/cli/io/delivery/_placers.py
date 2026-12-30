@@ -8,20 +8,18 @@ spill into (`spill_dir`), a fact of the stage kind.
 from __future__ import annotations
 
 import contextlib
-import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 from decoy import _atomic, _atomic_batch
-from decoy.cli.io._batch import BatchOutcome, BatchStage, publish_one
+from decoy.cli.io._batch import BatchStage, publish_one
 from decoy.cli.io._layout import RunLayout
 
 if TYPE_CHECKING:
     from decoy_engine.publication import DeliveryStage, StagedMember
     from decoy_engine.safe_output import SafeText
 
-    from decoy.cli.io.delivery._quarantine import FileFate
     from decoy.cli.io.delivery._report_destination import ReportDestination
 
 
@@ -47,7 +45,6 @@ class Direct:
         self._layout = layout
         self._quarantine: _atomic_batch.StagedTarget | None = None
         self._settled = False
-        self.quarantine_fate: FileFate | None = None  # what this writer did with the rows
         self._tables: list[tuple[str, _atomic_batch.StagedTarget]] = []
 
     def place(self, table: str, raw: str) -> Path:
@@ -73,7 +70,6 @@ class Direct:
         BatchStage.make_folder(final.parent)
         stage, created = _atomic_batch.create_stage(final)
         self._quarantine = _atomic_batch.StagedTarget(final, stage, created, private=True)
-        self.quarantine_fate = "uncertain"
         return str(stage)
 
     def stage_table(self, name: str, final: Path) -> Path:
@@ -103,24 +99,14 @@ class Direct:
         write leaves nothing behind."""
         target, self._quarantine = self._quarantine, None
         if target is not None and self._settled:
-            outcome = BatchOutcome()
-            try:
-                publish_one(target, outcome)
-            finally:
-                if outcome.committed:
-                    self.quarantine_fate = "published"
+            publish_one(target)
         elif target is not None:
-            self._discard(target)
+            self._drop(target)
 
     def drop_quarantine(self) -> None:
         target, self._quarantine = self._quarantine, None
         if target is not None:
-            self._discard(target)
-
-    def _discard(self, target: _atomic_batch.StagedTarget) -> None:
-        self._drop(target)
-        if not os.path.lexists(target.staged):
-            self.quarantine_fate = "discarded"
+            self._drop(target)
 
     def abort(self) -> None:
         """A refused or failed run: staged tables and rows are removed, nothing reaches the folder."""

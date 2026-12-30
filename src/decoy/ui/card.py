@@ -79,13 +79,8 @@ def render_table_lines(state: OutputState, table_records: list[dict[str, Any]]) 
         aside = rec.get("quarantined_rows")
         if aside:
             noun = "row" if aside == 1 else "rows"
-            path, fate = rec.get("quarantine_file"), rec.get("quarantine_file_state")
-            said = {
-                "published": str(path or "the quarantine file is in the run folder"),
-                "discarded": "the quarantine file was not kept",
-                "uncertain": f"the quarantine file may exist{f': {path}' if path else ''}",
-            }[str(fate)]
-            lines.append(f"    {aside} {noun} set aside: {said}")
+            path = rec.get("quarantine_file")
+            lines.append(f"    {aside} {noun} set aside{f': {path}' if path else ''}")
         # Names and paths come from the config: print them as plain text, never folded.
         for line in lines:
             state.console.print(line, markup=False, highlight=False, soft_wrap=True)

@@ -119,40 +119,20 @@ def _effective_columns(
     return out
 
 
-def compared_passthrough(
-    source: Mapping[str, Sequence[object]],
-    masked: Mapping[str, Sequence[object]],
-    table: str,
-    config: Mapping[str, Any],
-) -> set[str]:
-    """The `passthrough` columns this check did compare: a foreign key child under the strategy
-    of its parent, in files whose rows line up."""
-    columns = next(
-        (t.get("columns") or [] for t in config.get("tables") or [] if t.get("name") == table), []
-    )
-    own = {c["name"] for c in columns if c.get("strategy") == "passthrough"}
-    return {
-        name
-        for name, *_ in _effective_columns(config, table)
-        if name in own
-        and name in source
-        and name in masked
-        and len(source[name]) == len(masked[name])
-    }
-
-
 def source_identity_findings(
     source: Mapping[str, Sequence[object]],
     masked: Mapping[str, Sequence[object]],
     table: str,
     config: Mapping[str, Any],
     reported: Sequence[Mapping[str, Any]],
+    compared_columns: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Report entries (the engine's residual finding shape) for `table`.
 
     `source` and `masked` map each column of the two files to its cells, read as text. Only a
     registered strategy name reaches a finding. When the rows do not line up, which the policy
-    check reports, only an unconditional `redact` column is checked, by value."""
+    check reports, only an unconditional `redact` column is checked, by value. Each column
+    whose cells were really compared is added to `compared_columns`."""
     from decoy_engine.verification.postmask import ResidualPIIFinding
 
     findings: list[dict[str, Any]] = []
@@ -166,6 +146,8 @@ def source_identity_findings(
             compared, same = _surviving(source[name], masked[name], written)
         else:
             continue
+        if compared and compared_columns is not None:
+            compared_columns.add(name)
         if not same:
             continue
         severity: Literal["fail", "warning"] = "fail" if certain else "warning"

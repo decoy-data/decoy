@@ -22,9 +22,9 @@ from decoy.cli.run._outputs import (
     output_withheld,
     outputs_in_folder,
     published_members,
+    quarantine_place,
     restricted_entry,
     restricted_table_name,
-    set_aside,
 )
 from decoy.cli.run._pre_scan import PreScanVerdictView, block_written, pre_scan_member
 from decoy.cli.run._prepare import _has_kind
@@ -121,20 +121,18 @@ def _where_written(ctx: RunContext, disclosure: Disclosure) -> dict:
 
 
 def _with_set_aside(ctx: RunContext, disclosure: Disclosure, records: list[dict]) -> list[dict]:
-    """`records` with what the quarantine took from each table. Unchanged when it took none."""
+    """`records` with the rows each table set aside, and the file where it may be named."""
+    if not ctx._set_aside:
+        return records
 
     def written(path: Path) -> str:
         return str(path) if ctx.state.mode is OutputMode.json else shown_path(path.resolve())
 
-    aside = {one.table: one for one in set_aside(ctx, disclosure, written)}
+    place = quarantine_place(ctx, disclosure, written)
+    named = {} if place is None else {"quarantine_file": place}
     return [
-        {
-            **r,
-            "quarantined_rows": aside[r["name"]].rows,
-            "quarantine_file": aside[r["name"]].path,
-            "quarantine_file_state": aside[r["name"]].file,
-        }
-        if r["name"] in aside
+        {**r, "quarantined_rows": ctx._set_aside[r["name"]], **named}
+        if r["name"] in ctx._set_aside
         else r
         for r in records
     ]

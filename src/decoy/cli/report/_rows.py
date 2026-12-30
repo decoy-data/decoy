@@ -6,9 +6,7 @@ from collections.abc import Collection
 from typing import Any
 
 _NOT_COMPARED = "strategy 'passthrough': not compared with the source."
-_COMPARED_CHILD = (
-    "strategy 'passthrough' on a foreign key child: compared under the parent's strategy."
-)
+_COMPARED = "strategy 'passthrough': compared with the source by another check."
 
 
 def note_rows(
@@ -27,7 +25,7 @@ def note_rows(
         if finding.get("strategy") != "passthrough":
             continue
         if finding.get("column") in compared:
-            finding["message"] = _COMPARED_CHILD
+            finding["message"] = _COMPARED
         elif finding.get("severity") == "info":
             finding["message"] = _NOT_COMPARED
             report["pass_count"] = int(report.get("pass_count") or 0) - 1  # nothing was passed

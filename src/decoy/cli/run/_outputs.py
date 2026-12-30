@@ -9,9 +9,9 @@ component are the run's own, by its exact path.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import Any, Protocol
 
 from decoy import operands
 from decoy._display import WITHHELD
@@ -21,7 +21,6 @@ from decoy.cli.io import Ledger, PublishedOutput
 from decoy.cli.run._context import (
     Disclosure,
     RunContext,
-    outputs_shown,
     sample_discarded,
     shown_published,
 )
@@ -143,16 +142,51 @@ def restricted_entry(ctx: RunContext, table: str, path: "os.PathLike[str] | str"
     return rendered_context(typed_record(restricted_output(ctx, table, path)))
 
 
-@dataclass(frozen=True)
-class SetAside:
-    """One table's quarantine record as a document takes it: `table` joins it to the run's own
-    tables, every other member is already through the display rule."""
+class _Finished(Protocol):
+    """The part of the engine's result that names the rows set aside."""
 
-    table: str
-    name: str
-    rows: int
-    file: str
-    path: str | None
+    @property
+    def quality_metrics(self) -> Mapping[str, Any]: ...
+    @property
+    def row_errors(self) -> tuple: ...
+
+
+def rows_set_aside(config: Mapping[str, Any], execution: _Finished) -> dict[str, int]:
+    """Rows the quarantine took from each table, each row once; empty when it took none.
+
+    The engine reports one total (`quality_metrics["quarantine"]`), so the count per table is
+    made here, in one place, from the records its own removal is made from. It mirrors
+    `decoy_engine.quarantine._normalize_worklist` and `compute_quarantine` (trigger filter, one
+    count per table and row) as `execution._pipeline_finalize` and `execution._sequential` call
+    them. It goes when the engine exports the per-table counts."""
+    metrics = execution.quality_metrics
+    if not (metrics.get("quarantine") or {}).get("total_quarantined"):
+        return {}
+    triggers = config["quarantine"].get("triggers") or []
+    rows: dict[str, set[int]] = {}
+    for error in execution.row_errors:
+        if error.trigger in triggers:
+            rows.setdefault(error.table, set()).add(error.row_index)
+    if "validation_fail" in triggers:
+        report = (metrics.get("validation") or {}).get("validators") or {}
+        for finding in report.get("findings") or ():
+            rows.setdefault(finding["table"], set()).update(finding["failing_row_indices"])
+    return {table: len(found) for table, found in rows.items() if found}
+
+
+def quarantine_place(
+    ctx: RunContext, disclosure: Disclosure, written: Callable[[Path], str]
+) -> str | None:
+    """Where the quarantine file is, only for a run whose delivery has fully succeeded; else
+    None. `written` spells the path of an ordinary document; a restricted one names it below
+    its folder. The path goes through the display rule here."""
+    sink = ctx._sink
+    if sink is None or not sink.confirmed or sink.withheld or sample_discarded(ctx):
+        return None
+    raw = ctx.config_dict["quarantine"]["output_path"]
+    path = Path(raw) if ctx.layout is None else ctx.layout.place_target(raw)
+    text = written(path) if disclosure is Disclosure.ORDINARY else _below(ctx, path)
+    return text if path_text(text) is not None else WITHHELD
 
 
 def _below(ctx: RunContext, path: Path) -> str:
@@ -160,49 +194,6 @@ def _below(ctx: RunContext, path: Path) -> str:
     folder = ctx.layout.output_dir() if ctx.layout is not None else None
     resolved, base = path.resolve(), (folder or ctx.config.parent).resolve()
     return resolved.relative_to(base).as_posix() if base in resolved.parents else resolved.name
-
-
-def set_aside(
-    ctx: RunContext,
-    disclosure: Disclosure,
-    written: Callable[[Path], str] = str,
-    *,
-    delivering: bool = False,
-) -> list[SetAside]:
-    """The sink's quarantine records, the one place their names and paths are shown. `written`
-    spells a path of an ordinary document; a restricted one names it below its folder. The path
-    follows the rule of the table paths: none for an unconfirmed strict delivery. A document
-    written while `delivering` goes live only with the file, so it says published."""
-    records_ = [] if ctx._sink is None else ctx._sink.quarantined()
-    gone = sample_discarded(ctx)
-    shown = []
-    for record in records_:
-        path, fate = None, "published" if delivering else record.file
-        if not gone and fate != "discarded" and (delivering or outputs_shown(ctx)):
-            text = (
-                written(record.path)
-                if disclosure is Disclosure.ORDINARY
-                else _below(ctx, record.path)
-            )
-            path = text if path_text(text) is not None else WITHHELD
-        fate = "discarded" if gone else fate
-        name = restricted_table_name(record.table)
-        shown.append(SetAside(record.table, name, record.rows, fate, path))
-    return shown
-
-
-def _set_aside_members(ctx: RunContext) -> list[ErrorContext]:
-    """The `quarantine` member of a failure envelope."""
-    members = []
-    for one in set_aside(ctx, Disclosure.RESTRICTED):
-        member = error_context(
-            table=records.name(one.table), rows=one.rows, file=operands.owned(one.file)
-        )
-        if one.path is not None:
-            text = path_text(one.path)
-            member["path"] = Classified(one.path, text) if text else operands.owned(WITHHELD)
-        members.append(typed_record(member))
-    return members
 
 
 def restricted_table_name(table: str) -> str:
@@ -218,8 +209,11 @@ def failure_output_members(ctx: RunContext) -> ErrorContext:
     the path rule on its own, and nothing published gives no member."""
     shown = shown_published(ctx)
     members = error_context()
-    if aside := _set_aside_members(ctx):
-        members["quarantine"] = aside
+    if ctx._set_aside:  # the counts alone: a run that ends here names no file
+        members["quarantine"] = [
+            typed_record(error_context(table=records.name(table), rows=rows))
+            for table, rows in ctx._set_aside.items()
+        ]
     if not shown:
         return members
     members["outputs"] = [

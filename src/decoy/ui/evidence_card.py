@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -92,28 +91,23 @@ def render_manifest_card(
 
 
 def row_count_table(shown: DisplayCopy) -> tuple[list[str], list[list[Any]]]:
-    """The columns and rows of a report's row counts. The two quarantine columns are there only
-    when a run set rows aside (`shown.set_aside`, which `display_manifest` fills)."""
+    """The columns and rows of a report's row counts. `Set aside` is there only when the
+    manifest speaks of rows set aside (`shown.set_aside`, which `display_manifest` fills), and
+    `Quarantine file` only when it names one."""
     counts = shown.get("row_counts") or {}
     aside = getattr(shown, "set_aside", {})
+    columns = ["Table", "Rows"]
     if not aside:
-        return ["Table", "Rows"], [[table, rows] for table, rows in counts.items()]
-    columns = ["Table", "Rows", "Set aside", "Quarantine file"]
+        return columns, [[table, rows] for table, rows in counts.items()]
+    cells = {
+        table: ["unknown" if found is None else found["rows"], (found or {}).get("path", "")]
+        for table, found in aside.items()
+    }
+    width = 2 if any(path for _rows, path in cells.values()) else 1
+    columns += ["Set aside", "Quarantine file"][:width]
     return columns, [
-        [table, rows, *_set_aside_cells(aside.get(table))] for table, rows in counts.items()
+        [table, rows, *cells.get(table, [0, ""])[:width]] for table, rows in counts.items()
     ]
-
-
-def _set_aside_cells(detail: Mapping[str, Any] | None) -> list[Any]:
-    if detail is None:
-        return [0, ""]
-    path, fate = detail.get("path"), detail.get("file", "published")
-    where = {
-        "published": path or "published",
-        "discarded": "not kept",
-        "uncertain": f"may exist: {path}" if path else "may exist",
-    }[fate]
-    return [detail["rows"], where]
 
 
 def _summary_tables(state: OutputState, shown: DisplayCopy) -> None:

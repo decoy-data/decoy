@@ -41,6 +41,7 @@ from decoy.cli.run._context import (
 )
 from decoy.cli.run._deliver import deliver as _deliver
 from decoy.cli.run._deliver import open_sink
+from decoy.cli.run._outputs import rows_set_aside
 from decoy.cli.run._sink_policy import open_target_sink, record_rows, sink_unused_reason
 from decoy.cli.run._vault import _commit_vault
 from decoy.ui.output import OutputMode
@@ -430,6 +431,7 @@ def execute(ctx: RunContext) -> None:
             **({} if (target := open_target_sink(ctx)) is None else {"sink": target}),
             **pipeline_kwargs(ctx),
         )
+        ctx._set_aside = rows_set_aside(ctx.config_dict, result)  # before anything can fail
         # Before the vault, the quarantine file and the first table: a declared table neither
         # returned nor streamed refuses the run with nothing published.
         refuse_missing_targets(
@@ -461,7 +463,7 @@ def execute(ctx: RunContext) -> None:
 
             sink.attach_vault(ctx.vault_writer, ctx.vault, commit_vault)
         _require_local_io_endpoints(ctx.config_dict)
-        sink.settle_quarantine(result.quality_metrics, ctx.config_dict, result.row_errors)
+        sink.settle_quarantine(result.quality_metrics)
         if target is not None:
             target.stage_resident(result.outputs)
         else:

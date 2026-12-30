@@ -25,7 +25,7 @@ from decoy.cli.io import (
     report_dest,
     resolve_pipeline,
 )
-from decoy.cli.report._identity import compared_passthrough, source_identity_findings
+from decoy.cli.report._identity import source_identity_findings
 from decoy.cli.report._rows import lost_rows_line, not_compared_columns, note_rows
 from decoy.cli.report._shared import _write_out
 from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text
@@ -145,14 +145,15 @@ def _check_files(
     )
     _take_value_checks(report, typed)
 
-    originals = {str(name): before[name].tolist() for name in before.columns}
-    written = {str(name): after[name].tolist() for name in after.columns}
+    # The columns some check compared with the source: the engine's detectors, then identity.
+    compared = {f["column"] for f in report.get("residual_pii") or [] if f.get("source_compared")}
     unmasked = source_identity_findings(
-        originals,
-        written,
+        {str(name): before[name].tolist() for name in before.columns},
+        {str(name): after[name].tolist() for name in after.columns},
         table,
         config,
         report.get("residual_pii") or [],
+        compared,
     )
     report["residual_pii"] = [*(report.get("residual_pii") or []), *unmasked]
     for finding in unmasked:
@@ -163,7 +164,7 @@ def _check_files(
         table,
         len(before),
         len(after),
-        compared=compared_passthrough(originals, written, table, config),
+        compared=compared,
         subset_declared=bool(config.get("subset")),
     )
     return report
