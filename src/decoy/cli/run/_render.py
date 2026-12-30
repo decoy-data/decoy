@@ -420,7 +420,7 @@ def finish_preview(ctx: RunContext) -> None:
     """Render a `--rows` preview: the sampled rows (or the `--json` payload) and the warnings."""
     warnings = warning_records(
         ctx._ev_engine_warnings,
-        seed_warnings(ctx.raw_cfg, key_in_effect=ctx.resolver is not None),
+        [*seed_warnings(ctx.raw_cfg, key_in_effect=ctx.resolver is not None), *ctx._cli_warnings],
     )
     document = _result.build(ctx, disclosure=select_disclosure(failed=False, blocking_failed=False))
     checks = _checks(ctx)

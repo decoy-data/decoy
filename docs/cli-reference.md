@@ -118,7 +118,7 @@ $ decoy run [OPTIONS] [CONFIG]
 * `--key-label TEXT`: Stable namespace string for the --master-key generation key hierarchy (synthetic generation only, not masking). Required when --master-key is set. Pick something durable (e.g. &#x27;customers_q4&#x27;); changing it produces different generated output. CLI flag only -- PipelineConfig forbids unknown top-level keys, so there is no YAML equivalent.
 * `--evidence-out PATH`: Write a local evidence manifest (JSON) to this path after a successful run. The manifest records pipeline hash, input/output file fingerprints, run metadata, and row counts/timings/warnings where available (these are omitted for --chunked runs). It does NOT contain raw data values. Use `decoy report verify` to check the manifest against current files. See: decoy report show.
 * `--no-library`: Store no record of this run in the project&#x27;s record library (.decoy/library). By default a successful run stores its evidence record there; DECOY_LIBRARY=off does the same for every command.
-* `--result PATH`: Write the run result document (JSON, the `result` member of --json) to this path, whatever the outcome: success, refusal, error or Ctrl-C. The path follows the same rules as --evidence-out: it may not equal an output, the quarantine file, --evidence-out or --vault, and may not sit under the project&#x27;s out/ folder. An existing file is replaced. A failed write is a warning and does not change the exit code. Not accepted with --all. A flag conflict found from the command line alone (exit 2) writes no result: the run never started.
+* `--result PATH`: Write the run result document (JSON, the `result` member of --json) to this path: success, refusal, error or Ctrl-C; a run that runs out of memory may leave no file. It may not equal an output, the quarantine file, --evidence-out or --vault, nor sit under the project&#x27;s out/ folder. An existing file is replaced, but a run refused before it starts replaces only an empty file or an earlier result. A failed write is a warning, not a new exit code. Not accepted with --all. A flag conflict seen on the command line alone (exit 2) writes no result.
 * `--integrity-out PATH`: Write the post-scan integrity report (post_scan.integrity: true) to this path, replacing any file there. Default: &lt;first target&#x27;s folder&gt;/&lt;config stem&gt;.post-scan.json. Written for a blocked run too.
 * `--out-dir DIR`: Write relative output paths into DIR instead of a new run folder under out/&lt;pipeline&gt;/. DIR is relative to the current folder and is made owner-only if missing. No run id, LATEST or current link; files there are overwritten. Absolute output paths are unchanged.
 * `--notify TEXT`: Notify a channel after the run reaches its terminal state. Repeatable. Spec is &#x27;kind:target&#x27;: webhook:&lt;url&gt;, slack:&lt;url&gt;, email:&lt;address&gt;. Best-effort: a channel failure never changes the run&#x27;s exit code. Webhook signing key from DECOY_NOTIFY_WEBHOOK_SECRET (unsigned if unset); SMTP from DECOY_NOTIFY_SMTP_HOST/_PORT/_USER/_PASS/_FROM. Nothing is persisted to .decoy/workspace.json -- targets and secrets are flags/env only, never written to disk.
@@ -1662,8 +1662,8 @@ Render the evidence report from an evidence manifest file.
 Loads the evidence manifest at the given path and renders the UNION card
 (the former `report summarize` + `evidence show`): run metadata +
 manifest_hash integrity status, input/output fingerprint tables, masking
-strategies, and row counts. With --format + --output it instead writes an
-HTML or Markdown report (like `decoy report render`).
+strategies, and row counts. With --output it instead writes an HTML or,
+with --format markdown, a Markdown report (like `decoy report render`).
 
 Reads only the file it is given; never connects to a server or catalog.
 
@@ -1679,8 +1679,8 @@ $ decoy report show [OPTIONS] EVIDENCE_FILE
 
 **Options**:
 
-* `--format TEXT`: Output format when --output is given: &#x27;html&#x27; or &#x27;markdown&#x27;. Without --output, prints a terminal summary.
-* `-o, --output PATH`: Write the report to this file path (requires --format).
+* `--format TEXT`: Format of the --output report: &#x27;html&#x27; (default) or &#x27;markdown&#x27;. Without --output it has no effect: a terminal summary is printed.
+* `-o, --output PATH`: Write the report to this file path: HTML, or what --format says.
 * `--json`: Emit the evidence manifest as JSON.
 * `-q, --quiet`: Suppress stdout. Errors still go to stderr.
 * `-v, --verbose`: Enable debug-level logs.
