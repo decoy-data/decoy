@@ -101,4 +101,4 @@ def test_a_clean_run_keeps_its_config_name_and_event(tmp_path: Path, monkeypatch
     body = json.loads(result.stdout)
     assert body["config"] == str(cfg)
     assert body["result"]["config"]["name"] == cfg.name
-    assert sent[0]["config"] == str(cfg)
+    assert sent[0]["config"] == cfg.name
