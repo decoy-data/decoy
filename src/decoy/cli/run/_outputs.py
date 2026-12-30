@@ -9,7 +9,7 @@ component are the run's own, by its exact path.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -19,7 +19,6 @@ from decoy._safe_messages import path_text
 from decoy._safe_slots import name_refused
 from decoy.cli.io import Ledger, PublishedOutput
 from decoy.cli.run._context import (
-    Disclosure,
     RunContext,
     sample_discarded,
     shown_published,
@@ -174,26 +173,30 @@ def rows_set_aside(config: Mapping[str, Any], execution: _Finished) -> dict[str,
     return {table: len(found) for table, found in rows.items() if found}
 
 
-def quarantine_place(
-    ctx: RunContext, disclosure: Disclosure, written: Callable[[Path], str]
-) -> str | None:
-    """Where the quarantine file is, only for a run whose delivery has fully succeeded; else
-    None. `written` spells the path of an ordinary document; a restricted one names it below
-    its folder. The path goes through the display rule here."""
+def quarantine_kept(ctx: RunContext) -> bool:
+    """Whether the quarantine file of this run is where the config says: only after a delivery
+    that fully succeeded."""
     sink = ctx._sink
-    if sink is None or not sink.confirmed or sink.withheld or sample_discarded(ctx):
+    return sink is not None and sink.confirmed and not sink.withheld and not sample_discarded(ctx)
+
+
+def with_set_aside_counts(ctx: RunContext, context: ErrorContext) -> ErrorContext:
+    """`context` with the `quarantine` member of a run that ends in an error: table and rows."""
+    if ctx._set_aside:
+        context["quarantine"] = [
+            typed_record(error_context(table=records.name(table), rows=rows))
+            for table, rows in ctx._set_aside.items()
+        ]
+    return context
+
+
+def set_aside_line(ctx: RunContext) -> str | None:
+    """The one terminal line of those counts, for a run that ends in an error."""
+    if not ctx._set_aside:
         return None
-    raw = ctx.config_dict["quarantine"]["output_path"]
-    path = Path(raw) if ctx.layout is None else ctx.layout.place_target(raw)
-    text = written(path) if disclosure is Disclosure.ORDINARY else _below(ctx, path)
-    return text if path_text(text) is not None else WITHHELD
-
-
-def _below(ctx: RunContext, path: Path) -> str:
-    """`path` below the output folder, else below the pipeline's, else its file name."""
-    folder = ctx.layout.output_dir() if ctx.layout is not None else None
-    resolved, base = path.resolve(), (folder or ctx.config.parent).resolve()
-    return resolved.relative_to(base).as_posix() if base in resolved.parents else resolved.name
+    counts = ctx._set_aside.items()
+    said = ", ".join(f"{restricted_table_name(table)} {rows}" for table, rows in counts)
+    return f"rows set aside: {said}"
 
 
 def restricted_table_name(table: str) -> str:
@@ -209,11 +212,6 @@ def failure_output_members(ctx: RunContext) -> ErrorContext:
     the path rule on its own, and nothing published gives no member."""
     shown = shown_published(ctx)
     members = error_context()
-    if ctx._set_aside:  # the counts alone: a run that ends here names no file
-        members["quarantine"] = [
-            typed_record(error_context(table=records.name(table), rows=rows))
-            for table, rows in ctx._set_aside.items()
-        ]
     if not shown:
         return members
     members["outputs"] = [

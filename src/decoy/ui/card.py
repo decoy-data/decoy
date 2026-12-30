@@ -66,6 +66,10 @@ def print_next(console: Console, text: str) -> None:
     console.print(hint("Next:"), code(text), soft_wrap=True)
 
 
+# No path is ever said: the config is where the reader looks it up.
+QUARANTINE_FILE_TEXT = "in the quarantine file that the config names"
+
+
 def render_table_lines(state: OutputState, table_records: list[dict[str, Any]]) -> None:
     """The per-table lines under the run card: table, rows and file; then the rows set aside."""
     if not table_records:
@@ -79,8 +83,8 @@ def render_table_lines(state: OutputState, table_records: list[dict[str, Any]]) 
         aside = rec.get("quarantined_rows")
         if aside:
             noun = "row" if aside == 1 else "rows"
-            path = rec.get("quarantine_file")
-            lines.append(f"    {aside} {noun} set aside{f': {path}' if path else ''}")
+            where = f", {QUARANTINE_FILE_TEXT}" if rec.get("quarantine_kept") else ""
+            lines.append(f"    {aside} {noun} set aside{where}")
         # Names and paths come from the config: print them as plain text, never folded.
         for line in lines:
             state.console.print(line, markup=False, highlight=False, soft_wrap=True)

@@ -22,7 +22,7 @@ from decoy.cli.run._outputs import (
     output_withheld,
     outputs_in_folder,
     published_members,
-    quarantine_place,
+    quarantine_kept,
     restricted_entry,
     restricted_table_name,
 )
@@ -120,20 +120,14 @@ def _where_written(ctx: RunContext, disclosure: Disclosure) -> dict:
     return {**published_members(ctx), **described}
 
 
-def _with_set_aside(ctx: RunContext, disclosure: Disclosure, records: list[dict]) -> list[dict]:
-    """`records` with the rows each table set aside, and the file where it may be named."""
-    if not ctx._set_aside:
-        return records
-
-    def written(path: Path) -> str:
-        return str(path) if ctx.state.mode is OutputMode.json else shown_path(path.resolve())
-
-    place = quarantine_place(ctx, disclosure, written)
-    named = {} if place is None else {"quarantine_file": place}
+def _with_set_aside(ctx: RunContext, records: list[dict]) -> list[dict]:
+    """`records` with the rows each table set aside. Unchanged when it set none aside."""
+    aside = ctx._set_aside
+    # A key of the terminal lines only: the `--json` record holds the count.
+    said = ctx.state.mode is not OutputMode.json and quarantine_kept(ctx)
+    kept = {"quarantine_kept": True} if said else {}
     return [
-        {**r, "quarantined_rows": ctx._set_aside[r["name"]], **named}
-        if r["name"] in ctx._set_aside
-        else r
+        {**r, "quarantined_rows": aside[r["name"]], **kept} if r["name"] in aside else r
         for r in records
     ]
 
@@ -141,7 +135,7 @@ def _with_set_aside(ctx: RunContext, disclosure: Disclosure, records: list[dict]
 def _tables(ctx: RunContext, disclosure: Disclosure) -> list[dict]:
     """The table records both renderers show. A restricted run shows each table and path as its
     one output entry does (`restricted_entry`), and a table with no file by its restricted name."""
-    tables = _with_set_aside(ctx, disclosure, _deliver.shown_tables(ctx))
+    tables = _with_set_aside(ctx, _deliver.shown_tables(ctx))
     if disclosure is Disclosure.ORDINARY:
         return tables
     shown = []

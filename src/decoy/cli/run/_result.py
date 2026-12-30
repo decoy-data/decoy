@@ -36,7 +36,12 @@ from decoy.cli.run._context import (
     shown_published,
     with_cleanup,
 )
-from decoy.cli.run._outputs import output_ref, output_withheld
+from decoy.cli.run._outputs import (
+    output_ref,
+    output_withheld,
+    set_aside_line,
+    with_set_aside_counts,
+)
 from decoy.cli.run._result_file import Document, write_file
 from decoy.ui.output import (
     ErrorContext,
@@ -525,11 +530,13 @@ def report_error(
             text,
             code=code,
             hint=hint,
-            context=with_cleanup(ctx, context),
+            context=with_set_aside_counts(ctx, with_cleanup(ctx, context)),
             result=error_members(document),
         )
     elif human:
         emit_error(ctx.state, "run", shown_text, code=shown_code, hint=hint)
+    if ctx.state.mode is not OutputMode.json and (line := set_aside_line(ctx)):
+        ctx.state.err_console.print(line, markup=False, highlight=False, soft_wrap=True)
     if then is not None:
         then()
 

@@ -144,13 +144,13 @@ def _html_document(manifest: DisplayCopy) -> str:
         parts.append("</table>")
 
     # --- Row Counts ---
-    columns, counted = row_count_table(manifest)
+    columns, counted, note = row_count_table(manifest)
     if counted:
         parts += ["<h2>Row Counts</h2>", "<table>"]
         parts.append("<tr>" + "".join(f"<th>{name}</th>" for name in columns) + "</tr>")
         for row in counted:
             parts.append("<tr>" + "".join(f"<td>{_esc(cell)}</td>" for cell in row) + "</tr>")
-        parts.append("</table>")
+        parts += ["</table>", f"<p>{note}</p>"] if note else ["</table>"]
 
     # --- Masking Strategies ---
     if strategies_list:

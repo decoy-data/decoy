@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from decoy.safe_url import DisplayCopy, display_path, path_arg
-from decoy.ui.card import render_card
+from decoy.ui.card import QUARANTINE_FILE_TEXT, render_card
 from decoy.ui.output import OutputState
 from decoy.ui.table import make_table
 from decoy.ui.theme import warn
@@ -90,24 +90,21 @@ def render_manifest_card(
         )
 
 
-def row_count_table(shown: DisplayCopy) -> tuple[list[str], list[list[Any]]]:
-    """The columns and rows of a report's row counts. `Set aside` is there only when the
-    manifest speaks of rows set aside (`shown.set_aside`, which `display_manifest` fills), and
-    `Quarantine file` only when it names one."""
+SET_ASIDE_NOTE = f"Rows set aside are {QUARANTINE_FILE_TEXT}."
+
+
+def row_count_table(shown: DisplayCopy) -> tuple[list[str], list[list[Any]], str | None]:
+    """The columns and rows of a report's row counts, and the sentence under them. `Set aside`
+    and the sentence are there only when the manifest speaks of rows set aside
+    (`shown.set_aside`, which `display_manifest` fills)."""
     counts = shown.get("row_counts") or {}
     aside = getattr(shown, "set_aside", {})
-    columns = ["Table", "Rows"]
     if not aside:
-        return columns, [[table, rows] for table, rows in counts.items()]
-    cells = {
-        table: ["unknown" if found is None else found["rows"], (found or {}).get("path", "")]
-        for table, found in aside.items()
-    }
-    width = 2 if any(path for _rows, path in cells.values()) else 1
-    columns += ["Set aside", "Quarantine file"][:width]
-    return columns, [
-        [table, rows, *cells.get(table, [0, ""])[:width]] for table, rows in counts.items()
-    ]
+        return ["Table", "Rows"], [[table, rows] for table, rows in counts.items()], None
+    cells = [[table, rows, aside.get(table, 0)] for table, rows in counts.items()]
+    known = any(count not in (None, 0) for count in aside.values())
+    body = [[table, rows, "unknown" if n is None else n] for table, rows, n in cells]
+    return ["Table", "Rows", "Set aside"], body, SET_ASIDE_NOTE if known else None
 
 
 def _summary_tables(state: OutputState, shown: DisplayCopy) -> None:
@@ -122,9 +119,11 @@ def _summary_tables(state: OutputState, shown: DisplayCopy) -> None:
             t.add_row(s.get("table", "?"), s.get("column", "?"), s.get("strategy", "?"))
         state.console.print(t)
 
-    columns, rows = row_count_table(shown)
+    columns, rows, note = row_count_table(shown)
     if rows:
         t = make_table(*columns, title="Row counts")
         for row in rows:
             t.add_row(*map(str, row))
         state.console.print(t)
+        if note:
+            state.console.print(note, markup=False, highlight=False, soft_wrap=True)
