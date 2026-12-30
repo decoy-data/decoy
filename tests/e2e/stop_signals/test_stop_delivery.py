@@ -43,8 +43,9 @@ def _generating(project: Project) -> None:
     (folder / "pipeline.yaml").write_text(
         "version: 2\n"
         "global_settings: {mask_secret_ref: 'env:QA_SECRET'}\n"
+        "sources: {}\n"
         "tables:\n"
-        "  - {name: t, row_count: 5, columns: [{name: a, strategy: sequence}]}\n"
+        "  - {name: t, row_count: 5, generate_columns: [{name: n, type: sequence, start: 1, step: 1}]}\n"
         "targets: {t: {type: file, format: csv, path: t.csv}}\n",
         encoding="utf-8",
     )
@@ -65,7 +66,6 @@ def test_a_stop_while_the_tables_are_staged_leaves_no_vault_and_no_output(
     running.held("written")
 
     running.signal(signal.SIGTERM)
-    running.let_go()
 
     assert running.wait() == 143, running.err
     assert not (project.root / "v.db").exists()
