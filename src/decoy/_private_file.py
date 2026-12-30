@@ -56,6 +56,7 @@ __all__ = [
     "apply_mode",
     "create_exclusive",
     "create_private_directory",
+    "create_private_empty",
     "create_private_exclusive",
     "create_private_temp",
     "fit_name",
@@ -225,6 +226,20 @@ def open_private(path: Path, *, new_parent: bool, truncate: bool = False) -> Non
         code, failed_errno = PRIVATE_OPEN_FAILED, exc.errno
     if code is not None:
         raise PrivateFileError(code, failed_errno)
+
+
+def create_private_empty(path: Path) -> None:
+    """Make `path` an empty owner-only file, or empty one already there.
+
+    The mode is set and read back on the descriptor that creates the file, so neither the umask
+    nor a later change by path decides it. Raises plain `OSError`.
+    """
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags, _OWNER_FILE)
+    try:
+        restrict_owner_only(fd, str(path))
+    finally:
+        os.close(fd)
 
 
 def create_private_exclusive(path: Path) -> bool:

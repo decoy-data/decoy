@@ -430,11 +430,9 @@ def publish_local_targets(
     if len({r.parent for r in reals}) != 1:
         raise AtomicWriteError(ATOMIC_BATCH_INVALID)
 
-    def stage() -> list[tuple[str, int]]:
-        return [
-            _atomic._stage_bytes(real, t.data, t.private)
-            for t, real in zip(targets, reals, strict=True)
-        ]
+    def stage(staged: list[tuple[str, int]]) -> None:
+        for t, real in zip(targets, reals, strict=True):
+            _atomic._stage_bytes(real, t.data, t.private, staged)
 
     modes, privates = [t.mode for t in targets], [t.private for t in targets]
     kept = _run(reals, modes, privates, stage, check, None, claim_dir, BatchOutcome())
@@ -475,12 +473,10 @@ def publish_staged(
         if len({t.path for t in targets}) != len(targets):
             raise AtomicWriteError(ATOMIC_BATCH_INVALID)
 
-        def stage() -> list[tuple[str, int]]:
-            found: list[tuple[str, int]] = []
+        def stage(staged: list[tuple[str, int]]) -> None:
             for t in targets:
                 _private_file.restrict_stage(str(t.staged))  # owner-only up to the publish
-                found.append((str(t.staged), t.created))
-            return found
+                staged.append((str(t.staged), t.created))
 
         modes, privates = [t.mode for t in targets], [t.private for t in targets]
         paths = [t.path for t in targets]
@@ -553,7 +549,7 @@ def _run(
     reals: Sequence[Path],
     modes: Sequence[WriteMode],
     privates: Sequence[bool],
-    stage_files: Callable[[], list[tuple[str, int]]],
+    stage_files: Callable[[list[tuple[str, int]]], None],
     check: Callable[[list[Path]], None] | None,
     journal: BatchJournal | None,
     claim_dir: Path | None,
@@ -586,7 +582,7 @@ def _run(
                 for mode, old in zip(modes, existing, strict=True):
                     if mode is WriteMode.CREATE_ONCE and old is not None:
                         raise AtomicWriteError(ATOMIC_TARGET_EXISTS)
-                staged.extend(stage_files())
+                stage_files(staged)
                 backups = [
                     None if old is None else Path(_atomic.backup_name(real))
                     for real, old in zip(reals, existing, strict=True)

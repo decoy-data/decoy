@@ -1,0 +1,188 @@
+"""Ignored signals, a second signal, child processes, SIGKILL and library use."""
+
+from __future__ import annotations
+
+import json
+import os
+import signal
+import subprocess
+import sys
+
+import pytest
+
+from decoy.ci._git import GitBudget, run_git
+from tests.e2e.stop_signals._harness import (
+    CLEANUP,
+    SNAPSHOT,
+    WRITTEN,
+    Cli,
+    Project,
+)
+
+
+@pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGHUP, signal.SIGINT])
+def test_an_ignored_signal_stays_ignored(project, cli, signum) -> None:
+    running = cli(["run", "p"], [WRITTEN], ignore=[signum])
+    running.held("written")
+
+    running.signal(signum)
+    running.let_go()
+
+    assert running.wait() == 0, running.err
+    assert [name for name in project.files() if name.endswith("p.csv")]
+
+
+def _held_in_clean_up(project, cli, first: int) -> Cli:
+    """A run stopped by `first` that now waits while it removes its snapshot."""
+    running = cli(["run", "p", "--duckdb-source", project.duckdb()], [SNAPSHOT, CLEANUP])
+    running.held("snapshot")
+    running.signal(first)
+    running.held("cleanup")
+    return running
+
+
+@pytest.mark.parametrize("second", [signal.SIGTERM, signal.SIGHUP, signal.SIGINT])
+def test_a_second_signal_does_not_cut_the_clean_up_short(project, cli, second) -> None:
+    running = _held_in_clean_up(project, cli, signal.SIGTERM)
+
+    running.signal(second)
+    running.let_go()
+
+    assert running.wait() == 143, running.err
+    assert project.scratch() == []
+    assert not running.left_running()
+
+
+def test_two_more_ctrl_c_end_the_program_at_once(project, cli) -> None:
+    running = _held_in_clean_up(project, cli, signal.SIGINT)
+
+    running.signal(signal.SIGINT)
+    running.signal(signal.SIGTERM)  # absorbed: only Ctrl-C can force the end
+    with pytest.raises(subprocess.TimeoutExpired):
+        running.proc.wait(timeout=1)
+    running.signal(signal.SIGINT)
+
+    assert running.wait() == 130  # without the release: the clean-up is not waited for
+
+
+@pytest.mark.parametrize("group", [False, True], ids=["parent-only", "process-group"])
+@pytest.mark.parametrize(
+    ("signum", "code"), [(signal.SIGTERM, 143), (signal.SIGHUP, 129), (signal.SIGINT, 130)]
+)
+def test_run_all_ends_its_child_and_waits_for_its_clean_up(
+    project, cli, group, signum, code
+) -> None:
+    project.pipeline("q")
+    running = cli(["run", "--all"], in_children=[WRITTEN])
+    child = running.held("written")
+    assert child != running.proc.pid
+
+    (running.signal_group if group else running.signal)(signum)
+
+    assert running.wait() == code, running.err
+    assert not running.left_running()
+    assert project.files() == []
+    assert project.scratch() == []
+
+
+def test_doctor_and_the_next_run_count_what_sigkill_left(project, cli) -> None:
+    running = cli(["run", "p", "--duckdb-source", project.duckdb()], [SNAPSHOT])
+    running.held("snapshot")
+
+    running.signal(signal.SIGKILL)
+    running.wait()
+
+    assert list(project.tmp.rglob("*.parquet"))
+    doctor = cli(["doctor", "--json"])
+    doctor.wait()
+    [row] = [c for c in json.loads(doctor.out)["checks"] if c["name"] == "scratch"]
+    assert row["note"].startswith("1 leftover scratch folder"), row
+    again = cli(["run", "p"])
+    assert again.wait() == 0, again.err
+    assert "1 leftover scratch folder" in " ".join(again.err.split())
+
+
+def test_a_live_snapshot_is_not_counted(project, cli, tmp_path) -> None:
+    running = cli(["run", "p", "--duckdb-source", project.duckdb()], [SNAPSHOT])
+    running.held("snapshot")
+    other = Project(tmp_path / "other")
+    other.env["TMPDIR"] = str(project.tmp)
+
+    doctor = Cli(other, ["doctor", "--json"])
+    try:
+        doctor.wait()
+    finally:
+        doctor.close()
+
+    [row] = [c for c in json.loads(doctor.out)["checks"] if c["name"] == "scratch"]
+    assert row["note"] == "no leftover scratch"
+
+
+def test_the_library_leaves_signal_handling_to_its_caller(project) -> None:
+    code = (
+        "import signal, sys, decoy.api, decoy.__main__\n"
+        "before = [signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)]\n"
+        "decoy.api.mask(config='pipelines/p/pipeline.yaml', native=False)\n"
+        "after = [signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)]\n"
+        "sys.exit(0 if before == after and after[1] is signal.SIG_DFL else 1)\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=project.root,
+        env=project.env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+
+
+@pytest.mark.parametrize(
+    ("signum", "code"),
+    [(signal.SIGTERM, 143), (signal.SIGHUP, 129), (signal.SIGINT, 130)],
+    ids=["sigterm", "sighup", "ctrl-c"],
+)
+@pytest.mark.parametrize("fails", [False, True], ids=["after-success", "after-a-failure"])
+def test_a_first_signal_during_the_clean_up_waits_for_it(project, cli, signum, code, fails) -> None:
+    args = ["run", "p", "--duckdb-source", project.duckdb()]
+    if fails:  # an output folder that cannot be written, so the run ends by its error path
+        (project.root / "o").write_text("a file, not a folder", encoding="utf-8")
+        args += ["--out-dir", "o"]
+    running = cli(args, [CLEANUP])
+    running.held("cleanup")
+
+    running.signal(signum)
+    running.let_go()
+
+    assert running.wait() == code, running.err
+    assert project.scratch() == []
+    assert not running.left_running()
+
+
+@pytest.mark.parametrize("windows", [False, True], ids=["posix", "windows"])
+def test_the_first_interrupt_of_a_git_call_is_passed_on(tmp_path, monkeypatch, windows) -> None:
+    fake = tmp_path / "git"
+    fake.write_text("#!/bin/sh\nexec sleep 60\n", encoding="utf-8")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    if windows:  # no process groups there
+        monkeypatch.delattr(os, "killpg")
+    first = KeyboardInterrupt()
+    started: list[subprocess.Popen] = []
+    real = subprocess.Popen.communicate
+
+    def interrupted(self, *args, **kwargs):
+        if not started:
+            started.append(self)
+            raise first
+        real(self, *args, **kwargs)  # reaps, then a second interrupt arrives
+        raise KeyboardInterrupt("second")
+
+    monkeypatch.setattr(subprocess.Popen, "communicate", interrupted)
+
+    with pytest.raises(KeyboardInterrupt) as got:
+        run_git(["version"], tmp_path, GitBudget(30))
+
+    assert got.value is first
+    assert started[0].poll() == -signal.SIGKILL

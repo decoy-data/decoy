@@ -334,6 +334,7 @@ class AdmittedRun:
 
     flags: tuple[Any, ...]
     key_provider: Any
+    scopes: contextlib.ExitStack
 
 
 def _admit(ctx: RunContext, scopes: contextlib.ExitStack) -> AdmittedRun:
@@ -378,7 +379,16 @@ def _admit(ctx: RunContext, scopes: contextlib.ExitStack) -> AdmittedRun:
         check_endpoints_before_admit(validated)
         key_provider = scopes.enter_context(_mask_secret.admitted_key_provider(validated))
     ctx.key_provider = key_provider
-    return AdmittedRun(flags, key_provider)
+    return AdmittedRun(flags, key_provider, scopes)
+
+
+def _snapshot_folder(scopes: contextlib.ExitStack) -> Path:
+    """The private folder of the `--duckdb-source` snapshots, removed when the run's scopes end.
+
+    It is engine scratch, so what a killed run leaves is counted like the engine's own."""
+    from decoy_engine.fileaccess import stage_child, stage_scratch
+
+    return stage_child(scopes.enter_context(stage_scratch(win32_stand_in=True)), "duckdb")
 
 
 def _stage_and_load(ctx: RunContext, admitted: AdmittedRun) -> None:
@@ -406,13 +416,11 @@ def _stage_and_load(ctx: RunContext, admitted: AdmittedRun) -> None:
         )
         check_declared_before_acquire(_probe, _flags, ctx.config.parent)
         preflight_detectors(_probe)  # a model that cannot load refuses before any relation is read
-        import tempfile
-
-        ctx._duckdb_tmpdir = Path(tempfile.mkdtemp(prefix="decoy-duckdb-"))
+        snapshots = _snapshot_folder(admitted.scopes)
         # The databases resolve once, in `output_placement`, so the gate and the read agree.
         for _flag, _db in zip(_flags, output_placement(ctx).inputs, strict=True):
             _tbl = _flag.table
-            _parquet = acquire_relation(_db, _tbl, ctx._duckdb_tmpdir)
+            _parquet = acquire_relation(_db, _tbl, snapshots)
             _raw_sources[_tbl] = replaced_source(
                 _raw_sources.get(_tbl), Path(_parquet), staged=True
             )

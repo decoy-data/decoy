@@ -266,7 +266,7 @@ def _build(
         else _config_ref(ctx, config, restricted=disclosure is Disclosure.RESTRICTED),
         producer=_cli_version,
         invocation_id=ctx.invocation_id,
-        exit_map=exit_codes.RUN_EXIT_MAP,
+        exit_map=exit_codes.run_exit_map(),
         blocking_failed=blocking_failed,
         native=_native(ctx),
         chunked=ctx.chunked,

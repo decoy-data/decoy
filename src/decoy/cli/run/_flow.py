@@ -1,6 +1,5 @@
 """The skeleton of a `decoy run`: the order of the phases, the error arm and the cleanup."""
 
-import contextlib
 import time
 from datetime import datetime, timezone
 from typing import NoReturn
@@ -56,7 +55,7 @@ from decoy.cli.run._prepare import (
     _refuse_fidelity_without_mask,
 )
 from decoy.cli.run._vault import _build_resolver
-from decoy.ui import stdout_guard
+from decoy.ui import stdout_guard, stop_signals
 from decoy.ui.output import OutputMode, detector_log
 from decoy.ui.progress import memory_fit_notice, run_progress
 from decoy.ui.theme import warn
@@ -172,7 +171,8 @@ def execute(ctx: RunContext) -> None:
         _errors.interrupted(ctx)
         raise
     finally:
-        _deliver.release_target(ctx)
+        with stop_signals.deferred():
+            _deliver.release_target(ctx)
         _deliver.show_cleanup(ctx)
 
 
@@ -242,7 +242,7 @@ def _phases(ctx: RunContext) -> None:
         ctx.progress.add(_result.collect(ctx))
         with (
             run_progress(ctx.state, f"Running {ctx.yaml_mode}...") as display,
-            contextlib.ExitStack() as _scopes,
+            stop_signals.cleanup_scopes() as _scopes,
         ):
             ctx.progress.add(display.on_event)
             ctx.progress.add(memory_fit_notice(ctx.state))
@@ -295,19 +295,12 @@ def _phases(ctx: RunContext) -> None:
             _sample.discard_scratch(ctx)
             _errors.fail(ctx, exc)
     finally:
-        # A run that failed before writing anything leaves no empty run folder.
-        if not finished and ctx.layout is not None:
-            ctx.layout.abandon()
-        if not finished:
-            _sample.discard_scratch(ctx)
-        # Tear down any --duckdb-source Parquet snapshots. Runs on success
-        # (before the summary tail) and on every error path. By here the run
-        # has already consumed the staged Parquet, and --evidence-out is
-        # refused alongside --duckdb-source, so nothing downstream reads it.
-        if ctx._duckdb_tmpdir is not None:
-            import shutil
-
-            shutil.rmtree(ctx._duckdb_tmpdir, ignore_errors=True)
+        with stop_signals.deferred():
+            # A run that failed before writing anything leaves no empty run folder.
+            if not finished and ctx.layout is not None:
+                ctx.layout.abandon()
+            if not finished:
+                _sample.discard_scratch(ctx)
         # Last, so a Ctrl-C during the bounded flush cannot skip the cleanup above. The exit
         # code is decided by now (`fail` raised its typer.Exit above).
         _end_trace(_otel, _trace, ok=finished, error_class=_failed_with)

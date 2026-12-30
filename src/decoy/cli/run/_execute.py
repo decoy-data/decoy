@@ -44,6 +44,7 @@ from decoy.cli.run._deliver import deliver as _deliver
 from decoy.cli.run._deliver import open_sink
 from decoy.cli.run._sink_policy import open_target_sink, record_rows, sink_unused_reason
 from decoy.cli.run._vault import _commit_vault
+from decoy.ui import stop_signals
 from decoy.ui.output import OutputMode
 from decoy.ui.theme import warn
 
@@ -386,13 +387,14 @@ def explain(ctx: RunContext) -> PlanView:
     the run would pass its real sink."""
     from decoy_engine import explain_pipeline
 
-    return explain_pipeline(
-        resolved_source_config(ctx.config_dict, ctx.config.parent),
-        ctx.sources,
-        base_dir=ctx.config.parent,
-        **({} if sink_unused_reason(ctx) is not None else {"sink": TargetSink.for_planning()}),
-        **pipeline_kwargs(ctx),
-    )
+    with stop_signals.after_native_work():
+        return explain_pipeline(
+            resolved_source_config(ctx.config_dict, ctx.config.parent),
+            ctx.sources,
+            base_dir=ctx.config.parent,
+            **({} if sink_unused_reason(ctx) is not None else {"sink": TargetSink.for_planning()}),
+            **pipeline_kwargs(ctx),
+        )
 
 
 def execute(ctx: RunContext) -> None:
@@ -418,19 +420,20 @@ def execute(ctx: RunContext) -> None:
 
     ctx._post_scan_file = report_file(ctx.integrity_out, layout, ctx.config_dict, ctx.config)
     with ExitStack():
-        result = run_pipeline(
-            resolved_source_config(ctx.config_dict, ctx.config.parent),
-            ctx.sources,
-            base_dir=ctx.config.parent,
-            # The engine reads whole each lazy candidate it cannot keep lazy (vault, declared
-            # casting, relationship jobs without a bounded route, gated transforms).
-            **_progress.run_pipeline_kwargs(run_pipeline, ctx.progress),
-            quarantine_path=sink.place_quarantine(ctx.config_dict),
-            # The decision is recorded here, after `place_quarantine` above: a refusal there
-            # means the engine got no sink, and the result must not say `used`.
-            **({} if (target := open_target_sink(ctx)) is None else {"sink": target}),
-            **pipeline_kwargs(ctx),
-        )
+        with stop_signals.after_native_work():
+            result = run_pipeline(
+                resolved_source_config(ctx.config_dict, ctx.config.parent),
+                ctx.sources,
+                base_dir=ctx.config.parent,
+                # The engine reads whole each lazy candidate it cannot keep lazy (vault, declared
+                # casting, relationship jobs without a bounded route, gated transforms).
+                **_progress.run_pipeline_kwargs(run_pipeline, ctx.progress),
+                quarantine_path=sink.place_quarantine(ctx.config_dict),
+                # The decision is recorded here, after `place_quarantine` above: a refusal there
+                # means the engine got no sink, and the result must not say `used`.
+                **({} if (target := open_target_sink(ctx)) is None else {"sink": target}),
+                **pipeline_kwargs(ctx),
+            )
         # Before the vault, the quarantine file and the first table: a declared table neither
         # returned nor streamed refuses the run with nothing published.
         refuse_missing_targets(
@@ -488,19 +491,20 @@ def execute_preview(ctx: RunContext) -> None:
 
     assert ctx.rows is not None
     instance_locale = (ctx.config_dict.get("global_settings") or {}).get("default_locale")
-    result = run_pipeline(
-        resolved_source_config(ctx.config_dict, ctx.config.parent),
-        {},
-        engine_version=ctx.engine_version,
-        derive_key=ctx.resolver,
-        instance_default_locale=instance_locale,
-        base_dir=ctx.config.parent,
-        **_progress.run_pipeline_kwargs(run_pipeline, ctx.progress),
-        # No layout here and nothing is written: `refuse_preview` rejects an enabled quarantine.
-        quarantine_path=None,
-        tuning=RunTuning(**_native_gate.tuning_fields(ctx.gate_result)),
-        **_resources.run_pipeline_kwargs(ctx._res),
-    )
+    with stop_signals.after_native_work():
+        result = run_pipeline(
+            resolved_source_config(ctx.config_dict, ctx.config.parent),
+            {},
+            engine_version=ctx.engine_version,
+            derive_key=ctx.resolver,
+            instance_default_locale=instance_locale,
+            base_dir=ctx.config.parent,
+            **_progress.run_pipeline_kwargs(run_pipeline, ctx.progress),
+            # No layout here and nothing is written: `refuse_preview` rejects an enabled quarantine.
+            quarantine_path=None,
+            tuning=RunTuning(**_native_gate.tuning_fields(ctx.gate_result)),
+            **_resources.run_pipeline_kwargs(ctx._res),
+        )
     ctx._execution = result
     order = [name for name, _parents in generation_order(ctx.config_dict)]
     ctx._preview_tables = gen.sample_tables(result.outputs, order, ctx.rows)

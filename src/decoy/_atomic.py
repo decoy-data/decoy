@@ -270,14 +270,12 @@ def _final_bits(tmp: str, existing: os.stat_result | None, private: bool, create
 
 
 def _publish(tmp: str, real: Path, bits: int, mode: WriteMode) -> bool:
-    """Apply the final mode, fsync the data, and move the temp into place.
-
-    Returns False only for `CREATE_ONCE` when the target already exists.
-    """
+    """Fsync the data while still owner-only, apply the mode, and move the temp into place.
+    Returns False only for `CREATE_ONCE` when the target already exists."""
     fd = os.open(tmp, os.O_RDWR)  # Windows FlushFileBuffers needs write access
     try:
+        os.fsync(fd)  # takes long for a large file: the file is not widened until it is done
         apply_mode(fd, tmp, bits)
-        os.fsync(fd)
     finally:
         os.close(fd)
     if mode is WriteMode.CREATE_ONCE:
@@ -686,19 +684,14 @@ def _sync_directories(directory: Path, tmp_dir: Path | None) -> None:
         raise AtomicWriteError(ATOMIC_SYNC_FAILED, failed_errno)
 
 
-def _stage_bytes(real: Path, data: bytes, private: bool) -> tuple[str, int]:
-    """Write `data` to a fsynced temp beside `real`; return its name and the create-time bits."""
-    tmp, created = create_exclusive(real.parent, real.name, private=private)
-    try:
-        with open(tmp, "r+b") as handle:  # r+ so Windows FlushFileBuffers has write access
-            handle.write(data)
-            handle.flush()
-            os.fsync(handle.fileno())
-    except OSError:
-        with contextlib.suppress(OSError):
-            os.unlink(tmp)
-        raise
-    return tmp, created
+def _stage_bytes(real: Path, data: bytes, private: bool, staged: list[tuple[str, int]]) -> None:
+    """Write `data` to a fsynced temp beside `real`, listed in `staged` with the create-time bits
+    before the first write: the batch removes what is listed, however the write ends."""
+    staged.append(create_exclusive(real.parent, real.name, private=private))
+    with open(staged[-1][0], "r+b") as handle:  # r+ so Windows FlushFileBuffers has write access
+        handle.write(data)
+        handle.flush()
+        os.fsync(handle.fileno())
 
 
 def _same_file(first: str | Path, second: Path) -> bool:
