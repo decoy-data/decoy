@@ -44,7 +44,6 @@ from decoy.cli.run._context import (
     select_disclosure,
     shown_published,
 )
-from decoy.ui import stop_signals
 from decoy.ui.output import OutputMode
 from decoy.ui.theme import warn
 
@@ -284,7 +283,6 @@ def deliver(ctx: RunContext) -> None:
     decision = StageDecision(
         plan.deliver and not withhold, frozenset() if withhold else delivered | written
     )
-    stop_signals.finish_command()  # from here a stop must not make the report differ from the disk
     # A pass-through run publishes (or drops) its staged files only now that the rule has decided.
     sink.publish_staged(
         ctx._published, ctx.config_dict.get("targets") or (), publish=decision.deliver

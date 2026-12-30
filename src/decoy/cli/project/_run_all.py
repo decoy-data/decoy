@@ -180,14 +180,14 @@ def _summary_code(codes: Sequence[int]) -> int:
 # `decoy/` package inside a project would replace the installed CLI. A `PYTHONPATH` of `.` or of
 # the project folder does the same, so the boot drops every path entry that resolves to the
 # working folder or to the project root (argv[2], after `--project`) and then runs the same
-# entry point (`decoy.__main__:app`). `-I` would also drop `PYTHONPATH` and other variables a
+# entry point (`decoy:_console_script`, which handles a stop before the heavy imports). `-I` would also drop `PYTHONPATH` and other variables a
 # child needs, so the environment passes through.
 _CHILD_BOOT = (
     "import os, sys\n"
     "bad = {os.path.realpath(os.getcwd()), os.path.realpath(sys.argv[2])}\n"
     "sys.path[:] = [p for p in sys.path if os.path.realpath(p or '.') not in bad]\n"
-    "from decoy.__main__ import app\n"
-    "app()\n"
+    "from decoy import _console_script\n"
+    "_console_script()\n"
 )
 
 

@@ -417,7 +417,7 @@ def execute(ctx: RunContext) -> None:
     from decoy_engine import run_pipeline
 
     ctx._post_scan_file = report_file(ctx.integrity_out, layout, ctx.config_dict, ctx.config)
-    stop_signals.raise_if_stopped()  # a look before the long part: a stop may have been lost
+    run_pipeline = stop_signals.unless_stopped(run_pipeline)  # a stop may have been lost
     with ExitStack():
         result = run_pipeline(
             resolved_source_config(ctx.config_dict, ctx.config.parent),
@@ -488,6 +488,7 @@ def execute_preview(ctx: RunContext) -> None:
     from decoy_engine.generation import generation_order
 
     assert ctx.rows is not None
+    run_pipeline = stop_signals.unless_stopped(run_pipeline)
     instance_locale = (ctx.config_dict.get("global_settings") or {}).get("default_locale")
     result = run_pipeline(
         resolved_source_config(ctx.config_dict, ctx.config.parent),

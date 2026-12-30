@@ -66,6 +66,7 @@ from decoy.cli.io._targets import (
     write_target,
     write_targets,
 )
+from decoy.cli.io.delivery._commit import CommitPoint
 from decoy.cli.io.delivery._placers import Direct as _Direct
 from decoy.cli.io.delivery._placers import Placer as _Placer
 from decoy.cli.io.delivery._placers import Reserved as _Reserved
@@ -264,36 +265,6 @@ class PassThroughStage:
         return receipt
 
 
-class _VaultProbe:
-    """Records what the vault writer's one publish did, by wrapping that call.
-
-    The receipt does not say whether rule V ran and the file system cannot say whose file it
-    is, so the sink keeps the writer's own outcome. Only `publish` is wrapped.
-    """
-
-    def __init__(self, writer: object) -> None:
-        self.writer = writer
-        self.outcome: Literal["pending", "published", "raised"] = "pending"
-        self.exists = False  # the publish found a vault there (the engine then adopts or refuses)
-        real = writer.publish  # type: ignore[attr-defined]
-
-        def publish(out: object) -> object:
-            from decoy_engine import reasons
-
-            done = False
-            try:
-                result = real(out)
-                done = True
-                return result
-            except Exception as exc:
-                self.exists = getattr(exc, "code", None) == reasons.runtime.VAULT_EXISTS
-                raise
-            finally:
-                self.outcome = "published" if done else "raised"
-
-        writer.publish = publish  # type: ignore[attr-defined]
-
-
 class DeliverySink:
     """Stage every output of one run, then deliver them together or not at all.
 
@@ -317,8 +288,7 @@ class DeliverySink:
         self.state: Literal["open", "delivering", "delivered", "aborted"] = "open"
         self.receipt: DeliveryReceipt | None = None
         self.decision: DeliveryDecision | None = None
-        self._vault_fact: Literal["not_used", "committed", "failed"] = "not_used"
-        self._probe: _VaultProbe | None = None
+        self._commit = CommitPoint()
         self.cleanup_failed = False
         self.report_failed = False  # the not-delivered report could not be written
         # The not-delivered report that went live, set only after its write returned.
@@ -386,24 +356,23 @@ class DeliverySink:
     # --- writers -------------------------------------------------------------------------
 
     def attach_vault(self, writer: object, vault: Path, commit: Callable[[], None]) -> None:
-        """Kind R hands the vault to the stage (rule V); kind A commits it now, as before."""
+        """Kind R hands the vault to the stage (rule V); kind A commits it before its tables."""
         if not isinstance(self._stage, _Strict):
-            commit()
-            self._vault_fact = "committed"
+            self._commit.hold_vault(commit)
             return
         from decoy_engine.fileaccess import FileRequest, FileRole, current
         from decoy_engine.publication import VaultBinding
 
-        self._probe = _VaultProbe(writer)
+        self._commit.watch(writer)
         request = FileRequest(FileRole.TARGET_OUTPUT, "write", str(vault), "vault")
         self._stage.stage.set_vault(VaultBinding(writer, current().output_dir(request)))  # type: ignore[arg-type]
 
     @property
     def vault(self) -> Literal["not_used", "committed", "failed"]:
         """What this run's own vault write did, as the writer recorded it (never a file check)."""
-        probe = self._probe
+        probe = self._commit.probe
         if probe is None:
-            return self._vault_fact
+            return self._commit.fact
         if probe.outcome == "published":
             return "committed"
         adopted = probe.exists and self.receipt is not None and self.receipt.state != "nothing"
@@ -423,8 +392,9 @@ class DeliverySink:
     def write_outputs(self, config_dict: dict, outputs: dict, ledger: Ledger) -> None:
         """Write each declared file target. The one table writer is `_targets.write_target`."""
         check_target_formats(config_dict, chunked=False)
-        if isinstance(self._placer, _Direct):
-            write_targets(config_dict, outputs, self._layout, ledger)
+        if isinstance(self._placer, _Direct):  # staged beside each final; `publish_tables` moves
+            into = self._placer.stage_table
+            write_targets(config_dict, outputs, self._layout, Ledger(), stage=into)
             return
         preflight_csv_targets(config_dict, outputs)
         scratch = Ledger()  # a slot path is never a published path
@@ -446,6 +416,7 @@ class DeliverySink:
         if not publish:
             self._step(self._placer.abort)
             return
+        self._commit.cross()
         self.publish_tables(ledger, order)
         self.publish_quarantine_after_tables()
 
@@ -558,7 +529,7 @@ class DeliverySink:
         ledger = Ledger() if ledger is None else ledger
         try:
             self.write_outputs(config_dict, outputs, ledger)
-            self.publish_quarantine_after_tables()
+            self.publish_staged(ledger, config_dict.get("targets") or (), publish=True)
             plan = plan_delivery(config_dict, deliverable(config_dict))
             self.decision = plan
             delivered = frozenset(n for n, t in plan.tables.items() if t.state == "delivered")
@@ -613,6 +584,8 @@ class DeliverySink:
             if strict_delivery and hold_side_files(held, self._hooks.side_files):
                 raise SideFileBusy
             try:
+                if decision.deliver or self._commit.owed:
+                    self._commit.cross()  # the first write that cannot be undone
                 before = self._pre.write_attempts if self.mode == "strict" else _nothing
                 receipt = self._stage.deliver(decision, before, reconcile)
             except BaseException:

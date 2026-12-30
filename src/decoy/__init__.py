@@ -32,17 +32,20 @@ def _end_at_once(signum: int, _frame: FrameType | None) -> None:
     os._exit(128 + signum)
 
 
-# Read by `ui.stop_signals.handled`: this handler stands for the default one and gives way to it.
-_end_at_once.replaces_default = True  # type: ignore[attr-defined]
+def _stop_signals() -> dict[int, object]:
+    """Each stop signal of this system with the handler it has when nobody changed it."""
+    found: dict[int, object] = {
+        signal.SIGINT: signal.default_int_handler,
+        signal.SIGTERM: signal.SIG_DFL,
+    }
+    if hasattr(signal, "SIGHUP"):  # not on Windows
+        found[signal.SIGHUP] = signal.SIG_DFL
+    return found
 
 
 def _stop_early() -> None:
     """Handle the stop signals that still do what they do by default (`nohup` stays ignored)."""
-    for name in ("SIGINT", "SIGTERM", "SIGHUP"):
-        signum = getattr(signal, name, None)  # no SIGHUP on Windows
-        if signum is None:
-            continue
-        default = signal.default_int_handler if signum == signal.SIGINT else signal.SIG_DFL
+    for signum, default in _stop_signals().items():
         if signal.getsignal(signum) == default:
             signal.signal(signum, _end_at_once)
 
@@ -50,9 +53,8 @@ def _stop_early() -> None:
 def _stop_early_as_module() -> None:
     """For `python -m decoy`, whose first code of ours is the import of the package. A library
     import is no such process and changes nothing."""
-    argv = sys.orig_argv
-    asked = "-mdecoy" in argv or ["-m", "decoy"] in [argv[at : at + 2] for at in range(len(argv))]
-    if sys.argv[:1] == ["-m"] and asked:
+    at = len(sys.orig_argv) - len(sys.argv)  # where the interpreter's own `-m` operand stands
+    if sys.argv[:1] == ["-m"] and sys.orig_argv[at : at + 1] in (["decoy"], ["-mdecoy"]):
         _stop_early()
 
 

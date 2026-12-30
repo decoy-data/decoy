@@ -8,7 +8,8 @@ three one handler around the process entry point. It is never installed for a li
 The pattern is the usual graceful shutdown: the first signal raises `KeyboardInterrupt` in the
 main thread, and a later one is absorbed so the clean-up is not cut short. A first one that comes
 while a clean-up is already running waits for it (`deferred`). Two further Ctrl-C end the process
-at once, for a person who will not wait. A signal the parent ignored (`nohup`) or that already has
+at once, for a person who will not wait; while a delivery is held, two further signals of any kind
+do that, and the first of them says so. A signal the parent ignored (`nohup`) or that already has
 a handler is left alone.
 
 A stop is delivered as an interrupt. Where it arrives, the command cleans up and ends. Where a
@@ -21,6 +22,7 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import functools
 import os
 import signal
 import subprocess
@@ -29,11 +31,15 @@ import threading
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from functools import partial
 from types import FrameType
+from typing import Any
 
-from decoy import _atomic
+from decoy import _atomic, _end_at_once, _stop_signals
 
-# The second further Ctrl-C ends the process without waiting.
-_FORCING_CTRL_C = 2
+# The second further signal ends the process without waiting.
+_FORCING = 2
+# How long the parent of `run --all` waits for a child it told to stop.
+_CHILD_WAIT_S = 60.0
+_FINISHING = b"decoy: a delivery is being finished; one more signal ends it at once\n"
 
 _received: int | None = None
 _further_ctrl_c = 0
@@ -42,6 +48,8 @@ _held_back = False  # whether the first signal is waiting for them
 _reports: list[Callable[[], object]] | None = None  # what `handled` writes at its end
 _finishing = False  # a delivery has begun: a first stop is recorded and not raised
 _writing = False  # only the report is left: after a stop the signals go back to the system
+_held_further = 0  # further signals while a delivery is held
+_relay: Callable[[int], None] | None = None  # tells a child being waited for of further signals
 
 
 def received() -> int | None:
@@ -73,7 +81,7 @@ def writing_report() -> None:
 
 
 def _give_back() -> None:
-    for signum in _defaults():
+    for signum in _stop_signals():
         if signal.getsignal(signum) == _on_signal:
             signal.signal(signum, signal.SIG_DFL)
 
@@ -83,6 +91,17 @@ def raise_if_stopped() -> None:
     does), or Python or a lazy import swallowed it."""
     if _received is not None:
         raise KeyboardInterrupt
+
+
+def unless_stopped(call: Callable[..., Any]) -> Callable[..., Any]:
+    """`call`, looking for a stop after its arguments are built and right before it runs."""
+
+    @functools.wraps(call)  # the signature is read to choose the progress keyword
+    def looked(*args: Any, **kwargs: Any) -> Any:
+        raise_if_stopped()
+        return call(*args, **kwargs)
+
+    return looked
 
 
 def report_pending() -> bool:
@@ -134,7 +153,7 @@ def cleanup_scopes() -> Iterator[contextlib.ExitStack]:
 
 
 def _on_signal(signum: int, _frame: FrameType | None) -> None:
-    global _received, _further_ctrl_c, _held_back
+    global _received, _further_ctrl_c, _held_back, _held_further
     if _received is None:
         _received = signum
         if _finishing:
@@ -145,26 +164,23 @@ def _on_signal(signum: int, _frame: FrameType | None) -> None:
             _held_back = True
             return
         raise KeyboardInterrupt
-    if signum == signal.SIGINT:
+    if _relay is not None:
+        _relay(signum)
+    if _finishing and not _writing:
+        _held_further += 1
+        if _held_further >= _FORCING:
+            os._exit(128 + _received)
+        with contextlib.suppress(OSError):
+            os.write(2, _FINISHING)  # unbuffered: safe inside a handler
+    elif signum == signal.SIGINT:
         _further_ctrl_c += 1
-        if _further_ctrl_c >= _FORCING_CTRL_C:
+        if _further_ctrl_c >= _FORCING:
             os._exit(128 + signum)
 
 
-def _defaults() -> dict[int, object]:
-    """Each handled signal with the handler it has when nobody changed it."""
-    found: dict[int, object] = {
-        signal.SIGINT: signal.default_int_handler,
-        signal.SIGTERM: signal.SIG_DFL,
-    }
-    if hasattr(signal, "SIGHUP"):  # not on Windows
-        found[signal.SIGHUP] = signal.SIG_DFL
-    return found
-
-
 def _is_default(handler: object, default: object) -> bool:
-    """Also the handler of `decoy._start`, which stands for the default while Decoy loads."""
-    return handler == default or getattr(handler, "replaces_default", False)
+    """Also the handler that stands for the default while Decoy loads."""
+    return handler == default or handler is _end_at_once
 
 
 @contextlib.contextmanager
@@ -174,14 +190,15 @@ def handled() -> Iterator[None]:
     A process that got one exits with 128 plus the first signal, however the command ended, so a
     stopped run is never 0. The default actions come back first and the report is written after,
     so whoever flushes the streams outside this scope can be ended too."""
-    global _received, _further_ctrl_c, _held_back, _reports, _finishing, _writing
+    global _received, _further_ctrl_c, _held_back, _reports, _finishing, _writing, _held_further
     if threading.current_thread() is not threading.main_thread():
         yield
         return
     _received, _further_ctrl_c, _held_back = None, 0, False
     _finishing = _writing = False
+    _held_further = 0
     reports = _reports = []
-    replaced = {s: h for s, h in _defaults().items() if _is_default(signal.getsignal(s), h)}
+    replaced = {s: h for s, h in _stop_signals().items() if _is_default(signal.getsignal(s), h)}
     for signum in replaced:
         signal.signal(signum, _on_signal)
     hold, _atomic.uninterrupted = _atomic.uninterrupted, deferred
@@ -207,7 +224,8 @@ def run_child(cmd: Sequence[str], *, env: Mapping[str, str]) -> subprocess.Compl
     """Run a child CLI process, capturing its standard output.
 
     `subprocess.run` kills the child outright on an interrupt, so it would clean nothing up.
-    Here the child is told to stop and waited for."""
+    Here the child is told to stop and waited for. None is started once a stop has come."""
+    raise_if_stopped()
     with subprocess.Popen(list(cmd), stdout=subprocess.PIPE, text=True, env=dict(env)) as child:
         try:
             out, _ = child.communicate()
@@ -217,12 +235,34 @@ def run_child(cmd: Sequence[str], *, env: Mapping[str, str]) -> subprocess.Compl
     return subprocess.CompletedProcess(cmd, child.returncode, out)
 
 
+def _from_terminal() -> bool:
+    """Whether a Ctrl-C reaches the child by itself: this is the terminal's foreground group."""
+    try:
+        return os.tcgetpgrp(sys.stdin.fileno()) == os.getpgrp()
+    except (AttributeError, OSError, ValueError):
+        return False
+
+
+def _pass_on(child: subprocess.Popen[str], signum: int) -> None:
+    """Tell the child of one signal this process got. A Ctrl-C the terminal sent it is not sent
+    again, and it gets SIGTERM for the others unless that is ignored."""
+    if signum == signal.SIGINT and _from_terminal():
+        return
+    ignored = signal.getsignal(signal.SIGTERM) == signal.SIG_IGN
+    child.send_signal(signum if ignored else signal.SIGTERM)
+
+
 def _end_child(child: subprocess.Popen[str]) -> None:
+    global _relay
     if sys.platform == "win32":
         child.kill()
         return
-    # SIGTERM, not the signal received: a terminal's Ctrl-C has reached the child already, and a
-    # second SIGINT from here would count towards its forced end.
-    ignored = signal.getsignal(signal.SIGTERM) == signal.SIG_IGN
-    child.send_signal((_received or signal.SIGINT) if ignored else signal.SIGTERM)
-    child.communicate()
+    _relay = partial(_pass_on, child)
+    try:
+        _relay(_received or signal.SIGINT)
+        child.communicate(timeout=_CHILD_WAIT_S)
+    except subprocess.TimeoutExpired:
+        child.kill()
+        child.communicate()
+    finally:
+        _relay = None
