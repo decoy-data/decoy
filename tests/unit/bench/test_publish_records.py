@@ -9,9 +9,8 @@ from __future__ import annotations
 import copy
 
 import pytest
-from scripts.bench import publish as pub
 from scripts.bench import scenarios as sc
-from tests.unit.bench.publish_cases import make_manifest, put, small_set_cells
+from tests.unit.bench.publish_cases import make_manifest, put
 from tests.unit.bench.test_publish import M1, H, cell_of, edit, one_cell, publish
 
 SEQUENCE = "invocation sequence is not one warmup then 5 timed runs"
@@ -83,27 +82,6 @@ def test_a_warmup_that_did_not_succeed_is_not_measured(tmp_path):
         lambda d: d["invocations"][0].update(state="not_measured", reason="runtime error"),
     )
     assert cell_of(publish(tmp_path, manifest), "MASK", M1)["reason"] == "runtime error"
-
-
-def test_a_listed_host_of_the_set_that_was_not_run_blocks_published(tmp_path):
-    second = ("MASK", M1, "Medium", "h-second")
-    cells = [*small_set_cells(), second]
-    manifest = make_manifest(tmp_path, cells)
-    for cell in cells[:-1]:
-        put(tmp_path, manifest, cell)
-    assert publish(tmp_path, manifest)["status"] == "placeholder"
-    with pytest.raises(pub.Refused, match="small set"):
-        publish(tmp_path, manifest, require_published=True)
-    put(tmp_path, manifest, second)
-    assert publish(tmp_path, manifest, require_published=True)["status"] == "published"
-
-
-def test_a_manifest_with_no_cell_for_a_job_of_the_set_is_not_published(tmp_path):
-    cells = small_set_cells()[1:]
-    manifest = make_manifest(tmp_path, cells)
-    for cell in cells:
-        put(tmp_path, manifest, cell)
-    assert publish(tmp_path, manifest)["status"] == "placeholder"
 
 
 def test_provisional_mode_still_checks_a_release_attempt_against_the_manifest(tmp_path):

@@ -285,6 +285,8 @@ SMALL_SET: tuple[tuple[str, str], ...] = (
 )
 SMALL_SET_CLASSES: tuple[str, ...] = ("Small", "Medium")
 OPTIONAL_JOBS: frozenset[tuple[str, str]] = frozenset({("MASK", "100M")})
+# The repeatability job: run last on each host and compared with the same job of `REPEAT_BASE`.
+REPEAT_SCENARIO, REPEAT_BASE, REPEAT_SIZE = "MASK-REPEAT", "MASK", "1M"
 # MASK-CSV (question Q5) is not defined here: it needs a CSV fixture writer and typed
 # CSV guards, and the owner has not decided whether V1 keeps it.
 

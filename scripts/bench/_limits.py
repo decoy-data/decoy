@@ -462,6 +462,24 @@ def host_block(facts: HostFacts, bundle: BundleValues | None) -> dict[str, objec
     }
 
 
+def record_fits_class(cls: scenarios.MachineClass, block: object) -> bool:
+    """True when a recorded `host` block shows the class: its processors and, on Linux, the scope's
+    memory limit with no swap; on the Mac, the installed memory."""
+    if (
+        not isinstance(block, dict)
+        or type(block.get("cpus")) is not int
+        or block["cpus"] != cls.cpus
+    ):
+        return False
+    if cls.name == "Laptop":
+        return block.get("platform") == "darwin" and block.get("mem_bytes") == LAPTOP_HW_MEMSIZE
+    return (
+        block.get("platform") == "linux"
+        and block.get("memory_limit_bytes") == cls.nominal_bytes
+        and block.get("swap_max") == "0"
+    )
+
+
 def class_check(
     cls: scenarios.MachineClass, facts: HostFacts, python: Path, workdir: Path
 ) -> tuple[dict[str, object], Callable[[Mapping[str, object]], list[str]]]:
