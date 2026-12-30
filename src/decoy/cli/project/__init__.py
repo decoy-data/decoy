@@ -27,13 +27,13 @@ from decoy.cli.project._init_writes import (
 )
 from decoy.cli.project._list import LIST_EPILOG, list_command
 from decoy.cli.project._new import NEW_EPILOG, create_project, new_command
-from decoy.cli.project._run_all import only_pipeline, run_all
 from decoy.cli.project._preset import (
     columns_from_file,
     own_decoy,
     own_yaml,
     say_kept,
 )
+from decoy.cli.project._run_all import only_pipeline, run_all
 from decoy.cli.project._scaffold import (
     SOURCE_SUFFIXES,
     Placement,
@@ -71,10 +71,6 @@ project_app.command(name="show", epilog=SHOW_EPILOG)(show_command)
 project_app.command(name="list", epilog=LIST_EPILOG)(list_command)
 
 __all__ = [
-    "columns_from_file",
-    "own_decoy",
-    "own_yaml",
-    "say_kept",
     "OUTPUT_EXISTS",
     "SOURCE_SUFFIXES",
     "Placement",
@@ -88,12 +84,15 @@ __all__ = [
     "check_destination",
     "check_token_count",
     "classify_tokens",
+    "columns_from_file",
     "confirm_overwrites",
     "create_project",
     "file_to_fit",
     "guard_init_outputs",
     "init_text",
     "only_pipeline",
+    "own_decoy",
+    "own_yaml",
     "placed_members",
     "prepare",
     "project_app",
@@ -105,6 +104,7 @@ __all__ = [
     "report_scaffold",
     "resolve_destination",
     "run_all",
+    "say_kept",
     "scaffold_kind",
     "source_text",
     "target_text",
