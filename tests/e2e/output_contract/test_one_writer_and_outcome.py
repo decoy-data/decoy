@@ -166,13 +166,20 @@ def test_both_orders_with_an_unknown_flag_give_one_document(
     assert document(result)["code"] == "cli.usage"
 
 
-def test_run_all_under_quiet_counts_as_the_json_summary_does(project: Path) -> None:
+@pytest.mark.parametrize("also_broken", [False, True], ids=["findings", "findings and a failure"])
+def test_run_all_under_quiet_counts_as_the_json_summary_does(
+    also_broken: bool, project: Path
+) -> None:
     path = pipeline(project, "blocked", {"strategy": "passthrough"}, "a@example.com\n" * 20)
     config = yaml.safe_load(path.read_text("utf-8"))
     config["pre_scan"] = {"on_findings": "fail"}
     path.write_text(yaml.safe_dump(config), "utf-8")
-    said = document(decoy("run", "--all", "--json", "--no-native"))["error"]
+    if also_broken:
+        pipeline(project, "broken", {"strategy": "fpe", "namespace": "n"}, "qqq\n7\n")
+    found = document(decoy("run", "--all", "--json", "--no-native"))
+    expected = "1 of 3 pipelines failed." if also_broken else "1 of 2 pipelines have findings."
+    assert found["error"] == expected, found
     result = decoy("run", "--all", "--quiet", "--no-native")
-    assert result.exit_code == 4, result.output
-    assert result.stdout == "" and "failed" not in result.stderr, result.stderr
-    assert result.stderr.splitlines() == [f"error: {said}"], result.stderr
+    assert result.exit_code == found["exit_code"] != 0, result.output
+    assert result.stdout == ""
+    assert result.stderr.splitlines() == [f"error: {expected}"], result.stderr
