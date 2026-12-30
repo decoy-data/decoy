@@ -1,7 +1,7 @@
 """`fit --has-header` and `--no-header`: refused by name, with the reason.
 
-`scan` and `init` require a header flag, so users give it to `fit` too. The command line is
-compared with these two fixed words before it is parsed; they are not options of `fit`.
+`scan` and `init` require a header flag, so users give it to `fit` too. They are not options of
+`fit`; when the parser says so, the usage error says why.
 """
 
 from __future__ import annotations
@@ -35,7 +35,12 @@ class FitCommand(TyperCommand):
     """The `fit` command, which says why it takes no header flag."""
 
     def parse_args(self, ctx: typer.Context, args: list[str]) -> list[str]:  # type: ignore[override]
-        options = args[: args.index("--")] if "--" in args else args
-        if not ctx.resilient_parsing and _HEADER_FLAGS.intersection(options):
-            raise TypedBadParameter(lambda: _text(), ctx=ctx)
-        return super().parse_args(ctx, args)
+        # Only the parser knows whether a word is an option or the value of one, so its own
+        # unknown-option error decides. Click's class is matched by name, as `usage_text` does.
+        try:
+            return super().parse_args(ctx, args)
+        except typer.BadParameter.__base__ as exc:  # type: ignore[misc]
+            unknown = getattr(exc, "option_name", None)
+            if type(exc).__name__ != "NoSuchOption" or unknown not in _HEADER_FLAGS:
+                raise
+        raise TypedBadParameter(lambda: _text(), ctx=ctx)
