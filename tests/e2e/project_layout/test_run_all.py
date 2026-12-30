@@ -232,7 +232,7 @@ def test_all_runs_each_pipeline_in_its_own_process_in_name_order(tmp_path, monke
     yamls = [Path(call[call.index("run") + 1]) for call in spy.calls]
     assert [y.parent.name for y in yamls] == ["alpha", "beta", "gamma"]
     for call in spy.calls:
-        assert call[0] == sys.executable and call[1] == "-c" and "decoy.__main__" in call[2]
+        assert call[0] == sys.executable and call[1] == "-c" and "_console_script" in call[2]
         assert "-m" not in call[:3]
         assert call[call.index("--project") + 1] == str(root)
         assert call.index("--project") < call.index("run")

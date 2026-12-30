@@ -83,14 +83,26 @@ def _fail_vault_write(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _fail_directory_fsync(monkeypatch: pytest.MonkeyPatch) -> None:
-    real = os.fsync
+    """Only while the vault is written: its tables are staged before it, with their own syncs."""
+    from decoy_engine.vault import VaultWriter
+
+    real, real_write = os.fsync, VaultWriter.write
+    writing: list[bool] = []
 
     def _fsync(fd: int) -> None:
-        if stat.S_ISDIR(os.fstat(fd).st_mode):
+        if writing and stat.S_ISDIR(os.fstat(fd).st_mode):
             raise OSError(5, f"Input/output error: {CANARY}")
         real(fd)
 
+    def _write(self, path):
+        writing.append(True)
+        try:
+            return real_write(self, path)
+        finally:
+            writing.pop()
+
     monkeypatch.setattr(os, "fsync", _fsync)
+    monkeypatch.setattr(VaultWriter, "write", _write)
 
 
 def _assert_no_output(result, root: Path, vault: Path, text: str) -> None:

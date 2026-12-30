@@ -143,7 +143,7 @@ def test_run_all_waits_a_bounded_time_for_a_stopped_child(project, cli) -> None:
 @pytest.mark.parametrize(
     ("args", "swallow_at"),
     [
-        (["run", "made", "--rows", "2"], "decoy.cli.run._flow:_note_leftover_scratch"),
+        (["run", "made", "--rows", "2"], "decoy.cli.run._prepare:refuse_preview"),
         (["run", "--all"], "decoy.cli.project._run_all:_project_or_fail"),
     ],
     ids=["rows", "run-all"],
