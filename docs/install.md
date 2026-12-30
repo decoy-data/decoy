@@ -461,10 +461,11 @@ removes its scratch folders and its unfinished output files, publishes no output
 published yet, and exits with 130, 143 or 129. With `decoy run --all`, the running pipeline is
 stopped the same way and no further pipeline starts.
 
-A second signal does not cut the clean-up short. To end at once, press Ctrl-C two more times. A
-signal that is ignored when Decoy starts, as under `nohup`, stays ignored. A long step inside a
-native library finishes before Decoy can stop, so a container stop with a short grace period can
-still kill the process.
+A second signal does not cut the clean-up short. To end at once during the clean-up, press Ctrl-C
+two more times. Once the clean-up is over, a second signal ends the process, so a report that
+nothing reads cannot hold it. A signal that is ignored when Decoy starts, as under `nohup`, stays
+ignored. A long step inside a native library finishes before Decoy can stop, so a container stop
+with a short grace period can still kill the process.
 
 A process that is killed (`kill -9`, a crash, the machine losing power or running out of memory)
 cannot clean up. It can leave a private scratch folder in your temp folder. The folder may hold
