@@ -30,7 +30,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Fixed
 
-- **`decoy ci check` compares saved scans that hold several tables.** A drift check stopped with `ci.drift_unreadable` (exit 1) for a scan of two or more tables, also against its own copy. Each table is compared now, and a finding names its table. A table that is new in the current scan counts as new fields. A report over one table is unchanged. A script that reads the JSON report gets a `table` member on a finding only when more than one table is compared.
+- **`decoy ci check` compares saved scans that hold several tables.** A drift check stopped with `ci.drift_unreadable` (exit 1) for a scan of two or more tables, also against its own copy. Each table is compared now. A finding says which table as `#N`, its place in the current scan (the scan lists its tables in this order); no table name is reported. A table that is new in the current scan counts as new fields. A report over one table is unchanged. A script that reads the JSON report gets a `table` member on a finding only when more than one table is compared.
 - **The printed examples run as written.** The `report fidelity` examples in the README, in `decoy explain generation` and in two guides named a file that the run does not write; they now use `--out-dir`. The example pipeline of the shape guide states `has_header` and the type of `amount`. The project layout page shows the review of the `?` rules between `init` and `run`, and names `pipeline.decoy` as the file that `init` writes.
 - **A wrong `schema_version` in `settings.json` is named once** in the message.
 - **A script can rely on the status word, `code`, `--json`, `--result` and `--quiet`.**

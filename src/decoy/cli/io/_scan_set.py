@@ -153,10 +153,10 @@ def select_pair(
 
 def pair_tables(
     old: dict[str, Any], new: dict[str, Any]
-) -> list[tuple[str | None, dict[str, Any], dict[str, Any]]]:
-    """Every table that `ci check` compares, as (name, old, new).
+) -> list[tuple[int | None, dict[str, Any], dict[str, Any]]]:
+    """Every table that `ci check` compares, as (place in `new` from 1, old, new).
 
-    Two single tables are one pair with no name, whatever they are called, as for `diff`.
+    Two single tables are one pair with no place, whatever they are called, as for `diff`.
     Otherwise tables pair by name. A table that only `new` holds pairs with an empty one, so
     its fields count as new. A removed table is not compared.
     """
@@ -168,8 +168,8 @@ def pair_tables(
         raise ScanSetFormatError(_text.no_shared_table())
     before = dict(zip(held[0], old["tables"], strict=True))
     return [
-        (name, dict(before.get(name, {})), dict(table))
-        for name, table in zip(held[1], new["tables"], strict=True)
+        (place, dict(before.get(name, {})), dict(table))
+        for place, (name, table) in enumerate(zip(held[1], new["tables"], strict=True), start=1)
     ]
 
 

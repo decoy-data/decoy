@@ -13,7 +13,6 @@ from pathlib import Path
 
 from decoy._source_positions import Position
 from decoy.ci.contracts import (
-    TABLE_LABEL,
     CheckOutcome,
     DriftCheck,
     EvidenceCheck,
@@ -147,15 +146,6 @@ _DRIFT_RULES = (
 )
 
 
-def _table_label(name: str, position: int) -> str:
-    """The table as the report shows it: its name, or `#N` when the name rule or the report's
-    character set refuses it."""
-    from decoy._safe_messages import name_text
-
-    shown = str(name_text(name))
-    return shown if TABLE_LABEL.fullmatch(shown) else f"#{position}"
-
-
 def _drift_findings(
     baseline: Path, current: Path, check_id: str, level: str, location: SourceLocation | None
 ) -> list[SafeFinding]:
@@ -166,9 +156,8 @@ def _drift_findings(
 
     findings: list[SafeFinding] = []
     pairs = pair_tables(load_scan_set(str(baseline)), load_scan_set(str(current)))
-    for position, (name, old, new) in enumerate(pairs, start=1):
+    for place, old, new in pairs:
         diff = diff_scan_sets(old, new)
-        table = None if name is None else _table_label(name, position)
         findings += [
             SafeFinding.create(
                 rule_id=rule,
@@ -177,7 +166,7 @@ def _drift_findings(
                 check_id=check_id,
                 location=location,
                 occurrences=len(getattr(diff, bucket)),
-                table=table,
+                table=place,
             )
             for rule, message, bucket in _DRIFT_RULES
             if getattr(diff, bucket)

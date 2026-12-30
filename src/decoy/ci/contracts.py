@@ -94,9 +94,6 @@ EXIT_PRECEDENCE: tuple[int, ...] = exit_codes.PRECEDENCE
 
 _TOKEN = re.compile(r"^[a-z][a-z0-9_.-]{0,127}\Z")
 _HEX64 = re.compile(r"^[0-9a-f]{64}\Z")
-# A table's name, or its position in the scan when the name cannot be shown. No character here
-# has a meaning in JSON, SARIF or a Markdown list line.
-TABLE_LABEL = re.compile(r"(?:\w[\w .-]{0,127}|#[0-9]{1,6})")
 
 
 class UnsafeFindingError(ValueError):
@@ -207,7 +204,7 @@ class SafeFinding:
     location: SourceLocation | None
     fingerprint: str
     occurrences: int = 1
-    table: str | None = None
+    table: int | None = None  # the table's place in the current scan; a name is never kept
 
     def __post_init__(self) -> None:
         _token(self.rule_id, "rule id")
@@ -221,8 +218,8 @@ class SafeFinding:
         if not isinstance(self.fingerprint, str) or not _HEX64.match(self.fingerprint):
             raise UnsafeFindingError("fingerprint is not a sha256 hex digest")
         _pos_int(self.occurrences, "occurrences")
-        if self.table is not None and not TABLE_LABEL.fullmatch(self.table):
-            raise UnsafeFindingError("table is not a bounded name")
+        if self.table is not None:
+            _pos_int(self.table, "table")
 
     def validate(self) -> None:
         self.__post_init__()
@@ -239,7 +236,7 @@ class SafeFinding:
         logical_path: str | None = None,
         artifact_path: str | None = None,
         occurrences: int = 1,
-        table: str | None = None,
+        table: int | None = None,
     ) -> SafeFinding:
         """The choke point. No message, detail, sample, or exception parameter exists."""
         _token(rule_id, "rule id")
@@ -250,7 +247,7 @@ class SafeFinding:
             safe_message_id=safe_message_id,
             check_id=check_id,
             location=location,
-            fingerprint=_fingerprint(rule_id, path, logical_path or table),
+            fingerprint=_fingerprint(rule_id, path, logical_path or (table and f"#{table}")),
             occurrences=occurrences,
             table=table,
         )

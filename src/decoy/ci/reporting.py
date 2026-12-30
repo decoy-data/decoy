@@ -62,7 +62,7 @@ def _finding_dict(f: SafeFinding) -> dict[str, Any]:
         "occurrences": f.occurrences,
     }
     if f.table is not None:
-        found["table"] = f.table
+        found["table"] = f"#{f.table}"
     return found
 
 
@@ -123,7 +123,7 @@ def _sarif_result(f: SafeFinding) -> dict[str, Any]:
     }
     location = _sarif_location(f.location) if f.location is not None else {}
     if f.table is not None:
-        location["logicalLocations"] = [{"name": f.table, "kind": "table"}]
+        location["logicalLocations"] = [{"name": f"#{f.table}", "kind": "table"}]
     if location:
         result["locations"] = [location]
     if f.occurrences > 1:
@@ -219,7 +219,7 @@ def render_markdown(report: SafeCiReport) -> str:
                 current = heading
                 lines += [f"### {f.rule_id} ({f.level})", "", _message_text(f.safe_message_id), ""]
             count = f" x{f.occurrences}" if f.occurrences > 1 else ""
-            table = f", table {f.table}" if f.table is not None else ""
+            table = f", table #{f.table}" if f.table is not None else ""
             lines.append(f"- {_where(f.location)}{count} ({f.check_id}{table})")
         lines.append("")
     return "\n".join(lines).rstrip("\n") + "\n"
