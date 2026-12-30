@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from decoy.safe_url import DisplayCopy, display_path, path_arg
-from decoy.ui.card import render_card
+from decoy.ui.card import UNLISTED_TABLE, render_card, set_aside_sentence
 from decoy.ui.output import OutputState
 from decoy.ui.table import make_table
 from decoy.ui.theme import warn
@@ -89,6 +90,22 @@ def render_manifest_card(
         )
 
 
+def row_count_table(shown: DisplayCopy) -> tuple[list[str], list[list[Any]], list[str]]:
+    """The columns and rows of a report's row counts, and the sentences under them. `Set aside`
+    and the sentences are there only when the manifest speaks of rows set aside
+    (`shown.set_aside`, which `display_manifest` fills)."""
+    counts = shown.get("row_counts") or {}
+    aside = getattr(shown, "set_aside", {})
+    unlisted = getattr(shown, "unlisted", [])
+    if not aside and not unlisted:
+        return ["Table", "Rows"], [[table, rows] for table, rows in counts.items()], []
+    found = [(f"table {table}", table, rows, aside.get(table, 0)) for table, rows in counts.items()]
+    found += [(UNLISTED_TABLE, UNLISTED_TABLE, "", count) for count in unlisted]
+    body = [[cell, rows, "unknown" if n is None else n] for _named, cell, rows, n in found]
+    said = [set_aside_sentence(named, n) for named, _cell, _rows, n in found if n]
+    return ["Table", "Rows", "Set aside"], body, said
+
+
 def _summary_tables(state: OutputState, shown: DisplayCopy) -> None:
     """The masking strategies and row counts tables, read from the display copy."""
     # Strategies table
@@ -101,9 +118,11 @@ def _summary_tables(state: OutputState, shown: DisplayCopy) -> None:
             t.add_row(s.get("table", "?"), s.get("column", "?"), s.get("strategy", "?"))
         state.console.print(t)
 
-    row_counts = shown.get("row_counts") or {}
-    if row_counts:
-        t = make_table("Table", "Rows", title="Row counts")
-        for tname, count in row_counts.items():
-            t.add_row(str(tname), str(count))
+    columns, rows, said = row_count_table(shown)
+    if rows:
+        t = make_table(*columns, title="Row counts")
+        for row in rows:
+            t.add_row(*map(str, row))
         state.console.print(t)
+        for line in said:
+            state.console.print(line, markup=False, highlight=False, soft_wrap=True)

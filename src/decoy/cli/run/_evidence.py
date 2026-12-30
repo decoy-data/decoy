@@ -21,6 +21,7 @@ from decoy.cli.io import (
     find_project,
     write_run_report,
 )
+from decoy.cli.manifest import quarantine_warning
 from decoy.cli.run._context import (
     Disclosure,
     EvidenceWriteRefusal,
@@ -62,6 +63,12 @@ def _attempt_name(ctx: RunContext, final: Path, role: str) -> Path:
     return final.with_name(f".{stem}{suffix}")
 
 
+def _quarantine_warnings(ctx: RunContext) -> list[dict]:
+    """The manifest's `rows_quarantined` entries: table and rows."""
+    tables = list(ctx._ev_row_counts or {})
+    return [quarantine_warning(tables, t, n) for t, n in ctx._set_aside.items() if t in tables]
+
+
 def _manifest(ctx: RunContext, staged_file: Callable[[str], Path] | None) -> dict | None:
     """The manifest, or None when this run keeps no evidence. Fingerprints read the staged
     bytes, which the bind publishes unchanged; the recorded paths stay the final ones."""
@@ -87,6 +94,7 @@ def _manifest(ctx: RunContext, staged_file: Callable[[str], Path] | None) -> dic
         evidence_path=ctx.evidence_out,
         timings=ctx._ev_timings,
         engine_warnings=ctx._ev_engine_warnings,
+        warnings=_quarantine_warnings(ctx),
     )
 
 
