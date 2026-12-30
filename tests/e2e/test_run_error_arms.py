@@ -91,7 +91,7 @@ ARMS: dict[str, tuple] = {
     "generic": (
         lambda: RuntimeError("boom"),
         EXIT_RUNTIME,
-        ["command", "status", "error", "hint", "mode", "pre_scan", *TAIL],
+        ["command", "status", "error", "code", "hint", "mode", "pre_scan", *TAIL],
         [VERBOSE_HINT],
     ),
     "capacity": (

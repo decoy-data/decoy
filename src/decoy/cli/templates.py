@@ -111,7 +111,9 @@ def _show(
             state,
             "show template",
             SafeText.const("unknown template"),
-            hint=(
+            hint=None
+            if state.mode is OutputMode.quiet
+            else (
                 SafeText.literal_template(
                     "did you mean {name}?", names={"name": token_slot(guess[0])}
                 )

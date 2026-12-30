@@ -502,11 +502,9 @@ def is_written_through(path: Path) -> bool:
 
 @contextlib.contextmanager
 def _staged_target(path: Path, private: bool) -> Iterator[Path]:
-    from decoy.ui.output import claim_stdout_name
-
     found = _classify(path)
     if found.alias is not None:
-        claim_stdout_name(found.alias)
+        _private_file.note_written_by_name(found.alias)
         if private:
             _restrict_fd_target(found.alias)
         yield path  # /dev/stdout, /dev/fd/N, /proc/self/fd/N: a redirect is written through

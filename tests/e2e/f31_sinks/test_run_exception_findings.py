@@ -73,7 +73,7 @@ def test_a_pre_scan_block_names_no_operand(tmp_path: Path, monkeypatch) -> None:
     assert result.exit_code == 4, result.output
     body = json.loads(result.stdout.strip().splitlines()[-1])
     _quiet(result, sent)
-    assert body["status"] == "error" and body["code"] == "uncovered_pii_blocked"
+    assert body["status"] == "findings" and body["code"] == "uncovered_pii_blocked"
     assert "config" not in body or body["config"] is None
     document = _findings(body)
     check = document["checks"][0]
@@ -91,7 +91,7 @@ def test_a_post_scan_block_names_no_operand(tmp_path: Path, monkeypatch) -> None
     assert result.exit_code == 4, result.output
     body = json.loads(result.stdout)
     _quiet(result, sent)
-    assert body["status"] == "error" and body["code"] == "post_scan.ner_blocked"
+    assert body["status"] == "findings" and body["code"] == "post_scan.ner_blocked"
     document = _findings(body)
     # The engine raised before any of its checks ran, so only the check before the run is
     # listed; the verdict still holds.

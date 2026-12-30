@@ -97,6 +97,22 @@ class _ModeError(OSError):
     """Narrowing failed after the file was created; lets `create_private_temp` name the step."""
 
 
+# The names that reach standard output through its descriptor.
+_STDOUT_NAMES = ("/dev/stdout", "/dev/fd/1", "/proc/self/fd/1")
+_stdout_named = False
+
+
+def note_written_by_name(alias: str | None) -> None:
+    """Record that output went to stdout by name; `None` starts a new invocation."""
+    global _stdout_named
+    _stdout_named = alias is not None and (_stdout_named or alias in _STDOUT_NAMES)
+
+
+def stdout_written_by_name() -> bool:
+    """Whether a command has put its output on stdout by name: that is its one writer."""
+    return _stdout_named
+
+
 @contextlib.contextmanager
 def private_umask() -> Iterator[None]:
     """Every file made inside is its owner's alone from the moment it exists, whoever writes it.

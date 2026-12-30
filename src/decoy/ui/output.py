@@ -25,6 +25,7 @@ from rich.traceback import Trace, Traceback
 from decoy import operands
 from decoy._display import Loc, is_plain
 from decoy._env_flags import no_color
+from decoy._private_file import note_written_by_name, stdout_written_by_name
 from decoy._safe_messages import FallbackText, checked_for_sink, reject_untyped, render
 from decoy.safe_url import ENTRY_WITHHELD, LEAF_UNHANDLED, display_copy, display_text
 from decoy.ui.theme import DECOY_THEME, error, hint
@@ -193,19 +194,14 @@ def json_cell(value: object) -> str:
 _stdout_claimed = False
 
 
-def claim_stdout_name(path: str) -> None:
-    """Output written to stdout by name (`/dev/stdout`) is its one writer: no document follows."""
-    global _stdout_claimed
-    _stdout_claimed = _stdout_claimed or path in ("/dev/stdout", "/dev/fd/1", "/proc/self/fd/1")
-
-
 def reset_json_stdout() -> None:
     global _stdout_claimed
     _stdout_claimed = False
+    note_written_by_name(None)
 
 
 def json_stdout_claimed() -> bool:
-    return _stdout_claimed
+    return _stdout_claimed or stdout_written_by_name()
 
 
 class _HasMode(Protocol):
@@ -222,8 +218,8 @@ class _JsonOnly:
 
 def emit_json(state: _HasMode, payload: dict) -> None:
     """Write the one JSON object of a `--json` run to stdout, unless stdout is already taken."""
-    global _stdout_claimed
-    if state.mode is OutputMode.json and not _stdout_claimed:
+    if state.mode is OutputMode.json and not stdout_written_by_name():
+        global _stdout_claimed
         text = _json.dumps(payload, default=json_cell) + "\n"  # raises before stdout is touched
         _stdout_claimed = True
         sys.stdout.write(text)
@@ -528,7 +524,7 @@ def emit_error(
     """Report a failure in the active mode. The one place a command's error is built.
 
     `--json` writes one `decoy-error-v1` object to stdout, unless stdout is already taken. Every
-    other case writes `error: <message>` to stderr, and `  hint: <hint>` unless `--quiet`.
+    other case writes `error: <message>` and an optional `  hint: <hint>` to stderr.
     `code` is a JSON member and a `[code]` prefix in the human line. Texts hold no data value.
     """
     if code is not None and not is_reason_code(code):
@@ -547,7 +543,7 @@ def emit_error(
     shadowed = _FIXED_MEMBERS.intersection(members)
     if shadowed:
         raise ValueError(f"context may not reuse the fixed members {sorted(shadowed)}")
-    if state.mode is OutputMode.json and not _stdout_claimed:
+    if state.mode is OutputMode.json and not stdout_written_by_name():
         payload: dict[str, JsonValue] = {"command": command, "status": status, "error": shown}
         if code is not None:
             payload["code"] = code
@@ -562,7 +558,7 @@ def emit_error(
     # read `[vault]` as a style tag and drop it.
     prefix = f"[{code}] " if code is not None else ""
     state.err_console.print(error("error:"), f"{prefix}{shown}", markup=False)
-    if advice is not None and state.mode is not OutputMode.quiet:  # quiet keeps one line
+    if advice is not None:
         state.err_console.print(" ", _HINT_STYLE("hint:"), advice, markup=False)
 
 

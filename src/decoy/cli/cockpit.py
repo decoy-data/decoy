@@ -121,7 +121,9 @@ def _strategies_inspect(
             state,
             "show strategy",
             SafeText.const("unknown strategy"),
-            hint=SafeText.const("list strategies with decoy list strategies."),
+            hint=None
+            if state.mode is OutputMode.quiet
+            else SafeText.const("list strategies with decoy list strategies."),
             context=error_context(known=[operands.owned(n) for n in known]),
         )
         raise typer.Exit(code=EXIT_INPUT)
@@ -393,7 +395,9 @@ def _providers_inspect(
             state,
             "show provider",
             SafeText.const("unknown provider"),
-            hint=SafeText.const("list providers with decoy list providers."),
+            hint=None
+            if state.mode is OutputMode.quiet
+            else SafeText.const("list providers with decoy list providers."),
             context=error_context(known=[operands.owned(n) for n in known]),
         )
         raise typer.Exit(code=EXIT_INPUT)
