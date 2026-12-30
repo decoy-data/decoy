@@ -231,3 +231,35 @@ def usage_text(
     """
     fixed = (fallback_of(exc) or _FIXED_MESSAGE, _FIXED_HINT)
     return engine_text_or(lambda: _typed_usage_text(exc, command), fixed)
+
+
+def _takes(command: object, word: str) -> int:
+    """How many following words the option `word` of `command` consumes. An unknown one takes none."""
+    for param in getattr(command, "params", ()):
+        if word in (*getattr(param, "opts", ()), *getattr(param, "secondary_opts", ())):
+            flag = getattr(param, "is_flag", False) or getattr(param, "count", False)
+            return 0 if flag else getattr(param, "nargs", 1)
+    return 0
+
+
+def json_requested(command: object, args: list[str]) -> bool:
+    """Whether the typed tokens hold the `--json` switch, so a refusal is one document wherever it
+    stands, also after a word that broke parsing. An option's value is not the switch, and `--`
+    ends the options. A hidden default command lends its options to its group."""
+    words = iter(args)
+    skip = 0
+    for word in words:
+        if skip:
+            skip -= 1
+            continue
+        if word == "--":
+            break
+        if word == "--json":
+            return True
+        commands = getattr(command, "commands", {})
+        if word.startswith("-"):
+            owners = [command, *(c for n, c in commands.items() if n.startswith("_"))]
+            skip = next((n for n in (_takes(o, word) for o in owners) if n), 0)
+        elif word in commands:
+            command = commands[word]
+    return False

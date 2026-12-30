@@ -50,7 +50,7 @@ def test_project_new_over_a_file_withholds_the_typed_name(work: Path, extra: lis
         assert body["command"] == "project new" and body["status"] == "error"
         assert "the project folder" in body["error"]
     elif "--quiet" in extra:
-        assert result.stdout == "" and result.stderr == ""
+        assert result.stdout == "" and "the project folder" in result.stderr
     else:
         assert "the project folder" in result.stderr
 

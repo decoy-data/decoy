@@ -35,6 +35,23 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Fixed
 
+- **A script can rely on the status word, `code`, `--json`, `--result` and `--quiet`.**
+  - **Breaking:** one word per outcome. A `decoy run` that ends with exit 4 says `findings`, on the card, under `--json` and in `--result`, also when a check before or after the run blocked it (it said `ok` or `error`). A stopped run says `cancelled`. Every other failure says `error`. `decoy run --all` says `findings` with exit 4 when no pipeline failed in another way, and a failed child or aggregate says `error`, not `failed`.
+
+    | The run | `status` of the `--json` envelope | `status` of the result document (`--result`) | Exit |
+    |---|---|---|---|
+    | succeeded | `ok` | `succeeded` | 0 |
+    | has findings, or a check blocked it | `findings` | `findings` | 4 |
+    | failed or was refused | `error` | `failed` | 1, 2, 3 or 5 |
+    | was stopped | `cancelled` | `cancelled` | 130, or the signal's |
+
+  - A failed `run --json` has the `code` member where the failure has one: the code of its first finding, of its error or of its reason record, such as `run_cancelled` or `fpe_unencryptable_value`.
+  - `--quiet` keeps stdout empty and says one line on stderr for a refusal of `validate`, `validate config`, `validate preflight`, `explain`, `show`, `project new`, `project show`, an unknown pipeline name and `run --rows`, and for a run that a check blocked. A `run`, `scan` or `fit` error can add one hint. A run that finishes with findings, such as `--check-output-enforce`, prints nothing under `--quiet`: read its exit code.
+  - `--result` is written for a refusal about the targets, such as targets in two folders or a target that is the source. A refused run writes it only to a new or empty file or over an earlier result, never onto a file that the run reads or writes.
+  - The result document lists the warnings that `--json` lists, such as `delivery_pointer_moved`. Past 256 entries, its warnings are summed by code, without table and column.
+  - `--json` answers with one document also when the flag stands after the word that Decoy does not know. `--json` given as the value of an option is not the flag. `schema -o FILE --json` answers on stdout, and `schema -o /dev/stdout` writes one document.
+  - A command that runs out of memory ends with exit 5, not 3. With `DECOY_DEBUG=1` the error is raised as before.
+
 - **`--check-output-enforce` says what happened to the output.** In a project run folder the summary said `outputs were written` although the output was withheld. The summary, `--json` and `--result` now agree: `withheld` when no file of the output is on disk, else written. On Windows a table that the run holds in memory is written before the check ends, so it says `written`.
 - **The progress events and the run record name the `mask` phase for jobs that the compiled native package runs (engine 0.28.27).**
 - **The `Next:` lines of `decoy scan` say what to run and repeat nothing that you typed.** After a scan with no saved file: run the same command again with `--output scan.json`. Where a command needs a table, the line says `--table NAME`. On every command with a summary box, the `Next:` line now stands below the box, on one line.

@@ -91,6 +91,7 @@ from decoy.cli.io._layout import (
     write_claim,
 )
 from decoy.cli.io._layout import declared_file_path as declared_file_path
+from decoy.cli.io._layout import project_out_folder as project_out_folder
 from decoy.cli.io._layout import (
     quarantine_enabled as quarantine_enabled,
 )
@@ -181,7 +182,9 @@ from decoy.cli.io._placement import (
 )
 from decoy.cli.io._placement import DeliveryRoot as DeliveryRoot
 from decoy.cli.io._placement import Split as Split
+from decoy.cli.io._placement import batch_folder as batch_folder
 from decoy.cli.io._placement import delivery_root as delivery_root
+from decoy.cli.io._placement import overlaps_root as overlaps_root
 from decoy.cli.io._pointer import read_latest as read_latest
 from decoy.cli.io._project import (
     DECOY_DIR,
@@ -331,6 +334,7 @@ __all__ = [
     "UnsafeFileError",
     "acquire_relation",
     "bare_report_config",
+    "batch_folder",
     "blocked_run",
     "check_csv_types",
     "check_declared_before_acquire",
@@ -391,6 +395,7 @@ __all__ = [
     "other_member_file",
     "out_dir_option",
     "output_over_source",
+    "overlaps_root",
     "owning_pipeline",
     "parquet_schema",
     "parse_flag",
@@ -410,6 +415,7 @@ __all__ = [
     "prepare_out",
     "prepared_sources",
     "print_post_scan",
+    "project_out_folder",
     "project_relative_posix",
     "quiet_hooks",
     "read_claim",

@@ -168,6 +168,12 @@
           "column": null,
           "count": 1,
           "table": null
+        },
+        {
+          "code": "chunked_key_check_not_run",
+          "column": null,
+          "count": 1,
+          "table": null
         }
       ]
     },

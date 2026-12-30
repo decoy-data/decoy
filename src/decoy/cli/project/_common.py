@@ -36,11 +36,10 @@ def refuse(
     code: str | None = None,
     exit_code: int = EXIT_INPUT,
 ) -> NoReturn:
-    """Print one refusal through `emit_error` and exit; `--quiet` stays silent here.
+    """Print one refusal through `emit_error` and exit.
 
     `command` is the command's own literal name, so the `--json` command-name sentry can read
     it. `message` is typed text. `code` is a `layout.*` code.
     """
-    if state.mode is not OutputMode.quiet:
-        emit_error(state, command, message, code=code)
+    emit_error(state, command, message, code=code)
     raise typer.Exit(code=exit_code)

@@ -9,12 +9,17 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_target
 from decoy.cli.io import RESULT_PREFIX, result_not_replaceable
 from decoy.cli.run._context import RunContext, library_choice, library_label, output_placement
 from decoy.ui.output import OutputMode, ResultStatus, VerifiedPayload
 from decoy.ui.theme import warn
+
+if TYPE_CHECKING:
+    from decoy.cli.io import OutputPlacement
 
 
 @dataclass(frozen=True)
@@ -30,26 +35,72 @@ class Document:
 
 
 def _placement_refused(ctx: RunContext) -> str | None:
-    """A reason code when the gate's layout rules refuse this run's outputs with `--result` among them.
+    """A reason code when `--result` may not be written.
 
-    The same check the gate runs before a source is read, run again here because a refusal that
-    came before the gate (a bad `--notify`, a bad key) never reached it, and because the gate's
-    own refusal for a colliding `--result` must not then write the file it refused. Any layout
-    fault blocks the write: the result path is then not known to be clear of the outputs. Fails
+    A run that reached the engine has passed the gate. Any other one, and a run with a layout
+    fault, writes only where nothing is destroyed and the path is none of the run's own files; a
+    config that does not load names no files, so the first of the two is all there is. Fails
     closed on an error, and then the code names the exception class.
     """
     from decoy.cli.gate import layout_findings, parse_pipeline_yaml
 
+    assert ctx.result is not None  # the one caller, `write_file`, has checked it
     try:
         raw = getattr(ctx, "raw", None)
         if raw is None:
             pipeline = parse_pipeline_yaml(ctx.config)[0]
             raw = pipeline.config if pipeline is not None else None
         config = raw if isinstance(raw, dict) else {}
-        found = layout_findings(ctx.config, config, output_placement(ctx))
+        placement = output_placement(ctx)
+        passed = ctx.execution_started and not layout_findings(ctx.config, config, placement)
+        clear = passed or (
+            _holds_nothing(ctx.result) and _result_path_clear(ctx.config, config, placement)
+        )
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
         return f"output_path_refused_{type(exc).__name__}"
-    return "output_path_refused" if found else None
+    return None if clear else "output_path_refused"
+
+
+def _holds_nothing(path: Path) -> bool:
+    """Whether writing `path` destroys nothing: it is new, empty or an earlier result."""
+    if not result_not_replaceable(path):
+        return True
+    return not path.is_symlink() and path.is_file() and path.stat().st_size == 0
+
+
+def _result_path_clear(config_path: Path, config: dict, placement: OutputPlacement) -> bool:
+    """Whether the `--result` path is none of the run's own files. It asks about that one path, so
+    no other layout fault can hide the answer: not a source, the pipeline, a key or a snapshot, not
+    another output, and nothing under the project's `out/`."""
+    from decoy.cli.io import (
+        LayoutError,
+        OutputKind,
+        Phrase,
+        batch_folder,
+        delivery_root,
+        find_project,
+        overlaps_root,
+        project_out_folder,
+        resolved_output_collisions,
+        run_outputs,
+        source_inputs,
+    )
+
+    fixed = placement.directory if placement.kind == "fixed" else None
+    batch = batch_folder(delivery_root(config, fixed))
+    written = run_outputs(config, placement, config_path, fixed, batch=batch)
+    mine = next(out for out in written if out.kind is OutputKind.RESULT)
+    read = source_inputs(config, config_path.parent, placement.inputs, placement.secret_ref)
+    protected = ((Phrase.PIPELINE_FILE, config_path), *read)
+    if resolved_output_collisions((mine,), protected, placement.library):
+        return False
+    if any(resolved_output_collisions((other, mine)) for other in written if other is not mine):
+        return False
+    try:
+        root = find_project(config_path.resolve().parent, None).root
+    except LayoutError:
+        return True
+    return not overlaps_root(mine, project_out_folder(root))
 
 
 def store_record(ctx: RunContext, document: Document) -> None:
