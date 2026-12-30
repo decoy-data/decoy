@@ -30,6 +30,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Fixed
 
+- **A stopped or refused run leaves no vault behind.** `run --vault` wrote the vault before the tables, so a stop while they were written could leave a vault that blocked the next run. The vault is now written once the tables are ready, just before they are published.
+- **A delivery that hangs can be ended.** After a stop, a second signal says that a delivery is being finished and a third ends the process. `run --all` passes signals on to the pipeline it is running and waits at most 60 seconds for it.
 - **A stopped run reports what it delivered.** A stop that arrived after delivery had begun could leave `status: cancelled` and `outcome: nothing` beside complete files and a moved `LATEST`. The run now finishes its report, and the exit code is still 130, 143 or 129.
 - **A stop while Decoy loads exits with 130, 143 or 129,** with no traceback.
 - **A stopped command other than `run` writes one object with `--json`,** with the code `run_cancelled`.
