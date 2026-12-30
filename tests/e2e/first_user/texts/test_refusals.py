@@ -126,6 +126,8 @@ def test_fit_takes_a_column_named_like_a_header_flag() -> None:
         f"https://user:12345,{SECRET}@example.org",
         f"id,https://user:12345,67,{SECRET}@example.org",
         f"//user:12345,{SECRET}@example.org",
+        f"https:\\\\user:12345,{SECRET}@example.org",
+        f"\\\\user:12345,{SECRET}@example.org",
     ],
 )
 def test_a_password_split_by_commas_is_refused(names: str) -> None:
@@ -144,6 +146,7 @@ def test_a_password_split_by_commas_is_refused(names: str) -> None:
         ["https://example.org", "order total"],
         ["first name", "order total"],
         ["id", "someone@example.org"],
+        ["km/h", "someone@example.org"],
     ],
 )
 def test_valid_names_pass_on_every_route(names: list[str]) -> None:

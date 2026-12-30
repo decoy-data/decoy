@@ -28,10 +28,11 @@ def split_names(raw: str | Sequence[str], api: bool) -> list[str]:
 
 
 def _split_urls(pieces: Sequence[str]) -> Iterator[str]:
-    """Each run of pieces that may be one URL cut at a comma of its password: a piece with a
-    scheme or a leading `//` and no `@`, up to the next piece that holds the `@`."""
+    """Each run of pieces that may be one URL cut at a comma of its password: from a piece with
+    a separator and no `@` up to the next piece that holds the `@`. Every URL has a separator, so
+    what counts as one is left to `scan_locator`."""
     for start, piece in enumerate(pieces):
-        if (":/" in piece or "//" in piece) and "@" not in piece:
+        if ("/" in piece or "\\" in piece) and "@" not in piece:
             for end in range(start + 1, len(pieces)):
                 if "@" in pieces[end]:
                     yield ",".join(pieces[start : end + 1])
