@@ -175,3 +175,13 @@ def put(tmp: Path, manifest: rel.Manifest, cell: Cell, **options) -> dict:
     doc = attempt_doc(manifest, cell, **options)
     write_attempt(tmp / "records", cell, doc)
     return doc
+
+
+def small_set_cells(*, optional: bool = False) -> list[Cell]:
+    """The cells a published file needs, one host per class. `optional` adds the 100M job."""
+    return [
+        (s, z, c, f"h-{c}")
+        for s, z in sc.SMALL_SET
+        if optional or (s, z) not in sc.OPTIONAL_JOBS
+        for c in sc.SMALL_SET_CLASSES
+    ]

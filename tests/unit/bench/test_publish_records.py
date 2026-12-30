@@ -11,8 +11,8 @@ import copy
 import pytest
 from scripts.bench import publish as pub
 from scripts.bench import scenarios as sc
-from tests.unit.bench.publish_cases import make_manifest, put
-from tests.unit.bench.test_publish import M1, M10, H, cell_of, edit, one_cell, publish
+from tests.unit.bench.publish_cases import make_manifest, put, small_set_cells
+from tests.unit.bench.test_publish import M1, H, cell_of, edit, one_cell, publish
 
 SEQUENCE = "invocation sequence is not one warmup then 5 timed runs"
 IDENTITY = "invocation identity differs from the candidate"
@@ -85,31 +85,21 @@ def test_a_warmup_that_did_not_succeed_is_not_measured(tmp_path):
     assert cell_of(publish(tmp_path, manifest), "MASK", M1)["reason"] == "runtime error"
 
 
-def _headline_cells(extra=()):
-    cells = [
-        (s, z, c, f"h-{c}")
-        for s in ("MASK", "GENERATE")
-        for z in (M1, M10)
-        for c in ("Medium", "Laptop")
-    ]
-    return [*cells, *extra]
-
-
-def test_a_listed_headline_host_that_was_not_run_blocks_published(tmp_path):
+def test_a_listed_host_of_the_set_that_was_not_run_blocks_published(tmp_path):
     second = ("MASK", M1, "Medium", "h-second")
-    cells = _headline_cells([second])
+    cells = [*small_set_cells(), second]
     manifest = make_manifest(tmp_path, cells)
     for cell in cells[:-1]:
         put(tmp_path, manifest, cell)
     assert publish(tmp_path, manifest)["status"] == "placeholder"
-    with pytest.raises(pub.Refused, match="headline"):
+    with pytest.raises(pub.Refused, match="small set"):
         publish(tmp_path, manifest, require_published=True)
     put(tmp_path, manifest, second)
     assert publish(tmp_path, manifest, require_published=True)["status"] == "published"
 
 
-def test_a_manifest_with_no_cell_for_a_headline_coordinate_is_not_published(tmp_path):
-    cells = _headline_cells()[1:]
+def test_a_manifest_with_no_cell_for_a_job_of_the_set_is_not_published(tmp_path):
+    cells = small_set_cells()[1:]
     manifest = make_manifest(tmp_path, cells)
     for cell in cells:
         put(tmp_path, manifest, cell)

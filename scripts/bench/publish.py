@@ -11,7 +11,8 @@ the manifest, exactly five timed invocations succeeded with every required check
 route and the delivered rows are the same over the five, and the displayed coordinate holds.
 Anything else is a cell state with a reason and never stops the publisher. Only a campaign-level
 fault refuses (exit 1): a provisional attempt in release mode, an attempt on another candidate, an
-attempt folder the manifest does not list, or `--require-published` when the headline rule fails.
+attempt folder the manifest does not list, or `--require-published` when a required
+job of the small set is not measured.
 
 Output text is fixed. A reason read from a record is published only when it matches a known shape
 (`safe_reason`), so no source value, key or marker passes from a record into the file.
@@ -31,7 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from packaging_tools import candidate as cand
-from scripts.bench import _attempt, _limits, _release, fixtures, scenarios, supervise
+from scripts.bench import _attempt, _limits, _release, calibrate, fixtures, scenarios, supervise
 from scripts.bench._publish_checks import (
     PREFLIGHT,
     UNUSABLE,
@@ -53,8 +54,6 @@ MEMORY_LABEL = (
 BYTES_LABEL = "from the median run"
 REPEAT_SCENARIO, REPEAT_BASE, REPEAT_SIZE = "MASK-REPEAT", "MASK", "1M"
 REPEAT_TOLERANCE_PERCENT = 10  # the repeat median may differ from the MASK median by at most this
-HEADLINE_SCENARIOS, HEADLINE_SIZES = ("MASK", "GENERATE"), ("1M", "10M")
-HEADLINE_CLASSES = ("Medium", "Laptop")
 EXIT_REFUSED, EXIT_USAGE = 1, 2
 DIFFERS = "fixture or pipeline differs from the manifest"
 _COMMIT = re.compile(r"[0-9a-f]{40}")
@@ -365,17 +364,21 @@ def _scenario_block(name: str) -> dict:
 
 
 def headline_holds(cells: Sequence[dict]) -> bool:
-    """MASK and GENERATE measured at 1M and 10M on Medium and Laptop, on every listed host."""
-    for s in HEADLINE_SCENARIOS:
-        for z in HEADLINE_SIZES:
-            for k in HEADLINE_CLASSES:
-                listed = [
-                    x for x in cells
-                    if (x["scenario"], x["rows_per_table"], x["class"]) == (s, scenarios.SIZES[z], k)
-                ]  # fmt: skip
-                # Every host the manifest lists for the coordinate, so one host cannot hide another.
-                if not listed or any(x["state"] != "measured" for x in listed):
-                    return False
+    """Every job of the small set measured on each of its classes, on every listed host.
+
+    The optional job may be in any state: a run of it that did not finish is a result too.
+    """
+    for s, z in scenarios.SMALL_SET:
+        if (s, z) in scenarios.OPTIONAL_JOBS:
+            continue
+        for k in scenarios.SMALL_SET_CLASSES:
+            listed = [
+                x for x in cells
+                if (x["scenario"], x["rows_per_table"], x["class"]) == (s, scenarios.SIZES[z], k)
+            ]  # fmt: skip
+            # Every host the manifest lists for the coordinate, so one host cannot hide another.
+            if not listed or any(x["state"] != "measured" for x in listed):
+                return False
     return True
 
 
@@ -385,7 +388,9 @@ def headline_holds(cells: Sequence[dict]) -> bool:
 def _check_listed(manifest: _release.Manifest, records: Path) -> None:
     root = records / manifest.campaign
     for path in sorted(root.glob("*/*/*/*")) if root.is_dir() else ():
-        if path.is_dir() and tuple(path.relative_to(root).parts) not in manifest.cells:
+        parts = tuple(path.relative_to(root).parts)
+        # `calibrate.py` writes its records beside the cells, at the same depth.
+        if path.is_dir() and parts[0] != calibrate.FOLDER and parts not in manifest.cells:
             raise Refused("attempt folder not in the manifest")
 
 
@@ -415,7 +420,7 @@ def publish(
     cells = _apply_repeatability(cells, repeat)
     published = headline_holds(cells) and not provisional
     if require_published and not published:
-        raise Refused("published asked for but the headline rule does not hold")
+        raise Refused("published asked for but the small set is not all measured")
     doc: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "generated_by": GENERATED_BY,
