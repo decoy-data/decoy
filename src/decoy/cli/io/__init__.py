@@ -204,6 +204,7 @@ from decoy.cli.io._scan_set import (
     ScanSetFormatError,
     load_scan_set,
     scan_set_from_data,
+    select_pair,
     select_table,
 )
 from decoy.cli.io._scratch_leftovers import doctor_row as scratch_doctor_row
@@ -442,6 +443,7 @@ __all__ = [
     "scan_set_from_data",
     "scratch_doctor_row",
     "scratch_run_line",
+    "select_pair",
     "select_table",
     "shown_path",
     "side_file_default",

@@ -94,7 +94,6 @@ See also: decoy validate, decoy validate config, decoy scan.
 # was retired in the V1 scan rework, 2026-05-30). The compile checks then VERIFY
 # the declared config (provider exists, namespaces consistent, etc.) but do not
 # change any decisions.
-_RATIONALE_DECLARED = "declared in pipeline config"
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
@@ -350,7 +349,7 @@ def _explain_payload(tables_info: list[dict], plan, generation: dict | None) -> 
         {"table": shown(n.table), "columns": [shown(c) for c in n.columns]} for n in plan.ordering
     ]
     if generation is not None:
-        payload["generation"] = _shown_generation(generation)
+        payload["generation"] = gen.shown_generation(generation)
     payload["honesty_note"] = (
         "Strategies are declared in the pipeline config by the user. "
         "compile --explain verifies those declarations; it does not "
@@ -473,42 +472,11 @@ def _extract_tables_info(raw: dict) -> list[dict]:
                     "vault": col.get("vault", False),
                     "keep": keep_note(col, columns, shown),
                     "coherent_with": [shown(str(c)) for c in col.get("coherent_with") or []],
-                    "rationale": _RATIONALE_DECLARED,
+                    "rationale": gen.RATIONALE_DECLARED,
                 }
             )
         result.append({"name": tname, "columns": col_records})
     return result
-
-
-def _shown_generation(info: dict | None) -> dict | None:
-    """`generation_info` with each table, column and parent name through the display rule."""
-    if info is None:
-        return None
-    return {
-        **info,
-        "tables": [
-            {
-                **t,
-                "name": shown(str(t["name"])),
-                "columns": [{**c, "name": shown(str(c["name"]))} for c in t["columns"]],
-            }
-            for t in info["tables"]
-        ],
-        "references": [
-            {
-                **r,
-                **{
-                    k: shown(str(r[k]))
-                    for k in ("table", "column", "reference_table", "reference_column")
-                },
-            }
-            for r in info["references"]
-        ],
-        "order": [
-            {**n, "table": shown(str(n["table"])), "parents": [shown(str(p)) for p in n["parents"]]}
-            for n in info["order"]
-        ],
-    }
 
 
 def _shown_relationships(config: dict) -> list[dict]:
@@ -620,9 +588,11 @@ def _render_generation(state, generation: dict) -> None:
             )
             for r in generation["references"]
         }
-        table = make_table("Column", "Type", "References")
+        table = make_table("Column", "Type", "Parameters", "References", "Rationale")
         for col in table_info["columns"]:
-            table.add_row(shown(str(col["name"])), col["type"], refs.get((name, col["name"]), ""))
+            reference = refs.get((name, col["name"]), "")
+            params, why = shown_items(col["params"]), col["rationale"]
+            table.add_row(shown(str(col["name"])), col["type"], params, reference, why)
         state.console.print(table)
         state.console.print()
     state.console.print(accent("Generation order:"), "parents are built first.")

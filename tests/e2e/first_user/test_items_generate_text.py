@@ -104,7 +104,14 @@ def test_compile_explain_json_has_generation(tmp_path: Path) -> None:
     assert len(generation["references"]) == 3
     by_name = {t["name"]: t for t in generation["tables"]}
     assert by_name["orders"]["rows"] == 100
-    assert by_name["customers"]["columns"] == [{"name": "id", "type": "sequence"}]
+    assert by_name["customers"]["columns"] == [
+        {
+            "name": "id",
+            "type": "sequence",
+            "params": ["start", "step"],
+            "rationale": "declared in pipeline config",
+        }
+    ]
 
 
 # --- AT-21 -------------------------------------------------------------------

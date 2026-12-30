@@ -74,6 +74,7 @@ from decoy.cli.scanning import (
     resolve_sources,
     scan_descriptors,
     scan_failure,
+    warn_separators,
 )
 from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text
 from decoy.safe_url import Locator
@@ -432,6 +433,7 @@ def build_scaffold(
         )
     for name, entry in config["sources"].items():
         entry["path"] = source_text(shown[name].path, destination)
+    warn_separators(state, run.core)
     members = detector_members(run.core)
     detectors = detectors_line(members)
     body, records = _render_or_refuse(

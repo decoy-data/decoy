@@ -9,7 +9,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from decoy._display import shown
 from decoy.cli.gen._preview import declared_rows
+
+# Said of every column `compile --explain` shows: Decoy assigns no strategy or type itself.
+RATIONALE_DECLARED = "declared in pipeline config"
 
 _HEAD = """\
 A generate table builds rows from column types, with no source rows in the output.
@@ -126,7 +130,15 @@ def generation_info(raw: dict[str, Any]) -> dict[str, Any] | None:
     for table in tables:
         columns = []
         for col in table["generate_columns"]:
-            columns.append({"name": col.get("name", "?"), "type": col.get("type", "?")})
+            columns.append(
+                {
+                    "name": col.get("name", "?"),
+                    "type": col.get("type", "?"),
+                    # Names of the declared settings only: their values are data from the config.
+                    "params": [str(key) for key in col if key not in ("name", "type")],
+                    "rationale": RATIONALE_DECLARED,
+                }
+            )
             if col.get("type") == "reference":
                 references.append(
                     {
@@ -145,3 +157,41 @@ def generation_info(raw: dict[str, Any]) -> dict[str, Any] | None:
         )
     order = [{"table": name, "parents": list(parents)} for name, parents in generation_order(raw)]
     return {"tables": out_tables, "references": references, "order": order}
+
+
+def shown_generation(info: dict | None) -> dict | None:
+    """`generation_info` with each table, column and parent name through the display rule."""
+    if info is None:
+        return None
+    return {
+        **info,
+        "tables": [
+            {
+                **t,
+                "name": shown(str(t["name"])),
+                "columns": [
+                    {
+                        **c,
+                        "name": shown(str(c["name"])),
+                        "params": [shown(p) for p in c["params"]],
+                    }
+                    for c in t["columns"]
+                ],
+            }
+            for t in info["tables"]
+        ],
+        "references": [
+            {
+                **r,
+                **{
+                    k: shown(str(r[k]))
+                    for k in ("table", "column", "reference_table", "reference_column")
+                },
+            }
+            for r in info["references"]
+        ],
+        "order": [
+            {**n, "table": shown(str(n["table"])), "parents": [shown(str(p)) for p in n["parents"]]}
+            for n in info["order"]
+        ],
+    }

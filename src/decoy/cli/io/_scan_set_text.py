@@ -48,6 +48,56 @@ def schema_unsupported(tag: str | None) -> SafeText:
     )
 
 
+def no_tables() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast("SafeText", SafeText.const("the scan holds no table; scan the files again"))
+
+
+def add_table_flag() -> SafeText:
+    """Fixed words: the hint does not pick a table for the user."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast("SafeText", SafeText.const("add --table NAME"))
+
+
+def no_shared_table() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast("SafeText", SafeText.const("the two scans share no table"))
+
+
+def other_pair() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast("SafeText", SafeText.const("compare two scans that hold the same table"))
+
+
+def choose_shared_table() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "the scans hold more than one table; pass --table NAME, a table that both scans hold"
+        ),
+    )
+
+
+def one_table_each() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText", SafeText.const("each scan holds one table, so they compare as they are")
+    )
+
+
+def leave_out_table() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast("SafeText", SafeText.const("leave out --table"))
+
+
 def several_tables(names: Sequence[str]) -> SafeText:
     from decoy_engine.safe_output import SafeText
 

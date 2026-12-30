@@ -35,12 +35,12 @@ if TYPE_CHECKING:
 KIND = "scan-set"
 
 
-def _open(flag: str | None) -> Library:
+def _open(flag: str | None, project: Path | None) -> Library:
     from decoy.cli.library import LibraryError, open_library, resolve_root
 
     failed = False
     try:
-        found = resolve_root(flag=flag)
+        found = resolve_root(flag=flag, project=project)
         library = open_library(found.path) if found.records else None
     except (LayoutError, LibraryError):
         failed = True
@@ -56,7 +56,7 @@ def _names_a_record(text: str) -> bool:
     return text.startswith(f"{KIND}/") or record_prefix(text) is not None
 
 
-def saved_scan_path(text: str, library: str | None) -> str:
+def saved_scan_path(text: str, library: str | None, project: Path | None) -> str:
     """The text itself for `-` or an existing file; else the object path of the record it names.
 
     The record is read once through `Library.get` (id rule, version and kind checks) before its
@@ -66,7 +66,7 @@ def saved_scan_path(text: str, library: str | None) -> str:
         return text
     from decoy.cli.library import LibraryError, TargetError, resolve_target
 
-    lib = _open(library)
+    lib = _open(library, project)
     found: Path | None = None
     try:
         record_id = resolve_target(lib, text)
@@ -79,10 +79,10 @@ def saved_scan_path(text: str, library: str | None) -> str:
     return str(found)
 
 
-def latest_pair(library: str | None) -> tuple[str, str]:
+def latest_pair(library: str | None, project: Path | None) -> tuple[str, str]:
     """(older, newer) object paths: the newest scan record and the one before it that scanned
     the same tables. A rescan after a column change keeps the table set, so they pair."""
-    lib = _open(library)
+    lib = _open(library, project)
     rows = lib.rows(kind=KIND)
     if not rows:
         raise ScanSetFormatError.too_few_records()
@@ -97,7 +97,7 @@ def latest_pair(library: str | None) -> tuple[str, str]:
 
 
 def resolve_pair(
-    old: str | None, new: str | None, latest: bool, library: str | None
+    old: str | None, new: str | None, latest: bool, library: str | None, project: Path | None
 ) -> tuple[str, str]:
     """The two saved scans of `decoy scan diff` as readable paths (or `-`).
 
@@ -105,6 +105,6 @@ def resolve_pair(
     `ScanSetFormatError` for a record that cannot be found.
     """
     if latest:
-        return latest_pair(library)
+        return latest_pair(library, project)
     assert old is not None and new is not None
-    return saved_scan_path(old, library), saved_scan_path(new, library)
+    return saved_scan_path(old, library, project), saved_scan_path(new, library, project)
