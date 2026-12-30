@@ -192,7 +192,9 @@ def test_another_tree_leaf_does_not_pass_for_the_named_one(repo: Path, digest: s
     assert "alpha: tree/out/a.csv differs outside the budget" in done.stdout
 
 
-@pytest.mark.parametrize("path", ["tree/'out/a.csv", "tree/'out'a", "tree/''", "tree/"])
+@pytest.mark.parametrize(
+    "path", ["tree/'out/a.csv", "tree/'out'a", "tree/''", "tree/", "tree/'out/a.csv'\\n"]
+)
 def test_a_broken_quoted_segment_is_a_budget_that_cannot_be_read(repo: Path, path: str) -> None:
     (repo / FOLDER / "budgets.toml").write_text(
         f'[BAD]\nmay_differ = ["alpha:{path}"]\n', encoding="utf-8"
@@ -200,6 +202,27 @@ def test_a_broken_quoted_segment_is_a_budget_that_cannot_be_read(repo: Path, pat
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "broken")
     assert check(repo, "BAD").returncode == 2
+
+
+_NOT_A_CHANGED_DIGEST = {
+    "the file is gone": ({_DIGEST: "d1"}, {}),
+    "the file is new": ({}, {_DIGEST: "d2"}),
+    "it became an object": ({_DIGEST: "d1"}, {_DIGEST: {"kind": "d2"}}),
+    "it became an empty object": ({_DIGEST: "d1"}, {_DIGEST: {}}),
+    "it became a number": ({_DIGEST: "d1"}, {_DIGEST: 2}),
+}
+
+
+@pytest.mark.parametrize("case", sorted(_NOT_A_CHANGED_DIGEST))
+def test_a_quoted_key_has_to_be_one_value_that_changed(repo: Path, case: str) -> None:
+    before, after = _NOT_A_CHANGED_DIGEST[case]
+    write(repo, "alpha", {**ALPHA, "tree": {"out/a.csv": "aa", **before}})
+    (repo / FOLDER / "budgets.toml").write_text(_LITERAL, encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "seed")
+    write(repo, "alpha", {**ALPHA, "tree": {"out/a.csv": "aa", **after}})
+    done = check(repo, "REL")
+    assert done.returncode == 1, done.stdout
 
 
 def test_a_must_differ_entry_with_no_diff_fails(repo: Path) -> None:
