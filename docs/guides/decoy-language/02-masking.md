@@ -53,17 +53,8 @@ Every `faker` rule (including `unique`, `match_source_cardinality`, `scale_sourc
 
 ## Getting values back
 
-`decoy detokenize` gives text back in one Unicode spelling (NFC): an accented letter that the source
-wrote as two characters returns as one. `fpe` gives text back exactly. A `--vault` file keeps the
-text as the source wrote it, but `hash` gives two spellings of one text the same masked value, so
-`decoy unmask` cannot give each cell its own spelling back.
-
-In a CSV column with no declared type, words such as `NA`, `N/A`, `null`, `None` and `NaN` are read
-as empty cells, and they cannot come back. To keep them, declare the type of the column:
-
-```text
-code : hash(logical_type: string, parse_format: {id: "string/exact/v1"}) in codes vaulted
-```
+`decoy detokenize` gives text back in one Unicode spelling (NFC). A CSV column with no declared type
+reads empty words such as `NA` and `null` as empty, so declare its type to get them back.
 
 ## Saying what a column holds
 

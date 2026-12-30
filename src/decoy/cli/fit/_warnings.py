@@ -34,6 +34,9 @@ def fit_warning_records(
     for column, entry in columns.items():
         if column in parse_dates and entry["kind"] != "datetime":
             shown = render(name_text(owned(column)))
-            message = f"--parse-dates names {shown}, which holds no dates: not fitted as dates."
+            message = (
+                f"--parse-dates names {shown}: the column could not be read as dates, so it is "
+                "not fitted as dates."
+            )
             records.append(warning_record("fit_parse_dates_without_dates", message=message))
     return records

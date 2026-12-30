@@ -13,6 +13,7 @@ from decoy.cli.project import _init_text as init_text
 from decoy.cli.project._columns import (
     yaml_quote,
 )
+from decoy.cli.project._common import print_warnings, warning_records
 from decoy.cli.project._init_errors import (
     OUTPUT_EXISTS,
     PresetTemplateError,
@@ -29,9 +30,10 @@ from decoy.cli.project._list import LIST_EPILOG, list_command
 from decoy.cli.project._new import NEW_EPILOG, create_project, new_command
 from decoy.cli.project._preset import (
     columns_from_file,
+    extra_sources,
     own_decoy,
     own_yaml,
-    say_kept,
+    source_descriptor,
 )
 from decoy.cli.project._run_all import only_pipeline, run_all
 from decoy.cli.project._scaffold import (
@@ -87,6 +89,7 @@ __all__ = [
     "columns_from_file",
     "confirm_overwrites",
     "create_project",
+    "extra_sources",
     "file_to_fit",
     "guard_init_outputs",
     "init_text",
@@ -95,6 +98,7 @@ __all__ = [
     "own_yaml",
     "placed_members",
     "prepare",
+    "print_warnings",
     "project_app",
     "protected_inputs",
     "publish_init_files",
@@ -104,9 +108,10 @@ __all__ = [
     "report_scaffold",
     "resolve_destination",
     "run_all",
-    "say_kept",
     "scaffold_kind",
+    "source_descriptor",
     "source_text",
     "target_text",
+    "warning_records",
     "yaml_quote",
 ]

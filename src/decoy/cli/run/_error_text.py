@@ -23,7 +23,6 @@ from decoy._safe_messages import (
     full_disk_reason,
     label_of,
     message_of,
-    name_text,
 )
 from decoy._safe_slots import token_slot
 from decoy.cli import exit_codes as _exit_codes
@@ -153,29 +152,6 @@ def engine_text(exc: Exception) -> SafeText | None:
         return None  # the text is a nicety; the label row below always works
 
 
-def with_unique_column(exc: Exception, summary: SafeText) -> SafeText:
-    """`summary`, and for `uniqueness_impossible` the column and the edit.
-
-    The engine writes that message from config names and counts. Only the two names are taken,
-    through the name rule; the counts and the rest of its wording are not shown. A name with a
-    dot in it cannot be told apart from the table, so such a message keeps the summary alone."""
-    from decoy_engine import reasons
-    from decoy_engine.safe_output import SafeText
-
-    code = getattr(exc, "code", None)
-    where = str(getattr(exc, "message", "")).partition(": unique ")[0]
-    names = where.split(".")
-    if code != reasons.runtime.UNIQUENESS_IMPOSSIBLE or len(names) != 2:
-        return summary
-    return typed(
-        SafeText.literal_template(
-            "{summary} Column {column} of table {table} has fewer distinct values than the rows "
-            "need: lower the row count, drop unique, or use a source with more values.",
-            texts={"summary": summary, "column": name_text(names[1]), "table": name_text(names[0])},
-        )
-    )
-
-
 def fixed_text_types() -> tuple[type, ...]:
     """Exceptions whose text the CLI or its registries author, so it holds no data value.
 
@@ -225,7 +201,7 @@ def safe_error_text(
     elif (full := full_disk_reason(exc)) is not None:
         return typed(SafeText.literal_template("run failed ({reason}).", texts={"reason": full}))
     elif failure.summary is not None:
-        return clipped(with_unique_column(exc, failure.summary))
+        return clipped(failure.summary)
     else:
         engine_says = engine_text(exc)
         if engine_says is not None:
