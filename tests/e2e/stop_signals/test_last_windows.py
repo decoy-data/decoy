@@ -32,11 +32,13 @@ def default_signals():
 
 
 def _stop_then(real, ending: str = ""):
-    """`real`, with a SIGTERM just before its first call on a path with `ending`."""
+    """`real`, with a SIGTERM just before its first call, or before the first call on a file
+    that is there and ends in `ending`."""
     sent: list[bool] = []
 
     def stopped(*args, **kwargs):
-        if not sent and str(args[0]).endswith(ending):
+        there = not ending or (str(args[0]).endswith(ending) and os.path.exists(args[0]))
+        if not sent and there:
             sent.append(True)
             signal.raise_signal(signal.SIGTERM)
         return real(*args, **kwargs)
