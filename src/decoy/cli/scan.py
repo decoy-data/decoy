@@ -55,7 +55,6 @@ from decoy.cli.scanning import (
     DEFAULT_SCAN_ROWS,
     SCAN_EPILOG,
     SampleStrategy,
-    _help,
     _scan_text,
     diff_scan_sets,
     pii_bucket,
@@ -458,7 +457,7 @@ def _fields(
     state.console.print(grid)
 
     if rows and not loc.is_stdin:
-        print_next(state.console, _help.NEXT_SHOW)
+        print_next(state.console, _scanning.NEXT_SHOW)
 
 
 # ---------------------------------------------------------------------------
@@ -549,7 +548,7 @@ def _show(
         qi_str = ", ".join("(" + " + ".join(g) + ")" for g in qi_member)
         facts.append(("Quasi-identifier in", qi_str))
 
-    next_hint = None if loc.is_stdin else _help.NEXT_FIELDS
+    next_hint = None if loc.is_stdin else _scanning.NEXT_FIELDS
 
     render_card(
         state,
@@ -698,7 +697,7 @@ def _diff(
     status_token = "warn" if drift else "ok"
     next_hint = None
     if (pii_increased or new_high_pii) and not new_loc.is_stdin:
-        next_hint = _help.NEXT_CHANGED
+        next_hint = _scanning.NEXT_CHANGED
 
     render_card(
         state,
@@ -721,8 +720,8 @@ def _diff(
 # via the shared default-command group. Hidden so it stays out of help / the
 # generated reference / completion, while the group can still dispatch to it.
 scan_app.command(name="_scan", hidden=True, epilog=SCAN_EPILOG)(_scan)
-scan_app.command(name="fields", epilog=_help.FIELDS_EPILOG)(_fields)
-scan_app.command(name="show", epilog=_help.SHOW_EPILOG)(_show)
-scan_app.command(name="diff", epilog=_help.DIFF_EPILOG)(_diff)
+scan_app.command(name="fields", epilog=_scanning.FIELDS_EPILOG)(_fields)
+scan_app.command(name="show", epilog=_scanning.SHOW_EPILOG)(_show)
+scan_app.command(name="diff", epilog=_scanning.DIFF_EPILOG)(_diff)
 
 __all__ = ["scan_app"]

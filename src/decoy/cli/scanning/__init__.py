@@ -22,7 +22,15 @@ from decoy.cli.scanning._engine_call import (
     core_bytes,
     scan_descriptors,
 )
-from decoy.cli.scanning._help import SCAN_EPILOG
+from decoy.cli.scanning._help import (
+    DIFF_EPILOG,
+    FIELDS_EPILOG,
+    NEXT_CHANGED,
+    NEXT_FIELDS,
+    NEXT_SHOW,
+    SCAN_EPILOG,
+    SHOW_EPILOG,
+)
 from decoy.cli.scanning._multi import (
     API_SPELLING,
     CLI_SPELLING,
@@ -50,13 +58,19 @@ __all__ = [
     "CLI_SPELLING",
     "DEFAULT_SCAN_ROWS",
     "DETECTORS_OPTION",
+    "DIFF_EPILOG",
     "DIFF_LIBRARY_OPTION",
+    "FIELDS_EPILOG",
     "LATEST_OPTION",
     "LIBRARY_OPTION",
     "NER_MODEL_OPTION",
+    "NEXT_CHANGED",
+    "NEXT_FIELDS",
+    "NEXT_SHOW",
     "OUTPUT_DETAIL_OPTION",
     "SAVE_OPTION",
     "SCAN_EPILOG",
+    "SHOW_EPILOG",
     "DetectorsUsageError",
     "SampleStrategy",
     "ScanDiff",
