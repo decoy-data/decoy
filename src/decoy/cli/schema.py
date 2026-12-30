@@ -59,6 +59,7 @@ def schema(
         "-o",
         help="Write the schema to this file instead of stdout.",
         show_default=False,
+        readable=False,  # an output: `/dev/stdout` on a pipe cannot be read
     ),
     json_: bool = typer.Option(
         False,
