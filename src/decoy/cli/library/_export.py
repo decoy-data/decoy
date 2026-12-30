@@ -105,8 +105,7 @@ def export_command(
             cutoff = None
         if cutoff is None:
             cmd.fail(refusal_text.since_invalid())
-    root = cmd.root(library)
-    refuse_protected_target(cmd, out, root.path)
+    root = refuse_protected_target(cmd, out, cmd.root(library))
     opened = cmd.library(root.path)
     caught: Exception | None = None
     try:

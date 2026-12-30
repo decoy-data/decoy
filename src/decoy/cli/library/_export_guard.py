@@ -21,23 +21,25 @@ from decoy.cli.io import (
 
 if TYPE_CHECKING:
     from decoy.cli.library._cli import LibraryCommand
+    from decoy.cli.library._paths import LibraryRoot
 
 __all__ = ["refuse_protected_target"]
 
 _SNIFF_BYTES = 64 * 1024  # the token vault names its table in the schema on the first pages
 
 
-def refuse_protected_target(cmd: LibraryCommand, out: Path, library_root: Path) -> None:
+def refuse_protected_target(cmd: LibraryCommand, out: Path, root: LibraryRoot) -> LibraryRoot:
     """Refuse `layout.output_path_is_source` when `out` is a protected file, judged for the
     project of the current folder and for the one `out` sits in; an ordinary file passes. A
-    project that cannot be read ends the command with its own layout code."""
+    project that cannot be read ends the command with its own layout code. Returns `root`."""
     failed: LayoutError | None = None
     try:
-        _check(out, library_root)
+        _check(out, root.path)
     except LayoutError as exc:
         failed = exc
     if failed is not None:
         cmd.fail(text_of(failed), EXIT_INPUT, code=failed.code)
+    return root
 
 
 def _check(out: Path, library_root: Path) -> None:
