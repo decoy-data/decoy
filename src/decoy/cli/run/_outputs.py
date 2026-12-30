@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from decoy import operands
 from decoy._display import WITHHELD
@@ -137,7 +137,16 @@ def restricted_entry(ctx: RunContext, table: str, path: "os.PathLike[str] | str"
     return rendered_context(typed_record(restricted_output(ctx, table, path)))
 
 
-def rows_set_aside(config: Mapping[str, Any], execution: ExecutionResult | None) -> dict[str, int]:
+class _Finished(Protocol):
+    """The part of the engine's result that names the rows set aside."""
+
+    @property
+    def quality_metrics(self) -> Mapping[str, Any]: ...
+    @property
+    def row_errors(self) -> tuple: ...
+
+
+def rows_set_aside(config: Mapping[str, Any], execution: _Finished | None) -> dict[str, int]:
     """The rows the quarantine took from each table, each row counted once.
 
     A table's `row_errors` count errors, so a row with two bad cells is two of them, and a row a
@@ -158,7 +167,10 @@ def rows_set_aside(config: Mapping[str, Any], execution: ExecutionResult | None)
 
 
 def quarantine_file(ctx: RunContext) -> Path | None:
-    """The file that holds the rows set aside; None when the run kept none or may not say."""
+    """The file that holds the rows set aside; None when the run kept none or may not say.
+
+    A sink that holds the output back drops this file, also where `output_withheld` says written
+    because a table was already in place."""
     if (ctx._sink is not None and ctx._sink.withheld) or not outputs_shown(ctx):
         return None
     raw = ctx.config_dict["quarantine"].get("output_path")

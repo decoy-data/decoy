@@ -11,6 +11,7 @@ import yaml
 from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
+from decoy.cli.exit_codes import EXIT_FINDINGS
 from tests.keyed_secret import TEST_MASK_SECRET_REF, secret_env
 
 runner = CliRunner(env={"COLUMNS": "200"})
@@ -149,3 +150,34 @@ def test_a_run_that_sets_nothing_aside_says_nothing_of_it() -> None:
     assert "set aside" not in _run().output
     assert "quarantin" not in Path("ev.json").read_text(encoding="utf-8")
     assert "Set aside" not in runner.invoke(app, ["report", "show", "ev.json"]).output
+
+
+@pytest.mark.parametrize(("pointer", "said"), [(True, "withheld"), (False, "written")])
+def test_a_withheld_run_names_no_quarantine_file(
+    monkeypatch: pytest.MonkeyPatch, pointer: bool, said: str
+) -> None:
+    """The quarantine file is dropped whenever the run holds its output back, also where a table
+    was in place before the check settled (a host without the `LATEST` pointer)."""
+    if not pointer:
+        monkeypatch.setattr("decoy.cli.io._pointer._pointer_supported", lambda: False)
+    assert runner.invoke(app, ["project", "new", "."]).exit_code == 0
+    folder = Path("pipelines/p")
+    folder.mkdir(parents=True)
+    leaky = {"strategy": "truncate", "namespace": "code", "provider_config": {"length": 3}}
+    _pipeline(
+        f"v,code\n2020-01-02,AAAAA\n2020-01-03,AAA\n{BAD},BBBBB\n",
+        ["v"],
+        tables=[{"name": "t", "columns": [_shift("v"), {"name": "code", **leaky}]}],
+        post_scan={"integrity": True},
+    )
+    Path("in.csv").rename(folder / "in.csv")
+    Path("p.yaml").rename(folder / "pipeline.yaml")
+
+    result = runner.invoke(app, ["run", "p", "--check-output-enforce"])
+
+    assert result.exit_code == EXIT_FINDINGS, result.output
+    text = " ".join(result.output.split())
+    assert f"outputs were {said}" in text, result.output
+    assert "1 row set aside: the quarantine file was not kept" in text, result.output
+    assert list(Path().rglob("q.jsonl")) == []
+    assert BAD not in _said(result)
