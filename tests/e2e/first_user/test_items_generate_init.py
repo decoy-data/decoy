@@ -107,9 +107,9 @@ def test_csv_scaffold_writes_snapshot_and_config_that_run_from_the_parent(
     assert table["row_count"] == 120
     assert [c["name"] for c in table["generate_columns"]] == ["age", "score"]
     columns = {c["name"]: c for c in table["generate_columns"]}
-    assert columns["age"] == {"name": "age", "type": "constant", "value": "REDACTED"}
-    assert columns["score"]["type"] == "statistical"
-    assert columns["score"]["snapshot_file"] == "people.snapshot.json"
+    assert columns["score"] == {"name": "score", "type": "constant", "value": "REDACTED"}
+    assert columns["age"]["type"] == "statistical"
+    assert columns["age"]["snapshot_file"] == "people.snapshot.json"
     (target,) = cfg["targets"].values()
     assert target["path"] == "people.synthetic.csv"
 
