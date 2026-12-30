@@ -29,6 +29,7 @@ from scripts.bench import _attempt, _guard, _limits, fixtures, scenarios
 from scripts.qa import io as qa_io
 
 SCENARIO = "SUBSET-MASK"
+FOLDER = "calibration"
 RECORD_SCHEMA = 1
 RECORD_NAME = "calibration.json"
 DEFAULT_RECORDS = Path("docs/records/perf-guide")
@@ -54,7 +55,20 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def record_path(records: Path, campaign: str, size: str, host: str) -> Path:
-    return records / campaign / "calibration" / SCENARIO / size / host / RECORD_NAME
+    return records / campaign / FOLDER / SCENARIO / size / host / RECORD_NAME
+
+
+def read_reference(records: Path, campaign: str, size: str, host: str) -> str:
+    """The digest of the record at this place. `ValueError` or `OSError` when there is none, or it
+    was made for another size or row count."""
+    doc = json.loads(record_path(records, campaign, size, host).read_text())
+    expected = {"schema": RECORD_SCHEMA, "size": size, "rows": scenarios.SIZES[size]}
+    if not isinstance(doc, dict) or any(doc.get(k) != v for k, v in expected.items()):
+        raise ValueError("calibration record is for another size")
+    digest = doc.get("digest")
+    if not isinstance(digest, str) or len(digest) != 64 or set(digest) - set("0123456789abcdef"):
+        raise ValueError("calibration record has no digest")
+    return digest
 
 
 def main(argv: Sequence[str] | None = None) -> int:

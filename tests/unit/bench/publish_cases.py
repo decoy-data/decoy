@@ -66,7 +66,7 @@ def expected_delivered(scenario: str, rows: int) -> dict[str, int]:
 
 def invocation(
     scenario: str, kind: str, number: int, wall_s: float, peak: int, sizes: Mapping[str, int],
-    rows: Mapping[str, int], *, route: object = ROUTE,
+    rows: Mapping[str, int], *, route: object = ROUTE, attempt: str = "",
 ) -> dict:  # fmt: skip
     return {
         "kind": kind,
@@ -75,7 +75,7 @@ def invocation(
         "missed_samples": 0,
         "state": "ok",
         "reason": None,
-        "invocation_id": f"{kind}-{number}",
+        "invocation_id": f"{attempt}{kind}-{number}",
         "cli_version": RECORD["cli_version"],
         "engine_version": "0.28.26",
         "route": route,
@@ -94,6 +94,7 @@ def attempt_doc(
     """A complete attempt record. `bytes_per_run` is the `customers` byte count per timed run."""
     scenario, size, cls, host = cell
     rows = sc.SIZES[size]
+    attempt = "/".join(cell) + "/"
     peaks = peaks or [10**8 + n for n in range(len(walls))]
     bytes_per_run = bytes_per_run or [10**7 + n for n in range(len(walls))]
     out_rows = dict(delivered or expected_delivered(scenario, rows))
@@ -101,12 +102,14 @@ def attempt_doc(
         invocation(
             scenario, "timed", n + 1, wall, peaks[n],
             {t: bytes_per_run[n] + (7 if t == "orders" else 0) for t in out_rows}, out_rows,
+            attempt=attempt,
         )
         for n, wall in enumerate(walls)
     ]  # fmt: skip
     warmup = invocation(
-        scenario, "warmup", 0, 99.0, warmup_peak, dict.fromkeys(out_rows, 1), out_rows
-    )
+        scenario, "warmup", 0, 99.0, warmup_peak, dict.fromkeys(out_rows, 1), out_rows,
+        attempt=attempt,
+    )  # fmt: skip
     inputs = [
         {
             "table": t,
@@ -175,3 +178,17 @@ def put(tmp: Path, manifest: rel.Manifest, cell: Cell, **options) -> dict:
     doc = attempt_doc(manifest, cell, **options)
     write_attempt(tmp / "records", cell, doc)
     return doc
+
+
+def small_set_cells() -> list[Cell]:
+    """The twelve places of the small set, one host per class."""
+    return [(s, z, c, f"h-{c}") for s, z in sc.SMALL_SET for c in sc.SMALL_SET_CLASSES]
+
+
+def required_cells() -> list[Cell]:
+    return [c for c in small_set_cells() if (c[0], c[1]) not in sc.OPTIONAL_JOBS]
+
+
+def put_required(tmp: Path, manifest: rel.Manifest) -> None:
+    for cell in required_cells():
+        put(tmp, manifest, cell)
