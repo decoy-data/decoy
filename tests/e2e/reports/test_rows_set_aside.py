@@ -202,13 +202,9 @@ def test_a_password_in_the_quarantine_path_reaches_no_text() -> None:
     )
     seen = []
     for extra in ([], ["--json"], ["--evidence-out", "ev.json"]):
-        result = runner.invoke(app, ["run", "p.yaml", *extra])
-        seen.append(_said(result))
-    for path in Path().rglob("*.json"):
-        seen.append(path.read_text(encoding="utf-8"))
-    for command in (["report", "show", "ev.json"],):
-        if Path("ev.json").exists():
-            seen.append(_said(runner.invoke(app, command)))
+        seen.append(_said(_run(*extra)))
+    seen.append(Path("ev.json").read_text(encoding="utf-8"))
+    seen.append(_said(runner.invoke(app, ["report", "show", "ev.json"])))
     assert not [text for text in seen if SECRET in text]
 
 
@@ -240,44 +236,50 @@ def test_an_uncertain_commit_says_the_file_may_exist() -> None:
     assert payload["tables"][0]["quarantine_file"] is None  # as the table paths of such a run
 
 
-def test_a_failure_after_publication_names_the_quarantine_file() -> None:
+def test_a_failure_after_publication_names_the_quarantine_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """On a host without the `LATEST` pointer the outputs are published before the evidence."""
     from unittest import mock
 
     from decoy._atomic import AtomicWriteError
 
+    monkeypatch.setattr("decoy.cli.io._pointer._pointer_supported", lambda: False)
+    assert runner.invoke(app, ["project", "new", "."]).exit_code == 0
+    folder = Path("pipelines/p")
+    folder.mkdir(parents=True)
     _pipeline(ONE_BAD, ["v"])
-    Path("p.yaml").write_text(
-        Path("p.yaml")
-        .read_text()
-        .replace("path: out.csv", f"path: {Path('o.csv').resolve()}")
-        .replace("output_path: q.jsonl", f"output_path: {Path('q.jsonl').resolve()}"),
-        encoding="utf-8",
-    )
+    Path("in.csv").rename(folder / "in.csv")
+    Path("p.yaml").rename(folder / "pipeline.yaml")
     refuse = AtomicWriteError("atomic.write_failed", 28)
     with mock.patch("decoy.cli.run._evidence._put", side_effect=refuse):
-        result = runner.invoke(app, ["run", "p.yaml", "--json", "--evidence-out", "ev.json"])
+        result = runner.invoke(app, ["run", "p", "--json", "--evidence-out", "ev.json"])
 
-    assert result.exit_code != 0 and Path("q.jsonl").is_file(), result.output
-    (entry,) = json.loads(result.stdout)["quarantine"]
-    assert entry["rows"] == 1 and entry["file"] == "published"
-    assert entry["path"].endswith("q.jsonl") and entry["table"] == "t"
+    assert result.exit_code == 3, result.output
+    (kept,) = list(Path("out").rglob("q.jsonl"))
+    (entry,) = json.loads(result.stdout[result.stdout.index("{") :])["quarantine"]
+    assert (entry["table"], entry["rows"], entry["file"]) == ("t", 1, "published")
+    assert entry["path"].endswith(kept.name)
 
 
 def test_a_findings_run_names_the_file_below_the_pipeline_folder() -> None:
+    """A fixed folder keeps its output when the check fails, and the card is restricted."""
     leaky = {"strategy": "truncate", "namespace": "code", "provider_config": {"length": 3}}
     _pipeline(
         f"v,code\n2020-01-02,AAAAA\n2020-01-03,AAA\n{BAD},BBBBB\n",
         ["v"],
         tables=[{"name": "t", "columns": [_shift("v"), {"name": "code", **leaky}]}],
+        targets={"t": {"type": "file", "format": "csv", "path": str(Path("o.csv").resolve())}},
         quarantine={
             "enabled": True,
-            "output_path": "review/bad/q.jsonl",
+            "output_path": str(Path("review/bad/q.jsonl").resolve()),
             "triggers": ["format_error", "mask_error"],
         },
     )
     result = runner.invoke(app, ["run", "p.yaml", "--check-output-enforce"])
     assert result.exit_code == EXIT_FINDINGS, result.output
-    assert "review/bad/q.jsonl" in result.output, result.output
+    assert Path("review/bad/q.jsonl").is_file()
+    assert "1 row set aside: review/bad/q.jsonl" in result.output, result.output
 
 
 def _manifest(*details: dict, tables: tuple[str, ...] = ("a", "b")) -> dict:

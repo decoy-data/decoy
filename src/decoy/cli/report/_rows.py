@@ -18,7 +18,7 @@ def note_rows(
     output_rows: int,
     *,
     compared: Collection[str] = (),
-    subset: bool = False,
+    subset_declared: bool = False,
 ) -> None:
     """Say which passthrough columns no check compared, record a changed row count, and judge an
     output that lost every row: a fail, or a warning when the pipeline declares a subset."""
@@ -39,17 +39,17 @@ def note_rows(
     if output_rows:
         return
     message = f"the output has no rows; the source has {source_rows}."
-    if subset:
+    if subset_declared:
         message += " The pipeline declares a subset, so an empty selection can be meant."
     lost = {
         "table": table,
         "column": "",
         "strategy": "",
-        "severity": "warning" if subset else "fail",
+        "severity": "warning" if subset_declared else "fail",
         "message": message,
     }
     report["policy_validation"] = [*findings, lost]
-    count = "warning_count" if subset else "fail_count"
+    count = "warning_count" if subset_declared else "fail_count"
     report[count] = int(report.get(count) or 0) + 1
 
 

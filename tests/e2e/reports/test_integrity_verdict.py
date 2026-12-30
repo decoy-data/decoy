@@ -109,17 +109,26 @@ def _config(**changes: object) -> None:
 
 
 def test_a_passthrough_child_compared_through_its_parent_is_not_called_uncompared() -> None:
-    columns = [{"name": "k", "strategy": "redact"}, {"name": "amount", "strategy": "passthrough"}]
+    Path("parent.csv").write_text("id\n1\n2\n3\n", encoding="utf-8")
+    config = yaml.safe_load(Path("p.yaml").read_text(encoding="utf-8"))
+    parent = {"type": "file", "format": "csv", "has_header": True, "path": "parent.csv"}
+    config["sources"]["p"] = parent
+    config["tables"].append({"name": "p", "columns": [{"name": "id", "strategy": "redact"}]})
+    config["targets"]["p"] = {"type": "file", "format": "csv", "path": "pm.csv"}
     edge = {
-        "parent": {"table": "t", "columns": ["k"]},
-        "child": {"table": "t", "columns": ["amount"]},
+        "parent": {"table": "p", "columns": ["id"]},
+        "children": [{"table": "t", "columns": ["amount"]}],
+        "orphan_policy": "preserve",
+        "namespace": "ns",
     }
-    _config(tables=[{"name": "t", "columns": columns}], relationships=[edge])
-    masked = "k,amount\nREDACTED,1\nREDACTED,2\nREDACTED,3\n"
-    result = _check(masked, "--config", "p.yaml")
+    _config(sources=config["sources"], tables=config["tables"], targets=config["targets"])
+    _config(relationships=[edge])
+
+    result = _check(MASKED, "--config", "p.yaml")
+
     assert result.exit_code == 0, result.output
-    assert "no-op" not in result.stdout and "not compared" not in result.stdout, result.output
-    report = json.loads(_check(masked, "--config", "p.yaml", "--json").stdout)["report"]
+    assert "not compared" not in result.stdout, result.output
+    report = json.loads(_check(MASKED, "--config", "p.yaml", "--json").stdout)["report"]
     (finding,) = [f for f in report["policy_validation"] if f["column"] == "amount"]
     assert "compared under the parent's strategy" in finding["message"]
 

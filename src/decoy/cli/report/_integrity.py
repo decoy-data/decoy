@@ -71,8 +71,6 @@ See also: decoy report verify, decoy report fidelity, decoy explain exit-codes.
 
 
 if TYPE_CHECKING:
-    import pandas as pd
-
     from decoy._safe_messages import SafeText
 
 
@@ -147,12 +145,11 @@ def _check_files(
     )
     _take_value_checks(report, typed)
 
-    def cells(frame: pd.DataFrame) -> dict[str, list]:
-        return {str(name): frame[name].tolist() for name in frame.columns}
-
+    originals = {str(name): before[name].tolist() for name in before.columns}
+    written = {str(name): after[name].tolist() for name in after.columns}
     unmasked = source_identity_findings(
-        cells(before),
-        cells(after),
+        originals,
+        written,
         table,
         config,
         report.get("residual_pii") or [],
@@ -166,8 +163,8 @@ def _check_files(
         table,
         len(before),
         len(after),
-        compared=compared_passthrough(cells(before), cells(after), table, config),
-        subset=bool(config.get("subset")),
+        compared=compared_passthrough(originals, written, table, config),
+        subset_declared=bool(config.get("subset")),
     )
     return report
 
