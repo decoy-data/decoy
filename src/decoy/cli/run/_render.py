@@ -18,15 +18,16 @@ from decoy.cli.run._context import (
     shown_published,
 )
 from decoy.cli.run._outputs import (
+    _has_kind,
     output_location,
     output_withheld,
     outputs_in_folder,
     published_members,
     restricted_entry,
     restricted_table_name,
+    seed_warnings,
 )
 from decoy.cli.run._pre_scan import PreScanVerdictView, block_written, pre_scan_member
-from decoy.cli.run._prepare import _has_kind
 from decoy.cli.run._result_file import store_record
 from decoy.ui import checks as check_results
 from decoy.ui import records
@@ -44,19 +45,6 @@ from decoy.ui.summary import (
     render_warnings,
     warning_records,
 )
-
-
-def seed_warnings(raw_cfg: dict | None, *, key_in_effect: bool) -> list[dict]:
-    """The `seed_ignored_with_master_key` warning: a key is set, the YAML sets a seed and the
-    config has a generate table, where the key and `--key-label` decide the output instead."""
-    from decoy_engine.reasons.warning import SEED_IGNORED_WITH_MASTER_KEY
-
-    if not (key_in_effect and _has_kind(raw_cfg, "generate_columns")):
-        return []
-    settings = raw_cfg.get("global_settings") if isinstance(raw_cfg, dict) else None
-    if not isinstance(settings, dict) or settings.get("seed") is None:
-        return []
-    return [{"code": SEED_IGNORED_WITH_MASTER_KEY}]
 
 
 def _seeding_fact(config: dict, *, keyed: bool) -> str:

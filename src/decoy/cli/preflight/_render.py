@@ -7,11 +7,11 @@ from typing import Any
 from rich.text import Text
 
 from decoy.cli.preflight._result import CAPACITY_CHECK, _PreflightAccumulator
-from decoy.ui.output import OutputMode, emit_error, emit_json, is_reason_code
+from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, is_reason_code
 from decoy.ui.theme import code, error, hint, success, warn
 
 
-def _quiet_refusal(state: Any, acc: _PreflightAccumulator, fail_on_warning: bool) -> None:
+def _quiet_refusal(state: OutputState, acc: _PreflightAccumulator, fail_on_warning: bool) -> None:
     """The one line a refused preflight keeps under `--quiet`, as `validate` keeps it."""
     for status in ("fail", "warn") if fail_on_warning else ("fail",):
         for chk in acc.checks:

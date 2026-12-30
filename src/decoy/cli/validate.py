@@ -60,7 +60,14 @@ from decoy.cli.gate import (
 )
 from decoy.cli.io import pipeline_argument, resolve_pipeline
 from decoy.cli.lang import dismissal_text
-from decoy.ui.output import OutputMode, emit_error, emit_json, is_reason_code, setup_output
+from decoy.ui.output import (
+    OutputMode,
+    OutputState,
+    emit_error,
+    emit_json,
+    is_reason_code,
+    setup_output,
+)
 from decoy.ui.theme import accent, code, error, hint, success, warn
 from decoy.ui.unmasked import YAML_ENTRIES, EntryForm, PreScanVerdictView, print_unmasked
 
@@ -220,7 +227,7 @@ def validation_body(
 
 
 def _quiet_refusal(
-    state: Any, command: str, findings: list[GateFinding], fail_on_warning: bool
+    state: OutputState, command: str, findings: list[GateFinding], fail_on_warning: bool
 ) -> None:
     """The one line a refused gate keeps under `--quiet`: its first error, or its first warning
     when `--fail-on-warning` refuses for one."""

@@ -36,7 +36,7 @@ from decoy.cli.run._context import (
     shown_published,
     with_cleanup,
 )
-from decoy.cli.run._outputs import output_ref, output_withheld
+from decoy.cli.run._outputs import output_ref, output_withheld, seed_warnings
 from decoy.cli.run._result_file import Document, write_file
 from decoy.ui.output import (
     ErrorContext,
@@ -290,8 +290,6 @@ def _own_warnings(ctx: RunContext, *, restricted: bool) -> list[dict]:
     """The warnings of the run that the engine did not raise, counted as the engine counts its
     own, which are in the document already. A restricted run names no table or column."""
     from decoy_engine.reasons import approve_name
-
-    from decoy.cli.run._render import seed_warnings
 
     counts: dict[tuple, int] = {}
     raw, keyed = getattr(ctx, "raw_cfg", None), getattr(ctx, "resolver", None) is not None

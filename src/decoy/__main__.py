@@ -26,7 +26,6 @@ from decoy.cli.demo import DEMO_EPILOG
 from decoy.cli.demo import _demo as demo_command
 from decoy.cli.exit_codes import (
     _EXIT_CRASH,
-    EXIT_CAPACITY,
     EXIT_INPUT,
     EXIT_RUNTIME,
     EXIT_USAGE,
@@ -495,7 +494,7 @@ def _handle_unexpected(exc: Exception, ctx) -> int | None:
     if isinstance(exc, MemoryError) and not debug:  # the documented capacity exit, not a crash
         state = setup_output(json_=_parsed_json(ctx), quiet=False, verbose=False)
         emit_error(state, _command_name(ctx), fallback_text("the command ran out of memory."))
-        return EXIT_CAPACITY
+        return exit_code_for(exc)
     flag = None if debug else _env_flag_report(exc)
     if flag is not None:
         message, code, exit_code = flag

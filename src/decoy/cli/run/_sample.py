@@ -24,6 +24,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+from decoy._private_file import restrict_stage
 from decoy._safe_messages import message_of, token_text
 from decoy.cli import gen
 from decoy.cli.io import (
@@ -221,4 +222,4 @@ def settle(ctx: RunContext) -> None:
     elif ctx._sample_dir is not None:
         for path in ctx._sample_dir.rglob("*"):
             if path.is_file() and not path.is_symlink():
-                path.chmod(0o600)  # sample rows, as private as the rest of the library
+                restrict_stage(str(path))  # sample rows, as private as the library
