@@ -9,13 +9,6 @@
   "cli/io/_targets.py::_is_declared_target": {
    "reason": "Compares a file with the declared target path; reads, writes nothing.",
    "sites": 1
-  },
-  "cli/run/_context.py::output_placement": {
-   "reason": "Resolves the --duckdb-source database path; an input.",
-   "sites": 1
   }
- },
- "moved_from": {
-  "cli/run/_context.py::output_placement": "cli/run/_prepare.py::prepare"
  }
 }

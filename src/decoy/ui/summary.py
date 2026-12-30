@@ -483,7 +483,7 @@ def _collision_lines(summary: Mapping[str, Any]) -> list[str]:
     return lines
 
 
-def render_post_validation(state, qm: dict, *, enforce: bool) -> None:
+def render_post_validation(state, qm: dict, *, enforce: bool, withheld: bool) -> None:
     """Render the post-execution validator results (--check-output[-enforce]).
 
     Reads `quality_metrics["failed_checks"]` (a list of `{code, message}`) and
@@ -512,8 +512,8 @@ def render_post_validation(state, qm: dict, *, enforce: bool) -> None:
     if enforce:
         state.console.print(
             warn("  enforce:"),
-            f"{len(failed)} hard-failed check(s); outputs were written, exiting "
-            "with findings (code 4).",
+            f"{len(failed)} hard-failed check(s); outputs were "
+            f"{'withheld' if withheld else 'written'}, exiting with findings (code 4).",
         )
     else:
         state.console.print(

@@ -22,7 +22,6 @@ from decoy.cli.io import (
     duckdb_probe_config,
     lazy_sources,
     open_run_layout,
-    parse_flags,
     prepared_sources,
     quarantine_enabled,
     read_source,
@@ -117,7 +116,7 @@ def _refuse_chunked_integrity(ctx: RunContext) -> None:
     """
     _refuse_chunked_validators(ctx)
     try:
-        flags = parse_flags(ctx.duckdb_source)
+        flags = ctx.duckdb_flags()
     except DuckDBSourceError:
         return  # staging refuses the flag, before any database is opened
     validated = duckdb_probe_config(ctx.raw, flags)

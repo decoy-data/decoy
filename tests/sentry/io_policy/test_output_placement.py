@@ -332,3 +332,26 @@ def test_validate_target_check_places_targets_only_through_place_target() -> Non
 def test_a_direct_path_in_the_target_check_is_caught(body: str) -> None:
     seeded = f"def {TARGET_CHECK}(raw, layout):\n    {body}\n"
     assert _target_check_builds_path(seeded) is True
+
+
+def test_a_duckdb_source_path_is_resolved_at_one_place() -> None:
+    """The check before the run, the protected inputs and the read must see one database, so the
+    flag is parsed, and its path resolved, by the run context alone."""
+    callers = []
+    for path in sorted(SRC.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            name = (
+                getattr(node.func, "id", getattr(node.func, "attr", ""))
+                if isinstance(node, ast.Call)
+                else ""
+            )
+            if name in ("parse_flag", "parse_flags", "DuckDBFlag"):
+                callers.append((path.relative_to(SRC).as_posix(), name))
+            # No consumer resolves the flag's path again.
+            on = getattr(getattr(node, "func", None), "value", None)
+            assert not (name == "resolve" and getattr(on, "attr", "") == "database"), path
+    assert sorted(set(callers)) == [
+        ("cli/_duckdb_source.py", "DuckDBFlag"),
+        ("cli/_duckdb_source.py", "parse_flag"),
+        ("cli/run/_context.py", "parse_flags"),
+    ]

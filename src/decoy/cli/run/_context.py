@@ -26,6 +26,7 @@ from decoy._safe_messages import (
 )
 from decoy.cli.gate import GateFinding
 from decoy.cli.io import (
+    DuckDBFlag,
     DuckDBSourceError,
     LayoutError,
     Ledger,
@@ -35,7 +36,6 @@ from decoy.cli.io import (
     RunLayout,
     parse_flags,
     pipeline_label,
-    resolve_path,
 )
 from decoy.ui.output import ErrorContext, OutputState, error_context
 from decoy.ui.theme import warn
@@ -232,6 +232,14 @@ def library_label(config: Path, *, restricted: bool) -> LabelResolution:
         )
 
 
+def _duckdb_flag(value: str) -> DuckDBFlag | DuckDBSourceError:
+    try:
+        (flag,) = parse_flags([value])
+    except DuckDBSourceError as refusal:
+        return refusal
+    return flag
+
+
 @dataclass(slots=True)
 class RunContext:
     """Options, then the state each phase sets for the next; see the module docstring."""
@@ -339,6 +347,7 @@ class RunContext:
     _ev_engine_warnings: tuple = field(init=False, default=())
     # The library's `StoreOutcome` for this run's evidence record; None until stored or skipped.
     library_outcome: Any = field(init=False, default=None)
+    _duckdb: tuple[Any, ...] = field(init=False, default=())  # parsed once: flag or refusal
     # The library root this run resolved, once (`library_choice`); None until first asked.
     _library: Any = field(init=False, default=None)
     # Row count for the --notify event; unconditional (unlike _ev_row_counts,
@@ -396,6 +405,16 @@ class RunContext:
     # Set by the success tail.
     elapsed: float = field(init=False)
     notify_results: list[dict] = field(init=False)
+
+    def __post_init__(self) -> None:
+        self._duckdb = tuple(_duckdb_flag(value) for value in self.duckdb_source)
+
+    def duckdb_flags(self) -> list[DuckDBFlag]:
+        """Every `--duckdb-source` flag; the first that did not parse or resolve refuses here."""
+        for flag in self._duckdb:
+            if isinstance(flag, DuckDBSourceError):
+                raise flag
+        return list(self._duckdb)
 
     def add_cli_warning(self, code: str, message: str, **at: str) -> None:
         """Record a CLI warning for the run summary, the only place it is printed. `at` is the
@@ -467,15 +486,8 @@ def output_placement(ctx: RunContext) -> OutputPlacement:
         )
         if path is not None
     )
-    # Each well-formed entry is protected even when another is malformed: the refusal for the bad
-    # spelling still writes a result document, and it must not land on a good database.
-    databases: list[Path] = []
-    for value in ctx.duckdb_source:
-        try:
-            (flag,) = parse_flags([value])
-        except DuckDBSourceError:
-            continue
-        databases.append(resolve_path(flag.db_path, ctx.config.parent))
+    # A good entry stays protected beside a bad one, whose refusal still writes a result document.
+    databases = [flag.database for flag in ctx._duckdb if isinstance(flag, DuckDBFlag)]
     library = library_choice(ctx).root
     if ctx._sample_dir is not None:
         # Judged on the scratch folder, kept after a discard so a late `--result` check agrees.

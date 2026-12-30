@@ -19,6 +19,7 @@ from decoy.cli.run._context import (
 )
 from decoy.cli.run._outputs import (
     output_location,
+    output_withheld,
     outputs_in_folder,
     published_members,
     quarantine_file,
@@ -239,6 +240,16 @@ def _generation_fact(block: dict) -> str:
     return f"{block['route']} ({first['table']}.{first['column']}: {first['code']}{more})"
 
 
+def _post_validation(ctx: RunContext, metrics: dict, withheld_sample: bool) -> None:
+    """The post-validation block. A withheld sample shows the failed codes only."""
+    if withheld_sample:
+        codes = ", ".join(c["code"] for c in metrics["failed_checks"])
+        ctx.state.console.print(f"Post-validation: failed checks: {codes or 'none'}", markup=False)
+        return
+    enforce = ctx.check_output_enforce
+    render_post_validation(ctx.state, metrics, enforce=enforce, withheld=output_withheld(ctx))
+
+
 def finish(ctx: RunContext, disclosure: Disclosure) -> None:
     """Render the completed run and apply the `--check-output-enforce` exit mapping.
 
@@ -396,11 +407,8 @@ def finish(ctx: RunContext, disclosure: Disclosure) -> None:
         render_fidelity(ctx.state, _qm.get("fidelity_reports"))
         if _has_kind(ctx.raw_cfg, "generate_columns"):
             render_generated_fidelity_pointer(ctx.state)
-    if ctx.post_validation and withheld_sample:
-        codes = ", ".join(c["code"] for c in _qm["failed_checks"])
-        ctx.state.console.print(f"Post-validation: failed checks: {codes or 'none'}", markup=False)
-    elif ctx.post_validation:
-        render_post_validation(ctx.state, _qm, enforce=ctx.check_output_enforce)
+    if ctx.post_validation:
+        _post_validation(ctx, _qm, withheld_sample)
 
     _result.finish(ctx, document)
 
