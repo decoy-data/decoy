@@ -432,7 +432,6 @@ $ decoy fit [OPTIONS] SOURCE
 **Options**:
 
 * `-o, --output PATH`: Where to write the snapshot JSON. Default: &lt;source&gt;.snapshot.json.
-* `--has-header / --no-header`: Required: does row 1 of the CSV hold the column names? fit takes the names from that row, so --no-header is refused: add a header row.
 * `--parse-dates TEXT`: Column(s) to parse as datetimes (repeatable). CSV carries no dtype, so date columns must be named explicitly. Not supported with --epsilon.
 * `--joint TEXT`: Column pair &#x27;a,b&#x27; whose contingency table to capture (repeatable). Needed for `condition_on`. Not supported with --epsilon.
 * `--joint-max-cells N`: Keep up to N combinations per --joint pair (default 25, at most 1000); the rest fall into one count. Rare combinations can point at one person, so without --include-values a raised cap works only on pairs of plain categorical columns. Needs --joint.
@@ -450,6 +449,7 @@ $ decoy fit [OPTIONS] SOURCE
 * `--json`: Emit a structured JSON result on stdout.
 * `-q, --quiet`: Suppress stdout. Errors still go to stderr; exit code carries the result.
 * `-v, --verbose`: Enable debug-level CLI logs on stderr.
+* `--has-header / --no-header`: Required: does row 1 of the CSV hold the column names? fit takes the names from that row, so --no-header is refused: add a header row.
 * `--help`: Show this message and exit.
 
 Examples:
@@ -531,7 +531,7 @@ $ decoy init [OPTIONS] [NAME|FILE...]
 * `--source TEXT`: The data to scaffold from, when NAME is given.
 * `-o, --output TEXT`: Write the pipeline here instead of pipelines/NAME/pipeline.decoy, in or outside a project. The name picks the kind: .decoy, .yaml or .yml. Use `-` to write to stdout (not with --json: exit 2).
 * `--yaml`: Write YAML instead of .decoy (a scan scaffold or a preset). Not with a .decoy -o name.
-* `--preset TEXT`: Skip the preset prompt and use this template directly. Not with a scan flag (exit 2).
+* `--preset TEXT`: Skip the preset prompt and use this template directly. Not with a scan flag (exit 2); `generate` with one CSV file takes --has-header.
 * `--has-header / --no-header`: Required for every CSV: does row 1 hold the column names? (as `decoy scan`)
 * `--column-names TEXT`: Comma-separated names for one headerless CSV (needs --no-header: exit 2).
 * `--format [delimited|parquet|fixed-width]`: Input format: delimited, parquet or fixed-width (one file).

@@ -57,7 +57,7 @@ def test_generate_refuses_a_second_input_that_is_the_snapshot(workdir: Path) -> 
             "people.csv", "people.snapshot.json", "--preset", "generate", "--has-header", "--yes", "-o",
             "pipeline.yaml",
         )  # fmt: skip
-    assert result.exit_code == 1 and "init.output_is_input" in result.stderr
+    assert result.exit_code == 2 and "usage.init_generate_one_file" in result.stderr
     fit.assert_not_called()
     assert (workdir / "people.snapshot.json").read_text() == "{}"
     assert not (workdir / "pipeline.yaml").exists()
