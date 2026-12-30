@@ -15,6 +15,7 @@ from typing import Any
 import pandas as pd
 import pytest
 import yaml
+from typer.main import get_command
 from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
@@ -267,7 +268,9 @@ class TestDateWarningsStayValueFree:
 
 
 def test_help_lists_the_option() -> None:
-    result = runner.invoke(app, ["fit", "--help"], env={"COLUMNS": "200"})
-    assert result.exit_code == 0
-    # The option's own help line; the examples at the foot of the help also name the flag.
-    assert "Count one calendar date" in " ".join(result.output.split())
+    result = runner.invoke(app, ["fit", "--help"])
+    assert result.exit_code == 0 and "--preserve-date" in result.output
+    # The option's own help text, read from the option: the width of the screen wraps it.
+    options = get_command(app).commands["fit"].params
+    [option] = [p for p in options if "--preserve-date" in p.opts]
+    assert option.help.startswith("Count one calendar date")
