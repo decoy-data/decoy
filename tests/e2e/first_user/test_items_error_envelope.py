@@ -32,7 +32,7 @@ BAD_INPUT: dict[str, list[str]] = {
     "unmask": ["unmask", BAD_YAML, GOOD_CSV],
     "tokenize": ["tokenize", BAD_YAML, "--vault", "v.db"],
     "detokenize": ["detokenize", BAD_YAML, GOOD_CSV, "--vault", "v.db"],
-    "fit": ["fit", BAD_CSV],
+    "fit": ["fit", "--has-header", BAD_CSV],
     "init": ["init", GOOD_CSV, "--preset", "generate", "-o", "-"],
     "setup": ["setup"],
     "upgrade": ["upgrade"],
@@ -196,7 +196,9 @@ def test_setup_and_upgrade_failures_survive_quiet(files: Path) -> None:
 
 def test_fit_json_keeps_the_code_out_of_the_error_text(files: Path) -> None:
     result = runner.invoke(
-        app, ["fit", GOOD_CSV, "--joint-max-cells", "36", "--json"], catch_exceptions=False
+        app,
+        ["fit", "--has-header", GOOD_CSV, "--joint-max-cells", "36", "--json"],
+        catch_exceptions=False,
     )
 
     assert result.exit_code == EXIT_USAGE
@@ -211,7 +213,7 @@ QUIET_CASES: dict[str, list[str]] = {
     "unmask": ["unmask", BAD_YAML, GOOD_CSV],
     "tokenize": ["tokenize", BAD_YAML, "--vault", "v.db"],
     "detokenize": ["detokenize", BAD_YAML, GOOD_CSV, "--vault", "v.db"],
-    "fit": ["fit", BAD_CSV],
+    "fit": ["fit", "--has-header", BAD_CSV],
     "show": ["show", "nonsense"],
     "list": ["list", "nonsense"],
     "subset": ["subset", BAD_YAML],
@@ -277,7 +279,7 @@ def test_fit_withholds_a_bracketed_path(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / "bad[vault].csv").write_text("", encoding="utf-8")
 
-    result = runner.invoke(app, ["fit", "bad[vault].csv"])
+    result = runner.invoke(app, ["fit", "--has-header", "bad[vault].csv"])
 
     assert result.exit_code != 0
     assert result.stderr == "error: could not read the source file as a CSV.\n"

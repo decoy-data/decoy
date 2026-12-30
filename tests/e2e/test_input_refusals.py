@@ -39,7 +39,7 @@ def test_fit_of_an_unreadable_file_exits_input(tmp_path: Path) -> None:
     locked.write_text("a\n1\n", encoding="utf-8")
     locked.chmod(0)
     try:
-        result = runner.invoke(app, ["fit", str(locked)])
+        result = runner.invoke(app, ["fit", "--has-header", str(locked)])
     finally:
         locked.chmod(0o600)
     assert result.exit_code == 1, result.output
@@ -48,17 +48,22 @@ def test_fit_of_an_unreadable_file_exits_input(tmp_path: Path) -> None:
 
 def test_a_url_credential_is_not_echoed(tmp_path: Path) -> None:
     url = "https://user:MARKER_SECRET_9@example.invalid/p.yaml"
-    for argv in (["fit", url], ["run", url]):
+    for argv in (["fit", "--has-header", url], ["run", url]):
         result = runner.invoke(app, argv)
         assert result.exit_code == 1, result.output
         assert "MARKER_SECRET_9" not in result.output
 
 
 def test_fit_of_a_missing_file_under_json_prints_one_error_object(tmp_path: Path) -> None:
-    result = runner.invoke(app, ["fit", str(tmp_path / "missing.csv"), "--json"])
+    result = runner.invoke(app, ["fit", "--has-header", str(tmp_path / "missing.csv"), "--json"])
     assert result.exit_code == 1, result.output
     doc = json.loads(result.stdout)
-    assert (doc["command"], doc["status"], doc["code"]) == ("fit", "error", "layout.input_missing")
+    assert (doc["command"], doc["status"], doc["code"]) == (
+        "fit",
+        "--has-header",
+        "error",
+        "layout.input_missing",
+    )
 
 
 def test_an_empty_key_label_with_a_valid_env_key_is_a_usage_error(tmp_path: Path) -> None:
@@ -108,7 +113,15 @@ def test_an_explicitly_empty_master_key_is_refused_not_unkeyed(
 def test_fit_of_a_missing_file_names_fit_under_a_module_launch(tmp_path: Path) -> None:
     """`python -m decoy` makes Click's program name `python -m decoy`; the command stays `fit`."""
     proc = subprocess.run(
-        [sys.executable, "-m", "decoy", "fit", str(tmp_path / "gone.csv"), "--json"],
+        [
+            sys.executable,
+            "-m",
+            "decoy",
+            "fit",
+            "--has-header",
+            str(tmp_path / "gone.csv"),
+            "--json",
+        ],
         capture_output=True,
         text=True,
         timeout=60,
@@ -120,10 +133,14 @@ def test_fit_of_a_missing_file_names_fit_under_a_module_launch(tmp_path: Path) -
 
 
 def test_fit_of_a_missing_file_names_fit_under_the_console_script_name(tmp_path: Path) -> None:
-    result = runner.invoke(app, ["fit", str(tmp_path / "gone.csv"), "--json"], prog_name="decoy")
+    result = runner.invoke(
+        app, ["fit", "--has-header", str(tmp_path / "gone.csv"), "--json"], prog_name="decoy"
+    )
     assert json.loads(result.stdout)["command"] == "fit"
     result = runner.invoke(
-        app, ["fit", str(tmp_path / "gone.csv"), "--json"], prog_name="python -m decoy"
+        app,
+        ["fit", "--has-header", str(tmp_path / "gone.csv"), "--json"],
+        prog_name="python -m decoy",
     )
     assert json.loads(result.stdout)["command"] == "fit"
 
@@ -233,7 +250,7 @@ def test_a_library_root_hides_a_missing_folder(
 
 @pytest.mark.parametrize("operand", HOSTILE)
 def test_an_input_refusal_never_shows_a_credential(operand: str, tmp_path: Path) -> None:
-    result = runner.invoke(app, ["fit", operand, "--json"])
+    result = runner.invoke(app, ["fit", "--has-header", operand, "--json"])
     assert "MARKER_PW" not in result.output
     assert json.loads(result.stdout)["status"] == "error"
 
@@ -273,7 +290,7 @@ def test_a_bare_credential_outside_a_project_is_not_echoed_in_json(
 def test_an_existing_input_path_is_not_echoed_in_a_refusal(tmp_path: Path) -> None:
     folder = tmp_path / "a-folder"
     folder.mkdir()
-    result = runner.invoke(app, ["fit", str(folder), "--json"])
+    result = runner.invoke(app, ["fit", "--has-header", str(folder), "--json"])
     assert str(folder) not in result.output
     assert json.loads(result.stdout)["status"] == "error"
 

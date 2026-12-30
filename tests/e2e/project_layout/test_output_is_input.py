@@ -86,7 +86,7 @@ INTEGRITY = ["report", "integrity", "masked.csv", "--source", "in.csv", "--confi
 FIDELITY = ["report", "fidelity", "in.csv", "masked.csv", "--config", "p.yaml"]
 FIDELITY += ["--policy", "policy.yaml"]
 COMPILE = ["validate", "compile", "p.yaml"]
-FIT = ["fit", "in.csv"]
+FIT = ["fit", "--has-header", "in.csv"]
 CI = ["ci", "check", "--context", "pre-commit"]
 
 REFUSED = [
@@ -402,7 +402,7 @@ def test_another_name_for_the_source_is_refused_without_a_run(
     """Needs no run and no vault, so it holds on every platform."""
     monkeypatch.chdir(tmp_path)
     (tmp_path / "in.csv").write_text(SOURCE, encoding="utf-8")
-    _refused(tmp_path, ["fit", "in.csv"], _spelling(tmp_path, "in.csv", kind))
+    _refused(tmp_path, ["fit", "--has-header", "in.csv"], _spelling(tmp_path, "in.csv", kind))
 
 
 def _key_file(work: Path) -> Path:
@@ -474,7 +474,7 @@ def test_a_target_that_is_the_loaded_pipeline_is_refused(work: Path, command: st
 
 
 def test_compile_keeps_a_snapshot_file_it_reads(work: Path) -> None:
-    _ok("fit", "in.csv", "--output", "snap.json")
+    _ok("fit", "--has-header", "in.csv", "--output", "snap.json")
     config = {
         "version": 2,
         "global_settings": {"seed": 3},

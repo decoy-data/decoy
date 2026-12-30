@@ -408,7 +408,7 @@ def _artifact_cases(tmp_path: Path) -> dict[str, tuple[list[str], int]]:
         str(tmp_path / "artifact.out"),
     )
     return {
-        "fit": (["fit", src, "-o", art], 3),
+        "fit": (["fit", "--has-header", src, "-o", art], 3),
         "scan": (["scan", src, "--has-header", "-o", art], 3),
         "evidence": (["run", str(cfg), "--evidence-out", art], 3),
         "report_render": (["report", "render", str(ev), "-o", art], 1),
@@ -418,7 +418,16 @@ def _artifact_cases(tmp_path: Path) -> dict[str, tuple[list[str], int]]:
     }
 
 
-_ARTIFACTS = ["fit", "scan", "evidence", "report_render", "report_show", "fidelity", "integrity"]
+_ARTIFACTS = [
+    "fit",
+    "--has-header",
+    "scan",
+    "evidence",
+    "report_render",
+    "report_show",
+    "fidelity",
+    "integrity",
+]
 
 
 @pytest.mark.parametrize("name", _ARTIFACTS)

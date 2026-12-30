@@ -50,7 +50,9 @@ def _source_csv(folder: Path) -> Path:
 
 def _snapshot(folder: Path) -> Path:
     snap = folder / "snap.json"
-    res = runner.invoke(app, ["fit", str(_source_csv(folder)), "--output", str(snap)])
+    res = runner.invoke(
+        app, ["fit", "--has-header", str(_source_csv(folder)), "--output", str(snap)]
+    )
     assert res.exit_code == 0, res.output
     return snap
 

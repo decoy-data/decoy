@@ -80,7 +80,7 @@ def test_fit_with_an_unreadable_csv_exits_1(tmp_path: Path) -> None:
     bad = tmp_path / "bad.csv"
     bad.write_text("", encoding="utf-8")
 
-    result = runner.invoke(app, ["fit", str(bad)])
+    result = runner.invoke(app, ["fit", "--has-header", str(bad)])
 
     assert result.exit_code == EXIT_INPUT, result.output
 
@@ -95,7 +95,7 @@ def test_fit_exits_through_the_owner_for_a_source_error(tmp_path: Path) -> None:
             "decoy.cli.fit._command.fit_exact_snapshot",
             side_effect=FitSourceError(legacy_text("x"), code="fit_x"),
         ):
-            result = runner.invoke(app, ["fit", str(good)])
+            result = runner.invoke(app, ["fit", "--has-header", str(good)])
 
     assert result.exit_code == EXIT_RUNTIME, result.output
 
@@ -104,6 +104,8 @@ def test_fit_joint_max_cells_validation_stays_1(tmp_path: Path) -> None:
     good = tmp_path / "good.csv"
     good.write_text("a,b\n1,2\n", encoding="utf-8")
 
-    result = runner.invoke(app, ["fit", str(good), "--joint", "a,b", "--joint-max-cells", "0"])
+    result = runner.invoke(
+        app, ["fit", "--has-header", str(good), "--joint", "a,b", "--joint-max-cells", "0"]
+    )
 
     assert result.exit_code == EXIT_INPUT, result.output

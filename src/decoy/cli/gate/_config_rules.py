@@ -177,7 +177,7 @@ def withheld_numeric_warnings(plan: Plan) -> list[GateFinding]:
                     SafeText.const(
                         "the snapshot withheld this number column and kept one coarse range, so "
                         "the generated values spread evenly over it. Re-run `decoy fit "
-                        "--include-values` to keep the shape (the file then holds real data)."
+                        "--has-header --include-values` to keep the shape (the file then holds real data)."
                     ),
                 ),
                 Loc.of("tables", pinned.table_name, "generate_columns", pinned.column_name),

@@ -46,6 +46,7 @@ def _fit(src: Path, snap: Path, *extra: str) -> Result:
         app,
         [
             "fit",
+            "--has-header",
             str(src),
             "--output",
             str(snap),
@@ -145,7 +146,16 @@ class TestPreserveDateRoundTrip:
         result = runner.invoke(
             app,
             [
-                *["fit", str(src), "-o", str(snap), "--parse-dates", "a=b", "--include-values"],
+                *[
+                    "fit",
+                    "--has-header",
+                    str(src),
+                    "-o",
+                    str(snap),
+                    "--parse-dates",
+                    "a=b",
+                    "--include-values",
+                ],
                 *["--preserve-date", f"a=b={SENTINEL}"],
             ],
         )
@@ -194,7 +204,15 @@ class TestPreserveDateRefusals:
         result = runner.invoke(
             app,
             [
-                *["fit", str(_source(tmp_path)), "-o", str(snap), "--parse-dates", "end"],
+                *[
+                    "fit",
+                    "--has-header",
+                    str(_source(tmp_path)),
+                    "-o",
+                    str(snap),
+                    "--parse-dates",
+                    "end",
+                ],
                 *["--preserve-date", f"end={SENTINEL}"],
             ],
         )
@@ -208,7 +226,7 @@ class TestPreserveDateRefusals:
         result = runner.invoke(
             app,
             [
-                *["fit", str(_source(tmp_path)), "-o", str(snap), "--epsilon", "1"],
+                *["fit", "--has-header", str(_source(tmp_path)), "-o", str(snap), "--epsilon", "1"],
                 *["--delta", "1e-6", "--dp-number", "id:0:5000"],
                 *["--preserve-date", f"end={SENTINEL}"],
             ],
@@ -237,7 +255,8 @@ class TestDateWarningsStayValueFree:
         with warnings.catch_warnings(record=True) as seen:
             warnings.simplefilter("always")
             result = runner.invoke(
-                app, ["fit", str(src), "-o", str(snap), "--parse-dates", "end", *extra]
+                app,
+                ["fit", "--has-header", str(src), "-o", str(snap), "--parse-dates", "end", *extra],
             )
         assert not [w for w in seen if "FAKE" in str(w.message)]
         assert _ODD_CELL not in result.output

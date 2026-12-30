@@ -164,7 +164,9 @@ def test_fit_keeps_no_value_of_a_number_column_with_an_empty_cell(
     out = tmp_path / "snapshot.json"
     rows = ["--rows", "300"] if sampled else []
 
-    result = runner.invoke(app, ["fit", str(source), "-o", str(out), "--json", *rows])
+    result = runner.invoke(
+        app, ["fit", "--has-header", str(source), "-o", str(out), "--json", *rows]
+    )
 
     assert result.exit_code == 0, result.output
     assert column in json.loads(result.stdout)["redacted_columns"]
@@ -175,7 +177,7 @@ def _fit_column(tmp_path: Path, column: str, cells: list[str], *flags: str) -> d
     source = tmp_path / "t.csv"
     _write(source, column, cells)
     out = tmp_path / "snapshot.json"
-    result = runner.invoke(app, ["fit", str(source), "-o", str(out), *flags])
+    result = runner.invoke(app, ["fit", "--has-header", str(source), "-o", str(out), *flags])
     assert result.exit_code == 0, result.output
     return json.loads(out.read_text())["columns"][column]
 
@@ -219,7 +221,7 @@ def _assert_fit_withholds(tmp_path: Path, column: str, cells: list[str], values:
     _write(source, column, cells)
     out = tmp_path / "snapshot.json"
     for flags in (["--json"], []):
-        result = runner.invoke(app, ["fit", str(source), "-o", str(out), *flags])
+        result = runner.invoke(app, ["fit", "--has-header", str(source), "-o", str(out), *flags])
 
         assert result.exit_code == 0, result.output
         if flags:
@@ -265,7 +267,7 @@ def test_fit_takes_a_very_long_number(tmp_path: Path, digits: int) -> None:
     _write(source, "account", [value, ""])
     out = tmp_path / "snapshot.json"
 
-    result = runner.invoke(app, ["fit", str(source), "-o", str(out)])
+    result = runner.invoke(app, ["fit", "--has-header", str(source), "-o", str(out)])
 
     assert result.exit_code == 0, result.output
     _no_value_in(out.read_text() + result.stdout + result.stderr, [value], tmp_path)
@@ -312,7 +314,9 @@ def test_fit_prints_no_cell_in_a_date_warning(tmp_path: Path) -> None:
     # pytest records warnings instead of printing them: one recorded here reaches stderr.
     with warnings.catch_warnings(record=True) as seen:
         warnings.simplefilter("always")
-        result = runner.invoke(app, ["fit", str(source), "-o", str(tmp_path / "s.json")])
+        result = runner.invoke(
+            app, ["fit", "--has-header", str(source), "-o", str(tmp_path / "s.json")]
+        )
 
     assert result.exit_code == 0, result.output
     assert not [w for w in seen if "FAKE" in str(w.message)]
@@ -332,7 +336,7 @@ def test_fit_reads_a_cell_with_a_very_long_exponent(
     out = tmp_path / "snapshot.json"
 
     result = subprocess.run(
-        [sys.executable, "-m", "decoy", "fit", str(source), "-o", str(out), *extra],
+        [sys.executable, "-m", "decoy", "fit", "--has-header", str(source), "-o", str(out), *extra],
         capture_output=True,
         text=True,
     )
@@ -349,7 +353,9 @@ def test_sampled_fit_keeps_each_cell_in_its_column(tmp_path: Path) -> None:
     source.write_bytes(("row,note,ssn\n" + "\n".join(records) + "\n").encode())
     out = tmp_path / "snapshot.json"
 
-    result = runner.invoke(app, ["fit", str(source), "-o", str(out), "--rows", "20", "--json"])
+    result = runner.invoke(
+        app, ["fit", "--has-header", str(source), "-o", str(out), "--rows", "20", "--json"]
+    )
 
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout)["rows_used"] == 20
@@ -370,7 +376,9 @@ def test_fit_refuses_a_lone_carriage_return_as_scan_does(tmp_path: Path, extra: 
     source.write_bytes(("row,note,ssn\n" + "\n".join(records) + "\n").encode())
     out = tmp_path / "snapshot.json"
 
-    result = runner.invoke(app, ["fit", str(source), "-o", str(out), "--json", *extra])
+    result = runner.invoke(
+        app, ["fit", "--has-header", str(source), "-o", str(out), "--json", *extra]
+    )
 
     assert result.exit_code == 1, result.output
     assert json.loads(result.stdout)["code"] == "source_file.lone_cr"
@@ -379,7 +387,9 @@ def test_fit_refuses_a_lone_carriage_return_as_scan_does(tmp_path: Path, extra: 
 
 
 @pytest.mark.parametrize(
-    "command", [["fit"], ["init", "--preset", "generate"]], ids=["fit", "init_generate"]
+    "command",
+    [["fit", "--has-header"], ["init", "--preset", "generate"]],
+    ids=["fit", "--has-header", "init_generate"],
 )
 def test_fit_refuses_a_first_row_that_looks_like_data(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: list[str]

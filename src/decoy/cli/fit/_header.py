@@ -1,4 +1,4 @@
-"""`fit` runs only on a CSV whose first row is declared to hold the column names."""
+"""The `fit` command: its help examples, and the header declaration it needs to run."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from typer.core import TyperCommand
 from typer.main import get_click_param
 from typer.models import ParamMeta
 
+from decoy.cli.fit._command import FIT_EPILOG
 from decoy.cli.scanning import header_option, require_header_row
 from decoy.ui.output import setup_output
 
@@ -25,7 +26,7 @@ class FitCommand(TyperCommand):
     lengthening the body's parameter list."""
 
     def __init__(self, name: str | None, **kwargs: Any) -> None:
-        super().__init__(name, **kwargs)
+        super().__init__(name, **{**kwargs, "epilog": FIT_EPILOG})
         option = header_option(_HELP)
         meta = ParamMeta(name="has_header", default=option, annotation=bool)
         self.params.insert(2, get_click_param(meta)[0])  # listed after SOURCE and --output

@@ -34,7 +34,6 @@ from decoy.cli.exit_codes import (
 )
 from decoy.cli.explain import EXPLAIN_EPILOG
 from decoy.cli.explain import explain as explain_command
-from decoy.cli.fit import FIT_EPILOG
 from decoy.cli.fit import fit as fit_command
 from decoy.cli.fit._header import FitCommand
 from decoy.cli.info import INFO_EPILOG
@@ -94,7 +93,7 @@ Try one of:
   decoy unmask pipeline.yaml masked.csv   Recover fpe columns from a masked file.
   decoy tokenize pipeline.yaml --vault tokens.db   Reversible tokenization: mask tokenize columns + write a local vault.
   decoy detokenize pipeline.yaml tokenized.csv --vault tokens.db   Reverse a tokenized file from the local vault.
-  decoy fit source.csv             Fit a distribution snapshot for statistical generation.
+  decoy fit source.csv --has-header   Fit a distribution snapshot for statistical generation.
   decoy init <name>                Scaffold a pipeline in the current project.
   decoy setup                      Set this box's max memory and threads for `decoy run`.
   decoy models list                Show which detector models can run here; `models install ner`.
@@ -610,8 +609,8 @@ class _GuardedGroup(TyperGroup):
 # The generation path in one place: `fit` is in the Generate panel, but `run` and the fidelity
 # report sit in other panels, so a user scanning the panels would not see the three together.
 _ROOT_EPILOG = (
-    "Generate synthetic data: decoy fit source.csv, then decoy run pipeline.yaml, then "
-    "decoy report fidelity <source.csv> <synthetic.csv> --generate. "
+    "Generate synthetic data: decoy fit source.csv --has-header, then decoy run pipeline.yaml, "
+    "then decoy report fidelity <source.csv> <synthetic.csv> --generate. "
     "Details: decoy explain generation."
 )
 
@@ -735,7 +734,7 @@ app.add_typer(validate_app, name="validate", rich_help_panel="Check and report")
 app.command(name="unmask", rich_help_panel="Mask", epilog=UNMASK_EPILOG)(unmask_command)
 app.command(name="tokenize", rich_help_panel="Mask", epilog=TOKENIZE_EPILOG)(tokenize_command)
 app.command(name="detokenize", rich_help_panel="Mask", epilog=DETOKENIZE_EPILOG)(detokenize_command)
-app.command(name="fit", cls=FitCommand, rich_help_panel="Generate", epilog=FIT_EPILOG)(fit_command)
+app.command(name="fit", cls=FitCommand, rich_help_panel="Generate")(fit_command)
 app.command(name="init", rich_help_panel="Start", epilog=INIT_EPILOG)(init_command())
 app.command(name="demo", rich_help_panel="Start", epilog=DEMO_EPILOG)(demo_command)
 app.command(name="explain", rich_help_panel="Reference", epilog=EXPLAIN_EPILOG)(explain_command)

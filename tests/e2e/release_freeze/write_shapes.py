@@ -451,7 +451,7 @@ def _steps() -> list[tuple[str, list[Any]]]:
         ("models install", ["models", "install", "ner", "--from", "wheels", "--yes"]),
         ("demo", ["demo"]),
         ("init", ["init", "--preset", "minimal", "-o", "minimal.yaml"]),
-        ("fit", ["fit", "patients.csv"]),
+        ("fit", ["fit", "--has-header", "patients.csv"]),
         ("library list", ["library", "list", "--library", "lib"]),
         ("library show", ["library", "show", "sample-run/latest", "--library", "lib"]),
         (

@@ -268,7 +268,9 @@ URL = f"https://user:{MARKER}@example.invalid/p.yaml"
 
 
 @pytest.mark.parametrize("as_json", [False, True])
-@pytest.mark.parametrize("argv", [["fit", URL], ["run", URL], ["scan", URL, "--has-header"]])
+@pytest.mark.parametrize(
+    "argv", [["fit", "--has-header", URL], ["run", URL], ["scan", URL, "--has-header"]]
+)
 def test_a_url_credential_never_reaches_a_message(
     argv: list[str], as_json: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

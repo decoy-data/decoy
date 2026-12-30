@@ -72,40 +72,42 @@ def _dp_refused_hint() -> SafeText:
 _FIT_EPILOG = """\
 Examples:
 
-  decoy fit customers.csv
-    Write customers.snapshot.json next to the source.
+  decoy fit customers.csv --has-header
+    Write customers.snapshot.json next to the source. fit takes the column names from row 1,
+    so you say that it holds them.
 
-  decoy fit customers.csv --output snapshot.json --parse-dates signup_date
+  decoy fit customers.csv --has-header --output snapshot.json --parse-dates signup_date
     Treat signup_date as a datetime column.
 
-  decoy fit customers.csv --joint state,tier
+  decoy fit customers.csv --has-header --joint state,tier
     Capture the (state, tier) contingency table so a statistical column
     can use `condition_on`.
 
-  decoy fit customers.csv --joint state,tier --joint-max-cells 100
+  decoy fit customers.csv --has-header --joint state,tier --joint-max-cells 100
     Keep up to 100 (state, tier) combinations instead of 25. When the
     cap drops combinations, fit warns on stderr and in --json. Without
     --include-values a raised cap needs both columns to be plain
     categories.
 
-  decoy fit visits.csv --parse-dates end --include-values --preserve-date end=9999-12-31
+  decoy fit visits.csv --has-header --parse-dates end \\
+      --include-values --preserve-date end=9999-12-31
     Count the placeholder date 9999-12-31 exactly and keep it out of the
     range of end. Give the generate column `preserve_values: ["9999-12-31"]`.
 
-  decoy fit customers.csv --rows 100000
+  decoy fit customers.csv --has-header --rows 100000
     Fit on a seeded random sample of 100,000 rows spread across the whole
     file (never the first 100,000). Without --rows the limit is the
     `fit.max_rows` setting in settings.json, default 1,000,000. A file at
     or under the limit uses every row. The summary and --json say how many
     rows were used out of how many.
 
-  decoy fit visits.csv --fanout patient_id
+  decoy fit visits.csv --has-header --fanout patient_id
     Record how many visits each patient_id has (counts only). A reference
     column with `distribution: fitted` and this snapshot then gives each
     generated patient a visit count drawn from that shape. Not supported
     with --epsilon.
 
-  decoy fit customers.csv --epsilon 1.0 --delta 1e-6 \\
+  decoy fit customers.csv --has-header --epsilon 1.0 --delta 1e-6 \\
       --dp-number amount:0:500 --dp-text state --dp-flag is_active
     Differentially private release (dps-marginal/v3), certified installs
     only (see decoy explain differential-privacy): every declared

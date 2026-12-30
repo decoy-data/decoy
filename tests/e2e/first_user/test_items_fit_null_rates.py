@@ -34,7 +34,9 @@ def _flat(text: str) -> str:
 
 
 def test_summary_appends_the_null_rate_to_a_column_with_nulls(tmp_path: Path) -> None:
-    result = runner.invoke(app, ["fit", str(_source(tmp_path)), "-o", str(tmp_path / "s.json")])
+    result = runner.invoke(
+        app, ["fit", "--has-header", str(_source(tmp_path)), "-o", str(tmp_path / "s.json")]
+    )
     assert result.exit_code == 0, result.output
     text = _flat(result.output)
     assert "smoker (categorical, 13.8% null)" in text
@@ -43,7 +45,9 @@ def test_summary_appends_the_null_rate_to_a_column_with_nulls(tmp_path: Path) ->
 
 def test_json_carries_null_rates_from_the_engine(tmp_path: Path) -> None:
     out = tmp_path / "s.json"
-    result = runner.invoke(app, ["fit", str(_source(tmp_path)), "-o", str(out), "--json"])
+    result = runner.invoke(
+        app, ["fit", "--has-header", str(_source(tmp_path)), "-o", str(out), "--json"]
+    )
     assert result.exit_code == 0, result.output
     payload = json.loads(result.stdout)
     assert payload["null_rates"] == {"smoker": 0.138, "age": 0.0}
@@ -52,7 +56,7 @@ def test_json_carries_null_rates_from_the_engine(tmp_path: Path) -> None:
 
 def test_snapshot_file_carries_cell_format(tmp_path: Path) -> None:
     out = tmp_path / "s.json"
-    result = runner.invoke(app, ["fit", str(_source(tmp_path)), "-o", str(out)])
+    result = runner.invoke(app, ["fit", "--has-header", str(_source(tmp_path)), "-o", str(out)])
     assert result.exit_code == 0, result.output
     doc = json.loads(out.read_text(encoding="utf-8"))
     assert all("cell_format" in col for col in doc["columns"].values())
@@ -67,7 +71,8 @@ def test_rate_comes_from_the_engine_helper(tmp_path: Path, monkeypatch) -> None:
 
     monkeypatch.setattr("decoy_engine.quality.snapshot_null_fraction", fake)
     result = runner.invoke(
-        app, ["fit", str(_source(tmp_path)), "-o", str(tmp_path / "s.json"), "--json"]
+        app,
+        ["fit", "--has-header", str(_source(tmp_path)), "-o", str(tmp_path / "s.json"), "--json"],
     )
     assert result.exit_code == 0, result.output
     assert calls, "fit must ask the engine helper for each column"

@@ -473,7 +473,6 @@ def _init(
     )
     shown = shown_path(out) if destination.yaml is not None else "-"
 
-    # A CSV with the generate preset fits a snapshot and writes it with the config.
     fit_source = file_to_fit(state, preset, input_file, options)
     if fit_source is not None:
         from decoy.cli.gen import scaffold_generate
