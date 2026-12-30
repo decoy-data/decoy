@@ -23,8 +23,8 @@ from typing import TYPE_CHECKING
 
 import typer
 
-from decoy._safe_messages import label_of, message_of, text_of
-from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
+from decoy._safe_messages import label_of, message_of
+from decoy.cli.exit_codes import EXIT_OK
 from decoy.cli.library._cli import library_option, start
 from decoy.cli.library._export_guard import refuse_protected_target
 from decoy.ui.output import OutputMode, OutputState
@@ -84,7 +84,6 @@ def export_command(
     """Export records as one self-verifying JSON Lines file the platform can import."""
     from decoy_engine import RecordError
 
-    from decoy.cli.io import LayoutError
     from decoy.cli.library import (
         LibraryError,
         TargetError,
@@ -107,13 +106,7 @@ def export_command(
         if cutoff is None:
             cmd.fail(refusal_text.since_invalid())
     root = cmd.root(library)
-    refused: LayoutError | None = None
-    try:
-        refuse_protected_target(out, root.path)
-    except LayoutError as exc:
-        refused = exc
-    if refused is not None:
-        cmd.fail(text_of(refused), EXIT_INPUT, code=refused.code)
+    refuse_protected_target(cmd, out, root.path)
     opened = cmd.library(root.path)
     caught: Exception | None = None
     try:

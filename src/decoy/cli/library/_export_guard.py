@@ -5,24 +5,42 @@ run pointers. The same identity check and code as the other commands' protected 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+from decoy._safe_messages import text_of
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io import (
     OUTPUT_PATH_IS_SOURCE,
     InputPathRefusal,
+    LayoutError,
     Phrase,
     find_project,
     list_pipelines,
     refuse_output_on_input,
 )
 
+if TYPE_CHECKING:
+    from decoy.cli.library._cli import LibraryCommand
+
 __all__ = ["refuse_protected_target"]
 
 _SNIFF_BYTES = 64 * 1024  # the token vault names its table in the schema on the first pages
 
 
-def refuse_protected_target(out: Path, library_root: Path) -> None:
-    """Raise `layout.output_path_is_source` when `out` is a protected file. Judged for the
-    project of the current folder and for the one `out` sits in. An ordinary file passes."""
+def refuse_protected_target(cmd: LibraryCommand, out: Path, library_root: Path) -> None:
+    """Refuse `layout.output_path_is_source` when `out` is a protected file, judged for the
+    project of the current folder and for the one `out` sits in; an ordinary file passes. A
+    project that cannot be read ends the command with its own layout code."""
+    failed: LayoutError | None = None
+    try:
+        _check(out, library_root)
+    except LayoutError as exc:
+        failed = exc
+    if failed is not None:
+        cmd.fail(text_of(failed), EXIT_INPUT, code=failed.code)
+
+
+def _check(out: Path, library_root: Path) -> None:
     if _is_vault(out):
         raise InputPathRefusal(
             OUTPUT_PATH_IS_SOURCE.error(output=Phrase.OUTPUT, source=Phrase.VAULT_FILE)

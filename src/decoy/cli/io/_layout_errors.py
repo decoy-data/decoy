@@ -43,10 +43,7 @@ class LayoutWarning:
 
 
 class LayoutError(Exception):
-    """A refusal with a registry code; the text is the descriptor's message, nothing else.
-
-    Callers exit 1 with it (the gate and every command body use the same code and text).
-    """
+    """A refusal with a registry code and the descriptor's text; callers exit 1 with it."""
 
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
@@ -84,11 +81,8 @@ class Descriptor(Generic[_P]):
 
 
 class Phrase(Enum):
-    """The fixed words a refusal can name in place of a path: a folder, a flag, a file kind.
-
-    Each member is a closed sentence part; none holds user text. A flag is built from its
-    spelling, `Phrase("--result")`, and an unknown flag raises.
-    """
+    """The fixed words a refusal names in place of a path, none with user text. A flag is built
+    from its spelling, `Phrase("--result")`, and an unknown flag raises."""
 
     PROJECT_OUT = "project_out"
     URL = "url"
