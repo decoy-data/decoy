@@ -196,6 +196,22 @@ def restrict_stage(path: str) -> None:
         Path(path).chmod(_OWNER_FILE)
 
 
+def _open_owner_only(path: Path, flags: int) -> None:
+    """Open `path` with `flags`, creating it, and set and read back 0600 on that descriptor, so
+    neither the umask nor a later change by path decides the mode. `_ModeError` when the mode
+    cannot be set; a plain `OSError` when the open fails. A symlink is refused."""
+    fd = os.open(path, flags | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), _OWNER_FILE)
+    failed: int | None = None
+    try:
+        restrict_owner_only(fd, str(path))
+    except OSError as exc:
+        failed = exc.errno or errno.EPERM
+    finally:
+        os.close(fd)
+    if failed is not None:
+        raise _ModeError(failed, PRIVATE_MODE_FAILED)
+
+
 def open_private(path: Path, *, new_parent: bool, truncate: bool = False) -> None:
     """Create `path` if missing and leave it owner-only, for a writer that opens it itself.
 
@@ -205,20 +221,11 @@ def open_private(path: Path, *, new_parent: bool, truncate: bool = False) -> Non
     in place (`O_TRUNC`): the same inode, so a lock other processes take on it stays one lock.
     Raises `PrivateFileError`.
     """
-    flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
-    if truncate:
-        flags |= os.O_TRUNC
     code: str | None = None
     failed_errno: int | None = None
     try:
-        fd = os.open(path, flags, _OWNER_FILE)
-        try:
-            restrict_owner_only(fd, str(path))
-        except OSError as exc:
-            code, failed_errno = PRIVATE_MODE_FAILED, exc.errno
-        finally:
-            os.close(fd)
-        if code is None and new_parent:
+        _open_owner_only(path, os.O_RDWR | (os.O_TRUNC if truncate else 0))
+        if new_parent:
             _restrict_directory(path.parent)
     except _ModeError as exc:
         code, failed_errno = PRIVATE_MODE_FAILED, exc.errno
@@ -229,17 +236,9 @@ def open_private(path: Path, *, new_parent: bool, truncate: bool = False) -> Non
 
 
 def create_private_empty(path: Path) -> None:
-    """Make `path` an empty owner-only file, or empty one already there.
-
-    The mode is set and read back on the descriptor that creates the file, so neither the umask
-    nor a later change by path decides it. Raises plain `OSError`.
-    """
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(path, flags, _OWNER_FILE)
-    try:
-        restrict_owner_only(fd, str(path))
-    finally:
-        os.close(fd)
+    """Make `path` an empty owner-only file, or empty one already there (`_open_owner_only`).
+    Raises plain `OSError`."""
+    _open_owner_only(path, os.O_WRONLY | os.O_TRUNC)
 
 
 def create_private_exclusive(path: Path) -> bool:
