@@ -31,12 +31,12 @@ def default_signals():
         signal.signal(signum, handler)
 
 
-def _stop_then(real):
-    """`real`, with a SIGTERM just before its first call."""
+def _stop_then(real, ending: str = ""):
+    """`real`, with a SIGTERM just before its first call on a path with `ending`."""
     sent: list[bool] = []
 
     def stopped(*args, **kwargs):
-        if not sent:
+        if not sent and str(args[0]).endswith(ending):
             sent.append(True)
             signal.raise_signal(signal.SIGTERM)
         return real(*args, **kwargs)
@@ -51,12 +51,12 @@ def _exit_of(work) -> int:
 
 
 @pytest.mark.parametrize(
-    ("module", "name"),
-    [(_atomic, "restore_file"), (_atomic_batch, "_unlink_quietly")],
+    ("module", "name", "ending"),
+    [(_atomic, "restore_file", ""), (_atomic_batch, "_unlink_quietly", ".tmp")],
     ids=["rollback", "temp"],
 )
 def test_a_stop_while_a_batch_is_undone_leaves_the_old_files(
-    tmp_path, monkeypatch, module, name
+    tmp_path, monkeypatch, module, name, ending
 ) -> None:
     names = ["a.json", "b.yaml"]
     for each in names:
@@ -71,7 +71,7 @@ def test_a_stop_while_a_batch_is_undone_leaves_the_old_files(
         return real_publish(*args)
 
     monkeypatch.setattr(_atomic, "_publish", second_fails)
-    monkeypatch.setattr(module, name, _stop_then(getattr(module, name)))
+    monkeypatch.setattr(module, name, _stop_then(getattr(module, name), ending))
     targets = [LocalTarget(tmp_path / each, b"new") for each in names]
 
     assert _exit_of(lambda: publish_local_targets(targets)) == 143
