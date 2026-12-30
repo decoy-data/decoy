@@ -13,7 +13,7 @@ from typing import Optional
 
 import typer
 
-from decoy.cli.io import path_problem, shown_path
+from decoy.cli.io import path_problem
 from decoy.cli.lang import publish_text
 from decoy.ui.output import (
     OutputMode,
@@ -88,7 +88,7 @@ def schema(
             content = _json.dumps(schema_dict, indent=2)
         _write_schema(state, output, content)
         if state.mode is OutputMode.json:
-            emit_json(state, {"command": "schema", "status": "ok", "output": shown_path(output)})
+            emit_json(state, {"command": "schema", "status": "ok"})  # no path: it is an operand
         return
 
     if state.mode is OutputMode.json:

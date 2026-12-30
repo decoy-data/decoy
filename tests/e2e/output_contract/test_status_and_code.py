@@ -51,11 +51,11 @@ def test_an_unknown_word_before_json_is_still_one_document(
     assert found["status"] == "error" and found["code"] == "cli.usage", found
 
 
-def test_schema_to_a_file_says_where_it_went(project: Path) -> None:
+def test_schema_to_a_file_still_answers_on_stdout(project: Path) -> None:
     result = decoy("schema", "-o", "s.json", "--json")
     assert result.exit_code == 0, result.output
     found = document(result)
-    assert found["status"] == "ok" and found["output"].endswith("s.json"), found
+    assert found == {"command": "schema", "status": "ok"}, found
     assert (project / "s.json").read_text("utf-8").startswith('{"command": "schema"')
 
 

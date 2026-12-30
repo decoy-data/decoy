@@ -30,6 +30,16 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Fixed
 
+- **A script can rely on the status word, `code`, `--json`, `--result` and `--quiet`.**
+  - **Breaking:** a `decoy run` that ends with exit 4 and still prints its result now says `status: "findings"` under `--json`, not `"ok"`. A failed `decoy run --all --json` says `status: "error"`, not `"failed"`.
+  - A failed `run --json` has the `code` member for an error that carries a reason code, such as `fpe_unencryptable_value`, `atomic_write_failed` or `layout.output_dir_unusable`.
+  - `--quiet` keeps stdout empty and now says one line on stderr for a refusal of `validate`, `validate config`, `validate preflight`, an unknown pipeline, strategy, provider or template, `project new` and `run --rows`.
+  - `--result` is written for a refusal about the targets, such as targets in two folders or a target that is the source. It is still not written onto a file of the run.
+  - The result document lists the warnings that `--json` lists, such as `delivery_pointer_moved`.
+  - `--json` answers with one document also when the flag stands after the word that Decoy does not know, and `schema -o FILE --json` answers on stdout.
+  - A command that runs out of memory ends with exit 5, not 3.
+  - `decoy library fsck` is clean after `decoy run --sample`: the sample files are now readable by you only.
+
 - **`--check-output-enforce` says what happened to the output.** In a project run folder the summary said `outputs were written` although the output was withheld. The summary, `--json` and `--result` now agree: `withheld` when no file of the output is on disk, else written. On Windows a table that the run holds in memory is written before the check ends, so it says `written`.
 - **The progress events and the run record name the `mask` phase for jobs that the compiled native package runs (engine 0.28.27).**
 - **The `Next:` lines of `decoy scan` say what to run and repeat nothing that you typed.** After a scan with no saved file: run the same command again with `--output scan.json`. Where a command needs a table, the line says `--table NAME`. On every command with a summary box, the `Next:` line now stands below the box, on one line.
