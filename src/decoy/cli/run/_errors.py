@@ -46,7 +46,7 @@ from decoy.cli.run._error_text import (
     safe_error_text,
     typed,
 )
-from decoy.cli.run._notify import notify_end
+from decoy.cli.run._notify import notify_end, resolve_reason
 from decoy.cli.run._outputs import failure_output_members
 from decoy.cli.run._pre_scan import block_written, pre_scan_record
 from decoy.cli.run._value_free import is_out_of_memory, value_free_error
@@ -392,6 +392,7 @@ def refused(ctx: RunContext, refusal: RunRefusal) -> NoReturn:
     names flags and codes only, so its text goes to the terminal and the envelope as is.
     """
     disclosure = select_disclosure(failed=True, blocking_failed=False)
+    resolve_reason(ctx, refusal)  # the trace reads it, also for a refusal that notifies nobody
     # A refusal of a run that had started (exit 3) is a failed run, and is notified as one.
     notified = False
     if refusal.category == "runtime":

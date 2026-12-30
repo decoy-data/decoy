@@ -51,9 +51,9 @@ from decoy._safe_messages import checked, render, store_text, token_text
 from decoy._text_codes import (
     NOTIFY_BAD_CERTIFICATE,
     NOTIFY_NEEDS_ENCRYPTION,
-    NOTIFY_REASONS,
     NOTIFY_REDIRECTED,
     NOTIFY_TLS_FAILED,
+    notify_reason_texts,
 )
 from decoy.safe_url import safe_url_parts
 
@@ -78,11 +78,12 @@ _WEBHOOK_MAX_BACKOFF_SECS: float = 16.0
 _IMPLICIT_TLS_PORT: int = 465
 
 # What a channel says when Decoy itself decided not to deliver, and by sentence its code.
-_NEEDS_ENCRYPTION = NOTIFY_NEEDS_ENCRYPTION[1]
-_BAD_CERTIFICATE = NOTIFY_BAD_CERTIFICATE[1]
-_TLS_FAILED = NOTIFY_TLS_FAILED[1]
-_REDIRECTED = NOTIFY_REDIRECTED[1]
-_REASON_CODES: dict[str, str] = {text: code for code, text in NOTIFY_REASONS}
+_WHY = {code: render(text) for code, text in notify_reason_texts().items()}
+_NEEDS_ENCRYPTION = _WHY[NOTIFY_NEEDS_ENCRYPTION]
+_BAD_CERTIFICATE = _WHY[NOTIFY_BAD_CERTIFICATE]
+_TLS_FAILED = _WHY[NOTIFY_TLS_FAILED]
+_REDIRECTED = _WHY[NOTIFY_REDIRECTED]
+_REASON_CODES: dict[str, str] = {text: code for code, text in _WHY.items()}
 _UNENCRYPTED = "sent over an unencrypted connection"
 
 # How to give each kind its secret, for the refusal of a secret in the address.

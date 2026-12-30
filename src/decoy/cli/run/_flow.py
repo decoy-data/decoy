@@ -148,25 +148,12 @@ def _bind_pipeline(ctx: RunContext) -> None:
     ctx.only_member = ref.only_member
 
 
-def _close_trace(ctx: RunContext, *, ok: bool, error: BaseException | None = None) -> None:
-    """End the root span. The first call decides how the run ended."""
-    close, ctx.close_trace = ctx.close_trace, None
-    if close is not None:
-        close(ok=ok, error=error)
-
-
-def _records_written(ctx: RunContext) -> int:
-    """The last write of the run is done, so its trace is a success whatever follows: an exit
-    for findings leaves by an exception. The exit the run ends with."""
-    _close_trace(ctx, ok=True)
-    return run_exit_code(None, blocking_failed=_deliver.blocking_failed(ctx))
-
-
 def execute(ctx: RunContext) -> None:
     """Run the phases in order, and give every end of the run its document.
 
     A typed refusal (a bad `--notify`, a `--rows` that cannot run, the evidence write) and
-    Ctrl-C end here with the envelope; the errors inside the run end in `_errors.fail`.
+    Ctrl-C end here with the envelope; the errors inside the run end in `_errors.fail`. The
+    trace is closed here and nowhere else, after everything of the run.
     """
     if ctx.all_:
         _fan_out(ctx)
@@ -177,20 +164,28 @@ def execute(ctx: RunContext) -> None:
     # First, so a refusal before the run starts has timings.
     ctx._run_started_at = datetime.now(timezone.utc)
     ctx.started = time.perf_counter()
+    ended: BaseException | None = None
+    try:
+        _run_to_exit(ctx)
+    except BaseException as exc:
+        ended = exc
+        raise
+    finally:
+        # Last, so a Ctrl-C during the bounded flush cannot skip a cleanup.
+        if ctx.close_trace is not None:
+            ctx.close_trace(ended=ended)
+
+
+def _run_to_exit(ctx: RunContext) -> None:
+    """The phases and what every end of them owes: the document, and the release."""
     try:
         _phases(ctx)
-        _close_trace(ctx, ok=True)  # a preview or a plan returns without records
     except RunRefusal as refusal:
-        _close_trace(ctx, ok=False, error=refusal)
         _errors.refused(ctx, refusal)
     except KeyboardInterrupt:
         stop_signals.report_last(partial(_errors.interrupted, ctx))
         raise
-    except Exception as exc:
-        _close_trace(ctx, ok=False, error=exc)
-        raise
     finally:
-        _close_trace(ctx, ok=False)  # a stop; every other end has closed it
         with stop_signals.deferred():
             _deliver.release_target(ctx)
         stop_signals.report_last(partial(_deliver.show_cleanup, ctx))  # stderr may block
@@ -252,7 +247,7 @@ def _phases(ctx: RunContext) -> None:
 
     finished = False
     plan = None
-    _otel = _trace = _failure = None
+    _otel = _trace = None
     try:
         # F30: refuse a bad telemetry setting before any work.
         _otel = _start_telemetry(ctx.otel_endpoint, ctx.state)
@@ -299,7 +294,6 @@ def _phases(ctx: RunContext) -> None:
                 _execute.execute_preview(ctx)
         finished = True
     except Exception as exc:
-        _failure = exc
         if ctx.sample is None and ctx._sink is not None and ctx._sink.settled():
             # Delivered before this error, whatever it is (a teardown fault, a late writer, an
             # exit raised on the way out): the run stays delivered, with one cleanup warning, and
@@ -321,9 +315,6 @@ def _phases(ctx: RunContext) -> None:
                 ctx.layout.abandon()
             if not finished:
                 _sample.discard_scratch(ctx)
-        # A failed run is over. One that finished still writes records, which can fail.
-        if not finished:
-            _close_trace(ctx, ok=False, error=_failure)
 
     ctx.elapsed = time.perf_counter() - ctx.started
 
@@ -356,7 +347,7 @@ def _phases(ctx: RunContext) -> None:
         _evidence.write_evidence(ctx, disclosure)
         _render.commit_latest(ctx)
 
-    ended = _records_written(ctx)
+    ended = run_exit_code(None, blocking_failed=_deliver.blocking_failed(ctx))
     ctx.notify_results = notify_end(ctx, ended, disclosure)
 
     if ctx._sink is not None and ctx._sink.confirmed and not sample_discarded(ctx):

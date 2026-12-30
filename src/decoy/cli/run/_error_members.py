@@ -19,10 +19,11 @@ Nothing here reads a string to guess where it came from; a field no builder type
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from decoy import operands
 from decoy._safe_messages import name_text, token_text
+from decoy._text_codes import notify_reason_texts
 from decoy.ui.output import ErrorContext, error_context, owned_context
 
 if TYPE_CHECKING:
@@ -118,3 +119,30 @@ def _notify_entry(result: Mapping[str, Any]) -> ErrorContext:
     if "reason" not in result:
         return error_context(kind=kind, delivered=delivered)
     return error_context(kind=kind, delivered=delivered, reason=_word(result, "reason"))
+
+
+def with_notify_warnings(
+    results: Sequence[Mapping[str, Any]], context: ErrorContext
+) -> ErrorContext:
+    """`context` with a `warnings` entry for each channel Decoy itself did not deliver to, as a
+    success envelope lists it."""
+    from decoy_engine.safe_output import SafeText
+
+    texts = notify_reason_texts()
+    own = [
+        error_context(
+            code=token_text(operands.owned(r["reason"])),
+            table=None,
+            column=None,
+            message=SafeText.literal_template(
+                "notify {kind} did not deliver: {why}",
+                texts={"kind": token_text(operands.owned(r["kind"])), "why": texts[r["reason"]]},
+            ),
+            detail=None,
+        )
+        for r in results
+        if "reason" in r
+    ]
+    if own:
+        context["warnings"] = [*cast("list", context.get("warnings", [])), *own]
+    return context

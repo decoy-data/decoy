@@ -18,6 +18,7 @@ from decoy.cli import exit_codes
 from decoy.cli.extras import MissingExtraError, translate_missing_extra
 from decoy.cli.run._context import Disclosure, RunContext, UsageRefusal
 from decoy.safe_url import display_location
+from decoy.ui import stop_signals
 from decoy.ui.output import OutputMode, is_reason_code
 from decoy.ui.theme import warn
 
@@ -97,7 +98,7 @@ def _start_telemetry(flag_endpoint: str | None, state):
 def _begin_trace(otel, ctx: RunContext):
     """Open the `decoy.run` root span and its phase recorder; None when telemetry is off or
     the tracer fails. Telemetry never changes the run, so any failure here is swallowed.
-    `ctx.close_trace` ends the span; `_flow` calls it once the run is over."""
+    `ctx.close_trace` ends the span; `_flow.execute` calls it once the run is over."""
     if otel is None:
         return None
     try:
@@ -143,18 +144,43 @@ def run_reason(exc: BaseException) -> tuple[str, str]:
         return unknown, f"decoy.{unknown}"
 
 
-def resolve_reason(ctx: RunContext, exc: BaseException) -> tuple[str, str]:
-    """`run_reason`, once for the run. The first reader passes the error as the run's output
-    names it, after any rewrite, and every later reader gets that answer."""
+def resolve_reason(ctx: RunContext, exc: BaseException) -> tuple[str, str, str]:
+    """`run_reason` and the error's class, once for the run. The first reader passes the error
+    as the run's output names it, after any rewrite, and every later reader gets that answer."""
     if ctx.reason is None:
-        ctx.reason = run_reason(exc)
+        ctx.reason = (*run_reason(exc), type(exc).__name__)
     return ctx.reason
 
 
-def _end_trace(otel, trace, *, ok: bool, ctx: RunContext, error: BaseException | None) -> None:
-    """Close the recorder, end the root and flush within the bounded budget. Runs on every
-    exit path after the exit code is decided, and can never raise into it. An exit that was
-    already under way carries no error to name."""
+def _succeeded(ended: BaseException | None) -> bool:
+    """Whether the process ends with exit 0 or 4. A stop that a library swallowed still ends
+    the process by its signal."""
+    if stop_signals.received() is not None:
+        return False
+    if ended is None:
+        return True
+    return isinstance(ended, typer.Exit) and ended.exit_code in (
+        exit_codes.EXIT_OK,
+        exit_codes.EXIT_FINDINGS,
+    )
+
+
+def _finish_root(trace, ctx: RunContext, ended: BaseException | None) -> None:
+    if _succeeded(ended):
+        trace.finish(ok=True)
+        return
+    # An exit says only that the run failed; the reason was resolved where the error was.
+    if ctx.reason is None and ended is not None and not isinstance(ended, typer.Exit):
+        resolve_reason(ctx, ended)
+    if ctx.reason is None:
+        trace.finish(ok=False)
+    else:
+        trace.finish(ok=False, error_class=ctx.reason[2], reason=ctx.reason[1])
+
+
+def _end_trace(otel, trace, *, ctx: RunContext, ended: BaseException | None) -> None:
+    """Close the recorder, end the root and flush within the bounded budget. `ended` is what
+    left `execute`, so the status is that of the process. It can never raise into the run."""
     if otel is None:
         return
     try:
@@ -162,11 +188,7 @@ def _end_trace(otel, trace, *, ok: bool, ctx: RunContext, error: BaseException |
 
         try:
             if trace is not None:
-                if ok or error is None or isinstance(error, typer.Exit):
-                    trace.finish(ok=ok)
-                else:
-                    reason = resolve_reason(ctx, error)[1]
-                    trace.finish(ok=False, error_class=type(error).__name__, reason=reason)
+                _finish_root(trace, ctx, ended)
         finally:
             telemetry.flush_bounded(otel)
     except Exception:
