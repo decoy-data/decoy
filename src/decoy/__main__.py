@@ -20,6 +20,7 @@ from decoy import __version__, operands
 from decoy._env_flags import safe_env_flag
 from decoy._safe_messages import FallbackText, engine_text_or, fallback_text, message_of
 from decoy._safe_slots import token_slot
+from decoy.cli._stopped import report_stop
 from decoy.cli.ci import ci_app
 from decoy.cli.cockpit import DOCTOR_EPILOG, doctor
 from decoy.cli.demo import DEMO_EPILOG
@@ -67,8 +68,8 @@ from decoy.ui import help_layout, stdout_guard, stop_signals
 from decoy.ui.output import (
     emit_crash_document,
     emit_crash_text,
-    emit_error,
     json_stdout_claimed,
+    emit_error,
     reset_json_stdout,
     setup_output,
 )
@@ -137,11 +138,8 @@ def _no_input_text() -> "SafeText":
 
 
 def _prompt_exit(exc: BaseException) -> int | None:
-    """The exit code for Ctrl-C or end of input at a prompt, else None.
-
-    Click's prompt raises `Abort` for both and keeps the real cause in `__context__`. A bare
-    `Abort` is a "no" answer and keeps Click's own exit. Never raises.
-    """
+    """The exit code for Ctrl-C or end of input at a prompt, else None. Click's prompt raises
+    `Abort` for both, with the cause in `__context__`; a bare `Abort` is a "no" answer."""
     if isinstance(exc, KeyboardInterrupt):
         return interrupted_exit()
     if not isinstance(exc, typer.Abort):
@@ -519,7 +517,7 @@ def _handle_unexpected(exc: Exception, ctx) -> int | None:
 
 
 def _prompt_refusal(exc: BaseException, ctx: typer.Context) -> int | None:
-    """Write the line for end of input at a prompt and return the exit, or None if not a prompt exit."""
+    """The exit of a prompt left by Ctrl-C or end of input, which gets its line; else None."""
     exit_code = _prompt_exit(exc)
     if exit_code == EXIT_INPUT:
         state = setup_output(json_=False, quiet=False, verbose=False)
@@ -577,6 +575,7 @@ class _GuardedGroup(TyperGroup):
             prompt_exit = _prompt_refusal(exc, ctx)
             if prompt_exit is None:
                 raise
+            report_stop(_command_name(ctx), json_=_parsed_json(ctx))
             exit_code = prompt_exit
         except _PASS_THROUGH:
             raise

@@ -40,6 +40,7 @@ _further_ctrl_c = 0
 _deferring = 0  # how many clean-ups are running, in the main thread
 _held_back = False  # whether the first signal is waiting for them
 _reports: list[Callable[[], object]] | None = None  # what `handled` writes at its end
+_finishing = False  # a delivery has begun: a first stop is recorded and not raised
 
 
 def received() -> int | None:
@@ -54,10 +55,23 @@ def forget() -> None:
     _received = None
 
 
+def finish_command() -> None:
+    """From here on a first stop is only recorded. What the command has begun to deliver it also
+    finishes and reports, so its report is what is on disk; `handled` still exits by the signal."""
+    global _finishing
+    _finishing = True
+
+
 def raise_if_stopped() -> None:
-    """Raise the interrupt again, for a library that is known to replace it (DuckDB does)."""
+    """Raise the interrupt again, where it may have been lost: a library replaced it (DuckDB
+    does), or Python or a lazy import swallowed it."""
     if _received is not None:
         raise KeyboardInterrupt
+
+
+def report_pending() -> bool:
+    """Whether a report of the stop is already waiting for the end."""
+    return bool(_reports)
 
 
 def report_last(write: Callable[[], None]) -> None:
@@ -107,6 +121,8 @@ def _on_signal(signum: int, _frame: FrameType | None) -> None:
     global _received, _further_ctrl_c, _held_back
     if _received is None:
         _received = signum
+        if _finishing:
+            return
         if _deferring:
             _held_back = True
             return
@@ -128,6 +144,11 @@ def _defaults() -> dict[int, object]:
     return found
 
 
+def _is_default(handler: object, default: object) -> bool:
+    """Also the handler of `decoy._start`, which stands for the default while Decoy loads."""
+    return handler == default or getattr(handler, "replaces_default", False)
+
+
 @contextlib.contextmanager
 def handled() -> Iterator[None]:
     """Handle the stop signals around one process run, the one place that ends doing so.
@@ -135,13 +156,13 @@ def handled() -> Iterator[None]:
     A process that got one exits with 128 plus the first signal, however the command ended, so a
     stopped run is never 0. The default actions come back first and the report is written after,
     so whoever flushes the streams outside this scope can be ended too."""
-    global _received, _further_ctrl_c, _held_back, _reports
+    global _received, _further_ctrl_c, _held_back, _reports, _finishing
     if threading.current_thread() is not threading.main_thread():
         yield
         return
-    _received, _further_ctrl_c, _held_back = None, 0, False
+    _received, _further_ctrl_c, _held_back, _finishing = None, 0, False, False
     reports = _reports = []
-    replaced = {s: h for s, h in _defaults().items() if signal.getsignal(s) == h}
+    replaced = {s: h for s, h in _defaults().items() if _is_default(signal.getsignal(s), h)}
     for signum in replaced:
         signal.signal(signum, _on_signal)
     hold, _atomic.uninterrupted = _atomic.uninterrupted, deferred

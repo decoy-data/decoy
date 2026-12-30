@@ -43,6 +43,7 @@ from decoy.cli.run._deliver import deliver as _deliver
 from decoy.cli.run._deliver import open_sink
 from decoy.cli.run._sink_policy import open_target_sink, record_rows, sink_unused_reason
 from decoy.cli.run._vault import _commit_vault
+from decoy.ui import stop_signals
 from decoy.ui.output import OutputMode
 from decoy.ui.theme import warn
 
@@ -416,6 +417,7 @@ def execute(ctx: RunContext) -> None:
     from decoy_engine import run_pipeline
 
     ctx._post_scan_file = report_file(ctx.integrity_out, layout, ctx.config_dict, ctx.config)
+    stop_signals.raise_if_stopped()  # a look before the long part: a stop may have been lost
     with ExitStack():
         result = run_pipeline(
             resolved_source_config(ctx.config_dict, ctx.config.parent),

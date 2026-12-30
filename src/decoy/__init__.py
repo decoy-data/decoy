@@ -15,7 +15,10 @@ bare `import decoy` (e.g. just reading `__version__`) does not eagerly
 pull in typer/pandas/pyarrow/decoy_engine.
 """
 
+from decoy._start import stop_early_as_module
 from decoy._version import __version__ as __version__
+
+stop_early_as_module()  # `python -m decoy`: handle a stop before the heavy imports
 
 _LAZY_API = frozenset(
     {

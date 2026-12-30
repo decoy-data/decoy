@@ -46,7 +46,7 @@ def test_console_script_name_is_decoy() -> None:
     """The console script stays `decoy` regardless of the dist rename."""
     data = _load()
     scripts = data["project"]["scripts"]
-    assert scripts["decoy"] == "decoy.__main__:app"
+    assert scripts["decoy"] == "decoy._start:main"
 
 
 def test_classifiers_cover_python_3_12_only() -> None:

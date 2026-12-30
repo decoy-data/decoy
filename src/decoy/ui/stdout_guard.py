@@ -140,8 +140,8 @@ def drop_stream(name: str, stream: TextIO | None) -> None:
 
 
 def _drop_dead_stderr() -> None:
-    """After SIGHUP the terminal is gone, and a flush at exit that fails replaces the exit status
-    with 120. A stream that was closed before the start is absent."""
+    """A flush at exit that fails replaces the exit status with 120: a closed reader of both
+    streams, or a terminal that SIGHUP took. A stream closed before the start is absent."""
     if sys.stderr is None:
         return
     try:
@@ -183,7 +183,6 @@ def reported(*, lost_exit: int, keep_exit: Callable[[], int]) -> Iterator[None]:
         interrupted = isinstance(ending, SystemExit) and ending.code == keep_exit()
         stop_signals.forget()  # used: `keep_exit` was the last to need it
         lost = _finish(guard)
-        if interrupted:
-            _drop_dead_stderr()
+        _drop_dead_stderr()
         if lost and not interrupted:
             sys.exit(lost_exit)

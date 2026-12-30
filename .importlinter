@@ -20,6 +20,7 @@ type = layers
 containers = decoy
 exhaustive = true
 layers =
+    _start
     __main__
     api
     cli : _update_check
