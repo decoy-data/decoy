@@ -28,11 +28,12 @@ $ decoy project new acme
 $ cd acme
 $ decoy init members-mask --source ~/data/members.csv --has-header
 # Read pipelines/members-mask/pipeline.decoy. Check each rule that ends with `?`, then delete the `?`.
+$ export DECOY_MASK_SECRET=$(python -c "import secrets; print(secrets.token_hex(32))")
 $ decoy run members-mask
 ```
 
-`run` refuses a pipeline that still has a rule with a `?` (`lang.unreviewed`). A rule that
-needs a mask secret also needs one: see `decoy explain keys`.
+`run` refuses a pipeline that still has a rule with a `?` (`lang.unreviewed`). Some rules need a
+mask secret. Keep it: a new secret gives new masked values (`decoy explain keys`).
 
 `decoy project new DIR` makes the folder, the marker, `pipelines/`, `out/` and `.decoy/`. Run it
 again and it fills in only what is missing. It refuses your home folder, a parent of it and `/`.

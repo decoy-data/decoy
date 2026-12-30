@@ -78,7 +78,7 @@ def test_drift_names_the_table_that_changed(repo: Path, count: int) -> None:
     assert results
     for result in results:
         assert result["locations"][0]["logicalLocations"] == [{"name": "two", "kind": "table"}]
-    assert "(d, table two)" in _check(repo, "markdown")[1]
+    assert "(drift.d, table two)" in _check(repo, "markdown")[1]
 
 
 def test_a_one_table_finding_has_no_table_member(repo: Path) -> None:

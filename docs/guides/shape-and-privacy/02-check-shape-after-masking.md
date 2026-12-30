@@ -57,7 +57,7 @@ tables:
       - name: amount
         strategy: bucketize
         logical_type: integer
-        parse_format: integer/ascii/v1
+        parse_format: {id: integer/ascii/v1}
         provider_config:
           width: 50
       - name: signup_date
