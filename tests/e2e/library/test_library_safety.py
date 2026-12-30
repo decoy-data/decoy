@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 import shutil
 import sqlite3
+import time
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -141,7 +143,7 @@ def test_a_folder_in_use_is_not_removed(project: Path) -> None:
     from decoy.cli.library._scratch import sweep_expired
 
     library = open_library(resolve_project_root(project).path)
-    with library.scratch("sample", "busy", ttl=__import__("datetime").timedelta(0)) as held:
+    with library.scratch("sample", "busy", ttl=timedelta(0)) as held:
         assert sweep_expired(library) == []
         assert held.path.exists()
     assert sweep_expired(library) != []
@@ -152,13 +154,92 @@ def test_a_sweep_takes_a_bounded_number(project: Path, monkeypatch: pytest.Monke
 
     library = open_library(resolve_project_root(project).path)
     for n in range(3):
-        with library.scratch("sample", f"n{n}", ttl=__import__("datetime").timedelta(0)):
+        with library.scratch("sample", f"n{n}", ttl=timedelta(0)):
             pass
     _expire(project)
     monkeypatch.setattr(_scratch, "SWEEP_LIMIT", 2)
 
     assert len(_scratch.sweep_expired(library)) == 2
     assert len(_scratch.sweep_expired(library)) == 1
+
+
+def _age(folder: Path, hours: int = 48) -> None:
+    then = time.time() - hours * 3600
+    for path in (*folder.rglob("*"), folder):
+        os.utime(path, (then, then))
+
+
+def _damage(stamp: Path, how: str) -> None:
+    if how == "missing":
+        stamp.unlink()
+    elif how == "damaged":
+        stamp.write_bytes(b"\x00 not a time")
+    elif how == "unreadable":
+        stamp.chmod(0)
+    else:  # "read-only": the time reads, the lock cannot be taken
+        stamp.write_text(PAST, encoding="ascii")
+        stamp.chmod(0o400)
+
+
+LOCK_FAULTS = ["missing", "damaged", "unreadable"]
+owner_only = pytest.mark.skipif(
+    os.name != "posix" or os.geteuid() == 0, reason="file modes that stop an open"
+)
+
+
+@owner_only
+@pytest.mark.parametrize("how", [*LOCK_FAULTS, "read-only"])
+def test_an_old_folder_whose_lock_file_is_broken_is_removed(project: Path, how: str) -> None:
+    _run("--sample", "2")
+    [folder] = sorted((project / ".decoy" / "scratch").iterdir())
+    _damage(folder / "expires-at", how)
+    _age(folder)
+
+    _run()
+
+    assert not folder.exists()
+
+
+@owner_only
+@pytest.mark.parametrize("how", LOCK_FAULTS)
+def test_a_folder_of_unknown_age_is_kept_and_named(project: Path, how: str) -> None:
+    _run("--sample", "2")
+    [folder] = sorted((project / ".decoy" / "scratch").iterdir())
+    _damage(folder / "expires-at", how)
+
+    result = _run()
+
+    assert folder.exists()
+    assert result.output.count("expiry cannot be read") == 1, result.output
+    checked = _fsck()
+    assert checked.exit_code == EXIT_OK, checked.output
+    assert f"warning scratch_kept scratch/{folder.name}" in checked.output
+
+
+@owner_only
+def test_one_broken_folder_does_not_stop_the_sweep(project: Path) -> None:
+    _run("--sample", "2")
+    _run("--sample", "2")
+    first, second = sorted((project / ".decoy" / "scratch").iterdir())
+    (first / "expires-at").chmod(0)
+    (second / "expires-at").write_text(PAST, encoding="ascii")
+
+    _run()
+
+    assert first.exists() and not second.exists()
+
+
+def test_a_folder_that_is_not_decoys_own_stays(project: Path) -> None:
+    _run("--sample", "2")
+    scratch = project / ".decoy" / "scratch"
+    other = scratch / "mine"
+    other.mkdir()
+    (other / "keep.txt").write_text("x", encoding="utf-8")
+    _age(other)
+
+    _run()
+
+    assert other.exists()
 
 
 # -- fsck --------------------------------------------------------------------------------------
