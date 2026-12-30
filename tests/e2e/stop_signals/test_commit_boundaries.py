@@ -19,6 +19,10 @@ STOPS = [
 ENGINE = {"target": "decoy_engine:run_pipeline", "label": "lost", "swallow": "return"}
 STAGING = {"target": "decoy._atomic:create_exclusive", "label": "lost", "swallow": "return"}
 WRITER = {**WRITTEN, "label": "lost", "swallow": "return"}
+# After the engine returned and before the vault is committed.
+BEFORE_VAULT = {**ENGINE, "target": "decoy.cli.run._execute:refuse_missing_targets"}
+# While a batch of files is staged, before any of them is put in place.
+BATCH = {**ENGINE, "target": "decoy._atomic:_stage_bytes"}
 
 
 def _pipeline(project: Project, name: str, column: str, source: str = "data.csv") -> None:
@@ -68,7 +72,7 @@ def _stopped(running, signum: int, code: int) -> None:
 
 
 @pytest.mark.parametrize(("signum", "code"), STOPS)
-@pytest.mark.parametrize("hold", [ENGINE, WRITER], ids=["engine", "writer"])
+@pytest.mark.parametrize("hold", [ENGINE, BEFORE_VAULT, WRITER], ids=["engine", "vault", "writer"])
 @pytest.mark.parametrize("flags", [[], ["--json"]], ids=["human", "json"])
 def test_run_commits_no_vault_and_keeps_old_outputs(
     project, cli, flags, hold, signum, code
@@ -81,7 +85,7 @@ def test_run_commits_no_vault_and_keeps_old_outputs(
     _stopped(running, signum, code)
 
     # A fixed folder commits the vault before it writes, so only a stop before that leaves none.
-    if hold is ENGINE:
+    if hold is not WRITER:
         assert not (project.root / "vault.db").exists()
     _kept(project, "o/t.csv")
     assert project.scratch() == []
@@ -145,7 +149,7 @@ def test_recovering_keeps_the_old_output(project, cli, command, signum, code) ->
 def test_fit_and_init_write_nothing(project, cli, args, outputs, signum, code) -> None:
     _old(project, *outputs)
     before = project.files()
-    running = cli(args, [STAGING])
+    running = cli(args, [BATCH if "generate" in args else STAGING])
 
     _stopped(running, signum, code)
 
@@ -184,7 +188,7 @@ def test_a_subset_the_engine_published_is_not_reported_as_success(
 @pytest.mark.parametrize(("signum", "code"), STOPS)
 def test_the_evidence_follows_outputs_delivered_before_the_stop(project, cli, signum, code) -> None:
     _old(project, "evidence.json")
-    hold = {"target": "decoy.cli.run._evidence:_put", "when": "before", "label": "evidence"}
+    hold = {"target": "decoy.cli.run._evidence:_replace", "when": "before", "label": "evidence"}
     running = cli(["run", "p", "--evidence-out", "evidence.json"], [hold])
     running.held("evidence")
 
