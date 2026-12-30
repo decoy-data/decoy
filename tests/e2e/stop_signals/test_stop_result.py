@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
 import signal
 import sys
 
 import pytest
 
-from tests._child_module import child_pythonpath, write_child_module
 from tests.e2e.stop_signals._harness import STAGED, WRITTEN, Project
 
 STOPS = [
@@ -134,19 +134,27 @@ ENTRIES = {
 }
 
 
+def _holding_import(project: Project, name: str) -> dict[str, str]:
+    """The environment of a child that waits while it imports `name`: a `sitecustomize` module on
+    its path, with the values of this test as constants."""
+    folder = project.root / "home" / "held"
+    folder.mkdir(parents=True)
+    values = {
+        "NAME": name,
+        "READY": str(project.root / "home" / "ready"),
+        "RELEASE": str(project.root / "home" / "release"),
+    }
+    head = "".join(f"{key} = {value!r}\n" for key, value in values.items())
+    (folder / "sitecustomize.py").write_text(head + HOLD_AN_IMPORT, encoding="utf-8")
+    existing = project.env.get("PYTHONPATH")
+    path = str(folder) if not existing else f"{folder}{os.pathsep}{existing}"
+    return {**project.env, "PYTHONPATH": path}
+
+
 @pytest.mark.parametrize("entry", list(ENTRIES))
 @pytest.mark.parametrize(("signum", "code"), STOPS)
 def test_a_stop_while_decoy_loads_exits_with_the_code(project, cli, entry, signum, code) -> None:
-    folder = project.root / "home" / "held"
-    write_child_module(
-        folder,
-        "sitecustomize",
-        HOLD_AN_IMPORT,
-        NAME="typer",
-        READY=str(project.root / "home" / "ready"),
-        RELEASE=str(project.root / "home" / "release"),
-    )
-    env = {**project.env, "PYTHONPATH": child_pythonpath(folder)}
+    env = _holding_import(project, "typer")
     running = cli(["list", "strategies"], run_as=ENTRIES[entry], env=env)
     running.held("import")
 
