@@ -7,6 +7,7 @@ not change. No table name reaches the report.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -28,6 +29,7 @@ from tests.scan_docs import scan_set_doc
 
 _NAMES = ("one", "two", "three")
 _DRIFT = "  drift:\n    - {id: d, baseline: base.json, current: cur.json}\n"
+_BLOCKING = "  drift:\n    - {id: d, baseline: base.json, current: cur.json, blocking: true}\n"
 
 
 @pytest.fixture
@@ -90,10 +92,16 @@ def test_a_one_table_finding_has_no_table_member(repo: Path) -> None:
     assert all("table" not in f for f in report["findings"])
 
 
-def _write_tables(repo: Path, out: str, tables: dict[str, float]) -> None:
+def _write_tables(
+    repo: Path, out: str, tables: dict[str, float], risk: dict[str, float] | None = None
+) -> None:
     doc = scan_set_doc([], table="x")
     doc["tables"] = [
-        scan_set_doc([{"name": "a", "pii_score": score}], table=name)["tables"][0]
+        scan_set_doc(
+            [{"name": "a", "pii_score": score}],
+            table=name,
+            reid_risk_score=(risk or {}).get(name),
+        )["tables"][0]
         for name, score in tables.items()
     ]
     write(repo, out, json.dumps(doc))
@@ -171,3 +179,72 @@ def test_the_fingerprint_is_not_made_from_the_table_name(repo: Path) -> None:
         _write_tables(repo, "cur.json", {"one": 0.1, second: 0.9})
         seen.append([f["fingerprint"] for f in _check(repo)[1]["findings"]])
     assert seen[0] == seen[1]
+
+
+def test_a_current_scan_of_one_table_has_no_table_member(repo: Path) -> None:
+    _write_tables(repo, "base.json", {"one": 0.1, "two": 0.1})
+    _write_tables(repo, "cur.json", {"two": 0.9})
+    code, report = _check(repo)
+    assert code == EXIT_FINDINGS, report
+    assert [f["rule_id"] for f in report["findings"]] == ["drift.pii_bucket_increased"]
+    assert "table" not in report["findings"][0]
+
+
+def test_every_output_spells_the_place_the_same_way(repo: Path) -> None:
+    _write_tables(repo, "base.json", {"one": 0.1, "two": 0.1})
+    _write_tables(repo, "cur.json", {"one": 0.1, "two": 0.9})
+    [found] = _check(repo)[1]["findings"]
+    assert found["table"] == "#2"
+    hashed = "\x1f".join((found["rule_id"], "cur.json", found["table"]))
+    assert found["fingerprint"] == hashlib.sha256(hashed.encode()).hexdigest()
+    [result] = _check(repo, "sarif")[1]["runs"][0]["results"]
+    assert result["locations"][0]["logicalLocations"][0]["name"] == found["table"]
+    assert f"table {found['table']}" in _check(repo, "markdown")[1]
+
+
+def test_the_fingerprint_names_a_rule_at_a_position(repo: Path) -> None:
+    """Two tables that trigger one rule and change places give the same two fingerprints."""
+    seen = []
+    for order in (("one", "two"), ("two", "one")):
+        _write_tables(repo, "base.json", dict.fromkeys(order, 0.1))
+        _write_tables(repo, "cur.json", dict.fromkeys(order, 0.9))
+        seen.append({f["table"]: f["fingerprint"] for f in _check(repo)[1]["findings"]})
+    assert seen[0] == seen[1]
+    assert sorted(seen[0]) == ["#1", "#2"]
+
+
+_ROSE = "ci.drift_risk_score_rose"
+
+
+@pytest.mark.parametrize(
+    ("names", "note"),
+    [(("one",), {"note_id": _ROSE}), (("one", "two"), {"note_id": _ROSE, "table": "#2"})],
+    ids=["one-table", "second-of-two"],
+)
+def test_a_higher_risk_score_alone_is_noted_and_does_not_fail(
+    repo: Path, names: tuple[str, ...], note: dict[str, str]
+) -> None:
+    scores = dict.fromkeys(names, 0.1)
+    low = dict.fromkeys(names, 25.0)
+    _write_tables(repo, "base.json", scores, low)
+    _write_tables(repo, "cur.json", scores, {**low, names[-1]: 50.0})
+    write(repo, MANIFEST_NAME, ci_manifest(validation=False, extra_checks=_BLOCKING))
+    code, report = _check(repo)
+    assert code == EXIT_OK, report
+    assert report["notes"] == [note]
+    assert report["findings"] == []
+    assert (report["checks"][0]["status"], report["checks"][0]["finding_count"]) == ("ok", 0)
+    sarif = _check(repo, "sarif")[1]
+    assert sarif["runs"][0]["results"] == []
+    assert _ROSE not in json.dumps(sarif)
+    text = _check(repo, "markdown")[1]
+    assert "risk score rose" in text
+    assert ("(table #2)" in text) == (len(names) > 1)
+    assert "50" not in json.dumps(report["notes"])
+
+
+@pytest.mark.parametrize("new_score", [25.0, 10.0], ids=["same", "lower"])
+def test_a_risk_score_that_does_not_rise_is_not_noted(repo: Path, new_score: float) -> None:
+    _write_tables(repo, "base.json", {"one": 0.1}, {"one": 25.0})
+    _write_tables(repo, "cur.json", {"one": 0.1}, {"one": new_score})
+    assert _check(repo)[1]["notes"] == []

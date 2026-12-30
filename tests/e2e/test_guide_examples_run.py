@@ -14,12 +14,16 @@ files that the earlier ones wrote.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
+import subprocess
+import sys
 import uuid
 from pathlib import Path
 
 import pytest
+import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
@@ -144,19 +148,56 @@ def _remove_review_marks(pipeline: Path) -> None:
     pipeline.write_text(reviewed, encoding="utf-8")
 
 
+def _exported(line: str) -> dict[str, str]:
+    """What the printed `export` sets, taken from a shell that ran the line. The shell gets only
+    a `PATH`, where `python` is the python of this test."""
+    path = os.pathsep.join([str(Path(sys.executable).parent), os.defpath])
+    done = subprocess.run(
+        ["bash", "-c", f"set -e\n{line}\nenv -0"],
+        env={"PATH": path},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    set_by_shell = {"PATH", "PWD", "SHLVL", "_", "OLDPWD"}
+    pairs = (entry.split("=", 1) for entry in done.stdout.split("\0") if entry)
+    exported = {name: value for name, value in pairs if name not in set_by_shell}
+    assert exported and all(exported.values()), f"`{line}` exported nothing"
+    return exported
+
+
+def _allow_categories(pipeline: Path) -> None:
+    """What the reader does by hand: add `allow_real_categories: true` to the columns that
+    `init` named in the file."""
+    text = pipeline.read_text(encoding="utf-8")
+    header = " ".join(line.lstrip("# ") for line in text.splitlines() if line.startswith("#"))
+    named = re.search(r"column\(s\) (.+?) hold category values", header)
+    assert named, "init named no category column"
+    columns = re.findall(r'"([^"]+)"', named.group(1))
+    config = yaml.safe_load(text)
+    for column in config["tables"][0]["generate_columns"]:
+        if column["name"] in columns:
+            column["allow_real_categories"] = True
+    pipeline.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+
+
 def _follow(lines: list[str], monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Run the printed lines in order; return the `decoy` commands that ran.
 
-    A command that gates on a score (`--mode fail`, `--policy`) may also end with 4."""
+    A command that gates on a score (`--mode fail`, `--policy`) is shown with a violation, so
+    it ends with 4. A comment line is the step that the reader does by hand."""
     ran = []
     for line in lines:
         if line.startswith("# "):
             for named in re.findall(r"\S+\.decoy\b", line):
                 _remove_review_marks(Path(named.strip("`")))
+            if "allow_real_categories: true" in line:
+                _allow_categories(Path("pipeline.yaml"))
             continue
         if line.startswith("export "):
             assert line.startswith("export DECOY_MASK_SECRET="), line
-            monkeypatch.setenv("DECOY_MASK_SECRET", uuid.uuid4().hex * 2)
+            for name, value in _exported(line).items():
+                monkeypatch.setenv(name, value)
             continue
         words = [
             str(Path(w).expanduser()) if w[:1] == "~" else w
@@ -166,8 +207,8 @@ def _follow(lines: list[str], monkeypatch: pytest.MonkeyPatch) -> list[str]:
             monkeypatch.chdir(words[1])
             continue
         result = CliRunner().invoke(app, words[1:])
-        allowed = (0, 4) if {"--policy", "fail"} & set(words) else (0,)
-        assert result.exit_code in allowed, f"`{line}` ended {result.exit_code}:\n{result.output}"
+        expected = 4 if {"--policy", "fail"} & set(words) else 0
+        assert result.exit_code == expected, f"`{line}` ended {result.exit_code}:\n{result.output}"
         ran.append(line)
     return ran
 
@@ -195,8 +236,10 @@ def folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def _source(folder: Path) -> None:
-    rows = "".join(f"{i},{i * 3}\n" for i in range(1, 301))
-    (folder / "source.csv").write_text("id,amount\n" + rows, encoding="utf-8")
+    """A source with a category column, the case that needs the reader's review."""
+    states = ("CA", "TX", "NY")
+    rows = "".join(f"{i},{i * 3},{states[i % 3]}\n" for i in range(1, 301))
+    (folder / "source.csv").write_text("id,amount,state\n" + rows, encoding="utf-8")
 
 
 def test_the_readme_generate_example_runs_as_printed(
@@ -215,7 +258,12 @@ def test_the_explain_generation_workflow_runs_as_printed(
     said = CliRunner().invoke(app, ["explain", "generation", "--json"])
     text = json.loads(said.stdout)["body"]
     workflow = text.split("Workflow:", 1)[1].split("Paths:", 1)[0]
-    lines = [s for s in (line.strip() for line in workflow.splitlines()) if s.startswith("decoy ")]
+    # The review step is prose between the commands: it becomes the hand step at its place.
+    lines = [
+        s if s.startswith("decoy ") else f"# {s}"
+        for s in (line.strip() for line in workflow.splitlines())
+        if s.startswith("decoy ") or "allow_real_categories: true" in s
+    ]
     ran = _follow(lines, monkeypatch)
     assert any(line.startswith("decoy report fidelity") for line in ran)
 
@@ -224,7 +272,8 @@ def test_the_shape_check_guide_runs_as_printed(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     blocks = _fences((_SHAPE / "02-check-shape-after-masking.md").read_text(encoding="utf-8"))
-    _customers(folder / "customers.csv")
+    sample = _section(_SHAPE / "README.md", "## Sample data used on these pages")
+    (folder / "customers.csv").write_text(_block(_fences(sample), "text", "customer_id,"), "utf-8")
     (folder / "mask.yaml").write_text(_block(blocks, "yaml", "version: 2"), encoding="utf-8")
     (folder / "policy.yaml").write_text(_block(blocks, "yaml", "mode: fail"), encoding="utf-8")
     ran = _follow(_lines(blocks), monkeypatch)
@@ -255,3 +304,20 @@ def test_the_project_layout_example_runs_as_printed(
     lines = _lines(_fences(section.split("`decoy project new DIR`", 1)[0]))
     ran = _follow(lines, monkeypatch)
     assert ran[-1] == "decoy run members-mask"
+
+
+def test_the_project_layout_generate_case_writes_yaml(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = folder / "home" / "data"
+    data.mkdir(parents=True)
+    rows = "".join(f"{i},{i * 3}\n" for i in range(1, 301))
+    (data / "members.csv").write_text("id,amount\n" + rows, encoding="utf-8")
+    page = _ROOT / "docs" / "project-layout.md"
+    lines = _lines(_fences(_section(page, "## Make a project and a pipeline")))
+    generate = [line for line in lines if "--preset generate" in line]
+    assert len(generate) == 1
+    _follow(["decoy project new acme", "cd acme", *generate], monkeypatch)
+    made = Path("pipelines") / "members-gen"
+    assert (made / "pipeline.yaml").is_file() and (made / "members.snapshot.json").is_file()
+    assert not (made / "pipeline.decoy").exists()
