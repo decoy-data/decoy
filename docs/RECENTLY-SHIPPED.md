@@ -16,7 +16,7 @@ This log keeps the last 30 days. Older entries are behind the tag `docs-history-
 
 ## 2026-12-30
 
-- Row INIT-STARTERS closed (2026-12-30). `decoy init` picks a starter that fits the column: a key keeps its number of different values and still joins, also when a Parquet file stores it as a decimal or one file stores it as text; every value of a sensitive column changes; and the review notes name each column whose type, length or uniqueness changes. Slices: engine #1205 (release 0.28.27), and the CLI change that pins that release.
+- Row INIT-STARTERS closed (2026-12-30). `decoy init` picks a starter that fits the column: a key keeps its number of different values, also when a Parquet file stores it as a decimal, and a whole-number key still joins with the same key stored as text; where a decimal key and a text key cannot join, the note beside the column says why; every value of a sensitive column changes; and the review notes name each column whose type, length or uniqueness changes. Slices: engine #1205 (release 0.28.27), and the CLI change that pins that release.
 
 ## 2026-12-29
 
