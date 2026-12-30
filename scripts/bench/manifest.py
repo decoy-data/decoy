@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import socket
 import sys
 from collections.abc import Sequence
@@ -25,7 +26,6 @@ from scripts.bench.run import DEFAULT_FIXTURES, DEFAULT_RECORDS
 from scripts.qa import io as qa_io
 
 Cell = tuple[str, str, str]  # scenario, size, class
-REPEAT = ("MASK-REPEAT", "1M")
 
 
 class Unready(Exception):
@@ -47,7 +47,17 @@ def cells_in_run_order() -> list[Cell]:
         for s, z in jobs
         if (s, z) in scenarios.OPTIONAL_JOBS
     ]
-    return cells + [(*REPEAT, c) for c in scenarios.SMALL_SET_CLASSES]
+    repeat = (scenarios.REPEAT_SCENARIO, scenarios.REPEAT_SIZE)
+    return cells + [(*repeat, c) for c in scenarios.SMALL_SET_CLASSES]
+
+
+def cells_to_run(*, skip_optional: bool) -> list[Cell]:
+    """The cells that get data and a command. A skipped optional job stays in the manifest, so the
+    published file shows it as not run."""
+    return [
+        c for c in cells_in_run_order()
+        if not (skip_optional and (c[0], c[1]) in scenarios.OPTIONAL_JOBS)
+    ]  # fmt: skip
 
 
 def _fixture_digests(cells: Sequence[Cell], root: Path) -> dict[str, dict[str, str]]:
@@ -64,52 +74,69 @@ def _fixture_digests(cells: Sequence[Cell], root: Path) -> dict[str, dict[str, s
     return digests
 
 
-def _subset_references(
-    cells: Sequence[Cell], records: Path, campaign: str, host: str
-) -> dict[str, str]:
-    references = {}
-    for size in sorted({z for s, z, _ in cells if s == calibrate.SCENARIO}):
-        record = calibrate.record_path(records, campaign, size, host)
-        try:
-            references[size] = json.loads(record.read_text())["digest"]
-        except (OSError, ValueError, KeyError):
-            raise Unready(
-                f"no calibration record for size {size}; run first: "
-                f"python -m scripts.bench.calibrate --decoy <launcher> --size {size} "
-                f"--class {scenarios.SMALL_SET_CLASSES[0]} --campaign {campaign} --host {host}"
-            ) from None
-    return references
-
-
-def build(
-    campaign: str, candidate: dict[str, str], *, host: str, fixture_root: Path, records: Path
-) -> dict:
-    """The manifest as a dict."""
-    cells = cells_in_run_order()
-    references = _subset_references(cells, records, campaign, host)  # first: fixtures take long
-    return {
-        "schema": 1,
-        "campaign": campaign,
-        "candidate": candidate,
-        **_release.frozen_values(),
-        "cells": [{"scenario": s, "size": z, "class": c, "host": host} for s, z, c in cells],
-        "fixture_sha256": _fixture_digests(cells, fixture_root),
-        "subset_references": references,
-    }
-
-
-def run_command(cell: Cell, manifest: Path, candidate: Path) -> str:
-    """One release attempt in its own capped scope. `taskset` sets the CPUs, because a user scope
-    on the measurement host has no cpuset controller and ignores `AllowedCPUs`."""
-    scenario, size, cls = cell
+def _scoped(cls: str) -> str:
+    """The capped scope of a class. `taskset` sets the CPUs, because a user scope on the
+    measurement host has no cpuset controller and ignores `AllowedCPUs`."""
     machine = scenarios.CLASSES[cls]
     return (
         f"systemd-run --user --scope -p MemoryMax={machine.nominal_bytes // 2**30}G "
         f"-p MemorySwapMax=0 taskset -c 0-{machine.cpus - 1} "
-        f"python -m scripts.bench.run --manifest {manifest} --dist DIST "
-        f"--candidate {candidate} --pubkey PUBKEY --target linux-x86_64 "
-        f"--cell {scenario}/{size} --class {cls}"
     )
+
+
+def calibrate_command(args: argparse.Namespace, size: str) -> str:
+    cls = scenarios.SMALL_SET_CLASSES[0]
+    words = [
+        "python", "-m", "scripts.bench.calibrate", "--decoy", args.decoy, "--size", size,
+        "--class", cls, "--campaign", args.campaign, "--host", args.host,
+        "--records", str(args.records), "--fixtures", str(args.fixtures),
+    ]  # fmt: skip
+    return _scoped(cls) + shlex.join(words)
+
+
+def run_command(args: argparse.Namespace, cell: Cell) -> str:
+    """One release attempt in its own capped scope."""
+    scenario, size, cls = cell
+    words = [
+        "python", "-m", "scripts.bench.run", "--manifest", str(args.out), "--dist", args.dist,
+        "--candidate", str(args.candidate), "--pubkey", args.pubkey, "--target", args.target,
+        "--records", str(args.records), "--fixtures", str(args.fixtures),
+        "--cell", f"{scenario}/{size}", "--class", cls,
+    ]  # fmt: skip
+    return _scoped(cls) + shlex.join(words)
+
+
+def _subset_references(cells: Sequence[Cell], args: argparse.Namespace) -> dict[str, str]:
+    references = {}
+    for size in sorted({z for s, z, _ in cells if s == calibrate.SCENARIO}):
+        try:
+            references[size] = calibrate.read_reference(
+                args.records, args.campaign, size, args.host
+            )
+        except (OSError, ValueError):
+            raise Unready(
+                f"no usable calibration record for size {size}; run first:\n"
+                f"{calibrate_command(args, size)}"
+            ) from None
+    return references
+
+
+def build(args: argparse.Namespace, candidate: dict[str, str]) -> dict:
+    """The manifest as a dict. Every cell is listed; only the cells to run get data."""
+    cells = cells_to_run(skip_optional=args.skip_optional)
+    references = _subset_references(cells, args)  # first: the fixtures take long
+    return {
+        "schema": 1,
+        "campaign": args.campaign,
+        "candidate": candidate,
+        **_release.frozen_values(),
+        "cells": [
+            {"scenario": s, "size": z, "class": c, "host": args.host}
+            for s, z, c in cells_in_run_order()
+        ],
+        "fixture_sha256": _fixture_digests(cells, args.fixtures),
+        "subset_references": references,
+    }
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -120,6 +147,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--host", default=socket.gethostname(), help="default: this machine")
     parser.add_argument("--records", type=Path, default=DEFAULT_RECORDS)
     parser.add_argument("--fixtures", type=Path, default=DEFAULT_FIXTURES)
+    parser.add_argument(
+        "--skip-optional",
+        action="store_true",
+        help="no data and no commands for the optional 100M job; it is published as not run",
+    )
+    # Only printed into the commands.
+    parser.add_argument("--dist", default="DIST", help="the signed candidate's dist folder")
+    parser.add_argument("--pubkey", default="PUBKEY", help="the release public key (PEM)")
+    parser.add_argument("--target", default="linux-x86_64")
+    parser.add_argument("--decoy", default="LAUNCHER", help="launcher for the calibration run")
     return parser
 
 
@@ -129,10 +166,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _stop("refused: the manifest exists and is never replaced")
     try:
         record = cand.read_candidate(args.candidate)
-        doc = build(
-            args.campaign, record, host=args.host,
-            fixture_root=args.fixtures, records=args.records,
-        )  # fmt: skip
+        doc = build(args, record)
         args.out.parent.mkdir(parents=True, exist_ok=True)
         qa_io.publish_private_once(args.out, (json.dumps(doc, indent=2) + "\n").encode())
         _release.read_manifest(args.out)
@@ -141,8 +175,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     except _release.ManifestRefused as refusal:
         args.out.unlink()
         return _stop(f"refused: {refusal}")
-    for cell in cells_in_run_order():
-        print(run_command(cell, args.out, args.candidate))
+    for cell in cells_to_run(skip_optional=args.skip_optional):
+        print(run_command(args, cell))
     return 0
 
 
