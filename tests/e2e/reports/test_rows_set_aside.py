@@ -262,23 +262,23 @@ def test_a_failure_after_publication_names_the_quarantine_file(
     assert entry["path"].endswith(kept.name)
 
 
-def test_a_findings_run_names_the_file_below_the_pipeline_folder() -> None:
+def test_a_findings_run_names_the_file_below_the_output_folder() -> None:
     """A fixed folder keeps its output when the check fails, and the card is restricted."""
     leaky = {"strategy": "truncate", "namespace": "code", "provider_config": {"length": 3}}
     _pipeline(
         f"v,code\n2020-01-02,AAAAA\n2020-01-03,AAA\n{BAD},BBBBB\n",
         ["v"],
         tables=[{"name": "t", "columns": [_shift("v"), {"name": "code", **leaky}]}],
-        targets={"t": {"type": "file", "format": "csv", "path": str(Path("o.csv").resolve())}},
         quarantine={
             "enabled": True,
-            "output_path": str(Path("review/bad/q.jsonl").resolve()),
+            "output_path": "review/bad/q.jsonl",
             "triggers": ["format_error", "mask_error"],
         },
     )
-    result = runner.invoke(app, ["run", "p.yaml", "--check-output-enforce"])
+    args = ["run", "p.yaml", "--check-output-enforce", "--out-dir", "built"]
+    result = runner.invoke(app, args)
     assert result.exit_code == EXIT_FINDINGS, result.output
-    assert Path("review/bad/q.jsonl").is_file()
+    assert Path("built/review/bad/q.jsonl").is_file()
     assert "1 row set aside: review/bad/q.jsonl" in result.output, result.output
 
 
