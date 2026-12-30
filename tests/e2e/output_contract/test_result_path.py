@@ -83,3 +83,24 @@ def test_a_pipeline_that_does_not_parse_replaces_no_file(project: Path) -> None:
     result = decoy("run", "broken.yaml", "--result", "p.csv", "--json")
     assert result.exit_code == 1, result.output
     assert (project / "p.csv").read_bytes() == before
+
+
+@pytest.mark.parametrize("onto", ["p.csv", "rt/out.csv"])
+def test_a_run_file_that_holds_nothing_is_still_not_the_result(onto: str, project: Path) -> None:
+    """An empty source, and a declared target that no run has written yet."""
+    path = project / "pipelines" / "p" / "pipeline.yaml"
+    config = yaml.safe_load(path.read_text("utf-8"))
+    (project / "rt").mkdir()
+    (project / "ru").mkdir()
+    config["sources"]["u"] = config["sources"]["t"]
+    config["tables"].append({"name": "u", "columns": [{"name": "a", "strategy": "redact"}]})
+    for name in ("t", "u"):
+        target = str(project / f"r{name}" / "out.csv")
+        config["targets"][name] = {"type": "file", "format": "csv", "path": target}
+    _save(project, config)
+    if onto == "p.csv":
+        (project / onto).write_bytes(b"")
+    result = decoy("run", "p", "--result", str(project / onto), "--json")
+    assert result.exit_code == 1, result.output
+    assert not (project / onto).exists() or (project / onto).read_bytes() == b""
+    assert document(result)["result_status"]["file"] == "failed", result.stdout
