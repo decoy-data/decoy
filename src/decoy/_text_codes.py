@@ -19,9 +19,11 @@ slots, so it may be printed. Every other code gets the catalog summary.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from decoy_engine.safe_output import SafeText
 
 ENGINE_PROSE_CODE = "lang.config"
@@ -102,38 +104,34 @@ def is_checked_text_code(code: str) -> bool:
     return code in _LOADER_CODES or (code in CODES and code != ENGINE_PROSE_CODE)
 
 
-# The codes of what Decoy itself does not deliver, and their sentences, spelled here only:
-# `decoy.notify` sends both and the CLI registers the codes as warnings.
+# What Decoy itself does not deliver: each code with its sentence, spelled here only.
+# `decoy.notify` sends both and the CLI registers the codes as warnings. A sentence is built
+# when asked, so the engine never loads here at import.
 NOTIFY_NEEDS_ENCRYPTION = "notify_password_needs_encryption"
 NOTIFY_BAD_CERTIFICATE = "notify_certificate_refused"
 NOTIFY_TLS_FAILED = "notify_tls_failed"
 NOTIFY_REDIRECTED = "notify_redirect_not_followed"
-NOTIFY_CODES = (
-    NOTIFY_NEEDS_ENCRYPTION,
-    NOTIFY_BAD_CERTIFICATE,
-    NOTIFY_TLS_FAILED,
-    NOTIFY_REDIRECTED,
-)
 
 
-def notify_reason_texts() -> dict[str, SafeText]:
-    """Each notification code's sentence as typed text. The engine loads here, never at import."""
+def _safe_text() -> type[SafeText]:
     from decoy_engine.safe_output import SafeText
 
-    texts = {
-        NOTIFY_NEEDS_ENCRYPTION: SafeText.const(
-            "the mail server offers no encrypted connection, so the password was not sent "
-            "and no mail was sent"
-        ),
-        NOTIFY_BAD_CERTIFICATE: SafeText.const(
-            "the mail server's certificate could not be checked, so the password was not sent "
-            "and no mail was sent"
-        ),
-        NOTIFY_TLS_FAILED: SafeText.const(
-            "the encrypted connection to the mail server failed, so no mail was sent"
-        ),
-        NOTIFY_REDIRECTED: SafeText.const(
-            "the server answered with a redirect, which is not followed"
-        ),
-    }
-    return cast("dict[str, SafeText]", texts)
+    return SafeText
+
+
+NOTIFY_REASONS: dict[str, Callable[[], object]] = {
+    NOTIFY_NEEDS_ENCRYPTION: lambda: _safe_text().const(
+        "the mail server offers no encrypted connection, so the password was not sent "
+        "and no mail was sent"
+    ),
+    NOTIFY_BAD_CERTIFICATE: lambda: _safe_text().const(
+        "the mail server's certificate could not be checked, so the password was not sent "
+        "and no mail was sent"
+    ),
+    NOTIFY_TLS_FAILED: lambda: _safe_text().const(
+        "the encrypted connection to the mail server failed, so no mail was sent"
+    ),
+    NOTIFY_REDIRECTED: lambda: _safe_text().const(
+        "the server answered with a redirect, which is not followed"
+    ),
+}

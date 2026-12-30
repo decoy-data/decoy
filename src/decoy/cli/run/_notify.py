@@ -153,8 +153,8 @@ def resolve_reason(ctx: RunContext, exc: BaseException) -> tuple[str, str, str]:
 
 
 def _succeeded(ended: BaseException | None) -> bool:
-    """Whether the process ends with exit 0 or 4. A stop that a library swallowed still ends
-    the process by its signal."""
+    """Whether the run ends with exit 0 or 4. A stop that a library swallowed still ends the
+    process by its signal."""
     if stop_signals.received() is not None:
         return False
     if ended is None:
@@ -180,7 +180,7 @@ def _finish_root(trace, ctx: RunContext, ended: BaseException | None) -> None:
 
 def _end_trace(otel, trace, *, ctx: RunContext, ended: BaseException | None) -> None:
     """Close the recorder, end the root and flush within the bounded budget. `ended` is what
-    left `execute`, so the status is that of the process. It can never raise into the run."""
+    left `execute`, so the status is that of the run when it ends. It can never raise into the run."""
     if otel is None:
         return
     try:

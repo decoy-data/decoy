@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from decoy import operands
 from decoy._safe_messages import name_text, token_text
-from decoy._text_codes import notify_reason_texts
+from decoy._text_codes import NOTIFY_REASONS
 from decoy.ui.output import ErrorContext, error_context, owned_context
 
 if TYPE_CHECKING:
@@ -128,7 +128,6 @@ def with_notify_warnings(
     success envelope lists it."""
     from decoy_engine.safe_output import SafeText
 
-    texts = notify_reason_texts()
     own = [
         error_context(
             code=token_text(operands.owned(r["reason"])),
@@ -136,7 +135,10 @@ def with_notify_warnings(
             column=None,
             message=SafeText.literal_template(
                 "notify {kind} did not deliver: {why}",
-                texts={"kind": token_text(operands.owned(r["kind"])), "why": texts[r["reason"]]},
+                texts={
+                    "kind": token_text(operands.owned(r["kind"])),
+                    "why": NOTIFY_REASONS[r["reason"]](),
+                },
             ),
             detail=None,
         )

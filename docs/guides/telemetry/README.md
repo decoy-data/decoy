@@ -46,10 +46,11 @@ A failed `decoy.run` span carries the reason of the run in `decoy.reason`, as
 `namespace.code`. A code that the engine registry does not hold reads
 `decoy.unregistered_reason`.
 
-The root span is closed at the end of the run, after the notification and the saved result.
-`decoy.outcome` follows the exit code: `success` for 0 and 4 (findings), `failed` for every
-other end, a stop included. A notification (`--notify`) is sent before that and describes the
-end of the pipeline: if stdout cannot be written afterwards, the process can still exit 3.
+`decoy.outcome` is the status of the run when it ends: `success` for exit 0 and 4 (findings),
+`failed` for every other end, a stop included. The process can exit differently if stdout is
+lost afterwards, or a stop arrives while the trace is sent or is reported after the span
+closed. A notification (`--notify`) describes the end of the pipeline: if stdout cannot be
+written afterwards, the process can still exit 3.
 
 The resource carries `service.name=decoy-cli` and the CLI version. Nothing else is sent: no
 table, column or file name, no path, no connection string, no cell value, no error text. A
