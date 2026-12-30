@@ -67,7 +67,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
   - `--json` answers with one document also when the flag stands after the word that Decoy does not know. `--json` given as the value of an option is not the flag. `schema -o FILE --json` answers on stdout, and `schema -o /dev/stdout` writes one document.
   - A command that runs out of memory ends with exit 5, not 3. With `DECOY_DEBUG=1` the error is raised as before.
 
-- **`--check-output-enforce` says what happened to the output.** In a project run folder the summary said `outputs were written` although the output was withheld. The summary, `--json` and `--result` now agree: `withheld` when no file of the output is on disk, else written. On Windows a table that the run holds in memory is written before the check ends, so it says `written`.
+- **`--check-output-enforce` says what happened to the output.** In a project run folder the summary said `outputs were written` although the output was withheld. The summary, `--json` and `--result` now agree: `withheld` when no file of the output is on disk, else written.
 - **The progress events and the run record name the `mask` phase for jobs that the compiled native package runs (engine 0.28.27).**
 - **The `Next:` lines of `decoy scan` say what to run and repeat nothing that you typed.** After a scan with no saved file: run the same command again with `--output scan.json`. Where a command needs a table, the line says `--table NAME`. On every command with a summary box, the `Next:` line now stands below the box, on one line.
 - **`--column-names` refuses a name that holds a URL with credentials,** in `scan`, `init` and `decoy.scan()`. The refusal does not print the name.

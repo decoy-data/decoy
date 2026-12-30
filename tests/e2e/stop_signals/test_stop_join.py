@@ -140,9 +140,10 @@ def test_a_second_signal_ends_a_write_nobody_reads(project, cli, form) -> None:
 
         running.signal(signal.SIGTERM)
         time.sleep(0.5)
-        running.signal(signal.SIGTERM)
+        running.signal(signal.SIGINT)
 
-        assert running.proc.wait(timeout=60) != 0
+        assert running.proc.wait(timeout=60) == 143  # the first signal decides
+        assert b"the output is not complete" in running.proc.stderr.read()
     finally:
         os.close(read)
 
