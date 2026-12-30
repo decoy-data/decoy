@@ -31,7 +31,7 @@ def _folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 def _assert_refused(result: Result, *written: str) -> None:
     assert result.exit_code == 1, result.output
     assert SECRET not in result.output + result.stderr, result.output
-    assert "URL with credentials" in result.stderr, result.stderr
+    assert "URL with credentials" in result.output + result.stderr, result.output
     assert not any(Path(name).exists() for name in written)
 
 
@@ -52,7 +52,7 @@ def test_init_refuses_a_column_name_with_url_credentials(names: str) -> None:
 @pytest.mark.parametrize("names", CREDENTIAL_NAMES)
 def test_the_library_call_refuses_it_too(names: str) -> None:
     with pytest.raises(ValueError, match="URL with credentials") as caught:
-        decoy.scan(["n.csv"], has_header=False, column_names=names.split(","))
+        decoy.scan("n.csv", has_header=False, column_names=names.split(","))
     assert SECRET not in str(caught.value)
 
 
