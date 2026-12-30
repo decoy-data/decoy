@@ -38,10 +38,12 @@ from decoy.cli.scanning._engine_call import (
     scan_descriptors,
 )
 from decoy.cli.scanning._layout import _check_layout_columns, _parse_layout
+from decoy.cli.scanning._names import split_names
 from decoy.cli.scanning._save import ScanSaveRequest
+from decoy.cli.scanning._separator import warn_separators
 from decoy.cli.usage import is_stdout_output
 from decoy.operands import TABLE_NAME_REFUSED, name_refused, operand_refused, operand_text
-from decoy.safe_url import Locator, path_arg, scan_fields_command
+from decoy.safe_url import Locator
 from decoy.ui.card import render_card
 from decoy.ui.output import (
     OutputMode,
@@ -227,15 +229,6 @@ def is_fixed_width_path(path: Path) -> bool:
     return path.suffix.lower() in _FIXED_WIDTH_EXTENSIONS
 
 
-def _split_names(raw: str | Sequence[str], spelling: ScanSpelling) -> list[str]:
-    names = [n.strip() for n in (raw.split(",") if isinstance(raw, str) else raw)]
-    if any(not n for n in names):
-        raise ScanUsageError(_scan_text.names_empty(spelling.api))
-    if len(set(names)) != len(names):
-        raise ScanUsageError(_scan_text.names_repeat(spelling.api))
-    return names
-
-
 def _check_header_flags(
     paths: Sequence[Locator],
     kinds: Sequence[str],
@@ -299,7 +292,7 @@ def resolve_sources(
             raise ScanUsageError(*_scan_text.table_collision())
         shown[name] = p
     kinds = [_kind(p, fmt) for p in locs]
-    names = _split_names(column_names, spelling) if column_names is not None else None
+    names = split_names(column_names, spelling.api) if column_names is not None else None
     _check_header_flags(locs, kinds, has_header, names, spelling)
     layout_columns = _layout_columns(place, spelling) if "fixed_width" in kinds else None
     sources: dict[str, dict[str, Any]] = {}
@@ -554,7 +547,6 @@ def _render_single(
     state: OutputState,
     t: Mapping[str, Any],
     saved: str | None,
-    header_flag: str,
     line: str,
     hit_counts: Mapping[str, int] | None,
 ) -> None:
@@ -574,11 +566,10 @@ def _render_single(
     facts.extend(_model_hits_fact(hit_counts))
     if saved is not None:
         facts.append(("Saved", saved))
-        next_hint = scan_fields_command(saved)
+        next_hint = "list its fields with decoy scan fields and the scan file you saved"
     else:
         next_hint = (
-            f"decoy scan {path_arg(Path(t['source']).name)}{header_flag} --output scan.json  "
-            "(then: decoy scan fields scan.json)"
+            "run the same command again with --output scan.json, then: decoy scan fields scan.json"
         )
     render_card(state, command="decoy scan", facts=facts, next_hint=next_hint, status="ok")
 
@@ -599,7 +590,7 @@ def _render_multi(
     ]
     if saved is not None:
         facts.append(("Saved", saved))
-        next_hint = scan_fields_command(saved, tables[0]["name"])
+        next_hint = "decoy scan fields with the scan file you saved, and add --table NAME"
     else:
         next_hint = "add --output scan.json to save this scan"
     render_card(state, command="decoy scan", facts=facts, next_hint=next_hint, status="ok")
@@ -699,6 +690,7 @@ def run_scan(
         raise typer.Exit(code=EXIT_RUNTIME)
 
     outcome = save_plan.persist(state, core, run.result) if save_plan else None
+    warn_separators(state, core)
     if streamed:
         emit_json_document(state, core, indent=None)
         if outcome:
@@ -734,10 +726,7 @@ def run_scan(
             state.err_console.print(warn("warning:"), line)
 
     if single:
-        header_flag = (
-            "" if has_header is None else (" --has-header" if has_header else " --no-header")
-        )
-        _render_single(state, tables[0], saved, header_flag, line, hit_counts)
+        _render_single(state, tables[0], saved, line, hit_counts)
     else:
         _render_multi(state, tables, saved, line, hit_counts)
     if outcome:

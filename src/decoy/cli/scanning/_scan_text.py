@@ -113,6 +113,17 @@ def names_repeat(api: bool) -> SafeText:
     )
 
 
+def names_hold_credentials(api: bool) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.literal_template(
+            "{names} must not hold a URL with credentials. The name is not shown.",
+            texts={"names": _words(api).column_names},
+        )
+    )
+
+
 def names_need_no_header(api: bool) -> SafeText:
     from decoy_engine.safe_output import SafeText
 

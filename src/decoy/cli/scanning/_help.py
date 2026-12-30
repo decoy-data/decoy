@@ -118,3 +118,13 @@ Examples:
 
 See also: decoy scan, decoy scan fields.
 """
+
+# `Next:` lines are fixed words: a file, field or table of the user is never repeated in one.
+NEXT_SHOW = (
+    "for one field, decoy scan show with this scan file and the field name (and the same --table)"
+)
+NEXT_FIELDS = "decoy scan fields with this scan file (and the same --table) lists the others"
+NEXT_CHANGED = (
+    "for a changed field, decoy scan show with the newer scan file and the field name "
+    "(add --table NAME when the scan holds several tables)"
+)

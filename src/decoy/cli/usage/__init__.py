@@ -11,10 +11,12 @@ from decoy.cli.usage._flag_rules import (
     preserve_date_column,
     refused_with,
 )
+from decoy.cli.usage._header_flags import FitCommand
 
 __all__ = [
     "FLAG_RULES",
     "REASON_CODES",
+    "FitCommand",
     "FlagRule",
     "FlagRuleRefusal",
     "NameOrFilesRefusal",

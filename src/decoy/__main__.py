@@ -61,9 +61,9 @@ from decoy.cli.unmask import UNMASK_EPILOG
 from decoy.cli.unmask import unmask as unmask_command
 from decoy.cli.upgrade import UPGRADE_EPILOG
 from decoy.cli.upgrade import upgrade as upgrade_command
-from decoy.cli.usage import check_flag_rules
+from decoy.cli.usage import FitCommand, check_flag_rules
 from decoy.cli.validate import validate_app
-from decoy.ui import stdout_guard
+from decoy.ui import help_layout, stdout_guard
 from decoy.ui.output import (
     emit_crash_document,
     emit_crash_text,
@@ -309,7 +309,7 @@ def _record_contexts(cmd: Any) -> Any:
     `--` the same text is a positional value, and an option value can equal `-v`. `ctx.meta`
     is shared down the context chain, so one list collects the root and every sub-command.
     """
-    wrapped = copy.copy(cmd)
+    wrapped = help_layout.keep_epilog_lines(copy.copy(cmd))
     # Bound to the copy, not to `cmd`: the context Click builds must point at the copy so
     # its `resolve_command` (below) runs for nested groups too. Binding to the original
     # would make Click invoke the original group and skip every deeper recording.
@@ -734,7 +734,7 @@ app.add_typer(validate_app, name="validate", rich_help_panel="Check and report")
 app.command(name="unmask", rich_help_panel="Mask", epilog=UNMASK_EPILOG)(unmask_command)
 app.command(name="tokenize", rich_help_panel="Mask", epilog=TOKENIZE_EPILOG)(tokenize_command)
 app.command(name="detokenize", rich_help_panel="Mask", epilog=DETOKENIZE_EPILOG)(detokenize_command)
-app.command(name="fit", rich_help_panel="Generate", epilog=FIT_EPILOG)(fit_command)
+app.command(name="fit", cls=FitCommand, rich_help_panel="Generate", epilog=FIT_EPILOG)(fit_command)
 app.command(name="init", rich_help_panel="Start", epilog=INIT_EPILOG)(init_command())
 app.command(name="demo", rich_help_panel="Start", epilog=DEMO_EPILOG)(demo_command)
 app.command(name="explain", rich_help_panel="Reference", epilog=EXPLAIN_EPILOG)(explain_command)

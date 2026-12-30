@@ -24,11 +24,19 @@ from decoy.cli.gen._preview import (
     scale_row_counts,
 )
 from decoy.cli.gen._scaffold import scaffold_generate
-from decoy.cli.gen._topic import common_options, generation_body, generation_info, type_entries
+from decoy.cli.gen._topic import (
+    RATIONALE_DECLARED,
+    common_options,
+    generation_body,
+    generation_info,
+    shown_generation,
+    type_entries,
+)
 
 __all__ = [
     "FIT_SAMPLE_SEED",
     "RAISE_ROWS_HINT",
+    "RATIONALE_DECLARED",
     "ROWS_MAX",
     "ROWS_MIN",
     "ExactFit",
@@ -45,6 +53,7 @@ __all__ = [
     "sample_tables",
     "scaffold_generate",
     "scale_row_counts",
+    "shown_generation",
     "type_entries",
     "unreadable_error",
     "unreadable_text",

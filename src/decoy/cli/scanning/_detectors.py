@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 import typer
 
+from decoy import operands
 from decoy._safe_messages import SafeMessageError
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io import load_detector_set
@@ -105,7 +106,8 @@ def preflight(state: OutputState, pre_scan: Any, *, command: str = "scan") -> No
     emit_error(
         state,
         command,
-        _scan_text.model_cannot_run(refused.source, refused.model_id),
+        # `source` is from the engine's closed set, so it shows though `--detectors ner` named it.
+        _scan_text.model_cannot_run(operands.owned(refused.source), refused.model_id),
         code=refused.reason,
         hint=hint(refused),
     )

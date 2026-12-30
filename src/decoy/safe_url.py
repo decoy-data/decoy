@@ -523,17 +523,6 @@ def detokenize_command(config: str, vault: str) -> str:
     return f"decoy detokenize {path_arg(config)} <output> --vault {path_arg(vault)}"
 
 
-def scan_fields_command(scan: str, table: str | None = None) -> str:
-    """The `decoy scan fields` line for a saved scan, for one of its tables when given."""
-    line = f"decoy scan fields {path_arg(scan)}"
-    return line if table is None else f"{line} --table {name_arg(table, '<table>')}"
-
-
-def scan_show_command(scan: str, field: str) -> str:
-    """The `decoy scan show` line for one field of a saved scan."""
-    return f"decoy scan show {path_arg(scan)} {name_arg(field, '<field>')}"
-
-
 def _argument(text: str, placeholder: str, windows: bool | None) -> str:
     if breaks_a_line(text):
         return placeholder
