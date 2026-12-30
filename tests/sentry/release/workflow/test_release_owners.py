@@ -4,7 +4,8 @@ Under `scripts/release/` and `packaging_tools/`, only `release_net.py` uses a ne
 References are found by the scanner of `tests/sentry/io_policy/outbound` (import aliases,
 `urllib.request` through a parent import, `asyncio` connections, literal dynamic imports). On top of
 it, no other file imports a server or TLS module, except
-the smoke harnesses, which may import `http.server` for their loopback hosts. Only `_rel_gh.py` names
+the smoke harnesses, which may import `http.server` for their loopback hosts, and the channel of the
+signed-document checks, which also imports `ssl` because its loopback host speaks HTTPS. Only `_rel_gh.py` names
 the `gh` program. The scan targets the spellings a person would write; a module name built at run
 time is not seen.
 """
@@ -24,6 +25,7 @@ GH_OWNER = "scripts/release/_rel_gh.py"
 LOOPBACK = {
     "packaging_tools/smoke_install.py": frozenset({"http.server"}),
     "packaging_tools/smoke_extras.py": frozenset({"http.server"}),
+    "packaging_tools/_test_channel.py": frozenset({"http.server", "ssl"}),
 }
 NETWORK = (
     "aiohttp",

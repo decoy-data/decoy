@@ -29,6 +29,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Added
 
+- **One command for each release check that needs a signed version document.** `python -m packaging_tools.signed_checks` checks the upgrade and pin back, the refusal of a withdrawn version and the new-version notice on copies of signed bundles that pin a throwaway key. Release tooling only.
 - **A type on a column that stays as it is.** `age as integer : passthrough` and `total as decimal(precision: 9, scale: 2) : passthrough` keep a CSV column and declare it as a number, so `where age >= 18`, `next = age + 1` and `sort by age` work on the number. `keep a, b` takes no type, as before. `decoy convert` writes the same form for a `passthrough` column with a plain integer or decimal declaration.
 - **`decoy validate` judges a Parquet column by its type.** The config checks get the column types from the footer of each local Parquet source, as the compile does.
 - **A refused comparison names the column.** `when_literal_type_mismatch` and `expression_literal_type_mismatch` name the column that is compared.

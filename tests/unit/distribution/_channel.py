@@ -70,7 +70,12 @@ def statement_field(
     return b64(signing.canonical_bytes(envelope))
 
 
-def _write_bundle(root: Path, signer: Ed25519PrivateKey, version: str) -> bytes:
+def _write_bundle(
+    root: Path,
+    signer: Ed25519PrivateKey,
+    version: str,
+    extra: dict[str, str] | None = None,
+) -> bytes:
     """A signed bundle whose launcher prints its version, as the post-swap check expects."""
     stage = root / f"decoy-{version}-{TARGET}"
     (stage / "python" / "bin").mkdir(parents=True)
@@ -82,6 +87,9 @@ def _write_bundle(root: Path, signer: Ed25519PrivateKey, version: str) -> bytes:
     for script in (interpreter, launcher):
         script.chmod(0o755)
     (stage / "BUNDLE_INFO.json").write_text(json.dumps({"version": version, "target": TARGET}))
+    for name, text in (extra or {}).items():
+        (stage / name).parent.mkdir(parents=True, exist_ok=True)
+        (stage / name).write_text(text)
     man = manifest_mod.compute_manifest(stage, version=version, target=TARGET)
     man_bytes = signing.canonical_bytes(man)
     (stage / manifest_mod.MANIFEST_NAME).write_bytes(man_bytes)
