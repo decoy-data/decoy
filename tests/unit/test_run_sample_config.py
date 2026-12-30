@@ -20,6 +20,7 @@ def _sample_placement(scratch: Path):
         vault=None,
         result=None,
         duckdb_source=[],
+        _duckdb=(),
         config=scratch / "p.yaml",
         chunked=False,
         out_dir=None,

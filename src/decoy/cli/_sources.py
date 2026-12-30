@@ -376,7 +376,7 @@ def check_declared_before_acquire(
 
     declared = {t.get("name") for t in validated.get("tables") or [] if isinstance(t, dict)}
     schemas = {
-        f.table: names_schema(describe_relation(resolve_path(f.db_path, base_dir), f.table))
+        f.table: names_schema(describe_relation(f.database, f.table))
         for f in flags
         if f.table in declared
     }

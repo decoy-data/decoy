@@ -34,7 +34,6 @@ from decoy.cli.io import (
     check_declared_before_acquire,
     config_sha256,
     duckdb_probe_raw,
-    parse_flags,
     preflight_detectors,
     quarantine_enabled,
     replaced_source,
@@ -361,7 +360,7 @@ def _admit(ctx: RunContext, scopes: contextlib.ExitStack) -> AdmittedRun:
         }
         # The flags are parsed once (a syntax error refuses here) and every table is checked
         # against `tables:` before the first database access.
-        flags = tuple(parse_flags(ctx.duckdb_source))
+        flags = tuple(ctx.duckdb_flags())
         for flag in flags:
             if tables_wellformed and flag.table not in declared:
                 raise DuckDBSourceError.table_not_declared()
@@ -409,10 +408,9 @@ def _stage_and_load(ctx: RunContext, admitted: AdmittedRun) -> None:
         import tempfile
 
         ctx._duckdb_tmpdir = Path(tempfile.mkdtemp(prefix="decoy-duckdb-"))
-        # The databases resolve once, in `output_placement`, so the gate and the read agree.
-        for _flag, _db in zip(_flags, output_placement(ctx).inputs, strict=True):
+        for _flag in _flags:
             _tbl = _flag.table
-            _parquet = acquire_relation(_db, _tbl, ctx._duckdb_tmpdir)
+            _parquet = acquire_relation(_flag.database, _tbl, ctx._duckdb_tmpdir)
             _raw_sources[_tbl] = replaced_source(
                 _raw_sources.get(_tbl), Path(_parquet), staged=True
             )

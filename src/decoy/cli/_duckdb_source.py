@@ -61,15 +61,19 @@ if TYPE_CHECKING:
 
 
 class DuckDBFlag(NamedTuple):
-    """One parsed `--duckdb-source`: the table it feeds and the database path as typed."""
+    """One parsed `--duckdb-source`: the table it feeds and the database, as an absolute path."""
 
     table: str
-    db_path: str
+    database: Path
 
 
 def parse_flags(values: Iterable[str]) -> list[DuckDBFlag]:
-    """Parse every flag before any database is touched; the first bad one refuses."""
-    return [DuckDBFlag(*parse_flag(v)) for v in values]
+    """Parse every flag before any database is touched; the first bad one refuses.
+
+    A relative path is read from the current folder, like every path typed on the command line.
+    It is resolved here, once, so whatever looks at the database looks at the same one."""
+    parsed = (parse_flag(v) for v in values)
+    return [DuckDBFlag(table, Path(typed).resolve()) for table, typed in parsed]
 
 
 def parse_flag(value: str) -> tuple[str, str]:
