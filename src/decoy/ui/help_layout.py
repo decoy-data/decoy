@@ -7,11 +7,14 @@ paragraph with an indented line is laid out as written, and unindented prose sti
 
 from __future__ import annotations
 
-import typer
+from typing import TypeVar
+
 from rich.padding import Padding
 from rich.text import Text
 from typer import rich_utils
 from typer.core import TyperCommand, TyperGroup
+
+_Command = TypeVar("_Command", TyperCommand, TyperGroup)
 
 
 def laid_out(epilog: str) -> str:
@@ -24,23 +27,22 @@ def laid_out(epilog: str) -> str:
     return "\n\n".join(out)
 
 
-def keep_epilog_lines() -> None:
-    """Make Typer's help of every command and group print its epilog with `laid_out`."""
-    original = rich_utils.rich_format_help
+def keep_epilog_lines(command: _Command) -> _Command:
+    """Make `command`, one of Decoy's own, print its epilog with `laid_out`. Returns it.
 
-    def rich_format_help(
-        *,
-        obj: TyperCommand | TyperGroup,
-        ctx: typer.Context,
-        markup_mode: rich_utils.MarkupModeStrict,
-    ) -> None:
-        epilog, obj.epilog = obj.epilog, None
+    Set on the command itself, so no other Typer program in the process is touched.
+    """
+    original = command.format_help
+
+    def format_help(*args: object) -> None:  # (ctx, formatter), passed on as they came
+        epilog, command.epilog = command.epilog, None
         try:
-            original(obj=obj, ctx=ctx, markup_mode=markup_mode)
+            original(*args)  # type: ignore[arg-type]
         finally:
-            obj.epilog = epilog
+            command.epilog = epilog
         if epilog:
             console = rich_utils._get_rich_console()
             console.print(Padding(rich_utils.highlighter(Text(laid_out(epilog))), 1))
 
-    rich_utils.rich_format_help = rich_format_help  # type: ignore[assignment]
+    command.format_help = format_help  # type: ignore[method-assign]
+    return command

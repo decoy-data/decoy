@@ -63,7 +63,7 @@ from decoy.cli.upgrade import UPGRADE_EPILOG
 from decoy.cli.upgrade import upgrade as upgrade_command
 from decoy.cli.usage import check_flag_rules
 from decoy.cli.validate import validate_app
-from decoy.ui import stdout_guard
+from decoy.ui import help_layout, stdout_guard
 from decoy.ui.output import (
     emit_crash_document,
     emit_crash_text,
@@ -309,7 +309,7 @@ def _record_contexts(cmd: Any) -> Any:
     `--` the same text is a positional value, and an option value can equal `-v`. `ctx.meta`
     is shared down the context chain, so one list collects the root and every sub-command.
     """
-    wrapped = copy.copy(cmd)
+    wrapped = help_layout.keep_epilog_lines(copy.copy(cmd))
     # Bound to the copy, not to `cmd`: the context Click builds must point at the copy so
     # its `resolve_command` (below) runs for nested groups too. Binding to the original
     # would make Click invoke the original group and skip every deeper recording.
