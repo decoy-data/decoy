@@ -16,7 +16,7 @@ from decoy import notify
 from decoy._atomic import AtomicWriteError
 from decoy.cli.io import _delivery
 from decoy.cli.run import _evidence
-from tests.e2e.notify._servers import EMAIL, flat, pipeline, run, warning_entry
+from tests.e2e.notify._servers import EMAIL, flat, pipeline, root_span, run, warning_entry
 
 TLS_FAILED = "the encrypted connection to the mail server failed, so no mail was sent"
 
@@ -162,20 +162,6 @@ def _unwritable_evidence_after_outputs(
     return _unwritable_evidence(tmp_path, monkeypatch)[1:]
 
 
-def _root_span(collector) -> tuple[int, dict]:
-    """The status code and the attributes of the exported `decoy.run` span."""
-    from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
-
-    found = []
-    for request in collector.requests:
-        message = ExportTraceServiceRequest.FromString(request.split(b"\r\n\r\n", 1)[1])
-        for resource in message.resource_spans:
-            for scope in resource.scope_spans:
-                found += [span for span in scope.spans if span.name == "decoy.run"]
-    (root,) = found
-    return root.status.code, {a.key: a.value.string_value for a in root.attributes}
-
-
 @pytest.mark.parametrize(
     ("make", "code", "traced"),
     [
@@ -214,7 +200,7 @@ def test_a_refusal_after_the_run_started_is_notified(
     payload = json.loads(result.stdout)
     assert payload["notify"] == [{"kind": "webhook", "delivered": True}]
     assert payload["code"] == code
-    status, attributes = _root_span(collector)
+    status, attributes = root_span(collector)
     assert status == 2, "the root span of a run that exits 3 is an error"
     assert attributes["decoy.outcome"] == "failed"
     assert attributes["decoy.reason"] == traced, attributes
@@ -244,7 +230,7 @@ def test_a_stopped_run_does_not_export_success(
         assert collector.handled.wait(10)
     finally:
         collector.close()
-    status, attributes = _root_span(collector)
+    status, attributes = root_span(collector)
     assert status == 2 and attributes["decoy.outcome"] == "failed", attributes
 
 
@@ -268,7 +254,7 @@ def test_an_error_after_the_outputs_does_not_export_success(
         assert collector.handled.wait(10)
     finally:
         collector.close()
-    status, attributes = _root_span(collector)
+    status, attributes = root_span(collector)
     assert status == 2 and attributes["decoy.outcome"] == "failed", attributes
     assert attributes["decoy.reason"] == "decoy.unexpected_error"
 
@@ -288,7 +274,7 @@ def test_a_run_with_findings_exports_a_finished_run(
         assert collector.handled.wait(10)
     finally:
         collector.close()
-    status, attributes = _root_span(collector)
+    status, attributes = root_span(collector)
     assert status == 1 and attributes["decoy.outcome"] == "success", attributes
 
 
@@ -304,5 +290,5 @@ def test_a_plan_exports_a_finished_run(tmp_path: Path) -> None:
         assert collector.handled.wait(10)
     finally:
         collector.close()
-    status, attributes = _root_span(collector)
+    status, attributes = root_span(collector)
     assert status == 1 and attributes["decoy.outcome"] == "success", attributes

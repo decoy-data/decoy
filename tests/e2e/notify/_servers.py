@@ -185,3 +185,17 @@ def flat(text: str) -> str:
 
 def warning_entry(code: str) -> dict:
     return {"code": code, "table": None, "column": None, "count": 1}
+
+
+def root_span(collector) -> tuple[int, dict]:
+    """The status code and the attributes of the exported `decoy.run` span."""
+    from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
+
+    found = []
+    for request in collector.requests:
+        message = ExportTraceServiceRequest.FromString(request.split(b"\r\n\r\n", 1)[1])
+        for resource in message.resource_spans:
+            for scope in resource.scope_spans:
+                found += [span for span in scope.spans if span.name == "decoy.run"]
+    (root,) = found
+    return root.status.code, {a.key: a.value.string_value for a in root.attributes}

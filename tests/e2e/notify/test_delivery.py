@@ -87,6 +87,16 @@ def test_a_failed_run_says_why_the_mail_was_not_sent(tmp_path: Path, mail) -> No
     ]
     warnings = json.loads(out.read_text(encoding="utf-8"))["warnings"]
     assert warning_entry("notify_password_needs_encryption") in warnings
+    # The error envelope lists it as a success envelope does.
+    assert json.loads(result.stdout)["warnings"] == [
+        {
+            "code": "notify_password_needs_encryption",
+            "table": None,
+            "column": None,
+            "message": f"notify email did not deliver: {NEEDS_ENCRYPTION}",
+            "detail": None,
+        }
+    ]
 
 
 def test_an_unchecked_certificate_gets_no_password(tmp_path: Path, mail) -> None:
