@@ -68,8 +68,8 @@ from decoy.ui import help_layout, stdout_guard, stop_signals
 from decoy.ui.output import (
     emit_crash_document,
     emit_crash_text,
-    json_stdout_claimed,
     emit_error,
+    json_stdout_claimed,
     reset_json_stdout,
     setup_output,
 )
