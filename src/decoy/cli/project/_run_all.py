@@ -22,6 +22,7 @@ module never imports the run package, which calls it.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sys
@@ -56,7 +57,7 @@ from decoy.cli.io import (
     member_ref,
 )
 from decoy.cli.project import _init_text
-from decoy.ui import stdout_guard
+from decoy.ui import stdout_guard, stop_signals
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
 from decoy.ui.stop_signals import run_child
 from decoy.ui.usage_text import TypedBadParameter, safe_text_class
@@ -65,6 +66,9 @@ if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
 
 _RUN_CODES = frozenset(PRECEDENCE)
+# A process ended by SIGINT, SIGTERM or SIGHUP, and the floor above which a code names a signal.
+_STOP_CODES = frozenset({129, 130, 143})
+_SIGNAL_EXITS = 128
 
 
 def _fail(
@@ -139,9 +143,17 @@ def only_pipeline(state: OutputState, ctx: typer.Context) -> PipelineRef:
 
 
 def _effective(returncode: int | None, payload: object) -> int:
-    """The exit code to count for one child: its own when it is a run code and its JSON parsed."""
-    if returncode in _RUN_CODES and isinstance(payload, dict):
+    """The exit code to count for one child: its own when it is a run code and its JSON parsed.
+    A child stopped after it had delivered exits by the signal and reports how the run ended:
+    that report is its receipt."""
+    if not isinstance(payload, dict) or returncode is None:
+        return EXIT_RUNTIME
+    if returncode in _RUN_CODES:
         return returncode
+    result = payload.get("result")
+    settled = result.get("exit_code") if isinstance(result, dict) else None
+    if returncode in _STOP_CODES and settled in (EXIT_OK, EXIT_FINDINGS):
+        return settled
     return EXIT_RUNTIME
 
 
@@ -155,7 +167,9 @@ def _parse(stdout: str | None) -> object:
 def _record(name: str, returncode: int | None, payload: object) -> tuple[int, dict]:
     """One child's exit code and record. `returncode` is None when it could not be started."""
     code = _effective(returncode, payload)
-    if isinstance(payload, dict) and code == returncode:
+    stopped = stop_signals.received() is not None and returncode in _STOP_CODES
+    if isinstance(payload, dict) and (code != EXIT_RUNTIME or code == returncode or stopped):
+        code = returncode if stopped and code == EXIT_RUNTIME else code
         return code, {**payload, "name": name, "exit_code": code}
     return code, {
         "command": "run",
@@ -204,6 +218,46 @@ def _child(root: Path, entry: PipelineEntry, flags: Sequence[str], env: Mapping[
     return run_child(cmd, env={**os.environ, **env})
 
 
+def _fan_out(
+    state: OutputState,
+    root: Path,
+    entries: Sequence[PipelineEntry],
+    flags: Sequence[str],
+    env: Mapping[str, str],
+) -> tuple[list[dict], list[tuple[str, int, str]]]:
+    """Run the pipelines in turn: one record and one table row for each that ran. A stop ends the
+    fan-out and keeps what the finished children said."""
+    records: list[dict] = []
+    rows: list[tuple[str, int, str]] = []
+    with contextlib.suppress(KeyboardInterrupt):
+        for position, entry in enumerate(entries, start=1):
+            if stop_signals.received() is not None:
+                break
+            if state.mode is OutputMode.default:
+                line = f"Running pipeline {entry.name} ({position} of {len(entries)})"
+                state.err_console.print(line, markup=False)
+            returncode: int | None = None
+            stdout: str | None = None
+            try:
+                done = _child(root, entry, flags, env)
+                returncode, stdout = done.returncode, done.stdout
+            except OSError:
+                pass  # a child that cannot start counts as 3 below; the text is dropped
+            with stop_signals.deferred():  # a record and its row are added together
+                code, record = _record(entry.name, returncode, _parse(stdout))
+                records.append(record)
+                rows.append((entry.name, code, str(record.get("output_dir", "-"))))
+    return records, rows
+
+
+def _exit_summary(rows: Sequence[tuple[str, int, str]], not_run: Sequence[str]) -> int:
+    """The first code of the precedence; for a fan-out that a stop cut short, the signal's."""
+    stopped = stop_signals.received()
+    if stopped is not None and (not_run or any(code in _STOP_CODES for _, code, _ in rows)):
+        return 128 + stopped
+    return _summary_code([code for _, code, _ in rows])
+
+
 def _render(state: OutputState, rows: list[tuple[str, int, str]], code: int) -> None:
     table = Table("Pipeline", "Exit", "Run folder")
     for name, exit_code, folder in rows:
@@ -242,23 +296,9 @@ def run_all(
     if not entries:
         message, hint = _init_text.no_pipelines()
         _fail(state, message, hint=hint)
-    records: list[dict] = []
-    rows: list[tuple[str, int, str]] = []
-    for position, entry in enumerate(entries, start=1):
-        if state.mode is OutputMode.default:
-            line = f"Running pipeline {entry.name} ({position} of {len(entries)})"
-            state.err_console.print(line, markup=False)
-        returncode: int | None = None
-        stdout: str | None = None
-        try:
-            done = _child(project.root, entry, flags, env)
-            returncode, stdout = done.returncode, done.stdout
-        except OSError:
-            pass  # a child that cannot start counts as 3 below; the exception text is dropped
-        code, record = _record(entry.name, returncode, _parse(stdout))
-        records.append(record)
-        rows.append((entry.name, code, str(record.get("output_dir", "-"))))
-    summary = _summary_code([code for _, code, _ in rows])
+    records, rows = _fan_out(state, project.root, entries, flags, env)
+    not_run = [entry.name for entry in entries[len(records) :]]
+    summary = _exit_summary(rows, not_run)
     if summary == EXIT_OK and all(_delivered(record) for record in records):
         stdout_guard.note_outputs_published()
     if state.mode is OutputMode.json:
@@ -268,11 +308,17 @@ def run_all(
             "pipelines": records,
             "exit_code": summary,
         }
-        if summary != EXIT_OK:
+        if not_run:
+            body["not_run"] = not_run
+        if summary > _SIGNAL_EXITS:
+            body["error"] = render(_init_text.pipelines_stopped(len(not_run), len(entries)))
+        elif summary != EXIT_OK:
             body["error"] = render(_summary_text(rows, summary))
         emit_json(state, body)
     elif state.mode is OutputMode.default:
         _render(state, rows, summary)
+    elif summary > _SIGNAL_EXITS:
+        emit_error(state, "run", _init_text.pipelines_stopped(len(not_run), len(entries)))
     elif summary != EXIT_OK:
         emit_error(state, "run", _summary_text(rows, summary))
     raise typer.Exit(code=summary)

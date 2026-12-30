@@ -28,6 +28,7 @@ from decoy._env_flags import no_color
 from decoy._private_file import note_written_by_name, stdout_written_by_name
 from decoy._safe_messages import FallbackText, checked_for_sink, reject_untyped, render
 from decoy.safe_url import ENTRY_WITHHELD, LEAF_UNHANDLED, display_copy, display_text
+from decoy.ui import stop_signals
 from decoy.ui.theme import DECOY_THEME, error, hint
 
 if TYPE_CHECKING:
@@ -221,6 +222,7 @@ def emit_json(state: _HasMode, payload: dict) -> None:
     if state.mode is OutputMode.json and not stdout_written_by_name():
         global _stdout_claimed
         text = _json.dumps(payload, default=json_cell) + "\n"  # raises before stdout is touched
+        stop_signals.writing_document()
         _stdout_claimed = True
         sys.stdout.write(text)
         sys.stdout.flush()
@@ -572,7 +574,9 @@ def emit_json_document(state: OutputState, doc: object, *, indent: int | None) -
     """
     if state.mode is not OutputMode.default:
         raise ValueError("emit_json_document writes only in default output mode.")
-    sys.stdout.write(_json.dumps(doc, indent=indent) + "\n")
+    text = _json.dumps(doc, indent=indent) + "\n"
+    stop_signals.writing_document()
+    sys.stdout.write(text)
     sys.stdout.flush()
 
 

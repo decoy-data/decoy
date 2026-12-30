@@ -15,6 +15,7 @@ import typer
 
 from decoy.cli.io import path_problem
 from decoy.cli.lang import publish_text
+from decoy.ui import stop_signals
 from decoy.ui.output import (
     OutputMode,
     OutputState,
@@ -49,6 +50,8 @@ def _write_schema(state: OutputState, output: Path, content: str) -> None:
     )
     if problem is not None:
         raise problem
+    if state.mode is OutputMode.json:  # the file is this command's document
+        stop_signals.writing_document()
     publish_text(state, "schema", output, content, owner_only=False)
 
 

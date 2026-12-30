@@ -334,7 +334,7 @@ def finish(ctx: RunContext, disclosure: Disclosure) -> None:
         ctx.state,
         command="decoy run",
         facts=facts,
-        status="ok" if document.exit_code == 0 else "warn",
+        status="ok" if _deliver.completed_outcome(ctx) == "ok" else "warn",
     )
 
     # A sample records a subset of its own, so the line also needs the pipeline's block.

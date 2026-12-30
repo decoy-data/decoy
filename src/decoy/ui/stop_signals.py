@@ -41,6 +41,7 @@ _package = sys.modules["decoy"]
 _FORCING = 2
 # How long the parent of `run --all` waits for a child it told to stop.
 _CHILD_WAIT_S = 60.0
+_NO_LIMIT_S = 1e8  # years
 _FINISHING = b"decoy: a delivery is being finished; one more signal ends it at once\n"
 
 _received: int | None = None
@@ -80,6 +81,13 @@ def writing_report() -> None:
     _writing = True
     if _received is not None:
         _give_back()
+
+
+def writing_document() -> None:
+    """Call before the first byte of the command's one document: a first stop waits, so what
+    reads it gets a whole one, and a second ends a process that nobody reads."""
+    finish_command()
+    writing_report()
 
 
 def _give_back() -> None:
@@ -235,14 +243,15 @@ def run_child(cmd: Sequence[str], *, env: Mapping[str, str]) -> subprocess.Compl
     """Run a child CLI process, capturing its standard output.
 
     `subprocess.run` kills the child outright on an interrupt, so it would clean nothing up.
-    Here the child is told to stop and waited for. None is started once a stop has come."""
+    Here the child is told to stop and waited for, and what it wrote comes back: a stopped child
+    may have delivered and says so. The stop stays recorded. None is started once one has come."""
     raise_if_stopped()
     with subprocess.Popen(list(cmd), stdout=subprocess.PIPE, text=True, env=dict(env)) as child:
         try:
-            out, _ = child.communicate()
+            # With a timeout, `communicate` keeps what it had read when it is interrupted.
+            out, _ = child.communicate(timeout=_NO_LIMIT_S)
         except KeyboardInterrupt:
-            _end_child(child)
-            raise
+            out = _end_child(child)
     return subprocess.CompletedProcess(cmd, child.returncode, out)
 
 
@@ -263,17 +272,17 @@ def _pass_on(child: subprocess.Popen[str], signum: int) -> None:
     child.send_signal(signum if ignored else signal.SIGTERM)
 
 
-def _end_child(child: subprocess.Popen[str]) -> None:
+def _end_child(child: subprocess.Popen[str]) -> str:
     global _waited_for
     if sys.platform == "win32":
         child.kill()
-        return
+        return child.communicate()[0]
     _waited_for = child
     try:
         _pass_on(child, _received or signal.SIGINT)
-        child.communicate(timeout=_CHILD_WAIT_S)
+        return child.communicate(timeout=_CHILD_WAIT_S)[0]
     except subprocess.TimeoutExpired:
         child.kill()
-        child.communicate()
+        return child.communicate()[0]
     finally:
         _waited_for = None

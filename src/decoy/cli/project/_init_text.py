@@ -344,6 +344,17 @@ def pipelines_failed(failed: int, total: int) -> SafeText:
     )
 
 
+def pipelines_stopped(not_run: int, total: int) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.literal_template(
+            "stopped: {not_run} of {total} pipelines were not run.",
+            counts={"not_run": count_slot(not_run), "total": count_slot(total)},
+        )
+    )
+
+
 def unsupported_extension() -> SafeText:
     """Fixed wording: the suffix the user typed is not shown."""
     from decoy_engine.safe_output import SafeText

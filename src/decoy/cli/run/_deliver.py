@@ -13,6 +13,7 @@ from rich.text import Text
 
 from decoy._atomic import ATOMIC_WRITE_FAILED
 from decoy._safe_messages import atomic_write_text, token_text
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_OK, outcome_word
 from decoy.cli.io import (
     INTEGRITY_WRITE_FAILED,
     DeliveryHooks,
@@ -128,6 +129,12 @@ def blocking_failed(ctx: RunContext) -> bool:
     """Whether the run exits 4: `--check-output-enforce` with failed checks, or a delivery the
     sink withheld for the post-scan rule. The one place the decision is made."""
     return _enforced(ctx) or _withheld(ctx)
+
+
+def completed_outcome(ctx: RunContext) -> str:
+    """The one word for a completed run, `ok` or `findings`: the card and the envelope say it,
+    and a notification is to be told it."""
+    return outcome_word(EXIT_FINDINGS if blocking_failed(ctx) else EXIT_OK)
 
 
 def completed_disclosure(ctx: RunContext) -> Disclosure:
