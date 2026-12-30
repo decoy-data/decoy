@@ -50,6 +50,42 @@ def test_a_server_that_speaks_plain_on_the_tls_port_says_so(
     _assert_refused(result, out, "notify_tls_failed")
 
 
+@pytest.mark.parametrize("tls", ["reset", "stall"])
+def test_a_handshake_that_never_finishes_says_so(
+    tmp_path: Path, mail, monkeypatch: pytest.MonkeyPatch, tls: str
+) -> None:
+    server = mail(tls)
+    monkeypatch.setattr(notify, "_IMPLICIT_TLS_PORT", server.port)
+    out = tmp_path / "result.json"
+    result = run(pipeline(tmp_path), *EMAIL, "--json", "--result", str(out))
+
+    _assert_refused(result, out, "notify_tls_failed")
+
+
+def _stays_general(result) -> None:
+    assert result.exit_code == 0, result.output
+    (entry,) = json.loads(result.stdout)["notify"]
+    assert entry["delivered"] is False and "reason" not in entry, entry
+    assert "notify email did not deliver: smtp send failed" in flat(result.stderr)
+
+
+def test_a_later_command_that_fails_is_not_a_tls_failure(tmp_path: Path, mail) -> None:
+    server = mail("vanishes", trusted=True)
+    result = run(pipeline(tmp_path), *EMAIL, "--json")
+
+    assert "AUTH" in server.encrypted, server.said
+    _stays_general(result)
+
+
+def test_a_refused_connection_on_the_tls_port_is_not_a_tls_failure(
+    tmp_path: Path, mail, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server = mail("none")
+    server.close()
+    monkeypatch.setattr(notify, "_IMPLICIT_TLS_PORT", server.port)
+    _stays_general(run(pipeline(tmp_path), *EMAIL, "--json"))
+
+
 def test_the_reason_stays_when_the_server_ends_badly(tmp_path: Path, mail) -> None:
     mail("bad-quit")
     out = tmp_path / "result.json"
@@ -126,6 +162,20 @@ def _unwritable_evidence_after_outputs(
     return _unwritable_evidence(tmp_path, monkeypatch)[1:]
 
 
+def _root_span(collector) -> tuple[int, dict]:
+    """The status code and the attributes of the exported `decoy.run` span."""
+    from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
+
+    found = []
+    for request in collector.requests:
+        message = ExportTraceServiceRequest.FromString(request.split(b"\r\n\r\n", 1)[1])
+        for resource in message.resource_spans:
+            for scope in resource.scope_spans:
+                found += [span for span in scope.spans if span.name == "decoy.run"]
+    (root,) = found
+    return root.status.code, {a.key: a.value.string_value for a in root.attributes}
+
+
 @pytest.mark.parametrize(
     ("make", "code"),
     [
@@ -137,7 +187,10 @@ def _unwritable_evidence_after_outputs(
 def test_a_refusal_after_the_run_started_is_notified(
     tmp_path: Path, hooks, monkeypatch: pytest.MonkeyPatch, make, code: str
 ) -> None:
-    server = hooks()
+    pytest.importorskip("opentelemetry.sdk")
+    from tests.unit.test_telemetry_exporter import Listener
+
+    server, collector = hooks(), Listener()
     flags = make(tmp_path, monkeypatch)
     result = run(
         pipeline(tmp_path),
@@ -146,11 +199,21 @@ def test_a_refusal_after_the_run_started_is_notified(
         f"webhook:{server.url}",
         "--notify-on",
         "failure",
+        "--otel-endpoint",
+        collector.url,
         "--json",
     )
 
     assert result.exit_code == 3, result.output
+    assert collector.handled.wait(10)
+    collector.close()
     (body,) = server.bodies
     assert body["status"] == "failure"
-    assert body["detail"].startswith("decoy run failure - "), body
-    assert json.loads(result.stdout)["notify"] == [{"kind": "webhook", "delivered": True}]
+    assert body["detail"] == f"decoy run failure - {code}"
+    payload = json.loads(result.stdout)
+    assert payload["notify"] == [{"kind": "webhook", "delivered": True}]
+    assert payload["code"] == code
+    status, attributes = _root_span(collector)
+    assert status == 2, "the root span of a run that exits 3 is an error"
+    assert attributes["decoy.outcome"] == "failed"
+    assert attributes["decoy.reason"].endswith(f".{code}"), attributes

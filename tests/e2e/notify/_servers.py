@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import json
+import os
+import socket
 import socketserver
 import ssl
+import struct
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -29,12 +33,23 @@ class _Smtp(socketserver.BaseRequestHandler):
         implicit = self.mail.tls == "implicit"
         try:
             sock = self.request
+            if self.mail.tls in ("reset", "stall"):
+                self._drop(sock)
+                return
             if implicit:
                 sock = self.mail.context.wrap_socket(sock, server_side=True)
             sock.sendall(b"220 localhost\r\n")
             self._serve(sock, secure=implicit)
         except (OSError, ssl.SSLError):
             return
+
+    def _drop(self, sock) -> None:
+        """A server on the implicit TLS port that never finishes the handshake."""
+        sock.recv(1)  # the client's first TLS bytes: the connection itself worked
+        if self.mail.tls == "stall":
+            time.sleep(12)  # past the 10 seconds Decoy waits
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+        os.close(sock.detach())
 
     def _serve(self, sock, *, secure: bool) -> None:
         lines = sock.makefile("rb")
@@ -49,6 +64,8 @@ class _Smtp(socketserver.BaseRequestHandler):
                 if self.mail.tls != "refuses":
                     return
                 continue
+            if verb == "MAIL" and self.mail.tls == "vanishes":
+                return  # a later command fails, after TLS was set up
             if verb == "DATA":
                 sock.sendall(b"354 go\r\n")
                 body = iter(lines.readline, b".\r\n")
@@ -67,7 +84,7 @@ class _Smtp(socketserver.BaseRequestHandler):
             self._serve(self.mail.context.wrap_socket(sock, server_side=True), secure=True)
 
     def _reply(self, verb: str, secure: bool) -> bytes:
-        offers = self.mail.tls in ("starttls", "refuses", "breaks") and not secure
+        offers = self.mail.tls in ("starttls", "refuses", "breaks", "vanishes") and not secure
         offer = "250-STARTTLS\r\n" if offers else ""
         replies = {
             "EHLO": f"250-localhost\r\n{offer}250 AUTH PLAIN\r\n",
