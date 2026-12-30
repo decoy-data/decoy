@@ -41,7 +41,7 @@ from decoy.cli.scanning._layout import _check_layout_columns, _parse_layout
 from decoy.cli.scanning._save import ScanSaveRequest
 from decoy.cli.usage import is_stdout_output
 from decoy.operands import TABLE_NAME_REFUSED, name_refused, operand_refused, operand_text
-from decoy.safe_url import Locator, path_arg, scan_fields_command
+from decoy.safe_url import Locator, scan_again_command, scan_fields_command
 from decoy.ui.card import render_card
 from decoy.ui.output import (
     OutputMode,
@@ -554,7 +554,7 @@ def _render_single(
     state: OutputState,
     t: Mapping[str, Any],
     saved: str | None,
-    header_flag: str,
+    again: str,
     line: str,
     hit_counts: Mapping[str, int] | None,
 ) -> None:
@@ -574,13 +574,8 @@ def _render_single(
     facts.extend(_model_hits_fact(hit_counts))
     if saved is not None:
         facts.append(("Saved", saved))
-        next_hint = scan_fields_command(saved)
-    else:
-        next_hint = (
-            f"decoy scan {path_arg(Path(t['source']).name)}{header_flag} --output scan.json  "
-            "(then: decoy scan fields scan.json)"
-        )
-    render_card(state, command="decoy scan", facts=facts, next_hint=next_hint, status="ok")
+        again = scan_fields_command(saved)
+    render_card(state, command="decoy scan", facts=facts, next_hint=again, status="ok")
 
 
 def _render_multi(
@@ -734,10 +729,8 @@ def run_scan(
             state.err_console.print(warn("warning:"), line)
 
     if single:
-        header_flag = (
-            "" if has_header is None else (" --has-header" if has_header else " --no-header")
-        )
-        _render_single(state, tables[0], saved, header_flag, line, hit_counts)
+        again = scan_again_command(tables[0]["source"], has_header, column_names, fmt, layout)
+        _render_single(state, tables[0], saved, again, line, hit_counts)
     else:
         _render_multi(state, tables, saved, line, hit_counts)
     if outcome:

@@ -62,7 +62,7 @@ from decoy.cli.scanning import (
 from decoy.cli.scanning._diff_render import render_diff_tables
 from decoy.cli.scanning._help import DIFF_EPILOG, FIELDS_EPILOG, SHOW_EPILOG
 from decoy.safe_url import Locator, scan_fields_command, scan_show_command
-from decoy.ui.card import render_card
+from decoy.ui.card import print_next, render_card
 from decoy.ui.output import (
     OutputMode,
     OutputState,
@@ -72,7 +72,7 @@ from decoy.ui.output import (
     setup_output,
 )
 from decoy.ui.table import make_table
-from decoy.ui.theme import code, hint, risk_high, risk_med, success
+from decoy.ui.theme import hint, risk_high, risk_med, success
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
@@ -431,7 +431,7 @@ def _fields(
         state.console.print(hint(f"No fields match in {label} (scanned {total})."))
         return
 
-    table = make_table(
+    grid = make_table(
         "Field",
         "PII score",
         "Bucket",
@@ -448,17 +448,17 @@ def _fields(
             bucket_cell = hint(bucket)
         score = r["pii_score"]
         score_cell = f"{score:.2f}" if isinstance(score, (int, float)) else "-"
-        table.add_row(
+        grid.add_row(
             str(r["name"]),
             score_cell,
             bucket_cell,
             "yes" if r["quasi_identifier"] else "",
         )
-    state.console.print(table)
+    state.console.print(grid)
 
     if rows and not loc.is_stdin:
         first = rows[0]["name"]
-        state.console.print(hint("Next:"), code(scan_show_command(str(loc), first)))
+        print_next(state.console, scan_show_command(str(loc), first, table))
 
 
 # ---------------------------------------------------------------------------
@@ -549,7 +549,7 @@ def _show(
         qi_str = ", ".join("(" + " + ".join(g) + ")" for g in qi_member)
         facts.append(("Quasi-identifier in", qi_str))
 
-    next_hint = None if loc.is_stdin else scan_fields_command(str(loc))
+    next_hint = None if loc.is_stdin else scan_fields_command(str(loc), table)
 
     render_card(
         state,
@@ -698,7 +698,7 @@ def _diff(
     status_token = "warn" if drift else "ok"
     next_hint = None
     if (worth := pii_increased or new_high_pii) and not new_loc.is_stdin:
-        next_hint = scan_show_command(str(new_loc), worth[0]["name"])
+        next_hint = scan_show_command(str(new_loc), worth[0]["name"], table)
 
     render_card(
         state,

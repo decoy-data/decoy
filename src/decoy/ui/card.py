@@ -6,6 +6,7 @@ suppressed by --json (structured output covers it) and --quiet.
 
 from __future__ import annotations
 
+from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
@@ -53,8 +54,12 @@ def render_card(
     for label, value in facts:
         body.add_row(label, code(value))
 
-    if next_hint:
-        body.add_row("", "")
-        body.add_row(hint("Next:"), code(next_hint))
-
     state.console.print(Panel(body, title=title, title_align="left", border_style="accent"))
+    if next_hint:
+        print_next(state.console, next_hint)
+
+
+def print_next(console: Console, command: str, *, lead: str = "") -> None:
+    """The `Next:` line, on one line outside any box: a copied command has to run."""
+    words = (hint("Next:"), lead, code(command)) if lead else (hint("Next:"), code(command))
+    console.print(*words, soft_wrap=True)
