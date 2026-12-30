@@ -12,6 +12,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from decoy.safe_url import DisplayCopy
+from decoy.ui.card import UNLISTED_TABLE
 
 ROWS_QUARANTINED = "rows_quarantined"
 
@@ -41,10 +42,10 @@ def _read(entry: Mapping[str, Any]) -> tuple[int | None, int | None]:
 
 
 def with_set_aside(manifest: Mapping[str, Any], shown: DisplayCopy) -> DisplayCopy:
-    """`shown`, the display copy of `manifest`, with `set_aside`: a table's label to its count,
-    or to None where it is unknown (entries that are unusable or disagree). A place with no
-    table is labelled `table N`. Each entry is replaced by what was decided, so no stored
-    detail is printed."""
+    """`shown`, the display copy of `manifest`, with `set_aside`: a listed table's shown name to
+    its count, or to None where it is unknown (entries that are unusable or disagree), and
+    `unlisted`: the counts of the places `row_counts` does not list. A place is never read as
+    a name. Each entry is replaced by what was decided, so no stored detail is printed."""
     counts = manifest.get("row_counts")
     names = sorted(counts) if isinstance(counts, Mapping) else []
     displayed = dict(zip(counts or {}, shown.get("row_counts") or {}, strict=False))
@@ -58,12 +59,14 @@ def with_set_aside(manifest: Mapping[str, Any], shown: DisplayCopy) -> DisplayCo
         if at is not None:
             stated.setdefault(at, set()).add(rows)
     decided = {at: next(iter(found)) if len(found) == 1 else None for at, found in stated.items()}
-    labels = {at: displayed[names[at]] if at < len(names) else f"table {at + 1}" for at in decided}
+    listed = {at: displayed[names[at]] for at in decided if at < len(names)}
     for i, at, _rows in entries:
         rows = None if at is None else decided[at]
-        detail = "unknown" if rows is None else {"table": labels[at], "rows": rows}
+        table = listed.get(at, UNLISTED_TABLE)
+        detail = "unknown" if rows is None else {"table": table, "rows": rows}
         shown["warnings"][i] = _warning(detail)
-    shown.set_aside = {labels[at]: rows for at, rows in decided.items()}
+    shown.set_aside = {table: decided[at] for at, table in listed.items()}
+    shown.unlisted = [decided[at] for at in sorted(set(decided) - set(listed))]
     if any(at is None for _i, at, _rows in entries):  # it could speak of any other table
         shown.set_aside = dict.fromkeys(displayed.values()) | shown.set_aside
     return shown

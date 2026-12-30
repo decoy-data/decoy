@@ -66,9 +66,13 @@ def print_next(console: Console, text: str) -> None:
     console.print(hint("Next:"), code(text), soft_wrap=True)
 
 
+# A place an evidence manifest names and its `row_counts` does not list.
+UNLISTED_TABLE = "a table that is not listed"
+
+
 def set_aside_sentence(table: str, rows: int) -> str:
-    """The one sentence for the rows a quarantine took. `table` is `table NAME`, or `table N`
-    for a place with no name. It says nothing of where the rows are."""
+    """The one sentence for the rows a quarantine took. `table` is `table NAME`, or
+    `UNLISTED_TABLE`. It says nothing of where the rows are."""
     noun, verb = ("row", "was") if rows == 1 else ("rows", "were")
     were = "is" if rows == 1 else "are"
     return f"{rows} {noun} of {table} {verb} set aside and {were} not in the output."

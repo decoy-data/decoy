@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from decoy.safe_url import DisplayCopy, display_path, path_arg
-from decoy.ui.card import render_card, set_aside_sentence
+from decoy.ui.card import UNLISTED_TABLE, render_card, set_aside_sentence
 from decoy.ui.output import OutputState
 from decoy.ui.table import make_table
 from decoy.ui.theme import warn
@@ -96,16 +96,13 @@ def row_count_table(shown: DisplayCopy) -> tuple[list[str], list[list[Any]], lis
     (`shown.set_aside`, which `display_manifest` fills)."""
     counts = shown.get("row_counts") or {}
     aside = getattr(shown, "set_aside", {})
-    if not aside:
+    unlisted = getattr(shown, "unlisted", [])
+    if not aside and not unlisted:
         return ["Table", "Rows"], [[table, rows] for table, rows in counts.items()], []
-    extra = {table: "" for table in aside if table not in counts}
-    body, said = [], []
-    for table, rows in {**counts, **extra}.items():
-        found = aside.get(table, 0)
-        body.append([table, rows, "unknown" if found is None else found])
-        if found:
-            named = table if table in extra else f"table {table}"
-            said.append(set_aside_sentence(named, found))
+    found = [(f"table {table}", table, rows, aside.get(table, 0)) for table, rows in counts.items()]
+    found += [(UNLISTED_TABLE, UNLISTED_TABLE, "", count) for count in unlisted]
+    body = [[cell, rows, "unknown" if n is None else n] for _named, cell, rows, n in found]
+    said = [set_aside_sentence(named, n) for named, _cell, _rows, n in found if n]
     return ["Table", "Rows", "Set aside"], body, said
 
 
