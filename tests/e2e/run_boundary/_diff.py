@@ -11,7 +11,8 @@ A budget entry is `"<scenario>:<path>"`, parsed once at load: the path is split 
 segment `[n]` is an array index. The scenario `*` matches every scenario and the path may stop at
 any prefix, for example `route_decline_shown:json/native_route`. A segment in single quotes is an
 object key taken as written, so a key that holds a "/" or looks like `[n]` can be named:
-`plain:tree/'out/run/report.json'`.
+`plain:tree/'out/run/report.json'`. A path with a quoted segment names that one leaf, not a
+prefix, and as a `must_differ` it needs a value of one plain type on both sides that changed.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ RECORD_DIR = "tests/e2e/run_boundary/records/"
 _ABSENT = object()
 Path = tuple[str | int, ...]
 # One segment of a budget path, then the "/" before the next one or the end.
-_SEGMENT = re.compile(r"(?:'([^']+)'|([^/']+))(/(?=.)|$)")
+_SEGMENT = re.compile(r"(?:'([^']+)'|([^/']+))(/(?=.)|\Z)")
 
 
 def render(path: Path) -> str:
@@ -57,14 +58,16 @@ class Entry:
 
     scenario: str
     path: Path
+    one_leaf: bool = False  # a quoted segment: this leaf, not what lies under it
 
     @classmethod
     def parse(cls, text: str) -> Entry:
         scenario, _, rest = text.partition(":")
-        return cls(scenario, _path(rest))
+        return cls(scenario, _path(rest), "'" in rest)
 
     def covers(self, scenario: str, path: Path) -> bool:
-        return self.scenario in ("*", scenario) and path[: len(self.path)] == self.path
+        named = path if self.one_leaf else path[: len(self.path)]
+        return self.scenario in ("*", scenario) and named == self.path
 
     def __str__(self) -> str:
         return f"{self.scenario}:{render(self.path)}"
@@ -133,6 +136,14 @@ def diff_paths(base: dict[str, Any], head: dict[str, Any]) -> list[Path]:
     return sorted((p for p in a.keys() | b.keys() if _typed(a, p) != _typed(b, p)), key=render)
 
 
+def _same_kind(base: dict[str, Any], head: dict[str, Any], path: Path) -> bool:
+    """Whether `path` is a plain value of one JSON type in both records."""
+    a, b = flatten(base), flatten(head)
+    if path not in a or path not in b or isinstance(a[path], (dict, list)):
+        return False
+    return type(a[path]) is type(b[path])
+
+
 def compare(
     base: dict[str, dict[str, Any]],
     head: dict[str, dict[str, Any]],
@@ -165,6 +176,10 @@ def compare(
             if not any(entry.covers(name, path) for entry in allowed):
                 verdict.problems.append(f"{name}: {render(path)} differs outside the budget")
     for entry in budget.must_differ:
-        if not any(entry.covers(name, path) for name, path in seen):
+        if not any(
+            entry.covers(name, path)
+            and (not entry.one_leaf or _same_kind(base[name], head[name], path))
+            for name, path in seen
+        ):
             verdict.problems.append(f"budget entry {entry} has no diff")
     return verdict
