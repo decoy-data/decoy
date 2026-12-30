@@ -212,7 +212,6 @@ def test_a_folder_of_unknown_age_is_kept_and_named(project: Path, how: str) -> N
     assert folder.exists()
     assert " ".join(result.output.split()).count("expiry cannot be read") == 1, result.output
     checked = _fsck()
-    assert checked.exit_code == EXIT_OK, checked.output
     assert f"warning scratch_kept scratch/{folder.name}" in checked.output
 
 

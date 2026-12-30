@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import contextlib
 import json
-import os
 import sqlite3
 import sys
 import time
@@ -356,7 +355,7 @@ def check(
     with `repair` and unused: a check needs no lock."""
     del probe
     walk = _Walk(root, time.time() if now is None else now)
-    if os.path.lexists(root) and not os.path.isdir(root):  # `.decoy` itself is a file
+    if kind_of(root.parent, root) not in (None, "dir", "link"):  # `.decoy` is a file
         walk.add(C.PATH_LINKED, ".")
         return _report(walk)
     if not walk.folder(walk.lib):

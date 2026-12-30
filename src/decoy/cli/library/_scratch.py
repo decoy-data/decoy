@@ -32,7 +32,6 @@ from typing import TYPE_CHECKING
 
 from decoy_engine import DecoyError, open_protected_dir, protected_scratch_dir
 from decoy_engine.reasons import runtime, warning
-from rich.console import Console
 
 from decoy._private_file import (
     PRIVATE_BUSY,
@@ -58,6 +57,7 @@ from decoy.cli.library._fs import (
     walk_tree,
 )
 from decoy.cli.library._paths import SCRATCH
+from decoy.ui.output import setup_output
 from decoy.ui.theme import warn
 
 if TYPE_CHECKING:
@@ -292,7 +292,8 @@ def _state(root: Path, folder: Entry, now: datetime) -> str:
 def _warn_kept(folder: Path) -> None:
     if folder not in _WARNED:  # one command may sweep twice
         _WARNED.add(folder)
-        Console(stderr=True).print(warn("warning:"), _KEPT_TEXT, markup=False, soft_wrap=True)
+        console = setup_output(json_=False, quiet=False, verbose=False).err_console
+        console.print(warn("warning:"), _KEPT_TEXT, markup=False)
 
 
 def clean_preview(library: Library) -> list[Entry]:

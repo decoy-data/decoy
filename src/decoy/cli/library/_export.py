@@ -31,7 +31,6 @@ from decoy.ui.theme import warn
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
-    from decoy.cli.library._exporting import ExportLines
 
 __all__ = ["export_command"]
 
@@ -45,19 +44,24 @@ def _notice(state: OutputState, *parts: object) -> None:
     state.err_console.print(warn("notice:"), *parts, markup=False, highlight=False)
 
 
-def _say_withheld(state: OutputState, made: ExportLines, include_logs: bool) -> None:
-    if made.cannot_strip:
+def _say_withheld(
+    state: OutputState,
+    cannot_strip: tuple[str, ...],
+    links_withheld: tuple[str, ...],
+    include_logs: bool,
+) -> None:
+    if cannot_strip:
         _notice(
             state,
-            f"withheld {len(made.cannot_strip)} record(s) this version cannot strip: "
-            f"{', '.join(made.cannot_strip)};",
+            f"withheld {len(cannot_strip)} record(s) this version cannot strip: "
+            f"{', '.join(cannot_strip)};",
             "rerun with --keep-paths to include them byte for byte",
         )
-    if made.links_withheld:
+    if links_withheld:
         _notice(
             state,
-            f"withheld {len(made.links_withheld)} record(s) that link to a withheld record "
-            f"(an export is always closed): {', '.join(made.links_withheld)}",
+            f"withheld {len(links_withheld)} record(s) that link to a withheld record "
+            f"(an export is always closed): {', '.join(links_withheld)}",
         )
     if include_logs:
         _notice(state, "no job logs exist yet; none exported")
@@ -156,6 +160,6 @@ def export_command(
     if caught is not None:
         cmd.fail_library(caught)
     header = json.loads(made.lines[0])
-    _say_withheld(state, made, include_logs)
+    _say_withheld(state, made.cannot_strip, made.links_withheld, include_logs)
     _say(state, f"exported {header['record_count']} records to {out}")
     raise typer.Exit(code=EXIT_OK)
