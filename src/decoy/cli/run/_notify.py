@@ -245,8 +245,8 @@ def notify_end(
         notify_on=ctx.notify_on.value,
         status=sent_word(exit_code),
         disclosure=disclosure,
-        config_path=None if error else ctx.config_str,
-        row_count=None if error else ctx._notify_row_count,
+        config_path=None if error is not None else ctx.config_str,
+        row_count=None if error is not None else ctx._notify_row_count,
         started_at=ctx._run_started_at,
         finished_at=datetime.now(timezone.utc),
         error_summary=summary,  # type: ignore[arg-type]
