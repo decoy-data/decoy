@@ -36,6 +36,8 @@ def test_the_refusal_says_what_to_write(
     result = CliRunner().invoke(app, [command, "p.decoy"])
     assert result.exit_code != 0, result.output
     said = " ".join(result.output.split())
-    assert str(type_problem_text(problem)) in said, said
+    text = str(type_problem_text(problem))
+    # `run` shortens a long first finding and points at `validate`, which gives the whole text.
+    assert (text if command == "validate" else text[:100]) in said, said
     assert "x1" not in said
     assert not (tmp_path / "out.parquet").exists()
