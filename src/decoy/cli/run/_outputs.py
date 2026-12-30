@@ -114,6 +114,15 @@ def restricted_output(ctx: RunContext, table: str, path: "os.PathLike[str] | str
     return member
 
 
+def output_withheld(ctx: RunContext) -> bool:
+    """What every renderer says of the output of a run the sink held back: withheld when nothing
+    of it is on disk, else written. A sample's scratch folder is removed whole."""
+    sink = ctx._sink
+    if sink is None or not sink.withheld:
+        return False
+    return ctx.sample is not None or not ctx._published
+
+
 def table_withheld(table: str) -> bool:
     """Whether the display rule refuses this table key (a credential URL, a bracketed word, an
     operand): no restricted route shows it."""

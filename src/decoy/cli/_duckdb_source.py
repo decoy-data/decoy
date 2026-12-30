@@ -63,15 +63,31 @@ if TYPE_CHECKING:
 
 
 class DuckDBFlag(NamedTuple):
-    """One parsed `--duckdb-source`: the table it feeds and the database path as typed."""
+    """One parsed `--duckdb-source`: the table it feeds and the database, as an absolute path."""
 
     table: str
-    db_path: str
+    database: Path
 
 
 def parse_flags(values: Iterable[str]) -> list[DuckDBFlag]:
-    """Parse every flag before any database is touched; the first bad one refuses."""
-    return [DuckDBFlag(*parse_flag(v)) for v in values]
+    """Parse every flag before any database is touched; the first bad one refuses.
+
+    A relative path is read from the current folder, like every path typed on the command line.
+    It is resolved here, once, so whatever looks at the database looks at the same one."""
+    parsed = (parse_flag(v) for v in values)
+    return [DuckDBFlag(table, _resolved(typed)) for table, typed in parsed]
+
+
+def _resolved(typed: str) -> Path:
+    # Strict: a lenient resolve drops a part it cannot follow, and `link/../x` would name a
+    # sibling of the link.
+    try:
+        return Path(typed).resolve(strict=True)
+    except FileNotFoundError:
+        return Path(typed).absolute()  # stays missing; the read says the file is not found
+    except (OSError, RuntimeError):  # a symlink loop raises `RuntimeError` before Python 3.13
+        pass
+    raise DuckDBSourceError(_text_unresolvable())
 
 
 def parse_flag(value: str) -> tuple[str, str]:
@@ -168,6 +184,12 @@ def acquire_relation(db_path: Path, relation: str, dest_dir: Path | None) -> Pat
 
 
 # --- the fixed text of each refusal, as typed text ------------------------------------
+
+
+def _text_unresolvable() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast("SafeText", SafeText.const("--duckdb-source: the database path cannot be resolved"))
 
 
 def _text_expected_table_eq_path() -> SafeText:

@@ -11,6 +11,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **A relative `--duckdb-source` path is read from the current folder.** **Breaking:** it was read from the folder of the pipeline file. Every other path that you type on the command line is read from the current folder. A script that gives a path such as `t1=../../data/t1.duckdb` must give the path from where it runs.
 - **`decoy fit` asks you to say that row 1 holds the column names.** **Breaking:** add `--has-header` to every `decoy fit` command, and to `decoy init <file.csv> --preset generate`. The column names become keys of the snapshot, so `fit` does not guess that row 1 is a header. `--no-header` is refused: add a header row to the file. `--preset generate` fits one CSV file, and `init` refuses more than one with `usage.init_generate_one_file` (exit 2).
 - **SIGTERM and SIGHUP stop a `decoy` command as Ctrl-C does.** A stop (from a container, a CI cancel, `timeout`, `kill` or a closed SSH session) interrupts the command, which then cleans up and ends; a library that swallows the interrupt can let the command finish with its usual, complete output, and the exit code is 143 (SIGTERM), 129 (SIGHUP) or 130 (Ctrl-C) in both cases. Both are new exit codes of a stopped run; `decoy run --json` reports it as `cancelled` with the same code. A script that reads the exit status of a child process directly sees 143 or 129 where it saw a signal before. An ignored signal, as under `nohup`, stays ignored, and `decoy.api` changes no signal handling. `decoy run --all` stops its running pipeline and waits for it.
 - **`decoy doctor` counts a `--duckdb-source` snapshot that a killed run left**, and the warning at the start of a run counts it too. The snapshot file is readable by your user only.
@@ -29,6 +30,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Fixed
 
+- **`--check-output-enforce` says what happened to the output.** In a project run folder the summary said `outputs were written` although the output was withheld. The summary, `--json` and `--result` now agree: `withheld` when no file of the output is on disk, else written. On Windows a table that the run holds in memory is written before the check ends, so it says `written`.
 - **The progress events and the run record name the `mask` phase for jobs that the compiled native package runs (engine 0.28.27).**
 - **The `Next:` lines of `decoy scan` say what to run and repeat nothing that you typed.** After a scan with no saved file: run the same command again with `--output scan.json`. Where a command needs a table, the line says `--table NAME`. On every command with a summary box, the `Next:` line now stands below the box, on one line.
 - **`--column-names` refuses a name that holds a URL with credentials,** in `scan`, `init` and `decoy.scan()`. The refusal does not print the name.

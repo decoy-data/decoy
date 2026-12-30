@@ -12,6 +12,7 @@ snapshot, mirroring the engine's postgres_snapshot DB-input pattern.
 from __future__ import annotations
 
 import json as _json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -170,6 +171,75 @@ def test_temp_parquet_is_cleaned_up(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     )
     assert created, "the run did not create a temp dir for the duckdb snapshot"
     assert all(not d.exists() for d in created)
+
+
+def _two_folders(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, beside: pd.DataFrame | None = None
+) -> Path:
+    """A current folder and a pipeline folder; `beside` is the frame of a database of the same
+    name in the pipeline folder, which no part of a run may look at."""
+    project = tmp_path / "pipeline-folder"
+    project.mkdir()
+    if beside is not None:
+        _make_duckdb(project / "in.duckdb", frame=beside)
+    monkeypatch.chdir(tmp_path)
+    return _config(project, {})
+
+
+@pytest.mark.parametrize(
+    "beside",
+    [
+        pytest.param(None, id="only-in-the-current-folder"),
+        pytest.param(_frame().assign(id=["X1", "X2", "X3"]), id="same-schema-beside"),
+        pytest.param(_frame().assign(extra=["e", "e", "e"]), id="other-schema-beside"),
+    ],
+)
+def test_a_relative_database_path_is_read_from_the_current_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, beside: pd.DataFrame | None
+):
+    _make_duckdb(tmp_path / "in.duckdb")
+    config = _two_folders(tmp_path, monkeypatch, beside)
+
+    result = runner.invoke(app, ["run", str(config), "--duckdb-source", "people=in.duckdb"])
+
+    assert result.exit_code == 0, result.output
+    assert list(pd.read_csv(config.parent / "out.csv")["id"]) == [p[0] for p in _PEOPLE]
+
+
+def test_the_columns_checked_are_those_of_the_database_that_is_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """An undeclared column in the current folder's database refuses, although the database of
+    the same name beside the pipeline has only declared ones."""
+    _make_duckdb(tmp_path / "in.duckdb", frame=_frame().assign(extra=["e", "e", "e"]))
+    config = _two_folders(tmp_path, monkeypatch, _frame())
+
+    result = runner.invoke(app, ["run", str(config), "--duckdb-source", "people=in.duckdb"])
+
+    assert result.exit_code == EXIT_INPUT, result.output
+    assert not (config.parent / "out.csv").exists()
+
+
+def test_a_folder_change_between_the_check_and_the_read_changes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    _make_duckdb(tmp_path / "in.duckdb")
+    config = _two_folders(tmp_path, monkeypatch)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    _make_duckdb(elsewhere / "in.duckdb", frame=_frame().assign(id=["X1", "X2", "X3"]))
+    real_check = _prepare.check_declared_before_acquire
+
+    def check_then_move(*args):
+        real_check(*args)
+        os.chdir(elsewhere)
+
+    monkeypatch.setattr(_prepare, "check_declared_before_acquire", check_then_move)
+
+    result = runner.invoke(app, ["run", str(config), "--duckdb-source", "people=in.duckdb"])
+
+    assert result.exit_code == 0, result.output
+    assert list(pd.read_csv(config.parent / "out.csv")["id"]) == [p[0] for p in _PEOPLE]
 
 
 def test_a_table_named_twice_takes_the_last_database(tmp_path: Path):
@@ -376,3 +446,47 @@ def test_duckdb_source_malformed_tables_does_not_crash(tmp_path: Path):
     assert with_flag.exit_code == without.exit_code  # the flag does not change the failure mode
     assert with_flag.exit_code != 0
     assert "Traceback" not in with_flag.output
+
+
+def test_a_database_path_that_cannot_be_resolved_is_refused_by_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A symlink loop. The run refuses it, so `--json` and `--result` carry the refusal, and the
+    other databases stay protected."""
+    monkeypatch.chdir(tmp_path)
+    good = _make_duckdb(tmp_path / "good.duckdb")
+    before = good.read_bytes()
+    (tmp_path / "a.duckdb").symlink_to(tmp_path / "b.duckdb")
+    (tmp_path / "b.duckdb").symlink_to(tmp_path / "a.duckdb")
+    config = str(_config(tmp_path, {}))
+    loop = ["run", config, "--duckdb-source", "people=a.duckdb", "--json"]
+
+    said = runner.invoke(app, [*loop, "--result", "r.json"])
+    onto = runner.invoke(
+        app, [*loop, "--duckdb-source", "people=good.duckdb", "--result", "good.duckdb"]
+    )
+
+    assert said.exit_code == EXIT_INPUT, said.output
+    assert "--duckdb-source" in _json.loads(said.stdout)["error"]
+    assert _json.loads((tmp_path / "r.json").read_text())["exit_code"] == EXIT_INPUT
+    assert onto.exit_code != 0
+    assert good.read_bytes() == before
+
+
+@pytest.mark.parametrize("parent", ["loop", "nowhere"])
+def test_a_path_through_a_broken_link_never_ends_at_a_sibling(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, parent: str
+):
+    """`loop/../in.duckdb` cannot be opened, so the database beside the link is not taken."""
+    monkeypatch.chdir(tmp_path)
+    _make_duckdb(tmp_path / "in.duckdb")
+    config = _config(tmp_path, {})
+    (tmp_path / "loop").symlink_to(tmp_path / "loop")
+
+    result = runner.invoke(
+        app, ["run", str(config), "--duckdb-source", f"people={parent}/../in.duckdb", "--json"]
+    )
+
+    assert result.exit_code == EXIT_INPUT, result.output
+    assert "--duckdb-source" in _json.loads(result.stdout)["error"]
+    assert not (tmp_path / "out.csv").exists()
