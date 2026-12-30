@@ -33,6 +33,7 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from decoy.ci import CI_MANIFEST_VERSION, CI_REPORT_VERSION
+from decoy.ci.messages import NOTE_TEXTS, SAFE_MESSAGES
 from decoy.cli import exit_codes
 from decoy.cli.exit_codes import EXIT_OK
 
@@ -52,27 +53,8 @@ __all__ = [
 ]
 
 # ---------------------------------------------------------------------------
-# Fixed authored registries (the ONLY prose a report can carry)
+# Closed registries. The prose a report can carry is in `decoy.ci.messages`.
 # ---------------------------------------------------------------------------
-
-SAFE_MESSAGES: dict[str, str] = {
-    "ci.validation_failed": "Selected validation rule failed",
-    "ci.validation_warning": "Selected validation rule raised a warning",
-    "ci.drift_pii_bucket_increased": "A field's PII bucket increased against the saved baseline",
-    "ci.drift_new_high_pii_field": "A new high-PII field appeared against the saved baseline",
-    "ci.drift_new_quasi_identifier_group": (
-        "A new quasi-identifier group appeared against the saved baseline"
-    ),
-    "ci.evidence_mismatch": "Evidence manifest does not match the current files",
-    "ci.staged_pattern_match": "Configured sensitive pattern matched staged content",
-}
-
-NOTE_TEXTS: dict[str, str] = {
-    "ci.precommit_mode_narrowed": (
-        "Running in pre-commit mode; validation narrowed from 'full' to 'config' and only "
-        "validation plus the staged scan ran (no source or preflight reads)."
-    ),
-}
 
 REASON_CODES: frozenset[str] = frozenset(
     {
