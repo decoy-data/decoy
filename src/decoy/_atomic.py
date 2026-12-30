@@ -233,8 +233,7 @@ def describe(exc: AtomicWriteError) -> str:
 
 _SPECIAL_KINDS = (stat.S_ISFIFO, stat.S_ISCHR, stat.S_ISBLK, stat.S_ISSOCK)
 _OWNER_RW = 0o600
-# The fd aliases, matched on the user-given path before any symlink is resolved. Not all of
-# /dev or /proc: /dev/shm is a real tmpfs and must be staged.
+# The fd aliases, matched before a symlink is resolved. Not all of /dev: /dev/shm is staged.
 _FD_ALIAS = re.compile(r"/dev/(?:stdin|stdout|stderr|fd/[0-9]+)|/proc/self/fd/[0-9]+")
 
 
@@ -503,8 +502,11 @@ def is_written_through(path: Path) -> bool:
 
 @contextlib.contextmanager
 def _staged_target(path: Path, private: bool) -> Iterator[Path]:
+    from decoy.ui.output import claim_stdout_name
+
     found = _classify(path)
     if found.alias is not None:
+        claim_stdout_name(found.alias)
         if private:
             _restrict_fd_target(found.alias)
         yield path  # /dev/stdout, /dev/fd/N, /proc/self/fd/N: a redirect is written through
@@ -532,9 +534,7 @@ def staged_private_target(path: Path) -> AbstractContextManager[Path]:
     """`staged_local_target` for restored or sensitive data: the published file is 0600.
 
     An fd alias redirected to a regular file has that file narrowed to 0600 before the block
-    runs, or the write is refused.
-
-    On Windows the mode bits do not apply: the file inherits its folder's permissions.
+    runs, or the write is refused. Windows has no mode bits: the folder's permissions apply.
     """
     return _staged_target(path, True)
 

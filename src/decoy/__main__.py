@@ -26,6 +26,7 @@ from decoy.cli.demo import DEMO_EPILOG
 from decoy.cli.demo import _demo as demo_command
 from decoy.cli.exit_codes import (
     _EXIT_CRASH,
+    EXIT_CAPACITY,
     EXIT_INPUT,
     EXIT_RUNTIME,
     EXIT_USAGE,
@@ -72,7 +73,7 @@ from decoy.ui.output import (
     reset_json_stdout,
     setup_output,
 )
-from decoy.ui.usage_text import USAGE_CODE, as_unknown_command, usage_text
+from decoy.ui.usage_text import USAGE_CODE, as_unknown_command, json_requested, usage_text
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
@@ -272,12 +273,6 @@ def _command_path(parent: typer.Context | None, command: _Command) -> str:
     return _public_path(names)
 
 
-def _json_requested(args: list[str]) -> bool:
-    """Whether the typed tokens ask for `--json`: the word anywhere before `--`, so a refusal is one
-    document wherever the flag stands, also after the word that broke parsing."""
-    return "--json" in (args[: args.index("--")] if "--" in args else args)
-
-
 def _usage_refusal(exc: BaseException, command: object, name: str, json_: bool) -> int:
     """Write a usage error through `emit_error` and return its exit (2).
 
@@ -325,7 +320,7 @@ def _record_contexts(cmd: Any) -> Any:
                 exc,
                 wrapped,
                 _command_path(parent, wrapped),
-                _json_requested(saved),
+                json_requested(wrapped, saved),
             )
         else:
             sub.meta.setdefault(_SEEN_CTXS, []).append(sub)
@@ -463,17 +458,23 @@ def _settle(name: str) -> None:
         stdout_guard.drop_stream(name, stream)
 
 
-def _report_crash(name: str, *, command: str, json_: bool, verbose: bool, debug: bool) -> None:
+_OUT_OF_MEMORY = fallback_text("the command ran out of memory.")
+
+
+def _report_crash(
+    name: str, *, command: str, json_: bool, verbose: bool, debug: bool, full: bool = False
+) -> None:
     """Every byte a crash writes. Never raises: a failed step is dropped, not chained.
 
     Call it inside the `except` block (the `--verbose` traceback reads the active exception).
     """
-    message: SafeText | FallbackText = _CRASH_FIXED
+    message: SafeText | FallbackText = _OUT_OF_MEMORY if full else _CRASH_FIXED
     with contextlib.suppress(Exception):
-        message = _crash_text(name)
+        message = message if full else _crash_text(name)
     if json_ and not json_stdout_claimed():
         with contextlib.suppress(Exception):
-            emit_crash_document(command, message, code="internal_error")
+            code = "process_out_of_memory" if full else "internal_error"
+            emit_crash_document(command, message, code=code)
     with contextlib.suppress(Exception):
         _settle("stdout")
     if debug:
@@ -491,11 +492,8 @@ def _report_crash(name: str, *, command: str, json_: bool, verbose: bool, debug:
 def _handle_unexpected(exc: Exception, ctx) -> int | None:
     """Report an exception no command caught. The exit code, or None to re-raise (debug)."""
     debug = _debug_on()
-    if isinstance(exc, MemoryError) and not debug:  # the documented capacity exit, not a crash
-        state = setup_output(json_=_parsed_json(ctx), quiet=False, verbose=False)
-        emit_error(state, _command_name(ctx), fallback_text("the command ran out of memory."))
-        return exit_code_for(exc)
-    flag = None if debug else _env_flag_report(exc)
+    full = not debug and exit_code_for(exc) == EXIT_CAPACITY  # not a crash
+    flag = None if debug or full else _env_flag_report(exc)
     if flag is not None:
         message, code, exit_code = flag
         state = setup_output(json_=_parsed_json(ctx), quiet=False, verbose=_parsed_verbose(ctx))
@@ -507,8 +505,9 @@ def _handle_unexpected(exc: Exception, ctx) -> int | None:
         json_=_parsed_json(ctx),
         verbose=_parsed_verbose(ctx),
         debug=debug,
+        full=full,
     )
-    return None if debug else _EXIT_CRASH
+    return None if debug else exit_code_for(exc) if full else _EXIT_CRASH
 
 
 def _prompt_refusal(exc: BaseException, ctx: typer.Context) -> int | None:
@@ -541,13 +540,13 @@ class _GuardedGroup(TyperGroup):
         saved = list(args)
         try:
             root = super().make_context(info_name, args, parent=parent, **extra)
-            root.meta[_JSON_ASKED] = _json_requested(saved)
+            root.meta[_JSON_ASKED] = json_requested(self, saved)
             _record_operands(root)
             return root
         except _USAGE_ERROR as exc:
             if _is_help_request(exc) or extra.get("resilient_parsing"):
                 raise
-            exit_code = _usage_refusal(exc, self, "decoy", _json_requested(saved))
+            exit_code = _usage_refusal(exc, self, "decoy", json_requested(self, saved))
         raise typer.Exit(exit_code)
 
     def resolve_command(self, ctx: Any, args: list[str]) -> Any:

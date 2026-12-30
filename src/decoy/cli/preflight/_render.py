@@ -17,7 +17,7 @@ def _quiet_refusal(state: OutputState, acc: _PreflightAccumulator, fail_on_warni
         for chk in acc.checks:
             if chk.status == status:
                 reason = chk.code if is_reason_code(chk.code) else None
-                emit_error(state, "validate preflight", chk.text, code=reason)
+                emit_error(state, "validate preflight", chk.message, code=reason)
                 return
 
 

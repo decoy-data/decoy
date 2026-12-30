@@ -24,7 +24,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from decoy._private_file import restrict_stage
+from decoy._private_file import private_umask
 from decoy._safe_messages import message_of, token_text
 from decoy.cli import gen
 from decoy.cli.io import (
@@ -180,6 +180,7 @@ def prepare_sample(ctx: RunContext, scopes: contextlib.ExitStack) -> None:
     Then the scratch folder is taken and `ctx.raw` becomes the
     sample config, so `prepare` gates, places and reads that config everywhere.
     """
+    scopes.enter_context(private_umask())  # sample rows are as private as the library
     raw = ctx.raw
     if ctx.config_read_error is not None or ctx.saved_findings or not isinstance(raw, dict):
         return
@@ -215,11 +216,5 @@ def attach_request(ctx: RunContext) -> None:
 
 def settle(ctx: RunContext) -> None:
     """After the engine run: a blocked sample keeps nothing, so its folder is removed now."""
-    if ctx.sample is None:
-        return
-    if _deliver.blocking_failed(ctx):
+    if ctx.sample is not None and _deliver.blocking_failed(ctx):
         discard_scratch(ctx)
-    elif ctx._sample_dir is not None:
-        for path in ctx._sample_dir.rglob("*"):
-            if path.is_file() and not path.is_symlink():
-                restrict_stage(str(path))  # sample rows, as private as the library

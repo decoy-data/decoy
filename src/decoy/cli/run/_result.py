@@ -46,6 +46,7 @@ from decoy.ui.output import (
     VerifiedResult,
     emit_error,
     emit_json,
+    is_reason_code,
     verified_payload,
     verified_result,
 )
@@ -282,7 +283,9 @@ def _build(
         document = _with_verdict_blocking(document, blocked, len(ctx._pre_checks))
     restricted = disclosure is Disclosure.RESTRICTED
     payload = document.to_payload()
-    payload["warnings"] = [*payload["warnings"], *_own_warnings(ctx, restricted=restricted)]
+    payload["warnings"] = _capped(
+        [*payload["warnings"], *_own_warnings(ctx, restricted=restricted)]
+    )
     return verified_payload(document, _guarded(payload, restricted)), document.exit_code
 
 
@@ -304,6 +307,21 @@ def _own_warnings(ctx: RunContext, *, restricted: bool) -> list[dict]:
         {"code": code, "table": table, "column": column, "count": count}
         for (code, table, column), count in counts.items()
     ]
+
+
+# The most warning entries a run result holds (the engine's model).
+_MAX_WARNINGS = 256
+
+
+def _capped(entries: list[dict]) -> list[dict]:
+    """`entries` within the model's cap. Past it they fold by code, as the engine's own do last,
+    so no count is lost."""
+    if len(entries) <= _MAX_WARNINGS:
+        return entries
+    counts: dict[str, int] = {}
+    for entry in entries:
+        counts[entry["code"]] = counts.get(entry["code"], 0) + entry["count"]
+    return [{"code": c, "table": None, "column": None, "count": n} for c, n in counts.items()]
 
 
 def _guarded(payload: dict, restricted: bool) -> dict:
@@ -468,8 +486,8 @@ def emit(ctx: RunContext, document: Document, payload: dict | None) -> None:
     """
     document = write_file(ctx, document)
     if payload is not None:
-        if document.exit_code == exit_codes.EXIT_FINDINGS:
-            payload = {**payload, "status": "findings"}
+        if "status" in payload:
+            payload = {**payload, "status": exit_codes.outcome_word(document.exit_code)}
         if ctx.library_outcome is not None and "library" in payload:
             library = library_member(ctx.library_outcome, restricted=document.restricted)
             payload = {**payload, "library": library}
@@ -512,6 +530,7 @@ def report_error(
     human_line: HumanLine | None = None,
     stderr_line: bool = False,
     then: Callable[[], None] | None = None,
+    document_code: str | None = None,
 ) -> None:
     """Write a run that ended outside the error arm, through the one error emitter.
 
@@ -545,15 +564,23 @@ def report_error(
             ctx.state,
             "run",
             text,
-            code=code,
+            code=code or document_code or _reason_code(document),
             hint=hint,
             context=with_cleanup(ctx, context),
             result=error_members(document),
+            status=exit_codes.outcome_word(document.exit_code),
         )
     elif human:
         emit_error(ctx.state, "run", shown_text, code=shown_code, hint=hint)
     if then is not None:
         then()
+
+
+def _reason_code(document: Document) -> str | None:
+    """The code of the run's reason record, for a `--json` error that named none."""
+    payload = None if document.payload is None else document.payload.to_json()
+    code = (((payload or {}).get("failure") or {}).get("reason") or {}).get("code")
+    return code if is_reason_code(code) else None
 
 
 def finish_error(

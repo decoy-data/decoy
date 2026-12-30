@@ -360,7 +360,7 @@ def test_all_json_gives_a_broken_child_a_record_with_its_name_and_code(
     assert result.exit_code == body["exit_code"] == 3
     assert len(body["pipelines"]) == 1
     record = body["pipelines"][0]
-    assert record["status"] == "failed" and record["name"] == "alpha" and record["exit_code"] == 3
+    assert record["status"] == "error" and record["name"] == "alpha" and record["exit_code"] == 3
 
 
 def test_the_table_names_each_pipeline_its_code_and_run_folder(tmp_path, monkeypatch) -> None:

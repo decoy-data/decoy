@@ -34,7 +34,14 @@ import typer
 from rich.table import Table
 
 from decoy._safe_messages import text_of
-from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME, PRECEDENCE
+from decoy.cli.exit_codes import (
+    EXIT_FINDINGS,
+    EXIT_INPUT,
+    EXIT_OK,
+    EXIT_RUNTIME,
+    PRECEDENCE,
+    outcome_word,
+)
 from decoy.cli.io import (
     PROJECT_NOT_FOUND,
     LayoutError,
@@ -152,7 +159,7 @@ def _record(name: str, returncode: int | None, payload: object) -> tuple[int, di
         return code, {**payload, "name": name, "exit_code": code}
     return code, {
         "command": "run",
-        "status": "failed",
+        "status": outcome_word(code),
         "name": name,
         "exit_code": code,
         "error": (
@@ -248,12 +255,16 @@ def run_all(
     if state.mode is OutputMode.json:
         body: dict = {
             "command": "run",
-            "status": "ok" if summary == EXIT_OK else "error",
+            "status": outcome_word(summary),
             "pipelines": records,
             "exit_code": summary,
         }
         if summary != EXIT_OK:
-            body["error"] = f"{sum(1 for r in rows if r[1])} of {len(rows)} pipelines failed."
+            found = summary == EXIT_FINDINGS  # no pipeline failed in another way
+            bad = sum(1 for r in rows if r[1] and (found or r[1] != EXIT_FINDINGS))
+            body["error"] = (
+                f"{bad} of {len(rows)} pipelines {'have findings' if found else 'failed'}."
+            )
         emit_json(state, body)
     elif state.mode is OutputMode.default:
         _render(state, rows, summary)

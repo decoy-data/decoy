@@ -236,7 +236,7 @@ def _quiet_refusal(
         for found in findings:
             if found.severity == severity:
                 code = found.code if is_reason_code(found.code) else None
-                emit_error(state, command, found.text, code=code)
+                emit_error(state, command, found.message, code=code)
                 return
 
 

@@ -133,6 +133,13 @@ def interrupted_exit() -> int:
     return _EXIT_INTERRUPTED if signum is None else 128 + signum
 
 
+def outcome_word(exit_code: int) -> str:
+    """The `status` word of a run that ends with `exit_code`, the same on every surface."""
+    if exit_code in (EXIT_OK, EXIT_FINDINGS):
+        return "ok" if exit_code == EXIT_OK else "findings"
+    return "cancelled" if exit_code > 128 else "error"
+
+
 # What the top-level crash handler exits with for an exception no command caught.
 _EXIT_CRASH = EXIT_RUNTIME
 

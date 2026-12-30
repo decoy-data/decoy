@@ -193,6 +193,12 @@ def json_cell(value: object) -> str:
 _stdout_claimed = False
 
 
+def claim_stdout_name(path: str) -> None:
+    """Output written to stdout by name (`/dev/stdout`) is its one writer: no document follows."""
+    global _stdout_claimed
+    _stdout_claimed = _stdout_claimed or path in ("/dev/stdout", "/dev/fd/1", "/proc/self/fd/1")
+
+
 def reset_json_stdout() -> None:
     global _stdout_claimed
     _stdout_claimed = False
@@ -215,13 +221,9 @@ class _JsonOnly:
 
 
 def emit_json(state: _HasMode, payload: dict) -> None:
-    """Write a single JSON object to stdout when in --json mode.
-
-    No-op in quiet mode. In default mode this is also a no-op - callers that
-    want human output write through `state.console.print(...)` themselves.
-    """
-    if state.mode is OutputMode.json:
-        global _stdout_claimed
+    """Write the one JSON object of a `--json` run to stdout, unless stdout is already taken."""
+    global _stdout_claimed
+    if state.mode is OutputMode.json and not _stdout_claimed:
         text = _json.dumps(payload, default=json_cell) + "\n"  # raises before stdout is touched
         _stdout_claimed = True
         sys.stdout.write(text)
@@ -521,15 +523,13 @@ def emit_error(
     hint: SafeText | FallbackText | None = None,
     context: ErrorContext | None = None,
     result: VerifiedResult | None = None,
+    status: str = "error",
 ) -> None:
     """Report a failure in the active mode. The one place a command's error is built.
 
-    `--json` writes one `decoy-error-v1` object to stdout. Every other mode, `--quiet`
-    included, writes `error: <message>` and an optional `  hint: <hint>` to stderr:
-    `--quiet` silences stdout, never a failure. `code` is the engine reason code or CLI
-    warning code, kept out of `message` in JSON and shown as a `[code]` prefix in the human
-    line. The caller builds `message` and `hint` without data values; this function only
-    refuses a malformed call (a `ValueError` before anything is written).
+    `--json` writes one `decoy-error-v1` object to stdout, unless stdout is already taken. Every
+    other case writes `error: <message>` to stderr, and `  hint: <hint>` unless `--quiet`.
+    `code` is a JSON member and a `[code]` prefix in the human line. Texts hold no data value.
     """
     if code is not None and not is_reason_code(code):
         raise ValueError("error code must match [a-z][a-z0-9_.]*")
@@ -547,8 +547,8 @@ def emit_error(
     shadowed = _FIXED_MEMBERS.intersection(members)
     if shadowed:
         raise ValueError(f"context may not reuse the fixed members {sorted(shadowed)}")
-    if state.mode is OutputMode.json:
-        payload: dict[str, JsonValue] = {"command": command, "status": "error", "error": shown}
+    if state.mode is OutputMode.json and not _stdout_claimed:
+        payload: dict[str, JsonValue] = {"command": command, "status": status, "error": shown}
         if code is not None:
             payload["code"] = code
         if advice is not None:
@@ -562,7 +562,7 @@ def emit_error(
     # read `[vault]` as a style tag and drop it.
     prefix = f"[{code}] " if code is not None else ""
     state.err_console.print(error("error:"), f"{prefix}{shown}", markup=False)
-    if advice is not None:
+    if advice is not None and state.mode is not OutputMode.quiet:  # quiet keeps one line
         state.err_console.print(" ", _HINT_STYLE("hint:"), advice, markup=False)
 
 

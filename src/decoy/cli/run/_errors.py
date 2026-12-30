@@ -333,7 +333,6 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         human_line = _result.HumanLine(_coded_line(error_text, exc.summary_code))
     elif pre_run or verdict:
         human_line = _result.HumanLine(error_text)
-    code, human_line = _document_code(exc, code, human_line, error_text)
     _result.finish_error(
         ctx,
         document,
@@ -342,6 +341,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         hint=hint,
         context=context,
         human_line=human_line,
+        document_code=_own_code(exc),
         then=(lambda: print_traceback(ctx.state))
         if ctx.state.verbose and replacement is None
         else None,
@@ -349,19 +349,12 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     raise AssertionError("a failed run has a non-zero exit code")  # pragma: no cover
 
 
-def _document_code(
-    exc: Exception,
-    code: str | None,
-    human_line: _result.HumanLine | None,
-    text: SafeText | FallbackText,
-) -> tuple[str | None, _result.HumanLine | None]:
-    """The `code` of the document and the terminal line. An error of Decoy or its engine that
-    named no code above gives its own to the document only: the terminal line stays as it was."""
-    own = getattr(exc, "code", None)
+def _own_code(exc: Exception) -> str | None:
+    """The code of the first finding, else the one an error of Decoy or its engine carries. It
+    goes to the document only: the terminal line stays as it was."""
+    own = getattr(exc, "summary_code", None) or getattr(exc, "code", None)
     ours = type(exc).__module__.startswith("decoy")
-    if code is not None or not (ours and is_reason_code(own)):
-        return code, human_line
-    return own, human_line or _result.HumanLine(text)
+    return own if ours and is_reason_code(own) else None
 
 
 def _capacity_line(error_text: SafeText | FallbackText) -> SafeText | FallbackText:

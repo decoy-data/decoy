@@ -38,7 +38,7 @@ import secrets
 import stat
 import sys
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 try:
@@ -95,6 +95,17 @@ class PrivateFileError(OSError):
 
 class _ModeError(OSError):
     """Narrowing failed after the file was created; lets `create_private_temp` name the step."""
+
+
+@contextlib.contextmanager
+def private_umask() -> Iterator[None]:
+    """Every file made inside is its owner's alone from the moment it exists, whoever writes it.
+    Windows has no mode bits to mask: a file there takes its folder's permissions."""
+    before = os.umask(0o077)
+    try:
+        yield
+    finally:
+        os.umask(before)
 
 
 def apply_mode(fd: int, path: str, bits: int) -> None:
