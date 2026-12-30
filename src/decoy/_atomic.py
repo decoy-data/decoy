@@ -191,18 +191,17 @@ def write_atomic(
     return _put_at(directory / name, data, mode, tmp_dir)
 
 
-def write_local_target(path: Path, data: bytes, mode: WriteMode) -> bool:
-    """Write `data` to `path`, a target the user chose and the caller already resolved.
-
-    For `--output` style paths where `write_atomic`'s portable-name allowlist would reject
-    names that always worked (spaces, a leading `_` or `.`, non-ASCII). The caller owns
-    containment; this checks only that the last component is one safe path component.
-    `REPLACE` follows a symlink like `staged_private_target`; `CREATE_ONCE` treats an
-    existing symlink as existing. Same return value and errors as `write_atomic`.
+def write_local_target(
+    path: Path, data: bytes, mode: WriteMode, before: Callable[[], object] = str
+) -> bool:
+    """Write `data` to `path`, a target the user chose and the caller resolved: any name of one
+    safe component, which `write_atomic`'s portable allowlist is not. `REPLACE` follows a symlink
+    like `staged_private_target` and calls `before` with the bytes staged, so what it raises
+    leaves the old file. Return value and errors as `write_atomic`.
     """
     _require_component(path.name)
     if mode is WriteMode.REPLACE:
-        return _put(staged_private_target(path), lambda tmp: tmp.write_bytes(data))
+        return _put(staged_private_target(path), lambda tmp: (tmp.write_bytes(data), before()))
     return _put_at(path, data, mode, None)
 
 

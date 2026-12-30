@@ -134,13 +134,13 @@ def test_export_refuses_a_file_it_cannot_read(project: Path) -> None:
 def test_export_looks_again_when_it_publishes(
     project: Path, monkeypatch: pytest.MonkeyPatch, appears: str
 ) -> None:
-    from decoy.cli.io import _small_file as _fs
+    from decoy.cli.library import _fs
 
     _run()
     target = project / "e.jsonl"
     if appears == "replaced":
         assert _export(target).exit_code == 0
-    real = _fs._replaceable
+    real = _fs.replaceable_export
     seen: list[int] = []
 
     def changes_after_the_first_look(path):
@@ -150,7 +150,7 @@ def test_export_looks_again_when_it_publishes(
         seen.append(1)
         return verdict
 
-    monkeypatch.setattr(_fs, "_replaceable", changes_after_the_first_look)
+    monkeypatch.setattr(_fs, "replaceable_export", changes_after_the_first_look)
 
     result = _export(target)
 
