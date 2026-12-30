@@ -467,7 +467,10 @@ and `--result` say what was delivered, and the exit code still says that the run
 Delivery begins at the first write that cannot be undone, the vault included. A stop before that
 leaves no vault and no output. If a delivery does not finish, send a second signal (Decoy says on
 standard error that it is finishing) and then a third, which ends the process at once. `run --all`
-passes each signal on to the pipeline it is running and waits at most 60 seconds for it. While a run
+passes each signal on to the pipeline it is running and waits at most 60 seconds for it. It starts
+no further pipeline; its `--json` document keeps what each started pipeline reported, has `status:
+cancelled` and lists the others under `not_run`. A stop while a command writes its `--json`
+document waits until the document is whole, and a second signal ends a command that nobody reads. While a run
 only sends its notifications or writes its report, a second signal ends it.
 
 A stop while Decoy is still loading ends it at once, with the exit code alone. `--json` is one object
