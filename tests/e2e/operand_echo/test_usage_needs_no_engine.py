@@ -30,6 +30,7 @@ _HEX32 = "ab" * 32
 # A row whose refusal carries its own reason code lists it here; every other row is `cli.usage`.
 CODES = {
     "init-names": "usage.init_name_or_files",
+    "init-one-file": "usage.init_generate_one_file",
     "fmt-flags": "usage.fmt_write_check",
     "convert-json": "usage.convert_json_needs_output",
     "convert-json-import": "usage.convert_json_needs_output",
@@ -42,9 +43,16 @@ USAGE_PROBES = [
     ("key-label", _VAULT, ["run", "--all", "--json", "--master-key", _HEX32], "--key-label", False),
     (
         "init-names",
-        "src/decoy/cli/init.py::_init",
+        "src/decoy/cli/project/_scan_scaffold.py::check_token_count",
         ["init", "--json", "first", "second", "-o", f"{MARK}.txt"],
         "Give one NAME",
+        True,
+    ),
+    (
+        "init-one-file",
+        "src/decoy/cli/project/_scan_scaffold.py::check_token_count",
+        ["init", f"{MARK}.txt", "x.decoy", "--preset", "generate", "--json"],
+        "fits one CSV file",
         True,
     ),
     ("run-extra", "parse:run", ["run", "--json", "missing.yaml", MARK], "Too many arguments", True),

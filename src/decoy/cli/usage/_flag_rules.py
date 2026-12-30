@@ -56,6 +56,7 @@ SCAN_STREAM_JSON = "usage.scan_stream_json"
 SCAN_STREAM_QUIET = "usage.scan_stream_quiet"
 SUBSET_NEEDS_OUTPUT = "subset_cli_missing_out"
 INIT_NAME_OR_FILES = "usage.init_name_or_files"
+INIT_GENERATE_ONE_FILE = "usage.init_generate_one_file"
 DP_DELTA_REQUIRED = "dp_mode_delta_required"
 DP_PARSE_DATES = "dp_mode_parse_dates_unsupported"
 DP_PRESERVE_DATE = "dp_usage_preserve_date"
@@ -221,7 +222,9 @@ FLAG_RULES: tuple[FlagRule, ...] = (
     FlagRule("*", "requires", ("--column-names", "--no-header"), COLUMN_NAMES_NO_HEADER),
 )
 
-REASON_CODES: frozenset[str] = frozenset({*(rule.code for rule in FLAG_RULES), INIT_NAME_OR_FILES})
+REASON_CODES: frozenset[str] = frozenset(
+    {*(rule.code for rule in FLAG_RULES), INIT_NAME_OR_FILES, INIT_GENERATE_ONE_FILE}
+)
 
 
 class _Param(Protocol):
@@ -321,6 +324,23 @@ def _name_or_files_text() -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return SafeText.const("Give one NAME, or only data files; not both.")
+
+
+class OneFitFileRefusal(TypedBadParameter):
+    """`decoy init --preset generate` was given several data files; it fits exactly one."""
+
+    def __init__(self, *, ctx: typer.Context | None = None) -> None:
+        self.reason_code = INIT_GENERATE_ONE_FILE
+        super().__init__(
+            lambda: _one_fit_file_text(),
+            ctx=ctx,
+        )
+
+
+def _one_fit_file_text() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return SafeText.const("--preset generate fits one CSV file; name only one.")
 
 
 def _param(command: object, operand: str) -> _Param | None:

@@ -6,18 +6,22 @@ from decoy.cli.usage._flag_rules import (
     FlagRule,
     FlagRuleRefusal,
     NameOrFilesRefusal,
+    OneFitFileRefusal,
     check_flag_rules,
     is_stdout_output,
     preserve_date_column,
     refused_with,
 )
+from decoy.cli.usage._header_flags import FitCommand
 
 __all__ = [
     "FLAG_RULES",
     "REASON_CODES",
+    "FitCommand",
     "FlagRule",
     "FlagRuleRefusal",
     "NameOrFilesRefusal",
+    "OneFitFileRefusal",
     "check_flag_rules",
     "is_stdout_output",
     "preserve_date_column",

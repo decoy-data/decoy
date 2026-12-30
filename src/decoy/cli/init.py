@@ -45,6 +45,7 @@ from decoy.cli.project import (
     UnsupportedSourceError,
     build_scaffold,
     check_destination,
+    check_token_count,
     classify_tokens,
     confirm_overwrites,
     file_to_fit,
@@ -72,7 +73,6 @@ from decoy.cli.scanning import (
     header_option,
     is_fixed_width_path,
 )
-from decoy.cli.usage import NameOrFilesRefusal
 from decoy.templates import get_template
 from decoy.templates import template_names as _template_names
 from decoy.ui import prompt
@@ -371,7 +371,7 @@ def _init(
     preset: str = typer.Option(
         None,
         "--preset",
-        help="Skip the preset prompt and use this template directly. Not with a scan flag (exit 2).",
+        help="Skip the preset prompt and use this template directly. Not with a scan flag (exit 2); `generate` with one CSV file takes --has-header.",
         autocompletion=init_presets,
     ),
     has_header: bool | None = header_option(
@@ -430,8 +430,7 @@ def _init(
         has_header, column_names, fmt.value if fmt else None, layout, rows, detectors, ner_model
     )
     scanned = classify_tokens(state, given, source, preset, options)  # before placement
-    if len(given) > 1 and (source is not None or not all(Path(t).is_file() for t in given)):
-        raise NameOrFilesRefusal()
+    check_token_count(given, source, preset)
     kind, kind_refusal = scaffold_kind(out, yaml_)  # decided once, before any read
     many = len(given) > 1 or scanned
     # The classified source is admitted by `_source_check` inside placement; the explicit extra

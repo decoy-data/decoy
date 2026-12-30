@@ -77,6 +77,7 @@ from decoy.cli.scanning import (
     scan_failure,
     warn_separators,
 )
+from decoy.cli.usage import NameOrFilesRefusal, OneFitFileRefusal
 from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text
 from decoy.safe_url import Locator
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
@@ -308,12 +309,20 @@ def classify_tokens(
     return preset is None and source is None and bool(given) and bool(flags or suffix)
 
 
+def check_token_count(given: Sequence[str], source: str | None, preset: str | None) -> None:
+    """Several tokens must all be data files, and `--preset generate` fits one: usage errors."""
+    if len(given) < 2:
+        return
+    if source is not None or not all(Path(t).is_file() for t in given):
+        raise NameOrFilesRefusal()
+    if preset == "generate":
+        raise OneFitFileRefusal()
+
+
 def file_to_fit(
     state: OutputState, preset: str | None, source: Path | None, o: ScanOptions
 ) -> Path | None:
-    """The CSV `--preset generate` fits, after its header row is declared; None for no fit.
-
-    With no file that preset prints its static template, so a header flag declares nothing."""
+    """The CSV `--preset generate` fits, its header declared; None: no file, so no flags."""
     if preset != "generate":
         return None
     if source is None:

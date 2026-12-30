@@ -132,13 +132,8 @@ def test_generate_with_no_file_takes_no_header_flag(name: list[str]) -> None:
 @pytest.mark.parametrize("flags", [["--has-header"], ["--no-header"], []])
 @pytest.mark.parametrize(
     "files",
-    [
-        ["a.csv", "b.csv"],
-        ["a.csv", "a.csv"],
-        ["a.csv", "b.csv", "c.csv"],
-        ["a.csv", "--source", "b.csv"],
-    ],
-    ids=["two", "twice", "three", "file-and-source"],
+    [["a.csv", "b.csv"], ["a.csv", "a.csv"], ["a.csv", "b.csv", "c.csv"]],
+    ids=["two", "twice", "three"],
 )
 def test_generate_fits_one_file_and_refuses_more(files: list[str], flags: list[str]) -> None:
     for name in ("a.csv", "b.csv", "c.csv"):
@@ -146,7 +141,17 @@ def test_generate_fits_one_file_and_refuses_more(files: list[str], flags: list[s
     args = ["init", *files, "--preset", "generate", "-o", "p.yaml", *flags, "--json"]
     result = runner.invoke(app, args)
     assert result.exit_code == 2, result.output
-    assert json.loads(result.stdout)["code"].startswith("usage.")
+    assert json.loads(result.stdout)["code"] == "usage.init_generate_one_file"
+    assert not Path("p.yaml").exists()
+    assert list(Path().glob("*.snapshot.json")) == []
+
+
+def test_generate_takes_no_file_twice_over_as_argument_and_source() -> None:
+    for name in ("a.csv", "b.csv"):
+        Path(name).write_text("n\n1\n2\n", encoding="utf-8")
+    args = ["init", "a.csv", "--source", "b.csv", "--preset", "generate", "-o", "p.yaml"]
+    result = runner.invoke(app, [*args, "--has-header"])
+    assert result.exit_code == 1 and "Give the source file once" in result.stderr
     assert not Path("p.yaml").exists()
     assert list(Path().glob("*.snapshot.json")) == []
 
