@@ -347,6 +347,9 @@ def test_a_duckdb_source_path_is_resolved_at_one_place() -> None:
             )
             if name in ("parse_flag", "parse_flags", "DuckDBFlag"):
                 callers.append((path.relative_to(SRC).as_posix(), name))
+            # No consumer resolves the flag's path again.
+            on = getattr(getattr(node, "func", None), "value", None)
+            assert not (name == "resolve" and getattr(on, "attr", "") == "database"), path
     assert sorted(set(callers)) == [
         ("cli/_duckdb_source.py", "DuckDBFlag"),
         ("cli/_duckdb_source.py", "parse_flag"),

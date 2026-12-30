@@ -12,6 +12,7 @@ from decoy.cli.run._context import (
     Disclosure,
     PlanView,
     RunContext,
+    output_withheld,
     outputs_shown,
     sample_discarded,
     select_disclosure,
@@ -221,9 +222,7 @@ def _post_validation(ctx: RunContext, metrics: dict, withheld_sample: bool) -> N
         ctx.state.console.print(f"Post-validation: failed checks: {codes or 'none'}", markup=False)
         return
     enforce = ctx.check_output_enforce
-    # What the delivery decided, on whichever stage carried it out.
-    withheld = ctx._sink is not None and ctx._sink.withheld
-    render_post_validation(ctx.state, metrics, enforce=enforce, withheld=withheld)
+    render_post_validation(ctx.state, metrics, enforce=enforce, withheld=output_withheld(ctx))
 
 
 def finish(ctx: RunContext, disclosure: Disclosure) -> None:

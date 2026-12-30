@@ -33,7 +33,7 @@ from decoy.cli.io import declared_format
 from decoy.cli.run._context import (
     Disclosure,
     RunContext,
-    delivery_withheld,
+    output_withheld,
     shown_published,
     with_cleanup,
 )
@@ -100,7 +100,7 @@ def _stamp(moment: datetime) -> str:
 def _entry(ctx: RunContext, name: str, targets: dict, sink: DeliverySink | None = None) -> Any:
     from decoy_engine import TableDelivery
 
-    if sink is not None and delivery_withheld(ctx):
+    if sink is not None and output_withheld(ctx):
         from decoy_engine import ReasonRecord, reasons
 
         record = ReasonRecord.for_reason(reasons.decoy.DELIVERY_WITHHELD)

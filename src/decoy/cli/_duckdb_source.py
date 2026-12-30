@@ -77,8 +77,12 @@ def parse_flags(values: Iterable[str]) -> list[DuckDBFlag]:
 
 
 def _resolved(typed: str) -> Path:
+    # Strict: a lenient resolve drops a part it cannot follow, and `link/../x` would name a
+    # sibling of the link.
     try:
-        return Path(typed).resolve()
+        return Path(typed).resolve(strict=True)
+    except FileNotFoundError:
+        return Path(typed).absolute()  # stays missing; the read says the file is not found
     except (OSError, RuntimeError):  # a symlink loop raises `RuntimeError` before Python 3.13
         pass
     raise DuckDBSourceError(_text_unresolvable())
