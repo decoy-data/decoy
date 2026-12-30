@@ -29,8 +29,7 @@ change. `report diff` refuses an entry without `format` (written by an older CLI
 `target_format_unrecorded`; it applies no suffix rule, because the old writer put CSV bytes into
 a `.pq` path. `manifest_hash` covers the new keys on new manifests; old manifests verify unchanged.
 
-Path base (additive to cli-local-1)
------------------------------------
+Path base (additive to cli-local-1):
 A run in a project with a `decoy.yaml` marker records `path_base: "project"` and writes every
 path inside the project relative to its root (POSIX); paths outside it are absolute. A run with
 no marker records absolute paths and no `path_base`. A stored path becomes a file path only in
