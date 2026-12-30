@@ -15,7 +15,14 @@ import json
 from typing import Any
 
 from decoy.ci import contracts
-from decoy.ci.contracts import SafeCiReport, SafeFinding, SourceLocation, UnsafeFindingError
+from decoy.ci.contracts import (
+    ReportNote,
+    SafeCiReport,
+    SafeFinding,
+    SourceLocation,
+    UnsafeFindingError,
+    place_label,
+)
 
 SARIF_SCHEMA_URI = (
     "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json"
@@ -51,6 +58,38 @@ def _location_dict(loc: SourceLocation | None) -> dict[str, Any] | None:
     }
 
 
+def _finding_dict(f: SafeFinding) -> dict[str, Any]:
+    found = {
+        "rule_id": f.rule_id,
+        "level": f.level,
+        "safe_message_id": f.safe_message_id,
+        "check_id": f.check_id,
+        "location": _location_dict(f.location),
+        "fingerprint": f.fingerprint,
+        "occurrences": f.occurrences,
+    }
+    if f.table is not None:
+        found["table"] = place_label(f.table)
+    return found
+
+
+def _note_dict(note: ReportNote) -> dict[str, str]:
+    found = {"note_id": note.note_id}
+    if note.check_id is not None:
+        found["check_id"] = note.check_id
+    if note.table is not None:
+        found["table"] = place_label(note.table)
+    return found
+
+
+def _note_line(note: ReportNote) -> str:
+    about = [note.check_id] if note.check_id is not None else []
+    if note.table is not None:
+        about.append(f"table {place_label(note.table)}")
+    suffix = f" ({', '.join(about)})" if about else ""
+    return f"- {contracts.NOTE_TEXTS[note.note_id]}{suffix}"
+
+
 def report_to_dict(report: SafeCiReport) -> dict[str, Any]:
     report.validate()
     return {
@@ -67,19 +106,8 @@ def report_to_dict(report: SafeCiReport) -> dict[str, Any]:
             }
             for c in report.checks
         ],
-        "notes": [{"note_id": n} for n in report.notes],
-        "findings": [
-            {
-                "rule_id": f.rule_id,
-                "level": f.level,
-                "safe_message_id": f.safe_message_id,
-                "check_id": f.check_id,
-                "location": _location_dict(f.location),
-                "fingerprint": f.fingerprint,
-                "occurrences": f.occurrences,
-            }
-            for f in report.findings
-        ],
+        "notes": [_note_dict(n) for n in report.notes],
+        "findings": [_finding_dict(f) for f in report.findings],
     }
 
 
@@ -117,8 +145,11 @@ def _sarif_result(f: SafeFinding) -> dict[str, Any]:
         "message": {"text": _message_text(f.safe_message_id)},
         "partialFingerprints": {_FINGERPRINT_KEY: f.fingerprint},
     }
-    if f.location is not None:
-        result["locations"] = [_sarif_location(f.location)]
+    location = _sarif_location(f.location) if f.location is not None else {}
+    if f.table is not None:
+        location["logicalLocations"] = [{"name": place_label(f.table), "kind": "table"}]
+    if location:
+        result["locations"] = [location]
     if f.occurrences > 1:
         result["occurrenceCount"] = f.occurrences
     return result
@@ -200,7 +231,7 @@ def render_markdown(report: SafeCiReport) -> str:
         )
     if report.notes:
         lines += ["", "## Notes", ""]
-        lines += [f"- {contracts.NOTE_TEXTS[n]}" for n in report.notes]
+        lines += [_note_line(n) for n in report.notes]
     lines += ["", "## Findings", ""]
     if not report.findings:
         lines.append("No findings.")
@@ -212,6 +243,7 @@ def render_markdown(report: SafeCiReport) -> str:
                 current = heading
                 lines += [f"### {f.rule_id} ({f.level})", "", _message_text(f.safe_message_id), ""]
             count = f" x{f.occurrences}" if f.occurrences > 1 else ""
-            lines.append(f"- {_where(f.location)}{count} ({f.check_id})")
+            table = f", table {place_label(f.table)}" if f.table is not None else ""
+            lines.append(f"- {_where(f.location)}{count} ({f.check_id}{table})")
         lines.append("")
     return "\n".join(lines).rstrip("\n") + "\n"
