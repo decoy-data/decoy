@@ -12,7 +12,6 @@ from decoy.cli.run._context import (
     Disclosure,
     PlanView,
     RunContext,
-    output_withheld,
     outputs_shown,
     sample_discarded,
     select_disclosure,
@@ -20,6 +19,7 @@ from decoy.cli.run._context import (
 )
 from decoy.cli.run._outputs import (
     output_location,
+    output_withheld,
     outputs_in_folder,
     published_members,
     restricted_entry,

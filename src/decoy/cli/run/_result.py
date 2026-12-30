@@ -33,11 +33,10 @@ from decoy.cli.io import declared_format
 from decoy.cli.run._context import (
     Disclosure,
     RunContext,
-    output_withheld,
     shown_published,
     with_cleanup,
 )
-from decoy.cli.run._outputs import output_ref
+from decoy.cli.run._outputs import output_ref, output_withheld
 from decoy.cli.run._result_file import Document, write_file
 from decoy.ui.output import (
     ErrorContext,

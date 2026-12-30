@@ -463,15 +463,6 @@ def delivery_withheld(ctx: RunContext) -> bool:
     return sink is not None and sink.withheld and (sink.mode == "strict" or ctx.sample is not None)
 
 
-def output_withheld(ctx: RunContext) -> bool:
-    """What every renderer says of the output of a run the sink held back: withheld when nothing
-    of it is on disk, else written. A sample's scratch folder is removed whole."""
-    sink = ctx._sink
-    if sink is None or not sink.withheld:
-        return False
-    return ctx.sample is not None or not ctx._published
-
-
 def outputs_shown(ctx: RunContext) -> bool:
     """Whether a renderer may name where the run's outputs are: the one receipt check. On the
     strict route an uncertain or missing receipt shows no location, though the run delivered."""
