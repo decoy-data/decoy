@@ -116,7 +116,7 @@ sys.meta_path.insert(0, Hold())
 """
 ENTRIES = {
     "module": [sys.executable, "-m", "decoy"],
-    "script": [sys.executable, "-c", "from decoy._start import main; main()"],
+    "script": [sys.executable, "-c", "from decoy import _console_script; _console_script()"],
 }
 
 
@@ -201,5 +201,5 @@ def test_both_streams_closed_exit_as_a_lost_output_does(project, cli, args) -> N
 CLOSE_BOTH = (
     "import os, sys\n"
     "r, w = os.pipe(); os.close(r); os.dup2(w, 1); os.dup2(w, 2); os.close(w)\n"
-    "from decoy._start import main; main()\n"
+    "from decoy import _console_script; _console_script()\n"
 )

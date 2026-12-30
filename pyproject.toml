@@ -271,7 +271,7 @@ Changelog = "https://github.com/decoy-data/decoy/blob/main/CHANGELOG.md"
 
 [project.scripts]
 # Console script name STAYS `decoy` regardless of the distribution name.
-decoy = "decoy._start:main"
+decoy = "decoy:_console_script"
 
 [tool.hatch.build.targets.wheel]
 # Import package stays `decoy` (Q-OSS-1 RESOLVED). The `packages` walk

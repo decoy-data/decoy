@@ -15,6 +15,9 @@ def report_stop(command: str, *, json_: bool) -> None:
     written = stop_signals.report_pending() or json_stdout_claimed()
     if stop_signals.received() is None or written or not json_:
         return
+    from decoy_engine import reasons  # loaded only for a stopped command
+
     state = setup_output(json_=True, quiet=False, verbose=False)
-    write = partial(emit_error, state, command, fallback_text("interrupted"), code="run_cancelled")
+    code = str(reasons.decoy.RUN_CANCELLED)
+    write = partial(emit_error, state, command, fallback_text("interrupted"), code=code)
     stop_signals.report_last(write)

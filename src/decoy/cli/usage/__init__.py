@@ -13,6 +13,7 @@ from decoy.cli.usage._flag_rules import (
     refused_with,
 )
 from decoy.cli.usage._header_flags import FitCommand
+from decoy.cli.usage._stopped import report_stop
 
 __all__ = [
     "FLAG_RULES",
@@ -26,4 +27,5 @@ __all__ = [
     "is_stdout_output",
     "preserve_date_column",
     "refused_with",
+    "report_stop",
 ]

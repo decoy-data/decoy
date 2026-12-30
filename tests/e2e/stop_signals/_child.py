@@ -81,9 +81,9 @@ def install(spec: dict) -> None:
 def main() -> None:
     install(json.loads(sys.argv[1]))
     sys.argv = ["decoy", "--no-update-check", *sys.argv[2:]]
-    from decoy._start import main as console_script
+    from decoy import _console_script
 
-    console_script()
+    _console_script()
 
 
 if __name__ == "__main__":

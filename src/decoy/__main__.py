@@ -20,7 +20,6 @@ from decoy import __version__, operands
 from decoy._env_flags import safe_env_flag
 from decoy._safe_messages import FallbackText, engine_text_or, fallback_text, message_of
 from decoy._safe_slots import token_slot
-from decoy.cli._stopped import report_stop
 from decoy.cli.ci import ci_app
 from decoy.cli.cockpit import DOCTOR_EPILOG, doctor
 from decoy.cli.demo import DEMO_EPILOG
@@ -62,7 +61,7 @@ from decoy.cli.unmask import UNMASK_EPILOG
 from decoy.cli.unmask import unmask as unmask_command
 from decoy.cli.upgrade import UPGRADE_EPILOG
 from decoy.cli.upgrade import upgrade as upgrade_command
-from decoy.cli.usage import FitCommand, check_flag_rules
+from decoy.cli.usage import FitCommand, check_flag_rules, report_stop
 from decoy.cli.validate import validate_app
 from decoy.ui import help_layout, stdout_guard, stop_signals
 from decoy.ui.output import (
