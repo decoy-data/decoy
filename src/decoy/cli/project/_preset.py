@@ -8,12 +8,7 @@ from typing import Any
 
 from decoy import _mask_secret_guidance
 from decoy._safe_messages import text_of
-from decoy.cli._sources import (
-    csv_file_source,
-    parquet_schema,
-    read_csv_frame,
-    scan_prepared_sources,
-)
+from decoy.cli._sources import csv_file_source, scan_prepared_sources
 from decoy.cli.exit_codes import EXIT_RUNTIME
 from decoy.cli.project._columns import UnsafeNameError, render_scaffold
 from decoy.cli.project._common import refuse
@@ -122,9 +117,11 @@ def _header(preset: str, keyed: bool, filename: str, what: str) -> list[str]:
 
 
 def _file_names(source: Path) -> tuple[Sequence[str], dict[str, Any]] | None:
-    """The column names of `source` as a run reads them, and its source descriptor. None when the
+    """The column names of `source` as a scan reads them, and its source descriptor. None when the
     suffix is unknown or the file cannot be read: `validate` then says why."""
     from decoy_engine import DecoyError
+
+    from decoy.cli.scanning import scan_descriptors
 
     kind = SOURCE_SUFFIXES.get(source.suffix.lower())
     if kind is None:
@@ -135,13 +132,11 @@ def _file_names(source: Path) -> tuple[Sequence[str], dict[str, Any]] | None:
     if file_format == "csv":
         entry = csv_file_source(path, **({"delimiter": delimiter} if delimiter else {}))
     try:
-        scan_prepared_sources({"sources": {"data": entry}}, base_dir=path.parent)
-        if file_format == "parquet":
-            return list(parquet_schema(path).names), entry
-        frame = read_csv_frame("data", entry, path.parent, dtype=str, nrows=0)
+        prepared = scan_prepared_sources({"sources": {"data": entry}}, base_dir=path.parent)
+        core = scan_descriptors(prepared, rows=1, strategy="head", integrity=False).core
     except (OSError, ValueError, DecoyError):
         return None
-    return [str(column) for column in frame.columns], entry
+    return [field["name"] for field in core["tables"][0]["fields"]], entry
 
 
 def _rule_for(name: str, rules: dict[str, dict[str, Any]], names: Sequence[str]) -> dict[str, Any]:
