@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 import stat
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -45,12 +46,9 @@ def _plain_regular(info: os.stat_result) -> bool:
     return stat.S_ISREG(info.st_mode) and not reparse
 
 
-def read_small_file(path: Path, max_bytes: int) -> SmallFile | None:
-    """The first `max_bytes` of the regular file at `path`; None when nothing is there.
-
-    Raises `UnsafeFileError` for a symlink, reparse point, FIFO, device, directory, a file that
-    changed between the check and the open, or one that cannot be read.
-    """
+def _open_checked(path: Path) -> tuple[int, os.stat_result] | None:
+    """A descriptor of the plain regular file at `path` and what it reported; None when nothing
+    is there, `UnsafeFileError` for anything else."""
     try:
         before = os.lstat(path)
     except (FileNotFoundError, NotADirectoryError):
@@ -68,13 +66,26 @@ def read_small_file(path: Path, max_bytes: int) -> SmallFile | None:
     )
     try:
         fd = os.open(path, flags)
+        info = os.fstat(fd)
     except OSError as exc:
         raise UnsafeFileError from exc
+    if (info.st_dev, info.st_ino) != (before.st_dev, before.st_ino) or not _plain_regular(info):
+        os.close(fd)
+        raise UnsafeFileError
+    return fd, info
+
+
+def read_small_file(path: Path, max_bytes: int) -> SmallFile | None:
+    """The first `max_bytes` of the regular file at `path`; None when nothing is there.
+
+    Raises `UnsafeFileError` for a symlink, reparse point, FIFO, device, directory, a file that
+    changed between the check and the open, or one that cannot be read.
+    """
+    opened = _open_checked(path)
+    if opened is None:
+        return None
+    fd, info = opened
     try:
-        info = os.fstat(fd)
-        same = (info.st_dev, info.st_ino) == (before.st_dev, before.st_ino)
-        if not (same and _plain_regular(info)):
-            raise UnsafeFileError
         return SmallFile(os.read(fd, max_bytes), info.st_size, info.st_uid)
     except OSError as exc:
         raise UnsafeFileError from exc
@@ -95,22 +106,33 @@ def read_small_bytes(path: Path) -> bytes | None:
     return found.data if found is not None else None
 
 
-# A header lists the records an export withheld, so it can be long.
-_MAX_HEADER_BYTES = 16 * 1024 * 1024
-
-
 def replaceable_export(path: Path) -> bool:
-    """A regular file that is empty or whose first line is an export header, as the engine's
-    export reader judges it. A file that cannot be read is not."""
-    from decoy_engine import RecordError, records
+    """A regular file that is empty, or an export that reads back whole: what an export may
+    replace. A file that cannot be read is not."""
+    from decoy_engine import RecordError
 
     try:
-        if not _plain_regular(os.lstat(path)):
+        opened = _open_checked(path)
+        if opened is None:
             return False
-        with path.open("rb") as handle:
-            first = handle.readline(_MAX_HEADER_BYTES)
-        if first:
-            next(records.read_export([first]))
-    except (OSError, RecordError, RecursionError):
+        with os.fdopen(opened[0], "rb") as handle:
+            return opened[1].st_size == 0 or _whole_export(handle)
+    except (OSError, UnsafeFileError, RecordError, RecursionError, ValueError):
         return False
-    return True
+
+
+def _whole_export(lines: Iterable[bytes]) -> bool:
+    """Whether the engine's export reader takes every line, and as many records as the header
+    says: a note added by hand, a lost line or an altered one is not."""
+    from decoy_engine import records
+
+    items = records.read_export(lines)
+    header = next(items)
+    found = 0
+    for item in items:
+        if isinstance(item, records.BadLine):
+            return False
+        if isinstance(item, records.ExportedLog) and not item.verified:
+            return False
+        found += isinstance(item, records.ExportedRecord)
+    return found == header.record_count

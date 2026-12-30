@@ -120,6 +120,13 @@ def test_scratch_and_every_allocation_come_from_the_engine_allocator(
         calls.append(f"fresh:{prefix}")
         return real_fresh(parent, prefix)  # type: ignore[arg-type]
 
+    real_create = _scratch.create_protected_dir
+
+    def spy_create(path: object, **kw: object) -> Path:
+        calls.append(f"create:{Path(str(path)).name}")
+        return real_create(path, **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(_scratch, "create_protected_dir", spy_create)
     monkeypatch.setattr(_scratch, "open_protected_dir", spy_open)
     monkeypatch.setattr(_scratch, "protected_scratch_dir", spy_fresh)
     library = open_library(root, probe=_local)
@@ -131,7 +138,7 @@ def test_scratch_and_every_allocation_come_from_the_engine_allocator(
         "open:scratch",
         f"fresh:staging-{INVOCATION}-",
         "open:scratch",
-        f"open:sample-{INVOCATION}",
+        f"create:sample-{INVOCATION}",
     ]
     assert fresh.parent == kept.parent == _scratch_dir(root)
 

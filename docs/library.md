@@ -243,8 +243,8 @@ writes one self-verifying JSON Lines file (`decoy-library-export/v1`) that the p
 import. The file is 0600. `--ref R` exports R (a ref, an id or `KIND/latest`) and every record it
 links to; `--kind` and `--since` choose the records an export starts from and cannot be
 combined with `--ref`. **An export is always closed**: every record a chosen record links to,
-directly or through others, is exported too, whatever its kind or date. Nothing under `scratch/` is ever exported. The output is a new file, an empty file or an earlier export,
-which is replaced. Any other existing file, a file that cannot be read, a file inside `library/`
+directly or through others, is exported too, whatever its kind or date. Nothing under `scratch/` is ever exported. The output is a new file, an empty file, or an export of this command that
+reads back whole (every line and the record count), which is replaced. Any other existing file, a file that cannot be read, a file inside `library/`
 or `scratch/` and a symlink are refused (`export_destination_unsafe`, exit 1). Like prune, export
 refuses with `library_unexplained_entries` while any ref or record file cannot be accounted for
 (for example a record written in a newer envelope format), or while a ref or a link names a
@@ -275,7 +275,7 @@ retention:
     default: {keep: all}
     # per kind, for example: run-result: {keep_last: 500}
   logs: {keep_last_runs_per_pipeline: 50, max_age_days: 30}
-  scratch: {sample_ttl_hours: 24, staging: delete_on_exit}
+  scratch: {staging: delete_on_exit}
 ```
 
 Keys you leave out keep their defaults. An unknown key, a kind Decoy does not know, a number
@@ -297,7 +297,7 @@ degraded mode and why. It creates nothing.
   envelope and its payload; a record of a kind this Decoy does not know is checked by id only;
 - every ref points at a stored record; links to missing records are warnings;
 - the index matches the record files: it lists every record, with the kind, status, pipeline,
-  time, tables and links that the record's file has;
+  time, tables and links that the record's file has (the values are compared, not the file size);
 - no temp file in `library/tmp/` is older than an hour;
 - on Linux and macOS, the index, `tmp/`, `scratch/` and `logs/` are private (a finding);
   records and refs that git checked out 0644 get a note only;
@@ -337,14 +337,16 @@ the protection cannot be applied, the command stops before it writes any row
 
 - Staging folders (`<owner>-<invocation id>-<random>`) are deleted when their command finishes,
   whether it succeeded or failed.
-- Sample output and scan detail stay until their time limit, 24 hours. Decoy has no background job: an expired folder is removed
-  by the next `decoy run --sample`, `decoy scan --output-detail` or `decoy run` that records
-  into this library, at most 32 folders each time one looks. Only folders that Decoy made are
-  removed. A folder that a running command holds stays, and one that cannot be removed stays
-  with a warning. If a
-  folder's `expires-at` is missing, cannot be read or lies more than 24 hours ahead, the folder goes once nothing in it has
-  changed for 24 hours; until then it is kept, with a warning and a `scratch_kept` line in
-  `library fsck`.
+- Sample output (`sample-<uuid>`) and scan detail (`scan-detail-<uuid>`) stay until their time
+  limit, fixed at 24 hours. Decoy has no background job: an expired folder is removed by a later
+  `decoy run --sample`, `decoy scan --output-detail`, `decoy scan --save` or `decoy run` that
+  records into this library, up to 32 removals each time one looks. A folder that cannot be
+  removed stays with a warning. On a system with advisory file locks, a folder that a running
+  command holds stays. If a folder's `expires-at` is missing, cannot be read or lies more than
+  24 hours ahead, the folder goes once nothing in it has changed for 24 hours; until then, or if
+  part of it cannot be read, it is kept, with a warning and a `scratch_kept` line in
+  `library fsck`. A folder with an `expires-at` and any other name is never removed; `fsck` names
+  it for `library clean`.
 - Deletes go file by file. A file another program has open (on Windows, a sample open in Excel)
   is skipped and reported with `library_delete_skipped`, and the next cleanup removes it.
 - A `scratch/` that is a link, or a link on the way to the folder being deleted, is refused with
@@ -384,5 +386,5 @@ the path of a record file.
 
 `--output-detail` writes the per-table detail (top values, min, max), which can hold cell
 values, to `.decoy/scratch/scan-detail-*/scan-detail.json`. The file is private to you and
-removed by the first such command after 24 hours (`decoy library clean` removes it at any time). It needs the library, so it is
+removed by a later command once 24 hours are past, as under Scratch (`decoy library clean` removes it at any time). It needs the library, so it is
 refused when `DECOY_LIBRARY=off`.
