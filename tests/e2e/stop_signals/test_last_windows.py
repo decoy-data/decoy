@@ -9,6 +9,7 @@ import errno
 import os
 import signal
 import stat
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
@@ -37,7 +38,7 @@ def _stop_then(real, ending: str = ""):
     sent: list[bool] = []
 
     def stopped(*args, **kwargs):
-        there = not ending or (str(args[0]).endswith(ending) and os.path.exists(args[0]))
+        there = not ending or (str(args[0]).endswith(ending) and Path(args[0]).exists())
         if not sent and there:
             sent.append(True)
             signal.raise_signal(signal.SIGTERM)
