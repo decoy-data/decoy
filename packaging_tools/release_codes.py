@@ -114,6 +114,18 @@ class ReleaseCode(enum.Enum):
     dispatch_input_refused = "dispatch_input_refused"
     channel_renewal_due = "channel_renewal_due"
     channel_serial_behind = "channel_serial_behind"
+    # signed_checks.py and _test_channel.py: why a signed-document check could not start.
+    signed_check_input_unreadable = "signed_check_input_unreadable"
+    signed_check_input_signature = "signed_check_input_signature"
+    signed_check_input_manifest = "signed_check_input_manifest"
+    signed_check_pin_missing = "signed_check_pin_missing"
+    signed_check_foreign_pin = "signed_check_foreign_pin"
+    signed_check_copy_differs = "signed_check_copy_differs"
+    signed_check_key_changed = "signed_check_key_changed"
+    signed_check_wrong_platform = "signed_check_wrong_platform"
+    signed_check_not_older = "signed_check_not_older"
+    signed_check_record_exists = "signed_check_record_exists"
+    signed_check_record_folder_missing = "signed_check_record_folder_missing"
 
 
 _VALUES = frozenset(member.value for member in ReleaseCode)

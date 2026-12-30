@@ -26,6 +26,8 @@ WALKED = (
     "packaging_tools/release_inventory.py",
     "packaging_tools/build_bundle.py",
     "packaging_tools/release_net.py",
+    "packaging_tools/signed_checks.py",
+    "packaging_tools/_test_channel.py",
     "packaging_tools/smoke_*.py",
     "packaging_tools/smoke/*.py",
     "scripts/release/_rel_*.py",
