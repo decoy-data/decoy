@@ -130,16 +130,33 @@ def test_export_refuses_a_file_it_cannot_read(project: Path) -> None:
     assert target.read_bytes() == b"keep"
 
 
-@pytest.mark.parametrize("appears", ["absent", "replaced"])
+def test_export_creates_a_new_file_once(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from decoy.cli.library import _fs
+
+    _run()
+    target = project / "e.jsonl"
+    real = _fs.write_local_target
+
+    def appears_meanwhile(path, *args):
+        target.write_bytes(b"somebody else's file")
+        return real(path, *args)
+
+    monkeypatch.setattr(_fs, "write_local_target", appears_meanwhile)
+
+    result = _export(target)
+
+    assert result.exit_code != 0, result.output
+    assert target.read_bytes() == b"somebody else's file"
+
+
 def test_export_looks_again_when_it_publishes(
-    project: Path, monkeypatch: pytest.MonkeyPatch, appears: str
+    project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from decoy.cli.library import _fs
 
     _run()
     target = project / "e.jsonl"
-    if appears == "replaced":
-        assert _export(target).exit_code == 0
+    assert _export(target).exit_code == 0
     real = _fs.replaceable_export
     seen: list[int] = []
 
