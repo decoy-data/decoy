@@ -218,3 +218,31 @@ def test_a_refusal_after_the_run_started_is_notified(
     assert status == 2, "the root span of a run that exits 3 is an error"
     assert attributes["decoy.outcome"] == "failed"
     assert attributes["decoy.reason"] == traced, attributes
+
+
+@pytest.mark.parametrize("when", ["in the engine", "while the records are written"])
+def test_a_stopped_run_does_not_export_success(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, when: str
+) -> None:
+    pytest.importorskip("opentelemetry.sdk")
+    from tests.unit.test_telemetry_exporter import Listener
+
+    def stop(*args: object, **kwargs: object) -> None:
+        raise KeyboardInterrupt
+
+    flags: tuple[str, ...] = ()
+    if when == "in the engine":
+        monkeypatch.setattr(decoy_engine, "run_pipeline", stop)
+    else:
+        monkeypatch.setattr(_delivery, "strict_route", lambda root: False)
+        monkeypatch.setattr(_evidence, "_put", stop)
+        flags = ("--evidence-out", str(tmp_path / "evidence.json"))
+    collector = Listener()
+    try:
+        result = run(pipeline(tmp_path), *flags, "--otel-endpoint", collector.url)
+        assert result.exit_code == 130, result.output
+        assert collector.handled.wait(10)
+    finally:
+        collector.close()
+    status, attributes = _root_span(collector)
+    assert status == 2 and attributes["decoy.outcome"] == "failed", attributes

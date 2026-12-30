@@ -148,11 +148,11 @@ def _bind_pipeline(ctx: RunContext) -> None:
     ctx.only_member = ref.only_member
 
 
-def _close_trace(ctx: RunContext, error: BaseException | None = None) -> None:
-    """End the root span, as failed when `error` is given. The first call decides."""
+def _close_trace(ctx: RunContext, *, ok: bool, error: BaseException | None = None) -> None:
+    """End the root span. The first call decides how the run ended."""
     close, ctx.close_trace = ctx.close_trace, None
     if close is not None:
-        close(ok=error is None, error=error)
+        close(ok=ok, error=error)
 
 
 def execute(ctx: RunContext) -> None:
@@ -173,13 +173,14 @@ def execute(ctx: RunContext) -> None:
     try:
         _phases(ctx)
     except RunRefusal as refusal:
-        _close_trace(ctx, refusal)
+        _close_trace(ctx, ok=False, error=refusal)
         _errors.refused(ctx, refusal)
     except KeyboardInterrupt:
+        _close_trace(ctx, ok=False)
         stop_signals.report_last(partial(_errors.interrupted, ctx))
         raise
     finally:
-        _close_trace(ctx)  # a success, once its records are written; else already closed
+        _close_trace(ctx, ok=True)  # its records are written; a failed run is closed by now
         with stop_signals.deferred():
             _deliver.release_target(ctx)
         stop_signals.report_last(partial(_deliver.show_cleanup, ctx))  # stderr may block
@@ -312,7 +313,7 @@ def _phases(ctx: RunContext) -> None:
                 _sample.discard_scratch(ctx)
         # A failed run is over. One that finished still writes records, which can fail.
         if not finished:
-            _close_trace(ctx, _failure)
+            _close_trace(ctx, ok=False, error=_failure)
 
     ctx.elapsed = time.perf_counter() - ctx.started
 
