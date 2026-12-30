@@ -115,8 +115,10 @@ age as integer : passthrough
 A CSV column is text for these steps. `age >= 18` needs `age as integer : passthrough` in place of
 `keep age`, or `as integer` on the rule that masks `age`.
 
-Expressions: `+ - * / //`, `== != < <= > >=`, `and or not`, `in [...]`, `concat(a, b)`,
-`slice(s, 0, 3)`, `days_between(a, b)`, `if(cond, a, b)`. Booleans are `True` and `False` there.
+Expressions in a masked table: `+ - * / //`, `== != < <= > >=`, `and or not`, `in [...]`. Join text
+with `+`, as in `first_name + ' ' + last_name`. Booleans are `True` and `False` there. A `name = ...`
+line of a generate table also has `concat(a, b)`, `slice(s, 0, 3)`, `days_between(a, b)`,
+`if(cond, a, b)` and `case_when`; a masked table refuses them.
 
 ## Foreign keys
 

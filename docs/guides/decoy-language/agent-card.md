@@ -110,8 +110,10 @@ pipeline {
   has not been checked. The file does not compile until the `?` is removed.
 - Shaping runs before masking, in the order written: `where <condition>`, `name = <expression>`
   (a new column), `sort by a desc, b`, `limit N`, `dedupe` or `dedupe on a, b`, `drop a, b`.
-- Expressions: `+ - * / //`, comparisons, `and or not`, `in [...]`, `concat(a, b)`, `slice(s, 0, 3)`,
-  `days_between(a, b)`, `if(cond, a, b)`. Inside an expression true and false are `True` and `False`.
+- Expressions in a masked table: `+ - * / //`, comparisons, `and or not`, `in [...]`. Join text with
+  `+`. Inside an expression true and false are `True` and `False`. A `name = ...` line of a generate
+  table also has `concat(a, b)`, `slice(s, 0, 3)`, `days_between(a, b)`, `if(cond, a, b)` and
+  `case_when`; a masked table refuses them.
 
 ## Joins and groups
 

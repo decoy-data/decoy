@@ -27,6 +27,11 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 - **`decoy init` keeps a decimal key (engine 0.28.27).** A key that a Parquet file stores as a decimal gets `hash`, not `redact`, so the masked keys stay different. A column that holds a kind that must be removed, such as a card security code, gets `redact` also when another table has a column of the same name.
 - **A type mismatch says what to write (engine 0.28.27).** For `when_literal_type_mismatch` and `expression_literal_type_mismatch` in a config check, the message ends with the engine's text for that kind of mismatch.
 - **The `gdpr` template follows the `gdpr` disguise of 2026-12-29 (engine 0.28.27).** Its rules and your masked output are unchanged.
+- **Engine repin to `decoy-engine==0.28.28` (`v0.28.28`).** The pin moves from 0.28.27. The mask secret and the pipeline stay as they are, and no masked value changes.
+- **Masking text with `faker` is faster (engine 0.28.28).** The check that a masked value differs from its source runs in bulk for plain text.
+- **A masked table has no `concat()`, `if()`, `case_when()`, `slice()` or `days_between()` (engine 0.28.28).** They never ran there; `decoy validate` and `decoy run` now refuse them before the run and say what to write. Join text with `+`. They stay in `name = ...` lines of a generate table, where text in single quotes now works.
+- **Config refusals say what to change and hide names that are not plain (engine 0.28.28).** A name that is not a plain name shows as `<name>` or only as its position. The place of a missing column is given by list positions. The texts for a CSV source without `has_header`, for a missing column and for a `post_scan` setting with no effect say what to do. A refused generate column names its table and column.
+- **A saved scan shows `string`, `decimal` or `boolean` where it showed `mixed` (engine 0.28.28),** for a text column with an empty cell and for a Parquet decimal column.
 
 ### Fixed
 
