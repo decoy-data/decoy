@@ -253,3 +253,29 @@ def output_location(ctx: RunContext) -> operands.PublicLocation | None:
     if scope is not None:
         return operands.run_folder(scope)
     return operands.config_dir()
+
+
+def _has_kind(raw_cfg: dict | None, field: str) -> bool:
+    """Whether any table of the raw config declares `field` (`columns` is a mask table,
+    `generate_columns` a generate table)."""
+    tables = raw_cfg.get("tables") if isinstance(raw_cfg, dict) else None
+    if not isinstance(tables, list):
+        return False
+    # A mask table is declared by the `columns` key even when the list is empty; a generate
+    # table needs at least one `generate_columns` entry.
+    if field == "columns":
+        return any(isinstance(t, dict) and field in t for t in tables)
+    return any(isinstance(t, dict) and t.get(field) for t in tables)
+
+
+def seed_warnings(raw_cfg: dict | None, *, key_in_effect: bool) -> list[dict]:
+    """The `seed_ignored_with_master_key` warning: a key is set, the YAML sets a seed and the
+    config has a generate table, where the key and `--key-label` decide the output instead."""
+    from decoy_engine.reasons.warning import SEED_IGNORED_WITH_MASTER_KEY
+
+    if not (key_in_effect and _has_kind(raw_cfg, "generate_columns")):
+        return []
+    settings = raw_cfg.get("global_settings") if isinstance(raw_cfg, dict) else None
+    if not isinstance(settings, dict) or settings.get("seed") is None:
+        return []
+    return [{"code": SEED_IGNORED_WITH_MASTER_KEY}]

@@ -211,11 +211,12 @@ def explain(
     if found is None:
         # The rejected word is never shown; a suggestion is a registry topic.
         guess = get_close_matches(topic, _TOPICS.keys(), n=1, cutoff=0.5)
+        advice = _did_you_mean(guess[0]) if guess else _list_topics_hint()
         emit_error(
             state,
             "explain",
             _unknown_topic(),
-            hint=_did_you_mean(guess[0]) if guess else _list_topics_hint(),
+            hint=None if state.mode is OutputMode.quiet else advice,
             context=error_context(did_you_mean=operands.owned(guess[0]) if guess else None),
         )
         raise typer.Exit(code=EXIT_INPUT)

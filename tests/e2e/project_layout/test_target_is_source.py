@@ -160,11 +160,13 @@ def test_out_dir_that_places_a_target_on_a_source_is_refused(
 
 
 @pytest.mark.usefixtures("mask_secret")
-def test_a_refused_run_writes_no_result_file(root: Path, tmp_path: Path) -> None:
+def test_a_refused_run_writes_its_result_file(root: Path, tmp_path: Path) -> None:
     cfg = _write(root, _cfg(root, {"a": str(root / "data" / "a.csv")}))
     result_file = tmp_path / "result.json"
+    before = (root / "data" / "a.csv").read_bytes()
     _refused(runner.invoke(app, ["run", str(cfg), "--result", str(result_file), "--json"]))
-    assert not result_file.exists()
+    assert result_file.is_file()
+    assert (root / "data" / "a.csv").read_bytes() == before
 
 
 @pytest.mark.usefixtures("mask_secret")

@@ -278,7 +278,7 @@ def test_explain_modes_is_unchanged(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
 
 @pytest.mark.parametrize("cmd", COMMANDS[:2], ids=IDS[:2])
-def test_a_refusal_prints_one_error_line_and_quiet_prints_nothing(
+def test_a_refusal_prints_one_error_line_and_quiet_keeps_it_on_stderr(
     cmd: Cmd, world, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root, aux = world
@@ -289,7 +289,7 @@ def test_a_refusal_prints_one_error_line_and_quiet_prints_nothing(
     assert plain.output.startswith("error: ") and "layout." not in plain.stdout
     quiet = runner.invoke(app, [*argv, "--quiet"])
     assert quiet.exit_code == EXIT_INPUT
-    assert quiet.output == ""
+    assert quiet.stdout == "" and quiet.stderr.startswith("error: ")
 
 
 # --- AT-19: token rules ------------------------------------------------------------------

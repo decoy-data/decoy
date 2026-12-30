@@ -258,13 +258,14 @@ def test_run_missing_source_json_envelope_is_unchanged(tmp_path: Path, monkeypat
         "error",
         "error_kind",
         "messages",
+        "code",
     }
     assert {"result", "result_status"} <= set(payload)
     assert payload["command"] == "run" and payload["error_kind"] == "validation"
     assert str(absent) in payload["error"]
     first = payload["messages"][0]
     assert set(first) == {"layer", "severity", "code", "message", "location"}
-    assert first["code"] == "source.customers.exists"
+    assert first["code"] == "source.customers.exists" == payload["code"]
     assert str(absent) in first["message"]
 
 

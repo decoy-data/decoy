@@ -59,6 +59,7 @@ def schema(
         "-o",
         help="Write the schema to this file instead of stdout.",
         show_default=False,
+        readable=False,  # an output: `/dev/stdout` on a pipe cannot be read
     ),
     json_: bool = typer.Option(
         False,
@@ -87,6 +88,8 @@ def schema(
         else:
             content = _json.dumps(schema_dict, indent=2)
         _write_schema(state, output, content)
+        if state.mode is OutputMode.json:
+            emit_json(state, {"command": "schema", "status": "ok"})  # no path: it is an operand
         return
 
     if state.mode is OutputMode.json:

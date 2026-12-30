@@ -39,6 +39,7 @@ from decoy.cli.run._context import (
 from decoy.cli.run._outputs import (
     output_ref,
     output_withheld,
+    seed_warnings,
     set_aside_line,
     with_set_aside_counts,
 )
@@ -51,6 +52,7 @@ from decoy.ui.output import (
     VerifiedResult,
     emit_error,
     emit_json,
+    is_reason_code,
     verified_payload,
     verified_result,
 )
@@ -286,9 +288,46 @@ def _build(
     if blocked is not None:
         document = _with_verdict_blocking(document, blocked, len(ctx._pre_checks))
     restricted = disclosure is Disclosure.RESTRICTED
-    return verified_payload(
-        document, _guarded(document.to_payload(), restricted)
-    ), document.exit_code
+    payload = document.to_payload()
+    payload["warnings"] = _capped(
+        [*payload["warnings"], *_own_warnings(ctx, restricted=restricted)]
+    )
+    return verified_payload(document, _guarded(payload, restricted)), document.exit_code
+
+
+def _own_warnings(ctx: RunContext, *, restricted: bool) -> list[dict]:
+    """The warnings of the run that the engine did not raise, counted as the engine counts its
+    own, which are in the document already. A restricted run names no table or column."""
+    from decoy_engine.reasons import approve_name
+
+    counts: dict[tuple, int] = {}
+    raw, keyed = getattr(ctx, "raw_cfg", None), getattr(ctx, "resolver", None) is not None
+    seeded = seed_warnings(raw, key_in_effect=keyed)
+    for warning in (*seeded, *ctx._cli_warnings):
+        at = tuple(
+            None if restricted else approve_name(warning.get(part)) for part in ("table", "column")
+        )
+        key = (warning["code"], *at)
+        counts[key] = counts.get(key, 0) + 1
+    return [
+        {"code": code, "table": table, "column": column, "count": count}
+        for (code, table, column), count in counts.items()
+    ]
+
+
+# The most warning entries a run result holds (the engine's model).
+_MAX_WARNINGS = 256
+
+
+def _capped(entries: list[dict]) -> list[dict]:
+    """`entries` within the model's cap. Past it they fold by code, as the engine's own do last,
+    so no count is lost."""
+    if len(entries) <= _MAX_WARNINGS:
+        return entries
+    counts: dict[str, int] = {}
+    for entry in entries:
+        counts[entry["code"]] = counts.get(entry["code"], 0) + entry["count"]
+    return [{"code": c, "table": None, "column": None, "count": n} for c, n in counts.items()]
 
 
 def _guarded(payload: dict, restricted: bool) -> dict:
@@ -453,6 +492,8 @@ def emit(ctx: RunContext, document: Document, payload: dict | None) -> None:
     """
     document = write_file(ctx, document)
     if payload is not None:
+        if "status" in payload:
+            payload = {**payload, "status": exit_codes.outcome_word(document.exit_code)}
         if ctx.library_outcome is not None and "library" in payload:
             library = library_member(ctx.library_outcome, restricted=document.restricted)
             payload = {**payload, "library": library}
@@ -495,6 +536,7 @@ def report_error(
     human_line: HumanLine | None = None,
     stderr_line: bool = False,
     then: Callable[[], None] | None = None,
+    document_code: str | None = None,
 ) -> None:
     """Write a run that ended outside the error arm, through the one error emitter.
 
@@ -528,10 +570,11 @@ def report_error(
             ctx.state,
             "run",
             text,
-            code=code,
+            code=code or document_code or _reason_code(document),
             hint=hint,
             context=with_set_aside_counts(ctx, with_cleanup(ctx, context)),
             result=error_members(document),
+            status=exit_codes.outcome_word(document.exit_code),
         )
     elif human:
         emit_error(ctx.state, "run", shown_text, code=shown_code, hint=hint)
@@ -539,6 +582,13 @@ def report_error(
         ctx.state.err_console.print(line, markup=False, highlight=False, soft_wrap=True)
     if then is not None:
         then()
+
+
+def _reason_code(document: Document) -> str | None:
+    """The code of the run's reason record, for a `--json` error that named none."""
+    payload = None if document.payload is None else document.payload.to_json()
+    code = (((payload or {}).get("failure") or {}).get("reason") or {}).get("code")
+    return code if is_reason_code(code) else None
 
 
 def finish_error(

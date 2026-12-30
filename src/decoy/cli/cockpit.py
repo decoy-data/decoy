@@ -3,10 +3,8 @@
 The list/inspect reader bodies here back the `decoy list`/`decoy show` verbs
 (dispatched from `cli/reference.py`); `decoy doctor` is registered directly.
 
-All list/inspect readers read the REAL engine registry at runtime. No
-provider names, strategy names, checksum schemes, or validator names are
-hardcoded in this module. If the engine adds or removes an entry, the CLI
-surfaces it automatically without a CLI code change.
+All list/inspect readers read the REAL engine registry at runtime: no provider, strategy,
+checksum or validator name is hardcoded here, so a new engine entry shows without a CLI change.
 
 Registry sources (all resolved at import time of the engine sub-package,
 not of this module):
@@ -114,17 +112,17 @@ def _strategies_inspect(
     listings = {s.name: s for s in describe_mask_strategies()}
     listing = listings.get(name)
     if listing is None:
-        known = sorted(listings)
-        if state.mode is not OutputMode.quiet:
-            from decoy_engine.safe_output import SafeText
+        from decoy_engine.safe_output import SafeText
 
-            emit_error(
-                state,
-                "show strategy",
-                SafeText.const("unknown strategy"),
-                hint=SafeText.const("list strategies with decoy list strategies."),
-                context=error_context(known=[operands.owned(n) for n in known]),
-            )
+        emit_error(
+            state,
+            "show strategy",
+            SafeText.const("unknown strategy"),
+            hint=None
+            if state.mode is OutputMode.quiet
+            else SafeText.const("list strategies with decoy list strategies."),
+            context=error_context(known=[operands.owned(n) for n in sorted(listings)]),
+        )
         raise typer.Exit(code=EXIT_INPUT)
 
     summary = listing.summary
@@ -387,17 +385,19 @@ def _providers_inspect(
     registry = get_default_registry()
 
     if not registry.has(name):
-        known = sorted(registry.known_providers())
-        if state.mode is not OutputMode.quiet:
-            from decoy_engine.safe_output import SafeText
+        from decoy_engine.safe_output import SafeText
 
-            emit_error(
-                state,
-                "show provider",
-                SafeText.const("unknown provider"),
-                hint=SafeText.const("list providers with decoy list providers."),
-                context=error_context(known=[operands.owned(n) for n in known]),
-            )
+        emit_error(
+            state,
+            "show provider",
+            SafeText.const("unknown provider"),
+            hint=None
+            if state.mode is OutputMode.quiet
+            else SafeText.const("list providers with decoy list providers."),
+            context=error_context(
+                known=[operands.owned(n) for n in sorted(registry.known_providers())]
+            ),
+        )
         raise typer.Exit(code=EXIT_INPUT)
 
     cap = registry.get_capabilities(name)
