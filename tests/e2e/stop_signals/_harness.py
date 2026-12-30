@@ -108,6 +108,8 @@ class Cli:
         in_children: Sequence[dict] = (),
         ignore: Sequence[int] = (),
         terminal: int | None = None,
+        stdout: int | None = None,
+        closed: int | None = None,
     ) -> None:
         channel = project.root / "home"
         self.ready, self.release = channel / "ready", channel / "release"
@@ -129,13 +131,17 @@ class Cli:
             # A test runner may itself run with SIGINT or SIGHUP ignored, which a child inherits.
             for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
                 signal.signal(signum, signal.SIG_IGN if signum in ignore else signal.SIG_DFL)
+            if closed is not None:
+                os.close(closed)
 
         streams = (
             {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE}
             if terminal is None
             else {"stdin": terminal, "stdout": terminal, "stderr": terminal}
         )
-        if args[0] == "run":
+        if stdout is not None:
+            streams["stdout"] = stdout
+        if args[0] in ("run",):
             args = [*args, "--no-native"]  # the nodes carry no native companion
         self.proc = subprocess.Popen(
             [sys.executable, str(CHILD), json.dumps(spec), *args],

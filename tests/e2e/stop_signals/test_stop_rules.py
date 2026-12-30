@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import signal
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -203,3 +205,43 @@ def test_the_exit_follows_the_first_signal_whatever_the_code_made_of_it(
     running.signal(signum)
 
     assert running.wait() == code, running.err
+
+
+def test_a_report_nobody_reads_can_still_be_ended(project, cli) -> None:
+    """The first signal cleans up. The second ends a process blocked on a full pipe."""
+    reader, writer = os.pipe()
+    os.set_blocking(writer, False)
+    with contextlib.suppress(BlockingIOError):
+        while True:
+            os.write(writer, b"x" * 65536)
+    os.set_blocking(writer, True)
+    try:
+        args = ["run", "p", "--json", "--duckdb-source", project.duckdb()]
+        running = cli(args, [SNAPSHOT], stdout=writer)
+        running.held("snapshot")
+        running.signal(signal.SIGTERM)
+        deadline = time.monotonic() + 60
+        while running.proc.poll() is None:
+            assert time.monotonic() < deadline, "the process could not be ended"
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                running.proc.wait(timeout=0.5)
+            if not project.scratch():  # the clean-up is over: the report is what blocks
+                running.signal(signal.SIGTERM)
+    finally:
+        os.close(reader)
+        os.close(writer)
+
+    assert running.proc.returncode == -signal.SIGTERM
+    assert project.scratch() == []
+
+
+@pytest.mark.parametrize("closed", [1, 2], ids=["stdout", "stderr"])
+def test_a_stream_closed_before_the_start_keeps_the_exit_of_the_signal(
+    project, cli, closed
+) -> None:
+    running = cli(["run", "p", "--json"], [WRITTEN], closed=closed)
+    running.held("written")
+
+    running.signal(signal.SIGTERM)
+
+    assert running.proc.wait(timeout=120) == 143
