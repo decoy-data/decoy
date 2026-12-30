@@ -12,7 +12,13 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from decoy._safe_messages import atomic_write_text, joined, label_of, name_text
+from decoy._safe_messages import (
+    atomic_write_text,
+    file_name_text,
+    joined,
+    label_of,
+    name_text,
+)
 from decoy._safe_slots import count_slot, path_slot
 
 if TYPE_CHECKING:
@@ -409,5 +415,25 @@ def preset_columns_kept(*, suspect: bool) -> SafeText:
         SafeText.const(
             "the columns are the preset's, not your file's: pass --has-header if row 1 of the "
             "file holds the column names."
+        )
+    )
+
+
+def extra_source_ignored(path: Path, position: int) -> SafeText:
+    """A file the preset does not use: by name where the display rule shows it, else by its
+    position among the files given."""
+    from decoy_engine.safe_output import SafeText
+
+    shown = file_name_text(path)
+    if shown is None:
+        return _typed(
+            SafeText.literal_template(
+                "the preset writes one table: file {n} that you gave is not used.",
+                counts={"n": count_slot(position)},
+            )
+        )
+    return _typed(
+        SafeText.literal_template(
+            "the preset writes one table: {file} is not used.", texts={"file": shown}
         )
     )

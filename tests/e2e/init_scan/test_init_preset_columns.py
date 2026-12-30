@@ -238,10 +238,12 @@ def test_generate_names_a_column_through_the_display_rule() -> None:
 
 
 @pytest.mark.parametrize(
-    "name", ["u:qamarkpw@host.csv", "postgres:qamarkpw@h", "qamarkpw\x1b[31m.csv"]
+    "name",
+    ["u:qamarkpw@host.csv", "d/u:qamarkpw@host.csv", "postgres:qamarkpw@h", "qamarkpw\x1b[31m.csv"],
 )
 def test_the_unused_file_warning_shows_no_password_and_no_control_character(name: str) -> None:
     _csv("a.csv", "email", "qamark@example.invalid")
+    Path(name).parent.mkdir(exist_ok=True)
     _csv(name, "email", "qamark@example.invalid")
     result = _invoke("init", "a.csv", name, "--preset", "minimal", "-o", "p.yaml", "--yes")
     assert "qamarkpw" not in result.output and "\x1b" not in result.output

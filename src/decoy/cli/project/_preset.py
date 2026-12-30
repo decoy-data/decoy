@@ -15,7 +15,7 @@ from decoy.cli._sources import (
     scan_refusal_fields,
 )
 from decoy.cli.exit_codes import EXIT_RUNTIME
-from decoy.cli.io import LayoutWarning, shown_path
+from decoy.cli.io import LayoutWarning
 from decoy.cli.project import _init_text
 from decoy.cli.project._columns import UnsafeNameError, render_scaffold
 from decoy.cli.project._common import refuse
@@ -78,9 +78,9 @@ def columns_from_file(
 
 def extra_sources(sources: Sequence[Path]) -> tuple[LayoutWarning, ...]:
     """A preset writes one table, so every file after the first is named as not used."""
-    text = "the preset writes one table: {} is not used."
     return tuple(
-        LayoutWarning(EXTRA_SOURCE_IGNORED, text.format(shown_path(path))) for path in sources[1:]
+        LayoutWarning(EXTRA_SOURCE_IGNORED, render(_init_text.extra_source_ignored(path, position)))
+        for position, path in enumerate(sources[1:], start=2)
     )
 
 
