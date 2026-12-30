@@ -448,3 +448,22 @@ def test_a_database_path_that_cannot_be_resolved_is_refused_by_the_run(
     assert _json.loads((tmp_path / "r.json").read_text())["exit_code"] == EXIT_INPUT
     assert onto.exit_code != 0
     assert good.read_bytes() == before
+
+
+@pytest.mark.parametrize("parent", ["loop", "nowhere"])
+def test_a_path_through_a_broken_link_never_ends_at_a_sibling(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, parent: str
+):
+    """`loop/../in.duckdb` cannot be opened, so the database beside the link is not taken."""
+    monkeypatch.chdir(tmp_path)
+    _make_duckdb(tmp_path / "in.duckdb")
+    config = _config(tmp_path, {})
+    (tmp_path / "loop").symlink_to(tmp_path / "loop")
+
+    result = runner.invoke(
+        app, ["run", str(config), "--duckdb-source", f"people={parent}/../in.duckdb", "--json"]
+    )
+
+    assert result.exit_code == EXIT_INPUT, result.output
+    assert "--duckdb-source" in _json.loads(result.stdout)["error"]
+    assert not (tmp_path / "out.csv").exists()

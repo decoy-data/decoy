@@ -372,30 +372,56 @@ def test_check_output_enforce_exits_findings_on_failure(leaky_config: Path, tmp_
 
 
 @pytest.mark.parametrize(
-    ("project_run", "pointer", "said"),
-    [(False, True, "written"), (True, True, "withheld"), (True, False, "withheld")],
-    ids=["fixed-folder", "run-folder", "run-folder-without-pointer"],
+    ("project_run", "pointer", "resident", "said"),
+    [
+        (False, True, False, "written"),
+        (True, True, False, "withheld"),
+        (True, True, True, "withheld"),
+        (True, False, False, "withheld"),
+        # A resident table of a host without the pointer is in place before the check settles.
+        (True, False, True, "written"),
+    ],
+    ids=["fixed-folder", "run-folder", "resident", "no-pointer", "no-pointer-resident"],
 )
 def test_check_output_enforce_says_whether_the_output_was_written(
-    leaky_config: Path, tmp_path: Path, monkeypatch, project_run: bool, pointer: bool, said: str
+    leaky_config: Path,
+    tmp_path: Path,
+    monkeypatch,
+    project_run: bool,
+    pointer: bool,
+    resident: bool,
+    said: str,
 ):
     monkeypatch.chdir(tmp_path)
     if not pointer:  # as on a host without the engine's `LATEST` swap: the files are staged
         monkeypatch.setattr("decoy.cli.io._pointer._pointer_supported", lambda: False)
+    cfg = yaml.safe_load(leaky_config.read_text())
+    if resident:  # the post-scan report needs whole tables, so none is streamed
+        cfg["post_scan"] = {"integrity": True}
     if project_run:
         assert runner.invoke(app, ["project", "new", "."]).exit_code == 0
         folder = tmp_path / "pipelines" / "p"
         folder.mkdir(parents=True)
-        cfg = yaml.safe_load(leaky_config.read_text())
         cfg["targets"]["t"]["path"] = "lout.csv"
         (folder / "pipeline.yaml").write_text(yaml.dump(cfg))
+    else:
+        leaky_config.write_text(yaml.dump(cfg))
     name = "p" if project_run else str(leaky_config)
+    run = ["run", name, "--check-output-enforce"]
+    left = not (project_run and said == "withheld")
 
-    result = runner.invoke(app, ["run", name, "--check-output-enforce"])
+    shown = runner.invoke(app, run)
 
-    assert result.exit_code == EXIT_FINDINGS, result.output
-    assert f"outputs were {said}" in " ".join(result.output.split())
-    assert bool(list(tmp_path.rglob("lout.csv"))) is not project_run
+    assert shown.exit_code == EXIT_FINDINGS, shown.output
+    assert f"outputs were {said}" in " ".join(shown.output.split())
+    assert bool(list(tmp_path.rglob("lout.csv"))) is left
+
+    document = runner.invoke(app, [*run, "--json", "--result", "r.json"])
+
+    assert document.exit_code == EXIT_FINDINGS, document.output
+    state = "delivered" if said == "written" else "withheld"
+    for result in (_json.loads(document.stdout)["result"], _json.loads(Path("r.json").read_text())):
+        assert [t["delivery"]["state"] for t in result["tables"]] == [state]
 
 
 def test_check_output_enforce_exits_zero_when_all_pass(clean_config: Path, tmp_path: Path):
