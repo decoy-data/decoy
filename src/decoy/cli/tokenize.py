@@ -109,21 +109,6 @@ See also: decoy detokenize, decoy run, decoy explain tokenize.
 DETOKENIZE_EPILOG = vault_text.DETOKENIZE_EPILOG
 
 
-def _undo(layout, ok: bool, token_vault, committed: bool) -> None:
-    """End a `tokenize` run, whole: a first stop signal waits for it.
-
-    `LocalTokenVault(create=True)` writes the file and schema up front, so a run that fails
-    before commit leaves an empty vault. `discard_unwritten` removes it under the writer lock, and
-    only when this run created it and never committed; a re-run's vault is kept."""
-    with stop_signals.deferred():
-        if layout is not None and not ok:
-            layout.abandon()
-        if token_vault is not None:
-            if token_vault.created and not committed:
-                token_vault.discard_unwritten()
-            token_vault.close()
-
-
 def tokenize(
     config: str = pipeline_argument(
         help="Path or name of the pipeline file (.yaml or .decoy) with tokenize columns.",
@@ -385,7 +370,15 @@ def tokenize(
         _emit_error(vault_text.tokenize_failed(exc, committed=committed))
         raise typer.Exit(code=EXIT_RUNTIME) from exc
     finally:
-        _undo(layout, ok, token_vault, committed)
+        with stop_signals.deferred():  # a first stop waits for the whole undo
+            if layout is not None and not ok:
+                layout.abandon()
+            # The vault file is made up front; `discard_unwritten` removes only one that this run
+            # made and never committed.
+            if token_vault is not None and token_vault.created and not committed:
+                token_vault.discard_unwritten()
+            if token_vault is not None:
+                token_vault.close()
 
     if layout is not None and sink is not None and sink.mode == "in_place":
         for item in layout.commit_latest():  # a strict delivery moved `LATEST` itself
