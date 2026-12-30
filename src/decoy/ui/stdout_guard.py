@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterator
 from typing import BinaryIO, TextIO
 
 from decoy._safe_messages import fallback_text
+from decoy.ui import stop_signals
 from decoy.ui.output import emit_crash_text
 
 _LOST = fallback_text("could not write to standard output.")
@@ -180,6 +181,7 @@ def reported(*, lost_exit: int, keep_exit: Callable[[], int]) -> Iterator[None]:
         raise
     finally:
         interrupted = isinstance(ending, SystemExit) and ending.code == keep_exit()
+        stop_signals.forget()  # used: `keep_exit` was the last to need it
         lost = _finish(guard)
         if interrupted:
             _drop_dead_stderr()

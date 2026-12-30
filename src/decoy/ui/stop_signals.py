@@ -30,6 +30,8 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from functools import partial
 from types import FrameType
 
+from decoy import _atomic
+
 # The second further Ctrl-C ends the process without waiting.
 _FORCING_CTRL_C = 2
 
@@ -43,6 +45,13 @@ _reports: list[Callable[[], object]] | None = None  # what `handled` writes at i
 def received() -> int | None:
     """The first stop signal this process got, or None."""
     return _received
+
+
+def forget() -> None:
+    """The process run is over and its exit decided, so a caller that catches the `SystemExit`
+    carries no stop into a later call."""
+    global _received
+    _received = None
 
 
 def raise_if_stopped() -> None:
@@ -135,13 +144,14 @@ def handled() -> Iterator[None]:
     replaced = {s: h for s, h in _defaults().items() if signal.getsignal(s) == h}
     for signum in replaced:
         signal.signal(signum, _on_signal)
+    hold, _atomic.uninterrupted = _atomic.uninterrupted, deferred
     try:
         yield
     except BaseException:
         if _received is None:
             raise
     finally:
-        _reports = None
+        _reports, _atomic.uninterrupted = None, hold
         for signum, handler in replaced.items():
             stopped = _received is not None
             signal.signal(signum, signal.SIG_DFL if stopped else handler)  # type: ignore[arg-type]

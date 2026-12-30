@@ -269,6 +269,10 @@ def _final_bits(tmp: str, existing: os.stat_result | None, private: bool, create
     return copied
 
 
+# A first stop signal waits for the body; the process entry sets it (`ui.stop_signals.deferred`).
+uninterrupted: Callable[[], contextlib.AbstractContextManager[object]] = contextlib.nullcontext
+
+
 def _publish(tmp: str, real: Path, bits: int, mode: WriteMode) -> bool:
     """Fsync the data while still owner-only, apply the mode, and move the temp into place.
     Returns False only for `CREATE_ONCE` when the target already exists."""

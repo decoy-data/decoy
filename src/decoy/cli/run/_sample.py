@@ -42,6 +42,7 @@ from decoy.cli.io import (
 )
 from decoy.cli.run import _deliver
 from decoy.cli.run._context import RunContext, UsageRefusal
+from decoy.ui import stop_signals
 from decoy.ui.output import OutputMode
 from decoy.ui.theme import warn
 
@@ -145,8 +146,9 @@ def open_scratch(ctx: RunContext, scopes: contextlib.ExitStack) -> None:
 def discard_scratch(ctx: RunContext) -> None:
     """Delete this run's scratch folder, best effort; a no-op when none was taken."""
     if ctx._sample_library is not None and ctx._scratch is not None:
-        report = ctx._sample_library.delete_scratch(ctx._scratch)
-        ctx._scratch = None
+        with stop_signals.deferred():  # a delete cut half way is not run again
+            report = ctx._sample_library.delete_scratch(ctx._scratch)
+            ctx._scratch = None
         if report.skipped:
             if ctx.state.mode is not OutputMode.quiet:
                 ctx.state.err_console.print(

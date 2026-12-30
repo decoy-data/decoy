@@ -174,7 +174,7 @@ def execute(ctx: RunContext) -> None:
     finally:
         with stop_signals.deferred():
             _deliver.release_target(ctx)
-        _deliver.show_cleanup(ctx)
+        stop_signals.report_last(partial(_deliver.show_cleanup, ctx))  # stderr may block
 
 
 def _note_leftover_scratch(ctx: RunContext) -> None:

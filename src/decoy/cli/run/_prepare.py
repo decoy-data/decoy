@@ -4,6 +4,8 @@ vault writer, before any row is masked."""
 from __future__ import annotations
 
 import contextlib
+import errno
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -382,13 +384,23 @@ def _admit(ctx: RunContext, scopes: contextlib.ExitStack) -> AdmittedRun:
     return AdmittedRun(flags, key_provider, scopes)
 
 
+# The errnos of a filesystem that has no directory locks, as the engine reads a failed `flock`.
+_NO_LOCKS = frozenset({errno.ENOLCK, errno.ENOSYS, errno.ENOTSUP, errno.EOPNOTSUPP, errno.EINVAL})
+
+
 def _snapshot_folder(scopes: contextlib.ExitStack) -> Path:
     """The private folder of the `--duckdb-source` snapshots, removed when the run's scopes end.
 
     It is engine scratch, so what a killed run leaves is counted like the engine's own."""
     from decoy_engine.fileaccess import stage_child, stage_scratch
 
-    return stage_child(scopes.enter_context(stage_scratch(win32_stand_in=True)), "duckdb")
+    try:
+        return stage_child(scopes.enter_context(stage_scratch(win32_stand_in=True)), "duckdb")
+    except OSError as exc:
+        if exc.errno not in _NO_LOCKS:
+            raise
+    # No directory locks here: a private folder outside the count, gone when the scopes end.
+    return Path(scopes.enter_context(tempfile.TemporaryDirectory(prefix="decoy-duckdb-")))
 
 
 def _stage_and_load(ctx: RunContext, admitted: AdmittedRun) -> None:

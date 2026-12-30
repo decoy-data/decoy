@@ -459,7 +459,8 @@ def finish(ctx: RunContext, document: Document, payload: dict | None = None) -> 
     """Write the envelope, then end the run with the document's exit integer when it is not 0.
 
     Every exit of `decoy run` that has a document comes through here, so the integer in the
-    document is the integer of the process.
+    document is the integer of the process. A stop that a library swallowed is the exception:
+    the document says how the run ended, and the process exits by the signal.
     """
     emit(ctx, document, payload)
     if document.exit_code != 0:

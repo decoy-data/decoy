@@ -617,10 +617,11 @@ def _run(
                 if outcome.committed:
                     raise  # nothing to undo; the cleanup below still runs
                 try:
-                    stuck, left = _atomic._rollback(ledger)
-                    if began and not (stuck or left):
-                        with contextlib.suppress(OSError, AtomicWriteError):
-                            journal.retire()  # type: ignore[union-attr]
+                    with _atomic.uninterrupted():
+                        stuck, left = _atomic._rollback(ledger)
+                        if began and not (stuck or left):
+                            with contextlib.suppress(OSError, AtomicWriteError):
+                                journal.retire()  # type: ignore[union-attr]
                 except BaseException as second:
                     # A second interrupt: the first fault's text can name a path, so it is
                     # not chained onto the one that propagates.
@@ -647,13 +648,7 @@ def _run(
             durable = True
         except AtomicWriteError as exc:
             sync_failed = exc
-    kept, interrupted = _settle(ledger, outcome.committed and durable)
-    for tmp, _created in staged:
-        try:
-            _unlink_quietly(tmp)
-        except BaseException as exc:
-            if interrupted is None:
-                interrupted = exc
+    kept, interrupted = _settle(ledger, outcome.committed and durable, staged)
     if interrupted is not None:
         interrupted.__context__ = None
         raise interrupted
@@ -733,7 +728,7 @@ def _link_backup(entry: _atomic._Entry, backup: Path | None) -> None:
 
 
 def _settle(
-    ledger: Sequence[_atomic._Entry], committed: bool
+    ledger: Sequence[_atomic._Entry], committed: bool, staged: Sequence[tuple[str, int]]
 ) -> tuple[list[str], BaseException | None]:
     """The one cleanup decision, the same for every outcome and every `BaseException`.
 
@@ -743,31 +738,39 @@ def _settle(
     nothing the target lacks). That identity is checked here, not trusted from the rollback.
     Anything else is a value-bearing old file: it stays and its name is returned, and so is a
     backup whose delete failed. Each entry runs under its own `try`: an interrupt in one never
-    stops the others, and the first one is returned for the caller to re-raise.
+    stops the others, and the first one is returned for the caller to re-raise. Every temp goes
+    after the backups, and a first stop signal waits for all of it.
     """
     kept: list[str] = []
     interrupted: BaseException | None = None
-    for entry in ledger:
-        backup = entry.backup
-        if entry.stage < _atomic._Stage.LINKED or backup is None:
-            continue
-        try:
-            if (
-                committed
-                or entry.stage is _atomic._Stage.RESTORED
-                or _atomic._same_file(backup, entry.real)
-            ):
-                try:
-                    os.unlink(backup)
-                except FileNotFoundError:
-                    pass
-                except OSError:
+    with _atomic.uninterrupted():
+        for entry in ledger:
+            backup = entry.backup
+            if entry.stage < _atomic._Stage.LINKED or backup is None:
+                continue
+            try:
+                if (
+                    committed
+                    or entry.stage is _atomic._Stage.RESTORED
+                    or _atomic._same_file(backup, entry.real)
+                ):
+                    try:
+                        os.unlink(backup)
+                    except FileNotFoundError:
+                        pass
+                    except OSError:
+                        kept.append(backup)
+                else:
                     kept.append(backup)
-            else:
-                kept.append(backup)
-            entry.stage = _atomic._Stage.SETTLED
-        except BaseException as exc:
-            kept.append(backup)  # unknown whether it went: report it rather than lose it
-            if interrupted is None:
-                interrupted = exc
+                entry.stage = _atomic._Stage.SETTLED
+            except BaseException as exc:
+                kept.append(backup)  # unknown whether it went: report it rather than lose it
+                if interrupted is None:
+                    interrupted = exc
+        for tmp, _created in staged:
+            try:
+                _unlink_quietly(tmp)
+            except BaseException as exc:
+                if interrupted is None:
+                    interrupted = exc
     return kept, interrupted

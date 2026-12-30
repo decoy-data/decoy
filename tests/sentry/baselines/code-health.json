@@ -176,7 +176,7 @@
   },
   "src/decoy/cli/tokenize.py::tokenize::lines": {
    "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
-   "max": 308
+   "max": 297
   },
   "src/decoy/cli/topics/_catalog.py::build_topics::lines": {
    "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",

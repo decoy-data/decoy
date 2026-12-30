@@ -468,6 +468,12 @@ reads does not have to hold it. A signal that is ignored when Decoy starts, as u
 ignored. A long step inside a native library finishes before Decoy can stop, so a container stop
 with a short grace period can still kill the process.
 
+A command that goes on after a swallowed interrupt takes no notice of another SIGTERM or SIGHUP
+until it ends. To end it at once, press Ctrl-C two more times, or use `kill -9`. A stop that
+arrives while the engine removes its own working files, inside a step that is still running, can
+leave them behind: a scratch folder that `decoy doctor` counts, or, for `decoy subset`, a staging
+folder beside the output.
+
 A process that is killed (`kill -9`, a crash, the machine losing power or running out of memory)
 cannot clean up. It can leave a private scratch folder in your temp folder. The folder may hold
 source data, so treat it like the source files.
