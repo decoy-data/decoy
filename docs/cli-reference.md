@@ -1679,7 +1679,7 @@ $ decoy report show [OPTIONS] EVIDENCE_FILE
 
 **Options**:
 
-* `--format TEXT`: Format of the --output report: &#x27;html&#x27; (default) or &#x27;markdown&#x27;. Without --output it has no effect: a terminal summary is printed.
+* `--format TEXT`: Format of the --output report: &#x27;html&#x27; (default) or &#x27;markdown&#x27;. Without --output it has no effect.
 * `-o, --output PATH`: Write the report to this file path: HTML, or what --format says.
 * `--json`: Emit the evidence manifest as JSON.
 * `-q, --quiet`: Suppress stdout. Errors still go to stderr.

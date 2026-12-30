@@ -58,7 +58,7 @@ def _show(
         "--format",
         help=(
             "Format of the --output report: 'html' (default) or 'markdown'. "
-            "Without --output it has no effect: a terminal summary is printed."
+            "Without --output it has no effect."
         ),
     ),
     out: Path | None = typer.Option(
