@@ -390,12 +390,17 @@ def test_the_entries_are_decided_once_for_every_place(details: tuple, shown: lis
         assert "999" not in text
 
 
-def test_an_entry_for_a_table_the_manifest_does_not_list_says_its_place() -> None:
+UNLISTED = "a table that is not listed"
+
+
+def test_a_place_the_manifest_does_not_list_is_never_read_as_a_table() -> None:
+    """The one table is named like a place label; the entry speaks of a second place."""
     from decoy.cli.report._markdown import render_markdown
 
-    text = render_markdown(_manifest({"at": 6, "rows": 2}))
-    assert "2 rows of table table 7 were set aside" not in text
-    assert "2 rows of table 7 were set aside and are not in the output." in text, text
+    text = render_markdown(_manifest({"at": 1, "rows": 7}, tables=("table 2",)))
+    assert _count_rows(text) == [["table 2", "2", "0"], [UNLISTED, "", "7"]], text
+    said = [line for line in text.splitlines() if "set aside and" in line]
+    assert said == [f"7 rows of {UNLISTED} were set aside and are not in the output."], text
 
 
 @pytest.mark.parametrize("rows", [0, -1, True, 1.0])
@@ -404,3 +409,32 @@ def test_the_writer_refuses_a_count_that_is_no_row_count(rows: object) -> None:
 
     with pytest.raises(ValueError):
         quarantine_warning(["a"], "a", rows)  # type: ignore[arg-type]
+
+
+COUNTED = {"code": "rows_quarantined", "table": "t", "column": None, "count": 1}
+
+
+@pytest.mark.parametrize("delivers", [True, False], ids=["delivered", "nothing-delivered"])
+def test_the_run_result_counts_the_rows_among_its_warnings(
+    monkeypatch: pytest.MonkeyPatch, delivers: bool
+) -> None:
+    from unittest import mock
+
+    from decoy_engine.publication import LocalPointerStore
+
+    _project(monkeypatch, ONE_BAD, pointer=True)
+    args = ["run", "p", "--json", "--result", "r.json"]
+    if delivers:
+        result = runner.invoke(app, args)
+    else:
+        with mock.patch.object(LocalPointerStore, "replace_if", lambda *_a: "conflict"):
+            result = runner.invoke(app, args)
+
+    assert result.exit_code == (0 if delivers else 3), result.output
+    document = json.loads(result.stdout[result.stdout.index("{") :])
+    # A run that ends in an error is restricted: its result names no table.
+    counted = COUNTED if delivers else {**COUNTED, "table": None}
+    assert counted in document["result"]["warnings"], document["result"]["warnings"]
+    assert counted in json.loads(Path("r.json").read_text(encoding="utf-8"))["warnings"]
+    if not delivers:
+        assert document["code"] and document["quarantine"] == [{"table": "t", "rows": 1}]
