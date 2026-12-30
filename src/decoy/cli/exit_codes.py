@@ -38,6 +38,8 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any, cast
 
+from decoy.ui import stop_signals
+
 EXIT_OK: int = 0
 """Command succeeded. The default exit code for a clean run; matches POSIX
 convention. `typer.Exit()` with no argument also exits 0."""
@@ -118,9 +120,18 @@ Reserved: no path reaches it until best-effort delivery ships. Distinct from EXI
 script can tell a partial delivery from a crash. Ranks between EXIT_INPUT and EXIT_FINDINGS in
 `decoy ci` precedence."""
 
-# Status Typer returns for Ctrl-C (128 plus SIGINT). Private: a public `EXIT_` name in `__all__`
-# would join the `decoy ci` taxonomy, and 130 must not.
+# Status of a run that was stopped: 128 plus the signal, for Ctrl-C (SIGINT), SIGHUP and SIGTERM.
+# Private: a public `EXIT_` name in `__all__` would join the `decoy ci` taxonomy, and these must not.
 _EXIT_INTERRUPTED = 130
+_EXIT_HANGUP = 129
+_EXIT_TERMINATED = 143
+
+
+def interrupted_exit() -> int:
+    """The exit of a stopped process: by the signal it got, else Ctrl-C's."""
+    signum = stop_signals.received()
+    return _EXIT_INTERRUPTED if signum is None else 128 + signum
+
 
 # What the top-level crash handler exits with for an exception no command caught.
 _EXIT_CRASH = EXIT_RUNTIME
@@ -143,7 +154,8 @@ PRECEDENCE: tuple[int, ...] = (
 # `--check-output-enforce` exits read it now; the remaining early refusals move to it later. The
 # key is the engine's `(status, failure category)`. Read-only; a test patches the module name.
 # `(failed, parameter)` is EXIT_USAGE: a bad `--master-key` or `--key-label` is a wrong command
-# line, the same code Click gives a usage error. Ctrl-C is 130, the status Typer returns today.
+# line, the same code Click gives a usage error. Ctrl-C is 130, the status Typer returns today;
+# `run_exit_map` gives the status of the other stop signals.
 RUN_EXIT_MAP: Mapping[tuple[str, str | None], int] = MappingProxyType(
     {
         ("succeeded", None): EXIT_OK,
@@ -156,6 +168,11 @@ RUN_EXIT_MAP: Mapping[tuple[str, str | None], int] = MappingProxyType(
         ("cancelled", "cancelled"): _EXIT_INTERRUPTED,
     }
 )
+
+
+def run_exit_map() -> Mapping[tuple[str, str | None], int]:
+    """`RUN_EXIT_MAP`, with a cancelled run exiting by the signal that cancelled it."""
+    return {**RUN_EXIT_MAP, ("cancelled", "cancelled"): interrupted_exit()}
 
 
 def parameter_is_input(source: object) -> bool:
@@ -184,7 +201,7 @@ def run_exit_code(category: str | None = None, *, blocking_failed: bool = False)
         delivery_mode="in_place",
         delivery_outcome="nothing",
         blocking_failed=blocking_failed,
-        exit_map=RUN_EXIT_MAP,
+        exit_map=run_exit_map(),
     ).exit_code
 
 
@@ -241,7 +258,7 @@ def exit_code_for(exc: BaseException) -> int:
     a blocking post-scan finding (`PostScanBlockedError`) is 4 and an existing vault (`vault_exists`) is 1;
     a model that cannot load (`ModelUnavailableError`), a route that refuses a model post-scan
     (`PostScanRouteError`) and a stream the job cannot take (`runtime.streaming_unavailable`) are 1;
-    Ctrl-C is 130; everything else, an `OSError` on a config read included, is 3.
+    a stopped run is 130, 129 or 143; else (an `OSError` on a config read included) 3.
 
     The engine and CLI exception types are imported here, not at module level: the CI modules
     and `ui.output` import this file and must not load the engine.
@@ -250,7 +267,7 @@ def exit_code_for(exc: BaseException) -> int:
     `tests/unit/test_exit_code_for.py` holds it to a table recorded before they did.
     """
     if isinstance(exc, KeyboardInterrupt):
-        return _EXIT_INTERRUPTED
+        return interrupted_exit()
 
     from decoy._config_file import ConfigFileError
     from decoy.cli.gate import PreRunCheckError, capacity_codes

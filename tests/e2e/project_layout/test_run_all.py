@@ -3,7 +3,7 @@ runs every pipeline in its own process.
 
 `--all` starts one child per pipeline (`python -c <entry point> --project ROOT run YAML --json ...`), so
 engine state, logging and memory limits never carry from one pipeline to the next, and each
-child's exit code keeps its single-run meaning. A process spy sits on `subprocess.run`: it
+child's exit code keeps its single-run meaning. A process spy sits on `run_child`: it
 records every child command line and either lets the child really run or answers with a made-up
 exit code and output, so the summary rules are tested without paying for a process per cell.
 """
@@ -25,13 +25,14 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy.cli import usage
+from decoy.cli.project import _run_all as run_all_module
 from decoy.cli.run import _flow
 from decoy.cli.run import run as run_command
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
 MARKER = "kind: decoy-project/v1\n"
-REAL_RUN = subprocess.run
+REAL_RUN = run_all_module.run_child
 # The summary exit code is the first of these that any child produced.
 PRIORITY = (5, 3, 2, 1, 6, 4, 7, 0)
 MASTER_KEY = "ab" * 32
@@ -126,7 +127,7 @@ def _spy(
     spawn_fails: set[str] = frozenset(),
 ) -> Spy:
     spy = Spy(answers, spawn_fails)
-    monkeypatch.setattr(subprocess, "run", spy)
+    monkeypatch.setattr(run_all_module, "run_child", spy)
     return spy
 
 
@@ -304,7 +305,7 @@ def test_ctrl_c_during_the_fan_out_exits_130(tmp_path, monkeypatch) -> None:
             raise KeyboardInterrupt
         return subprocess.CompletedProcess(cmd, 0, stdout=_ok(started[-1]), stderr="")
 
-    monkeypatch.setattr(subprocess, "run", interrupting_spy)
+    monkeypatch.setattr(run_all_module, "run_child", interrupting_spy)
     result = _run_all(root)
     assert result.exit_code == 130, result.output
     assert started == ["alpha", "beta"]
@@ -535,7 +536,7 @@ def test_json_stdout_is_one_document_even_with_child_output(tmp_path, monkeypatc
 def test_the_fan_out_lives_in_the_project_package_and_spawns_processes() -> None:
     text = FAN_OUT.read_text(encoding="utf-8")
     assert "decoy.cli.run" not in text
-    assert "subprocess.run" in text
+    assert "run_child(" in text
 
 
 @pytest.mark.parametrize("path_mode", ["unset", "dot", "project-root"])

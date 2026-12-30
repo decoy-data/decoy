@@ -4,6 +4,7 @@ vault writer, before any row is masked."""
 from __future__ import annotations
 
 import contextlib
+import errno
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -334,6 +335,7 @@ class AdmittedRun:
 
     flags: tuple[Any, ...]
     key_provider: Any
+    scopes: contextlib.ExitStack
 
 
 def _admit(ctx: RunContext, scopes: contextlib.ExitStack) -> AdmittedRun:
@@ -378,7 +380,26 @@ def _admit(ctx: RunContext, scopes: contextlib.ExitStack) -> AdmittedRun:
         check_endpoints_before_admit(validated)
         key_provider = scopes.enter_context(_mask_secret.admitted_key_provider(validated))
     ctx.key_provider = key_provider
-    return AdmittedRun(flags, key_provider)
+    return AdmittedRun(flags, key_provider, scopes)
+
+
+# The errnos of a filesystem that has no directory locks, as the engine reads a failed `flock`.
+_NO_LOCKS = frozenset({errno.ENOLCK, errno.ENOSYS, errno.ENOTSUP, errno.EOPNOTSUPP, errno.EINVAL})
+
+
+def _snapshot_folder(scopes: contextlib.ExitStack) -> Path:
+    """The private folder of the `--duckdb-source` snapshots, removed when the run's scopes end.
+
+    It is engine scratch, so what a killed run leaves is counted like the engine's own."""
+    from decoy_engine.fileaccess import protected_scratch_dir, stage_child, stage_scratch
+
+    try:
+        return stage_child(scopes.enter_context(stage_scratch(win32_stand_in=True)), "duckdb")
+    except OSError as exc:
+        if exc.errno not in _NO_LOCKS:
+            raise
+    # No directory locks here: a private folder outside the count, gone when the scopes end.
+    return scopes.enter_context(protected_scratch_dir(prefix="decoy-duckdb-"))
 
 
 def _stage_and_load(ctx: RunContext, admitted: AdmittedRun) -> None:
@@ -406,13 +427,11 @@ def _stage_and_load(ctx: RunContext, admitted: AdmittedRun) -> None:
         )
         check_declared_before_acquire(_probe, _flags, ctx.config.parent)
         preflight_detectors(_probe)  # a model that cannot load refuses before any relation is read
-        import tempfile
-
-        ctx._duckdb_tmpdir = Path(tempfile.mkdtemp(prefix="decoy-duckdb-"))
+        snapshots = _snapshot_folder(admitted.scopes)
         # The databases resolve once, in `output_placement`, so the gate and the read agree.
         for _flag, _db in zip(_flags, output_placement(ctx).inputs, strict=True):
             _tbl = _flag.table
-            _parquet = acquire_relation(_db, _tbl, ctx._duckdb_tmpdir)
+            _parquet = acquire_relation(_db, _tbl, snapshots)
             _raw_sources[_tbl] = replaced_source(
                 _raw_sources.get(_tbl), Path(_parquet), staged=True
             )

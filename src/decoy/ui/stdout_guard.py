@@ -10,10 +10,11 @@ from __future__ import annotations
 import contextlib
 import io
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import BinaryIO, TextIO
 
 from decoy._safe_messages import fallback_text
+from decoy.ui import stop_signals
 from decoy.ui.output import emit_crash_text
 
 _LOST = fallback_text("could not write to standard output.")
@@ -138,6 +139,17 @@ def drop_stream(name: str, stream: TextIO | None) -> None:
             stream.close()
 
 
+def _drop_dead_stderr() -> None:
+    """After SIGHUP the terminal is gone, and a flush at exit that fails replaces the exit status
+    with 120. A stream that was closed before the start is absent."""
+    if sys.stderr is None:
+        return
+    try:
+        sys.stderr.flush()
+    except (OSError, ValueError):
+        drop_stream("stderr", sys.stderr)
+
+
 def _finish(guard: _Guard) -> bool:
     """Flush, take the guard off, and report a loss. True when output was lost."""
     guard.flush()
@@ -153,9 +165,10 @@ def _finish(guard: _Guard) -> bool:
 
 
 @contextlib.contextmanager
-def reported(*, lost_exit: int, keep_exit: int) -> Iterator[None]:
+def reported(*, lost_exit: int, keep_exit: Callable[[], int]) -> Iterator[None]:
     """Guard `sys.stdout` for one process run. When output was lost, the run ends with
-    `lost_exit` whatever it was about to exit with, `keep_exit` (Ctrl-C) excepted."""
+    `lost_exit` whatever it was about to exit with, the exit of a stopped run excepted
+    (`keep_exit`, read at the end because the signal says which it is)."""
     global _published
     _published = False
     guard = _Guard(sys.stdout)
@@ -167,6 +180,10 @@ def reported(*, lost_exit: int, keep_exit: int) -> Iterator[None]:
         ending = exc
         raise
     finally:
-        interrupted = isinstance(ending, SystemExit) and ending.code == keep_exit
-        if _finish(guard) and not interrupted:
+        interrupted = isinstance(ending, SystemExit) and ending.code == keep_exit()
+        stop_signals.forget()  # used: `keep_exit` was the last to need it
+        lost = _finish(guard)
+        if interrupted:
+            _drop_dead_stderr()
+        if lost and not interrupted:
             sys.exit(lost_exit)

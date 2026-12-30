@@ -430,11 +430,9 @@ def publish_local_targets(
     if len({r.parent for r in reals}) != 1:
         raise AtomicWriteError(ATOMIC_BATCH_INVALID)
 
-    def stage() -> list[tuple[str, int]]:
-        return [
-            _atomic._stage_bytes(real, t.data, t.private)
-            for t, real in zip(targets, reals, strict=True)
-        ]
+    def stage(staged: list[tuple[str, int]]) -> None:
+        for t, real in zip(targets, reals, strict=True):
+            _atomic._stage_bytes(real, t.data, t.private, staged)
 
     modes, privates = [t.mode for t in targets], [t.private for t in targets]
     kept = _run(reals, modes, privates, stage, check, None, claim_dir, BatchOutcome())
@@ -475,12 +473,10 @@ def publish_staged(
         if len({t.path for t in targets}) != len(targets):
             raise AtomicWriteError(ATOMIC_BATCH_INVALID)
 
-        def stage() -> list[tuple[str, int]]:
-            found: list[tuple[str, int]] = []
+        def stage(staged: list[tuple[str, int]]) -> None:
             for t in targets:
                 _private_file.restrict_stage(str(t.staged))  # owner-only up to the publish
-                found.append((str(t.staged), t.created))
-            return found
+                staged.append((str(t.staged), t.created))
 
         modes, privates = [t.mode for t in targets], [t.private for t in targets]
         paths = [t.path for t in targets]
@@ -553,7 +549,7 @@ def _run(
     reals: Sequence[Path],
     modes: Sequence[WriteMode],
     privates: Sequence[bool],
-    stage_files: Callable[[], list[tuple[str, int]]],
+    stage_files: Callable[[list[tuple[str, int]]], None],
     check: Callable[[list[Path]], None] | None,
     journal: BatchJournal | None,
     claim_dir: Path | None,
@@ -586,7 +582,7 @@ def _run(
                 for mode, old in zip(modes, existing, strict=True):
                     if mode is WriteMode.CREATE_ONCE and old is not None:
                         raise AtomicWriteError(ATOMIC_TARGET_EXISTS)
-                staged.extend(stage_files())
+                stage_files(staged)
                 backups = [
                     None if old is None else Path(_atomic.backup_name(real))
                     for real, old in zip(reals, existing, strict=True)
@@ -621,10 +617,11 @@ def _run(
                 if outcome.committed:
                     raise  # nothing to undo; the cleanup below still runs
                 try:
-                    stuck, left = _atomic._rollback(ledger)
-                    if began and not (stuck or left):
-                        with contextlib.suppress(OSError, AtomicWriteError):
-                            journal.retire()  # type: ignore[union-attr]
+                    with _atomic.uninterrupted():
+                        stuck, left = _atomic._rollback(ledger)
+                        if began and not (stuck or left):
+                            with contextlib.suppress(OSError, AtomicWriteError):
+                                journal.retire()  # type: ignore[union-attr]
                 except BaseException as second:
                     # A second interrupt: the first fault's text can name a path, so it is
                     # not chained onto the one that propagates.
@@ -640,24 +637,23 @@ def _run(
                     raise
     except BaseException as exc:
         pending = exc
-    # Cleanup runs outside the handler, so an interrupt in it is raised with no chained fault
-    # (the fault's text can name a path). Backups settle first, and only once the commit is
-    # durable: a journal that could come back after a crash still needs them. Every temp is
-    # still tried after an interrupt, and only the first interrupt is raised once all cleanup
-    # has run.
+    # Cleanup runs outside the handler, so an interrupt is raised with no chained fault (its text
+    # can name a path). Backups settle first, once the commit is durable: a journal that could come
+    # back after a crash needs them. Every temp is tried; the first interrupt is raised at the end.
     if outcome.committed and not durable and sync_failed is None and journal is not None:
         try:  # an interrupt cut the commit's sync short: the backups go only once it is done
             _sync_directories(journal.folder, None)
             durable = True
         except AtomicWriteError as exc:
             sync_failed = exc
-    kept, interrupted = _settle(ledger, outcome.committed and durable)
-    for tmp, _created in staged:
-        try:
-            _unlink_quietly(tmp)
-        except BaseException as exc:
-            if interrupted is None:
-                interrupted = exc
+    with _atomic.uninterrupted():  # a first stop waits: a cut unlink is not tried again
+        kept, interrupted = _settle(ledger, outcome.committed and durable)
+        for tmp, _created in staged:
+            try:
+                _unlink_quietly(tmp)
+            except BaseException as exc:
+                if interrupted is None:
+                    interrupted = exc
     if interrupted is not None:
         interrupted.__context__ = None
         raise interrupted

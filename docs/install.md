@@ -455,12 +455,33 @@ wrote it and you did not change it. A PATH line you added by hand stays; remove 
 
 ## Leftover scratch after an interrupted run
 
-A run that is killed (a crash, `kill -9`, the machine losing power) can leave a private scratch
-folder in your temp folder. The folder may hold source data, so treat it like the source files.
+A run that you stop cleans up after itself. This holds for Ctrl-C, for SIGTERM (a container stop,
+a CI cancel, `timeout`, `kill`) and for SIGHUP (a closed terminal or SSH session). A stop
+interrupts the command, which then cleans up and ends; a library that swallows the interrupt can
+let the command finish with its usual, complete output, and the exit code is 130, 143 or 129 in
+both cases. With `decoy run --all`, the running pipeline is stopped the same way and no further
+pipeline starts.
+
+A second signal does not cut the clean-up short. To end at once during the clean-up, press Ctrl-C
+two more times. When the command is over, a second signal ends the process, so output that nothing
+reads does not have to hold it. A signal that is ignored when Decoy starts, as under `nohup`, stays
+ignored. A long step inside a native library finishes before Decoy can stop, so a container stop
+with a short grace period can still kill the process.
+
+A command that goes on after a swallowed interrupt takes no notice of another SIGTERM or SIGHUP
+until it ends. To end it at once, press Ctrl-C two more times, or use `kill -9`. A stop that
+arrives while the engine removes its own working files, inside a step that is still running, can
+leave them behind: a scratch folder that `decoy doctor` counts, or, for `decoy subset`, a staging
+folder beside the output.
+
+A process that is killed (`kill -9`, a crash, the machine losing power or running out of memory)
+cannot clean up. It can leave a private scratch folder in your temp folder. The folder may hold
+source data, so treat it like the source files.
 
 `decoy doctor` shows one `scratch` row. It counts the folders that Decoy can prove no running
-process holds. `decoy run` prints one warning with the same count before it starts. Both only
-count. Neither removes anything, and a run that is still working is never counted.
+process holds, the snapshot of `decoy run --duckdb-source` included. `decoy run` prints one
+warning with the same count before it starts. Both only count. Neither removes anything, and a
+run that is still working is never counted.
 
 The temp folder decides the place: the first of `TMPDIR`, `TEMP` and `TMP` that is set, or the
 system default. Only Decoy can tell a leftover folder from
@@ -470,15 +491,29 @@ release. A temp folder that your system clears at boot clears these folders as w
 If the temp folder sits on a network file system without file locks, nothing can be proved dead,
 so nothing is counted.
 
-The count leaves these out. They sit in the same temp folder and can hold source data too:
+The count leaves these out. They can hold source data too:
 
-- The snapshot that `decoy run --duckdb-source` makes (`decoy-duckdb-...`).
-- The spool file that a `decoy.api` call makes for in-memory data (`decoy-mask-...`).
-- The engine job folders `decoy-scan-integrity-*` and `decoy-isolated-run-*`.
+- The spool file that a `decoy.api` call makes for in-memory data, in the temp folder
+  (`.decoy-mask-...`).
+- The engine job folders `decoy-scan-integrity-*` and `decoy-isolated-run-*`, in the temp folder.
 - Anything on Windows.
 
-They are private to your user (folders 0700, files 0600). Decoy cannot prove them dead, so it
-neither counts nor removes them. Remove one only when no Decoy process of your user is running.
+A killed process can also leave these in your own folders:
+
+- `.<file>.decoy-<hex>.tmp`, an unfinished output beside its target. For `decoy unmask` and
+  `decoy detokenize` it holds recovered values.
+- `_decoy_subset_stage_<hex>/`, beside the output folder of `decoy subset`. It holds rows that
+  are not masked.
+- `._decoy_delivery_slots_<hex>/` and `._decoy_publication_pending_<hex>/`, in `out/<pipeline>/`
+  or the `--out-dir` folder. They hold unpublished masked output.
+- `.decoy/scratch/sample-<id>/`, the files of `decoy run --sample`. A later command removes it
+  after 24 hours.
+
+Only your user can open them, apart from an unfinished file that was about to be published. Decoy
+cannot prove them dead, so it neither counts nor removes them. You may delete them when no Decoy
+process of your user is running.
+
+A `decoy.api` call leaves signal handling to your program.
 
 ## Install from source
 

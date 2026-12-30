@@ -631,20 +631,20 @@ def test_the_live_tree_is_clean(files: dict[str, str]) -> None:
     assert run(files) == []
 
 
-def test_the_census_is_72_watched_sinks(files: dict[str, str]) -> None:
+def test_the_census_is_71_watched_sinks(files: dict[str, str]) -> None:
     sinks = watched(collect(files))
-    assert len(sinks) == 72
+    assert len(sinks) == 71
     assert len([s for s in sinks if is_entry(s)]) == 31
     counts: dict[str, int] = {}
     for r in ROWS:
         if r.disposition != ENTRY:
             counts[r.disposition] = counts.get(r.disposition, 0) + 1
-    assert counts == {"public": 26, "private": 4, "staged": 3, "temp": 2, "read": 6}
+    assert counts == {"public": 26, "private": 4, "staged": 3, "temp": 1, "read": 6}
 
 
-def test_the_baseline_has_two_rows_with_exits() -> None:
+def test_the_baseline_has_one_row_with_an_exit() -> None:
     doc = json.loads(BASELINE_FILE.read_text(encoding="utf-8"))
-    assert len(doc["entries"]) == 2
+    assert len(doc["entries"]) == 1
     assert all(e["exit"] for e in doc["entries"].values())
     assert doc["entries"] == baseline_entries(ROWS)
 
