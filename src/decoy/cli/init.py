@@ -29,6 +29,12 @@ from decoy import _mask_secret_guidance, operands
 from decoy._atomic import ATOMIC_TARGET_EXISTS, AtomicWriteError
 from decoy._atomic_batch import LocalTarget
 from decoy._safe_messages import text_of
+from decoy.cli._preset_body import (
+    columns_from_file,
+    entry_path_line,
+    replace_yaml_path,
+    say_kept,
+)
 from decoy.cli._sources import csv_file_source
 from decoy.cli.completers import init_presets
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
@@ -63,7 +69,6 @@ from decoy.cli.project import (
     scaffold_kind,
     source_text,
     target_text,
-    yaml_quote,
 )
 from decoy.cli.scan import InputFormat
 from decoy.cli.scanning import (
@@ -138,11 +143,12 @@ _PATHED_PRESETS: tuple[str, ...] = ("minimal", "hipaa", "pci", "gdpr")
 @dataclass(frozen=True)
 class _Rendered:
     """A preset ready to write: its YAML (for rule counts and input checks), the text to write
-    in the chosen kind, and whether its config is keyed."""
+    in the chosen kind, whether its config is keyed, and the `--json` warnings."""
 
     yaml: str
     text: str
     keyed: bool
+    warnings: dict[str, Any]
 
 
 def _render_preset(
@@ -152,6 +158,7 @@ def _render_preset(
     output_path: str | None,
     kind: ScaffoldKind,
     filename: str | None = None,
+    read: tuple[Path | None, bool | None] = (None, None),
 ) -> _Rendered:
     """The preset as `kind`, with the wizard's paths when it was given them.
 
@@ -167,14 +174,24 @@ def _render_preset(
     config = _print_keyed_hint(state, body, say=False)
     keyed = _mask_secret_guidance.config_is_keyed(config)
     name = filename or f"pipeline.{kind}"
+    source, has_header = read  # the data file the columns come from
+    own, kept = columns_from_file(preset in _PATHED_PRESETS, config, source, has_header)
+    if own is not None:
+        keyed = _mask_secret_guidance.config_is_keyed(own)
+        header = _preset_header(preset, keyed, name, "with your file's paths and columns")
+        body = "".join(f"{line}\n" for line in header) + yaml.safe_dump(own, sort_keys=False)
+        text = body if kind == "yaml" else _decoy_from_mapping(state, own, header)
+        return _Rendered(body, text, keyed, kept)
     if kind == "yaml":
-        return _Rendered(body, _mask_secret_guidance.preset_with_filename(body, kind, name), keyed)
+        text = _mask_secret_guidance.preset_with_filename(body, kind, name)
+        return _Rendered(body, text, keyed, kept)
     template = get_template(preset)
     assert template is not None  # `_render` raised for an unknown preset
     if not _paths_changed(template.body, preset, input_path, output_path):
         text = _mask_secret_guidance.preset_with_filename(template.decoy_body, kind, name)
-        return _Rendered(body, text, keyed)
-    return _Rendered(body, _decoy_from_mapping(state, preset, config, keyed, name), keyed)
+        return _Rendered(body, text, keyed, kept)
+    header = _preset_header(preset, keyed, name, "with the paths you gave")
+    return _Rendered(body, _decoy_from_mapping(state, config, header), keyed, kept)
 
 
 def _paths_changed(
@@ -193,17 +210,20 @@ def _paths_changed(
     )
 
 
-def _decoy_from_mapping(
-    state: OutputState, preset: str, config: dict[str, Any], keyed: bool, filename: str
-) -> str:
-    """`.decoy` text for a path-adjusted preset, or a fixed-text exit 3 when it cannot be written."""
+def _preset_header(preset: str, keyed: bool, filename: str, what: str) -> list[str]:
+    """The comment lines above a preset that the CLI rewrote."""
     header = [
-        f"# Decoy pipeline from the {preset} preset, with the paths you gave.",
+        f"# Decoy pipeline from the {preset} preset, {what}.",
         "# Written by `decoy init`. The preset's own comments are not kept here:",
         f"# `{_mask_secret_guidance.show_template_command(preset)}` prints the full text.",
     ]
     if keyed:
         header += ["#", *_mask_secret_guidance.decoy_comment(filename).splitlines()]
+    return header
+
+
+def _decoy_from_mapping(state: OutputState, config: dict[str, Any], header: list[str]) -> str:
+    """`.decoy` text for a rewritten preset, or a fixed-text exit 3 when it cannot be written."""
     failed: ScaffoldError | None = None
     text = ""
     try:
@@ -227,44 +247,15 @@ def _render(preset: str, input_path: str | None, output_path: str | None) -> str
         raise PresetTemplateError(init_text.unknown_preset())
     body = template.body
     if preset in _PATHED_PRESETS and input_path and output_path:
-        body = _replace_yaml_path(body, "sources", input_path)
-        body = _replace_yaml_path(body, "targets", output_path)
+        body = replace_yaml_path(body, "sources", input_path)
+        body = replace_yaml_path(body, "targets", output_path)
     return body
-
-
-# A plain-scalar value and an optional trailing comment; quoted values are replaced whole.
-_PLAIN_VALUE_WITH_COMMENT = re.compile(r"(?P<value>[^'\"#][^#]*?)(?P<comment>[ \t]+#.*)?\Z")
-
-
-def _entry_path_line(lines: list[str], key: str) -> int:
-    """Index of the `path:` key directly under the first entry of the top-level `key:` block.
-
-    A deeper `path:` (inside a nested mapping) and the next entry's `path:` are not it.
-    """
-    head = next((i for i, line in enumerate(lines) if line.rstrip() == f"{key}:"), None)
-    entry_indent = child_indent = None
-    for i in range(len(lines) if head is None else head + 1, len(lines)):
-        text = lines[i].rstrip("\n")
-        stripped = text.lstrip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        indent = len(text) - len(stripped)
-        if indent == 0 or (entry_indent is not None and indent <= entry_indent):
-            break
-        if entry_indent is None:
-            entry_indent = indent
-            continue
-        if child_indent is None:
-            child_indent = indent
-        if indent == child_indent and stripped.startswith("path:"):
-            return i
-    raise PresetTemplateError(init_text.template_has_no_path(key))
 
 
 def _template_path(body: str, key: str) -> str:
     """The path of the first entry under a template's top-level `key:` block."""
     lines = body.splitlines(keepends=True)
-    line = lines[_entry_path_line(lines, key)]
+    line = lines[entry_path_line(lines, key)]
     return str(yaml.safe_load(line.split("path:", 1)[1]))
 
 
@@ -274,24 +265,6 @@ def _yaml_sources(body: str) -> list[str]:
         return [_template_path(body, "sources")]
     except ValueError:
         return []
-
-
-def _replace_yaml_path(body: str, key: str, new_path: str) -> str:
-    """Rewrite the path of the first entry under the top-level `key:` block.
-
-    Avoids a YAML round-tripper for two paths. A trailing comment on a plain value is
-    kept. A template whose shape no longer matches raises instead of silently keeping
-    its own path.
-    """
-    lines = body.splitlines(keepends=True)
-    i = _entry_path_line(lines, key)
-    prefix, rest = lines[i].split("path:", 1)
-    ending = "\n" if rest.endswith("\n") else ""
-    rest = rest.rstrip("\n").strip()
-    match = _PLAIN_VALUE_WITH_COMMENT.match(rest)
-    comment = (match.group("comment") or "") if match else ""
-    lines[i] = f"{prefix}path: {yaml_quote(new_path)}{comment}{ending}"
-    return "".join(lines)
 
 
 def _rule_count(body: str) -> int:
@@ -371,7 +344,7 @@ def _init(
     preset: str = typer.Option(
         None,
         "--preset",
-        help="Skip the preset prompt and use this template directly. Not with a scan flag (exit 2); `generate` with one CSV file takes --has-header.",
+        help="Skip the preset prompt and use this template directly. With a data file, the columns come from that file. Not with a scan flag (exit 2), except --has-header: it says that row 1 of the CSV holds the column names.",
         autocompletion=init_presets,
     ),
     has_header: bool | None = header_option(
@@ -534,7 +507,9 @@ def _init(
     if state.mode is OutputMode.json:
         # Non-interactive: produce a scaffold with the chosen (or default) preset.
         chosen = preset or "minimal"
-        rendered = _render_preset(state, chosen, given_in, given_out, kind, next_ref)
+        rendered = _render_preset(
+            state, chosen, given_in, given_out, kind, next_ref, (input_file, has_header)
+        )
         inputs = protected_inputs(out, sources, layout, _yaml_sources(rendered.yaml))
         prepare(state, destination)
         _write_yaml(state, out, rendered.text, inputs, replace=replace)
@@ -546,17 +521,23 @@ def _init(
                 "out": str(out),
                 "preset": chosen,
                 "rule_count": _rule_count(rendered.yaml),
+                **rendered.warnings,
                 **placed_members(destination),
             },
         )
         return
 
-    if state.mode is OutputMode.quiet:
+    unasked = yes and preset is not None and input_file is not None
+    if state.mode is OutputMode.quiet or unasked:
         chosen = preset or "minimal"
-        rendered = _render_preset(state, chosen, given_in, given_out, kind, next_ref)
+        rendered = _render_preset(
+            state, chosen, given_in, given_out, kind, next_ref, (input_file, has_header)
+        )
         inputs = protected_inputs(out, sources, layout, _yaml_sources(rendered.yaml))
         prepare(state, destination)
         _write_yaml(state, out, rendered.text, inputs, replace=replace)
+        if state.mode is not OutputMode.quiet:
+            _say_written(state, chosen, shown, next_ref, rendered)
         return
 
     # Interactive Q&A.
@@ -603,7 +584,8 @@ def _init(
             # then reads it from its own folder, so that is the file to protect.
             kept = input_file is None and typed_in == template_in
             input_path = typed_in if kept else source_text(Path(typed_in), destination)
-            rendered = _render_preset(state, chosen, input_path, output_path, kind, next_ref)
+            read = (None if kept else Path(typed_in), has_header)
+            rendered = _render_preset(state, chosen, input_path, output_path, kind, next_ref, read)
             typed = [] if kept else [Path(typed_in)]
             inputs = protected_inputs(out, [*sources, *typed], layout, _yaml_sources(rendered.yaml))
         else:
@@ -617,7 +599,14 @@ def _init(
     _write_yaml(state, out, rendered.text, inputs, replace=replace)
 
     state.console.print()
-    state.console.print(success("OK"), "wrote", code(shown), "(preset:", code(chosen) + ")")
+    _say_written(state, chosen, shown, next_ref, rendered)
+
+
+def _say_written(
+    state: OutputState, preset: str, shown: str, next_ref: str, rendered: _Rendered
+) -> None:
+    state.console.print(success("OK"), "wrote", code(shown), "(preset:", code(preset) + ")")
+    say_kept(state, rendered.warnings)
     state.console.print(
         hint("Next:"), code(_mask_secret_guidance.validate_command(next_ref)), soft_wrap=True
     )

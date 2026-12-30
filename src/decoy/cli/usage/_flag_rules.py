@@ -212,10 +212,10 @@ FLAG_RULES: tuple[FlagRule, ...] = (
         ],
         INIT_PRESET_SCAN_FLAG,
     ),
-    # `--preset generate` fits a CSV, so it takes the header declaration.
-    *(
-        FlagRule("init", "exclusive", ("--preset", flag), INIT_PRESET_SCAN_FLAG, but="generate")
-        for flag in ("--has-header", "--no-header")
+    # A preset reads the column names of a CSV, so it takes `--has-header`; `generate` fits the
+    # file and refuses `--no-header` with its own text.
+    FlagRule(
+        "init", "exclusive", ("--preset", "--no-header"), INIT_PRESET_SCAN_FLAG, but="generate"
     ),
     *_exclusive("scan diff", "--latest", ["old", "new"], SCAN_DIFF_LATEST),
     FlagRule("show", "requires", ("--yaml", "kind=template"), SHOW_YAML_TEMPLATE),

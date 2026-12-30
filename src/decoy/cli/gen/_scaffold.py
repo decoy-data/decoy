@@ -58,12 +58,20 @@ class ScaffoldInvalid(Exception):
         self.messages = messages
 
 
-class _OptIn(Exception):
-    """The only findings are the real-categories opt-in; `columns` are the columns it names."""
+@dataclass(frozen=True)
+class _Changes:
+    """What the config needs beyond one statistical column per fitted column."""
 
-    def __init__(self, columns: list[str]) -> None:
-        super().__init__("real-categories opt-in needed")
-        self.columns = columns
+    opt_in: tuple[str, ...] = ()  # columns that need the real-categories opt-in
+    placeholders: tuple[str, ...] = ()  # columns whose values the snapshot withholds
+
+
+class _Rewrite(Exception):
+    """The gate asks for other `changes` than the candidate config was built with."""
+
+    def __init__(self, changes: _Changes) -> None:
+        super().__init__("the scaffold needs another config")
+        self.changes = changes
 
 
 def _quoted(columns: list[str]) -> str:
@@ -110,18 +118,37 @@ def layout_for(csv: Path, out: Path) -> Layout:
     )
 
 
+def placeholder_notice(columns: list[str]) -> str:
+    """The text for a column written as a fixed placeholder. Names only."""
+    return (
+        f"the snapshot withholds the values of column(s) {_quoted(columns)}: they are written "
+        "as `type: constant` with the text REDACTED. Choose another generator type where you "
+        "need other values (decoy explain generation)."
+    )
+
+
+def _notices(changes: _Changes, config: Path) -> list[str]:
+    notices = []
+    if changes.placeholders:
+        notices.append(placeholder_notice(list(changes.placeholders)))
+    if changes.opt_in:
+        notices.append(notice_for(list(changes.opt_in), config))
+    return notices
+
+
 def build_config(
-    layout: Layout, snapshot: dict[str, Any], rows: int, opt_in: list[str] | None = None
+    layout: Layout, snapshot: dict[str, Any], rows: int, changes: _Changes = _Changes()
 ) -> str:
-    """The YAML text: one statistical column per fitted column, in file order."""
-    columns = []
+    """The YAML text: one statistical column per fitted column, in file order, but a fixed
+    placeholder for a column in `changes.placeholders`."""
+    columns: list[dict[str, Any]] = []
     for name in snapshot["columns"]:
-        column: dict[str, Any] = {
-            "name": name,
-            "type": "statistical",
-            "snapshot_file": layout.snapshot_name,
-        }
-        columns.append(column)
+        if name in changes.placeholders:
+            columns.append({"name": name, "type": "constant", "value": "REDACTED"})
+        else:
+            columns.append(
+                {"name": name, "type": "statistical", "snapshot_file": layout.snapshot_name}
+            )
     body = {
         "version": 2,
         "global_settings": {"seed": 42},
@@ -134,48 +161,56 @@ def build_config(
         "# Decoy generate scaffold.\n"
         f"# Fitted from {layout.source_name} by `decoy init`; the shape comes from the "
         "snapshot beside this file.\n"
-        + (f"# NOTICE: {notice_for(opt_in, layout.config)}\n" if opt_in else "")
+        + "".join(f"# NOTICE: {text}\n" for text in _notices(changes, layout.config))
         + f"# Next: {_mask_secret_guidance.validate_command(str(layout.config))}\n"
         + f"# Then: decoy run {path_arg(str(layout.config))}  (add --rows 5 to preview first)\n\n"
     )
     return header + yaml.safe_dump(body, sort_keys=False)
 
 
-def _validate_pair(config_text: str, staged_snapshot: Path) -> list[str]:
+def _validate_pair(config_text: str, staged_snapshot: Path) -> _Changes:
     """Run the pre-run gate on the candidate config against the staged snapshot.
 
-    Returns the columns that only need the real-categories opt-in (the gate's structured
-    finding: the engine's `STATISTICAL_REAL_CATEGORIES_NOT_ALLOWED`, column from its config
-    path). Any other error raises `ScaffoldInvalid`.
+    Returns the columns the gate refuses for one of two reasons that the scaffold answers itself,
+    read from the structured finding (code, and the column from its config path): the
+    real-categories opt-in, and values that the snapshot withholds. Any other error raises
+    `ScaffoldInvalid`.
 
     The staged file is the sibling layout: it sits beside the destination, owner-only, and
     holds the exact bytes about to be published. The copy of the config the gate reads names
     it by absolute path; the published config names the snapshot relative to itself.
     """
-    from decoy_engine.reasons.plan import STATISTICAL_REAL_CATEGORIES_NOT_ALLOWED as opt_in_code
+    from decoy_engine.reasons import plan as plan_reasons
 
     from decoy.cli.gate import GateRoute, run_gate_on_config
 
     candidate = staged_snapshot.parent / "pipeline.yaml"
     raw = load_pipeline(candidate, text=config_text).config
     for column in raw["tables"][0]["generate_columns"]:
-        column["snapshot_file"] = str(staged_snapshot)
+        if column["type"] == "statistical":
+            column["snapshot_file"] = str(staged_snapshot)
     result = run_gate_on_config(raw, candidate, GateRoute.PLAIN)
-    problems = [f for f in result.findings if f.severity == "error"]
     prefix = f"tables.{raw['tables'][0]['name']}.generate_columns."
-    opt_in = [
-        (f.logical_path or f.lookup_text or "").removeprefix(prefix)
-        for f in problems
-        if f.code == opt_in_code and (f.logical_path or f.lookup_text or "").startswith(prefix)
+    opt_in: list[str] = []
+    placeholders = [
+        c["name"] for c in raw["tables"][0]["generate_columns"] if c["type"] == "constant"
     ]
-    others = [
-        f
-        for f in problems
-        if f.code != opt_in_code or not (f.logical_path or f.lookup_text or "").startswith(prefix)
-    ]
+    others = []
+    for finding in result.findings:
+        if finding.severity != "error":
+            continue
+        where = finding.logical_path or finding.lookup_text or ""
+        answered = {
+            plan_reasons.STATISTICAL_REAL_CATEGORIES_NOT_ALLOWED: opt_in,
+            plan_reasons.STATISTICAL_SNAPSHOT_VALUES_REDACTED: placeholders,
+        }.get(finding.code)
+        if answered is None or not where.startswith(prefix):
+            others.append(finding)
+        else:
+            answered.append(where.removeprefix(prefix))
     if others:
         raise ScaffoldInvalid([_text.finding_text(f) for f in others])
-    return opt_in
+    return _Changes(tuple(opt_in), tuple(placeholders))
 
 
 def _fail(
@@ -240,31 +275,26 @@ def scaffold_generate(
     kept: tuple[str, ...] = ()
     left: tuple[str, ...] = ()
     invalid: ScaffoldInvalid | None = None
-    opt_in: list[str] = []
+    changes = _Changes()
     try:
         layout.config.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            _publish_pair(
-                state,
-                layout,
-                inputs,
-                replace,
-                snapshot_bytes,
-                build_config(layout, fitted.snapshot, fitted.rows_total),
-                opt_in,
-            )
-        except _OptIn as first:
-            # Nothing was changed. Publish again with the notice in the YAML header.
-            opt_in = first.columns
-            _publish_pair(
-                state,
-                layout,
-                inputs,
-                replace,
-                snapshot_bytes,
-                build_config(layout, fitted.snapshot, fitted.rows_total, opt_in),
-                opt_in,
-            )
+        # The gate can name more columns once the first reason is answered, so it may ask twice.
+        for last in (False, False, True):
+            try:
+                _publish_pair(
+                    state,
+                    layout,
+                    inputs,
+                    replace,
+                    snapshot_bytes,
+                    build_config(layout, fitted.snapshot, fitted.rows_total, changes),
+                    changes,
+                )
+                break
+            except _Rewrite as again:  # nothing was changed
+                if last:
+                    raise ScaffoldInvalid([]) from None
+                changes = again.changes
     except ScaffoldInvalid as exc:
         invalid = exc
     except _atomic.AtomicWriteError as exc:
@@ -290,7 +320,7 @@ def scaffold_generate(
     if failed or problem is not None:
         _fail(state, _text.not_written(problem))
 
-    _report(state, csv, layout, fitted.rows_total, len(fitted.snapshot["columns"]), opt_in)
+    _report(state, csv, layout, fitted.rows_total, len(fitted.snapshot["columns"]), changes)
 
 
 def _publish_pair(
@@ -300,18 +330,18 @@ def _publish_pair(
     replace: Collection[Path],
     snapshot_bytes: bytes,
     config_text: str,
-    declared: list[str],
+    declared: _Changes,
 ) -> None:
     """Publish the snapshot and config as one unit after the gate passes on the staged pair.
 
-    Raises `_OptIn` (nothing changed) when the gate's opt-in columns differ from `declared`,
-    the ones `config_text` already names in its header.
+    Raises `_Rewrite` (nothing changed) when the gate asks for other changes than `declared`,
+    the ones `config_text` was built with.
     """
 
     def check(staged: list[Path]) -> None:
-        columns = _validate_pair(config_text, staged[0])
-        if columns != declared:
-            raise _OptIn(columns)
+        changes = _validate_pair(config_text, staged[0])
+        if changes != declared:
+            raise _Rewrite(changes)
 
     publish_init_files(
         state,
@@ -326,8 +356,9 @@ def _publish_pair(
 
 
 def _report(
-    state: OutputState, csv: Path, layout: Layout, rows: int, columns: int, opt_in: list[str]
+    state: OutputState, csv: Path, layout: Layout, rows: int, columns: int, changes: _Changes
 ) -> None:
+    opt_in = list(changes.opt_in)
     if state.mode is OutputMode.json:
         emit_json(
             state,
@@ -343,6 +374,11 @@ def _report(
                 **(
                     {"opt_in_columns": opt_in, "notice": notice_for(opt_in, layout.config)}
                     if opt_in
+                    else {}
+                ),
+                **(
+                    {"placeholder_columns": list(changes.placeholders)}
+                    if changes.placeholders
                     else {}
                 ),
             },
@@ -361,5 +397,6 @@ def _report(
             code(f"decoy run {path_arg(str(layout.config))}"),
             soft_wrap=True,
         )
-    if opt_in and state.mode is not OutputMode.json:
-        state.err_console.print(hint("notice:"), notice_for(opt_in, layout.config), markup=False)
+    if state.mode is not OutputMode.json:
+        for text in _notices(changes, layout.config):
+            state.err_console.print(hint("notice:"), text, markup=False)
