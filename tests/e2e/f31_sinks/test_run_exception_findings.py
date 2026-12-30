@@ -148,7 +148,7 @@ def test_a_withheld_completion_names_no_operand_and_claims_no_target(
     body = json.loads(result.stdout)
     _quiet(result, sent)
     # A completion, not an error: the run finished and its delivery was withheld.
-    assert body["status"] == "ok" and body["config"] is None
+    assert body["status"] == "findings" and body["config"] is None
     assert [c["code"] for c in body["report"]["failed_checks"]] == ["leakage"]
     document = _findings(body)
     assert "outputs" not in body and "output_dir" not in body

@@ -357,7 +357,7 @@ def _document_code(
 ) -> tuple[str | None, _result.HumanLine | None]:
     """The `code` of the document and the terminal line. An error of Decoy or its engine that
     named no code above gives its own to the document only: the terminal line stays as it was."""
-    own = getattr(exc, "code", None) or getattr(exc, "summary_code", None)
+    own = getattr(exc, "code", None)
     ours = type(exc).__module__.startswith("decoy")
     if code is not None or not (ours and is_reason_code(own)):
         return code, human_line
