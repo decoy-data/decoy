@@ -39,6 +39,7 @@ from decoy.cli.scanning._engine_call import (
 )
 from decoy.cli.scanning._layout import _check_layout_columns, _parse_layout
 from decoy.cli.scanning._save import ScanSaveRequest
+from decoy.cli.scanning._separator import warn_separators
 from decoy.cli.usage import is_stdout_output
 from decoy.operands import TABLE_NAME_REFUSED, name_refused, operand_refused, operand_text
 from decoy.safe_url import Locator, scan_again_command, scan_fields_command
@@ -694,6 +695,7 @@ def run_scan(
         raise typer.Exit(code=EXIT_RUNTIME)
 
     outcome = save_plan.persist(state, core, run.result) if save_plan else None
+    warn_separators(state, core)
     if streamed:
         emit_json_document(state, core, indent=None)
         if outcome:

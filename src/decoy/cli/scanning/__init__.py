@@ -43,6 +43,7 @@ from decoy.cli.scanning._save import (
 )
 from decoy.cli.scanning._saved import DIFF_LIBRARY_OPTION, LATEST_OPTION, resolve_pair
 from decoy.cli.scanning._scan_text import dataframe_options
+from decoy.cli.scanning._separator import warn_separators
 
 __all__ = [
     "API_SPELLING",
@@ -81,4 +82,5 @@ __all__ = [
     "scan_descriptors",
     "scan_failure",
     "table_name_from_path",
+    "warn_separators",
 ]
