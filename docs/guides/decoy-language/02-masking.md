@@ -54,7 +54,7 @@ Every `faker` rule (including `unique`, `match_source_cardinality`, `scale_sourc
 ## Getting values back
 
 `decoy detokenize` gives text back in one Unicode spelling (NFC). A CSV column with no declared type
-reads empty words such as `NA` and `null` as empty, so declare its type to get them back.
+reads empty words such as `NA` and `null` as empty.
 
 ## Saying what a column holds
 

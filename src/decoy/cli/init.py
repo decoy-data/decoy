@@ -77,6 +77,7 @@ from decoy.cli.scanning import (
     header_option,
     is_fixed_width_path,
 )
+from decoy.cli.usage import check_preset_reads_header
 from decoy.templates import get_template
 from decoy.templates import template_names as _template_names
 from decoy.ui import prompt
@@ -180,7 +181,7 @@ def _render_preset(
         warnings += extra_sources(sources)
     if own is not None:
         keyed = _mask_secret_guidance.config_is_keyed(own)
-        what = "with your file's paths and columns"
+        what = "with your file's paths" + ("" if warnings else " and columns")
         body = own_yaml(state, preset, own, keyed, name, what)
         text = (
             body
@@ -357,7 +358,7 @@ def _init(
         autocompletion=init_presets,
     ),
     has_header: bool | None = header_option(
-        "Required for every CSV: does row 1 hold the column names? (as `decoy scan`)"
+        "Does row 1 of a CSV hold the names? Scan and generate require it; masking presets use it."
     ),
     column_names: str | None = typer.Option(
         None,
@@ -411,6 +412,7 @@ def _init(
     options = ScanOptions(
         has_header, column_names, fmt.value if fmt else None, layout, rows, detectors, ner_model
     )
+    check_preset_reads_header(preset, _PATHED_PRESETS, has_header, given, source)
     scanned = classify_tokens(state, given, source, preset, options)  # before placement
     check_token_count(given, source, preset)
     kind, kind_refusal = scaffold_kind(out, yaml_)  # decided once, before any read

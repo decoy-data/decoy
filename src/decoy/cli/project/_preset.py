@@ -11,10 +11,9 @@ from decoy._safe_messages import render, text_of
 from decoy.cli._sources import (
     csv_file_source,
     scan_gate_refusals,
-    scan_prepared_sources,
     scan_refusal_fields,
 )
-from decoy.cli.exit_codes import EXIT_RUNTIME
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from decoy.cli.io import LayoutWarning
 from decoy.cli.project import _init_text
 from decoy.cli.project._columns import UnsafeNameError, render_scaffold
@@ -44,36 +43,51 @@ def source_descriptor(path: Path) -> dict[str, Any] | None:
 def columns_from_file(
     state: OutputState, config: dict[str, Any], source: Path, has_header: bool | None
 ) -> tuple[dict[str, Any] | None, tuple[LayoutWarning, ...]]:
-    """`config` with the columns of `source`, or None when the preset keeps its own; and why it
-    does, for the user.
+    """`config` for the file `source`, or None when the preset stays as it is; and why its
+    columns are kept, for the user.
 
     A Parquet file names its columns. A CSV or TSV is read only when the user says that row 1
     holds the names: a file without a header must not put its first record into the pipeline. A
-    column takes the preset's rule of the same name, else `redact`. A file that cannot be read
-    is refused before anything is written.
+    column takes the preset's rule of the same name, else `redact`. Where the preset keeps its
+    columns, the source still gets the file's dialect. A CSV declared with a header that cannot
+    be read is refused before anything is written.
     """
     descriptor = source_descriptor(source.absolute())
     if descriptor is None:
         return None, ()
-    is_csv = descriptor["format"] == "csv"
-    if is_csv and not has_header:
-        return None, (_kept(suspect=False),)
-    # A source that is not there keeps the preset, as it always did; a declared header is read.
-    if not is_csv and not source.is_file():
-        return None, ()
-    names = _column_names(state, descriptor)
+    if descriptor["format"] == "csv" and not has_header:
+        return _kept(config, descriptor, "flag")
+    names, suspect = _read_names(state, descriptor)
     if names is None:
-        return None, (_kept(suspect=True),)
+        return _kept(config, descriptor, "unreadable")
+    if suspect:
+        return _kept(config, descriptor, "suspect")
     table = config["tables"][0]
     rules = {column["name"]: column for column in table["columns"]}
     table["columns"] = [_rule_for(name, rules, names) for name in names]
-    name = table["name"]
-    written = config["sources"][name]["path"]
-    config["sources"][name] = {**descriptor, "path": written}
-    config["targets"][name]["format"] = descriptor["format"]
+    _declare(config, descriptor)
     if not _mask_secret_guidance.config_is_keyed(config):
         config["global_settings"].pop("mask_secret_ref", None)
     return config, ()
+
+
+def _declare(config: dict[str, Any], descriptor: dict[str, Any]) -> None:
+    """Give the preset's one source and target the dialect of `descriptor`, keeping the path."""
+    name = config["tables"][0]["name"]
+    written = config["sources"][name]["path"]
+    config["sources"][name] = {**descriptor, "path": written}
+    config["targets"][name]["format"] = descriptor["format"]
+
+
+def _kept(
+    config: dict[str, Any], descriptor: dict[str, Any], why: str
+) -> tuple[dict[str, Any] | None, tuple[LayoutWarning, ...]]:
+    text = _init_text.preset_columns_kept(why)
+    warnings = (LayoutWarning(PRESET_COLUMNS_KEPT, render(text)),)
+    if descriptor["format"] == "csv" and "delimiter" not in descriptor:
+        return None, warnings  # the preset already declares this dialect
+    _declare(config, descriptor)
+    return config, warnings
 
 
 def extra_sources(sources: Sequence[Path]) -> tuple[LayoutWarning, ...]:
@@ -84,36 +98,25 @@ def extra_sources(sources: Sequence[Path]) -> tuple[LayoutWarning, ...]:
     )
 
 
-def _kept(*, suspect: bool) -> LayoutWarning:
-    text = _init_text.preset_columns_kept(suspect=suspect)
-    return LayoutWarning(PRESET_COLUMNS_KEPT, render(text))
+def _read_names(state: OutputState, descriptor: dict[str, Any]) -> tuple[list[str] | None, bool]:
+    """`scan_first_row` for `init`. A CSV that cannot be read is refused. A Parquet file that
+    cannot be read gives (None, False): the preset is then written, as it was before."""
+    from decoy.cli import scanning
 
-
-def _column_names(state: OutputState, descriptor: dict[str, Any]) -> list[str] | None:
-    """The column names as a scan reads them, or None when the scan took row 1 for data and put
-    positions in place of the names. Refuses a file that the scan cannot read."""
-    from decoy_engine.reasons.warning import SCAN_HEADER_SUSPECT
-
-    from decoy.cli.scanning import scan_descriptors, scan_failure
-
-    refusal = None
-    try:
-        prepared = scan_prepared_sources(
-            {"sources": {"data": descriptor}}, base_dir=Path(descriptor["path"]).parent
-        )
-    except scan_gate_refusals() as exc:
-        refusal = scan_refusal_fields(exc)
-    if refusal is not None:
-        refuse(state, "init", refusal[0], code=refusal[1])
-    with _Contained() as scanning:
-        run = scan_descriptors(prepared, rows=1, strategy="head", integrity=False)
-    if scanning.error is not None:
-        message, code = scan_failure(scanning.error)
-        refuse(state, "init", message, code=code, exit_code=EXIT_RUNTIME)
-    table = run.core["tables"][0]
-    if any(warning["code"] == str(SCAN_HEADER_SUSPECT) for warning in table["warnings"]):
-        return None
-    return [field["name"] for field in table["fields"]]
+    refusal: tuple[Any, ...] | None = None
+    found: tuple[list[str], bool] | None = None
+    with _Contained() as reading:
+        try:
+            found = scanning.scan_first_row(descriptor)
+        except scan_gate_refusals() as exc:
+            refusal = (*scan_refusal_fields(exc), EXIT_INPUT)
+    if reading.error is not None:
+        refusal = (*scanning.scan_failure(reading.error), EXIT_RUNTIME)
+    if found is not None:
+        return found
+    if refusal is not None and descriptor["format"] == "csv":
+        refuse(state, "init", refusal[0], code=refusal[1], exit_code=refusal[2])
+    return None, False
 
 
 def _rule_for(name: str, rules: dict[str, dict[str, Any]], names: Sequence[str]) -> dict[str, Any]:

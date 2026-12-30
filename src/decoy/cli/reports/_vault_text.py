@@ -425,8 +425,7 @@ owner-only (0600), like the vault; on Windows it inherits its folder's permissio
 any copy you make.
 
 `detokenize` gives text back in one Unicode spelling (NFC). A CSV column with no
-declared type reads empty words such as NA and null as empty, so declare its
-type to get them back.
+declared type reads empty words such as NA and null as empty.
 
 See also: decoy tokenize, decoy explain tokenize.
 """

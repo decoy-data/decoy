@@ -400,15 +400,22 @@ def template_has_no_path(key: str) -> SafeText:
     return _typed(SafeText.const("preset template has no path under targets:"))
 
 
-def preset_columns_kept(*, suspect: bool) -> SafeText:
-    """Why a preset's own columns are written for a CSV. No cell of the file is in it."""
+def preset_columns_kept(why: str) -> SafeText:
+    """Why a preset's own columns are written: `why` is `flag`, `suspect` or `unreadable`. No
+    cell of the file is in it."""
     from decoy_engine.safe_output import SafeText
 
-    if suspect:
+    if why == "suspect":
         return _typed(
             SafeText.const(
                 "the columns are the preset's, not your file's: row 1 of the file looks like "
                 "data, not column names."
+            )
+        )
+    if why == "unreadable":
+        return _typed(
+            SafeText.const(
+                "the columns are the preset's, not your file's: the file could not be read."
             )
         )
     return _typed(

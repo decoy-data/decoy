@@ -18,7 +18,7 @@ nothing the user typed. `code` is the reason code of the `--json` document.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol
@@ -306,6 +306,23 @@ class FlagRuleRefusal(TypedBadParameter):
             lambda: _templates()[rule.kind](first, second),
             ctx=ctx,
         )
+
+
+def check_preset_reads_header(
+    preset: str | None,
+    masking: Collection[str],
+    has_header: bool | None,
+    given: Sequence[str],
+    source: str | None,
+) -> None:
+    """Refuse `--preset` with `--has-header` where no file's row 1 is read: a preset other than
+    `generate` and the `masking` ones, or one with no data file. The table cannot know that."""
+    if not has_header or preset in (None, "generate"):
+        return
+    if preset in masking and (source is not None or any(Path(t).is_file() for t in given[:1])):
+        return
+    rule = FlagRule("init", "exclusive", ("--preset", "--has-header"), INIT_PRESET_SCAN_FLAG)
+    raise FlagRuleRefusal(rule, tuple(operands.owned(flag) for flag in rule.flags))
 
 
 class NameOrFilesRefusal(TypedBadParameter):
