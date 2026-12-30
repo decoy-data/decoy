@@ -9,16 +9,22 @@ component are the run's own, by its exact path.
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Protocol
 
 from decoy import operands
 from decoy._display import WITHHELD
 from decoy._safe_messages import path_text
 from decoy._safe_slots import name_refused
 from decoy.cli.io import Ledger, PublishedOutput
-from decoy.cli.run._context import RunContext, outputs_shown, shown_published
+from decoy.cli.run._context import (
+    Disclosure,
+    RunContext,
+    outputs_shown,
+    sample_discarded,
+    shown_published,
+)
 from decoy.ui import records
 from decoy.ui.output import (
     Classified,
@@ -137,45 +143,66 @@ def restricted_entry(ctx: RunContext, table: str, path: "os.PathLike[str] | str"
     return rendered_context(typed_record(restricted_output(ctx, table, path)))
 
 
-class _Finished(Protocol):
-    """The part of the engine's result that names the rows set aside."""
+@dataclass(frozen=True)
+class SetAside:
+    """One table's quarantine record as a document takes it: `table` joins it to the run's own
+    tables, every other member is already through the display rule."""
 
-    @property
-    def quality_metrics(self) -> Mapping[str, Any]: ...
-    @property
-    def row_errors(self) -> tuple: ...
-
-
-def rows_set_aside(config: Mapping[str, Any], execution: _Finished | None) -> dict[str, int]:
-    """The rows the quarantine took from each table, each row counted once.
-
-    A table's `row_errors` count errors, so a row with two bad cells is two of them, and a row a
-    validator refused is none. Both kinds of finding name their row, which is what counts here."""
-    metrics = {} if execution is None else execution.quality_metrics
-    if not (metrics.get("quarantine") or {}).get("total_quarantined"):
-        return {}
-    triggers = config["quarantine"].get("triggers") or []
-    rows: dict[str, set[int]] = {}
-    for error in execution.row_errors:
-        if error.trigger in triggers:
-            rows.setdefault(error.table, set()).add(error.row_index)
-    if "validation_fail" in triggers:
-        report = (metrics.get("validation") or {}).get("validators") or {}
-        for finding in report.get("findings") or ():
-            rows.setdefault(finding["table"], set()).update(finding["failing_row_indices"])
-    return {table: len(found) for table, found in rows.items() if found}
+    table: str
+    name: str
+    rows: int
+    file: str
+    path: str | None
 
 
-def quarantine_file(ctx: RunContext) -> Path | None:
-    """The file that holds the rows set aside; None when the run kept none or may not say.
+def _below(ctx: RunContext, path: Path) -> str:
+    """`path` below the output folder, else below the pipeline's, else its file name."""
+    folder = ctx.layout.output_dir() if ctx.layout is not None else None
+    resolved, base = path.resolve(), (folder or ctx.config.parent).resolve()
+    return resolved.relative_to(base).as_posix() if base in resolved.parents else resolved.name
 
-    A sink that holds the output back drops this file, also where `output_withheld` says written
-    because a table was already in place."""
-    if (ctx._sink is not None and ctx._sink.withheld) or not outputs_shown(ctx):
-        return None
-    raw = ctx.config_dict["quarantine"].get("output_path")
-    path = Path(raw) if ctx.layout is None else ctx.layout.place_target(raw)
-    return path if path.is_file() else None
+
+def set_aside(
+    ctx: RunContext,
+    disclosure: Disclosure,
+    written: Callable[[Path], str] = str,
+    *,
+    delivering: bool = False,
+) -> list[SetAside]:
+    """The sink's quarantine records, the one place their names and paths are shown. `written`
+    spells a path of an ordinary document; a restricted one names it below its folder. The path
+    follows the rule of the table paths: none for an unconfirmed strict delivery. A document
+    written while `delivering` goes live only with the file, so it says published."""
+    records_ = [] if ctx._sink is None else ctx._sink.quarantined()
+    gone = sample_discarded(ctx)
+    shown = []
+    for record in records_:
+        path, fate = None, "published" if delivering else record.file
+        if not gone and fate != "discarded" and (delivering or outputs_shown(ctx)):
+            text = (
+                written(record.path)
+                if disclosure is Disclosure.ORDINARY
+                else _below(ctx, record.path)
+            )
+            path = text if path_text(text) is not None else WITHHELD
+        fate = "discarded" if gone else fate
+        name = restricted_table_name(record.table)
+        shown.append(SetAside(record.table, name, record.rows, fate, path))
+    return shown
+
+
+def _set_aside_members(ctx: RunContext) -> list[ErrorContext]:
+    """The `quarantine` member of a failure envelope."""
+    members = []
+    for one in set_aside(ctx, Disclosure.RESTRICTED):
+        member = error_context(
+            table=records.name(one.table), rows=one.rows, file=operands.owned(one.file)
+        )
+        if one.path is not None:
+            text = path_text(one.path)
+            member["path"] = Classified(one.path, text) if text else operands.owned(WITHHELD)
+        members.append(typed_record(member))
+    return members
 
 
 def restricted_table_name(table: str) -> str:
@@ -191,6 +218,8 @@ def failure_output_members(ctx: RunContext) -> ErrorContext:
     the path rule on its own, and nothing published gives no member."""
     shown = shown_published(ctx)
     members = error_context()
+    if aside := _set_aside_members(ctx):
+        members["quarantine"] = aside
     if not shown:
         return members
     members["outputs"] = [

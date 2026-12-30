@@ -8,6 +8,7 @@ from decoy.cli.manifest._error import (
     manifest_text,
     outside_project_error,
 )
+from decoy.cli.manifest._quarantine import quarantine_warning, with_set_aside
 
 __all__ = [
     "ManifestError",
@@ -15,5 +16,7 @@ __all__ = [
     "manifest_refusal",
     "manifest_text",
     "outside_project_error",
+    "quarantine_warning",
     "text",
+    "with_set_aside",
 ]

@@ -21,6 +21,7 @@ from decoy.cli.io import (
     find_project,
     write_run_report,
 )
+from decoy.cli.manifest import quarantine_warning
 from decoy.cli.run._context import (
     Disclosure,
     EvidenceWriteRefusal,
@@ -30,9 +31,8 @@ from decoy.cli.run._context import (
     library_choice,
     library_label,
 )
-from decoy.cli.run._outputs import rows_set_aside
+from decoy.cli.run._outputs import set_aside
 from decoy.ui.output import OutputMode
-from decoy.ui.set_aside import quarantine_record
 from decoy.ui.theme import warn
 
 if TYPE_CHECKING:
@@ -64,6 +64,23 @@ def _attempt_name(ctx: RunContext, final: Path, role: str) -> Path:
     return final.with_name(f".{stem}{suffix}")
 
 
+def _quarantine_warnings(ctx: RunContext, *, staged: bool) -> list[dict]:
+    """The manifest's `rows_quarantined` entries. A manifest written `staged` goes live only
+    with a delivered run, and so does the file it names."""
+    root = _marked_project_root(ctx.config)
+
+    def written(path: Path) -> str:
+        inside = root is not None and root.resolve() in path.resolve().parents
+        return path.resolve().relative_to(root.resolve()).as_posix() if inside else str(path)
+
+    names = sorted(ctx._ev_row_counts or {})
+    return [
+        quarantine_warning(names.index(one.table), one.name, one.rows, one.file, one.path)
+        for one in set_aside(ctx, Disclosure.ORDINARY, written, delivering=staged)
+        if one.table in names
+    ]
+
+
 def _manifest(ctx: RunContext, staged_file: Callable[[str], Path] | None) -> dict | None:
     """The manifest, or None when this run keeps no evidence. Fingerprints read the staged
     bytes, which the bind publishes unchanged; the recorded paths stay the final ones."""
@@ -74,8 +91,6 @@ def _manifest(ctx: RunContext, staged_file: Callable[[str], Path] | None) -> dic
     if ctx._ev_config_dict is None or (ctx.evidence_out is None and not store):
         return None
     from decoy.cli.evidence import build_manifest
-
-    aside = rows_set_aside(ctx._ev_config_dict, ctx._execution)
 
     return build_manifest(
         pipeline_path=ctx.config,
@@ -91,7 +106,7 @@ def _manifest(ctx: RunContext, staged_file: Callable[[str], Path] | None) -> dic
         evidence_path=ctx.evidence_out,
         timings=ctx._ev_timings,
         engine_warnings=ctx._ev_engine_warnings,
-        warnings=[quarantine_record(t, n) for t, n in aside.items()],
+        warnings=_quarantine_warnings(ctx, staged=staged_file is not None),
     )
 
 

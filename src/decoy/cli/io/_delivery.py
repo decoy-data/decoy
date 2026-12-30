@@ -69,7 +69,13 @@ from decoy.cli.io._targets import (
 from decoy.cli.io.delivery._placers import Direct as _Direct
 from decoy.cli.io.delivery._placers import Placer as _Placer
 from decoy.cli.io.delivery._placers import Reserved as _Reserved
+from decoy.cli.io.delivery._quarantine import (
+    QuarantinedTable,
+    QuarantineTracker,
+    rows_set_aside,
+)
 from decoy.cli.io.delivery._report_destination import ReportDestination
+from decoy.cli.io.delivery._vault_probe import VaultProbe
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -264,36 +270,6 @@ class PassThroughStage:
         return receipt
 
 
-class _VaultProbe:
-    """Records what the vault writer's one publish did, by wrapping that call.
-
-    The receipt does not say whether rule V ran and the file system cannot say whose file it
-    is, so the sink keeps the writer's own outcome. Only `publish` is wrapped.
-    """
-
-    def __init__(self, writer: object) -> None:
-        self.writer = writer
-        self.outcome: Literal["pending", "published", "raised"] = "pending"
-        self.exists = False  # the publish found a vault there (the engine then adopts or refuses)
-        real = writer.publish  # type: ignore[attr-defined]
-
-        def publish(out: object) -> object:
-            from decoy_engine import reasons
-
-            done = False
-            try:
-                result = real(out)
-                done = True
-                return result
-            except Exception as exc:
-                self.exists = getattr(exc, "code", None) == reasons.runtime.VAULT_EXISTS
-                raise
-            finally:
-                self.outcome = "published" if done else "raised"
-
-        writer.publish = publish  # type: ignore[attr-defined]
-
-
 class DeliverySink:
     """Stage every output of one run, then deliver them together or not at all.
 
@@ -318,7 +294,7 @@ class DeliverySink:
         self.receipt: DeliveryReceipt | None = None
         self.decision: DeliveryDecision | None = None
         self._vault_fact: Literal["not_used", "committed", "failed"] = "not_used"
-        self._probe: _VaultProbe | None = None
+        self._probe: VaultProbe | None = None
         self.cleanup_failed = False
         self.report_failed = False  # the not-delivered report could not be written
         # The not-delivered report that went live, set only after its write returned.
@@ -326,6 +302,7 @@ class DeliverySink:
         self._report_writer: Callable[..., SafeText | None] | None = None
         self._report_tried = False
         self.withheld = False  # the run's decision withheld every table
+        self._aside = QuarantineTracker()
         self._finals: dict[str, Path] = {}
         self._pre = PreVisible(hooks, placer.staged)
         layout.on_abandon(self.abort)
@@ -394,7 +371,7 @@ class DeliverySink:
         from decoy_engine.fileaccess import FileRequest, FileRole, current
         from decoy_engine.publication import VaultBinding
 
-        self._probe = _VaultProbe(writer)
+        self._probe = VaultProbe(writer)
         request = FileRequest(FileRole.TARGET_OUTPUT, "write", str(vault), "vault")
         self._stage.stage.set_vault(VaultBinding(writer, current().output_dir(request)))  # type: ignore[arg-type]
 
@@ -413,11 +390,21 @@ class DeliverySink:
         """The `run_pipeline(quarantine_path=...)` value: a staged path on kind R."""
         if not quarantine_enabled(config_dict):
             return None
-        return self._placer.quarantine(config_dict)
+        return self._aside.placed(self._placer.quarantine(config_dict), self._layout, config_dict)
 
-    def settle_quarantine(self, quality_metrics: dict) -> None:
+    def quarantined(self) -> list[QuarantinedTable]:
+        """One record per table that set rows aside; none when the run set none aside."""
+        own = self._placer.quarantine_fate if isinstance(self._placer, _Direct) else None
+        receipt = None if self.receipt is None else str(self.receipt.state)
+        return self._aside.records(own, receipt, self.state == "aborted")
+
+    def settle_quarantine(
+        self, quality_metrics: dict, config_dict: dict | None = None, row_errors: tuple = ()
+    ) -> None:
         """Complete the quarantine member when the engine reports rows, omit it when not."""
         summary = quality_metrics.get("quarantine") or {}
+        if config_dict is not None:
+            self._aside.rows = rows_set_aside(config_dict, quality_metrics, row_errors)
         self._placer.settle_quarantine(int(summary.get("total_quarantined") or 0))
 
     def write_outputs(self, config_dict: dict, outputs: dict, ledger: Ledger) -> None:

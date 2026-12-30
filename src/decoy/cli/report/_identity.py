@@ -119,6 +119,28 @@ def _effective_columns(
     return out
 
 
+def compared_passthrough(
+    source: Mapping[str, Sequence[object]],
+    masked: Mapping[str, Sequence[object]],
+    table: str,
+    config: Mapping[str, Any],
+) -> set[str]:
+    """The `passthrough` columns this check did compare: a foreign key child under the strategy
+    of its parent, in files whose rows line up."""
+    columns = next(
+        (t.get("columns") or [] for t in config.get("tables") or [] if t.get("name") == table), []
+    )
+    own = {c["name"] for c in columns if c.get("strategy") == "passthrough"}
+    return {
+        name
+        for name, *_ in _effective_columns(config, table)
+        if name in own
+        and name in source
+        and name in masked
+        and len(source[name]) == len(masked[name])
+    }
+
+
 def source_identity_findings(
     source: Mapping[str, Sequence[object]],
     masked: Mapping[str, Sequence[object]],

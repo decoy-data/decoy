@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 from decoy.safe_url import DisplayCopy, display_path, path_arg
 from decoy.ui.card import render_card
 from decoy.ui.output import OutputState
-from decoy.ui.set_aside import row_count_table
 from decoy.ui.table import make_table
 from decoy.ui.theme import warn
 
@@ -88,6 +89,31 @@ def render_manifest_card(
             "The manifest file may have been edited. "
             "Run `decoy report verify` for a full fingerprint check.",
         )
+
+
+def row_count_table(shown: DisplayCopy) -> tuple[list[str], list[list[Any]]]:
+    """The columns and rows of a report's row counts. The two quarantine columns are there only
+    when a run set rows aside (`shown.set_aside`, which `display_manifest` fills)."""
+    counts = shown.get("row_counts") or {}
+    aside = getattr(shown, "set_aside", {})
+    if not aside:
+        return ["Table", "Rows"], [[table, rows] for table, rows in counts.items()]
+    columns = ["Table", "Rows", "Set aside", "Quarantine file"]
+    return columns, [
+        [table, rows, *_set_aside_cells(aside.get(table))] for table, rows in counts.items()
+    ]
+
+
+def _set_aside_cells(detail: Mapping[str, Any] | None) -> list[Any]:
+    if detail is None:
+        return [0, ""]
+    path, fate = detail.get("path"), detail.get("file", "published")
+    where = {
+        "published": path or "published",
+        "discarded": "not kept",
+        "uncertain": f"may exist: {path}" if path else "may exist",
+    }[fate]
+    return [detail["rows"], where]
 
 
 def _summary_tables(state: OutputState, shown: DisplayCopy) -> None:

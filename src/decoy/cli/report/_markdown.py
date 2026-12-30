@@ -8,7 +8,7 @@ from typing import Any
 
 from decoy.cli import evidence
 from decoy.safe_url import DisplayCopy
-from decoy.ui.set_aside import row_count_table
+from decoy.ui.evidence_card import row_count_table
 
 
 def render_markdown(manifest: Mapping[str, Any]) -> str:

@@ -461,7 +461,7 @@ def execute(ctx: RunContext) -> None:
 
             sink.attach_vault(ctx.vault_writer, ctx.vault, commit_vault)
         _require_local_io_endpoints(ctx.config_dict)
-        sink.settle_quarantine(result.quality_metrics)
+        sink.settle_quarantine(result.quality_metrics, ctx.config_dict, result.row_errors)
         if target is not None:
             target.stage_resident(result.outputs)
         else:

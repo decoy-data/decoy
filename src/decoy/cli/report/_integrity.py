@@ -25,8 +25,8 @@ from decoy.cli.io import (
     report_dest,
     resolve_pipeline,
 )
-from decoy.cli.report._identity import source_identity_findings
-from decoy.cli.report._rows import not_compared_columns, note_rows
+from decoy.cli.report._identity import compared_passthrough, source_identity_findings
+from decoy.cli.report._rows import lost_rows_line, not_compared_columns, note_rows
 from decoy.cli.report._shared import _write_out
 from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text
 from decoy.ui.output import (
@@ -71,6 +71,8 @@ See also: decoy report verify, decoy report fidelity, decoy explain exit-codes.
 
 
 if TYPE_CHECKING:
+    import pandas as pd
+
     from decoy._safe_messages import SafeText
 
 
@@ -144,9 +146,13 @@ def _check_files(
         config=config,
     )
     _take_value_checks(report, typed)
+
+    def cells(frame: pd.DataFrame) -> dict[str, list]:
+        return {str(name): frame[name].tolist() for name in frame.columns}
+
     unmasked = source_identity_findings(
-        {str(name): before[name].tolist() for name in before.columns},
-        {str(name): after[name].tolist() for name in after.columns},
+        cells(before),
+        cells(after),
         table,
         config,
         report.get("residual_pii") or [],
@@ -155,7 +161,14 @@ def _check_files(
     for finding in unmasked:
         key = f"{finding['severity']}_count"
         report[key] = int(report.get(key) or 0) + 1
-    note_rows(report, table, len(before), len(after))
+    note_rows(
+        report,
+        table,
+        len(before),
+        len(after),
+        compared=compared_passthrough(cells(before), cells(after), table, config),
+        subset=bool(config.get("subset")),
+    )
     return report
 
 
@@ -387,10 +400,12 @@ def _render_summary(
         noun = "column" if skipped == 1 else "columns"
         state.console.print(f"{skipped} passthrough {noun} not compared with the source.")
     rows = report.get("row_counts")
-    if rows and not rows["output"]:
-        state.console.print(f"The output has no rows; the source has {rows['source']}.")
-    if exit_code == 0 and rows:
+    if lost := lost_rows_line(report):
+        state.console.print(lost[0].upper() + lost[1:], soft_wrap=True)
+    differs = ""
+    if rows:
         differs = f"source has {rows['source']} rows, output has {rows['output']}."
+    if exit_code == 0 and rows:
         state.console.print(
             warn("WARNING"),
             f"no fail or error findings, but the row count differs: {differs}",
@@ -401,5 +416,7 @@ def _render_summary(
     else:
         state.console.print(
             risk_high("FINDINGS"),
-            f"{fail_count + error_count} fail/error findings; review the report.",
+            f"{fail_count + error_count} fail/error findings; review the report."
+            + (f" The row count differs: {differs}" if rows else ""),
+            soft_wrap=True,
         )

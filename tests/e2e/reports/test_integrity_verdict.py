@@ -115,8 +115,13 @@ def test_a_passthrough_child_compared_through_its_parent_is_not_called_uncompare
         "child": {"table": "t", "columns": ["amount"]},
     }
     _config(tables=[{"name": "t", "columns": columns}], relationships=[edge])
-    result = _check("k,amount\nREDACTED,1\nREDACTED,2\nREDACTED,3\n", "--config", "p.yaml")
-    assert "not compared" not in result.stdout, result.output
+    masked = "k,amount\nREDACTED,1\nREDACTED,2\nREDACTED,3\n"
+    result = _check(masked, "--config", "p.yaml")
+    assert result.exit_code == 0, result.output
+    assert "no-op" not in result.stdout and "not compared" not in result.stdout, result.output
+    report = json.loads(_check(masked, "--config", "p.yaml", "--json").stdout)["report"]
+    (finding,) = [f for f in report["policy_validation"] if f["column"] == "amount"]
+    assert "compared under the parent's strategy" in finding["message"]
 
 
 def test_another_row_count_keeps_the_passthrough_label_and_warning() -> None:

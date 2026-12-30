@@ -237,7 +237,7 @@ def test_an_uncertain_commit_says_the_file_may_exist() -> None:
     assert "the quarantine file may exist" in text and "not kept" not in text, card.output
     payload = json.loads(document.stdout[document.stdout.index("{") :])
     assert payload["tables"][0]["quarantine_file_state"] == "uncertain"
-    assert payload["tables"][0]["quarantine_file"]
+    assert payload["tables"][0]["quarantine_file"] is None  # as the table paths of such a run
 
 
 def test_a_failure_after_publication_names_the_quarantine_file() -> None:

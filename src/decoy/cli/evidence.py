@@ -82,6 +82,7 @@ from decoy.cli.manifest import (
     ManifestError,
     malformed_error,
     outside_project_error,
+    with_set_aside,
 )
 from decoy.cli.manifest import manifest_refusal as manifest_refusal
 from decoy.cli.manifest import manifest_text as manifest_text
@@ -538,7 +539,7 @@ def evidence_location_fields() -> frozenset[tuple[str, ...]]:
 
 def display_manifest(manifest: Mapping[str, Any]) -> DisplayCopy:
     """The one display copy of a manifest (`manifest_hash` as recorded: never verified)."""
-    return display_copy(manifest, evidence_location_fields())
+    return with_set_aside(manifest, display_copy(manifest, evidence_location_fields()))
 
 
 def manifest_hash_ok(manifest: dict[str, Any]) -> bool:
