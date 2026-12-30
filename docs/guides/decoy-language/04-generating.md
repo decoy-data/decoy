@@ -37,6 +37,9 @@ pipeline {
 | `name <- table.column` | A value drawn from another generated table, so the tables join |
 | `name = expression` | A value computed from the columns above it |
 
+A `name = expression` of a generate table has the functions `concat`, `slice`, `days_between`, `if`
+and `case_when`. A `where` or `name = ...` line of a masked table does not: there, join text with `+`.
+
 `unique (a, b)` on its own line stops a pair of drawn columns from repeating.
 
 A pipeline can hold both kinds of table. A masked table cannot hold a generator; the compiler
