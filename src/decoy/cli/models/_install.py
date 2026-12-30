@@ -146,7 +146,7 @@ def constraint_lines(before: tuple[tuple[str, str], ...]) -> list[str]:
 
 
 def _names(requirements: list[str]) -> tuple[str, ...]:
-    return tuple(Requirement(r).name for r in requirements)
+    return tuple(dict.fromkeys(Requirement(r).name for r in requirements))
 
 
 def _step(prefix: list[str], constraints: Path, *args: str) -> list[str]:

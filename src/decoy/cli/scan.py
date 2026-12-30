@@ -48,6 +48,7 @@ from decoy.cli.io import (
     is_uri,
     load_scan_set,
     path_problem,
+    select_pair,
     select_table,
 )
 from decoy.cli.scanning import (
@@ -60,9 +61,8 @@ from decoy.cli.scanning import (
     saved_field_facts,
 )
 from decoy.cli.scanning._diff_render import render_diff_tables
-from decoy.cli.scanning._help import DIFF_EPILOG, FIELDS_EPILOG, SHOW_EPILOG
-from decoy.safe_url import Locator, scan_fields_command, scan_show_command
-from decoy.ui.card import render_card
+from decoy.safe_url import Locator
+from decoy.ui.card import print_next, render_card
 from decoy.ui.output import (
     OutputMode,
     OutputState,
@@ -72,7 +72,7 @@ from decoy.ui.output import (
     setup_output,
 )
 from decoy.ui.table import make_table
-from decoy.ui.theme import code, hint, risk_high, risk_med, success
+from decoy.ui.theme import hint, risk_high, risk_med, success
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
@@ -180,7 +180,7 @@ def _emit_load_error(state: OutputState, scan: Locator, exc: Exception, command_
     elif isinstance(exc, _json.JSONDecodeError):
         message = _scan_text.load_bad_json()  # the decoder's own wording is not copied
     elif isinstance(exc, ScanSetFormatError):
-        message = text_of(exc)  # typed: an exact version tag at most, else names
+        message, scan_cmd = text_of(exc), exc.way_out  # typed: names and fixed words
     else:
         # An OSError text can quote file content; name the type only.
         message = _scan_text.load_failed(exc)
@@ -431,7 +431,7 @@ def _fields(
         state.console.print(hint(f"No fields match in {label} (scanned {total})."))
         return
 
-    table = make_table(
+    grid = make_table(
         "Field",
         "PII score",
         "Bucket",
@@ -448,17 +448,16 @@ def _fields(
             bucket_cell = hint(bucket)
         score = r["pii_score"]
         score_cell = f"{score:.2f}" if isinstance(score, (int, float)) else "-"
-        table.add_row(
+        grid.add_row(
             str(r["name"]),
             score_cell,
             bucket_cell,
             "yes" if r["quasi_identifier"] else "",
         )
-    state.console.print(table)
+    state.console.print(grid)
 
     if rows and not loc.is_stdin:
-        first = rows[0]["name"]
-        state.console.print(hint("Next:"), code(scan_show_command(str(loc), first)))
+        print_next(state.console, _scanning.NEXT_SHOW)
 
 
 # ---------------------------------------------------------------------------
@@ -549,7 +548,7 @@ def _show(
         qi_str = ", ".join("(" + " + ".join(g) + ")" for g in qi_member)
         facts.append(("Quasi-identifier in", qi_str))
 
-    next_hint = None if loc.is_stdin else scan_fields_command(str(loc))
+    next_hint = None if loc.is_stdin else _scanning.NEXT_FIELDS
 
     render_card(
         state,
@@ -566,6 +565,7 @@ def _show(
 
 
 def _diff(
+    ctx: typer.Context,
     old: str | None = typer.Argument(
         None, help="Older saved scan: a JSON file, a library record id or ref, or `-` for stdin."
     ),
@@ -607,16 +607,13 @@ def _diff(
         raise typer.Exit(code=EXIT_INPUT)
     failure: Exception | None = None
     try:
-        old, new = _scanning.resolve_pair(old, new, latest, library)
+        old, new = _scanning.resolve_pair(old, new, latest, library, explicit_project(ctx))
     except _LOAD_ERRORS as exc:
         failure = exc
     if failure is not None:  # outside the handler: the exit carries no exception context
         _emit_load_error(state, Locator(old or "-"), failure, "scan diff")
         raise typer.Exit(code=EXIT_INPUT)
-    old_loc, new_loc = (
-        Locator(str(old)),
-        Locator(str(new)),
-    )  # print as the safe form; only the reader takes `.raw`
+    old_loc, new_loc = Locator(str(old)), Locator(str(new))  # only the reader takes `.raw`
 
     if old_loc.is_stdin and new_loc.is_stdin:
         emit_error(
@@ -627,14 +624,16 @@ def _diff(
         )
         raise typer.Exit(code=EXIT_INPUT)
 
+    sides = []
+    for side in (old_loc, new_loc):
+        try:
+            sides.append(load_scan_set(side.raw))
+        except _LOAD_ERRORS as exc:
+            _emit_load_error(state, side, exc, "scan diff")
+            raise typer.Exit(code=EXIT_INPUT) from None
     try:
-        old_data = _read_table(old_loc, table)
-    except _LOAD_ERRORS as exc:
-        _emit_load_error(state, old_loc, exc, "scan diff")
-        raise typer.Exit(code=EXIT_INPUT) from None
-    try:
-        new_data = _read_table(new_loc, table)
-    except _LOAD_ERRORS as exc:
+        old_data, new_data = select_pair(sides[0], sides[1], table)
+    except ScanSetFormatError as exc:
         _emit_load_error(state, new_loc, exc, "scan diff")
         raise typer.Exit(code=EXIT_INPUT) from None
 
@@ -697,8 +696,8 @@ def _diff(
 
     status_token = "warn" if drift else "ok"
     next_hint = None
-    if (worth := pii_increased or new_high_pii) and not new_loc.is_stdin:
-        next_hint = scan_show_command(str(new_loc), worth[0]["name"])
+    if (pii_increased or new_high_pii) and not new_loc.is_stdin:
+        next_hint = _scanning.NEXT_CHANGED
 
     render_card(
         state,
@@ -721,8 +720,8 @@ def _diff(
 # via the shared default-command group. Hidden so it stays out of help / the
 # generated reference / completion, while the group can still dispatch to it.
 scan_app.command(name="_scan", hidden=True, epilog=SCAN_EPILOG)(_scan)
-scan_app.command(name="fields", epilog=FIELDS_EPILOG)(_fields)
-scan_app.command(name="show", epilog=SHOW_EPILOG)(_show)
-scan_app.command(name="diff", epilog=DIFF_EPILOG)(_diff)
+scan_app.command(name="fields", epilog=_scanning.FIELDS_EPILOG)(_fields)
+scan_app.command(name="show", epilog=_scanning.SHOW_EPILOG)(_show)
+scan_app.command(name="diff", epilog=_scanning.DIFF_EPILOG)(_diff)
 
 __all__ = ["scan_app"]

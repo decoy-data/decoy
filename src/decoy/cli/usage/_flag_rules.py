@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Literal, Protocol
 
 import typer
 
+from decoy import operands
 from decoy._safe_messages import joined, token_text
 from decoy.ui.usage_text import TypedBadParameter
 
@@ -408,8 +409,12 @@ def check_flag_rules(ctx: typer.Context, path: str, rules: Sequence[FlagRule] = 
         else:
             broken = wanted and rest[0]
         if broken:
+            # Spellings the command declares: the program's words even when the user typed the
+            # same one (`old` beside a file called `old.json`).
             names = tuple(
-                _spelling(p, o) for p, o in zip(params, rule.flags, strict=True) if p is not None
+                operands.owned(_spelling(p, o))
+                for p, o in zip(params, rule.flags, strict=True)
+                if p is not None
             )
             raise FlagRuleRefusal(rule, names, ctx=ctx)
 
