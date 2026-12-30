@@ -29,9 +29,9 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 - **The `gdpr` template follows the `gdpr` disguise of 2026-12-29 (engine 0.28.27).** Its rules and your masked output are unchanged.
 - **Engine repin to `decoy-engine==0.28.28` (`v0.28.28`).** The pin moves from 0.28.27. The mask secret and the pipeline stay as they are, and no masked value changes.
 - **Masking text with `faker` is faster (engine 0.28.28).** The check that a masked value differs from its source runs in bulk for plain text.
-- **A masked table has no `concat()`, `if()`, `case_when()`, `slice()` or `days_between()` (engine 0.28.28).** They never ran there; `decoy validate` and `decoy run` now refuse them before the run and say what to write. Join text with `+`. They stay in `name = ...` lines of a generate table, where text in single quotes now works.
-- **Config refusals say what to change and hide names that are not plain (engine 0.28.28).** A name that is not a plain name shows as `<name>` or only as its position. The place of a missing column is given by list positions. The texts for a CSV source without `has_header`, for a missing column and for a `post_scan` setting with no effect say what to do. A refused generate column names its table and column.
-- **A saved scan shows `string`, `decimal` or `boolean` where it showed `mixed` (engine 0.28.28),** for a text column with an empty cell and for a Parquet decimal column.
+- **`filter` and `derive` of a masked table have no `concat()`, `if()`, `case_when()`, `slice()` or `days_between()` (engine 0.28.28).** `decoy validate` and `decoy run` refuse them before the run and say what to write. Join text with `+`. The functions still work in a column with `strategy: derived` and in `name = ...` lines of a generate table, where text in single quotes now works.
+- **Config refusals say what to change (engine 0.28.28).** The texts for a CSV source without `has_header`, for a missing column and for a `post_scan` setting with no effect say what to do. A message gives the place in the config by its position where it can, and the CLI withholds a name it may not show.
+- **A saved scan shows another type than `mixed` in three cases (engine 0.28.28):** `string` for a text column with an empty cell, `decimal` for a Parquet decimal column and `boolean` for a Parquet boolean column with an empty value.
 
 ### Fixed
 

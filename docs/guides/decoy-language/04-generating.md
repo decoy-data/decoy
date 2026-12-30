@@ -38,7 +38,7 @@ pipeline {
 | `name = expression` | A value computed from the columns above it |
 
 A `name = expression` of a generate table has the functions `concat`, `slice`, `days_between`, `if`
-and `case_when`. A masked table does not: there, join text with `+`.
+and `case_when`. A `where` or `name = ...` line of a masked table does not: there, join text with `+`.
 
 `unique (a, b)` on its own line stops a pair of drawn columns from repeating.
 
