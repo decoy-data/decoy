@@ -48,6 +48,7 @@ from decoy.cli.io import (
     is_uri,
     load_scan_set,
     path_problem,
+    select_pair,
     select_table,
 )
 from decoy.cli.scanning import (
@@ -180,8 +181,7 @@ def _emit_load_error(state: OutputState, scan: Locator, exc: Exception, command_
     elif isinstance(exc, _json.JSONDecodeError):
         message = _scan_text.load_bad_json()  # the decoder's own wording is not copied
     elif isinstance(exc, ScanSetFormatError):
-        message = text_of(exc)  # typed: an exact version tag at most, else names
-        scan_cmd = _scan_text.add_table_flag() if exc.needs_table else None
+        message, scan_cmd = text_of(exc), exc.way_out  # typed: names and fixed words
     else:
         # An OSError text can quote file content; name the type only.
         message = _scan_text.load_failed(exc)
@@ -625,14 +625,16 @@ def _diff(
         )
         raise typer.Exit(code=EXIT_INPUT)
 
+    sides = []
+    for side in (old_loc, new_loc):
+        try:
+            sides.append(load_scan_set(side.raw))
+        except _LOAD_ERRORS as exc:
+            _emit_load_error(state, side, exc, "scan diff")
+            raise typer.Exit(code=EXIT_INPUT) from None
     try:
-        old_data = _read_table(old_loc, table)
-    except _LOAD_ERRORS as exc:
-        _emit_load_error(state, old_loc, exc, "scan diff")
-        raise typer.Exit(code=EXIT_INPUT) from None
-    try:
-        new_data = _read_table(new_loc, table)
-    except _LOAD_ERRORS as exc:
+        old_data, new_data = select_pair(sides[0], sides[1], table)
+    except ScanSetFormatError as exc:
         _emit_load_error(state, new_loc, exc, "scan diff")
         raise typer.Exit(code=EXIT_INPUT) from None
 

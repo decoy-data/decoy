@@ -59,3 +59,51 @@ def test_the_library_call_refuses_it_too(names: str) -> None:
 def test_a_url_without_credentials_is_still_a_name() -> None:
     args = ["scan", "n.csv", "--no-header", "--column-names", "https://example.org/data"]
     assert runner.invoke(app, args).exit_code == 0
+
+
+def _scan_of(out: str, *tables: str) -> None:
+    for name in tables:
+        Path(f"{name}.csv").write_text("v\n1\n", encoding="utf-8")
+    files = [f"{name}.csv" for name in tables]
+    made = runner.invoke(app, ["scan", *files, "--has-header", "-o", out])
+    assert made.exit_code == 0, made.output
+
+
+def _diff(*extra: str) -> Result:
+    return runner.invoke(app, ["scan", "diff", "old.json", "new.json", *extra])
+
+
+@pytest.mark.parametrize("extra", [(), ("--table", "a")])
+@pytest.mark.parametrize("old", [("a", "b"), ("a",)])
+def test_diff_of_scans_with_no_common_table_says_so(
+    old: tuple[str, ...], extra: tuple[str, ...]
+) -> None:
+    _scan_of("old.json", *old)
+    _scan_of("new.json", "c", "d")
+    result = _diff(*extra)
+    assert result.exit_code == 1, result.output
+    assert "share no table" in result.stderr and "--table" not in result.stderr, result.stderr
+
+
+@pytest.mark.parametrize("extra", [(), ("--table", "b"), ("--table", "nope")])
+def test_diff_asks_for_a_table_both_scans_hold(extra: tuple[str, ...]) -> None:
+    _scan_of("old.json", "a", "b")
+    _scan_of("new.json", "a", "c")
+    result = _diff(*extra)
+    assert result.exit_code == 1, result.output
+    assert "a table that both scans hold" in result.stderr, result.stderr
+    assert "(a" not in result.stderr, "it lists no table of only one scan"
+    assert _diff("--table", "a").exit_code == 0
+
+
+def test_two_scans_of_one_table_each_still_compare() -> None:
+    _scan_of("old.json", "a")
+    _scan_of("new.json", "c")
+    assert _diff().exit_code == 0
+
+
+def test_the_save_line_asks_for_the_same_tables() -> None:
+    Path("a.csv").write_text("v\n1\n", encoding="utf-8")
+    args = ["scan", "a.csv", "--no-header", "--column-names", "v", "--save", "--library", "lib"]
+    result = runner.invoke(app, args)
+    assert "after saving the same tables again, decoy scan diff --latest" in result.output

@@ -419,13 +419,6 @@ def pass_scan_json() -> SafeText:
     return _typed(SafeText.const("pass the JSON file produced by decoy scan --output scan.json"))
 
 
-def add_table_flag() -> SafeText:
-    """Fixed words: the hint does not pick a table for the user."""
-    from decoy_engine.safe_output import SafeText
-
-    return _typed(SafeText.const("add --table NAME"))
-
-
 def load_not_found() -> SafeText:
     """The refusal of a scan that is not there. It names no file: a missing operand is never
     shown, since it may be a connection string or a bare token."""

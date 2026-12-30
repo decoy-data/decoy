@@ -156,8 +156,8 @@ class SaveOutcome:
             console.print(success("Saved:"), f"scan record {self.record_id[:19]}", markup=False)
             print_next(
                 console,
-                "after another saved scan, decoy scan diff --latest (with the same --library and "
-                "--project, and --table NAME when the scan holds several tables)",
+                "after saving the same tables again, decoy scan diff --latest (with the same "
+                "--library and --project, and --table NAME when the scan holds several tables)",
             )
         if self.detail is not None:
             console.print(

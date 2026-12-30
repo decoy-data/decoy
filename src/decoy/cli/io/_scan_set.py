@@ -50,9 +50,9 @@ class ScanSetFormatError(ValueError):
     """The input is not a saved scan this CLI can read. The message is fixed text."""
 
     def __init__(
-        self, message: SafeText, code: str | None = None, *, needs_table: bool = False
+        self, message: SafeText, code: str | None = None, *, way_out: SafeText | None = None
     ) -> None:
-        self.needs_table = needs_table  # the way out is `--table`
+        self.way_out = way_out  # the hint, when the input itself is a saved scan
         text = message if code is None else coded(code, message)
         store_text(self, text)
         kept = message_of(self)
@@ -127,11 +127,26 @@ def select_table(scan_set: dict[str, Any], table: str | None) -> dict[str, Any]:
     if table is None:
         if len(tables) == 1:
             return dict(tables[0])
-        raise ScanSetFormatError(_text.several_tables(names), needs_table=True)
+        raise ScanSetFormatError(_text.several_tables(names), way_out=_text.add_table_flag())
     for t in tables:
         if t["name"] == table:
             return dict(t)
-    raise ScanSetFormatError(_text.no_such_table(names), needs_table=True)
+    raise ScanSetFormatError(_text.no_such_table(names), way_out=_text.add_table_flag())
+
+
+def select_pair(
+    old: dict[str, Any], new: dict[str, Any], table: str | None
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The one table of each side that `diff` compares. Where a side holds several, the table
+    must be one that both hold; two single tables compare whatever they are called."""
+    held = [[str(t["name"]) for t in side["tables"]] for side in (old, new)]
+    if all(held) and any(len(names) > 1 for names in held):
+        shared = set(held[0]) & set(held[1])
+        if not shared:
+            raise ScanSetFormatError(_text.no_shared_table(), way_out=_text.other_pair())
+        if table not in shared:
+            raise ScanSetFormatError(_text.choose_shared_table(), way_out=_text.add_table_flag())
+    return select_table(old, table), select_table(new, table)
 
 
 def _from_core(data: dict[str, Any]) -> dict[str, Any]:
