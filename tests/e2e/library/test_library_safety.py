@@ -205,7 +205,7 @@ def test_a_sweep_takes_a_bounded_number(project: Path, monkeypatch: pytest.Monke
     from decoy.cli.library import _scratch, open_library, resolve_project_root
 
     library = open_library(resolve_project_root(project).path)
-    for n in range(3):
+    for _ in range(3):
         with library.scratch("sample", str(uuid.uuid4()), ttl=timedelta(hours=1)):
             pass
     _expire(project)
