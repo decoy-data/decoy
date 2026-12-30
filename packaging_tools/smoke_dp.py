@@ -73,7 +73,7 @@ def check_dp_fit(target: str, work: Path, *, decoy: Run, slot_run: Run) -> DpRes
     rows = "".join(f"{n},{('red', 'green', 'blue')[n % 3]}\n" for n in range(_ROWS))
     (work / "input.csv").write_text("id,note\n" + rows, encoding="utf-8")
     snapshot = work / "dp.snapshot.json"
-    fit = decoy("fit", "input.csv", *_FIT, "-o", str(snapshot), "--json", cwd=work)
+    fit = decoy("fit", "input.csv", "--has-header", *_FIT, "-o", str(snapshot), "--json", cwd=work)
     if target != CERTIFIED_TARGET:
         _require_refusal(fit, "dp_platform_uncertified", snapshot)
         return DpResult(PLATFORM_REFUSED)

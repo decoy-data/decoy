@@ -56,6 +56,7 @@ SCAN_STREAM_JSON = "usage.scan_stream_json"
 SCAN_STREAM_QUIET = "usage.scan_stream_quiet"
 SUBSET_NEEDS_OUTPUT = "subset_cli_missing_out"
 INIT_NAME_OR_FILES = "usage.init_name_or_files"
+INIT_GENERATE_ONE_FILE = "usage.init_generate_one_file"
 DP_DELTA_REQUIRED = "dp_mode_delta_required"
 DP_PARSE_DATES = "dp_mode_parse_dates_unsupported"
 DP_PRESERVE_DATE = "dp_usage_preserve_date"
@@ -85,6 +86,8 @@ class FlagRule:
     `covered`: every value of `flags[0]` (a repeated `COLUMN=...` option) names a column that is
     also a value of `flags[1]`.
 
+    `but`: the value of `flags[0]` the row does not apply to.
+
     `requires_any` is the one n-ary kind: `flags[0]` needs at least one of the others (two or
     more). Every other kind takes exactly two operands."""
 
@@ -92,6 +95,7 @@ class FlagRule:
     kind: Kind
     flags: tuple[str, ...]
     code: str
+    but: str = ""
 
 
 def _exclusive(path: str, first: str, others: Iterable[str], code: str) -> list[FlagRule]:
@@ -199,8 +203,6 @@ FLAG_RULES: tuple[FlagRule, ...] = (
         "init",
         "--preset",
         [
-            "--has-header",
-            "--no-header",
             "--column-names",
             "--format",
             "--layout",
@@ -210,12 +212,19 @@ FLAG_RULES: tuple[FlagRule, ...] = (
         ],
         INIT_PRESET_SCAN_FLAG,
     ),
+    # `--preset generate` fits a CSV, so it takes the header declaration.
+    *(
+        FlagRule("init", "exclusive", ("--preset", flag), INIT_PRESET_SCAN_FLAG, but="generate")
+        for flag in ("--has-header", "--no-header")
+    ),
     *_exclusive("scan diff", "--latest", ["old", "new"], SCAN_DIFF_LATEST),
     FlagRule("show", "requires", ("--yaml", "kind=template"), SHOW_YAML_TEMPLATE),
     FlagRule("*", "requires", ("--column-names", "--no-header"), COLUMN_NAMES_NO_HEADER),
 )
 
-REASON_CODES: frozenset[str] = frozenset({*(rule.code for rule in FLAG_RULES), INIT_NAME_OR_FILES})
+REASON_CODES: frozenset[str] = frozenset(
+    {*(rule.code for rule in FLAG_RULES), INIT_NAME_OR_FILES, INIT_GENERATE_ONE_FILE}
+)
 
 
 class _Param(Protocol):
@@ -317,6 +326,23 @@ def _name_or_files_text() -> SafeText:
     return SafeText.const("Give one NAME, or only data files; not both.")
 
 
+class OneFitFileRefusal(TypedBadParameter):
+    """`decoy init --preset generate` was given several data files; it fits exactly one."""
+
+    def __init__(self, *, ctx: typer.Context | None = None) -> None:
+        self.reason_code = INIT_GENERATE_ONE_FILE
+        super().__init__(
+            lambda: _one_fit_file_text(),
+            ctx=ctx,
+        )
+
+
+def _one_fit_file_text() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return SafeText.const("--preset generate fits one CSV file; name only one.")
+
+
 def _param(command: object, operand: str) -> _Param | None:
     """The parameter `command` declares for `operand` (a spelling, an argument name, or either
     with `=value`), or None."""
@@ -380,6 +406,16 @@ def _given(ctx: typer.Context, param: _Param, operand: str) -> bool:
     return not (value is None or value is False or (isinstance(value, (list, tuple)) and not value))
 
 
+def _rule_params(ctx: typer.Context, rule: FlagRule) -> list[_Param] | None:
+    """The parameters of `rule`, or None when the row does not apply to this command line."""
+    params = [p for o in rule.flags if (p := _param(ctx.command, o)) is not None]
+    if len(params) != len(rule.flags):
+        return None
+    if rule.but and ctx.params.get(params[0].name or "") == rule.but:
+        return None
+    return params
+
+
 def check_flag_rules(ctx: typer.Context, path: str, rules: Sequence[FlagRule] = FLAG_RULES) -> None:
     """Raise `FlagRuleRefusal` for the first row `ctx` breaks. Never reads a file.
 
@@ -392,13 +428,13 @@ def check_flag_rules(ctx: typer.Context, path: str, rules: Sequence[FlagRule] = 
     for rule in rules:
         if rule.path not in ("*", path):
             continue
-        params = [_param(ctx.command, o) for o in rule.flags]
-        if any(p is None for p in params):
+        params = _rule_params(ctx, rule)
+        if params is None:
             continue
-        given = [_given(ctx, p, o) for p, o in zip(params, rule.flags, strict=True) if p]
+        given = [_given(ctx, p, o) for p, o in zip(params, rule.flags, strict=True)]
         wanted, rest = given[0], given[1:]
         if rule.kind == "covered":
-            first, second = (p for p in params if p is not None)
+            first, second = params
             broken = wanted and _uncovered(ctx, first, second)
         elif rule.kind == "unless":
             broken = not wanted and not rest[0]
@@ -412,9 +448,7 @@ def check_flag_rules(ctx: typer.Context, path: str, rules: Sequence[FlagRule] = 
             # Spellings the command declares: the program's words even when the user typed the
             # same one (`old` beside a file called `old.json`).
             names = tuple(
-                operands.owned(_spelling(p, o))
-                for p, o in zip(params, rule.flags, strict=True)
-                if p is not None
+                operands.owned(_spelling(p, o)) for p, o in zip(params, rule.flags, strict=True)
             )
             raise FlagRuleRefusal(rule, names, ctx=ctx)
 

@@ -417,7 +417,15 @@ def test_the_generate_scaffold_refuses_a_credential_file_name(
     monkeypatch.chdir(tmp_path)
     src = _operand(tmp_path, mark)
     before = _files(tmp_path)
-    args = ["init", str(src), "--preset", "generate", "--output", str(tmp_path / "gen.yaml")]
+    args = [
+        "init",
+        str(src),
+        "--preset",
+        "generate",
+        "--has-header",
+        "--output",
+        str(tmp_path / "gen.yaml"),
+    ]
     # A line break in the name meets the control-character refusal first, which is also coded.
     _assert_refused(runner.invoke(app, [*args, "--json"]), tmp_path, before, code=mark != "newline")
     human = runner.invoke(app, args)

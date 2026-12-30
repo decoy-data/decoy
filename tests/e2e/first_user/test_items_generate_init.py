@@ -96,7 +96,9 @@ def test_csv_scaffold_writes_snapshot_and_config_that_run_from_the_parent(
     src = _people(tmp_path)
     monkeypatch.chdir(tmp_path)
 
-    res = runner.invoke(app, ["init", str(src), "--preset", "generate", "-o", "gen/pipeline.yaml"])
+    res = runner.invoke(
+        app, ["init", str(src), "--preset", "generate", "--has-header", "-o", "gen/pipeline.yaml"]
+    )
 
     assert res.exit_code == 0, res.output
     assert (tmp_path / "gen" / "people.snapshot.json").is_file()
@@ -123,7 +125,9 @@ def test_snapshot_is_private_and_config_is_not(
     src = _people(tmp_path)
     monkeypatch.chdir(tmp_path)
 
-    res = runner.invoke(app, ["init", str(src), "--preset", "generate", "-o", "p.yaml"])
+    res = runner.invoke(
+        app, ["init", str(src), "--preset", "generate", "--has-header", "-o", "p.yaml"]
+    )
 
     assert res.exit_code == 0, res.output
     assert (tmp_path / "people.snapshot.json").stat().st_mode & 0o777 == 0o600
@@ -133,7 +137,9 @@ def test_csv_scaffold_json_envelope(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     src = _people(tmp_path)
     monkeypatch.chdir(tmp_path)
 
-    res = runner.invoke(app, ["init", str(src), "--preset", "generate", "-o", "p.yaml", "--json"])
+    res = runner.invoke(
+        app, ["init", str(src), "--preset", "generate", "--has-header", "-o", "p.yaml", "--json"]
+    )
 
     assert res.exit_code == 0, res.output
     payload = json.loads(res.stdout)
@@ -151,7 +157,7 @@ def test_csv_scaffold_to_stdout_is_refused_and_writes_no_snapshot(
     monkeypatch.chdir(tmp_path)
     before = _listing(tmp_path)
 
-    res = runner.invoke(app, ["init", str(src), "--preset", "generate", "-o", "-"])
+    res = runner.invoke(app, ["init", str(src), "--preset", "generate", "--has-header", "-o", "-"])
 
     assert res.exit_code == EXIT_INPUT, res.output
     assert _listing(tmp_path) == before
@@ -168,6 +174,7 @@ def _scaffold(folder: Path, *extra: str, out: str = "p.yaml", input_text: str | 
             str(folder / "people.csv"),
             "--preset",
             "generate",
+            "--has-header",
             "-o",
             str(folder / out),
             *extra,
@@ -389,7 +396,9 @@ def test_a_control_character_in_a_path_is_refused_before_any_write(
     src = csv_path if where == "csv" else people
     before = _listing(tmp_path)
 
-    res = runner.invoke(app, ["init", str(src), "--preset", "generate", "-o", str(out)])
+    res = runner.invoke(
+        app, ["init", str(src), "--preset", "generate", "--has-header", "-o", str(out)]
+    )
 
     assert res.exit_code == EXIT_INPUT, res.output
     assert "control character" in _flat(res.output)
@@ -405,7 +414,9 @@ def test_a_categorical_column_publishes_with_a_notice_and_run_then_refuses(
     ).to_csv(tmp_path / "people.csv", index=False)
     monkeypatch.chdir(tmp_path)
 
-    res = runner.invoke(app, ["init", "people.csv", "--preset", "generate", "-o", "p.yaml"])
+    res = runner.invoke(
+        app, ["init", "people.csv", "--preset", "generate", "--has-header", "-o", "p.yaml"]
+    )
 
     assert res.exit_code == 0, res.output
     text = _flat(res.output)

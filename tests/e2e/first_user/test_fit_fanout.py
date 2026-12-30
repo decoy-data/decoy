@@ -43,7 +43,9 @@ class TestFitFanout:
     def test_at_c1_block_line_and_no_key_value(self, tmp_path: Path) -> None:
         src = _visits_csv(tmp_path)
         out = tmp_path / "snapshot.json"
-        result = runner.invoke(app, ["fit", str(src), "-o", str(out), "--fanout", "patient_id"])
+        result = runner.invoke(
+            app, ["fit", "--has-header", str(src), "-o", str(out), "--fanout", "patient_id"]
+        )
         assert result.exit_code == 0, result.output
         snap = json.loads(out.read_text(encoding="utf-8"))
         block = snap["columns"]["patient_id"]["fanout"]
@@ -57,7 +59,8 @@ class TestFitFanout:
         src = _visits_csv(tmp_path)
         out = tmp_path / "snapshot.json"
         result = runner.invoke(
-            app, ["fit", str(src), "-o", str(out), "--fanout", "patient_id", "--json"]
+            app,
+            ["fit", "--has-header", str(src), "-o", str(out), "--fanout", "patient_id", "--json"],
         )
         assert result.exit_code == 0, result.output
         payload = json.loads(result.stdout)
@@ -67,17 +70,20 @@ class TestFitFanout:
     def test_without_flag_snapshot_is_unchanged(self, tmp_path: Path) -> None:
         src = _visits_csv(tmp_path)
         plain, with_flag = tmp_path / "a.json", tmp_path / "b.json"
-        assert runner.invoke(app, ["fit", str(src), "-o", str(plain)]).exit_code == 0
+        assert (
+            runner.invoke(app, ["fit", "--has-header", str(src), "-o", str(plain)]).exit_code == 0
+        )
         assert (
             runner.invoke(
-                app, ["fit", str(src), "-o", str(with_flag), "--fanout", "patient_id"]
+                app,
+                ["fit", "--has-header", str(src), "-o", str(with_flag), "--fanout", "patient_id"],
             ).exit_code
             == 0
         )
         assert (
             "fanout" not in json.loads(plain.read_text(encoding="utf-8"))["columns"]["patient_id"]
         )
-        result = runner.invoke(app, ["fit", str(src), "-o", str(plain), "--json"])
+        result = runner.invoke(app, ["fit", "--has-header", str(src), "-o", str(plain), "--json"])
         assert json.loads(result.stdout)["fanout_columns"] == []
 
     def test_block_survives_on_a_withheld_sensitive_key_column(self, tmp_path: Path) -> None:
@@ -86,7 +92,9 @@ class TestFitFanout:
         src = tmp_path / "people.csv"
         pd.DataFrame({"ssn": ids, "n": range(len(ids))}).to_csv(src, index=False)
         out = tmp_path / "snapshot.json"
-        result = runner.invoke(app, ["fit", str(src), "-o", str(out), "--fanout", "ssn"])
+        result = runner.invoke(
+            app, ["fit", "--has-header", str(src), "-o", str(out), "--fanout", "ssn"]
+        )
         assert result.exit_code == 0, result.output
         snap = json.loads(out.read_text(encoding="utf-8"))
         assert "ssn" in snap["redacted_columns"]
@@ -99,7 +107,9 @@ class TestFitFanout:
     def test_at_c2_unknown_column_exits_usage_without_echoing_it(self, tmp_path: Path) -> None:
         src = _visits_csv(tmp_path)
         out = tmp_path / "snapshot.json"
-        result = runner.invoke(app, ["fit", str(src), "-o", str(out), "--fanout", "nosuch"])
+        result = runner.invoke(
+            app, ["fit", "--has-header", str(src), "-o", str(out), "--fanout", "nosuch"]
+        )
         assert result.exit_code == EXIT_INPUT
         assert "--fanout column(s) not in the CSV." in result.output
         assert "nosuch" not in result.output
@@ -119,6 +129,7 @@ class TestFitFanout:
             app,
             [
                 "fit",
+                "--has-header",
                 str(src),
                 "--fanout",
                 "patient_id",
@@ -137,7 +148,9 @@ class TestFitFanout:
     def test_at_c3_fit_validate_run_keeps_the_skew(self, tmp_path: Path) -> None:
         src = _visits_csv(tmp_path)
         snap = tmp_path / "visits.snapshot.json"
-        fit = runner.invoke(app, ["fit", str(src), "-o", str(snap), "--fanout", "patient_id"])
+        fit = runner.invoke(
+            app, ["fit", "--has-header", str(src), "-o", str(snap), "--fanout", "patient_id"]
+        )
         assert fit.exit_code == 0, fit.output
         cfg = {
             "version": 2,

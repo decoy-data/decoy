@@ -44,7 +44,18 @@ def test_integrity_mismatch_warning_never_shows_url_credentials(tmp_path) -> Non
 def test_fit_undeclared_columns_are_counted_not_named(tmp_path) -> None:
     src = tmp_path / "headerless.csv"
     src.write_text("f31@example.test,42\nsecond@example.test,43\n", encoding="utf-8")
-    base = ["fit", str(src), "--epsilon", "1", "--delta", "1e-6", "--dp-text", "email", "--json"]
+    base = [
+        "fit",
+        "--has-header",
+        str(src),
+        "--epsilon",
+        "1",
+        "--delta",
+        "1e-6",
+        "--dp-text",
+        "email",
+        "--json",
+    ]
     refused = runner.invoke(app, base)
     assert refused.exit_code == EXIT_INPUT
     assert json.loads(refused.stdout)["code"] == "dp_columns_omitted"
@@ -55,7 +66,9 @@ def test_fit_undeclared_columns_are_counted_not_named(tmp_path) -> None:
 
 
 def test_joint_operand_is_never_echoed() -> None:
-    fit = runner.invoke(app, ["fit", str(CSV), "--joint", "visit_date=1974-03-12", "--json"])
+    fit = runner.invoke(
+        app, ["fit", "--has-header", str(CSV), "--joint", "visit_date=1974-03-12", "--json"]
+    )
     assert fit.exit_code == EXIT_INPUT
     body = json.loads(fit.stdout)
     assert body["code"] == "dp_usage_joint_spec_invalid"
@@ -83,7 +96,7 @@ def test_dp_fit_success_reports_an_omission_count_never_a_label(tmp_path, monkey
     result = runner.invoke(
         app,
         [
-            "fit", str(src), "--epsilon", "1", "--delta", "1e-6", "--dp-text", "active",
+            "fit", "--has-header", str(src), "--epsilon", "1", "--delta", "1e-6", "--dp-text", "active",
             "--dp-allow-omit", "--output", str(tmp_path / "snap.json"), "--json",
         ],
     )  # fmt: skip

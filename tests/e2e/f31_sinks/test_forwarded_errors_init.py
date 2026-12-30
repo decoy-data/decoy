@@ -159,7 +159,9 @@ def test_generate_scaffold_fit_failure_shows_a_label(work: Path) -> None:
     boom = FitSourceError(csv_changed_text())
     boom.args = (f"the CSV broke {CANARY}",)  # the sink reads the typed text, never `args`
     with mock.patch("decoy.cli.gen._scaffold.fit_exact_snapshot", side_effect=boom):
-        as_json, human = _both(["init", "people.csv", "--preset", "generate", "-o", "g.yaml"])
+        as_json, human = _both(
+            ["init", "people.csv", "--preset", "generate", "--has-header", "-o", "g.yaml"]
+        )
     assert as_json.exit_code == human.exit_code == 1
     _clean(as_json, human)
     assert "the CSV changed while it was being read" in " ".join(human.stderr.split())
@@ -193,7 +195,9 @@ def test_generate_scaffold_fit_and_resource_failures_show_their_typed_text(work:
     ]
     for boom, expected in cases:
         with mock.patch("decoy.cli.gen._scaffold.fit_exact_snapshot", side_effect=boom):
-            as_json, human = _both(["init", "people.csv", "--preset", "generate", "-o", "g.yaml"])
+            as_json, human = _both(
+                ["init", "people.csv", "--preset", "generate", "--has-header", "-o", "g.yaml"]
+            )
         assert as_json.exit_code == human.exit_code == 1
         for result in (as_json, human):
             assert expected in " ".join((result.stdout + result.stderr).split())

@@ -417,7 +417,7 @@ def build_topics(transforms_body: Callable[[], str]) -> dict[str, Topic]:
                 "generate columns sample from. --epsilon selects a second, disjoint mode\n"
                 "that fits a dps-marginal/v3 release through the engine's OpenDP-backed\n"
                 "fit_dp_snapshot instead of the exact snapshot:\n\n"
-                "  decoy fit customers.csv --epsilon 1.0 --delta 1e-6 \\\n"
+                "  decoy fit customers.csv --has-header --epsilon 1.0 --delta 1e-6 \\\n"
                 "      --dp-number amount:0:500 --dp-text state --dp-flag is_active\n\n"
                 "Every released column must be declared with a carrier: --dp-number\n"
                 "COL:LO:HI for a numeric column plus its domain (declared, never read\n"

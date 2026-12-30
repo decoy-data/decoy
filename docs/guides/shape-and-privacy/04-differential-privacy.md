@@ -87,7 +87,7 @@ Every column you release must be declared with a type:
 | `--dp-flag COL` | A true/false column | `--dp-flag is_active` |
 
 ```bash
-decoy fit customers.csv --epsilon 1.0 --delta 0.000001 \
+decoy fit customers.csv --has-header --epsilon 1.0 --delta 0.000001 \
     --dp-number amount:0:500 --dp-text state --dp-text tier --dp-flag is_active \
     --dp-allow-omit -o customers.dp.json
 ```

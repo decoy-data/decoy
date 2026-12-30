@@ -158,7 +158,7 @@ def test_an_interrupt_duckdb_reports_as_its_own_error_ends_the_run(
 
 @pytest.mark.parametrize(
     ("args", "expected"),
-    [(["fit", "data.csv", "-o", "snapshot.json"], 143)],
+    [(["fit", "data.csv", "--has-header", "-o", "snapshot.json"], 143)],
     ids=["fit"],
 )
 def test_other_commands_end_the_same_way(project, cli, args, expected) -> None:

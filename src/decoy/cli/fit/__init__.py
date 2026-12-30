@@ -5,7 +5,7 @@ Capability-gaps WS3 (2026-06-12). Wraps the engine's
 writes is the fitted-model artifact that `type: statistical` generate
 columns consume. The loop is:
 
-    decoy fit source.csv --output snapshot.json
+    decoy fit source.csv --has-header --output snapshot.json
     # reference snapshot.json from generate_columns, then:
     decoy run generate.yaml
 

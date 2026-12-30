@@ -254,12 +254,26 @@ def _both(*argv: str) -> tuple[Result, Result]:
         (["init", "a.csv", "--column-names", "a,b"], "usage.column_names_need_no_header"),
         (["run", MISSING, "--native", "--chunked"], "native_require_not_a_candidate"),
         (
-            ["fit", MISSING, "--include-values", "--preserve-date", "born=2024-01-01"],
+            [
+                "fit",
+                "--has-header",
+                MISSING,
+                "--include-values",
+                "--preserve-date",
+                "born=2024-01-01",
+            ],
             "fit_preserve_date_needs_parse_dates",
         ),
         (
             [
-                *["fit", MISSING, "--include-values", "--preserve-date", "born=2024-01-01"],
+                *[
+                    "fit",
+                    "--has-header",
+                    MISSING,
+                    "--include-values",
+                    "--preserve-date",
+                    "born=2024-01-01",
+                ],
                 *["--parse-dates", "updated"],
             ],
             "fit_preserve_date_needs_parse_dates",
@@ -362,7 +376,14 @@ def test_xb2_requires_any_takes_any_number_of_alternatives() -> None:
 def test_xb2_a_preserved_column_named_in_parse_dates_is_not_refused_by_the_table() -> None:
     """Every `--preserve-date` column is in `--parse-dates` (here beside another one): the table
     lets it through, and the missing file is the command's own exit 1."""
-    argv = ["fit", MISSING, "--include-values", "--preserve-date", "born=2024-01-01"]
+    argv = [
+        "fit",
+        "--has-header",
+        MISSING,
+        "--include-values",
+        "--preserve-date",
+        "born=2024-01-01",
+    ]
     argv += ["--parse-dates", "updated", "--parse-dates", "born", "--json"]
     result = runner.invoke(app, argv)
     assert result.exit_code == 1, result.output
@@ -371,6 +392,14 @@ def test_xb2_a_preserved_column_named_in_parse_dates_is_not_refused_by_the_table
 
 def test_xb2_a_malformed_preserve_date_is_left_to_the_command() -> None:
     """A spec with no column has no column to check; its shape is the command's refusal."""
-    argv = ["fit", MISSING, "--include-values", "--preserve-date", "endx7", "--json"]
+    argv = [
+        "fit",
+        "--has-header",
+        MISSING,
+        "--include-values",
+        "--preserve-date",
+        "endx7",
+        "--json",
+    ]
     result = runner.invoke(app, argv)
     assert _doc(result)["code"] != "fit_preserve_date_needs_parse_dates"

@@ -22,6 +22,7 @@ from decoy.cli.scanning._engine_call import (
     core_bytes,
     scan_descriptors,
 )
+from decoy.cli.scanning._header import header_option, require_header_row
 from decoy.cli.scanning._help import (
     DIFF_EPILOG,
     FIELDS_EPILOG,
@@ -85,9 +86,11 @@ __all__ = [
     "detector_members",
     "detectors_line",
     "diff_scan_sets",
+    "header_option",
     "is_fixed_width_path",
     "pii_bucket",
     "preflight",
+    "require_header_row",
     "resolve_pair",
     "resolve_pre_scan",
     "resolve_sources",

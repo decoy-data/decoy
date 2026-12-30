@@ -443,7 +443,9 @@ def test_a_failed_generate_fit_leaves_no_pipeline_folder(
     (root / "empty.csv").write_text("", encoding="utf-8")
     monkeypatch.chdir(root)
 
-    result = runner.invoke(app, ["init", "gen", "--preset", "generate", "--source", "empty.csv"])
+    result = runner.invoke(
+        app, ["init", "gen", "--preset", "generate", "--has-header", "--source", "empty.csv"]
+    )
 
     assert result.exit_code != EXIT_OK
     assert not (root / "pipelines" / "gen").exists()
@@ -481,7 +483,10 @@ def _plant(root: Path, outside: Path, kind: str) -> Path:
     [
         pytest.param(["--preset", "minimal", "--yaml"], id="no-yes-no-prompt"),
         pytest.param(["--yes", "--source", "data.csv", "--yaml"], id="yes-source-read"),
-        pytest.param(["--yes", "--source", "data.csv", "--preset", "generate"], id="generate-fit"),
+        pytest.param(
+            ["--yes", "--source", "data.csv", "--preset", "generate", "--has-header"],
+            id="generate-fit",
+        ),
     ],
 )
 def test_the_link_refusal_comes_before_any_prompt_read_or_fit(

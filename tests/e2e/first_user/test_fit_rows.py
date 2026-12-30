@@ -66,7 +66,7 @@ def _small_csv(tmp_path: Path, rows: int = 60) -> Path:
 
 
 def _fit(src: Path, out: Path, *extra: str) -> Any:
-    return runner.invoke(app, ["fit", str(src), "-o", str(out), "--json", *extra])
+    return runner.invoke(app, ["fit", "--has-header", str(src), "-o", str(out), "--json", *extra])
 
 
 def test_sample_is_spread_across_the_file_so_a_late_sensitive_column_is_withheld(
@@ -114,10 +114,12 @@ def test_a_file_at_or_under_the_limit_is_unchanged(tmp_path: Path) -> None:
 
 def test_human_summary_says_rows_used_of_total(tmp_path: Path) -> None:
     out = tmp_path / "snap.json"
-    result = runner.invoke(app, ["fit", str(_big_csv(tmp_path)), "-o", str(out), "--rows", "7000"])
+    result = runner.invoke(
+        app, ["fit", "--has-header", str(_big_csv(tmp_path)), "-o", str(out), "--rows", "7000"]
+    )
     assert result.exit_code == 0, result.output
     assert "fitted on 7,000 of 50,000 rows" in " ".join(result.output.split())
-    small = runner.invoke(app, ["fit", str(_small_csv(tmp_path)), "-o", str(out)])
+    small = runner.invoke(app, ["fit", "--has-header", str(_small_csv(tmp_path)), "-o", str(out)])
     assert "fitted on 60 of 60 rows" in " ".join(small.output.split())
 
 

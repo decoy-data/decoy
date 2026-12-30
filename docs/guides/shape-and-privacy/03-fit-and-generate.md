@@ -12,8 +12,13 @@ private version see [page 4](04-differential-privacy.md).
 
 ## Step 1: fit a snapshot
 
+`fit` takes the column names from row 1, so the CSV needs a header row and you
+say that it has one with `--has-header`. The names become keys of the snapshot.
+If the file has no header row, add one first: `--no-header` is refused.
+`decoy init <file.csv> --preset generate` asks for `--has-header` too.
+
 ```bash
-decoy fit customers.csv --parse-dates signup_date --joint state,tier
+decoy fit customers.csv --has-header --parse-dates signup_date --joint state,tier
 ```
 
 ```text
@@ -26,6 +31,7 @@ signup_date (datetime), is_active (categorical)
 
 | Flag | Use |
 |---|---|
+| `--has-header` | Required. Row 1 holds the column names. |
 | `-o, --output PATH` | Where to write the snapshot. Default is `<source>.snapshot.json`. |
 | `--parse-dates COL` | Treat a column as dates. Repeatable. CSV has no types, so you must name date columns. |
 | `--joint a,b` | Also record how two columns go together. Repeatable. Needed for `condition_on`. |
@@ -45,7 +51,7 @@ cannot give back its exact count, and the placeholder would stretch the range of
 dates. Declare it at fit time:
 
 ```bash
-decoy fit visits.csv --parse-dates end --include-values --preserve-date end=9999-12-31
+decoy fit visits.csv --has-header --parse-dates end --include-values --preserve-date end=9999-12-31
 ```
 
 The snapshot records how many rows hold that date, and the range and year bins of `end` cover
@@ -76,7 +82,7 @@ the count is taken over the sampled rows.
 `fit --json` carries `rows_used` and `rows_total`. A file at or under the limit uses every row and gives the same snapshot as before.
 
 ```bash
-decoy fit customers.csv --rows 100000
+decoy fit customers.csv --has-header --rows 100000
 ```
 
 - The sample uses a fixed seed (42) and keeps file order, so the same file and the same limit give the same snapshot. A different limit gives a different sample.
@@ -334,7 +340,7 @@ recorded cell format generates date-only values, which removes the mismatch.
 `condition_on` makes one category column depend on another, so real
 combinations carry over and impossible ones do not appear.
 
-1. Fit the pair: `decoy fit customers.csv --joint state,tier`.
+1. Fit the pair: `decoy fit customers.csv --has-header --joint state,tier`.
 2. Declare the parent column first, then put `condition_on: state` on the child.
 
 For each row, the child is drawn only from the values seen with that row's

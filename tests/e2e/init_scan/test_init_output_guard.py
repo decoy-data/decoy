@@ -54,10 +54,10 @@ def test_generate_refuses_a_second_input_that_is_the_snapshot(workdir: Path) -> 
     (workdir / "people.snapshot.json").write_text("{}")
     with mock.patch("decoy.cli.gen._scaffold.fit_exact_snapshot") as fit:
         result = _init(
-            "people.csv", "people.snapshot.json", "--preset", "generate", "--yes", "-o",
+            "people.csv", "people.snapshot.json", "--preset", "generate", "--has-header", "--yes", "-o",
             "pipeline.yaml",
         )  # fmt: skip
-    assert result.exit_code == 1 and "init.output_is_input" in result.stderr
+    assert result.exit_code == 2 and "usage.init_generate_one_file" in result.stderr
     fit.assert_not_called()
     assert (workdir / "people.snapshot.json").read_text() == "{}"
     assert not (workdir / "pipeline.yaml").exists()
@@ -83,7 +83,9 @@ def test_generate_refuses_a_symlinked_snapshot(workdir: Path) -> None:
     real = workdir / "elsewhere.json"
     real.write_text("keep")
     (workdir / "people.snapshot.json").symlink_to(real)
-    result = _init("people.csv", "--preset", "generate", "--yes", "-o", "pipeline.yaml")
+    result = _init(
+        "people.csv", "--preset", "generate", "--has-header", "--yes", "-o", "pipeline.yaml"
+    )
     assert result.exit_code == 1 and "init.output_symlink" in result.stderr
     assert real.read_text() == "keep"
     assert not (workdir / "pipeline.yaml").exists()
@@ -135,7 +137,7 @@ def test_generate_does_not_replace_a_file_made_during_the_fit(workdir: Path, lat
         return fitted
 
     with mock.patch("decoy.cli.gen._scaffold.fit_exact_snapshot", fit_then_race):
-        result = _init("people.csv", "--preset", "generate", "-o", "pipeline.yaml")
+        result = _init("people.csv", "--preset", "generate", "--has-header", "-o", "pipeline.yaml")
     assert result.exit_code == 1
     assert (workdir / late).read_text() == "theirs\n"
 
@@ -160,7 +162,7 @@ def test_generate_refuses_a_file_that_appears_while_a_prompt_is_open(workdir: Pa
         return True
 
     with mock.patch("typer.confirm", confirm_then_race):
-        result = _init("people.csv", "--preset", "generate", "-o", "pipeline.yaml")
+        result = _init("people.csv", "--preset", "generate", "--has-header", "-o", "pipeline.yaml")
     assert result.exit_code == 1, result.output
     assert (workdir / "pipeline.yaml").read_text() == "theirs\n"
     assert snapshot.read_text() == "{}"  # the pair publishes as one unit, so it is kept too

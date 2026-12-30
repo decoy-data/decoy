@@ -54,19 +54,3 @@ def test_a_saved_scan_of_two_tables_hints_the_table_flag(command: list[str]) -> 
         result = runner.invoke(app, [*argv, *extra, "--json"])
         assert result.exit_code == 1
         assert json.loads(result.stdout)["hint"] == "add --table NAME"
-
-
-@pytest.mark.parametrize("flag", ["--has-header", "--no-header"])
-def test_fit_says_it_takes_no_header_flag(flag: str) -> None:
-    Path("a.csv").write_text("a\n1\n", encoding="utf-8")
-    result = runner.invoke(app, ["fit", "a.csv", flag, "-o", "f.json"])
-    assert result.exit_code == 2
-    assert "row 1 of the source is always read as the column names" in result.stderr
-    assert not Path("f.json").exists()
-
-
-def test_fit_keeps_its_usual_text_for_any_other_unknown_flag() -> None:
-    Path("a.csv").write_text("a\n1\n", encoding="utf-8")
-    result = runner.invoke(app, ["fit", "a.csv", "--frobnicate"])
-    assert result.exit_code == 2
-    assert "No such option" in result.stderr and "header" not in result.stderr

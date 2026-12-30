@@ -90,7 +90,7 @@ class TestFit:
     def test_fit_writes_snapshot(self, tmp_path: Path) -> None:
         src = _source_csv(tmp_path)
         out = tmp_path / "snapshot.json"
-        result = runner.invoke(app, ["fit", str(src), "--output", str(out)])
+        result = runner.invoke(app, ["fit", "--has-header", str(src), "--output", str(out)])
         assert result.exit_code == 0, result.output
         snap = json.loads(out.read_text(encoding="utf-8"))
         assert snap["schema_version"] == "distribution-snapshot/v2"
@@ -101,7 +101,7 @@ class TestFit:
         src = _source_csv(tmp_path)
         out = tmp_path / "snapshot.json"
         result = runner.invoke(
-            app, ["fit", str(src), "--output", str(out), "--parse-dates", "joined"]
+            app, ["fit", "--has-header", str(src), "--output", str(out), "--parse-dates", "joined"]
         )
         assert result.exit_code == 0, result.output
         snap = json.loads(out.read_text(encoding="utf-8"))
@@ -111,7 +111,7 @@ class TestFit:
         src = _source_csv(tmp_path)
         out = tmp_path / "snapshot.json"
         result = runner.invoke(
-            app, ["fit", str(src), "--output", str(out), "--joint", "state,joined"]
+            app, ["fit", "--has-header", str(src), "--output", str(out), "--joint", "state,joined"]
         )
         assert result.exit_code == 0, result.output
         snap = json.loads(out.read_text(encoding="utf-8"))
@@ -124,6 +124,7 @@ class TestFit:
             app,
             [
                 "fit",
+                "--has-header",
                 str(src),
                 "--output",
                 str(tmp_path / "s.json"),
@@ -135,7 +136,7 @@ class TestFit:
 
     def test_default_output_path(self, tmp_path: Path) -> None:
         src = _source_csv(tmp_path)
-        result = runner.invoke(app, ["fit", str(src)])
+        result = runner.invoke(app, ["fit", "--has-header", str(src)])
         assert result.exit_code == 0, result.output
         assert (tmp_path / "source.snapshot.json").exists()
 
@@ -148,32 +149,34 @@ class TestFitDpModeSelectionFailClosed:
 
     def test_delta_without_epsilon_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
-        result = runner.invoke(app, ["fit", str(src), "--delta", "1e-6"])
+        result = runner.invoke(app, ["fit", "--has-header", str(src), "--delta", "1e-6"])
         assert result.exit_code == EXIT_USAGE
         assert "dp_mode_not_selected" in result.output
         assert "--delta" in result.output
 
     def test_dp_number_without_epsilon_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
-        result = runner.invoke(app, ["fit", str(src), "--dp-number", "amount:0:200"])
+        result = runner.invoke(
+            app, ["fit", "--has-header", str(src), "--dp-number", "amount:0:200"]
+        )
         assert result.exit_code == EXIT_USAGE
         assert "dp_mode_not_selected" in result.output
 
     def test_dp_flag_without_epsilon_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
-        result = runner.invoke(app, ["fit", str(src), "--dp-flag", "is_active"])
+        result = runner.invoke(app, ["fit", "--has-header", str(src), "--dp-flag", "is_active"])
         assert result.exit_code == EXIT_USAGE
         assert "dp_mode_not_selected" in result.output
 
     def test_dp_text_without_epsilon_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
-        result = runner.invoke(app, ["fit", str(src), "--dp-text", "state"])
+        result = runner.invoke(app, ["fit", "--has-header", str(src), "--dp-text", "state"])
         assert result.exit_code == EXIT_USAGE
         assert "dp_mode_not_selected" in result.output
 
     def test_allow_omit_without_epsilon_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
-        result = runner.invoke(app, ["fit", str(src), "--dp-allow-omit"])
+        result = runner.invoke(app, ["fit", "--has-header", str(src), "--dp-allow-omit"])
         assert result.exit_code == EXIT_USAGE
         assert "dp_mode_not_selected" in result.output
         assert "--dp-allow-omit" in result.output
@@ -181,14 +184,17 @@ class TestFitDpModeSelectionFailClosed:
     def test_epsilon_without_delta_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = runner.invoke(
-            app, ["fit", str(src), "--epsilon", "1.0", "--dp-number", "amount:0:200"]
+            app,
+            ["fit", "--has-header", str(src), "--epsilon", "1.0", "--dp-number", "amount:0:200"],
         )
         assert result.exit_code == EXIT_USAGE
         assert "dp_mode_delta_required" in result.output
 
     def test_epsilon_without_carriers_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
-        result = runner.invoke(app, ["fit", str(src), "--epsilon", "1.0", "--delta", "1e-6"])
+        result = runner.invoke(
+            app, ["fit", "--has-header", str(src), "--epsilon", "1.0", "--delta", "1e-6"]
+        )
         assert result.exit_code == EXIT_USAGE
         assert "dp_mode_no_carriers" in result.output
 
@@ -199,6 +205,7 @@ class TestFitDpModeSelectionFailClosed:
             app,
             [
                 "fit",
+                "--has-header",
                 str(src),
                 "--output",
                 str(out),
@@ -223,6 +230,7 @@ class TestFitDpModeSelectionFailClosed:
             app,
             [
                 "fit",
+                "--has-header",
                 str(src),
                 "--output",
                 str(out),
@@ -250,7 +258,7 @@ class TestFitDpDeclarationValidation:
     def _invoke(self, src: Path, *extra: str) -> object:
         return runner.invoke(
             app,
-            ["fit", str(src), "--epsilon", "1.0", "--delta", "1e-6", *extra],
+            ["fit", "--has-header", str(src), "--epsilon", "1.0", "--delta", "1e-6", *extra],
         )
 
     def test_dp_number_missing_parts_exits_usage(self, tmp_path: Path) -> None:
@@ -424,6 +432,7 @@ class TestFitDpFlagGrammar:
                 app,
                 [
                     "fit",
+                    "--has-header",
                     str(src),
                     "--epsilon",
                     "1.0",
@@ -470,6 +479,7 @@ class TestFitDpFlagGrammar:
             app,
             [
                 "fit",
+                "--has-header",
                 str(src),
                 "--epsilon",
                 "1.0",
@@ -500,6 +510,7 @@ class TestFitDpOmission:
             app,
             [
                 "fit",
+                "--has-header",
                 str(src),
                 "--output",
                 str(out),
@@ -529,6 +540,7 @@ class TestFitDpOmission:
             app,
             [
                 "fit",
+                "--has-header",
                 str(src),
                 "--output",
                 str(out),
@@ -562,7 +574,9 @@ class TestFitDpNoArtifactOnFailure:
     def test_no_output_written_on_mode_selection_error(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         out = tmp_path / "snapshot.json"
-        result = runner.invoke(app, ["fit", str(src), "--output", str(out), "--delta", "1e-6"])
+        result = runner.invoke(
+            app, ["fit", "--has-header", str(src), "--output", str(out), "--delta", "1e-6"]
+        )
         assert result.exit_code == EXIT_USAGE
         assert not out.exists()
 
@@ -575,6 +589,7 @@ class TestFitDpNoArtifactOnFailure:
             app,
             [
                 "fit",
+                "--has-header",
                 str(src),
                 "--output",
                 str(out),
@@ -602,6 +617,7 @@ class TestFitDpErrorFamilies:
     def _dp_args(self, src: Path, **overrides: str) -> list[str]:
         args = [
             "fit",
+            "--has-header",
             str(src),
             "--epsilon",
             overrides.pop("epsilon", "1.0"),
@@ -736,7 +752,12 @@ class TestFitGenerateLoop:
     def test_fit_then_generate(self, tmp_path: Path) -> None:
         src = _source_csv(tmp_path)
         snap_path = tmp_path / "snapshot.json"
-        assert runner.invoke(app, ["fit", str(src), "--output", str(snap_path)]).exit_code == 0
+        assert (
+            runner.invoke(
+                app, ["fit", "--has-header", str(src), "--output", str(snap_path)]
+            ).exit_code
+            == 0
+        )
 
         cfg = {
             "version": 2,
@@ -798,7 +819,12 @@ class TestFitGenerateLoop:
         src = tmp_path / "zips.csv"
         src.write_text("zip\n" + "\n".join(zips) + "\n", encoding="utf-8")
         snap_path = tmp_path / "zips.snapshot.json"
-        assert runner.invoke(app, ["fit", str(src), "--output", str(snap_path)]).exit_code == 0
+        assert (
+            runner.invoke(
+                app, ["fit", "--has-header", str(src), "--output", str(snap_path)]
+            ).exit_code
+            == 0
+        )
         column = json.loads(snap_path.read_text(encoding="utf-8"))["columns"]["zip"]
         assert column["kind"] == "freetext"
         assert column["cell_format"]["char_class"] == "digits"
@@ -895,6 +921,7 @@ class TestFitDpArtifactShape:
             app,
             [
                 "fit",
+                "--has-header",
                 str(src),
                 "--output",
                 str(out),
@@ -919,7 +946,7 @@ class TestFitDpArtifactShape:
     def test_non_dp_artifact_is_distribution_snapshot_v2(self, tmp_path: Path) -> None:
         src = _source_csv(tmp_path)
         out = tmp_path / "snapshot.json"
-        result = runner.invoke(app, ["fit", str(src), "--output", str(out)])
+        result = runner.invoke(app, ["fit", "--has-header", str(src), "--output", str(out)])
         assert result.exit_code == 0, result.output
         written = json.loads(out.read_text(encoding="utf-8"))
         assert written["schema_version"] == "distribution-snapshot/v2"
@@ -941,6 +968,7 @@ class TestFitDpDeclaredColumnMissing:
             app,
             [
                 "fit",
+                "--has-header",
                 str(src),
                 "--output",
                 str(out),
@@ -983,6 +1011,7 @@ class TestFitDpDeclaredColumnMissing:
             app,
             [
                 "fit",
+                "--has-header",
                 str(src),
                 "--epsilon",
                 "1.0",
@@ -1048,7 +1077,7 @@ class TestFitDpGate:
             "decoy_engine.quality.dp.fit_dp_snapshot", lambda *a, **k: fitted.append(1)
         )
         spy = _ReadSpy(monkeypatch)
-        result = runner.invoke(app, ["fit", str(src), *_DP_ARGS])
+        result = runner.invoke(app, ["fit", "--has-header", str(src), *_DP_ARGS])
         assert spy.calls, "the read_csv spy was never reached"
         assert result.exit_code == EXIT_RUNTIME
         assert len(spy.calls) == 1 and spy.calls[0].get("nrows") == 0
@@ -1061,7 +1090,7 @@ class TestFitDpGate:
 
         src = _dp_source_csv(tmp_path)
         code = expected_dp_refusal_code_required()
-        result = runner.invoke(app, ["fit", str(src), *_DP_ARGS])
+        result = runner.invoke(app, ["fit", "--has-header", str(src), *_DP_ARGS])
         err = _flat(result.stderr)
         assert _REFUSAL_LINE in err
         assert "hint: run decoy fit without --epsilon" in err
@@ -1071,10 +1100,10 @@ class TestFitDpGate:
             assert banned not in err
         assert "PlatformTriple" not in err and not re.search(r"\d{8,}", err)
 
-        verbose = runner.invoke(app, ["fit", str(src), *_DP_ARGS, "--verbose"])
+        verbose = runner.invoke(app, ["fit", "--has-header", str(src), *_DP_ARGS, "--verbose"])
         assert code in verbose.stderr
 
-        as_json = runner.invoke(app, ["fit", str(src), *_DP_ARGS, "--json"])
+        as_json = runner.invoke(app, ["fit", "--has-header", str(src), *_DP_ARGS, "--json"])
         assert as_json.exit_code == EXIT_RUNTIME
         payload = json.loads(as_json.stdout)
         assert payload["code"] == code
@@ -1105,7 +1134,9 @@ class TestFitDpGate:
     ) -> None:
         src = _dp_source_csv(tmp_path)
         spy = _ReadSpy(monkeypatch)
-        result = runner.invoke(app, ["fit", str(src), *extra, "--json"], catch_exceptions=False)
+        result = runner.invoke(
+            app, ["fit", "--has-header", str(src), *extra, "--json"], catch_exceptions=False
+        )
         assert spy.calls, "the read_csv spy was never reached"
         assert result.exit_code == EXIT_INPUT
         assert json.loads(result.stdout)["code"] == code
@@ -1166,7 +1197,9 @@ class TestFitDpGate:
             return frame.rename(columns={"state": "region"}) if len(spy.calls) > 1 else frame
 
         spy = _ReadSpy(monkeypatch, replace=_swap)
-        result = runner.invoke(app, ["fit", str(src), *_DP_ARGS, "--json"], catch_exceptions=False)
+        result = runner.invoke(
+            app, ["fit", "--has-header", str(src), *_DP_ARGS, "--json"], catch_exceptions=False
+        )
         assert len(spy.calls) == 2
         assert result.exit_code == EXIT_INPUT
         payload = json.loads(result.stdout)
@@ -1187,7 +1220,11 @@ class TestFitDpGate:
             raise ValueError("RAW-CELL-CANARY")
 
         spy = _ReadSpy(monkeypatch, replace=_boom)
-        args = ["fit", str(src)] if mode == "exact" else ["fit", str(src), *_DP_ARGS]
+        args = (
+            ["fit", "--has-header", str(src)]
+            if mode == "exact"
+            else ["fit", "--has-header", str(src), *_DP_ARGS]
+        )
         for flag in ([], ["--json"]):
             result = runner.invoke(app, [*args, *flag], catch_exceptions=False)
             assert spy.calls, "the read_csv spy was never reached"

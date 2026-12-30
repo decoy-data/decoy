@@ -26,11 +26,11 @@ from tests.sentry.cli_text.test_safe_message_error_shape import ROOT, SRC, usage
 _VAULT = "src/decoy/cli/run/_vault.py::_build_resolver"
 _FMT = "src/decoy/cli/lang/_fmt.py::fmt_command"
 _CONVERT = "src/decoy/cli/lang/_convert.py::_check_usage"
-_FIT = "src/decoy/cli/usage/_header_flags.py::parse_args"
 _HEX32 = "ab" * 32
 # A row whose refusal carries its own reason code lists it here; every other row is `cli.usage`.
 CODES = {
     "init-names": "usage.init_name_or_files",
+    "init-one-file": "usage.init_generate_one_file",
     "fmt-flags": "usage.fmt_write_check",
     "convert-json": "usage.convert_json_needs_output",
     "convert-json-import": "usage.convert_json_needs_output",
@@ -43,9 +43,16 @@ USAGE_PROBES = [
     ("key-label", _VAULT, ["run", "--all", "--json", "--master-key", _HEX32], "--key-label", False),
     (
         "init-names",
-        "src/decoy/cli/init.py::_init",
+        "src/decoy/cli/project/_scan_scaffold.py::check_token_count",
         ["init", "--json", "first", "second", "-o", f"{MARK}.txt"],
         "Give one NAME",
+        True,
+    ),
+    (
+        "init-one-file",
+        "src/decoy/cli/project/_scan_scaffold.py::check_token_count",
+        ["init", f"{MARK}.txt", "x.decoy", "--preset", "generate", "--json"],
+        "fits one CSV file",
         True,
     ),
     ("run-extra", "parse:run", ["run", "--json", "missing.yaml", MARK], "Too many arguments", True),
@@ -67,7 +74,6 @@ USAGE_PROBES = [
         "Missing argument 'CONFIG'",
         False,
     ),
-    ("fit-header", _FIT, ["fit", f"{MARK}.txt", "--has-header"], "fit takes no", False),
     ("root-option", "parse:root", [f"--{MARK}"], "No such option", False),
     ("show-option", "parse:show", ["show", "--json", f"--{MARK}"], "No such option", False),
 ]
