@@ -435,7 +435,7 @@ def test_check_output_enforce_json_envelope_on_findings(leaky_config: Path):
     assert result.exit_code == EXIT_FINDINGS, result.output
     # The success envelope + report still emit before the findings exit.
     payload = _json.loads(result.stdout)
-    assert payload["status"] == "ok"
+    assert payload["status"] == "findings"
     assert payload["report"]["check_output_enforce"] is True
     assert [c["code"] for c in payload["report"]["failed_checks"]] == ["leakage"]
 
