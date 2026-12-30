@@ -59,7 +59,6 @@ def render_card(
         print_next(state.console, next_hint)
 
 
-def print_next(console: Console, command: str, *, lead: str = "") -> None:
+def print_next(console: Console, text: str) -> None:
     """The `Next:` line, on one line outside any box: a copied command has to run."""
-    words = (hint("Next:"), lead, code(command)) if lead else (hint("Next:"), code(command))
-    console.print(*words, soft_wrap=True)
+    console.print(hint("Next:"), code(text), soft_wrap=True)

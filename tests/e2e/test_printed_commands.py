@@ -1,4 +1,4 @@
-"""The `Next:` commands of `scan` carry the user's names through the one writer."""
+"""The `Next:` lines of `scan` repeat no file, field or table name of the user."""
 
 from __future__ import annotations
 
@@ -8,11 +8,10 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from decoy import safe_url
 from decoy.__main__ import app
 from tests.scan_docs import scan_set_doc
 
-runner = CliRunner(env={"COLUMNS": "400"})
+runner = CliRunner(env={"COLUMNS": "80"})
 
 
 @pytest.fixture(autouse=True)
@@ -29,57 +28,29 @@ def _scan_file(name: str, field: str) -> str:
 def _next(args: list[str]) -> str:
     result = runner.invoke(app, args)
     assert result.exit_code == 0, result.output
-    (line,) = [line for line in result.output.splitlines() if "Next:" in line]
-    return line.split("Next:", 1)[1].strip(" \u2502|")
+    (line,) = [line for line in result.output.splitlines() if line.startswith("Next:")]
+    return line
 
 
-@pytest.mark.parametrize(
-    ("windows", "scan", "field", "shown_scan", "shown_field"),
-    [
-        (False, "my scan.json", "e mail", "'my scan.json'", "'e mail'"),
-        (True, "my scan.json", "e mail", '"my scan.json"', '"e mail"'),
-        (True, "$(x).json", "%PATH%", "<your-file>", "<field>"),
-    ],
-)
-def test_scan_fields_and_show_print_one_argument_per_name(
-    monkeypatch: pytest.MonkeyPatch,
-    windows: bool,
-    scan: str,
-    field: str,
-    shown_scan: str,
-    shown_field: str,
-) -> None:
-    monkeypatch.setattr(safe_url, "_WINDOWS", windows)
-    _scan_file(scan, field)
-    assert _next(["scan", "fields", scan]) == f"decoy scan show {shown_scan} {shown_field}"
-    assert _next(["scan", "show", scan, field]) == f"decoy scan fields {shown_scan}"
+def test_scan_fields_and_show_name_no_file_or_field() -> None:
+    _scan_file("my scan.json", "e mail")
+    for args in (["scan", "fields", "my scan.json"], ["scan", "show", "my scan.json", "e mail"]):
+        line = _next(args)
+        assert "my scan" not in line and "e mail" not in line, line
+        assert "decoy scan " in line
 
 
-@pytest.mark.parametrize(
-    ("windows", "scan", "shown"),
-    [(False, "my new.json", "'my new.json' 'e mail'"), (True, "a!.json", '<your-file> "e mail"')],
-)
-def test_scan_diff_prints_one_argument_per_name(
-    monkeypatch: pytest.MonkeyPatch, windows: bool, scan: str, shown: str
-) -> None:
-    monkeypatch.setattr(safe_url, "_WINDOWS", windows)
+def test_scan_diff_names_no_file_or_field() -> None:
     Path("old.json").write_text(json.dumps(scan_set_doc([], table="t")), encoding="utf-8")
-    _scan_file(scan, "e mail")
-    assert _next(["scan", "diff", "old.json", scan]) == f"decoy scan show {shown}"
+    _scan_file("my new.json", "e mail")
+    line = _next(["scan", "diff", "old.json", "my new.json"])
+    assert "my new" not in line and "e mail" not in line, line
+    assert "decoy scan show" in line
 
 
-@pytest.mark.parametrize(
-    ("windows", "source", "shown"),
-    [(False, "my people.csv", "'my people.csv'"), (True, "$(x).csv", "<your-file>")],
-)
-def test_scan_of_a_file_prints_its_name_and_the_saved_path_as_one_argument(
-    monkeypatch: pytest.MonkeyPatch, windows: bool, source: str, shown: str
-) -> None:
-    monkeypatch.setattr(safe_url, "_WINDOWS", windows)
-    Path(source).write_text("note\nalpha\nbeta\n", encoding="utf-8")
-    assert _next(["scan", source, "--has-header"]).startswith(f"decoy scan {shown} ")
-    saved = source.replace(".csv", ".json")
-    expected = shown.replace(".csv", ".json")
-    assert _next(["scan", source, "--has-header", "-o", saved]).endswith(
-        f"decoy scan fields {expected}"
-    )
+def test_scan_of_a_file_names_neither_it_nor_the_saved_path() -> None:
+    Path("my people.csv").write_text("note\nalpha\nbeta\n", encoding="utf-8")
+    for extra in ([], ["-o", "my people.json"]):
+        line = _next(["scan", "my people.csv", "--has-header", *extra])
+        assert "my people" not in line, line
+        assert "decoy scan fields" in line

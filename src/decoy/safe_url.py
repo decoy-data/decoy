@@ -523,45 +523,6 @@ def detokenize_command(config: str, vault: str) -> str:
     return f"decoy detokenize {path_arg(config)} <output> --vault {path_arg(vault)}"
 
 
-def scan_fields_command(scan: str, table: str | None = None) -> str:
-    """The `decoy scan fields` line for a saved scan, for one of its tables when given."""
-    line = f"decoy scan fields {path_arg(scan)}"
-    return line if table is None else f"{line} --table {name_arg(table, '<table>')}"
-
-
-def scan_show_command(scan: str, field: str, table: str | None = None) -> str:
-    """The `decoy scan show` line for one field of a saved scan, in one table when given."""
-    line = f"decoy scan show {path_arg(scan)} {name_arg(field, '<field>')}"
-    return line if table is None else f"{line} --table {name_arg(table, '<table>')}"
-
-
-def scan_again_command(
-    source: str,
-    has_header: bool | None,
-    column_names: str | None,
-    fmt: str | None,
-    layout: Path | None,
-) -> str:
-    """The `decoy scan` line that repeats a scan and saves it, with every option it needs to run."""
-    parts = ["decoy scan", path_arg(source)]
-    if has_header is not None:
-        parts.append("--has-header" if has_header else "--no-header")
-    if column_names is not None:
-        parts += ["--column-names", name_arg(column_names, "<names>")]
-    if fmt is not None:
-        parts += ["--format", fmt]
-    if layout is not None:
-        parts += ["--layout", path_arg(str(layout))]
-    return " ".join([*parts, "--output scan.json"])
-
-
-def scan_diff_latest_command(project: Path | None, library: str | None) -> str:
-    """The `decoy scan diff --latest` line that reads the library a scan was saved in."""
-    head = "decoy" if project is None else f"decoy --project {path_arg(str(project))}"
-    tail = "" if library is None else f" --library {path_arg(library)}"
-    return f"{head} scan diff --latest{tail}"
-
-
 def _argument(text: str, placeholder: str, windows: bool | None) -> str:
     if breaks_a_line(text):
         return placeholder

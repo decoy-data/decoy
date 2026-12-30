@@ -30,7 +30,7 @@ from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from decoy.cli.io import LayoutError, mint_invocation_id
 from decoy.cli.scanning import _scan_text
 from decoy.cli.scanning._engine_call import ScanUsageError, core_bytes, detail_document
-from decoy.safe_url import Locator, scan_diff_latest_command
+from decoy.safe_url import Locator
 from decoy.ui.card import print_next
 from decoy.ui.output import OutputMode, OutputState, emit_error
 from decoy.ui.theme import hint, success, warn
@@ -134,8 +134,6 @@ class SaveOutcome:
     record_id: str | None = None
     code: str | None = None
     detail: Path | None = None
-    project: Path | None = None  # as `--project` or `DECOY_PROJECT` named it
-    library: str | None = None  # the `--library` text
 
     def to_json(self) -> dict[str, str]:
         out = {"status": self.status}
@@ -156,8 +154,11 @@ class SaveOutcome:
         console = state.err_console if to_stderr else state.console
         if self.record_id is not None:
             console.print(success("Saved:"), f"scan record {self.record_id[:19]}", markup=False)
-            command = scan_diff_latest_command(self.project, self.library)
-            print_next(console, command, lead="after another saved scan,")
+            print_next(
+                console,
+                "after another saved scan, decoy scan diff --latest (with the same --library and "
+                "--project, and --table NAME when the scan holds several tables)",
+            )
         if self.detail is not None:
             console.print(
                 hint("Detail (holds cell values, removed in 24 hours):"),
@@ -290,10 +291,7 @@ class ScanSaving:
         if stored.status != "stored":
             self._warn(state, stored.code, "the scan record was not saved in the library")
             return SaveOutcome("failed", self.root, None, stored.code, detail)
-        asked = self.request
-        return SaveOutcome(
-            "saved", self.root, stored.scan, None, detail, asked.project, asked.library
-        )
+        return SaveOutcome("saved", self.root, stored.scan, None, detail)
 
     def _write_detail(self, state: OutputState, result: ScanSet) -> Path:
         from decoy.cli.library import LibraryError

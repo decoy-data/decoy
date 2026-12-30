@@ -54,14 +54,14 @@ from decoy.cli.scanning import (
     DEFAULT_SCAN_ROWS,
     SCAN_EPILOG,
     SampleStrategy,
+    _help,
     _scan_text,
     diff_scan_sets,
     pii_bucket,
     saved_field_facts,
 )
 from decoy.cli.scanning._diff_render import render_diff_tables
-from decoy.cli.scanning._help import DIFF_EPILOG, FIELDS_EPILOG, SHOW_EPILOG
-from decoy.safe_url import Locator, scan_fields_command, scan_show_command
+from decoy.safe_url import Locator
 from decoy.ui.card import print_next, render_card
 from decoy.ui.output import (
     OutputMode,
@@ -457,8 +457,7 @@ def _fields(
     state.console.print(grid)
 
     if rows and not loc.is_stdin:
-        first = rows[0]["name"]
-        print_next(state.console, scan_show_command(str(loc), first, table))
+        print_next(state.console, _help.NEXT_SHOW)
 
 
 # ---------------------------------------------------------------------------
@@ -549,7 +548,7 @@ def _show(
         qi_str = ", ".join("(" + " + ".join(g) + ")" for g in qi_member)
         facts.append(("Quasi-identifier in", qi_str))
 
-    next_hint = None if loc.is_stdin else scan_fields_command(str(loc), table)
+    next_hint = None if loc.is_stdin else _help.NEXT_FIELDS
 
     render_card(
         state,
@@ -613,10 +612,7 @@ def _diff(
     if failure is not None:  # outside the handler: the exit carries no exception context
         _emit_load_error(state, Locator(old or "-"), failure, "scan diff")
         raise typer.Exit(code=EXIT_INPUT)
-    old_loc, new_loc = (
-        Locator(str(old)),
-        Locator(str(new)),
-    )  # print as the safe form; only the reader takes `.raw`
+    old_loc, new_loc = Locator(str(old)), Locator(str(new))  # only the reader takes `.raw`
 
     if old_loc.is_stdin and new_loc.is_stdin:
         emit_error(
@@ -697,8 +693,8 @@ def _diff(
 
     status_token = "warn" if drift else "ok"
     next_hint = None
-    if (worth := pii_increased or new_high_pii) and not new_loc.is_stdin:
-        next_hint = scan_show_command(str(new_loc), worth[0]["name"], table)
+    if (pii_increased or new_high_pii) and not new_loc.is_stdin:
+        next_hint = _help.NEXT_CHANGED
 
     render_card(
         state,
@@ -721,8 +717,8 @@ def _diff(
 # via the shared default-command group. Hidden so it stays out of help / the
 # generated reference / completion, while the group can still dispatch to it.
 scan_app.command(name="_scan", hidden=True, epilog=SCAN_EPILOG)(_scan)
-scan_app.command(name="fields", epilog=FIELDS_EPILOG)(_fields)
-scan_app.command(name="show", epilog=SHOW_EPILOG)(_show)
-scan_app.command(name="diff", epilog=DIFF_EPILOG)(_diff)
+scan_app.command(name="fields", epilog=_help.FIELDS_EPILOG)(_fields)
+scan_app.command(name="show", epilog=_help.SHOW_EPILOG)(_show)
+scan_app.command(name="diff", epilog=_help.DIFF_EPILOG)(_diff)
 
 __all__ = ["scan_app"]
