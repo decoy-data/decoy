@@ -225,7 +225,7 @@ def test_a_report_nobody_reads_can_still_be_ended(project, cli) -> None:
             assert time.monotonic() < deadline, "the process could not be ended"
             with contextlib.suppress(subprocess.TimeoutExpired):
                 running.proc.wait(timeout=0.5)
-            if not project.scratch():  # the clean-up is over: the report is what blocks
+            if running.proc.poll() is None and not project.scratch():  # only the report is left
                 running.signal(signal.SIGTERM)
     finally:
         os.close(reader)
