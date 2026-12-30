@@ -15,6 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from scripts.bench import fixtures as fx
@@ -82,7 +83,7 @@ def test_scenario_table_is_frozen():
 def test_pipeline_text_is_pinned_by_digest():
     assert {k: sc.pipeline_sha256(k) for k in sc.SCENARIOS} == {
         "MASK": "f9bb75c8fa26a293b2e0472b50c9c3976d533feb7b7e1d4701de4c68a5fb98b3",
-        "MASK-SCAN": "4a50fab323de8ed30fa57f9a244505dcb69292ce763867dd3160796e08e929c8",
+        "MASK-SCAN": "991c5ba6f52a57fe873db26d88f81ce944f0d333e65cb60b88aba67533ed6bb9",
         "SUBSET-MASK": "55f3dcf5f6aff7477f91ac05fa5af205953a75e0bb69c8dd2f62cf6f3b96714a",
         "GENERATE": "6033de127207c70eff537a1528121e7fa78e4cdf89746542f9cf6fe6d843a8b5",
         "MASK-REPEAT": "f9bb75c8fa26a293b2e0472b50c9c3976d533feb7b7e1d4701de4c68a5fb98b3",
@@ -369,6 +370,24 @@ def test_mask_scan_reports_the_pre_scan_check(tmp_path, fixture_dir):
     check = checks[sc.PRE_SCAN_CHECK_ID]
     assert check["status"] == "passed"
     assert check["counts"]["pass"] == sc.PRE_SCAN_PASSED_COUNT > 0
+
+
+def test_mask_scan_passes_when_customer_ids_look_like_record_numbers(tmp_path, fixture_dir):
+    """A large fixture has six-digit ids, which the scan reads as medical record numbers."""
+    src = tmp_path / "src"
+    src.mkdir()
+    table = pq.read_table(fixture_dir / "customers.parquet")
+    at = table.schema.get_field_index("customer_id")
+    ids = pa.array([n + 900_000 for n in table["customer_id"].to_pylist()], pa.int64())
+    pq.write_table(table.set_column(at, table.schema.field(at), ids), src / "customers.parquet")
+    done, doc, _ = _run("MASK-SCAN", tmp_path, src)
+    assert done.returncode == 0, done.stderr[-400:]
+    assert [c["id"] for c in doc["checks"]] == [sc.PRE_SCAN_CHECK_ID]  # no run after the masking
+    (check,) = doc["checks"]
+    assert check["status"] == "passed"  # what the `pre_scan` guard reads, with the count
+    flagged = sc.pre_scan_passed_count(sc.SIZES["1M"])
+    assert check["counts"] == {"pass": flagged, "warning": 0, "fail": 0, "error": 0}
+    assert (sc.pre_scan_passed_count(ROWS), flagged) == (2, 3)
 
 
 def _email_passthrough(text: str) -> str:
