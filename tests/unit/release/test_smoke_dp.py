@@ -15,6 +15,9 @@ import pytest
 from packaging_tools import candidate as cand
 from packaging_tools import smoke_dp, smoke_extras, smoke_install
 from packaging_tools._verified_install import StepFailed
+from typer.testing import CliRunner
+
+from decoy.__main__ import app
 
 ROW = "a" * 64
 OTHER = "b" * 64
@@ -310,3 +313,14 @@ def test_the_stage_command_refuses_a_foreign_target_or_a_folder_with_no_bundle(
     assert smoke_dp.main(["--stage", str(stage), "--target", "macos-arm64"]) == 2
     assert smoke_dp.main(["--stage", str(tmp_path), "--target", X86]) == 2
     assert "usage:" in capsys.readouterr().err
+
+
+def test_the_fit_it_runs_is_one_the_cli_accepts(tmp_path, monkeypatch) -> None:
+    """The stub answers any command line, so the real CLI reads this one: it may refuse only
+    the install (exit 3), never the flags."""
+    bundle = _bundle(tmp_path)
+    bundle.dp_fit()
+    (source,) = tmp_path.rglob("input.csv")
+    monkeypatch.chdir(source.parent)
+    result = CliRunner().invoke(app, list(bundle.fits[0]))
+    assert result.exit_code in {0, 3}, result.output
