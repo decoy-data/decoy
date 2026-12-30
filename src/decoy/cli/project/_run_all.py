@@ -151,7 +151,7 @@ def _effective(returncode: int | None, payload: object) -> int:
         return returncode
     result = payload.get("result")
     settled = result.get("exit_code") if isinstance(result, dict) else None
-    if returncode in _STOP_CODES and settled in (EXIT_OK, EXIT_FINDINGS):
+    if returncode in _STOP_CODES and settled in {EXIT_OK, EXIT_FINDINGS}:
         return settled
     return EXIT_RUNTIME
 

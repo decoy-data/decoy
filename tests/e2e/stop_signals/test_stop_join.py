@@ -42,6 +42,17 @@ def test_a_stopped_run_all_keeps_the_receipt_of_a_delivered_pipeline(
     assert _outputs(project, "p") and not _outputs(project, "q")
 
 
+def test_a_stopped_run_all_announces_no_pipeline_it_will_not_run(project, cli) -> None:
+    project.pipeline("q")
+    running = cli(["run", "--all"], in_children=[WRITTEN])
+    running.held("written")
+
+    running.signal(signal.SIGTERM)
+
+    assert running.wait() == 143, running.err
+    assert "(1 of 2)" in running.err and "(2 of 2)" not in running.err
+
+
 def test_a_stopped_run_all_records_the_cancelled_child(project, cli) -> None:
     project.pipeline("q")
     running = cli(["run", "--all", "--json"], in_children=[WRITTEN])

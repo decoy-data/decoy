@@ -165,26 +165,39 @@ def cleanup_scopes() -> Iterator[contextlib.ExitStack]:
 
 
 def _on_signal(signum: int, _frame: FrameType | None) -> None:
-    global _received, _further_ctrl_c, _held_back, _held_further
-    if _received is None:
-        _received = signum
-        if _in_document:
-            return
-        if _finishing:
-            if _writing:
-                _give_back()
-            return
-        if _deferring:
-            _held_back = True
-            return
-        raise KeyboardInterrupt
+    global _received
+    if _received is not None:
+        _further(signum, _received)
+        return
+    _received = signum
+    _first()
+
+
+def _first() -> None:
+    """The first stop: raised as an interrupt, unless something has to finish before it."""
+    global _held_back
     if _in_document:
-        os._exit(128 + _received)
+        return
+    if _finishing:
+        if _writing:
+            _give_back()
+    elif _deferring:
+        _held_back = True
+    else:
+        raise KeyboardInterrupt
+
+
+def _further(signum: int, first: int) -> None:
+    """A signal after the first: it ends what nobody reads, counts towards a forced end while a
+    delivery is held or a child is waited for, and towards the two Ctrl-C otherwise."""
+    global _further_ctrl_c, _held_further
+    if _in_document:
+        os._exit(128 + first)
     child = _waited_for
     if child is not None or (_finishing and not _writing):
         _held_further += 1
         if _held_further >= _FORCING:
-            _end_now(child, 128 + _received)
+            _end_now(child, 128 + first)
         if child is not None:
             _pass_on(child, signum)  # the child says what it is doing
         else:
