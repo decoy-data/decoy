@@ -114,7 +114,6 @@ def _strategies_inspect(
     listings = {s.name: s for s in describe_mask_strategies()}
     listing = listings.get(name)
     if listing is None:
-        known = sorted(listings)
         from decoy_engine.safe_output import SafeText
 
         emit_error(
@@ -124,7 +123,7 @@ def _strategies_inspect(
             hint=None
             if state.mode is OutputMode.quiet
             else SafeText.const("list strategies with decoy list strategies."),
-            context=error_context(known=[operands.owned(n) for n in known]),
+            context=error_context(known=[operands.owned(n) for n in sorted(listings)]),
         )
         raise typer.Exit(code=EXIT_INPUT)
 
@@ -388,7 +387,6 @@ def _providers_inspect(
     registry = get_default_registry()
 
     if not registry.has(name):
-        known = sorted(registry.known_providers())
         from decoy_engine.safe_output import SafeText
 
         emit_error(
@@ -398,7 +396,9 @@ def _providers_inspect(
             hint=None
             if state.mode is OutputMode.quiet
             else SafeText.const("list providers with decoy list providers."),
-            context=error_context(known=[operands.owned(n) for n in known]),
+            context=error_context(
+                known=[operands.owned(n) for n in sorted(registry.known_providers())]
+            ),
         )
         raise typer.Exit(code=EXIT_INPUT)
 

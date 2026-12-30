@@ -30,8 +30,10 @@ from decoy.cli.exit_codes import (
     EXIT_INPUT,
     EXIT_RUNTIME,
     EXIT_USAGE,
+    crash_code,
     exit_code_for,
     interrupted_exit,
+    out_of_memory_exit,
 )
 from decoy.cli.explain import EXPLAIN_EPILOG
 from decoy.cli.explain import explain as explain_command
@@ -461,16 +463,8 @@ def _settle(name: str) -> None:
 _OUT_OF_MEMORY = fallback_text("the command ran out of memory.")
 
 
-def _crash_code(full: bool) -> str:
-    if not full:
-        return "internal_error"
-    from decoy_engine import reasons
-
-    return str(reasons.decoy.PROCESS_OUT_OF_MEMORY)
-
-
 def _report_crash(
-    name: str, *, command: str, json_: bool, verbose: bool, debug: bool, full: bool = False
+    name: str, *, command: str, json_: bool, verbose: bool, debug: bool, full: str | None = None
 ) -> None:
     """Every byte a crash writes. Never raises: a failed step is dropped, not chained.
 
@@ -481,7 +475,7 @@ def _report_crash(
         message = message if full else _crash_text(name)
     if json_ and not json_stdout_claimed():
         with contextlib.suppress(Exception):
-            emit_crash_document(command, message, code=_crash_code(full))
+            emit_crash_document(command, message, code=full or "internal_error")
     with contextlib.suppress(Exception):
         _settle("stdout")
     if debug:
@@ -496,17 +490,10 @@ def _report_crash(
         _settle("stderr")
 
 
-def _out_of_memory(exc: Exception) -> bool:
-    """Whether the capacity classifier knows `exc`; a bare `MemoryError` needs no engine."""
-    with contextlib.suppress(Exception):
-        return isinstance(exc, MemoryError) or exit_code_for(exc) == EXIT_CAPACITY
-    return False
-
-
 def _handle_unexpected(exc: Exception, ctx) -> int | None:
     """Report an exception no command caught. The exit code, or None to re-raise (debug)."""
     debug = _debug_on()
-    full = not debug and _out_of_memory(exc)  # the capacity exit, not a crash
+    full = not debug and out_of_memory_exit(exc)  # the capacity exit, not a crash
     flag = None if debug or full else _env_flag_report(exc)
     if flag is not None:
         message, code, exit_code = flag
@@ -519,7 +506,7 @@ def _handle_unexpected(exc: Exception, ctx) -> int | None:
         json_=_parsed_json(ctx),
         verbose=_parsed_verbose(ctx),
         debug=debug,
-        full=full,
+        full=crash_code() if full else None,
     )
     return None if debug else EXIT_CAPACITY if full else _EXIT_CRASH
 
