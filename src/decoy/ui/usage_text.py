@@ -145,25 +145,11 @@ def _no_such_command(exc: BaseException, owner: object) -> "tuple[SafeText, Safe
     return message, cast("SafeText", listed)
 
 
-def _fit_takes_no_header_flag() -> "SafeText":
-    """`scan` and `init` require a header flag, so users give it to `fit` too. The option typed is
-    never read: this line names the flags for any unknown option of `fit`."""
-    return cast(
-        "SafeText",
-        safe_text_class().const(
-            "fit takes no --has-header or --no-header: row 1 of the source is always read as "
-            "the column names. See --help."
-        ),
-    )
-
-
 def _no_such_option(exc: BaseException, owner: object) -> "tuple[SafeText, SafeText]":
     text = safe_text_class()
     message = cast("SafeText", text.const("No such option"))
     near = _words(getattr(exc, "possibilities", None))[:_MAX_SUGGESTIONS]
     if not near:
-        if getattr(owner, "name", None) == "fit":
-            return message, _fit_takes_no_header_flag()
         return message, _hint()
     did_you_mean = text.literal_template(
         "did you mean {names}? see --help for this command",
