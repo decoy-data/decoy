@@ -34,6 +34,7 @@ Reference: README "Exit codes" section + `decoy explain exit-codes`.
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any, cast
@@ -131,6 +132,29 @@ def interrupted_exit() -> int:
     """The exit of a stopped process: by the signal it got, else Ctrl-C's."""
     signum = stop_signals.received()
     return _EXIT_INTERRUPTED if signum is None else 128 + signum
+
+
+def outcome_word(exit_code: int) -> str:
+    """The `status` word of a run that ends with `exit_code`, the same on every surface."""
+    if exit_code in (EXIT_OK, EXIT_FINDINGS):
+        return "ok" if exit_code == EXIT_OK else "findings"
+    return "cancelled" if exit_code > 128 else "error"
+
+
+def out_of_memory_exit(exc: Exception) -> bool:
+    """Whether the capacity classifier knows `exc`; a bare `MemoryError` needs no engine."""
+    with contextlib.suppress(Exception):
+        return isinstance(exc, MemoryError) or exit_code_for(exc) == EXIT_CAPACITY
+    return False
+
+
+def crash_code() -> str | None:
+    """The `code` of the crash document of a run out of memory, None when the engine cannot load."""
+    with contextlib.suppress(Exception):
+        from decoy_engine import reasons
+
+        return str(reasons.decoy.PROCESS_OUT_OF_MEMORY)
+    return None
 
 
 # What the top-level crash handler exits with for an exception no command caught.

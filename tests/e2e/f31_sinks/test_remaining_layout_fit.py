@@ -74,11 +74,13 @@ def test_pipeline_human_refusal_keeps_the_code_not_the_bare_text(work: Path) -> 
     assert result.stderr.split() == ["error:", "[layout.project_not_found]", "LayoutError"]
 
 
-def test_pipeline_quiet_refusal_prints_nothing(work: Path) -> None:
+def test_pipeline_quiet_refusal_prints_one_clean_line(work: Path) -> None:
     with mock.patch("decoy.cli.io._pipelines.resolve_token", side_effect=_bare_error()):
         result = runner.invoke(app, ["validate", "orders", "--quiet"])
     assert result.exit_code == EXIT_INPUT
-    assert result.stdout == "" and result.stderr == ""
+    _clean(result)
+    assert result.stdout == ""
+    assert result.stderr.split() == ["error:", "[layout.project_not_found]", "LayoutError"]
 
 
 def test_pipeline_descriptor_refusal_keeps_its_authored_sentence(work: Path) -> None:

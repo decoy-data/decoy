@@ -322,6 +322,17 @@ def several_pipelines(names: Sequence[str]) -> tuple[SafeText, SafeText]:
     return _typed(message), _typed(hint)
 
 
+def pipelines_with_findings(found: int, total: int) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.literal_template(
+            "{found} of {total} pipelines have findings.",
+            counts={"found": count_slot(found), "total": count_slot(total)},
+        )
+    )
+
+
 def pipelines_failed(failed: int, total: int) -> SafeText:
     from decoy_engine.safe_output import SafeText
 

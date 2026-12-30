@@ -360,7 +360,7 @@ def test_all_json_gives_a_broken_child_a_record_with_its_name_and_code(
     assert result.exit_code == body["exit_code"] == 3
     assert len(body["pipelines"]) == 1
     record = body["pipelines"][0]
-    assert record["status"] == "failed" and record["name"] == "alpha" and record["exit_code"] == 3
+    assert record["status"] == "error" and record["name"] == "alpha" and record["exit_code"] == 3
 
 
 def test_the_table_names_each_pipeline_its_code_and_run_folder(tmp_path, monkeypatch) -> None:
@@ -582,7 +582,7 @@ def test_quiet_still_reports_a_failed_fan_out_on_stderr(tmp_path, monkeypatch) -
     _spy(monkeypatch, {"alpha": (0, _ok("alpha")), "beta": (4, _ok("beta"))})
     result = _run_all(root, "--quiet")
     assert result.exit_code == 4
-    assert "1 of 2 pipelines failed" in _flat(result.output)
+    assert "1 of 2 pipelines have findings." in _flat(result.output)
 
 
 def test_quiet_prints_nothing_when_every_child_is_clean(tmp_path, monkeypatch) -> None:
