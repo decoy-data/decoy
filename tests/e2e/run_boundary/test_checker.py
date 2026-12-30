@@ -162,6 +162,46 @@ def test_the_shipped_budget_file_loads_through_the_checker_for_every_slice(repo:
         assert check(repo, slice_id).returncode != 2, slice_id
 
 
+_DIGEST = "out/run/_decoy_publication.json"
+_LITERAL = f"""
+[REL]
+must_differ = ["alpha:tree/'{_DIGEST}'"]
+"""
+
+
+def _with_literal_budget(repo: Path) -> None:
+    write(repo, "alpha", {**ALPHA, "tree": {"out/a.csv": "aa", _DIGEST: "d1"}})
+    (repo / FOLDER / "budgets.toml").write_text(_LITERAL, encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "a budget that names one tree key")
+
+
+def test_a_quoted_segment_names_a_key_that_holds_a_slash(repo: Path) -> None:
+    _with_literal_budget(repo)
+    write(repo, "alpha", {**ALPHA, "tree": {"out/a.csv": "aa", _DIGEST: "d2"}})
+    done = check(repo, "REL")
+    assert done.returncode == 0, done.stdout
+
+
+@pytest.mark.parametrize("digest", ["d1", "d2"], ids=["instead of the digest", "beside it"])
+def test_another_tree_leaf_does_not_pass_for_the_named_one(repo: Path, digest: str) -> None:
+    _with_literal_budget(repo)
+    write(repo, "alpha", {**ALPHA, "tree": {"out/a.csv": "ab", _DIGEST: digest}})
+    done = check(repo, "REL")
+    assert done.returncode == 1
+    assert "alpha: tree/out/a.csv differs outside the budget" in done.stdout
+
+
+@pytest.mark.parametrize("path", ["tree/'out/a.csv", "tree/'out'a", "tree/''", "tree/"])
+def test_a_broken_quoted_segment_is_a_budget_that_cannot_be_read(repo: Path, path: str) -> None:
+    (repo / FOLDER / "budgets.toml").write_text(
+        f'[BAD]\nmay_differ = ["alpha:{path}"]\n', encoding="utf-8"
+    )
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "broken")
+    assert check(repo, "BAD").returncode == 2
+
+
 def test_a_must_differ_entry_with_no_diff_fails(repo: Path) -> None:
     done = check(repo, "SR-C1")
     assert done.returncode == 1
