@@ -6,6 +6,7 @@ import json
 import os
 import signal
 import time
+from pathlib import Path
 
 import pytest
 
@@ -106,8 +107,8 @@ def test_a_worker_hears_one_stop_from_its_parent_alone(project, cli) -> None:
 
 def _gone(pid: int) -> bool:
     try:
-        with open(f"/proc/{pid}/stat", encoding="ascii") as handle:
-            return handle.read().rsplit(")", 1)[1].split()[0] == "Z"
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="ascii")
+        return stat.rsplit(")", 1)[1].split()[0] == "Z"
     except OSError:
         pass
     try:

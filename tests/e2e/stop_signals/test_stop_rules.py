@@ -246,7 +246,7 @@ def test_a_report_nobody_reads_can_still_be_ended(project, cli) -> None:
         running.signal(signal.SIGTERM)
         _signal_until_it_ends(project, running)
 
-    assert running.proc.returncode == -signal.SIGTERM
+    assert running.proc.returncode == 128 + signal.SIGTERM  # the first signal's status
     assert project.scratch() == []
 
 
@@ -267,7 +267,7 @@ def test_output_nobody_reads_can_still_be_ended(project, cli) -> None:
         time.sleep(1)
         _signal_until_it_ends(project, running)
 
-    assert running.proc.returncode == -signal.SIGTERM
+    assert running.proc.returncode == 128 + signal.SIGTERM  # the first signal's status
     assert project.scratch() == []
 
 
