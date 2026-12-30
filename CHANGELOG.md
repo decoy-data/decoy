@@ -30,6 +30,10 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Fixed
 
+- **`decoy init --preset` writes the columns of your file.** A column takes the preset's rule of the same name, and any other column is redacted. With a CSV whose first row names no column of the preset, pass `--has-header`; without it `init` keeps the preset's columns and says so. With `--yes` and a data file it asks nothing.
+- **`decoy init --preset generate` writes a config for a file with a withheld column.** Such a column is written as `type: constant` with the text `REDACTED`, and `init` names it.
+- **`decoy fit` says when it ignores `--joint` or `--parse-dates`**, with the option and the column.
+- **Clearer refusals.** A missing `--key-label` names `DECOY_MASTER_KEY` too, and `uniqueness_impossible` names the column and the edit without `--verbose`.
 - **A script can rely on the status word, `code`, `--json`, `--result` and `--quiet`.**
   - **Breaking:** one word per outcome. A `decoy run` that ends with exit 4 says `findings`, on the card, under `--json` and in `--result`, also when a check before or after the run blocked it (it said `ok` or `error`). A stopped run says `cancelled`. Every other failure says `error`. `decoy run --all` says `findings` with exit 4 when no pipeline failed in another way, and a failed child or aggregate says `error`, not `failed`.
 

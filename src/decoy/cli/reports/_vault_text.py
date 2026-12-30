@@ -424,5 +424,11 @@ The recovered file is cleartext PII. On Linux and macOS it is written
 owner-only (0600), like the vault; on Windows it inherits its folder's permissions. Protect
 any copy you make.
 
+Text comes back in one Unicode spelling (NFC): an accented letter that the source
+wrote as two characters returns as one. `fpe` gives text back exactly. In a CSV
+column with no declared type, words such as NA, N/A, null, None and NaN are read
+as empty, so neither detokenize nor unmask can return them. To keep them, declare
+the column with logical_type: string and parse_format: {id: string/exact/v1}.
+
 See also: decoy tokenize, decoy explain tokenize.
 """

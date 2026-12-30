@@ -51,6 +51,20 @@ Every `faker` rule (including `unique`, `match_source_cardinality`, `scale_sourc
 
 `seed` is optional and defaults to 0. It drives the by-position draws only.
 
+## Getting values back
+
+`decoy detokenize` gives text back in one Unicode spelling (NFC): an accented letter that the source
+wrote as two characters returns as one. `fpe` gives text back exactly. A `--vault` file keeps the
+text as the source wrote it, but `hash` gives two spellings of one text the same masked value, so
+`decoy unmask` cannot give each cell its own spelling back.
+
+In a CSV column with no declared type, words such as `NA`, `N/A`, `null`, `None` and `NaN` are read
+as empty cells, and they cannot come back. To keep them, declare the type of the column:
+
+```text
+code : hash(logical_type: string, parse_format: {id: "string/exact/v1"}) in codes vaulted
+```
+
 ## Saying what a column holds
 
 A text column (every CSV column) has no type, so a strategy that reads dates or numbers needs to
