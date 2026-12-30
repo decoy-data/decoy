@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -47,3 +50,9 @@ def document(result: Result) -> dict[str, Any]:
     loaded = json.loads(lines[0])
     assert isinstance(loaded, dict)
     return loaded
+
+
+def decoy_process(*args: str) -> subprocess.CompletedProcess[str]:
+    """`decoy` as its own process, for a test about the descriptors it writes to."""
+    command = [sys.executable, "-m", "decoy", "--no-update-check", *args]
+    return subprocess.run(command, capture_output=True, text=True, env={**os.environ, **SECRET})

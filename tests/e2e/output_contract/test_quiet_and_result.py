@@ -31,9 +31,12 @@ def test_a_refusal_under_quiet_says_one_thing_on_stderr(
 ) -> None:
     (project / "bad.yaml").write_text("version: 2\nnope: 1\n", "utf-8")
     result = decoy(*args, "--quiet")
-    assert result.exit_code != 0, result.output
+    expected = decoy(*args).exit_code
+    assert result.exit_code == expected != 0, result.output
     assert result.stdout == "", result.stdout
-    assert result.stderr.startswith("error:"), (result.stderr, result.exception)
+    lines = result.stderr.splitlines()
+    assert len(lines) == 1 and lines[0].startswith("error:"), (lines, result.exception)
+    assert "Operation failed" not in lines[0], lines
 
 
 def _two_roots(project: Path) -> Path:
