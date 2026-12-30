@@ -189,7 +189,7 @@ def test_a_second_file_is_named_as_not_used() -> None:
     _csv("a.csv", "email", "qamark@example.invalid")
     _csv("b.csv", "email", "qamark@example.invalid")
     result = _ok("init", "a.csv", "b.csv", "--preset", "minimal", "-o", "p.yaml", "--yes")
-    assert "init.extra_source_ignored" in result.stderr and "b.csv" in result.stderr
+    assert "init.extra_source_ignored" in result.stderr and "file 2" in result.stderr
 
 
 def test_the_header_flag_without_a_file_is_refused() -> None:
@@ -235,3 +235,18 @@ def test_generate_names_a_column_through_the_display_rule() -> None:
     plain = _ok("init", "p.csv", "--preset", "generate", "--has-header", "-o", "h.yaml", "--yes")
     assert "Patient Email" not in plain.stderr
     _ok("validate", "g.yaml")
+
+
+@pytest.mark.parametrize(
+    "name", ["u:qamarkpw@host.csv", "postgres:qamarkpw@h", "qamarkpw\x1b[31m.csv"]
+)
+def test_the_unused_file_warning_shows_no_password_and_no_control_character(name: str) -> None:
+    _csv("a.csv", "email", "qamark@example.invalid")
+    _csv(name, "email", "qamark@example.invalid")
+    result = _invoke("init", "a.csv", name, "--preset", "minimal", "-o", "p.yaml", "--yes")
+    assert "qamarkpw" not in result.output and "\x1b" not in result.output
+    if result.exit_code == 0:
+        assert "init.extra_source_ignored" in result.stderr
+        assert "file 2" in result.stderr
+    else:
+        assert not Path("p.yaml").exists()
