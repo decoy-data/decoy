@@ -423,3 +423,28 @@ def test_duckdb_source_malformed_tables_does_not_crash(tmp_path: Path):
     assert with_flag.exit_code == without.exit_code  # the flag does not change the failure mode
     assert with_flag.exit_code != 0
     assert "Traceback" not in with_flag.output
+
+
+def test_a_database_path_that_cannot_be_resolved_is_refused_by_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A symlink loop. The run refuses it, so `--json` and `--result` carry the refusal, and the
+    other databases stay protected."""
+    monkeypatch.chdir(tmp_path)
+    good = _make_duckdb(tmp_path / "good.duckdb")
+    before = good.read_bytes()
+    (tmp_path / "a.duckdb").symlink_to(tmp_path / "b.duckdb")
+    (tmp_path / "b.duckdb").symlink_to(tmp_path / "a.duckdb")
+    config = str(_config(tmp_path, {}))
+    loop = ["run", config, "--duckdb-source", "people=a.duckdb", "--json"]
+
+    said = runner.invoke(app, [*loop, "--result", "r.json"])
+    onto = runner.invoke(
+        app, [*loop, "--duckdb-source", "people=good.duckdb", "--result", "good.duckdb"]
+    )
+
+    assert said.exit_code == EXIT_INPUT, said.output
+    assert "--duckdb-source" in _json.loads(said.stdout)["error"]
+    assert _json.loads((tmp_path / "r.json").read_text())["exit_code"] == EXIT_INPUT
+    assert onto.exit_code != 0
+    assert good.read_bytes() == before
