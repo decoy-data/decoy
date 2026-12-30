@@ -212,7 +212,7 @@ from decoy.cli.io._scratch_leftovers import leftover_scratch as leftover_scratch
 from decoy.cli.io._scratch_leftovers import run_start_line as scratch_run_line
 from decoy.cli.io._side_lock import SideFile as SideFile
 from decoy.cli.io._side_lock import SideFileUnwritable as SideFileUnwritable
-from decoy.cli.io._small_file import UnsafeFileError, read_small_file
+from decoy.cli.io._small_file import UnsafeFileError, read_small_file, write_export_file
 from decoy.cli.io._source_facts import (
     facts_read_once,
     pipeline_source_facts,
@@ -458,6 +458,7 @@ __all__ = [
     "write_chunked_output",
     "write_claim",
     "write_decoy_gitignore",
+    "write_export_file",
     "write_failed_text",
     "write_private_table",
     "write_project_marker",

@@ -134,7 +134,7 @@ def test_export_refuses_a_file_it_cannot_read(project: Path) -> None:
 def test_export_looks_again_when_it_publishes(
     project: Path, monkeypatch: pytest.MonkeyPatch, appears: str
 ) -> None:
-    from decoy.cli.library import _fs
+    from decoy.cli.io import _small_file as _fs
 
     _run()
     target = project / "e.jsonl"

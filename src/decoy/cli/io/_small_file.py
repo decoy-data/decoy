@@ -8,14 +8,18 @@ platform has them, and the opened descriptor must be the same regular file `lsta
 between the check and the open is refused too (CERT FIO01-C: judge the descriptor, not the path).
 `tests/sentry/io_policy/test_small_file_reader.py` keeps every other module under `cli/` from
 building its own no-follow open.
+`write_export_file` stands here too: what may be replaced is read before it is judged.
 """
 
 from __future__ import annotations
 
+import contextlib
 import os
 import stat
 from dataclasses import dataclass
 from pathlib import Path
+
+from decoy._atomic import WriteMode, staged_private_target, write_local_target
 
 # Not in `stat` on POSIX builds; the Windows value.
 _REPARSE_POINT = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
@@ -92,3 +96,45 @@ def read_small_bytes(path: Path) -> bytes | None:
     except UnsafeFileError:
         return None
     return found.data if found is not None else None
+
+
+# A header lists the records an export withheld, so it can be long.
+_MAX_HEADER_BYTES = 16 * 1024 * 1024
+
+
+def write_export_file(path: Path, data: bytes) -> bool:
+    """Put a library export at `path`, 0600. A file that is not there is created once. A file
+    that is there is replaced only when it is empty or begins as an export does, judged again
+    when the new bytes are about to take its place. False, with nothing changed, otherwise.
+    Raises `AtomicWriteError`."""
+    if not os.path.lexists(path):
+        return write_local_target(path, data, WriteMode.CREATE_ONCE)
+    if not _replaceable(path):
+        return False
+    with contextlib.suppress(_Changed), staged_private_target(path) as staged:
+        staged.write_bytes(data)
+        if not _replaceable(path):
+            raise _Changed  # the staged bytes are dropped with it
+        return True
+    return False
+
+
+class _Changed(Exception):
+    pass
+
+
+def _replaceable(path: Path) -> bool:
+    """A regular file that is empty or whose first line is an export header, as the engine's
+    export reader judges it. A file that cannot be read is not."""
+    from decoy_engine import RecordError, records
+
+    try:
+        if not _plain_regular(os.lstat(path)):
+            return False
+        with path.open("rb") as handle:
+            first = handle.readline(_MAX_HEADER_BYTES)
+        if first:
+            next(records.read_export([first]))
+    except (OSError, RecordError, RecursionError):
+        return False
+    return True

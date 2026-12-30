@@ -37,7 +37,6 @@ from decoy._atomic import (
     AtomicWriteError,
     WriteMode,
     destination_entry,
-    staged_private_target,
     write_atomic,
     write_local_target,
 )
@@ -47,7 +46,7 @@ from decoy._private_file import (
     create_private_directory,
     open_private,
 )
-from decoy.cli.io import UnsafeFileError, read_small_file
+from decoy.cli.io import UnsafeFileError, read_small_file, write_export_file
 from decoy.cli.library._errors import (
     EXPORT_DESTINATION_UNSAFE,
     LIBRARY_BUSY,
@@ -380,14 +379,10 @@ def write_dotfile_once(root: Path, path: Path, data: bytes) -> bool:
 
 def write_export(root: Path, out: Path, data: bytes) -> None:
     """Write `data` to the file the user named (`export --output`), 0600; the one checked entry
-    point for a path outside the library. A file that is not there is created once. A file that
-    is there is replaced only when it is empty or begins as an export does, judged again when the
-    new bytes are about to take its place. Everything else is `export_destination_unsafe`.
+    point for a path outside the library (`write_export_file` says what may be replaced).
 
-    Where the bytes would land comes from `_atomic.destination_entry` (the parent resolved
-    strictly, the final name not followed), the shared output-placement rule. A landing inside
-    `library/` or `scratch/`, named directly or through a linked folder, or a final symlink, is
-    `export_destination_unsafe` and nothing is written.
+    It lands where `_atomic.destination_entry` says (the final name not followed). Inside
+    `library/` or `scratch/`, or on a symlink, is `export_destination_unsafe`, nothing written.
     """
     named = Path(os.path.abspath(out))
     lexical = [Path(os.path.abspath(Path(root) / name)) for name in ("library", "scratch")]
@@ -406,48 +401,8 @@ def write_export(root: Path, out: Path, data: bytes) -> None:
         raise library_error(LIBRARY_WRITE_FAILED, failure)
     if unsafe or landing is None:
         raise LibraryError(EXPORT_DESTINATION_UNSAFE)
-    if _lstat(landing) is None:
-        if not _write_local(landing, data, WriteMode.CREATE_ONCE):
-            raise LibraryError(EXPORT_DESTINATION_UNSAFE)  # it appeared meanwhile
-        return
-    _replace_export(landing, data)
-
-
-def _replace_export(path: Path, data: bytes) -> None:
-    if not _replaceable(path):
+    if not _write_local(landing, data, None):  # it is there and is no export, or it appeared
         raise LibraryError(EXPORT_DESTINATION_UNSAFE)
-    failure: AtomicWriteError | None = None
-    try:
-        with staged_private_target(path) as staged:
-            staged.write_bytes(data)
-            if not _replaceable(path):  # raised here, the new bytes are dropped
-                raise LibraryError(EXPORT_DESTINATION_UNSAFE)
-    except AtomicWriteError as exc:
-        failure = exc
-    if failure is not None:
-        raise library_error(LIBRARY_WRITE_FAILED, failure)
-
-
-# A header lists the records an export withheld, so it can be long.
-_MAX_HEADER_BYTES = 16 * 1024 * 1024
-
-
-def _replaceable(path: Path) -> bool:
-    """A regular file that is empty or whose first line is an export header, as the engine's
-    export reader judges it. A file that cannot be read is not."""
-    from decoy_engine import RecordError, records
-
-    try:
-        found = _lstat(path)
-        if found is None or _kind(found) != "file":
-            return False
-        with path.open("rb") as handle:
-            first = handle.readline(_MAX_HEADER_BYTES)
-        if first:
-            next(records.read_export([first]))
-    except (OSError, RecordError, RecursionError):
-        return False
-    return True
 
 
 def _resolved(path: Path) -> Path:
@@ -455,11 +410,13 @@ def _resolved(path: Path) -> Path:
     return Path(os.path.realpath(path))
 
 
-def _write_local(path: Path, data: bytes, mode: WriteMode) -> bool:
+def _write_local(path: Path, data: bytes, mode: WriteMode | None) -> bool:
     failure: AtomicWriteError | None = None
     created = False
     try:
-        created = write_local_target(path, data, mode)
+        created = (
+            write_export_file(path, data) if mode is None else write_local_target(path, data, mode)
+        )
     except AtomicWriteError as exc:
         failure = exc
     if failure is not None:
