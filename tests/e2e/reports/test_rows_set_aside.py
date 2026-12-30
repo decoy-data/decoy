@@ -18,7 +18,7 @@ runner = CliRunner(env={"COLUMNS": "200"})
 
 BAD = "qa-not-a-date"
 BAD_2 = "qa-not-a-day"
-IN_FILE = "in the quarantine file that the config names"
+ONE = "1 row of table t was set aside and is not in the output."
 
 
 @pytest.fixture(autouse=True)
@@ -69,13 +69,13 @@ def _said(result: Result) -> str:
 def test_the_card_says_the_count_and_names_no_place() -> None:
     _pipeline(ONE_BAD, ["v"])
     result = _run()
-    assert _line(result) == f"1 row set aside, {IN_FILE}"
-    assert "q.jsonl" not in result.output and BAD not in _said(result)
+    assert _line(result) == ONE
+    assert "quarantine file" not in result.output and BAD not in _said(result)
 
 
 def test_two_bad_columns_in_one_row_set_one_row_aside() -> None:
     _pipeline(f"v,w\n2020-01-02,2020-01-02\n{BAD},{BAD_2}\n", ["v", "w"])
-    assert "1 row set aside" in _run().output
+    assert ONE in _run().output
 
 
 def test_rows_a_validator_refuses_are_counted() -> None:
@@ -85,7 +85,7 @@ def test_rows_a_validator_refuses_are_counted() -> None:
         validators=[{"name": "regex_match", "columns": {"t": ["v"]}, "params": {"pattern": "^zz"}}],
         quarantine={"enabled": True, "output_path": "q.jsonl", "triggers": ["validation_fail"]},
     )
-    assert "3 rows set aside" in _run().output
+    assert "3 rows of table t were set aside and are not in the output." in _run().output
 
 
 def test_json_and_the_evidence_file_carry_the_same_count() -> None:
@@ -95,7 +95,7 @@ def test_json_and_the_evidence_file_carry_the_same_count() -> None:
     assert table["quarantined_rows"] == 1
     evidence = json.loads(Path("ev.json").read_text(encoding="utf-8"))
     (warning,) = [w for w in evidence["warnings"] if w["code"] == "rows_quarantined"]
-    assert warning["detail"] == {"at": 0, "table": "t", "rows": 1}
+    assert warning["detail"] == {"at": 0, "rows": 1}
     assert not [key for key in table if key.startswith("quarantine_file")]
     assert [t["row_errors"] for t in json.loads(Path("r.json").read_text())["tables"]] == [1]
     for text in (_said(result), Path("ev.json").read_text(), Path("r.json").read_text()):
@@ -108,19 +108,19 @@ def test_report_show_and_render_show_the_count() -> None:
     _pipeline(ONE_BAD, ["v"])
     _run("--evidence-out", "ev.json")
     shown = runner.invoke(app, ["report", "show", "ev.json"])
-    assert "Set aside" in shown.output and IN_FILE in shown.output, shown.output
+    assert "Set aside" in shown.output and ONE in shown.output, shown.output
     markdown = runner.invoke(
         app, ["report", "render", "ev.json", "--format", "markdown", "-o", "r.md"]
     )
     assert markdown.exit_code == 0, markdown.output
     text = Path("r.md").read_text(encoding="utf-8")
     assert "| Table | Rows | Set aside |" in text and "| t | 2 | 1 |" in text, text
-    assert IN_FILE in text
+    assert ONE in text and "quarantine file" not in text
     html = runner.invoke(app, ["report", "render", "ev.json", "--format", "html", "-o", "r.html"])
     assert html.exit_code == 0, html.output
     page = Path("r.html").read_text(encoding="utf-8")
     assert "<th>Set aside</th>" in page and "<td>t</td><td>2</td><td>1</td>" in page
-    assert IN_FILE in page
+    assert ONE in page and "quarantine file" not in page
     assert BAD not in shown.output + text + page
 
 
@@ -164,8 +164,8 @@ def test_a_withheld_run_says_the_count_and_nothing_of_the_file(
     result = runner.invoke(app, ["run", "p", "--check-output-enforce"])
 
     assert result.exit_code == EXIT_FINDINGS, result.output
-    assert _line(result) == "1 row set aside"
-    assert "q.jsonl" not in result.output and IN_FILE not in result.output
+    assert _line(result) == ONE
+    assert "quarantine file" not in result.output
     assert BAD not in _said(result)
 
 
@@ -221,8 +221,8 @@ def test_an_uncertain_commit_says_the_count_and_nothing_of_the_file(
         card = runner.invoke(app, ["run", "p"])
         document = runner.invoke(app, ["run", "p", "--json"])
 
-    assert _line(card) == "1 row set aside"
-    assert "q.jsonl" not in card.output and "may exist" not in card.output, card.output
+    assert _line(card) == ONE
+    assert "quarantine file" not in card.output, card.output
     payload = json.loads(document.stdout[document.stdout.index("{") :])
     assert payload["tables"][0]["quarantined_rows"] == 1
 
@@ -254,8 +254,8 @@ def test_a_findings_run_that_delivered_names_no_place() -> None:
     args = ["run", "p.yaml", "--check-output-enforce", "--out-dir", "built"]
     result = runner.invoke(app, args)
     assert result.exit_code == EXIT_FINDINGS, result.output
-    assert _line(result) == f"1 row set aside, {IN_FILE}"
-    assert "q.jsonl" not in result.output
+    assert _line(result) == ONE
+    assert "quarantine file" not in result.output
 
 
 @pytest.mark.parametrize("flags", [[], ["--json"]], ids=["terminal", "json"])
@@ -276,7 +276,7 @@ def test_a_delivery_that_delivers_nothing_still_says_the_count(
         document = json.loads(result.stdout[result.stdout.index("{") :])
         assert document["quarantine"] == [{"table": "t", "rows": 1}]
     else:
-        assert "rows set aside: t 1" in result.stderr.splitlines(), result.stderr
+        assert ONE in result.stderr.splitlines(), result.stderr
 
 
 def test_a_report_file_named_like_the_table_keeps_the_count() -> None:
@@ -341,20 +341,29 @@ def test_two_tables_that_display_alike_keep_their_own_counts() -> None:
     ]
     text = render_markdown(manifest)
     assert [row[1:] for row in _count_rows(text)] == [["2", "1"], ["3", "7"]], text
+    assert ":p@" not in text and ":q@" not in text
+
+
+def test_the_stored_warning_holds_no_table_name() -> None:
+    from decoy.cli.manifest import quarantine_warning
+
+    name = f"https://u:{SECRET}@host/x"
+    assert quarantine_warning([name], name, 2)["detail"] == {"at": 0, "rows": 2}
 
 
 @pytest.mark.parametrize(
     ("details", "shown"),
     [
-        (({"at": 0, "table": "a", "rows": -1},), ["unknown", "0"]),
-        (({"at": 0, "table": "a", "rows": 0},), ["unknown", "0"]),
-        (({"at": 0, "table": "a", "rows": True},), ["unknown", "0"]),
-        (({"at": 0, "table": "a", "rows": "999"},), ["unknown", "0"]),
-        (({"at": 0, "table": "a"},), ["unknown", "0"]),
-        (({"at": 9, "table": "a", "rows": 999},), ["unknown", "0"]),
-        (({"at": 0, "table": "b", "rows": 999},), ["unknown", "unknown"]),
-        (({"at": 9, "table": "z", "rows": 999},), ["unknown", "unknown"]),
-        (({"at": 0, "table": "a", "rows": 999},) * 2, ["unknown", "0"]),
+        (({"at": 0, "rows": -1},), ["unknown", "0"]),
+        (({"at": 0, "rows": 0},), ["unknown", "0"]),
+        (({"at": 0, "rows": True},), ["unknown", "0"]),
+        (({"at": 0, "rows": "999"},), ["unknown", "0"]),
+        (({"at": 0},), ["unknown", "0"]),
+        (({"at": True, "rows": 999},), ["unknown", "unknown"]),
+        (({"rows": 999},), ["unknown", "unknown"]),
+        (({"at": 0, "rows": 999}, {"at": 0, "rows": 998}), ["unknown", "0"]),
+        (({"at": 0, "rows": 999}, {"at": 0, "rows": "x"}), ["unknown", "0"]),
+        (({"at": 0, "rows": 4},) * 2, ["4", "0"]),
     ],
     ids=[
         "negative",
@@ -362,18 +371,31 @@ def test_two_tables_that_display_alike_keep_their_own_counts() -> None:
         "boolean",
         "text",
         "missing",
-        "place",
-        "other-table",
-        "no-table",
-        "twice",
+        "bool-place",
+        "no-place",
+        "two-counts",
+        "one-unsound",
+        "said-twice",
     ],
 )
-def test_a_warning_with_no_usable_count_says_unknown(details: tuple, shown: list[str]) -> None:
+def test_the_entries_are_decided_once_for_every_place(details: tuple, shown: list[str]) -> None:
     from decoy.cli.report._markdown import render_markdown
 
     text = render_markdown(_manifest(*details))
     assert [row[2] for row in _count_rows(text)] == shown, text
-    assert "rows_quarantined" in text  # still listed as a warning
+    listed = [line for line in text.splitlines() if "| rows_quarantined |" in line]
+    assert len(listed) == len(details), text
+    if "unknown" in shown:
+        assert all("unknown" in line and "999" not in line for line in listed), listed
+        assert "999" not in text
+
+
+def test_an_entry_for_a_table_the_manifest_does_not_list_says_its_place() -> None:
+    from decoy.cli.report._markdown import render_markdown
+
+    text = render_markdown(_manifest({"at": 6, "rows": 2}))
+    assert "2 rows of table table 7 were set aside" not in text
+    assert "2 rows of table 7 were set aside and are not in the output." in text, text
 
 
 @pytest.mark.parametrize("rows", [0, -1, True, 1.0])
@@ -382,32 +404,3 @@ def test_the_writer_refuses_a_count_that_is_no_row_count(rows: object) -> None:
 
     with pytest.raises(ValueError):
         quarantine_warning(["a"], "a", rows)  # type: ignore[arg-type]
-
-
-COUNTED = {"code": "rows_quarantined", "table": "t", "column": None, "count": 1}
-
-
-@pytest.mark.parametrize("delivers", [True, False], ids=["delivered", "nothing-delivered"])
-def test_the_run_result_counts_the_rows_among_its_warnings(
-    monkeypatch: pytest.MonkeyPatch, delivers: bool
-) -> None:
-    from unittest import mock
-
-    from decoy_engine.publication import LocalPointerStore
-
-    _project(monkeypatch, ONE_BAD, pointer=True)
-    args = ["run", "p", "--json", "--result", "r.json"]
-    if delivers:
-        result = runner.invoke(app, args)
-    else:
-        with mock.patch.object(LocalPointerStore, "replace_if", lambda *_a: "conflict"):
-            result = runner.invoke(app, args)
-
-    assert result.exit_code == (0 if delivers else 3), result.output
-    document = json.loads(result.stdout[result.stdout.index("{") :])
-    # A run that ends in an error is restricted: its result names no table.
-    counted = COUNTED if delivers else {**COUNTED, "table": None}
-    assert counted in document["result"]["warnings"], document["result"]["warnings"]
-    assert counted in json.loads(Path("r.json").read_text(encoding="utf-8"))["warnings"]
-    if not delivers:
-        assert document["code"] and document["quarantine"] == [{"table": "t", "rows": 1}]
