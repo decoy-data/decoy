@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import contextlib
 import errno
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -392,7 +391,7 @@ def _snapshot_folder(scopes: contextlib.ExitStack) -> Path:
     """The private folder of the `--duckdb-source` snapshots, removed when the run's scopes end.
 
     It is engine scratch, so what a killed run leaves is counted like the engine's own."""
-    from decoy_engine.fileaccess import stage_child, stage_scratch
+    from decoy_engine.fileaccess import protected_scratch_dir, stage_child, stage_scratch
 
     try:
         return stage_child(scopes.enter_context(stage_scratch(win32_stand_in=True)), "duckdb")
@@ -400,7 +399,7 @@ def _snapshot_folder(scopes: contextlib.ExitStack) -> Path:
         if exc.errno not in _NO_LOCKS:
             raise
     # No directory locks here: a private folder outside the count, gone when the scopes end.
-    return Path(scopes.enter_context(tempfile.TemporaryDirectory(prefix="decoy-duckdb-")))
+    return scopes.enter_context(protected_scratch_dir(prefix="decoy-duckdb-"))
 
 
 def _stage_and_load(ctx: RunContext, admitted: AdmittedRun) -> None:
