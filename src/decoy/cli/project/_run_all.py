@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, NoReturn
 import typer
 from rich.table import Table
 
-from decoy._safe_messages import text_of
+from decoy._safe_messages import render, text_of
 from decoy.cli.exit_codes import (
     EXIT_FINDINGS,
     EXIT_INPUT,
@@ -217,6 +217,15 @@ def _render(state: OutputState, rows: list[tuple[str, int, str]], code: int) -> 
         state.console.print(line, markup=False)
 
 
+def _summary_text(rows: Sequence[tuple[str, int, str]], code: int) -> SafeText:
+    """The one summary of a failed `--all`, for the document and the quiet line. With findings as
+    the summary no pipeline failed in another way; else a child with findings has not failed."""
+    found = code == EXIT_FINDINGS
+    count = sum(1 for _, child, _ in rows if child and (found or child != EXIT_FINDINGS))
+    words = _init_text.pipelines_with_findings if found else _init_text.pipelines_failed
+    return words(count, len(rows))
+
+
 def run_all(
     state: OutputState,
     ctx: typer.Context,
@@ -260,15 +269,10 @@ def run_all(
             "exit_code": summary,
         }
         if summary != EXIT_OK:
-            found = summary == EXIT_FINDINGS  # no pipeline failed in another way
-            bad = sum(1 for r in rows if r[1] and (found or r[1] != EXIT_FINDINGS))
-            body["error"] = (
-                f"{bad} of {len(rows)} pipelines {'have findings' if found else 'failed'}."
-            )
+            body["error"] = render(_summary_text(rows, summary))
         emit_json(state, body)
     elif state.mode is OutputMode.default:
         _render(state, rows, summary)
     elif summary != EXIT_OK:
-        failed = sum(1 for r in rows if r[1])
-        emit_error(state, "run", _init_text.pipelines_failed(failed, len(rows)))
+        emit_error(state, "run", _summary_text(rows, summary))
     raise typer.Exit(code=summary)

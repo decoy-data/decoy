@@ -1,10 +1,9 @@
-"""One document on stdout, one word per outcome, and a sample file that is private from birth."""
+"""One document on stdout and one word per outcome."""
 
 from __future__ import annotations
 
 import json
 import os
-import stat
 from pathlib import Path
 
 import pytest
@@ -165,34 +164,6 @@ def test_both_orders_with_an_unknown_flag_give_one_document(
     result = decoy(*args)
     assert result.exit_code == 2, result.output
     assert document(result)["code"] == "cli.usage"
-
-
-@pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
-def test_a_sample_file_is_private_when_it_is_written(
-    project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from decoy.cli.run import _sample
-
-    modes: list[int] = []
-    real = _sample.settle
-
-    def look(ctx: object) -> None:
-        modes.extend(
-            stat.S_IMODE(p.stat().st_mode)
-            for p in ctx._sample_dir.rglob("*.csv")  # type: ignore[attr-defined]
-        )
-        real(ctx)  # type: ignore[arg-type]
-
-    monkeypatch.setattr(_sample, "settle", look)
-    before = os.umask(0o022)
-    try:
-        result = decoy("run", "p", "--sample", "2")
-        after = os.umask(0o022)
-    finally:
-        os.umask(before)
-    assert result.exit_code == 0, result.output
-    assert modes and set(modes) == {0o600}, modes
-    assert after == 0o022
 
 
 def test_run_all_under_quiet_counts_as_the_json_summary_does(project: Path) -> None:

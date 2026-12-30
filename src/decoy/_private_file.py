@@ -38,7 +38,7 @@ import secrets
 import stat
 import sys
 import tempfile
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from pathlib import Path
 
 try:
@@ -111,17 +111,6 @@ def note_written_by_name(alias: str | None) -> None:
 def stdout_written_by_name() -> bool:
     """Whether a command has put its output on stdout by name: that is its one writer."""
     return _stdout_named
-
-
-@contextlib.contextmanager
-def private_umask() -> Iterator[None]:
-    """Every file made inside is its owner's alone from the moment it exists, whoever writes it.
-    Windows has no mode bits to mask: a file there takes its folder's permissions."""
-    before = os.umask(0o077)
-    try:
-        yield
-    finally:
-        os.umask(before)
 
 
 def apply_mode(fd: int, path: str, bits: int) -> None:

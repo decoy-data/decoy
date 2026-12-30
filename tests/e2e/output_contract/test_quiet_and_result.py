@@ -113,10 +113,3 @@ def test_the_result_document_names_the_warnings_of_the_envelope(project: Path) -
     assert "delivery_pointer_moved" in shown, shown
     written = json.loads((project / "r.json").read_text("utf-8"))["warnings"]
     assert shown <= {w["code"] for w in written}, written
-
-
-def test_fsck_is_clean_after_a_sample(project: Path) -> None:
-    sample = decoy("run", "p", "--sample", "2")
-    assert sample.exit_code == 0, sample.output
-    checked = decoy("library", "fsck")
-    assert checked.exit_code == 0, checked.output

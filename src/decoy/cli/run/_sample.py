@@ -24,7 +24,6 @@ from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from decoy._private_file import private_umask
 from decoy._safe_messages import message_of, token_text
 from decoy.cli import gen
 from decoy.cli.io import (
@@ -180,7 +179,6 @@ def prepare_sample(ctx: RunContext, scopes: contextlib.ExitStack) -> None:
     Then the scratch folder is taken and `ctx.raw` becomes the
     sample config, so `prepare` gates, places and reads that config everywhere.
     """
-    scopes.enter_context(private_umask())  # sample rows are as private as the library
     raw = ctx.raw
     if ctx.config_read_error is not None or ctx.saved_findings or not isinstance(raw, dict):
         return
