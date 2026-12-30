@@ -27,6 +27,7 @@ from decoy._display import Loc, is_plain
 from decoy._env_flags import no_color
 from decoy._safe_messages import FallbackText, checked_for_sink, reject_untyped, render
 from decoy.safe_url import ENTRY_WITHHELD, LEAF_UNHANDLED, display_copy, display_text
+from decoy.ui import stop_signals
 from decoy.ui.theme import DECOY_THEME, error, hint
 
 if TYPE_CHECKING:
@@ -217,8 +218,7 @@ class _JsonOnly:
 def emit_json(state: _HasMode, payload: dict) -> None:
     """Write a single JSON object to stdout when in --json mode.
 
-    No-op in quiet mode. In default mode this is also a no-op - callers that
-    want human output write through `state.console.print(...)` themselves.
+    A no-op in quiet and default mode: human output is written through `state.console.print`.
     """
     if state.mode is OutputMode.json:
         global _stdout_claimed
@@ -248,9 +248,8 @@ _HINT_STYLE = hint
 def emit_crash_document(command: str, message: SafeText | FallbackText, *, code: str) -> None:
     """Write the `--json` failure document for a crash, with no Rich console.
 
-    A console can fail to build (a bad `COLUMNS`), and the crash path must not depend on one.
-    It is `emit_error` in JSON mode, which reads only the mode, so the one envelope builder, the
-    stdout claim and the one write rule all still apply.
+    A console can fail to build (a bad `COLUMNS`), so none is used: this is `emit_error` in JSON
+    mode, which reads only the mode, so the envelope, stdout claim and write rule still apply.
     """
     shown = checked_for_sink(message, site="ui.emit_crash_document")
     emit_error(_JsonOnly(), command, shown, code=code)
@@ -512,6 +511,7 @@ def rendered_context(context: ErrorContext) -> dict[str, JsonValue]:
     return display_copy(context, leaf=_typed_leaf, key=_context_key)
 
 
+@stop_signals.reporting()  # reaches standard output after a stop
 def emit_error(
     state: OutputState | _JsonOnly,
     command: str,
@@ -524,12 +524,12 @@ def emit_error(
 ) -> None:
     """Report a failure in the active mode. The one place a command's error is built.
 
-    `--json` writes one `decoy-error-v1` object to stdout. Every other mode, `--quiet`
-    included, writes `error: <message>` and an optional `  hint: <hint>` to stderr:
-    `--quiet` silences stdout, never a failure. `code` is the engine reason code or CLI
-    warning code, kept out of `message` in JSON and shown as a `[code]` prefix in the human
-    line. The caller builds `message` and `hint` without data values; this function only
-    refuses a malformed call (a `ValueError` before anything is written).
+    `--json` writes one `decoy-error-v1` object to stdout. Every other mode, `--quiet` included,
+    writes `error: <message>` and an optional `  hint: <hint>` to stderr: `--quiet` silences
+    stdout, never a failure. `code` is the engine reason code or CLI warning code, kept out of
+    `message` in JSON and shown as a `[code]` prefix in the human line. The caller builds
+    `message` and `hint` without data values; this function only refuses a malformed call (a
+    `ValueError` before anything is written).
     """
     if code is not None and not is_reason_code(code):
         raise ValueError("error code must match [a-z][a-z0-9_.]*")

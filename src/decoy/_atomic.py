@@ -269,6 +269,11 @@ def _final_bits(tmp: str, existing: os.stat_result | None, private: bool, create
     return copied
 
 
+def commit_gate() -> None:
+    """Passed before anything is committed or published. The process entry sets it to refuse after
+    a stop signal; a library caller commits freely."""
+
+
 def _publish(tmp: str, real: Path, bits: int, mode: WriteMode) -> bool:
     """Fsync the data while still owner-only, apply the mode, and move the temp into place.
     Returns False only for `CREATE_ONCE` when the target already exists."""
@@ -324,6 +329,7 @@ def _staged(
     made = False
     try:
         yield Path(tmp)
+        commit_gate()
         try:
             made = _publish(tmp, real, _final_bits(tmp, existing, private, created), mode)
         except OSError as exc:

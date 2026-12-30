@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterator
 from typing import BinaryIO, TextIO
 
 from decoy._safe_messages import fallback_text
+from decoy.ui import stop_signals
 from decoy.ui.output import emit_crash_text
 
 _LOST = fallback_text("could not write to standard output.")
@@ -46,7 +47,7 @@ class _Guard:
         # Click writes `b""` to ask whether a stream is binary: refuse bytes as a text stream does.
         if not isinstance(text, str):
             raise TypeError("write() argument must be str")
-        if text and not self.lost:
+        if text and not self.lost and not stop_signals.silenced():
             if self.stream is None:
                 self.lost = True
             else:
@@ -103,7 +104,7 @@ class _BinaryGuard:
         # Click writes `""` to ask whether a stream is text: refuse it as a binary stream does.
         if not isinstance(data, bytes | bytearray | memoryview):
             raise TypeError("a bytes-like object is required")
-        if not self.owner.lost:
+        if not self.owner.lost and not stop_signals.silenced():
             try:
                 taken = self.raw_buffer.write(data)
             except OSError:
@@ -136,6 +137,19 @@ def drop_stream(name: str, stream: TextIO | None) -> None:
     if stream is not None:
         with contextlib.suppress(Exception):
             stream.close()
+
+
+def drop_dead_streams() -> None:
+    """After SIGHUP the terminal is gone. Left alone, the interpreter's flush at exit fails on
+    what could not be written and replaces the exit status with 120. A stream that was closed
+    before the start is absent and has nothing to flush."""
+    for name in ("stdout", "stderr"):
+        stream = getattr(sys, name)
+        try:
+            if stream is not None:
+                stream.flush()
+        except (OSError, ValueError):
+            drop_stream(name, stream)
 
 
 def _finish(guard: _Guard) -> bool:

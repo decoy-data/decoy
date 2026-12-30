@@ -168,7 +168,10 @@ def execute(ctx: RunContext) -> None:
     except RunRefusal as refusal:
         _errors.refused(ctx, refusal)
     except KeyboardInterrupt:
-        _errors.interrupted(ctx)
+        with stop_signals.deferred():
+            _deliver.release_target(ctx)  # nothing is reported before the clean-up is over
+        with stop_signals.reporting():
+            _errors.interrupted(ctx)
         raise
     finally:
         with stop_signals.deferred():
@@ -279,6 +282,7 @@ def _phases(ctx: RunContext) -> None:
                 _execute.execute_preview(ctx)
         finished = True
     except Exception as exc:
+        stop_signals.raise_if_stopped()  # reported as a stop, once the clean-up below has run
         if ctx.sample is None and ctx._sink is not None and ctx._sink.settled():
             # Delivered before this error, whatever it is (a teardown fault, a late writer, an
             # exit raised on the way out): the run stays delivered, with one cleanup warning, and
