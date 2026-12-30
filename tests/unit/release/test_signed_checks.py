@@ -146,10 +146,8 @@ def _session(tmp_path: Path, fault: str | None):
     return signed_checks.Session(tmp_path, endpoint, key, None, None, fault, [])
 
 
-@pytest.mark.parametrize("fault", [None, "wrong-url"])
-def test_the_document_names_its_own_urls_for_the_latest_bundle(
-    tmp_path: Path, fault: str | None
-) -> None:
+@pytest.mark.parametrize("fault", [None, "wrong-url", "first-artifact"])
+def test_the_document_looks_like_a_release_document(tmp_path: Path, fault: str | None) -> None:
     release = Ed25519PrivateKey.generate()
     work = tmp_path / "work"
     work.mkdir()
@@ -165,13 +163,25 @@ def test_the_document_names_its_own_urls_for_the_latest_bundle(
         named = session.publish("1.0.0", 10, bundles=(bundle,))
     finally:
         session.endpoint.stop()
-    served = session.endpoint.served
-    payload = vd.parse_document((served / "cli" / "version.json").read_bytes())
-    entry = payload["artifacts"]["linux-x86_64"]
-    assert [entry["url"], entry["sig"]] == [session.endpoint.base + path for path in named]
-    assert all(not path.startswith("/releases/") for path in named)
-    assert all((served / path[1:]).exists() is (fault is None) for path in named)
-    assert (served / "releases" / "v1.0.0" / bundle.path.name).exists()
+    endpoint = session.endpoint
+    payload = vd.parse_document((endpoint.served / "cli" / "version.json").read_bytes())
+    artifacts = payload["artifacts"]
+    assert endpoint.download_base != endpoint.base
+    assert set(candidate.release_targets()) < set(artifacts)
+    assert min(artifacts) not in candidate.release_targets()
+    url, signature = named
+    assert url.startswith(endpoint.download_base) and signature.startswith(endpoint.download_base)
+    assert bundle.path.name not in signature
+    assert (endpoint.downloads / signature.removeprefix(endpoint.download_base + "/")).exists()
+    entry = artifacts[bundle.target]
+    if fault == "first-artifact":
+        assert entry == artifacts[min(artifacts)]
+    else:
+        assert [entry["url"], entry["sig"]] == named
+    served = endpoint.downloads / url.removeprefix(endpoint.download_base + "/")
+    assert served.exists() is (fault != "wrong-url")
+    assert not (endpoint.served / "releases").exists()
+    assert (endpoint.downloads / "releases" / "v1.0.0" / bundle.path.name).exists()
 
 
 @pytest.mark.parametrize("fault", [None, "bad-signature", "expired", "withdrawn"])
@@ -210,11 +220,11 @@ def test_endpoint_serves_https_and_keeps_every_request(tmp_path: Path) -> None:
             urllib.request.urlopen(post, context=context)
     finally:
         session.endpoint.stop()
-    assert [line for line, _ in session.endpoint.requests] == [
-        "GET /cli/version.json HTTP/1.1",
-        "POST /cli/version.json HTTP/1.1",
+    assert [(r.line, r.status) for r in session.endpoint.requests] == [
+        ("GET /cli/version.json HTTP/1.1", 200),
+        ("POST /cli/version.json HTTP/1.1", 501),
     ]
-    assert session.endpoint.paths_asked(1) == ["/cli/version.json"]
+    assert session.endpoint.bundles_asked(0) == []
     assert b"PRIVATE KEY" not in session.endpoint.trust_file.read_bytes()
     assert not (tmp_path / "server.pem").exists()
 
@@ -243,7 +253,8 @@ _LINE = "GET /cli/version.json HTTP/1.1"
     ],
 )
 def test_the_notice_request_contract(requests: list, bare: bool) -> None:
-    assert signed_checks.bare_request(requests, 5) is bare
+    seen = [channel.Request(line, headers, "https://127.0.0.1:5") for line, headers in requests]
+    assert signed_checks.bare_request(seen, 5) is bare
 
 
 @pytest.mark.parametrize("asked", [["/signed/b", "/signed/b.sig"], ["/releases/v2/b"], []])
@@ -254,7 +265,9 @@ def test_an_upgrade_must_use_the_urls_of_the_document(
 
     class Upgraded:
         def decoy(self, *args: str, **how: object) -> subprocess.CompletedProcess:
-            session.endpoint.requests.extend((f"GET {path} HTTP/1.1", []) for path in asked)
+            session.endpoint.requests.extend(
+                channel.Request(f"GET {path} HTTP/1.1", [], "") for path in asked
+            )
             return subprocess.CompletedProcess(args, 0, "", "")
 
     monkeypatch.setattr(session, "active", lambda *args: None)

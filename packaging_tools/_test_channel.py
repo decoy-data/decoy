@@ -2,7 +2,9 @@
 
 A real bundle is copied, its pinned public key is replaced by a throwaway one and the copy is
 signed again. Nothing else in it changes, so the installed copy runs the shipped code. The copy is
-served with a signed version document from a loopback HTTPS endpoint and driven from a clean home.
+served with a signed version document and driven from a clean home. As in a release, the document
+comes from one HTTPS origin and the downloads from another (two loopback ports), and the document
+lists every target.
 
 The throwaway private key stays in memory. The one exception is the short-lived file
 `ssh-keygen` needs, which `sign_release` puts under `tempfile.tempdir`: the run folder.
@@ -18,6 +20,7 @@ import http.server
 import ipaddress
 import json
 import os
+import secrets
 import select
 import shutil
 import ssl
@@ -49,10 +52,13 @@ _PIN_GLOB = "**/site-packages/decoy/distribution/release_key.pub.pem"
 _COMMAND_TIMEOUT = 900
 _DOCUMENT_PATH = "cli/version.json"
 DOCUMENT_URL_PATHS = (f"/{_DOCUMENT_PATH}", f"/{_DOCUMENT_PATH}.sig")
-# The latest release is served where only the signed document says it is; an earlier one is
-# served in the release layout under the bundle base.
+# The latest bundle and its signature are served where only the signed document says they are; an
+# earlier one is served in the release layout under the bundle base.
 _SIGNED_DIR = "signed"
 _PINNED_DIR = "releases"
+# Listed beside the release targets: nothing is served for it, and it sorts before every one of
+# them, so no host's entry is the first in the document.
+_FIRST_LISTED = "freebsd-x86_64"
 
 
 @dataclass(frozen=True)
@@ -156,15 +162,32 @@ def loopback_identity() -> tuple[bytes, bytes]:
     )
 
 
+@dataclass
+class Request:
+    """One request as a server saw it, and the status it answered with."""
+
+    line: str
+    headers: list[tuple[str, str]]
+    origin: str
+    status: int = 0
+
+    @property
+    def url(self) -> str:
+        return self.origin + [*self.line.split(" "), ""][1]
+
+
 class Endpoint:
-    """A loopback HTTPS server over ``served`` that keeps each request line with all its headers.
+    """Two loopback HTTPS servers, one for the version document and one for the downloads, that
+    keep each request with all its headers and the answer's status.
 
     ``trust_file`` holds the certificate only; the server's key file is removed once loaded."""
 
     def __init__(self, run: Path) -> None:
         self.served = run / "served"
+        self.downloads = run / "downloads"
         self.served.mkdir()
-        self.requests: list[tuple[str, list[tuple[str, str]]]] = []
+        self.downloads.mkdir()
+        self.requests: list[Request] = []
         self.trust_file = run / "trust.pem"
         cert, key = loopback_identity()
         self.trust_file.write_bytes(cert)
@@ -175,11 +198,12 @@ class Endpoint:
             self._context.load_cert_chain(identity)
         finally:
             identity.unlink()
-        self._server: http.server.ThreadingHTTPServer | None = None
+        self._servers: list[http.server.ThreadingHTTPServer] = []
         self.port = 0
         self.base = ""
+        self.download_base = ""
 
-    def start(self) -> None:
+    def _listen(self, folder: Path) -> tuple[str, int]:
         endpoint = self
 
         class Handler(http.server.SimpleHTTPRequestHandler):
@@ -187,37 +211,48 @@ class Endpoint:
                 # Every method passes here, the ones the server then refuses included.
                 parsed = super().parse_request()
                 headers = list(self.headers.items()) if parsed else []
-                endpoint.requests.append((self.requestline, headers))
+                self.seen = Request(self.requestline, headers, origin)
+                endpoint.requests.append(self.seen)
                 return parsed
+
+            def send_response(self, code: int, message: str | None = None) -> None:
+                if hasattr(self, "seen"):
+                    self.seen.status = int(code)
+                super().send_response(code, message)
 
             def log_message(self, format: str, *args: object) -> None:
                 pass
 
         def make(*args, **kwargs):
-            return Handler(*args, directory=str(self.served), **kwargs)
+            return Handler(*args, directory=str(folder), **kwargs)
 
-        self._server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), make)
-        self._server.socket = self._context.wrap_socket(self._server.socket, server_side=True)
-        self.port = self._server.server_address[1]
-        self.base = f"https://127.0.0.1:{self.port}"
-        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), make)
+        server.socket = self._context.wrap_socket(server.socket, server_side=True)
+        port = server.server_address[1]
+        origin = f"https://127.0.0.1:{port}"
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self._servers.append(server)
+        return origin, port
+
+    def start(self) -> None:
+        """Both servers, on new ports: publish again before the next upgrade."""
+        self.base, self.port = self._listen(self.served)
+        self.download_base, _ = self._listen(self.downloads)
 
     def stop(self) -> None:
-        if self._server is not None:
-            self._server.shutdown()
-            self._server.server_close()
-            self._server = None
+        while self._servers:
+            server = self._servers.pop()
+            server.shutdown()
+            server.server_close()
 
     @property
     def bundle_base(self) -> str:
-        return f"{self.base}/{_PINNED_DIR}"
-
-    def paths_asked(self, since: int) -> list[str]:
-        """The path of each request after the first ``since``, in order."""
-        return [[*line.split(" "), ""][1] for line, _ in self.requests[since:]]
+        return f"{self.download_base}/{_PINNED_DIR}"
 
     def bundles_asked(self, since: int) -> list[str]:
-        return [p for p in self.paths_asked(since) if p not in DOCUMENT_URL_PATHS]
+        """The URL of each request after the first ``since`` that was not for the document."""
+        documents = {self.base + path for path in DOCUMENT_URL_PATHS}
+        return [r.url for r in self.requests[since:] if r.url not in documents]
 
     def _serve_files(self, bundle: Bundle, folder: Path) -> None:
         folder.mkdir(parents=True, exist_ok=True)
@@ -225,6 +260,18 @@ class Endpoint:
             link = folder / (bundle.path.name + suffix)
             if not link.exists():
                 link.symlink_to(bundle.path.with_name(bundle.path.name + suffix))
+
+    def _entry(self, bundle: Bundle, *, wrong_url: bool) -> dict[str, str]:
+        """This host's artifact: the signature has its own path, not the bundle's plus a suffix."""
+        self._serve_files(bundle, self.downloads / _SIGNED_DIR)
+        signature = self.downloads / secrets.token_hex(16)
+        signature.symlink_to(bundle.path.with_name(bundle.path.name + ".sig"))
+        missing = "missing-" if wrong_url else ""
+        return {
+            "url": f"{self.download_base}/{_SIGNED_DIR}/{missing}{bundle.path.name}",
+            "sha256": manifest_mod.sha256_file(bundle.path),
+            "sig": f"{self.download_base}/{signature.name}",
+        }
 
     def publish(
         self,
@@ -236,23 +283,25 @@ class Endpoint:
         yanked: tuple[str, ...] = (),
         expired: bool = False,
         wrong_url: bool = False,
+        first_artifact: bool = False,
     ) -> list[str]:
-        """Serve each bundle and a version document signed by ``key``. Returns the paths of the
-        document's bundle and signature URLs: what an upgrade to ``latest`` must ask for.
-        ``wrong_url`` makes the document name a bundle that is not there."""
+        """Serve each bundle and a version document signed by ``key``. Returns the document's
+        bundle and signature URLs for ``latest``: what an upgrade to it must ask for.
+
+        ``wrong_url`` makes the document name a bundle that is not there. ``first_artifact``
+        gives this host what a client that takes the first listed artifact would get."""
         artifacts: dict[str, dict[str, str]] = {}
         named: list[str] = []
         for bundle in bundles:
-            name = bundle.path.name
-            self._serve_files(bundle, self.served / _PINNED_DIR / f"v{bundle.version}")
+            self._serve_files(bundle, self.downloads / _PINNED_DIR / f"v{bundle.version}")
             if bundle.version != latest:
                 continue
-            self._serve_files(bundle, self.served / _SIGNED_DIR)
-            path = f"/{_SIGNED_DIR}/{'missing-' if wrong_url else ''}{name}"
-            url = self.base + path
-            digest = manifest_mod.sha256_file(bundle.path)
-            artifacts[bundle.target] = {"url": url, "sha256": digest, "sig": url + ".sig"}
-            named = [path, path + ".sig"]
+            for target in (_FIRST_LISTED, *candidate.release_targets()):
+                url = f"{self.download_base}/not-served/{target}"
+                artifacts[target] = {"url": url, "sha256": "0" * 64, "sig": url + ".sig"}
+            entry = self._entry(bundle, wrong_url=wrong_url)
+            artifacts[bundle.target] = artifacts[_FIRST_LISTED] if first_artifact else entry
+            named = [entry["url"], entry["sig"]]
         times = {}
         if expired:
             times = {"generated": "2000-01-01T00:00:00Z", "expires": "2000-01-31T00:00:00Z"}

@@ -20,7 +20,6 @@ import contextlib
 import datetime as dt
 import json
 import os
-import re
 import signal
 import subprocess
 import sys
@@ -39,6 +38,7 @@ from packaging_tools._test_channel import (
     Bundle,
     Endpoint,
     Machine,
+    Request,
     retrust,
 )
 from packaging_tools._verified_install import StepFailed
@@ -46,13 +46,23 @@ from packaging_tools.smoke_candidate import answers_version
 
 RECORD_SCHEMA = "decoy-signed-check/v1"
 RECORD_NOTE = "Ran on test copies that pin a throwaway key. Not a release, not publishable."
-_CODE = re.compile(r"[a-z][a-z0-9_.]*")
 # A version no release has: it is announced and never served.
 ANNOUNCED_ONLY = "99.0.0"
 _NOTICE = "a newer version is available"
 _SEEDED_SERIAL = 1000
+# Withdrawn in every INST-09 document and unrelated to both bundles.
+_OTHER_WITHDRAWN = "0.0.2"
+_SCANNED = "name,age\nSample One,31\nSample Two,47\n"
 
-FAULTS = ("bad-signature", "expired", "old-serial", "withdrawn", "not-withdrawn", "wrong-url")
+FAULTS = (
+    "bad-signature",
+    "expired",
+    "old-serial",
+    "withdrawn",
+    "not-withdrawn",
+    "wrong-url",
+    "first-artifact",
+)
 
 
 class CheckFailed(Exception):
@@ -122,6 +132,7 @@ class Session:
             yanked=yanked,
             expired=self.fault == "expired",
             wrong_url=self.fault == "wrong-url",
+            first_artifact=self.fault == "first-artifact",
         )
 
     def installed(self, name: str, bundle: Bundle) -> Machine:
@@ -196,28 +207,31 @@ def inst09(session: Session) -> None:
     pin = ("upgrade", "--version", old.version, "--json")
     where = {"DECOY_BUNDLE_BASE": session.endpoint.bundle_base}
     listed = () if session.fault == "not-withdrawn" else (old.version,)
-    session.publish(new.version, 10, bundles=(old, new), yanked=listed)
+    session.publish(new.version, 10, bundles=(old, new), yanked=(_OTHER_WITHDRAWN, *listed))
     slot, since = layout.read_current_slot(machine.home), len(session.endpoint.requests)
     ran = machine.decoy(*pin, **where)
+    refused = _error_code(ran) == "upgrade_install_failed"
     session.expect(
         "withdrawn version is refused",
-        ran.returncode == 3 and _error_code(ran) == "upgrade_install_failed",
-        _error_code(ran) or "no_error_code",
+        ran.returncode == 3 and refused,
+        "unexpected_exit" if refused else "unexpected_error_code",
         ran=ran,
     )
-    asked = session.endpoint.paths_asked(since)
+    asked = session.endpoint.requests[since:]
+    documents = [session.endpoint.base + path for path in DOCUMENT_URL_PATHS]
     session.expect(
-        "the document and its signature were fetched, nothing else",
-        sorted(asked) == sorted(DOCUMENT_URL_PATHS),
+        "the document and its signature were answered with 200, nothing else was asked",
+        sorted((r.url, r.status) for r in asked) == sorted((url, 200) for url in documents),
         "other_requests",
         count=len(asked),
     )
     unchanged = layout.read_current_slot(machine.home) == slot
     absent = not layout.slots_for_version(old.version, machine.home)
     session.expect("no version was added", unchanged and absent, "slot_changed")
-    session.active(machine, "runtime is intact", new.version)
+    session.active(machine, "runtime answers its version", new.version)
+    _scans(session, machine)
 
-    session.publish(new.version, 11, bundles=(old, new))
+    session.publish(new.version, 11, bundles=(old, new), yanked=(_OTHER_WITHDRAWN,))
     since = len(session.endpoint.requests)
     ran = machine.decoy(*pin, **where)
     session.expect("control: the same command installs", ran.returncode == 0, "pin_failed", ran=ran)
@@ -231,25 +245,32 @@ def inst09(session: Session) -> None:
     session.active(machine, "control: earlier version is active", old.version)
 
 
-def _error_code(ran: subprocess.CompletedProcess) -> str | None:
-    """The reason code of a `--json` refusal, only when it has the shape of a code."""
+def _scans(session: Session, machine: Machine) -> None:
+    """The runtime does real work, which `--version` alone does not show."""
+    made_up = machine.root / "made-up.csv"
+    made_up.write_text(_SCANNED, encoding="utf-8")
+    ran = machine.decoy("scan", str(made_up), "--has-header", DECOY_NO_UPDATE_CHECK="1")
+    session.expect("runtime scans a made-up file", ran.returncode == 0, "scan_failed", ran=ran)
+
+
+def _error_code(ran: subprocess.CompletedProcess) -> object:
+    """The `code` of a `--json` refusal. It is compared, never recorded: it is the child's text."""
     try:
-        code = json.loads(ran.stdout).get("code")
+        return json.loads(ran.stdout).get("code")
     except (ValueError, AttributeError):
         return None
-    return code if isinstance(code, str) and _CODE.fullmatch(code) else None
 
 
 def _says_notice(ran: subprocess.CompletedProcess) -> bool:
     return _NOTICE in ran.stdout or _NOTICE in ran.stderr
 
 
-def bare_request(requests: list[tuple[str, list[tuple[str, str]]]], port: int) -> bool:
+def bare_request(requests: list[Request], port: int) -> bool:
     """One `GET` of the document with exactly the four headers of the privacy contract, each once
     (`tests/unit/distribution/test_update_check_privacy.py`, P1)."""
     if len(requests) != 1:
         return False
-    line, headers = requests[0]
+    line, headers = requests[0].line, requests[0].headers
     return (
         line == f"GET {DOCUMENT_URL_PATHS[0]} HTTP/1.1"
         and len(headers) == 4
@@ -324,13 +345,19 @@ CHECKS: dict[str, tuple[str, Callable[[Session], None], tuple[str, ...]]] = {
     "inst07": (
         "INST-07",
         inst07,
-        ("bad-signature", "expired", "old-serial", "withdrawn", "wrong-url"),
+        (
+            *("bad-signature", "expired", "old-serial"),
+            *("withdrawn", "wrong-url", "first-artifact"),
+        ),
     ),
     "inst09": ("INST-09", inst09, ("bad-signature", "expired", "old-serial", "not-withdrawn")),
     "inst15": (
         "INST-15",
         inst15,
-        ("bad-signature", "expired", "old-serial", "withdrawn", "wrong-url"),
+        (
+            *("bad-signature", "expired", "old-serial"),
+            *("withdrawn", "wrong-url", "first-artifact"),
+        ),
     ),
 }
 
