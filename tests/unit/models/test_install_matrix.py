@@ -290,3 +290,14 @@ def test_installer_output_and_index_url_never_leak(
     assert err.code == "models.install_failed"
     assert CANARY not in str(err) and CANARY not in str(message_of(err))
     assert err.__cause__ is None and err.__context__ is None
+
+
+def test_the_plan_names_each_package_once(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    rig = make_rig(monkeypatch, tmp_path)
+    _share_status(monkeypatch, rig)
+    result = rig.invoke("--yes")
+    assert result.exit_code == 0, result.output
+    flat = " ".join(result.stdout.split())
+    for lead in ("Install for NER: ", "Installing "):
+        listed = flat.split(lead, 1)[1].split(" (", 1)[0].split(", ")
+        assert len(listed) == len(set(listed)), listed
