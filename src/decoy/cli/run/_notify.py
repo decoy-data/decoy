@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from collections.abc import Callable
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -93,17 +94,20 @@ def _start_telemetry(flag_endpoint: str | None, state):
     raise _OtelSettingsUsageError(refusal)
 
 
-def _begin_trace(otel):
+def _begin_trace(otel, ctx: RunContext):
     """Open the `decoy.run` root span and its phase recorder; None when telemetry is off or
-    the tracer fails. Telemetry never changes the run, so any failure here is swallowed."""
+    the tracer fails. Telemetry never changes the run, so any failure here is swallowed.
+    `ctx.close_trace` ends the span; `_flow` calls it once the run is over."""
     if otel is None:
         return None
     try:
         from decoy import telemetry
 
-        return telemetry.RunTrace(otel)
+        trace = telemetry.RunTrace(otel)
     except Exception:
-        return None
+        trace = None
+    ctx.close_trace = partial(_end_trace, otel, trace, ctx=ctx)
+    return trace
 
 
 def run_reason(exc: BaseException) -> tuple[str, str]:

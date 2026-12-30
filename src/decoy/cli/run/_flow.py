@@ -44,7 +44,6 @@ from decoy.cli.run._context import (
 )
 from decoy.cli.run._notify import (
     _begin_trace,
-    _end_trace,
     _start_telemetry,
     notify_end,
     parse_channels,
@@ -246,8 +245,7 @@ def _phases(ctx: RunContext) -> None:
     try:
         # F30: refuse a bad telemetry setting before any work.
         _otel = _start_telemetry(ctx.otel_endpoint, ctx.state)
-        _trace = _begin_trace(_otel)
-        ctx.close_trace = partial(_end_trace, _otel, _trace, ctx=ctx)
+        _trace = _begin_trace(_otel, ctx)
         # One sink for the engine; the display is one consumer of it (a job log joins in L5b).
         ctx.progress = _progress.build()
         ctx.progress.add(_result.collect(ctx))

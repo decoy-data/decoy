@@ -180,13 +180,14 @@ def tls_context(*, verify: bool) -> ssl.SSLContext:
         context.verify_mode = ssl.CERT_NONE
     handshake = context.wrap_socket
 
-    def wrap(*args: Any, **kwargs: Any) -> ssl.SSLSocket:
+    def wrap(*args: object, **kwargs: object) -> ssl.SSLSocket:
         try:
-            return handshake(*args, **kwargs)
+            return handshake(*args, **kwargs)  # type: ignore[arg-type]
         except ssl.SSLCertVerificationError:
             raise
         except OSError:
-            raise TlsStepFailed from None
+            failed = TlsStepFailed()
+        raise failed  # outside the handler, so it carries no context
 
     context.wrap_socket = wrap  # type: ignore[method-assign]
     return context

@@ -177,15 +177,16 @@ def _root_span(collector) -> tuple[int, dict]:
 
 
 @pytest.mark.parametrize(
-    ("make", "code"),
+    ("make", "code", "traced"),
     [
-        (_unreadable_journal, "publication_failed"),
-        (_unwritable_evidence, "atomic_write_failed"),
-        (_unwritable_evidence_after_outputs, "atomic_write_failed"),
+        (_unreadable_journal, "publication_failed", "decoy.publication_failed"),
+        # A span holds codes of the engine's registry only, and the writer's are not in it.
+        (_unwritable_evidence, "atomic_write_failed", "decoy.unregistered_reason"),
+        (_unwritable_evidence_after_outputs, "atomic_write_failed", "decoy.unregistered_reason"),
     ],
 )
 def test_a_refusal_after_the_run_started_is_notified(
-    tmp_path: Path, hooks, monkeypatch: pytest.MonkeyPatch, make, code: str
+    tmp_path: Path, hooks, monkeypatch: pytest.MonkeyPatch, make, code: str, traced: str
 ) -> None:
     pytest.importorskip("opentelemetry.sdk")
     from tests.unit.test_telemetry_exporter import Listener
@@ -216,4 +217,4 @@ def test_a_refusal_after_the_run_started_is_notified(
     status, attributes = _root_span(collector)
     assert status == 2, "the root span of a run that exits 3 is an error"
     assert attributes["decoy.outcome"] == "failed"
-    assert attributes["decoy.reason"].endswith(f".{code}"), attributes
+    assert attributes["decoy.reason"] == traced, attributes
