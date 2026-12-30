@@ -30,7 +30,7 @@ SOURCE_TOUCHES = {
     "run_pre_scan",
     "_load_chunked_sources",
     "_load_sources_from_config",
-    "mkdtemp",
+    "_snapshot_folder",
 }
 
 # `--rows` runs the gate on a scaled copy of the config and reads no source and no key (it has

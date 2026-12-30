@@ -19,7 +19,7 @@ From 1.0 on, a release at version `MAJOR.MINOR.PATCH` follows these rules:
 From 1.0 on, these change only in a new MAJOR version:
 
 1. The set of `decoy <verb>` commands and their flags.
-2. Exit-code integer values 0 to 7 and 130 (the named constants in `decoy.cli.exit_codes` may evolve; the integers may not).
+2. Exit-code integer values 0 to 7, 129, 130 and 143 (the named constants in `decoy.cli.exit_codes` may evolve; the integers may not).
 3. The V2 `PipelineConfig` YAML schema (engine-owned; the CLI propagates the engine's contract).
 4. The `--json` envelope shape per command (the JSON output that scripts pipe into).
 5. The set of bundled templates surfaced by `decoy list templates`.

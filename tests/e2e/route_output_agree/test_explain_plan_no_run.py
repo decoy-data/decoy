@@ -7,9 +7,9 @@ written. Plan: ROUTE-OUTPUT-AGREE C2, sections 2 to 4.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import json as _json
-import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -23,6 +23,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_INPUT
+from decoy.cli.run import _prepare
 from decoy.cli.run._context import PlanView
 from tests.e2e.pre_scan_run._fixtures import write_pipeline
 from tests.e2e.route_output_agree.test_label_equals_engine import SHAPES, Shape
@@ -330,13 +331,11 @@ def test_explain_plan_interrupt_cleans_up(tmp_path: Path, monkeypatch: pytest.Mo
     db = _make_duckdb(tmp_path / "in.duckdb")
     config = duckdb_config(tmp_path, {})
     made: list[Path] = []
-    real_mkdtemp = tempfile.mkdtemp
+    real_folder = _prepare._snapshot_folder
 
-    def mkdtemp(prefix: str | None = None, **kwargs: str) -> str:
-        path = real_mkdtemp(prefix=prefix, **kwargs)
-        if (prefix or "").startswith("decoy-duckdb-"):
-            made.append(Path(path))
-        return path
+    def snapshot_folder(scopes: contextlib.ExitStack) -> Path:
+        made.append(real_folder(scopes))
+        return made[-1]
 
     def interrupted(config: dict, sources: object, **kwargs: object) -> None:
         assert made and made[0].is_dir() and any(made[0].iterdir()), "no staged snapshot"
@@ -344,7 +343,7 @@ def test_explain_plan_interrupt_cleans_up(tmp_path: Path, monkeypatch: pytest.Mo
 
     import decoy_engine
 
-    monkeypatch.setattr(tempfile, "mkdtemp", mkdtemp)
+    monkeypatch.setattr(_prepare, "_snapshot_folder", snapshot_folder)
     monkeypatch.setattr(decoy_engine, "explain_pipeline", interrupted)
     before = h.tree(tmp_path, (".",))
     result = runner.invoke(

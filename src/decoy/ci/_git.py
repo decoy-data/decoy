@@ -114,16 +114,27 @@ def run_git(
         raise GitFailure(f"git could not be started: {exc}") from exc
     try:
         stdout, stderr = proc.communicate(stdin, timeout=remaining)
-    except subprocess.TimeoutExpired as exc:
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(proc.pid, signal.SIGKILL)
-        proc.communicate()
-        raise GitFailure("git timed out") from exc
+    except BaseException as exc:
+        # A timeout, or an interrupt: git is in its own session, so no signal reaches it by itself.
+        _end_git(proc)
+        if isinstance(exc, subprocess.TimeoutExpired):
+            raise GitFailure("git timed out") from exc
+        raise
     if proc.returncode != 0:
         raise GitFailure(stderr.decode("utf-8", "replace"))
     if len(stdout) > MAX_OUTPUT_BYTES:
         raise GitFailure("git output exceeded the safety cap")
     return stdout
+
+
+def _end_git(proc: subprocess.Popen[bytes]) -> None:
+    """Kill git and reap it. Nothing raised here replaces the reason it is being ended."""
+    with contextlib.suppress(BaseException):
+        if hasattr(os, "killpg"):
+            os.killpg(proc.pid, signal.SIGKILL)
+        else:  # Windows has no process groups to signal
+            proc.kill()
+        proc.communicate()
 
 
 def toplevel(directory: Path, budget: GitBudget) -> Path | None:

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import errno
 import os
+import stat
+import sys
 import threading
 from pathlib import Path
 
@@ -632,3 +634,81 @@ def test_a_backup_that_cannot_be_deleted_after_a_commit_is_reported(
     assert "/secret" not in str(err)
     assert sorted(err.kept) == sorted(p.name for p in _baks(tmp_path)) and len(err.kept) == 2
     assert (first.read_bytes(), second.read_bytes()) == (b"new-a", b"new-b")
+
+
+def test_a_staged_file_is_owner_only_until_its_data_is_synced(tmp_path, monkeypatch) -> None:
+    """The sync of a large file takes long; a process ended there leaves no readable file."""
+    if sys.platform == "win32":
+        pytest.skip("no mode bits")
+    seen: list[int] = []
+    real = os.fsync
+
+    def recording(fd: int) -> None:
+        found = os.fstat(fd)
+        if stat.S_ISREG(found.st_mode):
+            seen.append(stat.S_IMODE(found.st_mode))
+        real(fd)
+
+    monkeypatch.setattr(os, "fsync", recording)
+    with _atomic.staged_local_target(tmp_path / "out.csv") as staged:
+        staged.write_bytes(b"a\n1\n")
+
+    assert seen[0] == 0o600
+    (tmp_path / "control").touch()  # a new file under this umask
+    assert (tmp_path / "out.csv").stat().st_mode == (tmp_path / "control").stat().st_mode
+
+
+@pytest.mark.parametrize("step", ["fsync", "write"])
+@pytest.mark.parametrize("which", [1, 2], ids=["first-file", "second-file"])
+def test_an_interrupt_while_staging_a_batch_leaves_nothing(
+    tmp_path, monkeypatch, step: str, which: int
+) -> None:
+    calls = {"n": 0}
+    real_open = open
+
+    def stop(*_args: object) -> None:
+        raise KeyboardInterrupt
+
+    def nth(target):
+        def call(*args, **kwargs):
+            calls["n"] += 1
+            if calls["n"] == which:
+                stop()
+            return target(*args, **kwargs)
+
+        return call
+
+    if step == "fsync":
+        monkeypatch.setattr(os, "fsync", nth(os.fsync))
+    else:
+
+        def opening(*args, **kwargs):
+            handle = real_open(*args, **kwargs)
+            handle.write = nth(handle.write)
+            return handle
+
+        monkeypatch.setattr("builtins.open", opening)
+
+    targets = [
+        LocalTarget(tmp_path / "a.json", b"a", WriteMode.REPLACE, private=True),
+        LocalTarget(tmp_path / "b.yaml", b"b", WriteMode.REPLACE, private=True),
+    ]
+    with pytest.raises(KeyboardInterrupt):
+        publish_local_targets(targets)
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("umask", [0o022, 0o777])
+def test_a_private_empty_file_is_owner_only_whatever_the_umask(tmp_path, umask: int) -> None:
+    if sys.platform == "win32":
+        pytest.skip("no mode bits")
+    path = tmp_path / "snapshot.parquet"
+    previous = os.umask(umask)
+    try:
+        for _again in range(2):  # a table named twice makes the file twice
+            _private_file.create_private_empty(path)
+            assert stat.S_IMODE(path.stat().st_mode) == 0o600
+            path.write_bytes(b"rows")
+    finally:
+        os.umask(previous)

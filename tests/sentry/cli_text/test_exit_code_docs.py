@@ -1,8 +1,8 @@
 """AT-X4: the README, `decoy explain exit-codes`, `docs/ci-contracts.md` and the `run --all` help
 agree with the exit-code constants.
 
-The code side is the public `EXIT_` constants, `_EXIT_INTERRUPTED`, `_EXIT_CRASH` and
-`PRECEDENCE`. The doc side is parsed, so a doc that drops a code, keeps the old "seven", lacks
+The code side is the public `EXIT_` constants, the three statuses of a stopped run, `_EXIT_CRASH`
+and `PRECEDENCE`. The doc side is parsed, so a doc that drops a code, keeps the old "seven", lacks
 the shared precedence line or loses the crash wording fails here. Each parse asserts a minimum
 count first, so a regex that matches nothing cannot pass.
 """
@@ -30,7 +30,8 @@ runner = CliRunner()
 
 def _public_codes() -> set[int]:
     named = {getattr(exit_codes, n) for n in exit_codes.__all__ if n.startswith("EXIT_")}
-    return named | {exit_codes._EXIT_INTERRUPTED}
+    stopped = {exit_codes._EXIT_INTERRUPTED, exit_codes._EXIT_HANGUP, exit_codes._EXIT_TERMINATED}
+    return named | stopped
 
 
 def _precedence_line() -> str:

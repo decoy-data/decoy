@@ -67,6 +67,7 @@ from decoy.cli.io import (
 )
 from decoy.cli.reports import vault_kept_text, vault_text
 from decoy.safe_url import detokenize_command
+from decoy.ui import stop_signals
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.progress import spinner
 from decoy.ui.theme import code, hint, success, warn
@@ -369,16 +370,15 @@ def tokenize(
         _emit_error(vault_text.tokenize_failed(exc, committed=committed))
         raise typer.Exit(code=EXIT_RUNTIME) from exc
     finally:
-        if layout is not None and not ok:
-            layout.abandon()
-        if token_vault is not None and token_vault.created and not committed:
-            token_vault.discard_unwritten()
-        if token_vault is not None:
-            token_vault.close()
-        # LocalTokenVault(create=True) writes the file + schema up front, so a run that fails
-        # before commit leaves an empty vault on disk even though its rows were discarded.
-        # `discard_unwritten` (above, under the writer lock) removes it only when THIS run
-        # created it, holds the lock and never committed; a re-run's vault is kept.
+        with stop_signals.deferred():  # a first stop waits for the whole undo
+            if layout is not None and not ok:
+                layout.abandon()
+            # The vault file is made up front; `discard_unwritten` removes only one that this run
+            # made and never committed.
+            if token_vault is not None and token_vault.created and not committed:
+                token_vault.discard_unwritten()
+            if token_vault is not None:
+                token_vault.close()
 
     if layout is not None and sink is not None and sink.mode == "in_place":
         for item in layout.commit_latest():  # a strict delivery moved `LATEST` itself

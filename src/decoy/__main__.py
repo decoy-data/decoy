@@ -26,11 +26,11 @@ from decoy.cli.demo import DEMO_EPILOG
 from decoy.cli.demo import _demo as demo_command
 from decoy.cli.exit_codes import (
     _EXIT_CRASH,
-    _EXIT_INTERRUPTED,
     EXIT_INPUT,
     EXIT_RUNTIME,
     EXIT_USAGE,
     exit_code_for,
+    interrupted_exit,
 )
 from decoy.cli.explain import EXPLAIN_EPILOG
 from decoy.cli.explain import explain as explain_command
@@ -63,7 +63,7 @@ from decoy.cli.upgrade import UPGRADE_EPILOG
 from decoy.cli.upgrade import upgrade as upgrade_command
 from decoy.cli.usage import FitCommand, check_flag_rules
 from decoy.cli.validate import validate_app
-from decoy.ui import help_layout, stdout_guard
+from decoy.ui import help_layout, stdout_guard, stop_signals
 from decoy.ui.output import (
     emit_crash_document,
     emit_crash_text,
@@ -143,12 +143,12 @@ def _prompt_exit(exc: BaseException) -> int | None:
     `Abort` is a "no" answer and keeps Click's own exit. Never raises.
     """
     if isinstance(exc, KeyboardInterrupt):
-        return _EXIT_INTERRUPTED
+        return interrupted_exit()
     if not isinstance(exc, typer.Abort):
         return None
     # A bare EOFError is not a prompt (a truncated gzip raises one), so only Click's Abort counts.
     if isinstance(exc.__context__, KeyboardInterrupt):
-        return _EXIT_INTERRUPTED
+        return interrupted_exit()
     if isinstance(exc.__context__, EOFError):
         return EXIT_INPUT
     return None
@@ -530,12 +530,11 @@ def _prompt_refusal(exc: BaseException, ctx: typer.Context) -> int | None:
 class _GuardedGroup(TyperGroup):
     """Root group that keeps a Python traceback from reaching the user.
 
-    An unexpected `Exception` from any command prints `error: internal error (<ClassName>)`
-    and exits 3. `--verbose` adds the traceback; `DECOY_DEBUG=1` re-raises untouched (the
-    test suite sets it). Ctrl-C exits 130; end of input at a prompt exits 1 with a one-line
-    message. `SystemExit` goes to Click as before. A closed pipe (EPIPE) also goes to Click;
-    every other `OSError` is a crash. A usage error (bad flag, unknown command) is written by
-    `_usage_refusal` without the typed values and exits 2.
+    An unexpected `Exception` from any command prints `error: internal error (<ClassName>)` and
+    exits 3. `--verbose` adds the traceback; `DECOY_DEBUG=1` re-raises it (the test suite sets
+    it). A stopped run exits 130 (Ctrl-C), 129 or 143; end of input at a prompt exits 1 with one
+    line. `SystemExit` and a closed pipe (EPIPE) go to Click; every other `OSError` is a crash.
+    A usage error is written by `_usage_refusal` without the typed values and exits 2.
     """
 
     def make_context(
@@ -623,11 +622,12 @@ class _ProcessApp(typer.Typer):
     a debug run reports the same status as a normal one. Tests that drive the command through
     `CliRunner` do not pass here and still see the original exception.
 
-    It is also where a lost standard output is reported (`decoy.ui.stdout_guard`).
+    Here too: a lost standard output (`decoy.ui.stdout_guard`), stop signals (`ui.stop_signals`).
     """
 
     def __call__(self, *args: object, **kwargs: object) -> object:
-        with stdout_guard.reported(lost_exit=EXIT_RUNTIME, keep_exit=_EXIT_INTERRUPTED):
+        lost = stdout_guard.reported(lost_exit=EXIT_RUNTIME, keep_exit=interrupted_exit)
+        with lost, stop_signals.handled():  # signals are given back before the last flush
             try:
                 return super().__call__(*args, **kwargs)
             except Exception as exc:

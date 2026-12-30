@@ -3,15 +3,8 @@
  "created_in": "X7c-S3",
  "entries": {
   "cli/_duckdb_source.py::acquire_relation::execute.copy_to::1": {
-   "reason": "COPY writes the unmasked source table into the 0700 spill directory run.py makes; the file takes the umask mode inside it.",
-   "exit": "WIN-FEAS"
-  },
-  "cli/run/_prepare.py::_stage_and_load::tempfile.mkdtemp::1": {
-   "reason": "DuckDB spill directory; mkdtemp makes it 0700 on POSIX.",
+   "reason": "COPY writes the unmasked source table into a file made 0600 first, inside the run's 0700 scratch folder.",
    "exit": "WIN-FEAS"
   }
- },
- "moved_from": {
-  "cli/run/_prepare.py::_stage_and_load::tempfile.mkdtemp::1": "cli/run/_prepare.py::prepare::tempfile.mkdtemp::1"
  }
 }
