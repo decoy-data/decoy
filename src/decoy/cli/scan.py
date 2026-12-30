@@ -565,6 +565,7 @@ def _show(
 
 
 def _diff(
+    ctx: typer.Context,
     old: str | None = typer.Argument(
         None, help="Older saved scan: a JSON file, a library record id or ref, or `-` for stdin."
     ),
@@ -606,7 +607,7 @@ def _diff(
         raise typer.Exit(code=EXIT_INPUT)
     failure: Exception | None = None
     try:
-        old, new = _scanning.resolve_pair(old, new, latest, library)
+        old, new = _scanning.resolve_pair(old, new, latest, library, explicit_project(ctx))
     except _LOAD_ERRORS as exc:
         failure = exc
     if failure is not None:  # outside the handler: the exit carries no exception context

@@ -23,6 +23,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 - **The `Next:` lines of `decoy scan` say what to run and repeat nothing that you typed.** After a scan with no saved file: run the same command again with `--output scan.json`. Where a command needs a table, the line says `--table NAME`. On every command with a summary box, the `Next:` line now stands below the box, on one line.
 - **Refusals keep the words of Decoy.** `--latest and old are mutually exclusive` and `the ner model ... cannot run here` no longer print `<withheld>` for `old` or `ner`. A path or value that you typed is still not repeated.
+- **`decoy --project DIR` picks the library for `scan --save` and `scan diff`,** as it does for other commands, not the project of the current folder.
 - **`--help` shows one option and one example per line,** for every command.
 - **`scan fields`, `scan show` and `scan diff` on a saved scan of several tables hint `add --table <name>`.**
 - **An unknown option of `decoy fit` explains that `fit` needs no `--has-header` or `--no-header`.**

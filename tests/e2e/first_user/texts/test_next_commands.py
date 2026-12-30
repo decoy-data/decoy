@@ -77,3 +77,19 @@ def test_the_line_after_save_names_no_library_or_table() -> None:
     lines = _next_lines(_run([*args, "--library", "my lib"]).output)
     assert any("decoy scan diff --latest" in line for line in lines), lines
     _assert_no_operand(lines, FOLDER, "my lib", "first", "second", "people")
+
+
+def test_save_and_diff_use_the_library_of_the_named_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _run(["project", "new", "proj"])
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    Path("t.csv").write_text("1\n2\n", encoding="utf-8")
+    project = ["--project", str(tmp_path / "proj")]
+    args = [*project, "scan", "t.csv", "--no-header", "--column-names", "a", "--save"]
+    _run(args)
+    _run(args)
+    assert list((tmp_path / "proj" / ".decoy").rglob("*"))
+    _run([*project, "scan", "diff", "--latest"])

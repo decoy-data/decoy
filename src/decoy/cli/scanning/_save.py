@@ -191,7 +191,7 @@ class ScanSaveRequest:
         None when no save option was given. A refusal exits with the usage code."""
         if not self.active:
             return None
-        root, problem = _resolve(self.library)
+        root, problem = _resolve(self.library, self.project)
         project, project_problem = (
             _project_folder(self.project) if self.save and root else (None, None)
         )
@@ -241,12 +241,12 @@ def _project_folder(explicit: Path | None) -> tuple[Path | None, str | None]:
         return None, str(getattr(exc, "code", "layout"))
 
 
-def _resolve(flag: str | None) -> tuple[Path | None, str | None]:
+def _resolve(flag: str | None, project: Path | None) -> tuple[Path | None, str | None]:
     """(root, None), (None, None) when the library is off, or (None, code) when it cannot be used."""
     from decoy.cli.library import LibraryError, resolve_root
 
     try:
-        found = resolve_root(flag=flag)
+        found = resolve_root(flag=flag, project=project)
     except LayoutError as exc:
         return None, str(getattr(exc, "code", "layout"))
     except LibraryError as exc:
