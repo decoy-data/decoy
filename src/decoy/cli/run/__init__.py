@@ -293,14 +293,13 @@ def run(
         None,
         "--result",
         help=(
-            "Write the run result document (JSON, the `result` member of --json) to this "
-            "path: success, refusal, error or Ctrl-C; a run that runs out of memory may leave no "
-            "file. It may not equal an output, the quarantine file, --evidence-out or "
-            "--vault, nor sit under the project's out/ folder. An existing file is replaced, "
-            "but a run refused before it starts replaces only an empty file or an earlier result. "
-            "A failed write is a warning, not a new exit code. Not accepted with --all. A flag "
-            "conflict seen on the command line alone (exit 2) writes no result. "
-            "With --sample, an existing file is replaced only if it is an earlier result."
+            "Write the run result document (JSON, the `result` member of --json) to this path: "
+            "success, refusal, error or Ctrl-C; a run that runs out of memory may leave no file. "
+            "It may not equal an output, the quarantine file, --evidence-out or --vault, nor sit "
+            "under the project's out/. An existing file is replaced, but a run refused before it "
+            "starts replaces only an empty file or an earlier result. "
+            "With --sample, an existing file is replaced only if it is an earlier result. A failed "
+            "write only warns. Not with --all. A flag conflict on the command line (exit 2) writes none."
         ),
     ),
     integrity_out: Path = INTEGRITY_OUT_OPTION,
