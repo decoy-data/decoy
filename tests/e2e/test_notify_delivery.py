@@ -351,6 +351,17 @@ def test_a_secret_in_the_address_is_a_usage_error(
     assert not asked and not (tmp_path / "out.csv").exists() and not (tmp_path / "out").exists()
 
 
+def test_run_all_refuses_the_secret_before_any_pipeline_runs(tmp_path: Path) -> None:
+    assert runner.invoke(app, ["project", "new", str(tmp_path)]).exit_code == 0
+    _pipeline(tmp_path / "pipelines" / "members")
+    spec = "webhook:https://alice:MadeUpPw123@hooks.example.test/x"
+    result = runner.invoke(app, ["--project", str(tmp_path), "run", "--all", "--notify", spec])
+
+    assert result.exit_code != 0, result.output
+    assert "MadeUpPw123" not in result.stdout + result.stderr
+    assert not list(tmp_path.glob("**/out.csv"))
+
+
 @pytest.mark.parametrize(
     ("kind", "hint"),
     [("webhook", "DECOY_NOTIFY_WEBHOOK_SECRET"), ("slack", "incoming webhook URL")],

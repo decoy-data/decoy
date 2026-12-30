@@ -42,6 +42,10 @@ Span names, attribute keys and string values come from closed sets:
 | `decoy.spans_dropped` | spans the run produced past the 256 cap (root span) |
 | `decoy.engine.version` | the engine version (root span) |
 
+A failed `decoy.run` span carries the reason of the run in `decoy.reason`, as
+`namespace.code`. A code that the engine registry does not hold reads
+`decoy.unregistered_reason`.
+
 `decoy.outcome` describes the pipeline run, not the process exit code. A run can export
 `success` and still exit non-zero if a later step, such as writing evidence or enforcing
 post-validation, fails.
