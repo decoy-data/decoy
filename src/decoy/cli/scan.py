@@ -180,7 +180,8 @@ def _emit_load_error(state: OutputState, scan: Locator, exc: Exception, command_
     elif isinstance(exc, _json.JSONDecodeError):
         message = _scan_text.load_bad_json()  # the decoder's own wording is not copied
     elif isinstance(exc, ScanSetFormatError):
-        message, scan_cmd = text_of(exc), _scan_text.add_table_flag(exc.a_table)  # typed
+        message = text_of(exc)  # typed: an exact version tag at most, else names
+        scan_cmd = _scan_text.add_table_flag() if exc.needs_table else None
     else:
         # An OSError text can quote file content; name the type only.
         message = _scan_text.load_failed(exc)

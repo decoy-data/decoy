@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shlex
 from pathlib import Path
 
@@ -93,3 +94,15 @@ def test_save_and_diff_use_the_library_of_the_named_project(
     _run(args)
     assert list((tmp_path / "proj" / ".decoy").rglob("*"))
     _run([*project, "scan", "diff", "--latest"])
+
+
+@pytest.mark.parametrize("extra", [[], ["--table", "nope"]])
+@pytest.mark.parametrize("command", [["fields"], ["show", "a"], ["diff", "none.json"]])
+def test_a_saved_scan_with_no_table_is_refused(command: list[str], extra: list[str]) -> None:
+    _run(["scan", SOURCE, "--has-header", "--output", "one.json"])
+    doc = json.loads(Path("one.json").read_text(encoding="utf-8"))
+    doc["tables"] = []
+    Path("none.json").write_text(json.dumps(doc), encoding="utf-8")
+    result = runner.invoke(app, ["scan", command[0], "none.json", *command[1:], *extra])
+    assert result.exit_code == 1, result.output
+    assert "the scan holds no table" in result.stderr, result.stderr

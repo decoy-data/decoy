@@ -53,7 +53,7 @@ def test_a_saved_scan_of_two_tables_hints_the_table_flag(command: list[str]) -> 
     for extra in ([], ["--table", "nope"]):
         result = runner.invoke(app, [*argv, *extra, "--json"])
         assert result.exit_code == 1
-        assert json.loads(result.stdout)["hint"] == "add --table one"
+        assert json.loads(result.stdout)["hint"] == "add --table NAME"
 
 
 @pytest.mark.parametrize("flag", ["--has-header", "--no-header"])

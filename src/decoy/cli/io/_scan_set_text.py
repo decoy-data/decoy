@@ -48,6 +48,12 @@ def schema_unsupported(tag: str | None) -> SafeText:
     )
 
 
+def no_tables() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast("SafeText", SafeText.const("the scan holds no table; scan the files again"))
+
+
 def several_tables(names: Sequence[str]) -> SafeText:
     from decoy_engine.safe_output import SafeText
 

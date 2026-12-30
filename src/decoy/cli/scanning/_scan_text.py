@@ -408,13 +408,11 @@ def pass_scan_json() -> SafeText:
     return _typed(SafeText.const("pass the JSON file produced by decoy scan --output scan.json"))
 
 
-def add_table_flag(table: str | None) -> SafeText | None:
-    """`table` is a name from the saved scan, so it goes through the display rule."""
+def add_table_flag() -> SafeText:
+    """Fixed words: the hint does not pick a table for the user."""
     from decoy_engine.safe_output import SafeText
 
-    if table is None:
-        return None
-    return _typed(SafeText.literal_template("add --table {name}", texts={"name": name_text(table)}))
+    return _typed(SafeText.const("add --table NAME"))
 
 
 def load_not_found() -> SafeText:

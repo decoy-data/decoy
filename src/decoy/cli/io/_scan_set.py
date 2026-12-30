@@ -50,9 +50,9 @@ class ScanSetFormatError(ValueError):
     """The input is not a saved scan this CLI can read. The message is fixed text."""
 
     def __init__(
-        self, message: SafeText, code: str | None = None, *, a_table: str | None = None
+        self, message: SafeText, code: str | None = None, *, needs_table: bool = False
     ) -> None:
-        self.a_table = a_table  # one table the scan holds, when the refusal is about `--table`
+        self.needs_table = needs_table  # the way out is `--table`
         text = message if code is None else coded(code, message)
         store_text(self, text)
         kept = message_of(self)
@@ -122,14 +122,16 @@ def select_table(scan_set: dict[str, Any], table: str | None) -> dict[str, Any]:
     """The one table `fields`, `show` and `diff` work on."""
     tables = scan_set["tables"]
     names = [str(t["name"]) for t in tables]
+    if not names:
+        raise ScanSetFormatError(_text.no_tables())
     if table is None:
         if len(tables) == 1:
             return dict(tables[0])
-        raise ScanSetFormatError(_text.several_tables(names), a_table=names[0])
+        raise ScanSetFormatError(_text.several_tables(names), needs_table=True)
     for t in tables:
         if t["name"] == table:
             return dict(t)
-    raise ScanSetFormatError(_text.no_such_table(names), a_table=names[0])
+    raise ScanSetFormatError(_text.no_such_table(names), needs_table=True)
 
 
 def _from_core(data: dict[str, Any]) -> dict[str, Any]:
