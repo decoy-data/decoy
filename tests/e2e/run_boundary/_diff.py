@@ -9,12 +9,14 @@ array `["x"]` never equals an object `{"[0]": "x"}` and a key that holds a slash
 nested path. A path becomes text only for a message (`render`).
 A budget entry is `"<scenario>:<path>"`, parsed once at load: the path is split on "/" and a
 segment `[n]` is an array index. The scenario `*` matches every scenario and the path may stop at
-any prefix, for example `route_decline_shown:json/native_route`. An object key that itself holds
-a "/" or looks like `[n]` is covered by an entry for its parent, never named by one.
+any prefix, for example `route_decline_shown:json/native_route`. A segment in single quotes is an
+object key taken as written, so a key that holds a "/" or looks like `[n]` can be named:
+`plain:tree/'out/run/report.json'`.
 """
 
 from __future__ import annotations
 
+import re
 import tomllib
 from dataclasses import dataclass, field
 from typing import Any
@@ -23,11 +25,30 @@ BUDGET_FILE = "tests/e2e/run_boundary/budgets.toml"
 RECORD_DIR = "tests/e2e/run_boundary/records/"
 _ABSENT = object()
 Path = tuple[str | int, ...]
+# One segment of a budget path, then the "/" before the next one or the end.
+_SEGMENT = re.compile(r"(?:'([^']+)'|([^/']+))(/(?=.)|$)")
 
 
 def render(path: Path) -> str:
     """A path as text, for messages only."""
     return "/".join(f"[{seg}]" if isinstance(seg, int) else seg for seg in path)
+
+
+def _path(text: str) -> Path:
+    """The segments of a budget path; a quoted one is a key as written, `[n]` else is an index."""
+    path: list[str | int] = []
+    at = 0
+    while at < len(text):
+        found = _SEGMENT.match(text, at)
+        if found is None:
+            raise ValueError("a budget path has an empty or unclosed segment")
+        literal, bare = found.group(1), found.group(2)
+        if bare and bare.startswith("[") and bare.endswith("]") and bare[1:-1].isdigit():
+            path.append(int(bare[1:-1]))
+        else:
+            path.append(literal or bare)
+        at = found.end()
+    return tuple(path)
 
 
 @dataclass(frozen=True)
@@ -40,16 +61,7 @@ class Entry:
     @classmethod
     def parse(cls, text: str) -> Entry:
         scenario, _, rest = text.partition(":")
-        segments = rest.split("/") if rest else []
-        if "" in segments:
-            raise ValueError("a budget path has an empty segment")
-        path = tuple(
-            int(seg[1:-1])
-            if seg.startswith("[") and seg.endswith("]") and seg[1:-1].isdigit()
-            else seg
-            for seg in segments
-        )
-        return cls(scenario, path)
+        return cls(scenario, _path(rest))
 
     def covers(self, scenario: str, path: Path) -> bool:
         return self.scenario in ("*", scenario) and path[: len(self.path)] == self.path
