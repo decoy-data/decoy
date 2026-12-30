@@ -1913,11 +1913,10 @@ it also compares the masked columns of the config&#x27;s first table with the
 source, row by row: an unchanged cell under redact fails, under another
 masking strategy it warns. Redact on a composite column, with a `when`
 condition or on a foreign key child only warns here. Empty cells are not
-compared. If the row counts differ, only an unconditional redact column
-is checked, for source values anywhere in it.
-
-Distinct from `report verify` (manifest fingerprint-drift): integrity is
-post-mask residual-PII / FK / policy on a masked file plus --source.
+compared, nor is a passthrough column. If the row counts differ, only an
+unconditional redact column is checked, for source values anywhere in it,
+and the last line says both counts. An output with no rows fails when the
+source has rows. `report verify` is another check: fingerprint drift.
 
 Exit codes: 0 clean; 4 EXIT_FINDINGS on any fail or error finding;
 1 EXIT_INPUT for missing files; 3 EXIT_RUNTIME for a config the schema
@@ -1963,8 +1962,8 @@ Examples:
   decoy report integrity masked.csv --source source.csv --output report.json
     Write JSON to file + render a Rich summary on stdout.
 
-Exit codes: 0 clean (no fail/error findings); 4 EXIT_FINDINGS (one
-or more fail or error findings); 1 EXIT_INPUT for missing files;
+Exit codes: 0 clean (no fail/error findings); 4 EXIT_FINDINGS (one or
+more, an output with no rows included); 1 EXIT_INPUT for missing files;
 3 EXIT_RUNTIME for a config the schema refuses or an unexpected exception.
 
 See also: decoy report verify, decoy report fidelity, decoy explain exit-codes.
