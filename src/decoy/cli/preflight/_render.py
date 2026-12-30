@@ -11,6 +11,16 @@ from decoy.ui.output import OutputMode, emit_error, emit_json, is_reason_code
 from decoy.ui.theme import error, hint, success, warn
 
 
+def _quiet_refusal(state: Any, acc: _PreflightAccumulator, fail_on_warning: bool) -> None:
+    """The one line a refused preflight keeps under `--quiet`, as `validate` keeps it."""
+    for status in ("fail", "warn") if fail_on_warning else ("fail",):
+        for chk in acc.checks:
+            if chk.status == status:
+                code = chk.code if is_reason_code(chk.code) else None
+                emit_error(state, "validate preflight", chk.text, code=code)
+                return
+
+
 def _emit_preflight_result(
     state: Any,
     acc: _PreflightAccumulator,
@@ -56,14 +66,7 @@ def _emit_preflight_result(
         return
 
     if state.mode is OutputMode.quiet:
-        # One line for a refusal, as `validate` keeps it.
-        refusing = ("fail", "warn") if fail_on_warning else ("fail",)
-        for status in refusing:
-            for chk in acc.checks:
-                if chk.status == status:
-                    code = chk.code if is_reason_code(chk.code) else None
-                    emit_error(state, "validate preflight", chk.text, code=code)
-                    return
+        _quiet_refusal(state, acc, fail_on_warning)
         return
 
     # Human-readable: print warnings then failures, then overall result.

@@ -291,9 +291,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         code = exc.code  # type: ignore[attr-defined]
     elif capacity_code is not None:
         code = capacity_code
-    elif isinstance(exc, _native_gate.NativeGateError):
-        code = exc.code
-    elif isinstance(exc, TargetTableMissingError):
+    elif isinstance(exc, _native_gate.NativeGateError | TargetTableMissingError):
         code = exc.code
     if not is_reason_code(code):
         code = None
@@ -335,9 +333,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         human_line = _result.HumanLine(_coded_line(error_text, exc.summary_code))
     elif pre_run or verdict:
         human_line = _result.HumanLine(error_text)
-    if code is None and (own := _own_code(exc)) is not None:
-        # For the document only: the terminal line stays as it was.
-        human_line, code = human_line or _result.HumanLine(error_text), own
+    code, human_line = _document_code(exc, code, human_line, error_text)
     _result.finish_error(
         ctx,
         document,
@@ -353,11 +349,19 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     raise AssertionError("a failed run has a non-zero exit code")  # pragma: no cover
 
 
-def _own_code(exc: Exception) -> str | None:
-    """The reason code an error of Decoy or its engine carries, if it has one."""
-    value = getattr(exc, "code", None) or getattr(exc, "summary_code", None)
+def _document_code(
+    exc: Exception,
+    code: str | None,
+    human_line: _result.HumanLine | None,
+    text: SafeText | FallbackText,
+) -> tuple[str | None, _result.HumanLine | None]:
+    """The `code` of the document and the terminal line. An error of Decoy or its engine that
+    named no code above gives its own to the document only: the terminal line stays as it was."""
+    own = getattr(exc, "code", None) or getattr(exc, "summary_code", None)
     ours = type(exc).__module__.startswith("decoy")
-    return value if ours and is_reason_code(value) else None
+    if code is not None or not (ours and is_reason_code(own)):
+        return code, human_line
+    return own, human_line or _result.HumanLine(text)
 
 
 def _capacity_line(error_text: SafeText | FallbackText) -> SafeText | FallbackText:
