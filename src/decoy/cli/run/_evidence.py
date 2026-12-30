@@ -30,7 +30,9 @@ from decoy.cli.run._context import (
     library_choice,
     library_label,
 )
+from decoy.cli.run._outputs import rows_set_aside
 from decoy.ui.output import OutputMode
+from decoy.ui.set_aside import quarantine_record
 from decoy.ui.theme import warn
 
 if TYPE_CHECKING:
@@ -73,6 +75,8 @@ def _manifest(ctx: RunContext, staged_file: Callable[[str], Path] | None) -> dic
         return None
     from decoy.cli.evidence import build_manifest
 
+    aside = rows_set_aside(ctx._ev_config_dict, ctx._execution)
+
     return build_manifest(
         pipeline_path=ctx.config,
         config_dict=ctx._ev_config_dict,
@@ -87,6 +91,7 @@ def _manifest(ctx: RunContext, staged_file: Callable[[str], Path] | None) -> dic
         evidence_path=ctx.evidence_out,
         timings=ctx._ev_timings,
         engine_warnings=ctx._ev_engine_warnings,
+        warnings=[quarantine_record(t, n) for t, n in aside.items()],
     )
 
 

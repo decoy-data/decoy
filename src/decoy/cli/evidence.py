@@ -243,7 +243,7 @@ def build_manifest(
     cli_version: str,
     engine_version: str,
     key_label: str | None = None,
-    warnings: list[str] | None = None,
+    warnings: list[Any] | None = None,
     timings: Any = None,
     engine_warnings: Any = None,
     run_id: str | None = None,

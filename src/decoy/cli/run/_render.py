@@ -21,8 +21,10 @@ from decoy.cli.run._outputs import (
     output_location,
     outputs_in_folder,
     published_members,
+    quarantine_file,
     restricted_entry,
     restricted_table_name,
+    rows_set_aside,
 )
 from decoy.cli.run._pre_scan import PreScanVerdictView, block_written, pre_scan_member
 from decoy.cli.run._prepare import _has_kind
@@ -39,10 +41,10 @@ from decoy.ui.summary import (
     render_fidelity,
     render_generated_fidelity_pointer,
     render_post_validation,
-    render_table_lines,
     render_warnings,
     warning_records,
 )
+from decoy.ui.table_lines import render_table_lines
 
 
 def _seed_warnings(raw_cfg: dict | None, *, key_in_effect: bool) -> list[dict]:
@@ -119,10 +121,33 @@ def _where_written(ctx: RunContext, disclosure: Disclosure) -> dict:
     return {**published_members(ctx), **described}
 
 
+def _with_set_aside(ctx: RunContext, disclosure: Disclosure, records: list[dict]) -> list[dict]:
+    """`records` with the rows each table set aside and where they are. Unchanged when the run
+    set none aside."""
+    counts = rows_set_aside(ctx.config_dict, ctx._execution)
+    if not counts:
+        return records
+    kept = quarantine_file(ctx)
+
+    def shown(table: str) -> str | None:
+        if kept is None:
+            return None
+        if disclosure is not Disclosure.ORDINARY:
+            return restricted_entry(ctx, table, kept)["path"]
+        return str(kept) if ctx.state.mode is OutputMode.json else shown_path(kept.resolve())
+
+    return [
+        {**r, "quarantined_rows": counts[r["name"]], "quarantine_file": shown(r["name"])}
+        if r["name"] in counts
+        else r
+        for r in records
+    ]
+
+
 def _tables(ctx: RunContext, disclosure: Disclosure) -> list[dict]:
     """The table records both renderers show. A restricted run shows each table and path as its
     one output entry does (`restricted_entry`), and a table with no file by its restricted name."""
-    tables = _deliver.shown_tables(ctx)
+    tables = _with_set_aside(ctx, disclosure, _deliver.shown_tables(ctx))
     if disclosure is Disclosure.ORDINARY:
         return tables
     shown = []

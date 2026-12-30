@@ -9,14 +9,16 @@ component are the run's own, by its exact path.
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 from decoy import operands
 from decoy._display import WITHHELD
 from decoy._safe_messages import path_text
 from decoy._safe_slots import name_refused
 from decoy.cli.io import Ledger, PublishedOutput
-from decoy.cli.run._context import RunContext, shown_published
+from decoy.cli.run._context import RunContext, outputs_shown, shown_published
 from decoy.ui import records
 from decoy.ui.output import (
     Classified,
@@ -124,6 +126,35 @@ def restricted_entry(ctx: RunContext, table: str, path: "os.PathLike[str] | str"
     """`restricted_output` as the completion `--json` document and the human rows show it: the
     typed record rendered by the error sink's rule, so no route reads the original table string."""
     return rendered_context(typed_record(restricted_output(ctx, table, path)))
+
+
+def rows_set_aside(config: Mapping[str, Any], execution: Any) -> dict[str, int]:
+    """The rows the quarantine took from each table, each row counted once.
+
+    A table's `row_errors` count errors, so a row with two bad cells is two of them, and a row a
+    validator refused is none. Both kinds of finding name their row, which is what counts here."""
+    metrics = {} if execution is None else execution.quality_metrics
+    if not (metrics.get("quarantine") or {}).get("total_quarantined"):
+        return {}
+    triggers = config["quarantine"].get("triggers") or []
+    rows: dict[str, set[int]] = {}
+    for error in execution.row_errors:
+        if error.trigger in triggers:
+            rows.setdefault(error.table, set()).add(error.row_index)
+    if "validation_fail" in triggers:
+        report = (metrics.get("validation") or {}).get("validators") or {}
+        for finding in report.get("findings") or ():
+            rows.setdefault(finding["table"], set()).update(finding["failing_row_indices"])
+    return {table: len(found) for table, found in rows.items() if found}
+
+
+def quarantine_file(ctx: RunContext) -> Path | None:
+    """The file that holds the rows set aside; None when the run kept none or may not say."""
+    if (ctx._sink is not None and ctx._sink.withheld) or not outputs_shown(ctx):
+        return None
+    raw = ctx.config_dict["quarantine"].get("output_path")
+    path = Path(raw) if ctx.layout is None else ctx.layout.place_target(raw)
+    return path if path.is_file() else None
 
 
 def restricted_table_name(table: str) -> str:

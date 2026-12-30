@@ -382,24 +382,6 @@ def render_warnings(state: Any, records: list[dict[str, Any]]) -> None:
         state.console.print("  ", line, markup=False, highlight=False)
 
 
-def render_table_lines(state: Any, table_records: list[dict[str, Any]]) -> None:
-    """The per-table lines under the run card: table, rows, file."""
-    if not table_records:
-        return
-    state.console.print()
-    for rec in table_records:
-        rows = rec.get("rows")
-        count = "rows n/a" if rows is None else f"{rows} rows"
-        where = "no file" if rec.get("path") is None else str(rec["path"])
-        # Names and paths come from the config: print them as plain text, never folded.
-        state.console.print(
-            f"  {rec.get('name', '?')}  {count}  {where}",
-            markup=False,
-            highlight=False,
-            soft_wrap=True,
-        )
-
-
 def render_generated_fidelity_pointer(state: Any) -> None:
     """After a mixed pipeline's mask report: where generated tables get scored."""
     state.console.print(hint("  Note:"), FIDELITY_POINTER)

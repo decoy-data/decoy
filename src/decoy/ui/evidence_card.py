@@ -7,6 +7,7 @@ from pathlib import Path
 from decoy.safe_url import DisplayCopy, display_path, path_arg
 from decoy.ui.card import render_card
 from decoy.ui.output import OutputState
+from decoy.ui.set_aside import row_count_table
 from decoy.ui.table import make_table
 from decoy.ui.theme import warn
 
@@ -101,9 +102,9 @@ def _summary_tables(state: OutputState, shown: DisplayCopy) -> None:
             t.add_row(s.get("table", "?"), s.get("column", "?"), s.get("strategy", "?"))
         state.console.print(t)
 
-    row_counts = shown.get("row_counts") or {}
-    if row_counts:
-        t = make_table("Table", "Rows", title="Row counts")
-        for tname, count in row_counts.items():
-            t.add_row(str(tname), str(count))
+    columns, rows = row_count_table(shown)
+    if rows:
+        t = make_table(*columns, title="Row counts")
+        for row in rows:
+            t.add_row(*map(str, row))
         state.console.print(t)

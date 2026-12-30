@@ -26,6 +26,7 @@ from decoy.cli.io import (
     resolve_pipeline,
 )
 from decoy.cli.report._identity import source_identity_findings
+from decoy.cli.report._rows import not_compared_columns, note_rows
 from decoy.cli.report._shared import _write_out
 from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text
 from decoy.ui.output import (
@@ -39,7 +40,7 @@ from decoy.ui.output import (
 from decoy.ui.summary import (
     render_residual_pii,
 )
-from decoy.ui.theme import hint, risk_high, success
+from decoy.ui.theme import hint, risk_high, success, warn
 
 _INTEGRITY_EPILOG = """\
 Examples:
@@ -133,6 +134,7 @@ def _check_files(
     )
     report["config_sha256"] = config_sha
     if config_sha is None:
+        note_rows(report, table, len(before), len(after))
         return report
     # The value checks compare typed cells, so `01` and `1` are one value; only the
     # detectors need the text.
@@ -153,6 +155,7 @@ def _check_files(
     for finding in unmasked:
         key = f"{finding['severity']}_count"
         report[key] = int(report.get(key) or 0) + 1
+    note_rows(report, table, len(before), len(after))
     return report
 
 
@@ -381,7 +384,20 @@ def _render_summary(
         f"error={error_count}"
     )
     state.console.print(counters)
-    if exit_code == 0:
+    if skipped := not_compared_columns(report):
+        noun = "column" if skipped == 1 else "columns"
+        state.console.print(f"{skipped} passthrough {noun} not compared with the source.")
+    rows = report.get("row_counts")
+    if rows and not rows["output"]:
+        state.console.print(f"The output has no rows; the source has {rows['source']}.")
+    if exit_code == 0 and rows:
+        differs = f"source has {rows['source']} rows, output has {rows['output']}."
+        state.console.print(
+            warn("WARNING"),
+            f"no fail or error findings, but the row count differs: {differs}",
+            soft_wrap=True,
+        )
+    elif exit_code == 0:
         state.console.print(success("OK"), "no fail or error findings.")
     else:
         state.console.print(

@@ -9,6 +9,7 @@ from typing import Any
 
 from decoy.cli import evidence
 from decoy.safe_url import DisplayCopy
+from decoy.ui.set_aside import row_count_table
 
 _HTML_CSS = """\
 body { font-family: monospace; max-width: 900px; margin: 2em auto; background: #111; color: #e0e0e0; }
@@ -65,7 +66,6 @@ def _html_document(manifest: DisplayCopy) -> str:
     strategies_list: list[Any] = manifest.get("strategies") or []
     input_fps: dict[str, Any] = manifest.get("input_fingerprints") or {}
     output_fps: dict[str, Any] = manifest.get("output_fingerprints") or {}
-    row_counts: dict[str, Any] = manifest.get("row_counts") or {}
 
     parts: list[str] = []
     parts.append("<!DOCTYPE html>")
@@ -144,12 +144,12 @@ def _html_document(manifest: DisplayCopy) -> str:
         parts.append("</table>")
 
     # --- Row Counts ---
-    if row_counts:
-        parts.append("<h2>Row Counts</h2>")
-        parts.append("<table>")
-        parts.append("<tr><th>Table</th><th>Rows</th></tr>")
-        for tname, count in row_counts.items():
-            parts.append(f"<tr><td>{_esc(tname)}</td><td>{_esc(count)}</td></tr>")
+    columns, counted = row_count_table(manifest)
+    if counted:
+        parts += ["<h2>Row Counts</h2>", "<table>"]
+        parts.append("<tr>" + "".join(f"<th>{name}</th>" for name in columns) + "</tr>")
+        for row in counted:
+            parts.append("<tr>" + "".join(f"<td>{_esc(cell)}</td>" for cell in row) + "</tr>")
         parts.append("</table>")
 
     # --- Masking Strategies ---

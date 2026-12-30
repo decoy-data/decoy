@@ -11,7 +11,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from tests.keyed_secret import TEST_MASK_SECRET_REF
+from tests.keyed_secret import TEST_MASK_SECRET_REF, secret_env
 
 runner = CliRunner(env={"COLUMNS": "200"})
 
@@ -23,6 +23,8 @@ BAD_2 = "qa-not-a-day"
 def _folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("DECOY_HOME", str(tmp_path / "home"))
+    for name, value in secret_env().items():
+        monkeypatch.setenv(name, value)
 
 
 def _shift(name: str) -> dict[str, Any]:

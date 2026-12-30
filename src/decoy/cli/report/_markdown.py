@@ -8,6 +8,7 @@ from typing import Any
 
 from decoy.cli import evidence
 from decoy.safe_url import DisplayCopy
+from decoy.ui.set_aside import row_count_table
 
 
 def render_markdown(manifest: Mapping[str, Any]) -> str:
@@ -42,7 +43,6 @@ def _markdown_document(manifest: DisplayCopy) -> str:
     strategies_list: list[Any] = manifest.get("strategies") or []
     input_fps: dict[str, Any] = manifest.get("input_fingerprints") or {}
     output_fps: dict[str, Any] = manifest.get("output_fingerprints") or {}
-    row_counts: dict[str, Any] = manifest.get("row_counts") or {}
 
     lines: list[str] = []
     lines.append("# Decoy Evidence Report")
@@ -107,13 +107,10 @@ def _markdown_document(manifest: DisplayCopy) -> str:
         lines.append("")
 
     # --- Row Counts ---
-    if row_counts:
-        lines.append("## Row Counts")
-        lines.append("")
-        lines.append("| Table | Rows |")
-        lines.append("|---|---|")
-        for tname, count in row_counts.items():
-            lines.append(f"| {tname} | {count} |")
+    columns, counted = row_count_table(manifest)
+    if counted:
+        lines += ["## Row Counts", "", f"| {' | '.join(columns)} |", "|---" * len(columns) + "|"]
+        lines += [f"| {' | '.join(map(str, row))} |" for row in counted]
         lines.append("")
 
     # --- Masking Strategies ---
