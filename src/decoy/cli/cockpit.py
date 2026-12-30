@@ -3,10 +3,8 @@
 The list/inspect reader bodies here back the `decoy list`/`decoy show` verbs
 (dispatched from `cli/reference.py`); `decoy doctor` is registered directly.
 
-All list/inspect readers read the REAL engine registry at runtime. No
-provider names, strategy names, checksum schemes, or validator names are
-hardcoded in this module. If the engine adds or removes an entry, the CLI
-surfaces it automatically without a CLI code change.
+All list/inspect readers read the REAL engine registry at runtime: no provider, strategy,
+checksum or validator name is hardcoded here, so a new engine entry shows without a CLI change.
 
 Registry sources (all resolved at import time of the engine sub-package,
 not of this module):
