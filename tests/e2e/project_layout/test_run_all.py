@@ -582,7 +582,7 @@ def test_quiet_still_reports_a_failed_fan_out_on_stderr(tmp_path, monkeypatch) -
     _spy(monkeypatch, {"alpha": (0, _ok("alpha")), "beta": (4, _ok("beta"))})
     result = _run_all(root, "--quiet")
     assert result.exit_code == 4
-    assert "1 of 2 pipelines failed" in _flat(result.output)
+    assert "1 of 2 pipelines have findings." in _flat(result.output)
 
 
 def test_quiet_prints_nothing_when_every_child_is_clean(tmp_path, monkeypatch) -> None:
