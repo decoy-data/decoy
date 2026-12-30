@@ -46,7 +46,7 @@ pipeline {
 | `settings { }` | Any pipeline setting, by the engine's name for it |
 | `scan before(...)`, `scan after(...)` | `scan before` scans the sources when the run starts and checks that every flagged column is masked. `scan after` looks for leftovers in the output |
 | `expect <check>(table.column, ...)` | A check the output must pass |
-| `quarantine("path", triggers: [...])` | Sends failing rows to a file instead of the output |
+| `quarantine("path", triggers: [...])` | Sends failing rows to a file instead of the output. The run card, `--json`, the evidence file and the reports say how many rows were set aside |
 | `baseline("path", on_drift: warn)` | Compares the source with an earlier scan |
 | `delivery(strict)` | All tables are written, or none |
 | `namespace <name> for table.column, ...` | Declares a namespace for columns outright |
