@@ -360,6 +360,9 @@ def test_the_explain_vault_commands_run_as_printed(
     said = CliRunner().invoke(app, ["explain", "vault", "--json"])
     body = json.loads(said.stdout)["body"]
     lines = [s for s in (line.strip() for line in body.splitlines()) if s.startswith("decoy ")]
+    before = body.split("  decoy ", 1)[0]
+    for assumed in ("one table", "masked.csv", "mask_secret_ref"):
+        assert assumed in before, assumed
     ran = _follow(lines, monkeypatch)
     assert [line.split()[1] for line in ran] == ["run", "unmask", "report"]
     [recovered] = folder.rglob("*.unmasked.csv")
