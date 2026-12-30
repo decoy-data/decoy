@@ -41,6 +41,7 @@ from decoy.cli.run._outputs import (
     output_withheld,
     seed_warnings,
     set_aside_line,
+    set_aside_warnings,
     with_set_aside_counts,
 )
 from decoy.cli.run._result_file import Document, write_file
@@ -303,12 +304,12 @@ def _own_warnings(ctx: RunContext, *, restricted: bool) -> list[dict]:
     counts: dict[tuple, int] = {}
     raw, keyed = getattr(ctx, "raw_cfg", None), getattr(ctx, "resolver", None) is not None
     seeded = seed_warnings(raw, key_in_effect=keyed)
-    for warning in (*seeded, *ctx._cli_warnings):
+    for warning in (*seeded, *ctx._cli_warnings, *set_aside_warnings(ctx)):
         at = tuple(
             None if restricted else approve_name(warning.get(part)) for part in ("table", "column")
         )
         key = (warning["code"], *at)
-        counts[key] = counts.get(key, 0) + 1
+        counts[key] = counts.get(key, 0) + warning.get("count", 1)
     return [
         {"code": code, "table": table, "column": column, "count": count}
         for (code, table, column), count in counts.items()

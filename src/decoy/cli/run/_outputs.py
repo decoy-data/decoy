@@ -18,6 +18,7 @@ from decoy._display import WITHHELD
 from decoy._safe_messages import path_text
 from decoy._safe_slots import name_refused
 from decoy.cli.io import Ledger, PublishedOutput
+from decoy.cli.manifest import ROWS_QUARANTINED
 from decoy.cli.run._context import (
     RunContext,
     sample_discarded,
@@ -188,6 +189,12 @@ def with_set_aside_counts(ctx: RunContext, context: ErrorContext) -> ErrorContex
             for table, rows in ctx._set_aside.items()
         ]
     return context
+
+
+def set_aside_warnings(ctx: RunContext) -> list[dict]:
+    """The counts as warnings of the run result: one per table, its `count` the rows."""
+    counts = ctx._set_aside.items()
+    return [{"code": ROWS_QUARANTINED, "table": table, "count": rows} for table, rows in counts]
 
 
 def set_aside_line(ctx: RunContext) -> str | None:
