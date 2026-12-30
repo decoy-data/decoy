@@ -339,10 +339,6 @@ class RunContext:
     _sample_dir: Path | None = field(init=False, default=None)
     _sample_request: Any = field(init=False, default=None)
 
-    # Temp dir holding Parquet snapshots acquired from --duckdb-source inputs;
-    # created only when the flag is used, torn down in the run's finally.
-    _duckdb_tmpdir: Path | None = field(init=False, default=None)
-
     # Sentinels for evidence manifest building (set on successful plain run).
     _ev_config_dict: dict | None = field(init=False, default=None)
     _ev_engine_version: str | None = field(init=False, default=None)

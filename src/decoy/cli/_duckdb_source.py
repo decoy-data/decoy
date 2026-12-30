@@ -27,8 +27,10 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, cast, overload
 
+from decoy._private_file import create_private_empty
 from decoy._safe_messages import SafeMessageError, label_of
 from decoy.cli._sources import replaced_source
+from decoy.ui import stop_signals
 
 # A relation name we will interpolate into `COPY (SELECT * FROM <name>)`. The
 # allowlist is exactly a simple SQL identifier, so the name cannot carry a
@@ -166,13 +168,18 @@ def acquire_relation(db_path: Path, relation: str, dest_dir: Path | None) -> Pat
             return tuple(str(r[0]) for r in conn.execute(f'DESCRIBE "{actual_sql}"').fetchall())
         dest = dest_dir / f"{relation}.parquet"
         dest_sql = str(dest.as_posix()).replace("'", "''")
-        conn.execute(f"COPY (SELECT * FROM \"{actual_sql}\") TO '{dest_sql}' (FORMAT PARQUET)")
+        # The file holds every source row, so it is made owner-only here and then written in
+        # place (DuckDB's own temp file would take the umask mode).
+        create_private_empty(dest)
+        options = "FORMAT PARQUET, USE_TMP_FILE FALSE"
+        conn.execute(f"COPY (SELECT * FROM \"{actual_sql}\") TO '{dest_sql}' ({options})")
     except DuckDBSourceError:
         raise
     except Exception as exc:
         raise DuckDBSourceError(_text_read_failed(exc)) from None
     finally:
         conn.close()
+        stop_signals.raise_if_stopped()  # DuckDB reports an interrupt as its own error
     return dest
 
 

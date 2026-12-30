@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json as _json
 import os
-import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -160,14 +159,13 @@ def test_temp_parquet_is_cleaned_up(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     db = _make_duckdb(tmp_path / "in.duckdb")
     config = _config(tmp_path, {})
     created: list[Path] = []
-    _real_mkdtemp = tempfile.mkdtemp
+    real_acquire = _prepare.acquire_relation
 
-    def _fake_mkdtemp(*args, **kwargs):
-        d = _real_mkdtemp(dir=tmp_path)
-        created.append(Path(d))
-        return d
+    def spying_acquire(db_path, relation, dest_dir):
+        created.append(dest_dir)
+        return real_acquire(db_path, relation, dest_dir)
 
-    monkeypatch.setattr(tempfile, "mkdtemp", _fake_mkdtemp)
+    monkeypatch.setattr(_prepare, "acquire_relation", spying_acquire)
     assert (
         runner.invoke(app, ["run", str(config), "--duckdb-source", f"people={db}"]).exit_code == 0
     )
@@ -242,6 +240,31 @@ def test_a_folder_change_between_the_check_and_the_read_changes_nothing(
 
     assert result.exit_code == 0, result.output
     assert list(pd.read_csv(config.parent / "out.csv")["id"]) == [p[0] for p in _PEOPLE]
+
+
+def test_a_table_named_twice_takes_the_last_database(tmp_path: Path):
+    first = _make_duckdb(tmp_path / "first.duckdb", frame=_frame().assign(id=["X1", "X2", "X3"]))
+    last = _make_duckdb(tmp_path / "last.duckdb")
+    config = _config(tmp_path, {})
+    flags = ["--duckdb-source", f"people={first}", "--duckdb-source", f"people={last}"]
+
+    result = runner.invoke(app, ["run", str(config), *flags])
+
+    assert result.exit_code == 0, result.output
+    assert list(pd.read_csv(tmp_path / "out.csv")["id"]) == [p[0] for p in _PEOPLE]
+
+
+@pytest.mark.parametrize("which", [0, 1], ids=["first", "last"])
+def test_every_database_named_is_protected_from_the_outputs(tmp_path: Path, which: int):
+    named = [_make_duckdb(tmp_path / f"{i}.duckdb") for i in (0, 1)]
+    config = _config(tmp_path, {}, out=f"{which}.duckdb")
+    before = named[which].read_bytes()
+    flags = [part for db in named for part in ("--duckdb-source", f"people={db}")]
+
+    result = runner.invoke(app, ["run", str(config), *flags])
+
+    assert result.exit_code == EXIT_INPUT, result.output
+    assert named[which].read_bytes() == before
 
 
 # --------------------------------------------------------------------------

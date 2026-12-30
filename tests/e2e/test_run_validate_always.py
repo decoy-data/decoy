@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import json as _json
 import re
-import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -31,6 +30,7 @@ from decoy.cli.gate import (
     check_before_run,
     run_gate,
 )
+from decoy.cli.run import _prepare
 from decoy.ui.output import OutputMode
 from tests.csv_sources import csv_source
 from tests.e2e.test_run_preflight_capacity_parity import _fanin_config
@@ -527,14 +527,14 @@ def test_gate_refusal_removes_the_staging_dir(
 ) -> None:
     path, db = _duckdb_cfg(tmp_path)
     made: list[str] = []
-    real = tempfile.mkdtemp
+    real = _prepare._snapshot_folder
 
-    def _record(*a: Any, **k: Any) -> str:
-        d = real(*a, **k)
-        made.append(d)
+    def _record(scopes: Any) -> Path:
+        d = real(scopes)
+        made.append(str(d))
         return d
 
-    monkeypatch.setattr(tempfile, "mkdtemp", _record)
+    monkeypatch.setattr(_prepare, "_snapshot_folder", _record)
     # The config and compile layers refuse before staging (r13), so the refusal that has a
     # staging dir to remove is a preflight one: source readiness is checked on the staged file.
     from decoy.cli.gate import GateFinding

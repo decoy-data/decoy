@@ -57,7 +57,7 @@ sink = "execute.copy_to"
 ordinal = 1
 output_kind = "not-run"
 disposition = "temp"
-reason = "COPY writes the unmasked source table into the 0700 spill directory run.py makes; the file takes the umask mode inside it."
+reason = "COPY writes the unmasked source table into a file made 0600 first, inside the run's 0700 scratch folder."
 exit = "WIN-FEAS"
 
 [[row]]
@@ -280,16 +280,6 @@ ordinal = 1
 output_kind = "not-run"
 disposition = "read"
 reason = "Opens a project marker, claim or LATEST read-only after an lstat check, without following links or blocking; writes nothing."
-
-[[row]]
-file = "cli/run/_prepare.py"
-function = "_stage_and_load"
-sink = "tempfile.mkdtemp"
-ordinal = 1
-output_kind = "not-run"
-disposition = "temp"
-reason = "DuckDB spill directory; mkdtemp makes it 0700 on POSIX."
-exit = "WIN-FEAS"
 
 [[row]]
 file = "distribution/installer.py"

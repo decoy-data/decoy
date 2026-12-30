@@ -478,8 +478,6 @@ def test_sdk_failure_log_never_reaches_stderr(tmp_path, monkeypatch, listener) -
 def test_interrupt_in_flush_still_cleans_up(tmp_path, monkeypatch, listener) -> None:
     """A Ctrl-C during the bounded flush must not skip the run's own cleanup: the staged
     DuckDB temp dir is removed and the empty run folder is abandoned."""
-    import tempfile
-
     import decoy_engine
 
     import decoy.telemetry
@@ -493,8 +491,7 @@ def test_interrupt_in_flush_still_cleans_up(tmp_path, monkeypatch, listener) -> 
 
     def prepare(ctx, scopes):
         real_prepare(ctx, scopes)
-        ctx._duckdb_tmpdir = Path(tempfile.mkdtemp(prefix="decoy-duckdb-"))
-        staged.append(ctx._duckdb_tmpdir)
+        staged.append(_prepare._snapshot_folder(scopes))
 
     def abandon(self):
         abandoned.append(True)

@@ -12,8 +12,9 @@ to finish, wrong command line, refused for input, partly delivered, then finishe
 or warnings. A child that
 exits 6 keeps it. A child that exits outside 0 to 7 (130 included), is killed by a signal (a
 negative code), or prints `--json` output that is not one object counts as 3, so a crashed
-pipeline never reads as clean. Ctrl-C at this process is not caught: it stops the fan-out, starts
-no further child and exits 130.
+pipeline never reads as clean. Ctrl-C, SIGHUP or SIGTERM at this process stops the fan-out: the
+running child is told to stop and waited for, no further child starts, and the exit is 130, 129 or
+143 (`decoy.ui.stop_signals`).
 
 Nothing here prints a row value: messages name pipelines, folders and exit codes only. This
 module never imports the run package, which calls it.
@@ -23,7 +24,6 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
@@ -51,6 +51,7 @@ from decoy.cli.io import (
 from decoy.cli.project import _init_text
 from decoy.ui import stdout_guard
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
+from decoy.ui.stop_signals import run_child
 from decoy.ui.usage_text import TypedBadParameter, safe_text_class
 
 if TYPE_CHECKING:
@@ -193,9 +194,7 @@ _CHILD_BOOT = (
 def _child(root: Path, entry: PipelineEntry, flags: Sequence[str], env: Mapping[str, str]):
     cmd = [sys.executable, "-c", _CHILD_BOOT, "--project", str(root)]
     cmd += ["run", str(entry.yaml), "--json", *flags]
-    return subprocess.run(
-        cmd, stdout=subprocess.PIPE, text=True, env={**os.environ, **env}, check=False
-    )
+    return run_child(cmd, env={**os.environ, **env})
 
 
 def _render(state: OutputState, rows: list[tuple[str, int, str]], code: int) -> None:
