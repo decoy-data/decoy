@@ -73,8 +73,7 @@ _FIT_EPILOG = """\
 Examples:
 
   decoy fit customers.csv --has-header
-    Write customers.snapshot.json next to the source. fit takes the column names from row 1,
-    so you say that it holds them.
+    Write customers.snapshot.json next to the source.
 
   decoy fit customers.csv --has-header --output snapshot.json --parse-dates signup_date
     Treat signup_date as a datetime column.
@@ -89,8 +88,7 @@ Examples:
     --include-values a raised cap needs both columns to be plain
     categories.
 
-  decoy fit visits.csv --has-header --parse-dates end \\
-      --include-values --preserve-date end=9999-12-31
+  decoy fit v.csv --has-header --parse-dates end --include-values --preserve-date end=9999-12-31
     Count the placeholder date 9999-12-31 exactly and keep it out of the
     range of end. Give the generate column `preserve_values: ["9999-12-31"]`.
 
