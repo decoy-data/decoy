@@ -221,13 +221,15 @@ def _csv_source(p: Path) -> Path:
 def _fit_redacted(p: Path) -> Scenario:
     """The default fit: the categorical column's values are withheld, so no cell is in the file."""
     src = _csv(p, "src.csv", [{"id": str(n), "state": f"{CELL}_{n % 2}"} for n in range(6)])
-    return Scenario(["fit", str(src), "--output", "snap.json"], 0)
+    return Scenario(["fit", "--has-header", str(src), "--output", "snap.json"], 0)
 
 
 def _fit_values(p: Path) -> Scenario:
     """`--include-values` writes the source's top values into the file: the one place a cell shows."""
     src = _csv(p, "src.csv", [{"id": str(n), "state": f"{CELL}_{n % 2}"} for n in range(6)])
-    return Scenario(["fit", str(src), "--output", "snap.json", "--include-values"], 0)
+    return Scenario(
+        ["fit", "--has-header", str(src), "--output", "snap.json", "--include-values"], 0
+    )
 
 
 def _passthrough(p: Path) -> Scenario:

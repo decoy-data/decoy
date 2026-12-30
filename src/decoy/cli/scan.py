@@ -270,13 +270,9 @@ def _scan(
             "Each column needs 'name', 'start' (0-indexed), and 'width'."
         ),
     ),
-    has_header: bool | None = typer.Option(
-        None,
-        "--has-header/--no-header",
-        help=(
-            "Required for every CSV: does row 1 hold the column names? "
-            "With --no-header, row 1 is data and --column-names supplies the names."
-        ),
+    has_header: bool | None = _scanning.header_option(
+        "Required for every CSV: does row 1 hold the column names? "
+        "With --no-header, row 1 is data and --column-names supplies the names."
     ),
     column_names: str | None = typer.Option(
         None,

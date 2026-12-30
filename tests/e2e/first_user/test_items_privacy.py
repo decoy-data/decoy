@@ -55,7 +55,9 @@ def _patients(tmp_path: Path) -> Path:
 
 def _fit(tmp_path: Path, *extra: str) -> tuple[Any, Path]:
     out = tmp_path / "snap.json"
-    result = runner.invoke(app, ["fit", str(_patients(tmp_path)), "-o", str(out), *extra])
+    result = runner.invoke(
+        app, ["fit", "--has-header", str(_patients(tmp_path)), "-o", str(out), *extra]
+    )
     return result, out
 
 
@@ -110,13 +112,15 @@ def test_f4_listed_columns_come_from_the_document_not_the_output_path(tmp_path: 
         json.dumps({"value_policy": "flagged-redacted/v1", "redacted_columns": ["forged_col"]}),
         encoding="utf-8",
     )
-    result = runner.invoke(app, ["fit", str(_patients(tmp_path)), "-o", str(out), "--json"])
+    result = runner.invoke(
+        app, ["fit", "--has-header", str(_patients(tmp_path)), "-o", str(out), "--json"]
+    )
     assert result.exit_code == 0, result.output
     doc = json.loads(out.read_text(encoding="utf-8"))
     payload = json.loads(result.stdout)
     assert payload["redacted_columns"] == doc["redacted_columns"]
     assert "forged_col" not in payload["redacted_columns"]
-    human = runner.invoke(app, ["fit", str(_patients(tmp_path)), "-o", str(out)])
+    human = runner.invoke(app, ["fit", "--has-header", str(_patients(tmp_path)), "-o", str(out)])
     assert "forged_col" not in human.output
     for name in doc["redacted_columns"]:
         assert name in human.output
@@ -189,6 +193,7 @@ def test_at_c1_plain_fit_floors_unflagged_columns_and_takes_numeric_bins(tmp_pat
         app,
         [
             "fit",
+            "--has-header",
             str(_qa_csv(tmp_path)),
             "--numeric-bins",
             "17",
@@ -232,7 +237,9 @@ def test_at_c1b_numeric_bins_without_a_shape_block_follows_the_finest_step_rule(
     src = tmp_path / "decades.csv"
     pd.DataFrame({"x": values}).to_csv(src, index=False)
     out = tmp_path / "snap.json"
-    result = runner.invoke(app, ["fit", str(src), "--numeric-bins", "17", "-o", str(out)])
+    result = runner.invoke(
+        app, ["fit", "--has-header", str(src), "--numeric-bins", "17", "-o", str(out)]
+    )
     assert result.exit_code == 0, result.output
     stats = json.loads(out.read_text(encoding="utf-8"))["columns"]["x"]["stats"]
     assert "quantile_grid" not in stats and "exact_values" not in stats
@@ -250,7 +257,7 @@ def test_at_c2_validate_refuses_a_column_too_small_to_floor(tmp_path: Path) -> N
         src, index=False
     )
     snap = tmp_path / "small.snapshot.json"
-    fit = runner.invoke(app, ["fit", str(src), "-o", str(snap)])
+    fit = runner.invoke(app, ["fit", "--has-header", str(src), "-o", str(snap)])
     assert fit.exit_code == 0, fit.output
     assert "state" in json.loads(snap.read_text(encoding="utf-8"))["redacted_columns"]
 
@@ -286,7 +293,7 @@ def test_f6_include_values_with_epsilon_is_a_usage_error_before_read(
     src.write_text("state\nCA\nNY\n", encoding="utf-8")
     result = runner.invoke(
         app,
-        ["fit", str(src), "--include-values", "--epsilon", "1", "--delta", "1e-6",
+        ["fit", "--has-header", str(src), "--include-values", "--epsilon", "1", "--delta", "1e-6",
          "--dp-text", "state", "--json"],
     )  # fmt: skip
     assert result.exit_code == EXIT_USAGE
@@ -311,7 +318,7 @@ def test_f9_sensitive_column_empty_in_the_head_rows_is_still_withheld(tmp_path: 
         }
     ).to_csv(src, index=False)
     out = tmp_path / "late.json"
-    result = runner.invoke(app, ["fit", str(src), "-o", str(out)])
+    result = runner.invoke(app, ["fit", "--has-header", str(src), "-o", str(out)])
     assert result.exit_code == 0, result.output
     text = out.read_text(encoding="utf-8")
     assert "ssn" in json.loads(text)["redacted_columns"]
@@ -429,7 +436,16 @@ def test_plain_numeric_bins_reaches_the_snapshot_writer(
     seen = _spy_snapshot_document(monkeypatch)
     out = tmp_path / "snap.json"
     result = runner.invoke(
-        app, ["fit", str(_bins_source_csv(tmp_path)), "--numeric-bins", "17", "-o", str(out)]
+        app,
+        [
+            "fit",
+            "--has-header",
+            str(_bins_source_csv(tmp_path)),
+            "--numeric-bins",
+            "17",
+            "-o",
+            str(out),
+        ],
     )
     assert result.exit_code == 0, result.output
     assert [kw["numeric_bins"] for kw in seen] == [17]
@@ -441,7 +457,8 @@ def test_plain_fit_without_numeric_bins_leaves_the_engine_default(
 ) -> None:
     seen = _spy_snapshot_document(monkeypatch)
     result = runner.invoke(
-        app, ["fit", str(_bins_source_csv(tmp_path)), "-o", str(tmp_path / "snap.json")]
+        app,
+        ["fit", "--has-header", str(_bins_source_csv(tmp_path)), "-o", str(tmp_path / "snap.json")],
     )
     assert result.exit_code == 0, result.output
     assert len(seen) == 1
@@ -466,6 +483,7 @@ def test_dp_numeric_bins_still_reaches_fit_dp_snapshot(
         app,
         [
             "fit",
+            "--has-header",
             str(_bins_source_csv(tmp_path)),
             "--epsilon",
             "1.0",
@@ -486,7 +504,16 @@ def test_plain_numeric_bins_outside_two_to_1000_is_a_usage_error(tmp_path: Path,
     out = tmp_path / "snap.json"
     result = runner.invoke(
         app,
-        ["fit", str(_bins_source_csv(tmp_path)), "--numeric-bins", bins, "-o", str(out), "--json"],
+        [
+            "fit",
+            "--has-header",
+            str(_bins_source_csv(tmp_path)),
+            "--numeric-bins",
+            bins,
+            "-o",
+            str(out),
+            "--json",
+        ],
     )
     assert result.exit_code == EXIT_INPUT
     assert json.loads(result.stdout)["code"] == "fit_numeric_bins_invalid"
@@ -497,7 +524,16 @@ def test_plain_numeric_bins_outside_two_to_1000_is_a_usage_error(tmp_path: Path,
 def test_plain_numeric_bins_edges_of_the_range_are_accepted(tmp_path: Path, bins: str) -> None:
     out = tmp_path / "snap.json"
     result = runner.invoke(
-        app, ["fit", str(_bins_source_csv(tmp_path)), "--numeric-bins", bins, "-o", str(out)]
+        app,
+        [
+            "fit",
+            "--has-header",
+            str(_bins_source_csv(tmp_path)),
+            "--numeric-bins",
+            bins,
+            "-o",
+            str(out),
+        ],
     )
     assert result.exit_code == 0, result.output
 
@@ -506,7 +542,7 @@ def test_plain_fit_keeps_both_values_of_a_true_false_column(tmp_path: Path) -> N
     src = tmp_path / "flags.csv"
     pd.DataFrame({"active": [True] + [False] * 30, "n": range(31)}).to_csv(src, index=False)
     out = tmp_path / "snap.json"
-    result = runner.invoke(app, ["fit", str(src), "-o", str(out)])
+    result = runner.invoke(app, ["fit", "--has-header", str(src), "-o", str(out)])
     assert result.exit_code == 0, result.output
     stats = json.loads(out.read_text(encoding="utf-8"))["columns"]["active"]["stats"]
     counts = {str(t["value"]): t["count"] for t in stats["top_values"]}
@@ -519,7 +555,9 @@ def test_plain_large_numeric_bins_release_no_bin_under_ten_rows(tmp_path: Path) 
     values = np.random.default_rng(5).integers(40, 150, 200) * 1000.0
     pd.DataFrame({"salary": values}).to_csv(src, index=False)
     out = tmp_path / "snap.json"
-    result = runner.invoke(app, ["fit", str(src), "--numeric-bins", "1000", "-o", str(out)])
+    result = runner.invoke(
+        app, ["fit", "--has-header", str(src), "--numeric-bins", "1000", "-o", str(out)]
+    )
     assert result.exit_code == 0, result.output
     stats = json.loads(out.read_text(encoding="utf-8"))["columns"]["salary"]["stats"]
     assert not any(0 < c < 10 for c in stats["bin_counts"]), "a bin holds under 10 rows"

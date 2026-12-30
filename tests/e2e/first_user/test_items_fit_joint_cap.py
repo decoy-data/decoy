@@ -49,7 +49,9 @@ def _cond_csv(folder: Path) -> Path:
 
 def _fit(folder: Path, *extra: str) -> tuple[Result, Path]:
     out = folder / "cond.snapshot.json"
-    result = runner.invoke(app, ["fit", str(_cond_csv(folder)), "-o", str(out), *extra], env=_WIDE)
+    result = runner.invoke(
+        app, ["fit", "--has-header", str(_cond_csv(folder)), "-o", str(out), *extra], env=_WIDE
+    )
     return result, out
 
 
@@ -196,7 +198,17 @@ def _numeric_fit(folder: Path, *extra: str) -> tuple[Result, Path]:
     )
     frame.to_csv(src, index=False)
     out = folder / "numeric.snapshot.json"
-    args = ["fit", str(src), "-o", str(out), "--joint", "amount,kid", "--joint-max-cells", "26"]
+    args = [
+        "fit",
+        "--has-header",
+        str(src),
+        "-o",
+        str(out),
+        "--joint",
+        "amount,kid",
+        "--joint-max-cells",
+        "26",
+    ]
     return runner.invoke(app, [*args, *extra], env=_WIDE), out
 
 
@@ -301,7 +313,9 @@ def _flagged_fit(folder: Path, *extra: str) -> tuple[Result, dict[str, Any]]:
     pd.DataFrame({"ssn": _SSNS, "kid": _KIDS}).to_csv(src, index=False)
     out = folder / "flagged.snapshot.json"
     result = runner.invoke(
-        app, ["fit", str(src), "-o", str(out), "--joint", "ssn,kid", *extra], env=_WIDE
+        app,
+        ["fit", "--has-header", str(src), "-o", str(out), "--joint", "ssn,kid", *extra],
+        env=_WIDE,
     )
     assert result.exit_code == EXIT_OK, result.output
     return result, json.loads(out.read_text(encoding="utf-8"))

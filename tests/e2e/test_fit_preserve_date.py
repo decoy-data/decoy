@@ -15,6 +15,7 @@ from typing import Any
 import pandas as pd
 import pytest
 import yaml
+from typer.main import get_command
 from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
@@ -46,6 +47,7 @@ def _fit(src: Path, snap: Path, *extra: str) -> Result:
         app,
         [
             "fit",
+            "--has-header",
             str(src),
             "--output",
             str(snap),
@@ -145,7 +147,16 @@ class TestPreserveDateRoundTrip:
         result = runner.invoke(
             app,
             [
-                *["fit", str(src), "-o", str(snap), "--parse-dates", "a=b", "--include-values"],
+                *[
+                    "fit",
+                    "--has-header",
+                    str(src),
+                    "-o",
+                    str(snap),
+                    "--parse-dates",
+                    "a=b",
+                    "--include-values",
+                ],
                 *["--preserve-date", f"a=b={SENTINEL}"],
             ],
         )
@@ -194,7 +205,15 @@ class TestPreserveDateRefusals:
         result = runner.invoke(
             app,
             [
-                *["fit", str(_source(tmp_path)), "-o", str(snap), "--parse-dates", "end"],
+                *[
+                    "fit",
+                    "--has-header",
+                    str(_source(tmp_path)),
+                    "-o",
+                    str(snap),
+                    "--parse-dates",
+                    "end",
+                ],
                 *["--preserve-date", f"end={SENTINEL}"],
             ],
         )
@@ -208,7 +227,7 @@ class TestPreserveDateRefusals:
         result = runner.invoke(
             app,
             [
-                *["fit", str(_source(tmp_path)), "-o", str(snap), "--epsilon", "1"],
+                *["fit", "--has-header", str(_source(tmp_path)), "-o", str(snap), "--epsilon", "1"],
                 *["--delta", "1e-6", "--dp-number", "id:0:5000"],
                 *["--preserve-date", f"end={SENTINEL}"],
             ],
@@ -237,7 +256,8 @@ class TestDateWarningsStayValueFree:
         with warnings.catch_warnings(record=True) as seen:
             warnings.simplefilter("always")
             result = runner.invoke(
-                app, ["fit", str(src), "-o", str(snap), "--parse-dates", "end", *extra]
+                app,
+                ["fit", "--has-header", str(src), "-o", str(snap), "--parse-dates", "end", *extra],
             )
         assert not [w for w in seen if "FAKE" in str(w.message)]
         assert _ODD_CELL not in result.output
@@ -249,6 +269,8 @@ class TestDateWarningsStayValueFree:
 
 def test_help_lists_the_option() -> None:
     result = runner.invoke(app, ["fit", "--help"])
-    assert result.exit_code == 0
-    # The option's own help line; the examples at the foot of the help also name the flag.
-    assert "Count one calendar date" in " ".join(result.output.split())
+    assert result.exit_code == 0 and "--preserve-date" in result.output
+    # The option's own help text, read from the option: the width of the screen wraps it.
+    options = get_command(app).commands["fit"].params
+    [option] = [p for p in options if "--preserve-date" in p.opts]
+    assert option.help.startswith("Count one calendar date")

@@ -1,46 +1,42 @@
-"""`fit --has-header` and `--no-header`: refused by name, with the reason.
+"""`fit` runs only on a CSV whose first row is declared to hold the column names.
 
-`scan` and `init` require a header flag, so users give it to `fit` too. They are not options of
-`fit`; when the parser says so, the usage error says why.
+The declaration gates the command and the body has no other use for it, so the command class
+declares and consumes the option instead of lengthening the body's parameter list.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+from typing import cast
 
 import typer
 from typer.core import TyperCommand
+from typer.main import get_click_param
+from typer.models import ParamMeta
 
-from decoy.ui.usage_text import TypedBadParameter
+from decoy.ui.output import setup_output
 
-if TYPE_CHECKING:
-    from decoy._safe_messages import SafeText
-
-_HEADER_FLAGS = frozenset({"--has-header", "--no-header"})
-
-
-def _text() -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    return cast(
-        "SafeText",
-        SafeText.const(
-            "fit takes no --has-header or --no-header: row 1 of the source is always read as "
-            "the column names."
-        ),
-    )
+_HELP = (
+    "Required: does row 1 of the CSV hold the column names? fit takes the names from that row, "
+    "so --no-header is refused: add a header row."
+)
 
 
 class FitCommand(TyperCommand):
-    """The `fit` command, which says why it takes no header flag."""
+    """The `fit` command, gated on the header declaration before its body runs."""
 
-    def parse_args(self, ctx: typer.Context, args: list[str]) -> list[str]:  # type: ignore[override]
-        # Only the parser knows whether a word is an option or the value of one, so its own
-        # unknown-option error decides. Click's class is matched by name, as `usage_text` does.
-        try:
-            return super().parse_args(ctx, args)
-        except typer.BadParameter.__base__ as exc:  # type: ignore[misc]
-            unknown = getattr(exc, "option_name", None)
-            if type(exc).__name__ != "NoSuchOption" or unknown not in _HEADER_FLAGS:
-                raise
-        raise TypedBadParameter(lambda: _text(), ctx=ctx)
+    def __init__(self, name: str | None, **kwargs: object) -> None:
+        from decoy.cli.scanning import header_option  # scanning imports this package
+
+        super().__init__(name, **kwargs)  # type: ignore[arg-type]
+        meta = ParamMeta(name="has_header", default=header_option(_HELP), annotation=bool)
+        self.params.append(get_click_param(meta)[0])
+
+    def invoke(self, ctx: typer.Context) -> object:  # type: ignore[override]
+        from decoy.cli.scanning import require_header_row
+
+        given = cast("bool | None", ctx.params.pop("has_header"))
+        if not given:
+            flags = ctx.params
+            state = setup_output(flags["json_"], flags["quiet"], flags["verbose"])
+            require_header_row(state, "fit", given)
+        return super().invoke(ctx)

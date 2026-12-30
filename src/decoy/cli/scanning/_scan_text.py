@@ -164,6 +164,32 @@ def header_unsaid(api: bool) -> tuple[SafeText, SafeText]:
     return _typed(message), _typed(hint)
 
 
+def fit_header_unsaid() -> tuple[SafeText, SafeText]:
+    """`header_unsaid` for a fit, which has one answer: it takes no `--column-names`."""
+    from decoy_engine.safe_output import SafeText
+
+    w = _words(api=False)
+    hint = SafeText.literal_template(
+        "pass {has_header} (row 1 holds the column names). fit needs column names: if the file "
+        "has none, add a header row first.",
+        texts={"has_header": w.has_header},
+    )
+    return header_unsaid(api=False)[0], _typed(hint)
+
+
+def fit_needs_header() -> tuple[SafeText, SafeText]:
+    from decoy_engine.safe_output import SafeText
+
+    w = _words(api=False)
+    message = SafeText.literal_template(
+        "{no_header} is refused: fit needs column names.", texts={"no_header": w.no_header}
+    )
+    hint = SafeText.literal_template(
+        "add a header row to the file, then pass {has_header}.", texts={"has_header": w.has_header}
+    )
+    return _typed(message), _typed(hint)
+
+
 def no_header_needs_names(api: bool) -> tuple[SafeText, SafeText]:
     from decoy_engine.safe_output import SafeText
 

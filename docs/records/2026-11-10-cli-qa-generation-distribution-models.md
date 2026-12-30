@@ -342,6 +342,9 @@ backlog. The table is the mapping as proposed before the re-test.
 
 ## Repro notes
 
+The commands below are as run on that date. `fit` now asks for `--has-header`; the current script is
+[`2026-11-10-di-repro/run.sh`](2026-11-10-di-repro/run.sh).
+
 All commands use the certified environment. Data generators use Python `random.Random(seed)`.
 
 **C1.** Fit any CSV with two unrelated numeric columns `a`, `b`. Generate both as

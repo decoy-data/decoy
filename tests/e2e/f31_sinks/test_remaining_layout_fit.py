@@ -167,7 +167,7 @@ def test_fit_prints_the_stored_typed_text_not_the_legacy_accessor(
     boom = FitSourceError(csv_changed_text(), code="fit_source_changed")
     src = _csv(work)
     with mock.patch("decoy.cli.fit._command.fit_exact_snapshot", side_effect=boom):
-        as_json, human = _both(["fit", str(src)])
+        as_json, human = _both(["fit", "--has-header", str(src)])
     assert as_json.exit_code == human.exit_code == EXIT_INPUT
     _clean(as_json, human)
     body = json.loads(as_json.stdout)
@@ -180,7 +180,7 @@ def test_fit_with_a_real_refused_source_keeps_its_typed_sentence(work: Path) -> 
     """Control: an ordinary exact fit over a source it cannot read."""
     bad = work / "empty.csv"
     bad.write_text("", encoding="utf-8")
-    as_json, human = _both(["fit", str(bad)])
+    as_json, human = _both(["fit", "--has-header", str(bad)])
     assert as_json.exit_code == human.exit_code
     assert as_json.exit_code != 0
     body = json.loads(as_json.stdout)

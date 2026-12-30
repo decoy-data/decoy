@@ -489,7 +489,7 @@ def test_a_preset_source_is_still_protected_from_the_output(workdir: Path, data:
 
 def test_generate_with_a_file_has_no_decoy_form(workdir: Path, data: Path) -> None:
     """The snapshot pair is YAML only: a `.decoy` name is refused before any read or write."""
-    result = _init(str(data), "--preset", "generate", "-o", "p.decoy")
+    result = _init(str(data), "--preset", "generate", "--has-header", "-o", "p.decoy")
     assert result.exit_code == 1
     assert "writes YAML" in result.output + result.stderr
     assert sorted(p.name for p in workdir.iterdir()) == ["data.csv"]
@@ -498,7 +498,9 @@ def test_generate_with_a_file_has_no_decoy_form(workdir: Path, data: Path) -> No
 def test_generate_with_a_file_in_a_project_stays_a_yaml_member(project: Path) -> None:
     numbers = project / "numbers.csv"
     numbers.write_text("id,amount\n" + "\n".join(f"{i},{i * 3}" for i in range(50)) + "\n")
-    result = _init("people", "--source", str(numbers), "--preset", "generate", "--yes")
+    result = _init(
+        "people", "--source", str(numbers), "--preset", "generate", "--has-header", "--yes"
+    )
     assert result.exit_code == 0, result.output
     names = sorted(p.name for p in (project / "pipelines" / "people").iterdir())
     assert "pipeline.yaml" in names

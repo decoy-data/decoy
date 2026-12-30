@@ -240,7 +240,16 @@ def test_at88f_init_beside_a_file_named_like_the_old_lock_claim(
     (folder / "input.csv").write_text("a,b\n1,2\n3,4\n", encoding="utf-8")
     result = CliRunner().invoke(
         app,
-        ["init", "input.csv", "--preset", "generate", "-o", ".decoy-batch.lock.yaml", "--quiet"],
+        [
+            "init",
+            "input.csv",
+            "--preset",
+            "generate",
+            "--has-header",
+            "-o",
+            ".decoy-batch.lock.yaml",
+            "--quiet",
+        ],
     )
     assert result.exit_code == 0, result.output
     assert (folder / ".decoy-batch.lock.yaml").is_file()

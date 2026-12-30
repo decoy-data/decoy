@@ -1,4 +1,4 @@
-"""Refusals added after a first-user review: column names, diff pairs, `fit` header flags."""
+"""Refusals added after a first-user review: column names, diff pairs."""
 
 from __future__ import annotations
 
@@ -107,15 +107,6 @@ def test_the_save_line_asks_for_the_same_tables() -> None:
     args = ["scan", "a.csv", "--no-header", "--column-names", "v", "--save", "--library", "lib"]
     result = runner.invoke(app, args)
     assert "after saving the same tables again, decoy scan diff --latest" in result.output
-
-
-def test_fit_takes_a_column_named_like_a_header_flag() -> None:
-    Path("dates.csv").write_text("--no-header\n2020-01-01\n2020-02-01\n", encoding="utf-8")
-    result = runner.invoke(
-        app, ["fit", "dates.csv", "--parse-dates", "--no-header", "-o", "f.json"]
-    )
-    assert result.exit_code == 0, result.output
-    assert Path("f.json").exists()
 
 
 # `@` closes a split password; a list without it holds none. The second has two commas. The

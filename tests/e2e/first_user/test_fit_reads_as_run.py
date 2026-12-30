@@ -38,7 +38,7 @@ def _csv(path: Path, end: str = "", at: int | None = None) -> Path:
 
 
 def _fit(src: Path, out: Path, *extra: str) -> Result:
-    return runner.invoke(app, ["fit", str(src), "-o", str(out), "--json", *extra])
+    return runner.invoke(app, ["fit", "--has-header", str(src), "-o", str(out), "--json", *extra])
 
 
 @pytest.fixture
@@ -141,7 +141,7 @@ def test_a_byte_that_a_run_refuses_is_named(
     body = json.loads(result.stdout)
     assert body["code"] == code
     assert body["error"].startswith("could not read ")
-    human = runner.invoke(app, ["fit", str(src), *mode])
+    human = runner.invoke(app, ["fit", "--has-header", str(src), *mode])
     assert code in human.output or body["error"] in " ".join(human.output.split())
 
 

@@ -45,8 +45,10 @@ from decoy.cli.project import (
     UnsupportedSourceError,
     build_scaffold,
     check_destination,
+    check_token_count,
     classify_tokens,
     confirm_overwrites,
+    file_to_fit,
     guard_init_outputs,
     init_text,
     placed_members,
@@ -68,9 +70,9 @@ from decoy.cli.scanning import (
     DEFAULT_SCAN_ROWS,
     DETECTORS_OPTION,
     NER_MODEL_OPTION,
+    header_option,
     is_fixed_width_path,
 )
-from decoy.cli.usage import NameOrFilesRefusal
 from decoy.templates import get_template
 from decoy.templates import template_names as _template_names
 from decoy.ui import prompt
@@ -113,7 +115,7 @@ Examples:
   decoy init --preset generate -o -
     Print the generate template as .decoy text on stdout and nothing else there (--yaml: YAML).
 
-  decoy init people.csv --preset generate -o gen/pipeline.yaml
+  decoy init people.csv --preset generate --has-header -o gen/pipeline.yaml
     Fit people.csv, then write gen/people.snapshot.json and a generate config
     that names it. Both files are written together or not at all.
 
@@ -369,13 +371,11 @@ def _init(
     preset: str = typer.Option(
         None,
         "--preset",
-        help="Skip the preset prompt and use this template directly. Not with a scan flag (exit 2).",
+        help="Skip the preset prompt and use this template directly. Not with a scan flag (exit 2); `generate` with one CSV file takes --has-header.",
         autocompletion=init_presets,
     ),
-    has_header: bool | None = typer.Option(
-        None,
-        "--has-header/--no-header",
-        help="Required for every CSV: does row 1 hold the column names? (as `decoy scan`)",
+    has_header: bool | None = header_option(
+        "Required for every CSV: does row 1 hold the column names? (as `decoy scan`)"
     ),
     column_names: str | None = typer.Option(
         None,
@@ -430,8 +430,7 @@ def _init(
         has_header, column_names, fmt.value if fmt else None, layout, rows, detectors, ner_model
     )
     scanned = classify_tokens(state, given, source, preset, options)  # before placement
-    if len(given) > 1 and (source is not None or not all(Path(t).is_file() for t in given)):
-        raise NameOrFilesRefusal()
+    check_token_count(given, source, preset)
     kind, kind_refusal = scaffold_kind(out, yaml_)  # decided once, before any read
     many = len(given) > 1 or scanned
     # The classified source is admitted by `_source_check` inside placement; the explicit extra
@@ -473,13 +472,13 @@ def _init(
     )
     shown = shown_path(out) if destination.yaml is not None else "-"
 
-    # A CSV with the generate preset fits a snapshot and writes it with the config.
-    if input_file is not None and preset == "generate":
+    fit_source = file_to_fit(state, preset, input_file, options)
+    if fit_source is not None:
         from decoy.cli.gen import scaffold_generate
 
         # The scaffold makes its own folders inside its rollback; only check the link rule here.
         prepare(state, destination, make=False)
-        scaffold_generate(state, input_file, out, yes=yes, inputs=inputs)
+        scaffold_generate(state, fit_source, out, yes=yes, inputs=inputs)
         return
 
     # An input file without --preset scans, then scaffolds. --preset wins when both are given.

@@ -66,7 +66,7 @@ def test_fidelity_config_parse_error_shows_no_exception_text(tmp_path, monkeypat
 
 def test_fit_usage_error_is_typed_text_and_names_no_operand(tmp_path) -> None:
     src = _csv(tmp_path / "s.csv")
-    result = runner.invoke(app, ["fit", str(src), "--rows", CANARY, "--json"])
+    result = runner.invoke(app, ["fit", "--has-header", str(src), "--rows", CANARY, "--json"])
     assert result.exit_code == EXIT_INPUT
     body = json.loads(result.stdout)
     assert body["error"] == "--rows must be a whole number of 1 or more."
@@ -92,7 +92,9 @@ def _json_error(result: Result) -> dict[str, Any]:
 
 def test_fit_joint_max_cells_names_the_bound_not_the_operand(tmp_path) -> None:
     src = _csv(tmp_path / "s.csv")
-    human, js = _both(["fit", str(src), "--joint", "a,a", "--joint-max-cells", CANARY])
+    human, js = _both(
+        ["fit", "--has-header", str(src), "--joint", "a,a", "--joint-max-cells", CANARY]
+    )
     assert human.exit_code == js.exit_code == EXIT_INPUT
     assert "--joint-max-cells must be a whole number from 1 to 1000." in _error_line(human)
     assert _json_error(js)["error"] == "--joint-max-cells must be a whole number from 1 to 1000."
@@ -102,7 +104,7 @@ def test_fit_joint_max_cells_names_the_bound_not_the_operand(tmp_path) -> None:
 def test_fit_unreadable_csv_names_an_ordinary_file(tmp_path) -> None:
     bad = tmp_path / "bad.csv"
     bad.write_text(f'a,b\n1,"{CANARY}\n', encoding="utf-8")
-    human, js = _both(["fit", str(bad)])
+    human, js = _both(["fit", "--has-header", str(bad)])
     assert human.exit_code == js.exit_code == EXIT_INPUT
     assert _error_line(human) == "error: could not read the source file as a CSV."
     assert _json_error(js)["error"] == "could not read the source file as a CSV."
@@ -112,7 +114,7 @@ def test_fit_unreadable_csv_names_an_ordinary_file(tmp_path) -> None:
 def test_fit_unreadable_csv_with_a_refused_path_gets_the_fixed_line(tmp_path) -> None:
     bad = tmp_path / "bad[vault].csv"
     bad.write_text(f'a,b\n1,"{CANARY}\n', encoding="utf-8")
-    human, js = _both(["fit", str(bad)])
+    human, js = _both(["fit", "--has-header", str(bad)])
     assert human.exit_code == js.exit_code == EXIT_INPUT
     assert _error_line(human) == "error: could not read the source file as a CSV."
     assert _json_error(js)["error"] == "could not read the source file as a CSV."
@@ -140,7 +142,7 @@ def test_fit_dp_read_failure_shares_the_csv_refusal(tmp_path, monkeypatch) -> No
         raise ValueError(f"cell {CANARY}")
 
     monkeypatch.setattr(command, "read_fit_csv", read)
-    human, js = _both(["fit", str(src), *_dp_args("--dp-text", "a")])
+    human, js = _both(["fit", "--has-header", str(src), *_dp_args("--dp-text", "a")])
     assert human.exit_code == js.exit_code == EXIT_INPUT
     assert _error_line(human) == "error: could not read the source file as a CSV."
     assert _json_error(js)["error"] == "could not read the source file as a CSV."
@@ -150,12 +152,16 @@ def test_fit_dp_read_failure_shares_the_csv_refusal(tmp_path, monkeypatch) -> No
 def test_fit_dp_changed_source_and_missing_columns_are_typed(tmp_path, monkeypatch) -> None:
     _pass_dp_request_check(monkeypatch)
     src = _csv(tmp_path / "s.csv")
-    human, js = _both(["fit", str(src), *_dp_args("--dp-text", "a", "--dp-text", "a.b")])
+    human, js = _both(
+        ["fit", "--has-header", str(src), *_dp_args("--dp-text", "a", "--dp-text", "a.b")]
+    )
     assert human.exit_code == js.exit_code == EXIT_INPUT
     # the rejected names are never echoed
     assert _json_error(js)["error"] == "declared DP column(s) not in the CSV."
     assert _json_error(js)["code"] == "dp_schema_column_missing"
-    human, js = _both(["fit", str(src), *_dp_args("--dp-text", "a", "--dp-text", "zed")])
+    human, js = _both(
+        ["fit", "--has-header", str(src), *_dp_args("--dp-text", "a", "--dp-text", "zed")]
+    )
     assert _json_error(js)["error"] == "declared DP column(s) not in the CSV."
     assert _json_error(js)["hint"].startswith("each --dp-number/--dp-flag/--dp-text column")
 
@@ -168,7 +174,7 @@ def test_fit_dp_changed_source_and_missing_columns_are_typed(tmp_path, monkeypat
         return frame if kwargs.get("nrows") == 0 else frame.rename(columns={"a": "z"})
 
     monkeypatch.setattr(command, "read_fit_csv", read)
-    human, js = _both(["fit", str(src), *_dp_args("--dp-text", "a")])
+    human, js = _both(["fit", "--has-header", str(src), *_dp_args("--dp-text", "a")])
     assert _json_error(js)["error"] == (
         "the CSV changed while it was being read; run the command again."
     )
@@ -178,7 +184,18 @@ def test_fit_dp_changed_source_and_missing_columns_are_typed(tmp_path, monkeypat
 def test_fit_dp_omitted_columns_are_counted_with_a_typed_hint(tmp_path, monkeypatch) -> None:
     _pass_dp_request_check(monkeypatch)
     src = _csv(tmp_path / "s.csv")
-    args = ["fit", str(src), "--epsilon", "1", "--delta", "1e-6", "--dp-text", "zed", "--json"]
+    args = [
+        "fit",
+        "--has-header",
+        str(src),
+        "--epsilon",
+        "1",
+        "--delta",
+        "1e-6",
+        "--dp-text",
+        "zed",
+        "--json",
+    ]
     body = _json_error(runner.invoke(app, args))
     assert body["error"] == "1 source column(s) not declared for the DP release."
     assert body["hint"].startswith("declare each with --dp-number/--dp-flag/--dp-text")
@@ -187,7 +204,7 @@ def test_fit_dp_omitted_columns_are_counted_with_a_typed_hint(tmp_path, monkeypa
 def test_fit_write_failure_names_the_reason_not_the_path(tmp_path) -> None:
     src = _csv(tmp_path / "s.csv")
     out = tmp_path / "missing_dir" / "snap.json"
-    human, js = _both(["fit", str(src), "--output", str(out)])
+    human, js = _both(["fit", "--has-header", str(src), "--output", str(out)])
     assert human.exit_code == js.exit_code == EXIT_RUNTIME
     line = _json_error(js)["error"]
     assert line.startswith("could not write the snapshot: ")
@@ -197,7 +214,7 @@ def test_fit_write_failure_names_the_reason_not_the_path(tmp_path) -> None:
 
 def test_fit_dp_refusal_text_is_typed(tmp_path) -> None:
     src = _csv(tmp_path / "s.csv")
-    human, js = _both(["fit", str(src), *_dp_args("--dp-text", "a")])
+    human, js = _both(["fit", "--has-header", str(src), *_dp_args("--dp-text", "a")])
     assert human.exit_code == js.exit_code
     assert _error_line(human).startswith("error: DP fit is not available on this install:")
     assert _json_error(js)["hint"].startswith("run decoy fit without --epsilon")
@@ -210,7 +227,7 @@ def test_fit_error_context_collapses_a_url_shaped_path(tmp_path, monkeypatch) ->
     folder.mkdir(parents=True)
     _csv(folder / "in.csv")
     rel = "https://user:PW_CANARY@host/in.csv"
-    human, js = _both(["fit", rel, "--rows", "x"])
+    human, js = _both(["fit", "--has-header", rel, "--rows", "x"])
     assert js.exit_code == EXIT_INPUT
     doc = _streams(js) + _streams(human)
     assert "PW_CANARY" not in doc

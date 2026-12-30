@@ -111,9 +111,11 @@ def test_the_scan_sees_both_shapes_in_a_scratch_module() -> None:
     assert violations({"scratch.py": clean}) == []
 
 
-# `NameOrFilesRefusal` is `decoy init`'s own carrier: it builds its text lambda inside the class.
-CARRIERS = {"TypedBadParameter", "ParameterRefusal", "NoSuchCommand", "NameOrFilesRefusal"}
-_BUILDS_ITS_OWN_TEXT = {"NoSuchCommand", "NameOrFilesRefusal"}
+# `NameOrFilesRefusal` and `OneFitFileRefusal` are `decoy init`'s own carriers: each builds its
+# text lambda inside the class.
+_INIT_CARRIERS = {"NameOrFilesRefusal", "OneFitFileRefusal"}
+CARRIERS = {"TypedBadParameter", "ParameterRefusal", "NoSuchCommand", *_INIT_CARRIERS}
+_BUILDS_ITS_OWN_TEXT = {"NoSuchCommand", *_INIT_CARRIERS}
 _PLAIN_USAGE = {"BadParameter", "UsageError", "BadOptionUsage", "MissingParameter"}
 
 
