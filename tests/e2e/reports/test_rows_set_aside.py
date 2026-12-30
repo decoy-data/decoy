@@ -382,3 +382,30 @@ def test_the_writer_refuses_a_count_that_is_no_row_count(rows: object) -> None:
 
     with pytest.raises(ValueError):
         quarantine_warning(["a"], "a", rows)  # type: ignore[arg-type]
+
+
+COUNTED = {"code": "rows_quarantined", "table": "t", "column": None, "count": 1}
+
+
+@pytest.mark.parametrize("delivers", [True, False], ids=["delivered", "nothing-delivered"])
+def test_the_run_result_counts_the_rows_among_its_warnings(
+    monkeypatch: pytest.MonkeyPatch, delivers: bool
+) -> None:
+    from unittest import mock
+
+    from decoy_engine.publication import LocalPointerStore
+
+    _project(monkeypatch, ONE_BAD, pointer=True)
+    args = ["run", "p", "--json", "--result", "r.json"]
+    if delivers:
+        result = runner.invoke(app, args)
+    else:
+        with mock.patch.object(LocalPointerStore, "replace_if", lambda *_a: "conflict"):
+            result = runner.invoke(app, args)
+
+    assert result.exit_code == (0 if delivers else 3), result.output
+    document = json.loads(result.stdout[result.stdout.index("{") :])
+    assert COUNTED in document["result"]["warnings"], document["result"]["warnings"]
+    assert COUNTED in json.loads(Path("r.json").read_text(encoding="utf-8"))["warnings"]
+    if not delivers:
+        assert document["code"] and document["quarantine"] == [{"table": "t", "rows": 1}]
