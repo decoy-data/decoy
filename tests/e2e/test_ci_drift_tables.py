@@ -218,7 +218,10 @@ _ROSE = "ci.drift_risk_score_rose"
 
 @pytest.mark.parametrize(
     ("names", "note"),
-    [(("one",), {"note_id": _ROSE}), (("one", "two"), {"note_id": _ROSE, "table": "#2"})],
+    [
+        (("one",), {"note_id": _ROSE, "check_id": "drift.d"}),
+        (("one", "two"), {"note_id": _ROSE, "check_id": "drift.d", "table": "#2"}),
+    ],
     ids=["one-table", "second-of-two"],
 )
 def test_a_higher_risk_score_alone_is_noted_and_does_not_fail(
@@ -239,7 +242,7 @@ def test_a_higher_risk_score_alone_is_noted_and_does_not_fail(
     assert _ROSE not in json.dumps(sarif)
     text = _check(repo, "markdown")[1]
     assert "risk score rose" in text
-    assert ("(table #2)" in text) == (len(names) > 1)
+    assert ("(drift.d, table #2)" if len(names) > 1 else "(drift.d)") in text
     assert "50" not in json.dumps(report["notes"])
 
 
@@ -248,3 +251,29 @@ def test_a_risk_score_that_does_not_rise_is_not_noted(repo: Path, new_score: flo
     _write_tables(repo, "base.json", {"one": 0.1}, {"one": 25.0})
     _write_tables(repo, "cur.json", {"one": 0.1}, {"one": new_score})
     assert _check(repo)[1]["notes"] == []
+
+
+@pytest.mark.parametrize("risen", [("a",), ("b",), ("a", "b")], ids=["first", "second", "both"])
+def test_each_check_keeps_its_own_risk_note(repo: Path, risen: tuple[str, ...]) -> None:
+    """The same table place rises in the first check, the second or both."""
+    scores = {"one": 0.1, "two": 0.1}
+    low = {"one": 25.0, "two": 25.0}
+    for check in ("a", "b"):
+        _write_tables(repo, f"{check}-base.json", scores, low)
+        new = {**low, "two": 50.0} if check in risen else low
+        _write_tables(repo, f"{check}-cur.json", scores, new)
+    pairs = "".join(
+        f"    - {{id: {c}, baseline: {c}-base.json, current: {c}-cur.json, blocking: true}}\n"
+        for c in ("a", "b")
+    )
+    write(repo, MANIFEST_NAME, ci_manifest(validation=False, extra_checks=f"  drift:\n{pairs}"))
+    code, report = _check(repo)
+    assert code == EXIT_OK, report
+    assert report["findings"] == []
+    assert report["notes"] == [
+        {"note_id": _ROSE, "check_id": f"drift.{c}", "table": "#2"} for c in risen
+    ]
+    assert _check(repo, "sarif")[1]["runs"][0]["results"] == []
+    text = _check(repo, "markdown")[1]
+    for check in ("a", "b"):
+        assert (f"(drift.{check}, table #2)" in text) == (check in risen)
