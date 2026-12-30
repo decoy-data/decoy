@@ -18,7 +18,9 @@ from decoy.ui.output import (
     emit_json,
     setup_output,
 )
-from decoy.ui.theme import code, success
+from decoy.ui.theme import code, success, warn
+
+_NO_EFFECT = "--format has no effect without --output; showing the terminal summary."
 
 _SHOW_EPILOG = """\
 Examples:
@@ -55,15 +57,15 @@ def _show(
         None,
         "--format",
         help=(
-            "Output format when --output is given: 'html' or 'markdown'. "
-            "Without --output, prints a terminal summary."
+            "Format of the --output report: 'html' (default) or 'markdown'. "
+            "Without --output it has no effect: a terminal summary is printed."
         ),
     ),
     out: Path | None = typer.Option(
         None,
         "--output",
         "-o",
-        help="Write the report to this file path (requires --format).",
+        help="Write the report to this file path: HTML, or what --format says.",
     ),
     json_: bool = typer.Option(False, "--json", help="Emit the evidence manifest as JSON."),
     quiet: bool = typer.Option(
@@ -76,12 +78,14 @@ def _show(
     Loads the evidence manifest at the given path and renders the UNION card
     (the former `report summarize` + `evidence show`): run metadata +
     manifest_hash integrity status, input/output fingerprint tables, masking
-    strategies, and row counts. With --format + --output it instead writes an
-    HTML or Markdown report (like `decoy report render`).
+    strategies, and row counts. With --output it instead writes an HTML or,
+    with --format markdown, a Markdown report (like `decoy report render`).
 
     Reads only the file it is given; never connects to a server or catalog.
     """
     state = setup_output(json_, quiet, verbose)
+    if format_ is not None and out is None and state.mode is not OutputMode.json:
+        state.err_console.print(warn("warning:"), _NO_EFFECT, markup=False, soft_wrap=True)
     manifest = _load_manifest(evidence_file, state, "report show")
     # The one display copy: JSON, the card and the written reports all print it.
     shown = evidence.display_manifest(manifest)

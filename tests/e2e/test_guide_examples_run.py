@@ -14,6 +14,7 @@ files that the earlier ones wrote.
 
 from __future__ import annotations
 
+import csv
 import json
 import os
 import re
@@ -344,6 +345,11 @@ def _vault_pipeline(folder: Path, columns: list[dict]) -> None:
     (folder / "customers.csv").write_text("id,code,contact,note,amount\n" + rows, "utf-8")
 
 
+def _rows(path: Path) -> list[list[str]]:
+    with path.open(encoding="utf-8", newline="") as handle:
+        return list(csv.reader(handle))
+
+
 def test_the_explain_vault_commands_run_as_printed(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -357,8 +363,7 @@ def test_the_explain_vault_commands_run_as_printed(
     ran = _follow(lines, monkeypatch)
     assert [line.split()[1] for line in ran] == ["run", "unmask", "report"]
     [recovered] = folder.rglob("*.unmasked.csv")
-    source = (folder / "customers.csv").read_text(encoding="utf-8")
-    assert recovered.read_text(encoding="utf-8").splitlines() == source.splitlines()
+    assert _rows(recovered) == _rows(folder / "customers.csv")
 
 
 def _vaulted_programs() -> list[tuple[str, str]]:
@@ -386,14 +391,19 @@ _CELLS = {
 def test_a_guide_program_with_a_vaulted_column_runs_with_a_vault(
     page: str, program: str, folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("DECOY_MASK_SECRET", uuid.uuid4().hex * 2)
     config = compile_text(program).config
+    ref = config.get("global_settings", {}).get("mask_secret_ref")
+    named = ref.removeprefix("env:") if ref else "DECOY_MASK_SECRET"
+    monkeypatch.setenv(named, uuid.uuid4().hex * 2)
     source = next(iter(config["sources"].values()))
     columns = _input_columns(config)
     row = [_CELLS.get(c, "text") for c in columns]
-    (folder / source["path"]).write_text(",".join(columns) + "\n" + ",".join(row) + "\n", "utf-8")
+    delimiter = source.get("delimiter", ",")
+    text = delimiter.join(columns) + "\n" + delimiter.join(row) + "\n"
+    (folder / source["path"]).write_text(text, encoding="utf-8")
     (folder / "p.decoy").write_text(program, encoding="utf-8")
-    argv = ["run", "p.decoy", "--vault", "v.bin", "--mask-secret", "env:DECOY_MASK_SECRET"]
+    argv = ["run", "p.decoy", "--vault", "v.bin"]
+    argv += [] if ref else ["--mask-secret", f"env:{named}"]
     result = CliRunner().invoke(app, argv)
     assert result.exit_code == 0, f"{page}:\n{result.output}"
 

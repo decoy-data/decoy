@@ -276,7 +276,7 @@ def prepare_preview(ctx: RunContext) -> None:
     ctx.gate_result = _native_gate.pre_execution_gate(
         intent=ctx.native_intent, chunked=False, any_generate=True, config_dict=ctx.config_dict
     )
-    ctx._res = _resources.resolve(max_memory=ctx.max_memory, threads=ctx.threads)
+    _resolve_resources(ctx)
 
 
 def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
@@ -520,7 +520,7 @@ def _stage_and_load(ctx: RunContext, admitted: AdmittedRun) -> None:
         ctx.state.err_console.print(warn("warning:"), Text(ctx.gate_result.warn_message))
 
     _require_local_io_endpoints(ctx.config_dict)
-    ctx._res = _resources.resolve(max_memory=ctx.max_memory, threads=ctx.threads)
+    _resolve_resources(ctx)
     ctx._resources_record = ctx._res.record()
     prepared = check_before_read(ctx.config_dict, ctx.config.parent, chunked=ctx.chunked)
     run_pre_scan(ctx)  # after every refusal that reads no row, before the source load
@@ -539,3 +539,15 @@ def _stage_and_load(ctx: RunContext, admitted: AdmittedRun) -> None:
         from decoy_engine import vault_writer_for_config
 
         ctx.vault_writer = vault_writer_for_config(ctx.config_dict, **_key_kwargs)
+
+
+def _resolve_resources(ctx: RunContext) -> None:
+    """The run's memory and threads, and a warning for each settings.json key nothing reads."""
+    ctx._res = _resources.resolve(max_memory=ctx.max_memory, threads=ctx.threads)
+    for section, key in _resources.unread_keys()[:10]:
+        shown = str(name_text(key))  # the name only, under the display rule; never a value
+        name = shown if section is None else f"{section}.{shown}"
+        ctx.add_cli_warning(
+            "settings_key_unknown",
+            f"settings.json: Decoy does not read the key {name}, so it has no effect.",
+        )

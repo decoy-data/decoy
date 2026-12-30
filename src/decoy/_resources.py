@@ -327,6 +327,25 @@ def read_fit_max_rows(path: Path | None = None) -> int:
     return value
 
 
+def unread_keys(path: Path | None = None) -> list[tuple[str | None, str]]:
+    """Every (section, key) of settings.json that nothing reads; section None at the top level.
+
+    Empty when the file is missing or cannot be used: whoever reads a key from it says so.
+    """
+    try:
+        data = load_document(path) or {}
+    except ResourceError:
+        return []
+    read = {"resources": set(_STORED), "fit": {"max_rows"}}
+    found: list[tuple[str | None, str]] = []
+    for name, value in data.items():
+        if name in read:
+            found += [(name, key) for key in value if key not in read[name]]
+        elif name != "schema_version":
+            found.append((None, name))
+    return found
+
+
 def _auto_memory() -> int:
     ok = True
     try:
