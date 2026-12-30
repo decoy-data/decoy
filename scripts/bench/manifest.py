@@ -1,0 +1,155 @@
+"""Write the campaign manifest of the small set, and print the run commands in order.
+
+    python -m scripts.bench.manifest --campaign c1 --candidate candidate.json --out manifest.json
+
+The cells are `scenarios.SMALL_SET` on `SMALL_SET_CLASSES`, plus MASK-REPEAT for each class. The
+fixtures are written (or found) here, so their digests come from the files the runs read. Each
+linked size needs its `calibrate.py` record first. The manifest is written once, checked by the
+reader the runs use, and an existing file is never replaced: it is frozen before the first run.
+
+Run it on the machine that runs the campaign. Commit the file before any timed run.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import socket
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+from packaging_tools import candidate as cand
+from scripts.bench import _release, calibrate, fixtures, scenarios
+from scripts.bench.run import DEFAULT_FIXTURES, DEFAULT_RECORDS
+from scripts.qa import io as qa_io
+
+Cell = tuple[str, str, str]  # scenario, size, class
+REPEAT = ("MASK-REPEAT", "1M")
+
+
+class Unready(Exception):
+    """The manifest cannot be written yet. The text says what is missing."""
+
+
+def cells_in_run_order() -> list[Cell]:
+    """The required jobs first, then the optional ones, then the repeat, each class by class."""
+    jobs = sorted(scenarios.SMALL_SET, key=lambda job: job in scenarios.OPTIONAL_JOBS)
+    cells = [
+        (s, z, c)
+        for c in scenarios.SMALL_SET_CLASSES
+        for s, z in jobs
+        if (s, z) not in scenarios.OPTIONAL_JOBS
+    ]
+    cells += [
+        (s, z, c)
+        for c in scenarios.SMALL_SET_CLASSES
+        for s, z in jobs
+        if (s, z) in scenarios.OPTIONAL_JOBS
+    ]
+    return cells + [(*REPEAT, c) for c in scenarios.SMALL_SET_CLASSES]
+
+
+def _fixture_digests(cells: Sequence[Cell], root: Path) -> dict[str, dict[str, str]]:
+    """The digest of every fixture file a cell reads, by size. The fixtures are written here."""
+    digests: dict[str, dict[str, str]] = {}
+    for tables, size in sorted({(scenarios.SCENARIOS[s].tables, z) for s, z, _ in cells}):
+        if not tables:
+            continue
+        folder = fixtures.write_fixture(root, tables, scenarios.SIZES[size])
+        for entry in fixtures.describe_inputs(folder, tables):
+            known = digests.setdefault(size, {}).setdefault(entry["file"], entry["sha256"])
+            if known != entry["sha256"]:
+                raise Unready(f"two fixtures of size {size} differ in {entry['file']}")
+    return digests
+
+
+def _subset_references(
+    cells: Sequence[Cell], records: Path, campaign: str, host: str
+) -> dict[str, str]:
+    references = {}
+    for size in sorted({z for s, z, _ in cells if s == calibrate.SCENARIO}):
+        record = calibrate.record_path(records, campaign, size, host)
+        try:
+            references[size] = json.loads(record.read_text())["digest"]
+        except (OSError, ValueError, KeyError):
+            raise Unready(
+                f"no calibration record for size {size}; run first: "
+                f"python -m scripts.bench.calibrate --decoy <launcher> --size {size} "
+                f"--class {scenarios.SMALL_SET_CLASSES[0]} --campaign {campaign} --host {host}"
+            ) from None
+    return references
+
+
+def build(
+    campaign: str, candidate: dict[str, str], *, host: str, fixture_root: Path, records: Path
+) -> dict:
+    """The manifest as a dict."""
+    cells = cells_in_run_order()
+    references = _subset_references(cells, records, campaign, host)  # first: fixtures take long
+    return {
+        "schema": 1,
+        "campaign": campaign,
+        "candidate": candidate,
+        **_release.frozen_values(),
+        "cells": [{"scenario": s, "size": z, "class": c, "host": host} for s, z, c in cells],
+        "fixture_sha256": _fixture_digests(cells, fixture_root),
+        "subset_references": references,
+    }
+
+
+def run_command(cell: Cell, manifest: Path, candidate: Path) -> str:
+    """One release attempt in its own capped scope. `taskset` sets the CPUs, because a user scope
+    on the measurement host has no cpuset controller and ignores `AllowedCPUs`."""
+    scenario, size, cls = cell
+    machine = scenarios.CLASSES[cls]
+    return (
+        f"systemd-run --user --scope -p MemoryMax={machine.nominal_bytes // 2**30}G "
+        f"-p MemorySwapMax=0 taskset -c 0-{machine.cpus - 1} "
+        f"python -m scripts.bench.run --manifest {manifest} --dist DIST "
+        f"--candidate {candidate} --pubkey PUBKEY --target linux-x86_64 "
+        f"--cell {scenario}/{size} --class {cls}"
+    )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="scripts.bench.manifest", description=__doc__)
+    parser.add_argument("--campaign", required=True)
+    parser.add_argument("--candidate", required=True, type=Path, help="candidate.json")
+    parser.add_argument("--out", required=True, type=Path, help="the manifest to write")
+    parser.add_argument("--host", default=socket.gethostname(), help="default: this machine")
+    parser.add_argument("--records", type=Path, default=DEFAULT_RECORDS)
+    parser.add_argument("--fixtures", type=Path, default=DEFAULT_FIXTURES)
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.out.exists():
+        return _stop("refused: the manifest exists and is never replaced")
+    try:
+        record = cand.read_candidate(args.candidate)
+        doc = build(
+            args.campaign, record, host=args.host,
+            fixture_root=args.fixtures, records=args.records,
+        )  # fmt: skip
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        qa_io.publish_private_once(args.out, (json.dumps(doc, indent=2) + "\n").encode())
+        _release.read_manifest(args.out)
+    except Unready as why:
+        return _stop(f"refused: {why}")
+    except _release.ManifestRefused as refusal:
+        args.out.unlink()
+        return _stop(f"refused: {refusal}")
+    for cell in cells_in_run_order():
+        print(run_command(cell, args.out, args.candidate))
+    return 0
+
+
+def _stop(message: str) -> int:
+    print(message, file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
