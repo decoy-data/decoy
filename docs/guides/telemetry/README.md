@@ -47,8 +47,9 @@ A failed `decoy.run` span carries the reason of the run in `decoy.reason`, as
 `decoy.unregistered_reason`.
 
 `decoy.outcome` describes the pipeline run, not the process exit code. A run can export
-`success` and still exit non-zero if a later step, such as writing evidence or enforcing
-post-validation, fails.
+`success` and still exit non-zero if a later step, such as enforcing post-validation, fails.
+A notification (`--notify`) also describes the end of the pipeline: if stdout cannot be written
+afterwards, the process can still exit 3.
 
 The resource carries `service.name=decoy-cli` and the CLI version. Nothing else is sent: no
 table, column or file name, no path, no connection string, no cell value, no error text. A

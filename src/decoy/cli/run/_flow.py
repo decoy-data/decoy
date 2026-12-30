@@ -149,6 +149,13 @@ def _bind_pipeline(ctx: RunContext) -> None:
     ctx.only_member = ref.only_member
 
 
+def _close_trace(ctx: RunContext, error: BaseException | None = None) -> None:
+    """End the root span, as failed when `error` is given. The first call decides."""
+    close, ctx.close_trace = ctx.close_trace, None
+    if close is not None:
+        close(ok=error is None, error=error)
+
+
 def execute(ctx: RunContext) -> None:
     """Run the phases in order, and give every end of the run its document.
 
@@ -167,11 +174,13 @@ def execute(ctx: RunContext) -> None:
     try:
         _phases(ctx)
     except RunRefusal as refusal:
+        _close_trace(ctx, refusal)
         _errors.refused(ctx, refusal)
     except KeyboardInterrupt:
         stop_signals.report_last(partial(_errors.interrupted, ctx))
         raise
     finally:
+        _close_trace(ctx)  # a success, once its records are written; else already closed
         with stop_signals.deferred():
             _deliver.release_target(ctx)
         stop_signals.report_last(partial(_deliver.show_cleanup, ctx))  # stderr may block
@@ -238,6 +247,7 @@ def _phases(ctx: RunContext) -> None:
         # F30: refuse a bad telemetry setting before any work.
         _otel = _start_telemetry(ctx.otel_endpoint, ctx.state)
         _trace = _begin_trace(_otel)
+        ctx.close_trace = partial(_end_trace, _otel, _trace, ctx=ctx)
         # One sink for the engine; the display is one consumer of it (a job log joins in L5b).
         ctx.progress = _progress.build()
         ctx.progress.add(_result.collect(ctx))
@@ -302,9 +312,9 @@ def _phases(ctx: RunContext) -> None:
                 ctx.layout.abandon()
             if not finished:
                 _sample.discard_scratch(ctx)
-        # Last, so a Ctrl-C during the bounded flush cannot skip the cleanup above. The exit
-        # code is decided by now (`fail` raised its typer.Exit above).
-        _end_trace(_otel, _trace, ok=finished, ctx=ctx, error=_failure)
+        # A failed run is over. One that finished still writes records, which can fail.
+        if not finished:
+            _close_trace(ctx, _failure)
 
     ctx.elapsed = time.perf_counter() - ctx.started
 

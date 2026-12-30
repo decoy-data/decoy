@@ -1,4 +1,5 @@
-"""The language's code table and the codes whose problem text may be shown as written.
+"""The language's code table, the codes whose problem text may be shown as written, and what a
+notification says when Decoy itself did not deliver it.
 
 A neutral module with no imports, below both `decoy.lang` (which owns each message) and the
 CLI's `gate.problem_text` (which must not load the compiler for a YAML file). `lang/_codes.py`
@@ -94,3 +95,31 @@ def checked_text_codes() -> frozenset[str]:
 def is_checked_text_code(code: str) -> bool:
     """True when `code` may show its own text."""
     return code in _LOADER_CODES or (code in CODES and code != ENGINE_PROSE_CODE)
+
+
+# Each pair is a code and the sentence of stderr, spelled here only: `decoy.notify` sends both
+# and the CLI registers the codes as warnings.
+NOTIFY_NEEDS_ENCRYPTION = (
+    "notify_password_needs_encryption",
+    "the mail server offers no encrypted connection, so the password was not sent "
+    "and no mail was sent",
+)
+NOTIFY_BAD_CERTIFICATE = (
+    "notify_certificate_refused",
+    "the mail server's certificate could not be checked, so the password was not sent "
+    "and no mail was sent",
+)
+NOTIFY_TLS_FAILED = (
+    "notify_tls_failed",
+    "the encrypted connection to the mail server failed, so no mail was sent",
+)
+NOTIFY_REDIRECTED = (
+    "notify_redirect_not_followed",
+    "the server answered with a redirect, which is not followed",
+)
+NOTIFY_REASONS = (
+    NOTIFY_NEEDS_ENCRYPTION,
+    NOTIFY_BAD_CERTIFICATE,
+    NOTIFY_TLS_FAILED,
+    NOTIFY_REDIRECTED,
+)

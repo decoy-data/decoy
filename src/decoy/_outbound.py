@@ -16,12 +16,15 @@ webhook, `http:` for an installer download).
 The URL is read once: the scheme that is checked is the scheme urllib dispatches on. A refusal
 names the purpose and a well-known scheme only, never the URL, its credentials or its query,
 and is raised outside any `except`, so no exception context carries the value.
+
+The SMTP channel of `decoy.notify` opens its own connection; `tls_context` is its TLS.
 """
 
 from __future__ import annotations
 
 import ipaddress
 import re
+import ssl
 import urllib.request
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -162,6 +165,31 @@ def _is_loopback(host: str) -> bool:
     if addr.version == 4:
         return addr in ipaddress.ip_network("127.0.0.0/8")
     return addr == ipaddress.IPv6Address("::1")
+
+
+class TlsStepFailed(Exception):
+    """TLS was being set up and it failed, for another reason than the certificate."""
+
+
+def tls_context(*, verify: bool) -> ssl.SSLContext:
+    """A client context whose handshake, after STARTTLS or from the first byte, says that the
+    TLS step is what failed: a reset or a timeout there looks like any other one outside it."""
+    context = ssl.create_default_context()
+    if not verify:  # nothing secret is sent: checked no more than `smtplib` does by itself
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+    handshake = context.wrap_socket
+
+    def wrap(*args: Any, **kwargs: Any) -> ssl.SSLSocket:
+        try:
+            return handshake(*args, **kwargs)
+        except ssl.SSLCertVerificationError:
+            raise
+        except OSError:
+            raise TlsStepFailed from None
+
+    context.wrap_socket = wrap  # type: ignore[method-assign]
+    return context
 
 
 OtelFault = Literal["not_url", "scheme_host", "credentials", "query", "cleartext_headers"]

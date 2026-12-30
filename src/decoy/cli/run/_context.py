@@ -6,7 +6,7 @@ a field keeps the name of the local it replaced, leading underscore included. Sl
 misspelled field raise `AttributeError` instead of quietly adding an attribute.
 """
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import Enum
@@ -24,6 +24,7 @@ from decoy._safe_messages import (
     message_of,
     token_text,
 )
+from decoy._text_codes import NOTIFY_REASONS
 from decoy.cli.gate import GateFinding
 from decoy.cli.io import (
     DuckDBFlag,
@@ -50,15 +51,10 @@ DEFAULT_CHUNK_SIZE = 100_000
 
 # The `code` of each warning the CLI raises itself. Closed, so `--json` has one list; the
 # engine codes `add_cli_warning` also takes are read there, lazily, to keep startup light.
-CLI_WARNING_CODES: frozenset[str] = frozenset(
+CLI_WARNING_CODES: frozenset[str] = frozenset(code for code, _ in NOTIFY_REASONS) | frozenset(
     {
         "chunked_key_check_not_run",
         "delivery_cleanup_incomplete",
-        # What Decoy itself did not send (`decoy.notify`).
-        "notify_certificate_refused",
-        "notify_password_needs_encryption",
-        "notify_redirect_not_followed",
-        "notify_tls_failed",
         "post_scan_report_write_failed",
         "run_result_build_failed",
         "run_result_write_failed",
@@ -408,6 +404,7 @@ class RunContext:
     elapsed: float = field(init=False)
     notify_results: list[dict] = field(init=False)
     reason: tuple[str, str] | None = field(init=False, default=None)  # see `resolve_reason`
+    close_trace: Callable[..., None] | None = field(init=False, default=None)  # see `execute`
 
     def __post_init__(self) -> None:
         self._duckdb = tuple(_duckdb_flag(value) for value in self.duckdb_source)

@@ -103,6 +103,14 @@ Examples:
     _USER/_PASS/_FROM. Nothing is persisted to .decoy/workspace.json.
     With _USER and _PASS the mail server must offer TLS (STARTTLS, or port
     465) with a certificate this computer trusts.
+    A message describes how the pipeline ended. If stdout cannot be written
+    afterwards, the process can still exit 3.
+    When Decoy does not deliver, stderr says why, and --json and the run
+    result hold one of these codes:
+      notify_password_needs_encryption  no TLS offered; password not sent
+      notify_certificate_refused        the certificate could not be checked
+      notify_tls_failed                 setting up TLS failed
+      notify_redirect_not_followed      the server answered with a redirect
 
   decoy run pipeline.yaml --notify slack:https://hooks.slack.com/services/x --notify-on failure
     Only notify on a failed run.

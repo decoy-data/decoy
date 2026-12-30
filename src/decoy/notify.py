@@ -48,6 +48,13 @@ from decoy_engine.safe_output import SafeRecordFilter, SafeText, scan_locator
 
 from decoy import _outbound
 from decoy._safe_messages import checked, render, store_text, token_text
+from decoy._text_codes import (
+    NOTIFY_BAD_CERTIFICATE,
+    NOTIFY_NEEDS_ENCRYPTION,
+    NOTIFY_REASONS,
+    NOTIFY_REDIRECTED,
+    NOTIFY_TLS_FAILED,
+)
 from decoy.safe_url import safe_url_parts
 
 logger = logging.getLogger(__name__)
@@ -70,24 +77,12 @@ _WEBHOOK_MAX_BACKOFF_SECS: float = 16.0
 # The port whose connection is TLS from the first byte (RFC 8314); any other starts plain.
 _IMPLICIT_TLS_PORT: int = 465
 
-# What a channel says when Decoy itself decided not to deliver, and the code `--json` and the
-# run result carry for it.
-_NEEDS_ENCRYPTION = (
-    "the mail server offers no encrypted connection, so the password was not sent "
-    "and no mail was sent"
-)
-_BAD_CERTIFICATE = (
-    "the mail server's certificate could not be checked, so the password was not sent "
-    "and no mail was sent"
-)
-_TLS_FAILED = "the encrypted connection to the mail server failed, so no mail was sent"
-_REDIRECTED = "the server answered with a redirect, which is not followed"
-_REASON_CODES: dict[str, str] = {
-    _NEEDS_ENCRYPTION: "notify_password_needs_encryption",
-    _BAD_CERTIFICATE: "notify_certificate_refused",
-    _TLS_FAILED: "notify_tls_failed",
-    _REDIRECTED: "notify_redirect_not_followed",
-}
+# What a channel says when Decoy itself decided not to deliver, and by sentence its code.
+_NEEDS_ENCRYPTION = NOTIFY_NEEDS_ENCRYPTION[1]
+_BAD_CERTIFICATE = NOTIFY_BAD_CERTIFICATE[1]
+_TLS_FAILED = NOTIFY_TLS_FAILED[1]
+_REDIRECTED = NOTIFY_REDIRECTED[1]
+_REASON_CODES: dict[str, str] = {text: code for code, text in NOTIFY_REASONS}
 _UNENCRYPTED = "sent over an unencrypted connection"
 
 # How to give each kind its secret, for the refusal of a secret in the address.
@@ -438,7 +433,7 @@ def _mail_message(to_addr: str, from_addr: str, event: dict[str, Any]) -> MIMETe
     return msg
 
 
-def _start_tls(server, context: ssl.SSLContext | None) -> tuple[bool, str | None]:
+def _start_tls(server, context: ssl.SSLContext) -> tuple[bool, str | None]:
     """Switch `server` to TLS where it offers STARTTLS. Whether the connection is now
     encrypted, and why no mail may go if the server offered TLS and it failed."""
     server.ehlo()
@@ -448,7 +443,7 @@ def _start_tls(server, context: ssl.SSLContext | None) -> tuple[bool, str | None
         server.starttls(context=context)  # raises unless the server switched to TLS
     except ssl.SSLCertVerificationError:
         return False, _BAD_CERTIFICATE
-    except OSError:  # an SMTP refusal of STARTTLS is one too
+    except (OSError, _outbound.TlsStepFailed):  # an SMTP refusal of STARTTLS is an OSError
         return False, _TLS_FAILED
     server.ehlo()
     return True, None
@@ -482,8 +477,7 @@ def send_email(
     # Decided before the connection closes, so a bad goodbye cannot replace it.
     refusal: str | None = None
     try:
-        # `smtplib` checks no certificate unless it is handed a context.
-        context = ssl.create_default_context() if login else None
+        context = _outbound.tls_context(verify=login is not None)  # checked where a password goes
         connection = (
             smtplib.SMTP_SSL(smtp.host, smtp.port, timeout=10, context=context)
             if implicit
@@ -497,9 +491,9 @@ def send_email(
                 if login:
                     server.login(*login)
                 server.send_message(msg)
-    except ssl.SSLError as exc:
-        certificate = isinstance(exc, ssl.SSLCertVerificationError)
-        refusal = _BAD_CERTIFICATE if certificate else _TLS_FAILED
+    except (ssl.SSLCertVerificationError, _outbound.TlsStepFailed) as exc:
+        untrusted = isinstance(exc, ssl.SSLCertVerificationError)
+        refusal = _BAD_CERTIFICATE if untrusted else _TLS_FAILED
     except Exception as exc:
         if refusal is None:
             logger.warning("SMTP send failed: %s", type(exc).__name__)
