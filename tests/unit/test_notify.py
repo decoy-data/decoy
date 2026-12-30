@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import ssl
 import urllib.error
 from datetime import datetime, timezone
 from unittest import mock
@@ -437,8 +438,8 @@ def test_send_email_sends_via_smtp_with_starttls_when_supported():
         def has_extn(self, name):
             return name.lower() == "starttls"
 
-        def starttls(self):
-            sent["starttls"] = True
+        def starttls(self, context=None):
+            sent["starttls"] = context.verify_mode
 
         def login(self, user, password):
             sent["login"] = (user, password)
@@ -460,7 +461,7 @@ def test_send_email_sends_via_smtp_with_starttls_when_supported():
         delivered, _detail = send_email("ops@example.com", event, smtp=smtp_cfg)
 
     assert delivered is True
-    assert sent["starttls"] is True
+    assert sent["starttls"] is ssl.CERT_REQUIRED
     assert sent["login"] == ("u", "p")
     assert sent["message"]["To"] == "ops@example.com"
 
@@ -487,7 +488,7 @@ def test_send_email_skips_starttls_when_server_does_not_support_it():
         def has_extn(self, name):
             return False  # no STARTTLS advertised
 
-        def starttls(self):
+        def starttls(self, context=None):
             raise AssertionError("starttls must NOT be called when unsupported")
 
         def send_message(self, msg):

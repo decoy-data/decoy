@@ -48,6 +48,7 @@ import hmac
 import json
 import logging
 import smtplib
+import ssl
 import time
 import urllib.error
 import uuid
@@ -56,7 +57,7 @@ from datetime import datetime, timezone
 from email.mime.text import MIMEText
 from typing import Any, Callable, Literal
 
-from decoy_engine.safe_output import SafeRecordFilter, SafeText
+from decoy_engine.safe_output import SafeRecordFilter, SafeText, scan_locator
 
 from decoy import _outbound
 from decoy._safe_messages import checked, render, store_text, token_text
@@ -78,6 +79,34 @@ _VALID_CHANNEL_KINDS: frozenset[str] = frozenset({"webhook", "slack", "email"})
 _WEBHOOK_MAX_RETRIES: int = 3
 _WEBHOOK_BACKOFF_BASE_SECS: float = 1.0
 _WEBHOOK_MAX_BACKOFF_SECS: float = 16.0
+
+# The port whose connection is TLS from the first byte (RFC 8314); any other starts plain.
+_IMPLICIT_TLS_PORT: int = 465
+
+# What a channel says when Decoy itself decided not to deliver, and the code `--json` and the
+# run result carry for it.
+_NEEDS_ENCRYPTION = (
+    "the mail server offers no encrypted connection, so the password was not sent "
+    "and no mail was sent"
+)
+_BAD_CERTIFICATE = (
+    "the mail server's certificate could not be checked, so the password was not sent "
+    "and no mail was sent"
+)
+_REDIRECTED = "the server answered with a redirect, which is not followed"
+_REASON_CODES: dict[str, str] = {
+    _NEEDS_ENCRYPTION: "notify_password_needs_encryption",
+    _BAD_CERTIFICATE: "notify_certificate_refused",
+    _REDIRECTED: "notify_redirect_not_followed",
+}
+_UNENCRYPTED = "sent over an unencrypted connection"
+
+# How to give each kind its secret, for the refusal of a secret in the address.
+_SECRET_HINTS: dict[str, str] = {
+    "webhook": "To let the receiver check the sender, set DECOY_NOTIFY_WEBHOOK_SECRET: "
+    "Decoy signs each body with it.",
+    "slack": "Give the incoming webhook URL as Slack shows it: its token is in the path.",
+}
 
 
 class NotifySpecError(ValueError):
@@ -112,6 +141,7 @@ class NotifyResult:
     target_host: str  # host/domain only, no port -- never the full URL or address
     delivered: bool
     detail: str | None = None  # short, non-secret diagnostic
+    reason: str | None = None  # a fixed code, when Decoy itself decided not to deliver
 
 
 @dataclass(frozen=True)
@@ -176,7 +206,26 @@ def parse_notify_spec(spec: str) -> NotifyChannel:
                 ),
                 code="notify_url_scheme_refused",
             )
+        if _secret_in_address(target):
+            raise NotifySpecError(
+                SafeText.literal_template(
+                    "--notify {kind}: the URL holds a user name or password, or a host that "
+                    "cannot be read. Give the URL without it. {hint}",
+                    texts={
+                        "kind": token_text(kind),
+                        "hint": SafeText.const(_SECRET_HINTS[kind]),
+                    },
+                ),
+                code="notify_url_credentials_refused",
+            )
     return NotifyChannel(kind=kind, target=target)  # type: ignore[arg-type]
+
+
+def _secret_in_address(url: str) -> bool:
+    """Whether the part of `url` before its query holds a credential, by the engine's one reading
+    of a locator. A token in the path or the query is how a webhook is meant to be given."""
+    scan = scan_locator(url.partition("?")[0].partition("#")[0])
+    return scan.carries_credentials or scan.published is None
 
 
 def should_notify(notify_on: str, status: RunStatus) -> bool:
@@ -218,12 +267,10 @@ def build_run_event(
     source or output cell values, never a secret. `error_summary`, when
     given, is folded VERBATIM into the outbound `detail` string, exactly
     like the platform's `make_job_failed_event` (`dispatcher.py:101-126`).
-    Because `detail` is POSTed to third-party channels, the caller MUST
-    pass an already-redacted, non-PII summary here (e.g. the exception
-    TYPE name), NOT a raw engine error string -- engine exceptions can
-    quote source-row cell values verbatim. `decoy run`'s failure path
-    passes `label_of(exc)`, never the raw error, for this reason: the raw
-    error can quote data.
+    Because `detail` is POSTed to third-party channels, the caller passes a
+    reason code, never a raw engine error string: engine exceptions can
+    quote source-row cell values verbatim. `config_path` is sent as it is,
+    so the caller passes a name that holds no folder of this computer.
     """
     if occurred_at is None:
         occurred_at = datetime.now(timezone.utc)
@@ -314,6 +361,8 @@ def send_webhook(
             logger.warning("webhook refused: %s", exc.code)
             return False, exc.code
         except urllib.error.URLError as exc:
+            if _is_redirect(exc):
+                return False, _REDIRECTED
             logger.warning(
                 "webhook unreachable (attempt %d/%d): %s",
                 attempt + 1,
@@ -324,6 +373,11 @@ def send_webhook(
             delay = min(_WEBHOOK_BACKOFF_BASE_SECS * (2**attempt), _WEBHOOK_MAX_BACKOFF_SECS)
             _sleep(delay)
     return False, "delivery failed after retries"
+
+
+def _is_redirect(exc: urllib.error.URLError) -> bool:
+    """A 3xx answer. The request is not sent again, to the new address or the old one."""
+    return isinstance(exc, urllib.error.HTTPError) and 300 <= exc.code < 400
 
 
 def send_slack(url: str, event: dict[str, Any]) -> tuple[bool, str | None]:
@@ -366,6 +420,8 @@ def send_slack(url: str, event: dict[str, Any]) -> tuple[bool, str | None]:
         logger.warning("slack webhook refused: %s", exc.code)
         return False, exc.code
     except urllib.error.URLError as exc:
+        if _is_redirect(exc):
+            return False, _REDIRECTED
         logger.warning("slack webhook unreachable: %s", type(exc).__name__)
         return False, "unreachable"
 
@@ -378,19 +434,17 @@ def send_email(
 ) -> tuple[bool, str | None]:
     """Send a plain-text email via stdlib smtplib.
 
-    A fresh implementation (best-effort STARTTLS + optional login), NOT a
+    A fresh implementation (TLS where offered + optional login), NOT a
     port of the platform's broken `_send_email` call site (see module
     docstring). Mirrors `api/auth/email.py`'s send pattern, which is
     correct in isolation. Returns (delivered, detail); "email not
     configured" is a best-effort failure, not a run failure (D3).
 
-    STARTTLS is opportunistic: it is negotiated only when the server
-    advertises the `STARTTLS` extension (checked via `has_extn` after
-    EHLO). This keeps the channel working against local dry-run catchers
-    (`python -m smtpd`, MailHog) and other relays that do not offer
-    STARTTLS, instead of failing unconditionally on `server.starttls()`.
-    Implicit-TLS (port 465) relays are out of scope for v1; use a
-    STARTTLS-capable submission port (587) for encrypted delivery.
+    Port 465 is TLS from the start; any other port uses STARTTLS when the
+    server advertises it. A password is sent only over TLS with a checked
+    certificate. Without a user name and password nothing secret is sent, so
+    the mail goes out with or without TLS, and no certificate is checked; a
+    mail that went out unencrypted says so in the returned detail.
     """
     if smtp is not None and smtp.problem is not None:
         return False, smtp.problem
@@ -413,16 +467,33 @@ def send_email(
     msg["From"] = smtp.from_addr
     msg["To"] = to_addr
 
+    login = (smtp.user, smtp.password) if smtp.user and smtp.password else None
+    implicit = smtp.port == _IMPLICIT_TLS_PORT
     try:
-        with smtplib.SMTP(smtp.host, smtp.port, timeout=10) as server:
-            server.ehlo()
-            if server.has_extn("starttls"):
-                server.starttls()
+        # `smtplib` checks no certificate unless it is handed a context.
+        context = ssl.create_default_context() if login else None
+        connection = (
+            smtplib.SMTP_SSL(smtp.host, smtp.port, timeout=10, context=context)
+            if implicit
+            else smtplib.SMTP(smtp.host, smtp.port, timeout=10)
+        )
+        with connection as server:
+            encrypted = implicit
+            if not implicit:
                 server.ehlo()
-            if smtp.user and smtp.password:
-                server.login(smtp.user, smtp.password)
+                if server.has_extn("starttls"):
+                    server.starttls(context=context)  # raises unless the server switched to TLS
+                    server.ehlo()
+                    encrypted = True
+            if login:
+                if not encrypted:
+                    return False, _NEEDS_ENCRYPTION
+                server.login(*login)
             server.send_message(msg)
-        return True, None
+        return True, None if encrypted else _UNENCRYPTED
+    except ssl.SSLCertVerificationError:
+        logger.warning("SMTP certificate check failed")
+        return False, _BAD_CERTIFICATE
     except Exception as exc:
         logger.warning("SMTP send failed: %s", type(exc).__name__)
         return False, "smtp send failed"
@@ -462,7 +533,13 @@ def dispatch(
             logger.warning("notify channel %s failed: %s", ch.kind, type(exc).__name__)
             delivered, detail = False, "unexpected error"
         results.append(
-            NotifyResult(kind=ch.kind, target_host=host, delivered=delivered, detail=detail)
+            NotifyResult(
+                kind=ch.kind,
+                target_host=host,
+                delivered=delivered,
+                detail=detail,
+                reason=None if delivered else _REASON_CODES.get(detail or ""),
+            )
         )
     return results
 

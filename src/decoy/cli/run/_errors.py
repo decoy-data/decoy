@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, NoReturn, cast
 
 import typer
@@ -11,7 +10,6 @@ from decoy import _mask_secret_guidance, _native_gate
 from decoy._safe_messages import (
     FallbackText,
     fallback_text,
-    label_of,
     message_of,
     store_text,
     token_text,
@@ -48,7 +46,7 @@ from decoy.cli.run._error_text import (
     safe_error_text,
     typed,
 )
-from decoy.cli.run._notify import _dispatch_run_notifications
+from decoy.cli.run._notify import notify_failure
 from decoy.cli.run._outputs import failure_output_members
 from decoy.cli.run._pre_scan import block_written, pre_scan_record
 from decoy.cli.run._value_free import is_out_of_memory, value_free_error
@@ -200,6 +198,8 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     verdict = _exit_codes.is_blocking_verdict(exc)
     # Chosen on error entry, before the blocked-report handling below and before any output.
     disclosure = select_disclosure(failed=True, blocking_failed=verdict)
+    # Sent before the document is built, so the document can say what was not delivered.
+    ctx.notify_results = notify_failure(ctx, engine_exc, disclosure)
     document = _result.build(
         ctx,
         disclosure=disclosure,
@@ -236,25 +236,6 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         error_text = secret_refusal_text(
             exc, _mask_secret_guidance.RUN, getattr(ctx, "config_dict", None)
         )
-
-    # PII egress guard: the raw engine error
-    # can quote source-row cell values verbatim (see the comment above),
-    # so it MUST NOT ride into an outbound notification, which is POSTed
-    # to a third-party webhook / Slack / email. Only the exception TYPE
-    # name goes on the wire. Redaction by construction, mirroring the
-    # platform's facts-only alert rule (dispatcher.py:137-142).
-    ctx.notify_results = _dispatch_run_notifications(
-        ctx.notify_channels,
-        notify_on=ctx.notify_on.value,
-        status="failure",
-        disclosure=disclosure,
-        config_path=None,
-        row_count=None,
-        started_at=ctx._run_started_at,
-        finished_at=datetime.now(timezone.utc),
-        error_summary=label_of(exc),
-        state=ctx.state,
-    )
 
     # A preview shrinks the tables; a bound it can no longer meet is fixed by a larger --rows.
     raise_rows_hint = (

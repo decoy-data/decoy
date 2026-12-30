@@ -233,7 +233,7 @@ def _phases(ctx: RunContext) -> None:
 
     finished = False
     plan = None
-    _otel = _trace = _failed_with = None
+    _otel = _trace = _failure = None
     try:
         # F30: refuse a bad telemetry setting before any work.
         _otel = _start_telemetry(ctx.otel_endpoint, ctx.state)
@@ -280,6 +280,7 @@ def _phases(ctx: RunContext) -> None:
                 _execute.execute_preview(ctx)
         finished = True
     except Exception as exc:
+        _failure = exc
         if ctx.sample is None and ctx._sink is not None and ctx._sink.settled():
             # Delivered before this error, whatever it is (a teardown fault, a late writer, an
             # exit raised on the way out): the run stays delivered, with one cleanup warning, and
@@ -291,7 +292,6 @@ def _phases(ctx: RunContext) -> None:
             # `execute` with the envelope; `finally` still cleans up.
             raise
         else:
-            _failed_with = type(exc).__name__
             # Before the failure document is built, so it names nothing the folder held.
             _sample.discard_scratch(ctx)
             _errors.fail(ctx, exc)
@@ -304,7 +304,7 @@ def _phases(ctx: RunContext) -> None:
                 _sample.discard_scratch(ctx)
         # Last, so a Ctrl-C during the bounded flush cannot skip the cleanup above. The exit
         # code is decided by now (`fail` raised its typer.Exit above).
-        _end_trace(_otel, _trace, ok=finished, error_class=_failed_with)
+        _end_trace(_otel, _trace, ok=finished, error=_failure)
 
     ctx.elapsed = time.perf_counter() - ctx.started
 

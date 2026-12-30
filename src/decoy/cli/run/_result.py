@@ -36,6 +36,7 @@ from decoy.cli.run._context import (
     shown_published,
     with_cleanup,
 )
+from decoy.cli.run._notify import result_warnings
 from decoy.cli.run._outputs import output_ref, output_withheld
 from decoy.cli.run._result_file import Document, write_file
 from decoy.ui.output import (
@@ -281,9 +282,10 @@ def _build(
     if blocked is not None:
         document = _with_verdict_blocking(document, blocked, len(ctx._pre_checks))
     restricted = disclosure is Disclosure.RESTRICTED
-    return verified_payload(
-        document, _guarded(document.to_payload(), restricted)
-    ), document.exit_code
+    payload = document.to_payload()
+    undelivered = result_warnings(getattr(ctx, "notify_results", ()))
+    payload["warnings"] = [*payload["warnings"], *undelivered]
+    return verified_payload(document, _guarded(payload, restricted)), document.exit_code
 
 
 def _guarded(payload: dict, restricted: bool) -> dict:

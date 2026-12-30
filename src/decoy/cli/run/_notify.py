@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING
+from collections import Counter
+from collections.abc import Mapping, Sequence
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from decoy._env_flags import env_int, whole_number_problem
 from decoy._safe_messages import SafeMessageError, SinkMissError, message_of
+from decoy._safe_slots import token_slot
 from decoy.cli.extras import MissingExtraError, translate_missing_extra
 from decoy.cli.run._context import Disclosure, RunContext, UsageRefusal
-from decoy.ui.output import OutputMode
+from decoy.safe_url import display_location
+from decoy.ui.output import OutputMode, is_reason_code
 from decoy.ui.theme import warn
 
 if TYPE_CHECKING:
@@ -97,7 +103,34 @@ def _begin_trace(otel):
         return None
 
 
-def _end_trace(otel, trace, *, ok: bool, error_class: str | None = None) -> None:
+def run_reason(exc: BaseException) -> tuple[str, str]:
+    """The reason code of a refused or failed run, and the engine namespace that registers it.
+
+    A notification sends the code and a trace sends both, so neither names a Python class. A
+    code the registry does not know reads `unregistered_reason`, and an error with no code
+    reads `unexpected_error`. A refusal of the pre-run check can name its finding by a check
+    that holds a table name, so its code is sent only when the registry knows it.
+    """
+    from decoy_engine import reasons
+    from decoy_engine.progress import safe_registered_code
+
+    from decoy.cli.gate import PreRunCheckError
+    from decoy.cli.run._error_text import failure_reason
+
+    record = failure_reason(exc, exc).record  # type: ignore[arg-type]
+    if record is not None:
+        return "".join(record.code), record.namespace
+    own = getattr(exc, "code", None)
+    if isinstance(exc, PreRunCheckError):
+        own = safe_registered_code(own or exc.summary_code)
+    code = "".join(own) if is_reason_code(own) else str(reasons.decoy.UNEXPECTED_ERROR)
+    known = reasons.lookup(code)
+    if known:
+        return code, known[0].namespace
+    return str(reasons.decoy.UNREGISTERED_REASON), "decoy"
+
+
+def _end_trace(otel, trace, *, ok: bool, error: BaseException | None = None) -> None:
     """Close the recorder, end the root and flush within the bounded budget. Runs on every
     exit path after the exit code is decided, and can never raise into it."""
     if otel is None:
@@ -107,7 +140,13 @@ def _end_trace(otel, trace, *, ok: bool, error_class: str | None = None) -> None
 
         try:
             if trace is not None:
-                trace.finish(ok=ok, error_class=error_class)
+                if ok or error is None:
+                    trace.finish(ok=ok)
+                else:
+                    code, namespace = run_reason(error)
+                    trace.finish(
+                        ok=False, error_class=type(error).__name__, reason=f"{namespace}.{code}"
+                    )
         finally:
             telemetry.flush_bounded(otel)
     except Exception:
@@ -147,6 +186,68 @@ def _smtp_port() -> tuple[int, str | None]:
         return _DEFAULT_SMTP_PORT, whole_number_problem("DECOY_NOTIFY_SMTP_PORT")
 
 
+def _sent_name(config_path: str) -> str:
+    """The pipeline as a message names it: from its project root, or by its file name alone.
+    A message leaves this computer, so it holds no folder above the project."""
+    from decoy.cli.io import LayoutError, pipeline_label
+
+    try:
+        label = pipeline_label(Path(config_path))
+    except (LayoutError, OSError):
+        label = ""
+    if not label or Path(label).is_absolute():
+        label = Path(config_path).name
+    return display_location(label)
+
+
+def notify_failure(ctx: RunContext, exc: Exception, disclosure: Disclosure) -> list[dict]:
+    """The notifications of a refused or failed run: its reason code, never its error text."""
+    from decoy_engine.safe_output import SafeText
+
+    summary = None
+    if ctx.notify_channels:
+        code, _ = run_reason(exc)
+        summary = SafeText.literal_template("{code}", names={"code": token_slot(code)})
+    return _dispatch_run_notifications(
+        ctx.notify_channels,
+        notify_on=ctx.notify_on.value,
+        status="failure",
+        disclosure=disclosure,
+        config_path=None,
+        row_count=None,
+        started_at=ctx._run_started_at,
+        finished_at=datetime.now(timezone.utc),
+        error_summary=summary,  # type: ignore[arg-type]
+        state=ctx.state,
+    )
+
+
+def result_warnings(results: Sequence[Mapping[str, Any]]) -> list[dict]:
+    """The run result `warnings` for the channels Decoy itself did not deliver to."""
+    counts = Counter(r["reason"] for r in results if "reason" in r)
+    return [
+        {"code": code, "table": None, "column": None, "count": count}
+        for code, count in counts.items()
+    ]
+
+
+def _warn_outcomes(results: list, state) -> None:
+    """One stderr line for each channel that did not deliver, and for a mail that went out
+    unencrypted. The channel kind and fixed words only: the host is part of the target the user
+    typed, and this line shows in every mode but --quiet."""
+    if state.mode is OutputMode.quiet:
+        return
+    for r in results:
+        if not r.delivered:
+            detail = f": {r.detail}" if r.detail else "."
+            line = f"notify {r.kind} did not deliver{detail}"
+        elif r.kind == "email" and r.detail:
+            line = f"notify {r.kind}: {r.detail}"
+        else:
+            continue
+        state.err_console.print(warn("warning:"), line, markup=False)
+
+
 def _dispatch_run_notifications(
     channels: list,
     *,
@@ -181,7 +282,9 @@ def _dispatch_run_notifications(
     try:
         event = build_run_event(
             status=status,
-            config_path=None if disclosure is Disclosure.RESTRICTED else config_path,
+            config_path=None
+            if disclosure is Disclosure.RESTRICTED or config_path is None
+            else _sent_name(config_path),
             row_count=row_count,
             started_at=started_at,
             finished_at=finished_at,
@@ -198,22 +301,17 @@ def _dispatch_run_notifications(
             from_addr=os.environ.get("DECOY_NOTIFY_SMTP_FROM") or None,
         )
         results = dispatch(event, channels, webhook_secret=webhook_secret, smtp=smtp)
-        if state.mode is not OutputMode.quiet:
-            for r in results:
-                if not r.delivered:
-                    detail = f": {r.detail}" if r.detail else "."
-                    # The channel kind and the outcome only: the host is part of the target the
-                    # user typed, and this line shows in every mode but --quiet.
-                    state.err_console.print(
-                        warn("warning:"), f"notify {r.kind} did not deliver{detail}", markup=False
-                    )
-        if disclosure is Disclosure.RESTRICTED:
+        _warn_outcomes(results, state)
+        entries: list[dict] = []
+        for r in results:
+            entry = {"kind": r.kind, "delivered": r.delivered}
             # The target host is part of the URL or address the user typed.
-            return [{"kind": r.kind, "delivered": r.delivered} for r in results]
-        return [
-            {"kind": r.kind, "delivered": r.delivered, "target_host": r.target_host}
-            for r in results
-        ]
+            if disclosure is not Disclosure.RESTRICTED:
+                entry["target_host"] = r.target_host
+            if r.reason is not None:
+                entry["reason"] = r.reason
+            entries.append(entry)
+        return entries
     except SinkMissError:
         raise  # only under strict checks: a test must see the miss
     except Exception as exc:  # notify must never take the run down (D2)

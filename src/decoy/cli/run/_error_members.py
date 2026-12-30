@@ -105,10 +105,16 @@ def reason_member(record: ReasonRecord) -> ErrorContext:
 
 
 def notify_member(results: Sequence[Mapping[str, Any]]) -> list[ErrorContext]:
-    """The `notify` member of a failure: each channel's kind and whether it delivered.
+    """The `notify` member of a failure: each channel's kind, whether it delivered, and the
+    reason code when Decoy itself did not deliver.
 
     The target host is left out: it is part of the URL or address the user typed.
     """
     return [
-        error_context(kind=_word(r, "kind"), delivered=r.get("delivered") is True) for r in results
+        error_context(
+            kind=_word(r, "kind"),
+            delivered=r.get("delivered") is True,
+            **({"reason": _word(r, "reason")} if "reason" in r else {}),
+        )
+        for r in results
     ]

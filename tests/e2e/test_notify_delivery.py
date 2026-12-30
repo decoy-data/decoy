@@ -420,11 +420,22 @@ FAILURES = {
 }
 
 
+def _secret(case: str, monkeypatch: pytest.MonkeyPatch) -> tuple[str, ...]:
+    """A mask secret, so the validation case gets past the refusal for a missing one."""
+    if case != "validation":
+        return ()
+    monkeypatch.setenv("QA_SECRET", "ab" * 32)
+    return ("--mask-secret", "env:QA_SECRET")
+
+
 @pytest.mark.parametrize("case", sorted(FAILURES))
-def test_a_failed_run_sends_its_reason_code(tmp_path: Path, hooks, case: str) -> None:
+def test_a_failed_run_sends_its_reason_code(
+    tmp_path: Path, hooks, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
     server = hooks()
     pipeline_args, _, code = FAILURES[case]
-    result = _run(_pipeline(tmp_path, **pipeline_args), "--notify", f"webhook:{server.url}")
+    args = ("--notify", f"webhook:{server.url}", *_secret(case, monkeypatch))
+    result = _run(_pipeline(tmp_path, **pipeline_args), *args)
 
     assert result.exit_code != 0
     (body,) = server.bodies
@@ -452,14 +463,17 @@ def test_an_error_without_a_code_is_an_unexpected_error(
 
 
 @pytest.mark.parametrize("case", sorted(FAILURES))
-def test_the_span_of_a_failed_run_carries_the_reason_code(tmp_path: Path, case: str) -> None:
+def test_the_span_of_a_failed_run_carries_the_reason_code(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
     pytest.importorskip("opentelemetry.sdk")
     from tests.unit.test_telemetry_exporter import Listener
 
     collector = Listener()
     pipeline_args, namespace, code = FAILURES[case]
     try:
-        result = _run(_pipeline(tmp_path, **pipeline_args), "--otel-endpoint", collector.url)
+        args = ("--otel-endpoint", collector.url, *_secret(case, monkeypatch))
+        result = _run(_pipeline(tmp_path, **pipeline_args), *args)
         assert result.exit_code != 0
         assert collector.handled.wait(10)
     finally:
