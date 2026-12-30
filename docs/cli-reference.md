@@ -12,7 +12,7 @@ Try one of:
   decoy unmask pipeline.yaml masked.csv   Recover fpe columns from a masked file.
   decoy tokenize pipeline.yaml --vault tokens.db   Reversible tokenization: mask tokenize columns + write a local vault.
   decoy detokenize pipeline.yaml tokenized.csv --vault tokens.db   Reverse a tokenized file from the local vault.
-  decoy fit source.csv             Fit a distribution snapshot for statistical generation.
+  decoy fit source.csv --has-header   Fit a distribution snapshot for statistical generation.
   decoy init &lt;name&gt;                Scaffold a pipeline in the current project.
   decoy setup                      Set this box&#x27;s max memory and threads for `decoy run`.
   decoy models list                Show which detector models can run here; `models install ner`.
@@ -46,7 +46,7 @@ $ decoy [OPTIONS] COMMAND [ARGS]...
 * `--show-completion`: Show completion for the current shell, to copy it or customize the installation.
 * `--help`: Show this message and exit.
 
-Generate synthetic data: decoy fit source.csv, then decoy run pipeline.yaml, then decoy report fidelity <source.csv> <synthetic.csv> --generate. Details: decoy explain generation.
+Generate synthetic data: decoy fit source.csv --has-header, then decoy run pipeline.yaml, then decoy report fidelity <source.csv> <synthetic.csv> --generate. Details: decoy explain generation.
 
 **Commands**:
 
@@ -432,6 +432,7 @@ $ decoy fit [OPTIONS] SOURCE
 **Options**:
 
 * `-o, --output PATH`: Where to write the snapshot JSON. Default: &lt;source&gt;.snapshot.json.
+* `--has-header / --no-header`: Required: does row 1 of the CSV hold the column names? fit takes the names from that row, so --no-header is refused: add a header row.
 * `--parse-dates TEXT`: Column(s) to parse as datetimes (repeatable). CSV carries no dtype, so date columns must be named explicitly. Not supported with --epsilon.
 * `--joint TEXT`: Column pair &#x27;a,b&#x27; whose contingency table to capture (repeatable). Needed for `condition_on`. Not supported with --epsilon.
 * `--joint-max-cells N`: Keep up to N combinations per --joint pair (default 25, at most 1000); the rest fall into one count. Rare combinations can point at one person, so without --include-values a raised cap works only on pairs of plain categorical columns. Needs --joint.
@@ -453,40 +454,42 @@ $ decoy fit [OPTIONS] SOURCE
 
 Examples:
 
-  decoy fit customers.csv
-    Write customers.snapshot.json next to the source.
+  decoy fit customers.csv --has-header
+    Write customers.snapshot.json next to the source. fit takes the column names from row 1,
+    so you say that it holds them.
 
-  decoy fit customers.csv --output snapshot.json --parse-dates signup_date
+  decoy fit customers.csv --has-header --output snapshot.json --parse-dates signup_date
     Treat signup_date as a datetime column.
 
-  decoy fit customers.csv --joint state,tier
+  decoy fit customers.csv --has-header --joint state,tier
     Capture the (state, tier) contingency table so a statistical column
     can use `condition_on`.
 
-  decoy fit customers.csv --joint state,tier --joint-max-cells 100
+  decoy fit customers.csv --has-header --joint state,tier --joint-max-cells 100
     Keep up to 100 (state, tier) combinations instead of 25. When the
     cap drops combinations, fit warns on stderr and in --json. Without
     --include-values a raised cap needs both columns to be plain
     categories.
 
-  decoy fit visits.csv --parse-dates end --include-values --preserve-date end=9999-12-31
+  decoy fit visits.csv --has-header --parse-dates end \
+      --include-values --preserve-date end=9999-12-31
     Count the placeholder date 9999-12-31 exactly and keep it out of the
     range of end. Give the generate column `preserve_values: ["9999-12-31"]`.
 
-  decoy fit customers.csv --rows 100000
+  decoy fit customers.csv --has-header --rows 100000
     Fit on a seeded random sample of 100,000 rows spread across the whole
     file (never the first 100,000). Without --rows the limit is the
     `fit.max_rows` setting in settings.json, default 1,000,000. A file at
     or under the limit uses every row. The summary and --json say how many
     rows were used out of how many.
 
-  decoy fit visits.csv --fanout patient_id
+  decoy fit visits.csv --has-header --fanout patient_id
     Record how many visits each patient_id has (counts only). A reference
     column with `distribution: fitted` and this snapshot then gives each
     generated patient a visit count drawn from that shape. Not supported
     with --epsilon.
 
-  decoy fit customers.csv --epsilon 1.0 --delta 1e-6 \
+  decoy fit customers.csv --has-header --epsilon 1.0 --delta 1e-6 \
       --dp-number amount:0:500 --dp-text state --dp-flag is_active
     Differentially private release (dps-marginal/v3), certified installs
     only (see decoy explain differential-privacy): every declared
@@ -567,7 +570,7 @@ Examples:
   decoy init --preset generate -o -
     Print the generate template as .decoy text on stdout and nothing else there (--yaml: YAML).
 
-  decoy init people.csv --preset generate -o gen/pipeline.yaml
+  decoy init people.csv --preset generate --has-header -o gen/pipeline.yaml
     Fit people.csv, then write gen/people.snapshot.json and a generate config
     that names it. Both files are written together or not at all.
 
