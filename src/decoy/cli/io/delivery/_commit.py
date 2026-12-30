@@ -51,14 +51,9 @@ class CommitPoint:
         self.probe = _VaultProbe(writer)
 
     def hold_vault(self, commit: Callable[[], None]) -> None:
-        """A vault the sink publishes itself: it waits for `cross`, so a run stopped or refused
-        while it stages its tables leaves no vault that would block the next one."""
+        """A vault the sink publishes itself: it waits for `cross`, so a run that is stopped,
+        refused or withheld leaves no vault that would block the next one."""
         self._pending = commit
-
-    @property
-    def owed(self) -> bool:
-        """Whether a vault still waits to be written."""
-        return self._pending is not None
 
     def cross(self) -> None:
         """Hold a stop from here on, then publish the waiting vault, before any table."""

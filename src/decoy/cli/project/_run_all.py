@@ -40,6 +40,7 @@ from decoy.cli.exit_codes import (
     EXIT_OK,
     EXIT_RUNTIME,
     PRECEDENCE,
+    is_stop_exit,
     outcome_word,
 )
 from decoy.cli.io import (
@@ -65,9 +66,6 @@ if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
 
 _RUN_CODES = frozenset(PRECEDENCE)
-# A process ended by SIGINT, SIGTERM or SIGHUP, and the floor above which a code names a signal.
-_STOP_CODES = frozenset({129, 130, 143})
-_SIGNAL_EXITS = 128
 
 
 def _fail(
@@ -151,7 +149,7 @@ def _effective(returncode: int | None, payload: object) -> int:
         return returncode
     result = payload.get("result")
     settled = result.get("exit_code") if isinstance(result, dict) else None
-    if returncode in _STOP_CODES and settled in {EXIT_OK, EXIT_FINDINGS}:
+    if is_stop_exit(returncode) and settled in {EXIT_OK, EXIT_FINDINGS}:
         return settled
     return EXIT_RUNTIME
 
@@ -166,9 +164,10 @@ def _parse(stdout: str | None) -> object:
 def _record(name: str, returncode: int | None, payload: object) -> tuple[int, dict]:
     """One child's exit code and record. `returncode` is None when it could not be started."""
     code = _effective(returncode, payload)
-    stopped = stop_signals.received() is not None and returncode in _STOP_CODES
-    if isinstance(payload, dict) and (code != EXIT_RUNTIME or code == returncode or stopped):
-        code = returncode if stopped and code == EXIT_RUNTIME else code
+    stopped = stop_signals.received() is not None and returncode is not None
+    if stopped and is_stop_exit(returncode) and code == EXIT_RUNTIME:
+        code = returncode  # told to stop by this process: cancelled, not failed
+    if isinstance(payload, dict) and (code != EXIT_RUNTIME or code == returncode):
         return code, {**payload, "name": name, "exit_code": code}
     return code, {
         "command": "run",
@@ -201,11 +200,19 @@ def _summary_code(codes: Sequence[int]) -> int:
 # the project folder does the same, so the boot drops every path entry that resolves to the
 # working folder or to the project root (argv[2], after `--project`) and then runs the same
 # entry point (`decoy:_console_script`, which handles a stop before the heavy imports). `-I` would also drop `PYTHONPATH` and other variables a
-# child needs, so the environment passes through.
+# child needs, so the environment passes through. A child has its own process group, so it also
+# watches for a parent that was killed and then ends its group.
 _CHILD_BOOT = (
     "import os, sys\n"
     "bad = {os.path.realpath(os.getcwd()), os.path.realpath(sys.argv[2])}\n"
     "sys.path[:] = [p for p in sys.path if os.path.realpath(p or '.') not in bad]\n"
+    "import signal, threading, time\n"
+    "def orphaned(parent=os.getppid()):\n"
+    "    while os.getppid() == parent:\n"
+    "        time.sleep(0.5)\n"
+    "    os.killpg(0, signal.SIGKILL)\n"
+    "if hasattr(os, 'killpg'):\n"
+    "    threading.Thread(target=orphaned, daemon=True).start()\n"
     "from decoy import _console_script\n"
     "_console_script()\n"
 )
@@ -252,21 +259,27 @@ def _fan_out(
     return records, rows
 
 
-def _exit_summary(rows: Sequence[tuple[str, int, str]], not_run: Sequence[str]) -> int:
-    """The first code of the precedence; for a fan-out that a stop cut short, the signal's."""
+def _exit_summary(rows: Sequence[tuple[str, int, str]]) -> int:
+    """The first code of the precedence; the signal's when this process was stopped, whatever
+    its children say."""
     stopped = stop_signals.received()
-    if stopped is not None and (not_run or any(code in _STOP_CODES for _, code, _ in rows)):
+    if stopped is not None:
         return 128 + stopped
     return _summary_code([code for _, code, _ in rows])
 
 
-def _render(state: OutputState, rows: list[tuple[str, int, str]], code: int) -> None:
+def _render(
+    state: OutputState, rows: list[tuple[str, int, str]], code: int, not_run: Sequence[str]
+) -> None:
     table = Table("Pipeline", "Exit", "Run folder")
     for name, exit_code, folder in rows:
         table.add_row(name, str(exit_code), folder)
     state.console.print(table)
     bad = sum(1 for _, c, _ in rows if c != EXIT_OK)
-    if bad == 0:
+    if is_stop_exit(code):
+        skipped = ", ".join(not_run) or "none"
+        state.console.print(f"Stopped. Not run: {skipped}.", markup=False)
+    elif bad == 0:
         state.console.print(f"All {len(rows)} pipelines exited 0.", markup=False)
     else:
         line = f"{bad} of {len(rows)} pipelines exited non-zero. Exit code {code}."
@@ -300,32 +313,33 @@ def run_all(
         _fail(state, message, hint=hint)
     records, rows = _fan_out(state, project.root, entries, flags, env)
     not_run = [entry.name for entry in entries[len(records) :]]
-    summary = _exit_summary(rows, not_run)
-    if summary == EXIT_OK and all(_delivered(record) for record in records):
-        stdout_guard.note_outputs_published()
-    failure = None
-    if summary > _SIGNAL_EXITS:
-        failure = _init_text.pipelines_stopped(len(not_run), len(entries))
-    elif summary != EXIT_OK:
-        failure = _summary_text(rows, summary)
-    if state.mode is OutputMode.json:
-        body: dict = {
-            "command": "run",
-            "status": outcome_word(summary),
-            "pipelines": records,
-            "exit_code": summary,
-        }
-        if not_run:
-            body["not_run"] = not_run
-        if summary > _SIGNAL_EXITS:
-            from decoy_engine import reasons  # loaded only for a stopped command
+    with stop_signals.writing_document():  # the receipts are not given up to a stop now
+        summary = _exit_summary(rows)
+        if summary == EXIT_OK and all(_delivered(record) for record in records):
+            stdout_guard.note_outputs_published()
+        failure = None
+        if is_stop_exit(summary):
+            failure = _init_text.pipelines_stopped(len(not_run), len(entries))
+        elif summary != EXIT_OK:
+            failure = _summary_text(rows, summary)
+        if state.mode is OutputMode.json:
+            body: dict = {
+                "command": "run",
+                "status": outcome_word(summary),
+                "pipelines": records,
+                "exit_code": summary,
+            }
+            if not_run:
+                body["not_run"] = not_run
+            if is_stop_exit(summary):
+                from decoy_engine import reasons  # loaded only for a stopped command
 
-            body["code"] = str(reasons.decoy.RUN_CANCELLED)
-        if failure is not None:
-            body["error"] = render(failure)
-        emit_json(state, body)
-    elif state.mode is OutputMode.default:
-        _render(state, rows, summary)
-    elif failure is not None:
-        emit_error(state, "run", failure)
+                body["code"] = str(reasons.decoy.RUN_CANCELLED)
+            if failure is not None:
+                body["error"] = render(failure)
+            emit_json(state, body)
+        elif state.mode is OutputMode.default:
+            _render(state, rows, summary, not_run)
+        elif failure is not None:
+            emit_error(state, "run", failure)
     raise typer.Exit(code=summary)

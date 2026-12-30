@@ -14,8 +14,8 @@ a handler is left alone.
 
 A stop is delivered as an interrupt. Where it arrives, the command cleans up and ends. Where a
 library swallows it, the command may finish, with its output complete and as usual. Either way the
-exit code says which signal came. Once the command is over, the signals go back to the system
-before anything more is written, so a second one ends a process that blocks on a full pipe.
+exit code says which signal came. While a command's one document or its stop report is on the way
+out, the first signal waits and a second ends the process with the first one's status.
 """
 
 from __future__ import annotations
@@ -43,6 +43,7 @@ _FORCING = 2
 _CHILD_WAIT_S = 60.0
 _NO_LIMIT_S = 1e6  # eleven days; a larger one overflows the system's poll
 _FINISHING = b"decoy: a delivery is being finished; one more signal ends it at once\n"
+_CUT = b"decoy: stopped again while writing; the output is not complete\n"
 
 _received: int | None = None
 _further_ctrl_c = 0
@@ -50,7 +51,7 @@ _deferring = 0  # how many clean-ups are running, in the main thread
 _held_back = False  # whether the first signal is waiting for them
 _reports: list[Callable[[], object]] | None = None  # what `handled` writes at its end
 _finishing = False  # a delivery has begun: a first stop is recorded and not raised
-_writing = False  # only the report is left: after a stop the signals go back to the system
+_writing = False  # only the report is left: after a stop, a further signal ends the process
 _in_document = False  # the one document is on its way to stdout
 _held_further = 0  # further signals while a delivery is held or a child is waited for
 _waited_for: subprocess.Popen[str] | None = None  # the child of `run --all` that was told to stop
@@ -80,14 +81,17 @@ def writing_report() -> None:
     then ends a process that blocks on its output or on a notification."""
     global _writing
     _writing = True
-    if _received is not None:
-        _give_back()
 
 
-def _give_back() -> None:
-    for signum in _package._stop_signals():
-        if signal.getsignal(signum) == _on_signal:
-            signal.signal(signum, signal.SIG_DFL)
+def _say(line: bytes) -> None:
+    """One fixed line on stderr from inside a handler; lost if stderr would block."""
+    with contextlib.suppress(OSError, AttributeError):
+        blocking = os.get_blocking(2)
+        os.set_blocking(2, False)
+        try:
+            os.write(2, line)
+        finally:
+            os.set_blocking(2, blocking)
 
 
 def raise_if_stopped() -> None:
@@ -176,12 +180,9 @@ def _on_signal(signum: int, _frame: FrameType | None) -> None:
 def _first() -> None:
     """The first stop: raised as an interrupt, unless something has to finish before it."""
     global _held_back
-    if _in_document:
+    if _in_document or _finishing:
         return
-    if _finishing:
-        if _writing:
-            _give_back()
-    elif _deferring:
+    if _deferring:
         _held_back = True
     else:
         raise KeyboardInterrupt
@@ -191,18 +192,18 @@ def _further(signum: int, first: int) -> None:
     """A signal after the first: it ends what nobody reads, counts towards a forced end while a
     delivery is held or a child is waited for, and towards the two Ctrl-C otherwise."""
     global _further_ctrl_c, _held_further
-    if _in_document:
+    if _in_document or _writing:
+        _say(_CUT)
         os._exit(128 + first)
     child = _waited_for
-    if child is not None or (_finishing and not _writing):
+    if child is not None or _finishing:
         _held_further += 1
         if _held_further >= _FORCING:
             _end_now(child, 128 + first)
         if child is not None:
-            _pass_on(child, signum)  # the child says what it is doing
+            child.send_signal(signum)  # the child says what it is doing
         else:
-            with contextlib.suppress(OSError):
-                os.write(2, _FINISHING)  # unbuffered: safe inside a handler
+            _say(_FINISHING)
     elif signum == signal.SIGINT:
         _further_ctrl_c += 1
         if _further_ctrl_c >= _FORCING:
@@ -212,7 +213,7 @@ def _further(signum: int, first: int) -> None:
 def _end_now(child: subprocess.Popen[str] | None, status: int) -> None:
     """End this process at once, and first the child it waits for."""
     if child is not None:
-        child.kill()
+        _kill(child)
         with contextlib.suppress(OSError):
             os.waitpid(child.pid, 0)  # not `child.wait`: the interrupted wait may hold its lock
     os._exit(status)
@@ -251,12 +252,13 @@ def handled() -> Iterator[None]:
             raise
     finally:
         _reports, _atomic.uninterrupted = None, hold
-        for signum, handler in replaced.items():
-            stopped = _received is not None
-            signal.signal(signum, signal.SIG_DFL if stopped else handler)  # type: ignore[arg-type]
+        _writing = _writing or _received is not None
         with contextlib.suppress(Exception):  # a report that fails leaves the exit as it is
             for report in reports:
                 report()
+        stopped = _received is not None
+        for signum, handler in replaced.items():
+            signal.signal(signum, signal.SIG_DFL if stopped else handler)  # type: ignore[arg-type]
     if _received is not None:
         status = 128 + _received
         sys.exit(status)
@@ -265,34 +267,40 @@ def handled() -> Iterator[None]:
 def run_child(cmd: Sequence[str], *, env: Mapping[str, str]) -> subprocess.CompletedProcess[str]:
     """Run a child CLI process, capturing its standard output.
 
-    `subprocess.run` kills the child outright on an interrupt, so it would clean nothing up.
-    Here the child is told to stop and waited for, and what it wrote comes back: a stopped child
-    may have delivered and says so. The stop stays recorded. None is started once one has come."""
+    The child has its own process group, so the signals it gets are the ones this process passes
+    on, each once. `subprocess.run` would kill it outright on an interrupt, so it would clean
+    nothing up. Here it is told to stop and waited for, and what it wrote comes back: a stopped
+    child may have delivered and says so. The stop stays recorded. None starts once one has come."""
     raise_if_stopped()
-    with subprocess.Popen(list(cmd), stdout=subprocess.PIPE, text=True, env=dict(env)) as child:
+    child: subprocess.Popen[str] | None = None
+    with contextlib.ExitStack() as held:
         try:
+            with deferred():  # the child is known before a stop interrupts
+                child = held.enter_context(
+                    subprocess.Popen(
+                        list(cmd),
+                        stdout=subprocess.PIPE,
+                        text=True,
+                        env=dict(env),
+                        start_new_session=True,
+                    )
+                )
             # With a timeout, `communicate` keeps what it had read when it is interrupted.
             out, _ = child.communicate(timeout=_NO_LIMIT_S)
         except KeyboardInterrupt:
+            if child is None:
+                raise
             out = _end_child(child)
     return subprocess.CompletedProcess(cmd, child.returncode, out)
 
 
-def _from_terminal() -> bool:
-    """Whether a Ctrl-C reaches the child by itself: this is the terminal's foreground group."""
-    try:
-        return os.tcgetpgrp(sys.stdin.fileno()) == os.getpgrp()
-    except (AttributeError, OSError, ValueError):
-        return False
-
-
-def _pass_on(child: subprocess.Popen[str], signum: int) -> None:
-    """Tell the child of one signal this process got. A Ctrl-C the terminal sent it is not sent
-    again, and it gets SIGTERM for the others unless that is ignored."""
-    if signum == signal.SIGINT and _from_terminal():
+def _kill(child: subprocess.Popen[str]) -> None:
+    """End the child and what it started."""
+    if sys.platform == "win32":
+        child.kill()
         return
-    ignored = signal.getsignal(signal.SIGTERM) == signal.SIG_IGN
-    child.send_signal(signum if ignored else signal.SIGTERM)
+    with contextlib.suppress(OSError):
+        os.killpg(child.pid, signal.SIGKILL)
 
 
 def _end_child(child: subprocess.Popen[str]) -> str:
@@ -302,10 +310,10 @@ def _end_child(child: subprocess.Popen[str]) -> str:
         return child.communicate()[0]
     _waited_for = child
     try:
-        _pass_on(child, _received or signal.SIGINT)
+        child.send_signal(_received or signal.SIGINT)
         return child.communicate(timeout=_CHILD_WAIT_S)[0]
     except subprocess.TimeoutExpired:
-        child.kill()
+        _kill(child)
         return child.communicate()[0]
     finally:
         _waited_for = None

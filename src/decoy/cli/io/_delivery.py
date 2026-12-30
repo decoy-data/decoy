@@ -583,11 +583,14 @@ class DeliverySink:
             strict_delivery = self.mode == "strict" and decision.deliver
             if strict_delivery and hold_side_files(held, self._hooks.side_files):
                 raise SideFileBusy
+
+            def before_visible() -> None:  # the stage calls it under its lock
+                if self.mode == "strict":
+                    self._pre.write_attempts()
+                self._commit.cross()  # what follows cannot be undone
+
             try:
-                if decision.deliver or self._commit.owed:
-                    self._commit.cross()  # the first write that cannot be undone
-                before = self._pre.write_attempts if self.mode == "strict" else _nothing
-                receipt = self._stage.deliver(decision, before, reconcile)
+                receipt = self._stage.deliver(decision, before_visible, reconcile)
             except BaseException:
                 if not self._bound() and not self.settled():
                     self._publish_side_report()  # a failure before the bind keeps the verdict
