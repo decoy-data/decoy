@@ -371,6 +371,27 @@ def test_check_output_enforce_exits_findings_on_failure(leaky_config: Path, tmp_
     assert (tmp_path / "lout.csv").exists()
 
 
+@pytest.mark.parametrize(("project_run", "said"), [(False, "written"), (True, "withheld")])
+def test_check_output_enforce_says_whether_the_output_was_written(
+    leaky_config: Path, tmp_path: Path, monkeypatch, project_run: bool, said: str
+):
+    monkeypatch.chdir(tmp_path)
+    if project_run:
+        assert runner.invoke(app, ["project", "new", "."]).exit_code == 0
+        folder = tmp_path / "pipelines" / "p"
+        folder.mkdir(parents=True)
+        cfg = yaml.safe_load(leaky_config.read_text())
+        cfg["targets"]["t"]["path"] = "lout.csv"
+        (folder / "pipeline.yaml").write_text(yaml.dump(cfg))
+    name = "p" if project_run else str(leaky_config)
+
+    result = runner.invoke(app, ["run", name, "--check-output-enforce"])
+
+    assert result.exit_code == EXIT_FINDINGS, result.output
+    assert f"outputs were {said}" in " ".join(result.output.split())
+    assert bool(list(tmp_path.rglob("lout.csv"))) is not project_run
+
+
 def test_check_output_enforce_exits_zero_when_all_pass(clean_config: Path, tmp_path: Path):
     result = runner.invoke(app, ["run", str(clean_config), "--check-output-enforce"])
     assert result.exit_code == 0, result.output
