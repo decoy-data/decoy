@@ -227,9 +227,9 @@ def build_topics(transforms_body: Callable[[], str]) -> dict[str, Topic]:
             name="vault",
             summary="Reversible masking -- write an encrypted token vault with `decoy run --vault`.",
             body=(
-                "Most masking is one-way. To recover original values later, mark the\n"
-                "columns you need reversible with `vault: true` in the YAML and pass a\n"
-                "vault path on the run:\n\n"
+                "Most masking is one-way. To recover values later, set `vault: true` on a\n"
+                "column. The commands here assume a pipeline with one table, the relative\n"
+                "target masked.csv and global_settings.mask_secret_ref for the secret:\n\n"
                 "  decoy run pipeline.yaml --vault vault.bin --out-dir output\n\n"
                 "The vault is an encrypted source-to-masked map for the vaulted columns.\n"
                 "Recover the originals with:\n\n"

@@ -20,7 +20,7 @@ from decoy.ui.output import (
 )
 from decoy.ui.theme import code, success, warn
 
-_NO_EFFECT = "--format has no effect without --output; showing the terminal summary."
+_NO_EFFECT = "--format has no effect without --output."
 
 _SHOW_EPILOG = """\
 Examples:

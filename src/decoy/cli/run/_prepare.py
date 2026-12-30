@@ -542,12 +542,7 @@ def _stage_and_load(ctx: RunContext, admitted: AdmittedRun) -> None:
 
 
 def _resolve_resources(ctx: RunContext) -> None:
-    """The run's memory and threads, and a warning for each settings.json key nothing reads."""
+    """The run's memory and threads, and one warning when settings.json holds unknown keys."""
     ctx._res = _resources.resolve(max_memory=ctx.max_memory, threads=ctx.threads)
-    for section, key in _resources.unread_keys()[:10]:
-        shown = str(name_text(key))  # the name only, under the display rule; never a value
-        name = shown if section is None else f"{section}.{shown}"
-        ctx.add_cli_warning(
-            "settings_key_unknown",
-            f"settings.json: Decoy does not read the key {name}, so it has no effect.",
-        )
+    if ctx._res.unread[0]:
+        ctx.add_cli_warning("settings_key_unknown", _resources.unread_text(ctx._res.unread))

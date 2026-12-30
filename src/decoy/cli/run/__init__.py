@@ -299,7 +299,8 @@ def run(
             "--vault, nor sit under the project's out/ folder. An existing file is replaced, "
             "but a run refused before it starts replaces only an empty file or an earlier result. "
             "A failed write is a warning, not a new exit code. Not accepted with --all. A flag "
-            "conflict seen on the command line alone (exit 2) writes no result."
+            "conflict seen on the command line alone (exit 2) writes no result. "
+            "With --sample, an existing file is replaced only if it is an earlier result."
         ),
     ),
     integrity_out: Path = INTEGRITY_OUT_OPTION,

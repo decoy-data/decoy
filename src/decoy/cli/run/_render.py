@@ -243,10 +243,7 @@ def finish(ctx: RunContext, disclosure: Disclosure) -> None:
     # Names come from the config, so a run that withholds names shows no draw records either.
     draws = [] if withheld_sample else draw_members(ctx.config_dict)
     checks = _checks(ctx)
-    _warnings = warning_records(
-        ctx._ev_engine_warnings,
-        [*seed_warnings(ctx.raw_cfg, key_in_effect=ctx.resolver is not None), *ctx._cli_warnings],
-    )
+    _warnings = _all_warnings(ctx)
 
     if ctx.state.mode is OutputMode.json:
         payload: dict = {
@@ -416,12 +413,17 @@ def finish_plan(ctx: RunContext, plan: PlanView) -> None:
     _result.finish(ctx, document)
 
 
-def finish_preview(ctx: RunContext) -> None:
-    """Render a `--rows` preview: the sampled rows (or the `--json` payload) and the warnings."""
-    warnings = warning_records(
+def _all_warnings(ctx: RunContext) -> list:
+    """The warnings of a run or a preview: the engine's, the seed's and the run's own."""
+    return warning_records(
         ctx._ev_engine_warnings,
         [*seed_warnings(ctx.raw_cfg, key_in_effect=ctx.resolver is not None), *ctx._cli_warnings],
     )
+
+
+def finish_preview(ctx: RunContext) -> None:
+    """Render a `--rows` preview: the sampled rows (or the `--json` payload) and the warnings."""
+    warnings = _all_warnings(ctx)
     document = _result.build(ctx, disclosure=select_disclosure(failed=False, blocking_failed=False))
     checks = _checks(ctx)
     if ctx.state.mode is OutputMode.json:
