@@ -116,3 +116,38 @@ def test_fit_takes_a_column_named_like_a_header_flag() -> None:
     )
     assert result.exit_code == 0, result.output
     assert Path("f.json").exists()
+
+
+# `@` closes a split password; a list without it holds none. The second has two commas. The
+# first part reads as a port, so no name on its own looks like a credential.
+@pytest.mark.parametrize(
+    "names",
+    [f"https://user:12345,{SECRET}@example.org", f"id,https://user:12345,67,{SECRET}@example.org"],
+)
+def test_a_password_split_by_commas_is_refused(names: str) -> None:
+    args = ["scan", "n.csv", "--no-header", "--column-names", names]
+    _assert_refused(runner.invoke(app, [*args, "--json", "-o", "s.json"]), "s.json")
+    init = ["init", "n.csv", "--no-header", "--column-names", names, "-o", "p.yaml"]
+    _assert_refused(runner.invoke(app, init), "p.yaml")
+    with pytest.raises(ValueError, match="URL with credentials") as caught:
+        decoy.scan("n.csv", has_header=False, column_names=names.split(","))
+    assert SECRET not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        ["https://example.org", "order total"],
+        ["first name", "order total"],
+        ["id", "someone@example.org"],
+    ],
+)
+def test_valid_names_pass_on_every_route(names: list[str]) -> None:
+    Path("two.csv").write_text("1,2\n3,4\n", encoding="utf-8")
+    flags = ["two.csv", "--no-header", "--column-names", ",".join(names)]
+    scanned = runner.invoke(app, ["scan", *flags, "-o", "s.json"])
+    assert scanned.exit_code == 0, scanned.output
+    made = runner.invoke(app, ["init", *flags, "-o", "p.yaml"])
+    assert "URL with credentials" not in made.output + made.stderr, made.output
+    core = decoy.scan("two.csv", has_header=False, column_names=names)
+    assert [f["name"] for f in core["tables"][0]["fields"]] == names
