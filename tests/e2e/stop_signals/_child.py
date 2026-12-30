@@ -37,6 +37,18 @@ def _hold(spec: dict, point: dict) -> None:
         owner, attribute = attribute.split(".", 1)
         module = getattr(module, owner)
     original = getattr(module, attribute)
+    if "value" in point:  # a constant of the test's own, or a function that returns one
+        value = point["value"]
+        setattr(module, attribute, (lambda *a, **k: value) if callable(original) else value)
+        return
+    if "mark" in point:  # leave a file behind when the function is called at all
+
+        def marked(*args, **kwargs):
+            Path(point["mark"]).touch()
+            return original(*args, **kwargs)
+
+        setattr(module, attribute, marked)
+        return
     state = {"done": False, "skip": point.get("skip", 0)}
 
     def held(*args, **kwargs):

@@ -99,7 +99,7 @@ import importlib.abc, os, select, sys
 
 class Hold(importlib.abc.MetaPathFinder):
     def find_spec(self, name, path, target=None):
-        if name != NAME:
+        if name != NAME or (ONLY_WORKER and sys.argv[:1] != ["-c"]):
             return None
         sys.meta_path.remove(self)
         release = os.open(RELEASE, os.O_RDONLY | os.O_NONBLOCK)
@@ -120,7 +120,7 @@ ENTRIES = {
 }
 
 
-def _holding_import(project: Project, name: str) -> dict[str, str]:
+def _holding_import(project: Project, name: str, *, only_worker: bool = False) -> dict[str, str]:
     """The environment of a child that waits while it imports `name`: a `sitecustomize` module on
     its path, with the values of this test as constants."""
     folder = project.root / "home" / "held"
@@ -129,6 +129,7 @@ def _holding_import(project: Project, name: str) -> dict[str, str]:
         "NAME": name,
         "READY": str(project.root / "home" / "ready"),
         "RELEASE": str(project.root / "home" / "release"),
+        "ONLY_WORKER": only_worker,  # only the `-c` process that `run --all` starts
     }
     head = "".join(f"{key} = {value!r}\n" for key, value in values.items())
     (folder / "sitecustomize.py").write_text(head + HOLD_AN_IMPORT, encoding="utf-8")
