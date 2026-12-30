@@ -21,6 +21,7 @@ ignores `scratch/` (written by `Library.prepare` before `scratch/` exists).
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 from collections.abc import Iterator
@@ -41,6 +42,7 @@ from decoy._private_file import (
 )
 from decoy.cli.io import LayoutWarning
 from decoy.cli.library._errors import (
+    LIBRARY_LOCK_UNAVAILABLE,
     LIBRARY_PATH_UNSAFE,
     LIBRARY_WRITE_FAILED,
     LibraryError,
@@ -56,7 +58,7 @@ from decoy.cli.library._fs import (
     replace_file,
     walk_tree,
 )
-from decoy.cli.library._paths import SCRATCH
+from decoy.cli.library._paths import KEPT_OWNERS, KEPT_TTL, SCRATCH
 from decoy.ui.output import setup_output
 from decoy.ui.theme import warn
 
@@ -79,14 +81,16 @@ EXPIRES_FILE = "expires-at"
 _STAMP = "%Y-%m-%dT%H:%M:%SZ"
 _MAX_STAMP_BYTES = 64
 SWEEP_LIMIT = 32  # folders one command removes; the rest wait for the next
-KEPT_TTL = timedelta(hours=24)  # the only time limit a kept folder gets (sample, scan detail)
-# The names `allocate` gives a kept folder: the owner and a UUID4.
-_KEPT_NAME = re.compile(
-    r"(sample|scan-detail)-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
-)
+# A name `allocate` gives a kept folder: one of the owners and a UUID, in either spelling.
+_UUID = r"(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
+_KEPT_NAME = re.compile(rf"(?:{'|'.join(KEPT_OWNERS)})-{_UUID}")
 _KEPT_TEXT = (
     "a library scratch folder was kept because its expiry cannot be read; `decoy library fsck` "
     "names it and `decoy library clean` removes it"
+)
+_STUCK_TEXT = (
+    "an expired library scratch folder could not be removed and is kept until a later command "
+    "or `decoy library clean` removes it"
 )
 _WARNED: set[Path] = set()
 
@@ -178,6 +182,9 @@ def allocate(
         stamp = (datetime.now(timezone.utc) + ttl).strftime(_STAMP)
         kept.write(EXPIRES_FILE, stamp.encode("ascii"))
         held, _busy = _claim(kept.path)
+        if held is None and advisory_lock_available():
+            delete_tree(library.root, kept.path)  # never handed out without its mark of use
+            raise LibraryError(LIBRARY_LOCK_UNAVAILABLE)
         try:
             yield kept
         finally:
@@ -220,29 +227,43 @@ def sweep_expired(library: Library, *, now: datetime | None = None) -> list[str]
     """Remove the kept allocations that are past their time; return their names.
 
     Runs when a command opens scratch or stores a record, so a value-bearing allocation (a scan
-    detail file) does not outlive its TTL. A folder a running command holds stays. One call
-    removes at most `SWEEP_LIMIT`. Best effort: what cannot be removed now is tried again by the
-    next command, and no fault here ever fails the command that triggered the sweep. A folder
-    whose expiry cannot be told is kept and warned about once (`decoy library clean`).
+    detail file) does not outlive its TTL. Only folders the library allocated are judged. One a
+    running command holds stays. One sweep removes at most `SWEEP_LIMIT`; a folder that cannot
+    be removed stays with its deadline, is warned about once, and does not count. No fault here
+    fails the command that triggered the sweep. A folder whose expiry cannot be told is kept and
+    warned about once (`decoy library clean`).
     """
     moment = now or datetime.now(timezone.utc)
     removed: list[str] = []
     for entry, state in _judged(library.root, moment):
         if state == "unknown":
-            _warn_kept(entry.path)
+            _warn(entry.path, _KEPT_TEXT)
         if state != "expired" or len(removed) >= SWEEP_LIMIT:
             continue
         held, busy = _claim(entry.path)
         if busy:
             continue
         try:
-            delete_tree(library.root, entry.path)
-            removed.append(entry.name)
-        except (LibraryError, OSError):
-            continue
+            if _removed(library.root, entry.path, moment):
+                removed.append(entry.name)
         finally:
             _release(held)
     return removed
+
+
+def _removed(root: Path, folder: Path, now: datetime) -> bool:
+    """Delete an expired folder; True only when it is gone. One that stays keeps a deadline that
+    has passed, so a later command tries again."""
+    with contextlib.suppress(LibraryError, OSError):
+        delete_tree(root, folder)
+    with contextlib.suppress(LibraryError, OSError):
+        if kind_of(root, folder) is None:
+            return True
+        if read_capped(root, folder / EXPIRES_FILE, _MAX_STAMP_BYTES) is None:
+            stamp = now.strftime(_STAMP).encode("ascii")
+            replace_file(root, folder, EXPIRES_FILE, stamp, tmp_dir=folder)
+    _warn(folder, _STUCK_TEXT)
+    return False
 
 
 def _judged(root: Path, now: datetime) -> Iterator[tuple[Entry, str]]:
@@ -265,22 +286,21 @@ def unknown_age(root: Path) -> list[Path]:
 
 
 def _state(root: Path, folder: Entry, now: datetime) -> str:
-    """The recorded time decides. Without a readable one, a folder named as Decoy names the ones
-    it keeps is expired once nothing in it has changed for the longest time Decoy keeps one.
-    A folder with no expiry file and another name (staging, the user's) is left alone."""
+    """Ownership first, then the time. A folder the library did not name is `live`: it is left to
+    `library clean`. The recorded time decides while it is readable and no further away than the
+    longest time Decoy keeps a folder. Otherwise the folder is expired once nothing in it has
+    changed for that long."""
+    if not _KEPT_NAME.fullmatch(folder.name):
+        return "live"
     stamp: datetime | None = None
-    recorded = True
     try:
         data = read_capped(root, folder.path / EXPIRES_FILE, _MAX_STAMP_BYTES)
-        recorded = data is not None
         text = (data or b"").decode("ascii").strip()  # an editor's newline is not part of it
         stamp = datetime.strptime(text, _STAMP).replace(tzinfo=timezone.utc)
     except (LibraryError, OSError, ValueError):
         pass
-    if stamp is not None:
+    if stamp is not None and stamp <= now + KEPT_TTL:
         return "expired" if stamp <= now else "live"
-    if not _KEPT_NAME.fullmatch(folder.name):
-        return "unknown" if recorded else "live"
     try:
         inside = walk_tree(root, folder.path, unreadable=[])
     except (LibraryError, OSError):
@@ -289,11 +309,11 @@ def _state(root: Path, folder: Entry, now: datetime) -> str:
     return "expired" if changed <= (now - KEPT_TTL).timestamp() else "unknown"
 
 
-def _warn_kept(folder: Path) -> None:
+def _warn(folder: Path, text: str) -> None:
     if folder not in _WARNED:  # one command may sweep twice
         _WARNED.add(folder)
         console = setup_output(json_=False, quiet=False, verbose=False).err_console
-        console.print(warn("warning:"), _KEPT_TEXT, markup=False)
+        console.print(warn("warning:"), text, markup=False)
 
 
 def clean_preview(library: Library) -> list[Entry]:
@@ -302,8 +322,6 @@ def clean_preview(library: Library) -> list[Entry]:
     Empty when there is no `scratch/`; `library_path_unsafe` when `scratch/` is a link or not a
     folder; `library_lock_unavailable` for a degraded library, which `clean --yes` cannot lock.
     """
-    from decoy.cli.library._errors import LIBRARY_LOCK_UNAVAILABLE
-
     scratch = library.root / SCRATCH
     if kind_of(library.root, scratch) is None:
         return []

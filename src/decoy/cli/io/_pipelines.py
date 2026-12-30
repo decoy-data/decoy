@@ -59,7 +59,7 @@ from decoy.cli.io._member_file import (
 )
 from decoy.cli.io._placement import output_over_source
 from decoy.cli.io._pointer import read_latest
-from decoy.cli.io._project import GITIGNORE_NAME, Project, find_project
+from decoy.cli.io._project import Project, find_project
 from decoy.cli.io._run_id import is_run_id
 from decoy.cli.io._run_outputs import OutputKind, RunOutput
 from decoy.cli.io._source_facts import source_inputs
@@ -515,44 +515,3 @@ def refuse_output_on_input(
         found = (flag, Phrase.UNCHECKED)
     if found is not None:
         raise InputPathRefusal(OUTPUT_PATH_IS_SOURCE.error(output=found[0], source=found[1]))
-
-
-# The first pages of a SQLite file hold its schema, so the token vault's table name is there.
-_SNIFF_BYTES = 64 * 1024
-
-
-def export_target_problem(out: Path, library_root: Path) -> LayoutError | None:
-    """Why `library export` must not write `out`, beyond the library's own folders (`_fs` holds
-    those): a vault, or a file of the project of the current folder or of `out`. An ordinary
-    file passes. Raises like `refuse_output_on_input` for a protected file."""
-    if _is_vault(out):
-        return OUTPUT_PATH_IS_SOURCE.error(output=Phrase.OUTPUT, source=Phrase.VAULT_FILE)
-    held = [library_root / GITIGNORE_NAME]
-    pipelines: list[Path] = []
-    try:
-        folder = out.absolute().parent
-        while not folder.is_dir() and folder != folder.parent:
-            folder = folder.parent
-        for start in dict.fromkeys((Path.cwd().resolve(), folder.resolve())):
-            project = find_project(start, None)
-            if not project.implicit:
-                held += [project.marker, *project_out_folder(project.root).glob("*/LATEST")]
-                pipelines += [entry.yaml for entry in list_pipelines(project)]
-    except LayoutError as exc:
-        return exc
-    inputs = ((Phrase.PROJECT_FILE, path) for path in held)
-    refuse_output_on_input(out, *inputs, pipelines=tuple(pipelines))
-    return None
-
-
-def _is_vault(path: Path) -> bool:
-    """A vault by its content, wherever it is: the engine's header, or the token vault's table."""
-    try:
-        if not path.is_file():
-            return False
-        with path.open("rb") as handle:
-            head = handle.read(_SNIFF_BYTES)
-    except (OSError, ValueError):
-        return False
-    token_vault = head.startswith(b"SQLite format 3\x00") and b"token_map" in head
-    return token_vault or head.startswith(b"DCYVAULT")

@@ -196,9 +196,11 @@ def misplaced_folders(root: Path, refs_dir: Path) -> list[Path]:
         if entry.kind != "dir":
             continue
         parts = entry.path.relative_to(refs_dir).parts
-        empty_name = (
-            len(parts) == 2 and parts[1] not in _RESERVED_NAMES and not entries(root, entry.path)
-        )
+        named = len(parts) == 2 and parts[1] not in _RESERVED_NAMES
+        try:
+            empty_name = named and not entries(root, entry.path)
+        except LibraryError:
+            continue  # it cannot be listed: `iter_refs` reports it as unreadable
         if len(parts) > 2 or empty_name:
             found.append(entry.path)
     return found

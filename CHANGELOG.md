@@ -30,8 +30,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Fixed
 
-- **`library export -o` no longer replaces a vault, a source, `decoy.yaml`, a pipeline or `LATEST`.** It refuses with `layout.output_path_is_source`; an ordinary file is still replaced.
-- **Expired sample and scan detail folders are removed even when `expires-at` ends in a newline,** and a folder that a running command holds stays. A folder whose `expires-at` is missing or unreadable goes after 24 hours without a change; until then `library fsck` names it. The docs now say which commands remove them.
+- **`library export -o` replaces only an earlier export or an empty file.** Any other existing file is refused with `export_destination_unsafe`, so a vault, a source, `decoy.yaml`, a pipeline or the library's own files are no longer overwritten.
+- **Expired sample and scan detail folders are removed even when `expires-at` ends in a newline,** and a folder that a running command holds stays. Only folders that Decoy made are removed, a sample's tables are owner-only, and `scan --output-detail` holds its folder until the file is written. A folder whose `expires-at` is missing or unreadable goes after 24 hours without a change; until then `library fsck` names it. The docs now say which commands remove them.
 - **`library fsck` reports an altered index, a `.decoy` that is a file and a folder where a ref belongs.** A `LAYOUT` with no version number is `layout_damaged`, not newer, and a deeply nested damaged record is moved to quarantine instead of ending in `RecursionError`.
 - **`--check-output-enforce` says what happened to the output.** In a project run folder the summary said `outputs were written` although the output was withheld. The summary, `--json` and `--result` now agree: `withheld` when no file of the output is on disk, else written. On Windows a table that the run holds in memory is written before the check ends, so it says `written`.
 - **The progress events and the run record name the `mask` phase for jobs that the compiled native package runs (engine 0.28.27).**

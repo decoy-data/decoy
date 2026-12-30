@@ -345,6 +345,8 @@ class RunLayout:
     `place_quarantine` are the only way a command turns a declared path into a file path.
     """
 
+    private_tables: bool = False  # a sample's scratch folder: tables are written 0600
+
     def __init__(
         self,
         base: Path,

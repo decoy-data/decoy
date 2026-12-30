@@ -243,8 +243,9 @@ writes one self-verifying JSON Lines file (`decoy-library-export/v1`) that the p
 import. The file is 0600. `--ref R` exports R (a ref, an id or `KIND/latest`) and every record it
 links to; `--kind` and `--since` choose the records an export starts from and cannot be
 combined with `--ref`. **An export is always closed**: every record a chosen record links to,
-directly or through others, is exported too, whatever its kind or date. Nothing under `scratch/` is ever exported. The output may not be a file inside
-`library/` or `scratch/`, or a symlink (`export_destination_unsafe`, exit 1). Like prune, export
+directly or through others, is exported too, whatever its kind or date. Nothing under `scratch/` is ever exported. The output is a new file, an empty file or an earlier export,
+which is replaced. Any other existing file, a file that cannot be read, a file inside `library/`
+or `scratch/` and a symlink are refused (`export_destination_unsafe`, exit 1). Like prune, export
 refuses with `library_unexplained_entries` while any ref or record file cannot be accounted for
 (for example a record written in a newer envelope format), or while a ref or a link names a
 record that is not in the library, rather than write a file that is incomplete or not closed.
@@ -295,7 +296,8 @@ degraded mode and why. It creates nothing.
 - every record's id (the file is parsed first, so a CRLF or re-indented copy passes), its
   envelope and its payload; a record of a kind this Decoy does not know is checked by id only;
 - every ref points at a stored record; links to missing records are warnings;
-- the index matches the record files;
+- the index matches the record files: it lists every record, with the kind, status, pipeline,
+  time, tables and links that the record's file has;
 - no temp file in `library/tmp/` is older than an hour;
 - on Linux and macOS, the index, `tmp/`, `scratch/` and `logs/` are private (a finding);
   records and refs that git checked out 0644 get a note only;
@@ -337,8 +339,10 @@ the protection cannot be applied, the command stops before it writes any row
   whether it succeeded or failed.
 - Sample output and scan detail stay until their time limit, 24 hours. Decoy has no background job: an expired folder is removed
   by the next `decoy run --sample`, `decoy scan --output-detail` or `decoy run` that records
-  into this library, at most 32 folders at a time. A folder that a running command holds stays. If a
-  folder's `expires-at` is missing or cannot be read, the folder goes once nothing in it has
+  into this library, at most 32 folders each time one looks. Only folders that Decoy made are
+  removed. A folder that a running command holds stays, and one that cannot be removed stays
+  with a warning. If a
+  folder's `expires-at` is missing, cannot be read or lies more than 24 hours ahead, the folder goes once nothing in it has
   changed for 24 hours; until then it is kept, with a warning and a `scratch_kept` line in
   `library fsck`.
 - Deletes go file by file. A file another program has open (on Windows, a sample open in Excel)
