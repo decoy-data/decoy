@@ -62,11 +62,11 @@ def _hold(spec: dict, point: dict) -> None:
     state = {"done": False, "skip": point.get("skip", 0)}
 
     def held(*args, **kwargs):
-        if point.get("fail"):
-            raise OSError("made to fail")
         if state["done"] or state["skip"]:
             state["skip"] = max(0, state["skip"] - 1)
             return original(*args, **kwargs)
+        if point.get("fail"):
+            raise OSError("made to fail")
         state["done"] = True
         if point.get("when") == "before":
             _wait_for_release(spec, point["label"])

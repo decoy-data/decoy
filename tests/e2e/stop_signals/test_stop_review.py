@@ -14,7 +14,7 @@ import pytest
 
 from tests.e2e.stop_signals._harness import WRITTEN
 from tests.e2e.stop_signals.test_stop_delivery import RESIDENT, _vaulted
-from tests.e2e.stop_signals.test_stop_result import SWAPPED, _holding_import
+from tests.e2e.stop_signals.test_stop_result import SWAPPED, _holding_import, _two_tables
 
 pytestmark = pytest.mark.serial  # waits on the clock and on other processes
 
@@ -85,6 +85,112 @@ def test_a_fixed_folder_that_cannot_publish_leaves_no_vault(project, cli, fails)
     assert not (project.root / "v.db").exists()
     again = cli(args)
     assert again.wait() == 0, again.out + again.err
+
+
+# Faults that come after the vault is written.
+AFTER_THE_VAULT = {
+    "journal": (
+        ("--out-dir", "od"),
+        ({"target": "decoy._atomic_batch:_before_commit", "fail": True},),
+    ),
+    "first-table": (
+        (),
+        (*RESIDENT, {"target": "decoy.cli.io._delivery:publish_one", "fail": True}),
+    ),
+}
+
+
+@pytest.mark.parametrize("fault", list(AFTER_THE_VAULT))
+def test_a_publication_that_shows_nothing_takes_its_vault_back(project, cli, fault) -> None:
+    _vaulted(project)
+    flags, holds = AFTER_THE_VAULT[fault]
+    args = ["run", "p", "--vault", "v.db", *flags]
+    running = cli(args, list(holds))
+
+    assert running.wait() != 0, running.out
+    assert not (project.root / "v.db").exists()
+    again = cli(args)
+    assert again.wait() == 0, again.out + again.err
+
+
+def test_a_later_table_that_fails_keeps_the_vault_of_the_one_in_place(project, cli) -> None:
+    _two_tables(project)
+    path = project.root / "pipelines" / "two" / "pipeline.yaml"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(
+        text.replace("strategy: redact}", "strategy: redact, vault: true, namespace: n}"),
+        encoding="utf-8",
+    )
+    second = {"target": "decoy.cli.io._delivery:publish_one", "fail": True, "skip": 1}
+    running = cli(["run", "two", "--vault", "v.db"], [*RESIDENT, second])
+
+    assert running.wait() != 0, running.out
+    assert [n for n in project.files() if n.endswith("t.csv")]
+    assert (project.root / "v.db").exists()
+
+
+def _in_a_worker(
+    body: str, *, block_wake: bool = False, send: str = ""
+) -> subprocess.CompletedProcess:
+    """A process set up as a worker of `run --all`, with its parent's end of the pipe in `w`."""
+    block = "signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGUSR1])\n" if block_wake else ""
+    code = (
+        "import os, signal, subprocess, sys, time\n"
+        "from decoy.ui import stop_signals\n"
+        f"{block}"
+        "r, w = os.pipe()\n"
+        "os.environ['_PARENT_STOP_FD'] = str(r)\n"
+        "stop_signals.obey_parent()\n"
+        f"{send}"
+        f"{body}"
+    )
+    return subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
+
+
+def test_a_worker_started_with_its_wake_blocked_still_hears_its_parent() -> None:
+    done = _in_a_worker(
+        "with stop_signals.handled():\n"
+        "    os.close(w)\n"  # the parent is gone
+        "    time.sleep(20)\n"
+        "    print('deaf')\n",
+        block_wake=True,
+    )
+
+    assert (done.returncode, done.stdout) == (143, ""), done.stderr
+
+
+def test_every_stop_queued_before_the_handler_is_read_in_order() -> None:
+    done = _in_a_worker(
+        "with stop_signals.handled():\n"
+        "    print(stop_signals.received(), len(stop_signals._told), flush=True)\n",
+        send="os.write(w, bytes([signal.SIGINT, signal.SIGTERM]))\ntime.sleep(0.5)\n",
+    )
+
+    assert (done.returncode, done.stdout.split()) == (130, ["2", "0"]), done.stderr
+
+
+def test_the_last_wait_for_a_killed_worker_has_an_end() -> None:
+    """A grandchild that holds the worker's output open must not hold the parent."""
+    worker = (
+        "import subprocess, sys, time\n"
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(25)'])\n"
+        "print('{\\\"receipt\\\": 1}', flush=True)\n"
+        "time.sleep(25)\n"
+    )
+    code = (
+        "import os, signal, sys, threading\n"
+        "from decoy.ui import stop_signals\n"
+        "stop_signals._CHILD_WAIT_S = 1\n"
+        "threading.Timer(3, os.kill, [os.getpid(), signal.SIGTERM]).start()\n"
+        "with stop_signals.handled():\n"
+        f"    done = stop_signals.run_child([sys.executable, '-c', {worker!r}], env=dict(os.environ))\n"
+        "    print(done.stdout.strip(), flush=True)\n"
+    )
+    started = time.monotonic()
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
+
+    assert time.monotonic() - started < 20, "the parent waited for the grandchild"
+    assert (done.returncode, done.stdout.strip()) == (143, '{"receipt": 1}'), done.stderr
 
 
 def test_a_stop_during_the_last_pipeline_is_the_outcome_of_run_all(project, cli) -> None:
