@@ -204,10 +204,13 @@ def test_a_strategy_that_reads_a_date_or_a_number_takes_no_text(rule: str, hint:
     assert _where(problem) == (_RULE_LINE, _RULE_COLUMN + len("n "))
 
 
-@pytest.mark.parametrize("written", ["as text(5)", 'as text(id: "a")'])
+@pytest.mark.parametrize("written", ["as text(918273)", 'as text(id: "Sentinel7f3a")'])
 def test_as_text_takes_no_arguments(written: str) -> None:
-    problems = _problems(f"n {written} : redact")
-    assert problems[0].code in {"lang.shape_unknown", "lang.syntax"}
+    [problem] = _problems(f"n {written} : redact")
+    assert problem.code == "lang.shape_unknown"
+    said = f"{problem.message} {problem.hint}"
+    assert "takes no arguments" in said
+    assert "918273" not in said and "Sentinel7f3a" not in said
 
 
 def test_as_text_and_a_logical_type_option_are_repeated() -> None:

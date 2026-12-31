@@ -51,13 +51,6 @@ DATE_FORMAT = "date_format"
 INTEGER_FORMAT = "integer/ascii/v1"
 DECIMAL_FORMAT = "decimal/plain/v1"
 TEXT_FORMAT = "string/exact/v1"
-# The `logical_type` and format id each shape that declares a type writes.
-_DECLARED = {
-    "integer": ("integer", INTEGER_FORMAT),
-    "decimal": ("decimal", DECIMAL_FORMAT),
-    "text": ("string", TEXT_FORMAT),
-}
-
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
 
@@ -72,6 +65,7 @@ class ShapeSpec:
     admitted: str | None  # the catalog's name for it in `admitted`; None for a date format
     spelling: str  # how a hint writes it
     takes: str  # what its arguments are, for the error about a wrong argument list
+    format_id: str | None = None  # the `parse_format` id, where `admitted` is a `logical_type`
 
 
 SHAPES: dict[str, ShapeSpec] = {
@@ -82,15 +76,18 @@ SHAPES: dict[str, ShapeSpec] = {
         'as date("...")',
         "one text, the date format",
     ),
-    "integer": ShapeSpec("number", "logical_type", "integer", "as integer", "no arguments"),
+    "integer": ShapeSpec(
+        "number", "logical_type", "integer", "as integer", "no arguments", INTEGER_FORMAT
+    ),
     "decimal": ShapeSpec(
         "number",
         "logical_type",
         "decimal",
         "as decimal(precision: p, scale: s)",
         "`precision` and `scale`, both whole numbers",
+        DECIMAL_FORMAT,
     ),
-    "text": ShapeSpec("text", "logical_type", "string", "as text", "no arguments"),
+    "text": ShapeSpec("text", "logical_type", "string", "as text", "no arguments", TEXT_FORMAT),
 }
 
 
@@ -177,8 +174,9 @@ def lower_shape(
         entry.setdefault("provider_config", {}).update(values)
         spans[(*path, "provider_config", DATE_FORMAT)] = shape.call.positional[0].span
         return
-    entry["logical_type"], format_id = _DECLARED[name]
-    entry["parse_format"] = {"id": format_id, **values}
+    spec = SHAPES[name]
+    entry["logical_type"] = spec.admitted
+    entry["parse_format"] = {"id": spec.format_id, **values}
     spans[(*path, "logical_type")] = shape.span
     spans[(*path, "parse_format")] = shape.span
 
@@ -203,11 +201,11 @@ def split_shape(column: dict[str, Any]) -> tuple[ShapeCall | None, dict[str, Any
             kept["provider_config"] = rest
         return ("date", [config[DATE_FORMAT]], {}), kept
     kind, parse = column.get("logical_type"), column.get("parse_format")
-    name = next((n for n, (logical, _) in _DECLARED.items() if logical == kind), None)
+    name = next((n for n, spec in SHAPES.items() if spec.format_id and spec.admitted == kind), None)
     if name is None or not admits(name, strategy) or not isinstance(parse, dict):
         return None, column
     options: dict[str, Any] = {}
-    if name in ("integer", "text") and parse == {"id": _DECLARED[name][1]}:
+    if name in ("integer", "text") and parse == {"id": SHAPES[name].format_id}:
         pass
     elif (
         name == "decimal"

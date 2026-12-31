@@ -134,9 +134,6 @@ In the language: `units as text : passthrough`. `sentinel_to_null` works with it
 A column with no `logical_type` reads such words as empty cells, as before. An `as date("...")` clause
 sets the date format and declares no `logical_type`.
 
-A table with an `integer`, `decimal` or `date` `logical_type` is held in memory, and `decoy run
---chunked` refuses it.
-
 ## Options of a column group
 
 The columns of a `coherent_with` group share their options: an option written on any one of them
