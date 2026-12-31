@@ -28,7 +28,7 @@ from decoy._safe_messages import (
 from decoy._version import __version__
 from decoy.ci import reporting
 from decoy.ci.adapters import evidence_files
-from decoy.ci.contracts import NOTE_TEXTS, SafeCiReport
+from decoy.ci.contracts import NOTE_TEXTS, ReportNote, SafeCiReport
 from decoy.ci.debug import DebugSink
 from decoy.ci.engine_logging import engine_logging_silenced
 from decoy.ci.manifest import LoadedManifest, ManifestError, load_manifest
@@ -297,7 +297,7 @@ def check(
         if manifest_hint is not None:
             emit_error(state, "ci check", manifest_hint)
         machine_on_stdout = to_stdout and format_ in (ReportFormat.json, ReportFormat.sarif)
-        if PRECOMMIT_NOTE in report.notes and not machine_on_stdout:
+        if ReportNote(PRECOMMIT_NOTE) in report.notes and not machine_on_stdout:
             typer.echo(NOTE_TEXTS[PRECOMMIT_NOTE], err=True)
         if verbose:
             for c in report.checks:

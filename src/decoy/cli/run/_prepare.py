@@ -51,6 +51,7 @@ from decoy.cli.run._execute import (
     _require_local_io_endpoints,
     check_before_read,
 )
+from decoy.cli.run._outputs import _has_kind
 from decoy.cli.run._pre_scan import run_pre_scan
 from decoy.cli.run._vault import (
     _VaultUsageError,
@@ -120,19 +121,6 @@ def _detect_mode(raw_cfg: dict | None) -> str | None:
     if has_gen:
         return "generate"
     return None
-
-
-def _has_kind(raw_cfg: dict | None, field: str) -> bool:
-    """Whether any table of the raw config declares `field` (`columns` is a mask table,
-    `generate_columns` a generate table)."""
-    tables = raw_cfg.get("tables") if isinstance(raw_cfg, dict) else None
-    if not isinstance(tables, list):
-        return False
-    # A mask table is declared by the `columns` key even when the list is empty; a generate
-    # table needs at least one `generate_columns` entry.
-    if field == "columns":
-        return any(isinstance(t, dict) and field in t for t in tables)
-    return any(isinstance(t, dict) and t.get(field) for t in tables)
 
 
 def _refuse_fidelity_without_mask(raw_cfg: dict) -> None:
@@ -288,7 +276,7 @@ def prepare_preview(ctx: RunContext) -> None:
     ctx.gate_result = _native_gate.pre_execution_gate(
         intent=ctx.native_intent, chunked=False, any_generate=True, config_dict=ctx.config_dict
     )
-    ctx._res = _resources.resolve(max_memory=ctx.max_memory, threads=ctx.threads)
+    _resolve_resources(ctx)
 
 
 def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
@@ -532,7 +520,7 @@ def _stage_and_load(ctx: RunContext, admitted: AdmittedRun) -> None:
         ctx.state.err_console.print(warn("warning:"), Text(ctx.gate_result.warn_message))
 
     _require_local_io_endpoints(ctx.config_dict)
-    ctx._res = _resources.resolve(max_memory=ctx.max_memory, threads=ctx.threads)
+    _resolve_resources(ctx)
     ctx._resources_record = ctx._res.record()
     prepared = check_before_read(ctx.config_dict, ctx.config.parent, chunked=ctx.chunked)
     run_pre_scan(ctx)  # after every refusal that reads no row, before the source load
@@ -551,3 +539,10 @@ def _stage_and_load(ctx: RunContext, admitted: AdmittedRun) -> None:
         from decoy_engine import vault_writer_for_config
 
         ctx.vault_writer = vault_writer_for_config(ctx.config_dict, **_key_kwargs)
+
+
+def _resolve_resources(ctx: RunContext) -> None:
+    """The run's memory and threads, and one warning when settings.json holds unknown keys."""
+    ctx._res = _resources.resolve(max_memory=ctx.max_memory, threads=ctx.threads)
+    if ctx._res.unread[0]:
+        ctx.add_cli_warning("settings_key_unknown", _resources.unread_text(ctx._res.unread))

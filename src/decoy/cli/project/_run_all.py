@@ -33,8 +33,15 @@ from typing import TYPE_CHECKING, NoReturn
 import typer
 from rich.table import Table
 
-from decoy._safe_messages import text_of
-from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME, PRECEDENCE
+from decoy._safe_messages import render, text_of
+from decoy.cli.exit_codes import (
+    EXIT_FINDINGS,
+    EXIT_INPUT,
+    EXIT_OK,
+    EXIT_RUNTIME,
+    PRECEDENCE,
+    outcome_word,
+)
 from decoy.cli.io import (
     PROJECT_NOT_FOUND,
     LayoutError,
@@ -152,7 +159,7 @@ def _record(name: str, returncode: int | None, payload: object) -> tuple[int, di
         return code, {**payload, "name": name, "exit_code": code}
     return code, {
         "command": "run",
-        "status": "failed",
+        "status": outcome_word(code),
         "name": name,
         "exit_code": code,
         "error": (
@@ -210,6 +217,15 @@ def _render(state: OutputState, rows: list[tuple[str, int, str]], code: int) -> 
         state.console.print(line, markup=False)
 
 
+def _summary_text(rows: Sequence[tuple[str, int, str]], code: int) -> SafeText:
+    """The one summary of a failed `--all`, for the document and the quiet line. With findings as
+    the summary no pipeline failed in another way; else a child with findings has not failed."""
+    found = code == EXIT_FINDINGS
+    count = sum(1 for _, child, _ in rows if child and (found or child != EXIT_FINDINGS))
+    words = _init_text.pipelines_with_findings if found else _init_text.pipelines_failed
+    return words(count, len(rows))
+
+
 def run_all(
     state: OutputState,
     ctx: typer.Context,
@@ -248,16 +264,15 @@ def run_all(
     if state.mode is OutputMode.json:
         body: dict = {
             "command": "run",
-            "status": "ok" if summary == EXIT_OK else "failed",
+            "status": outcome_word(summary),
             "pipelines": records,
             "exit_code": summary,
         }
         if summary != EXIT_OK:
-            body["error"] = f"{sum(1 for r in rows if r[1])} of {len(rows)} pipelines failed."
+            body["error"] = render(_summary_text(rows, summary))
         emit_json(state, body)
     elif state.mode is OutputMode.default:
         _render(state, rows, summary)
     elif summary != EXIT_OK:
-        failed = sum(1 for r in rows if r[1])
-        emit_error(state, "run", _init_text.pipelines_failed(failed, len(rows)))
+        emit_error(state, "run", _summary_text(rows, summary))
     raise typer.Exit(code=summary)

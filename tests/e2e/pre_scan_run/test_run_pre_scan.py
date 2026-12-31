@@ -137,7 +137,7 @@ def test_t5_fail_stops_before_load_and_write(tmp_path: Path) -> None:
     assert not (tmp_path / "masked").exists()
     assert asjson.exit_code == 4
     doc = _doc(asjson)
-    assert doc["status"] == "error" and doc["code"] == "uncovered_pii_blocked"
+    assert doc["status"] == "findings" and doc["code"] == "uncovered_pii_blocked"
     assert doc["pre_scan"] == {
         "status": "failed",
         "detectors": ["regex"],

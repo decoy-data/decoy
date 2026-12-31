@@ -46,10 +46,9 @@ def test_unknown_option_after_json_is_one_json_document() -> None:
     assert_usage_document(invoke(["show", "--json", f"--{MARK}"]))
 
 
-def test_unknown_option_before_json_is_a_human_line() -> None:
-    # Limit (V2): a tokenizer failure keeps only what was read before the bad token.
-    result = invoke(["show", "schema", f"--{MARK}", "--json"])
-    assert_usage_line(result, mentions="No such option")
+def test_unknown_option_before_json_is_one_json_document() -> None:
+    document = assert_usage_document(invoke(["show", "schema", f"--{MARK}", "--json"]))
+    assert "No such option" in document["error"]
 
 
 def test_root_option_without_its_value_is_a_line_not_a_crash() -> None:

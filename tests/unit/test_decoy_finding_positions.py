@@ -208,7 +208,9 @@ def test_run_refuses_two_marks_before_it_opens_a_source(tmp_path: Path) -> None:
     result = runner.invoke(app, ["run", str(path), "--json"], env=ENV)
 
     assert result.exit_code == 1, result.output
-    assert result.output.count("lang.unreviewed") == 2
+    # Twice in the findings and once as the `code` of the refusal.
+    assert result.output.count("lang.unreviewed") == 3
+    assert json.loads(result.stdout)["code"] == "lang.unreviewed"
     # The source path names the marker, so a read of it would show up as a missing-file error.
     assert MARKER not in result.output
 

@@ -9,15 +9,22 @@ component are the run's own, by its exact path.
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any, Protocol
 
 from decoy import operands
 from decoy._display import WITHHELD
 from decoy._safe_messages import path_text
 from decoy._safe_slots import name_refused
 from decoy.cli.io import Ledger, PublishedOutput
-from decoy.cli.run._context import RunContext, shown_published
+from decoy.cli.manifest import ROWS_QUARANTINED
+from decoy.cli.run._context import (
+    RunContext,
+    shown_published,
+)
 from decoy.ui import records
+from decoy.ui.card import set_aside_sentence
 from decoy.ui.output import (
     Classified,
     ErrorContext,
@@ -135,6 +142,69 @@ def restricted_entry(ctx: RunContext, table: str, path: "os.PathLike[str] | str"
     return rendered_context(typed_record(restricted_output(ctx, table, path)))
 
 
+class _Finished(Protocol):
+    """The part of the engine's result that names the rows set aside."""
+
+    @property
+    def quality_metrics(self) -> Mapping[str, Any]: ...
+    @property
+    def row_errors(self) -> tuple: ...
+
+
+def rows_set_aside(config: Mapping[str, Any], execution: _Finished) -> dict[str, int]:
+    """Rows the quarantine took from each table, each row once; empty when it took none.
+
+    The engine reports one total (`quality_metrics["quarantine"]`), so the count per table is
+    made here, in one place, from the records its own removal is made from. It mirrors
+    `decoy_engine.quarantine._normalize_worklist` and `compute_quarantine` (trigger filter, one
+    count per table and row) as `execution._pipeline_finalize` and `execution._sequential` call
+    them. It goes when the engine exports the per-table counts."""
+    metrics = execution.quality_metrics
+    if not (metrics.get("quarantine") or {}).get("total_quarantined"):
+        return {}
+    triggers = config["quarantine"].get("triggers") or []
+    rows: dict[str, set[int]] = {}
+    for error in execution.row_errors:
+        if error.trigger in triggers:
+            rows.setdefault(error.table, set()).add(error.row_index)
+    if "validation_fail" in triggers:
+        report = (metrics.get("validation") or {}).get("validators") or {}
+        for finding in report.get("findings") or ():
+            rows.setdefault(finding["table"], set()).update(finding["failing_row_indices"])
+    return {table: len(found) for table, found in rows.items() if found}
+
+
+def _counted(ctx: RunContext) -> list[tuple[str, int]]:
+    """The rows set aside per table; none for a context that never ran the engine."""
+    return list(getattr(ctx, "_set_aside", {}).items())
+
+
+def with_set_aside_counts(ctx: RunContext, context: ErrorContext) -> ErrorContext:
+    """`context` with the `quarantine` member of a run that ends in an error: table and rows."""
+    if counts := _counted(ctx):
+        context["quarantine"] = [
+            typed_record(error_context(table=records.name(table), rows=rows))
+            for table, rows in counts
+        ]
+    return context
+
+
+def set_aside_warnings(ctx: RunContext) -> list[dict]:
+    """The counts as warnings of the run result: one per table, its `count` the rows."""
+    return [
+        {"code": ROWS_QUARANTINED, "table": table, "count": rows} for table, rows in _counted(ctx)
+    ]
+
+
+def set_aside_line(ctx: RunContext) -> str | None:
+    """The one terminal line of those counts, for a run that ends in an error."""
+    if not (counts := _counted(ctx)):
+        return None
+    return " ".join(
+        set_aside_sentence(f"table {restricted_table_name(table)}", rows) for table, rows in counts
+    )
+
+
 def restricted_table_name(table: str) -> str:
     """A table name as a restricted document shows it (`<withheld>` when the rule refuses it)."""
     shown = rendered_context(typed_record(error_context(table=records.name(table))))["table"]
@@ -189,3 +259,29 @@ def output_location(ctx: RunContext) -> operands.PublicLocation | None:
     if scope is not None:
         return operands.run_folder(scope)
     return operands.config_dir()
+
+
+def _has_kind(raw_cfg: dict | None, field: str) -> bool:
+    """Whether any table of the raw config declares `field` (`columns` is a mask table,
+    `generate_columns` a generate table)."""
+    tables = raw_cfg.get("tables") if isinstance(raw_cfg, dict) else None
+    if not isinstance(tables, list):
+        return False
+    # A mask table is declared by the `columns` key even when the list is empty; a generate
+    # table needs at least one `generate_columns` entry.
+    if field == "columns":
+        return any(isinstance(t, dict) and field in t for t in tables)
+    return any(isinstance(t, dict) and t.get(field) for t in tables)
+
+
+def seed_warnings(raw_cfg: dict | None, *, key_in_effect: bool) -> list[dict]:
+    """The `seed_ignored_with_master_key` warning: a key is set, the YAML sets a seed and the
+    config has a generate table, where the key and `--key-label` decide the output instead."""
+    from decoy_engine.reasons.warning import SEED_IGNORED_WITH_MASTER_KEY
+
+    if not (key_in_effect and _has_kind(raw_cfg, "generate_columns")):
+        return []
+    settings = raw_cfg.get("global_settings") if isinstance(raw_cfg, dict) else None
+    if not isinstance(settings, dict) or settings.get("seed") is None:
+        return []
+    return [{"code": SEED_IGNORED_WITH_MASTER_KEY}]

@@ -1,6 +1,7 @@
 {
   "exit_code": 1,
   "json": {
+    "code": "cloud_endpoint_unsupported",
     "command": "run",
     "error": "1 error(s) found before the run; first: the s3 target 't1' cannot run through `decoy run` or `decoy.mask()` yet: cloud sources/targets are not wired into the CLI's execution path, only local files are. Installing [cloud] adds the SDK dependency but not I/O support for either; tracked as a known gap. Run `decoy validate CONFIG` for the full report.",
     "error_kind": "validation",

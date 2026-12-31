@@ -161,11 +161,16 @@ map. Keep it off shared storage and treat it as sensitive.
 
 A generate table builds rows from column types. No source rows reach the output.
 
+`init` names the columns that hold category values from your CSV, and `decoy run` refuses them
+until you decide: with `allow_real_categories: true` the output may repeat those values. You can
+change the column's type instead.
+
 ```console
 $ decoy init source.csv --preset generate --has-header -o pipeline.yaml   # fit the CSV, write config + snapshot
+# If init names columns that hold category values: add `allow_real_categories: true` to each in pipeline.yaml.
 $ decoy run pipeline.yaml --rows 5                            # preview a few rows, writes nothing
-$ decoy run pipeline.yaml                                     # generate and write the targets
-$ decoy report fidelity source.csv synthetic.csv --generate   # score the output against the source
+$ decoy run pipeline.yaml --out-dir output                    # generate and write the files to output/
+$ decoy report fidelity source.csv output/source.synthetic.csv --generate   # score the output
 ```
 
 [`examples/generate_example.yaml`](examples/generate_example.yaml) is a complete generate
@@ -239,7 +244,7 @@ vulnerability privately as described in [SECURITY.md](SECURITY.md). The trademar
 
 Functional Source License, Version 1.1, Apache 2.0 Future License
 (FSL-1.1-ALv2). `decoy-engine` moves to the same license from its first FSL
-release onward; engine 0.22.0 and earlier stay Apache-2.0; 0.23.0 and later, including the 0.28.27 this CLI pins
+release onward; engine 0.22.0 and earlier stay Apache-2.0; 0.23.0 and later, including the 0.28.28 this CLI pins
 today, are FSL-1.1-ALv2. You may use, modify and
 redistribute Decoy for any purpose except a Competing Use: offering it, or
 something substantially similar built from it, to others as a commercial

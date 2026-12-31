@@ -118,9 +118,7 @@ def _reasons() -> dict[str, SafeText]:
     return {
         "size": SafeText.const('must be a size such as 8GiB, 512MiB or 4000000000, or "auto"'),
         "count": SafeText.const('must be a whole number from 1 to 65535, or "auto"'),
-        "version": SafeText.const(
-            'schema_version must be a string like "1.0" with major version 1'
-        ),
+        "version": SafeText.const('must be a string like "1.0" with major version 1'),
         "table": SafeText.const("resources must be a table"),
         "fit_table": SafeText.const("fit must be a table"),
         "rows": SafeText.const("must be a whole number of 1 or more"),
@@ -161,6 +159,7 @@ class Resolved:
     threads: int
     memory_source: str
     threads_source: str
+    unread: tuple[int, tuple[str, ...]] = (0, ())  # see `_unread`
 
     def record(self) -> dict[str, Any]:
         return {
@@ -291,15 +290,14 @@ _STORED = {
 }
 
 
-def read_settings(
-    path: Path | None = None, keys: tuple[str, ...] = tuple(_STORED)
-) -> dict[str, int | str]:
-    """The stored `resources` values for `keys` that are present (`max_memory` bytes or auto).
+_FIT_ROWS = "max_rows"
+# Every key that is read from settings.json, by section; `schema_version` is the one above them.
+# The readers and the count of unknown keys both come from here.
+_KNOWN = {"resources": tuple(_STORED), "fit": (_FIT_ROWS,)}
 
-    A missing file is empty. Only the requested keys are validated. Unknown keys and unknown
-    minor versions are accepted.
-    """
-    data = load_document(path)
+
+def _stored_values(data: dict[str, Any] | None, keys: tuple[str, ...]) -> dict[str, int | str]:
+    """The `resources` values of a loaded document for those of `keys` that it holds."""
     table = (data or {}).get("resources", {})
     out: dict[str, int | str] = {}
     for key in keys:
@@ -313,6 +311,17 @@ def read_settings(
     return out
 
 
+def read_settings(
+    path: Path | None = None, keys: tuple[str, ...] = tuple(_STORED)
+) -> dict[str, int | str]:
+    """The stored `resources` values for `keys` that are present (`max_memory` bytes or auto).
+
+    A missing file is empty. Only the requested keys are validated. Unknown keys and unknown
+    minor versions are accepted.
+    """
+    return _stored_values(load_document(path), keys)
+
+
 def read_fit_max_rows(path: Path | None = None) -> int:
     """The `fit.max_rows` setting: how many rows `decoy fit` fits on, else the 1,000,000 default.
 
@@ -321,12 +330,48 @@ def read_fit_max_rows(path: Path | None = None) -> int:
     """
     data = load_document(path)
     table = (data or {}).get("fit", {})
-    if "max_rows" not in table:
+    if _FIT_ROWS not in table:
         return DEFAULT_FIT_MAX_ROWS
-    value = table["max_rows"]
+    value = table[_FIT_ROWS]
     if type(value) is not int or value < 1:
         raise ResourceError(f"{SETTINGS_NAME} fit.max_rows", "rows")
     return value
+
+
+def _unread(data: dict[str, Any]) -> tuple[int, tuple[str, ...]]:
+    """How many keys of the document nothing reads, and where: the known sections that hold
+    some, and `elsewhere` when others stand outside them. No typed name is kept."""
+    count, places, outside = 0, [], 0
+    for name, value in data.items():
+        if name not in _KNOWN:
+            outside += name != "schema_version"
+        elif extra := len(set(value) - set(_KNOWN[name])):
+            count += extra
+            places.append(name)
+    if places and outside:
+        places.append("elsewhere")
+    return count + outside, tuple(places)
+
+
+def unread_text(unread: tuple[int, tuple[str, ...]]) -> str:
+    """The warning about unknown keys. Every name in it is one that Decoy reads."""
+    count, places = unread
+    noun = "key has" if count == 1 else "keys have"
+    where = f" (in {' and '.join(places)})" if places else ""
+    read = ["schema_version", *(f"{s}.{k}" for s, keys in _KNOWN.items() for k in keys)]
+    return (
+        f"settings.json: {count} unknown {noun} no effect{where}. "
+        f"Decoy reads {', '.join(read[:-1])} and {read[-1]}."
+    )
+
+
+def _document_if_usable(path: Path | None) -> dict[str, Any] | None:
+    """The document for a run that needs no value from it: no home directory, or a file that
+    cannot be used, is not a failure of that run."""
+    try:
+        return load_document(path)
+    except (ResourceError, RuntimeError, OSError):
+        return None
 
 
 def _auto_memory() -> int:
@@ -383,7 +428,8 @@ def resolve(
             break
     # Only a key that falls through to the file may fail on its stored value.
     wanted = tuple(k for k in _STORED if k not in picks)
-    stored = read_settings(settings, wanted) if wanted else {}
+    document = load_document(settings) if wanted else _document_if_usable(settings)
+    stored = _stored_values(document, wanted)
     for key in wanted:
         picks[key] = (stored[key], "settings") if key in stored else (AUTO, AUTO)
     memory, memory_source = picks["max_memory"]
@@ -393,6 +439,7 @@ def resolve(
         threads=_auto_threads() if count == AUTO else int(count),
         memory_source=memory_source,
         threads_source=threads_source,
+        unread=_unread(document or {}),
     )
 
 

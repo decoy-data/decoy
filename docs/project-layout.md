@@ -10,7 +10,7 @@ one folder. Names are unique per project only.
 acme/
   decoy.yaml                      the project marker (kind: decoy-project/v1)
   pipelines/
-    members-mask/pipeline.yaml    one folder per pipeline; the folder name is the pipeline name
+    members-mask/pipeline.decoy   one folder per pipeline; the folder name is the pipeline name
   out/
     .gitignore                    holds `*`: outputs can contain row values
     members-mask/
@@ -27,25 +27,38 @@ acme/
 $ decoy project new acme
 $ cd acme
 $ decoy init members-mask --source ~/data/members.csv --has-header
+# Read pipelines/members-mask/pipeline.decoy. Check each rule that ends with `?`, then delete the `?`.
+$ export DECOY_MASK_SECRET=$(python -c "import secrets; print(secrets.token_hex(32))")
 $ decoy run members-mask
 ```
+
+`run` refuses a pipeline that still has a rule with a `?` (`lang.unreviewed`). Some rules need a
+mask secret. Keep it: a new secret gives new masked values (`decoy explain keys`).
 
 `decoy project new DIR` makes the folder, the marker, `pipelines/`, `out/` and `.decoy/`. Run it
 again and it fills in only what is missing. It refuses your home folder, a parent of it and `/`.
 
-`decoy init NAME [--source FILE] [--preset P]` writes `pipelines/NAME/pipeline.yaml`:
+`decoy init NAME [--source FILE] [--preset P]` writes `pipelines/NAME/pipeline.decoy`, or
+`pipeline.yaml` with `--yaml`. The one other case that writes `pipeline.yaml` is the `generate`
+preset with a data file as its source, which also writes the file's snapshot beside it:
+
+```console
+$ decoy init members-gen --source ~/data/members.csv --preset generate --has-header
+```
+
+The rules for `NAME` and the source:
 
 - `NAME` follows the pipeline name rule: 1 to 64 letters, digits, `_`, `.` or `-`, starting with
   a letter or digit. An invalid name exits 1 with `layout.pipeline_name_invalid`.
 - An existing file as the first argument is the source, and the pipeline is named after its file
-  stem: `decoy init data.csv --has-header` writes `pipelines/data/pipeline.yaml`. A CSV needs
+  stem: `decoy init data.csv --has-header` writes `pipelines/data/pipeline.decoy`. A CSV needs
   `--has-header` or `--no-header`.
 - The source path is written relative to the pipeline's folder when the file is inside the
   project (`../../data/members.csv`), and as an absolute path when it is not.
 - The target is the bare file name `<stem>.masked.<ext>`. `run` places it in the run folder, so
-  the YAML holds no output path to edit.
+  the pipeline holds no output path to edit.
 - No `name:` key is written. The folder is the name.
-- An existing `pipeline.yaml` is replaced only with `--yes`; `--json` and `--quiet` refuse
+- An existing pipeline file is replaced only with `--yes`; `--json` and `--quiet` refuse
   without it.
 - With no argument inside a project, the wizard asks for the name, then the preset and paths.
   `--json` and `--quiet` cannot ask, so they exit 1.

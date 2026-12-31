@@ -260,3 +260,33 @@ def test_a_bad_stored_value_only_fails_the_key_that_reads_it(tmp_path: Path) -> 
     assert (got.threads, got.memory_bytes, got.memory_source) == (3, 2 * GIB, "settings")
     with pytest.raises(ResourceError, match=r"resources\.threads"):
         resolve(env={}, settings=bad_threads)
+
+
+def test_a_bad_version_is_named_once(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    path.write_text('{"resources": {"threads": 2}}', encoding="utf-8")
+    with pytest.raises(_resources.ResourceError) as caught:
+        _resources.load_document(path)
+    assert str(caught.value) == (
+        'settings.json schema_version must be a string like "1.0" with major version 1'
+    )
+
+
+@pytest.mark.parametrize(
+    "flags", [{}, {"max_memory": "1GiB", "threads": "1"}], ids=["read", "given"]
+)
+def test_the_settings_document_is_read_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: dict[str, str]
+) -> None:
+    path = tmp_path / "settings.json"
+    path.write_text('{"schema_version": "1.0", "resources": {"thread": 2}}', encoding="utf-8")
+    real, calls = _resources.load_document, []
+
+    def counted(at: Path | None = None) -> object:
+        calls.append(at)
+        return real(at)
+
+    monkeypatch.setattr(_resources, "load_document", counted)
+    resolved = resolve(env={}, settings=path, **flags)
+    assert len(calls) == 1
+    assert resolved.unread == (1, ("resources",))
