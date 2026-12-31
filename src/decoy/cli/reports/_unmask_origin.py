@@ -69,7 +69,7 @@ def judge_vault(
             pipeline_sha256=config_sha256(data),
             targets=raw.get("targets"),
             table=table,
-            pipeline=(project.root, name.name),
+            pipeline=(project.root, name.yaml_rel),
         )
     except OSError as exc:
         _refuse(state, vault_text.unmask_unreadable(exc), code=None)

@@ -101,8 +101,8 @@ cell, marked "not verified"; anything else is refused. A copied, sorted or
 converted file, an edited file and an --out-dir file have no proof. If you
 know that file and vault belong together, add --same-run; the values are
 marked "not verified". Where Decoy can check the pair itself, the flag changes
-nothing. A vault, a table or a pipeline that the record beside the file names
-as another is refused, with or without --same-run.
+nothing. A vault or a table that the record beside the file names as another, or a
+run folder claimed by another pipeline file, is refused, with or without --same-run.
 
 With a vault, two Unicode spellings of one text, or two time zone offsets of
 one instant, share a masked value, so the other spelling can come back. --mask-secret (or the

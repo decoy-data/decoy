@@ -637,8 +637,55 @@ def test_the_proof_needs_the_file_at_the_target_of_the_table(project: Project) -
             pipeline_sha256=hashlib.sha256((project.root / PIPELINE).read_bytes()).hexdigest(),
             targets={"people": _file_target("people") | {"path": path}},
             table="people",
-            pipeline=(project.root, "p"),
+            pipeline=(project.root, PIPELINE),
         )
 
     assert judged("people.masked.csv") is VaultOrigin.PROVEN
     assert judged("elsewhere.csv") is VaultOrigin.UNPROVEN
+
+
+@pytest.mark.parametrize("flag", [[], ["--same-run"]], ids=["plain", "same_run"])
+def test_a_run_claimed_by_another_file_of_the_same_name_is_refused(
+    project: Project, flag: list[str]
+) -> None:
+    folder = project.root / "pipelines" / "p"
+    folder.rmdir()
+    config = {**_config({"people": [_column("name", "redact")]}), "name": "p"}
+    (project.root / "old.yaml").write_text(yaml.safe_dump(config), "utf-8")
+    pd.DataFrame({"name": NAMES["a"][:1]}).to_csv(project.root / "people.csv", index=False)
+    ran = runner.invoke(app, ["run", "old.yaml", "--vault", "a.vault"])
+    assert ran.exit_code == 0, ran.output
+    folder.mkdir()
+    (project.root / PIPELINE).write_text(yaml.safe_dump(config), "utf-8")
+    out = project.root / "out" / "p"
+    masked = out / (out / "LATEST").read_text("utf-8").strip() / "people.masked.csv"
+    (project.root / "recovered.csv").write_text("kept\n", "utf-8")
+    result = _unmask(project, masked, "a.vault", "--json", *flag)
+    assert result.exit_code == 1, result.output
+    assert json.loads(result.stdout)["code"] == "vault_origin_mismatch"
+    assert (project.root / "recovered.csv").read_text("utf-8") == "kept\n"
+
+
+def _linked_pipeline_folder(project: Project) -> Path:
+    """A run whose `out/p` is a link to `out/stored`."""
+    (project.root / "out" / "stored").mkdir(parents=True)
+    (project.root / "out" / "p").symlink_to("stored")
+    _people(project)
+    return _one_run(project, "a")
+
+
+def test_a_pipeline_folder_that_is_a_link_is_proven(project: Project) -> None:
+    folder = _linked_pipeline_folder(project)
+    _proven(project, _unmask(project, folder / "people.masked.csv", "a.vault", "--json"))
+
+
+@pytest.mark.parametrize("kind", ["integrity", "fidelity"])
+def test_a_report_finds_the_run_folder_behind_a_linked_pipeline_folder(
+    project: Project, kind: str
+) -> None:
+    folder = _linked_pipeline_folder(project)
+    masked, source = str(folder / "people.masked.csv"), "pipelines/p/people.csv"
+    args = [masked, "--source", source] if kind == "integrity" else [source, masked]
+    result = runner.invoke(app, ["report", kind, *args])
+    assert result.exit_code in (0, 4), result.output
+    assert (folder / "reports" / f"{kind}.json").is_file()

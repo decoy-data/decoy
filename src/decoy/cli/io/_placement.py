@@ -630,12 +630,12 @@ def _default_report_path(kind: str, file: Path) -> Path | LayoutWarning | None:
     owner-only `reports/` folder. None for any other file, so nothing new is written; a
     `LayoutWarning` when the folder cannot be made.
     """
-    from decoy.cli.io.delivery._owner import run_owner
+    from decoy.cli.io.delivery._owner import run_claim, run_owner
 
-    owner = run_owner(file)
-    if owner is None:
+    claim = run_claim(file)
+    if claim is None or run_owner(claim) is None:
         return None
-    folder = owner.run.path / "reports"
+    folder = claim.run.path / "reports"
     failed = False
     try:
         RunLayout.out_dir(folder, create=True)

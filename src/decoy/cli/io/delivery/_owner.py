@@ -1,9 +1,10 @@
-"""Who owns a file in a project's `out/` folder: the project, the member and the run.
+"""Who owns a file in a project's `out/` folder: the claim on its run, and the project.
 
-Read-only, and by the rules publication writes with: the pipeline folder is found by directory
-identity (`out` may be a link inside the project), the claim names a member rather than a file
-(`pipeline.yaml` converted to `pipeline.decoy` is the same member), and the pipeline the claim
-names must still be the one `decoy run` would put there.
+Read-only, and by the rules publication writes with: a run folder sits under a pipeline folder
+with a claim, the claim names a member rather than a file (`pipeline.yaml` converted to
+`pipeline.decoy` is the same member), and the pipeline's name comes from the claimed pipeline.
+`out/<name>` is matched to the folder by directory identity, so `out` or `out/<name>` may be a
+link inside the project.
 """
 
 from __future__ import annotations
@@ -26,38 +27,48 @@ from decoy.cli.io._run_id import is_run_id
 
 
 @dataclass(frozen=True)
-class RunOwner:
-    root: Path  # the project
-    name: str  # the pipeline's folder name under `out/`
+class RunClaim:
+    folder: Path  # the pipeline folder that holds the run, links resolved
+    claimed: str  # the pipeline its claim names, as written
     run: RunFolder
 
 
-def _claim_holds(root: Path, name: str, claimed: str) -> bool:
-    """True when the pipeline the claim names exists and still runs under `name`."""
-    member = member_path_name(root, claimed)
-    try:
-        yaml = member_file(root, member) if member else contained_path(root, claimed)
-        if yaml is None:
-            return False
-        declared = load_config_mapping(yaml).get("name")
-        return pipeline_identity(yaml, declared, Project(root=root))[1].name == name
-    except (ConfigFileError, OSError, LayoutError):
-        return False
+@dataclass(frozen=True)
+class RunOwner:
+    root: Path  # the project
+    claim: RunClaim
 
 
-def run_owner(file: Path) -> RunOwner | None:
-    """The owner of the run folder that holds `file`, when a claim vouches for it, else None.
+def run_claim(file: Path) -> RunClaim | None:
+    """The claimed run folder that holds `file`, else None.
 
-    A look-alike `out/<name>/<run-id>/` has no claim and no owner.
+    A look-alike `out/<name>/<run-id>/` has no claim.
     """
     for run in file.resolve().parents:
         folder = run.parent
         claimed = read_claim(folder.parent, folder.name) if is_run_id(run.name) else None
-        if claimed is None:
-            continue
-        for root in folder.parents:
-            if same_path(pipeline_folder(root, folder.name), folder) and _claim_holds(
-                root, folder.name, claimed
-            ):
-                return RunOwner(root, folder.name, RunFolder(run, run.name))
+        if claimed is not None:
+            return RunClaim(folder, claimed, RunFolder(run, run.name))
+    return None
+
+
+def _claimed_name(root: Path, claimed: str) -> str | None:
+    """The name the claimed pipeline of the project at `root` runs under, when it still does."""
+    member = member_path_name(root, claimed)
+    try:
+        yaml = member_file(root, member) if member else contained_path(root, claimed)
+        if yaml is None:
+            return None
+        declared = load_config_mapping(yaml).get("name")
+        return pipeline_identity(yaml, declared, Project(root=root))[1].name
+    except (ConfigFileError, OSError, LayoutError):
+        return None
+
+
+def run_owner(claim: RunClaim) -> RunOwner | None:
+    """The project that holds the claimed pipeline and this run folder, else None."""
+    for root in claim.folder.parents:
+        name = _claimed_name(root, claim.claimed)
+        if name is not None and same_path(pipeline_folder(root, name), claim.folder):
+            return RunOwner(root, claim)
     return None
