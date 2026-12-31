@@ -30,6 +30,9 @@ if TYPE_CHECKING:
     from decoy.cli.library._fsck_codes import NEEDS_NEWER
     from decoy.cli.library._index import parse_instant
     from decoy.cli.library._paths import (
+        DETAIL_OWNER,
+        KEPT_TTL,
+        SAMPLE_OWNER,
         LibraryRoot,
         check_root_budget,
         object_file_matches_id,
@@ -51,7 +54,10 @@ if TYPE_CHECKING:
     from decoy.cli.library._store import Library, PutResult, open_library
 
 __all__ = [
+    "DETAIL_OWNER",
+    "KEPT_TTL",
     "NEEDS_NEWER",
+    "SAMPLE_OWNER",
     "USAGE_CODES",
     "Library",
     "LibraryError",
@@ -96,6 +102,9 @@ _LAZY = {
     "parse_instant": ("_index", "parse_instant"),
     "clean_all": ("_scratch", "clean_all"),
     "clean_preview": ("_scratch", "clean_preview"),
+    "DETAIL_OWNER": ("_paths", "DETAIL_OWNER"),
+    "KEPT_TTL": ("_paths", "KEPT_TTL"),
+    "SAMPLE_OWNER": ("_paths", "SAMPLE_OWNER"),
     "export_lines": ("_exporting", "export_lines"),
     "export_select": ("_exporting", "select"),
     "policy_rules": ("_prune", "policy_rules"),

@@ -20,6 +20,7 @@ import os
 import sys
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -28,10 +29,13 @@ from decoy.cli.library._errors import LIBRARY_PATH_TOO_LONG, LIBRARY_PATH_UNSAFE
 from decoy.cli.library._fs import Entry, anchor, entries
 
 __all__ = [
+    "DETAIL_OWNER",
     "ENV_VAR",
     "GITATTRIBUTES",
     "GITATTRIBUTES_TEXT",
     "INDEX_FILE",
+    "KEPT_OWNERS",
+    "KEPT_TTL",
     "LAYOUT_FILE",
     "LAYOUT_VERSION",
     "LIBRARY",
@@ -42,6 +46,7 @@ __all__ = [
     "POLICY_FILE",
     "QUARANTINE",
     "REFS",
+    "SAMPLE_OWNER",
     "SCRATCH",
     "TMP",
     "LibraryRoot",
@@ -61,6 +66,13 @@ QUARANTINE = "quarantine"
 LOGS = "logs"
 SCRATCH = "scratch"
 LAYOUT_FILE = "LAYOUT"
+
+# The folders the library keeps in `scratch/` for a while, `<owner>-<invocation id>`: who makes
+# them and how long they stay. Creation and recovery both read these.
+SAMPLE_OWNER = "sample"
+DETAIL_OWNER = "scan-detail"
+KEPT_OWNERS = (SAMPLE_OWNER, DETAIL_OWNER)
+KEPT_TTL = timedelta(hours=24)
 # The rebuildable index (L1c); until then it holds only the library lock (plan L1b behavior).
 INDEX_FILE = "index.sqlite"
 # The optional retention policy beside `library/` (plan 4.7).
