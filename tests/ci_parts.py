@@ -1,6 +1,6 @@
 """`pytest --part K/N`: run one of N parts of the suite, split by test file.
 
-Only for `pytest tests`. A file's part follows from its path alone, so it is the same on every run and a new file is in a
+Only over the whole `tests` folder (filters such as `-k` work on top). A file's part follows from its path alone, so it is the same on every run and a new file is in a
 part without anybody editing a list. CI runs the parts beside each other.
 """
 

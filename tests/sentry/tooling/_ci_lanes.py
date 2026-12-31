@@ -8,9 +8,9 @@ modified copy of the real tree and needs no files on disk.
 Deliberate differences from the engine copy, for engine CI-E2b to fold back:
 - M5 (CLI-PAR S1) is ported with three differences. The marker expressions come from the shared
   `gate_args` reader instead of the engine's `parse_marker_expr`, and an empty gates.sh `-m`
-  expression means the two passes are exactly `not serial` and `serial`. The job is `ci.yml:pytest`
-  over `tests`, not the engine's `regression-gate`, and it must run four workers with
-  `--dist loadfile`. The engine's `_rest` and `_has_workers` discard scheduling values; here
+  expression means the two passes are exactly `not serial` and `serial`. The parallel pass is split over the jobs of
+  `PART_JOBS`, not the engine's `regression-gate`; each runs four workers with
+  `--dist loadfile` (_ci_split.py). The engine's `_rest` and `_has_workers` discard scheduling values; here
   `Pass` keeps them, normalized across `-n 4`, `-n4`, `--numprocesses=4` and `--dist=loadfile`,
   and each CI pass is compared with the real argv gates.sh builds (`Tree.gates_argvs`, recorded
   by running the script against a stub pytest), not only with the other CI pass. `Tree` holds the
@@ -78,12 +78,13 @@ _VALUE_OPTS = {
     "--deselect", "--dist", "--numprocesses", "--maxfail", "--rootdir", "--basetemp", "--timeout",
     "--cov", "--part",
 }  # fmt: skip
-# Options that leave tests out; `--part` is judged by its job, the others by who else runs them.
+# Options that leave tests out; `--part` is judged by rule P2, the others by who else runs them.
 _EXCLUDE = {"--ignore", "--ignore-glob", "--deselect", "--part"}
 # pytest short options that take a value; in a cluster such as `-qk x` the value option ends it.
 _SHORT_VALUE = set("kmpcorWn")
 _ENV_ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*", re.S)
 _PYTHON = re.compile(r"python[0-9.]*")
+_SCRIPT = re.compile(r"scripts/[A-Za-z0-9_./-]+\.(?:sh|py)")
 _MINORS = re.compile(r'^SUPPORTED_MINORS="([^"]*)"', re.M)
 _BAD_EXPR = (ast.BoolOp, ast.UnaryOp, ast.Name, ast.And, ast.Or, ast.Not, ast.Load)
 
@@ -168,6 +169,18 @@ def gates_argvs(root: Path) -> tuple[tuple[str, ...], ...]:
         return tuple(tuple(json.loads(ln)[2:]) for ln in lines)
 
 
+def _called_scripts(root: Path, text: str) -> set[str]:
+    """The repository scripts `text` names, and those they name in turn."""
+    found: set[str] = set()
+    unread = [text]
+    while unread:
+        for path in _SCRIPT.findall(unread.pop()):
+            if path not in found and (root / path).is_file():
+                found.add(path)
+                unread.append((root / path).read_text())
+    return found
+
+
 def load(root: Path = ROOT) -> Tree:
     flows = {
         p.name: yaml.safe_load(p.read_text())
@@ -185,6 +198,8 @@ def load(root: Path = ROOT) -> Tree:
     }
     pyproject = tomllib.loads((root / "pyproject.toml").read_text())
     minors = _MINORS.search((root / "scripts/dev/lock_version.sh").read_text()).group(1).split()
+    gates = root / "scripts/dev/gates.sh"
+    named |= _called_scripts(root, gates.read_text() if gates.is_file() else "")
     return Tree(
         flows,
         pyproject,
@@ -194,9 +209,7 @@ def load(root: Path = ROOT) -> Tree:
         minors,
         {p: (root / p).read_text() for p in sorted(named)},
         _test_dirs(root, _ini(pyproject).get("testpaths", ["tests"])),
-        (root / "scripts/dev/gates.sh").read_text()
-        if (root / "scripts/dev/gates.sh").is_file()
-        else "",
+        gates.read_text() if gates.is_file() else "",
         gates_argvs(root),
     )
 
@@ -409,17 +422,22 @@ def path_findings(tree: Tree) -> list[str]:
             if opt == "-k":  # a name filter maps to no path, so coverage cannot be proved
                 out.append(f"P1 {ln.workflow}:{ln.job}: -k {ign} narrows an automatic lane")
                 continue
-            if opt == "--part":
-                if (ln.workflow, PART_JOBS.get(ln.job)) != ("ci.yml", ign):
-                    out.append(f"P1 {ln.workflow}:{ln.job}: --part {ign} narrows an automatic lane")
+            if opt == "--part":  # judged as text: rule P2 in _ci_split.py
                 continue
             path = ign.split("::")[0].rstrip("/")  # a node id is deselected from its file
-            as_path = any(_covered(path, list(o.paths)) for o in others)
+            as_path = any(
+                _covered(path, list(o.paths)) and not _covered(path, _left_out(o)) for o in others
+            )
             # A script names its test files; a folder in its text is no proof that it runs there.
             by_script = path.endswith(".py") and _script_runs(tree, ln, path)
             if not (as_path or by_script):
                 out.append(f"P1 {ln.workflow}:{ln.job}: {opt} {ign} runs in no other job")
     return out
+
+
+def _left_out(lane: Lane) -> list[str]:
+    """The paths a lane itself excludes; it covers none of them for another lane."""
+    return [v.split("::")[0].rstrip("/") for opt, v in lane.ignores if opt != "--part"]
 
 
 def _script_runs(tree: Tree, lane: Lane, path: str) -> bool:

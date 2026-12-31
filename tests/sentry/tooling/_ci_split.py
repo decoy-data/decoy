@@ -6,6 +6,8 @@ runs the whole serial pass. The pytest commands are read by the reader in _ci_la
 
 from __future__ import annotations
 
+import json
+import re
 from typing import Any, NamedTuple
 
 from tests.sentry.ci_scan._shell_tokens import commands
@@ -19,6 +21,7 @@ from tests.sentry.tooling._ci_lanes import (
     reports_the_parts,
 )
 
+PART_TEXT = re.compile(r"--part(?![\w-])")
 SERIAL_JOB = "pytest-part-1"
 SERIAL_STEP_IF = "${{ !cancelled() }}"
 _REPORT_PREFIXES = ("--tb=", "--durations=")
@@ -140,8 +143,6 @@ def _job_findings(
     step, ser = passes[want[1]]
     if str(step.get("if", "")).strip() != SERIAL_STEP_IF:
         out.append(f"M5 {key}: the serial pass needs `if: {SERIAL_STEP_IF}`")
-    if ser.part:
-        out.append(f"M5 {key}: the serial pass is not split into parts")
     if (ser.workers, ser.dist) != (None, None):
         out.append(f"M5 {key}: the serial pass runs without workers")
     if not _whole_suite(ser) or (ser.ignores, ser.rest) != (par.ignores, par.rest):
@@ -167,7 +168,31 @@ def _gates_findings(
     return out
 
 
+def _part_texts(node: Any) -> int:
+    return len(PART_TEXT.findall(json.dumps(node, default=str)))
+
+
+def _part_text_findings(tree: Tree) -> list[str]:
+    """P2: the text `--part` stands once in each part job of ci.yml, and nowhere else in any
+    workflow, in gates.sh or in a script these call. A search of the text, so that no spelling of
+    a command, env block or manual job gets past it."""
+    out = []
+    for name, doc in tree.workflows.items():
+        jobs = doc.get("jobs", {})
+        own = {k: _part_texts(jobs[k]) for k in PART_JOBS if name == "ci.yml" and k in jobs}
+        out += [f"P2 {name}:{k}: `--part` stands there {n} times" for k, n in own.items() if n != 1]
+        if _part_texts(doc) != sum(own.values()):
+            out.append(f"P2 {name}: `--part` outside the two part jobs")
+    scripts = {**tree.scripts, "scripts/dev/gates.sh": tree.gates}
+    out += [f"P2 {path}: `--part`" for path, text in scripts.items() if PART_TEXT.search(text)]
+    return out
+
+
 def findings(tree: Tree) -> list[str]:
+    return _part_text_findings(tree) + _split_findings(tree)
+
+
+def _split_findings(tree: Tree) -> list[str]:
     """Each part job runs its part of the parallel pass (`not serial`, four workers, `--dist
     loadfile`); `SERIAL_JOB` then runs the whole serial pass (no xdist, `if: !cancelled()`), and
     the report job reports for both. gates.sh is read two ways: its marker expressions from the

@@ -462,13 +462,67 @@ def test_each_part_job_runs_exactly_its_part(key: str, old: str, new: str) -> No
 def test_the_serial_pass_is_not_split(added: str) -> None:
     t = seeded()
     ser_step(t)["run"] += added
-    assert m5(lanes.findings(t))
+    assert has(lanes.findings(t), "P2 ci.yml:pytest-part-1: `--part` stands there 2 times")
 
 
-def test_a_part_in_any_other_job_narrows_it() -> None:
+@pytest.mark.parametrize(
+    "step",
+    [
+        {"run": "pytest tests --part 1/2"},
+        {"run": "env pytest tests --part=1/2"},
+        {"run": "pytest tests", "env": {"PYTEST_ADDOPTS": "--part 1/2"}},
+        {"run": "bash -c 'pytest tests --part 1/2'"},
+    ],
+)
+def test_a_part_in_any_other_job_is_red(step: dict[str, Any]) -> None:
     t = seeded()
-    job(t, "ci.yml", "ruff")["steps"].append({"run": "pytest tests --part 1/2"})
-    assert has(lanes.findings(t), "P1 ci.yml:ruff: --part 1/2 narrows")
+    job(t, "ci.yml", "ruff")["steps"].append(step)
+    assert has(lanes.findings(t), "P2 ci.yml: `--part` outside the two part jobs")
+
+
+def test_a_part_in_a_manual_job_or_workflow_is_red() -> None:
+    manual = {"runs-on": "ubuntu-latest", "timeout-minutes": 1}
+    manual["steps"] = [{"run": "pytest tests --part 1/2"}]
+    t = seeded()
+    job(t, "ci.yml", "ruff")  # the workflow is there
+    t.workflows["ci.yml"]["jobs"]["by-hand"] = {
+        **manual,
+        "if": "github.event_name == 'workflow_dispatch'",
+    }
+    assert has(lanes.findings(t), "P2 ci.yml: `--part` outside")
+    t = seeded()
+    t.workflows["by-hand.yml"] = {True: {"workflow_dispatch": None}, "jobs": {"a": manual}}
+    t.unlaned["workflow"] = [{"file": "by-hand.yml", "reason": "x"}]
+    assert has(lanes.findings(t), "P2 by-hand.yml: `--part` outside")
+
+
+@pytest.mark.parametrize("mark", ['-m "$PAR_MARK"', '-m "$SER_MARK"'])
+def test_a_part_in_gates_sh_is_red_in_either_pass(mark: str) -> None:
+    assert mark in TREE.gates
+    t = replace(seeded(), gates=TREE.gates.replace(mark, f"--part 1/2 {mark}", 1))
+    assert has(lanes.findings(t), "P2 scripts/dev/gates.sh: `--part`")
+
+
+def test_a_part_in_a_script_gates_sh_calls_is_red() -> None:
+    called = "scripts/dev/_gates_report.py"
+    assert called in TREE.scripts
+    t = replace(seeded(), scripts={**TREE.scripts, called: "--part 1/2"})
+    assert has(lanes.findings(t), f"P2 {called}: `--part`")
+
+
+def test_a_run_that_leaves_a_file_out_does_not_cover_it_for_another() -> None:
+    t = seeded()
+    left_out = "--ignore=tests/unit/test_ci_templates.py"
+    ser_step(t)["run"] += f" {left_out}"  # the one whole run of the part jobs
+    for name in ("one", "two"):
+        t.workflows["ci.yml"]["jobs"][name] = {
+            "runs-on": "ubuntu-latest",
+            "timeout-minutes": 1,
+            "steps": [{"run": f"pytest tests {left_out}"}],
+        }
+    found = lanes.findings(t)
+    for name in ("one", "two"):
+        assert has(found, f"P1 ci.yml:{name}: --ignore tests/unit/test_ci_templates.py"), found
 
 
 @pytest.mark.parametrize("gone", [PART_1, PART_2])
