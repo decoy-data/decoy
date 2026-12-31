@@ -32,10 +32,12 @@ import hashlib
 import json
 import os
 import random
+import resource
 import secrets
 import signal
 import socket
 import sys
+import time
 import tomllib
 from collections.abc import Collection, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, wait
@@ -346,11 +348,16 @@ def check_outputs(
     """Judge what a run's files hold. None when it delivered no files, which fails on its own."""
     if verdict.folder is None or not verdict.files:
         return None
+    started = time.monotonic()
     texts = _texts(work, job)
     checks = _outputs.check(
         job.pipeline, job.mode, job.outputs, tier, verdict.folder, verdict.envelope, texts
     )
-    print(f"{work.name} {job.id} output checked", flush=True)
+    # The cost of the checks, for the nightly's time and memory budget.
+    took, peak = time.monotonic() - started, resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    print(
+        f"{work.name} {job.id} output checked in {took:.1f} s, harness peak {peak} kB", flush=True
+    )
     return checks
 
 
