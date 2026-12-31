@@ -314,7 +314,7 @@ def test_the_fit_guide_says_what_a_plain_fit_withholds(folder: Path) -> None:
     said = CliRunner().invoke(app, shlex.split(first.strip())[1:]).output
     printed = next(body for info, body in blocks if info == "text" and "withheld" in body)
     named = re.search(r"withheld: ([^(]+)\(", " ".join(printed.split())).group(1)
-    assert f"withheld: {named.strip()}" in " ".join(said.split())
+    assert f"withheld: {named.strip()} (" in " ".join(said.split())
 
 
 def _formula_rows() -> list[tuple[str, bool]]:
