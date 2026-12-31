@@ -482,7 +482,8 @@ class StagedPlacer:
         self._quarantine: Path | None = None
 
     def place(self, table: str, raw: str) -> Path:
-        return self._stage.reserve(self._layout.place_target(raw))
+        final = self._layout.place_target(raw)
+        return self._stage.reserve(final, private=self._layout.private_tables)
 
     def check(self, raw: str) -> None:
         self._stage.check(self._layout.place_target(raw))

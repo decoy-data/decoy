@@ -21,6 +21,7 @@ and 4.9 of `plan/local-record-library:docs/plans/2026-11-05-local-record-library
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sqlite3
@@ -36,6 +37,7 @@ from decoy.cli.io import LayoutWarning, ensure_decoy_dir, write_decoy_gitignore
 from decoy.cli.library import _index
 from decoy.cli.library._errors import (
     LIBRARY_FILE_TOO_LARGE,
+    LIBRARY_LAYOUT_DAMAGED,
     LIBRARY_LAYOUT_NEWER,
     LIBRARY_LOCK_UNAVAILABLE,
     LIBRARY_PATH_UNSAFE,
@@ -89,6 +91,18 @@ Decoded = DecodedRecord | OpaqueRecord | RecordNeedsNewer
 Probe = Callable[[Path], "str | None"]
 REMOTE_FILESYSTEM = "remote_filesystem"
 LOCK_UNAVAILABLE = "lock_unavailable"
+
+
+def layout_fault(data: bytes) -> str | None:
+    """Why this `LAYOUT` content cannot be written to, or None: a later version's number is
+    "newer", anything that is not a version number is "damaged"."""
+    found: object = None
+    with contextlib.suppress(ValueError, RecursionError):
+        found = json.loads(data)
+    version = found.get("layout") if isinstance(found, dict) else None
+    if type(version) is not int or version < LAYOUT_VERSION:
+        return LIBRARY_LAYOUT_DAMAGED
+    return None if version == LAYOUT_VERSION else LIBRARY_LAYOUT_NEWER
 
 
 @dataclass(frozen=True)
@@ -390,16 +404,10 @@ class Library:
         layout = records.canonical_bytes({"layout": LAYOUT_VERSION})
         if write_once(self.root, self._library, LAYOUT_FILE, layout, tmp_dir=self._tmp):
             return
-        found: object = None
-        try:
-            found = json.loads(
-                read_capped(self.root, self._library / LAYOUT_FILE, MAX_LAYOUT_BYTES) or b"null"
-            )
-        except ValueError:
-            found = None
-        version = found.get("layout") if isinstance(found, dict) else None
-        if version != LAYOUT_VERSION or isinstance(version, bool):
-            raise LibraryError(LIBRARY_LAYOUT_NEWER)
+        data = read_capped(self.root, self._library / LAYOUT_FILE, MAX_LAYOUT_BYTES)
+        fault = layout_fault(data or b"")
+        if fault is not None:
+            raise LibraryError(fault)
 
     @staticmethod
     def _verify(root: Path, path: Path, record_id: str) -> None:

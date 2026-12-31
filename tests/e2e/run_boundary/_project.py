@@ -17,7 +17,10 @@ from tests.keyed_secret import TEST_MASK_SECRET_REF
 PIPELINE = Path("pipelines") / "orders" / "pipeline.yaml"
 DATA = PIPELINE.parent / "data"  # source paths in the pipeline are relative to the pipeline file
 ROWS = 4
-BAD_BYTES = b"id,code\nA0,x0\nA1,\xff\xfe\n"
+# fpe encrypts digits. `code` of an fpe table holds enough of them; a value with none cannot be
+# encrypted, so the run fails on it, at run time and not before.
+FPE_CODE = "1234567"
+BAD_ROWS = f"id,code\nA0,{FPE_CODE}0\nA1,x\n"
 
 
 @dataclass(frozen=True)
@@ -25,7 +28,8 @@ class Shape:
     """What the pipeline holds. Defaults give one plain mask table."""
 
     tables: int = 1
-    bad_table: int | None = None  # 1-based: its CSV holds a byte that is not UTF-8
+    fpe_table: int | None = None  # 1-based: its `code` column uses fpe
+    bad_table: int | None = None  # 1-based: its CSV holds `BAD_ROWS`
     fk: bool = False  # `customers` and `orders`, a hash key shared through a relationship
     shuffle: bool = False  # one table with a `shuffle` column
     shared_target: bool = False  # two tables write to one destination
@@ -65,14 +69,18 @@ def _mask_entries(shape: Shape, names: list[str]) -> list[dict[str, Any]]:
             shuffled = {"name": "id", "strategy": "shuffle"}
             tables.append(_mask_table(name, [shuffled, _plain("code")]))
         else:
-            tables.append(_mask_table(name, [_column_id(f"ns{index}"), _redact("code")]))
+            code = _redact("code")
+            if shape.fpe_table == index + 1:
+                code = {"name": "code", "strategy": "fpe", "namespace": f"code{index}"}
+            tables.append(_mask_table(name, [_column_id(f"ns{index}"), code]))
     return tables
 
 
 def _csv_lines(shape: Shape, name: str, index: int) -> list[str]:
     if shape.fk and name == "orders":
         return ["id,customer_id", *[f"B{i},A0{i}" for i in range(ROWS)]]
-    return ["id,code", *[f"A{index}{i},x{i}" for i in range(ROWS)]]
+    code = FPE_CODE if shape.fpe_table == index + 1 else "x"
+    return ["id,code", *[f"A{index}{i},{code}{i}" for i in range(ROWS)]]
 
 
 def _endpoints(shape: Shape, names: list[str]) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -141,6 +149,6 @@ def write_project(root: Path, shape: Shape) -> Path:
     for rel, lines in files.items():
         (pipeline.parent / rel).write_text("\n".join(lines) + "\n", encoding="utf-8")
     if shape.bad_table is not None:
-        (root / DATA / f"t{shape.bad_table}.csv").write_bytes(BAD_BYTES)
+        (root / DATA / f"t{shape.bad_table}.csv").write_text(BAD_ROWS, encoding="utf-8")
     pipeline.write_text(yaml.safe_dump(cfg, sort_keys=True), encoding="utf-8")
     return PIPELINE
