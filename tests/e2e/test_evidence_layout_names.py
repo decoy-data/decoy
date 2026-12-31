@@ -55,7 +55,11 @@ def test_the_layout_is_recorded_only_with_names_that_can_be_shown(
     assert (CANARY in json.dumps(manifest)) is False
 
 
-def test_a_run_writes_no_password_and_its_file_verifies_and_diffs(tmp_path: Path) -> None:
+def test_a_run_records_no_layout_with_a_password_and_its_file_verifies_and_diffs(
+    tmp_path: Path,
+) -> None:
+    """The column lists of the file hold column names as they are declared; the input entry,
+    which this layout rule is for, holds none."""
     root, yml = project(tmp_path, tables=1)
     source = root / "in1.dat"
     source.write_text("a   x   \nb   y   \n", encoding="utf-8")
@@ -66,20 +70,21 @@ def test_a_run_writes_no_password_and_its_file_verifies_and_diffs(tmp_path: Path
         "format": "fixed_width",
         "layout": _layout(NAME),
     }
+    config["tables"][0]["columns"].append({"name": NAME, "strategy": "redact"})
     yml.write_text(yaml.safe_dump(config), encoding="utf-8")
     out = tmp_path / "evidence.json"
 
     result = run(yml, "--evidence-out", str(out))
 
     assert result.exit_code == 0, result.output
-    assert CANARY.encode() not in out.read_bytes()
-    entry = json.loads(out.read_text(encoding="utf-8"))["input_fingerprints"]["t1"]
+    inputs = json.loads(out.read_text(encoding="utf-8"))["input_fingerprints"]
+    assert CANARY not in json.dumps(inputs)
+    entry = inputs["t1"]
     assert entry["format"] == "fixed_width" and "layout" not in entry
     library = open_library(root / DECOY_DIR)
     (row,) = library.rows(kind="evidence")
-    assert CANARY not in json.dumps(library.get(row.id).raw)
+    assert CANARY not in json.dumps(library.get(row.id).raw["payload"]["input_fingerprints"])
     checked = runner.invoke(app, ["report", "verify", str(out), "--project", str(root)])
     assert checked.exit_code == 0, checked.output
     compared = runner.invoke(app, ["report", "diff", str(out), str(out)])
     assert compared.exit_code == 0, compared.output
-    assert CANARY not in checked.output + compared.output
