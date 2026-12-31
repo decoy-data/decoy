@@ -397,6 +397,9 @@ The recovered file is cleartext PII. On Linux and macOS it is written
 owner-only (0600), like the vault; on Windows it inherits its folder's permissions. Protect
 any copy you make.
 
+`detokenize` gives text back in one Unicode spelling (NFC). A CSV column with no
+declared type reads empty words such as NA and null as empty.
+
 See also: decoy tokenize, decoy explain tokenize.
 
 
@@ -531,8 +534,8 @@ $ decoy init [OPTIONS] [NAME|FILE...]
 * `--source TEXT`: The data to scaffold from, when NAME is given.
 * `-o, --output TEXT`: Write the pipeline here instead of pipelines/NAME/pipeline.decoy, in or outside a project. The name picks the kind: .decoy, .yaml or .yml. Use `-` to write to stdout (not with --json: exit 2).
 * `--yaml`: Write YAML instead of .decoy (a scan scaffold or a preset). Not with a .decoy -o name.
-* `--preset TEXT`: Skip the preset prompt and use this template directly. Not with a scan flag (exit 2); `generate` with one CSV file takes --has-header.
-* `--has-header / --no-header`: Required for every CSV: does row 1 hold the column names? (as `decoy scan`)
+* `--preset TEXT`: Skip the preset prompt and use this template directly. A masking preset takes its columns from a Parquet file, or from a CSV or TSV with --has-header; else it writes its own. A fixed-width file goes through the scan instead: --layout and no --preset. No other scan flag (exit 2).
+* `--has-header / --no-header`: Does row 1 of a CSV hold the names? Scan and generate require it; masking presets use it.
 * `--column-names TEXT`: Comma-separated names for one headerless CSV (needs --no-header: exit 2).
 * `--format [delimited|parquet|fixed-width]`: Input format: delimited, parquet or fixed-width (one file).
 * `--layout TEXT`: Layout spec (YAML or JSON) for fixed-width input.

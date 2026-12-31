@@ -424,5 +424,8 @@ The recovered file is cleartext PII. On Linux and macOS it is written
 owner-only (0600), like the vault; on Windows it inherits its folder's permissions. Protect
 any copy you make.
 
+`detokenize` gives text back in one Unicode spelling (NFC). A CSV column with no
+declared type reads empty words such as NA and null as empty.
+
 See also: decoy tokenize, decoy explain tokenize.
 """
