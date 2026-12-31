@@ -438,6 +438,9 @@ def test_send_email_sends_via_smtp_with_starttls_when_supported():
         def send_message(self, msg):
             sent["message"] = msg
 
+        def close(self):
+            pass
+
     smtp_cfg = SmtpConfig(
         host="smtp.example.com", port=587, user="u", password="p", from_addr="from@example.com"
     )
@@ -484,6 +487,9 @@ def test_send_email_skips_starttls_when_server_does_not_support_it():
 
         def send_message(self, msg):
             sent["message"] = msg
+
+        def close(self):
+            pass
 
     smtp_cfg = SmtpConfig(host="localhost", port=1025, from_addr="from@example.com")
     event = build_run_event(
