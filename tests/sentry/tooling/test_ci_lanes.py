@@ -465,6 +465,7 @@ def _report_step(tree: lanes.Tree) -> dict[str, Any]:
         lambda j, s: j.update({"if": "${{ !cancelled() }}"}),  # a cancelled run would skip it
         lambda j, s: j.update({"if": "${{ success() }}"}),
         lambda j, s: j.pop("needs"),
+        lambda j, s: j.pop("if"),  # a failed part would skip it
         lambda j, s: j.update({"continue-on-error": True}),
         lambda j, s: s.update({"run": "true"}),
         lambda j, s: s.update({"run": s["run"] + " || true"}),

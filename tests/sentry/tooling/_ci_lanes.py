@@ -507,7 +507,7 @@ def _merge_job_findings(
     needs = [needs] if isinstance(needs, str) else needs
     templated = "${{" in str(job.get("name", "")) or "matrix" in (job.get("strategy") or {})
     checks = {
-        "has an `if` (a skipped job reports success)": "if" in job
+        "has an `if` or `needs` (a skipped job reports success)": ("if" in job or bool(needs))
         and not parts.reports_every_need(job, needs),
         "needs a job outside the merge tier": bool(set(needs) - set(tier)),
         "is self-hosted": "self-hosted" in str(job.get("runs-on", "")),
