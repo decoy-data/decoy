@@ -56,8 +56,44 @@ def test_scan_and_init_refuse_a_source_as_validate_does(
     exit_code, document = _json("scan", name, "--has-header")
     assert (exit_code, document["code"], document["error"]) == (1, code, line)
 
+    scaffold = ["init", name, "--has-header", "-o", "new.yaml"]
     if name.endswith(".gz"):
-        return  # `init` takes no `.gz` argument as a source
-    exit_code, document = _json("init", name, "--has-header", "-o", "new.yaml")
+        # Without `--format` a `.gz` argument is not read as a source.
+        exit_code, document = _json(*scaffold)
+        assert (exit_code, document.get("code")) == (1, None), document
+        assert "source_file." not in document["error"]
+        assert not Path("new.yaml").exists()
+        scaffold += ["--format", "delimited"]
+    exit_code, document = _json(*scaffold)
     assert (exit_code, document["code"], document["error"]) == (1, code, line)
     assert not Path("new.yaml").exists()
+
+
+_PRESET_FAULTS = [p for p in _FAULTS if not p.values[0].endswith(".gz")]
+
+
+def _streams(*argv: str) -> tuple[int, str, str]:
+    result = runner.invoke(app, ["--no-update-check", *argv], env={"COLUMNS": "300"})
+    return result.exit_code, result.stdout, result.stderr
+
+
+@pytest.mark.parametrize("preset", ["minimal", "generate"])
+@pytest.mark.parametrize(("name", "data", "code"), _PRESET_FAULTS)
+def test_a_preset_refuses_a_source_as_init_does(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preset: str, name: str, data: bytes, code: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    Path(name).write_bytes(data)
+    plain = ["init", "--source", name, "--has-header", "-o", "new.yaml", "--yes"]
+    by_preset = [*plain, "--preset", preset]
+    scanned = ["init", name, "--has-header", "-o", "new.yaml"]
+
+    exit_code, document = _json(*scanned)
+    line = document["error"]
+    assert (exit_code, document["code"]) == (1, code)
+    assert _json(*by_preset) == (1, document)
+    assert name not in line and str(tmp_path) not in line
+
+    for mode in ([], ["--quiet"]):
+        assert _streams(*by_preset, *mode) == _streams(*scanned, *mode)
+    assert sorted(p.name for p in tmp_path.iterdir()) == [name]

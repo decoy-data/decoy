@@ -17,10 +17,8 @@ def scan_failure(exc: Exception) -> tuple[SafeText, str | None, int]:
     """The value-free message, reason code and exit of a failed scan, for any command that scans.
 
     A source file that the read refused is the caller's input: it reads as `validate` says it and
-    exits 1. Every other failure shows the class (and the table, when the engine names one), never
-    the exception text, and exits 3."""
+    exits 1. Every other failure shows the class only, never the exception text, and exits 3."""
     from decoy_engine.profiling import ScanSourceError
-
 
     refused = source_file_refusal(exc)
     if refused is not None:
