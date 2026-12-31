@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, NoReturn, cast
 import typer
 
 from decoy import _mask_secret_guidance, _native_gate
+from decoy._atomic import ATOMIC_WRITE_FAILED
 from decoy._safe_messages import (
     FallbackText,
     fallback_text,
@@ -385,6 +386,15 @@ def _mode_member(ctx: RunContext) -> ErrorContext:
     return error_context(mode=token_text(owned(ctx.yaml_mode)))
 
 
+def _registered_reason(refusal: RunRefusal) -> Any:
+    """The record of the writer's refusal, the one code of these that the engine registers."""
+    if refusal.code != ATOMIC_WRITE_FAILED:
+        return None
+    from decoy_engine import ReasonRecord, reasons
+
+    return ReasonRecord.for_reason(reasons.decoy.ATOMIC_WRITE_FAILED)
+
+
 def refused(ctx: RunContext, refusal: RunRefusal) -> NoReturn:
     """End the run for a typed CLI refusal: print it, write the envelope and exit.
 
@@ -403,6 +413,7 @@ def refused(ctx: RunContext, refusal: RunRefusal) -> NoReturn:
         ctx,
         disclosure=disclosure,
         category=refusal.category,
+        reason=_registered_reason(refusal),
         error_class=type(refusal).__name__,
         early=_early(ctx),
     )

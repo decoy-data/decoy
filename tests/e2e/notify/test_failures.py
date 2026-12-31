@@ -293,3 +293,15 @@ def test_a_plan_exports_a_finished_run(tmp_path: Path) -> None:
         collector.close()
     status, attributes = root_span(collector)
     assert status == 1 and attributes["decoy.outcome"] == "success", attributes
+
+
+@pytest.mark.parametrize("make", [_unwritable_evidence, _unwritable_evidence_after_outputs])
+def test_the_result_document_names_the_write_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make
+) -> None:
+    result = run(pipeline(tmp_path), *make(tmp_path, monkeypatch), "--json")
+
+    assert result.exit_code == 3, result.output
+    payload = json.loads(result.stdout)
+    reason = payload["result"]["failure"]["reason"]
+    assert (reason["namespace"], reason["code"]) == ("decoy", "atomic_write_failed")

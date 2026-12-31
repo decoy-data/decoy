@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from decoy.cli.run._context import DELIVERY_SIDE_FILE_BUSY
-from tests.e2e.delivery_sink._support import document, latest, project, run, vaulted
+from tests.e2e.delivery_sink._support import latest, project, run, vaulted
 
 posix = pytest.mark.skipif(sys.platform == "win32", reason="the strict stage is POSIX only")
 _WRITE_FAILED = "atomic_write_failed"
@@ -57,16 +57,3 @@ def test_a_side_file_in_a_read_only_folder_is_a_write_refusal(tmp_path: Path) ->
     finally:
         folder.chmod(0o700)
     _assert_write_refusal(result, root, "Permission denied")
-
-
-@posix
-def test_the_result_document_names_the_write_failure(tmp_path: Path, monkeypatch) -> None:
-    _, yml = project(tmp_path, tables=1)
-    vaulted(yml, monkeypatch)
-    blocker = tmp_path / "blocker"
-    blocker.write_text("x", encoding="utf-8")
-
-    result = run(yml, "--evidence-out", str(blocker / "e.json"), "--vault", str(tmp_path / "v.db"))
-
-    reason = document(result)["failure"]["reason"]
-    assert (reason["namespace"], reason["code"]) == ("decoy", _WRITE_FAILED)

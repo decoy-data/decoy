@@ -57,7 +57,9 @@ def run_verify(manifest: Path, project_folder: Path):
 
     from decoy.__main__ import app
 
-    return CliRunner().invoke(app, ["report", "verify", str(manifest), "--project", str(project_folder)])
+    return CliRunner().invoke(
+        app, ["report", "verify", str(manifest), "--project", str(project_folder)]
+    )
 
 
 @pytest.mark.parametrize(
