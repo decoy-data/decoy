@@ -23,6 +23,7 @@ from scripts.qa.invariants import (
     i4_rows,
     i5_schema,
 )
+from scripts.qa.prodsim._outputs import kind_of
 from scripts.qa.sweep import NothingRead
 
 from tests.e2e.synthea._support import (
@@ -35,9 +36,9 @@ from tests.e2e.synthea._support import (
     assert_succeeded,
     capture_leaks,
     cell_leaks,
+    changed_cells,
     erased_cells,
     header,
-    kind_of,
     mask_run,
     replaced_values,
 )
@@ -93,36 +94,26 @@ def foreign_key_leaks(source: Data, output: Data) -> list[Violation]:
 
 
 def wrong_parents(source: Data, output: Data) -> list[str]:
-    """Children whose key is not the masked key of their own parent, or null when the source is. A
-    key that names another real parent still joins, so I2 cannot see it."""
-    found = []
-    for table in REGISTRY:
-        for key in table.foreign_keys:
-            pairs = zip(source[key.parent], output[key.parent], strict=True)
-            masked = {None: None} | {before["Id"]: after["Id"] for before, after in pairs}
-            children = zip(source[table.name], output[table.name], strict=True)
-            found += [
-                f"{table.name}/{key.column}/{i}"
-                for i, (before, after) in enumerate(children)
-                if after[key.column] != masked[before[key.column]]
-            ]
-    return found
+    return [
+        f"{table.name}/{key.column}/{i}"
+        for table in REGISTRY
+        for key in table.foreign_keys
+        for i in i2_foreign_keys.wrong_parents(
+            source[key.parent], output[key.parent], source[table.name], output[table.name],
+            ["Id"], [key.column],
+        )
+    ]  # fmt: skip
 
 
 def merged_parents(source: Data, output: Data) -> list[str]:
-    """Parent rows whose masked key is null or belongs to another parent. Every child of such a row
-    still has the key that its parent has, so the other two checks cannot see it."""
-    found = []
-    for table in REGISTRY:
-        if not table.primary_key:
-            continue
-        owners: dict[object, object] = {}
-        pairs = zip(source[table.name], output[table.name], strict=True)
-        for i, (before, after) in enumerate(pairs):
-            masked, own = after[table.primary_key], before[table.primary_key]
-            if masked is None or owners.setdefault(masked, own) != own:
-                found.append(f"{table.name}/{table.primary_key}/{i}")
-    return found
+    return [
+        f"{table.name}/{table.primary_key}/{i}"
+        for table in REGISTRY
+        if table.primary_key
+        for i in i2_foreign_keys.merged_parents(
+            source[table.name], output[table.name], [table.primary_key]
+        )
+    ]
 
 
 def test_the_run_succeeds_and_says_so(run):
@@ -148,12 +139,8 @@ def test_no_replaced_cell_keeps_its_source_value_or_loses_it(run):
 
 
 def test_a_passthrough_cell_is_exact(run):
-    for table in TABLES:
-        for column, rule in RULES[table].items():
-            if rule.strategy == "passthrough":
-                pairs = zip(run.source[table], run.output[table], strict=True)
-                changed = [i for i, (a, b) in enumerate(pairs) if a[column] != b[column]]
-                assert changed == [], f"{table}.{column}"
+    found = changed_cells(run.source, run.output)
+    assert found == []
 
 
 def test_no_replaced_source_value_is_in_the_output_text_or_the_records(run, record_property):

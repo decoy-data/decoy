@@ -24,7 +24,7 @@ import yaml
 from scripts.bench import supervise
 from scripts.qa.corpus.synthea import TIERS
 from scripts.qa.invariants import i3_repeat, i6_exit
-from scripts.qa.prodsim import _memory
+from scripts.qa.prodsim import _memory, _outputs
 from scripts.qa.prodsim._watch import KEPT, LEAKS, TempUse, temp_problems
 
 from decoy.cli.io import LayoutError, pipeline_name_for
@@ -435,8 +435,13 @@ def judge_run(job: Job, run: JobRun) -> Verdict:
 # --- a serial run and its burst run -----------------------------------------------------------
 
 
-def judge_job(job: Job, alone: Verdict, crowded: Verdict) -> dict[str, Any]:
-    """The record of one job. `failed` names every check that did not pass; empty means it passed."""
+def judge_job(
+    job: Job, alone: Verdict, crowded: Verdict, output: _outputs.Checks | None = None
+) -> dict[str, Any]:
+    """The record of one job. `failed` names every check that did not pass; empty means it passed.
+
+    `output` holds the checks of what the serial run wrote, and of what only the burst run has: its
+    text and reported counts. The burst files are compared with the serial ones byte for byte."""
     # Two runs that produced nothing are equal, and prove nothing.
     both = bool(alone.files) and bool(crowded.files)
     digest_match = both and not i3_repeat.compare(alone.files, crowded.files)
@@ -445,6 +450,7 @@ def judge_job(job: Job, alone: Verdict, crowded: Verdict) -> dict[str, Any]:
     failed += [f"burst-{name}" for name in crowded.failed]
     failed += [] if digest_match else ["repeat-data"]
     failed += [] if result_match else ["repeat-result"]
+    failed += _outputs.problems(output or {})
     return {
         "id": job.id,
         "tier": job.tier,
@@ -459,6 +465,7 @@ def judge_job(job: Job, alone: Verdict, crowded: Verdict) -> dict[str, Any]:
         "burst": crowded.record,
         "digest_match": digest_match,
         "result_match": result_match,
+        "output_checks": output,
         "failed": failed,
     }
 
