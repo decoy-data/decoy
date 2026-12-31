@@ -21,8 +21,10 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from decoy._safe_messages import STRICT_PLAIN_TEXT
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_ENV, TEST_MASK_SECRET_REF
+from tests.native_waiver import waive_companion_requirement
 
 runner = CliRunner()
 CODE = "layout.output_path_is_source"
@@ -77,6 +79,10 @@ def built(tmp_path_factory) -> Path:
     """The runs of `_build`, done once. No test works in this folder: see `work`."""
     folder = tmp_path_factory.mktemp("built")
     with pytest.MonkeyPatch.context() as patch:
+        # What `tests/conftest.py` does for each test, which a module fixture runs before.
+        waive_companion_requirement(patch)
+        patch.setenv(STRICT_PLAIN_TEXT, "1")
+        patch.setenv("TMPDIR", str(tmp_path_factory.mktemp("scratch")))
         patch.chdir(folder)
         patch.setenv(TEST_MASK_SECRET_ENV, TEST_MASK_SECRET)
         _build(folder, TEST_MASK_SECRET_REF)
