@@ -1,15 +1,19 @@
 # PR / push CI gate for the decoy CLI.
 #
-# Three jobs:
+# Jobs:
 #   ruff               -- lint check only (format --check excluded; see
 #                         pyproject.toml [tool.ruff] comment for rationale
 #                         -- 45 files would reformat on the first run; land
 #                         a formatting commit first).
-#   pytest             -- unit + sentry + e2e suites in the environment
+#   pytest-part        -- unit + sentry + e2e suites in the environment
 #                         requirements-dev.lock pins (the lock-env action; the
 #                         engine is locked to the commit of its pinned tag), on
-#                         Python 3.12. The ruff job uses the same
-#                         environment, so its pin is the lock's.
+#                         Python 3.12, in two parts that run beside each other
+#                         (`--part`, tests/ci_parts.py, split by test file). The
+#                         ruff job uses the same environment, so its pin is the
+#                         lock's.
+#   pytest             -- green only when every part passed; its name is the
+#                         required check of the branch protection.
 #   layers-gate        -- the import-layer contract (.importlinter, LAYOUT C3), run through
 #                         scripts/dev/gates.sh --steps layers, the same isolated
 #                         .venv-layers route as the local gate. The pytest job
@@ -87,14 +91,15 @@ jobs:
   # ---------------------------------------------------------------------------
   # pytest: unit + sentry + e2e suites
   # ---------------------------------------------------------------------------
-  pytest:
-    name: pytest (py${{ matrix.python }})
+  pytest-part:
+    name: pytest part ${{ matrix.part }} (py${{ matrix.python }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         python: ['3.12']
+        part: [1, 2]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -108,13 +113,30 @@ jobs:
       # not marked `serial`, then a plain pass of the `serial` tests, which need the host to
       # themselves. tests/sentry/tooling/_ci_lanes.py rule M5 fails when this split and gates.sh
       # drift apart. --ignore: the layers-gate job below owns the layer test.
+      # Each part runs its own test files of the parallel pass; part 1 runs the serial pass whole.
       - name: pytest (parallel pass)
-        run: pytest tests -m "not serial" -n 4 --dist loadfile --ignore=tests/sentry/layout/test_import_layers.py --tb=short
+        run: pytest tests -m "not serial" -n 4 --dist loadfile --part "${{ matrix.part }}/2" --ignore=tests/sentry/layout/test_import_layers.py --tb=short
 
       # Runs even after a red parallel pass, so both reds show in one run.
       - name: pytest (serial pass)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         run: pytest tests -m serial --ignore=tests/sentry/layout/test_import_layers.py --tb=short
+
+  # A job that `needs` a failed job is skipped, and a skipped required check counts as passed.
+  # So this one always runs, and fails unless every part ended with success.
+  pytest:
+    name: pytest (py${{ matrix.python }})
+    needs: [pytest-part]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12']
+    steps:
+      - name: Every part passed
+        run: test "${{ needs.pytest-part.result }}" = success
 
   # ---------------------------------------------------------------------------
   # layers-gate: import-layer contract in its own venv (LAYOUT C3)

@@ -56,6 +56,7 @@ from typing import Any, NamedTuple
 import yaml
 from tests.child_env import child_env
 from tests.sentry.ci_scan._shell_tokens import base, commands
+from tests.sentry.tooling import _ci_parts_rules as parts
 from tests.sentry.tooling import gate_args
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -66,12 +67,11 @@ CONCURRENCY = {
     "group": "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
     "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
 }
-MATRIX_NAME = "{key} (py${{{{ matrix.python }}}})"
 # pytest options that take a value, so the value is not read as a test path.
 _VALUE_OPTS = {
     "-k", "-p", "-n", "-c", "-W", "--tb", "--junitxml", "--durations", "--ignore", "--ignore-glob",
     "--deselect", "--dist", "--numprocesses", "--maxfail", "--rootdir", "--basetemp", "--timeout",
-    "--cov",
+    "--cov", "--part",
 }  # fmt: skip
 _EXCLUDE = {"--ignore", "--ignore-glob", "--deselect"}
 # pytest short options that take a value; in a cluster such as `-qk x` the value option ends it.
@@ -498,11 +498,6 @@ def registry_findings(tree: Tree) -> list[str]:
     return out
 
 
-def _supported_matrix(key: str, job: dict[str, Any], minors: list[str]) -> bool:
-    matrix = (job.get("strategy") or {}).get("matrix")
-    return matrix == {"python": minors} and str(job.get("name", "")) == MATRIX_NAME.format(key=key)
-
-
 def _merge_job_findings(
     wf: str, key: str, job: dict[str, Any] | None, tier: list[str], minors: list[str]
 ) -> list[str]:
@@ -512,11 +507,12 @@ def _merge_job_findings(
     needs = [needs] if isinstance(needs, str) else needs
     templated = "${{" in str(job.get("name", "")) or "matrix" in (job.get("strategy") or {})
     checks = {
-        "has an `if` (a skipped job reports success)": "if" in job,
+        "has an `if` (a skipped job reports success)": "if" in job
+        and not parts.reports_every_need(job, needs),
         "needs a job outside the merge tier": bool(set(needs) - set(tier)),
         "is self-hosted": "self-hosted" in str(job.get("runs-on", "")),
         "has a templated name or a matrix other than the supported Pythons": templated
-        and not _supported_matrix(key, job, minors),
+        and not parts.supported_matrix(key, job, minors),
     }
     return [f"R2 {wf}:{key}: merge job {why}" for why, bad in checks.items() if bad]
 
@@ -594,8 +590,9 @@ def trigger_findings(tree: Tree) -> list[str]:
     return out
 
 
-SUITE_JOB = ("ci.yml", "pytest")
-SERIAL_STEP_IF = "${{ !cancelled() }}"
+SUITE_JOB = ("ci.yml", "pytest-part")
+# The serial pass is not split: one part runs it whole.
+SERIAL_STEP_IF = "${{ !cancelled() && matrix.part == 1 }}"
 _REPORT_PREFIXES = ("--tb=", "--durations=")
 
 
@@ -652,7 +649,7 @@ def _rest(args: list[str]) -> tuple[str, ...]:
         if a in ("--ignore", "--tb", "--durations") and i + 1 < len(args):
             out.append(f"{a}={args[i + 1]}")
             i += 2
-        elif a in ("-m", "--junitxml", "--basetemp") and i + 1 < len(args):
+        elif a in ("-m", "--junitxml", "--basetemp", "--part") and i + 1 < len(args):
             i += 2
         elif a.startswith(("--junitxml=", "--basetemp=")) or (
             a.startswith("-m") and not a.startswith("--")
@@ -675,7 +672,7 @@ def _norm(expr: str | None) -> str:
 
 
 def _suite_passes(tree: Tree) -> list[tuple[dict[str, Any], Pass]]:
-    """(step, pass) of each pytest command in the ci.yml `pytest` job."""
+    """(step, pass) of each pytest command in the ci.yml suite job."""
     job = tree.workflows.get(SUITE_JOB[0], {}).get("jobs", {}).get(SUITE_JOB[1], {})
     out = []
     for step in job.get("steps", []):
@@ -727,7 +724,7 @@ def _gates_pass_findings(tree: Tree, want: tuple[str, str], ci: tuple[Pass, Pass
 
 
 def _agreement_findings(tree: Tree) -> list[str]:
-    """M5: the ci.yml `pytest` job runs the two-pass split scripts/dev/gates.sh builds.
+    """M5: the ci.yml `pytest-part` job runs the two-pass split scripts/dev/gates.sh builds.
 
     A parallel pass (`not serial`, four workers, `--dist loadfile`) and a plain serial pass
     (`serial`, no xdist, `if: !cancelled()`), both over the whole suite with the same ignore list
@@ -760,6 +757,7 @@ def findings(tree: Tree) -> list[str]:
         marker_findings(tree)
         + _agreement_findings(tree)
         + path_findings(tree)
+        + parts.part_findings(tree.workflows)
         + trigger_findings(tree)
         + registry_findings(tree)
         + canary_findings(tree)

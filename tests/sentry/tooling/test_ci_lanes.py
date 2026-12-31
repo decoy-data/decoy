@@ -42,7 +42,7 @@ def job(tree: lanes.Tree, wf: str, key: str) -> dict[str, Any]:
 
 
 def pytest_steps(tree: lanes.Tree) -> list[dict[str, Any]]:
-    return [s for s in job(tree, "ci.yml", "pytest")["steps"] if "pytest" in s.get("run", "")]
+    return [s for s in job(tree, "ci.yml", "pytest-part")["steps"] if "pytest" in s.get("run", "")]
 
 
 def par_step(tree: lanes.Tree) -> dict[str, Any]:
@@ -146,8 +146,8 @@ def test_new_deselected_marker_needs_a_lane_or_an_unlaned_entry() -> None:
 
 def test_unreadable_expression_is_no_lane() -> None:
     t = seeded()
-    job(t, "ci.yml", "pytest")["steps"] = [{"run": 'pytest tests -m "a + b"'}]
-    assert has(lanes.findings(t), "M4 ci.yml:pytest")
+    job(t, "ci.yml", "pytest-part")["steps"] = [{"run": 'pytest tests -m "a + b"'}]
+    assert has(lanes.findings(t), "M4 ci.yml:pytest-part")
 
 
 @pytest.mark.parametrize(
@@ -164,8 +164,8 @@ def test_unreadable_expression_is_no_lane() -> None:
 )
 def test_spellings_are_read_as_the_lane(run: str) -> None:
     t = seeded()
-    job(t, "ci.yml", "pytest")["steps"] = [{"run": run}]
-    (lane,) = [ln for ln in lanes.lanes(t) if ln.job == "pytest"]
+    job(t, "ci.yml", "pytest-part")["steps"] = [{"run": run}]
+    (lane,) = [ln for ln in lanes.lanes(t) if ln.job == "pytest-part"]
     assert lane.expr == "x" and lane.paths == ("tests/unit",) and not lane.bad
 
 
@@ -212,8 +212,10 @@ def test_timeout_and_concurrency_rules() -> None:
 def test_lanes_collect_every_test_folder() -> None:
     assert TREE.test_dirs == ["tests/e2e", "tests/sentry", "tests/unit"]
     t = seeded()
-    steps = job(t, "ci.yml", "pytest")["steps"]
-    job(t, "ci.yml", "pytest")["steps"] = [s for s in steps if "pytest" not in s.get("run", "")]
+    steps = job(t, "ci.yml", "pytest-part")["steps"]
+    job(t, "ci.yml", "pytest-part")["steps"] = [
+        s for s in steps if "pytest" not in s.get("run", "")
+    ]
     assert has(lanes.findings(t), "P1 tests/e2e: no automatic pytest lane")
 
 
@@ -247,7 +249,7 @@ def test_name_filter_fails_closed(extra: str) -> None:
     t = seeded()
     step = par_step(t)
     step["run"] += f" {extra}"
-    assert has(lanes.findings(t), "P1 ci.yml:pytest: -k smoke narrows"), extra
+    assert has(lanes.findings(t), "P1 ci.yml:pytest-part: -k smoke narrows"), extra
 
 
 def test_deselected_node_counts_as_its_file() -> None:
@@ -318,14 +320,14 @@ def test_gates_builds_the_two_passes_the_ci_split_mirrors() -> None:
 
 
 def test_the_ci_passes_are_whole_suite_lanes_and_loadfile_is_no_path() -> None:
-    ours = [ln for ln in lanes.lanes(TREE) if (ln.workflow, ln.job) == ("ci.yml", "pytest")]
+    ours = [ln for ln in lanes.lanes(TREE) if (ln.workflow, ln.job) == ("ci.yml", "pytest-part")]
     assert len(ours) == 2 and all(ln.whole_suite and ln.paths == ("tests",) for ln in ours)
     assert sorted(ln.expr for ln in ours) == ["not serial", "serial"]
 
 
 def test_dropping_the_serial_step_is_red_for_the_serial_marker_and_the_split() -> None:
     t = seeded()
-    steps = job(t, "ci.yml", "pytest")["steps"]
+    steps = job(t, "ci.yml", "pytest-part")["steps"]
     steps.remove(ser_step(t))
     found = lanes.findings(t)
     assert has(found, "M1 marker 'serial'") and m5(found), found
@@ -333,7 +335,7 @@ def test_dropping_the_serial_step_is_red_for_the_serial_marker_and_the_split() -
 
 def test_a_single_unfiltered_lane_is_not_the_split() -> None:
     t = seeded()
-    steps = job(t, "ci.yml", "pytest")["steps"]
+    steps = job(t, "ci.yml", "pytest-part")["steps"]
     steps.remove(ser_step(t))
     par_step(t)["run"] = (
         "pytest tests --ignore=tests/sentry/layout/test_import_layers.py --tb=short"
@@ -368,8 +370,8 @@ def test_a_ci_split_that_differs_from_gates_sh_is_red(which: str, old: str, new:
 
 def test_the_serial_step_must_run_after_a_red_parallel_pass() -> None:
     t = seeded()
-    assert ser_step(t)["if"] == "${{ !cancelled() }}"
-    for bad in (None, "always()", "${{ success() }}", "${{ !cancelled() && true }}"):
+    assert ser_step(t)["if"] == "${{ !cancelled() && matrix.part == 1 }}"
+    for bad in (None, "always()", "${{ success() }}", "${{ !cancelled() }}"):  # every part runs it
         t = seeded()
         if bad is None:
             del ser_step(t)["if"]
@@ -423,3 +425,62 @@ def test_zero_workers_read_as_no_workers() -> None:
     assert lanes._scheduling(["-n", "0", "-m", "serial"])[0] is None
     assert lanes._scheduling(["--numprocesses=0"])[0] is None
     assert lanes._scheduling(["-n", "4"])[0] == "4"
+
+
+# --- the parts of the parallel pass and the job that reports for them ------------------------
+
+
+@pytest.mark.parametrize("parts", [[1], [2], [1, 3], [1, 2, 3]])
+def test_a_matrix_that_does_not_run_every_part_is_red(parts: list[int]) -> None:
+    t = seeded()
+    job(t, "ci.yml", "pytest-part")["strategy"]["matrix"]["part"] = parts
+    assert has(lanes.findings(t), "P2 ci.yml:pytest-part"), parts
+
+
+@pytest.mark.parametrize("given", ['--part "${{ matrix.part }}/3"', "--part 1/2", "--part=1/2"])
+def test_a_part_that_does_not_follow_the_matrix_is_red(given: str) -> None:
+    t = seeded()
+    step = par_step(t)
+    step["run"] = step["run"].replace('--part "${{ matrix.part }}/2"', given)
+    assert has(lanes.findings(t), "P2 ci.yml:pytest-part"), given
+
+
+def test_an_excluded_part_and_a_split_serial_pass_are_red() -> None:
+    t = seeded()
+    job(t, "ci.yml", "pytest-part")["strategy"]["matrix"]["exclude"] = [{"part": 2}]
+    assert has(lanes.findings(t), "P2 ci.yml:pytest-part")
+    t = seeded()
+    ser_step(t)["run"] += ' --part "${{ matrix.part }}/2"'
+    assert has(lanes.findings(t), "P2 ci.yml:pytest-part: the serial pass is split")
+
+
+def _report_step(tree: lanes.Tree) -> dict[str, Any]:
+    (step,) = job(tree, "ci.yml", "pytest")["steps"]
+    return step
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda j, s: j.update({"if": "${{ !cancelled() }}"}),  # a cancelled run would skip it
+        lambda j, s: j.update({"if": "${{ success() }}"}),
+        lambda j, s: j.pop("needs"),
+        lambda j, s: j.update({"continue-on-error": True}),
+        lambda j, s: s.update({"run": "true"}),
+        lambda j, s: s.update({"run": s["run"] + " || true"}),
+        lambda j, s: s.update({"run": s["run"].replace("= success", "!= failure")}),
+        lambda j, s: s.update({"if": "${{ success() }}"}),
+        lambda j, s: s.update({"continue-on-error": True}),
+    ],
+)
+def test_the_reporting_job_must_fail_unless_every_part_passed(change) -> None:
+    t = seeded()
+    change(job(t, "ci.yml", "pytest"), _report_step(t))
+    found = lanes.findings(t)
+    assert has(found, "R2 ci.yml:pytest: merge job has an `if`"), found
+
+
+def test_the_reporting_job_always_runs_and_keeps_the_required_name() -> None:
+    report = TREE.workflows["ci.yml"]["jobs"]["pytest"]
+    assert report["if"] == "${{ always() }}" and report["needs"] == ["pytest-part"]
+    assert report["name"] == "pytest (py${{ matrix.python }})"
