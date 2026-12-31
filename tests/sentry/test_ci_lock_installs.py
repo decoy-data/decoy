@@ -116,7 +116,9 @@ def test_consumer_in_a_quoted_shell_body_is_ordered_and_visible() -> None:
     assert _has(_scan("pytest-part", 'bash -c "pytest tests"', LE), "before lock-env")
     assert _has(_scan("pytest-part", LE, 'bash -c "pytest || true"'), "hide a consumer failure")
     job = {"continue-on-error": True, "steps": [LE, {"run": "pytest tests"}]}
-    assert _has(scan_workflow({"jobs": {"pytest-part": job}}, policy=POLICY, name="ci.yml"), "job-level")
+    assert _has(
+        scan_workflow({"jobs": {"pytest-part": job}}, policy=POLICY, name="ci.yml"), "job-level"
+    )
 
 
 def test_seeded_tool_option_and_index_bypasses_are_found() -> None:
