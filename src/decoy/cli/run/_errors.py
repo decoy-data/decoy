@@ -457,9 +457,13 @@ def interrupted(ctx: RunContext) -> None:
 
     record = failure_reason(KeyboardInterrupt(), KeyboardInterrupt()).record
     early = _early(ctx)
+    disclosure = select_disclosure(failed=True, blocking_failed=False)
+    # Sent before the document is built, as for a failed run.
+    stopped = _exit_codes.interrupted_exit()
+    ctx.notify_results = notify_end(ctx, stopped, disclosure, error=KeyboardInterrupt())
     document = _result.build(
         ctx,
-        disclosure=select_disclosure(failed=True, blocking_failed=False),
+        disclosure=disclosure,
         category="cancelled",
         reason=record,
         error_class="KeyboardInterrupt",
@@ -468,6 +472,8 @@ def interrupted(ctx: RunContext) -> None:
     context = error_context()
     if record is not None:
         context["reason"] = reason_member(record)
+    if ctx.notify_results:
+        context["notify"] = notify_member(ctx.notify_results)
     _result.report_error(
         ctx, document, typed(SafeText.const("interrupted")), context=context, human=False
     )

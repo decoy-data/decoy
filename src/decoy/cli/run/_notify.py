@@ -256,16 +256,22 @@ def notify_end(
     *,
     error: BaseException | None = None,
 ) -> list[dict]:
-    """The one call that notifies how a run ended: the success tail, a failed run and a
-    refusal. A message about an `error` holds its reason code, never its text. A stopped run
-    sends nothing yet; it would call this with `exit_codes.interrupted_exit()`."""
+    """The one call that notifies how a run ended: the success tail, a failed run, a refusal
+    and a stopped run. A message about an `error` holds its reason code, never its text. A run
+    sends once: a stop during the sending ends it, and the stop's own report sends nothing."""
     from decoy_engine.safe_output import SafeText
 
     summary = None
     if error is not None:
         code = resolve_reason(ctx, error)[0]  # also with no channel: the span reads it
-        if ctx.notify_channels:
+        if getattr(ctx, "notify_channels", None):
             summary = SafeText.literal_template("{code}", names={"code": token_slot(code)})
+    if not getattr(ctx, "notify_channels", None):  # none given, or stopped before they were read
+        return []
+    started = getattr(ctx, "notify_results", None)
+    if started is not None:
+        return started
+    ctx.notify_results = []
     return _dispatch_run_notifications(
         ctx.notify_channels,
         notify_on=ctx.notify_on.value,
