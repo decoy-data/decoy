@@ -17,6 +17,6 @@ def test_a_zero_byte_source_says_the_file_is_empty(tmp_path: Path, command: str)
     result = runner.invoke(app, [command, str(yml)])
     assert result.exit_code == 1, result.output
     text = " ".join(result.output.split())
-    assert "a source was not parsed, and the source file of t2 is empty (0 bytes)" in text
+    assert "source_file.empty: source t2 (The source file holds no data." in text
     assert "(Exception)" not in text
     assert latest(root) is None
