@@ -464,6 +464,8 @@ pipeline starts.
 
 A stop that arrives once `decoy run` has begun to deliver lets the run finish: the summary, `--json`
 and `--result` say what was delivered, and the exit code still says that the run was stopped.
+So `exit_code` in the result and the exit code of the process can differ. A stop while `--notify`
+is sending ends only the sending, and the `notify` entry says `notify_interrupted`.
 Delivery begins at the first write that cannot be undone, the vault included. A stop before that
 leaves no vault and no output. After a publication that fails, the vault is removed only when
 nothing had been attempted, and it can stay in other cases, since files that the run masked may need

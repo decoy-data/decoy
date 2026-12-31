@@ -111,6 +111,7 @@ NOTIFY_NEEDS_ENCRYPTION = "notify_password_needs_encryption"
 NOTIFY_BAD_CERTIFICATE = "notify_certificate_refused"
 NOTIFY_TLS_FAILED = "notify_tls_failed"
 NOTIFY_REDIRECTED = "notify_redirect_not_followed"
+NOTIFY_INTERRUPTED = "notify_interrupted"
 
 
 def _safe_text() -> type[SafeText]:
@@ -133,5 +134,8 @@ NOTIFY_REASONS: dict[str, Callable[[], object]] = {
     ),
     NOTIFY_REDIRECTED: lambda: _safe_text().const(
         "the server answered with a redirect, which is not followed"
+    ),
+    NOTIFY_INTERRUPTED: lambda: _safe_text().const(
+        "the run was stopped during the send, so delivery is not confirmed"
     ),
 }

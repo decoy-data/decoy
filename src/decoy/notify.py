@@ -11,8 +11,7 @@ target and signing key directly instead of pulling them off a persisted
 dispatcher.py` for the mirrored source; every non-stdlib behavior below
 cites its line anchor.
 
-Not mirrored: the platform's `_send_email` call, which does not match the signature it calls
-and drops every mail. `send_email` here is its own `smtplib` send.
+Not mirrored: the platform's `_send_email` call, which drops every mail; `send_email` is new.
 
 Redaction is by construction, mirroring `_outcome_facts`'s discipline
 (`dispatcher.py:129-150`, `:137-142`): `build_run_event` returns facts
@@ -50,6 +49,7 @@ from decoy import _outbound
 from decoy._safe_messages import checked, render, store_text, token_text
 from decoy._text_codes import (
     NOTIFY_BAD_CERTIFICATE,
+    NOTIFY_INTERRUPTED,
     NOTIFY_NEEDS_ENCRYPTION,
     NOTIFY_REASONS,
     NOTIFY_REDIRECTED,
@@ -83,6 +83,7 @@ _NEEDS_ENCRYPTION = _WHY[NOTIFY_NEEDS_ENCRYPTION]
 _BAD_CERTIFICATE = _WHY[NOTIFY_BAD_CERTIFICATE]
 _TLS_FAILED = _WHY[NOTIFY_TLS_FAILED]
 _REDIRECTED = _WHY[NOTIFY_REDIRECTED]
+_INTERRUPTED = _WHY[NOTIFY_INTERRUPTED]
 _REASON_CODES: dict[str, str] = {text: code for code, text in _WHY.items()}
 _UNENCRYPTED = "sent over an unencrypted connection"
 
@@ -517,37 +518,43 @@ def dispatch(
 ) -> list[NotifyResult]:
     """Fan `event` out to every configured channel, best-effort.
 
-    Never raises: each channel is wrapped in its own try/except (mirrors
-    `_deliver`, `dispatcher.py:473-498`, "alerting must never take a job
-    down", `:14-17`). A channel failure is recorded in its NotifyResult and
-    logged, not propagated. The caller (`decoy run --notify`) never has
-    its own exit code changed by a channel failure.
+    Never raises: a channel failure is recorded in its NotifyResult and logged, so it cannot
+    change the run's exit code (`dispatcher.py:473-498`, "alerting must never take a job down").
     """
     results: list[NotifyResult] = []
-    for ch in channels:
-        host = (
-            _host_only(ch.target) if ch.kind in ("webhook", "slack") else _redact_email(ch.target)
-        )
-        try:
-            if ch.kind == "webhook":
-                delivered, detail = send_webhook(ch.target, event, secret_key=webhook_secret)
-            elif ch.kind == "slack":
-                delivered, detail = send_slack(ch.target, event)
-            else:
-                delivered, detail = send_email(ch.target, event, smtp=smtp)
-        except Exception as exc:
-            logger.warning("notify channel %s failed: %s", ch.kind, type(exc).__name__)
-            delivered, detail = False, "unexpected error"
-        results.append(
-            NotifyResult(
-                kind=ch.kind,
-                target_host=host,
-                delivered=delivered,
-                detail=detail,
-                reason=None if delivered else _REASON_CODES.get(detail or ""),
-            )
-        )
+    try:
+        for ch in channels:
+            results.append(_send_one(ch, event, webhook_secret, smtp))
+    except KeyboardInterrupt:  # a stop ends the send, not the run: what is left is not sent
+        results += [_result(ch, False, _INTERRUPTED) for ch in channels[len(results) :]]
     return results
+
+
+def _send_one(
+    ch: NotifyChannel,
+    event: dict[str, Any],
+    webhook_secret: str | None,
+    smtp: SmtpConfig | None,
+) -> NotifyResult:
+    try:
+        if ch.kind == "webhook":
+            delivered, detail = send_webhook(ch.target, event, secret_key=webhook_secret)
+        elif ch.kind == "slack":
+            delivered, detail = send_slack(ch.target, event)
+        else:
+            delivered, detail = send_email(ch.target, event, smtp=smtp)
+    except Exception as exc:
+        logger.warning("notify channel %s failed: %s", ch.kind, type(exc).__name__)
+        delivered, detail = False, "unexpected error"
+    return _result(ch, delivered, detail)
+
+
+def _result(ch: NotifyChannel, delivered: bool, detail: str | None) -> NotifyResult:
+    host = _host_only(ch.target) if ch.kind in ("webhook", "slack") else _redact_email(ch.target)
+    reason = None if delivered else _REASON_CODES.get(detail or "")
+    return NotifyResult(
+        kind=ch.kind, target_host=host, delivered=delivered, detail=detail, reason=reason
+    )
 
 
 # ── log-hygiene helpers (D3) ───────────────────────────────────────────────

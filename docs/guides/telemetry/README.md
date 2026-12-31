@@ -50,7 +50,9 @@ A failed `decoy.run` span carries the reason of the run in `decoy.reason`, as
 `failed` for every other end, a stop included. The process can exit differently if stdout is
 lost afterwards, or a stop arrives while the trace is sent or is reported after the span
 closed. A notification (`--notify`) describes the end of the pipeline: if stdout cannot be
-written afterwards, the process can still exit 3.
+written afterwards, the process can still exit 3. A stop after the outputs are in place gives a
+failed span with no `decoy.reason`, and the message of a run that was stopped early is sent
+after its span has closed.
 
 The resource carries `service.name=decoy-cli` and the CLI version. Nothing else is sent: no
 table, column or file name, no path, no connection string, no cell value, no error text. A

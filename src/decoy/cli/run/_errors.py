@@ -472,7 +472,7 @@ def interrupted(ctx: RunContext) -> None:
     context = error_context()
     if record is not None:
         context["reason"] = reason_member(record)
-    if ctx.notify_results:
+    if getattr(ctx, "notify_channels", None):
         context["notify"] = notify_member(ctx.notify_results)
     _result.report_error(
         ctx, document, typed(SafeText.const("interrupted")), context=context, human=False

@@ -112,6 +112,7 @@ Examples:
       notify_certificate_refused        the certificate could not be checked
       notify_tls_failed                 setting up TLS failed
       notify_redirect_not_followed      the server answered with a redirect
+      notify_interrupted                the run was stopped during the send
 
   decoy run pipeline.yaml --notify slack:https://hooks.slack.com/services/x --notify-on failure
     Only notify on a failed run.

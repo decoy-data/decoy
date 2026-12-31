@@ -258,7 +258,7 @@ def notify_end(
 ) -> list[dict]:
     """The one call that notifies how a run ended: the success tail, a failed run, a refusal
     and a stopped run. A message about an `error` holds its reason code, never its text. A run
-    sends once: a stop during the sending ends it, and the stop's own report sends nothing."""
+    sends at most once, and its documents say whether the message went out."""
     from decoy_engine.safe_output import SafeText
 
     summary = None
@@ -364,7 +364,11 @@ def _dispatch_run_notifications(
             password=os.environ.get("DECOY_NOTIFY_SMTP_PASS") or None,
             from_addr=os.environ.get("DECOY_NOTIFY_SMTP_FROM") or None,
         )
-        results = dispatch(event, channels, webhook_secret=webhook_secret, smtp=smtp)
+        # The outcome is fixed: a stop from here does not change it, it only ends the send.
+        stop_signals.finish_command()
+        stop_signals.writing_report()
+        with stop_signals.interruptible():
+            results = dispatch(event, channels, webhook_secret=webhook_secret, smtp=smtp)
         _record_reasons(results, record)
         _warn_outcomes(results, state)
         entries: list[dict] = []
