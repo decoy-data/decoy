@@ -282,7 +282,10 @@ def test_fit_withholds_a_bracketed_path(tmp_path: Path, monkeypatch) -> None:
     result = runner.invoke(app, ["fit", "--has-header", "bad[vault].csv"])
 
     assert result.exit_code != 0
-    assert result.stderr == "error: could not read the source file as a CSV.\n"
+    assert result.stderr == (
+        "error: [source_file.empty] could not read the source file as a CSV. The source file "
+        "holds no data. Give it a header row and rows, or remove the source.\n"
+    )
 
 
 def test_scan_prints_bracketed_text_verbatim(files: Path, monkeypatch) -> None:

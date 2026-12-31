@@ -172,10 +172,10 @@ def test_chunked_honours_dialect(tmp_path: Path, kind: str) -> None:
 _MISFITS = {
     "extra_field": (b"1,Alice,31,zz_marker_a\n2,Bob,4\n", "source_file.column_count_mismatch"),
     "short_row": (b"1,Alice\n", "source_file.column_count_mismatch"),
-    "no_rows": (b"\n   \n\n", "source_file.column_count_mismatch"),
+    "no_rows": (b"\n   \n\n", "source_file.empty"),
     "nul": (b"1,Alice,3\x001\n", "source_file.nul_byte"),
     "lone_cr": (b"1,Alice,31\r2,zz_marker_b,4\r", "source_file.lone_cr"),
-    "open_quote": (b'1,2,"3\n', "source_file.column_count_mismatch"),
+    "open_quote": (b'1,2,"3\n', "source_file.unterminated_quote"),
 }
 
 

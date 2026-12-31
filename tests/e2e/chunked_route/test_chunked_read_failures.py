@@ -82,8 +82,8 @@ class TestAt1BadCsvByteIsValueFree:
         bad = [b"80000,leakcell\xffsecret@x.com\n"]
         cfg = _csv_config(tmp_path, [*good, *bad])
         result = _run(cfg, flag, route=route)
-        assert result.exit_code == 3, result.output
-        assert "chunked_passthrough_value_unrepresentable" in result.output
+        assert result.exit_code == 1, result.output
+        assert "source_file.not_utf8" in result.output
         for marker in ("0xff", "\\xff", "�", "leakcell", "secret@x.com", "position"):
             assert marker not in result.output, marker
         assert not (tmp_path / "out.csv").exists()
@@ -92,7 +92,7 @@ class TestAt1BadCsvByteIsValueFree:
         good = [f"{i},user{i}@x.com\n".encode() for i in range(_VALID_ROWS)]
         cfg = _csv_config(tmp_path, [*good, b"80000,a\xffb@x.com\n"])
         result = _run(cfg, "--json", route=route)
-        assert result.exit_code == 3
+        assert result.exit_code == 1
         payload = _json.loads(result.output.strip().splitlines()[-1])
         assert payload.get("error_kind") != "capacity"
 
@@ -109,8 +109,8 @@ class TestAt3DecoderFailureIsValueFree:
         src.write_bytes(gzip.compress(good) + b"LEAKCELL,secret@x.com\n")
         cfg = _source_config(tmp_path, src, "csv")
         result = _run(cfg, flag, route=route)
-        assert result.exit_code == 3, result.output
-        assert "chunked_passthrough_value_unrepresentable" in result.output
+        assert result.exit_code == 1, result.output
+        assert "source_file.damaged_compressed" in result.output
         for marker in ("LEAKCELL", "b'LE'", "gzipped", "secret@x.com"):
             assert marker not in result.output, marker
 
@@ -139,8 +139,8 @@ class TestAt3DecoderFailureIsValueFree:
         src.write_bytes(bytes(packed))
         cfg = _source_config(tmp_path, src, "csv")
         result = _run(cfg, flag, route=route)
-        assert result.exit_code == 3, result.output
-        assert "chunked_passthrough_value_unrepresentable" in result.output
+        assert result.exit_code == 1, result.output
+        assert "source_file.damaged_compressed" in result.output
         assert "unexpected_error" not in result.output
         assert "lzma" not in result.output.lower()
 

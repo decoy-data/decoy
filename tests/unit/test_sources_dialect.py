@@ -23,10 +23,10 @@ _HEADERLESS: dict[str, Any] = {
 _MISFITS: dict[str, tuple[bytes, str]] = {
     "extra_field": (b"1,Alice,31,zz_marker_a\n", "SOURCE_FILE_COLUMN_COUNT_MISMATCH"),
     "short_row": (b"1,Alice\n", "SOURCE_FILE_COLUMN_COUNT_MISMATCH"),
-    "no_rows": (b"\n\n", "SOURCE_FILE_COLUMN_COUNT_MISMATCH"),
+    "no_rows": (b"\n\n", "SOURCE_FILE_EMPTY"),
     "nul": (b"1,zz_marker_b,3\x001\n", "SOURCE_FILE_NUL_BYTE"),
     "lone_cr": (b"1,Alice,31\r2,zz_marker_b,4\r", "SOURCE_FILE_LONE_CR"),
-    "open_quote": (b'1,2,"3\n', "SOURCE_FILE_COLUMN_COUNT_MISMATCH"),
+    "open_quote": (b'1,2,"3\n', "SOURCE_FILE_UNTERMINATED_QUOTE"),
 }
 
 

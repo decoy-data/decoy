@@ -204,7 +204,8 @@ def test_a_namespace_key_in_convert_is_withheld(tmp_path: Path) -> None:
     result = runner.invoke(app, ["convert", str(config)])
     assert result.exit_code != 0
     assert PW not in result.output
-    assert "namespaces." in result.output
+    # The engine refuses such a name when it loads the config, so `convert` has no place to show.
+    assert "[lang.not_convertible]" in result.output
 
 
 def test_a_source_keyed_bearer_is_withheld_in_the_message(tmp_path: Path) -> None:
