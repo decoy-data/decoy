@@ -293,3 +293,19 @@ def test_the_unused_file_warning_shows_no_password_and_no_control_character(name
         assert "file 2" in result.stderr
     else:
         assert not Path("p.yaml").exists()
+
+
+@pytest.mark.parametrize("json_", [[], ["--json"]])
+def test_a_column_label_that_holds_a_password_writes_no_scaffold(json_: list[str]) -> None:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    label = "https://qamarkuser:qamarkpw@qamarkhost.invalid/x"
+    pq.write_table(pa.table({label: ["a"], "plan": ["gold"]}), "c.parquet")
+    result = _invoke(
+        "init", "--preset", "minimal", "--source", "c.parquet", "-o", "p.yaml", "--yes", *json_
+    )
+    assert result.exit_code == 1, result.output
+    assert "name_holds_password" in result.output
+    assert "qamark" not in result.output
+    assert not Path("p.yaml").exists()

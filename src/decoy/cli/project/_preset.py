@@ -99,8 +99,11 @@ def extra_sources(sources: Sequence[Path]) -> tuple[LayoutWarning, ...]:
 
 
 def _read_names(state: OutputState, descriptor: dict[str, Any]) -> tuple[list[str] | None, bool]:
-    """`scan_first_row` for `init`. A CSV that cannot be read is refused. A Parquet file that
-    cannot be read gives (None, False): the preset is then written, as it was before."""
+    """`scan_first_row` for `init`. A CSV that cannot be read is refused, and so is a file whose
+    column name holds a password. Another Parquet file that cannot be read gives (None, False):
+    the preset is then written, as it was before."""
+    from decoy_engine.reasons.config import NAME_HOLDS_PASSWORD
+
     from decoy.cli import scanning
 
     refusal: tuple[Any, ...] | None = None
@@ -114,7 +117,9 @@ def _read_names(state: OutputState, descriptor: dict[str, Any]) -> tuple[list[st
         refusal = (*scanning.scan_failure(reading.error), EXIT_RUNTIME)
     if found is not None:
         return found
-    if refusal is not None and descriptor["format"] == "csv":
+    if refusal is not None and (
+        descriptor["format"] == "csv" or refusal[1] == str(NAME_HOLDS_PASSWORD)
+    ):
         refuse(state, "init", refusal[0], code=refusal[1], exit_code=refusal[2])
     return None, False
 
