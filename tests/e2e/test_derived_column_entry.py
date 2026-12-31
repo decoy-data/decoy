@@ -47,17 +47,21 @@ def _yaml(folder: Path, columns: list, transforms: list, **extra: object) -> Pat
     return path
 
 
-def _language(folder: Path, kept: str) -> Path:
+def _decoy(folder: Path, *lines: str) -> Path:
     (folder / "in.csv").write_text(ROWS, encoding="utf-8")
     path = folder / "p.decoy"
+    body = "".join(f"    {line}\n" for line in lines)
     path.write_text(
         "decoy 1\n\npipeline {\n  seed 3\n"
         '  mask people from csv("in.csv", header: true) to csv("out.csv") {\n'
-        "    contact = email\n    email : redact\n    name  : redact\n"
-        f"    keep {kept}\n  }}\n}}\n",
+        f"{body}  }}\n}}\n",
         encoding="utf-8",
     )
     return path
+
+
+def _language(folder: Path, kept: str) -> Path:
+    return _decoy(folder, "contact = email", "email : redact", "name  : redact", f"keep {kept}")
 
 
 def _refusing(folder: Path, case: str) -> tuple[Path, str]:
@@ -81,6 +85,7 @@ def _refusing(folder: Path, case: str) -> tuple[Path, str]:
             {
                 "parent": {"table": "people", "columns": ["id"]},
                 "children": [{"table": "kids", "columns": ["parent"]}],
+                "orphan_policy": "preserve",
             }
         ]
         path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
@@ -185,3 +190,73 @@ def test_run_says_the_notice_once_for_each_column(tmp_path: Path, form: str) -> 
         assert sorted(w["column"] for w in found if w["code"] == NOTICE) == wanted
     for column in wanted:
         assert human.output.count(f"{NOTICE} (table people, column {column})") == 1
+        assert f"At table 'people', column '{column}'" not in _flat(human.output)
+    assert "pre-run warning" not in human.output
+
+
+FREE = {
+    "rule": ("contact = email", "email, name : redact", "contact : redact", "keep id"),
+    "from_kept": ("twice = id", "email, name : redact", "keep id"),
+    "dropped_target": ("contact = email", "drop contact", "email, name : redact", "keep id"),
+}
+
+
+@pytest.mark.parametrize("command", ["validate", "run"])
+@pytest.mark.parametrize("case", sorted(FREE))
+def test_a_new_column_that_needs_nothing_more_passes(
+    tmp_path: Path, case: str, command: str
+) -> None:
+    result = _invoke(command, _decoy(tmp_path, *FREE[case]), "--json")
+
+    assert result.exit_code == 0, result.output
+    assert REFUSED not in result.stdout and NOTICE not in result.stdout
+
+
+NEW_NAME = "use a new name for the new column"
+
+
+@pytest.mark.parametrize("flags", [(), ("--json",)], ids=["human", "json"])
+@pytest.mark.parametrize("command", ["validate", "run"])
+def test_a_dropped_name_made_again_is_told_to_use_a_new_name(
+    tmp_path: Path, command: str, flags: tuple[str, ...]
+) -> None:
+    pipeline = _decoy(tmp_path, "drop email", "email = name", "name : redact", "keep id")
+
+    result = _invoke(command, pipeline, *flags)
+
+    assert result.exit_code == 1, result.output
+    assert "At table 'people', column 'email'" in _flat(result.output)
+    assert NEW_NAME in _flat(result.output)
+    assert "Give it a rule" not in result.output
+
+
+@pytest.mark.parametrize("command", ["validate", "run"])
+def test_the_refusal_says_what_to_add(tmp_path: Path, command: str) -> None:
+    pipeline, _column = _refusing(tmp_path, "language")
+
+    output = _flat(_invoke(command, pipeline).output)
+
+    assert "Give it a rule, or `passthrough` (`keep` in a .decoy file)" in output
+    assert NEW_NAME not in output
+
+
+@pytest.mark.parametrize("flags", [(), ("--json",)], ids=["human", "json"])
+def test_a_name_the_engine_refuses_while_noting_is_a_config_refusal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: tuple[str, ...]
+) -> None:
+    from decoy_engine import verification
+    from decoy_engine.config import PipelineConfigError
+
+    def refuse(config: object) -> tuple:
+        raise PipelineConfigError("A table name and a derived column name must each be text.")
+
+    monkeypatch.setattr(verification, "derived_target_notices", refuse)
+
+    result = _invoke("validate", _noticing(tmp_path, "yaml"), *flags)
+
+    assert result.exit_code == 1, result.output
+    assert isinstance(result.exception, SystemExit), repr(result.exception)
+    if flags:
+        assert [m["severity"] for m in json.loads(result.stdout)["messages"]] == ["error"]
+    else:
+        assert "fail:" in result.output

@@ -10,7 +10,8 @@ from typing import TYPE_CHECKING, Any, cast
 
 from decoy._display import Loc
 from decoy._safe_messages import message_of, text_of
-from decoy.cli.gate._layers import GateFinding
+from decoy.cli.gate._layers import GateFinding, schema_findings
+from decoy.cli.gate._place import ConfigPlace
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -79,6 +80,36 @@ def overwrite_findings(raw: dict[str, Any], directory: Path) -> list[GateFinding
         )
         for table, location in fixed_target_overwrites(raw, directory.resolve())
     ]
+
+
+def advisory_findings(config: dict[str, Any]) -> list[GateFinding]:
+    """The config-layer warnings about a config that passed every check before this one."""
+    from decoy.cli.gate._expect import expect_scope_findings
+
+    return [*expect_scope_findings(config), *derived_passthrough_findings(config)]
+
+
+def derived_passthrough_findings(config: dict[str, Any]) -> list[GateFinding]:
+    """One warning for each new column that is kept by `passthrough` and is made from a column
+    that Decoy changes or removes. The engine decides which; `decoy run` shows its own copy."""
+    from decoy_engine.config import PipelineConfigError
+    from decoy_engine.safe_output import SafeText
+    from decoy_engine.verification import derived_target_notices
+
+    try:
+        notices = derived_target_notices(config)
+    except PipelineConfigError as refusal:  # a name that is not text, or reads as a credential
+        return schema_findings(refusal, config)
+    findings: list[GateFinding] = []
+    for notice in notices:
+        at = ConfigPlace(table=notice.detail["table"], column=notice.column).where()
+        text = SafeText.literal_template(
+            "A column is kept by passthrough and is made from a column that Decoy changes or "
+            "removes.{at}",
+            texts={"at": cast("SafeText", at)},
+        )
+        findings.append(GateFinding("config", "warning", notice.code, cast("SafeText", text)))
+    return findings
 
 
 def fk_parents(config: Mapping[str, Any]) -> dict[tuple[str, str], list[tuple[str, str]]]:

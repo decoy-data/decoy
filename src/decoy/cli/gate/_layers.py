@@ -422,9 +422,9 @@ def _run_config_base(
     advisory = _PreflightAccumulator()
     _check_target_overwrite(raw, advisory, config_path.parent)
     findings = _findings_from_checks(advisory, "config")
-    from decoy.cli.gate._expect import expect_scope_findings
+    from decoy.cli.gate._config_rules import advisory_findings
 
-    findings.extend(expect_scope_findings(validated))
+    findings.extend(advisory_findings(validated))
     # The route is unknown here, so only the route-free contradictions (chunked=False).
     findings.extend(
         GateFinding(

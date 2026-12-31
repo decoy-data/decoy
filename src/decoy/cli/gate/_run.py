@@ -198,7 +198,11 @@ def check_before_run(
     result = run_gate_on_config(raw, config_path, route, placement, skip_subset=skip_subset)
     if gate_exit_code(result, fail_on_warning=False) != 0:
         raise PreRunCheckError.from_result(result)
-    warnings = sum(1 for f in result.findings if f.severity == "warning")
+    from decoy_engine.reasons.warning import DERIVED_PASSTHROUGH_OF_HIDDEN
+
+    # The run lists this one itself, with the engine's warnings, so it is not counted here.
+    shown = str(DERIVED_PASSTHROUGH_OF_HIDDEN)
+    warnings = sum(1 for f in result.findings if f.severity == "warning" and f.code != shown)
     if warnings and _is_human(state):
         from decoy.ui.theme import warn
 
