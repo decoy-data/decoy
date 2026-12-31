@@ -161,7 +161,7 @@ def test_the_vault_stays_once_a_replacement_began(project, cli, roll_back) -> No
     assert "layout.vault_kept" in running.err, running.err
     said = " ".join(running.err.split())
     assert "files that this run masked may need it. Use another --vault path" in said, said
-    assert "v.db was kept" in said and "remove" not in said, said
+    assert "remove" not in said, said
 
 
 @pytest.mark.parametrize("roll_back", ["clean", "one-table-stuck"])

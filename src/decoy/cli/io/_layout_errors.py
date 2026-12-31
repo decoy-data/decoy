@@ -597,15 +597,13 @@ def _folder_commit_uncertain() -> SafeText:
     )
 
 
-def _vault_kept(*, path: Place) -> SafeText:
+def _vault_kept() -> SafeText:
     from decoy_engine.safe_output import SafeText
 
-    text = SafeText.literal_template(
-        "The vault {path} was kept: files that this run masked may need it. Use another "
-        "--vault path for the next run.",
-        texts={"path": _where(path)},
+    return SafeText.const(
+        "The vault of this run was kept: files that this run masked may need it. Use another "
+        "--vault path for the next run."
     )
-    return cast("SafeText", text)
 
 
 def _gitignore_write_failed(*, path: Place) -> SafeText:

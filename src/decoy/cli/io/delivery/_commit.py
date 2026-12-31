@@ -88,4 +88,4 @@ class CommitPoint:
                 self.fact = "not_used"
                 return None
         self.kept = True
-        return VAULT_KEPT.warning(path=made)
+        return VAULT_KEPT.warning()
