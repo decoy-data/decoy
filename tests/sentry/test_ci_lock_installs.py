@@ -109,14 +109,14 @@ def test_seeded_install_bypasses_are_found() -> None:
     for label, (steps, expected) in cases.items():
         assert _has(_scan("fresh-install-smoke", *steps), expected), label
     assert _scan("fresh-install-smoke", LE, WHEEL, ".smoke/bin/decoy --version") == []
-    assert _scan("pytest", LE, "uv run --frozen pytest") == []
+    assert _scan("pytest-part", LE, "uv run --frozen pytest") == []
 
 
 def test_consumer_in_a_quoted_shell_body_is_ordered_and_visible() -> None:
-    assert _has(_scan("pytest", 'bash -c "pytest tests"', LE), "before lock-env")
-    assert _has(_scan("pytest", LE, 'bash -c "pytest || true"'), "hide a consumer failure")
+    assert _has(_scan("pytest-part", 'bash -c "pytest tests"', LE), "before lock-env")
+    assert _has(_scan("pytest-part", LE, 'bash -c "pytest || true"'), "hide a consumer failure")
     job = {"continue-on-error": True, "steps": [LE, {"run": "pytest tests"}]}
-    assert _has(scan_workflow({"jobs": {"pytest": job}}, policy=POLICY, name="ci.yml"), "job-level")
+    assert _has(scan_workflow({"jobs": {"pytest-part": job}}, policy=POLICY, name="ci.yml"), "job-level")
 
 
 def test_seeded_tool_option_and_index_bypasses_are_found() -> None:
@@ -245,13 +245,13 @@ def test_validators_are_anchored_with_fullmatch() -> None:
 
 def test_every_consumer_follows_its_jobs_route() -> None:
     for cmd in ("pytest tests", "ruff check src", "python scripts/build_docs.py"):
-        assert _has(_scan("pytest", cmd, LE), "before lock-env"), cmd
+        assert _has(_scan("pytest-part", cmd, LE), "before lock-env"), cmd
     for cmd in (".smoke/bin/decoy --version", "../.smoke/bin/decoy run x.yaml", "decoy demo"):
         found = _scan("fresh-install-smoke", LE, cmd, WHEEL)
         assert _has(found, "before constrained-wheel"), cmd
     assert _has(_scan("mystery", LE, "pytest"), "no install route")
     for text in ("pytest || true", "set +e\npytest", "pytest\nexit 0"):
-        assert _has(_scan("pytest", LE, text), "hide a consumer failure"), text
+        assert _has(_scan("pytest-part", LE, text), "hide a consumer failure"), text
     for text in ("grep x requirements-dev.lock", "LOCK=requirements-dev.lock"):
         assert _has(_scan("ruff", LE, text), "inline lock parsing"), text
 
