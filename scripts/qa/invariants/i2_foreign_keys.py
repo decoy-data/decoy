@@ -25,6 +25,11 @@ def _key(row: dict[str, object], columns: Sequence[str]) -> tuple[object, ...] |
     return None if any(v is None or v == "" for v in key) else key
 
 
+def blank(value: object) -> bool:
+    """A key that names nothing: no value, or text of spaces only."""
+    return value is None or not str(value).strip()
+
+
 def orphans(parents: Rows, children: Rows, parent_cols: Sequence[str], child_cols: Sequence[str]):
     """Row indexes of children whose complete key matches no parent."""
     have = {k for p in parents if (k := _key(p, parent_cols)) is not None}
@@ -114,7 +119,7 @@ def unkeyed(rows: Rows, columns: Sequence[str]) -> list[int]:
     found = []
     for i, row in enumerate(rows):
         key = _key(row, columns)
-        if key is None or key in seen:
+        if key is None or any(map(blank, key)) or key in seen:
             found.append(i)
         seen.add(key)
     return found

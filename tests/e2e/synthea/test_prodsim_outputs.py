@@ -195,6 +195,11 @@ targets:
 """
 
 
+def diagnosis(done) -> str:
+    """What a test may say about a run that failed: its output can hold a value or the key."""
+    return f"the run exited {done.returncode}"
+
+
 def test_the_diagnostic_of_a_failed_run_holds_nothing_the_run_printed():
     done = SimpleNamespace(returncode=3, stdout=b"qa-sentinel", stderr=b"qa-sentinel")
     assert diagnosis(done) == "the run exited 3"
@@ -211,7 +216,7 @@ def words(tmp_path_factory) -> tuple[list[dict], list[dict]]:
     argv = ["run", "p.yaml", "--json", "--mask-secret", TEST_MASK_SECRET_REF, *NATIVE_ARGS]
     done = run_command(argv, root, {TEST_MASK_SECRET_ENV: TEST_MASK_SECRET})
     if done.returncode != 0:  # not an assert: a run that fails must not read as the expected one
-        pytest.fail(f"the run exited {done.returncode}: {done.stdout.decode()[:400]}")
+        pytest.fail(diagnosis(done))
     written = Path(json.loads(done.stdout)["output_dir"]) / "t.csv"
     source, output = (
         with_nulls(read_csv(path.read_bytes())) for path in (project / "t.csv", written)

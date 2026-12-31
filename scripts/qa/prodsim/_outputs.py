@@ -69,7 +69,8 @@ def read_table(path: Path) -> Table:
     if path.suffix == ".parquet":
         schema = pq.read_schema(io.BytesIO(blob))
         types = [(field.name, str(field.type)) for field in schema]
-        return Table(schema.names, with_nulls(read_parquet(blob)), types)
+        # A Parquet file has its own null, so its empty text stays a text.
+        return Table(schema.names, read_parquet(blob), types)
     head = next(csv.reader(io.StringIO(blob.decode("utf-8-sig"), newline="")), [])
     return Table(head, with_nulls(read_csv(blob)))
 
@@ -132,7 +133,7 @@ def _cells(
     output: Mapping[str, Table],
 ) -> dict[str, Any]:
     check, unread = _Check(), []
-    forbidden = i1_leaks.originals(rules, {name: table.rows for name, table in source.items()})
+    forbidden = i1_leaks.originals({name: table.rows for name, table in source.items()})
     for table, columns in rules.items():
         before, after = source[table].rows, output[table].rows
         for column in columns:
@@ -255,12 +256,12 @@ def _generated(config: Mapping[str, Any], output: Mapping[str, Table]) -> Checks
                 continue
             name, key = column["name"], column["reference_column"]
             parents = output[column["reference_table"]].rows
-            filled = sum(row[name] is not None for row in have.rows)
+            filled = sum(not i2_foreign_keys.blank(row[name]) for row in have.rows)
             keys.read += filled
             if not filled:
                 keys.found[f"{table}/{name}/{_NOTHING}"] += 1
             for i, row in enumerate(have.rows):
-                if row[name] is None:  # an empty key joins nothing and would pass `check_fk`
+                if i2_foreign_keys.blank(row[name]):  # joins nothing and could pass `check_fk`
                     keys.add(f"{table}/{name}/{i}", "empty")
             for violation in i2_foreign_keys.check_fk(
                 "remap", table, [], [], parents, have.rows, [key], [name]
@@ -308,16 +309,23 @@ def check(
 
 
 def reported_rows(envelope: object, counted: Mapping[str, int]) -> dict[str, Any]:
-    """The row counts a run reported against the rows counted in its files. A burst run's files are
-    those of the serial run byte for byte, so it is held against the same counts."""
+    """The row counts a run published against the rows counted in its files: `tables[].rows` of the
+    summary and `result.tables[].rows_out`. Each is null for a stream that was not counted. A burst
+    run's files are those of the serial run byte for byte, so it is held against the same counts."""
     check = _Check()
     try:
+        summary = {t["name"]: t for t in envelope["tables"]}  # type: ignore[index]
         tables = {t["name"]: t for t in envelope["result"]["tables"]}  # type: ignore[index]
         for table, rows in counted.items():
-            out, errors = tables[table]["rows_out"], tables[table]["row_errors"]
-            check.read += 1
-            if type(out) is not int or out != rows:
-                check.add(f"{table}/-/-", "reported-rows")
+            published = (
+                ("reported-summary", summary[table]["rows"]),
+                ("reported-rows", tables[table]["rows_out"]),
+            )
+            for kind, said in published:
+                check.read += 1
+                if said is not None and (type(said) is not int or said != rows):
+                    check.add(f"{table}/-/-", kind)
+            errors = tables[table]["row_errors"]
             if errors is not None and (type(errors) is not int or errors != 0):
                 check.add(f"{table}/-/-", "reported-errors")
     except (KeyError, TypeError):
@@ -336,7 +344,8 @@ def text_check(
     limit: int,
 ) -> dict[str, Any]:
     """Search what one run left as text: its captured `streams` and its own library records (`rows`), for
-    the key, every tier's refused values and, for a mask run, the values its pipeline replaces."""
+    the key, the refused columns of the tiers and, for a mask run, the values its pipeline
+    replaces."""
     check = _Check()
     try:
         config = _config(pipeline)

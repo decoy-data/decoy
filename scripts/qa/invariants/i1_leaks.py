@@ -57,6 +57,30 @@ SWAP_OVERLAP = 0.9  # a column this much made of its own input values has been s
 MARKER = "qamark"
 # A Synthea name ends in a number, so no faker value can equal one by chance (`Rule.marked`).
 NAME_PROVIDERS = frozenset({"person_first_name", "person_last_name"})
+# What each column of the Synthea tables holds. A column that is not listed holds nothing that
+# identifies anyone, and no listed value may stand in it.
+DOMAINS = {
+    **dict.fromkeys(("Id", "PATIENT", "ENCOUNTER"), "id"),
+    **dict.fromkeys(("FIRST", "LAST", "MAIDEN"), "name"),
+    **dict.fromkeys(("BIRTHDATE", "DEATHDATE", "START", "STOP", "DATE"), "date"),
+    **dict.fromkeys(("CITY", "COUNTY", "BIRTHPLACE"), "place"),
+    "SSN": "ssn",
+    "DRIVERS": "license",
+    "PASSPORT": "passport",
+    "ADDRESS": "street",
+    "ZIP": "zip",
+}
+# Who may appear where: the domains whose source values a replaced column of a domain can hold by
+# right. A shifted date and a permuted number can be another row's, a drawn town or ZIP can be a
+# real one, and many names are also towns.
+MAY_HOLD = {
+    "date": frozenset({"date"}),
+    "ssn": frozenset({"ssn"}),
+    "license": frozenset({"license"}),
+    "zip": frozenset({"zip"}),
+    "place": frozenset({"place", "name"}),
+    "name": frozenset({"place"}),
+}
 # Registry exception id -> the strategy it exempts (or limits). Keep equal to surfaces.toml.
 EXCEPTION_RULES = {
     "passthrough": "passthrough",
@@ -114,28 +138,25 @@ def changed_cells(table: str, rules: Mapping[str, Rule], source: Rows, output: R
         for column, rule in rules.items()
         if rule.strategy == "passthrough"
         for i, (before, after) in enumerate(zip(source, output, strict=True))
-        if column in after and before[column] != after[column]  # I5 owns a lost column
+        if column not in after or before[column] != after[column]
     ]
 
 
-def _distinct(rule: Rule) -> bool:
-    """A column whose originals are no legitimate output of another: keys, ids, numbers that
-    identify, and names that no faker can draw. Dates are shared values."""
-    return rule.strategy in EXACT | {"fpe"} or (rule.strategy in MARKER_ONLY and rule.marked)
+def originals(source: Mapping[str, Rows]) -> dict[str, frozenset[str]]:
+    """The source values of each domain over the tables of a run, without case."""
+    found: dict[str, set[str]] = {}
+    for rows in source.values():
+        for row in rows:
+            for column, value in row.items():
+                if column in DOMAINS and value is not None and str(value).strip():
+                    found.setdefault(DOMAINS[column], set()).add(_folded(value))
+    return {domain: frozenset(values) for domain, values in found.items()}
 
 
-def originals(
-    rules: Mapping[str, Mapping[str, Rule]], source: Mapping[str, Rows]
-) -> frozenset[str]:
-    """The source values that no replaced cell of any column may hold, without case."""
-    return frozenset(
-        _folded(row[column])
-        for table, columns in rules.items()
-        for column, rule in columns.items()
-        if _distinct(rule)
-        for row in source[table]
-        if row[column] is not None
-    )
+def _banned(column: str, forbidden: Mapping[str, frozenset[str]]) -> frozenset[str]:
+    """The source values that may not stand in the replaced column `column`."""
+    allowed = MAY_HOLD.get(DOMAINS.get(column, ""), frozenset())
+    return frozenset().union(*(v for domain, v in forbidden.items() if domain not in allowed))
 
 
 def _folded(value: object) -> str:
@@ -169,13 +190,13 @@ def check_cells(
     *,
     unmask_run: bool = False,
     surface: str = "output-data-files",
-    forbidden: frozenset[str] = frozenset(),
+    forbidden: Mapping[str, frozenset[str]] | None = None,
 ) -> list[Violation]:
     """Check each ruled column of an output table against the same-position source rows.
 
     `unmask_run` is the documented case of `unmask` or `detokenize` output when the run holds the
-    vault file and the mask secret: originals are expected there. `forbidden` holds the originals
-    of every column of the run (`originals`), for a value written to the wrong column.
+    vault file and the mask secret: originals are expected there. `forbidden` holds the source
+    values of each domain (`originals`), to find one that was written to the wrong column.
     """
     if unmask_run:
         return []
@@ -194,10 +215,11 @@ def check_cells(
             domain = {c for c in domain if has_fragment(c, MARKER)}
         allowed = {canonical(a) for a in rule.allowed}
         mapping: dict[str, str] = {}
+        banned = frozenset() if rule.pool else _banned(column, forbidden or {})
         for i, (src, out) in enumerate(zip(before, after)):
             kind = _violation(rule, src, out, domain, allowed, mapping, i)
-            if not kind and folds and not rule.pool and out is not None and _distinct(rule):
-                kind = "original" if _folded(out) in forbidden else ""
+            if not kind and out is not None:
+                kind = "original" if _folded(out) in banned else ""
             if kind:
                 found.append(Violation("I1", surface, f"{table}/{column}/{i}", kind))
         if _swap_checked(rule) and _is_shuffle(before, after):
