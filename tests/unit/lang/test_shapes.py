@@ -166,6 +166,55 @@ def test_a_kept_column_takes_no_date_format() -> None:
     assert "as integer" in str(problem.hint) and "as decimal(" in str(problem.hint)
 
 
+# -- text --------------------------------------------------------------------------------------
+
+_TEXT = {"logical_type": "string", "parse_format": {"id": "string/exact/v1"}}
+
+
+@pytest.mark.parametrize("rule", ["redact", "passthrough", "hash in ids", "fpe(radix: 10)"])
+def test_as_text_declares_a_string_column(rule: str) -> None:
+    [column] = _columns(f"units as text : {rule}")
+    assert {key: column[key] for key in _TEXT} == _TEXT
+
+
+def test_as_text_on_kept_columns_in_a_list() -> None:
+    columns = _columns("units, plan as text : passthrough")
+    assert [c["logical_type"] for c in columns] == ["string", "string"]
+
+
+def test_as_text_takes_the_words_for_no_value() -> None:
+    words = '{id: "sentinel/exact/v1", values: ["NA"]}'
+    [column] = _columns(f"units as text : passthrough(sentinel_to_null: {words})")
+    assert column["sentinel_to_null"] == {"id": "sentinel/exact/v1", "values": ["NA"]}
+    assert column["logical_type"] == "string"
+
+
+@pytest.mark.parametrize(
+    ("rule", "hint"),
+    [
+        ("date_shift(min_days: 1, max_days: 2) in dates", 'as date("...")'),
+        ("top_code(upper: 5)", "as integer"),
+        ("bucketize(width: 5)", "as decimal("),
+    ],
+)
+def test_a_strategy_that_reads_a_date_or_a_number_takes_no_text(rule: str, hint: str) -> None:
+    [problem] = _problems(f"n as text : {rule}")
+    assert problem.code == "lang.shape_wrong_family"
+    assert hint in str(problem.hint) and "as text" not in str(problem.hint)
+    assert _where(problem) == (_RULE_LINE, _RULE_COLUMN + len("n "))
+
+
+@pytest.mark.parametrize("written", ["as text(5)", 'as text(id: "a")'])
+def test_as_text_takes_no_arguments(written: str) -> None:
+    problems = _problems(f"n {written} : redact")
+    assert problems[0].code in {"lang.shape_unknown", "lang.syntax"}
+
+
+def test_as_text_and_a_logical_type_option_are_repeated() -> None:
+    [problem] = _problems("n as text : redact(logical_type: string)")
+    assert problem.code == "lang.option_repeated"
+
+
 # -- the language errors ----------------------------------------------------------------------
 
 
@@ -226,7 +275,7 @@ def test_as_integer_and_a_logical_type_option_are_repeated() -> None:
     assert "logical_type" in problem.message
 
 
-@pytest.mark.parametrize("written", ["as text", "as 'Integer'", "as dates('%Y')", "as number"])
+@pytest.mark.parametrize("written", ["as words", "as 'Integer'", "as dates('%Y')", "as number"])
 def test_a_word_that_is_not_a_shape_is_shape_unknown(written: str) -> None:
     [problem] = _problems(f"n {written} : top_code(upper: 5)")
     assert problem.code == "lang.shape_unknown"
@@ -268,7 +317,7 @@ def test_an_error_names_no_value_from_the_program() -> None:
 
 
 def test_every_problem_in_a_table_is_reported() -> None:
-    problems = _problems("a as integer : hash in ids\n    b as text : redact")
+    problems = _problems("a as integer : hash in ids\n    b as words : redact")
     assert [p.code for p in problems] == ["lang.shape_not_read", "lang.shape_unknown"]
 
 
