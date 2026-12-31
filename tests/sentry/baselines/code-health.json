@@ -62,10 +62,6 @@
    "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
    "max": 151
   },
-  "src/decoy/cli/library/_export.py::export_command::lines": {
-   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
-   "max": 107
-  },
   "src/decoy/cli/preflight/__init__.py::preflight::lines": {
    "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
    "max": 153

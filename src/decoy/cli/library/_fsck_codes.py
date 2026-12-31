@@ -48,6 +48,7 @@ class ActionCode:
 
 
 LAYOUT_NEWER = FsckCode(LIBRARY_LAYOUT_NEWER, "finding", blocks_repair=True)
+LAYOUT_DAMAGED = FsckCode("layout_damaged", "finding", blocks_repair=True)
 LAYOUT_UNREADABLE = FsckCode("layout_unreadable", "finding", blocks_repair=True)
 PATH_LINKED = FsckCode("path_linked", "finding")
 OBJECT_CORRUPT = FsckCode("object_corrupt", "finding", repair="quarantine")
@@ -63,6 +64,7 @@ INDEX_MISSING = FsckCode("index_missing", "finding")
 INDEX_NOT_FILE = FsckCode("index_not_file", "finding")
 INDEX_CORRUPT = FsckCode("index_corrupt", "finding")
 INDEX_STALE = FsckCode("index_stale", "finding")
+SCRATCH_KEPT = FsckCode("scratch_kept", "warning")
 TEMP_STALE = FsckCode("temp_stale", "finding", repair="delete_temp")
 MODE_OPEN = FsckCode("mode_open", "finding")
 MODE_OPEN_ADVISORY = FsckCode("mode_open", "note")
@@ -73,6 +75,7 @@ LOG_UNREADABLE = FsckCode("log_unreadable", "finding")
 
 FINDINGS: tuple[FsckCode, ...] = (
     LAYOUT_NEWER,
+    LAYOUT_DAMAGED,
     LAYOUT_UNREADABLE,
     PATH_LINKED,
     OBJECT_CORRUPT,
@@ -88,6 +91,7 @@ FINDINGS: tuple[FsckCode, ...] = (
     INDEX_NOT_FILE,
     INDEX_CORRUPT,
     INDEX_STALE,
+    SCRATCH_KEPT,
     TEMP_STALE,
     MODE_OPEN,
     MODE_OPEN_ADVISORY,

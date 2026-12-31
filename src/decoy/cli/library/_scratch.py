@@ -21,6 +21,7 @@ ignores `scratch/` (written by `Library.prepare` before `scratch/` exists).
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 from collections.abc import Iterator
@@ -31,10 +32,18 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from decoy_engine import DecoyError, open_protected_dir, protected_scratch_dir
+from decoy_engine.fileaccess import CleanupLedger, create_protected_dir
 from decoy_engine.reasons import runtime, warning
 
+from decoy._private_file import (
+    PRIVATE_BUSY,
+    PrivateFileError,
+    advisory_lock_available,
+    lock_exclusive,
+)
 from decoy.cli.io import LayoutWarning
 from decoy.cli.library._errors import (
+    LIBRARY_LOCK_UNAVAILABLE,
     LIBRARY_PATH_UNSAFE,
     LIBRARY_WRITE_FAILED,
     LibraryError,
@@ -48,8 +57,11 @@ from decoy.cli.library._fs import (
     read_capped,
     remove_file,
     replace_file,
+    walk_tree,
 )
-from decoy.cli.library._paths import SCRATCH
+from decoy.cli.library._paths import KEPT_OWNERS, KEPT_TTL, SCRATCH
+from decoy.ui.output import setup_output
+from decoy.ui.theme import warn
 
 if TYPE_CHECKING:
     from decoy.cli.library._store import Library
@@ -65,10 +77,29 @@ __all__ = [
 ]
 
 # A kept allocation records when it expires, in UTC, so the next command that touches the library
-# can remove it. The file is the record: a folder with no valid one is never swept.
+# can remove it. Without a valid one the age of the folder decides.
 EXPIRES_FILE = "expires-at"
 _STAMP = "%Y-%m-%dT%H:%M:%SZ"
 _MAX_STAMP_BYTES = 64
+SWEEP_LIMIT = 32  # folders one command removes; the rest wait for the next
+# The one rule for a kept folder's name, made and removed by it: a producer and a UUID4.
+_KEPT_NAME = re.compile(
+    rf"(?:{'|'.join(KEPT_OWNERS)})-"
+    r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+)
+_KEPT_TEXT = (
+    "a library scratch folder was kept because its expiry cannot be read; `decoy library fsck` "
+    "names it and `decoy library clean` removes it"
+)
+_STUCK_TEXT = (
+    "an expired library scratch folder could not be removed and is kept until a later command "
+    "or `decoy library clean` removes it"
+)
+_UNLISTED_TEXT = (
+    "scratch/ cannot be listed, so no expired folder in it is removed; `decoy library fsck` "
+    "checks the library"
+)
+_WARNED: set[Path] = set()
 
 _OWNER = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
 _ENGINE_CODES = frozenset({runtime.SCRATCH_ACL_FAILED, runtime.SCRATCH_UNSAFE})
@@ -140,6 +171,18 @@ def _opened(root: Path, path: Path) -> Path:
     raise _engine_failure(failure or OSError())
 
 
+def _created(root: Path, path: Path) -> Path:
+    """A new protected folder at `path`; one already there is refused and left as it is."""
+    if kind_of(root, path) not in (None, "dir"):
+        raise LibraryError(LIBRARY_PATH_UNSAFE)
+    failure: BaseException | None = None
+    try:
+        return create_protected_dir(path, ledger=CleanupLedger())  # never removed by the ledger
+    except (DecoyError, OSError) as exc:
+        failure = exc
+    raise _engine_failure(failure or OSError())
+
+
 @contextmanager
 def allocate(
     library: Library, owner: str, invocation_id: str, ttl: timedelta | None
@@ -147,17 +190,30 @@ def allocate(
     """See `Library.scratch`."""
     if not _OWNER.fullmatch(owner) or "/" in invocation_id or os.sep in invocation_id:
         raise ValueError("owner must match [a-z0-9][a-z0-9-]{0,31}")
+    name = f"{owner}-{invocation_id}"
+    if ttl is not None and not _KEPT_NAME.fullmatch(name):  # recovery must know it again
+        raise ValueError("a kept folder is named by a producer and a UUID4")
     scratch = _scratch_root(library)
     sweep_expired(library)
-    name = f"{owner}-{invocation_id}"
     if ttl is not None:
         kept = ScratchAllocation(
-            _opened(library.root, scratch / name), kept=True, root=library.root,
+            _created(library.root, scratch / name), kept=True, root=library.root,
             warnings=library.layout_warnings,
         )  # fmt: skip
-        stamp = (datetime.now(timezone.utc) + ttl).strftime(_STAMP)
-        kept.write(EXPIRES_FILE, stamp.encode("ascii"))
-        yield kept
+        held: int | None = None
+        try:
+            stamp = (datetime.now(timezone.utc) + ttl).strftime(_STAMP)
+            kept.write(EXPIRES_FILE, stamp.encode("ascii"))
+            held, _busy = _claim(kept.path)
+            if held is None and advisory_lock_available():
+                raise LibraryError(LIBRARY_LOCK_UNAVAILABLE)  # never handed out unmarked
+        except BaseException:
+            delete_tree(library.root, kept.path)  # this call made it
+            raise
+        try:
+            yield kept
+        finally:
+            _release(held)
         return
     failure: BaseException | None = None
     fresh = None
@@ -176,38 +232,125 @@ def allocate(
         fresh.__exit__(None, None, None)
 
 
+def _claim(folder: Path) -> tuple[int | None, bool]:
+    """Lock a kept folder's expiry file, which marks the folder as in use: (descriptor, busy).
+    Busy means another process holds it. No descriptor and not busy means it cannot be locked."""
+    if not advisory_lock_available():
+        return None, False
+    try:
+        return lock_exclusive(folder / EXPIRES_FILE), False
+    except PrivateFileError as exc:
+        return None, exc.code == PRIVATE_BUSY
+
+
+def _release(held: int | None) -> None:
+    if held is not None:
+        os.close(held)
+
+
 def sweep_expired(library: Library, *, now: datetime | None = None) -> list[str]:
-    """Remove the kept allocations whose recorded expiry has passed; return their names.
+    """Remove the kept allocations that are past their time; return their names.
 
     Runs when a command opens scratch or stores a record, so a value-bearing allocation (a scan
-    detail file) does not outlive its TTL. Only a folder with a valid `EXPIRES_FILE` is judged:
-    staging folders and anything else under `scratch/` are left for `decoy library clean`. Best
-    effort: a folder that cannot be removed now is tried again by the next command, and no fault
-    here ever fails the command that triggered the sweep.
+    detail file) does not outlive its TTL. Only folders the library allocated are judged. One a
+    running command holds stays. One sweep removes at most `SWEEP_LIMIT`; a folder that cannot
+    be removed stays with its deadline, is warned about once, and does not count. No fault here
+    fails the command that triggered the sweep. A folder whose expiry cannot be told is kept and
+    warned about once (`decoy library clean`).
     """
-    scratch = library.root / SCRATCH
+    moment = now or datetime.now(timezone.utc)
     removed: list[str] = []
-    try:
-        if kind_of(library.root, scratch) != "dir":
-            return removed
-        moment = now or datetime.now(timezone.utc)
-        for entry in entries(library.root, scratch) or []:
-            if entry.kind == "dir" and _expired(library.root, entry.path, moment):
-                delete_tree(library.root, entry.path)
+    found = _judged(library.root, moment)
+    if found is None:
+        _warn(library.root / SCRATCH, _UNLISTED_TEXT)
+    for entry, state in found or []:
+        if state == "unknown":
+            _warn(entry.path, _KEPT_TEXT)
+        if state != "expired" or len(removed) >= SWEEP_LIMIT:
+            continue
+        held, busy = _claim(entry.path)
+        if busy:
+            continue
+        try:
+            if _removed(library.root, entry.path, moment):
                 removed.append(entry.name)
-    except (LibraryError, OSError):
-        return removed
+        finally:
+            _release(held)
     return removed
 
 
-def _expired(root: Path, folder: Path, now: datetime) -> bool:
-    data = read_capped(root, folder / EXPIRES_FILE, _MAX_STAMP_BYTES)
-    if data is None:
-        return False
+def _removed(root: Path, folder: Path, now: datetime) -> bool:
+    """Delete an expired folder; True only when it is gone. One that stays keeps a deadline that
+    has passed, so a later command tries again."""
+    with contextlib.suppress(LibraryError, OSError):
+        delete_tree(root, folder)
+    with contextlib.suppress(LibraryError, OSError):
+        if kind_of(root, folder) is None:
+            return True
+        if read_capped(root, folder / EXPIRES_FILE, _MAX_STAMP_BYTES) is None:
+            stamp = now.strftime(_STAMP).encode("ascii")
+            replace_file(root, folder, EXPIRES_FILE, stamp, tmp_dir=folder)
+    _warn(folder, _STUCK_TEXT)
+    return False
+
+
+def _judged(root: Path, now: datetime) -> list[tuple[Entry, str]] | None:
+    """Each folder under `scratch/` with `expired`, `live`, `unknown` or `foreign`. Empty when
+    there is no `scratch/`, None when it cannot be listed."""
+    scratch = root / SCRATCH
     try:
-        return datetime.strptime(data.decode("ascii"), _STAMP).replace(tzinfo=timezone.utc) <= now
-    except (UnicodeDecodeError, ValueError):
-        return False
+        if kind_of(root, scratch) is None:
+            return []
+        found = entries(root, scratch) or []
+    except (LibraryError, OSError):
+        return None
+    return [(e, _state(root, e, now)) for e in found if e.kind == "dir"]
+
+
+def left_for_hand(root: Path) -> list[Path]:
+    """What `library fsck` names for `library clean`: a folder whose expiry cannot be told, one
+    with an expiry file and a name Decoy does not remove, and a `scratch/` that cannot be listed."""
+    found = _judged(root, datetime.now(timezone.utc))
+    if found is None:
+        return [root / SCRATCH]
+    return [e.path for e, state in found if state in {"unknown", "foreign"}]
+
+
+def _state(root: Path, folder: Entry, now: datetime) -> str:
+    """Ownership first, then the time. A folder the library does not remove by its name is left
+    to `library clean`, and is `foreign` when it has an expiry file. The recorded time decides while it is readable and no further away than the
+    longest time Decoy keeps a folder. Otherwise the folder is expired once nothing in it has
+    changed for that long."""
+    if not _KEPT_NAME.fullmatch(folder.name):
+        with contextlib.suppress(LibraryError, OSError):
+            if kind_of(root, folder.path / EXPIRES_FILE) is None:
+                return "live"  # staging, or a folder of the user's
+        return "foreign"
+    stamp: datetime | None = None
+    try:
+        data = read_capped(root, folder.path / EXPIRES_FILE, _MAX_STAMP_BYTES)
+        text = (data or b"").decode("ascii").strip()  # an editor's newline is not part of it
+        stamp = datetime.strptime(text, _STAMP).replace(tzinfo=timezone.utc)
+    except (LibraryError, OSError, ValueError):
+        pass
+    if stamp is not None and stamp <= now + KEPT_TTL:
+        return "expired" if stamp <= now else "live"
+    unreadable: list[Path] = []
+    try:
+        inside = walk_tree(root, folder.path, unreadable=unreadable)
+    except (LibraryError, OSError):
+        return "unknown"
+    if unreadable:
+        return "unknown"  # an age from part of a folder is no age
+    changed = max([folder.mtime, *(e.mtime for e in inside)])
+    return "expired" if changed <= (now - KEPT_TTL).timestamp() else "unknown"
+
+
+def _warn(folder: Path, text: str) -> None:
+    if folder not in _WARNED:  # one command may sweep twice
+        _WARNED.add(folder)
+        console = setup_output(json_=False, quiet=False, verbose=False).err_console
+        console.print(warn("warning:"), text, markup=False)
 
 
 def clean_preview(library: Library) -> list[Entry]:
@@ -216,8 +359,6 @@ def clean_preview(library: Library) -> list[Entry]:
     Empty when there is no `scratch/`; `library_path_unsafe` when `scratch/` is a link or not a
     folder; `library_lock_unavailable` for a degraded library, which `clean --yes` cannot lock.
     """
-    from decoy.cli.library._errors import LIBRARY_LOCK_UNAVAILABLE
-
     scratch = library.root / SCRATCH
     if kind_of(library.root, scratch) is None:
         return []

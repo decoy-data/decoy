@@ -318,10 +318,8 @@ def create_run_folder(folder: Path, started: datetime, invocation_id: str) -> Ru
 
 
 def mint_invocation_id() -> str:
-    """A new invocation id (UUID4 text). Called once per command, at its entry.
-
-    The run folder name, the evidence `run_id` and later run records all carry this one value.
-    """
+    """A new invocation id (UUID4 text), minted once per command: the run folder name, the
+    evidence `run_id` and later run records all carry this one value."""
     return str(uuid.uuid4())
 
 
@@ -344,6 +342,8 @@ class RunLayout:
     is `--out-dir`: a fixed folder that relative paths must stay inside. `place_target` and
     `place_quarantine` are the only way a command turns a declared path into a file path.
     """
+
+    private_tables: bool = False  # a sample's scratch folder: tables are written 0600
 
     def __init__(
         self,
