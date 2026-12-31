@@ -16,8 +16,8 @@
 #                         both parts succeeded.
 #   layers-gate        -- the import-layer contract (.importlinter, LAYOUT C3), run through
 #                         scripts/dev/gates.sh --steps layers, the same isolated
-#                         .venv-layers route as the local gate. The pytest job
-#                         ignores that one test file.
+#                         .venv-layers route as the local gate. The pytest part jobs
+#                         ignore that one test file.
 #   fresh-install-smoke -- S3 (OSS-launch sprint): builds the wheel via
 #                         hatchling and installs it NON-editable into a
 #                         clean venv (no source tree on PYTHONPATH), then
