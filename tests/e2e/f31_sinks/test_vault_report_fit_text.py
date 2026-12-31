@@ -101,13 +101,19 @@ def test_fit_joint_max_cells_names_the_bound_not_the_operand(tmp_path) -> None:
     assert CANARY not in _streams(human) + _streams(js)
 
 
+_UNCLOSED = (
+    "could not read the source file as a CSV. The source file has a quoted field with no "
+    "closing quote. Add the quote, then run again."
+)
+
+
 def test_fit_unreadable_csv_names_an_ordinary_file(tmp_path) -> None:
     bad = tmp_path / "bad.csv"
     bad.write_text(f'a,b\n1,"{CANARY}\n', encoding="utf-8")
     human, js = _both(["fit", "--has-header", str(bad)])
     assert human.exit_code == js.exit_code == EXIT_INPUT
-    assert _error_line(human) == "error: could not read the source file as a CSV."
-    assert _json_error(js)["error"] == "could not read the source file as a CSV."
+    assert _error_line(human) == f"error: [source_file.unterminated_quote] {_UNCLOSED}"
+    assert _json_error(js)["error"] == _UNCLOSED
     assert CANARY not in _streams(human) + _streams(js)
 
 
@@ -116,8 +122,8 @@ def test_fit_unreadable_csv_with_a_refused_path_gets_the_fixed_line(tmp_path) ->
     bad.write_text(f'a,b\n1,"{CANARY}\n', encoding="utf-8")
     human, js = _both(["fit", "--has-header", str(bad)])
     assert human.exit_code == js.exit_code == EXIT_INPUT
-    assert _error_line(human) == "error: could not read the source file as a CSV."
-    assert _json_error(js)["error"] == "could not read the source file as a CSV."
+    assert _error_line(human) == f"error: [source_file.unterminated_quote] {_UNCLOSED}"
+    assert _json_error(js)["error"] == _UNCLOSED
     assert CANARY not in _streams(human) + _streams(js)
 
 

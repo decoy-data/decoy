@@ -279,7 +279,7 @@ def _integrity(
         raise typer.Exit(code=EXIT_INPUT)
     ref = resolve_pipeline(config, state, "report integrity")
     config_path = ref.yaml if ref else None
-    target = report_dest("integrity", masked, ref, out)  # a default path is held off inputs too
+    target = report_dest("integrity", masked, out)  # a default path is held off inputs too
     refuse_output_on_input(
         target.path,
         (Phrase.INPUT_FILE, masked),

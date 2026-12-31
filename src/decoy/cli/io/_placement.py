@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING, Final, cast
 
 from decoy import _private_file
 from decoy._atomic import AtomicWriteError, destination_entry
-from decoy._config_file import ConfigFileError, load_config_mapping
 from decoy._display import Loc
 from decoy._private_file import PrivateFileError
 from decoy._safe_messages import atomic_write_text, text_of
@@ -28,18 +27,15 @@ from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io import _pointer
 from decoy.cli.io._cloud import cloud_root_issues, has_cloud_targets
 from decoy.cli.io._layout import (
-    RunFolder,
     RunLayout,
     _same_dir,
     check_path_budget,
     contained_path,
     is_placed_relative,
     names_a_file_inside,
-    owning_run,
     pipeline_folder,
     pipeline_identity,
     project_out_folder,
-    read_claim,
     relative_outputs,
 )
 from decoy.cli.io._layout_errors import (
@@ -59,14 +55,12 @@ from decoy.cli.io._layout_errors import (
     flag_nul,
     run_id_folder,
 )
-from decoy.cli.io._run_id import is_run_id
 from decoy.cli.io._run_outputs import OutputKind, RunOutput, replaces_final, run_outputs
 from decoy.cli.io._small_file import UnsafeFileError, read_small_file
 from decoy.cli.io._source_facts import protected_inputs
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
-    from decoy.cli.io._pipelines import PipelineRef
     from decoy.cli.io._project import Project
 
 
@@ -629,75 +623,25 @@ def owning_pipeline(
     return found.root, name.name
 
 
-def _claimed_run(root: Path, name: str, file: Path) -> RunFolder | None:
-    """The run folder of pipeline `name` in `root` that holds `file`, when its claim vouches.
-
-    A look-alike `out/<name>/<run-id>/` has no such claim. The claim must be a regular file naming
-    a YAML inside the project that exists and whose identity, by the rule `decoy run` uses, is
-    `name`. Anything else, or a YAML that cannot be read, is None.
-    """
-    from decoy.cli.io._project import Project
-
-    run = owning_run(file, root, name)
-    claimed = read_claim(project_out_folder(root), name) if run is not None else None
-    yaml = contained_path(root, claimed) if claimed is not None else None
-    if run is None or yaml is None:
-        return None
-    try:
-        declared = load_config_mapping(yaml).get("name")
-        _found, identity = pipeline_identity(yaml, declared, Project(root=root))
-    except (ConfigFileError, OSError, LayoutError):
-        return None
-    return run if identity.name == name else None
-
-
-def _root_of_run_folder(file: Path) -> Path | None:
-    """The root a file's own folder names point at: `<R>/out/<name>/<run-id>/...`, claim included."""
-    resolved = file.resolve()
-    for run in resolved.parents:
-        root = run.parent.parent.parent
-        if is_run_id(run.name) and _claimed_run(root, run.parent.name, resolved) is not None:
-            return root
-    return None
-
-
-def _default_report_path(
-    kind: str, file: Path, ref: PipelineRef | None
-) -> Path | LayoutWarning | None:
+def _default_report_path(kind: str, file: Path) -> Path | LayoutWarning | None:
     """Where `report <kind>` writes by default: `<run>/reports/<kind>.json` for a run output.
 
-    Candidate roots are the pipeline's project, the config's folder, the project found from the
-    file and the root its own folders name; each goes through `_claimed_run`, so only a run folder
-    its pipeline claim vouches for qualifies. Makes the owner-only `reports/` folder. None for any
-    other file, so nothing new is written; a `LayoutWarning` when the folder cannot be made.
+    Only a run folder its pipeline claim vouches for qualifies (`delivery._owner`). Makes the
+    owner-only `reports/` folder. None for any other file, so nothing new is written; a
+    `LayoutWarning` when the folder cannot be made.
     """
-    from decoy.cli.io._project import find_project
+    from decoy.cli.io.delivery._owner import run_claim, run_owner
 
-    roots = [ref.project.root] if ref is not None and ref.project is not None else []
-    if ref is not None:
-        roots.append(ref.yaml.resolve().parent)
+    claim = run_claim(file)
+    if claim is None or run_owner(claim) is None:
+        return None
+    folder = claim.run.path / "reports"
+    failed = False
     try:
-        roots.append(find_project(file.resolve().parent, None).root)
-    except LayoutError:
-        pass
-    if (own := _root_of_run_folder(file)) is not None:
-        roots.append(own)
-    for root in roots:
-        try:
-            names = os.listdir(project_out_folder(root))
-        except OSError:
-            continue
-        run = next((r for n in names if (r := _claimed_run(root, n, file)) is not None), None)
-        if run is None:
-            continue
-        folder = run.path / "reports"
-        failed = False
-        try:
-            RunLayout.out_dir(folder, create=True)
-        except (NotADirectoryError, PrivateFileError):
-            failed = True
-        return REPORT_NOT_WRITTEN.warning() if failed else folder / f"{kind}.json"
-    return None
+        RunLayout.out_dir(folder, create=True)
+    except (NotADirectoryError, PrivateFileError):
+        failed = True
+    return REPORT_NOT_WRITTEN.warning() if failed else folder / f"{kind}.json"
 
 
 def open_out_dir(directory: Path) -> RunLayout:
@@ -758,11 +702,11 @@ def _not_written(exc: AtomicWriteError) -> SafeText:
     )
 
 
-def report_dest(kind: str, file: Path, ref: PipelineRef | None, typed: Path | None) -> ReportTarget:
+def report_dest(kind: str, file: Path, typed: Path | None) -> ReportTarget:
     """The typed path if given, else the default `<run>/reports/<kind>.json` for a run output."""
     if typed is not None:
         return ReportTarget(typed, False)
-    found = _default_report_path(kind, file, ref)
+    found = _default_report_path(kind, file)
     if isinstance(found, LayoutWarning):
         return ReportTarget(None, True, found)
     return ReportTarget(found, True)

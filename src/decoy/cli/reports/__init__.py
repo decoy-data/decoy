@@ -10,11 +10,14 @@ from decoy.cli.reports._refusal import (
     vault_hint,
     vault_kept_text,
 )
+from decoy.cli.reports._unmask_origin import judge_vault, refuse_changed
 from decoy.cli.reports._vault import VAULT_EPILOG, vault_command
 
 __all__ = [
     "VAULT_EPILOG",
     "is_vault_code",
+    "judge_vault",
+    "refuse_changed",
     "vault_command",
     "vault_failure_text",
     "vault_hint",

@@ -39,12 +39,10 @@ from decoy.cli._sources import (
 from decoy.cli.io._batch import claim_dir as claim_dir
 from decoy.cli.io._component import is_portable_component
 from decoy.cli.io._delivery import DELIVERABLE_TYPES as DELIVERABLE_TYPES
-from decoy.cli.io._delivery import DeliveryHooks as DeliveryHooks
 from decoy.cli.io._delivery import DeliverySink as DeliverySink
 from decoy.cli.io._delivery import NotDelivered as NotDelivered
 from decoy.cli.io._delivery import SideFileBusy as SideFileBusy
 from decoy.cli.io._delivery import deliverable as deliverable
-from decoy.cli.io._delivery import quiet_hooks as quiet_hooks
 from decoy.cli.io._integrity_report import (
     INTEGRITY_OUT_OPTION,
     INTEGRITY_WRITE_FAILED,
@@ -246,7 +244,12 @@ from decoy.cli.io._targets import (
     write_targets,
 )
 from decoy.cli.io.delivery import TargetSink as TargetSink
+from decoy.cli.io.delivery._hooks import DeliveryHooks as DeliveryHooks
+from decoy.cli.io.delivery._hooks import quiet_hooks as quiet_hooks
 from decoy.cli.io.delivery._report_destination import ReportDestination as ReportDestination
+from decoy.cli.io.delivery._vault_origin import Pair as Pair
+from decoy.cli.io.delivery._vault_origin import VaultOrigin as VaultOrigin
+from decoy.cli.io.delivery._vault_origin import vault_origin as vault_origin
 from decoy.cli.io.resident import (
     TARGET_TABLE_MISSING as TARGET_TABLE_MISSING,
 )
@@ -312,6 +315,7 @@ __all__ = [
     "OutputPlacement",
     "OwnedYaml",
     "OwnedYamlError",
+    "Pair",
     "Phrase",
     "PipelineEntry",
     "PipelineName",
@@ -335,6 +339,7 @@ __all__ = [
     "TargetFormatError",
     "TargetSink",
     "UnsafeFileError",
+    "VaultOrigin",
     "acquire_relation",
     "bare_report_config",
     "batch_folder",
@@ -465,6 +470,7 @@ __all__ = [
     "target_format_issues",
     "target_parent_writable",
     "token_kind",
+    "vault_origin",
     "write_chunked_output",
     "write_claim",
     "write_decoy_gitignore",

@@ -226,7 +226,8 @@ stay as they are.
   old and new rows on it, mask the source again with the new build, parent and child tables
   together.
 - **Vault files stay valid.** `decoy unmask --vault` and `decoy detokenize` read a vault that an
-  earlier build wrote.
+  earlier build wrote. From the build that records the pipeline file in the run folder, `unmask`
+  needs `--same-run` for the output of an earlier build when a column is not a full-length `hash`.
 - **Unmask an `fpe` column with the build that masked it.** Do this before you upgrade, or roll back
   to that build with `decoy upgrade --version "<previous-version>"`.
 

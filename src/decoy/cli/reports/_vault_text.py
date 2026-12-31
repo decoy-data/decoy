@@ -365,6 +365,101 @@ def unmask_needs_table_hint() -> FallbackText:
     return _NEEDS_TABLE_HINT
 
 
+def vault_origin_unproven(columns: Sequence[tuple[str, str]]) -> SafeText:
+    """The engine's refusal: which columns, never a value."""
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.literal_template(
+            "nothing shows that this vault and this file come from the same run (column(s): "
+            "{columns}). No output written.",
+            texts={"columns": joined([_qualified(table, column) for table, column in columns])},
+        )
+    )
+
+
+def vault_origin_columns(columns: Sequence[tuple[str, str]]) -> list[SafeText]:
+    """The `columns` member of the `--json` refusal."""
+    return [_qualified(table, column) for table, column in columns]
+
+
+def vault_origin_unproven_hint() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.const(
+            "unmask the file where `decoy run` wrote it, unchanged, with the unchanged pipeline "
+            "file; or add --same-run if you know that file and vault belong together."
+        )
+    )
+
+
+def vault_of_another_run() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.const(
+            "this vault is not the vault of the run that wrote this file, by the record in its "
+            "run folder. No output written."
+        )
+    )
+
+
+def file_of_another_pipeline() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.const(
+            "this file is in the run folder of another pipeline; check the pipeline you gave. "
+            "No output written."
+        )
+    )
+
+
+def changed_while_read() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.const(
+            "the masked file or the vault changed while unmask read them; run it again. "
+            "No output written."
+        )
+    )
+
+
+def file_of_another_table() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.const(
+            "this file is the output of another table of the pipeline; check --table. "
+            "No output written."
+        )
+    )
+
+
+def vault_not_verified() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.const(
+            "not verified: nothing proves that the vault and this file come from the same run."
+        )
+    )
+
+
+def vault_counts(column: str, restored: int, left_masked: int) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.literal_template(
+            "{column}: {restored} value(s) restored, {left} left masked.",
+            texts={"column": name_text(column)},
+            counts={"restored": count_slot(restored), "left": count_slot(left_masked)},
+        )
+    )
+
+
 def unmask_unreadable(exc: BaseException) -> SafeText:
     """The masked file could not be read: the exception's closed label only."""
     from decoy_engine.safe_output import SafeText

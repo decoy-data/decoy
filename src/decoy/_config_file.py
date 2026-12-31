@@ -419,10 +419,11 @@ def load_pipeline(path: Path, *, text: str | bytes | None = None) -> PipelineFil
     return pipeline
 
 
-def load_config_mapping(path: Path) -> dict[str, Any]:
+def load_config_mapping(path: Path, data: bytes | None = None) -> dict[str, Any]:
     """The config mapping of `path`, refused when a rule is still marked `?`: the one load for a
-    command that reads no position and runs no gate."""
-    pipeline = load_pipeline(path)
+    command that reads no position and runs no gate. A caller that hashes the file passes the
+    bytes it hashed as `data`."""
+    pipeline = load_pipeline(path, text=data)
     if pipeline.unreviewed:
         raise ConfigFileError.from_problems(pipeline.unreviewed)
     return pipeline.config

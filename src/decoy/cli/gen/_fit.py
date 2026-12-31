@@ -101,13 +101,17 @@ def unreadable_text(source: object) -> SafeText:
 def _named_refusal(exc: BaseException) -> str | None:
     """The engine's code when `exc` refuses the content of the file by one, else None."""
     from decoy_engine import PipelineValidationError
-    from decoy_engine.reasons.config import (
-        SOURCE_FILE_COLUMN_COUNT_MISMATCH,
-        SOURCE_FILE_LONE_CR,
-        SOURCE_FILE_NUL_BYTE,
-    )
+    from decoy_engine.reasons import config
 
-    named = (SOURCE_FILE_COLUMN_COUNT_MISMATCH, SOURCE_FILE_LONE_CR, SOURCE_FILE_NUL_BYTE)
+    named = (
+        config.SOURCE_FILE_COLUMN_COUNT_MISMATCH,
+        config.SOURCE_FILE_DAMAGED_COMPRESSED,
+        config.SOURCE_FILE_EMPTY,
+        config.SOURCE_FILE_LONE_CR,
+        config.SOURCE_FILE_NOT_UTF8,
+        config.SOURCE_FILE_NUL_BYTE,
+        config.SOURCE_FILE_UNTERMINATED_QUOTE,
+    )
     if isinstance(exc, PipelineValidationError) and exc.code in {str(code) for code in named}:
         return str(exc.code)
     return None

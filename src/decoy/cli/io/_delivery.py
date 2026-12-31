@@ -23,7 +23,6 @@ import copy
 import enum
 import os
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, cast
 
@@ -44,7 +43,6 @@ from decoy.cli.io._layout_errors import (
     DELIVERY_ROOT_SPLIT,
     FOLDER_COMMIT_UNCERTAIN,
     LATEST_COMMIT_UNCERTAIN,
-    LayoutWarning,
 )
 from decoy.cli.io._placement import (
     Fixed,
@@ -56,7 +54,7 @@ from decoy.cli.io._placement import (
 )
 from decoy.cli.io._published import Ledger, LocalOutput
 from decoy.cli.io._run_outputs import not_delivered_report_name
-from decoy.cli.io._side_lock import SideFile, hold_side_files
+from decoy.cli.io._side_lock import hold_side_files
 from decoy.cli.io._targets import (
     _publication,
     check_target_formats,
@@ -67,6 +65,7 @@ from decoy.cli.io._targets import (
     write_targets,
 )
 from decoy.cli.io.delivery._commit import CommitPoint
+from decoy.cli.io.delivery._hooks import DeliveryHooks
 from decoy.cli.io.delivery._placers import Direct as _Direct
 from decoy.cli.io.delivery._placers import Placer as _Placer
 from decoy.cli.io.delivery._placers import Reserved as _Reserved
@@ -81,10 +80,6 @@ if TYPE_CHECKING:
         StageDecision,
     )
     from decoy_engine.safe_output import SafeText
-
-
-def _nothing() -> None:
-    return None
 
 
 # The target types `plan_delivery` gives a state to; a guard test pins this copy to the engine's.
@@ -166,30 +161,6 @@ class SinkStage(Protocol):
         before_visible: Callable[[], None],
         reconcile: Callable[[DeliveryReceipt], None] | None = None,
     ) -> DeliveryReceipt: ...
-
-
-def quiet_hooks(show_warning: Callable[[LayoutWarning], None]) -> DeliveryHooks:
-    """Hooks for a caller with no evidence or report of its own: only the warning goes out."""
-    return DeliveryHooks(_nothing_for, _nothing, _nothing, show_warning)
-
-
-def _nothing_for(_staged: Callable[[str], Path]) -> None:
-    return None
-
-
-@dataclass(frozen=True)
-class DeliveryHooks:
-    """The CLI-side work the sink calls, injected so `cli/io` stays below `cli/run`.
-    Every hook is value-free by construction: it raises a typed refusal or warns with a fixed
-    code, and never carries a path or a value.
-    """
-
-    write_attempts: Callable[[Callable[[str], Path]], None]  # evidence and `--integrity-out`
-    publish_attempts: Callable[[], None]  # attempt files become the live files
-    discard_attempts: Callable[[], None]
-    show_warning: Callable[[LayoutWarning], None]
-    side_files: tuple[SideFile, ...] = ()  # the vault and evidence files other runs may share
-    integrity_out: Path | None = None  # an explicit `--integrity-out`
 
 
 class PreVisible:
@@ -348,6 +319,7 @@ class DeliverySink:
             operation_id,
             lock_timeout_s=_pointer.DELIVERY_LOCK_TIMEOUT_S,
             names_later=_pointer.later_than(layout.run.run_id),
+            pipeline_sha256=hooks.pipeline_sha256,
         )
         return cls(RootKind.run_folder, _Strict(stage), _Reserved(layout, stage), layout, hooks)
 
@@ -788,5 +760,4 @@ __all__ = [
     "RootKind",
     "SinkStage",
     "deliverable",
-    "quiet_hooks",
 ]

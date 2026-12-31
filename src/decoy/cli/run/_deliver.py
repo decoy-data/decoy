@@ -84,6 +84,7 @@ def open_sink(ctx: RunContext) -> DeliverySink:
         show_warning=lambda item: show_layout_warning(ctx, item),
         integrity_out=ctx.integrity_out,
         side_files=side_files(ctx),
+        pipeline_sha256=ctx.config_sha256,
     )
     sink = DeliverySink.open(ctx.layout, ctx.config_dict, hooks, ctx.invocation_id)
     _surface_recovery(ctx, sink.recovery, sink.journal_mismatch)
