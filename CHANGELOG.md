@@ -38,7 +38,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 ### Fixed
 
 - **A withheld run writes no table on a host without the `LATEST` swap either.** Tables returned whole were written before the check decided; they are now withheld like the rest.
-- **A stopped or refused run leaves no vault behind.** `run --vault` wrote the vault before the tables, so a stop while they were written could leave a vault that blocked the next run. The vault is now written once the tables are ready, just before they are published.
+- **A run stopped or refused before vault publication creates no vault.** A later publication failure can leave the vault in place. `run --vault` wrote the vault before the tables, so a stop while they were written could leave a vault that blocked the next run. The vault is now written once the tables are ready, just before they are published.
 - **A publication that fails can keep its vault.** For a fixed folder, the vault is removed only when nothing had been attempted. It stays in other cases, also when the old files were put back, and Decoy says so, also with `--quiet` and in `--json`: give the next run another `--vault` path. In a project folder, a failed run can also leave its vault, and the next run then says that the vault exists. Tables that are published one by one stay when a later one fails.
 - **A roll-back that could not put every file back says that the output may be incomplete,** not that nothing was delivered.
 - **A delivery that hangs can be ended.** After a stop, a second signal says that a delivery is being finished and a third ends the process. `run --all` passes signals on to the pipeline it is running, gives it 60 seconds to end, and then takes a few seconds to collect what it wrote.

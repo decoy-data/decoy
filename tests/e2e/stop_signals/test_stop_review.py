@@ -181,6 +181,12 @@ def test_a_roll_back_says_nothing_was_delivered_only_when_it_is_whole(
     stuck = roll_back == "one-table-stuck"
     assert ("the output may be incomplete (" in said) is stuck, said
     assert ("nothing was delivered" in said) is not stuck, said
+    if stuck:  # its journal is left; a run that cannot recover it delivers nothing itself
+        again = cli(["run", "two", "--out-dir", "od"], broken)
+        assert again.wait() != 0, again.out
+        said = " ".join((again.err + again.out).split())
+        assert "the output may be incomplete (" in said, said
+        assert "nothing was delivered" not in said, said
 
 
 def test_one_table_that_may_be_in_place_keeps_its_vault(project, cli) -> None:

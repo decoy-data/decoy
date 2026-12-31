@@ -304,7 +304,7 @@ class BatchStage:
     # The sink's commit point, called with the folders locked and nothing replaced yet.
     at_commit: Callable[[], None] = staticmethod(lambda: None)
     placing: Callable[[], None] = staticmethod(lambda: None)  # right before a replacement
-    incomplete = False  # this batch's roll-back did not put every old file back
+    incomplete = False  # the folder can hold files of two runs: a roll-back is not whole
 
     def __init__(self, folder: Path) -> None:
         self.folder = folder
@@ -435,6 +435,7 @@ class BatchStage:
         failure = self._retry_recovery()
         before_visible()
         if failure is not None:
+            self.incomplete = True  # a leftover journal: the folder can hold files of two runs
             self.abort()  # every slot, including a side file reserved while `before_visible` ran
         elif not self._slots:
             self.at_commit()
