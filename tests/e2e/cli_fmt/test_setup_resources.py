@@ -236,3 +236,28 @@ def test_setup_lock_creation_failure_is_a_runtime_error(
     assert result.exit_code == 3
     assert "settings not written" in result.output
     assert not (_home / "settings.json").exists()
+
+
+def test_setup_adds_a_missing_schema_version_and_keeps_every_key(_home: Path) -> None:
+    _home.mkdir()
+    (_home / "settings.json").write_text(
+        '{"resources": {"threads": 3, "mine": 1}, "fit": {"max_rows": 5}, "other": "x"}'
+    )
+    result = runner.invoke(app, ["setup", "--yes"])
+    assert result.exit_code == 0, result.output
+    data = json.loads((_home / "settings.json").read_text())
+    assert data == {
+        "schema_version": "1.0",
+        "resources": {"threads": 3, "mine": 1, "max_memory": "8GiB"},
+        "fit": {"max_rows": 5},
+        "other": "x",
+    }
+
+
+@pytest.mark.parametrize("version", ['"2.0"', "1.0", '""'])
+def test_setup_still_refuses_a_version_it_does_not_read(_home: Path, version: str) -> None:
+    _home.mkdir()
+    body = f'{{"schema_version": {version}, "resources": {{"threads": 3}}}}'
+    (_home / "settings.json").write_text(body)
+    assert runner.invoke(app, ["setup", "--yes"]).exit_code == 1
+    assert (_home / "settings.json").read_text() == body
