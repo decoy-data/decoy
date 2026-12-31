@@ -120,6 +120,23 @@ def test_a_stop_during_the_send_ends_only_the_send(project, cli, hook, end) -> N
     assert "did not deliver" not in said + running.out, said
 
 
+@pytest.mark.parametrize("end", [_failed, _withheld])
+def test_a_stopped_run_all_keeps_the_code_a_child_had_settled(project, cli, hook, end) -> None:
+    _, holds, exit_code, status = end(project)
+    notify_flags = ["--notify", f"webhook:{hook.url}", "--json"]
+    running = cli(["run", "--all", *notify_flags], in_children=[*holds, SENDING])
+    running.held("sending")
+
+    running.signal(signal.SIGTERM)
+
+    assert running.wait() == 143, running.err
+    document = json.loads(running.out)
+    assert (document["status"], document["exit_code"]) == ("cancelled", 143), document
+    (child,) = document["pipelines"]
+    assert (child["status"], child["exit_code"]) == (status, exit_code), child
+    assert child["result"]["exit_code"] == exit_code, child
+
+
 def test_a_stopped_run_that_the_filter_leaves_out_still_names_the_channels(
     project, cli, hook
 ) -> None:
