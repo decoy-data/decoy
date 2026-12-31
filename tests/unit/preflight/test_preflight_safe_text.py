@@ -457,8 +457,8 @@ def test_a_declared_columns_refusal_keeps_its_code_and_withholds_a_credential_so
     from decoy_engine import PipelineValidationError
     from decoy_engine.safe_output import render_failure
 
-    from decoy.cli.preflight._capacity import _refused_source
     from decoy.cli.gate import declared_columns_refused
+    from decoy.cli.preflight._capacity import _refused_source
 
     key = "https://user:DECOY_CANARY_F31_7R4V@example.org/data"
     code = "source_file.nul_byte"
