@@ -403,7 +403,8 @@ def path_findings(tree: Tree) -> list[str]:
         if not _covered(d, roots)
     ]
     for ln in auto:
-        others = [o for o in auto if o[:2] != ln[:2]]
+        # A lane that runs a part runs only some files of a path, so it covers no exclusion.
+        others = [o for o in auto if o[:2] != ln[:2] and "--part" not in dict(o.ignores)]
         for opt, ign in ln.ignores:
             if opt == "-k":  # a name filter maps to no path, so coverage cannot be proved
                 out.append(f"P1 {ln.workflow}:{ln.job}: -k {ign} narrows an automatic lane")
@@ -413,10 +414,7 @@ def path_findings(tree: Tree) -> list[str]:
                     out.append(f"P1 {ln.workflow}:{ln.job}: --part {ign} narrows an automatic lane")
                 continue
             path = ign.split("::")[0].rstrip("/")  # a node id is deselected from its file
-            as_path = any(  # a lane that leaves the path out itself does not run it
-                _covered(path, list(o.paths)) and path not in {i for _, i in o.ignores}
-                for o in others
-            )
+            as_path = any(_covered(path, list(o.paths)) for o in others)
             # A script names its test files; a folder in its text is no proof that it runs there.
             by_script = path.endswith(".py") and _script_runs(tree, ln, path)
             if not (as_path or by_script):
