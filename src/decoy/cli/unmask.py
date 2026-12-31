@@ -291,9 +291,7 @@ def unmask(
     )
 
     pipeline = owning_pipeline(config_path, raw.get("name"), ref.project)
-    judged = judge_vault(
-        state, masked, vault, data, raw, target_table, pipeline=pipeline, same_run=same_run
-    )
+    judged = judge_vault(state, masked, vault, data, raw, target_table, ref=ref, same_run=same_run)
 
     import pyarrow as pa
     from decoy_engine import VaultError, reasons, unmask_pipeline
@@ -305,9 +303,7 @@ def unmask(
 
     # The declared format of the table's target when `masked` is that file, else the suffix rule.
     try:
-        in_format, in_layout = input_format(
-            raw, target_table, judged.source, config_path.parent, pipeline
-        )
+        in_format, in_layout = input_format(raw, target_table, masked, config_path.parent, pipeline)
     except TargetFormatError as exc:
         _emit_error(coded_failure(exc))
         raise typer.Exit(code=EXIT_INPUT)

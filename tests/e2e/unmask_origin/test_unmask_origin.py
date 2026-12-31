@@ -438,13 +438,13 @@ def test_a_moved_run_folder_still_refuses_another_vault(project: Project) -> Non
     _refused(project, result, "vault_origin_mismatch")
 
 
-def test_a_linked_table_file_has_no_proof(project: Project) -> None:
+def test_a_table_file_linked_to_another_table_is_refused(project: Project) -> None:
     folder = _two_tables(project)
     people = folder / "people.masked.csv"
     people.unlink()
     people.symlink_to("staff.masked.csv")
     result = _unmask(project, people, "a.vault", "--json", table="people")
-    _refused(project, result, "vault_origin_unproven")
+    _refused(project, result, "vault_origin_mismatch")
 
 
 def test_a_pointer_that_moves_during_the_read_reads_one_run(
@@ -522,3 +522,83 @@ def test_an_edited_vault_is_refused_as_a_mismatch_and_as_tampered_by_the_report(
     report = runner.invoke(app, ["report", "vault", "a.vault", "--config", PIPELINE, "--json"])
     assert report.exit_code == 3, report.output
     assert json.loads(report.stdout)["code"] == "vault_tampered"
+
+
+def test_a_converted_member_is_proven_after_a_fresh_run(project: Project) -> None:
+    _people(project)
+    _one_run(project, "a")
+    old = project.root / PIPELINE
+    new = old.with_suffix(".decoy")
+    converted = runner.invoke(app, ["convert", PIPELINE, "-o", str(new)])
+    assert converted.exit_code == 0, converted.output
+    old.unlink()
+    member = "pipelines/p/pipeline.decoy"
+    ran = runner.invoke(app, ["run", member, "--vault", "new.vault"])
+    assert ran.exit_code == 0, ran.output
+    out = project.root / "out" / "p"
+    masked = out / (out / "LATEST").read_text("utf-8").strip() / "people.masked.csv"
+    args = ["unmask", member, str(masked), "--vault", "new.vault", "--json"]
+    _proven(project, runner.invoke(app, [*args, "-o", str(project.root / "recovered.csv")]))
+
+
+def test_an_out_folder_that_is_a_link_inside_the_project_is_proven(project: Project) -> None:
+    (project.root / "storage" / "results").mkdir(parents=True)
+    (project.root / "out").symlink_to(Path("storage") / "results")
+    _people(project)
+    folder = _one_run(project, "a")
+    _proven(project, _unmask(project, folder / "people.masked.csv", "a.vault", "--json"))
+
+
+@pytest.mark.parametrize("flag", [[], ["--same-run"]], ids=["plain", "same_run"])
+def test_a_second_pipeline_that_takes_a_member_name_is_refused(
+    project: Project, flag: list[str]
+) -> None:
+    _people(project)
+    folder = _one_run(project, "a")
+    config = yaml.safe_load((project.root / PIPELINE).read_text("utf-8"))
+    (project.root / "other.yaml").write_text(yaml.safe_dump({**config, "name": "p"}), "utf-8")
+    out = project.root / "recovered.csv"
+    result = runner.invoke(
+        app,
+        [
+            *("unmask", "other.yaml", str(folder / "people.masked.csv")),
+            *("--vault", "a.vault", "-o", str(out), "--json", *flag),
+        ],
+    )
+    _refused(project, result, "layout.pipeline_name_collision")
+
+
+@pytest.mark.parametrize("flag", [[], ["--same-run"]], ids=["plain", "same_run"])
+def test_the_file_of_another_table_is_refused_before_the_link_question(
+    project: Project, flag: list[str]
+) -> None:
+    folder = _two_tables(project)
+    people = folder / "people.masked.csv"
+    archived = project.root / "archived.csv"
+    people.rename(archived)
+    people.symlink_to(archived)
+    (project.root / "recovered.csv").write_text("kept\\n", "utf-8")
+    result = _unmask(
+        project, folder / "staff.masked.csv", "a.vault", "--json", *flag, table="people"
+    )
+    assert result.exit_code == 1, result.output
+    assert json.loads(result.stdout)["code"] == "vault_origin_mismatch"
+    assert (project.root / "recovered.csv").read_text("utf-8") == "kept\\n"
+
+
+def test_a_link_to_the_published_file_has_no_proof(project: Project) -> None:
+    _people(project)
+    folder = _one_run(project, "a")
+    link = project.root / "latest.csv"
+    link.symlink_to(folder / "people.masked.csv")
+    _no_proof(project, link, "a.vault")
+
+
+def test_the_suffix_of_the_name_given_decides_the_format(project: Project) -> None:
+    _people(project)
+    folder = _one_run(project, "a")
+    stored = project.root / "blob"
+    pd.read_csv(folder / "people.masked.csv", dtype=str).to_parquet(stored)
+    link = project.root / "incoming.parquet"
+    link.symlink_to(stored)
+    _stated(project, _unmask(project, link, "a.vault", "--json", "--same-run"), origin="stated")

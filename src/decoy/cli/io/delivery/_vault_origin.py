@@ -2,9 +2,10 @@
 
 A vault does not record which run wrote a file. The publication record beside the file
 (`_decoy_publication.json`) does: it holds the digest of each delivered file, of the vault and
-of the pipeline file. `PROVEN` needs the file in the claimed run folder of the chosen pipeline and
-all four of: the bytes of the masked file, the bytes of the vault, the bytes of the pipeline
-file, and the file at the target path of the chosen table. Anything that cannot be checked is
+of the pipeline file. It names no table, so the table comes from the chosen config's targets.
+`PROVEN` needs the file in the run folder that the chosen pipeline owns (`_owner`), named as it
+is and not by a link, and all four of: the bytes of the masked file, the bytes of the vault, the
+bytes of the pipeline file, and the file at the target path of the chosen table. Anything that cannot be checked is
 `UNPROVEN`. A record that belongs to another pipeline or names another vault, or a file that is
 another table's target, is a contradiction that no statement of the user lifts.
 The record is not signed: it catches a mistake, not a person who edits the run folder.
@@ -20,8 +21,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from decoy.cli.io._layout import contained_path, declared_file_path, same_path
-from decoy.cli.io._placement import claimed_run_folder
 from decoy.cli.io._small_file import UnsafeFileError, read_small_file
+from decoy.cli.io.delivery._owner import run_owner
 from decoy.distribution.manifest import sha256_file
 
 if TYPE_CHECKING:
@@ -38,7 +39,11 @@ class VaultOrigin(Enum):
 
 @dataclass(frozen=True)
 class Pair:
-    """A masked file and a vault, resolved once, with the digests they had before being read."""
+    """A masked file and a vault, with the digests they had before being read.
+
+    Links to folders (`current`) are resolved once. The masked file keeps the name it was given
+    by, so a link there stays visible and its suffix still picks the reader.
+    """
 
     masked: Path
     vault: Path
@@ -47,7 +52,7 @@ class Pair:
 
     @classmethod
     def of(cls, masked: Path, vault: Path) -> Pair:
-        masked, vault = masked.resolve(), vault.resolve()
+        masked, vault = masked.parent.resolve() / masked.name, vault.resolve()
         return cls(masked, vault, sha256_file(masked), sha256_file(vault))
 
     def changed(self) -> bool:
@@ -93,14 +98,14 @@ def vault_origin(
     pipeline_sha256: str,
     targets: object,
     table: str,
-    pipeline: tuple[Path, str] | None,
+    pipeline: tuple[Path, str],
 ) -> VaultOrigin:
     """Judge `pair` for `table` against the record beside the masked file.
 
     `pipeline` is `(project root, pipeline name)` of the chosen config, and `pipeline_sha256`
     hashes the bytes it was parsed from.
     """
-    file = pair.masked
+    file = pair.masked.resolve()
     beside = _record_beside(file)
     if beside is None:
         return VaultOrigin.UNPROVEN
@@ -109,22 +114,23 @@ def vault_origin(
     artifact = next((a for a in record.artifacts if a.path == listed and a.role == "table"), None)
     if artifact is None:
         return VaultOrigin.UNPROVEN
-    run = claimed_run_folder(file)
-    if run is not None and pipeline is not None:
-        root, name = pipeline
-        if run.parent.name != name or not same_path(run.parents[2], root):
-            return VaultOrigin.OTHER_PIPELINE
+    root, name = pipeline
+    owner = run_owner(file)
+    if owner is not None and (owner.name != name or not same_path(owner.root, root)):
+        return VaultOrigin.OTHER_PIPELINE
     if record.vault is None or record.vault.sha256 != pair.vault_sha256:
         return VaultOrigin.OTHER_VAULT
-    if _linked(folder, _declared(targets, table)):
-        return VaultOrigin.UNPROVEN
-    if not _is_target(folder, targets, table, file):
-        names = targets if isinstance(targets, Mapping) else ()
-        elsewhere = any(_is_target(folder, targets, other, file) for other in names)
-        return VaultOrigin.OTHER_TABLE if elsewhere else VaultOrigin.UNPROVEN
+    others = (t for t in targets if t != table) if isinstance(targets, Mapping) else ()
+    if any(
+        _is_target(folder, targets, other, file) and not _linked(folder, _declared(targets, other))
+        for other in others
+    ):
+        return VaultOrigin.OTHER_TABLE
     proven = (
-        run == folder
-        and pipeline is not None
+        owner is not None
+        and owner.run.path == folder
+        and not pair.masked.is_symlink()
+        and _is_target(folder, targets, table, file)
         and artifact.sha256 == pair.masked_sha256
         and record.pipeline_sha256 == pipeline_sha256
     )

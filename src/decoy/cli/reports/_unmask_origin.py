@@ -8,13 +8,22 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 import typer
 
+from decoy._safe_messages import text_of
 from decoy.cli.exit_codes import EXIT_INPUT
-from decoy.cli.io import Pair, VaultOrigin, config_sha256, vault_origin
+from decoy.cli.io import (
+    LayoutError,
+    Pair,
+    VaultOrigin,
+    config_sha256,
+    pipeline_identity,
+    vault_origin,
+)
 from decoy.cli.reports import _vault_text as vault_text
 from decoy.ui.output import OutputState, emit_error
 
 if TYPE_CHECKING:
     from decoy._safe_messages import FallbackText, SafeText
+    from decoy.cli.io import PipelineRef
 
 # The CLI's code for a run folder record that names another pipeline, vault or table.
 _ORIGIN_MISMATCH = "vault_origin_mismatch"
@@ -42,12 +51,17 @@ def judge_vault(
     raw: dict[str, Any],
     table: str,
     *,
-    pipeline: tuple[Path, str] | None,
+    ref: PipelineRef,
     same_run: bool,
 ) -> Judged:
     """Judge the vault for the file. A contradiction in the record ends the command here."""
     if vault is None:
         return Judged(masked)
+    try:
+        project, name = pipeline_identity(ref.yaml, raw.get("name"), ref.project)
+    except LayoutError as exc:
+        # A name that another pipeline holds is refused here, as `run` refuses it.
+        _refuse(state, text_of(exc), code=exc.code)
     try:
         pair = Pair.of(masked, vault)
         found = vault_origin(
@@ -55,7 +69,7 @@ def judge_vault(
             pipeline_sha256=config_sha256(data),
             targets=raw.get("targets"),
             table=table,
-            pipeline=pipeline,
+            pipeline=(project.root, name.name),
         )
     except OSError as exc:
         _refuse(state, vault_text.unmask_unreadable(exc), code=None)
