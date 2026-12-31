@@ -15,6 +15,7 @@ from decoy.cli._sources import (
     ReportSourceError,
     gate_report_source,
     read_report_source,
+    resolve_path,
 )
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.gate import config_failure_text
@@ -296,10 +297,12 @@ def _integrity(
             declared_path = None
             if table_name in declared_sources:
                 declared_path = declared_sources[table_name].get("path")
+            # The declared path is read from the pipeline's folder, as a run reads it.
             if (
                 declared_path
                 and not allow_source_mismatch
-                and Path(declared_path).resolve() != source.resolve()
+                and resolve_path(str(declared_path), config_path.parent).resolve()
+                != source.resolve()
             ):
                 state.err_console.print(
                     hint("warning:"),

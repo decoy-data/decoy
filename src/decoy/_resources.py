@@ -236,11 +236,14 @@ def _refuse_constant(_name: str) -> Any:
     raise ValueError("NaN and Infinity are not allowed")
 
 
-def load_document(path: Path | None = None) -> dict[str, Any] | None:
+def load_document(
+    path: Path | None = None, *, missing_version_ok: bool = False
+) -> dict[str, Any] | None:
     """The settings document, or None when the file does not exist.
 
     Checks the structure only (an object, `schema_version` major 1, `resources` and `fit` objects). Values
     are checked per key by `read_settings`, so one bad stored value never blocks another key.
+    `missing_version_ok` is for `decoy setup`, which writes the version into such a file.
     """
     path = path or settings_path()
     where = SETTINGS_NAME
@@ -273,7 +276,8 @@ def load_document(path: Path | None = None) -> dict[str, Any] | None:
     if failure is None:
         version = data.get("schema_version")
         match = _VERSION.fullmatch(version) if isinstance(version, str) else None
-        if match is None or match[1] != "1":
+        unversioned = missing_version_ok and "schema_version" not in data
+        if not unversioned and (match is None or match[1] != "1"):
             failure, where = "version", f"{SETTINGS_NAME} schema_version"
         elif not isinstance(data.get("resources", {}), dict):
             failure = "table"
@@ -312,14 +316,17 @@ def _stored_values(data: dict[str, Any] | None, keys: tuple[str, ...]) -> dict[s
 
 
 def read_settings(
-    path: Path | None = None, keys: tuple[str, ...] = tuple(_STORED)
+    path: Path | None = None,
+    keys: tuple[str, ...] = tuple(_STORED),
+    *,
+    missing_version_ok: bool = False,
 ) -> dict[str, int | str]:
     """The stored `resources` values for `keys` that are present (`max_memory` bytes or auto).
 
     A missing file is empty. Only the requested keys are validated. Unknown keys and unknown
     minor versions are accepted.
     """
-    return _stored_values(load_document(path), keys)
+    return _stored_values(load_document(path, missing_version_ok=missing_version_ok), keys)
 
 
 def read_fit_max_rows(path: Path | None = None) -> int:

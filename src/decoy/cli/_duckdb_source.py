@@ -22,6 +22,7 @@ connection, the same posture as the postgres_snapshot connector.
 
 from __future__ import annotations
 
+import errno
 import re
 from collections.abc import Iterable
 from pathlib import Path
@@ -176,6 +177,8 @@ def acquire_relation(db_path: Path, relation: str, dest_dir: Path | None) -> Pat
     except DuckDBSourceError:
         raise
     except Exception as exc:
+        if dest_dir is not None and _ran_out_of_space(exc):
+            raise DuckDBSourceError(_text_temp_full()) from None
         raise DuckDBSourceError(_text_read_failed(exc)) from None
     finally:
         conn.close()
@@ -245,6 +248,26 @@ def _text_relation_not_found() -> SafeText:
 
     return cast(
         "SafeText", SafeText.const("--duckdb-source: the relation was not found in the database")
+    )
+
+
+def _ran_out_of_space(error: BaseException) -> bool:
+    """Whether writing the copy found the disk full. DuckDB says so only in its own text, which
+    is matched here and never shown."""
+    if isinstance(error, OSError):
+        return error.errno == errno.ENOSPC
+    return type(error).__name__ == "IOException" and "No space left on device" in str(error)
+
+
+def _text_temp_full() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "--duckdb-source: the temporary folder is full, so the copy of the relation could "
+            "not be written. Free space there, or set TMPDIR to another folder."
+        ),
     )
 
 

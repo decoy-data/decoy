@@ -129,7 +129,7 @@ def setup_command(
         raise typer.Exit(code=EXIT_INPUT)
     answers = SetupAnswers(yes, None if ner is None else ner.value, ner_from)
     try:
-        stored = host.read_settings()
+        stored = host.read_settings(missing_version_ok=True)
     except host.ResourceError:
         stored = {}
     written: dict[str, Any] = {}
@@ -148,7 +148,7 @@ def setup_command(
         # editor or another tool writing the file is outside its reach.
         with lock.exclusive(host.decoy_home(), SETTINGS_LOCK, _busy):
             try:
-                existing = host.load_document()
+                existing = host.load_document(missing_version_ok=True)
             except host.ResourceError as exc:
                 if exc.code not in _UNUSABLE:
                     raise  # a readable document we do not understand is refused, never replaced

@@ -113,12 +113,35 @@ def _named_refusal(exc: BaseException) -> str | None:
     return None
 
 
+def _is_parquet(source: object) -> bool:
+    """Whether the file starts with the Parquet magic bytes, whatever its name is."""
+    try:
+        with open(cast("str | os.PathLike[str]", source), "rb") as handle:
+            return handle.read(4) == b"PAR1"
+    except OSError:
+        return False
+
+
+def _parquet_text() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "`decoy fit` reads a comma-separated CSV, and this is a Parquet file. Export the "
+            "table to CSV and fit that file. `decoy scan` reads Parquet."
+        ),
+    )
+
+
 def unreadable_error(source: object, cause: BaseException) -> FitSourceError:
     """The refusal of a CSV that a read failed on. It adds the engine's code and that code's
     summary when the content of the file is the reason, and no text of `cause` in any case."""
     from decoy_engine.safe_output import SafeText
 
     code = _named_refusal(cause)
+    if _is_parquet(source):
+        return FitSourceError(_parquet_text(), code)
     if code is None:
         return FitSourceError(unreadable_text(source))
     text = SafeText.literal_template(
