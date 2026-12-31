@@ -6,13 +6,7 @@ How to keep, copy, measure and protect the statistical shape of your data with
 the `decoy` CLI. "Shape" means things like how many customers are in each
 state, or how order amounts are spread out.
 
-Every command and output on these pages was run against decoy-cli 0.1.0 and
-decoy-engine 0.19.0 on a 500-row sample file. The CLI now pins engine 0.28.28.
-
-Several faults found in testing were fixed after engine 0.19.0. These pages mark
-them "fixed after engine 0.19.0" with the engine PR number. Engine 0.28.6
-includes those fixes, so most 0.19.0 workarounds on these pages are no longer
-needed. A few fixes also need a CLI change, and the page says so.
+The commands on these pages run on the sample file below. Outputs are shortened.
 
 ## Pick the page for your task
 
@@ -42,35 +36,65 @@ single columns only.
 
 ## Sample data used on these pages
 
-`customers.csv`, 500 rows:
+Save this as `make_customers.py` and run `python make_customers.py`. It writes
+the same `customers.csv` each time: 500 made-up rows.
+
+```python
+import csv
+import random
+
+rng = random.Random(7)
+states = ["CA"] * 216 + ["TX"] * 117 + ["NY"] * 99 + ["FL"] * 45 + ["WA"] * 23
+rng.shuffle(states)
+# weights for gold, silver, bronze: no Florida customer is gold
+tiers = {"CA": (5, 3, 2), "TX": (2, 5, 3), "NY": (3, 3, 4), "FL": (0, 4, 6), "WA": (4, 4, 2)}
+first = ["Ana", "Ben", "Cara", "Dan", "Eve", "Finn", "Gia", "Hal", "Ivy", "Jon"]
+last = ["Lee", "Diaz", "Khan", "Moss", "Nguyen", "Ortiz", "Park", "Reed"]
+
+with open("customers.csv", "w", newline="") as out:
+    rows = csv.writer(out)
+    rows.writerow(
+        ["customer_id", "full_name", "email", "state", "tier", "amount", "signup_date", "is_active"]
+    )
+    for number, state in enumerate(states, start=1):
+        a, b = rng.choice(first), rng.choice(last)
+        rows.writerow(
+            [
+                number,
+                f"{a} {b}",
+                f"{a}.{b}{number}@example.com".lower(),
+                state,
+                rng.choices(["gold", "silver", "bronze"], tiers[state])[0],
+                f"{min(5 + rng.expovariate(1 / 40), 500):.2f}",
+                f"{rng.choice([2021, 2022, 2023])}-{rng.randint(1, 12):02d}-{rng.randint(1, 28):02d}",
+                rng.random() < 0.8,
+            ]
+        )
+```
 
 ```text
 customer_id,full_name,email,state,tier,amount,signup_date,is_active
-1,Cara Nguyen,cara.nguyen1@example.com,TX,silver,18.06,2022-10-02,False
-2,Ana Lee,ana.lee2@example.com,CA,silver,47.97,2023-07-02,False
+1,Ivy Reed,ivy.reed1@example.com,CA,silver,8.75,2021-12-06,True
+2,Ben Nguyen,ben.nguyen2@example.com,TX,bronze,45.25,2022-02-20,False
 ```
 
 `state` has five values (CA 216, TX 117, NY 99, FL 45, WA 23). `tier` depends
 on `state`. `amount` is skewed toward small values.
 
-## Known issues
+## Limits to know before you start
 
-This guide describes the product as tested, including its faults. The full
-test results, with code locations and a re-test on current main, are in
-[`docs/records/2026-11-10-cli-qa-generation-distribution-models.md`](../../records/2026-11-10-cli-qa-generation-distribution-models.md).
-The ones to know before you start:
-
-- Fitted number columns break on outliers and heavy skew. Still open.
-- The fidelity report gives good grades to wrong number columns, because it
-  measures error against the source's full range. Still open. Blanks are
-  scored after engine 0.19.0 (engine #438).
-- A plain snapshot keeps no text label, joint cell or year held by fewer than 10
-  rows (a true/false column is kept as it is), no exact largest or smallest
-  number, and no short note word for word. The labels it keeps are still real
-  values.
-- On engine 0.19.0, generated columns with identical settings come out
-  identical unless each has its own `source_column`. Fixed after engine 0.19.0
-  (engine #421).
+- `decoy fit` keeps no values for a column it treats as sensitive. That includes
+  a column whose values are nearly all different, such as order amounts. To copy
+  the shape of such a column you pass `--include-values`, and the snapshot then
+  holds real data. See [page 3](03-fit-and-generate.md#step-1-fit-a-snapshot).
+- A date column keeps its mix of years. Months and weekdays are not copied.
+- The fidelity report compares one column at a time, and it can give a good
+  score to output that is wrong. See
+  [page 5](05-reading-fidelity-reports.md#what-the-report-misses).
+- `condition_on` keeps the 25 most common pairs of values unless you raise the
+  cap.
+- A differential privacy fit does not run on any install today. See
+  [page 4](04-differential-privacy.md#before-you-start-the-certified-environment).
 
 ## Related reference
 

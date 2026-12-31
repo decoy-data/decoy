@@ -54,15 +54,13 @@ The refusal comes before any data row is read: `fit` reads only the CSV header,
 checks the column names and the request, and then asks the engine whether this
 install is certified. A bad `--epsilon`, `--delta` or `--numeric-bins`, or a
 column name that is missing or undeclared, still gets its own error first. The
-engine's code and message (`dp_stack_uncertified` or `dp_platform_uncertified`,
-with the platform and a package fingerprint) print under `--verbose`, and
-`--json` carries them as `code` and `message`.
+engine's code (`dp_stack_uncertified` or `dp_platform_uncertified`) prints under
+`--verbose`, and `--json` carries it as `code`.
 
 That is exit code 3.
 
-Current state: the CLI now needs Python 3.12. The pinned engine has no
-certified Python 3.12 row yet. Until the next engine release and the bundle-row
-stamp land, `decoy fit --epsilon` refuses on every install, the signed bundle
+Current state: the pinned engine has no certified row for this command-line
+build yet. Until the release stamps that row, `decoy fit --epsilon` refuses on every install, the signed bundle
 included: with `dp_stack_uncertified` on Linux x86-64 with glibc and CPython,
 and with `dp_platform_uncertified` on any other platform. The steps below show
 what a certified install will do.
@@ -71,8 +69,7 @@ Rules for DP fits:
 
 - Do not add packages to the bundle's runtime. One extra package changes the
   fingerprint and the fit refuses again.
-- Only the fit needs it. Generating from a DP snapshot works on an ordinary
-  install and gives byte-identical output.
+- Only the fit needs it. Generating from a DP snapshot does not.
 - macOS, Windows and ARM are not certified. A certified install needs Linux
   x86-64.
 
@@ -92,15 +89,8 @@ decoy fit customers.csv --has-header --epsilon 1.0 --delta 0.000001 \
     --dp-allow-omit -o customers.dp.json
 ```
 
-```text
-notice: omitting 4 undeclared source column(s) from the DP release.
-OK customers.dp.json
-  fitted on 499 of 499 rows; columns: amount (numeric), is_active (categorical), state (categorical), tier
-(categorical)
-  DP release: dps-marginal/v3, epsilon=1.0, delta=1e-06
-```
-
-The row count says 499, not 500. It is noisy too.
+The fit prints what it left out, the columns it released and the privacy
+budget it spent. Released counts are noisy, the row count among them.
 
 Rules:
 
@@ -134,22 +124,17 @@ tables:
   - name: synthetic_dp
     row_count: 500
     generate_columns:
-      # source_column is needed on engine 0.19.0, until the engine repin.
       - name: state
         type: statistical
-        source_column: state
         snapshot_file: customers.dp.json
       - name: tier
         type: statistical
-        source_column: tier
         snapshot_file: customers.dp.json
       - name: amount
         type: statistical
-        source_column: amount
         snapshot_file: customers.dp.json
       - name: is_active
         type: statistical
-        source_column: is_active
         snapshot_file: customers.dp.json
 targets:
   synthetic_dp:
@@ -176,81 +161,28 @@ guarantee:
   different DP snapshots adds their costs. Using one snapshot for many columns
   counts once.
 
-Write `delta` as a plain decimal in YAML. `1e-6` is read as text and fails
-validation; `0.000001` or `1.0e-6` works.
-
 ## Expect accuracy to depend on data size
 
 Noise is roughly the same size whatever the row count, so it matters much more
 on small data. The budget is also shared between all the released columns, so
 more columns means more noise each.
 
-### How much data you need
-
-Category values that survived, for a column with 5 values and a column with 20
-values, delta one in a million. Each cell is one random draw, so a cell near
-the cut-off can come out differently on another run; read the table as a guide,
-not a bound. Full method in
-[the QA record](../../records/2026-11-10-cli-qa-generation-distribution-models.md).
-
-| Columns released | Rows | epsilon 0.1 | epsilon 1 | epsilon 5 |
-|---|---|---|---|---|
-| 2 | 500 | 0 of 5 | 3 of 5 | 5 of 5 |
-| 2 | 5,000 | 3 of 5 | 5 of 5 | 5 of 5 |
-| 2 | 50,000 | 5 of 5 | 5 of 5 | 5 of 5 |
-| 8 | 500 | 0 of 5, 0 of 20 | 0 of 5, 0 of 20 | 4 of 5, 3 of 20 |
-| 8 | 5,000 | 1 of 5, 0 of 20 | 5 of 5, 6 of 20 | 5 of 5, 20 of 20 |
-| 8 | 50,000 | 5 of 5, 6 of 20 | 5 of 5, 20 of 20 | 5 of 5, 20 of 20 |
-| 20 | 500 | 0 of 5, 0 of 20 | 0 of 5, 0 of 20 | 3 of 5, 1 of 20 |
-| 20 | 5,000 | 0 of 5, 0 of 20 | 4 of 5, 3 of 20 | 5 of 5, 16 of 20 |
-| 20 | 50,000 | 4 of 5, 4 of 20 | 5 of 5, 20 of 20 | 5 of 5, 20 of 20 |
-
-At 500,000 rows every value survived in every case.
-
-Rules of thumb at epsilon 1:
-
-- About 5,000 rows for a release of two columns.
-- About 50,000 rows for 8 to 20 columns.
-- A column with many distinct values needs far more data than one with few.
-- Number columns hold up better than category columns.
-
 A value is only released when its noisy count clears a safety threshold,
-because a rare value can identify the few people who have it. On the 500-row
-sample at epsilon 1.0, three of the five states and the `false` label were
-dropped, and the generated file scored grade C (0.732).
-
-### An empty release
+because a rare value can identify the few people who have it. A column with many
+distinct values needs far more data than one with few.
 
 With very little data, a release can contain no values at all, and its row
-count can be far from the truth (20 real rows were reported as 318). Such a
-snapshot passes `decoy validate` and then fails at `decoy run` with
+count can be far from the truth. Such a snapshot fails at `decoy run` with
 `statistical_stats_degenerate`. Open the snapshot and check that each category
 column has entries under `top_values` before you build on it.
 
-### Fit time
+The fit takes longer the more columns you declare.
 
-The DP fit spends most of its time working out how to split the budget, before
-it reads your data. That cost depends on the number of columns and is paid on
-every run:
-
-| Columns declared | Time on 500 rows |
-|---|---|
-| 2 | 13 s |
-| 8 | 37 s |
-| 20 | 88 s |
-
-On engine 0.19.0, add `source_column: <name>` to every column in the example
-above. Without it the
-[column independence defect](03-fit-and-generate.md#fixed-columns-move-together-when-they-should-not)
-applies: in an earlier run of this example every generated NY row had tier
-gold. It is fixed after engine 0.19.0 (engine #421). The privacy guarantee
-holds either way, because the output is built only from the noisy snapshot.
 Columns from a DP snapshot are generated independently, so real relationships
 between columns are not reproduced.
 
 Practical guidance:
 
-- A few hundred rows is too small for a useful DP release at epsilon 1.
 - Release fewer columns to give each one more of the budget.
 - Keep the declared number range tight. A range far wider than the data wastes
   buckets.
@@ -261,8 +193,8 @@ Practical guidance:
 For a DP fit with declared epsilon and delta, the released single-column
 numeric and categorical summaries, and columns generated only from them, are
 covered by that (epsilon, delta) guarantee, where neighbouring datasets differ
-by one added or removed row. Noise and per-column accounting come from OpenDP
-0.15.1; the total is composed by Google's `dp_accounting` 0.6.0.
+by one added or removed row. Noise and per-column accounting come from OpenDP;
+the total is composed by Google's `dp_accounting`.
 
 The guarantee applies to the table as you loaded it. If file parsing could
 change column types depending on one record (for example a single non-numeric

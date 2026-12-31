@@ -27,7 +27,37 @@ OK customers.snapshot.json
 (freetext), state (categorical), tier (categorical), amount (numeric),
 signup_date (datetime), is_active (categorical)
   joints captured: statextier
+  5 sensitive column(s) withheld: customer_id, full_name, email, amount, signup_date (no cell
+values kept; numbers reduced to one range, dates to years)
+  hint: to sample these as categories, re-run with --include-values (the file then holds real
+data). A DP release (--epsilon) needs a certified DP install; see decoy explain
+differential-privacy.
 ```
+
+`fit` treats a column as sensitive when a detector matches in it, when it looks
+like personal data, or when nearly all its values are different. It keeps no
+values of such a column. A withheld number column keeps one coarse range, so
+generated amounts would spread evenly over that range (from about -1000 to 2000
+here) and would not look like the source.
+
+The sample data is made up, so this guide keeps its values:
+
+```bash
+decoy fit customers.csv --has-header --parse-dates signup_date --joint state,tier --include-values
+```
+
+```text
+warning: customers.snapshot.json holds real values of 5 sensitive column(s): customer_id,
+full_name, email, amount, signup_date. Do not share or commit it.
+OK customers.snapshot.json
+  fitted on 500 of 500 rows; columns: customer_id (numeric), full_name (freetext), email
+(freetext), state (categorical), tier (categorical), amount (numeric),
+signup_date (datetime), is_active (categorical)
+  joints captured: statextier
+```
+
+With real data, such a file is as sensitive as the source. Without the flag you
+can still generate the columns that are not withheld.
 
 | Flag | Use |
 |---|---|
@@ -41,8 +71,7 @@ signup_date (datetime), is_active (categorical)
 | `--include-values` | Keep the real values of columns the profiler flags as sensitive. The file then holds real data. Not allowed with `--epsilon`. |
 | `--preserve-date COL=YYYY-MM-DD` | Count one date of a date column exactly and keep it out of that column's range and year bins. Repeatable, also for several dates of one column. Needs `--include-values` and a column named in `--parse-dates`. Not allowed with `--epsilon`. See [Placeholder dates](#placeholder-dates). |
 
-The source must be a CSV. The snapshot file is written readable by its owner
-only (mode 0600).
+The source must be a CSV.
 
 ### Placeholder dates
 
@@ -68,8 +97,7 @@ generate_columns:
 Generated rows hit the date at about the rate of the source. `preserve_values` must list
 exactly the dates the fit counted, or the run stops. Repeat `--preserve-date` for more dates.
 The declaration is split at the last `=`, so a column name may hold an `=`. A bad column or
-date is refused without printing the argument, and no snapshot is written. With `--rows`,
-the count is taken over the sampled rows.
+date is refused without printing the argument, and no snapshot is written.
 
 ### Large files: the row limit
 
@@ -82,12 +110,14 @@ the count is taken over the sampled rows.
 `fit --json` carries `rows_used` and `rows_total`. A file at or under the limit uses every row and gives the same snapshot as before.
 
 ```bash
-decoy fit customers.csv --has-header --rows 100000
+decoy fit customers.csv --has-header --rows 100000 -o sampled.snapshot.json
 ```
 
-- The sample uses a fixed seed (42) and keeps file order, so the same file and the same limit give the same snapshot. A different limit gives a different sample.
-- The sample is taken first. The check for sensitive columns and the stored values both come from those rows, so a stored value was always checked. A column that turns sensitive only in the last 20% of a file is still found when its rows land in the sample, and a sample of 10,000 rows from a 50,000-row file does reach them.
-- A sample is a summary of a summary. A rare category that falls outside the sample is missing from the snapshot, and counts are for the sampled rows.
+- The same file and the same limit give the same snapshot. A different limit gives a different
+  sample.
+- The check for sensitive columns and the stored values both come from the sampled rows.
+- A rare category that falls outside the sample is missing from the snapshot, and counts are for
+  the sampled rows.
 - To change the default for every run, set `fit.max_rows` in `$DECOY_HOME/settings.json` (default `~/.decoy/settings.json`), next to the `resources` section that `decoy setup` writes. `decoy setup` keeps the key:
 
   ```json
@@ -103,18 +133,15 @@ decoy fit customers.csv --has-header --rows 100000
 
 | Column kind | When | What is stored |
 |---|---|---|
-| numeric | Number columns | min, max, mean, standard deviation, five percentiles (5, 25, 50, 75, 95), and a 10-bucket histogram |
+| numeric | Number columns | With few different values, those values and their counts. Otherwise percentiles and a coarse range |
 | categorical | Text columns with 30 or fewer distinct values, and true/false columns | The 20 most common values with exact counts, plus one "other" count |
-| datetime | Columns named with `--parse-dates` | Earliest date, latest date, and a count per year |
+| datetime | Columns named with `--parse-dates` | A count per year |
 | freetext | Text columns with more than 30 distinct values | Text length statistics only. No content. |
 | joint | Pairs named with `--joint` | A table of how often each pair of values occurs |
 
 Every column also records its null count, non-null count and distinct count. The `fit` summary adds `, N% null` after the kind of each column that has nulls, and `fit --json` carries a `null_rates` map (column to null share). Generation keeps the source null rate unless the column sets `null_probability`.
 
-In the sample file, `full_name` has 80 distinct values, so it is treated as
-free text and only its length is kept.
-
-**The snapshot can still be sensitive.** `fit` profiles every row it fits on (the whole file, or the sample for a file over the row limit) and withholds the values of every column it flags as personal data (an SSN, a name, an id). The snapshot then carries `value_policy: flagged-redacted/v2` and lists those columns under `redacted_columns`. `fit` prints their names, never their values. A withheld number column keeps one coarse range and a withheld date column keeps years. A column the profiler does not flag is floored instead: nothing held by fewer than 10 rows is stored. For a category column that looks like this:
+**The snapshot can still be sensitive.** The values of a column that `fit` treats as sensitive are withheld: the snapshot carries `value_policy: flagged-redacted/v2` and lists those columns under `redacted_columns`, and `fit` prints their names, never their values. A column it does not treat as sensitive keeps the common part of its values. For a category column that looks like this:
 
 ```json
 "state": {
@@ -135,37 +162,27 @@ free text and only its length is kept.
 State codes are harmless. A column of 25 surnames or diagnosis codes is not.
 Do not share a plain snapshot more widely than you would share the source.
 
-A column the profiler does not flag keeps the common part of its values and
-drops the rare part:
+What is left out of a column that is not withheld:
 
 - A text category held by fewer than 10 rows is folded into `other_count`. The
   generated file never holds it. A true/false column is kept as it is, because
   its two values are public.
-- A number column's exact `min` and `max` are replaced. The ends are top and
-  bottom coded, so the extreme 10 cells on each side do not set a bound.
-- Dates are stored as year ranges with at least 10 rows each. A lone old date
-  joins a wider range.
+- A number column's exact largest and smallest value.
 - A short sentence column (for example a note field) is stored as free text: its
   length shape only, no sentence.
 - A combination in a `--joint` pair held by fewer than 10 rows is folded into
   that pair's `other_count`.
-- A column with too few rows to floor, for example a 15-row file, is withheld
-  and listed under `redacted_columns`, the same as a flagged column. A
-  `statistical` column that uses it fails `decoy validate` with
-  `statistical_snapshot_values_redacted`.
+- A column with too few rows to keep any value, for example a 15-row file, is
+  withheld in the same way as a sensitive one. A `statistical` column that uses
+  it fails `decoy validate` with `statistical_snapshot_values_redacted`.
 
-A snapshot with this floor has `schema_version: distribution-snapshot/v2`.
-The kept labels are still real values, so a category column still needs
-`allow_real_categories: true`. `--include-values` keeps every value, with the
-old content.
+The kept labels are real values, so a category column needs
+`allow_real_categories: true`.
 
 A withheld free-text column still generates. Its snapshot entry holds length
-statistics only, with or without `--include-values`, so `decoy run` writes filler
-text of those lengths and does not refuse it.
+statistics only, so `decoy run` writes filler text of those lengths.
 
-To sample a withheld column as categories, re-run with `--include-values`. The
-file then holds real data and `fit` warns on stderr with the column names. A
-differentially private release (`--epsilon`) never holds real values, but it
+A differentially private release (`--epsilon`) never holds real values, but it
 needs a certified DP install; see `decoy explain differential-privacy`.
 
 ## Step 2: generate from the snapshot
@@ -188,25 +205,20 @@ tables:
       - name: full_name
         type: faker
         faker_type: name
-      # source_column is needed on engine 0.19.0, until the engine repin.
       - name: state
         type: statistical
-        source_column: state
         snapshot_file: customers.snapshot.json
         allow_real_categories: true
       - name: tier
         type: statistical
-        source_column: tier
         snapshot_file: customers.snapshot.json
         allow_real_categories: true
         condition_on: state
       - name: amount
         type: statistical
-        source_column: amount
         snapshot_file: customers.snapshot.json
       - name: signup_date
         type: statistical
-        source_column: signup_date
         snapshot_file: customers.snapshot.json
 targets:
   synthetic:
@@ -227,22 +239,17 @@ decoy run gen.yaml --out-dir output
 to a new folder under `out/gen/`.
 
 ```text
-customer_id,full_name,state,tier,amount,signup_date
-1,Javier Cruz,TX,silver,25.849769587687348,2023-06-28 06:34:49.426341
-2,Marilyn Mclaughlin,TX,bronze,79.2657871313156,2022-09-25 02:46:11.246438
+"customer_id","full_name","state","tier","amount","signup_date"
+1,"Amanda Simmons","TX","gold",24.87,2023-10-01
+2,"Sharon Taylor","NY","bronze",8.65,2021-10-14
 ```
-
-On engine 0.19.0, also add `source_column: <name>` to every statistical
-column, even when it matches the column's `name`. Without it, columns with the
-same settings come out locked together. Fixed after engine 0.19.0; see
-[the fixed defect below](#fixed-columns-move-together-when-they-should-not).
 
 ### Options for a `type: statistical` column
 
 | Key | Meaning |
 |---|---|
 | `snapshot_file` | Required. Path to the snapshot. |
-| `source_column` | The snapshot column to sample from. Defaults to the column's own `name`. Set it when the generated name differs from the snapshot name, or on engine 0.19.0 (see the fixed defect below). |
+| `source_column` | The snapshot column to sample from. Defaults to the column's own `name`. Set it when the generated name differs from the snapshot name. |
 | `allow_real_categories: true` | Required for a category column from a plain snapshot. You are confirming that real values will appear in the output. |
 | `condition_on: other_col` | Pick this column's value based on another generated column. The pair must have been fitted with `--joint`. |
 | `null_probability` | Share of rows set to blank. With a snapshot that records cell formats it replaces the fitted blank rate; it is never added on top. See [blanks](#blanks). |
@@ -255,33 +262,37 @@ You can mix statistical columns with any other generate type (`faker`,
 
 | Kind | Method |
 |---|---|
-| numeric | Pick a histogram bucket by its count, then a uniform random value inside it. With a recorded cell format the value is rounded to the source's decimal places. |
+| numeric | With few different values, a weighted draw of those values. Otherwise a value between the stored percentiles. The result is rounded to the source's decimal places. |
 | categorical | Weighted draw from the stored values. |
-| datetime | Pick a year by its count, then a random moment in that year, kept between the earliest and latest source dates. With a recorded cell format the value is cut to the source resolution, so a date-only source gives dates. |
-| freetext | Pick a length from the length histogram and fill it with lorem ipsum words. |
+| datetime | Pick a year by its count, then a moment in that year, cut to the source resolution, so a date-only source gives dates. |
+| freetext | Pick a length from the length histogram and fill it with lorem ipsum words, or with digits when the source values are all digits. |
 | with `condition_on` | Draw from the row of the pair table that matches the parent value. If the parent value was never seen, fall back to the column's own distribution. |
 
 Output is reproducible: the same seed and the same snapshot give the same file.
+Each column draws on its own, so two columns with the same settings do not move
+together.
 
 ### Blanks
 
-A snapshot that records each column's cell format also holds its blank rate,
-and generation reproduces it. The engine writes that block after 0.19.0
-(engine #434 and #436). In a re-test, 10% and 90% blank columns came out at
-9.7% and 90.2%.
+A snapshot records the share of empty cells in each column, and generation
+reproduces it: a column with 10% or 90% blanks comes out close to that share.
 
 `null_probability` on a column replaces the fitted rate. It is not added on
-top: `0` turns blanks off and `0.1` gives 10%, whatever the source had.
-
-`decoy fit` records the cell format per column, so its snapshots carry the
-blank rate.
+top: `0` turns blanks off and `0.1` gives about 10%, whatever the source had.
 
 ## Formulas read numbers as numbers
 
-A `formula` column sees each column it references as that column's own type. A plain
-`sequence`, an int or float `faker` column and a numeric column with blanks arrive as numbers,
-so `round(a / 3)` over a sequence gives `0, 1, 1, 1, 2`. Adding a formula never changes the type
-of the column it reads in the output.
+A `formula` column lists the columns it reads under `references`. It sees each one as that
+column's own type. A `sequence`, an int or float `faker` column and a numeric column with blanks
+arrive as numbers, so `round(a / 3)` over a sequence gives `0, 1, 1, 1, 2`. Adding a formula
+never changes the type of the column it reads in the output.
+
+```yaml
+      - name: order_code
+        type: formula
+        formula: "f'ORD-{customer_id:05d}'"
+        references: [customer_id]
+```
 
 Two rules keep a formula from writing wrong cells:
 
@@ -291,8 +302,7 @@ Two rules keep a formula from writing wrong cells:
   (exit 1) and writes no output. The message names the table, the column, the row index and a
   reason word, never a cell value. It used to write blanks with a warning.
 
-A blank number reference gives a blank result. A formula cannot replace it, so write
-`x if id is not None else y` when you need to test for blank (`x if id else y` is false for 0).
+A blank number reference gives a blank result.
 
 | Before | After |
 |---|---|
@@ -301,8 +311,6 @@ A blank number reference gives a blank result. A formula cannot replace it, so w
 | `id[-4:]`, `len(id)` | `str(id)[-4:]`, `len(str(id))` |
 | `id == '1'` | `id == 1` |
 
-This needs engine 0.24.0 or later. The CLI pins a later one.
-
 ## Step 3: check the result
 
 ```bash
@@ -310,33 +318,31 @@ decoy report fidelity customers.csv output/synthetic.csv --generate --joint stat
 ```
 
 ```text
-REPORT ONLY (no threshold violations) grade B  overall_score 0.910
+REPORT ONLY (no threshold violations) grade B  overall_score 0.938
            Marginal fidelity
 
  Column        Comparable   Similarity
  ─────────────────────────────────────
- amount        yes          0.990
+ amount        yes          0.925
  customer_id   yes          1.000
- full_name     yes          0.799
- signup_date   yes          0.385
- state         yes          0.968
- tier          yes          0.992
+ full_name     yes          0.809
+ signup_date   yes          1.000
+ state         yes          0.966
+ tier          yes          0.964
 
           Pairwise fidelity
 
  Joint        Comparable   Similarity
  ────────────────────────────────────
- statextier   yes          0.964
+ statextier   yes          0.932
 
+Warnings: 1
+   column_survival (added_columns, missing_columns)
 OK no policy violations.
 ```
 
-`--generate` tells the report that row counts may differ.
-
-The low `signup_date` score is a reporting artifact, not a generation fault.
-The source has `2022-10-02` and the output has `2023-06-28 06:34:49.426341`.
-The report compares them as text, and the lengths differ. A snapshot with a
-recorded cell format generates date-only values, which removes the mismatch.
+`--generate` tells the report that row counts may differ. The warning is
+expected here: the pipeline does not generate `email` or `is_active`.
 
 ## Using `condition_on`
 
@@ -352,19 +358,20 @@ generated.
 
 Rules:
 
-- The child must be a category column. One parent per column. Chains work
-  (`tier` on `state`, then `plan` on `tier`).
+- The child must be a category column, so 30 or fewer distinct values. One
+  parent per column.
 - The parent's generated `name` must equal its name in the snapshot. A renamed
-  parent cannot be conditioned on.
+  parent stops with `statistical_joint_missing`.
 - **Only the 25 most common pairs are kept by default.** A parent value whose
   pairs all fall outside the kept ones is drawn from the child's overall
-  counts instead. In a re-test with 12 parent values and 36 real pairs, the
-  rarest parent lost all its pairs and 43 of 6,000 rows (0.7%) had
-  combinations that never occur in the source. `decoy fit` warns when the cap
-  drops pairs (on stderr, and under `warnings` in `--json`), with the counts
-  and the number to pass to `--joint-max-cells` to keep them all. `decoy run`
-  then warns in its summary, and under `warnings` in `run --json`, how many
-  rows fell back. Neither warning names a value.
+  counts instead. In a test with 12 parent values and 36 real pairs, three
+  parents lost all their pairs and 256 of 6,000 rows had combinations that
+  never occur in the source. `decoy fit` warns when the cap drops pairs (on
+  stderr, and under `warnings` in `--json`), with the counts and the number to
+  pass to `--joint-max-cells` to keep them. `decoy run` then warns in its
+  summary, and under `warnings` in `run --json`, how many rows fell back.
+  Neither warning names a value. A raised cap still folds pairs held by fewer
+  than 10 rows.
 - **A raised cap needs plain categories.** Rare pairs can point at one
   person, so without `--include-values` a `--joint-max-cells` above 25 is
   refused (exit 1, `contingency_top_k_kind_unsupported`) when either column
@@ -377,30 +384,28 @@ Rules:
 
 ## Check your source before you fit
 
-The fit handles some data badly, and the fidelity report will not tell you
-(see [page 5](05-reading-fidelity-reports.md#what-the-report-misses)).
-Measured results from [the QA record](../../records/2026-11-10-cli-qa-generation-distribution-models.md):
+The fit handles some data in ways that the fidelity report will not always
+tell you (see [page 5](05-reading-fidelity-reports.md#what-the-report-misses)).
+Measured on made-up columns:
 
 | Source column | What happens | What to do |
 |---|---|---|
-| A number column with one extreme value | The whole column is ruined. Values near 100 with one value of 1,000,000 generated a mean of 50,084, and 99.8% of rows landed above 200. | Remove or cap outliers before fitting. |
-| A heavily skewed number column | The median moved from 20.5 to 92.1. | Fit a transformed column (for example a log), or generate it another way. |
-| A number column with a few fixed values (prices, ratings) | Four price points became 20,000 different values, none of them a real price. With a recorded cell format they keep two decimals but are still spread out: 3,585 values, 0.08% on a real price. | Do not fit it. Generate it as a `categorical` column with the values and weights written out. |
-| A column with blanks | Snapshots from older CLI versions dropped blanks (10% and 90% blank both came out 0%). Current `decoy fit` snapshots record the cell format and keep the blank rate. | See [blanks](#blanks). |
-| A date column | Only the year mix is kept. 66% January became 8%. | Generate dates another way if month or weekday matters. |
-| Codes with leading zeros (zip, account numbers) | Read as numbers; leading zeros are lost (10.9% of generated zips were short). | Not fixable at fit time today. Generate these with `faker` or a format rule. |
-| A text category held by fewer than 10 rows | Folded into `other_count`. It is not stored and not generated. A true/false column is kept as it is. | None needed. Use `--include-values` only if you must keep it. |
-| A number column's largest or smallest value | Top and bottom coded: the extreme 10 cells on each side do not set `min` or `max`. | None needed. The generated range is a little narrower than the source. |
-| Short free text with 30 or fewer distinct values | Stored as free text: length shape only. Generated text is not the source text. | None needed. Generate the column another way if you need real-looking text. |
+| A number column with one extreme value | The extreme value is not reproduced. The rest keeps its shape: the median stayed at 100. | Add the extreme value yourself if you need it. |
+| A heavily skewed number column | The median stayed at 19 and about 3% of rows stayed above 200. The longest tail is cut: the largest value was 754 against 1,734 in the source. | Check the tail if your tests depend on it. |
+| A number column with a few fixed values (prices, ratings) | The same values come out, in about the same shares. | Nothing. |
+| A number column whose values are nearly all different (amounts, ids) | Withheld: values spread evenly over a coarse range. | `--include-values` if the file may hold real data. Otherwise generate it another way. |
+| A column with blanks | The share of blanks is kept. | See [blanks](#blanks). |
+| A date column | Only the year mix is kept. A column with 66% of its dates in January came out with 8%. | Generate dates another way if month or weekday matters. |
+| Codes with leading zeros (zip, account numbers) | A withheld column gives random digits of the same length, which are not real codes. With `--include-values` and few different codes, the real codes come out, zeros and all. | Generate these with `faker` or a format rule when real codes may not leave. |
+| A text category held by fewer than 10 rows | Folded into `other_count`. It is not stored and not generated. A true/false column is kept as it is. | Use `--include-values` only if you must keep it. |
+| Short free text | Stored as length only. Generated text is filler. | Generate the column another way if you need real-looking text. |
 
 ## What this method cannot do
 
-- **Fine numeric detail.** Shape is only as fine as 10 buckets. On engine
-  0.19.0 values come out with many decimals (`25.849769587687348`); a recorded
-  cell format rounds them to the source's places.
+- **Fine numeric detail.** A number is drawn between stored percentiles, not
+  copied from the source.
 - **Date patterns.** The year mix is kept. Month, weekday and time-of-day
-  patterns are not. On engine 0.19.0 dates come out as full timestamps; a
-  recorded cell format keeps the source resolution.
+  patterns are not.
 - **Free text content.** Only length is kept.
 - **Links between columns** unless you fit the pair with `--joint` and use
   `condition_on`.
@@ -412,21 +417,3 @@ Measured results from [the QA record](../../records/2026-11-10-cli-qa-generation
   `unique` option. For distinct values use `unique: true` on a `faker`, `categorical`,
   `reference` or `sequence` column, or `unique_together` for a junction table (see
   `decoy explain unique`).
-
-## Fixed: columns move together when they should not
-
-On engine 0.19.0, two statistical columns with identical settings draw the
-same random number on every row. Each column's own shape is right, but the
-columns are locked together: two unrelated source columns (correlation 0.02)
-came out at 0.97. The same applies to two `faker` columns with the same
-`faker_type`. The cause was a column seed built from its settings with the
-`name` left out.
-
-Fixed after engine 0.19.0 (engine #421): the seed now includes the column name.
-In a re-test on engine main, two columns with identical settings matched on no
-rows (statistical, `pyint`) or at chance (0.4% for `first_name`), and two
-unrelated statistical columns kept their source correlation (-0.01 against
--0.01).
-
-On 0.19.0, give every statistical column an explicit `source_column` so the
-settings differ. This was found in hands-on testing of generation.
