@@ -9,7 +9,7 @@ What the numbers from `decoy report fidelity` and `decoy run --fidelity` mean.
 ## The first line
 
 ```text
-REPORT ONLY (no threshold violations) grade B  overall_score 0.911
+REPORT ONLY (no threshold violations) grade B  overall_score 0.938
 ```
 
 | Part | Meaning |
@@ -63,21 +63,26 @@ of the source column with a summary of the output column.
 
 | Column type | Compared by | In the JSON as |
 |---|---|---|
-| Number | How far apart the 5th, 25th, 50th, 75th and 95th percentiles are, relative to the source's range | `quantile_rmse` |
+| Number | Five percentiles | `quantile_rmse` |
 | Category, true/false | The share of rows in each value, source against output | `tvd` |
 | Date (when typed as a date) | The share of rows in each year | `tvd` |
 | Free text (more than 30 distinct values) | Average text length only | `length_mean_diff` |
 
 Things that follow from this:
 
-- A free-text score says nothing about content. Real names replaced by fake
-  names of similar length score high.
+- The numeric score compares five percentiles. It scales their differences by the
+  source interquartile range, then by the 5th-to-95th percentile range or full
+  range when needed. For a constant source, all five output percentiles must match
+  to score 1.
+- Category comparisons use up to 20 labels per side, and pair comparisons use up
+  to 25 combinations, pooling the rest.
+- When both columns are free text, the primary value score compares mean lengths.
+  Real names replaced by fake names of similar length score high.
 - The category score compares actual values. `CA` hashed to `9f2c...` shares no
   values with the source, so it scores near 0 even though the frequencies are
   intact.
-- `decoy report fidelity` reads plain CSV and does not parse dates, so date
-  columns are scored as text length. A date written in a different format
-  scores low for that reason alone.
+- `decoy report fidelity` reads plain CSV and does not parse dates. Equal-length
+  date strings can still score poorly when treated as categories.
 
 ### "Comparable: no"
 
@@ -89,37 +94,27 @@ A column is skipped, and left out of the overall score, when:
 
 ## What the report misses
 
-A good grade does not mean the data is right. In testing on engine 0.19.0, a
-generated file with these faults got grade B and "OK no policy violations"
-([QA record](../../records/2026-11-10-cli-qa-generation-distribution-models.md)).
-The last column is the same check re-run on engine main:
+A good grade does not mean the data is right. The report compares a few numbers
+per column, one column at a time:
 
-| Fault | Score on 0.19.0 | Score on engine main |
-|---|---|---|
-| One outlier moved the mean from 150 to about 50,000 | 0.940 | 0.940 |
-| Median moved from 20 to 92 | 0.968 | 0.969 |
-| Four fixed prices became 20,000 different values | 0.935 | 0.926 |
-| 10% blanks became 0% | 0.996 | 0.893 |
-| 90% blanks became 0% | 0.997 | 0.096 |
-| Two unrelated number columns locked together | pair score 0.986 | fault fixed (engine #421) |
+| Fault in the output | What the report shows |
+|---|---|
+| Text replaced by other text of the same mean length, when both columns are free text | No change in the primary value score |
+| A link between two columns broken | Nothing, unless you name the pair with `--joint` |
+| A change in the share of blanks of 10 points or less | A slightly lower score and no warning |
 
-Why:
+Other things to know:
 
-- A number column's score is measured relative to the source's full range. One
-  extreme value makes the range huge, so every error looks small. Still open
-  on engine main.
-- On engine 0.19.0, blanks are not part of any score. After 0.19.0 (engine
-  #438) each column's score is its value score times a blank-rate score, and
-  the JSON shows both as `value_similarity` and `missing_value_similarity`.
-- The printed output shows scores only. Warnings such as `null_drift` and
-  `kind_drift` are in the JSON, not on screen.
+- The default `report` mode exits 0 whatever it finds. A file with grade F
+  still passes. Set `--mode` and a threshold to make it a check.
+- The printed output shows scores and short warnings. The details are in the
+  JSON.
+- A number score looks at five percentiles. It does not see a change that leaves
+  them alone, such as a few extreme values.
 
 What to do:
 
-- Always look at `--json` or `--output`, and read `warnings` and
-  `diagnostic`.
-- For number columns, also read `shape_fidelity`. It scored the outlier column
-  0.102 where the main score said 0.940.
+- Look at `--json` or `--output`, and read `warnings` and `diagnostic`.
 - Gate on structure as well as score:
 
   ```yaml
@@ -129,7 +124,7 @@ What to do:
     overall: {min: 0.90}
   ```
 
-- Compare a few plain statistics yourself (mean, median, blank rate, distinct
+- Compare a few plain statistics yourself (mean, median, largest value, distinct
   count) for the columns that matter.
 
 ## Marginal, pairwise and overall
@@ -151,7 +146,7 @@ Without `--joint`, a file can score A with every cross-column link broken.
 | Field | Content |
 |---|---|
 | `overall_score`, `grade` | As printed |
-| `marginal.columns[]` | Per column: `similarity`, `method`, `comparable`, `extra_metrics`; after engine 0.19.0 also `value_similarity` and `missing_value_similarity` |
+| `marginal.columns[]` | Per column: `similarity`, `method`, `comparable`, `extra_metrics`, `value_similarity`, `missing_value_similarity` |
 | `pairwise` | Per-pair scores |
 | `diagnostic` | Structural checks: missing columns, row count, type changes |
 | `warnings` | For example `column_survival` listing columns missing from the output |
@@ -179,5 +174,6 @@ The report holds scores and counts only. It contains no values from your data.
 | Code | Meaning |
 |---|---|
 | 0 | Verdict pass, or warn without `--fail-on-warning` |
-| 1 | Bad input: missing file, unreadable CSV, conflicting flags |
+| 1 | Input errors such as an invalid mode or malformed CSV |
+| 2 | Command-line usage errors, including a missing CSV argument path or using `--min-grade` and `--min-score` together |
 | 4 | Verdict fail, or warn with `--fail-on-warning` |

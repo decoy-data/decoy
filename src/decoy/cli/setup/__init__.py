@@ -97,6 +97,31 @@ def _version(existing: dict[str, Any] | None) -> str:
     return host.SCHEMA_VERSION
 
 
+def _read_document() -> tuple[dict[str, Any] | None, bool]:
+    """The settings document, and whether an unusable one is to be replaced."""
+    try:
+        return host.load_document(), False
+    except host.ResourceError as exc:
+        if exc.code not in _UNUSABLE:
+            raise  # a readable document we do not understand is refused, never replaced
+        return None, True
+
+
+def _merged(
+    owned: object,
+    proposed: dict[str, Any],
+    values: dict[str, Any],
+    usable: dict[str, int | str],
+) -> dict[str, Any]:
+    """The section to write. A key of the file that can be used stays as it is written there,
+    unless the user typed another value. Keys that the section does not own stay too."""
+    out = dict(owned) if isinstance(owned, dict) else {}
+    for key, value in values.items():
+        if key not in usable or value != proposed[key]:
+            out[key] = value
+    return out
+
+
 def setup_command(
     yes: bool = typer.Option(
         False, "--yes", "-y", help="Accept the detected or stored values; do not prompt."
@@ -128,38 +153,27 @@ def setup_command(
         emit_error(state, "setup", _text.needs_terminal())
         raise typer.Exit(code=EXIT_INPUT)
     answers = SetupAnswers(yes, None if ner is None else ner.value, ner_from)
-    try:
-        stored = host.read_settings()
-    except host.ResourceError:
-        stored = {}
     written: dict[str, Any] = {}
-    replaced = False
     try:
+        stored = host.usable_values(_read_document()[0])
         proposals = []
         for section in SECTIONS:
             proposed = section.propose(stored)
             if not yes:
                 state.console.print(accent(section.title))
             values = proposed if yes else section.ask(proposed, _prompt)
-            written[section.name] = values
-            proposals.append((section, values))
+            proposals.append((section, section.render(proposed), section.render(values)))
         # The file is read again under the lock, so a change made while the user answered
         # the prompts is merged, not lost. The lock serializes decoy processes only; an
         # editor or another tool writing the file is outside its reach.
         with lock.exclusive(host.decoy_home(), SETTINGS_LOCK, _busy):
-            try:
-                existing = host.load_document()
-            except host.ResourceError as exc:
-                if exc.code not in _UNUSABLE:
-                    raise  # a readable document we do not understand is refused, never replaced
-                existing, replaced = None, True
+            existing, replaced = _read_document()
             doc: dict[str, Any] = dict(existing or {})
             doc["schema_version"] = _version(existing)
-            for section, values in proposals:
-                # Keys this section does not own, and other top-level sections, stay as they were.
-                owned = doc.get(section.name)
-                rendered = section.render(values)
-                doc[section.name] = {**(owned if isinstance(owned, dict) else {}), **rendered}
+            usable = host.usable_values(existing)
+            for section, proposed, values in proposals:
+                doc[section.name] = _merged(doc.get(section.name), proposed, values, usable)
+                written[section.name] = {key: doc[section.name][key] for key in values}
             path = host.write_settings(json.dumps(doc, indent=2) + "\n")
     except host.ResourceError as exc:
         # The reason code picks the text; when the engine cannot load, `built_or_none` gives None

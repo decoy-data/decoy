@@ -215,16 +215,17 @@ def _follow(lines: list[str], monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return ran
 
 
-def _customers(path: Path, rows: int = 500) -> None:
-    states = ("CA", "TX", "NY", "FL", "WA")
-    tiers = ("gold", "silver", "bronze")
-    lines = ["customer_id,full_name,email,state,tier,amount,signup_date,is_active"]
-    for i in range(rows):
-        lines.append(
-            f"{i + 1},Person {i % 80},person{i}@example.invalid,{states[i % 5]},{tiers[i % 3]},"
-            f"{(i * 7) % 900 + 10},20{20 + i % 5}-0{1 + i % 9}-1{i % 9},{str(i % 2 == 0).lower()}"
-        )
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+def _published_customers(folder: Path) -> None:
+    """`customers.csv` as a reader makes it: the script on the shape guides' first page."""
+    sample = _section(_SHAPE / "README.md", "## Sample data used on these pages")
+    script = folder / "make_customers.py"
+    script.write_text(_block(_fences(sample), "python", "import csv"), encoding="utf-8")
+    subprocess.run([sys.executable, str(script)], cwd=folder, check=True)
+    made = (folder / "customers.csv").read_text(encoding="utf-8").splitlines()
+    assert made[: len(_block(_fences(sample), "text", "customer_id,").splitlines())] == (
+        _block(_fences(sample), "text", "customer_id,").splitlines()
+    )
+    assert len(made) == 501
 
 
 @pytest.fixture
@@ -274,25 +275,92 @@ def test_the_shape_check_guide_runs_as_printed(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     blocks = _fences((_SHAPE / "02-check-shape-after-masking.md").read_text(encoding="utf-8"))
-    sample = _section(_SHAPE / "README.md", "## Sample data used on these pages")
-    (folder / "customers.csv").write_text(_block(_fences(sample), "text", "customer_id,"), "utf-8")
+    _published_customers(folder)
     (folder / "mask.yaml").write_text(_block(blocks, "yaml", "version: 2"), encoding="utf-8")
     (folder / "policy.yaml").write_text(_block(blocks, "yaml", "mode: fail"), encoding="utf-8")
     ran = _follow(_lines(blocks), monkeypatch)
     assert len([line for line in ran if line.startswith("decoy report fidelity")]) == 4
 
 
+def _page(name: str) -> list[tuple[str, str]]:
+    return _fences((_SHAPE / name).read_text(encoding="utf-8"))
+
+
 def test_the_fit_and_generate_guide_runs_as_printed(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    page = _SHAPE / "03-fit-and-generate.md"
-    fit, gen, check = (_fences(_section(page, f"## Step {n}: ")) for n in (1, 2, 3))
-    _customers(folder / "customers.csv")
-    (folder / "gen.yaml").write_text(_block(gen, "yaml", "version: 2"), encoding="utf-8")
-    # Step 1 also shows variants on other files and row limits; its first block is the example.
-    first = [b for b in fit if b[0] == "bash"][:1]
-    ran = _follow(_lines(first + gen + check), monkeypatch)
+    """Every command of the page, in its order: a later one reads what the earlier ones wrote."""
+    blocks = _page("03-fit-and-generate.md")
+    _published_customers(folder)
+    (folder / "visits.csv").write_text(_block(blocks, "csv", "end"), encoding="utf-8")
+    (folder / "gen.yaml").write_text(_block(blocks, "yaml", "version: 2"), encoding="utf-8")
+    ran = _follow(_lines(blocks), monkeypatch)
+    assert sum(line.startswith("decoy fit") for line in ran) == 4
     assert ran[-1].startswith("decoy report fidelity")
+    with (folder / "output" / "synthetic.csv").open(encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert len(rows) == 500
+    assert not [r for r in rows if r["state"] == "FL" and r["tier"] == "gold"]
+    amounts = [float(r["amount"]) for r in rows]
+    assert min(amounts) >= 0 and max(amounts) <= 500
+
+
+def test_the_fit_guide_says_what_a_plain_fit_withholds(folder: Path) -> None:
+    blocks = _page("03-fit-and-generate.md")
+    _published_customers(folder)
+    first = next(body for info, body in blocks if info == "bash")
+    said = CliRunner().invoke(app, shlex.split(first.strip())[1:]).output
+    printed = next(body for info, body in blocks if info == "text" and "withheld" in body)
+    named = re.search(r"withheld: ([^(]+)\(", " ".join(printed.split())).group(1)
+    assert f"withheld: {named.strip()} (" in " ".join(said.split())
+
+
+def _formula_rows() -> list[tuple[str, bool]]:
+    """(formula, accepted) of each cell of the page's "Before | After" table."""
+    text = (_SHAPE / "03-fit-and-generate.md").read_text(encoding="utf-8")
+    table = text.split("| Before | After |", 1)[1].split("\n\n", 1)[0]
+    rows = [line.strip("| ").split(" | ") for line in table.splitlines()[2:]]
+    return [
+        (formula, column == 1)
+        for cells in rows
+        for column, cell in enumerate(cells)
+        for formula in re.findall(r"`([^`]+)`", cell)
+    ]
+
+
+@pytest.mark.parametrize(("formula", "accepted"), _formula_rows(), ids=lambda x: str(x))
+def test_the_formula_table_is_what_validate_says(
+    formula: str, accepted: bool, folder: Path
+) -> None:
+    columns = [
+        {"name": "id", "type": "sequence", "start": 1, "step": 1},
+        {"name": "out", "type": "formula", "formula": formula, "references": ["id"]},
+    ]
+    config = {
+        "version": 2,
+        "global_settings": {"seed": 1},
+        "sources": {},
+        "tables": [{"name": "t", "row_count": 3, "generate_columns": columns}],
+        "targets": {"t": {"type": "file", "format": "csv", "path": "t.csv"}},
+    }
+    (folder / "f.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
+    result = CliRunner().invoke(app, ["validate", "f.yaml", "--json"])
+    assert (result.exit_code == 0) is accepted, result.output
+    assert accepted or "generate_formula_number_used_as_text" in result.output
+
+
+def test_the_differential_privacy_fit_refuses_as_the_page_says(folder: Path) -> None:
+    blocks = _page("04-differential-privacy.md")
+    _published_customers(folder)
+    refusal = next(body for info, body in blocks if info == "text" and "DP fit" in body)
+    [command] = [b for i, b in blocks if i == "bash" and b.startswith("decoy fit")]
+    argv = shlex.split(command.replace("\\\n", " "))[1:]
+    result = CliRunner().invoke(app, argv)
+    assert result.exit_code == 3, result.output
+    said = " ".join(result.stderr.split())
+    for line in refusal.strip().splitlines():
+        assert " ".join(line.split()) in said, line
+    assert not (folder / "customers.dp.json").exists()
 
 
 def test_the_project_layout_example_runs_as_printed(

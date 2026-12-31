@@ -95,6 +95,7 @@ from decoy.cli.io._layout import project_out_folder as project_out_folder
 from decoy.cli.io._layout import (
     quarantine_enabled as quarantine_enabled,
 )
+from decoy.cli.io._layout import same_path as same_path
 from decoy.cli.io._layout_errors import (
     GATE_CODES,
     GATE_DESCRIPTORS,

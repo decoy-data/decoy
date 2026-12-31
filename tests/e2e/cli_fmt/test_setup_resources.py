@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from typer.testing import CliRunner
@@ -236,3 +237,67 @@ def test_setup_lock_creation_failure_is_a_runtime_error(
     assert result.exit_code == 3
     assert "settings not written" in result.output
     assert not (_home / "settings.json").exists()
+
+
+def test_a_missing_schema_version_is_refused_with_the_line_to_add(_home: Path) -> None:
+    _home.mkdir()
+    path = _home / "settings.json"
+    body = '{\n  "resources": {"threads": 3}, "other": 1e400\n}'
+    body = body.replace("1e400", "0.1234567890123456789")
+    path.write_text(body)
+    result = runner.invoke(app, ["setup", "--yes"])
+    assert result.exit_code == 1, result.output
+    assert path.read_text() == body
+    said = " ".join(result.stderr.split())
+    assert 'with a comma when another key follows: "schema_version": "1.0"' in said
+    path.write_text(body.replace("{\n", '{\n  "schema_version": "1.0",\n', 1))
+    assert runner.invoke(app, ["setup", "--yes"]).exit_code == 0
+    assert json.loads(path.read_text())["resources"] == {"threads": 3, "max_memory": "8GiB"}
+
+
+@pytest.mark.parametrize("version", ['"2.0"', "1.0", '""'])
+def test_setup_still_refuses_a_version_it_does_not_read(_home: Path, version: str) -> None:
+    _home.mkdir()
+    body = f'{{"schema_version": {version}, "resources": {{"threads": 3}}}}'
+    (_home / "settings.json").write_text(body)
+    assert runner.invoke(app, ["setup", "--yes"]).exit_code == 1
+    assert (_home / "settings.json").read_text() == body
+
+
+@pytest.mark.parametrize(
+    ("stored", "kept"),
+    [
+        (
+            {"max_memory": "1024MiB", "threads": "many"},
+            {"max_memory": "1024MiB", "threads": 6},
+        ),
+        ({"max_memory": "lots", "threads": 3}, {"max_memory": "8GiB", "threads": 3}),
+    ],
+    ids=["bad-threads", "bad-memory"],
+)
+def test_one_unusable_value_does_not_replace_the_others(
+    _home: Path, stored: dict, kept: dict
+) -> None:
+    _home.mkdir()
+    path = _home / "settings.json"
+    path.write_text(json.dumps({"schema_version": "1.0", "resources": stored}))
+    result = runner.invoke(app, ["setup", "--yes", "--json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(path.read_text())["resources"] == kept
+    assert json.loads(result.stdout)["sections"] == {"resources": kept}
+
+
+def test_a_typed_value_replaces_the_stored_one_and_enter_keeps_it(
+    _home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import decoy.cli.setup as setup_module
+
+    terminal = SimpleNamespace(stdin=SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(setup_module, "sys", terminal)
+    _home.mkdir()
+    path = _home / "settings.json"
+    stored = {"max_memory": "1024MiB", "threads": 3}
+    path.write_text(json.dumps({"schema_version": "1.0", "resources": stored}))
+    result = runner.invoke(app, ["setup", "--ner", "skip"], input="\n5\n")
+    assert result.exit_code == 0, result.output
+    assert json.loads(path.read_text())["resources"] == {"max_memory": "1024MiB", "threads": 5}
