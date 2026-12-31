@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from pathlib import Path
 from unittest import mock
@@ -58,20 +59,24 @@ def test_a_blocking_scan_is_a_finished_run(
     assert status == 1 and attributes["decoy.outcome"] == "success", attributes
 
 
-@pytest.mark.parametrize("notify_fails", [False, True])
-def test_a_stop_during_the_notification_is_a_failed_run(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, collector, notify_fails: bool
+@pytest.mark.parametrize(("source", "code"), [("data.csv", 0), ("gone.csv", 1)])
+def test_a_stop_during_the_notification_leaves_the_outcome(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, collector, source: str, code: int
 ) -> None:
+    """In-process, so no signal is recorded and the run exits with its own code."""
+
     def stop(*args: object, **kwargs: object) -> None:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(notify, "send_webhook", stop)
-    source = "gone.csv" if notify_fails else "data.csv"
-    result = run(pipeline(tmp_path, source=source), *HOOK, "--otel-endpoint", collector.url)
+    args = (*HOOK, "--otel-endpoint", collector.url, "--json")
+    result = run(pipeline(tmp_path, source=source), *args)
 
-    assert result.exit_code == 130, result.output
+    assert result.exit_code == code, result.output
+    (entry,) = json.loads(result.stdout)["notify"]
+    assert entry["delivered"] is False and entry["reason"] == "notify_interrupted"
     status, attributes = _exported(collector)
-    assert status == 2 and attributes["decoy.outcome"] == "failed", attributes
+    assert status == (1 if code == 0 else 2), attributes
 
 
 def test_an_error_while_the_result_is_saved_is_a_failed_run(

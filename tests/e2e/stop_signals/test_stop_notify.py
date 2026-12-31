@@ -1,4 +1,6 @@
-"""What a stopped run notifies: its one outcome, once, and a further stop ends the sending."""
+"""What a run notifies when it is stopped: at most one message, and documents that say whether
+it went out. A stop before the outcome is fixed cancels the run; a stop during the sending ends
+only the sending, and the process exits by the signal."""
 
 from __future__ import annotations
 
@@ -67,27 +69,59 @@ def test_a_further_stop_ends_the_sending_of_a_stopped_run(project, cli, hook) ->
     assert hook.bodies == []
 
 
-def test_a_stop_while_a_failure_is_sent_sends_no_second_message(project, cli, hook) -> None:
+INTERRUPTED = {"kind": "webhook", "delivered": False, "reason": "notify_interrupted"}
+# A run that is judged to have findings and so publishes nothing it may name.
+WITHHELD = {"target": "decoy.cli.run._deliver:blocking_failed", "value": True}
+
+
+def _failed(project) -> tuple[list[str], list[dict], int, str]:
     (project.root / "data.csv").unlink()
-    running = cli(_args(hook), [SENDING])
+    return [], [], 1, "failed"
+
+
+def _withheld(project) -> tuple[list[str], list[dict], int, str]:
+    return [], [WITHHELD], 4, "findings"
+
+
+def _refused(project) -> tuple[list[str], list[dict], int, str]:
+    out = project.root / "od"
+    out.mkdir(mode=0o700)
+    (out / ".decoy-batch.journal").write_text("not a journal", encoding="utf-8")
+    return ["--out-dir", "od"], [], 3, "failed"
+
+
+def _delivered(project) -> tuple[list[str], list[dict], int, str]:
+    return [], [], 0, "succeeded"
+
+
+@pytest.mark.parametrize("end", [_failed, _withheld, _refused, _delivered])
+def test_a_stop_during_the_send_ends_only_the_send(project, cli, hook, end) -> None:
+    flags, holds, exit_code, status = end(project)
+    running = cli(_args(hook, *flags, "--json", "--result", "r.json"), [*holds, SENDING])
     running.held("sending")
 
     running.signal(signal.SIGTERM)
 
     assert running.wait() == 143, running.err
     assert hook.bodies == []
+    printed = json.loads(running.out)
+    saved = json.loads((project.root / "r.json").read_text(encoding="utf-8"))
+    for document in (printed["result"], saved):
+        assert (document["status"], document["exit_code"]) == (status, exit_code), document
+        codes = [w["code"] for w in document["warnings"]]
+        assert "notify_interrupted" in codes, document
+    (entry,) = printed["notify"]
+    assert {key: entry[key] for key in INTERRUPTED} == INTERRUPTED, entry
+    assert "stopped during the send" in " ".join(running.err.split())
 
 
-def test_a_stop_after_delivery_keeps_the_outcome_of_the_delivery(project, cli, hook) -> None:
-    """A first stop is only recorded once the outputs are in place: the message goes out with
-    what the run's documents say, and the process exits by the signal."""
-    running = cli(_args(hook, "--json"), [SENDING])
-    running.held("sending")
+def test_a_stopped_run_that_the_filter_leaves_out_still_names_the_channels(
+    project, cli, hook
+) -> None:
+    running = cli(_args(hook, "--notify-on", "success", "--json"), [EARLY])
+    running.held("early")
 
     running.signal(signal.SIGTERM)
-    running.let_go()
 
     assert running.wait() == 143, running.err
-    (body,) = hook.bodies
-    assert body["status"] == "success", body
-    assert json.loads(running.out)["result"]["status"] == "succeeded"
+    assert json.loads(running.out)["notify"] == []
