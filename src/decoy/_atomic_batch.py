@@ -137,13 +137,12 @@ class BatchEntry:
 
 @dataclass
 class BatchOutcome:
-    """What a batch did, readable after any exit, an interrupt included: `committed` at the
-    commit point, `cleanup_failed` for a fault after it, `began` from the first replacement
-    on, whatever a roll-back did afterwards."""
+    """What a batch did, readable after any exit, an interrupt included: `committed` turns
+    true at the commit point and `cleanup_failed` when a backup or folder sync after it
+    failed (the new files are in place)."""
 
     committed: bool = False
     cleanup_failed: bool = False
-    began: bool = False
 
 
 class BatchJournal(Protocol):
@@ -434,7 +433,7 @@ def publish_local_targets(
             _atomic._stage_bytes(real, t.data, t.private, staged)
 
     modes, privates = [t.mode for t in targets], [t.private for t in targets]
-    kept = _run(reals, modes, privates, stage, check, None, claim_dir, BatchOutcome())
+    kept = _run(reals, modes, privates, stage, check, None, claim_dir, BatchOutcome(), lambda: None)
     if kept:
         raise AtomicWriteError(ATOMIC_ROLLBACK_INCOMPLETE, kept=tuple(Path(k).name for k in kept))
 
@@ -443,6 +442,7 @@ def publish_staged(
     targets: Sequence[StagedTarget],
     *,
     journal: BatchJournal | None,
+    placing: Callable[[], None] = lambda: None,
     check: Callable[[list[Path]], None] | None = None,
     claim_dir: Path | None = None,
     outcome: BatchOutcome | None = None,
@@ -479,7 +479,7 @@ def publish_staged(
 
         modes, privates = [t.mode for t in targets], [t.private for t in targets]
         paths = [t.path for t in targets]
-        if _run(paths, modes, privates, stage, check, journal, claim_dir, outcome):
+        if _run(paths, modes, privates, stage, check, journal, claim_dir, outcome, placing):
             outcome.cleanup_failed = True
     finally:
         for target in targets:
@@ -553,6 +553,7 @@ def _run(
     journal: BatchJournal | None,
     claim_dir: Path | None,
     outcome: BatchOutcome,
+    placing: Callable[[], None],
 ) -> list[str]:
     """The one locked publish, shared by both entries: see `publish_local_targets`.
 
@@ -594,7 +595,7 @@ def _run(
                 if journal is not None:
                     began = True  # set first: a begin that fails after its rename leaves a file
                     _before_commit(journal.begin, planned)
-                outcome.began = True
+                placing()  # before the first replacement: it may not be undone for good
                 for mode, entry, record in zip(modes, ledger, planned, strict=True):
                     # Marked first: an interrupt just after the replace must still be rolled back.
                     entry.stage = _atomic._Stage.REPLACED

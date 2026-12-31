@@ -290,7 +290,7 @@ class DeliverySink:
         self.decision: DeliveryDecision | None = None
         self._commit = CommitPoint()
         if isinstance(stage, BatchStage):
-            stage.at_commit = self._commit.cross
+            stage.at_commit, stage.placing = self._commit.cross, self._commit.begin
         self.cleanup_failed = False
         self.report_failed = False  # the not-delivered report could not be written
         # The not-delivered report that went live, set only after its write returned.
@@ -430,7 +430,7 @@ class DeliverySink:
         """Publish the staged quarantine rows after the last table (pass-through only; the
         staged kinds publish the file with the run folder). `abort()` drops them instead."""
         if isinstance(self._placer, _Direct):
-            self._placer.publish_quarantine()
+            self._placer.publish_quarantine(self._commit.begin)
 
     def publish_tables(self, ledger: Ledger, order: Iterable[str] = ()) -> None:
         """Publish the staged tables in `order` (the declared targets; pass-through only).
@@ -449,9 +449,8 @@ class DeliverySink:
                 try:
                     where = self._layout.locate(name, target.path)
                     with _publication(ledger, name, target.path, where):
-                        publish_one(target, outcome)
+                        publish_one(target, outcome, placing=self._commit.begin)
                 except BaseException:
-                    self._commit.began |= outcome.began
                     if outcome.committed:  # an interrupt after the commit point
                         ledger[name] = LocalOutput(
                             target.path, self._layout.locate(name, target.path)
@@ -611,9 +610,8 @@ class DeliverySink:
         return receipt
 
     def _drop_vault(self) -> None:
-        """The one question after a failed publication: had a replacement begun?"""
-        began = self._commit.began or getattr(self._stage, "began", False)
-        warning = self._commit.take_back(began=began)
+        """After a failed publication: take the vault back, or say that it stays."""
+        warning = self._commit.take_back()
         if warning is not None:
             self._hooks.show_warning(warning)
 

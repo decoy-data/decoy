@@ -94,12 +94,12 @@ class Direct:
         elif rows > 0:
             self._settled = True
 
-    def publish_quarantine(self) -> None:
+    def publish_quarantine(self, placing: Callable[[], None]) -> None:
         """Publish the staged rows. Called once every table is written, so a failed table
         write leaves nothing behind."""
         target, self._quarantine = self._quarantine, None
         if target is not None and self._settled:
-            publish_one(target)
+            publish_one(target, placing=placing)
         elif target is not None:
             self._drop(target)
 

@@ -50,7 +50,7 @@ class CommitPoint:
         self.fact: Literal["not_used", "committed", "failed"] = "not_used"
         self._pending: tuple[Callable[[], None], Path] | None = None
         self._made: Path | None = None  # the vault this run created and may take back
-        self.began = False  # whether a table published by itself got to its replacement
+        self.began = False  # whether any output was about to be put in place; never unset
         self.kept = False  # whether a failed publication left this run's vault behind
 
     def watch(self, writer: object) -> None:
@@ -70,7 +70,11 @@ class CommitPoint:
             commit()  # refuses a vault that is already there, so this one is the run's own
             self._made, self.fact = vault, "committed"
 
-    def take_back(self, *, began: bool) -> LayoutWarning | None:
+    def begin(self) -> None:
+        """Every publication of a run's output calls this right before its first replacement."""
+        self.began = True
+
+    def take_back(self) -> LayoutWarning | None:
         """After a failed publication: remove the vault this run wrote, so it does not refuse the
         next one, only when no output was replaced at all. Once a replacement began it stays,
         also after a roll-back, so nothing rests on the roll-back reaching the disk. Returns the
@@ -78,7 +82,7 @@ class CommitPoint:
         made, self._made = self._made, None
         if made is None:
             return None
-        if not began:
+        if not self.began:
             with contextlib.suppress(OSError):
                 made.unlink()
                 self.fact = "not_used"

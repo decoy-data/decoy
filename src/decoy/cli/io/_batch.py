@@ -275,10 +275,15 @@ class _Slot:
     private: bool
 
 
-def publish_one(target: StagedTarget, outcome: BatchOutcome | None = None) -> None:
+def publish_one(
+    target: StagedTarget,
+    outcome: BatchOutcome | None = None,
+    *,
+    placing: Callable[[], None] = lambda: None,
+) -> None:
     """Publish one staged file by itself (the pass-through placer's quarantine rows), under the
     same claim folder as a batch."""
-    publish_staged([target], journal=None, claim_dir=claim_dir(), outcome=outcome)
+    publish_staged([target], journal=None, placing=placing, claim_dir=claim_dir(), outcome=outcome)
 
 
 class BatchStage:
@@ -292,7 +297,7 @@ class BatchStage:
 
     # The sink's commit point, called with the folders locked and nothing replaced yet.
     at_commit: Callable[[], None] = staticmethod(lambda: None)
-    began = False  # whether a publication got as far as its first replacement
+    placing: Callable[[], None] = staticmethod(lambda: None)  # right before a replacement
 
     def __init__(self, folder: Path) -> None:
         self.folder = folder
@@ -438,6 +443,7 @@ class BatchStage:
                 publish_staged(
                     targets,
                     journal=self._journal,
+                    placing=self.placing,
                     claim_dir=claim_dir(),
                     outcome=outcome,
                     check=lambda _staged: self.at_commit(),  # locked, checked, nothing replaced
@@ -445,14 +451,13 @@ class BatchStage:
             except AtomicWriteError as exc:
                 failure = exc
             except BaseException:
-                self.began = outcome.began
                 # An interrupt after the commit: the new files are live, so the run's own
                 # files follow them before the interrupt goes on.
                 if outcome.committed and reconcile is not None:
                     self.cleanup_failed = True
                     reconcile(DeliveryReceipt("delivered"))
                 raise
-        self.cleanup_failed, self.began = outcome.cleanup_failed, outcome.began
+        self.cleanup_failed = outcome.cleanup_failed
         receipt = DeliveryReceipt("delivered") if failure is None else receipt_for(failure)
         if reconcile is not None:
             reconcile(receipt)
