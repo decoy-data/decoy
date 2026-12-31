@@ -344,7 +344,12 @@ class DeliverySink:
 
     @classmethod
     def open(
-        cls, layout: RunLayout, config_dict: dict, hooks: DeliveryHooks, operation_id: str
+        cls,
+        layout: RunLayout,
+        config_dict: dict,
+        hooks: DeliveryHooks,
+        operation_id: str,
+        pipeline_sha256: str | None = None,
     ) -> DeliverySink:
         """Choose the stage from the delivery root, never from the route, and open it."""
         layout.declare_tables(config_dict.get("targets") or {})
@@ -380,6 +385,7 @@ class DeliverySink:
             operation_id,
             lock_timeout_s=_pointer.DELIVERY_LOCK_TIMEOUT_S,
             names_later=_pointer.later_than(layout.run.run_id),
+            pipeline_sha256=pipeline_sha256,
         )
         return cls(RootKind.run_folder, _Strict(stage), _Reserved(layout, stage), layout, hooks)
 

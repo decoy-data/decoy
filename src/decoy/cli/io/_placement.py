@@ -629,7 +629,7 @@ def owning_pipeline(
     return found.root, name.name
 
 
-def _claimed_run(root: Path, name: str, file: Path) -> RunFolder | None:
+def claimed_run(root: Path, name: str, file: Path) -> RunFolder | None:
     """The run folder of pipeline `name` in `root` that holds `file`, when its claim vouches.
 
     A look-alike `out/<name>/<run-id>/` has no such claim. The claim must be a regular file naming
@@ -656,7 +656,7 @@ def _root_of_run_folder(file: Path) -> Path | None:
     resolved = file.resolve()
     for run in resolved.parents:
         root = run.parent.parent.parent
-        if is_run_id(run.name) and _claimed_run(root, run.parent.name, resolved) is not None:
+        if is_run_id(run.name) and claimed_run(root, run.parent.name, resolved) is not None:
             return root
     return None
 
@@ -667,7 +667,7 @@ def _default_report_path(
     """Where `report <kind>` writes by default: `<run>/reports/<kind>.json` for a run output.
 
     Candidate roots are the pipeline's project, the config's folder, the project found from the
-    file and the root its own folders name; each goes through `_claimed_run`, so only a run folder
+    file and the root its own folders name; each goes through `claimed_run`, so only a run folder
     its pipeline claim vouches for qualifies. Makes the owner-only `reports/` folder. None for any
     other file, so nothing new is written; a `LayoutWarning` when the folder cannot be made.
     """
@@ -687,7 +687,7 @@ def _default_report_path(
             names = os.listdir(project_out_folder(root))
         except OSError:
             continue
-        run = next((r for n in names if (r := _claimed_run(root, n, file)) is not None), None)
+        run = next((r for n in names if (r := claimed_run(root, n, file)) is not None), None)
         if run is None:
             continue
         folder = run.path / "reports"

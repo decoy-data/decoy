@@ -245,6 +245,8 @@ from decoy.cli.io._targets import (
 )
 from decoy.cli.io.delivery import TargetSink as TargetSink
 from decoy.cli.io.delivery._report_destination import ReportDestination as ReportDestination
+from decoy.cli.io.delivery._vault_origin import VaultOrigin as VaultOrigin
+from decoy.cli.io.delivery._vault_origin import vault_origin as vault_origin
 from decoy.cli.io.resident import (
     TARGET_TABLE_MISSING as TARGET_TABLE_MISSING,
 )
@@ -332,6 +334,7 @@ __all__ = [
     "TargetFormatError",
     "TargetSink",
     "UnsafeFileError",
+    "VaultOrigin",
     "acquire_relation",
     "bare_report_config",
     "batch_folder",
@@ -461,6 +464,7 @@ __all__ = [
     "target_format_issues",
     "target_parent_writable",
     "token_kind",
+    "vault_origin",
     "write_chunked_output",
     "write_claim",
     "write_decoy_gitignore",

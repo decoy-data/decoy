@@ -1,0 +1,397 @@
+"""`decoy unmask --vault` gives values back only when vault, file and pipeline are of one run.
+
+Each case runs the real commands in a project. Run `a` and run `b` share the pipeline and the
+secret and hold different data, so a value of the other run is easy to see.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+import pytest
+import yaml
+from typer.testing import CliRunner
+
+from decoy.__main__ import app
+from tests.csv_sources import csv_source
+
+runner = CliRunner()
+SECRET = "ab" * 32
+NAMES = {"a": ["alice", "bob"], "b": ["carol", "dave"]}
+PIPELINE = "pipelines/p/pipeline.yaml"
+NOT_VERIFIED = "not verified"
+
+
+def _file_target(name: str) -> dict[str, str]:
+    return {"type": "file", "format": "csv", "path": f"{name}.masked.csv"}
+
+
+def _column(name: str, strategy: str, **more: Any) -> dict[str, Any]:
+    return {"name": name, "strategy": strategy, "namespace": name, "vault": True, **more}
+
+
+def _config(tables: dict[str, list[dict[str, Any]]], **more: Any) -> dict[str, Any]:
+    return {
+        "version": 2,
+        "global_settings": {"mask_secret_ref": "env:DECOY_MASK_SECRET"},
+        "sources": {n: csv_source(f"{n}.csv") for n in tables},
+        "tables": [{"name": n, "columns": c} for n, c in tables.items()],
+        "targets": {n: _file_target(n) for n in tables},
+        **more,
+    }
+
+
+class Project:
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        (root / "decoy.yaml").write_text("kind: decoy-project/v1\n", encoding="utf-8")
+        (root / "pipelines" / "p").mkdir(parents=True)
+
+    def configure(self, config: dict[str, Any]) -> None:
+        (self.root / PIPELINE).write_text(yaml.safe_dump(config, sort_keys=False), "utf-8")
+
+    def data(self, table: str, **columns: list[str]) -> None:
+        pd.DataFrame(columns).to_csv(self.root / "pipelines" / "p" / f"{table}.csv", index=False)
+
+    def run(self, vault: str | None, *extra: str) -> Path:
+        """Mask, and return the run folder (or the `--out-dir` folder)."""
+        flags = [] if vault is None else ["--vault", vault]
+        result = runner.invoke(app, ["run", PIPELINE, *flags, *extra])
+        assert result.exit_code == 0, result.output
+        if "--out-dir" in extra:
+            return self.root / extra[extra.index("--out-dir") + 1]
+        out = self.root / "out" / "p"
+        return out / (out / "LATEST").read_text("utf-8").strip()
+
+
+@pytest.fixture
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Project:
+    root = tmp_path / "proj"
+    root.mkdir()
+    monkeypatch.chdir(root)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("DECOY_MASK_SECRET", SECRET)
+    monkeypatch.delenv("DECOY_PROJECT", raising=False)
+    return Project(root)
+
+
+def _people(project: Project, column: dict[str, Any] | None = None) -> None:
+    project.configure(_config({"people": [column or _column("name", "redact")]}))
+
+
+def _one_run(project: Project, run: str, *extra: str) -> Path:
+    """A one-row table: every `redact` run writes the same bytes."""
+    project.data("people", name=NAMES[run][:1])
+    return project.run(f"{run}.vault", *extra)
+
+
+def _unmask(
+    project: Project, masked: Path, vault: str, *flags: str, table: str | None = None
+) -> Any:
+    out = project.root / "recovered.csv"
+    chosen = [] if table is None else ["--table", table]
+    return runner.invoke(
+        app,
+        ["unmask", PIPELINE, str(masked), "--vault", vault, "-o", str(out), *chosen, *flags],
+    )
+
+
+def _recovered(project: Project, column: str = "name") -> list[str]:
+    frame = pd.read_csv(project.root / "recovered.csv", dtype=str, keep_default_na=False)
+    return list(frame[column])
+
+
+def _refused(project: Project, result: Any, code: str) -> dict[str, Any]:
+    assert result.exit_code == 1, result.output
+    assert not (project.root / "recovered.csv").exists()
+    for value in [*NAMES["a"], *NAMES["b"]]:
+        assert value not in result.output
+    document = json.loads(result.stdout)
+    assert document["code"] == code
+    return document
+
+
+def _proven(project: Project, result: Any) -> dict[str, Any]:
+    assert result.exit_code == 0, result.output
+    assert NOT_VERIFIED not in result.output
+    document = json.loads(result.stdout)
+    assert document["vault_origin"] == "proven"
+    return document
+
+
+def _stated(project: Project, result: Any, origin: str = "stated") -> dict[str, Any]:
+    assert result.exit_code == 0, result.output
+    assert NOT_VERIFIED in result.stderr
+    document = json.loads(result.stdout)
+    assert document["vault_origin"] == origin
+    assert "vault_reversed_unverified" in [c["status"] for c in document["columns"]]
+    return document
+
+
+def test_the_own_vault_in_the_run_folder_is_proven(project: Project) -> None:
+    _people(project)
+    folder = _one_run(project, "a")
+    document = _proven(project, _unmask(project, folder / "people.masked.csv", "a.vault", "--json"))
+    (column,) = document["columns"]
+    assert (column["status"], column["restored"], column["left_masked"]) == ("vault_reversed", 1, 0)
+    assert _recovered(project) == ["alice"]
+
+
+def test_the_record_holds_the_digest_of_the_pipeline_file(project: Project) -> None:
+    _people(project)
+    folder = _one_run(project, "a")
+    record = json.loads((folder / "_decoy_publication.json").read_bytes())
+    digest = hashlib.sha256((project.root / PIPELINE).read_bytes()).hexdigest()
+    assert record["pipeline_sha256"] == digest
+
+
+def test_the_counts_are_shown_per_column(project: Project) -> None:
+    _people(project)
+    project.data("people", name=NAMES["a"])  # two names, one masked text
+    folder = project.run("a.vault")
+    result = _unmask(project, folder / "people.masked.csv", "a.vault")
+    assert result.exit_code == 0, result.output
+    assert "name: 0 value(s) restored, 2 left masked." in result.output
+
+
+def test_a_masked_text_that_reads_as_empty_is_looked_up(project: Project) -> None:
+    _people(project, _column("name", "redact", provider_config={"redact_with": "NA"}))
+    folder = _one_run(project, "a")
+    _proven(project, _unmask(project, folder / "people.masked.csv", "a.vault", "--json"))
+    assert _recovered(project) == ["alice"]
+
+
+@pytest.mark.parametrize("flag", [[], ["--same-run"]], ids=["plain", "same_run"])
+def test_the_vault_of_another_run_of_the_pipeline_is_refused(
+    project: Project, flag: list[str]
+) -> None:
+    _people(project)
+    _one_run(project, "a")
+    folder = _one_run(project, "b")
+    result = _unmask(project, folder / "people.masked.csv", "a.vault", "--json", *flag)
+    _refused(project, result, "vault_origin_mismatch")
+
+
+@pytest.mark.parametrize("flag", [[], ["--same-run"]], ids=["plain", "same_run"])
+def test_the_vault_of_another_pipeline_is_refused(project: Project, flag: list[str]) -> None:
+    _people(project, _column("name", "redact", provider_config={"redact_with": "X"}))
+    _one_run(project, "a")
+    _people(project)
+    folder = _one_run(project, "b")
+    result = _unmask(project, folder / "people.masked.csv", "a.vault", "--json", *flag)
+    _refused(project, result, "vault_origin_mismatch")
+
+
+def test_a_run_without_a_vault_takes_none(project: Project) -> None:
+    _people(project)
+    _one_run(project, "a")
+    project.data("people", name=NAMES["b"][:1])
+    folder = project.run(None)
+    result = _unmask(project, folder / "people.masked.csv", "a.vault", "--json", "--same-run")
+    _refused(project, result, "vault_origin_mismatch")
+
+
+def _no_proof(project: Project, masked: Path, vault: str) -> None:
+    """Refused without the flag, naming the column; with it, the values marked not verified."""
+    document = _refused(project, _unmask(project, masked, vault, "--json"), "vault_origin_unproven")
+    assert document["columns"] == ["people.name"]
+    assert "--same-run" in document["hint"]
+    _stated(project, _unmask(project, masked, vault, "--json", "--same-run"))
+
+
+def test_a_copy_has_no_proof(project: Project) -> None:
+    _people(project)
+    folder = _one_run(project, "a")
+    copy = project.root / "copy.csv"
+    shutil.copy(folder / "people.masked.csv", copy)
+    _no_proof(project, copy, "a.vault")
+
+
+def test_a_moved_run_folder_has_no_proof(project: Project) -> None:
+    _people(project)
+    folder = _one_run(project, "a")
+    moved = shutil.move(str(folder), str(project.root / "kept"))
+    _no_proof(project, Path(moved) / "people.masked.csv", "a.vault")
+
+
+def test_an_edited_output_has_no_proof(project: Project) -> None:
+    _people(project)
+    folder = _one_run(project, "a")
+    masked = folder / "people.masked.csv"
+    masked.chmod(0o600)
+    masked.write_text(masked.read_text("utf-8") + "REDACTED\n", "utf-8")
+    _no_proof(project, masked, "a.vault")
+
+
+def test_a_changed_pipeline_file_has_no_proof(project: Project) -> None:
+    _people(project)
+    folder = _one_run(project, "a")
+    path = project.root / PIPELINE
+    path.write_text(path.read_text("utf-8") + "# edited\n", "utf-8")
+    _no_proof(project, folder / "people.masked.csv", "a.vault")
+
+
+def test_an_out_dir_file_has_no_proof(project: Project) -> None:
+    _people(project)
+    folder = _one_run(project, "a", "--out-dir", "flat")
+    _no_proof(project, folder / "people.masked.csv", "a.vault")
+
+
+@pytest.mark.parametrize("change", ["missing", "broken", "v1"])
+def test_a_record_that_proves_nothing(project: Project, change: str) -> None:
+    _people(project)
+    folder = _one_run(project, "a")
+    record = folder / "_decoy_publication.json"
+    record.chmod(0o600)
+    if change == "missing":
+        record.unlink()
+    elif change == "broken":
+        record.write_text("{", "utf-8")
+    else:
+        _as_v1(record)
+    _no_proof(project, folder / "people.masked.csv", "a.vault")
+
+
+def _as_v1(record: Path) -> None:
+    """The record an engine without the pipeline digest writes."""
+    document = json.loads(record.read_bytes())
+    document.pop("pipeline_sha256")
+    document["schema"] = "decoy-publication/v1"
+    record.write_bytes(
+        json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    )
+
+
+def test_a_v1_record_still_refuses_another_vault(project: Project) -> None:
+    _people(project)
+    _one_run(project, "a")
+    folder = _one_run(project, "b")
+    record = folder / "_decoy_publication.json"
+    record.chmod(0o600)
+    _as_v1(record)
+    result = _unmask(project, folder / "people.masked.csv", "a.vault", "--json", "--same-run")
+    _refused(project, result, "vault_origin_mismatch")
+
+
+def _two_tables(project: Project) -> Path:
+    project.configure(
+        _config(
+            {
+                "people": [_column("name", "redact")],
+                "staff": [{**_column("name", "redact"), "namespace": "staff"}],
+            }
+        )
+    )
+    project.data("people", name=NAMES["a"][:1])
+    project.data("staff", name=NAMES["b"][:1])
+    return project.run("a.vault")
+
+
+def test_each_of_two_tables_is_proven_as_itself(project: Project) -> None:
+    folder = _two_tables(project)
+    for table, name in (("people", NAMES["a"][0]), ("staff", NAMES["b"][0])):
+        masked = folder / f"{table}.masked.csv"
+        _proven(project, _unmask(project, masked, "a.vault", "--json", table=table))
+        assert _recovered(project) == [name]
+
+
+def test_the_file_of_another_table_is_refused(project: Project) -> None:
+    folder = _two_tables(project)
+    result = _unmask(
+        project,
+        folder / "people.masked.csv",
+        "a.vault",
+        "--json",
+        "--same-run",
+        table="staff",
+    )
+    _refused(project, result, "vault_origin_mismatch")
+
+
+def _keyed(project: Project, strategy: str) -> Path:
+    config = _config(
+        {
+            "people": [_column("name", strategy)],
+            "orders": [{"name": "name", "strategy": "from_parent", "namespace": "name"}],
+        },
+        relationships=[
+            {
+                "parent": {"table": "people", "columns": ["name"]},
+                "children": [{"table": "orders", "columns": ["name"]}],
+                "orphan_policy": "fail",
+                "namespace": "name",
+            }
+        ],
+    )
+    config["tables"][1]["columns"][0]["vault"] = True
+    project.configure(config)
+    project.data("people", name=NAMES["a"])
+    project.data("orders", name=NAMES["a"][::-1])
+    return project.run("a.vault")
+
+
+@pytest.mark.parametrize("table", ["people", "orders"])
+def test_a_foreign_key_is_proven_in_the_run_folder(project: Project, table: str) -> None:
+    folder = _keyed(project, "hash")
+    masked = folder / f"{table}.masked.csv"
+    _proven(project, _unmask(project, masked, "a.vault", "--json", table=table))
+    assert sorted(_recovered(project)) == NAMES["a"]
+
+
+@pytest.mark.parametrize("table", ["people", "orders"])
+def test_a_full_hash_key_comes_back_from_a_copy_as_not_verified(
+    project: Project, table: str
+) -> None:
+    folder = _keyed(project, "hash")
+    copy = project.root / "copy.csv"
+    shutil.copy(folder / f"{table}.masked.csv", copy)
+    result = _unmask(project, copy, "a.vault", "--json", table=table)
+    _stated(project, result, origin="not_proven")
+    assert sorted(_recovered(project)) == NAMES["a"]
+
+
+def test_the_mark_shows_with_quiet(project: Project) -> None:
+    _people(project, _column("name", "hash"))
+    folder = _one_run(project, "a")
+    copy = project.root / "copy.csv"
+    shutil.copy(folder / "people.masked.csv", copy)
+    result = _unmask(project, copy, "a.vault", "--quiet")
+    assert result.exit_code == 0, result.output
+    assert result.stdout == ""
+    assert NOT_VERIFIED in result.stderr
+
+
+def test_the_terminal_says_what_to_do(project: Project) -> None:
+    _people(project)
+    folder = _one_run(project, "a")
+    copy = project.root / "copy.csv"
+    shutil.copy(folder / "people.masked.csv", copy)
+    result = _unmask(project, copy, "a.vault")
+    assert result.exit_code == 1
+    assert "people.name" in result.stderr
+    assert "--same-run" in result.stderr
+    assert "No output written" in result.stderr
+
+
+def test_an_existing_output_is_left_alone(project: Project) -> None:
+    _people(project)
+    folder = _one_run(project, "a")
+    copy = project.root / "copy.csv"
+    shutil.copy(folder / "people.masked.csv", copy)
+    (project.root / "recovered.csv").write_text("kept\n", "utf-8")
+    assert _unmask(project, copy, "a.vault").exit_code == 1
+    assert (project.root / "recovered.csv").read_text("utf-8") == "kept\n"
+
+
+def test_same_run_needs_a_vault(project: Project) -> None:
+    _people(project)
+    folder = _one_run(project, "a")
+    result = runner.invoke(
+        app, ["unmask", PIPELINE, str(folder / "people.masked.csv"), "--same-run"]
+    )
+    assert result.exit_code == 2, result.output

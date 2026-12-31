@@ -77,6 +77,7 @@ SCAN_DIFF_LATEST = "usage.scan_diff_latest"
 SHOW_YAML_TEMPLATE = "usage.show_yaml_template"
 COLUMN_NAMES_NO_HEADER = "usage.column_names_need_no_header"
 NATIVE_NOT_A_CANDIDATE = "native_require_not_a_candidate"
+SAME_RUN_NEEDS_VAULT = "usage.same_run_needs_vault"
 
 
 @dataclass(frozen=True)
@@ -196,6 +197,7 @@ FLAG_RULES: tuple[FlagRule, ...] = (
         ("--epsilon", "--dp-number", "--dp-flag", "--dp-text"),
         DP_NO_CARRIERS,
     ),
+    FlagRule("unmask", "requires", ("--same-run", "--vault"), SAME_RUN_NEEDS_VAULT),
     FlagRule("convert", "requires", ("--json", "--output"), CONVERT_JSON_OUTPUT),
     FlagRule("setup", "exclusive", ("--ner-from", "--ner=skip"), SETUP_NER_FROM),
     FlagRule("init", "exclusive", ("--output=-", "--json"), INIT_STDOUT_JSON),

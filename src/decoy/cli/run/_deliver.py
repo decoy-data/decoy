@@ -80,7 +80,9 @@ def open_sink(ctx: RunContext) -> DeliverySink:
         integrity_out=ctx.integrity_out,
         side_files=side_files(ctx),
     )
-    sink = DeliverySink.open(ctx.layout, ctx.config_dict, hooks, ctx.invocation_id)
+    sink = DeliverySink.open(
+        ctx.layout, ctx.config_dict, hooks, ctx.invocation_id, ctx.config_sha256
+    )
     _surface_recovery(ctx, sink.recovery, sink.journal_mismatch)
     return sink
 

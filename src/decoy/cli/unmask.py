@@ -23,7 +23,12 @@ import typer
 
 from decoy import _mask_secret, _mask_secret_guidance
 from decoy._atomic import AtomicWriteError
-from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
+from decoy._config_file import (
+    ConfigFileError,
+    config_refusal,
+    load_config_mapping,
+    read_config_bytes,
+)
 from decoy._safe_messages import coded_failure
 from decoy.cli._sources import read_file, refusal_message
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
@@ -32,7 +37,9 @@ from decoy.cli.gate import schema_refusal_text
 from decoy.cli.io import (
     Phrase,
     TargetFormatError,
+    VaultOrigin,
     check_output_path,
+    config_sha256,
     format_for_path,
     input_format,
     owning_pipeline,
@@ -40,14 +47,22 @@ from decoy.cli.io import (
     refuse_output_on_input,
     resolve_pipeline,
     side_file_default,
+    vault_origin,
     write_private_table,
 )
 from decoy.cli.reports import is_vault_code, vault_failure_text, vault_hint, vault_text
-from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
+from decoy.ui.output import (
+    OutputMode,
+    emit_error,
+    emit_json,
+    error_context,
+    setup_output,
+)
 from decoy.ui.theme import code, success, warn
 
 if TYPE_CHECKING:
     from decoy._safe_messages import FallbackText, SafeText
+    from decoy.ui.output import OutputState
 
 _UNMASK_EPILOG = """\
 Examples:
@@ -70,7 +85,20 @@ Examples:
 
 Only values made by `strategy: fpe` reverse from the config alone. Other
 values need the vault of the mask run. A column that is not reversed keeps
-its masked values, and the report says so. --mask-secret (or the
+its masked values, and the report says so.
+
+A vault does not say which run wrote a file. Decoy shows that they belong
+together when the file is the unchanged output in the run folder, the vault
+and the pipeline file are unchanged, and --table names its table. Without
+that proof only columns come back that a full-length `hash` made in every
+cell, marked "not verified"; anything else is refused. A copied, sorted or
+converted file, an edited file and an --out-dir file have no proof. If you
+know that file and vault belong together, add --same-run; the values are
+marked "not verified". A vault or a file that the record names as another
+is refused, with or without --same-run.
+
+With a vault, two Unicode spellings of one text, or two time zone offsets of
+one instant, share a masked value, so the other spelling can come back. --mask-secret (or the
 config's global_settings.mask_secret_ref) must name the secret the mask
 run used; the vault file is a re-identification map, store it separately from the
 masked output. Unmask an fpe column with the Decoy build that masked it.
@@ -78,6 +106,9 @@ masked output. Unmask an fpe column with the Decoy build that masked it.
 See also: decoy run, decoy explain transforms.
 """
 
+
+# The CLI's code for a run folder record that names another vault or table.
+_ORIGIN_MISMATCH = "vault_origin_mismatch"
 
 # The words of the engine's detail for an unlisted foreign key under a masked parent key. The
 # report has no field for it.
@@ -144,6 +175,14 @@ def unmask(
             "mask secret (--mask-secret or global_settings.mask_secret_ref)."
         ),
     ),
+    same_run: bool = typer.Option(
+        False,
+        "--same-run",
+        help=(
+            "You state that the vault and the masked file come from the same run, for a file "
+            "Decoy cannot check. The values are marked not verified."
+        ),
+    ),
     mask_secret: str | None = typer.Option(None, "--mask-secret", help=_mask_secret.FLAG_HELP),
     json_: bool = typer.Option(
         False,
@@ -190,7 +229,8 @@ def unmask(
         )
 
     try:
-        raw = load_config_mapping(config_path)
+        data = read_config_bytes(config_path)
+        raw = load_config_mapping(config_path, data)
     except (ConfigFileError, OSError) as exc:
         _emit_error(**config_refusal(exc))
         raise typer.Exit(code=exit_code_for(exc))
@@ -246,6 +286,20 @@ def unmask(
         pipelines=(config_path,),
     )
 
+    origin = None
+    pipeline = owning_pipeline(config_path, raw.get("name"), ref.project)
+    if vault is not None:
+        origin = _origin_word(
+            state,
+            masked=masked,
+            vault=vault,
+            pipeline_sha256=config_sha256(data),
+            targets=raw.get("targets"),
+            table=target_table,
+            pipeline=pipeline,
+            same_run=same_run,
+        )
+
     import pyarrow as pa
     from decoy_engine import VaultError, reasons, unmask_pipeline
     from decoy_engine.config import PipelineConfigError
@@ -256,20 +310,15 @@ def unmask(
 
     # The declared format of the table's target when `masked` is that file, else the suffix rule.
     try:
-        in_format, in_layout = input_format(
-            raw,
-            target_table,
-            masked,
-            config_path.parent,
-            owning_pipeline(config_path, raw.get("name"), ref.project),
-        )
+        in_format, in_layout = input_format(raw, target_table, masked, config_path.parent, pipeline)
     except TargetFormatError as exc:
         _emit_error(coded_failure(exc))
         raise typer.Exit(code=EXIT_INPUT)
 
     inexact: ExecutionError | None = None
     try:
-        df = read_file(masked, in_format, in_layout, table=target_table, config=raw)
+        # Read as a written output: a masked text such as `NA` is looked up as text.
+        df = read_file(masked, in_format, in_layout, table=target_table, config=raw, written=True)
     except ExecutionError as exc:
         inexact = exc
     except Exception as exc:
@@ -301,6 +350,7 @@ def unmask(
                 {target_table: pa.Table.from_pandas(df, preserve_index=False)},
                 vault_path=str(vault) if vault is not None else None,
                 key_provider=key_provider,
+                vault_origin=origin,
             )
     except MaskSecretError as exc:
         # Before the class branches: a secret refusal gets its remedy whatever else it is.
@@ -315,6 +365,17 @@ def unmask(
     except (ExecutionError, ConfigError, VaultError) as exc:
         # The engine re-raises a vault's failure as an ExecutionError with the vault's own code.
         failure_code = getattr(exc, "code", None)
+        if failure_code == reasons.runtime.VAULT_ORIGIN_UNPROVEN:
+            columns = getattr(exc, "columns", ())
+            emit_error(
+                state,
+                "unmask",
+                vault_text.vault_origin_unproven(columns),
+                code=failure_code,
+                hint=vault_text.vault_origin_unproven_hint(),
+                context=error_context(columns=vault_text.vault_origin_columns(columns)),
+            )
+            raise typer.Exit(code=EXIT_INPUT)
         if is_vault_code(failure_code):
             _emit_error(
                 vault_failure_text(exc),
@@ -338,32 +399,82 @@ def unmask(
         _emit_error(vault_text.output_write_failed(exc))
         raise typer.Exit(code=EXIT_RUNTIME)
 
-    entries = [
-        {
-            "table": r.table,
-            "column": r.column,
-            "strategy": r.strategy,
-            "status": r.status,
-            "detail": r.detail,
-            "cause": r.cause,
-        }
-        for r in result.columns
-    ]
+    _show_result(
+        state,
+        result,
+        config=config,
+        masked=masked,
+        out_path=out_path,
+        table=target_table,
+        origin=None if vault is None else origin or "not_proven",
+    )
 
-    if state.mode is OutputMode.json:
-        emit_json(
-            state,
-            {
-                "command": "unmask",
-                "status": "ok",
-                "config": str(config),
-                "input": str(masked),
-                "output": str(out_path),
-                "table": target_table,
-                "columns": entries,
-                "warnings": list(result.warnings),
-            },
+
+def _origin_word(state: OutputState, *, same_run: bool, **checked: Any) -> str | None:
+    """What the engine is told about the vault: `proven`, `stated` or nothing. A contradiction
+    in the run folder's record ends the command here."""
+    try:
+        found = vault_origin(**checked)
+    except OSError as exc:
+        emit_error(state, "unmask", vault_text.unmask_unreadable(exc))
+        raise typer.Exit(code=EXIT_INPUT)
+    refused = {
+        VaultOrigin.OTHER_VAULT: vault_text.vault_of_another_run,
+        VaultOrigin.OTHER_TABLE: vault_text.file_of_another_table,
+    }.get(found)
+    if refused is not None:
+        emit_error(state, "unmask", refused(), code=_ORIGIN_MISMATCH)
+        raise typer.Exit(code=EXIT_INPUT)
+    if found is VaultOrigin.PROVEN:
+        return "proven"
+    return "stated" if same_run else None
+
+
+def _entry(r: Any) -> dict[str, Any]:
+    entry = {
+        "table": r.table,
+        "column": r.column,
+        "strategy": r.strategy,
+        "status": r.status,
+        "detail": r.detail,
+        "cause": r.cause,
+    }
+    if r.left_masked is not None:
+        entry |= {"restored": r.restored, "left_masked": r.left_masked}
+    return entry
+
+
+def _show_result(
+    state: OutputState,
+    result: Any,
+    *,
+    config: str,
+    masked: Path,
+    out_path: Path,
+    table: str,
+    origin: str | None,
+) -> None:
+    """The report of a written output in the active mode. `origin` is None without a vault."""
+    entries = [_entry(r) for r in result.columns]
+    # Said in every mode, also with --quiet: the values are in the file and nothing proves them.
+    if any(e["status"] == "vault_reversed_unverified" for e in entries):
+        state.err_console.print(
+            warn("warning:"), vault_text.vault_not_verified(), markup=False, highlight=False
         )
+    if state.mode is OutputMode.json:
+        document = {
+            "command": "unmask",
+            "status": "ok",
+            "config": str(config),
+            "input": str(masked),
+            "output": str(out_path),
+            "table": table,
+            "columns": entries,
+            "warnings": list(result.warnings),
+        }
+        if origin is not None:
+            document["vault_origin"] = origin
+        emit_json(state, document)
         return
     if state.mode is OutputMode.quiet:
         return
@@ -378,12 +489,17 @@ def unmask(
     summary = _census_summary(column_entries, table_missing)
     state.console.print(success("OK"), code(str(out_path)))
     state.console.print(summary)
+    for e in column_entries:
+        if "left_masked" in e:
+            line = vault_text.vault_counts(e["column"], e["restored"], e["left_masked"])
+            state.console.print(" ", line, markup=False, highlight=False)
     for e in entries:
         if e["status"] in (
             "untouched",
             "reversed",
             "reversed_unverified",
             "vault_reversed",
+            "vault_reversed_unverified",
             "vault_miss",
             "not_reversed_mixed",
             "table_missing",
@@ -415,6 +531,7 @@ def _census_summary(column_entries: list[dict], table_missing: list[dict]) -> st
         "reversed",
         "reversed_unverified",
         "vault_reversed",
+        "vault_reversed_unverified",
         "vault_miss",
         "irreversible",
         "not_reversed_mixed",
@@ -438,6 +555,10 @@ def _census_summary(column_entries: list[dict], table_missing: list[dict]) -> st
         summary = summary[:-1] + f", {counts['reversed_unverified']} reversed (unverified)."
     if counts["vault_reversed"]:
         summary = summary[:-1] + f", {counts['vault_reversed']} vault-reversed."
+    if counts["vault_reversed_unverified"]:
+        summary = (
+            summary[:-1] + f", {counts['vault_reversed_unverified']} vault-reversed (not verified)."
+        )
     if counts["vault_miss"]:
         summary = summary[:-1] + f", {counts['vault_miss']} vault-miss."
     if counts["not_reversed_mixed"]:
