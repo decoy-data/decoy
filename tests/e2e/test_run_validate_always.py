@@ -565,7 +565,7 @@ def test_gate_refusal_sends_one_failure_event(
         )
     assert result.exit_code == EXIT_INPUT
     assert spy.call_count == 1
-    assert "PreRunCheckError" in str(spy.call_args)
+    assert spy.call_args[0][1]["detail"] == "decoy run failure - unregistered_reason"
     assert MARKER not in str(spy.call_args)
 
 

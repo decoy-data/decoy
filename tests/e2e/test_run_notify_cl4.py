@@ -16,7 +16,7 @@ from decoy.__main__ import app
 from tests.e2e.test_run_error_arms import _config
 
 runner = CliRunner()
-WEBHOOK = "https://hookuser:HOOKPASS@hooks.example.com:8443/x"
+WEBHOOK = "https://hooks.example.com:8443/hookuser/HOOKPASS"
 SLACK = "https://hooks.slack.example.com/services/T0/B0/SLACKTOKEN"
 PORT_MESSAGE = "DECOY_NOTIFY_SMTP_PORT must be a whole number."
 
