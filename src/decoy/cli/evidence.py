@@ -414,7 +414,6 @@ def build_manifest(
         "warnings": warnings_out,
         "timings": timings_out,
         "strategies": strategies,
-        "manifest_hash": "",  # placeholder; filled below
     }
     manifest = shown_manifest(manifest)
     manifest["manifest_hash"] = compute_manifest_hash(manifest)
