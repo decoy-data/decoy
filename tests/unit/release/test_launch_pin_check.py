@@ -45,10 +45,11 @@ class FakeRunner:
         return 0, ""
 
 
-def test_spec_on_the_d4_tag_passes() -> None:
-    results = lpc.check(TAG, FakeRunner(), ROOT)
+def test_spec_on_the_d4_tag_passes(tmp_path: Path) -> None:
+    root = _root(tmp_path, f'__version__ = "{_version()}"\n')
+    results = lpc.check(TAG, FakeRunner(), root)
     assert [r.ok for r in results] == [True] * len(results)
-    assert lpc.main(["--engine-tag", TAG], runner=FakeRunner()) == 0
+    assert lpc.main(["--engine-tag", TAG], runner=FakeRunner(), root=root) == 0
 
 
 def test_spec_on_another_tag_fails() -> None:
@@ -96,13 +97,49 @@ def test_spec_step_failing_on_the_d4_tag_fails_engine_tag() -> None:
     assert lpc.check(TAG, runner, ROOT)[0].code == "launch_pin_not_d4_tag"
 
 
-def _root(tmp_path: Path, version_py: str | None, pyproject: str | None = None) -> Path:
+def _root(
+    tmp_path: Path,
+    version_py: str | None,
+    pyproject: str | None = None,
+    changelog: str | None = "## [{version}] - 2027-01-02\n",
+) -> Path:
     (tmp_path / "src" / "decoy").mkdir(parents=True)
     body = pyproject if pyproject is not None else f'[project]\nversion = "{_version()}"\n'
     (tmp_path / "pyproject.toml").write_text(body, encoding="utf-8")
     if version_py is not None:
         (tmp_path / "src" / "decoy" / "_version.py").write_text(version_py, encoding="utf-8")
+    if changelog is not None:
+        text = "# Changelog\n\n## [Unreleased]\n\n" + changelog.replace("{version}", _version())
+        (tmp_path / "CHANGELOG.md").write_text(text, encoding="utf-8")
     return tmp_path
+
+
+@pytest.mark.parametrize(
+    "changelog",
+    [
+        "## [{version}] - YYYY-MM-DD\n",
+        "## [{version}]\n",
+        "## [{version}] - soon\n",
+        "## [0.0.9] - 2027-01-02\n",  # no section for this version
+        "Text about ## [{version}] - 2027-01-02\n",
+        None,  # no changelog
+    ],
+    ids=["placeholder", "no-date", "no-date-form", "other-version", "not-a-heading", "no-file"],
+)
+def test_a_release_needs_the_date_of_its_changelog_section(
+    tmp_path: Path, changelog: str | None
+) -> None:
+    root = _root(tmp_path, f'__version__ = "{_version()}"\n', changelog=changelog)
+    failed = [r for r in lpc.check(TAG, FakeRunner(), root) if not r.ok]
+    assert [r.code for r in failed] == ["changelog_date_missing"]
+    assert failed[0].line.startswith("FAIL changelog_date ")
+    assert lpc.main(["--engine-tag", TAG], runner=FakeRunner(), root=root) == 1
+
+
+def test_a_placeholder_in_another_section_does_not_stop_a_release(tmp_path: Path) -> None:
+    changelog = "## [{version}] - 2027-01-02\n\n## [0.0.9] - YYYY-MM-DD\n"
+    root = _root(tmp_path, f'__version__ = "{_version()}"\n', changelog=changelog)
+    assert all(r.ok for r in lpc.check(TAG, FakeRunner(), root))
 
 
 @pytest.mark.parametrize(
