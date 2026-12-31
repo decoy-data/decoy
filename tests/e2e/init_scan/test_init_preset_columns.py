@@ -233,7 +233,8 @@ def test_fit_and_init_judge_row_one_in_one_place(monkeypatch: pytest.MonkeyPatch
     _csv("c.csv", "email", "qamark@example.invalid")
     fitted = _invoke("fit", "c.csv", "--has-header")
     assert fitted.exit_code == 1 and "looks like data" in _words(fitted.output)
-    kept = _ok("init", "--preset", "minimal", "--source", "c.csv", "--has-header", "-o", "p.yaml")
+    argv = ("init", "--preset", "minimal", "--source", "c.csv", "--has-header", "-o", "p.yaml")
+    kept = _ok(*argv, "--yes")
     assert "init.preset_columns_kept" in kept.stderr
 
 
