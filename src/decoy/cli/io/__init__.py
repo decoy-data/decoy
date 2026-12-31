@@ -110,6 +110,7 @@ from decoy.cli.io._layout_errors import (
     REPORT_DESCRIPTORS,
     REPORT_NOT_WRITTEN,
     REPORT_SOURCE_AMBIGUOUS,
+    VAULT_KEPT,
     WARNING_CODES,
     WARNING_DESCRIPTORS,
     Descriptor,
@@ -216,7 +217,7 @@ from decoy.cli.io._scratch_leftovers import leftover_scratch as leftover_scratch
 from decoy.cli.io._scratch_leftovers import run_start_line as scratch_run_line
 from decoy.cli.io._side_lock import SideFile as SideFile
 from decoy.cli.io._side_lock import SideFileUnwritable as SideFileUnwritable
-from decoy.cli.io._small_file import UnsafeFileError, read_small_file
+from decoy.cli.io._small_file import UnsafeFileError, read_small_file, replaceable_export
 from decoy.cli.io._source_facts import (
     facts_read_once,
     pipeline_source_facts,
@@ -290,6 +291,7 @@ __all__ = [
     "RESULT_PREFIX",
     "STREAMING_UNSUPPORTED",
     "TARGET_SUFFIX",
+    "VAULT_KEPT",
     "WARNING_CODES",
     "WARNING_DESCRIPTORS",
     "DeliveryHooks",
@@ -427,6 +429,7 @@ __all__ = [
     "refuse_output_on_input",
     "refuse_unchecked_chunked",
     "relative_outputs",
+    "replaceable_export",
     "replaced_source",
     "replaces_final",
     "report_dest",

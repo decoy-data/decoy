@@ -203,6 +203,7 @@ WARNING_SNAPSHOT = frozenset(
         "layout.latest_write_failed",
         "layout.publication_commit_uncertain",
         "layout.folder_commit_uncertain",
+        "layout.vault_kept",
         "layout.gitignore_write_failed",
         "layout.report_not_written",
         "layout.project_nested",

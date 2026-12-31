@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import contextlib
 import copy
-from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -49,8 +48,6 @@ from decoy.ui.theme import warn
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
 
-SCRATCH_OWNER = "sample"  # the library scratch owner; the folder is `sample-<invocation id>`
-SCRATCH_TTL = timedelta(hours=24)
 QUARANTINE_FILE = "quarantine.jsonl"
 _SAMPLE_BASE = Phrase.SAMPLE_FOLDER
 
@@ -89,8 +86,11 @@ def _sample_target(table: str, spec: object) -> dict:
 
 
 def open_sample_layout(scratch: Path) -> RunLayout:
-    """The run layout for a sample: the scratch folder stands in for the run folder."""
-    return RunLayout.out_dir(scratch)
+    """The run layout for a sample: the scratch folder stands in for the run folder, and its
+    tables are rows, so they are written owner-only."""
+    layout = RunLayout.out_dir(scratch)
+    layout.private_tables = True
+    return layout
 
 
 def _project_refusal_text(failure: LayoutError) -> SafeText:
@@ -132,12 +132,12 @@ def open_scratch(ctx: RunContext, scopes: contextlib.ExitStack) -> None:
     The folder is kept 24 hours (`decoy library clean` is the reaper until the sample record
     lands) and `discard_scratch` removes it on any failure. Raises `LibraryError`.
     """
-    from decoy.cli.library import open_library, resolve_project_root
+    from decoy.cli.library import KEPT_TTL, SAMPLE_OWNER, open_library, resolve_project_root
 
     root = resolve_project_root(ctx._sample_project.root).path
     library = open_library(root)
     allocation = scopes.enter_context(
-        library.scratch(SCRATCH_OWNER, ctx.invocation_id, ttl=SCRATCH_TTL)
+        library.scratch(SAMPLE_OWNER, ctx.invocation_id, ttl=KEPT_TTL)
     )
     ctx._sample_library, ctx._scratch, ctx._sample_dir = library, allocation.path, allocation.path
     ctx.layout = open_sample_layout(allocation.path)

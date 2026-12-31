@@ -134,11 +134,20 @@ def interrupted_exit() -> int:
     return _EXIT_INTERRUPTED if signum is None else 128 + signum
 
 
+# 128 plus SIGHUP, SIGINT or SIGTERM: how a stopped process ends.
+_STOP_EXITS = frozenset({_EXIT_HANGUP, _EXIT_INTERRUPTED, _EXIT_TERMINATED})
+
+
+def is_stop_exit(exit_code: int) -> bool:
+    """Whether a process that ended with `exit_code` was stopped by a stop signal."""
+    return exit_code in _STOP_EXITS
+
+
 def outcome_word(exit_code: int) -> str:
     """The `status` word of a run that ends with `exit_code`, the same on every surface."""
     if exit_code in (EXIT_OK, EXIT_FINDINGS):
         return "ok" if exit_code == EXIT_OK else "findings"
-    return "cancelled" if exit_code > 128 else "error"
+    return "cancelled" if is_stop_exit(exit_code) else "error"
 
 
 def out_of_memory_exit(exc: Exception) -> bool:

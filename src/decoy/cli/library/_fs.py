@@ -7,16 +7,15 @@ reparse point (junction), a file or a pipe in the middle of the path is refused 
 root through a planted link. The root itself is the trusted anchor (the user chose it).
 
 A remove re-walks the path right before it acts and, given the inode fsck judged, leaves an
-entry that was replaced since. `remove_tree` enters only real folders; a link inside the tree is
-removed as an entry, never entered. Named limit: the walk and the call are separate steps, so a
+entry that was replaced since. `remove_tree` enters only real folders and removes a link inside
+the tree as an entry. Named limit: the walk and the call are separate steps, so a
 same-user process that swaps a folder for a link in between is not stopped (descriptor walks
 would close it, but no-follow opens belong to the one small-file reader).
 
 Writes go through `decoy._atomic` (G-ONE-ATOMIC-WRITER) and reads through
-`decoy.cli.io.read_small_file` (no-follow on the last component, a cap per file kind); this
-module adds the check of every component before them. Folders come from
-`decoy._private_file.create_private_directory` (0700 at creation; an existing folder is never
-re-permissioned). G-LIB-FS (`tests/sentry/io_policy/test_library_fs.py`) holds that no other
+`decoy.cli.io.read_small_file` (no-follow on the last component, a cap per file kind), after the
+check of every component here. Folders come from `decoy._private_file.create_private_directory`
+(0700 at creation; an existing folder is never re-permissioned). G-LIB-FS (`tests/sentry/io_policy/test_library_fs.py`) holds that no other
 library module removes, renames or writes a file itself.
 
 Every failure leaves as `LibraryError` with a code and the error class, raised after the
@@ -28,6 +27,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import stat
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path, PurePath
 from typing import Literal
@@ -46,7 +46,7 @@ from decoy._private_file import (
     create_private_directory,
     open_private,
 )
-from decoy.cli.io import UnsafeFileError, read_small_file
+from decoy.cli.io import UnsafeFileError, read_small_file, replaceable_export
 from decoy.cli.library._errors import (
     EXPORT_DESTINATION_UNSAFE,
     LIBRARY_BUSY,
@@ -114,11 +114,8 @@ def _unsafe() -> LibraryError:
 
 
 def _parts(root: Path, path: Path) -> tuple[str, ...]:
-    """`path`'s components below `root`, lexically; `library_path_unsafe` when it is not inside.
-
-    Nothing is resolved: `..` is collapsed by text, so a path cannot climb out by naming its
-    parent, and a link is judged by the walk, never followed to decide containment.
-    """
+    """`path`'s components below `root`, lexically (`..` collapsed by text, no link followed);
+    `library_path_unsafe` when it is not inside."""
     base = PurePath(os.path.normpath(root))
     target = PurePath(os.path.normpath(path))
     if not target.is_absolute() and base.is_absolute():
@@ -244,11 +241,8 @@ def kind_of(root: Path, path: Path) -> Kind | None:
 
 
 def entries(root: Path, folder: Path) -> list[Entry] | None:
-    """The entries of the real folder `folder`, sorted by name, each judged by `lstat`.
-
-    None when the folder is missing. A link or a non-folder at `folder` or above it is
-    `library_path_unsafe`: the caller reports it and never descends through it.
-    """
+    """The entries of the real folder `folder`, sorted by name, each judged by `lstat`; None
+    when it is missing. A link or a non-folder at or above it is `library_path_unsafe`."""
     if not require_dirs(root, folder):
         return None
     found: list[Entry] = []
@@ -305,11 +299,8 @@ def walk_tree(root: Path, folder: Path, *, unreadable: list[Path] | None = None)
 
 
 def ensure_private_dir(root: Path, path: Path) -> None:
-    """Make `path` an owner-only folder if it is missing; its parent must be a real folder.
-
-    `path` may be `root` itself, whose parent is outside the library and is not judged.
-
-    An existing real folder (another writer's, or the user's) is accepted as it is; a link or a
+    """Make `path` an owner-only folder if it is missing; its parent must be a real folder,
+    except for `root` itself, whose parent is outside the library. An existing real folder (another writer's, or the user's) is accepted as it is; a link or a
     file in its place is `library_path_unsafe`.
     """
     is_root = os.path.normpath(root) == os.path.normpath(path)
@@ -333,10 +324,7 @@ def ensure_private_dir(root: Path, path: Path) -> None:
 
 
 def write_once(root: Path, directory: Path, name: str, data: bytes, *, tmp_dir: Path) -> bool:
-    """Create `directory/name` with `data` unless it exists; True when this call created it.
-
-    False means a file was already there; the caller verifies it.
-    """
+    """Create `directory/name` with `data` unless it exists (False: the caller verifies it)."""
     return _write(root, directory, name, data, WriteMode.CREATE_ONCE, tmp_dir=tmp_dir)
 
 
@@ -378,13 +366,11 @@ def write_dotfile_once(root: Path, path: Path, data: bytes) -> bool:
 
 
 def write_export(root: Path, out: Path, data: bytes) -> None:
-    """Write `data` to the file the user named (`export --output`), replacing it in one step,
-    0600; the one checked entry point for a path outside the library.
+    """Write `data` to the file the user named (`export --output`), 0600; the one checked entry
+    point for a path outside the library (`replaceable_export` says what may be replaced).
 
-    Where the bytes would land comes from `_atomic.destination_entry` (the parent resolved
-    strictly, the final name not followed), the shared output-placement rule. A landing inside
-    `library/` or `scratch/`, named directly or through a linked folder, or a final symlink, is
-    `export_destination_unsafe` and nothing is written.
+    It lands where `_atomic.destination_entry` says (the final name not followed). Inside
+    `library/` or `scratch/`, or on a symlink, is `export_destination_unsafe`, nothing written.
     """
     named = Path(os.path.abspath(out))
     lexical = [Path(os.path.abspath(Path(root) / name)) for name in ("library", "scratch")]
@@ -403,7 +389,16 @@ def write_export(root: Path, out: Path, data: bytes) -> None:
         raise library_error(LIBRARY_WRITE_FAILED, failure)
     if unsafe or landing is None:
         raise LibraryError(EXPORT_DESTINATION_UNSAFE)
-    _write_local(landing, data, WriteMode.REPLACE)
+
+    def judged() -> None:
+        if not replaceable_export(landing):
+            raise LibraryError(EXPORT_DESTINATION_UNSAFE)
+
+    mode = WriteMode.CREATE_ONCE if _lstat(landing) is None else WriteMode.REPLACE
+    if mode is WriteMode.REPLACE:
+        judged()  # before the bytes are staged, and again when they are about to take its place
+    if not _write_local(landing, data, mode, judged):
+        raise LibraryError(EXPORT_DESTINATION_UNSAFE)  # it appeared meanwhile
 
 
 def _resolved(path: Path) -> Path:
@@ -411,11 +406,13 @@ def _resolved(path: Path) -> Path:
     return Path(os.path.realpath(path))
 
 
-def _write_local(path: Path, data: bytes, mode: WriteMode) -> bool:
+def _write_local(
+    path: Path, data: bytes, mode: WriteMode, before: Callable[[], object] = str
+) -> bool:
     failure: AtomicWriteError | None = None
     created = False
     try:
-        created = write_local_target(path, data, mode)
+        created = write_local_target(path, data, mode, before)
     except AtomicWriteError as exc:
         failure = exc
     if failure is not None:

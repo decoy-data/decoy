@@ -11,7 +11,7 @@ import logging
 import re
 import sys
 import warnings
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum
@@ -28,6 +28,7 @@ from decoy._env_flags import no_color
 from decoy._private_file import note_written_by_name, stdout_written_by_name
 from decoy._safe_messages import FallbackText, checked_for_sink, reject_untyped, render
 from decoy.safe_url import ENTRY_WITHHELD, LEAF_UNHANDLED, display_copy, display_text
+from decoy.ui import stop_signals
 from decoy.ui.theme import DECOY_THEME, error, hint
 
 if TYPE_CHECKING:
@@ -123,10 +124,7 @@ def print_traceback(state: OutputState) -> None:
 
 
 class _AtWidth:
-    """Render a renderable at a fixed width, wider than the console if need be.
-
-    `Console.print(width=...)` only narrows (it clamps to the console width).
-    """
+    """Render at a fixed width, even wider than the console (`print(width=...)` only narrows)."""
 
     def __init__(self, renderable: RenderableType, width: int) -> None:
         self.renderable = renderable
@@ -151,10 +149,8 @@ def _widest_frame_header(trace: Trace) -> int:
 
 
 def setup_output(json_: bool, quiet: bool, verbose: bool) -> OutputState:
-    """Build the OutputState for the flags a command parsed.
-
-    Call at the top of every command. `--quiet` with `--verbose` or `--json` never gets here: the
-    flag-rule table (`decoy.cli.usage`) refuses them at parse time with exit 2.
+    """Build the OutputState for the flags a command parsed, at the top of every command.
+    `--quiet` with `--verbose` or `--json` never gets here: the flag-rule table refuses them.
     """
     err_console = _make_console(stderr=True)
 
@@ -188,9 +184,8 @@ def json_cell(value: object) -> str:
     return str(value)
 
 
-# Whether this invocation has handed a `--json` document to stdout. Set after the payload
-# serialized and before the first byte is written. From then on bytes may be out, so the crash
-# guard writes its failure document only while this is False.
+# Whether this invocation has handed a `--json` document to stdout: set before its first byte,
+# so the crash guard adds no failure document once bytes may be out.
 _stdout_claimed = False
 
 
@@ -216,14 +211,21 @@ class _JsonOnly:
     mode: OutputMode = OutputMode.json
 
 
-def emit_json(state: _HasMode, payload: dict) -> None:
-    """Write the one JSON object of a `--json` run to stdout, unless stdout is already taken."""
+def emit_json(state: _HasMode, payload: dict | Callable[[], dict]) -> None:
+    """Write the one JSON object of a `--json` run, unless stdout is taken. A callable is built
+    again when a stop came before the first byte."""
     if state.mode is OutputMode.json and not stdout_written_by_name():
         global _stdout_claimed
-        text = _json.dumps(payload, default=json_cell) + "\n"  # raises before stdout is touched
-        _stdout_claimed = True
-        sys.stdout.write(text)
-        sys.stdout.flush()
+        with stop_signals.writing_document():
+            while True:  # at most twice: a first stop arrives once
+                seen = stop_signals.received()
+                built = payload() if callable(payload) else payload
+                text = _json.dumps(built, default=json_cell) + "\n"  # raises before any byte
+                if stop_signals.received() == seen:
+                    break
+            _stdout_claimed = True
+            sys.stdout.write(text)
+            sys.stdout.flush()
 
 
 JsonValue: TypeAlias = "None | bool | int | float | str | list[JsonValue] | dict[str, JsonValue]"
@@ -260,11 +262,10 @@ def emit_crash_text(
     hint: SafeText | FallbackText,
     traceback_note: SafeText | FallbackText | None = None,
 ) -> None:
-    """Write a crash's human lines to stderr as plain text, with no Rich.
-
-    Rich turns a closed stderr into `SystemExit(1)`, which would replace the crash exit code.
-    A write that fails raises `OSError`; the caller drops it. `traceback_note` is given only for
-    `--verbose`: the note, then the active exception's traceback (call from an `except` block).
+    """Write a crash's human lines to stderr as plain text, with no Rich: Rich turns a closed
+    stderr into `SystemExit(1)`, which would replace the crash exit code. A write that fails
+    raises `OSError`; the caller drops it. `traceback_note` is for `--verbose` only: the note,
+    then the active exception's traceback (call from an `except` block).
     """
     site = "ui.emit_crash_text"
     shown = render(checked_for_sink(message, site=site))
@@ -368,7 +369,6 @@ def _is_engine_run_result(document: object) -> bool:
 
 def verified_payload(document: object, payload: Mapping[str, Any]) -> VerifiedPayload:
     """Mint the inner payload of a run from the engine's run result and its guarded projection.
-
     `document` must be the engine model (a plain mapping is refused); `payload` is its
     projection after the CLI's own value-free guard. Only the run-result builder calls this."""
     if not _is_engine_run_result(document):
@@ -566,14 +566,14 @@ def emit_json_document(state: OutputState, doc: object, *, indent: int | None) -
     """Write one raw JSON document to stdout in default mode.
 
     This is the document a user pipes to a file (`decoy schema`, `decoy scan --output -`), not
-    the `--json` envelope. In `--json` mode stdout belongs to the envelope and in `--quiet`
-    mode to nothing, so a call there is a bug in the caller, not a case to ignore. The message
-    names no part of the document.
+    the `--json` envelope. A call in `--json` or `--quiet` mode is a bug in the caller, not a
+    case to ignore. The message names no part of the document.
     """
     if state.mode is not OutputMode.default:
         raise ValueError("emit_json_document writes only in default output mode.")
-    sys.stdout.write(_json.dumps(doc, indent=indent) + "\n")
-    sys.stdout.flush()
+    with stop_signals.writing_document():
+        sys.stdout.write(_json.dumps(doc, indent=indent) + "\n")
+        sys.stdout.flush()
 
 
 # The engine logger whose records name the detectors that ran (SCAN-ML plan 4.8).

@@ -408,19 +408,17 @@ def publish_local_targets(
 ) -> None:
     """Publish every target in order, or none: on any failure the old files come back.
 
-    All targets sit in one folder, which this holds locked until it is done. Every file is
-    staged and fsynced before the first replace. A file that already exists keeps a hard-link
-    backup (the old inode, so its bytes and mode return exactly). If a replace fails, the
-    published files are restored or removed and `AtomicWriteError` is raised; so are they on
-    any other exception, `KeyboardInterrupt` included, which then propagates. A restore that
-    fails keeps its backup and raises `ATOMIC_ROLLBACK_INCOMPLETE` instead, as does a backup
-    that cannot be removed after the publish. A `CREATE_ONCE` target that exists once the lock
-    is held is refused before anything changes. Lock, backup or staging failures also refuse
-    before the first replace. `check`, when given, receives the staged temp paths (in target
-    order) once everything is staged and before the first replace; whatever it raises
-    propagates and nothing has changed. The directory sync after the last replace can fail
-    with `ATOMIC_SYNC_FAILED`: the new files are then in place. `claim_dir` is where a host with
-    no folder lock keeps its claim file (see `_external_claim`).
+    All targets sit in one folder, held locked until it is done. Every file is staged and
+    fsynced before the first replace; an existing one keeps a hard-link backup (the old inode,
+    so bytes and mode return exactly). A failed replace, or any other exception
+    (`KeyboardInterrupt` included, which propagates), restores or removes what was published. A
+    restore that fails keeps its backup and raises `ATOMIC_ROLLBACK_INCOMPLETE`, as does a
+    backup that cannot be removed after the publish. A `CREATE_ONCE` target that exists once
+    locked, and any lock, backup or staging failure, refuses before anything changes. `check`,
+    when given, gets the staged temp paths (in target order) before the first replace; what it
+    raises propagates with nothing changed. A failed directory sync after the last replace is
+    `ATOMIC_SYNC_FAILED`: the new files are in place. `claim_dir` is where a host with no
+    folder lock keeps its claim file (see `_external_claim`).
     """
     if not targets:
         raise AtomicWriteError(ATOMIC_BATCH_INVALID)
@@ -435,7 +433,7 @@ def publish_local_targets(
             _atomic._stage_bytes(real, t.data, t.private, staged)
 
     modes, privates = [t.mode for t in targets], [t.private for t in targets]
-    kept = _run(reals, modes, privates, stage, check, None, claim_dir, BatchOutcome())
+    kept = _run(reals, modes, privates, stage, check, None, claim_dir, BatchOutcome(), lambda: None)
     if kept:
         raise AtomicWriteError(ATOMIC_ROLLBACK_INCOMPLETE, kept=tuple(Path(k).name for k in kept))
 
@@ -444,6 +442,7 @@ def publish_staged(
     targets: Sequence[StagedTarget],
     *,
     journal: BatchJournal | None,
+    placing: Callable[[], None] = lambda: None,
     check: Callable[[list[Path]], None] | None = None,
     claim_dir: Path | None = None,
     outcome: BatchOutcome | None = None,
@@ -480,7 +479,7 @@ def publish_staged(
 
         modes, privates = [t.mode for t in targets], [t.private for t in targets]
         paths = [t.path for t in targets]
-        if _run(paths, modes, privates, stage, check, journal, claim_dir, outcome):
+        if _run(paths, modes, privates, stage, check, journal, claim_dir, outcome, placing):
             outcome.cleanup_failed = True
     finally:
         for target in targets:
@@ -554,6 +553,7 @@ def _run(
     journal: BatchJournal | None,
     claim_dir: Path | None,
     outcome: BatchOutcome,
+    placing: Callable[[], None],
 ) -> list[str]:
     """The one locked publish, shared by both entries: see `publish_local_targets`.
 
@@ -595,9 +595,9 @@ def _run(
                 if journal is not None:
                     began = True  # set first: a begin that fails after its rename leaves a file
                     _before_commit(journal.begin, planned)
+                placing()  # before the first replacement: it may not be undone for good
                 for mode, entry, record in zip(modes, ledger, planned, strict=True):
-                    # Marked before the replace: an interrupt that lands just after it must
-                    # still find this target in the rollback.
+                    # Marked first: an interrupt just after the replace must still be rolled back.
                     entry.stage = _atomic._Stage.REPLACED
                     if not _atomic._publish(str(record.stage), entry.real, record.bits, mode):
                         entry.stage = _atomic._Stage.LINKED  # refused with nothing replaced
@@ -623,8 +623,7 @@ def _run(
                             with contextlib.suppress(OSError, AtomicWriteError):
                                 journal.retire()  # type: ignore[union-attr]
                 except BaseException as second:
-                    # A second interrupt: the first fault's text can name a path, so it is
-                    # not chained onto the one that propagates.
+                    # A second interrupt: the first fault can name a path, so it is not chained.
                     second.__context__ = None
                     raise
                 if stuck or left:
