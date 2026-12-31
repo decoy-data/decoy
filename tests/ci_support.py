@@ -77,6 +77,10 @@ def git(
 def make_repo(root: Path) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     git(root, "init", "-q", "-b", "main")
+    # A commit can start Git's housekeeping in the background. It adds and removes files in `.git`
+    # while a test copies or deletes the repository.
+    git(root, "config", "maintenance.auto", "false")
+    git(root, "config", "gc.auto", "0")
     git(root, "config", "user.email", "ci@example.invalid")
     git(root, "config", "user.name", "ci")
     git(root, "config", "commit.gpgsign", "false")
