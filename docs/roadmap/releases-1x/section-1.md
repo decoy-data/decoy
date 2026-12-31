@@ -61,8 +61,8 @@ KEYED-ID-NATIVE, WHOLE-COLUMN-KERNELS, TOKENIZE-BATCH,
 NESTED-JSON-NATIVE, LARGE-STRING-DISPATCH, ARROW-MOVE and EXPR-ENGINE ([mask](../groups/mask.md));
 GEN-VECTOR-DRAWS, GEN-EXPR-ENGINE and GEN-PER-COLUMN-REST ([generate](../groups/generate.md)). The plans
 decide which rows each takes. Until then these rows keep the release "1.x". WHOLE-COLUMN-PREPASS
-([run](../groups/run.md)) is also speed work, but it keeps its own slot: a fix release (decided
-2026-11-23).
+([run](../groups/run.md)) is also speed work, but it keeps its own slot: 0.1.2
+(decided 2026-12-31).
 
 The rule for every speed release (changed 2026-12-26): one release gives the same output for the same
 input, seed and secret, on every route. Until 1.0 a row may change the output bytes against the release
@@ -75,6 +75,8 @@ storage, and need a failed run to restart without redoing finished tables.
 
 | Row or item | Group | What is left | Slices |
 |---|---|---|---|
+| Memory work: DECIMAL-CHUNKED, CALC-CHUNKED | [run](../groups/run.md) | decimal, currency and calculated columns in chunks (decided 2026-12-31) | not sized |
+| Memory work: linked tables | [run](../groups/run.md) | OOC-DATE-BUCKET, OOC-COLUMN-FALLBACK, OOC-SELF-REF, OOC-FROM-PARENT and the row-error channel of OOC-QUARANTINE, so linked jobs with shifted dates, `fpe` keys or a table that points to itself run on disk (decided 2026-12-31) | not sized |
 | 64 CLI-CLOUD | [connect](../groups/connect.md) | EC2b to EC5, REL-C, CC1 to CC5 | about 9 |
 | 85 F23 resume, CLI half | [run](../groups/run.md) | R2 to R5 (RE1 and R1 are merged) | 4 |
 | SEAM-REASONS | [run](../groups/run.md) | not planned; PER-COLUMN-ROUTING moved to 0.1.0 and the first decline reason ships inside 0.1.0 row ROUTE-LABEL-TRUTH (decided 2026-11-22) | about 2 |

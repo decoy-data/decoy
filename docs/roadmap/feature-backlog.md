@@ -115,7 +115,7 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 - [81] F16 policy selectors: see the row in [groups/mask.md](groups/mask.md) (planned for 1.9) {imp: M, size: L, wave: 3}
 - [TOKEN-VAULT-MAC] Token vault integrity and encryption: see the row in [groups/mask.md](groups/mask.md) (planned for 0.1.2) {imp: M, size: M, wave: 2}
 - [CLIENT-KEYS] One mask key per client: see the row in [groups/mask.md](groups/mask.md) (planned for 0.1.2) {imp: M, size: M, wave: 2, needs: PIPE-PARAMS, 83, 79b}
-- [VAULT-STREAM] Reversible vault on large runs: `--vault` on chunked, out-of-core and sink runs through a staged two-step publish (planned for 0.1.4) (sources: groups/mask.md#candidates; releases-1x/section-2.md#0.1.4) {imp: M, size: L, wave: 2}
+- [VAULT-STREAM] Reversible vault on large runs: `--vault` on chunked, out-of-core and sink runs through a staged two-step publish (planned for 0.1.3) (sources: groups/mask.md#candidates; releases-1x/section-2.md#0.1.4) {imp: M, size: L, wave: 2}
 - [TOKENIZE-CHUNKED] Tokenize on chunked routes: run `decoy tokenize` on tables too large for memory (planned for 0.1.4) (sources: groups/mask.md#candidates; releases-1x/section-2.md#0.1.4) {imp: M, size: M, wave: 2, needs: VAULT-STREAM}
 - [FB-013] De-tokenize: let permitted users map a token back to the original, after an auth-model decision (sources: groups/mask.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#1) {imp: M, size: L, wave: 3}
 - [FB-014] Cross-job joinable masking: an explicit join-group option so separate jobs mask the same value the same way (sources: groups/mask.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#3) {imp: M, size: M, wave: 3}
@@ -220,7 +220,7 @@ Until 1.0 the output may change, and the changelog names the change (decided 202
 
 - [RUST-DATE-TEXT] Rust date and text paths: see the row in [groups/mask.md](groups/mask.md) (planned for 0.1.1) {imp: H, size: L, wave: 1}
 - [CHUNK-PARALLEL] Parallel chunks: see the row in [groups/run.md](groups/run.md) (planned for 0.1.1) {imp: H, size: L, wave: 1}
-- [WHOLE-COLUMN-PREPASS] Two-pass chunked lane: see the row in [groups/run.md](groups/run.md) (planned for a fix release) {imp: M, size: M, wave: 1}
+- [WHOLE-COLUMN-PREPASS] Two-pass chunked lane: see the row in [groups/run.md](groups/run.md) (planned for 0.1.2) {imp: M, size: M, wave: 1}
 - [FK-CHUNKED-HASH-CHILD] Native hash child on the chunked FK lane: see the row in [groups/run.md](groups/run.md) {imp: H, size: M, wave: 1}
 - [FK-CHUNKED-NATIVE] Native non-key columns on the chunked FK lane: see the row in [groups/run.md](groups/run.md) {imp: H, size: L, wave: 1, needs: FK-CHUNKED-HASH-CHILD}
 - [FF-NATIVE-SEAM] Native seam on the full-frame route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 1}
@@ -261,7 +261,7 @@ Until 1.0 the output may change, and the changelog names the change (decided 202
 - [GEN-ONE-DRAW] One draw per kind: one shared draw path per generate kind, so speed-ups are built once (sources: ../ROADMAP.md#generation speed program) {imp: H, size: M, wave: 1}
 - [GEN-ARROW-HANDOFF] Arrow handoff in generation: key readers and provider streams hand over Arrow arrays directly (sources: ../ROADMAP.md#generation speed program) {imp: M, size: M, wave: 1, needs: GEN-ONE-DRAW}
 - [GEN-ROW-PARALLEL] Worker processes for per-row Faker, built only if a spike shows at least 3x on eight workers (sources: ../ROADMAP.md#generation speed program) {imp: M, size: L, wave: 2, needs: GEN-ONE-DRAW}
-- [GEN-UNIQUE-STREAM] Unique columns on the core generation route (sources: ../ROADMAP.md#generation speed program) {imp: M, size: M, wave: 2, needs: GEN-ONE-DRAW}
+- [GEN-UNIQUE-STREAM] Unique columns on the core generation route (sources: ../ROADMAP.md#generation speed program) (planned for 0.1.5) {imp: M, size: M, wave: 2, needs: GEN-ONE-DRAW}
 - [GEN-COMPOSITE-STREAM] Composite provider groups on the core generation route (sources: ../ROADMAP.md#generation speed program) {imp: M, size: M, wave: 2, needs: GEN-ONE-DRAW}
 - [GEN-POOL-WIDEN] Wider Faker pools and pooled `address_full`, only for configs that set the behavior version (sources: ../ROADMAP.md#generation speed program) {imp: L, size: S, wave: 2, needs: BEHAVIOR-VERSION}
 - [GEN-POOL-CACHE] Faker pool cache: cache the pool build, only if a bench shows the build matters (sources: ../ROADMAP.md#generation speed program) {imp: L, size: S, wave: 3}
