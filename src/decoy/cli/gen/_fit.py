@@ -114,12 +114,17 @@ def _named_refusal(exc: BaseException) -> str | None:
 
 
 def _is_parquet(source: object) -> bool:
-    """Whether the file starts with the Parquet magic bytes, whatever its name is."""
-    try:
-        with Path(cast("str | os.PathLike[str]", source)).open("rb") as handle:
-            return handle.read(4) == b"PAR1"
-    except OSError:
+    """Whether the file's Parquet metadata can be read, whatever its name is."""
+    from decoy.cli._sources import parquet_schema
+
+    path = Path(cast("str | os.PathLike[str]", source))
+    if not path.is_file():
         return False
+    try:
+        parquet_schema(path)
+    except (OSError, ValueError, NotImplementedError):
+        return False
+    return True
 
 
 def _parquet_text() -> SafeText:

@@ -29,8 +29,9 @@ def fit_warning_records(
     if len(columns) == 1 and (found := separator_in(next(iter(columns)))):
         held, others, _ = found
         message = (
-            f"the one column name holds {held}, so the file may be separated by {others}. "
-            "`decoy fit` reads a comma-separated file: save it with commas and fit again."
+            f"the one column name holds {held}. If you expected several columns, the file may "
+            f"be separated by {others}: `decoy fit` reads a comma-separated file, so save it "
+            "with commas and fit again."
         )
         records.append(warning_record("fit_header_separator", message=message))
     for name in dict.fromkeys(name for pair in joint_pairs or () for name in pair):

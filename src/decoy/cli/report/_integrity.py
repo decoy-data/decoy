@@ -25,6 +25,7 @@ from decoy.cli.io import (
     refuse_output_on_input,
     report_dest,
     resolve_pipeline,
+    same_path,
 )
 from decoy.cli.report._identity import source_identity_findings
 from decoy.cli.report._rows import lost_rows_line, not_compared_columns, note_rows
@@ -98,8 +99,14 @@ def _warn_source_mismatch(
     declared = ((config.get("sources") or {}).get(table) or {}).get("path")
     if not declared:
         return
-    read_from = resolved_source_config(config, config_path.parent)["sources"][table]["path"]
-    if Path(read_from).resolve() != source.resolve():
+    # Only this table's path: another declaration cannot change or stop the report.
+    one = {"sources": {table: {"type": config["sources"][table].get("type"), "path": declared}}}
+    try:
+        read_from = resolved_source_config(one, config_path.parent)["sources"][table]["path"]
+        same = same_path(Path(read_from), source)
+    except (OSError, RuntimeError, ValueError):
+        same = False
+    if not same:
         state.err_console.print(
             hint("warning:"),
             render(source_mismatch_text(str(source), str(declared))),

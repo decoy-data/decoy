@@ -20,6 +20,7 @@ def folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (tmp_path / "pipes").mkdir()
     for name in ("data/t.csv", "data/other.csv", "out.csv"):
         (tmp_path / name).write_text("a\nqamark1\n", encoding="utf-8")
+    (tmp_path / "out.csv").write_text("a\nREDACTED\n", encoding="utf-8")
     source = {"type": "file", "format": "csv", "has_header": True, "path": "../data/t.csv"}
     config = {
         "version": 2,
