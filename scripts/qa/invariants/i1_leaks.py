@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import datetime
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Set
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -102,8 +102,44 @@ def erased_cells(table: str, rules: Mapping[str, Rule], source: Rows, output: Ro
         for column, rule in rules.items()
         if rule.strategy != "passthrough"
         for i, (before, after) in enumerate(zip(source, output, strict=True))
-        if before[column] is not None and after[column] is None
+        if before[column] is not None and not str(after[column] or "").strip()
     ]
+
+
+def changed_cells(table: str, rules: Mapping[str, Rule], source: Rows, output: Rows) -> list[str]:
+    """Kept cells that are not what the source holds, as `table/column/row`. The type of a column
+    stays the same when one of its values is changed, so only the cells can show it."""
+    return [
+        f"{table}/{column}/{i}"
+        for column, rule in rules.items()
+        if rule.strategy == "passthrough"
+        for i, (before, after) in enumerate(zip(source, output, strict=True))
+        if before[column] != after[column]
+    ]
+
+
+def _distinct(rule: Rule) -> bool:
+    """A column whose originals are no legitimate output of another: keys, ids, numbers that
+    identify, and names that no faker can draw. Dates are shared values."""
+    return rule.strategy in EXACT | {"fpe"} or (rule.strategy in MARKER_ONLY and rule.marked)
+
+
+def originals(
+    rules: Mapping[str, Mapping[str, Rule]], source: Mapping[str, Rows]
+) -> frozenset[str]:
+    """The source values that no replaced cell of any column may hold, without case."""
+    return frozenset(
+        _folded(row[column])
+        for table, columns in rules.items()
+        for column, rule in columns.items()
+        if _distinct(rule)
+        for row in source[table]
+        if row[column] is not None
+    )
+
+
+def _folded(value: object) -> str:
+    return canonical(value).casefold()
 
 
 def _needs(table: str, column: str, rule: Rule, source: Rows) -> None:
@@ -133,11 +169,13 @@ def check_cells(
     *,
     unmask_run: bool = False,
     surface: str = "output-data-files",
+    forbidden: Set[str] = frozenset(),
 ) -> list[Violation]:
     """Check each ruled column of an output table against the same-position source rows.
 
     `unmask_run` is the documented case of `unmask` or `detokenize` output when the run holds the
-    vault file and the mask secret: originals are expected there.
+    vault file and the mask secret: originals are expected there. `forbidden` holds the originals
+    of every column of the run (`originals`), for a value written to the wrong column.
     """
     if unmask_run:
         return []
@@ -150,13 +188,16 @@ def check_cells(
         _needs(table, column, rule, source)
         before = [r.get(column) for r in source]
         after = [r.get(column) for r in output]
-        domain = {canonical(v) for v in before if v is not None}
+        folds = rule.strategy in EXACT | MARKER_ONLY  # letter case hides no original there
+        domain = {_folded(v) if folds else canonical(v) for v in before if v is not None}
         if rule.strategy in MARKER_ONLY and not (rule.pool or rule.marked):
             domain = {c for c in domain if has_fragment(c, MARKER)}
         allowed = {canonical(a) for a in rule.allowed}
         mapping: dict[str, str] = {}
         for i, (src, out) in enumerate(zip(before, after)):
             kind = _violation(rule, src, out, domain, allowed, mapping, i)
+            if not kind and folds and not rule.pool and out is not None and _distinct(rule):
+                kind = "original" if _folded(out) in forbidden else ""
             if kind:
                 found.append(Violation("I1", surface, f"{table}/{column}/{i}", kind))
         if _swap_checked(rule) and _is_shuffle(before, after):
@@ -225,7 +266,8 @@ def _violation(
         if out is None or out not in allowed:
             return "not-allowed"
         return "" if mapping.setdefault(canonical(before), out) == out else "nondeterministic"
-    if after is not None and canonical(after) == canonical(before):
+    form = _folded if rule.strategy in EXACT | MARKER_ONLY else canonical
+    if after is not None and form(after) == form(before):
         return "same-row"
     if rule.strategy == "date_shift":
         was, now = _day(before), _day(after)
@@ -238,7 +280,7 @@ def _violation(
         rule.strategy in EXACT | MARKER_ONLY
         and not rule.pool
         and after is not None
-        and canonical(after) in domain
+        and _folded(after) in domain
     ):
         return "exact-cell"
     return ""

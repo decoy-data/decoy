@@ -2,7 +2,9 @@
 
 The rules come from the job's own pipeline. A mask run is read against the tier it masked: I1 on
 the cells and on the text the run left (its captured output and library records), I2, I4 and I5.
-A generated run has no source: I2, I4 and I5 against the pipeline.
+A generated run has no source: I2, I4 and I5 against the pipeline. The text a run left is searched
+by the policy of the captured streams (`_watch.py`), and the row counts it reported are held against
+the rows in its files.
 
 Each check says how much it read and counts what it found by table, column and a fixed word, so
 the record holds no value. A check that read nothing is a finding.
@@ -12,9 +14,10 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import re
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -27,13 +30,14 @@ from scripts.qa.invariants import (
     i2_foreign_keys,
     i4_rows,
     i5_schema,
-    i7_errors,
     with_nulls,
 )
 from scripts.qa.matrix.checks import read_csv, read_parquet
-from scripts.qa.sweep import NothingRead
+from scripts.qa.prodsim import _watch
+from scripts.qa.sweep import RefusalSet
 
-# The library records of a run, by kind, and the surface the sweep reads each as.
+# The library records that a run owes, by kind, and the surface each is reported as. The isolation
+# check pairs the same kinds (`_isolation.py`).
 RECORD_SURFACES = {"evidence": "evidence-manifests", "run-result": "run-result-files"}
 _NOTHING = "read-nothing"
 
@@ -42,6 +46,8 @@ _NOTHING = "read-nothing"
 class Table:
     columns: list[str]
     rows: Rows
+    # The field types a Parquet file states. A CSV file states none.
+    types: list[tuple[str, str]] | None = None
 
 
 def kind_of(values: Sequence[object]) -> str:
@@ -61,7 +67,9 @@ def read_table(path: Path) -> Table:
     """One CSV or Parquet file, with the column names that a table with no rows has too."""
     blob = path.read_bytes()
     if path.suffix == ".parquet":
-        return Table(pq.read_schema(io.BytesIO(blob)).names, with_nulls(read_parquet(blob)))
+        schema = pq.read_schema(io.BytesIO(blob))
+        types = [(field.name, str(field.type)) for field in schema]
+        return Table(schema.names, with_nulls(read_parquet(blob)), types)
     head = next(csv.reader(io.StringIO(blob.decode("utf-8-sig"), newline="")), [])
     return Table(head, with_nulls(read_csv(blob)))
 
@@ -95,48 +103,51 @@ def _kinds(table: Table) -> list[tuple[str, str]]:
     return [(c, kind_of([row[c] for row in table.rows])) for c in table.columns]
 
 
+def _read_all(folder: Path, files: Mapping[str, str], tables: Iterable[str]) -> dict[str, Table]:
+    return {table: read_table(folder / files[table]) for table in tables}
+
+
+def _rules(config: Mapping[str, Any]) -> dict[str, dict[str, i1_leaks.Rule]]:
+    return {
+        t["name"]: {c["name"]: i1_leaks.rule_of(c) for c in t["columns"]} for t in config["tables"]
+    }
+
+
+def _declared(config: Mapping[str, Any], tier: Path) -> dict[str, Table]:
+    """The source of each table: the file its pipeline declares, which must be one of the tier."""
+    found = {}
+    for table in config["tables"]:
+        path = (tier / config["sources"][table["name"]]["path"]).resolve()
+        if not path.is_relative_to(tier.resolve()):
+            raise ValueError("a source outside the tier")
+        found[table["name"]] = read_table(path)
+    return found
+
+
 def _cells(
     rules: Mapping[str, Mapping[str, i1_leaks.Rule]],
     source: Mapping[str, Table],
     output: Mapping[str, Table],
-) -> _Check:
-    check = _Check()
+) -> dict[str, Any]:
+    check, unread = _Check(), []
+    forbidden = i1_leaks.originals(rules, {name: table.rows for name, table in source.items()})
     for table, columns in rules.items():
         before, after = source[table].rows, output[table].rows
-        replaced = [c for c, rule in columns.items() if rule.strategy != "passthrough"]
-        check.read += sum(row[c] is not None for row in before for c in replaced)
-        for violation in i1_leaks.check_cells(table, columns, before, after):
+        for column in columns:
+            cells = sum(row[column] is not None for row in before)
+            check.read += cells
+            if not cells:  # a column the tier leaves empty: said, not failed
+                unread.append(f"{table}/{column}")
+        for violation in i1_leaks.check_cells(table, columns, before, after, forbidden=forbidden):
             check.add(violation.coordinate, violation.kind)
         if len(before) == len(after):
-            for coordinate in i1_leaks.erased_cells(table, columns, before, after):
-                check.add(coordinate, "erased")
-    return check
-
-
-def _texts(
-    rules: Mapping[str, Mapping[str, i1_leaks.Rule]],
-    source: Mapping[str, Table],
-    texts: Mapping[str, str],
-) -> _Check:
-    check = _Check()
-    values = {
-        row[column]
-        for table, columns in rules.items()
-        for column, rule in columns.items()
-        if rule.strategy != "passthrough"
-        for row in source[table].rows
-    } - {None}
-    # A run that left no record has not been read: its absence must not count as clean.
-    if not set(RECORD_SURFACES.values()) <= {name for name, text in texts.items() if text}:
-        return check
-    try:
-        found = i7_errors.check_text(texts, [], None, values)
-    except NothingRead:
-        return check
-    check.read = len(values)
-    for violation in found:
-        check.found[f"{violation.surface}/source-value"] += 1
-    return check
+            for kind, cells_of in (
+                ("erased", i1_leaks.erased_cells),
+                ("changed", i1_leaks.changed_cells),
+            ):
+                for coordinate in cells_of(table, columns, before, after):
+                    check.add(coordinate, kind)
+    return {**check.record(), "unread": unread}
 
 
 def _mask_keys(
@@ -154,7 +165,10 @@ def _mask_keys(
         for child in relationship["children"]:
             table, columns = child["table"], child["columns"]
             was, now = source[table].rows, output[table].rows
-            check.read += sum(all(row[c] is not None for c in columns) for row in was)
+            keyed = sum(all(row[c] is not None for c in columns) for row in was)
+            check.read += keyed
+            if not keyed:
+                check.found[f"{table}/{'+'.join(columns)}/{_NOTHING}"] += 1
             policy = relationship["orphan_policy"]
             for violation in i2_foreign_keys.check_fk(
                 policy, table, before, was, after, now, key, columns
@@ -166,16 +180,22 @@ def _mask_keys(
     return check
 
 
+def _types(check: _Check, table: str, want: Sequence[tuple[str, str]], have: Table) -> None:
+    """A Parquet file says what each field is, which its printed values do not."""
+    if have.types is None:
+        return
+    check.read += len(have.types)
+    for violation in i5_schema.check_schema(table, want, have.types):
+        check.add(violation.coordinate, "file-" + violation.kind)
+
+
 def _mask(
     config: Mapping[str, Any],
     source: Mapping[str, Table],
     output: Mapping[str, Table],
     reported: Mapping[str, Any],
-    texts: Mapping[str, str],
 ) -> Checks:
-    rules = {
-        t["name"]: {c["name"]: i1_leaks.rule_of(c) for c in t["columns"]} for t in config["tables"]
-    }
+    rules = _rules(config)
     rows, schema = _Check(), _Check()
     for table in rules:
         was, now = source[table], output[table]
@@ -183,20 +203,40 @@ def _mask(
         rows.read += len(was.rows)
         for violation in i4_rows.check_mask(table, len(was.rows), len(now.rows), 0, errors):
             rows.add(violation.coordinate, violation.kind)
-        if reported[table]["rows_out"] != len(now.rows):
-            rows.add(f"{table}/-/-", "reported-count")
         schema.read += len(was.columns)
         for violation in i5_schema.check_schema(table, _kinds(was), _kinds(now)):
             schema.add(violation.coordinate, violation.kind)
-    checks = {"i1": _cells(rules, source, output), "i1-text": _texts(rules, source, texts)}
+        # Every column of a CSV source is text, and a mask run keeps it text.
+        _types(schema, table, [(name, "string") for name in was.columns], now)
+    checks = {"i1": _cells(rules, source, output)}
     if config.get("relationships"):
-        checks["i2"] = _mask_keys(config, source, output)
-    checks |= {"i4": rows, "i5": schema}
-    return {name: check.record() for name, check in checks.items()}
+        checks["i2"] = _mask_keys(config, source, output).record()
+    return checks | {"i4": rows.record(), "i5": schema.record()}
+
+
+def _field_type(column: Mapping[str, Any]) -> str:
+    """The Parquet type of a generated column, as the pipeline asks for it."""
+    declared = re.fullmatch(r"decimal\((\d+)\)", str(column.get("output_type", "")))
+    return f"decimal128(38, {declared[1]})" if declared else "string"
+
+
+def _unique_keys(config: Mapping[str, Any]) -> set[tuple[str, str]]:
+    """Every column the pipeline declares unique, and every column that a reference names."""
+    columns = [(t["name"], c) for t in config["tables"] for c in t["generate_columns"]]
+    return {(table, c["name"]) for table, c in columns if c.get("unique")} | {
+        (c["reference_table"], c["reference_column"])
+        for _table, c in columns
+        if c["type"] == "reference"
+    }
 
 
 def _generated(config: Mapping[str, Any], output: Mapping[str, Table]) -> Checks:
     keys, rows, schema = _Check(), _Check(), _Check()
+    unique = _unique_keys(config)
+    for table, name in sorted(unique):
+        keys.read += len(output[table].rows)
+        for i in i2_foreign_keys.unkeyed(output[table].rows, [name]):
+            keys.add(f"{table}/{name}/{i}", "parent-key")
     for spec in config["tables"]:
         table, columns = spec["name"], spec["generate_columns"]
         have = output[table]
@@ -207,12 +247,16 @@ def _generated(config: Mapping[str, Any], output: Mapping[str, Table]) -> Checks
         schema.read += len(want)
         for violation in i5_schema.check_schema(table, want, _kinds(have)):
             schema.add(violation.coordinate, violation.kind)
+        _types(schema, table, [(c["name"], _field_type(c)) for c in columns], have)
         for column in columns:
             if column["type"] != "reference":
                 continue
             name, key = column["name"], column["reference_column"]
             parents = output[column["reference_table"]].rows
-            keys.read += sum(row[name] is not None for row in have.rows)
+            filled = sum(row[name] is not None for row in have.rows)
+            keys.read += filled
+            if not filled:
+                keys.found[f"{table}/{name}/{_NOTHING}"] += 1
             for i, row in enumerate(have.rows):
                 if row[name] is None:  # an empty key joins nothing and would pass `check_fk`
                     keys.add(f"{table}/{name}/{i}", "empty")
@@ -221,38 +265,104 @@ def _generated(config: Mapping[str, Any], output: Mapping[str, Table]) -> Checks
             ):
                 keys.add(violation.coordinate, violation.kind)
     checks = {"i4": rows, "i5": schema}
-    if any(c["type"] == "reference" for t in config["tables"] for c in t["generate_columns"]):
+    if unique:
         checks = {"i2": keys} | checks
     return {name: check.record() for name, check in checks.items()}
 
 
-def _read_all(folder: Path, files: Mapping[str, str], tables: Iterable[str]) -> dict[str, Table]:
-    return {table: read_table(folder / files[table]) for table in tables}
+def _config(pipeline: Path) -> dict[str, Any]:
+    return yaml.safe_load(pipeline.read_text(encoding="utf-8"))
+
+
+def _unreadable(error: Exception) -> Checks:
+    """A file or a result that cannot be read is one finding, named by the type of the error."""
+    return {"files": {"read": 0, "found": {type(error).__name__: 1}}}
+
+
+_UNREADABLE = (OSError, ValueError, KeyError, TypeError, csv.Error)
 
 
 def check(
     pipeline: Path,
     mode: str,
     files: Mapping[str, str],
-    source: Path,
+    tier: Path,
     folder: Path,
     envelope: object,
-    texts: Mapping[str, str],
-) -> Checks:
-    """The checks of one run. `files` names each table's file in the run `folder`, `source` holds
-    the tier, and `texts` maps a surface to what the run left as text.
-
-    A file or a result that cannot be read this way is one finding of its own, named by the type
-    of the error only.
-    """
+) -> tuple[Checks, dict[str, int]]:
+    """The checks of one run's files, and the rows counted in each. `files` names each table's file
+    in the run `folder`, and `tier` holds the sources."""
     try:
-        config = yaml.safe_load(pipeline.read_text(encoding="utf-8"))
+        config = _config(pipeline)
         names: Sequence[str] = [t["name"] for t in config["tables"]]
         output = _read_all(folder, files, names)
+        counted = {name: len(table.rows) for name, table in output.items()}
         if mode != "mask":
-            return _generated(config, output)
-        was = _read_all(source, {name: f"{name}.csv" for name in names}, names)
+            return _generated(config, output), counted
         reported = {t["name"]: t for t in envelope["result"]["tables"]}  # type: ignore[index]
-        return _mask(config, was, output, reported, texts)
-    except (OSError, ValueError, KeyError, TypeError, csv.Error) as error:
-        return {"files": {"read": 0, "found": {type(error).__name__: 1}}}
+        return _mask(config, _declared(config, tier), output, reported), counted
+    except _UNREADABLE as error:
+        return _unreadable(error), {}
+
+
+def reported_rows(envelope: object, counted: Mapping[str, int]) -> dict[str, Any]:
+    """The row counts a run reported against the rows counted in its files. A burst run's files are
+    those of the serial run byte for byte, so it is held against the same counts."""
+    check = _Check()
+    try:
+        tables = {t["name"]: t for t in envelope["result"]["tables"]}  # type: ignore[index]
+        for table, rows in counted.items():
+            out, errors = tables[table]["rows_out"], tables[table]["row_errors"]
+            check.read += 1
+            if type(out) is not int or out != rows:
+                check.add(f"{table}/-/-", "reported-rows")
+            if errors is not None and (type(errors) is not int or errors != 0):
+                check.add(f"{table}/-/-", "reported-errors")
+    except (KeyError, TypeError):
+        return {"read": 0, "found": {_NOTHING: 1}}
+    return check.record()
+
+
+def text_check(
+    pipeline: Path,
+    mode: str,
+    tier: Path,
+    records: Sequence[Mapping[object, object]],
+    streams: Mapping[str, str],
+    refusal: Collection[RefusalSet],
+    key: str,
+    limit: int,
+) -> dict[str, Any]:
+    """Search what one run left as text: its captured `streams` and its own library `records`, for
+    the key, every tier's refused values and, for a mask run, the values its pipeline replaces."""
+    check = _Check()
+    try:
+        config = _config(pipeline)
+        sets = [*refusal]
+        if mode == "mask":
+            source = _declared(config, tier)
+            values = {
+                row[column]
+                for table, columns in _rules(config).items()
+                for column, rule in columns.items()
+                if rule.strategy != "passthrough"
+                for row in source[table].rows
+            } - {None}
+            if not values:
+                return check.record()
+            sets.append(RefusalSet.build(values))
+    except _UNREADABLE as error:
+        return {"read": 0, "found": {type(error).__name__: 1}}
+    # A run that left no record has not been read: its absence must not count as clean.
+    if not set(RECORD_SURFACES) <= {str(record.get("kind")) for record in records}:
+        return check.record()
+    texts = [(name, name, text, _watch.COUNT_PATHS) for name, text in streams.items()]
+    for record in records:
+        surface = RECORD_SURFACES.get(str(record.get("kind")), "library-record")
+        texts.append(("stdout", surface, json.dumps(record), _watch.RECORD_COUNT_PATHS))
+    for policy, surface, text, counts in texts:
+        state = _watch.capture_state(policy, text, sets, key, limit, counts)
+        check.read += bool(text)
+        if state != _watch.KEPT:
+            check.found[f"{surface}/{state}"] += 1
+    return check.record()

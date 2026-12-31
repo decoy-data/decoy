@@ -17,6 +17,7 @@ from collections.abc import Sequence
 from scripts.qa.invariants import Rows, Violation
 
 POLICIES = ("fail", "remap", "preserve")
+_NO_PARENT = object()
 
 
 def _key(row: dict[str, object], columns: Sequence[str]) -> tuple[object, ...] | None:
@@ -79,7 +80,8 @@ def wrong_parents(
 ) -> list[int]:
     """Children whose key is not the masked key of their own parent, or not null when the source is.
     A key that names another real parent still joins, so `check_fk` cannot see it. Rows are matched
-    by position."""
+    by position. A child whose source key names no parent has none of its own, which is a finding
+    and never the same as a child with no key."""
     masked = {
         _key(before, parent_cols): _key(after, parent_cols)
         for before, after in zip(source_parents, out_parents, strict=True)
@@ -89,7 +91,7 @@ def wrong_parents(
     return [
         i
         for i, (before, after) in enumerate(children)
-        if _key(after, child_cols) != masked.get(_key(before, child_cols))
+        if _key(after, child_cols) != masked.get(_key(before, child_cols), _NO_PARENT)
     ]
 
 
@@ -102,4 +104,17 @@ def merged_parents(source: Rows, output: Rows, columns: Sequence[str]) -> list[i
         masked, own = _key(after, columns), _key(before, columns)
         if masked is None or owners.setdefault(masked, own) != own:
             found.append(i)
+    return found
+
+
+def unkeyed(rows: Rows, columns: Sequence[str]) -> list[int]:
+    """Rows of a parent whose declared unique key is empty or held by an earlier row. Children
+    that name such a key still join, so `check_fk` cannot see it."""
+    seen: set[object] = set()
+    found = []
+    for i, row in enumerate(rows):
+        key = _key(row, columns)
+        if key is None or key in seen:
+            found.append(i)
+        seen.add(key)
     return found

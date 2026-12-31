@@ -2,26 +2,38 @@
 
 from __future__ import annotations
 
+import decimal
 import json
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
-from scripts.qa.prodsim import _outputs
-from tests.unit.qa.prodsim._stub import SOURCE_VALUE, failed, results, start
+from scripts.qa.prodsim import _isolation, _outputs
+from scripts.qa.sweep import RefusalSet
+from tests.unit.qa.prodsim._stub import (
+    SOURCE_VALUE,
+    failed,
+    failed_jobs,
+    results,
+    start,
+)
 
 FILES = {"patients": "patients.csv", "visits": "visits.parquet"}
+PATIENT_COLUMNS = [
+    {"name": "Id", "strategy": "hash"},
+    {"name": "LAST", "strategy": "faker", "provider": "person_last_name"},
+    {"name": "CITY", "strategy": "passthrough"},
+]
+VISIT_COLUMNS = [
+    {"name": "PATIENT", "strategy": "hash"},
+    {"name": "NOTE", "strategy": "passthrough"},
+]
 MASK: dict[str, Any] = {
+    "sources": {"patients": {"path": "./patients.csv"}, "visits": {"path": "./visits.csv"}},
     "tables": [
-        {"name": "patients", "columns": [{"name": "Id", "strategy": "hash"}]},
-        {
-            "name": "visits",
-            "columns": [
-                {"name": "PATIENT", "strategy": "hash"},
-                {"name": "NOTE", "strategy": "passthrough"},
-            ],
-        },
+        {"name": "patients", "columns": PATIENT_COLUMNS},
+        {"name": "visits", "columns": VISIT_COLUMNS},
     ],
     "relationships": [
         {
@@ -31,15 +43,20 @@ MASK: dict[str, Any] = {
         }
     ],
 }
-SOURCE = {"patients": [{"Id": "p-one"}, {"Id": "p-two"}]}
-SOURCE["visits"] = [{"PATIENT": "p-one", "NOTE": "a"}, {"PATIENT": "p-two", "NOTE": "b"}]
-MASKED = {"patients": [{"Id": "m-one"}, {"Id": "m-two"}]}
-MASKED["visits"] = [{"PATIENT": "m-one", "NOTE": "a"}, {"PATIENT": "m-two", "NOTE": "b"}]
-EMPTY_KEYS = {
-    "patients": [{"Id": "", "X": "a"}, {"Id": "", "X": "b"}],
-    "visits": [{"PATIENT": "", "NOTE": "a"}, {"PATIENT": "", "NOTE": "b"}],
-}
-TEXTS = {surface: "done" for surface in _outputs.RECORD_SURFACES.values()}
+
+
+def people(*rows: tuple[str, str, str]) -> list[dict[str, str]]:
+    return [{"Id": ident, "LAST": last, "CITY": city} for ident, last, city in rows]
+
+
+def visits(*patients: str, column: str = "PATIENT", notes: str = "ab") -> dict[str, Any]:
+    return {"visits": [{column: p, "NOTE": n} for p, n in zip(patients, notes, strict=False)]}
+
+
+SOURCE = {"patients": people(("p-one", "Ash1", "Lyn"), ("p-two", "Elm2", "Ayer"))}
+SOURCE |= visits("p-one", "p-two")
+MASKED = {"patients": people(("m-one", "Oak", "Lyn"), ("m-two", "Fir", "Ayer"))}
+MASKED |= visits("m-one", "m-two")
 
 
 def _write(path: Path, rows: list[dict[str, Any]]) -> None:
@@ -54,51 +71,82 @@ def _write(path: Path, rows: list[dict[str, Any]]) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def _pipeline(root: Path, config: dict[str, Any]) -> Path:
+    pipeline = root / "p.yaml"
+    pipeline.write_text(yaml.safe_dump(config), encoding="utf-8")
+    return pipeline
+
+
+def envelope(**rows: object) -> dict[str, Any]:
+    tables = [{"name": t, "rows_out": rows.get(t, 2), "row_errors": 0} for t in FILES]
+    return {"result": {"tables": tables}}
+
+
+def _found(checks: _outputs.Checks) -> dict[str, dict[str, int]]:
+    return {name: check["found"] for name, check in checks.items() if check["found"]}
+
+
 def judged(
     root: Path,
     *,
     output: dict[str, Any] | None = None,
     source: dict[str, Any] | None = None,
-    texts: dict[str, str] | None = None,
     config: dict[str, Any] | None = None,
-    reported: int = 2,
 ) -> dict[str, dict[str, int]]:
     """What each failing check found, after a mask run that wrote `output`."""
-    for table, rows in (source or SOURCE).items():
+    for table, rows in {**SOURCE, **(source or {})}.items():
         _write(root / "tier" / f"{table}.csv", rows)
     for table, rows in {**MASKED, **(output or {})}.items():
         _write(root / "run" / FILES[table], rows)
-    pipeline = root / "p.yaml"
-    pipeline.write_text(yaml.safe_dump(config or MASK), encoding="utf-8")
-    tables = [{"name": t, "rows_out": reported, "row_errors": 0} for t in FILES]
-    checks = _outputs.check(
-        pipeline,
-        "mask",
-        FILES,
-        root / "tier",
-        root / "run",
-        {"result": {"tables": tables}},
-        TEXTS if texts is None else texts,
-    )
-    return {name: check["found"] for name, check in checks.items() if check["found"]}
-
-
-def visits(*patients: str, column: str = "PATIENT") -> dict[str, Any]:
-    return {"visits": [{column: p, "NOTE": n} for p, n in zip(patients, "abc", strict=False)]}
+    pipeline = _pipeline(root, config or MASK)
+    checks, _ = _outputs.check(pipeline, "mask", FILES, root / "tier", root / "run", envelope())
+    return _found(checks)
 
 
 def test_a_right_output_has_no_finding(tmp_path: Path) -> None:
     assert judged(tmp_path) == {}
 
 
-def test_a_leaked_cell_is_found(tmp_path: Path) -> None:
-    found = judged(tmp_path, output={"patients": [{"Id": "p-one"}, {"Id": "m-two"}]})
-    assert found["i1"] == {"patients/Id/same-row": 1}
+@pytest.mark.parametrize(
+    ("patients", "found"),
+    [
+        (
+            people(("p-one", "Oak", "Lyn"), ("m-two", "Fir", "Ayer")),
+            {"patients/Id/same-row": 1},
+        ),
+        (
+            people(("P-ONE", "Oak", "Lyn"), ("m-two", "Fir", "Ayer")),
+            {"patients/Id/same-row": 1},
+        ),
+        (
+            people(("m-one", "ELM2", "Lyn"), ("m-two", "Fir", "Ayer")),
+            {"patients/LAST/original": 1},
+        ),
+        (
+            people(("m-one", "p-two", "Lyn"), ("m-two", "Fir", "Ayer")),
+            {"patients/LAST/original": 1},
+        ),
+        (
+            people(("m-one", "   ", "Lyn"), ("m-two", "Fir", "Ayer")),
+            {"patients/LAST/erased": 1},
+        ),
+        (
+            people(("m-one", "Oak", "Ash1"), ("m-two", "Fir", "Ayer")),
+            {"patients/CITY/changed": 1},
+        ),
+    ],
+    ids=["leaked", "other-case", "other-row", "other-column", "spaces", "kept-changed"],
+)
+def test_a_wrong_cell_is_found(
+    tmp_path: Path, patients: list[dict[str, str]], found: dict[str, int]
+) -> None:
+    assert judged(tmp_path, output={"patients": patients})["i1"] == found
 
 
-def test_a_value_in_the_text_is_found(tmp_path: Path) -> None:
-    found = judged(tmp_path, texts={**TEXTS, "stderr": "row p-two failed"})
-    assert found == {"i1-text": {"stderr/source-value": 1}}
+def test_a_kept_number_that_loses_its_zeros_is_found(tmp_path: Path) -> None:
+    source = {"patients": people(("p-one", "Ash1", "02138"), ("p-two", "Elm2", "02139"))}
+    output = {"patients": people(("m-one", "Oak", "2138"), ("m-two", "Fir", "02139"))}
+    assert judged(tmp_path, source=source, output=output) == {"i1": {"patients/CITY/changed": 1}}
 
 
 def test_a_key_of_another_parent_is_found(tmp_path: Path) -> None:
@@ -106,14 +154,25 @@ def test_a_key_of_another_parent_is_found(tmp_path: Path) -> None:
     assert found == {"i2": {"visits/PATIENT/wrong-parent": 1}}
 
 
+def test_a_source_orphan_that_comes_out_empty_has_no_parent_of_its_own(tmp_path: Path) -> None:
+    found = judged(tmp_path, source=visits("p-one", "gone"), output=visits("m-one", ""))
+    assert found["i2"]["visits/PATIENT/wrong-parent"] == 1
+
+
+def test_a_relationship_that_read_no_key_is_not_a_pass(tmp_path: Path) -> None:
+    empty = visits("", "")
+    found = judged(tmp_path, source=empty, output=empty)
+    assert found["i2"] == {"visits/PATIENT/read-nothing": 1}
+
+
 def test_a_lost_row_is_found(tmp_path: Path) -> None:
-    found = judged(tmp_path, output=visits("m-one"), reported=2)
-    assert found["i4"] == {"visits/-/reported-count": 1, "visits/-/row-loss": 1}
+    found = judged(tmp_path, output=visits("m-one"))
+    assert found["i4"] == {"visits/-/row-loss": 1}
 
 
 def test_a_lost_parent_row_is_found_by_the_checks_that_own_it(tmp_path: Path) -> None:
-    found = judged(tmp_path, output={"patients": [{"Id": "m-one"}]})
-    assert found["i4"] == {"patients/-/reported-count": 1, "patients/-/row-loss": 1}
+    found = judged(tmp_path, output={"patients": people(("m-one", "Oak", "Lyn"))})
+    assert found["i4"] == {"patients/-/row-loss": 1}
     assert found["i2"] == {"visits/PATIENT/orphan": 1}
 
 
@@ -122,29 +181,146 @@ def test_a_renamed_column_is_found(tmp_path: Path) -> None:
     assert found == {"files": {"KeyError": 1}} or found["i5"] == {"visits/-/names": 1}
 
 
-@pytest.mark.parametrize(
-    ("check", "change"),
-    [
-        ("i1-text", {"texts": {}}),
-        ("i1", {"source": EMPTY_KEYS}),
-    ],
-)
-def test_a_check_that_read_nothing_is_not_a_pass(
-    tmp_path: Path, check: str, change: dict[str, Any]
-) -> None:
-    assert judged(tmp_path, **change)[check] == {"read-nothing": 1}
+def test_a_parquet_field_of_another_type_is_found(tmp_path: Path) -> None:
+    """The printed values are those of a text field, so only the file can show it."""
+    numbers = {"visits": [{"PATIENT": "m-one", "NOTE": 1}, {"PATIENT": "m-two", "NOTE": 2}]}
+    source = {"visits": [{"PATIENT": "p-one", "NOTE": 1}, {"PATIENT": "p-two", "NOTE": 2}]}
+    found = judged(tmp_path, source=source, output=numbers)
+    assert found["i5"] == {"visits/NOTE/file-type": 1}
+
+
+def test_the_source_is_the_file_that_the_pipeline_declares(tmp_path: Path) -> None:
+    declared = people(("m-one", "Ash1", "Lyn"), ("p-two", "Elm2", "Ayer"))
+    _write(tmp_path / "tier" / "other.csv", declared)
+    config = {**MASK, "sources": {**MASK["sources"], "patients": {"path": "./other.csv"}}}
+    found = judged(tmp_path, config=config)
+    assert found["i1"]["patients/Id/same-row"] == 1
+
+
+def test_a_source_outside_the_tier_is_not_read(tmp_path: Path) -> None:
+    _write(tmp_path / "outside.csv", SOURCE["patients"])
+    config = {**MASK, "sources": {**MASK["sources"], "patients": {"path": "../outside.csv"}}}
+    assert judged(tmp_path, config=config) == {"files": {"ValueError": 1}}
+
+
+def test_a_column_that_the_tier_leaves_empty_is_named(tmp_path: Path) -> None:
+    empty = {"patients": people(("p-one", "Ash1", ""), ("p-two", "Elm2", ""))}
+    kept = {"patients": people(("m-one", "Oak", ""), ("m-two", "Fir", ""))}
+    for table, rows in {**SOURCE, **empty}.items():
+        _write(tmp_path / "tier" / f"{table}.csv", rows)
+    for table, rows in {**MASKED, **kept}.items():
+        _write(tmp_path / "run" / FILES[table], rows)
+    checks, _ = _outputs.check(
+        _pipeline(tmp_path, MASK), "mask", FILES, tmp_path / "tier", tmp_path / "run", envelope()
+    )
+    assert checks["i1"]["unread"] == ["patients/CITY"]
 
 
 def test_a_file_that_is_not_there_is_not_a_pass(tmp_path: Path) -> None:
-    pipeline = tmp_path / "p.yaml"
-    pipeline.write_text(yaml.safe_dump(MASK), encoding="utf-8")
-    checks = _outputs.check(pipeline, "mask", FILES, tmp_path, tmp_path, {}, TEXTS)
-    assert _outputs.problems(checks) == ["output-files"]
+    pipeline = _pipeline(tmp_path, MASK)
+    checks, counted = _outputs.check(pipeline, "mask", FILES, tmp_path, tmp_path, {})
+    assert (_outputs.problems(checks), counted) == (["output-files"], {})
 
+
+# --- the reported counts ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("rows", [0, 3, "2", None, True], ids=repr)
+def test_a_row_count_that_is_not_the_file_s_is_found(rows: object) -> None:
+    check = _outputs.reported_rows(envelope(visits=rows), {"patients": 2, "visits": 2})
+    assert check["found"] == {"visits/-/reported-rows": 1}
+
+
+def test_a_result_that_reports_no_count_is_not_a_pass() -> None:
+    assert _outputs.reported_rows({}, {"patients": 2})["found"] == {"read-nothing": 1}
+    assert _outputs.reported_rows(envelope(), {})["found"] == {"read-nothing": 1}
+
+
+# --- the text a run left ----------------------------------------------------------------------
+
+KEY = "c3" * 32
+ADDRESS = "12 Quarry Lane"
+
+
+def searched(
+    root: Path, note: object, *, mode: str = "mask", at: tuple[str, ...] = ("payload", "note")
+) -> dict[str, int]:
+    """What the search finds when the evidence record holds `note` at `at`."""
+    for table, rows in SOURCE.items():
+        _write(root / "tier" / f"{table}.csv", rows)
+    record: dict[str, Any] = {"kind": "evidence"}
+    node = record
+    for name in at[:-1]:
+        node = node.setdefault(name, {})
+    node[at[-1]] = note
+    records = [record, {"kind": "run-result"}]
+    refusal = [RefusalSet.build([ADDRESS, "2138"])]
+    check = _outputs.text_check(
+        _pipeline(root, MASK),
+        mode,
+        root / "tier",
+        records,
+        {"stdout": "", "stderr": "done"},
+        refusal,
+        KEY,
+        1 << 20,
+    )
+    return check["found"]
+
+
+@pytest.mark.parametrize(
+    ("note", "found"),
+    [
+        ("all done", {}),
+        (f"key {KEY}", {"evidence-manifests/key": 1}),
+        (ADDRESS, {"evidence-manifests/source-value": 1}),
+        (2138, {"evidence-manifests/source-value": 1}),
+        ("row p-two", {"evidence-manifests/source-value": 1}),
+    ],
+    ids=["clean", "key", "kept-identifier", "bare-number", "replaced-value"],
+)
+def test_a_library_record_is_searched(tmp_path: Path, note: object, found: dict[str, int]) -> None:
+    assert searched(tmp_path, note) == found
+
+
+@pytest.mark.parametrize(
+    "at",
+    [("payload", "row_counts", "visits"), ("payload", "output_fingerprints", "v", "size_bytes")],
+)
+def test_a_number_at_a_count_field_is_a_count(tmp_path: Path, at: tuple[str, ...]) -> None:
+    assert searched(tmp_path, 2138, at=at) == {}
+
+
+def test_the_records_of_a_generated_run_are_searched(tmp_path: Path) -> None:
+    assert searched(tmp_path, ADDRESS, mode="generate") == {"evidence-manifests/source-value": 1}
+
+
+@pytest.mark.parametrize("kinds", [[], ["evidence"], ["run-result", "run-result"]])
+def test_a_run_without_both_records_was_not_read(tmp_path: Path, kinds: list[str]) -> None:
+    for table, rows in SOURCE.items():
+        _write(tmp_path / "tier" / f"{table}.csv", rows)
+    check = _outputs.text_check(
+        _pipeline(tmp_path, MASK),
+        "mask",
+        tmp_path / "tier",
+        [{"kind": kind} for kind in kinds],
+        {"stdout": "done"},
+        [],
+        KEY,
+        1 << 20,
+    )
+    assert check["found"] == {"read-nothing": 1}
+
+
+# --- generated tables -------------------------------------------------------------------------
 
 GENERATE: dict[str, Any] = {
     "tables": [
-        {"name": "patients", "row_count": 2, "generate_columns": [{"name": "Id", "type": "faker"}]},
+        {
+            "name": "patients",
+            "row_count": 2,
+            "generate_columns": [{"name": "Id", "type": "faker", "unique": True}],
+        },
         {
             "name": "visits",
             "row_count": 2,
@@ -155,33 +331,55 @@ GENERATE: dict[str, Any] = {
                     "reference_table": "patients",
                     "reference_column": "Id",
                 },
-                {"name": "COST", "type": "distribution"},
+                {"name": "COST", "type": "distribution", "output_type": "decimal(2)"},
             ],
         },
     ]
 }
 
 
+def _generated(
+    root: Path, parents: list[str], rows: list[tuple[str, object]]
+) -> dict[str, dict[str, int]]:
+    _write(root / "patients.csv", [{"Id": ident} for ident in parents])
+    _write(root / "visits.parquet", [{"PATIENT": p, "COST": c} for p, c in rows])
+    pipeline = _pipeline(root, GENERATE)
+    checks, _ = _outputs.check(pipeline, "generate", FILES, root, root, {})
+    return _found(checks)
+
+
+def money(*amounts: str) -> list[object]:
+    return [decimal.Decimal(amount) for amount in amounts]
+
+
+ONE, TWO = money("1.50", "2.00")
+PARENTS = ["m-one", "m-two"]
+
+
 @pytest.mark.parametrize(
-    ("rows", "expected"),
+    ("parents", "rows", "expected"),
     [
-        ([("m-one", "1.5"), ("m-two", "2")], {}),
-        ([("m-one", "1.5"), ("nobody", "2")], {"i2": {"visits/PATIENT/orphan": 1}}),
-        ([("m-one", "1.5"), ("", "2")], {"i2": {"visits/PATIENT/empty": 1}}),
-        ([("m-one", "1.5")], {"i4": {"visits/-/generated-count": 1}}),
-        ([("m-one", "x"), ("m-two", "y")], {"i5": {"visits/COST/type": 1}}),
+        (PARENTS, [("m-one", ONE), ("m-two", TWO)], {}),
+        (PARENTS, [("m-one", ONE), ("nobody", TWO)], {"i2": {"visits/PATIENT/orphan": 1}}),
+        (PARENTS, [("m-one", ONE), ("", TWO)], {"i2": {"visits/PATIENT/empty": 1}}),
+        (PARENTS, [("m-one", ONE)], {"i4": {"visits/-/generated-count": 1}}),
+        (
+            ["m-one", "m-one"],
+            [("m-one", ONE), ("m-one", TWO)],
+            {"i2": {"patients/Id/parent-key": 1}},
+        ),
+        (["m-one", ""], [("m-one", ONE), ("m-one", TWO)], {"i2": {"patients/Id/parent-key": 1}}),
+        (PARENTS, [("m-one", "1.50"), ("m-two", "2.00")], {"i5": {"visits/COST/file-type": 1}}),
     ],
-    ids=["right", "orphan", "empty-key", "lost-row", "type"],
+    ids=["right", "orphan", "empty-key", "lost-row", "twice", "no-id", "file-type"],
 )
 def test_generated_tables_are_judged_against_the_pipeline(
-    tmp_path: Path, rows: list[tuple[str, str]], expected: dict[str, Any]
+    tmp_path: Path,
+    parents: list[str],
+    rows: list[tuple[str, object]],
+    expected: dict[str, Any],
 ) -> None:
-    _write(tmp_path / "patients.csv", MASKED["patients"])
-    _write(tmp_path / "visits.parquet", [{"PATIENT": p, "COST": c} for p, c in rows])
-    pipeline = tmp_path / "p.yaml"
-    pipeline.write_text(yaml.safe_dump(GENERATE), encoding="utf-8")
-    checks = _outputs.check(pipeline, "generate", FILES, tmp_path, tmp_path, {}, {})
-    assert {name: c["found"] for name, c in checks.items() if c["found"]} == expected
+    assert _generated(tmp_path, parents, rows) == expected
 
 
 # --- in the harness ---------------------------------------------------------------------------
@@ -190,16 +388,56 @@ def test_generated_tables_are_judged_against_the_pipeline(
 def test_the_record_says_what_each_check_read(node: Path) -> None:
     assert start(node, {}, {"mode": "generate"}) == 0
     mask, generate = results(node)["jobs"]
-    assert set(mask["output_checks"]) == {"i1", "i1-text", "i4", "i5"}
-    assert set(generate["output_checks"]) == {"i4", "i5"}
+    both_passes = {"i1-text", "i1-text-burst", "i4-reported", "i4-reported-burst"}
+    assert set(mask["output_checks"]) == {"i1", "i4", "i5"} | both_passes
+    assert set(generate["output_checks"]) == {"i4", "i5"} | both_passes
     assert all(check["read"] for check in mask["output_checks"].values())
 
 
 @pytest.mark.parametrize(
-    ("plan", "check"),
-    [({"echo": True}, "output-i1"), ({"records_say_source": True}, "output-i1-text")],
+    ("plan", "checks"),
+    [
+        ({"echo": True}, {"output-i1"}),
+        ({"records_say_source": True}, {"output-i1-text", "output-i1-text-burst"}),
+        ({"records_say_source": "burst"}, {"output-i1-text-burst"}),
+        ({"records_say_key": True}, {"output-i1-text", "output-i1-text-burst"}),
+        ({"rows_out": 0}, {"output-i4-reported"}),
+        ({"burst_rows_out": 0}, {"output-i4-reported-burst"}),
+    ],
+    ids=["cells", "records", "burst-record", "key", "rows", "burst-rows"],
 )
-def test_a_job_whose_output_is_wrong_fails(node: Path, plan: dict[str, Any], check: str) -> None:
+def test_a_job_whose_output_is_wrong_fails(
+    node: Path, plan: dict[str, Any], checks: set[str]
+) -> None:
     assert start(node, {"plan": plan}) == 1
-    assert check in failed(node)
+    assert set(failed(node)) == checks
     assert SOURCE_VALUE not in json.dumps(results(node))
+
+
+@pytest.mark.parametrize("mode", ["mask", "generate"])
+def test_each_job_of_a_project_answers_for_its_own_records(node: Path, mode: str) -> None:
+    rows = [{"project": "shared", "pipeline": "p.yaml", "mode": mode} for _ in range(2)]
+    plan = {"records_say_source": True, "targets": {"patients": {"path": "./patients.csv"}}}
+    column = {"name": "FIRST", "strategy": "hash", "type": "faker"}
+    table = {"name": "patients", "columns": [column], "generate_columns": [column]}
+    config = {**plan, "tables": [{**table, "row_count": 1}]}
+    config["sources"] = {"patients": {"path": "./patients.csv"}}
+    (node / "p.yaml").write_text(json.dumps(config))
+    (node / "q.yaml").write_text(
+        json.dumps({k: v for k, v in config.items() if k != next(iter(plan))})
+    )
+    rows.append({"pipeline": "q.yaml", "mode": mode})
+    assert start(node, *rows) == 1
+    said = {"output-i1-text", "output-i1-text-burst"}
+    assert failed_jobs(node) == {"job-1": said, "job-2": said, "job-3": set()}
+
+
+def test_the_pair_that_is_verified_is_the_one_searched(tmp_path: Path) -> None:
+    assert _isolation.RECORD_KINDS == tuple(_outputs.RECORD_SURFACES)
+    library = tmp_path / ".decoy/library/objects"
+    library.mkdir(parents=True)
+    for number, run in enumerate(["one", "two", "one"]):
+        (library / f"{number}.json").write_text(json.dumps({"invocation_id": run, "n": number}))
+    stored = _isolation.stored_objects(tmp_path)
+    assert stored is not None
+    assert [row["n"] for row in _isolation.by_invocation(stored)["one"]] == [0, 2]

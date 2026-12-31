@@ -14,13 +14,15 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from scripts.qa.prodsim import _judge, _outputs
+from scripts.qa.prodsim import _judge, _outputs, _watch
+from scripts.qa.sweep import RefusalSet
 
 from tests.e2e.f31_canary._harness import run_command
 from tests.e2e.synthea._support import NATIVE_ARGS, SMALL, new_project
 from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_ENV, TEST_MASK_SECRET_REF
 
 JOBS = Path(__file__).resolve().parents[3] / "docs/qa/prodsim"
+MASTER_KEY = "5a" * 32  # fixed and obviously fake
 MASK_PIPELINES = ("mask-table.yaml", "mask-linked.yaml", "mask-dates.yaml")
 
 
@@ -29,20 +31,31 @@ class Run:
     pipeline: Path
     mode: str
     folder: Path
-    envelope: dict[str, Any] = field(repr=False)
-    texts: dict[str, str] = field(repr=False)
+    stdout: str = field(repr=False)
+    stderr: str = field(repr=False)
+    records: tuple[dict[str, Any], ...] = field(repr=False)
+    key: str = field(repr=False)
+
+    @property
+    def envelope(self) -> dict[str, Any]:
+        return json.loads(self.stdout)
 
     def checks(self, folder: Path | None = None) -> _outputs.Checks:
         files = _judge._target_files(self.pipeline)
-        return _outputs.check(
-            self.pipeline,
-            self.mode,
-            files,
-            SMALL,
-            folder or self.folder,
-            self.envelope,
-            self.texts,
+        folder = folder or self.folder
+        found, counted = _outputs.check(
+            self.pipeline, self.mode, files, SMALL, folder, self.envelope
         )
+        records = list(self.records)
+        streams = {"stdout": self.stdout, "stderr": self.stderr}
+        refusal = [RefusalSet.build(_watch.source_values(SMALL))]
+        text = _outputs.text_check(
+            self.pipeline, self.mode, SMALL, records, streams, refusal, self.key, 1 << 24
+        )
+        return found | {
+            "i1-text": text,
+            "i4-reported": _outputs.reported_rows(self.envelope, counted),
+        }
 
 
 def run_pipeline(root: Path, name: str, mode: str) -> Run:
@@ -52,15 +65,20 @@ def run_pipeline(root: Path, name: str, mode: str) -> Run:
     if mode == "mask":
         argv += ["--mask-secret", TEST_MASK_SECRET_REF]
     else:
-        argv += ["--master-key", "5a" * 32, "--key-label", "prodsim"]
+        argv += ["--master-key", MASTER_KEY, "--key-label", "prodsim"]
     done = run_command([*argv, *NATIVE_ARGS], root, {TEST_MASK_SECRET_ENV: TEST_MASK_SECRET})
     assert done.returncode == 0
     envelope = json.loads(done.stdout)
-    texts = {"stdout": done.stdout.decode(), "stderr": done.stderr.decode()}
-    for path in (project / ".decoy/library/objects").rglob("*.json"):
-        text = path.read_text(encoding="utf-8")
-        texts[_outputs.RECORD_SURFACES[json.loads(text)["kind"]]] = text
-    return Run(JOBS / name, mode, Path(envelope["output_dir"]), envelope, texts)
+    objects = (project / ".decoy/library/objects").rglob("*.json")
+    return Run(
+        JOBS / name,
+        mode,
+        Path(envelope["output_dir"]),
+        done.stdout.decode(),
+        done.stderr.decode(),
+        tuple(json.loads(path.read_text(encoding="utf-8")) for path in objects),
+        TEST_MASK_SECRET if mode == "mask" else MASTER_KEY,
+    )
 
 
 @pytest.fixture(scope="module", params=MASK_PIPELINES)
@@ -76,14 +94,16 @@ def test_a_mask_run_passes_every_check(masked):
     checks = masked.checks()
     assert found(checks) == {}
     linked = masked.pipeline.name != "mask-table.yaml"
-    assert set(checks) == {"i1", "i1-text", "i4", "i5"} | ({"i2"} if linked else set())
+    assert set(checks) == {"i1", "i1-text", "i4", "i4-reported", "i5"} | (
+        {"i2"} if linked else set()
+    )
     assert all(check["read"] > 0 for check in checks.values())
 
 
 def test_a_generate_run_passes_every_check(tmp_path):
     checks = run_pipeline(tmp_path, "generate-s.yaml", "generate").checks()
     assert found(checks) == {}
-    assert set(checks) == {"i2", "i4", "i5"}
+    assert set(checks) == {"i1-text", "i2", "i4", "i4-reported", "i5"}
 
 
 @pytest.fixture(scope="module")
@@ -132,3 +152,24 @@ def test_a_renamed_column_is_found(linked, tmp_path):
         rows[0][rows[0].index("CODE")] = "KODE"
 
     assert planted(linked, tmp_path, rename)["i5"] == {"observations/-/names": 1}
+
+
+def test_a_changed_kept_cell_is_found(linked, tmp_path):
+    def change(rows: list[list[str]]) -> None:
+        rows[1][rows[0].index("CODE")] = "0" + rows[1][rows[0].index("CODE")]
+
+    assert planted(linked, tmp_path, change)["i1"] == {"observations/CODE/changed": 1}
+
+
+def test_an_original_id_in_another_case_is_found(linked, tmp_path):
+    with (SMALL / "patients.csv").open(encoding="utf-8", newline="") as lines:
+        original = next(csv.DictReader(lines))["Id"]
+
+    def leak(rows: list[list[str]]) -> None:
+        rows[1][rows[0].index("DESCRIPTION")] = original
+        rows[2][rows[0].index("PATIENT")] = original.upper()
+
+    assert planted(linked, tmp_path, leak)["i1"] == {
+        "observations/DESCRIPTION/changed": 1,
+        "observations/PATIENT/original": 1,
+    }

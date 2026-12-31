@@ -124,7 +124,8 @@ if limit and "dies" in plan:
     os.kill(os.getpid(), plan["dies"]) if plan["dies"] < 128 else sys.exit(plan["dies"])
 rc = plan.get("rc", 0)
 delivery = {{"state": plan.get("state", "delivered"), "output": output}}
-row = {{"name": "patients", "delivery": delivery, "rows_out": 1, "row_errors": 0}}
+rows_out = plan.get("burst_rows_out", 1) if burst else plan.get("rows_out", 1)
+row = {{"name": "patients", "delivery": delivery, "rows_out": rows_out, "row_errors": 0}}
 tables = [] if plan.get("no_tables") else [row]
 tables += plan.get("more_tables", [])
 result = {{"status": "succeeded" if rc == 0 else "failed",
@@ -136,8 +137,11 @@ kinds = plan.get("records", ["evidence", "run-result"])
 for at, kind in enumerate(kinds):
     row = {{"kind": kind, "invocation_id": plan.get("recorded_as", invocation)}}
     row["id"], row["links"] = f"{{ident}}-{{kind}}", []
-    if plan.get("records_say_source"):
+    said = plan.get("records_say_source")
+    if said is True or (said == "burst" and burst):
         row["note"] = source
+    if plan.get("records_say_key"):
+        row["note"] = key
     if kind == "run-result":
         row["links"] = [{{"rel": "evidence", "id": f"{{ident}}-evidence"}}]
     (store / f"{{ident}}-{{at}}.json").write_text(json.dumps(row))
@@ -229,7 +233,9 @@ def write_table(folder: Path, *rows: dict[str, Any]) -> Path:
             column = {"name": "FIRST", "strategy": "hash", "type": "faker"}
             table = {"name": "patients", "columns": [column], "generate_columns": [column]}
             table["row_count"] = 1
-            config = {"targets": {"patients": target}, "tables": [table], **plan}
+            sources = {"patients": {"path": "./patients.csv"}}
+            config = {"targets": {"patients": target}, "tables": [table], "sources": sources}
+            config |= plan
             (folder / row["pipeline"]).write_text(json.dumps(config))
         lines += ["[[jobs]]", *(f"{k} = {json.dumps(v)}" for k, v in row.items() if v is not None)]
     path = folder / "jobs.toml"

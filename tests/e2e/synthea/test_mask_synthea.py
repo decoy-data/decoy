@@ -36,6 +36,7 @@ from tests.e2e.synthea._support import (
     assert_succeeded,
     capture_leaks,
     cell_leaks,
+    changed_cells,
     erased_cells,
     header,
     mask_run,
@@ -138,12 +139,8 @@ def test_no_replaced_cell_keeps_its_source_value_or_loses_it(run):
 
 
 def test_a_passthrough_cell_is_exact(run):
-    for table in TABLES:
-        for column, rule in RULES[table].items():
-            if rule.strategy == "passthrough":
-                pairs = zip(run.source[table], run.output[table], strict=True)
-                changed = [i for i, (a, b) in enumerate(pairs) if a[column] != b[column]]
-                assert changed == [], f"{table}.{column}"
+    found = changed_cells(run.source, run.output)
+    assert found == []
 
 
 def test_no_replaced_source_value_is_in_the_output_text_or_the_records(run, record_property):

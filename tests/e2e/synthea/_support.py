@@ -137,7 +137,19 @@ def assert_succeeded(run: MaskRun) -> None:
 
 def cell_leaks(source: Data, output: Data) -> list[Violation]:
     """I1 over every table, by the committed configuration."""
-    return [v for t in TABLES for v in i1_leaks.check_cells(t, RULES[t], source[t], output[t])]
+    forbidden = i1_leaks.originals(RULES, source)
+    return [
+        v
+        for t in TABLES
+        for v in i1_leaks.check_cells(t, RULES[t], source[t], output[t], forbidden=forbidden)
+    ]
+
+
+def changed_cells(source: Data, output: Data) -> list[str]:
+    """Kept cells that are not the source's, by the committed configuration."""
+    return [
+        cell for t in TABLES for cell in i1_leaks.changed_cells(t, RULES[t], source[t], output[t])
+    ]
 
 
 def erased_cells(

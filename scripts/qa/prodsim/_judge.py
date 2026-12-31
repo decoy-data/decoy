@@ -440,8 +440,8 @@ def judge_job(
 ) -> dict[str, Any]:
     """The record of one job. `failed` names every check that did not pass; empty means it passed.
 
-    `output` holds the checks of the serial run's files; None when it left none. The burst run's
-    files are compared with those byte for byte, so they are not read again."""
+    `output` holds the checks of what the serial run wrote, and of what only the burst run has: its
+    text and reported counts. The burst files are compared with the serial ones byte for byte."""
     # Two runs that produced nothing are equal, and prove nothing.
     both = bool(alone.files) and bool(crowded.files)
     digest_match = both and not i3_repeat.compare(alone.files, crowded.files)
