@@ -14,6 +14,7 @@ from decoy.cli._sources import (
     scan_refusal_fields,
 )
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
+from decoy.cli.gate import source_file_refusal
 from decoy.cli.io import LayoutWarning
 from decoy.cli.project import _init_text
 from decoy.cli.project._columns import UnsafeNameError, render_scaffold
@@ -112,9 +113,11 @@ def _read_names(state: OutputState, descriptor: dict[str, Any]) -> tuple[list[st
         try:
             found = scanning.scan_first_row(descriptor)
         except scan_gate_refusals() as exc:
-            refusal = (*scan_refusal_fields(exc), EXIT_INPUT)
+            line = source_file_refusal(exc)
+            said = scan_refusal_fields(exc) if line is None else (line, getattr(exc, "code", None))
+            refusal = (*said, EXIT_INPUT)
     if reading.error is not None:
-        refusal = (*scanning.scan_failure(reading.error), EXIT_RUNTIME)
+        refusal = scanning.scan_failure(reading.error)
     if found is not None:
         return found
     if refusal is not None and (

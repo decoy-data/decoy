@@ -58,9 +58,13 @@ class FitSourceError(SafeMessageError):
     """The source cannot be fitted. `message` is typed text that names files and columns, never
     a cell value; `str(exc)` reads as the same text."""
 
-    def __init__(self, message: SafeText, code: str | None = None) -> None:
+    def __init__(
+        self, message: SafeText, code: str | None = None, *, read_line: SafeText | None = None
+    ) -> None:
         super().__init__(message, site="fit.source_error")
         self.code = code
+        # A refused read as every command words it, without the path. `init` prints this one.
+        self.read_line = read_line
 
     @property
     def message(self) -> SafeText | FallbackText:
@@ -122,6 +126,8 @@ def unreadable_error(source: object, cause: BaseException) -> FitSourceError:
     summary when the content of the file is the reason, and no text of `cause` in any case."""
     from decoy_engine.safe_output import SafeText
 
+    from decoy.cli.gate import source_file_refusal
+
     code = _named_refusal(cause)
     if code is None:
         return FitSourceError(unreadable_text(source))
@@ -129,7 +135,7 @@ def unreadable_error(source: object, cause: BaseException) -> FitSourceError:
         "{unreadable} {reason}",
         texts={"unreadable": unreadable_text(source), "reason": failure_text(cause)},
     )
-    return FitSourceError(cast("SafeText", text), code)
+    return FitSourceError(cast("SafeText", text), code, read_line=source_file_refusal(cause))
 
 
 def csv_changed_text() -> SafeText:
