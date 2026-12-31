@@ -22,11 +22,12 @@ The SMTP channel of `decoy.notify` opens its own connection; `tls_context` is it
 
 from __future__ import annotations
 
+import contextlib
 import ipaddress
 import re
 import ssl
 import urllib.request
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 from urllib.parse import urljoin, urlsplit
@@ -191,6 +192,18 @@ def tls_context(*, verify: bool) -> ssl.SSLContext:
 
     context.wrap_socket = wrap  # type: ignore[method-assign]
     return context
+
+
+@contextlib.contextmanager
+def closed_when_interrupted(connection: Any) -> Iterator[None]:
+    """Close `connection` as it is when an interrupt cuts a command on it, and pass the interrupt
+    on. A goodbye would read the answer to the cut command, take it for a bad one and replace
+    the interrupt with that error."""
+    try:
+        yield
+    except KeyboardInterrupt:
+        connection.close()
+        raise
 
 
 OtelFault = Literal["not_url", "scheme_host", "credentials", "query", "cleartext_headers"]

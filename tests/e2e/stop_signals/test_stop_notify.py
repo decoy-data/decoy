@@ -81,6 +81,11 @@ def _failed(project) -> tuple[list[str], list[dict], int, str]:
     return [], [], 1, "failed"
 
 
+def _broken(project) -> tuple[list[str], list[dict], int, str]:
+    """Fails in the engine, so the parent of `run --all` still starts the pipeline."""
+    return [], [{"target": "decoy_engine:run_pipeline", "fail": True, "label": "-"}], 1, "failed"
+
+
 def _withheld(project) -> tuple[list[str], list[dict], int, str]:
     return [], [WITHHELD], 4, "findings"
 
@@ -120,7 +125,7 @@ def test_a_stop_during_the_send_ends_only_the_send(project, cli, hook, end) -> N
     assert "did not deliver" not in said + running.out, said
 
 
-@pytest.mark.parametrize("end", [_failed, _withheld])
+@pytest.mark.parametrize("end", [_broken, _withheld])
 def test_a_stopped_run_all_keeps_the_code_a_child_had_settled(project, cli, hook, end) -> None:
     _, holds, exit_code, status = end(project)
     notify_flags = ["--notify", f"webhook:{hook.url}", "--json"]
@@ -133,8 +138,9 @@ def test_a_stopped_run_all_keeps_the_code_a_child_had_settled(project, cli, hook
     document = json.loads(running.out)
     assert (document["status"], document["exit_code"]) == ("cancelled", 143), document
     (child,) = document["pipelines"]
-    assert (child["status"], child["exit_code"]) == (status, exit_code), child
-    assert child["result"]["exit_code"] == exit_code, child
+    settled = child["result"]
+    assert (settled["status"], settled["exit_code"]) == (status, exit_code), child
+    assert child["exit_code"] == exit_code, child
 
 
 def test_a_stopped_run_that_the_filter_leaves_out_still_names_the_channels(

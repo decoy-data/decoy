@@ -14,6 +14,7 @@ import typer
 from decoy._env_flags import env_int, whole_number_problem
 from decoy._safe_messages import SafeMessageError, SinkMissError, engine_record, message_of
 from decoy._safe_slots import is_decoy_class, token_slot
+from decoy._text_codes import missed_words
 from decoy.cli import exit_codes
 from decoy.cli.extras import MissingExtraError, translate_missing_extra
 from decoy.cli.run._context import Disclosure, RunContext, UsageRefusal
@@ -257,9 +258,8 @@ def notify_end(
     error: BaseException | None = None,
 ) -> list[dict]:
     """The one call that notifies how a run ended: the success tail, a failed run, a refusal
-    and a stopped run. A message about an `error` holds its reason code, never its text. A run
-    reaches one of these, so it sends at most once: the send fixes the outcome, and no later
-    stop can end the run a second way."""
+    and a stopped run. A message about an `error` holds its reason code, never its text. The
+    send fixes the outcome, so a run has one outcome and no later stop ends it a second way."""
     from decoy_engine.safe_output import SafeText
 
     summary = None
@@ -288,7 +288,7 @@ def _record_reasons(results: list, record: Callable[[str, str], None] | None) ->
     """Each reason Decoy itself did not deliver for, as a warning of the run."""
     for r in results:
         if record is not None and r.reason is not None:
-            record(r.reason, f"notify {r.kind} did not deliver: {r.detail}")
+            record(r.reason, f"notify {r.kind}{missed_words(r.reason)}: {r.detail}")
 
 
 def _warn_outcomes(results: list, state) -> None:
@@ -300,7 +300,7 @@ def _warn_outcomes(results: list, state) -> None:
     for r in results:
         if not r.delivered:
             detail = f": {r.detail}" if r.detail else "."
-            line = f"notify {r.kind} did not deliver{detail}"
+            line = f"notify {r.kind}{missed_words(r.reason)}{detail}"
         elif r.kind == "email" and r.detail:
             line = f"notify {r.kind}: {r.detail}"
         else:

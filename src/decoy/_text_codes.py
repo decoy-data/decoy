@@ -139,3 +139,8 @@ NOTIFY_REASONS: dict[str, Callable[[], object]] = {
         "the run was stopped during the send, so delivery is not confirmed"
     ),
 }
+
+
+def missed_words(reason: str | None) -> str:
+    """The words between a channel and why. A send that was cut off may have arrived."""
+    return "" if reason == NOTIFY_INTERRUPTED else " did not deliver"

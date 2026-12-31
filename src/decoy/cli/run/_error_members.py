@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from decoy import operands
 from decoy._safe_messages import name_text, token_text
-from decoy._text_codes import NOTIFY_REASONS
+from decoy._text_codes import NOTIFY_INTERRUPTED, NOTIFY_REASONS
 from decoy.ui.output import ErrorContext, error_context, owned_context
 
 if TYPE_CHECKING:
@@ -133,9 +133,13 @@ def with_undelivered(ctx: object, context: ErrorContext) -> ErrorContext:
             table=None,
             column=None,
             message=SafeText.literal_template(
-                "notify {kind} did not deliver: {why}",
+                "notify {kind}{missed}: {why}",
                 texts={
                     "kind": token_text(operands.owned(r["kind"])),
+                    # `missed_words` as literals: a slot takes typed text only.
+                    "missed": SafeText.const("")
+                    if r["reason"] == NOTIFY_INTERRUPTED
+                    else SafeText.const(" did not deliver"),
                     "why": NOTIFY_REASONS[r["reason"]](),
                 },
             ),
