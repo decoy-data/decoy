@@ -168,8 +168,8 @@ def _unwritable_evidence_after_outputs(
     [
         (_unreadable_journal, "publication_failed", "decoy.publication_failed"),
         # A span holds codes of the engine's registry only, and the writer's are not in it.
-        (_unwritable_evidence, "atomic_write_failed", "decoy.unregistered_reason"),
-        (_unwritable_evidence_after_outputs, "atomic_write_failed", "decoy.unregistered_reason"),
+        (_unwritable_evidence, "atomic_write_failed", "decoy.atomic_write_failed"),
+        (_unwritable_evidence_after_outputs, "atomic_write_failed", "decoy.atomic_write_failed"),
     ],
 )
 def test_a_refusal_after_the_run_started_is_notified(

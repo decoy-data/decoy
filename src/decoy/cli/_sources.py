@@ -70,6 +70,20 @@ def resolved_source_config(config_dict: dict[str, Any], base_dir: Path) -> dict[
     return {**config_dict, "sources": resolved}
 
 
+def with_source_formats(entries: Mapping[str, Any], sources: Mapping[str, Any]) -> dict[str, Any]:
+    """Evidence input entries with the `format`, and a fixed-width `layout`, of each file source."""
+    out = {name: dict(entry) for name, entry in entries.items()}
+    for name, entry in out.items():
+        source = sources[name]
+        if source.get("type", "file") != "file":
+            continue
+        if source.get("format") in ("csv", "parquet", "fixed_width"):
+            entry["format"] = source["format"]
+        if entry.get("format") == "fixed_width" and source.get("layout") is not None:
+            entry["layout"] = source["layout"]
+    return out
+
+
 def declared_sources(
     config_dict: Mapping[str, Any], sources: Mapping[str, Any] | None = None
 ) -> dict[str, Any]:

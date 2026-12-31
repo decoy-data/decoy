@@ -68,14 +68,15 @@ from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from decoy._safe_messages import coded_failure, message_of, render
+from decoy.cli._sources import resolved_source_config, with_source_formats
 from decoy.cli.io import (
     LayoutError,
     RunLayout,
+    TargetFormatError,
     contained_path,
     find_project,
-    resolved_source_config,
+    resolve_target_format,
 )
-from decoy.cli.io._recorded_format import source_format_keys, target_format_keys
 from decoy.cli.manifest import (
     ManifestError,
     malformed_error,
@@ -176,6 +177,26 @@ def compute_manifest_hash(manifest: dict[str, Any]) -> str:
     return f"sha256:{hashlib.sha256(canonical_bytes(body)).hexdigest()}"
 
 
+def _format_keys(table: str, tgt: dict[str, Any]) -> dict[str, Any]:
+    """The `format` (and fixed-width `layout`) keys of a file target; none for any other target.
+
+    A target the writer would have refused (suffix contradiction) cannot reach here after a
+    successful run; if one does, the entry has no format (`report diff` refuses it) rather than
+    failing a finished run.
+    """
+    if tgt.get("type", "file") != "file":
+        return {}
+    try:
+        fmt = resolve_target_format(table, tgt)
+    except TargetFormatError:
+        # Cannot fire after a run: the gate refuses these targets before any source is read.
+        return {}
+    keys: dict[str, Any] = {"format": fmt}
+    if fmt == "fixed_width" and tgt.get("layout") is not None:
+        keys["layout"] = tgt["layout"]
+    return keys
+
+
 def _placed(place_target: Callable[[str], Path] | None, raw: str, base: Path) -> Path | None:
     """Where the run put `raw`; None when the layout refuses it (nothing was written there)."""
     if place_target is None:
@@ -271,18 +292,15 @@ def build_manifest(
         )
         if remote is not None:
             input_fingerprints[table_name] = {"path": remote, **_fingerprint(None)}
-            input_fingerprints[table_name].update(source_format_keys(declared))
             continue
         src_path = Path(str(resolved_sources[table_name].get("path")))
         if not src_path.is_absolute():
             # Not a file the run opened: nothing to hash, and recorded only as it may be shown.
             shown = display_location(declared_path)
             input_fingerprints[table_name] = {"path": shown, **_fingerprint(None)}
-            input_fingerprints[table_name].update(source_format_keys(declared))
             continue
         input_fingerprints[table_name] = {
             "path": _recorded(src_path, project_root),
-            **source_format_keys(declared),
             **_fingerprint(src_path),
         }
 
@@ -309,7 +327,7 @@ def build_manifest(
             else _recorded(tgt_path, project_root)
         )
         entry: dict[str, Any] = {"path": recorded}
-        entry.update(target_format_keys(table_name, tgt))
+        entry.update(_format_keys(table_name, tgt))
         # Before delivery the bytes sit in a stage slot; the record still names the final path.
         read = tgt_path if read_target is None else read_target(str(tgt_path_str))
         entry.update(_fingerprint(read))
@@ -390,7 +408,7 @@ def build_manifest(
         "engine_version": engine_version,
         "pipeline_path": redacted_location(_recorded(pipeline_path, project_root)),
         "pipeline_fingerprint": pipeline_fingerprint,
-        "input_fingerprints": input_fingerprints,
+        "input_fingerprints": with_source_formats(input_fingerprints, declared_sources),
         "output_fingerprints": output_fingerprints,
         "row_counts": row_counts,
         "key_label": key_label,

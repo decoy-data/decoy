@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from decoy.cli.io._recorded_format import source_format_keys
+from decoy.cli._sources import with_source_formats
 from tests.e2e.delivery_sink._support import project, run
 
 LAYOUT = {"columns": [{"name": "code", "start": 0, "width": 4}]}
@@ -45,7 +45,9 @@ def test_a_fixed_width_input_says_its_layout(tmp_path: Path) -> None:
 
     entry = _inputs(tmp_path, yml)["t1"]
 
-    assert entry["format"] == "fixed_width" and entry["layout"] == LAYOUT
+    assert entry["format"] == "fixed_width"
+    (column,) = entry["layout"]["columns"]  # the config's layout, with its defaults
+    assert (column["name"], column["start"], column["width"]) == ("code", 0, 4)
     checked = run_verify(tmp_path / "evidence.json")
     assert checked.exit_code == 0, checked.output
 
@@ -64,4 +66,5 @@ def run_verify(manifest: Path):
     ids=["not_a_file", "no_format", "unknown_format"],
 )
 def test_no_key_without_a_declared_file_format(source: dict) -> None:
-    assert source_format_keys(source) == {}
+    entry = {"path": "in", "size_bytes": 1}
+    assert with_source_formats({"t": entry}, {"t": source}) == {"t": entry}
