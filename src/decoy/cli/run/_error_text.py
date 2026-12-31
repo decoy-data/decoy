@@ -37,8 +37,6 @@ from decoy.cli.run._context import (
 from decoy.cli.run._vault import _VaultWriteError
 
 if TYPE_CHECKING:
-    from decoy_engine import ReasonRecord
-
     from decoy._safe_messages import SafeText
 
 
@@ -83,8 +81,9 @@ class Failure(NamedTuple):
     """`<code>: <registry summary>` when the engine registered the exception's own code."""
 
 
-def registered_refusal(exc: BaseException) -> ReasonRecord | None:
-    """The record of the writer's refusal, the one code of a CLI refusal the engine registers."""
+def registered_refusal(exc: BaseException) -> object:
+    """The engine's record of the writer's refusal, the one code of a CLI refusal that its
+    registry holds, else None."""
     if getattr(exc, "code", None) != ATOMIC_WRITE_FAILED:
         return None
     from decoy_engine import ReasonRecord, reasons

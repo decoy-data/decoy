@@ -225,7 +225,7 @@ def _recorded(path: Path, root: Path | None) -> str:
     return str(path.resolve()) if inside is None else inside
 
 
-def _fingerprint(path: Path | None, source: Any = None) -> dict[str, Any]:
+def _fingerprint(path: Path | None, source: Mapping[str, Any] | None = None) -> dict[str, Any]:
     keys = source_format_keys(source or {})
     if path is not None and path.exists():
         digest, size = hash_file(path), path.stat().st_size

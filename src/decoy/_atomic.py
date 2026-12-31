@@ -29,8 +29,10 @@ allowlist):
   `_staged`: create the temp, publish, clean up, sync.
 * `CREATE_ONCE` never replaces a file. Where the mount offers no atomic no-clobber
   move, it fails with `atomic_noclobber_unsupported` instead of checking then replacing.
+
 * `replace_symlink` is the one link swap: a temp link beside the target, then `os.replace`.
   It replaces only a symlink (or nothing), never a regular file or directory.
+
 * `publish_local_targets` (several files of one folder as one unit) lives in `_atomic_batch`;
   it uses the staging, backup, publish and rollback steps of this module.
 
@@ -53,8 +55,6 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
-
-from decoy_engine import reasons
 
 from decoy import _private_file
 from decoy._private_file import (
@@ -91,7 +91,7 @@ __all__ = [
     "write_local_target",
 ]
 
-ATOMIC_WRITE_FAILED = str(reasons.decoy.ATOMIC_WRITE_FAILED)
+ATOMIC_WRITE_FAILED = "atomic_write_failed"
 # The new bytes are in place but the directory entry may not be durable yet.
 ATOMIC_SYNC_FAILED = "atomic_sync_failed"
 ATOMIC_BAD_NAME = "atomic_name_invalid"
