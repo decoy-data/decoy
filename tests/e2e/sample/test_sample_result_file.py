@@ -16,7 +16,7 @@ import pytest
 from tests.e2e.sample._support import home_env, init_library, project, run, scratch_dirs
 
 posix = pytest.mark.skipif(sys.platform == "win32", reason="symbolic links")
-FIXED_ID = "20260101T000000000000Z-deadbeef"
+FIXED_ID = "5b0c2f7a-8d14-4c3e-9a6b-2f1e0d9c8b7a"  # an invocation id is a UUID4
 
 
 @pytest.fixture(autouse=True)

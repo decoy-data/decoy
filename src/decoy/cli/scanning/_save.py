@@ -17,10 +17,10 @@ Options are declared here, as `--detectors` and `--ner-model` are, so `scan.py` 
 
 from __future__ import annotations
 
+import contextlib
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -65,9 +65,7 @@ OUTPUT_DETAIL_OPTION: Any = typer.Option(
     ),
 )
 
-DETAIL_OWNER = "scan-detail"
 DETAIL_FILE = "scan-detail.json"
-DETAIL_TTL = timedelta(hours=24)
 
 _SELF_DECLARING = frozenset({"parquet", "fixed_width"})
 
@@ -201,7 +199,7 @@ class ScanSaveRequest:
         failure = _scan_text.detail_off() if root is None else None
         library = allocation = None
         if root is not None:
-            library, allocation, failure = _take_detail(root)
+            library, allocation, holding, failure = _take_detail(root)
         if failure is not None or library is None or allocation is None:
             emit_error(
                 state,
@@ -210,23 +208,27 @@ class ScanSaveRequest:
                 hint=_scan_text.detail_off_hint(),
             )
             raise typer.Exit(code=EXIT_INPUT)
-        return ScanSaving(self, root, problem, library, allocation, project)
+        return ScanSaving(self, root, problem, library, allocation, project, holding)
 
 
-def _take_detail(root: Path) -> tuple[Library | None, ScratchAllocation | None, SafeText | None]:
-    """(library, folder, None), or (None, None, a fixed message with the error code)."""
-    from decoy.cli.library import LibraryError, open_library
+def _take_detail(
+    root: Path,
+) -> tuple[Library | None, ScratchAllocation | None, contextlib.ExitStack | None, SafeText | None]:
+    """(library, folder, its hold, None), or (None, None, None, a fixed message with the error
+    code). The hold marks the folder as in use until the detail is written or discarded."""
+    from decoy.cli.library import DETAIL_OWNER, KEPT_TTL, LibraryError, open_library
 
     code_: str | None = None
+    holding = contextlib.ExitStack()
     try:
         library = open_library(root)
-        with library.scratch(DETAIL_OWNER, mint_invocation_id(), ttl=DETAIL_TTL) as folder:
-            return library, folder, None
+        allocation = library.scratch(DETAIL_OWNER, mint_invocation_id(), ttl=KEPT_TTL)
+        return library, holding.enter_context(allocation), holding, None
     except LibraryError as exc:
         code_ = exc.code
     except OSError:
         code_ = _write_failed()
-    return None, None, _scan_text.detail_failed(code_)
+    return None, None, None, _scan_text.detail_failed(code_)
 
 
 def _project_folder(explicit: Path | None) -> tuple[Path | None, str | None]:
@@ -262,11 +264,17 @@ class ScanSaving:
     library: Library | None = None
     detail: ScratchAllocation | None = None  # taken before the scan, written after it
     project: Path | None = None  # the base of the record's source paths
+    holding: contextlib.ExitStack | None = None  # keeps `detail` marked as in use
 
     def discard(self) -> None:
         """The scan failed: remove the detail folder taken for it (best effort)."""
         if self.library is not None and self.detail is not None:
             self.library.delete_scratch(self.detail.path)
+        self._let_go()
+
+    def _let_go(self) -> None:
+        if self.holding is not None:
+            self.holding.close()
 
     def persist(self, state: OutputState, core: Mapping[str, Any], result: ScanSet) -> SaveOutcome:
         """Write what was asked, after every table scanned. A failed record save warns and keeps
@@ -313,6 +321,7 @@ class ScanSaving:
                 code=failure,
             )
             raise typer.Exit(code=EXIT_RUNTIME)
+        self._let_go()
         return self.detail.path / DETAIL_FILE
 
     @staticmethod
