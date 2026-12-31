@@ -465,16 +465,19 @@ pipeline starts.
 A stop that arrives once `decoy run` has begun to deliver lets the run finish: the summary, `--json`
 and `--result` say what was delivered, and the exit code still says that the run was stopped.
 Delivery begins at the first write that cannot be undone, the vault included. A stop before that
-leaves no vault and no output. A publication that fails after it began to replace files keeps the
-vault, since a replaced file can return after a crash; Decoy says so. Tables returned whole on a
-host without the `LATEST` swap are published one by one, so an earlier one stays when a later fails. If a delivery does not finish, send a second signal (Decoy says on
-standard error that it is finishing) and then a third, which ends the process at once. `run --all`
-passes each signal on to the pipeline it is running, gives it 60 seconds to end and then takes a few
-seconds to collect what it wrote. It starts
-no further pipeline; its `--json` document keeps what each started pipeline reported, has `status:
-cancelled` and lists the others under `not_run`. A stop while a command writes its `--json`
-document waits until the document is whole, and a second signal ends a command that nobody reads. While a run
-only sends its notifications or writes its report, a second signal ends it.
+leaves no vault and no output. After a publication that fails, the vault is removed only when
+nothing had been attempted, and it can stay in other cases, since files that the run masked may need
+it. For a fixed folder, Decoy says when it keeps the vault. In a project folder, a failed run can
+leave its vault, and the next run then says that the vault exists. Use another `--vault` path for
+that run. Tables returned whole on a host without the `LATEST` swap are published one by one, so an
+earlier one stays when a later one fails. If a delivery does not finish, send a second signal (Decoy
+says on standard error that it is finishing) and then a third, which ends the process at once. `run
+--all` passes each signal on to the pipeline it is running, gives it 60 seconds to end and then
+takes a few seconds to collect what it wrote. It starts no further pipeline; its `--json` document
+keeps what each started pipeline reported, has `status: cancelled` and lists the others under
+`not_run`. A stop while a command writes its `--json` document waits until the document is whole,
+and a second signal ends a command that nobody reads. While a run only sends its notifications or
+writes its report, a second signal ends it.
 
 A stop while Decoy is still loading ends it at once, with the exit code alone. `--json` is one object
 from the moment the command line has been read, and `--result` is written once the run itself has
