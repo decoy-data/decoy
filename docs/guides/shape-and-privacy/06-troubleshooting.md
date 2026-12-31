@@ -44,8 +44,8 @@ because that message can quote a cell. Check the file's encoding and quoting.
 
 `fit` reads the file by the rules of `decoy run`. For the causes below the text also
 says which rule the file breaks, and `--json` gives its code. Any other cause has
-the general text and no code. `decoy run` and `decoy validate` refuse the same
-causes before the run.
+the general text and no code. `decoy run` refuses the same causes and delivers no
+output.
 
 | Code | What to do |
 |---|---|
