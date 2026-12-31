@@ -405,6 +405,28 @@ def vault_of_another_run() -> SafeText:
     )
 
 
+def file_of_another_pipeline() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.const(
+            "this file is in the run folder of another pipeline; check the pipeline you gave. "
+            "No output written."
+        )
+    )
+
+
+def changed_while_read() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.const(
+            "the masked file or the vault changed while unmask read them; run it again. "
+            "No output written."
+        )
+    )
+
+
 def file_of_another_table() -> SafeText:
     from decoy_engine.safe_output import SafeText
 

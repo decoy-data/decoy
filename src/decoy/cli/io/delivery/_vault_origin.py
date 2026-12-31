@@ -1,95 +1,131 @@
 """Whether a vault, a masked file and a pipeline file are those of one run.
 
-A vault does not record which run wrote a file. The publication record of a run folder
+A vault does not record which run wrote a file. The publication record beside the file
 (`_decoy_publication.json`) does: it holds the digest of each delivered file, of the vault and
-of the pipeline file. `PROVEN` needs all four of: the bytes of the masked file, the bytes of the
-vault, the bytes of the pipeline file, and the file at the target path of the chosen table in
-that record. Anything that cannot be checked is `UNPROVEN`. A record that names another vault,
-or a file that is another table's target, is a contradiction that no statement of the user lifts.
+of the pipeline file. `PROVEN` needs the file in the claimed run folder of the chosen pipeline and
+all four of: the bytes of the masked file, the bytes of the vault, the bytes of the pipeline
+file, and the file at the target path of the chosen table. Anything that cannot be checked is
+`UNPROVEN`. A record that belongs to another pipeline or names another vault, or a file that is
+another table's target, is a contradiction that no statement of the user lifts.
 The record is not signed: it catches a mistake, not a person who edits the run folder.
 """
 
 from __future__ import annotations
 
-import hashlib
+import os
 from collections.abc import Mapping
+from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from decoy.cli.io._layout import RunFolder, placed_path
-from decoy.cli.io._placement import claimed_run
+from decoy.cli.io._layout import contained_path, declared_file_path, same_path
+from decoy.cli.io._placement import claimed_run_folder
 from decoy.cli.io._small_file import UnsafeFileError, read_small_file
+from decoy.distribution.manifest import sha256_file
 
 if TYPE_CHECKING:
     from decoy_engine.publication import Descriptor
-
-_CHUNK = 1 << 20
 
 
 class VaultOrigin(Enum):
     PROVEN = "proven"
     UNPROVEN = "unproven"
+    OTHER_PIPELINE = "other_pipeline"
     OTHER_VAULT = "other_vault"
     OTHER_TABLE = "other_table"
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        while block := handle.read(_CHUNK):
-            digest.update(block)
-    return digest.hexdigest()
+@dataclass(frozen=True)
+class Pair:
+    """A masked file and a vault, resolved once, with the digests they had before being read."""
+
+    masked: Path
+    vault: Path
+    masked_sha256: str
+    vault_sha256: str
+
+    @classmethod
+    def of(cls, masked: Path, vault: Path) -> Pair:
+        masked, vault = masked.resolve(), vault.resolve()
+        return cls(masked, vault, sha256_file(masked), sha256_file(vault))
+
+    def changed(self) -> bool:
+        """True when either file no longer holds what was judged, or cannot be read."""
+        try:
+            return Pair.of(self.masked, self.vault) != self
+        except OSError:
+            return True
 
 
-def _record(folder: Path) -> Descriptor | None:
-    """The decoded publication record of a run folder, or None when there is no usable one."""
+def _record_beside(file: Path) -> tuple[Path, Descriptor] | None:
+    """The nearest folder above `file` that holds a publication record, and the record."""
     from decoy_engine.publication import DESCRIPTOR_NAME, MAX_DESCRIPTOR_BYTES, decode_descriptor
 
+    folder = next((f for f in file.parents if os.path.lexists(f / DESCRIPTOR_NAME)), None)
+    if folder is None:
+        return None
     try:
         found = read_small_file(folder / DESCRIPTOR_NAME, MAX_DESCRIPTOR_BYTES + 1)
-        return None if found is None else decode_descriptor(found.data)
+        return None if found is None else (folder, decode_descriptor(found.data))
     except (UnsafeFileError, ValueError):
         return None
 
 
-def _target_of(targets: object, run: RunFolder, table: str) -> Path | None:
-    """Where `table`'s declared file target lands inside `run`, or None when it does not."""
-    entry = targets.get(table) if isinstance(targets, Mapping) else None
-    raw = entry.get("path") if isinstance(entry, Mapping) else None
-    return placed_path(run, raw) if isinstance(raw, str) else None
+def _declared(targets: object, table: str) -> str | None:
+    return declared_file_path(targets.get(table)) if isinstance(targets, Mapping) else None
+
+
+def _linked(folder: Path, raw: str | None) -> bool:
+    """True when the table file `raw` of `folder` is reached through a link."""
+    placed = None if raw is None else contained_path(folder, raw)
+    return raw is not None and placed != Path(os.path.normpath(folder / raw))
+
+
+def _is_target(folder: Path, targets: object, table: str, file: Path) -> bool:
+    raw = _declared(targets, table)
+    return raw is not None and contained_path(folder, raw) == file
 
 
 def vault_origin(
+    pair: Pair,
     *,
-    masked: Path,
-    vault: Path,
     pipeline_sha256: str,
     targets: object,
     table: str,
     pipeline: tuple[Path, str] | None,
 ) -> VaultOrigin:
-    """Judge `vault` for `masked`, the file of `table`, against the record of its run folder.
+    """Judge `pair` for `table` against the record beside the masked file.
 
-    `pipeline` is `(project root, pipeline name)`, and `pipeline_sha256` hashes the bytes the
-    config was parsed from. An `OSError` from reading `masked` or `vault` passes through.
+    `pipeline` is `(project root, pipeline name)` of the chosen config, and `pipeline_sha256`
+    hashes the bytes it was parsed from.
     """
-    if pipeline is None:
+    file = pair.masked
+    beside = _record_beside(file)
+    if beside is None:
         return VaultOrigin.UNPROVEN
-    run = claimed_run(*pipeline, masked)
-    record = None if run is None else _record(run.path)
-    if run is None or record is None:
-        return VaultOrigin.UNPROVEN
-    file = masked.resolve()
-    listed = file.relative_to(run.path.resolve()).as_posix()
+    folder, record = beside
+    listed = file.relative_to(folder).as_posix()
     artifact = next((a for a in record.artifacts if a.path == listed and a.role == "table"), None)
     if artifact is None:
         return VaultOrigin.UNPROVEN
-    if record.vault is None or record.vault.sha256 != _sha256(vault):
+    run = claimed_run_folder(file)
+    if run is not None and pipeline is not None:
+        root, name = pipeline
+        if run.parent.name != name or not same_path(run.parents[2], root):
+            return VaultOrigin.OTHER_PIPELINE
+    if record.vault is None or record.vault.sha256 != pair.vault_sha256:
         return VaultOrigin.OTHER_VAULT
-    if _target_of(targets, run, table) != file:
-        others = targets if isinstance(targets, Mapping) else {}
-        elsewhere = any(_target_of(targets, run, name) == file for name in others)
+    if _linked(folder, _declared(targets, table)):
+        return VaultOrigin.UNPROVEN
+    if not _is_target(folder, targets, table, file):
+        names = targets if isinstance(targets, Mapping) else ()
+        elsewhere = any(_is_target(folder, targets, other, file) for other in names)
         return VaultOrigin.OTHER_TABLE if elsewhere else VaultOrigin.UNPROVEN
-    same = artifact.sha256 == _sha256(file) and record.pipeline_sha256 == pipeline_sha256
-    return VaultOrigin.PROVEN if same else VaultOrigin.UNPROVEN
+    proven = (
+        run == folder
+        and pipeline is not None
+        and artifact.sha256 == pair.masked_sha256
+        and record.pipeline_sha256 == pipeline_sha256
+    )
+    return VaultOrigin.PROVEN if proven else VaultOrigin.UNPROVEN

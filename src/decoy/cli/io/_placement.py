@@ -651,13 +651,13 @@ def claimed_run(root: Path, name: str, file: Path) -> RunFolder | None:
     return run if identity.name == name else None
 
 
-def _root_of_run_folder(file: Path) -> Path | None:
-    """The root a file's own folder names point at: `<R>/out/<name>/<run-id>/...`, claim included."""
+def claimed_run_folder(file: Path) -> Path | None:
+    """The `<R>/out/<name>/<run-id>` that holds `file`, by its own folder names and the claim."""
     resolved = file.resolve()
     for run in resolved.parents:
         root = run.parent.parent.parent
         if is_run_id(run.name) and claimed_run(root, run.parent.name, resolved) is not None:
-            return root
+            return run
     return None
 
 
@@ -680,8 +680,8 @@ def _default_report_path(
         roots.append(find_project(file.resolve().parent, None).root)
     except LayoutError:
         pass
-    if (own := _root_of_run_folder(file)) is not None:
-        roots.append(own)
+    if (own := claimed_run_folder(file)) is not None:
+        roots.append(own.parents[2])
     for root in roots:
         try:
             names = os.listdir(project_out_folder(root))

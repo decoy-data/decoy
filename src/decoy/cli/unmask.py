@@ -31,15 +31,14 @@ from decoy._config_file import (
 )
 from decoy._safe_messages import coded_failure
 from decoy.cli._sources import read_file, refusal_message
+from decoy.cli._unmask_origin import judge_vault, refuse_changed
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.extras import refusal_text, secret_refusal_text
 from decoy.cli.gate import schema_refusal_text
 from decoy.cli.io import (
     Phrase,
     TargetFormatError,
-    VaultOrigin,
     check_output_path,
-    config_sha256,
     format_for_path,
     input_format,
     owning_pipeline,
@@ -47,7 +46,6 @@ from decoy.cli.io import (
     refuse_output_on_input,
     resolve_pipeline,
     side_file_default,
-    vault_origin,
     write_private_table,
 )
 from decoy.cli.reports import is_vault_code, vault_failure_text, vault_hint, vault_text
@@ -108,9 +106,6 @@ masked output. Unmask an fpe column with the Decoy build that masked it.
 See also: decoy run, decoy explain transforms.
 """
 
-
-# The CLI's code for a run folder record that names another vault or table.
-_ORIGIN_MISMATCH = "vault_origin_mismatch"
 
 # The words of the engine's detail for an unlisted foreign key under a masked parent key. The
 # report has no field for it.
@@ -288,19 +283,10 @@ def unmask(
         pipelines=(config_path,),
     )
 
-    origin = None
     pipeline = owning_pipeline(config_path, raw.get("name"), ref.project)
-    if vault is not None:
-        origin = _origin_word(
-            state,
-            masked=masked,
-            vault=vault,
-            pipeline_sha256=config_sha256(data),
-            targets=raw.get("targets"),
-            table=target_table,
-            pipeline=pipeline,
-            same_run=same_run,
-        )
+    judged = judge_vault(
+        state, masked, vault, data, raw, target_table, pipeline=pipeline, same_run=same_run
+    )
 
     import pyarrow as pa
     from decoy_engine import VaultError, reasons, unmask_pipeline
@@ -312,7 +298,9 @@ def unmask(
 
     # The declared format of the table's target when `masked` is that file, else the suffix rule.
     try:
-        in_format, in_layout = input_format(raw, target_table, masked, config_path.parent, pipeline)
+        in_format, in_layout = input_format(
+            raw, target_table, judged.source, config_path.parent, pipeline
+        )
     except TargetFormatError as exc:
         _emit_error(coded_failure(exc))
         raise typer.Exit(code=EXIT_INPUT)
@@ -320,7 +308,9 @@ def unmask(
     inexact: ExecutionError | None = None
     try:
         # Read as a written output: a masked text such as `NA` is looked up as text.
-        df = read_file(masked, in_format, in_layout, table=target_table, config=raw, written=True)
+        df = read_file(
+            judged.source, in_format, in_layout, table=target_table, config=raw, written=True
+        )
     except ExecutionError as exc:
         inexact = exc
     except Exception as exc:
@@ -350,9 +340,9 @@ def unmask(
             result = unmask_pipeline(
                 raw,
                 {target_table: pa.Table.from_pandas(df, preserve_index=False)},
-                vault_path=str(vault) if vault is not None else None,
+                vault_path=judged.vault_path,
                 key_provider=key_provider,
-                vault_origin=origin,
+                vault_origin=judged.origin,
             )
     except MaskSecretError as exc:
         # Before the class branches: a secret refusal gets its remedy whatever else it is.
@@ -395,6 +385,7 @@ def unmask(
         _emit_error(vault_text.unmask_failed(exc))
         raise typer.Exit(code=EXIT_RUNTIME)
 
+    refuse_changed(state, judged)
     try:
         write_private_table(result.outputs[target_table], format_for_path(out_path), out_path)
     except AtomicWriteError as exc:
@@ -408,45 +399,8 @@ def unmask(
         masked=masked,
         out_path=out_path,
         table=target_table,
-        origin=None if vault is None else origin or "not_proven",
+        origin=judged.reported,
     )
-
-
-def _origin_word(
-    state: OutputState,
-    *,
-    masked: Path,
-    vault: Path,
-    pipeline_sha256: str,
-    targets: object,
-    table: str,
-    pipeline: tuple[Path, str] | None,
-    same_run: bool,
-) -> str | None:
-    """What the engine is told about the vault: `proven`, `stated` or nothing. A contradiction
-    in the run folder's record ends the command here."""
-    try:
-        found = vault_origin(
-            masked=masked,
-            vault=vault,
-            pipeline_sha256=pipeline_sha256,
-            targets=targets,
-            table=table,
-            pipeline=pipeline,
-        )
-    except OSError as exc:
-        emit_error(state, "unmask", vault_text.unmask_unreadable(exc))
-        raise typer.Exit(code=EXIT_INPUT)
-    refused = {
-        VaultOrigin.OTHER_VAULT: vault_text.vault_of_another_run,
-        VaultOrigin.OTHER_TABLE: vault_text.file_of_another_table,
-    }.get(found)
-    if refused is not None:
-        emit_error(state, "unmask", refused(), code=_ORIGIN_MISMATCH)
-        raise typer.Exit(code=EXIT_INPUT)
-    if found is VaultOrigin.PROVEN:
-        return "proven"
-    return "stated" if same_run else None
 
 
 def _entry(r: UnmaskColumnReport) -> dict[str, Any]:
