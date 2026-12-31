@@ -118,8 +118,8 @@ replace a protected input. "The pipeline inputs" are:
   pipeline inputs. The default report path in a run folder is held to the same rule.
 - `validate compile --output`: the pipeline inputs and the `--profile` file.
 - `fit --output`: the source.
-- `library export --output`: every existing file except an empty one or a whole export of this command
-  (`export_destination_unsafe`).
+- `library export --output`: every existing file except an empty one or an earlier export, which is a
+  file that Decoy's export reader accepts whole (`export_destination_unsafe`).
 - `ci check --output` and `--unsafe-debug-log`: the manifest, the drift files, the evidence
   manifests and the files those record (not in `--context pre-commit`, which skips that check),
   and the pipeline inputs of each listed pipeline. A symlink as the output is refused first,

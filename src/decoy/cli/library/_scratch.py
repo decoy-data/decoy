@@ -77,7 +77,7 @@ __all__ = [
 ]
 
 # A kept allocation records when it expires, in UTC, so the next command that touches the library
-# can remove it. The file is the record: a folder with no valid one is never swept.
+# can remove it. Without a valid one the age of the folder decides.
 EXPIRES_FILE = "expires-at"
 _STAMP = "%Y-%m-%dT%H:%M:%SZ"
 _MAX_STAMP_BYTES = 64

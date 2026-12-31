@@ -338,8 +338,8 @@ the protection cannot be applied, the command stops before it writes any row
 - Staging folders (`<owner>-<invocation id>-<random>`) are deleted when their command finishes,
   whether it succeeded or failed.
 - Sample output (`sample-<uuid>`) and scan detail (`scan-detail-<uuid>`) stay until their time
-  limit, fixed at 24 hours. These names under `scratch/` are reserved for Decoy: a folder there
-  with such a name is removed. Decoy has no background job: an expired folder is removed by a
+  limit, fixed at 24 hours. These names under `scratch/`, with a random (version 4) UUID in
+  lower case, are reserved for Decoy: an expired folder there with such a name is removed. Decoy has no background job: an expired folder is removed by a
   later `decoy run --sample`, `decoy scan --output-detail`, `decoy scan --save` or `decoy run`
   that records into this library, up to 32 folders per sweep, so a folder can go at a later
   command. A folder that cannot be removed stays with a warning. On a system with advisory file
