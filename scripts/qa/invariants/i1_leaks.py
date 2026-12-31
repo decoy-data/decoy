@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import datetime
 from collections import Counter
-from collections.abc import Mapping, Set
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -102,7 +102,7 @@ def erased_cells(table: str, rules: Mapping[str, Rule], source: Rows, output: Ro
         for column, rule in rules.items()
         if rule.strategy != "passthrough"
         for i, (before, after) in enumerate(zip(source, output, strict=True))
-        if before[column] is not None and not str(after[column] or "").strip()
+        if before[column] is not None and not str(after.get(column) or "").strip()
     ]
 
 
@@ -114,7 +114,7 @@ def changed_cells(table: str, rules: Mapping[str, Rule], source: Rows, output: R
         for column, rule in rules.items()
         if rule.strategy == "passthrough"
         for i, (before, after) in enumerate(zip(source, output, strict=True))
-        if before[column] != after[column]
+        if column in after and before[column] != after[column]  # I5 owns a lost column
     ]
 
 
@@ -169,7 +169,7 @@ def check_cells(
     *,
     unmask_run: bool = False,
     surface: str = "output-data-files",
-    forbidden: Set[str] = frozenset(),
+    forbidden: frozenset[str] = frozenset(),
 ) -> list[Violation]:
     """Check each ruled column of an output table against the same-position source rows.
 

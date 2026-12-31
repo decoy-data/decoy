@@ -87,7 +87,9 @@ class _Check:
         self.found[f"{table}/{column}/{kind}"] += 1
 
     def record(self) -> dict[str, Any]:
-        found = dict(sorted(self.found.items())) if self.read else {_NOTHING: 1}
+        found = dict(sorted(self.found.items()))
+        if not (self.read or found):
+            found = {_NOTHING: 1}
         return {"read": self.read, "found": found}
 
 
@@ -327,13 +329,13 @@ def text_check(
     pipeline: Path,
     mode: str,
     tier: Path,
-    records: Sequence[Mapping[object, object]],
+    rows: Sequence[Mapping[object, object]],
     streams: Mapping[str, str],
     refusal: Collection[RefusalSet],
     key: str,
     limit: int,
 ) -> dict[str, Any]:
-    """Search what one run left as text: its captured `streams` and its own library `records`, for
+    """Search what one run left as text: its captured `streams` and its own library records (`rows`), for
     the key, every tier's refused values and, for a mask run, the values its pipeline replaces."""
     check = _Check()
     try:
@@ -354,12 +356,12 @@ def text_check(
     except _UNREADABLE as error:
         return {"read": 0, "found": {type(error).__name__: 1}}
     # A run that left no record has not been read: its absence must not count as clean.
-    if not set(RECORD_SURFACES) <= {str(record.get("kind")) for record in records}:
+    if not set(RECORD_SURFACES) <= {str(row.get("kind")) for row in rows}:
         return check.record()
     texts = [(name, name, text, _watch.COUNT_PATHS) for name, text in streams.items()]
-    for record in records:
-        surface = RECORD_SURFACES.get(str(record.get("kind")), "library-record")
-        texts.append(("stdout", surface, json.dumps(record), _watch.RECORD_COUNT_PATHS))
+    for row in rows:
+        surface = RECORD_SURFACES.get(str(row.get("kind")), "library-record")
+        texts.append(("stdout", surface, json.dumps(row), _watch.RECORD_COUNT_PATHS))
     for policy, surface, text, counts in texts:
         state = _watch.capture_state(policy, text, sets, key, limit, counts)
         check.read += bool(text)

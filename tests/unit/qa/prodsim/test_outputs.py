@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import decimal
 import json
 from pathlib import Path
@@ -65,10 +66,18 @@ def _write(path: Path, rows: list[dict[str, Any]]) -> None:
 
     path.parent.mkdir(exist_ok=True)
     if path.suffix == ".parquet":
-        pq.write_table(pa.Table.from_pylist(rows), path)
+        table = pa.Table.from_pylist(rows)
+        fields = [  # the writer states 38 digits for a decimal, whatever its values need
+            field.with_type(pa.decimal128(38, field.type.scale))
+            if pa.types.is_decimal(field.type)
+            else field
+            for field in table.schema
+        ]
+        pq.write_table(table.cast(pa.schema(fields)), path)
         return
-    lines = [",".join(rows[0]), *(",".join(str(v) for v in row.values()) for row in rows)]
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    with path.open("w", encoding="utf-8", newline="") as out:
+        writer = csv.writer(out, lineterminator="\n")
+        writer.writerows([list(rows[0]), *(list(row.values()) for row in rows)])
 
 
 def _pipeline(root: Path, config: dict[str, Any]) -> Path:
@@ -120,7 +129,7 @@ def test_a_right_output_has_no_finding(tmp_path: Path) -> None:
         ),
         (
             people(("m-one", "ELM2", "Lyn"), ("m-two", "Fir", "Ayer")),
-            {"patients/LAST/original": 1},
+            {"patients/LAST/exact-cell": 1},
         ),
         (
             people(("m-one", "p-two", "Lyn"), ("m-two", "Fir", "Ayer")),
@@ -253,13 +262,13 @@ def searched(
     for name in at[:-1]:
         node = node.setdefault(name, {})
     node[at[-1]] = note
-    records = [record, {"kind": "run-result"}]
+    rows = [record, {"kind": "run-result"}]
     refusal = [RefusalSet.build([ADDRESS, "2138"])]
     check = _outputs.text_check(
         _pipeline(root, MASK),
         mode,
         root / "tier",
-        records,
+        rows,
         {"stdout": "", "stderr": "done"},
         refusal,
         KEY,
@@ -416,18 +425,9 @@ def test_a_job_whose_output_is_wrong_fails(
 
 @pytest.mark.parametrize("mode", ["mask", "generate"])
 def test_each_job_of_a_project_answers_for_its_own_records(node: Path, mode: str) -> None:
-    rows = [{"project": "shared", "pipeline": "p.yaml", "mode": mode} for _ in range(2)]
-    plan = {"records_say_source": True, "targets": {"patients": {"path": "./patients.csv"}}}
-    column = {"name": "FIRST", "strategy": "hash", "type": "faker"}
-    table = {"name": "patients", "columns": [column], "generate_columns": [column]}
-    config = {**plan, "tables": [{**table, "row_count": 1}]}
-    config["sources"] = {"patients": {"path": "./patients.csv"}}
-    (node / "p.yaml").write_text(json.dumps(config))
-    (node / "q.yaml").write_text(
-        json.dumps({k: v for k, v in config.items() if k != next(iter(plan))})
-    )
-    rows.append({"pipeline": "q.yaml", "mode": mode})
-    assert start(node, *rows) == 1
+    shared = {"project": "shared", "pipeline": "p.yaml", "mode": mode}
+    plan = {"records_say_source": True}
+    assert start(node, {**shared, "plan": plan}, {**shared, "plan": plan}, {"mode": mode}) == 1
     said = {"output-i1-text", "output-i1-text-burst"}
     assert failed_jobs(node) == {"job-1": said, "job-2": said, "job-3": set()}
 

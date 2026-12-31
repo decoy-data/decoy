@@ -340,9 +340,9 @@ def _record_check(
     for name in STREAMS:
         path = work / job.id / name
         streams[name] = path.read_text(encoding="utf-8") if path.is_file() else ""
-    records = _isolation.own_records(work / job.project_folder / "project", verdict)
+    own = _isolation.own_records(work / job.project_folder / "project", verdict)
     return _outputs.text_check(
-        job.pipeline, job.mode, tier, records, streams, refusal, key, _judge.CAPTURE_LIMIT
+        job.pipeline, job.mode, tier, own, streams, refusal, key, _judge.CAPTURE_LIMIT
     )
 
 

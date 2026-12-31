@@ -33,7 +33,7 @@ class Run:
     folder: Path
     stdout: str = field(repr=False)
     stderr: str = field(repr=False)
-    records: tuple[dict[str, Any], ...] = field(repr=False)
+    library: tuple[dict[str, Any], ...] = field(repr=False)
     key: str = field(repr=False)
 
     @property
@@ -46,11 +46,11 @@ class Run:
         found, counted = _outputs.check(
             self.pipeline, self.mode, files, SMALL, folder, self.envelope
         )
-        records = list(self.records)
+        rows = list(self.library)
         streams = {"stdout": self.stdout, "stderr": self.stderr}
         refusal = [RefusalSet.build(_watch.source_values(SMALL))]
         text = _outputs.text_check(
-            self.pipeline, self.mode, SMALL, records, streams, refusal, self.key, 1 << 24
+            self.pipeline, self.mode, SMALL, rows, streams, refusal, self.key, 1 << 24
         )
         return found | {
             "i1-text": text,
@@ -171,5 +171,5 @@ def test_an_original_id_in_another_case_is_found(linked, tmp_path):
 
     assert planted(linked, tmp_path, leak)["i1"] == {
         "observations/DESCRIPTION/changed": 1,
-        "observations/PATIENT/original": 1,
+        "observations/PATIENT/same-row": 1,
     }
