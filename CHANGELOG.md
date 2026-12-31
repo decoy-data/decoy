@@ -37,7 +37,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Fixed
 
-- **`decoy init --preset` writes the columns of your file.** A masking preset takes the columns of a Parquet file, or of a CSV or TSV when you pass `--has-header`, which `--preset` now takes. A column gets the preset's rule of the same name, and any other column is redacted. Without the flag, or for a Parquet file that cannot be read, `init` keeps the preset's columns and says so. A CSV named with `--has-header` that cannot be read is refused. With `--yes` and a data file it asks nothing, `-o -` prints what a file would get, and a second file is named as not used.
+- **`decoy init --preset` writes the columns of your file.** A masking preset takes the columns of a Parquet file, or of a CSV or TSV when you pass `--has-header`, which `--preset` now takes. A column gets the preset's rule of the same name, and any other column is redacted. Without the flag, or for a Parquet file that cannot be read, `init` keeps the preset's columns and says so. A CSV named with `--has-header` that cannot be read is refused. With `--yes` and a data file it asks nothing, `-o -` prints what a file would get, and a warning names a second file, which is not used, by its name or its position.
 - **`decoy init --preset generate` writes a config for a file with a withheld column.** Every such column is written as `type: constant` with the text `REDACTED`, and `init` names it, or shows `<withheld>` for a name it may not show. A category column still needs your `allow_real_categories` decision.
 - **`decoy fit` says when it ignores an unknown column in `--joint`, or a `--parse-dates` column that it cannot read as dates.**
 - **A missing `--key-label` names `DECOY_MASTER_KEY` too.**

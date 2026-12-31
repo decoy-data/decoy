@@ -309,17 +309,13 @@ class FlagRuleRefusal(TypedBadParameter):
 
 
 def check_preset_reads_header(
-    preset: str | None,
-    masking: Collection[str],
-    has_header: bool | None,
-    given: Sequence[str],
-    source: str | None,
+    preset: str | None, masking: Collection[str], has_header: bool | None, names_a_file: bool
 ) -> None:
     """Refuse `--preset` with `--has-header` where no file's row 1 is read: a preset other than
     `generate` and the `masking` ones, or one with no data file. The table cannot know that."""
     if not has_header or preset in (None, "generate"):
         return
-    if preset in masking and (source is not None or any(Path(t).is_file() for t in given[:1])):
+    if preset in masking and names_a_file:
         return
     rule = FlagRule("init", "exclusive", ("--preset", "--has-header"), INIT_PRESET_SCAN_FLAG)
     raise FlagRuleRefusal(rule, tuple(operands.owned(flag) for flag in rule.flags))

@@ -42,6 +42,7 @@ from decoy.cli.project import (
     UnsupportedSourceError,
     build_scaffold,
     check_destination,
+    check_header_flag,
     check_token_count,
     classify_tokens,
     columns_from_file,
@@ -77,7 +78,6 @@ from decoy.cli.scanning import (
     header_option,
     is_fixed_width_path,
 )
-from decoy.cli.usage import check_preset_reads_header
 from decoy.templates import get_template
 from decoy.templates import template_names as _template_names
 from decoy.ui import prompt
@@ -412,7 +412,7 @@ def _init(
     options = ScanOptions(
         has_header, column_names, fmt.value if fmt else None, layout, rows, detectors, ner_model
     )
-    check_preset_reads_header(preset, _PATHED_PRESETS, has_header, given, source)
+    check_header_flag(preset, _PATHED_PRESETS, has_header, given, source)
     scanned = classify_tokens(state, given, source, preset, options)  # before placement
     check_token_count(given, source, preset)
     kind, kind_refusal = scaffold_kind(out, yaml_)  # decided once, before any read
