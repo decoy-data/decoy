@@ -258,7 +258,8 @@ def notify_end(
 ) -> list[dict]:
     """The one call that notifies how a run ended: the success tail, a failed run, a refusal
     and a stopped run. A message about an `error` holds its reason code, never its text. A run
-    sends at most once, and its documents say whether the message went out."""
+    reaches one of these, so it sends at most once: the send fixes the outcome, and no later
+    stop can end the run a second way."""
     from decoy_engine.safe_output import SafeText
 
     summary = None
@@ -268,10 +269,6 @@ def notify_end(
             summary = SafeText.literal_template("{code}", names={"code": token_slot(code)})
     if not getattr(ctx, "notify_channels", None):  # none given, or stopped before they were read
         return []
-    started = getattr(ctx, "notify_results", None)
-    if started is not None:
-        return started
-    ctx.notify_results = []
     return _dispatch_run_notifications(
         ctx.notify_channels,
         notify_on=ctx.notify_on.value,
