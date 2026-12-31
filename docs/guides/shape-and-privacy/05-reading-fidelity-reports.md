@@ -63,22 +63,26 @@ of the source column with a summary of the output column.
 
 | Column type | Compared by | In the JSON as |
 |---|---|---|
-| Number | How far apart the 5th, 25th, 50th, 75th and 95th percentiles are, relative to the middle spread of the source (25th to 75th percentile) | `quantile_rmse` |
+| Number | Five percentiles | `quantile_rmse` |
 | Category, true/false | The share of rows in each value, source against output | `tvd` |
 | Date (when typed as a date) | The share of rows in each year | `tvd` |
 | Free text (more than 30 distinct values) | Average text length only | `length_mean_diff` |
 
 Things that follow from this:
 
-- A free-text score says nothing about content. Real names replaced by fake
-  names of similar length score high.
+- The numeric score compares five percentiles. It scales their differences by the
+  source interquartile range, then by the 5th-to-95th percentile range or full
+  range when needed. For a constant source, all five output percentiles must match
+  to score 1.
+- Category comparisons use up to 20 labels per side, and pair comparisons use up
+  to 25 combinations, pooling the rest.
+- When both columns are free text, the primary value score compares mean lengths.
+  Real names replaced by fake names of similar length score high.
 - The category score compares actual values. `CA` hashed to `9f2c...` shares no
   values with the source, so it scores near 0 even though the frequencies are
   intact.
-- `decoy report fidelity` reads plain CSV and does not parse dates, so date
-  columns are compared as text: by value when the column has few different
-  dates, by length when it has many. A date written in a different format can
-  score low for that reason alone.
+- `decoy report fidelity` reads plain CSV and does not parse dates. Equal-length
+  date strings can still score poorly when treated as categories.
 
 ### "Comparable: no"
 
@@ -171,5 +175,6 @@ The report holds scores and counts only. It contains no values from your data.
 | Code | Meaning |
 |---|---|
 | 0 | Verdict pass, or warn without `--fail-on-warning` |
-| 1 | Bad input: missing file, unreadable CSV, conflicting flags |
+| 1 | Input errors such as an invalid mode or malformed CSV |
+| 2 | Command-line usage errors, including a missing CSV argument path or using `--min-grade` and `--min-score` together |
 | 4 | Verdict fail, or warn with `--fail-on-warning` |

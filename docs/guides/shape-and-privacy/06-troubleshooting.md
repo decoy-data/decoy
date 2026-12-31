@@ -10,8 +10,9 @@ Status: current
 
 The default text for `dp_stack_uncertified` and `dp_platform_uncertified`. The
 engine code prints under `--verbose`, and `--json` carries it as `code`.
-No data row was read. To get a snapshot without DP, run `decoy fit` without
-`--epsilon`.
+The CLI requests the header and checks the request before fitting any rows. The
+CSV reader may buffer and check bytes beyond the header. To get a snapshot without
+DP, run `decoy fit` without `--epsilon`.
 
 ### `dp_stack_uncertified` (exit 3)
 
@@ -167,12 +168,12 @@ The parent column was renamed. `condition_on` needs the parent's generated
 ### `statistical_stats_degenerate` at run after validate passed
 
 A DP snapshot released no values for that column. See
-[page 4](04-differential-privacy.md#an-empty-release).
+[page 4](04-differential-privacy.md#expect-accuracy-to-depend-on-data-size).
 
-### The DP fit takes a long time
+### A DP fit does not start
 
-Expected. Time grows with the number of declared columns. See
-[page 4](04-differential-privacy.md#fit-time).
+On this CLI, a valid DP fit request exits 3 before fitting begins. See
+[page 4](04-differential-privacy.md#before-you-start-the-certified-environment).
 
 ### A fidelity warning was configured but nothing was printed
 
@@ -182,8 +183,10 @@ is not scored, so a pipeline that holds only such columns warns about nothing.
 
 ### The DP output is missing categories
 
-Values with small counts are dropped on purpose. With little data, most
-values count as small. See
+A DP text release can contain actual category labels whose noisy counts cleared the
+release threshold. Even a rare label can survive. Validation checks the declared budget
+and snapshot metadata. The privacy claim requires a genuine release from a trusted
+producer and applies to its stated row-level budget. See
 [page 4](04-differential-privacy.md#expect-accuracy-to-depend-on-data-size).
 
 ### The policy file has no effect
@@ -196,7 +199,7 @@ An unrecognized key is ignored silently. Check the key names on
 | Artifact | Sensitivity |
 |---|---|
 | Plain snapshot (`*.snapshot.json`) | Sensitive columns are withheld unless you passed `--include-values`, which makes the file as sensitive as the source. Other category columns hold real values and exact counts, and other number columns hold percentiles of real values. |
-| DP snapshot | Safe to share within the stated (epsilon, delta). Columns you omitted are not in it. |
+| DP snapshot | Can contain actual category labels whose noisy counts cleared the release threshold, even rare ones. The privacy claim requires a genuine release from a trusted producer and applies to its stated row-level budget. Columns you omitted are not in it. |
 | Fidelity report JSON | Scores and counts only. No data values. |
 | Masked output | Protected by the strategies you chose. No formal guarantee. |
 | Mask secret | Keep it out of the pipeline file and out of version control. |

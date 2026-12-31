@@ -10,8 +10,8 @@ Status: current
 |---|---|---|---|
 | A safe copy of a real file, same rows and joins | Masking: `decoy run` with `columns:` strategies | Yes, it transforms it | Keyed transforms. No formal proof. |
 | Fake data from rules you write | Generation: `decoy run` with `generate_columns:` of type `faker`, `categorical`, `sequence`, and so on | No | Never reads real data. |
-| Fake data shaped like your real data | `decoy fit`, then `type: statistical` columns | Yes, at fit time | None by default. The snapshot withholds the values of columns the profiler flags as personal data; every other category column keeps its real values. |
-| Fake data shaped like your real data, with a privacy guarantee | `decoy fit --epsilon`, then `type: statistical` columns under `global_settings.dp` | Yes, at fit time | Differential privacy, one column at a time. |
+| Fake data shaped like your real data | `decoy fit`, then `type: statistical` columns | Yes, at fit time | None by default. The snapshot withholds the values of columns `fit` treats as sensitive; every other category column keeps its real values. |
+| Fake data shaped like your real data, with a privacy guarantee | `decoy fit --epsilon`, then `type: statistical` columns under `global_settings.dp` | Yes, at fit time | Differential privacy. This CLI has no certified install for DP fitting. |
 | A score for how much shape survived | `decoy report fidelity`, or `decoy run --fidelity` | Reads source and output | A measurement only. |
 
 ## Quick decision guide
@@ -51,7 +51,7 @@ different ways:
 | Links between columns | Kept unless a strategy breaks them | Only pairs you fit with `--joint` | No |
 | Dates | Depends on the strategy | Year mix only | Not supported |
 | Free text | Depends on the strategy | Length only (lorem ipsum filler) | Not supported |
-| Formal privacy guarantee | No | No | Yes, per column |
+| Formal privacy guarantee | No | No | Only a release from a certified install |
 
 ## Two things people get wrong
 

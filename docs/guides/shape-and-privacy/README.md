@@ -15,7 +15,7 @@ The commands on these pages run on the sample file below. Outputs are shortened.
 | Understand which tool fits my problem | [1. Choose your approach](01-choose-your-approach.md) |
 | Mask a real file and check what shape survived | [2. Check shape after masking](02-check-shape-after-masking.md) |
 | Make fake data that looks like my real data | [3. Fit and generate](03-fit-and-generate.md) |
-| Make fake data with a formal privacy guarantee | [4. Differential privacy](04-differential-privacy.md) |
+| Learn about differential privacy fits | [4. Differential privacy](04-differential-privacy.md) |
 | Understand a score, a grade or a verdict | [5. Reading fidelity reports](05-reading-fidelity-reports.md) |
 | Fix an error or a surprising result | [6. Troubleshooting](06-troubleshooting.md) |
 
@@ -30,14 +30,19 @@ The commands on these pages run on the sample file below. Outputs are shortened.
   is to the source's shape. It is a measurement. It is not a privacy property.
 
 Differential privacy (DP) is an optional mode of fitting. It adds calibrated
-noise to the summary so that no single person's row can be detected. It is the
-only part of Decoy that carries a mathematical privacy guarantee, and it covers
-single columns only.
+noise to the summary.
+
+For a certified release, epsilon and delta bound how much adding or removing one row
+can change the probabilities of released results. The budget covers the released
+single-column summaries together. A person can contribute more than one row.
+
+This CLI has no certified install for DP fitting.
 
 ## Sample data used on these pages
 
-Save this as `make_customers.py` and run `python make_customers.py`. It writes
-the same `customers.csv` each time: 500 made-up rows.
+Start in a new, empty directory. Save the script as `make_customers.py` and run
+`python make_customers.py`. It creates 500 made-up customer rows. Run the
+remaining commands from this directory.
 
 ```python
 import csv
@@ -51,7 +56,7 @@ tiers = {"CA": (5, 3, 2), "TX": (2, 5, 3), "NY": (3, 3, 4), "FL": (0, 4, 6), "WA
 first = ["Ana", "Ben", "Cara", "Dan", "Eve", "Finn", "Gia", "Hal", "Ivy", "Jon"]
 last = ["Lee", "Diaz", "Khan", "Moss", "Nguyen", "Ortiz", "Park", "Reed"]
 
-with open("customers.csv", "w", newline="") as out:
+with open("customers.csv", "x", newline="") as out:
     rows = csv.writer(out)
     rows.writerow(
         ["customer_id", "full_name", "email", "state", "tier", "amount", "signup_date", "is_active"]
@@ -87,13 +92,15 @@ on `state`. `amount` is skewed toward small values.
   a column whose values are nearly all different, such as order amounts. To copy
   the shape of such a column you pass `--include-values`, and the snapshot then
   holds real data. See [page 3](03-fit-and-generate.md#step-1-fit-a-snapshot).
-- A date column keeps its mix of years. Months and weekdays are not copied.
+- A date column keeps its mix of years. Months and weekdays are not copied. A raw
+  date summary stores date bounds and year counts, plus exact counts for declared
+  placeholder dates. A default fit can merge sparse years into ranges.
 - The fidelity report compares one column at a time, and it can give a good
   score to output that is wrong. See
   [page 5](05-reading-fidelity-reports.md#what-the-report-misses).
 - `condition_on` keeps the 25 most common pairs of values unless you raise the
   cap.
-- A differential privacy fit does not run on any install today. See
+- This CLI has no certified install for DP fitting. See
   [page 4](04-differential-privacy.md#before-you-start-the-certified-environment).
 
 ## Related reference

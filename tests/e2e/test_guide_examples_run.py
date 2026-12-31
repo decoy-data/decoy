@@ -292,10 +292,7 @@ def test_the_fit_and_generate_guide_runs_as_printed(
     """Every command of the page, in its order: a later one reads what the earlier ones wrote."""
     blocks = _page("03-fit-and-generate.md")
     _published_customers(folder)
-    ends = "".join(
-        f"{'9999-12-31' if i % 10 == 0 else '2023-0%d-11' % (1 + i % 9)}\n" for i in range(200)
-    )
-    (folder / "visits.csv").write_text("end\n" + ends, encoding="utf-8")
+    (folder / "visits.csv").write_text(_block(blocks, "csv", "end"), encoding="utf-8")
     (folder / "gen.yaml").write_text(_block(blocks, "yaml", "version: 2"), encoding="utf-8")
     ran = _follow(_lines(blocks), monkeypatch)
     assert sum(line.startswith("decoy fit") for line in ran) == 4
@@ -360,7 +357,9 @@ def test_the_differential_privacy_fit_refuses_as_the_page_says(folder: Path) -> 
     argv = shlex.split(command.replace("\\\n", " "))[1:]
     result = CliRunner().invoke(app, argv)
     assert result.exit_code == 3, result.output
-    assert refusal.splitlines()[0] in result.stderr
+    said = " ".join(result.stderr.split())
+    for line in refusal.strip().splitlines():
+        assert " ".join(line.split()) in said, line
     assert not (folder / "customers.dp.json").exists()
 
 

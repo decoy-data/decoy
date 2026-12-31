@@ -5,16 +5,21 @@ Status: current
 [Back to the guide index](README.md)
 
 A private version of [fit and generate](03-fit-and-generate.md). The snapshot
-holds noisy counts instead of exact ones, so it and anything generated from it
-carry a mathematical privacy guarantee.
+holds noisy counts instead of exact ones.
+
+This CLI has no certified install for DP fitting. The example exits 3 and creates no
+snapshot. Stop there unless you already have a compatible DP snapshot from a trusted
+producer.
 
 ## The idea in plain terms
 
 Published statistics can leak. If you know everyone in a table except one
 person, an exact average tells you that person's value. Differential privacy
-(DP) adds a small amount of random noise to each released number. The result is
-nearly the same whether or not any one person's row was in the data, so no
-individual can be picked out.
+(DP) adds a small amount of random noise to each released number.
+
+For a certified release, epsilon and delta bound how much adding or removing one row
+can change the probabilities of released results. The budget covers the released
+single-column summaries together. A person can contribute more than one row.
 
 Two settings control it:
 
@@ -33,9 +38,7 @@ Two settings control it:
 | The row count | Free-text columns |
 | Rows generated only from a verified DP snapshot | Masked output, plain snapshots |
 
-The guarantee is per column. It says each column's shape is private. It does
-not say the whole dataset is private, and it does not protect relationships
-between columns.
+The budget does not protect relationships between columns, and none are kept.
 
 ## Before you start: the certified environment
 
@@ -50,9 +53,9 @@ error: DP fit is not available on this install: it runs only on a certified plat
   hint: run decoy fit without --epsilon for an exact snapshot (add --include-values to sample sensitive columns as categories; the file then holds real data). A DP release needs a certified install; see decoy explain differential-privacy.
 ```
 
-The refusal comes before any data row is read: `fit` reads only the CSV header,
-checks the column names and the request, and then asks the engine whether this
-install is certified. A bad `--epsilon`, `--delta` or `--numeric-bins`, or a
+The CLI requests the header and checks the request before fitting any rows. The
+CSV reader may buffer and check bytes beyond the header. It then asks the engine
+whether this install is certified. A bad `--epsilon`, `--delta` or `--numeric-bins`, or a
 column name that is missing or undeclared, still gets its own error first. The
 engine's code (`dp_stack_uncertified` or `dp_platform_uncertified`) prints under
 `--verbose`, and `--json` carries it as `code`.
@@ -89,8 +92,10 @@ decoy fit customers.csv --has-header --epsilon 1.0 --delta 0.000001 \
     --dp-allow-omit -o customers.dp.json
 ```
 
-The fit prints what it left out, the columns it released and the privacy
-budget it spent. Released counts are noisy, the row count among them.
+With the sample, the CLI reports four omitted columns and exits 3. A successful
+certified fit would list the released columns and the requested epsilon and
+delta. Its snapshot would contain a noisy row count. Keep the CLI summary private
+because it includes the exact input row count.
 
 Rules:
 
@@ -104,9 +109,8 @@ Rules:
 - `--joint` and `--parse-dates` cannot be used with `--epsilon`.
 - `--numeric-bins N` sets the number of histogram buckets (default 10).
 
-A `--dp-text` column releases only real text cells. A `--dp-flag` column
-releases only values that are exactly true/false or 1/0; the text `"1"` counts
-as empty.
+For a `--dp-flag` column the CLI trims whitespace and accepts `true` and `1` as
+true, and `false` and `0` as false, ignoring case. Other tokens become null.
 
 ## Step 2: generate
 
@@ -151,8 +155,7 @@ decoy validate gen_dp.yaml
 decoy run gen_dp.yaml
 ```
 
-With a `dp:` block present, validation rejects anything that would break the
-guarantee:
+With a `dp:` block present, validation rejects:
 
 - A snapshot that is not a DP release.
 - `allow_real_categories: true`, `high_cardinality: true` or `condition_on` on
@@ -167,16 +170,15 @@ Noise is roughly the same size whatever the row count, so it matters much more
 on small data. The budget is also shared between all the released columns, so
 more columns means more noise each.
 
-A value is only released when its noisy count clears a safety threshold,
-because a rare value can identify the few people who have it. A column with many
-distinct values needs far more data than one with few.
+A DP text release can contain actual category labels whose noisy counts cleared the
+release threshold. Even a rare label can survive. Validation checks the declared budget
+and snapshot metadata. The privacy claim requires a genuine release from a trusted
+producer and applies to its stated row-level budget.
 
 With very little data, a release can contain no values at all, and its row
 count can be far from the truth. Such a snapshot fails at `decoy run` with
 `statistical_stats_degenerate`. Open the snapshot and check that each category
 column has entries under `top_values` before you build on it.
-
-The fit takes longer the more columns you declare.
 
 Columns from a DP snapshot are generated independently, so real relationships
 between columns are not reproduced.
@@ -186,21 +188,18 @@ Practical guidance:
 - Release fewer columns to give each one more of the budget.
 - Keep the declared number range tight. A range far wider than the data wastes
   buckets.
-- Rare categories will disappear. That is the protection working.
+- Many rare categories will disappear.
 
 ## What to tell an auditor
 
-For a DP fit with declared epsilon and delta, the released single-column
-numeric and categorical summaries, and columns generated only from them, are
-covered by that (epsilon, delta) guarantee, where neighbouring datasets differ
-by one added or removed row. Noise and per-column accounting come from OpenDP;
-the total is composed by Google's `dp_accounting`.
+The privacy claim requires a genuine release from a trusted producer and applies
+to its stated row-level budget. Neighbouring datasets differ by one added or
+removed row. Noise and per-column accounting come from OpenDP; the total is
+composed by Google's `dp_accounting`.
 
-The guarantee applies to the table as you loaded it. If file parsing could
-change column types depending on one record (for example a single non-numeric
-entry turning a number column into text), fix the column types yourself before
-fitting. The full statement and its limits are in
-`docs/what-we-cannot-prove.md` in the `decoy-engine` repo.
+The CLI reads CSV cells as text and converts each cell according to its declared
+DP type. The full statement and its limits are in `docs/what-we-cannot-prove.md`
+in the `decoy-engine` repo.
 
 The snapshot records how it was made: schema `dps-marginal/v3`, the epsilon
 actually spent, the declared ranges, library versions and the environment

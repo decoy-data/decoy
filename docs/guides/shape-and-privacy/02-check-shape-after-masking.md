@@ -12,12 +12,14 @@ on purpose. This page shows what to expect and how to measure it.
 | Strategy | Effect on the column's distribution |
 |---|---|
 | `passthrough` | Unchanged. |
-| `shuffle` | Same values and same counts. The link between this column and the rest of the row is broken. |
+| `shuffle` | Permutes non-null cells and keeps null positions. It can weaken a relationship while preserving the column's counts. |
 | `hash`, `fpe`, `tokenize` | Values change, but each distinct input maps to one distinct output. The number of distinct values and their frequencies are kept. |
 | `date_shift` | Each date moves by an offset inside the range you set. The overall shape is kept, shifted slightly. Set `date_format` to the format the dates use. |
-| `bucketize`, `truncate`, `geo_generalize`, `bucket_perturb` | Many values collapse into fewer, coarser ones. |
+| `bucketize`, `truncate`, `geo_generalize` | Many values collapse into fewer, coarser ones. |
+| `bucket_perturb` | Moves a date within the configured calendar bucket. |
 | `faker`, `categorical` without source weights | The source distribution is not carried over. |
-| `redact`, `text_redact` | Collapses to a constant or near-constant. |
+| `redact` | Replaces the whole cell. |
+| `text_redact` | Replaces detected spans and copies the remaining text. |
 | `formula`, `derived`, `text_mask` | Depends on your configuration. |
 
 A low score on a `faker`, `hash` or `redact` column is the strategy working as
@@ -144,8 +146,9 @@ How to read this result:
 - `state`, `tier`, `is_active` score 1.000. Passthrough and shuffle keep the
   exact counts.
 - `amount` scores low because `bucketize` groups the values.
-- The one violation, `shape_column` on `email`, compares how often values repeat.
-  The source emails are all different and some fake ones repeat.
+- The one violation is `shape_column` on `email`. The email shape check compares
+  the frequencies of text-length bins. The primary score compares mean lengths.
+  Neither result tells you how many email addresses repeat.
 - `customer_id` is "not comparable". The source column is a number and the
   hashed output is text, so there is nothing to compare. It is left out of the
   overall score.
@@ -167,20 +170,20 @@ test and `decoy report fidelity` as the number you keep.
 ### Tell the report what you intended
 
 `--config mask.yaml` passes each column's strategy to the report, so expected
-loss is not flagged as drift. Each strategy has a default minimum. Without
-`--config`, no per-column minimums apply.
+loss is not flagged as drift. With `--config`, selected strategies get default
+value or shape thresholds. A policy can set a minimum for a named column with or
+without `--config`.
 
 ### Check column pairs
 
-Masking a column can break its link to another column. `shuffle` always does.
+Masking a column can weaken its link to another column.
 Add `--joint` to score a pair:
 
 ```bash
 decoy report fidelity customers.csv output/masked.csv --config mask.yaml --joint state,tier
 ```
 
-In this run the pair scored 0.850 while `state` and `tier` each scored 1.000 on
-their own. Shuffling `tier` kept its counts and broke its link to `state`.
+The pair scored 0.850 in this run. Your mask secret can give a different result.
 
 ## Make the check fail a script
 
@@ -238,8 +241,8 @@ Supported keys: `mode`, `thresholds.overall.min`, `thresholds.marginal.min`,
 `thresholds.diagnostic.required`, and `strategy_expectations` (strategy name to
 minimum).
 
-Check the key names carefully. A key the policy does not recognize is ignored
-without an error, and the check passes.
+Check the key names carefully. An unrecognized key is ignored. Other configured
+checks can still fail.
 
 ## Limits
 

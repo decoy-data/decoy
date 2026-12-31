@@ -56,8 +56,9 @@ signup_date (datetime), is_active (categorical)
   joints captured: statextier
 ```
 
-With real data, such a file is as sensitive as the source. Without the flag you
-can still generate the columns that are not withheld.
+With `--include-values`, retained categories and joint cells can contain a label seen only
+once. Treat the snapshot as sensitive as the source. Without the
+flag you can still generate the columns that are not withheld.
 
 | Flag | Use |
 |---|---|
@@ -67,7 +68,7 @@ can still generate the columns that are not withheld.
 | `--joint a,b` | Also record how two columns go together. Repeatable. Needed for `condition_on`. |
 | `--joint-max-cells N` | Keep up to N combinations of each `--joint` pair (default 25, at most 1000). Needs `--joint`. Without `--include-values`, a cap above 25 works only when both columns are plain categories. See [Using `condition_on`](#using-condition_on). |
 | `--rows N` | Fit on at most N rows. See [Large files](#large-files-the-row-limit). Not allowed with `--epsilon`. |
-| `--numeric-bins N` | Bins for each number column, a whole number from 2 to 1000. Works for the plain fit and for `--epsilon`. A DP fit uses N as the bin count. A plain fit uses N as the finest bin width it may use (the range divided by N) and keeps every bin at 0 or 10 or more rows, so it can write fewer bins than N. A column that keeps stored values or a quantile grid gets one bin. |
+| `--numeric-bins N` | Bins for each number column, a whole number from 2 to 1000. Works for the plain fit and for `--epsilon`. A DP fit uses N as the bin count. A default plain fit can merge bins to meet the ten-row floor. A raw fit can retain bins with fewer than ten rows. A column that keeps stored values or a quantile grid gets one bin. |
 | `--include-values` | Keep the real values of columns the profiler flags as sensitive. The file then holds real data. Not allowed with `--epsilon`. |
 | `--preserve-date COL=YYYY-MM-DD` | Count one date of a date column exactly and keep it out of that column's range and year bins. Repeatable, also for several dates of one column. Needs `--include-values` and a column named in `--parse-dates`. Not allowed with `--epsilon`. See [Placeholder dates](#placeholder-dates). |
 
@@ -78,6 +79,16 @@ The source must be a CSV.
 A date column often holds a placeholder such as `9999-12-31` for "no end date". Year bins
 cannot give back its exact count, and the placeholder would stretch the range of the real
 dates. Declare it at fit time:
+
+For this optional example, save the following made-up data as `visits.csv`. Use
+`--include-values` only on this fixture.
+
+```csv
+end
+2023-01-11
+2023-02-11
+9999-12-31
+```
 
 ```bash
 decoy fit visits.csv --has-header --parse-dates end --include-values --preserve-date end=9999-12-31
@@ -101,7 +112,7 @@ date is refused without printing the argument, and no snapshot is written.
 
 ### Large files: the row limit
 
-`fit` fits on at most 1,000,000 rows. A bigger file is cut to a random sample of that many rows, drawn from the whole file, never the first N. The summary and `--json` say how much was used:
+The default limit is 1,000,000 rows. Set a positive `--rows N` to override it. A limit at or above the file's row count uses every row. A bigger file is cut to a random sample, drawn from the whole file, never the first N. The summary and `--json` say how much was used:
 
 ```text
   fitted on 1,000,000 of 4,200,000 rows; columns: ...
@@ -113,8 +124,7 @@ date is refused without printing the argument, and no snapshot is written.
 decoy fit customers.csv --has-header --rows 100000 -o sampled.snapshot.json
 ```
 
-- The same file and the same limit give the same snapshot. A different limit gives a different
-  sample.
+- The same file and the same limit give the same snapshot.
 - The check for sensitive columns and the stored values both come from the sampled rows.
 - A rare category that falls outside the sample is missing from the snapshot, and counts are for
   the sampled rows.
@@ -133,9 +143,9 @@ decoy fit customers.csv --has-header --rows 100000 -o sampled.snapshot.json
 
 | Column kind | When | What is stored |
 |---|---|---|
-| numeric | Number columns | With few different values, those values and their counts. Otherwise percentiles and a coarse range |
+| numeric | Number columns | With few different values, those values and their counts. Otherwise percentiles and a range |
 | categorical | Text columns with 30 or fewer distinct values, and true/false columns | The 20 most common values with exact counts, plus one "other" count |
-| datetime | Columns named with `--parse-dates` | A count per year |
+| datetime | Columns named with `--parse-dates` | Date bounds and year counts |
 | freetext | Text columns with more than 30 distinct values | Text length statistics only. No content. |
 | joint | Pairs named with `--joint` | A table of how often each pair of values occurs |
 
@@ -162,19 +172,18 @@ Every column also records its null count, non-null count and distinct count. The
 State codes are harmless. A column of 25 surnames or diagnosis codes is not.
 Do not share a plain snapshot more widely than you would share the source.
 
-What is left out of a column that is not withheld:
+Without `--include-values`, text labels and joint cells with fewer than ten rows
+are folded away. A categorical column with no eligible label is withheld. Sampling
+that withheld category fails validation
+(`statistical_snapshot_values_redacted`). With `--include-values`, retained labels
+and pair keys can contain text seen only once. A free-text column's own statistics
+describe lengths and format, but its text can appear in a joint key.
 
-- A text category held by fewer than 10 rows is folded into `other_count`. The
-  generated file never holds it. A true/false column is kept as it is, because
-  its two values are public.
-- A number column's exact largest and smallest value.
-- A short sentence column (for example a note field) is stored as free text: its
-  length shape only, no sentence.
-- A combination in a `--joint` pair held by fewer than 10 rows is folded into
-  that pair's `other_count`.
-- A column with too few rows to keep any value, for example a 15-row file, is
-  withheld in the same way as a sensitive one. A `statistical` column that uses
-  it fails `decoy validate` with `statistical_snapshot_values_redacted`.
+A raw numeric summary can contain the observed minimum and maximum. Generation can
+repeat stored values, interpolate between stored quantiles, or draw within
+histogram bins. A raw date summary stores date bounds and year counts, plus exact
+counts for declared placeholder dates. A default fit can merge sparse years into
+ranges.
 
 The kept labels are real values, so a category column needs
 `allow_real_categories: true`.
@@ -182,8 +191,11 @@ The kept labels are real values, so a category column needs
 A withheld free-text column still generates. Its snapshot entry holds length
 statistics only, so `decoy run` writes filler text of those lengths.
 
-A differentially private release (`--epsilon`) never holds real values, but it
-needs a certified DP install; see `decoy explain differential-privacy`.
+A DP text release can contain actual category labels whose noisy counts cleared the
+release threshold. Even a rare label can survive. Validation checks the declared budget
+and snapshot metadata. The privacy claim requires a genuine release from a trusted
+producer and applies to its stated row-level budget. A DP fit needs a certified install; see
+`decoy explain differential-privacy`.
 
 ## Step 2: generate from the snapshot
 
@@ -262,7 +274,7 @@ You can mix statistical columns with any other generate type (`faker`,
 
 | Kind | Method |
 |---|---|
-| numeric | With few different values, a weighted draw of those values. Otherwise a value between the stored percentiles. The result is rounded to the source's decimal places. |
+| numeric | Repeats stored values, interpolates between stored quantiles, or draws within histogram bins. The result is rounded to the source's decimal places. |
 | categorical | Weighted draw from the stored values. |
 | datetime | Pick a year by its count, then a moment in that year, cut to the source resolution, so a date-only source gives dates. |
 | freetext | Pick a length from the length histogram and fill it with lorem ipsum words, or with digits when the source values are all digits. |
@@ -352,9 +364,10 @@ combinations carry over and impossible ones do not appear.
 1. Fit the pair: `decoy fit customers.csv --has-header --joint state,tier`.
 2. Declare the parent column first, then put `condition_on: state` on the child.
 
-For each row, the child is drawn only from the values seen with that row's
-parent value. In the sample data no Florida customer is gold, and none is
-generated.
+When the fitted joint table has entries for the parent value, the generator draws
+from those entries. Otherwise it draws from the child's overall distribution and
+can produce a pair absent from the source. The sample's Florida rows have retained
+entries and produce no gold tiers.
 
 Rules:
 
@@ -370,8 +383,8 @@ Rules:
   stderr, and under `warnings` in `--json`), with the counts and the number to
   pass to `--joint-max-cells` to keep them. `decoy run` then warns in its
   summary, and under `warnings` in `run --json`, how many rows fell back.
-  Neither warning names a value. A raised cap still folds pairs held by fewer
-  than 10 rows.
+  Neither warning names a value. Without `--include-values`, a raised cap still
+  folds pairs held by fewer than 10 rows.
 - **A raised cap needs plain categories.** Rare pairs can point at one
   person, so without `--include-values` a `--joint-max-cells` above 25 is
   refused (exit 1, `contingency_top_k_kind_unsupported`) when either column
@@ -390,14 +403,14 @@ Measured on made-up columns:
 
 | Source column | What happens | What to do |
 |---|---|---|
-| A number column with one extreme value | The extreme value is not reproduced. The rest keeps its shape: the median stayed at 100. | Add the extreme value yourself if you need it. |
+| A number column with one extreme value | The extreme value is not reproduced. The rest keeps its shape: the median stayed at 100. | If a test needs an extreme case, add a made-up boundary value to a test fixture. |
 | A heavily skewed number column | The median stayed at 19 and about 3% of rows stayed above 200. The longest tail is cut: the largest value was 754 against 1,734 in the source. | Check the tail if your tests depend on it. |
 | A number column with a few fixed values (prices, ratings) | The same values come out, in about the same shares. | Nothing. |
 | A number column whose values are nearly all different (amounts, ids) | Withheld: values spread evenly over a coarse range. | `--include-values` if the file may hold real data. Otherwise generate it another way. |
 | A column with blanks | The share of blanks is kept. | See [blanks](#blanks). |
-| A date column | Only the year mix is kept. A column with 66% of its dates in January came out with 8%. | Generate dates another way if month or weekday matters. |
-| Codes with leading zeros (zip, account numbers) | A withheld column gives random digits of the same length, which are not real codes. With `--include-values` and few different codes, the real codes come out, zeros and all. | Generate these with `faker` or a format rule when real codes may not leave. |
-| A text category held by fewer than 10 rows | Folded into `other_count`. It is not stored and not generated. A true/false column is kept as it is. | Use `--include-values` only if you must keep it. |
+| A date column | Only the year mix is kept in the output. A column with 66% of its dates in January came out with 8%. A raw date summary stores date bounds and year counts, plus exact counts for declared placeholder dates. A default fit can merge sparse years into ranges. | Generate dates another way if month or weekday matters. |
+| Codes with leading zeros (zip, account numbers) | The generator can draw digits of the fitted length. A generated code can match a real ZIP or account number by chance. With `--include-values` and few different codes, the real codes come out, zeros and all. | Generate these with `faker` or a format rule when real codes may not leave. |
+| A text category held by fewer than 10 rows | Without `--include-values`, folded into `other_count`, so it is not stored and not generated. | Use `--include-values` only if you must keep it. |
 | Short free text | Stored as length only. Generated text is filler. | Generate the column another way if you need real-looking text. |
 
 ## What this method cannot do
@@ -409,10 +422,11 @@ Measured on made-up columns:
 - **Free text content.** Only length is kept.
 - **Links between columns** unless you fit the pair with `--joint` and use
   `condition_on`.
-- **Rare text categories** beyond the top 20, or held by fewer than 10 rows, are lumped into "other".
-- **Table relationships.** A snapshot describes one file. It does not make a
-  child table follow the parent's real fan-out (for example orders per
-  customer).
+- **Rare text categories** beyond the top 20 are lumped into "other", as are those held by fewer than 10 rows without `--include-values`.
+- **Table relationships.** To reproduce the distribution of children per parent,
+  fit the child-side key with `--fanout COLUMN`, then use `distribution: fitted` on
+  the generated reference column. The fit stores counts, without the original key
+  values.
 - **Uniqueness.** A fitted column repeats values. A `statistical` column takes no
   `unique` option. For distinct values use `unique: true` on a `faker`, `categorical`,
   `reference` or `sequence` column, or `unique_together` for a junction table (see
