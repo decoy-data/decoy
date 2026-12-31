@@ -12,12 +12,14 @@ on purpose. This page shows what to expect and how to measure it.
 | Strategy | Effect on the column's distribution |
 |---|---|
 | `passthrough` | Unchanged. |
-| `shuffle` | Same values and same counts. The link between this column and the rest of the row is broken. |
+| `shuffle` | Permutes non-null cells and keeps null positions. It can weaken a relationship while preserving the column's counts. |
 | `hash`, `fpe`, `tokenize` | Values change, but each distinct input maps to one distinct output. The number of distinct values and their frequencies are kept. |
 | `date_shift` | Each date moves by an offset inside the range you set. The overall shape is kept, shifted slightly. Set `date_format` to the format the dates use. |
-| `bucketize`, `truncate`, `geo_generalize`, `bucket_perturb` | Many values collapse into fewer, coarser ones. |
+| `bucketize`, `truncate`, `geo_generalize` | Many values collapse into fewer, coarser ones. |
+| `bucket_perturb` | Moves a date within the configured calendar bucket. |
 | `faker`, `categorical` without source weights | The source distribution is not carried over. |
-| `redact`, `text_redact` | Collapses to a constant or near-constant. |
+| `redact` | Replaces the whole cell. |
+| `text_redact` | Replaces detected spans and copies the remaining text. |
 | `formula`, `derived`, `text_mask` | Depends on your configuration. |
 
 A low score on a `faker`, `hash` or `redact` column is the strategy working as
@@ -100,7 +102,7 @@ Fidelity (quick inline check)
 
  Table       Grade   Overall score
  ─────────────────────────────────
- customers   C       0.833
+ customers   C       0.827
 
   Note: a quick marginal check; a low grade does not fail the run. For the fuller post-hoc grade,
 run decoy report fidelity .
@@ -118,27 +120,35 @@ decoy report fidelity customers.csv output/masked.csv --config mask.yaml
 ```
 
 ```text
-REPORT ONLY (no threshold violations) grade A  overall_score 0.962
-           Marginal fidelity
-
+REPORT ONLY: 1 threshold violation(s) not enforced (use --mode fail) grade B  overall_score 0.896
  Column        Comparable   Similarity
- ─────────────────────────────────────
- amount        yes          0.946
- customer_id   no           n/a
- email         yes          0.938
- full_name     yes          0.852
+ ─────────────────────────────────────────
+ amount        yes          0.527
+ customer_id   no           n/a intended
+ email         yes          0.957 intended
+ full_name     yes          0.787 intended
  is_active     yes          1.000
  signup_date   yes          1.000
  state         yes          1.000
  tier          yes          1.000
+Columns marked intended were masked with a strategy that replaces values, so a low score there is
+expected.
 
-OK no policy violations.
+Warnings: 1
+   column customer_id: numeric in the source, freetext in the output
+ Check          Column   Expected   Actual
+ ─────────────────────────────────────────
+ shape_column   email    0.8        0.738
 ```
 
 How to read this result:
 
 - `state`, `tier`, `is_active` score 1.000. Passthrough and shuffle keep the
   exact counts.
+- `amount` scores low because `bucketize` groups the values.
+- The one violation is `shape_column` on `email`. The email shape check compares
+  the frequencies of text-length bins. The primary score compares mean lengths.
+  Neither result tells you how many email addresses repeat.
 - `customer_id` is "not comparable". The source column is a number and the
   hashed output is text, so there is nothing to compare. It is left out of the
   overall score.
@@ -146,12 +156,12 @@ How to read this result:
   [page 5](05-reading-fidelity-reports.md#how-each-column-type-is-scored)).
   A high score here says the fake names are about as long as the real ones. It
   says nothing about whether real names leaked.
-- `signup_date` scores 1.000 for the same reason: this command reads both CSVs
-  without date parsing, so the column is compared as text of equal length.
+- `signup_date` scores 1.000 because this command reads both CSVs without date
+  parsing, so the column is compared as text of equal length.
 
 ### Why the two grades differ
 
-The inline check gave C (0.833) and the full report gave A (0.962) on the same
+The inline check gave C (0.827) and the full report gave B (0.896) on the same
 run. The inline check runs inside the engine on the loaded tables. The report
 command re-reads both CSV files from disk and infers column types again, so a
 column can be scored by a different method. Use the inline check as a smoke
@@ -160,21 +170,20 @@ test and `decoy report fidelity` as the number you keep.
 ### Tell the report what you intended
 
 `--config mask.yaml` passes each column's strategy to the report, so expected
-loss is not flagged as drift. Each strategy has a default minimum similarity
-(for example `shuffle` 0.85, `bucketize` 0.30, `faker` 0.05). Without
-`--config`, no per-column minimums apply.
+loss is not flagged as drift. With `--config`, selected strategies get default
+value or shape thresholds. A policy can set a minimum for a named column with or
+without `--config`.
 
 ### Check column pairs
 
-Masking a column can break its link to another column. `shuffle` always does.
+Masking a column can weaken its link to another column.
 Add `--joint` to score a pair:
 
 ```bash
 decoy report fidelity customers.csv output/masked.csv --config mask.yaml --joint state,tier
 ```
 
-In this run the pair scored 0.66 while `state` and `tier` each scored 1.000 on
-their own. Shuffling `tier` kept its counts and broke its link to `state`.
+The pair scored 0.850 in this run. Your mask secret can give a different result.
 
 ## Make the check fail a script
 
@@ -188,7 +197,7 @@ decoy report fidelity customers.csv output/masked.csv --mode fail --min-score 0.
 ```text
  Check     Column   Expected   Actual
  ──────────────────────────────────────
- overall   -        0.99       0.962188
+ overall   -        0.99       0.89592
 ```
 
 This exits with code 4.
@@ -220,9 +229,11 @@ decoy report fidelity customers.csv output/masked.csv --config mask.yaml --polic
 ```
 
 ```text
- Check    Column   Expected   Actual
- ─────────────────────────────────────
- column   amount   0.99       0.945568
+ Check          Column   Expected   Actual
+ ───────────────────────────────────────────
+ overall        -        0.9        0.89592
+ column         amount   0.99       0.526719
+ shape_column   email    0.8        0.738
 ```
 
 Supported keys: `mode`, `thresholds.overall.min`, `thresholds.marginal.min`,
@@ -230,8 +241,8 @@ Supported keys: `mode`, `thresholds.overall.min`, `thresholds.marginal.min`,
 `thresholds.diagnostic.required`, and `strategy_expectations` (strategy name to
 minimum).
 
-Check the key names carefully. A key the policy does not recognize is ignored
-without an error, and the check passes.
+Check the key names carefully. An unrecognized key is ignored. Other configured
+checks can still fail.
 
 ## Limits
 
