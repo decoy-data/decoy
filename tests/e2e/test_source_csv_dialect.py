@@ -222,7 +222,8 @@ def test_headerless_misfit_fails_closed(
     result = runner.invoke(app, args)
     assert result.exit_code == 1, result.output
     # The gate's refusal names the source; the engine's text is replaced by the registry summary.
-    shown = "Source file column count mismatch." if reaches_engine else "source people "
+    # A quote left open past the gate's window gives the summary of its code, with no source.
+    shown = "The source file has a quoted field" if reaches_engine else "source people "
     assert f"error: {code}: {shown}" in " ".join(result.output.split()), result.output
     assert not (tmp_path / "out.csv").exists()
     assert reached == ([1] if reaches_engine else [])
