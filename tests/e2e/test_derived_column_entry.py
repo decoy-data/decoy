@@ -6,6 +6,7 @@ keeps the values and both commands say so, once for each column.
 
 from __future__ import annotations
 
+import importlib
 import json
 from pathlib import Path
 
@@ -244,8 +245,9 @@ def test_the_refusal_says_what_to_add(tmp_path: Path, command: str) -> None:
 def test_a_name_the_engine_refuses_while_noting_is_a_config_refusal(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: tuple[str, ...]
 ) -> None:
-    from decoy_engine import verification
-    from decoy_engine.config import PipelineConfigError
+    # The module the gate imports from: another test may have imported the engine again.
+    verification = importlib.import_module("decoy_engine.verification")
+    PipelineConfigError = importlib.import_module("decoy_engine.config").PipelineConfigError
 
     def refuse(config: object) -> tuple:
         raise PipelineConfigError("A table name and a derived column name must each be text.")
@@ -257,6 +259,9 @@ def test_a_name_the_engine_refuses_while_noting_is_a_config_refusal(
     assert result.exit_code == 1, result.output
     assert isinstance(result.exception, SystemExit), repr(result.exception)
     if flags:
-        assert [m["severity"] for m in json.loads(result.stdout)["messages"]] == ["error"]
+        messages = json.loads(result.stdout)["messages"]
+        assert [(m["severity"], m["code"]) for m in messages] == [
+            ("error", "pipeline.validation_error")
+        ]
     else:
-        assert "fail:" in result.output
+        assert "pipeline validation failed" in result.output

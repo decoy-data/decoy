@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from decoy._display import Loc
 from decoy._safe_messages import message_of, text_of
-from decoy.cli.gate._layers import GateFinding, schema_findings
+from decoy.cli.gate._layers import GateFinding, _exception_finding_text, schema_findings
 from decoy.cli.gate._place import ConfigPlace
 
 if TYPE_CHECKING:
@@ -99,7 +99,8 @@ def derived_passthrough_findings(config: dict[str, Any]) -> list[GateFinding]:
     try:
         notices = derived_target_notices(config)
     except PipelineConfigError as refusal:  # a name that is not text, or reads as a credential
-        return schema_findings(refusal, config)
+        # One with no problem list would give no finding, and `validate` would say ok.
+        return schema_findings(refusal, config) or [_refused_config_finding(refusal)]
     findings: list[GateFinding] = []
     for notice in notices:
         at = ConfigPlace(table=notice.detail["table"], column=notice.column).where()
@@ -110,6 +111,15 @@ def derived_passthrough_findings(config: dict[str, Any]) -> list[GateFinding]:
         )
         findings.append(GateFinding("config", "warning", notice.code, cast("SafeText", text)))
     return findings
+
+
+def _refused_config_finding(refusal: BaseException) -> GateFinding:
+    """The finding for an engine refusal that lists no schema problem, in the gate's words."""
+    from decoy_engine.safe_output import SafeText
+
+    what = cast("SafeText", SafeText.const("pipeline validation failed"))
+    text = _exception_finding_text(what, refusal)
+    return GateFinding("config", "error", "pipeline.validation_error", text)
 
 
 def fk_parents(config: Mapping[str, Any]) -> dict[tuple[str, str], list[tuple[str, str]]]:
