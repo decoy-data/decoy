@@ -253,18 +253,25 @@ PEOPLE: dict[str, Any] = {
                 },
                 {"name": "ADDRESS", "strategy": "passthrough"},
                 {"name": "CITY", "strategy": "passthrough"},
+                {"name": "BIRTHPLACE", "strategy": "passthrough"},
+                {"name": "PROVIDER", "strategy": "passthrough"},
             ],
         }
     ],
 }
-COLUMNS = ("FIRST", "LAST", "SSN", "BIRTHDATE", "ADDRESS", "CITY")
+COLUMNS = ("FIRST", "LAST", "SSN", "BIRTHDATE", "ADDRESS", "CITY", "BIRTHPLACE", "PROVIDER")
+TOWN = "Ayer  Massachusetts  US"
+_KEPT = [
+    ("1 Quarry Lane", "Lynn", "Lynn  Massachusetts  US", "1b2c3d4e-0001"),
+    ("2 Quarry Lane", "Ayer", TOWN, "1b2c3d4e-0002"),
+]
 BEFORE = [
-    ("Ann1", "Ash1", "999-11-1111", "2000-01-01", "1 Quarry Lane", "Lynn"),
-    ("Bea2", "Elm2", "999-22-2222", "2000-01-20", "2 Quarry Lane", "Ayer"),
+    ("Ann1", "Ash1", "999-11-1111", "2000-01-01", *_KEPT[0]),
+    ("Bea2", "Elm2", "999-22-2222", "2000-01-20", *_KEPT[1]),
 ]
 AFTER = [
-    ("Cy", "Oak", "888-33-3333", "2000-01-09", "1 Quarry Lane", "Lynn"),
-    ("Di", "Fir", "888-44-4444", "2000-01-25", "2 Quarry Lane", "Ayer"),
+    ("Cy", "Oak", "888-33-3333", "2000-01-09", *_KEPT[0]),
+    ("Di", "Fir", "888-44-4444", "2000-01-25", *_KEPT[1]),
 ]
 
 
@@ -282,8 +289,20 @@ def _people(root: Path, **first_row: str) -> dict[str, dict[str, int]]:
 
 @pytest.mark.parametrize(
     ("column", "value"),
-    [("SSN", "Elm2"), ("FIRST", "2 Quarry Lane"), ("LAST", "999-22-2222")],
-    ids=["surname-in-ssn", "kept-address-in-first", "ssn-in-last"],
+    [
+        ("SSN", "Elm2"),
+        ("FIRST", "2 Quarry Lane"),
+        ("LAST", "999-22-2222"),
+        ("FIRST", TOWN),
+        ("SSN", "1b2c3d4e-0002"),
+    ],
+    ids=[
+        "surname-in-ssn",
+        "kept-address-in-first",
+        "ssn-in-last",
+        "birthplace-in-first",
+        "provider-in-ssn",
+    ],
 )
 def test_a_value_in_a_column_that_may_not_hold_it_is_found(
     tmp_path: Path, column: str, value: str
@@ -322,19 +341,12 @@ def test_a_kept_column_that_is_gone_is_a_change_also_where_it_was_empty() -> Non
 COUNTED = {"patients": 2, "visits": 2}
 
 
-@pytest.mark.parametrize("rows", [0, 3, "2", True], ids=repr)
+@pytest.mark.parametrize("rows", [0, 3, "2", None, True], ids=repr)
 def test_a_row_count_that_is_not_the_file_s_is_found(rows: object) -> None:
     in_result = _outputs.reported_rows(envelope(visits=rows), COUNTED)
     assert in_result["found"] == {"visits/-/reported-rows": 1}
     in_summary = _outputs.reported_rows(envelope({"visits": rows}), COUNTED)
     assert in_summary["found"] == {"visits/-/reported-summary": 1}
-
-
-@pytest.mark.parametrize(
-    "said", [envelope(visits=None), envelope({"visits": None})], ids=["result", "summary"]
-)
-def test_the_null_of_an_uncounted_stream_passes(said: dict[str, Any]) -> None:
-    assert _outputs.reported_rows(said, COUNTED)["found"] == {}
 
 
 def test_a_result_that_reports_no_count_is_not_a_pass() -> None:

@@ -62,7 +62,7 @@ class Run:
         }
 
 
-def run_pipeline(root: Path, name: str, mode: str) -> Run:
+def run_pipeline(root: Path, name: str, mode: str, *args: str) -> Run:
     project = new_project(root, *(path.name for path in SMALL.glob("*.csv")))
     shutil.copy(JOBS / name, project)
     argv = ["run", name, "--json", "--mode", mode]
@@ -70,7 +70,7 @@ def run_pipeline(root: Path, name: str, mode: str) -> Run:
         argv += ["--mask-secret", TEST_MASK_SECRET_REF]
     else:
         argv += ["--master-key", MASTER_KEY, "--key-label", "prodsim"]
-    done = run_command([*argv, *NATIVE_ARGS], root, {TEST_MASK_SECRET_ENV: TEST_MASK_SECRET})
+    done = run_command([*argv, *args, *NATIVE_ARGS], root, {TEST_MASK_SECRET_ENV: TEST_MASK_SECRET})
     assert done.returncode == 0
     envelope = json.loads(done.stdout)
     objects = (project / ".decoy/library/objects").rglob("*.json")
@@ -102,6 +102,12 @@ def test_a_mask_run_passes_every_check(masked):
         {"i2"} if linked else set()
     )
     assert all(check["read"] > 0 for check in checks.values())
+
+
+def test_a_chunked_run_counts_every_row_it_reports(tmp_path):
+    """A streamed table is counted by what writes it, so no count of a job is null."""
+    run = run_pipeline(tmp_path, "mask-table.yaml", "mask", "--chunked")
+    assert found(run.checks()) == {}
 
 
 def test_a_generate_run_passes_every_check(tmp_path):
