@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from decoy.cli._sources import with_source_formats
+from decoy.cli._sources import source_format_keys
 from tests.e2e.delivery_sink._support import project, run
 
 LAYOUT = {"columns": [{"name": "code", "start": 0, "width": 4}]}
@@ -68,5 +68,4 @@ def run_verify(manifest: Path, project_folder: Path):
     ids=["not_a_file", "no_format", "unknown_format"],
 )
 def test_no_key_without_a_declared_file_format(source: dict) -> None:
-    entry = {"path": "in", "size_bytes": 1}
-    assert with_source_formats({"t": entry}, {"t": source}) == {"t": entry}
+    assert source_format_keys(source) == {}

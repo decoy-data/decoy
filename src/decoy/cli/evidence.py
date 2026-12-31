@@ -68,7 +68,7 @@ from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from decoy._safe_messages import coded_failure, message_of, render
-from decoy.cli._sources import resolved_source_config, with_source_formats
+from decoy.cli._sources import resolved_source_config, source_format_keys
 from decoy.cli.io import (
     LayoutError,
     RunLayout,
@@ -225,14 +225,12 @@ def _recorded(path: Path, root: Path | None) -> str:
     return str(path.resolve()) if inside is None else inside
 
 
-def _fingerprint(path: Path | None) -> dict[str, Any]:
+def _fingerprint(path: Path | None, source: Any = None) -> dict[str, Any]:
+    keys = source_format_keys(source or {})
     if path is not None and path.exists():
-        return {
-            "fingerprint": hash_file(path),
-            "fingerprint_method": "full",
-            "size_bytes": path.stat().st_size,
-        }
-    return {"fingerprint": None, "fingerprint_method": None, "size_bytes": None}
+        digest, size = hash_file(path), path.stat().st_size
+        return {**keys, "fingerprint": digest, "fingerprint_method": "full", "size_bytes": size}
+    return {**keys, "fingerprint": None, "fingerprint_method": None, "size_bytes": None}
 
 
 def build_manifest(
@@ -291,17 +289,17 @@ def build_manifest(
             declared_path, local_file if declared.get("type") == "file" else None
         )
         if remote is not None:
-            input_fingerprints[table_name] = {"path": remote, **_fingerprint(None)}
+            input_fingerprints[table_name] = {"path": remote, **_fingerprint(None, declared)}
             continue
         src_path = Path(str(resolved_sources[table_name].get("path")))
         if not src_path.is_absolute():
             # Not a file the run opened: nothing to hash, and recorded only as it may be shown.
             shown = display_location(declared_path)
-            input_fingerprints[table_name] = {"path": shown, **_fingerprint(None)}
+            input_fingerprints[table_name] = {"path": shown, **_fingerprint(None, declared)}
             continue
         input_fingerprints[table_name] = {
             "path": _recorded(src_path, project_root),
-            **_fingerprint(src_path),
+            **_fingerprint(src_path, declared),
         }
 
     # --- Output fingerprints ---
@@ -408,7 +406,7 @@ def build_manifest(
         "engine_version": engine_version,
         "pipeline_path": redacted_location(_recorded(pipeline_path, project_root)),
         "pipeline_fingerprint": pipeline_fingerprint,
-        "input_fingerprints": with_source_formats(input_fingerprints, declared_sources),
+        "input_fingerprints": input_fingerprints,
         "output_fingerprints": output_fingerprints,
         "row_counts": row_counts,
         "key_label": key_label,
