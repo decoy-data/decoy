@@ -48,8 +48,13 @@ def _stop_then(real, ending: str = ""):
 
 
 def _exit_of(work) -> int:
-    with pytest.raises(SystemExit) as ended, stop_signals.handled():
-        work()
+    """The exit of `work` under the stop handler. It drops the recorded signal as the process
+    entry does, so a later run in this process does not read it."""
+    try:
+        with pytest.raises(SystemExit) as ended, stop_signals.handled():
+            work()
+    finally:
+        stop_signals.forget()
     return ended.value.code
 
 
