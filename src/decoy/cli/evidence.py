@@ -82,7 +82,6 @@ from decoy.cli.manifest import (
     ManifestError,
     malformed_error,
     outside_project_error,
-    shown_manifest,
     with_set_aside,
 )
 from decoy.cli.manifest import manifest_refusal as manifest_refusal
@@ -180,11 +179,15 @@ def compute_manifest_hash(manifest: dict[str, Any]) -> str:
 
 
 def _format_keys(fmt: object, layout: object) -> dict[str, Any]:
-    """The `format`, and fixed-width `layout`, that an entry records."""
+    """The `format` and fixed-width `layout` of an entry. A layout with a column name that holds
+    a URL Decoy would not show is left out: a name is an identity and is never rewritten."""
     if not is_target_format(fmt):
         return {}
-    layout = layout if fmt == "fixed_width" else None
-    return {"format": fmt} if layout is None else {"format": fmt, "layout": layout}
+    columns = layout.get("columns") or () if isinstance(layout, Mapping) else ()
+    names = [str(column.get("name")) for column in columns]
+    if fmt != "fixed_width" or layout is None or any(display_text(n) != n for n in names):
+        return {"format": fmt}
+    return {"format": fmt, "layout": layout}
 
 
 def _target_format_keys(table: str, tgt: dict[str, Any]) -> dict[str, Any]:
@@ -414,8 +417,8 @@ def build_manifest(
         "warnings": warnings_out,
         "timings": timings_out,
         "strategies": strategies,
+        "manifest_hash": "",  # placeholder; filled below
     }
-    manifest = shown_manifest(manifest)
     manifest["manifest_hash"] = compute_manifest_hash(manifest)
     return check_manifest(manifest)
 
