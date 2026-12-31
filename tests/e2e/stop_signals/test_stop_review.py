@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import os
 import signal
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -12,7 +14,7 @@ import pytest
 
 from tests.e2e.stop_signals._harness import WRITTEN
 from tests.e2e.stop_signals.test_stop_delivery import RESIDENT, _vaulted
-from tests.e2e.stop_signals.test_stop_result import SWAPPED
+from tests.e2e.stop_signals.test_stop_result import SWAPPED, _holding_import
 
 pytestmark = pytest.mark.serial  # waits on the clock and on other processes
 
@@ -112,9 +114,9 @@ def test_a_stop_while_the_summary_is_built_keeps_the_receipts(project, cli) -> N
 def test_a_worker_hears_one_stop_from_its_parent_alone(project, cli) -> None:
     running = cli(["run", "--all", "--json"], in_children=[SWAPPED])
     worker = running.held("swapped")
-    assert os.getpgid(worker) != os.getpgid(running.proc.pid)
+    assert os.getpgid(worker) == os.getpgid(running.proc.pid)  # one group, as without --all
 
-    running.signal_group(signal.SIGTERM)  # reaches the parent's group, not the worker's
+    running.signal_group(signal.SIGTERM)  # reaches both; the worker waits for the parent
     time.sleep(0.5)
     running.let_go()
 
@@ -122,31 +124,85 @@ def test_a_worker_hears_one_stop_from_its_parent_alone(project, cli) -> None:
     assert "a delivery is being finished" not in running.err
 
 
-def _gone(pid: int) -> bool:
-    try:
-        stat = Path(f"/proc/{pid}/stat").read_text(encoding="ascii")
-        return stat.rsplit(")", 1)[1].split()[0] == "Z"
-    except OSError:
-        pass
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return True
-    return False
+@pytest.mark.parametrize("to_group", [False, True], ids=["parent-alone", "group"])
+def test_a_stop_before_the_workers_handler_ends_in_the_cancelled_document(
+    project, cli, to_group
+) -> None:
+    env = _holding_import(project, "typer", only_worker=True)
+    running = cli(["run", "--all", "--json"], env=env)
+    running.held("import")
+
+    (running.signal_group if to_group else running.signal)(signal.SIGTERM)
+    time.sleep(0.5)
+    running.let_go()
+
+    assert running.wait() == 143, running.err
+    [first] = json.loads(running.out)["pipelines"]
+    assert (first["status"], first["exit_code"]) == ("cancelled", 143), first
+    assert first["result"]["status"] == "cancelled"
+    assert "Traceback" not in running.err
 
 
-@pytest.mark.parametrize("how", ["parent", "group"])
-def test_a_parent_killed_hard_leaves_no_worker(project, cli, how) -> None:
+def test_a_stopped_and_resumed_batch_stops_and_resumes_its_worker(project, cli) -> None:
     running = cli(["run", "--all"], in_children=[WRITTEN])
     worker = running.held("written")
 
-    if how == "group":
-        running.signal_group(signal.SIGKILL)
-    else:
-        running.signal(signal.SIGKILL)
-    running.proc.wait(timeout=30)
+    running.signal_group(signal.SIGSTOP)  # what Ctrl-Z does to a job's group
+    _wait_for(lambda: _state(worker) == "T", "the worker is not suspended")
+    running.signal_group(signal.SIGCONT)
+    _wait_for(lambda: _state(worker) != "T", "the worker is not resumed")
+    running.let_go()
 
-    deadline = time.monotonic() + 15
-    while not _gone(worker):
-        assert time.monotonic() < deadline, "the worker is still there"
+    assert running.wait() == 0, running.err
+
+
+def _state(pid: int) -> str:
+    """One letter for what a process does; `Z` when it is gone."""
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="ascii")
+        return stat.rsplit(")", 1)[1].split()[0]
+    except OSError:
+        pass
+    done = subprocess.run(["ps", "-o", "state=", "-p", str(pid)], capture_output=True, text=True)
+    return done.stdout.strip()[:1] or "Z"
+
+
+def _wait_for(true, message: str) -> None:
+    deadline = time.monotonic() + 20
+    while not true():
+        assert time.monotonic() < deadline, message
         time.sleep(0.1)
+
+
+@pytest.mark.parametrize("when", ["start", "writing"])
+def test_a_parent_killed_hard_leaves_no_worker_and_no_output(project, cli, when) -> None:
+    if when == "start":
+        env = _holding_import(project, "typer", only_worker=True)
+        running = cli(["run", "--all"], env=env)
+        worker = running.held("import")
+    else:
+        running = cli(["run", "--all"], in_children=[WRITTEN])
+        worker = running.held("written")
+
+    running.signal(signal.SIGKILL)
+    running.proc.wait(timeout=30)
+    if when == "start":
+        running.let_go()
+
+    _wait_for(lambda: _state(worker) == "Z", "the worker is still there")
+    assert [n for n in project.files() if n.endswith("p.csv")] == []
+
+
+def test_the_parents_pipe_is_not_handed_on_by_the_worker(tmp_path) -> None:
+    code = (
+        "import os, signal\n"
+        "from decoy.ui.stop_signals import obey_parent\n"
+        "read, write = os.pipe()\n"
+        "os.set_inheritable(read, True)\n"
+        "os.environ['DECOY_STOP_FD'] = str(read)\n"
+        "obey_parent()\n"
+        "print(os.get_inheritable(read), 'DECOY_STOP_FD' in os.environ)\n"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
+
+    assert done.stdout.split() == ["False", "False"], done.stderr
