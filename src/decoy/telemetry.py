@@ -355,7 +355,9 @@ class RunTrace:
             span.set_status(StatusCode.ERROR)
         span.end(record.end_ns)
 
-    def finish(self, *, ok: bool, error_class: str | None = None) -> None:
+    def finish(
+        self, *, ok: bool, error_class: str | None = None, reason: str | None = None
+    ) -> None:
         """Close open phases, then end the root. Idempotent."""
         if self._finished:
             return
@@ -372,6 +374,8 @@ class RunTrace:
 
             attributes.append(("decoy.outcome", "failed"))
             attributes.append(("error.type", safe_error_class(error_class) or "Exception"))
+            if reason is not None:
+                attributes.append(("decoy.reason", reason))
         record = _root_record(self._start_ns, max(time.time_ns(), self._start_ns), ok, attributes)
         for key, value in record.attributes:
             self._root.set_attribute(key, value)

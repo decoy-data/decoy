@@ -163,7 +163,7 @@ def _get(base: str, via: str, purpose: str):
     return _outbound.open_url(f"{base}/to/{via}", purpose=purpose, timeout=5)
 
 
-@pytest.mark.parametrize("purpose", ["upgrade_document", "upgrade_artifact", "notify_slack"])
+@pytest.mark.parametrize("purpose", ["upgrade_document", "upgrade_artifact"])
 def test_https_hops_follow_https_and_refuse_the_rest(servers: dict, purpose: str) -> None:
     with _get(servers["https"], "https", purpose) as resp:
         assert resp.read() == b"ok"
@@ -176,7 +176,7 @@ def test_https_hops_follow_https_and_refuse_the_rest(servers: dict, purpose: str
         _no_context(info.value)
 
 
-@pytest.mark.parametrize("purpose", ["upgrade_document", "upgrade_artifact", "notify_slack"])
+@pytest.mark.parametrize("purpose", ["upgrade_document", "upgrade_artifact"])
 def test_no_request_carries_the_default_agent_of_urllib(servers: dict, purpose: str) -> None:
     """The host of the update document answers 403 to `Python-urllib`, so `decoy upgrade` failed."""
     with _get(servers["https"], "https", purpose) as resp:
@@ -193,14 +193,14 @@ def test_update_check_refuses_every_redirect(servers: dict) -> None:
     assert _outbound.RefuseRedirects.__module__ == "decoy._outbound"
 
 
-def test_webhook_follows_allowed_hops_and_rechecks_each(servers: dict) -> None:
-    for base in (servers["http"], servers["https"]):
-        for via in ("http", "https"):
-            with _get(base, via, "notify_webhook") as resp:
-                assert resp.read() == b"ok"
-    with pytest.raises(_outbound.OutboundRefused) as info:
-        _get(servers["http"], "file", "notify_webhook")
-    assert info.value.code == "url_redirect_refused"
+@pytest.mark.parametrize("purpose", ["notify_webhook", "notify_slack"])
+def test_a_notification_follows_no_redirect(servers: dict, purpose: str) -> None:
+    for target in ("https", "http", "file"):
+        servers["hits"].clear()
+        with pytest.raises(urllib.error.HTTPError) as info:
+            _get(servers["https"], target, purpose)
+        assert info.value.code == 302
+        assert servers["hits"] == [f"/to/{target}"]
 
 
 @pytest.mark.parametrize(

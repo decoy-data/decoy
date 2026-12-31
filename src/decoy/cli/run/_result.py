@@ -36,6 +36,7 @@ from decoy.cli.run._context import (
     shown_published,
     with_cleanup,
 )
+from decoy.cli.run._error_members import with_undelivered
 from decoy.cli.run._outputs import (
     output_ref,
     output_withheld,
@@ -457,8 +458,7 @@ def build(
 
 
 def plan_document(ctx: RunContext) -> Document:
-    """The document of a `--explain-plan` run: a plan is not a run, so no run result is built
-    or stored. Exit 0."""
+    """The document of a `--explain-plan` run: a plan is not a run, so none is built. Exit 0."""
     del ctx  # the same signature as `build`'s callers use; a plan has no per-run facts
     return Document(None, _NOT_BUILT, 0)
 
@@ -573,7 +573,7 @@ def report_error(
             text,
             code=code or document_code or _reason_code(document),
             hint=hint,
-            context=with_set_aside_counts(ctx, with_cleanup(ctx, context)),
+            context=with_undelivered(ctx, with_set_aside_counts(ctx, with_cleanup(ctx, context))),
             result=error_members(document),
             status=exit_codes.outcome_word(document.exit_code),
         )

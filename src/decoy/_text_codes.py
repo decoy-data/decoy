@@ -1,6 +1,7 @@
-"""The language's code table and the codes whose problem text may be shown as written.
+"""The language's code table, the codes whose problem text may be shown as written, and what a
+notification says when Decoy itself did not deliver it.
 
-A neutral module with no imports, below both `decoy.lang` (which owns each message) and the
+A neutral module that imports nothing when it loads, below both `decoy.lang` (which owns each message) and the
 CLI's `gate.problem_text` (which must not load the compiler for a YAML file). `lang/_codes.py`
 reads `CODES` from here; the table is the one place a `lang.*` code is spelled.
 
@@ -17,6 +18,13 @@ slots, so it may be printed. Every other code gets the catalog summary.
 """
 
 from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from decoy_engine.safe_output import SafeText
 
 ENGINE_PROSE_CODE = "lang.config"
 
@@ -94,3 +102,45 @@ def checked_text_codes() -> frozenset[str]:
 def is_checked_text_code(code: str) -> bool:
     """True when `code` may show its own text."""
     return code in _LOADER_CODES or (code in CODES and code != ENGINE_PROSE_CODE)
+
+
+# What Decoy itself does not deliver: each code with its sentence, spelled here only.
+# `decoy.notify` sends both and the CLI registers the codes as warnings. A sentence is built
+# when asked, so the engine never loads here at import.
+NOTIFY_NEEDS_ENCRYPTION = "notify_password_needs_encryption"
+NOTIFY_BAD_CERTIFICATE = "notify_certificate_refused"
+NOTIFY_TLS_FAILED = "notify_tls_failed"
+NOTIFY_REDIRECTED = "notify_redirect_not_followed"
+NOTIFY_INTERRUPTED = "notify_interrupted"
+
+
+def _safe_text() -> type[SafeText]:
+    from decoy_engine.safe_output import SafeText
+
+    return SafeText
+
+
+NOTIFY_REASONS: dict[str, Callable[[], object]] = {
+    NOTIFY_NEEDS_ENCRYPTION: lambda: _safe_text().const(
+        "the mail server offers no encrypted connection, so the password was not sent "
+        "and no mail was sent"
+    ),
+    NOTIFY_BAD_CERTIFICATE: lambda: _safe_text().const(
+        "the mail server's certificate could not be checked, so the password was not sent "
+        "and no mail was sent"
+    ),
+    NOTIFY_TLS_FAILED: lambda: _safe_text().const(
+        "the encrypted connection to the mail server failed, so no mail was sent"
+    ),
+    NOTIFY_REDIRECTED: lambda: _safe_text().const(
+        "the server answered with a redirect, which is not followed"
+    ),
+    NOTIFY_INTERRUPTED: lambda: _safe_text().const(
+        "the run was stopped during the send, so delivery is not confirmed"
+    ),
+}
+
+
+def missed_words(reason: str | None) -> str:
+    """The words between a channel and why. A send that was cut off may have arrived."""
+    return "" if reason == NOTIFY_INTERRUPTED else " did not deliver"

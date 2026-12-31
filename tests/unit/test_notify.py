@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import ssl
 import urllib.error
 from datetime import datetime, timezone
 from unittest import mock
@@ -222,20 +223,11 @@ def test_send_webhook_unsigned_when_no_secret():
 
 
 def test_send_webhook_4xx_is_not_retried():
-    class _FakeResponse:
-        status = 404
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            return False
-
     calls = {"n": 0}
 
     def _fake_urlopen(req, timeout=None):
         calls["n"] += 1
-        return _FakeResponse()
+        raise urllib.error.HTTPError(req.full_url, 404, "not found", None, None)  # type: ignore[arg-type]
 
     with mock.patch(
         "decoy._outbound._open", lambda _opener, req, timeout: _fake_urlopen(req, timeout=timeout)
@@ -437,14 +429,17 @@ def test_send_email_sends_via_smtp_with_starttls_when_supported():
         def has_extn(self, name):
             return name.lower() == "starttls"
 
-        def starttls(self):
-            sent["starttls"] = True
+        def starttls(self, context=None):
+            sent["starttls"] = context.verify_mode
 
         def login(self, user, password):
             sent["login"] = (user, password)
 
         def send_message(self, msg):
             sent["message"] = msg
+
+        def close(self):
+            pass
 
     smtp_cfg = SmtpConfig(
         host="smtp.example.com", port=587, user="u", password="p", from_addr="from@example.com"
@@ -460,7 +455,7 @@ def test_send_email_sends_via_smtp_with_starttls_when_supported():
         delivered, _detail = send_email("ops@example.com", event, smtp=smtp_cfg)
 
     assert delivered is True
-    assert sent["starttls"] is True
+    assert sent["starttls"] is ssl.CERT_REQUIRED
     assert sent["login"] == ("u", "p")
     assert sent["message"]["To"] == "ops@example.com"
 
@@ -487,11 +482,14 @@ def test_send_email_skips_starttls_when_server_does_not_support_it():
         def has_extn(self, name):
             return False  # no STARTTLS advertised
 
-        def starttls(self):
+        def starttls(self, context=None):
             raise AssertionError("starttls must NOT be called when unsupported")
 
         def send_message(self, msg):
             sent["message"] = msg
+
+        def close(self):
+            pass
 
     smtp_cfg = SmtpConfig(host="localhost", port=1025, from_addr="from@example.com")
     event = build_run_event(

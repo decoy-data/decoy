@@ -120,11 +120,11 @@
   },
   "src/decoy/cli/run/_errors.py::fail::lines": {
    "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
-   "max": 214
+   "max": 195
   },
   "src/decoy/cli/run/_flow.py::_phases::lines": {
    "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
-   "max": 168
+   "max": 151
   },
   "src/decoy/cli/run/_prepare.py::_stage_and_load::lines": {
    "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",

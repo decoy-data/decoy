@@ -184,7 +184,7 @@ def test_a_successful_notification_keeps_the_config(tmp_path: Path, monkeypatch)
         app, ["run", str(cfg), "--notify", "webhook:https://hooks.example.com/x", "--json"]
     )
     assert result.exit_code == 0, result.output
-    assert sent[0]["config"] == str(cfg)
+    assert sent[0]["config"] == cfg.name
 
 
 # -- init hides a default made from the input file the user named ------------------------------

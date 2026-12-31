@@ -11,17 +11,7 @@ target and signing key directly instead of pulling them off a persisted
 dispatcher.py` for the mirrored source; every non-stdlib behavior below
 cites its line anchor.
 
-Deliberately NOT mirrored: the platform's `_send_email` call convention.
-`dispatcher.py:600`'s `_send_email` calls
-`api/auth/email.py:send_email(rule.channel_target, subject, body)` --
-three positional args against the real signature
-`send_email(db, *, to, subject, body, html_body=None)`. That is a
-signature mismatch that raises `TypeError`, silently swallowed by
-`_deliver`'s broad `except Exception`, so the platform's email channel is
-effectively broken today. This module's `send_email` is a fresh stdlib
-`smtplib` implementation (mirroring `api/auth/email.py`'s STARTTLS +
-login pattern, which IS correct in isolation), not a port of that broken
-call site.
+Not mirrored: the platform's `_send_email` call, which drops every mail; `send_email` is new.
 
 Redaction is by construction, mirroring `_outcome_facts`'s discipline
 (`dispatcher.py:129-150`, `:137-142`): `build_run_event` returns facts
@@ -33,12 +23,8 @@ host/domain only, no port, never the full URL or address (see `_host_only` /
 `_redact_email`).
 
 Best-effort, always: `dispatch()` never raises. A channel failure is
-recorded in its `NotifyResult` and logged via `logger.warning`; it never
-propagates to the caller. This mirrors the platform's own rule
-(`dispatcher.py:14-17`): "alerting must never take a job down." The CLI's
-`decoy run --notify` wraps the call site in its own try/except as a second
-line of defense (belt and suspenders), but this module's own contract
-already guarantees it.
+recorded in its `NotifyResult` and logged via `logger.warning`, as the
+platform does (`dispatcher.py:14-17`): "alerting must never take a job down."
 """
 
 from __future__ import annotations
@@ -48,6 +34,7 @@ import hmac
 import json
 import logging
 import smtplib
+import ssl
 import time
 import urllib.error
 import uuid
@@ -56,10 +43,18 @@ from datetime import datetime, timezone
 from email.mime.text import MIMEText
 from typing import Any, Callable, Literal
 
-from decoy_engine.safe_output import SafeRecordFilter, SafeText
+from decoy_engine.safe_output import SafeRecordFilter, SafeText, scan_locator
 
 from decoy import _outbound
 from decoy._safe_messages import checked, render, store_text, token_text
+from decoy._text_codes import (
+    NOTIFY_BAD_CERTIFICATE,
+    NOTIFY_INTERRUPTED,
+    NOTIFY_NEEDS_ENCRYPTION,
+    NOTIFY_REASONS,
+    NOTIFY_REDIRECTED,
+    NOTIFY_TLS_FAILED,
+)
 from decoy.safe_url import safe_url_parts
 
 logger = logging.getLogger(__name__)
@@ -68,7 +63,7 @@ logger = logging.getLogger(__name__)
 logger.addFilter(SafeRecordFilter())
 
 ChannelKind = Literal["webhook", "slack", "email"]
-RunStatus = Literal["success", "failure"]
+RunStatus = Literal["success", "failure", "findings", "cancelled"]
 
 _VALID_CHANNEL_KINDS: frozenset[str] = frozenset({"webhook", "slack", "email"})
 
@@ -78,6 +73,30 @@ _VALID_CHANNEL_KINDS: frozenset[str] = frozenset({"webhook", "slack", "email"})
 _WEBHOOK_MAX_RETRIES: int = 3
 _WEBHOOK_BACKOFF_BASE_SECS: float = 1.0
 _WEBHOOK_MAX_BACKOFF_SECS: float = 16.0
+
+# The port whose connection is TLS from the first byte (RFC 8314); any other starts plain.
+_IMPLICIT_TLS_PORT: int = 465
+
+# What a channel says when Decoy itself decided not to deliver, and by sentence its code.
+_WHY = {code: render(why()) for code, why in NOTIFY_REASONS.items()}
+_NEEDS_ENCRYPTION = _WHY[NOTIFY_NEEDS_ENCRYPTION]
+_BAD_CERTIFICATE = _WHY[NOTIFY_BAD_CERTIFICATE]
+_TLS_FAILED = _WHY[NOTIFY_TLS_FAILED]
+_REDIRECTED = _WHY[NOTIFY_REDIRECTED]
+_INTERRUPTED = _WHY[NOTIFY_INTERRUPTED]
+_REASON_CODES: dict[str, str] = {text: code for code, text in _WHY.items()}
+_UNENCRYPTED = "sent over an unencrypted connection"
+
+# How to give each kind its secret, for the refusal of a secret in the address.
+_SECRET_HINTS: dict[str, SafeText] = {
+    "webhook": SafeText.const(
+        "To let the receiver check the sender, set DECOY_NOTIFY_WEBHOOK_SECRET: "
+        "Decoy signs each body with it."
+    ),
+    "slack": SafeText.const(
+        "Give the incoming webhook URL as Slack shows it: its token is in the path."
+    ),
+}
 
 
 class NotifySpecError(ValueError):
@@ -112,6 +131,7 @@ class NotifyResult:
     target_host: str  # host/domain only, no port -- never the full URL or address
     delivered: bool
     detail: str | None = None  # short, non-secret diagnostic
+    reason: str | None = None  # a fixed code, when Decoy itself decided not to deliver
 
 
 @dataclass(frozen=True)
@@ -176,19 +196,38 @@ def parse_notify_spec(spec: str) -> NotifyChannel:
                 ),
                 code="notify_url_scheme_refused",
             )
+        if _secret_in_address(target):
+            raise NotifySpecError(
+                SafeText.literal_template(
+                    "--notify {kind}: the URL holds a user name or password, or a host that "
+                    "cannot be read. Give the URL without it. {hint}",
+                    texts={
+                        "kind": token_text(kind),
+                        "hint": _SECRET_HINTS[kind],
+                    },
+                ),
+                code="notify_url_credentials_refused",
+            )
     return NotifyChannel(kind=kind, target=target)  # type: ignore[arg-type]
+
+
+def _secret_in_address(url: str) -> bool:
+    """Whether the part of `url` before its query holds a credential, by the engine's one reading
+    of a locator. A token in the path or the query is how a webhook is meant to be given."""
+    scan = scan_locator(url.partition("?")[0].partition("#")[0])
+    return scan.carries_credentials or scan.published is None
 
 
 def should_notify(notify_on: str, status: RunStatus) -> bool:
     """Filter for --notify-on {success, failure, always} (D3).
 
     Mirrors the platform's job_completed `condition_args {"status": [...]}`
-    filter (`dispatcher.py:677-707`): an empty/absent filter fires on both
-    terminal outcomes; here "always" is the explicit spelling of that.
+    filter (`dispatcher.py:677-707`); "always" spells its empty filter.
+    "failure" takes every outcome that is not a success.
     """
-    if notify_on == "always":
-        return True
-    return notify_on == status
+    if notify_on == "failure":
+        return status != "success"
+    return notify_on in ("always", status)
 
 
 def build_run_event(
@@ -218,18 +257,16 @@ def build_run_event(
     source or output cell values, never a secret. `error_summary`, when
     given, is folded VERBATIM into the outbound `detail` string, exactly
     like the platform's `make_job_failed_event` (`dispatcher.py:101-126`).
-    Because `detail` is POSTed to third-party channels, the caller MUST
-    pass an already-redacted, non-PII summary here (e.g. the exception
-    TYPE name), NOT a raw engine error string -- engine exceptions can
-    quote source-row cell values verbatim. `decoy run`'s failure path
-    passes `label_of(exc)`, never the raw error, for this reason: the raw
-    error can quote data.
+    Because `detail` is POSTed to third-party channels, the caller passes a
+    reason code, never a raw engine error string: engine exceptions can
+    quote source-row cell values verbatim. `config_path` is sent as it is,
+    so the caller passes a name that holds no folder of this computer.
     """
     if occurred_at is None:
         occurred_at = datetime.now(timezone.utc)
-    severity = "error" if status == "failure" else "info"
-    # A failure names no config: the caller passes None, so the recipient gets the outcome, the
-    # counts and the fixed summary only (the path is an operand of the failed run).
+    severity = "info" if status == "success" else "error"
+    # A run that did not succeed names no config: the caller passes None, so the recipient gets
+    # the outcome, the counts and the reason code (the path is an operand of that run).
     detail = f"decoy run {status}" if config_path is None else f"decoy run {status}: {config_path}"
     if row_count is not None:
         detail += f" ({row_count} rows)"
@@ -301,9 +338,6 @@ def send_webhook(
                         if signed
                         else "delivered unsigned (DECOY_NOTIFY_WEBHOOK_SECRET not set)"
                     )
-                if 400 <= status_code < 500:
-                    logger.warning("webhook returned HTTP %s (4xx, not retrying)", status_code)
-                    return False, f"http {status_code}"
                 logger.warning(
                     "webhook returned HTTP %s (attempt %d/%d)",
                     status_code,
@@ -314,6 +348,11 @@ def send_webhook(
             logger.warning("webhook refused: %s", exc.code)
             return False, exc.code
         except urllib.error.URLError as exc:
+            if _is_redirect(exc):
+                return False, _REDIRECTED
+            if isinstance(exc, urllib.error.HTTPError) and 400 <= exc.code < 500:
+                logger.warning("webhook returned HTTP %s (4xx, not retrying)", exc.code)
+                return False, f"http {exc.code}"
             logger.warning(
                 "webhook unreachable (attempt %d/%d): %s",
                 attempt + 1,
@@ -324,6 +363,11 @@ def send_webhook(
             delay = min(_WEBHOOK_BACKOFF_BASE_SECS * (2**attempt), _WEBHOOK_MAX_BACKOFF_SECS)
             _sleep(delay)
     return False, "delivery failed after retries"
+
+
+def _is_redirect(exc: urllib.error.URLError) -> bool:
+    """A 3xx answer. The request is not sent again, to the new address or the old one."""
+    return isinstance(exc, urllib.error.HTTPError) and 300 <= exc.code < 400
 
 
 def send_slack(url: str, event: dict[str, Any]) -> tuple[bool, str | None]:
@@ -366,37 +410,13 @@ def send_slack(url: str, event: dict[str, Any]) -> tuple[bool, str | None]:
         logger.warning("slack webhook refused: %s", exc.code)
         return False, exc.code
     except urllib.error.URLError as exc:
+        if _is_redirect(exc):
+            return False, _REDIRECTED
         logger.warning("slack webhook unreachable: %s", type(exc).__name__)
         return False, "unreachable"
 
 
-def send_email(
-    to_addr: str,
-    event: dict[str, Any],
-    *,
-    smtp: SmtpConfig | None,
-) -> tuple[bool, str | None]:
-    """Send a plain-text email via stdlib smtplib.
-
-    A fresh implementation (best-effort STARTTLS + optional login), NOT a
-    port of the platform's broken `_send_email` call site (see module
-    docstring). Mirrors `api/auth/email.py`'s send pattern, which is
-    correct in isolation. Returns (delivered, detail); "email not
-    configured" is a best-effort failure, not a run failure (D3).
-
-    STARTTLS is opportunistic: it is negotiated only when the server
-    advertises the `STARTTLS` extension (checked via `has_extn` after
-    EHLO). This keeps the channel working against local dry-run catchers
-    (`python -m smtpd`, MailHog) and other relays that do not offer
-    STARTTLS, instead of failing unconditionally on `server.starttls()`.
-    Implicit-TLS (port 465) relays are out of scope for v1; use a
-    STARTTLS-capable submission port (587) for encrypted delivery.
-    """
-    if smtp is not None and smtp.problem is not None:
-        return False, smtp.problem
-    if smtp is None or not smtp.configured:
-        return False, "email not configured (set DECOY_NOTIFY_SMTP_HOST / DECOY_NOTIFY_SMTP_FROM)"
-
+def _mail_message(to_addr: str, from_addr: str, event: dict[str, Any]) -> MIMEText:
     sev = str(event.get("severity", "info")).upper()
     subject = f"[Decoy / {sev}] {event.get('kind', 'run')}"
     lines = [
@@ -410,22 +430,80 @@ def send_email(
         lines.append(f"Rows: {event['row_count']}")
     msg = MIMEText("\n".join(lines), "plain")
     msg["Subject"] = subject
-    msg["From"] = smtp.from_addr
+    msg["From"] = from_addr
     msg["To"] = to_addr
+    return msg
 
+
+def _start_tls(server, context: ssl.SSLContext) -> tuple[bool, str | None]:
+    """Switch `server` to TLS where it offers STARTTLS. Whether the connection is now
+    encrypted, and why no mail may go if the server offered TLS and it failed."""
+    server.ehlo()
+    if not server.has_extn("starttls"):
+        return False, None
     try:
-        with smtplib.SMTP(smtp.host, smtp.port, timeout=10) as server:
-            server.ehlo()
-            if server.has_extn("starttls"):
-                server.starttls()
-                server.ehlo()
-            if smtp.user and smtp.password:
-                server.login(smtp.user, smtp.password)
-            server.send_message(msg)
-        return True, None
+        server.starttls(context=context)  # raises unless the server switched to TLS
+    except ssl.SSLCertVerificationError:
+        return False, _BAD_CERTIFICATE
+    except (OSError, _outbound.TlsStepFailed):  # an SMTP refusal of STARTTLS is an OSError
+        return False, _TLS_FAILED
+    server.ehlo()
+    return True, None
+
+
+def send_email(
+    to_addr: str,
+    event: dict[str, Any],
+    *,
+    smtp: SmtpConfig | None,
+) -> tuple[bool, str | None]:
+    """Send a plain-text email via stdlib smtplib.
+
+    Returns (delivered, detail); "email not configured" is a best-effort
+    failure, not a run failure (D3).
+
+    Port 465 is TLS from the start; any other port uses STARTTLS when the
+    server advertises it. A password is sent only over TLS with a checked
+    certificate. Without a user name and password nothing secret is sent, so
+    the mail goes out with or without TLS, and no certificate is checked; a
+    mail that went out unencrypted says so in the returned detail.
+    """
+    if smtp is not None and smtp.problem is not None:
+        return False, smtp.problem
+    if smtp is None or not smtp.configured:
+        return False, "email not configured (set DECOY_NOTIFY_SMTP_HOST / DECOY_NOTIFY_SMTP_FROM)"
+
+    msg = _mail_message(to_addr, str(smtp.from_addr), event)
+    login = (smtp.user, smtp.password) if smtp.user and smtp.password else None
+    implicit = smtp.port == _IMPLICIT_TLS_PORT
+    # Decided before the connection closes, so a bad goodbye cannot replace it.
+    refusal: str | None = None
+    try:
+        context = _outbound.tls_context(verify=login is not None)  # checked where a password goes
+        connection = (
+            smtplib.SMTP_SSL(smtp.host, smtp.port, timeout=10, context=context)
+            if implicit
+            else smtplib.SMTP(smtp.host, smtp.port, timeout=10)
+        )
+        with connection as server, _outbound.closed_when_interrupted(server.close):
+            encrypted, refusal = (True, None) if implicit else _start_tls(server, context)
+            if login and not encrypted:
+                refusal = refusal or _NEEDS_ENCRYPTION
+            if refusal is None:
+                if login:
+                    server.login(*login)
+                server.send_message(msg)
+    except (ssl.SSLCertVerificationError, _outbound.TlsStepFailed) as exc:
+        untrusted = isinstance(exc, ssl.SSLCertVerificationError)
+        refusal = _BAD_CERTIFICATE if untrusted else _TLS_FAILED
     except Exception as exc:
-        logger.warning("SMTP send failed: %s", type(exc).__name__)
-        return False, "smtp send failed"
+        if refusal is None:
+            logger.warning("SMTP send failed: %s", type(exc).__name__)
+            return False, "smtp send failed"
+    if refusal is not None:
+        logger.warning("SMTP mail not sent: %s", _REASON_CODES[refusal])
+        return False, refusal
+    return True, None if encrypted else _UNENCRYPTED
 
 
 # ── fan-out ──────────────────────────────────────────────────────────────
@@ -440,31 +518,43 @@ def dispatch(
 ) -> list[NotifyResult]:
     """Fan `event` out to every configured channel, best-effort.
 
-    Never raises: each channel is wrapped in its own try/except (mirrors
-    `_deliver`, `dispatcher.py:473-498`, "alerting must never take a job
-    down", `:14-17`). A channel failure is recorded in its NotifyResult and
-    logged, not propagated. The caller (`decoy run --notify`) never has
-    its own exit code changed by a channel failure.
+    Never raises: a channel failure is recorded in its NotifyResult and logged, so it cannot
+    change the run's exit code (`dispatcher.py:473-498`, "alerting must never take a job down").
     """
     results: list[NotifyResult] = []
-    for ch in channels:
-        host = (
-            _host_only(ch.target) if ch.kind in ("webhook", "slack") else _redact_email(ch.target)
-        )
-        try:
-            if ch.kind == "webhook":
-                delivered, detail = send_webhook(ch.target, event, secret_key=webhook_secret)
-            elif ch.kind == "slack":
-                delivered, detail = send_slack(ch.target, event)
-            else:
-                delivered, detail = send_email(ch.target, event, smtp=smtp)
-        except Exception as exc:
-            logger.warning("notify channel %s failed: %s", ch.kind, type(exc).__name__)
-            delivered, detail = False, "unexpected error"
-        results.append(
-            NotifyResult(kind=ch.kind, target_host=host, delivered=delivered, detail=detail)
-        )
+    try:
+        for ch in channels:
+            results.append(_send_one(ch, event, webhook_secret, smtp))
+    except KeyboardInterrupt:  # a stop ends the send, not the run: what is left is not sent
+        results += [_result(ch, False, _INTERRUPTED) for ch in channels[len(results) :]]
     return results
+
+
+def _send_one(
+    ch: NotifyChannel,
+    event: dict[str, Any],
+    webhook_secret: str | None,
+    smtp: SmtpConfig | None,
+) -> NotifyResult:
+    try:
+        if ch.kind == "webhook":
+            delivered, detail = send_webhook(ch.target, event, secret_key=webhook_secret)
+        elif ch.kind == "slack":
+            delivered, detail = send_slack(ch.target, event)
+        else:
+            delivered, detail = send_email(ch.target, event, smtp=smtp)
+    except Exception as exc:
+        logger.warning("notify channel %s failed: %s", ch.kind, type(exc).__name__)
+        delivered, detail = False, "unexpected error"
+    return _result(ch, delivered, detail)
+
+
+def _result(ch: NotifyChannel, delivered: bool, detail: str | None) -> NotifyResult:
+    host = _host_only(ch.target) if ch.kind in ("webhook", "slack") else _redact_email(ch.target)
+    reason = None if delivered else _REASON_CODES.get(detail or "")
+    return NotifyResult(
+        kind=ch.kind, target_host=host, delivered=delivered, detail=detail, reason=reason
+    )
 
 
 # ── log-hygiene helpers (D3) ───────────────────────────────────────────────

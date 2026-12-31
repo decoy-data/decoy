@@ -6,7 +6,7 @@ a field keeps the name of the local it replaced, leading underscore included. Sl
 misspelled field raise `AttributeError` instead of quietly adding an attribute.
 """
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import Enum
@@ -24,6 +24,7 @@ from decoy._safe_messages import (
     message_of,
     token_text,
 )
+from decoy._text_codes import NOTIFY_REASONS
 from decoy.cli.gate import GateFinding
 from decoy.cli.io import (
     VAULT_KEPT,
@@ -49,11 +50,9 @@ if TYPE_CHECKING:
 # preview can tell whether it was passed.
 DEFAULT_CHUNK_SIZE = 100_000
 
-# The machine-readable `code` of each warning the CLI raises itself. Closed: a new code is
-# added here, so the `--json` `warnings` vocabulary has one list. The engine-owned
-# `delivery_rolled_back` is also accepted (`add_cli_warning`); it is read lazily so the engine
-# stays out of CLI startup.
-CLI_WARNING_CODES: frozenset[str] = frozenset(
+# The `code` of each warning the CLI raises itself. Closed, so `--json` has one list; the
+# engine codes `add_cli_warning` also takes are read there, lazily, to keep startup light.
+CLI_WARNING_CODES: frozenset[str] = frozenset(NOTIFY_REASONS) | frozenset(
     {
         "chunked_key_check_not_run",
         "delivery_cleanup_incomplete",
@@ -66,8 +65,7 @@ CLI_WARNING_CODES: frozenset[str] = frozenset(
 )
 
 
-# The one owner of the delivery-cleanup warning: its code, its text, and the typed record the
-# failure envelope shows. `_deliver` records it, `with_cleanup` projects it, nothing else spells it.
+# The delivery-cleanup warning: `_deliver` records it, `with_cleanup` projects it.
 CLEANUP_CODE = "delivery_cleanup_incomplete"
 CLEANUP_TEXT = (
     "delivery finished, but cleaning up after it did not: a temporary file may remain beside "
@@ -409,6 +407,8 @@ class RunContext:
     # Set by the success tail.
     elapsed: float = field(init=False)
     notify_results: list[dict] = field(init=False)
+    reason: tuple[str, str, str] | None = field(init=False, default=None)  # see `resolve_reason`
+    close_trace: Callable[..., None] | None = field(init=False, default=None)  # see `execute`
 
     def __post_init__(self) -> None:
         self._duckdb = tuple(_duckdb_flag(value) for value in self.duckdb_source)
