@@ -86,5 +86,5 @@ def test_a_run_records_no_layout_with_a_password_and_its_file_verifies_and_diffs
     assert CANARY not in json.dumps(library.get(row.id).raw["payload"]["input_fingerprints"])
     checked = runner.invoke(app, ["report", "verify", str(out), "--project", str(root)])
     assert checked.exit_code == 0, checked.output
-    compared = runner.invoke(app, ["report", "diff", str(out), str(out)])
+    compared = runner.invoke(app, ["report", "diff", str(out), str(out), "--project", str(root)])
     assert compared.exit_code == 0, compared.output
