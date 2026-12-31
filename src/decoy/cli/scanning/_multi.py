@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any
 
 import typer
 
-from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
+from decoy._atomic import WriteMode, write_local_target
 from decoy._safe_messages import text_of
 from decoy.cli._sources import (
     csv_file_source,
@@ -28,16 +28,16 @@ from decoy.cli._sources import (
     scan_prepared_sources,
     scan_refusal_fields,
 )
-from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io import OutputKind, Phrase, RunOutput, resolved_output_collisions
 from decoy.cli.scanning import _detectors, _scan_text
-from decoy.cli.scanning._failure import scan_failure
 from decoy.cli.scanning._engine_call import (
     ScanUsageError,
     check_scan_options,
     core_bytes,
     scan_descriptors,
 )
+from decoy.cli.scanning._failure import scan_failure
 from decoy.cli.scanning._layout import _check_layout_columns, _parse_layout
 from decoy.cli.scanning._names import split_names
 from decoy.cli.scanning._save import ScanSaveRequest
