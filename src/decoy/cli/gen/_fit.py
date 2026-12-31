@@ -116,7 +116,7 @@ def _named_refusal(exc: BaseException) -> str | None:
 def _is_parquet(source: object) -> bool:
     """Whether the file starts with the Parquet magic bytes, whatever its name is."""
     try:
-        with open(cast("str | os.PathLike[str]", source), "rb") as handle:
+        with Path(cast("str | os.PathLike[str]", source)).open("rb") as handle:
             return handle.read(4) == b"PAR1"
     except OSError:
         return False
