@@ -14,6 +14,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from decoy_engine.io import PANDAS_DEFAULT_NA_VALUES
+from scripts.qa.invariants import i1_leaks, with_nulls
+from scripts.qa.matrix.checks import read_csv
 from scripts.qa.prodsim import _judge, _outputs, _watch
 from scripts.qa.sweep import RefusalSet
 
@@ -173,3 +176,50 @@ def test_an_original_id_in_another_case_is_found(linked, tmp_path):
         "observations/DESCRIPTION/changed": 1,
         "observations/PATIENT/same-row": 1,
     }
+
+
+# The words that a CSV reader takes for an empty cell, but for the empty field itself.
+WORDS = tuple(word for word in PANDAS_DEFAULT_NA_VALUES if word)
+KEPT_WORDS = """version: 2
+global_settings: {seed: 7}
+sources:
+  t: {type: file, format: csv, has_header: true, path: ./t.csv}
+tables:
+  - name: t
+    columns:
+      - {name: id, strategy: hash}
+      - {name: note, strategy: passthrough}
+targets:
+  t: {type: file, format: csv, path: ./t.csv}
+"""
+
+
+@pytest.fixture(scope="module")
+def words(tmp_path_factory) -> tuple[list[dict], list[dict]]:
+    """The source and output rows of a run whose kept column, with no type, holds the words."""
+    root = tmp_path_factory.mktemp("words")
+    project = new_project(root)
+    rows = "".join(f"k{i},{word}\n" for i, word in enumerate(WORDS))
+    (project / "t.csv").write_text("id,note\n" + rows, encoding="utf-8")
+    (project / "p.yaml").write_text(KEPT_WORDS, encoding="utf-8")
+    argv = ["run", "p.yaml", "--json", "--mask-secret", TEST_MASK_SECRET_REF, *NATIVE_ARGS]
+    done = run_command(argv, root, {TEST_MASK_SECRET_ENV: TEST_MASK_SECRET})
+    assert done.returncode == 0
+    written = Path(json.loads(done.stdout)["output_dir"]) / "t.csv"
+    source, output = (
+        with_nulls(read_csv(path.read_bytes())) for path in (project / "t.csv", written)
+    )
+    assert len(source) == len(output) == len(WORDS)
+    return source, output
+
+
+@pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason="a CSV column with no declared type reads these words as empty "
+    "(docs/guides/decoy-language/02-masking.md); whether a kept column keeps them is not decided",
+)
+def test_a_kept_column_keeps_a_word_for_no_value(words):
+    rules = {"note": i1_leaks.Rule("passthrough")}
+    changed = i1_leaks.changed_cells("t", rules, *words)
+    assert changed == []
