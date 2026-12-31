@@ -127,6 +127,39 @@ def test_a_later_table_that_fails_keeps_the_vault_of_the_one_in_place(project, c
     assert running.wait() != 0, running.out
     assert [n for n in project.files() if n.endswith("t.csv")]
     assert (project.root / "v.db").exists()
+    assert "layout.vault_kept" in running.err, running.err
+
+
+SECOND_TABLE_FAILS = {"target": "decoy._atomic:_publish", "fail_for": "u.csv"}
+ROLL_BACK = {
+    "clean": ((), False),
+    "one-table-stuck": (({"target": "decoy._atomic:restore_file", "fail": True},), True),
+    "interrupted": (({"target": "decoy._atomic:restore_file", "interrupt": True},), True),
+}
+
+
+@pytest.mark.parametrize("roll_back", list(ROLL_BACK))
+def test_the_vault_stays_unless_the_roll_back_was_clean(project, cli, roll_back) -> None:
+    _two_tables(project)
+    path = project.root / "pipelines" / "two" / "pipeline.yaml"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(
+        text.replace("strategy: redact}", "strategy: redact, vault: true, namespace: n}"),
+        encoding="utf-8",
+    )
+    folder = project.root / "od"
+    folder.mkdir(mode=0o700)
+    for name in ("t.csv", "u.csv"):
+        (folder / name).write_text("a\nold\n", encoding="utf-8")
+    broken, kept = ROLL_BACK[roll_back]
+    running = cli(
+        ["run", "two", "--out-dir", "od", "--vault", "v.db"], [SECOND_TABLE_FAILS, *broken]
+    )
+
+    assert running.wait() != 0, running.out
+    assert (project.root / "v.db").exists() is kept, running.err
+    if roll_back != "interrupted":  # an interrupted run ends with the interrupt's own text
+        assert ("layout.vault_kept" in running.err) is kept, running.err
 
 
 def _in_a_worker(

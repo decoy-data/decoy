@@ -49,6 +49,14 @@ def _replacement(original, point: dict):
     return marked
 
 
+def _break(point: dict, args: tuple) -> None:
+    """Fail the call that publishes the named file, or interrupt the call."""
+    if point.get("interrupt"):
+        raise KeyboardInterrupt
+    if len(args) > 1 and Path(args[1]).name == point["fail_for"]:
+        raise OSError(5, "made to fail")
+
+
 def _hold(spec: dict, point: dict) -> None:
     module_name, attribute = point["target"].split(":")
     module = importlib.import_module(module_name)
@@ -62,6 +70,9 @@ def _hold(spec: dict, point: dict) -> None:
     state = {"done": False, "skip": point.get("skip", 0)}
 
     def held(*args, **kwargs):
+        if "fail_for" in point or point.get("interrupt"):
+            _break(point, args)
+            return original(*args, **kwargs)
         if state["done"] or state["skip"]:
             state["skip"] = max(0, state["skip"] - 1)
             return original(*args, **kwargs)
