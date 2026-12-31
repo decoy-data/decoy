@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from typer.testing import CliRunner
@@ -238,20 +239,20 @@ def test_setup_lock_creation_failure_is_a_runtime_error(
     assert not (_home / "settings.json").exists()
 
 
-def test_setup_adds_a_missing_schema_version_and_keeps_every_key(_home: Path) -> None:
+def test_a_missing_schema_version_is_refused_with_the_line_to_add(_home: Path) -> None:
     _home.mkdir()
-    (_home / "settings.json").write_text(
-        '{"resources": {"threads": 3, "mine": 1}, "fit": {"max_rows": 5}, "other": "x"}'
-    )
+    path = _home / "settings.json"
+    body = '{\n  "resources": {"threads": 3}, "other": 1e400\n}'
+    body = body.replace("1e400", "0.1234567890123456789")
+    path.write_text(body)
     result = runner.invoke(app, ["setup", "--yes"])
-    assert result.exit_code == 0, result.output
-    data = json.loads((_home / "settings.json").read_text())
-    assert data == {
-        "schema_version": "1.0",
-        "resources": {"threads": 3, "mine": 1, "max_memory": "8GiB"},
-        "fit": {"max_rows": 5},
-        "other": "x",
-    }
+    assert result.exit_code == 1, result.output
+    assert path.read_text() == body
+    said = " ".join(result.stderr.split())
+    assert 'add this line after the opening brace: "schema_version": "1.0",' in said
+    path.write_text(body.replace("{\n", '{\n  "schema_version": "1.0",\n', 1))
+    assert runner.invoke(app, ["setup", "--yes"]).exit_code == 0
+    assert json.loads(path.read_text())["resources"] == {"threads": 3, "max_memory": "8GiB"}
 
 
 @pytest.mark.parametrize("version", ['"2.0"', "1.0", '""'])
@@ -261,3 +262,60 @@ def test_setup_still_refuses_a_version_it_does_not_read(_home: Path, version: st
     (_home / "settings.json").write_text(body)
     assert runner.invoke(app, ["setup", "--yes"]).exit_code == 1
     assert (_home / "settings.json").read_text() == body
+
+
+@pytest.mark.parametrize(
+    ("stored", "kept"),
+    [
+        (
+            {"max_memory": "1024MiB", "threads": "many"},
+            {"max_memory": "1024MiB", "threads": 6},
+        ),
+        ({"max_memory": "lots", "threads": 3}, {"max_memory": "8GiB", "threads": 3}),
+    ],
+    ids=["bad-threads", "bad-memory"],
+)
+def test_one_unusable_value_does_not_replace_the_others(
+    _home: Path, stored: dict, kept: dict
+) -> None:
+    _home.mkdir()
+    path = _home / "settings.json"
+    path.write_text(json.dumps({"schema_version": "1.0", "resources": stored}))
+    result = runner.invoke(app, ["setup", "--yes", "--json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(path.read_text())["resources"] == kept
+    assert json.loads(result.stdout)["sections"] == {"resources": kept}
+
+
+def test_a_typed_value_replaces_the_stored_one_and_enter_keeps_it(
+    _home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import decoy.cli.setup as setup_module
+
+    terminal = SimpleNamespace(stdin=SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(setup_module, "sys", terminal)
+    _home.mkdir()
+    path = _home / "settings.json"
+    stored = {"max_memory": "1024MiB", "threads": 3}
+    path.write_text(json.dumps({"schema_version": "1.0", "resources": stored}))
+    result = runner.invoke(app, ["setup", "--ner", "skip"], input="\n5\n")
+    assert result.exit_code == 0, result.output
+    assert json.loads(path.read_text())["resources"] == {"max_memory": "1024MiB", "threads": 5}
+
+
+@pytest.mark.parametrize("target_exists", [True, False], ids=["live", "dangling"])
+def test_a_linked_settings_file_is_refused_and_left_as_a_link(
+    _home: Path, tmp_path: Path, target_exists: bool
+) -> None:
+    _home.mkdir()
+    target = tmp_path / "shared.json"
+    body = '{"schema_version": "1.0"}'
+    if target_exists:
+        target.write_text(body)
+    path = _home / "settings.json"
+    path.symlink_to(target)
+    result = runner.invoke(app, ["setup", "--yes"])
+    assert result.exit_code == 1, result.output
+    assert "is a link" in " ".join(result.stderr.split())
+    assert path.is_symlink()
+    assert (target.read_text() if target.exists() else None) == (body if target_exists else None)

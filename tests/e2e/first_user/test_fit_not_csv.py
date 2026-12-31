@@ -39,6 +39,7 @@ def test_one_column_that_holds_a_separator_is_a_warning(
     [warning] = json.loads(result.stdout)["warnings"]
     assert warning["code"] == "fit_header_separator"
     assert held in warning["message"] and "comma-separated" in warning["message"]
+    assert "If you expected several columns" in warning["message"]
     assert "qaname" not in warning["message"]
     printed = _fit(name)
     assert printed.exit_code == 0 and "comma-separated" in " ".join(printed.stderr.split())
@@ -60,3 +61,13 @@ def test_a_parquet_file_is_called_a_parquet_file(name: str) -> None:
     said = json.loads(result.stdout)["error"]
     assert "Parquet" in said and "comma-separated CSV" in said and "decoy scan" in said
     assert "NUL" not in said
+
+
+@pytest.mark.parametrize(
+    "data", [b"PAR1_id,name\n1,a\x00b\n", b"PAR1\x00\x01 not parquet"], ids=["csv", "stub"]
+)
+def test_a_file_without_parquet_metadata_keeps_the_csv_error(data: bytes) -> None:
+    Path("t.csv").write_bytes(data)
+    result = _fit("t.csv", "--json")
+    assert result.exit_code == 1, result.output
+    assert "Parquet" not in json.loads(result.stdout)["error"]

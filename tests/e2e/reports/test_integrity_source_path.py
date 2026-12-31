@@ -44,8 +44,41 @@ def test_the_declared_source_is_no_mismatch(folder: Path, form: str) -> None:
         "absolute": str(folder / "data" / "t.csv"),
         "dotted": "pipes/../data/t.csv",
     }[form]
-    assert "does not match" not in _report(given).stderr
+    result = _report(given)
+    assert result.exit_code == 0, result.output
+    assert "does not match" not in result.stderr
 
 
 def test_another_file_is_still_a_mismatch(folder: Path) -> None:
-    assert "does not match" in _report("data/other.csv").stderr
+    result = _report("data/other.csv")
+    assert result.exit_code == 0, result.output
+    assert "does not match" in result.stderr
+
+
+def test_a_hard_link_to_the_declared_source_is_no_mismatch(folder: Path) -> None:
+    (folder / "data" / "same.csv").hardlink_to(folder / "data" / "t.csv")
+    assert "does not match" not in _report("data/same.csv").stderr
+
+
+def _declare(folder: Path, table: str, path: str) -> None:
+    pipeline = folder / "pipes" / "p.yaml"
+    config = yaml.safe_load(pipeline.read_text(encoding="utf-8"))
+    source = {"type": "file", "format": "csv", "has_header": True, "path": path}
+    config["sources"][table] = source
+    pipeline.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+
+def test_another_tables_unresolvable_path_changes_nothing(folder: Path) -> None:
+    (folder / "data" / "loop").symlink_to(folder / "data" / "loop")
+    _declare(folder, "u", "../data/loop")
+    result = _report("data/t.csv")
+    assert result.exit_code == 0, result.output
+    assert "does not match" not in result.stderr
+
+
+def test_an_unresolvable_declared_path_is_a_warning(folder: Path) -> None:
+    (folder / "data" / "loop").symlink_to(folder / "data" / "loop")
+    _declare(folder, "t", "../data/loop")
+    result = _report("data/t.csv")
+    assert result.exit_code == 0, result.output
+    assert "does not match" in result.stderr
