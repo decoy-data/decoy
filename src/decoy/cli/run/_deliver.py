@@ -272,6 +272,19 @@ def _stage_report(ctx: RunContext, sink: DeliverySink) -> None:
         raise IntegrityWriteRefusal(failed, code=INTEGRITY_WRITE_FAILED)
 
 
+def _not_delivered(sink: DeliverySink, cause: SafeText) -> SafeText:
+    """The refusal of a publication that failed. It does not say "nothing" beside a kept vault."""
+    from decoy_engine.safe_output import SafeText
+
+    if sink.vault_kept:
+        return SafeText.literal_template(
+            "the output may be incomplete; the vault was kept ({cause}).", texts={"cause": cause}
+        )
+    return SafeText.literal_template(
+        "nothing was delivered ({cause}); the previous run stays current.", texts={"cause": cause}
+    )
+
+
 def deliver(ctx: RunContext) -> None:
     """End of the plain branch: decide, deliver and project what the receipt says."""
     from decoy_engine.delivery import plan_delivery
@@ -340,11 +353,6 @@ def deliver(ctx: RunContext) -> None:
                 texts={"cause": shown},
             )
             if cause == DELIVERY_POINTER_MOVED
-            else SafeText.literal_template(
-                "the output may be incomplete; the vault was kept ({cause})."
-                if sink.vault_kept
-                else "nothing was delivered ({cause}); the previous run stays current.",
-                texts={"cause": shown},
-            ),
+            else _not_delivered(sink, shown),
             code=cause,
         )

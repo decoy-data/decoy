@@ -19,9 +19,9 @@ def _calls(source: str) -> list[tuple[str, bool]]:
     """(name, passes `placing`) for each call of a publisher."""
     found = []
     for node in ast.walk(ast.parse(source)):
-        if not isinstance(node, ast.Call):
-            continue
-        name = getattr(node.func, "id", getattr(node.func, "attr", None))
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name):
+            continue  # the sink's own `publish_staged` is a method, not the batch's function
+        name = node.func.id
         if name in PUBLISHERS:
             found.append((name, any(k.arg == "placing" for k in node.keywords)))
     return found
@@ -41,7 +41,7 @@ def test_every_publishing_call_passes_placing() -> None:
 
 def test_a_call_without_placing_is_caught() -> None:
     assert _calls("publish_one(target, outcome)") == [("publish_one", False)]
-    assert _calls("batch.publish_staged(t, journal=None, placing=p)") == [("publish_staged", True)]
+    assert _calls("publish_staged(t, journal=None, placing=p)") == [("publish_staged", True)]
 
 
 def test_the_batch_says_so_before_it_replaces_anything() -> None:

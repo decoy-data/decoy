@@ -46,7 +46,7 @@ def _replacement(original, point: dict):
     if "lock_folder" in point:  # nothing in the folder can be removed, then the call fails
 
         def locked(*args, **kwargs):
-            os.chmod(point["lock_folder"], 0o500)
+            Path(point["lock_folder"]).chmod(0o500)
             raise OSError(5, "made to fail")
 
         return locked

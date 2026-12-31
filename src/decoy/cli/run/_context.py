@@ -26,6 +26,7 @@ from decoy._safe_messages import (
 )
 from decoy.cli.gate import GateFinding
 from decoy.cli.io import (
+    VAULT_KEPT,
     DuckDBFlag,
     DuckDBSourceError,
     LayoutError,
@@ -60,6 +61,7 @@ CLI_WARNING_CODES: frozenset[str] = frozenset(
         "run_result_build_failed",
         "run_result_write_failed",
         "settings_key_unknown",
+        VAULT_KEPT.code,  # a publication warning, listed in the layout registry
     }
 )
 
