@@ -19,10 +19,11 @@ Nothing here reads a string to guess where it came from; a field no builder type
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from decoy import operands
 from decoy._safe_messages import name_text, token_text
+from decoy._text_codes import NOTIFY_INTERRUPTED, NOTIFY_REASONS
 from decoy.ui.output import ErrorContext, error_context, owned_context
 
 if TYPE_CHECKING:
@@ -105,10 +106,48 @@ def reason_member(record: ReasonRecord) -> ErrorContext:
 
 
 def notify_member(results: Sequence[Mapping[str, Any]]) -> list[ErrorContext]:
-    """The `notify` member of a failure: each channel's kind and whether it delivered.
+    """The `notify` member of a failure: each channel's kind, whether it delivered, and the
+    reason code when Decoy itself did not deliver.
 
     The target host is left out: it is part of the URL or address the user typed.
     """
-    return [
-        error_context(kind=_word(r, "kind"), delivered=r.get("delivered") is True) for r in results
+    return [_notify_entry(r) for r in results]
+
+
+def _notify_entry(result: Mapping[str, Any]) -> ErrorContext:
+    kind, delivered = _word(result, "kind"), result.get("delivered") is True
+    if "reason" not in result:
+        return error_context(kind=kind, delivered=delivered)
+    return error_context(kind=kind, delivered=delivered, reason=_word(result, "reason"))
+
+
+def with_undelivered(ctx: object, context: ErrorContext) -> ErrorContext:
+    """`context` with a `warnings` entry for each channel Decoy itself did not deliver to, as a
+    success envelope lists it."""
+    from decoy_engine.safe_output import SafeText
+
+    results = getattr(ctx, "notify_results", ())
+    own = [
+        error_context(
+            code=token_text(operands.owned(r["reason"])),
+            table=None,
+            column=None,
+            message=SafeText.literal_template(
+                "notify {kind}{missed}: {why}",
+                texts={
+                    "kind": token_text(operands.owned(r["kind"])),
+                    # `missed_words` as literals: a slot takes typed text only.
+                    "missed": SafeText.const("")
+                    if r["reason"] == NOTIFY_INTERRUPTED
+                    else SafeText.const(" did not deliver"),
+                    "why": NOTIFY_REASONS[r["reason"]](),
+                },
+            ),
+            detail=None,
+        )
+        for r in results
+        if "reason" in r
     ]
+    if own:
+        context["warnings"] = [*cast("list", context.get("warnings", [])), *own]
+    return context

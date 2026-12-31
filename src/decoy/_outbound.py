@@ -9,21 +9,25 @@ webhook, `http:` for an installer download).
 | `upgrade_document` | https, file | https to https only                                      |
 | `upgrade_artifact` | https, file | https to https only (release downloads redirect to a CDN)|
 | `update_check`     | https       | none                                                     |
-| `notify_webhook`   | https, http | followed while every hop is https or http                |
-| `notify_slack`     | https       | https to https only                                      |
+| `notify_webhook`   | https, http | none                                                     |
+| `notify_slack`     | https       | none                                                     |
 | `otel`             | http, https | not opened here; `otel_endpoint_problem` is its rule     |
 
 The URL is read once: the scheme that is checked is the scheme urllib dispatches on. A refusal
 names the purpose and a well-known scheme only, never the URL, its credentials or its query,
 and is raised outside any `except`, so no exception context carries the value.
+
+The SMTP channel of `decoy.notify` opens its own connection; `tls_context` is its TLS.
 """
 
 from __future__ import annotations
 
+import contextlib
 import ipaddress
 import re
+import ssl
 import urllib.request
-from collections.abc import Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 from urllib.parse import urljoin, urlsplit
@@ -36,7 +40,7 @@ Purpose = Literal[
 @dataclass(frozen=True)
 class _Rule:
     schemes: frozenset[str]
-    redirects: Literal["none", "https_only", "allowed_hops"]
+    redirects: Literal["none", "https_only"]
     scheme_code: str
 
 
@@ -46,8 +50,8 @@ _RULES: dict[str, _Rule] = {
     "upgrade_document": _Rule(frozenset({"https", "file"}), "https_only", _UPGRADE),
     "upgrade_artifact": _Rule(frozenset({"https", "file"}), "https_only", _UPGRADE),
     "update_check": _Rule(frozenset({"https"}), "none", _UPGRADE),
-    "notify_webhook": _Rule(frozenset({"https", "http"}), "allowed_hops", _NOTIFY),
-    "notify_slack": _Rule(frozenset({"https"}), "https_only", _NOTIFY),
+    "notify_webhook": _Rule(frozenset({"https", "http"}), "none", _NOTIFY),
+    "notify_slack": _Rule(frozenset({"https"}), "none", _NOTIFY),
     "otel": _Rule(frozenset({"https", "http"}), "none", _UPGRADE),
 }
 # Schemes that may appear in a refusal. Any other scheme text could be user data.
@@ -107,12 +111,8 @@ class _PurposeRedirects(urllib.request.HTTPRedirectHandler):
         # error and re-checks each hop against this purpose before the next request is built.
         target = headers.get("location") or headers.get("uri")
         if target is not None:
-            rule = _RULES[self._purpose]
             scheme = _scheme_of(urljoin(req.full_url, target))
-            allowed = scheme in rule.schemes
-            if rule.redirects == "https_only":
-                allowed = allowed and scheme == "https" and req.type == "https"
-            if not allowed:
+            if scheme != "https" or req.type != "https":
                 fp.close()
                 raise OutboundRefused("url_redirect_refused", self._purpose, scheme)
         return super().http_error_302(req, fp, code, msg, headers)
@@ -166,6 +166,44 @@ def _is_loopback(host: str) -> bool:
     if addr.version == 4:
         return addr in ipaddress.ip_network("127.0.0.0/8")
     return addr == ipaddress.IPv6Address("::1")
+
+
+class TlsStepFailed(Exception):
+    """TLS was being set up and it failed, for another reason than the certificate."""
+
+
+def tls_context(*, verify: bool) -> ssl.SSLContext:
+    """A client context whose handshake, after STARTTLS or from the first byte, says that the
+    TLS step is what failed: a reset or a timeout there looks like any other one outside it."""
+    context = ssl.create_default_context()
+    if not verify:  # nothing secret is sent: checked no more than `smtplib` does by itself
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+    handshake = context.wrap_socket
+
+    def wrap(*args: object, **kwargs: object) -> ssl.SSLSocket:
+        try:
+            return handshake(*args, **kwargs)  # type: ignore[arg-type]
+        except ssl.SSLCertVerificationError:
+            raise
+        except OSError:
+            failed = TlsStepFailed()
+        raise failed  # outside the handler, so it carries no context
+
+    context.wrap_socket = wrap  # type: ignore[method-assign]
+    return context
+
+
+@contextlib.contextmanager
+def closed_when_interrupted(close: Callable[[], None]) -> Iterator[None]:
+    """Close a connection as it is when an interrupt cuts a command on it, and pass the interrupt
+    on. A goodbye would read the answer to the cut command, take it for a bad one and replace
+    the interrupt with that error."""
+    try:
+        yield
+    except KeyboardInterrupt:
+        close()
+        raise
 
 
 OtelFault = Literal["not_url", "scheme_host", "credentials", "query", "cleartext_headers"]

@@ -10,7 +10,7 @@ from rich.text import Text
 
 from decoy._env_flags import RUN_ALL_QUIET
 from decoy._safe_messages import message_of
-from decoy.cli.exit_codes import parameter_is_input
+from decoy.cli.exit_codes import parameter_is_input, run_exit_code
 from decoy.cli.io import (
     INTEGRITY_WRITE_FAILED,
     LayoutError,
@@ -44,9 +44,8 @@ from decoy.cli.run._context import (
 )
 from decoy.cli.run._notify import (
     _begin_trace,
-    _dispatch_run_notifications,
-    _end_trace,
     _start_telemetry,
+    notify_end,
     parse_channels,
 )
 from decoy.cli.run._prepare import (
@@ -153,7 +152,8 @@ def execute(ctx: RunContext) -> None:
     """Run the phases in order, and give every end of the run its document.
 
     A typed refusal (a bad `--notify`, a `--rows` that cannot run, the evidence write) and
-    Ctrl-C end here with the envelope; the errors inside the run end in `_errors.fail`.
+    Ctrl-C end here with the envelope; the errors inside the run end in `_errors.fail`. The
+    trace is closed here and nowhere else, after everything of the run.
     """
     if ctx.all_:
         _fan_out(ctx)
@@ -164,6 +164,20 @@ def execute(ctx: RunContext) -> None:
     # First, so a refusal before the run starts has timings.
     ctx._run_started_at = datetime.now(timezone.utc)
     ctx.started = time.perf_counter()
+    ended: BaseException | None = None
+    try:
+        _run_to_exit(ctx)
+    except BaseException as exc:
+        ended = exc
+        raise
+    finally:
+        # Last, so a Ctrl-C during the bounded flush cannot skip a cleanup.
+        if ctx.close_trace is not None:
+            ctx.close_trace(ended=ended)
+
+
+def _run_to_exit(ctx: RunContext) -> None:
+    """The phases and what every end of them owes: the document, and the release."""
     try:
         _phases(ctx)
     except RunRefusal as refusal:
@@ -233,11 +247,11 @@ def _phases(ctx: RunContext) -> None:
 
     finished = False
     plan = None
-    _otel = _trace = _failed_with = None
+    _otel = _trace = None
     try:
         # F30: refuse a bad telemetry setting before any work.
         _otel = _start_telemetry(ctx.otel_endpoint, ctx.state)
-        _trace = _begin_trace(_otel)
+        _trace = _begin_trace(_otel, ctx)
         # One sink for the engine; the display is one consumer of it (a job log joins in L5b).
         ctx.progress = _progress.build()
         ctx.progress.add(_result.collect(ctx))
@@ -291,7 +305,6 @@ def _phases(ctx: RunContext) -> None:
             # `execute` with the envelope; `finally` still cleans up.
             raise
         else:
-            _failed_with = type(exc).__name__
             # Before the failure document is built, so it names nothing the folder held.
             _sample.discard_scratch(ctx)
             _errors.fail(ctx, exc)
@@ -302,9 +315,6 @@ def _phases(ctx: RunContext) -> None:
                 ctx.layout.abandon()
             if not finished:
                 _sample.discard_scratch(ctx)
-        # Last, so a Ctrl-C during the bounded flush cannot skip the cleanup above. The exit
-        # code is decided by now (`fail` raised its typer.Exit above).
-        _end_trace(_otel, _trace, ok=finished, error_class=_failed_with)
 
     ctx.elapsed = time.perf_counter() - ctx.started
 
@@ -337,18 +347,8 @@ def _phases(ctx: RunContext) -> None:
         _render.commit_latest(ctx)
 
     stop_signals.writing_report()  # the outputs and their records are in place
-    ctx.notify_results = _dispatch_run_notifications(
-        ctx.notify_channels,
-        notify_on=ctx.notify_on.value,
-        status="success",
-        disclosure=disclosure,
-        config_path=ctx.config_str,
-        row_count=ctx._notify_row_count,
-        started_at=ctx._run_started_at,
-        finished_at=datetime.now(timezone.utc),
-        error_summary=None,
-        state=ctx.state,
-    )
+    ended = run_exit_code(None, blocking_failed=_deliver.blocking_failed(ctx))
+    ctx.notify_results = notify_end(ctx, ended, disclosure)
 
     if ctx._sink is not None and ctx._sink.confirmed and not sample_discarded(ctx):
         stdout_guard.note_outputs_published()

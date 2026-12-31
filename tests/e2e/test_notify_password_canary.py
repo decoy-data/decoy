@@ -1,7 +1,8 @@
 """F31-AUDIT AC2: a webhook URL's password never reaches stdout, stderr or a log record.
 
 A failing job notifies a closed local port, so delivery fails and the notify code logs its
-warning. The URL carries a canary password; the test checks every sink for it.
+warning. The URL carries a canary token in its path (a password before the host is refused
+before the run); the test checks every sink for it.
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ def test_webhook_password_absent_from_streams(tmp_path: Path) -> None:
     (tmp_path / "in.csv").unlink()  # the job fails: its source is gone
     env = dict(os.environ)
     env["PYTHONPATH"] = str(REPO_ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
-    url = f"http://hook-user:{CANARY}@127.0.0.1:{_closed_port()}/hook"
+    url = f"http://127.0.0.1:{_closed_port()}/hook/{CANARY}"
     proc = subprocess.run(
         [
             sys.executable,

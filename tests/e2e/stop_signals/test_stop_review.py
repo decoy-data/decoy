@@ -56,7 +56,7 @@ def test_a_withheld_run_is_findings_and_leaves_no_vault(project, cli, flags, hol
 
 def test_a_second_signal_ends_a_run_that_only_notifies(project, cli) -> None:
     notifying = {
-        "target": "decoy.cli.run._flow:_dispatch_run_notifications",
+        "target": "decoy.cli.run._flow:notify_end",
         "when": "before",
         "label": "notify",
     }
