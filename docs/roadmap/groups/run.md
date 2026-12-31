@@ -17,7 +17,7 @@ A standard job is not limited by the memory of the computer where Decoy can do i
 | # | Item | Repo | State | Branch, plan or handoff | After |
 |---|---|---|---|---|---|
 | SUM-TYPE | `sum`, `mean`, `min` and `max` need a declared column type. Without one the job is refused before the run, with the hint to declare the type (decided 2026-12-31) | engine, CLI | NOT STARTED | plan not written | none |
-| LINKED-CHUNKED | Linked tables run in chunks, with the key checks on the staged output before anything is published. 0.1.0 covers CSV to CSV; Parquet follows (decided 2026-12-31) | engine, CLI | NOT STARTED. Plan in review | plan not on main | none |
+| LINKED-CHUNKED | Linked tables run in chunks, with the key checks on the staged output before anything is published. 0.1.0 covers CSV to CSV; Parquet follows in 0.1.1 (decided 2026-12-31) | engine, CLI | NOT STARTED. Plan in review | plan not on main | none |
 | TYPED-CHUNKED | Columns declared as text, whole number or date run in chunks (decided 2026-12-31) | engine, CLI | BUILDING | plan not on main | none |
 | MEMORY-CHECK | Before a run, Decoy estimates whether the job fits in memory. If it does not, the run is refused before it starts, with a way out (decided 2026-12-31) | engine, CLI | NOT STARTED | plan not written | none |
 | TABLE-OPS-CHUNKED | On one table, `filter`, `derive`, `drop_column`, `limit` and setting bad rows aside run in chunks (decided 2026-12-31) | engine, CLI | NOT STARTED | plan not written | none |
