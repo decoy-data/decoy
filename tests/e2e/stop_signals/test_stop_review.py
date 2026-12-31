@@ -71,6 +71,22 @@ def test_a_second_signal_ends_a_run_that_only_notifies(project, cli) -> None:
     assert "the output is not complete" in running.err
 
 
+@pytest.mark.parametrize("fails", ["recovery", "publication"])
+def test_a_fixed_folder_that_cannot_publish_leaves_no_vault(project, cli, fails) -> None:
+    _vaulted(project)
+    broken = {
+        "recovery": [{"target": "decoy.cli.io._batch:BatchStage._retry_recovery", "raises": 5}],
+        "publication": [{"target": "decoy._atomic_batch:_link_backup", "fail": True}],
+    }[fails]
+    args = ["run", "p", "--out-dir", "od", "--vault", "v.db"]
+    running = cli(args, broken)
+
+    assert running.wait() != 0, running.out
+    assert not (project.root / "v.db").exists()
+    again = cli(args)
+    assert again.wait() == 0, again.out + again.err
+
+
 def test_a_stop_during_the_last_pipeline_is_the_outcome_of_run_all(project, cli) -> None:
     running = cli(["run", "--all", "--json"], in_children=[SWAPPED])
     running.held("swapped")
@@ -108,7 +124,10 @@ def test_a_stop_while_the_summary_is_built_keeps_the_receipts(project, cli) -> N
     running.let_go()
 
     assert running.wait() == 143, running.err
-    assert [p["name"] for p in json.loads(running.out)["pipelines"]] == ["p"]
+    document = json.loads(running.out)
+    assert [p["name"] for p in document["pipelines"]] == ["p"]
+    # Nothing was written when the stop came, so the document says it.
+    assert (document["status"], document["exit_code"]) == ("cancelled", 143), document
 
 
 def test_a_worker_hears_one_stop_from_its_parent_alone(project, cli) -> None:

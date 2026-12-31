@@ -51,6 +51,12 @@ def _hold(spec: dict, point: dict) -> None:
         owner, attribute = attribute.split(".", 1)
         module = getattr(module, owner)
     original = getattr(module, attribute)
+    if "raises" in point:  # return the failure a write would have raised
+        from decoy._atomic import ATOMIC_WRITE_FAILED, AtomicWriteError
+
+        failure = AtomicWriteError(ATOMIC_WRITE_FAILED, point["raises"])
+        setattr(module, attribute, lambda *a, **k: failure)
+        return
     if "value" in point or "mark" in point:
         setattr(module, attribute, _replacement(original, point))
         return
