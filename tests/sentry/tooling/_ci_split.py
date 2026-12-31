@@ -168,7 +168,7 @@ def _gates_findings(
     return out
 
 
-def _part_texts(node: Any) -> int:
+def _part_texts(node: dict[str, Any]) -> int:
     return len(PART_TEXT.findall(json.dumps(node, default=str)))
 
 
