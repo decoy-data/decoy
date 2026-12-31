@@ -59,9 +59,11 @@ def test_spec_on_another_tag_fails() -> None:
     assert lpc.main(["--engine-tag", "v0.29.0"], runner=FakeRunner()) == 1
 
 
-def test_a_failing_agreement_step_fails() -> None:
+def test_a_failing_agreement_step_fails(tmp_path: Path) -> None:
+    # A root of its own: the real changelog has no release date until a release is made.
+    root = _root(tmp_path, f'__version__ = "{_version()}"\n')
     for step, needle in (("sentry", "test_ci_lock_installs"), ("lock_check", "lock.sh")):
-        results = lpc.check(TAG, FakeRunner(failing=needle), ROOT)
+        results = lpc.check(TAG, FakeRunner(failing=needle), root)
         failed = [r for r in results if not r.ok]
         assert [r.code for r in failed] == ["pin_agreement_failed"]
         assert step in failed[0].line
@@ -73,13 +75,15 @@ def test_spec_with_trailing_newline_or_second_line_fails_closed() -> None:
         assert results[0].code == "launch_pin_not_d4_tag", repr(out)
 
 
-def test_version_disagreement_names_all_three() -> None:
+def test_version_disagreement_names_all_three(tmp_path: Path) -> None:
+    root = _root(tmp_path, f'__version__ = "{_version()}"\n')
+
     def runner(argv: Sequence[str]) -> tuple[int, str]:
         if "--version" in " ".join(argv):
             return 0, "decoy 9.9.9\n"
         return FakeRunner()(argv)
 
-    failed = [r for r in lpc.check(TAG, runner, ROOT) if not r.ok]
+    failed = [r for r in lpc.check(TAG, runner, root) if not r.ok]
     assert [r.code for r in failed] == ["version_disagreement"]
     assert "9.9.9" in failed[0].line and _version() in failed[0].line
 
