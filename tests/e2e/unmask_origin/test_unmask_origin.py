@@ -689,3 +689,18 @@ def test_a_report_finds_the_run_folder_behind_a_linked_pipeline_folder(
     result = runner.invoke(app, ["report", kind, *args])
     assert result.exit_code in (0, 4), result.output
     assert (folder / "reports" / f"{kind}.json").is_file()
+
+
+@pytest.mark.parametrize("flag", [[], ["--same-run"]], ids=["plain", "same_run"])
+def test_the_run_of_the_same_member_in_another_project_is_refused(
+    project: Project, monkeypatch: pytest.MonkeyPatch, flag: list[str]
+) -> None:
+    _people(project)
+    folder = _one_run(project, "a")
+    copy = project.root.parent / "copy"
+    shutil.copytree(project.root, copy, symlinks=True)
+    monkeypatch.chdir(copy)
+    other = Project.__new__(Project)
+    other.root = copy
+    result = _unmask(other, folder / "people.masked.csv", "a.vault", "--json", *flag)
+    _refused(other, result, "vault_origin_mismatch")
