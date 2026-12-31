@@ -59,7 +59,7 @@ _waited_for: tuple[subprocess.Popen[str], int | None] | None = None
 # In such a child: the parent's stops, read from the pipe and not yet handled.
 _told: list[int] = []
 _obeying = False
-_STOP_FD = "DECOY_STOP_FD"  # names the read end the child inherits
+_STOP_FD = "_PARENT_STOP_FD"  # names the read end the child inherits
 
 
 def received() -> int | None:

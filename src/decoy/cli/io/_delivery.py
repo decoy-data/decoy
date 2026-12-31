@@ -586,14 +586,8 @@ class DeliverySink:
             if strict_delivery and hold_side_files(held, self._hooks.side_files):
                 raise SideFileBusy
 
-            def before_visible() -> None:  # the stage calls it under its lock
-                if self.mode == "strict":
-                    self._pre.write_attempts()
-                if not isinstance(self._stage, BatchStage):  # which crosses under its locks
-                    self._commit.cross()  # what follows cannot be undone
-
             try:
-                receipt = self._stage.deliver(decision, before_visible, reconcile)
+                receipt = self._stage.deliver(decision, self._before_visible, reconcile)
             except BaseException:
                 if not self._bound() and not self.settled():
                     self._publish_side_report()  # a failure before the bind keeps the verdict
@@ -606,6 +600,13 @@ class DeliverySink:
         if not decision.deliver and receipt.state == "nothing":
             self._publish_side_report()
         return receipt
+
+    def _before_visible(self) -> None:
+        """The stage calls this under its lock, before it makes anything visible."""
+        if self.mode == "strict":
+            self._pre.write_attempts()
+        if not isinstance(self._stage, BatchStage):  # which crosses inside its own publication
+            self._commit.cross()
 
     def _bound(self) -> bool:
         """Whether the engine already bound the run folder (its descriptor is in it)."""

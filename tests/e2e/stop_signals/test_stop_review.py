@@ -218,9 +218,9 @@ def test_the_parents_pipe_is_not_handed_on_by_the_worker(tmp_path) -> None:
         "from decoy.ui.stop_signals import obey_parent\n"
         "read, write = os.pipe()\n"
         "os.set_inheritable(read, True)\n"
-        "os.environ['DECOY_STOP_FD'] = str(read)\n"
+        "os.environ['_PARENT_STOP_FD'] = str(read)\n"
         "obey_parent()\n"
-        "print(os.get_inheritable(read), 'DECOY_STOP_FD' in os.environ)\n"
+        "print(os.get_inheritable(read), '_PARENT_STOP_FD' in os.environ)\n"
     )
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
 

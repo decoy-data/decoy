@@ -33,6 +33,11 @@ def _wait_for_release(spec: dict, label: str) -> None:
 def _replacement(original, point: dict):
     """A constant of the test's own (or a function that returns it), or the function itself
     leaving a file behind when it is called."""
+    if "raises" in point:  # return the failure a write would have raised
+        from decoy._atomic import ATOMIC_WRITE_FAILED, AtomicWriteError
+
+        failure = AtomicWriteError(ATOMIC_WRITE_FAILED, point["raises"])
+        return lambda *a, **k: failure
     if "value" in point:
         value = point["value"]
         return (lambda *a, **k: value) if callable(original) else value
@@ -51,13 +56,7 @@ def _hold(spec: dict, point: dict) -> None:
         owner, attribute = attribute.split(".", 1)
         module = getattr(module, owner)
     original = getattr(module, attribute)
-    if "raises" in point:  # return the failure a write would have raised
-        from decoy._atomic import ATOMIC_WRITE_FAILED, AtomicWriteError
-
-        failure = AtomicWriteError(ATOMIC_WRITE_FAILED, point["raises"])
-        setattr(module, attribute, lambda *a, **k: failure)
-        return
-    if "value" in point or "mark" in point:
+    if {"value", "mark", "raises"} & point.keys():
         setattr(module, attribute, _replacement(original, point))
         return
     state = {"done": False, "skip": point.get("skip", 0)}

@@ -290,6 +290,9 @@ class BatchStage:
     committed but could not finish cleaning up after itself.
     """
 
+    # The sink's commit point, called with the folders locked and nothing replaced yet.
+    at_commit: Callable[[], None] = staticmethod(lambda: None)
+
     def __init__(self, folder: Path) -> None:
         self.folder = folder
         locked = _private_file.advisory_lock_available()
