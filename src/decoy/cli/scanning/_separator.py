@@ -22,6 +22,13 @@ _SEPARATORS = {
 }
 
 
+def separator_in(name: str, used: str = ",") -> tuple[str, str, str] | None:
+    """(what the header holds, what the file is separated by, the setting that reads it) when
+    `name` holds a separator other than `used`."""
+    found = next((c for c in _SEPARATORS if c != used and c in name), None)
+    return None if found is None or used not in _SEPARATORS else _SEPARATORS[found]
+
+
 def separator_warnings(core: Mapping[str, Any]) -> list[str]:
     """One line per CSV table whose header line reads as one name that holds a separator.
 
@@ -35,10 +42,10 @@ def separator_warnings(core: Mapping[str, Any]) -> list[str]:
             continue
         used = str(source.get("delimiter") or ",")
         name = str(table["fields"][0]["name"])
-        found = next((c for c in _SEPARATORS if c != used and c in name), None)
-        if found is None or used not in _SEPARATORS:
+        found = separator_in(name, used)
+        if found is None:
             continue
-        held, others, setting = _SEPARATORS[found]
+        held, others, setting = found
         expected = _SEPARATORS[used][1]
         lines.append(
             f"table {table['name']!r}: its one column name holds {held}, so the file may be "

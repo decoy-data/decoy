@@ -14,6 +14,7 @@ raised outside any `except` block so they carry neither `__cause__` nor `__conte
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -119,6 +120,10 @@ def _reasons() -> dict[str, SafeText]:
         "size": SafeText.const('must be a size such as 8GiB, 512MiB or 4000000000, or "auto"'),
         "count": SafeText.const('must be a whole number from 1 to 65535, or "auto"'),
         "version": SafeText.const('must be a string like "1.0" with major version 1'),
+        "no_version": SafeText.const(
+            "has no schema_version; add this after the opening brace, with a comma when another "
+            'key follows: "schema_version": "1.0"'
+        ),
         "table": SafeText.const("resources must be a table"),
         "fit_table": SafeText.const("fit must be a table"),
         "rows": SafeText.const("must be a whole number of 1 or more"),
@@ -240,8 +245,7 @@ def load_document(path: Path | None = None) -> dict[str, Any] | None:
     """The settings document, or None when the file does not exist.
 
     Checks the structure only (an object, `schema_version` major 1, `resources` and `fit` objects). Values
-    are checked per key by `read_settings`, so one bad stored value never blocks another key.
-    """
+    are checked per key by `read_settings`, so one bad stored value never blocks another key."""
     path = path or settings_path()
     where = SETTINGS_NAME
     raw: bytes | None = None
@@ -274,7 +278,9 @@ def load_document(path: Path | None = None) -> dict[str, Any] | None:
         version = data.get("schema_version")
         match = _VERSION.fullmatch(version) if isinstance(version, str) else None
         if match is None or match[1] != "1":
-            failure, where = "version", f"{SETTINGS_NAME} schema_version"
+            present = "schema_version" in data
+            failure = "version" if present else "no_version"
+            where = f"{SETTINGS_NAME} schema_version" if present else SETTINGS_NAME
         elif not isinstance(data.get("resources", {}), dict):
             failure = "table"
         elif not isinstance(data.get("fit", {}), dict):
@@ -320,6 +326,16 @@ def read_settings(
     minor versions are accepted.
     """
     return _stored_values(load_document(path), keys)
+
+
+def usable_values(data: dict[str, Any] | None) -> dict[str, int | str]:
+    """The `resources` values of a loaded document that can be used. A value that cannot be is
+    left out alone, so it never takes the other values with it."""
+    out: dict[str, int | str] = {}
+    for key in _STORED:
+        with contextlib.suppress(ResourceError):
+            out.update(_stored_values(data, (key,)))
+    return out
 
 
 def read_fit_max_rows(path: Path | None = None) -> int:

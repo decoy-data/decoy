@@ -44,6 +44,10 @@ def settings_words() -> dict[str, SafeText]:
         "version": SafeText.const(
             'settings.json: schema_version must be a string like "1.0" with major version 1'
         ),
+        "no_version": SafeText.const(
+            "settings.json has no schema_version; add this after the opening brace, with a comma "
+            'when another key follows: "schema_version": "1.0"'
+        ),
         "table": SafeText.const("settings.json: resources must be a table"),
         "fit_table": SafeText.const("settings.json: fit must be a table"),
         "rows": SafeText.const("settings.json: must be a whole number of 1 or more"),

@@ -264,7 +264,7 @@ def test_a_bad_stored_value_only_fails_the_key_that_reads_it(tmp_path: Path) -> 
 
 def test_a_bad_version_is_named_once(tmp_path: Path) -> None:
     path = tmp_path / "settings.json"
-    path.write_text('{"resources": {"threads": 2}}', encoding="utf-8")
+    path.write_text('{"schema_version": "9.0"}', encoding="utf-8")
     with pytest.raises(_resources.ResourceError) as caught:
         _resources.load_document(path)
     assert str(caught.value) == (

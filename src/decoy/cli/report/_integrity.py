@@ -15,6 +15,7 @@ from decoy.cli._sources import (
     ReportSourceError,
     gate_report_source,
     read_report_source,
+    resolved_source_config,
 )
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.gate import config_failure_text
@@ -24,6 +25,7 @@ from decoy.cli.io import (
     refuse_output_on_input,
     report_dest,
     resolve_pipeline,
+    same_path,
 )
 from decoy.cli.report._identity import source_identity_findings
 from decoy.cli.report._rows import lost_rows_line, not_compared_columns, note_rows
@@ -87,6 +89,29 @@ def source_mismatch_text(source: str, declared: str) -> SafeText:
             paths={"source": path_slot(source), "declared": path_slot(declared)},
         ),
     )
+
+
+def _warn_source_mismatch(
+    state: OutputState, config: dict, table: str, config_path: Path, source: Path
+) -> None:
+    """Say when `source` is not the file that the pipeline reads for `table`. A relative path
+    there is read from the pipeline's folder, as a run reads it."""
+    declared = ((config.get("sources") or {}).get(table) or {}).get("path")
+    if not declared:
+        return
+    # Only this table's path: another declaration cannot change or stop the report.
+    one = {"sources": {table: {"type": config["sources"][table].get("type"), "path": declared}}}
+    try:
+        read_from = resolved_source_config(one, config_path.parent)["sources"][table]["path"]
+        same = same_path(Path(read_from), source)
+    except (OSError, RuntimeError, ValueError):
+        same = False
+    if not same:
+        state.err_console.print(
+            hint("warning:"),
+            render(source_mismatch_text(str(source), str(declared))),
+            markup=False,
+        )
 
 
 def _take_value_checks(report: dict, typed: dict) -> None:
@@ -292,20 +317,8 @@ def _integrity(
             # One source/masked pair: anchor on the first declared table.
             tables = config_dict.get("tables") or []
             table_name = tables[0]["name"] if tables else masked.stem
-            declared_sources = config_dict.get("sources") or {}
-            declared_path = None
-            if table_name in declared_sources:
-                declared_path = declared_sources[table_name].get("path")
-            if (
-                declared_path
-                and not allow_source_mismatch
-                and Path(declared_path).resolve() != source.resolve()
-            ):
-                state.err_console.print(
-                    hint("warning:"),
-                    render(source_mismatch_text(source_str, str(declared_path))),
-                    markup=False,
-                )
+            if not allow_source_mismatch:
+                _warn_source_mismatch(state, config_dict, table_name, config_path, source)
         else:
             # No config: a minimal dict; the runner's branches degrade when it is bare.
             table_name, config_dict = masked.stem, bare_report_config()
