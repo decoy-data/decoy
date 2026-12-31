@@ -181,10 +181,10 @@
     "out/orders/.20260101T000002000000Z-00000000.decoy-lock": "<marker>",
     "out/orders/.LATEST.decoy-lock": "<marker>",
     "out/orders/20260101T000001000000Z-00000000/.decoy-publication-stage": "<marker>",
-    "out/orders/20260101T000001000000Z-00000000/_decoy_publication.json": "d531dc72465d97d2ac7805953096625420dc9613ad847f96c74ed0298e299672",
+    "out/orders/20260101T000001000000Z-00000000/_decoy_publication.json": "fd7025db9ef1fd7ed72fff4369681d298582ff07e7fa068094b8fee8288105e9",
     "out/orders/20260101T000001000000Z-00000000/t1.csv": "1511675be7d0ba907de12d1a7943637bbd0f8717f181f81b6f38b0b1a7e4a839",
     "out/orders/20260101T000002000000Z-00000000/.decoy-publication-stage": "<marker>",
-    "out/orders/20260101T000002000000Z-00000000/_decoy_publication.json": "6f8db12e9aea68ca9d66ce4038a920ed297bd27b88e77cadc24dd9c36473e683",
+    "out/orders/20260101T000002000000Z-00000000/_decoy_publication.json": "e45ad8688010540f0972e6193094063fbd424e6d4fab3a0ae350bf464adb8707",
     "out/orders/20260101T000002000000Z-00000000/t1.csv": "1511675be7d0ba907de12d1a7943637bbd0f8717f181f81b6f38b0b1a7e4a839",
     "out/orders/PIPELINE": "1564bcaf954e747d3109253128f046c0e1ecc816e1b079633c8ce5752853fd98"
   }

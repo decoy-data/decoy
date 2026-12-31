@@ -1,4 +1,4 @@
-"""The line for a source file that a read refused: one rule for `validate` and every scan."""
+"""The line for a source that a read refused: one rule for `validate` and every scan."""
 
 from __future__ import annotations
 
@@ -36,12 +36,16 @@ def declared_columns_refused(code: str, source: str | None, summary: SafeText) -
 
 
 def source_file_refusal(exc: BaseException, source: str | None = None) -> SafeText | None:
-    """The line for a read that refused a source file by a `source_file.*` code, else None.
+    """The line for a read that refused a source, else None: a `source_file.*` code, or a name in
+    the file that holds a password.
 
     One rule for `validate` and every scan. `source` is the declared source to name, None for a
     scan: its table is named after the file that the user typed, which a refusal does not repeat."""
-    from decoy_engine import PipelineValidationError
+    from decoy_engine import PipelineValidationError, reasons
 
-    if not isinstance(exc, PipelineValidationError) or not str(exc.code).startswith("source_file."):
+    if not isinstance(exc, PipelineValidationError):
+        return None
+    code = str(exc.code)
+    if not code.startswith("source_file.") and code != str(reasons.config.NAME_HOLDS_PASSWORD):
         return None
     return declared_columns_refused(str(exc.code), source, failure_text(exc))

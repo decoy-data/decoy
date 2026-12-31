@@ -314,18 +314,17 @@ def _unmask_charset(p: Path) -> Scenario:
 PW_URL = f"https://u:{PW}@example.invalid"  # a credential-shaped literal the engine quotes back
 
 
-def _tokenize_compile(p: Path) -> Scenario:
-    """A faker rule whose provider is a credential-shaped literal: the compile step refuses it."""
+def _tokenize_compile(p: Path, provider: str, code: str) -> Scenario:
+    """A faker rule whose provider is a literal the run refuses: a password URL where names come
+    in, any other unknown one at the compile step."""
     cfg = _config(
         p,
         [
-            {"name": "id", "strategy": "faker", "provider": PW_URL},
+            {"name": "id", "strategy": "faker", "provider": provider},
             {"name": "email", "strategy": "tokenize", "namespace": "people.email"},
         ],
     )
-    return Scenario(
-        ["tokenize", str(cfg), "--vault", "v.db"], 1, "unknown_provider", env=secret_env()
-    )
+    return Scenario(["tokenize", str(cfg), "--vault", "v.db"], 1, code, env=secret_env())
 
 
 def _unmask_scenario(p: Path, code: str, settings: dict, **column: object) -> Scenario:
@@ -505,7 +504,16 @@ CELLS: list[Cell] = [
     Cell("fit-include-values", "fit", lambda p, _: _fit_values(p)),
     Cell("scan-saved", "scan", lambda p, _: _scan_saved(p)),
     Cell("tokenize-roundtrip", "tokenize", lambda p, _: _tokenize_ok(p)),
-    Cell("tokenize-compile-config-default", "tokenize", lambda p, _: _tokenize_compile(p)),
+    Cell(
+        "tokenize-compile-config-default",
+        "tokenize",
+        lambda p, _: _tokenize_compile(p, PW_URL, "name_holds_password"),
+    ),
+    Cell(
+        "tokenize-compile-config-literal",
+        "tokenize",
+        lambda p, _: _tokenize_compile(p, CFG, "unknown_provider"),
+    ),
     Cell(
         "unmask-compile-config-default",
         "unmask",
