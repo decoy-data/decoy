@@ -60,8 +60,9 @@ A vault does not say which run wrote a file. `decoy unmask --vault` gives its va
 question only for the unchanged output in its run folder, with the unchanged pipeline file. For a
 copy, an edited file or an `--out-dir` file, add `--same-run` if you know that the vault is its own;
 the values are marked "not verified". Without the flag only columns come back that a full-length
-`hash` wrote in every cell; a copy of such a column needs no flag. Each of these values is hashed
-again and comes back only when the result is the masked cell, which takes longer on a large file.
+`hash` wrote in every cell; a copy of such a column needs no flag. Without proof and without
+`--same-run`, unmask checks each value of a hash column against its hash; this takes longer for
+large files.
 Such a value can come back in another spelling of the same value. Where Decoy can check the pair itself, `--same-run` changes
 nothing.
 
