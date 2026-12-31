@@ -426,10 +426,10 @@ def test_a_job_whose_output_is_wrong_fails(
 @pytest.mark.parametrize("mode", ["mask", "generate"])
 def test_each_job_of_a_project_answers_for_its_own_records(node: Path, mode: str) -> None:
     shared = {"project": "shared", "pipeline": "p.yaml", "mode": mode}
-    plan = {"records_say_source": True}
-    assert start(node, {**shared, "plan": plan}, {**shared, "plan": plan}, {"mode": mode}) == 1
+    plan = {"records_say_source": "job-2"}  # one pipeline for both, so the plan names the job
+    assert start(node, {**shared, "plan": plan}, {**shared, "plan": plan}) == 1
     said = {"output-i1-text", "output-i1-text-burst"}
-    assert failed_jobs(node) == {"job-1": said, "job-2": said, "job-3": set()}
+    assert failed_jobs(node) == {"job-1": set(), "job-2": said}
 
 
 def test_the_pair_that_is_verified_is_the_one_searched(tmp_path: Path) -> None:

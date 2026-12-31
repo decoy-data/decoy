@@ -138,7 +138,8 @@ for at, kind in enumerate(kinds):
     row = {{"kind": kind, "invocation_id": plan.get("recorded_as", invocation)}}
     row["id"], row["links"] = f"{{ident}}-{{kind}}", []
     said = plan.get("records_say_source")
-    if said is True or (said == "burst" and burst):
+    job = temp.parent.name
+    if said in (True, job) or (said == "burst" and burst):
         row["note"] = source
     if plan.get("records_say_key"):
         row["note"] = key
