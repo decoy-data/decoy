@@ -56,8 +56,6 @@ from typing import Any, NamedTuple
 import yaml
 from tests.child_env import child_env
 from tests.sentry.ci_scan._shell_tokens import base, commands
-from tests.sentry.tooling import _ci_parts_rules as parts
-from tests.sentry.tooling import gate_args
 
 ROOT = Path(__file__).resolve().parents[3]
 AUTOMATIC = {"push", "pull_request", "schedule"}
@@ -67,13 +65,21 @@ CONCURRENCY = {
     "group": "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
     "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
 }
+MATRIX_NAME = "{key} (py${{{{ matrix.python }}}})"
+# The parallel pass is split over two jobs, and one job reports for both under the required name.
+# Each exception below is for exactly these job ids.
+PART_JOBS = {"pytest-part-1": "1/2", "pytest-part-2": "2/2"}
+REPORT_JOB = ("ci.yml", "pytest")
+ALWAYS_IF = "${{ always() }}"
+_NEED_PASSED = 'test "${{{{ needs.{need}.result }}}}" = success'
 # pytest options that take a value, so the value is not read as a test path.
 _VALUE_OPTS = {
     "-k", "-p", "-n", "-c", "-W", "--tb", "--junitxml", "--durations", "--ignore", "--ignore-glob",
     "--deselect", "--dist", "--numprocesses", "--maxfail", "--rootdir", "--basetemp", "--timeout",
     "--cov", "--part",
 }  # fmt: skip
-_EXCLUDE = {"--ignore", "--ignore-glob", "--deselect"}
+# Options that leave tests out; `--part` is judged by its job, the others by who else runs them.
+_EXCLUDE = {"--ignore", "--ignore-glob", "--deselect", "--part"}
 # pytest short options that take a value; in a cluster such as `-qk x` the value option ends it.
 _SHORT_VALUE = set("kmpcorWn")
 _ENV_ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*", re.S)
@@ -402,8 +408,15 @@ def path_findings(tree: Tree) -> list[str]:
             if opt == "-k":  # a name filter maps to no path, so coverage cannot be proved
                 out.append(f"P1 {ln.workflow}:{ln.job}: -k {ign} narrows an automatic lane")
                 continue
+            if opt == "--part":
+                if (ln.workflow, PART_JOBS.get(ln.job)) != ("ci.yml", ign):
+                    out.append(f"P1 {ln.workflow}:{ln.job}: --part {ign} narrows an automatic lane")
+                continue
             path = ign.split("::")[0].rstrip("/")  # a node id is deselected from its file
-            as_path = any(_covered(path, list(o.paths)) for o in others)
+            as_path = any(  # a lane that leaves the path out itself does not run it
+                _covered(path, list(o.paths)) and path not in {i for _, i in o.ignores}
+                for o in others
+            )
             # A script names its test files; a folder in its text is no proof that it runs there.
             by_script = path.endswith(".py") and _script_runs(tree, ln, path)
             if not (as_path or by_script):
@@ -498,6 +511,26 @@ def registry_findings(tree: Tree) -> list[str]:
     return out
 
 
+def _supported_matrix(key: str, job: dict[str, Any], minors: list[str]) -> bool:
+    matrix = (job.get("strategy") or {}).get("matrix")
+    return matrix == {"python": minors} and str(job.get("name", "")) == MATRIX_NAME.format(key=key)
+
+
+def reports_the_parts(wf: str, key: str, job: dict[str, Any]) -> bool:
+    """The report job: it needs both part jobs, always runs, and has for each a step that fails
+    unless that job succeeded. A skipped job would count as a passed check."""
+    if (wf, key) != REPORT_JOB or str(job.get("if", "")).strip() != ALWAYS_IF:
+        return False
+    if job.get("needs") != list(PART_JOBS) or "continue-on-error" in job:
+        return False
+    runs = {
+        str(step.get("run", "")).strip()
+        for step in job.get("steps", [])
+        if not {"if", "continue-on-error"} & set(step)
+    }
+    return all(_NEED_PASSED.format(need=n) in runs for n in PART_JOBS)
+
+
 def _merge_job_findings(
     wf: str, key: str, job: dict[str, Any] | None, tier: list[str], minors: list[str]
 ) -> list[str]:
@@ -508,11 +541,11 @@ def _merge_job_findings(
     templated = "${{" in str(job.get("name", "")) or "matrix" in (job.get("strategy") or {})
     checks = {
         "has an `if` or `needs` (a skipped job reports success)": ("if" in job or bool(needs))
-        and not parts.reports_every_need(job, needs),
+        and not reports_the_parts(wf, key, job),
         "needs a job outside the merge tier": bool(set(needs) - set(tier)),
         "is self-hosted": "self-hosted" in str(job.get("runs-on", "")),
         "has a templated name or a matrix other than the supported Pythons": templated
-        and not parts.supported_matrix(key, job, minors),
+        and not _supported_matrix(key, job, minors),
     }
     return [f"R2 {wf}:{key}: merge job {why}" for why, bad in checks.items() if bad]
 
@@ -590,174 +623,13 @@ def trigger_findings(tree: Tree) -> list[str]:
     return out
 
 
-SUITE_JOB = ("ci.yml", "pytest-part")
-# The serial pass is not split: one part runs it whole.
-SERIAL_STEP_IF = "${{ !cancelled() && matrix.part == 1 }}"
-_REPORT_PREFIXES = ("--tb=", "--durations=")
-
-
-class Pass(NamedTuple):
-    """One pytest pass reduced to what selects tests and how they are scheduled."""
-
-    expr: str | None
-    paths: tuple[str, ...]
-    ignores: frozenset[tuple[str, str]]
-    workers: str | None  # the worker count, however it was spelled
-    dist: str | None
-    rest: tuple[str, ...]  # everything else, minus the route-specific reporting and temp options
-
-
-def _scheduling(args: list[str]) -> tuple[str | None, str | None, list[str]]:
-    """(workers, dist, other args): `-n 4`, `-n4`, `-n=4`, `--numprocesses 4` and `--numprocesses=4`
-    are one fact, as are `--dist loadfile` and `--dist=loadfile`."""
-    found: dict[str, str] = {}
-    rest: list[str] = []
-    i = 0
-    while i < len(args):
-        key, value, used = _scheduling_option(args, i)
-        if key:
-            found[key] = value
-        else:
-            rest.append(args[i])
-        i += used
-    workers = found.get("workers")
-    # `-n 0` runs in-process, the same as no -n at all (gates.sh's serial pass says it so that an
-    # inherited PYTEST_ADDOPTS cannot put the serial tests on workers).
-    return (None if workers == "0" else workers), found.get("dist"), rest
-
-
-def _scheduling_option(args: list[str], i: int) -> tuple[str, str, int]:
-    """(`workers` or `dist` or "", its value, args used) for the option at `args[i]`."""
-    a = args[i]
-    if a in ("-n", "--numprocesses", "--dist") and i + 1 < len(args):
-        return ("dist" if a == "--dist" else "workers"), args[i + 1], 2
-    for prefix, key in (("--numprocesses=", "workers"), ("--dist=", "dist")):
-        if a.startswith(prefix):
-            return key, a[len(prefix) :], 1
-    if a.startswith("-n") and not a.startswith("--") and len(a) > 2:
-        return "workers", a[2:].lstrip("="), 1
-    return "", "", 1
-
-
-def _rest(args: list[str]) -> tuple[str, ...]:
-    """The args without -m, the scheduling options and the options that only name where reports
-    and temp files go (`--junitxml`, `--basetemp`); `--opt value` is joined as `--opt=value`."""
-    out: list[str] = []
-    i = 0
-    while i < len(args):
-        a = args[i]
-        if a in ("--ignore", "--tb", "--durations") and i + 1 < len(args):
-            out.append(f"{a}={args[i + 1]}")
-            i += 2
-        elif a in ("-m", "--junitxml", "--basetemp", "--part") and i + 1 < len(args):
-            i += 2
-        elif a.startswith(("--junitxml=", "--basetemp=")) or (
-            a.startswith("-m") and not a.startswith("--")
-        ):
-            i += 1
-        else:
-            out.append(a)
-            i += 1
-    return tuple(out)
-
-
-def _pass(args: list[str]) -> Pass:
-    expr, _whole, _bad, paths, ignores = _read_args(args, None)
-    workers, dist, others = _scheduling(args)
-    return Pass(expr, paths, frozenset(ignores), workers, dist, _rest(others))
-
-
-def _norm(expr: str | None) -> str:
-    return " ".join((expr or "").split())
-
-
-def _suite_passes(tree: Tree) -> list[tuple[dict[str, Any], Pass]]:
-    """(step, pass) of each pytest command in the ci.yml suite job."""
-    job = tree.workflows.get(SUITE_JOB[0], {}).get("jobs", {}).get(SUITE_JOB[1], {})
-    out = []
-    for step in job.get("steps", []):
-        for cmd in commands(step.get("run", "")):
-            args = _pytest_args(cmd)
-            if args is not None:
-                out.append((step, _pass(args)))
-    return out
-
-
-def _ci_pass_findings(
-    par_step: dict[str, Any], par: Pass, ser_step: dict[str, Any], ser: Pass
-) -> list[str]:
-    out = []
-    if "if" in par_step or str(ser_step.get("if", "")).strip() != SERIAL_STEP_IF:
-        out.append(f"M5 the serial pass needs `if: {SERIAL_STEP_IF}` and the parallel pass none")
-    shown = {f"{opt}={value}" for opt, value in par.ignores}
-    ci_ok = (
-        par.paths == ser.paths == ("tests",)
-        and par.ignores == ser.ignores
-        and par.rest == ser.rest
-        and all(a in ("tests", *shown) or a.startswith(_REPORT_PREFIXES) for a in par.rest)
-    )
-    if not ci_ok:
-        out.append("M5 the two CI passes differ in paths, ignores or other options, or select more")
-    if (par.workers, par.dist, ser.workers, ser.dist) != ("4", "loadfile", None, None):
-        out.append("M5 the parallel pass needs four workers and `--dist loadfile`; the serial none")
-    return out
-
-
-def _gates_pass_findings(tree: Tree, want: tuple[str, str], ci: tuple[Pass, Pass]) -> list[str]:
-    """Each CI pass against the argv gates.sh builds for the same expression."""
-    gate = {_norm(p.expr): p for p in map(_pass, map(list, tree.gates_argvs))}
-    if len(tree.gates_argvs) != 2 or set(gate) != set(want):
-        return ["M5 gates.sh did not build the two passes for a four-worker whole-suite run"]
-    out = []
-    for label, expr, mine in zip(("parallel", "serial"), want, ci, strict=True):
-        theirs = gate[expr]
-        if (mine.paths, mine.ignores, mine.workers, mine.dist) != (
-            theirs.paths,
-            theirs.ignores,
-            theirs.workers,
-            theirs.dist,
-        ):
-            out.append(
-                f"M5 the CI {label} pass differs from gates.sh in paths, ignores or scheduling"
-            )
-    return out
-
-
-def _agreement_findings(tree: Tree) -> list[str]:
-    """M5: the ci.yml `pytest-part` job runs the two-pass split scripts/dev/gates.sh builds.
-
-    A parallel pass (`not serial`, four workers, `--dist loadfile`) and a plain serial pass
-    (`serial`, no xdist, `if: !cancelled()`), both over the whole suite with the same ignore list
-    and options. gates.sh is read two ways: its marker expressions from the text (`gate_args`) and
-    the real argv of both passes (`Tree.gates_argvs`), so a drift in either copy of the split is
-    a finding. A tree without gates.sh or without the job has nothing to compare (the registry
-    rules report a missing job)."""
-    if not tree.gates or SUITE_JOB[1] not in tree.workflows.get(SUITE_JOB[0], {}).get("jobs", {}):
-        return []
-    try:
-        want = gate_args.pass_expressions(tree.gates)
-    except ValueError as e:
-        return [f"M5 {e}"]
-    passes = _suite_passes(tree)
-    if len(passes) != 2:
-        return [
-            f"M5 {SUITE_JOB[0]}:{SUITE_JOB[1]} must run exactly two pytest passes, parallel and serial"
-        ]
-    by_expr = {_norm(p.expr): (step, p) for step, p in passes}
-    if set(by_expr) != set(want):
-        return [f"M5 the two CI passes must select {want[0]!r} and {want[1]!r}, as gates.sh does"]
-    (par_step, par), (ser_step, ser) = by_expr[want[0]], by_expr[want[1]]
-    return _ci_pass_findings(par_step, par, ser_step, ser) + _gates_pass_findings(
-        tree, want, (par, ser)
-    )
-
-
 def findings(tree: Tree) -> list[str]:
+    from tests.sentry.tooling import _ci_split  # it imports the pytest reader of this module
+
     return (
         marker_findings(tree)
-        + _agreement_findings(tree)
+        + _ci_split.findings(tree)
         + path_findings(tree)
-        + parts.part_findings(tree.workflows)
         + trigger_findings(tree)
         + registry_findings(tree)
         + canary_findings(tree)
