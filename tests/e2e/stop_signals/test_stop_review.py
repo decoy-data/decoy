@@ -215,6 +215,17 @@ def test_a_vault_that_cannot_be_removed_is_said(project, cli) -> None:
     assert "layout.vault_kept" in running.err, running.err
 
 
+def test_quarantine_failing_after_the_tables_keeps_the_vault(project, cli) -> None:
+    _vaulted(project)
+    fault = {"target": "decoy.cli.io.delivery._placers:Direct.publish_quarantine", "fail": True}
+    running = cli(["run", "p", "--vault", "v.db"], [*RESIDENT, fault])
+
+    assert running.wait() != 0, running.out
+    assert [n for n in project.files() if n.endswith("p.csv")]
+    assert (project.root / "v.db").exists(), running.err
+    assert "layout.vault_kept" in running.err, running.err
+
+
 def _in_a_worker(
     body: str, *, block_wake: bool = False, send: str = ""
 ) -> subprocess.CompletedProcess:
