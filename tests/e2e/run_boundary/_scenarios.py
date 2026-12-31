@@ -147,14 +147,14 @@ def _decline_witness(record: dict[str, Any]) -> None:
 
 
 def _then_corrupt(table: str) -> Setup:
-    """Run once cleanly, then put a byte that is not UTF-8 in one source."""
+    """Run once cleanly, then put a value that fpe cannot encrypt in one source."""
 
     def setup(session: h.Session) -> None:
         first = session.invoke(["run", str(PIPELINE), "--chunked", "--json"])
         assert first.exit_code == 0, first.stdout[:300]
-        from tests.e2e.run_boundary._project import BAD_BYTES
+        from tests.e2e.run_boundary._project import BAD_ROWS
 
-        (session.root / DATA / f"{table}.csv").write_bytes(BAD_BYTES)
+        (session.root / DATA / f"{table}.csv").write_text(BAD_ROWS, encoding="utf-8")
 
     return setup
 
@@ -172,7 +172,7 @@ SCENARIOS: tuple[Scenario, ...] = (
     Scenario("plain_three_tables", Shape(tables=3), ("--json",), _plain(3)),
     Scenario(
         "plain_three_tables_one_fails",
-        Shape(tables=3, bad_table=2),
+        Shape(tables=3, fpe_table=2, bad_table=2),
         ("--json",),
         _fails_without_delivery("absent", 0),
     ),
@@ -186,7 +186,7 @@ SCENARIOS: tuple[Scenario, ...] = (
     ),
     Scenario(
         "chunked_one_table_fails",
-        Shape(tables=3),
+        Shape(tables=3, fpe_table=2),
         ("--chunked", "--json"),
         _fails_without_delivery("unchanged", 1),
         setup=_then_corrupt("t2"),

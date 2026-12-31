@@ -1,13 +1,25 @@
 {
   "exit_code": 3,
   "json": {
-    "code": "chunked_passthrough_value_unrepresentable",
+    "code": "fpe_unencryptable_value",
     "command": "run",
-    "error": "chunked_passthrough_value_unrepresentable: Chunked passthrough value unrepresentable.",
+    "error": "fpe_unencryptable_value: A value cannot be format-preserving-encrypted without leaking cleartext or losing round-trip.",
     "hint": "rerun with --verbose for the full traceback.",
     "mode": "mask",
+    "pre_scan": {
+      "detectors": [
+        "regex"
+      ],
+      "findings": [],
+      "status": "passed",
+      "tables_scanned": [
+        "t1",
+        "t2",
+        "t3"
+      ]
+    },
     "reason": {
-      "code": "chunked_passthrough_value_unrepresentable",
+      "code": "fpe_unencryptable_value",
       "context": {
         "cleanup_state": null,
         "counts": {},
@@ -21,31 +33,44 @@
       "kind": "failure",
       "namespace": "runtime",
       "outcome": "execution",
-      "phase": "unknown",
+      "phase": "mask",
       "registry_version": "<version>",
       "retry_class": "unknown",
       "schema_version": 1,
       "severity": "error"
     },
     "result": {
-      "checks": [],
+      "checks": [
+        {
+          "blocking": false,
+          "codes": [],
+          "counts": {
+            "error": 0,
+            "fail": 0,
+            "pass": 0,
+            "warning": 0
+          },
+          "id": "pre_scan",
+          "status": "passed"
+        }
+      ],
       "command": "run",
       "config": {
-        "file_sha256": "sha256:4827ec6689a24e5ac9e1e1d31c7b74d6d1d17ef266bdc693385def41cf0e7cee",
+        "file_sha256": "sha256:6ba3764633523bfe25ebbf2d0cdde2452fc4590cb1c0bad4dc637bffd097805c",
         "name": null,
-        "semantic_hash": "b69ba0f77b3dce30f11c29c1463c288c3387b65307a560c807937d70faaa87ff"
+        "semantic_hash": "59e6c413aa7c84234e6195e99d87be91c8c5c9802592ab05387076bb6c98e93e"
       },
       "delivery": {
-        "mode": "in_place",
+        "mode": "strict",
         "outcome": "nothing",
         "vault": "not_used"
       },
       "exit_code": 3,
       "failure": {
         "category": "runtime",
-        "error_class": "ExecutionError",
+        "error_class": "Exception",
         "reason": {
-          "code": "chunked_passthrough_value_unrepresentable",
+          "code": "fpe_unencryptable_value",
           "context": {
             "cleanup_state": null,
             "counts": {},
@@ -59,7 +84,7 @@
           "kind": "failure",
           "namespace": "runtime",
           "outcome": "execution",
-          "phase": "unknown",
+          "phase": "mask",
           "registry_version": "<version>",
           "retry_class": "unknown",
           "schema_version": 1,
@@ -83,7 +108,8 @@
         "chunked": false,
         "execution_mode": null,
         "native": null,
-        "route_reason": null
+        "route_reason": null,
+        "sink": "used"
       },
       "schema": "decoy-run-result/v1",
       "status": "failed",
@@ -100,7 +126,7 @@
           "index": 0,
           "kind": "mask",
           "name": "t1",
-          "outcome": "not_run",
+          "outcome": "failed",
           "reason": null,
           "row_errors": null,
           "rows_out": null,
@@ -118,7 +144,7 @@
           "index": 1,
           "kind": "mask",
           "name": "t2",
-          "outcome": "not_run",
+          "outcome": "failed",
           "reason": null,
           "row_errors": null,
           "rows_out": null,
@@ -136,7 +162,7 @@
           "index": 2,
           "kind": "mask",
           "name": "t3",
-          "outcome": "not_run",
+          "outcome": "failed",
           "reason": null,
           "row_errors": null,
           "rows_out": null,
@@ -146,7 +172,16 @@
       "timings": {
         "elapsed_s": "<seconds>",
         "finished_at": "<time>",
-        "phases": [],
+        "phases": [
+          {
+            "elapsed_s": "<seconds>",
+            "name": "resolve"
+          },
+          {
+            "elapsed_s": "<seconds>",
+            "name": "mask"
+          }
+        ],
         "started_at": "<time>"
       },
       "warnings": []
@@ -161,5 +196,8 @@
   "latest": "absent",
   "scenario": "plain_three_tables_one_fails",
   "stderr_codes": [],
-  "tree": {}
+  "tree": {
+    "out/.gitignore": "cdbcae15105d6b781e620813c79c7e868740d4e9cc53ce6f5fcbbc12387adf4b",
+    "out/orders/PIPELINE": "1564bcaf954e747d3109253128f046c0e1ecc816e1b079633c8ce5752853fd98"
+  }
 }
