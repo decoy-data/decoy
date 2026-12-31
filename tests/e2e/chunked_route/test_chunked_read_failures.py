@@ -97,6 +97,29 @@ class TestAt1BadCsvByteIsValueFree:
         assert payload.get("error_kind") != "capacity"
 
 
+def test_a_late_bad_byte_in_the_second_table_delivers_neither(tmp_path: Path, route: str) -> None:
+    """A source fault ends the run with exit 1 wherever the bad byte stands, and no table of the
+    run is delivered: what stood at each target before stays."""
+    cfg = _csv_config(tmp_path, [b"1,a@x.com\n"])
+    second = tmp_path / "second.csv"
+    good = [f"{i},user{i}@x.com\n".encode() for i in range(_VALID_ROWS)]
+    second.write_bytes(b"".join([b"id,email\n", *good, b"80000,a\xffb@x.com\n"]))
+    doc = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+    doc["sources"]["u"] = file_source(second, "csv")
+    doc["tables"].append({**doc["tables"][0], "name": "u"})
+    doc["targets"]["u"] = {"type": "file", "format": "csv", "path": str(tmp_path / "out2.csv")}
+    cfg.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    targets = [tmp_path / "out.csv", tmp_path / "out2.csv"]
+    for target in targets:
+        target.write_text("earlier\n", encoding="utf-8")
+
+    result = _run(cfg, "--json", route=route)
+
+    assert result.exit_code == 1, result.output
+    assert "source_file.not_utf8" in result.output
+    assert [t.read_text(encoding="utf-8") for t in targets] == ["earlier\n", "earlier\n"]
+
+
 class TestAt3DecoderFailureIsValueFree:
     """AT-B3: a decoder error mid-stream is the coded refusal, never the decoder's own text."""
 
