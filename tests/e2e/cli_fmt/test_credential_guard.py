@@ -441,7 +441,7 @@ def test_row_40_unparsable_file_at_a_url_shaped_path(tmp_path: Path) -> None:
 def test_rows_25_39_verify_names_safe_table_and_digest(tmp_path: Path) -> None:
     a, _ = ab_manifests(tmp_path)
     manifest = json.loads(a.read_text(encoding="utf-8"))
-    entry = manifest["input_fingerprints"][_CARRIER]
+    entry = manifest["input_fingerprints"][_SHOWN]
     entry["fingerprint"] = f"https://bob:{_sentinel('r39')}@db/x"
     manifest["manifest_hash"] = compute_manifest_hash(manifest)
     a.write_text(json.dumps(manifest), encoding="utf-8")
