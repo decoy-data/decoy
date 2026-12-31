@@ -127,7 +127,7 @@ def test_a_later_table_that_fails_keeps_the_vault_of_the_one_in_place(project, c
     assert running.wait() != 0, running.out
     assert [n for n in project.files() if n.endswith("t.csv")]
     assert (project.root / "v.db").exists()
-    assert "layout.vault_kept" in running.err, running.err
+    assert "delivery.vault_kept" in running.err, running.err
 
 
 SECOND_TABLE_FAILS = {"target": "decoy._atomic:_publish", "fail_for": "u.csv"}
@@ -159,7 +159,7 @@ def test_the_vault_stays_unless_the_roll_back_was_clean(project, cli, roll_back)
     assert running.wait() != 0, running.out
     assert (project.root / "v.db").exists() is kept, running.err
     if roll_back != "interrupted":  # an interrupted run ends with the interrupt's own text
-        assert ("layout.vault_kept" in running.err) is kept, running.err
+        assert ("delivery.vault_kept" in running.err) is kept, running.err
 
 
 def _in_a_worker(

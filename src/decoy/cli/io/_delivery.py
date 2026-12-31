@@ -423,8 +423,7 @@ class DeliverySink:
             self.publish_tables(ledger, order)
             self.publish_quarantine_after_tables()
         except BaseException:
-            if not ledger:  # nothing is in place, so nothing needs the vault
-                self._commit.take_back()
+            self._drop_vault(ledger)
             raise
 
     def publish_quarantine_after_tables(self) -> None:
@@ -452,6 +451,7 @@ class DeliverySink:
                     with _publication(ledger, name, target.path, where):
                         publish_one(target, outcome)
                 except BaseException:
+                    self._commit.in_place |= outcome.in_place
                     if outcome.committed:  # an interrupt after the commit point
                         ledger[name] = LocalOutput(
                             target.path, self._layout.locate(name, target.path)
@@ -595,7 +595,7 @@ class DeliverySink:
                 receipt = self._stage.deliver(decision, self._before_visible, reconcile)
             except BaseException:
                 if not self.settled():
-                    self._commit.take_back()
+                    self._drop_vault(ledger)
                 if not self._bound() and not self.settled():
                     self._publish_side_report()  # a failure before the bind keeps the verdict
                 raise
@@ -607,8 +607,15 @@ class DeliverySink:
         if not decision.deliver and receipt.state == "nothing":
             self._publish_side_report()
         if decision.deliver and receipt.state == "nothing":
-            self._commit.take_back()
+            self._drop_vault(ledger)
         return receipt
+
+    def _drop_vault(self, ledger: Ledger) -> None:
+        """The one fact asked after a failed publication: may an output of this run be in place?"""
+        in_place = bool(ledger) or self._commit.in_place or getattr(self._stage, "in_place", False)
+        warning = self._commit.take_back(in_place=in_place)
+        if warning is not None:
+            self._hooks.show_warning(warning)
 
     def _before_visible(self) -> None:
         """The stage calls this under its lock, before it makes anything visible."""

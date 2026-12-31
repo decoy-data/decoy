@@ -137,12 +137,13 @@ class BatchEntry:
 
 @dataclass
 class BatchOutcome:
-    """What a batch did, readable after any exit, an interrupt included: `committed` turns
-    true at the commit point and `cleanup_failed` when a backup or folder sync after it
-    failed (the new files are in place)."""
+    """What a batch did, readable after any exit, an interrupt included: `committed` at the
+    commit point, `cleanup_failed` for a fault after it, `in_place` while a new file may be in
+    place (false again only after a roll-back with nothing stuck and nothing left)."""
 
     committed: bool = False
     cleanup_failed: bool = False
+    in_place: bool = False
 
 
 class BatchJournal(Protocol):
@@ -408,19 +409,17 @@ def publish_local_targets(
 ) -> None:
     """Publish every target in order, or none: on any failure the old files come back.
 
-    All targets sit in one folder, which this holds locked until it is done. Every file is
-    staged and fsynced before the first replace. A file that already exists keeps a hard-link
-    backup (the old inode, so its bytes and mode return exactly). If a replace fails, the
-    published files are restored or removed and `AtomicWriteError` is raised; so are they on
-    any other exception, `KeyboardInterrupt` included, which then propagates. A restore that
-    fails keeps its backup and raises `ATOMIC_ROLLBACK_INCOMPLETE` instead, as does a backup
-    that cannot be removed after the publish. A `CREATE_ONCE` target that exists once the lock
-    is held is refused before anything changes. Lock, backup or staging failures also refuse
-    before the first replace. `check`, when given, receives the staged temp paths (in target
-    order) once everything is staged and before the first replace; whatever it raises
-    propagates and nothing has changed. The directory sync after the last replace can fail
-    with `ATOMIC_SYNC_FAILED`: the new files are then in place. `claim_dir` is where a host with
-    no folder lock keeps its claim file (see `_external_claim`).
+    All targets sit in one folder, held locked until it is done. Every file is staged and
+    fsynced before the first replace; an existing one keeps a hard-link backup (the old inode,
+    so bytes and mode return exactly). A failed replace, or any other exception
+    (`KeyboardInterrupt` included, which propagates), restores or removes what was published. A
+    restore that fails keeps its backup and raises `ATOMIC_ROLLBACK_INCOMPLETE`, as does a
+    backup that cannot be removed after the publish. A `CREATE_ONCE` target that exists once
+    locked, and any lock, backup or staging failure, refuses before anything changes. `check`,
+    when given, gets the staged temp paths (in target order) before the first replace; what it
+    raises propagates with nothing changed. A failed directory sync after the last replace is
+    `ATOMIC_SYNC_FAILED`: the new files are in place. `claim_dir` is where a host with no
+    folder lock keeps its claim file (see `_external_claim`).
     """
     if not targets:
         raise AtomicWriteError(ATOMIC_BATCH_INVALID)
@@ -595,6 +594,7 @@ def _run(
                 if journal is not None:
                     began = True  # set first: a begin that fails after its rename leaves a file
                     _before_commit(journal.begin, planned)
+                outcome.in_place = True
                 for mode, entry, record in zip(modes, ledger, planned, strict=True):
                     # Marked before the replace: an interrupt that lands just after it must
                     # still find this target in the rollback.
@@ -619,6 +619,7 @@ def _run(
                 try:
                     with _atomic.uninterrupted():
                         stuck, left = _atomic._rollback(ledger)
+                        outcome.in_place = bool(stuck or left)
                         if began and not (stuck or left):
                             with contextlib.suppress(OSError, AtomicWriteError):
                                 journal.retire()  # type: ignore[union-attr]

@@ -7,7 +7,15 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
+from decoy.cli.io._layout_errors import LayoutWarning
 from decoy.ui import stop_signals
+
+
+_KEPT = LayoutWarning(
+    "delivery.vault_kept",
+    "some outputs of this run may be in place, so its vault was kept: it reverses them. Give the "
+    "next run another --vault path, or remove those files and the vault first.",
+)
 
 
 class _VaultProbe:
@@ -49,6 +57,7 @@ class CommitPoint:
         self.fact: Literal["not_used", "committed", "failed"] = "not_used"
         self._pending: tuple[Callable[[], None], Path] | None = None
         self._made: Path | None = None  # the vault this run created and may take back
+        self.in_place = False  # whether a table written one by one may be in place
 
     def watch(self, writer: object) -> None:
         self.probe = _VaultProbe(writer)
@@ -67,11 +76,17 @@ class CommitPoint:
             commit()  # refuses a vault that is already there, so this one is the run's own
             self._made, self.fact = vault, "committed"
 
-    def take_back(self) -> None:
-        """The publication failed and no output is in place: remove the vault this run wrote,
-        so it does not refuse the next one. A vault that was there before is never one of these."""
+    def take_back(self, *, in_place: bool) -> LayoutWarning | None:
+        """After a failed publication: remove the vault this run wrote, so it does not refuse the
+        next one, only when it is certain that no output of the run is in place. Otherwise it
+        stays, since it is what reverses those files, and the warning to show is returned. A
+        vault that was there before is never one of these."""
         made, self._made = self._made, None
-        if made is not None:
-            with contextlib.suppress(OSError):
-                made.unlink()
-                self.fact = "not_used"
+        if made is None:
+            return None
+        if in_place:
+            return _KEPT
+        with contextlib.suppress(OSError):
+            made.unlink()
+            self.fact = "not_used"
+        return None
