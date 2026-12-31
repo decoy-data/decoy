@@ -193,8 +193,7 @@ def _name(value: object) -> SafeText:
 
 
 def _declared(value: object) -> SafeText:
-    """A name the YAML declared, which may not be text: text goes through the name rule, any
-    other value shows only that it is not text, never its content."""
+    """A YAML-declared name: text takes the name rule; other values show only "not text"."""
     from decoy_engine.safe_output import SafeText
 
     if type(value) is str:
@@ -493,8 +492,7 @@ def _side_file_in_out(*, flag: Place, base: Place) -> SafeText:
 def _cloud_target_invalid(
     *, table: str, rule: str, field: str | None = None, other: str | None = None
 ) -> SafeText:
-    """`rule` is `key`, `reserved` or `shared`; `field` is the key location, `other` the table
-    that already uses the file name."""
+    """`rule`: `key`, `reserved`, `shared`. `field`: key location; `other`: table with the name."""
     from decoy_engine.safe_output import SafeText
 
     texts = {
@@ -599,13 +597,15 @@ def _folder_commit_uncertain() -> SafeText:
     )
 
 
-def _vault_kept() -> SafeText:
+def _vault_kept(*, path: Place) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
-    return SafeText.const(
-        "the vault of this run was kept, since outputs may be in place. The next run needs "
-        "another --vault path, or remove the vault and those files."
+    text = SafeText.literal_template(
+        "The vault {path} was kept: files that this run masked may need it. Use another "
+        "--vault path for the next run.",
+        texts={"path": _where(path)},
     )
+    return cast("SafeText", text)
 
 
 def _gitignore_write_failed(*, path: Place) -> SafeText:

@@ -26,7 +26,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from decoy import _atomic, _atomic_batch, _private_file
-from decoy._atomic import ATOMIC_BATCH_INVALID, ATOMIC_SYNC_FAILED, AtomicWriteError, WriteMode
+from decoy._atomic import (
+    ATOMIC_BATCH_INVALID,
+    ATOMIC_ROLLBACK_INCOMPLETE,
+    ATOMIC_SYNC_FAILED,
+    AtomicWriteError,
+    WriteMode,
+)
 from decoy._atomic_batch import BatchEntry, BatchOutcome, FileId, StagedTarget, publish_staged
 from decoy.cli.io._layout import RunLayout
 from decoy.cli.io._small_file import UnsafeFileError, read_small_file
@@ -298,6 +304,7 @@ class BatchStage:
     # The sink's commit point, called with the folders locked and nothing replaced yet.
     at_commit: Callable[[], None] = staticmethod(lambda: None)
     placing: Callable[[], None] = staticmethod(lambda: None)  # right before a replacement
+    incomplete = False  # this batch's roll-back did not put every old file back
 
     def __init__(self, folder: Path) -> None:
         self.folder = folder
@@ -450,6 +457,7 @@ class BatchStage:
                 )
             except AtomicWriteError as exc:
                 failure = exc
+                self.incomplete = exc.code == ATOMIC_ROLLBACK_INCOMPLETE
             except BaseException:
                 # An interrupt after the commit: the new files are live, so the run's own
                 # files follow them before the interrupt goes on.

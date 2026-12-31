@@ -273,12 +273,17 @@ def _stage_report(ctx: RunContext, sink: DeliverySink) -> None:
 
 
 def _not_delivered(sink: DeliverySink, cause: SafeText) -> SafeText:
-    """The refusal of a publication that failed. It does not say "nothing" beside a kept vault."""
+    """The refusal of a publication that failed. It does not say "nothing" beside a kept vault
+    or after a roll-back that is not whole."""
     from decoy_engine.safe_output import SafeText
 
     if sink.vault_kept:
         return SafeText.literal_template(
             "the output may be incomplete; the vault was kept ({cause}).", texts={"cause": cause}
+        )
+    if sink.incomplete:
+        return SafeText.literal_template(
+            "the output may be incomplete ({cause}).", texts={"cause": cause}
         )
     return SafeText.literal_template(
         "nothing was delivered ({cause}); the previous run stays current.", texts={"cause": cause}

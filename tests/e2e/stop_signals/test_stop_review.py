@@ -159,6 +159,28 @@ def test_the_vault_stays_once_a_replacement_began(project, cli, roll_back) -> No
     assert running.wait() != 0, running.out
     assert (project.root / "v.db").exists() is kept, running.err
     assert "layout.vault_kept" in running.err, running.err
+    said = " ".join(running.err.split())
+    assert "files that this run masked may need it. Use another --vault path" in said, said
+    assert "v.db was kept" in said and "remove" not in said, said
+
+
+@pytest.mark.parametrize("roll_back", ["clean", "one-table-stuck"])
+def test_a_roll_back_says_nothing_was_delivered_only_when_it_is_whole(
+    project, cli, roll_back
+) -> None:
+    _two_tables(project)
+    folder = project.root / "od"
+    folder.mkdir(mode=0o700)
+    for name in ("t.csv", "u.csv"):
+        (folder / name).write_text("a\nold\n", encoding="utf-8")
+    broken, _ = ROLL_BACK[roll_back]
+    running = cli(["run", "two", "--out-dir", "od"], [SECOND_TABLE_FAILS, *broken])
+
+    assert running.wait() != 0, running.out
+    said = " ".join((running.err + running.out).split())
+    stuck = roll_back == "one-table-stuck"
+    assert ("the output may be incomplete (" in said) is stuck, said
+    assert ("nothing was delivered" in said) is not stuck, said
 
 
 def test_one_table_that_may_be_in_place_keeps_its_vault(project, cli) -> None:

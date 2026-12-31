@@ -118,24 +118,24 @@ def _landed(config_dict: dict, layout: RunLayout) -> dict:
     return found
 
 
-def _not_delivered_text(cause: str | None) -> SafeText:
-    """`nothing was delivered (<cause>)`, the cause being the engine's closed reason code."""
+def _not_delivered_text(cause: str | None, incomplete: bool) -> SafeText:
+    """What a failed publication left, and its cause, the engine's closed reason code."""
     from decoy_engine.safe_output import SafeText
 
     shown = token_text(cause) if cause else cast("SafeText", SafeText.const("no cause reported"))
-    return cast(
-        "SafeText",
-        SafeText.literal_template("nothing was delivered ({cause})", texts={"cause": shown}),
+    part = SafeText.literal_template(
+        "the output may be incomplete ({cause})", texts={"cause": shown}
     )
+    none = SafeText.literal_template("nothing was delivered ({cause})", texts={"cause": shown})
+    return cast("SafeText", part if incomplete else none)
 
 
 class NotDelivered(RuntimeError):
     """The stage delivered nothing for a caller with no run tail (`tokenize`, `mask()`, `demo`).
-
     `cause` is the engine's fixed reason code, never a path or a value."""
 
-    def __init__(self, cause: str | None) -> None:
-        text = _not_delivered_text(cause)
+    def __init__(self, cause: str | None, incomplete: bool = False) -> None:
+        text = _not_delivered_text(cause, incomplete)
         super().__init__(str(text))
         store_text(self, text)
         self.cause = cause
@@ -143,7 +143,6 @@ class NotDelivered(RuntimeError):
 
 class SideFileBusy(Exception):
     """Another run holds the lock on a vault or evidence file this run would publish.
-
     Raised before the stage is entered; the caller turns it into one fixed refusal."""
 
 
@@ -181,7 +180,6 @@ def _nothing_for(_staged: Callable[[str], Path]) -> None:
 @dataclass(frozen=True)
 class DeliveryHooks:
     """The CLI-side work the sink calls, injected so `cli/io` stays below `cli/run`.
-
     Every hook is value-free by construction: it raises a typed refusal or warns with a fixed
     code, and never carries a path or a value.
     """
@@ -196,7 +194,6 @@ class DeliveryHooks:
 
 class PreVisible:
     """The work before the visibility point, and its undo.
-
     `write_attempts` writes the evidence manifest and an explicit `--integrity-out` under attempt
     names. Nothing live changes until `publish`, after a delivered receipt.
     """
@@ -267,7 +264,6 @@ class PassThroughStage:
 
 class DeliverySink:
     """Stage every output of one run, then deliver them together or not at all.
-
     States: `open`, `delivering`, `delivered`, `aborted`. `delivered` is set in the stage's
     `reconcile` call, so a Ctrl-C after the visibility point leaves the run delivered.
     """
@@ -545,7 +541,9 @@ class DeliverySink:
             self.abort()
             raise
         if receipt.state == "nothing" and decision.deliver:
-            raise NotDelivered(None if receipt.cause is None else str(receipt.cause))
+            raise NotDelivered(
+                None if receipt.cause is None else str(receipt.cause), self.incomplete
+            )
         return receipt
 
     def stage_report(
@@ -614,6 +612,10 @@ class DeliverySink:
         warning = self._commit.take_back()
         if warning is not None:
             self._hooks.show_warning(warning)
+
+    @property
+    def incomplete(self) -> bool:  # a roll-back left files of this run in place
+        return isinstance(self._stage, BatchStage) and self._stage.incomplete
 
     @property
     def vault_kept(self) -> bool:  # it stayed behind a failed publication
