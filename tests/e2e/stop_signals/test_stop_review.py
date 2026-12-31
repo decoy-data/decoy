@@ -127,19 +127,19 @@ def test_a_later_table_that_fails_keeps_the_vault_of_the_one_in_place(project, c
     assert running.wait() != 0, running.out
     assert [n for n in project.files() if n.endswith("t.csv")]
     assert (project.root / "v.db").exists()
-    assert "delivery.vault_kept" in running.err, running.err
+    assert "layout.vault_kept" in running.err, running.err
 
 
 SECOND_TABLE_FAILS = {"target": "decoy._atomic:_publish", "fail_for": "u.csv"}
 ROLL_BACK = {
-    "clean": ((), False),
+    "clean": ((), True),  # begun is enough: nothing rests on a roll-back reaching the disk
     "one-table-stuck": (({"target": "decoy._atomic:restore_file", "fail": True},), True),
     "interrupted": (({"target": "decoy._atomic:restore_file", "interrupt": True},), True),
 }
 
 
 @pytest.mark.parametrize("roll_back", list(ROLL_BACK))
-def test_the_vault_stays_unless_the_roll_back_was_clean(project, cli, roll_back) -> None:
+def test_the_vault_stays_once_a_replacement_began(project, cli, roll_back) -> None:
     _two_tables(project)
     path = project.root / "pipelines" / "two" / "pipeline.yaml"
     text = path.read_text(encoding="utf-8")
@@ -158,8 +158,7 @@ def test_the_vault_stays_unless_the_roll_back_was_clean(project, cli, roll_back)
 
     assert running.wait() != 0, running.out
     assert (project.root / "v.db").exists() is kept, running.err
-    if roll_back != "interrupted":  # an interrupted run ends with the interrupt's own text
-        assert ("delivery.vault_kept" in running.err) is kept, running.err
+    assert "layout.vault_kept" in running.err, running.err
 
 
 def test_one_table_that_may_be_in_place_keeps_its_vault(project, cli) -> None:
@@ -174,7 +173,46 @@ def test_one_table_that_may_be_in_place_keeps_its_vault(project, cli) -> None:
 
     assert running.wait() != 0, running.out
     assert (project.root / "v.db").exists()
-    assert "delivery.vault_kept" in running.err, running.err
+    assert "layout.vault_kept" in running.err, running.err
+
+
+@pytest.mark.parametrize("mode", [("--quiet",), ("--json",)], ids=["quiet", "json"])
+def test_a_kept_vault_is_always_said(project, cli, mode) -> None:
+    _two_tables(project)
+    path = project.root / "pipelines" / "two" / "pipeline.yaml"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(
+        text.replace("strategy: redact}", "strategy: redact, vault: true, namespace: n}"),
+        encoding="utf-8",
+    )
+    args = ["run", "two", "--out-dir", "od", "--vault", "v.db", *mode]
+    running = cli(args, [SECOND_TABLE_FAILS])
+
+    assert running.wait() != 0, running.out
+    assert running.err.count("layout.vault_kept") == 1, running.err
+    said = running.err + running.out
+    assert "the output may be incomplete; the vault was kept" in " ".join(said.split()), said
+    assert "nothing was delivered" not in said, said
+    if "--json" in mode:
+        warnings = json.loads(running.out)["result"]["warnings"]
+        assert "layout.vault_kept" in [w["code"] for w in warnings], warnings
+
+
+@pytest.mark.skipif(os.name != "posix" or os.geteuid() == 0, reason="folder modes")
+def test_a_vault_that_cannot_be_removed_is_said(project, cli) -> None:
+    _vaulted(project)
+    keep = project.root / "keep"
+    keep.mkdir(mode=0o700)
+    fault = {"target": "decoy._atomic_batch:_before_commit", "lock_folder": str(keep)}
+    args = ["run", "p", "--out-dir", "od", "--vault", "keep/v.db", "--quiet"]
+    running = cli(args, [fault])
+
+    code = running.wait()
+    keep.chmod(0o700)
+
+    assert code != 0, running.out
+    assert (keep / "v.db").exists()
+    assert "layout.vault_kept" in running.err, running.err
 
 
 def _in_a_worker(

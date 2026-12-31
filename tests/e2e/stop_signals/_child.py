@@ -43,6 +43,13 @@ def _replacement(original, point: dict):
             return original(*args, **kwargs)
 
         return broken
+    if "lock_folder" in point:  # nothing in the folder can be removed, then the call fails
+
+        def locked(*args, **kwargs):
+            os.chmod(point["lock_folder"], 0o500)
+            raise OSError(5, "made to fail")
+
+        return locked
     if "raises" in point:  # return the failure a write would have raised
         from decoy._atomic import ATOMIC_WRITE_FAILED, AtomicWriteError
 
@@ -66,7 +73,7 @@ def _hold(spec: dict, point: dict) -> None:
         owner, attribute = attribute.split(".", 1)
         module = getattr(module, owner)
     original = getattr(module, attribute)
-    if {"value", "mark", "raises", "fail_for", "interrupt"} & point.keys():
+    if {"value", "mark", "raises", "fail_for", "interrupt", "lock_folder"} & point.keys():
         setattr(module, attribute, _replacement(original, point))
         return
     state = {"done": False, "skip": point.get("skip", 0)}
