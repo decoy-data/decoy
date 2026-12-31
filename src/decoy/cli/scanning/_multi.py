@@ -31,6 +31,7 @@ from decoy.cli._sources import (
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from decoy.cli.io import OutputKind, Phrase, RunOutput, resolved_output_collisions
 from decoy.cli.scanning import _detectors, _scan_text
+from decoy.cli.scanning._failure import scan_failure
 from decoy.cli.scanning._engine_call import (
     ScanUsageError,
     check_scan_options,
@@ -351,33 +352,6 @@ def _emit_error(
     emit_error(state, "scan", message, code=code, hint=hint_text)
 
 
-def _failure_message(exc: Exception) -> SafeText:
-    """The class (and the table, when the engine names one), never the exception text."""
-    from decoy_engine.profiling import ScanSourceError
-
-    if isinstance(exc, AtomicWriteError):
-        return _scan_text.scan_failed_atomic(exc)
-    if isinstance(exc, ScanSourceError):
-        return _scan_text.scan_failed_table(exc.cause_class)
-    return _scan_text.scan_failed(exc)
-
-
-def scan_failure(exc: Exception) -> tuple[SafeText, str | None]:
-    """The value-free message and reason code of a failed scan, for any command that scans."""
-    return _failure_message(exc), _failure_code(exc)
-
-
-def _failure_code(exc: Exception) -> str | None:
-    """The engine's reason code for the failure (`scan_source_failed` for a table that would not
-    read, `unexpected_error` for an unclassified one). The adapter never reads the message."""
-    # The one place that asks the engine for a reason is `_failure_reason`; the classifier is
-    # total there, so an unclassified error maps to `unexpected_error`.
-    from decoy.cli.run._error_text import failure_reason as _failure_reason
-
-    record = _failure_reason(exc, exc).record
-    return None if record is None else str(record.code)
-
-
 def _warning_lines(table: Mapping[str, Any]) -> list[str]:
     return [
         f"table {table['name']!r}: {_WARNING_TEXT.get(w['code'], 'warning ' + w['code'])}."
@@ -680,14 +654,14 @@ def run_scan(
     except Exception as exc:
         # Never str(exc) and no traceback, with or without -v: engine parse errors can embed raw
         # cell data in the message and in frame locals. The class and the reason code say enough.
-        failure = (_failure_message(exc), _failure_code(exc))
+        failure = scan_failure(exc)
     else:
         failure = None
     if failure is not None:
         if save_plan:
             save_plan.discard()
         _emit_error(state, failure[0], None, failure[1])
-        raise typer.Exit(code=EXIT_RUNTIME)
+        raise typer.Exit(code=failure[2])
 
     outcome = save_plan.persist(state, core, run.result) if save_plan else None
     warn_separators(state, core)

@@ -177,13 +177,12 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
         return
     except PipelineValidationError as exc:
         # The engine's one declared-column check, with the code `decoy run` gives.
-        if not str(exc.code).startswith("source_file."):
+        line = _text.source_file_refusal(exc, _refused_source(raw))
+        if line is None:
             raise
         acc.add_fail(
             name="source.declared_columns",
-            message=_text.declared_columns_refused(
-                str(exc.code), exc.table or _refused_source(raw), failure_text(exc)
-            ),
+            message=line,
             location=config_place(exc.path, raw).location,
             code=exc.code,
         )

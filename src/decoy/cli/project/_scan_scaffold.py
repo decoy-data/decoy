@@ -444,8 +444,8 @@ def build_scaffold(
     with _Contained() as scanning:
         run = scan_descriptors(prepared, rows=rows, strategy="head", pre_scan=pre_scan)
     if scanning.error is not None:
-        message, code = scan_failure(scanning.error)
-        refuse(state, message, code=code, exit_code=EXIT_RUNTIME)
+        message, code, exit_code = scan_failure(scanning.error)
+        refuse(state, message, code=code, exit_code=exit_code)
 
     starter, problem = _starter(run.result, descriptors, shown)
     if problem is not None:

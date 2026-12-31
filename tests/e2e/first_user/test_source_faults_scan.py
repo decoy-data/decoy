@@ -1,0 +1,59 @@
+"""A source file that cannot be read gets one code, one line and one exit in `run`, `validate`,
+`scan` and `init`."""
+
+from __future__ import annotations
+
+import gzip
+import json
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from decoy.__main__ import app
+
+runner = CliRunner()
+
+_PIPELINE = """\
+version: 2
+global_settings: {{seed: 1}}
+sources: {{t: {{type: file, format: csv, has_header: true, path: {name}}}}}
+tables: [{{name: t, columns: [{{name: name, strategy: redact}}]}}]
+targets: {{t: {{type: file, format: csv, path: out.csv}}}}
+"""
+
+_FAULTS = [
+    pytest.param("t.csv", b"name\nZo\xeb\n", "source_file.not_utf8", id="not_utf8"),
+    pytest.param("t.csv", b"", "source_file.empty", id="empty"),
+    pytest.param("t.csv", b'name\n"x\ny\n', "source_file.unterminated_quote", id="open_quote"),
+    pytest.param(
+        "t.csv.gz",
+        gzip.compress(b"name\nx\n" * 500)[:30],
+        "source_file.damaged_compressed",
+        id="cut_gzip",
+    ),
+]
+
+
+def _json(*argv: str) -> tuple[int, dict]:
+    result = runner.invoke(app, ["--no-update-check", *argv, "--json"])
+    return result.exit_code, json.loads(result.stdout)
+
+
+@pytest.mark.parametrize(("name", "data", "code"), _FAULTS)
+def test_scan_and_init_refuse_a_source_as_validate_does(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, data: bytes, code: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    Path(name).write_bytes(data)
+    Path("p.yaml").write_text(_PIPELINE.format(name=name))
+    exit_code, document = _json("validate", "p.yaml")
+    line = next(m["message"] for m in document["messages"] if m["severity"] == "error")
+    assert (exit_code, line.partition(":")[0]) == (1, code)
+
+    exit_code, document = _json("scan", name, "--has-header")
+    assert (exit_code, document["code"], document["error"]) == (1, code, line)
+
+    exit_code, document = _json("init", name, "--has-header", "-o", "new.yaml")
+    assert (exit_code, document["code"], document["error"]) == (1, code, line)
+    assert not Path("new.yaml").exists()

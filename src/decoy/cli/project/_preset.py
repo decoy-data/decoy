@@ -114,7 +114,7 @@ def _read_names(state: OutputState, descriptor: dict[str, Any]) -> tuple[list[st
         except scan_gate_refusals() as exc:
             refusal = (*scan_refusal_fields(exc), EXIT_INPUT)
     if reading.error is not None:
-        refusal = (*scanning.scan_failure(reading.error), EXIT_RUNTIME)
+        refusal = scanning.scan_failure(reading.error)
     if found is not None:
         return found
     if refusal is not None and (
