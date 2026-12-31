@@ -179,12 +179,10 @@ def compute_manifest_hash(manifest: dict[str, Any]) -> str:
 
 
 def _format_keys(fmt: object, layout: object) -> dict[str, Any]:
-    """The `format` and fixed-width `layout` of an entry. A layout with a column name that holds
-    a URL Decoy would not show is left out: a name is an identity and is never rewritten."""
+    """`format` and `layout` of an entry. No layout with a URL in a name; names are identities."""
     if not is_target_format(fmt):
         return {}
-    columns = layout.get("columns") or () if isinstance(layout, Mapping) else ()
-    names = [str(column.get("name")) for column in columns]
+    names = [str(column.get("name")) for column in (layout or {}).get("columns") or ()]
     if fmt != "fixed_width" or layout is None or any(display_text(n) != n for n in names):
         return {"format": fmt}
     return {"format": fmt, "layout": layout}
