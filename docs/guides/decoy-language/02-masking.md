@@ -43,7 +43,7 @@ A masked column picks its value one of two ways. `decoy run` and `decoy validate
 | Draw | Meaning |
 |---|---|
 | by value | Equal source values give equal output, in any row order and in any subset of rows. The mask secret decides the output, so the run needs one. |
-| by position | The row position selects the draw. No masking strategy draws this way in engine 0.28.29; the label stays in the output for a draw that would. |
+| by position | The row position selects the draw. No masking strategy draws this way in engine 0.28.30; the label stays in the output for a draw that would. |
 
 A plain `faker` rule draws by value. With no explicit namespace or binding, columns using the same provider, locale, pool size and provider settings share a namespace. For example, two default `person_first_name` columns can agree across tables. Give them distinct namespaces to keep their mappings separate. Output never prints a namespace. `decoy run --json` and `validate compile --explain` show `ns#` and 8 hex characters of its SHA-256 instead, so columns that share a namespace show the same value.
 
@@ -60,8 +60,9 @@ A vault does not say which run wrote a file. `decoy unmask --vault` gives its va
 question only for the unchanged output in its run folder, with the unchanged pipeline file. For a
 copy, an edited file or an `--out-dir` file, add `--same-run` if you know that the vault is its own;
 the values are marked "not verified". Without the flag only columns come back that a full-length
-`hash` wrote in every cell; a copy of such a column needs no flag. Such a value can come back in
-another spelling of the same value. Where Decoy can check the pair itself, `--same-run` changes
+`hash` wrote in every cell; a copy of such a column needs no flag. Each of these values is hashed
+again and comes back only when the result is the masked cell, which takes longer on a large file.
+Such a value can come back in another spelling of the same value. Where Decoy can check the pair itself, `--same-run` changes
 nothing.
 
 ## Saying what a column holds

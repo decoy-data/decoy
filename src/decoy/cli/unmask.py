@@ -97,7 +97,9 @@ A vault does not say which run wrote a file. Decoy shows that they belong
 together when the file is the unchanged output in the run folder, the vault
 and the pipeline file are unchanged, and --table names its table. Without
 that proof only columns come back that a full-length `hash` made in every
-cell, marked "not verified"; anything else is refused. A copied, sorted or
+cell, marked "not verified"; anything else is refused. Each of these values is
+hashed again and comes back only when the result is the masked cell, so a cell
+that does not match stays masked and a large file takes longer. A copied, sorted or
 converted file, an edited file and an --out-dir file have no proof. If you
 know that file and vault belong together, add --same-run; the values are
 marked "not verified". Where Decoy can check the pair itself, the flag changes
