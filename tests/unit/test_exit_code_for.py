@@ -45,6 +45,8 @@ def _classifier_exit(exc: Exception) -> int:
         result=None,
         _run_started_at=datetime.now(timezone.utc),
         _cli_warnings=[],
+        add_cli_warning=lambda *a, **k: None,
+        reason=None,
     )
     with pytest.raises(typer.Exit) as info:
         _errors.fail(ctx, exc)  # type: ignore[arg-type]

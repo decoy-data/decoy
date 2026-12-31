@@ -11,7 +11,7 @@ run through the `decoy` of a venv that has the native companion, with this check
 2. Serial pass: each job once, alone. Burst pass: every job again, N at a time, in a shuffled order
    that starts with the jobs that share a project. A job whose row says so runs in the burst under
    a memory limit, set from the peak of its serial run (`_memory.py`).
-3. Judge each job (`_judge.py`), and whether the jobs of a pass kept out of each other's way
+3. Judge each job (`_judge.py`) and the files of its serial run (`_outputs.py`), and whether the jobs of a pass kept out of each other's way
    (`_isolation.py`). Write `results.json` to the work folder.
 4. Remove the data copies, homes and temp folders of every job that passed.
 
@@ -32,10 +32,12 @@ import hashlib
 import json
 import os
 import random
+import resource
 import secrets
 import signal
 import socket
 import sys
+import time
 import tomllib
 from collections.abc import Collection, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, wait
@@ -54,7 +56,7 @@ from scripts.qa.io import (
     private_scratch_dir,
     publish_private_once,
 )
-from scripts.qa.prodsim import _isolation, _judge, _memory, _watch
+from scripts.qa.prodsim import _isolation, _judge, _memory, _outputs, _watch
 from scripts.qa.sweep import RefusalSet, Sets
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -325,6 +327,72 @@ def drop_data(work: Path, keep: Collection[str] = ()) -> bool:
     return removed
 
 
+def _record_check(
+    job: _judge.Job,
+    tier: Path,
+    work: Path,
+    verdict: _judge.Verdict,
+    refusal: Sets,
+    key: str,
+) -> dict[str, Any]:
+    """Search what one run of a pass left as text (`_outputs.text_check`)."""
+    streams = {}
+    for name in STREAMS:
+        path = work / job.id / name
+        streams[name] = path.read_text(encoding="utf-8") if path.is_file() else ""
+    own = _isolation.own_records(work / job.project_folder / "project", verdict)
+    return _outputs.text_check(
+        job.pipeline, job.mode, tier, own, streams, refusal, key, _judge.CAPTURE_LIMIT
+    )
+
+
+def check_outputs(
+    job: _judge.Job,
+    tier: Path,
+    work: Path,
+    verdict: _judge.Verdict,
+    refusal: Sets,
+    key: str,
+) -> tuple[_outputs.Checks, dict[str, int]]:
+    """Judge what the serial run left, and count its rows. A run that did not end cleanly fails on
+    its own and owes nothing."""
+    if "exit" in verdict.failed:
+        return {}, {}
+    started = time.monotonic()
+    checks: _outputs.Checks = {"i1-text": _record_check(job, tier, work, verdict, refusal, key)}
+    counted: dict[str, int] = {}
+    if verdict.folder is not None and verdict.files:
+        found, counted = _outputs.check(
+            job.pipeline, job.mode, job.outputs, tier, verdict.folder, verdict.envelope
+        )
+        checks |= found | {"i4-reported": _outputs.reported_rows(verdict.envelope, counted)}
+    # The cost of the checks, for the nightly's time and memory budget.
+    took, peak = time.monotonic() - started, resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    print(
+        f"{work.name} {job.id} output checked in {took:.1f} s, harness peak {peak} kB", flush=True
+    )
+    return checks, counted
+
+
+def check_burst(
+    job: _judge.Job,
+    tier: Path,
+    work: Path,
+    verdict: _judge.Verdict,
+    refusal: Sets,
+    key: str,
+    counted: Mapping[str, int],
+) -> _outputs.Checks:
+    """What a burst run has of its own: its text and the counts it reported. Its files are compared
+    with the serial ones byte for byte."""
+    if "exit" in verdict.failed:
+        return {}
+    checks = {"i1-text-burst": _record_check(job, tier, work, verdict, refusal, key)}
+    if counted:
+        checks["i4-reported-burst"] = _outputs.reported_rows(verdict.envelope, counted)
+    return checks
+
+
 def run_jobs(
     jobs: Sequence[_judge.Job],
     tiers: Mapping[str, Path],
@@ -337,6 +405,14 @@ def run_jobs(
 ) -> list[dict[str, Any]]:
     key = secrets.token_hex(32)  # one key for both passes; it is never written down
     serial = run_pass(jobs, tiers, refusals, work / "serial", venv, key, 1, {})
+    # Read before the burst, and against the tier itself, which no job was given to write.
+    every_tier = tuple(refusals.values())
+    checked = {
+        job.id: check_outputs(
+            job, tiers[job.tier], work / "serial", serial[job.id], every_tier, key
+        )
+        for job in jobs
+    }
     limits = {
         job.id: job.memory_limit_peaks * serial[job.id].peak_rss_bytes
         for job in jobs
@@ -344,7 +420,15 @@ def run_jobs(
     }
     order = _burst_order(jobs, seed)
     burst = run_pass(order, tiers, refusals, work / "burst", venv, key, concurrency, limits)
-    return [_judge.judge_job(job, serial[job.id], burst[job.id]) for job in jobs]
+    judged = []
+    for job in jobs:
+        checks, counted = checked[job.id]
+        crowded = burst[job.id]
+        checks |= check_burst(
+            job, tiers[job.tier], work / "burst", crowded, every_tier, key, counted
+        )
+        judged.append(_judge.judge_job(job, serial[job.id], crowded, checks))
+    return judged
 
 
 # --- command line -----------------------------------------------------------------------------
@@ -419,7 +503,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         drop_data(work)
         raise
     for job in judged:
-        print(f"{job['id']}: {', '.join(job['failed']) or 'passed'}")
+        said = _outputs.note(job["output_checks"])
+        print(f"{job['id']}: {', '.join(job['failed']) or 'passed'}{said}")
     return 0 if document["passed"] else 1
 
 

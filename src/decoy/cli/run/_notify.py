@@ -3,17 +3,29 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING
+from collections.abc import Callable
+from datetime import datetime, timezone
+from functools import partial
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
+
+import typer
 
 from decoy._env_flags import env_int, whole_number_problem
-from decoy._safe_messages import SafeMessageError, SinkMissError, message_of
+from decoy._safe_messages import SafeMessageError, SinkMissError, engine_record, message_of
+from decoy._safe_slots import is_decoy_class, token_slot
+from decoy._text_codes import missed_words
+from decoy.cli import exit_codes
 from decoy.cli.extras import MissingExtraError, translate_missing_extra
 from decoy.cli.run._context import Disclosure, RunContext, UsageRefusal
-from decoy.ui.output import OutputMode
+from decoy.safe_url import display_location
+from decoy.ui import stop_signals
+from decoy.ui.output import OutputMode, is_reason_code
 from decoy.ui.theme import warn
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
+    from decoy.notify import RunStatus
 
 _DEFAULT_SMTP_PORT = 587
 
@@ -84,22 +96,92 @@ def _start_telemetry(flag_endpoint: str | None, state):
     raise _OtelSettingsUsageError(refusal)
 
 
-def _begin_trace(otel):
+def _begin_trace(otel, ctx: RunContext):
     """Open the `decoy.run` root span and its phase recorder; None when telemetry is off or
-    the tracer fails. Telemetry never changes the run, so any failure here is swallowed."""
+    the tracer fails. Telemetry never changes the run, so any failure here is swallowed.
+    `ctx.close_trace` ends the span; `_flow.execute` calls it once the run is over."""
     if otel is None:
         return None
     try:
         from decoy import telemetry
 
-        return telemetry.RunTrace(otel)
+        trace = telemetry.RunTrace(otel)
     except Exception:
-        return None
+        trace = None
+    ctx.close_trace = partial(_end_trace, otel, trace, ctx=ctx)
+    return trace
 
 
-def _end_trace(otel, trace, *, ok: bool, error_class: str | None = None) -> None:
-    """Close the recorder, end the root and flush within the bounded budget. Runs on every
-    exit path after the exit code is decided, and can never raise into it."""
+def run_reason(exc: BaseException) -> tuple[str, str]:
+    """The reason code of a refused or failed run, and its `namespace.code` for a span.
+
+    Neither names a Python class. An error with no code reads `unexpected_error`. A refusal of
+    the pre-run check can name its finding by a check that holds a table name, so its code is
+    given only when the engine registry knows it. A span holds registered codes only, so a
+    code of the CLI's own reads `unregistered_reason` there.
+    """
+    from decoy_engine import reasons
+    from decoy_engine.progress import safe_registered_code
+
+    from decoy.cli.gate import PreRunCheckError
+
+    try:
+        record = engine_record(exc)
+        own = None
+        if isinstance(exc, PreRunCheckError):
+            own = safe_registered_code(exc.code or exc.summary_code)
+        elif is_decoy_class(type(exc)):
+            own = getattr(exc, "code", None)
+        code = "".join(own) if is_reason_code(own) else "".join(record.code)
+        if code == record.code:
+            return code, f"{record.namespace}.{code}"
+        known = reasons.lookup(code)
+        if not known:
+            return code, f"decoy.{reasons.decoy.UNREGISTERED_REASON}"
+        return code, f"{known[0].namespace}.{code}"
+    except (AttributeError, ImportError, LookupError, RuntimeError, TypeError, ValueError):
+        # A reason is a nicety: no failure to read it may change how the run ends.
+        unknown = str(reasons.decoy.UNEXPECTED_ERROR)
+        return unknown, f"decoy.{unknown}"
+
+
+def resolve_reason(ctx: RunContext, exc: BaseException) -> tuple[str, str, str]:
+    """`run_reason` and the error's class, once for the run. The first reader passes the error
+    as the run's output names it, after any rewrite, and every later reader gets that answer."""
+    if ctx.reason is None:
+        ctx.reason = (*run_reason(exc), type(exc).__name__)
+    return ctx.reason
+
+
+def _succeeded(ended: BaseException | None) -> bool:
+    """Whether the run ends with exit 0 or 4. A stop that a library swallowed still ends the
+    process by its signal."""
+    if stop_signals.received() is not None:
+        return False
+    if ended is None:
+        return True
+    return isinstance(ended, typer.Exit) and ended.exit_code in (
+        exit_codes.EXIT_OK,
+        exit_codes.EXIT_FINDINGS,
+    )
+
+
+def _finish_root(trace, ctx: RunContext, ended: BaseException | None) -> None:
+    if _succeeded(ended):
+        trace.finish(ok=True)
+        return
+    # An exit says only that the run failed; the reason was resolved where the error was.
+    if ctx.reason is None and ended is not None and not isinstance(ended, typer.Exit):
+        resolve_reason(ctx, ended)
+    if ctx.reason is None:
+        trace.finish(ok=False)
+    else:
+        trace.finish(ok=False, error_class=ctx.reason[2], reason=ctx.reason[1])
+
+
+def _end_trace(otel, trace, *, ctx: RunContext, ended: BaseException | None) -> None:
+    """Close the recorder, end the root and flush within the bounded budget. `ended` is what
+    left `execute`, so the status is that of the run when it ends. It can never raise into the run."""
     if otel is None:
         return
     try:
@@ -107,7 +189,7 @@ def _end_trace(otel, trace, *, ok: bool, error_class: str | None = None) -> None
 
         try:
             if trace is not None:
-                trace.finish(ok=ok, error_class=error_class)
+                _finish_root(trace, ctx, ended)
         finally:
             telemetry.flush_bounded(otel)
     except Exception:
@@ -147,6 +229,85 @@ def _smtp_port() -> tuple[int, str | None]:
         return _DEFAULT_SMTP_PORT, whole_number_problem("DECOY_NOTIFY_SMTP_PORT")
 
 
+def _sent_name(config_path: str) -> str:
+    """The pipeline as a message names it: from its project root, or by its file name alone.
+    A message leaves this computer, so it holds no folder above the project."""
+    from decoy.cli.io import LayoutError, pipeline_label
+
+    try:
+        label = pipeline_label(Path(config_path))
+    except (LayoutError, OSError):
+        label = ""
+    if not label or Path(label).is_absolute():
+        label = Path(config_path).name
+    return display_location(label)
+
+
+def sent_word(exit_code: int) -> RunStatus:
+    """The word a message and `--notify-on` use, from the run's one outcome word. A receiver
+    already matches `success` and `failure`, so `ok` and `error` are sent as those."""
+    word = exit_codes.outcome_word(exit_code)
+    return cast("RunStatus", {"ok": "success", "error": "failure"}.get(word, word))
+
+
+def notify_end(
+    ctx: RunContext,
+    exit_code: int,
+    disclosure: Disclosure,
+    *,
+    error: BaseException | None = None,
+) -> list[dict]:
+    """The one call that notifies how a run ended: the success tail, a failed run, a refusal
+    and a stopped run. A message about an `error` holds its reason code, never its text. The
+    send fixes the outcome, so a run has one outcome and no later stop ends it a second way."""
+    from decoy_engine.safe_output import SafeText
+
+    summary = None
+    if error is not None:
+        code = resolve_reason(ctx, error)[0]  # also with no channel: the span reads it
+        if getattr(ctx, "notify_channels", None):
+            summary = SafeText.literal_template("{code}", names={"code": token_slot(code)})
+    if not getattr(ctx, "notify_channels", None):  # none given, or stopped before they were read
+        return []
+    return _dispatch_run_notifications(
+        ctx.notify_channels,
+        notify_on=ctx.notify_on.value,
+        status=sent_word(exit_code),
+        disclosure=disclosure,
+        config_path=None if error is not None else ctx.config_str,
+        row_count=None if error is not None else ctx._notify_row_count,
+        started_at=ctx._run_started_at,
+        finished_at=datetime.now(timezone.utc),
+        error_summary=summary,  # type: ignore[arg-type]
+        state=ctx.state,
+        record=ctx.add_cli_warning,
+    )
+
+
+def _record_reasons(results: list, record: Callable[[str, str], None] | None) -> None:
+    """Each reason Decoy itself did not deliver for, as a warning of the run."""
+    for r in results:
+        if record is not None and r.reason is not None:
+            record(r.reason, f"notify {r.kind}{missed_words(r.reason)}: {r.detail}")
+
+
+def _warn_outcomes(results: list, state) -> None:
+    """One stderr line for each channel that did not deliver, and for a mail that went out
+    unencrypted. The channel kind and fixed words only: the host is part of the target the user
+    typed, and this line shows in every mode but --quiet."""
+    if state.mode is OutputMode.quiet:
+        return
+    for r in results:
+        if not r.delivered:
+            detail = f": {r.detail}" if r.detail else "."
+            line = f"notify {r.kind}{missed_words(r.reason)}{detail}"
+        elif r.kind == "email" and r.detail:
+            line = f"notify {r.kind}: {r.detail}"
+        else:
+            continue
+        state.err_console.print(warn("warning:"), line, markup=False)
+
+
 def _dispatch_run_notifications(
     channels: list,
     *,
@@ -159,6 +320,7 @@ def _dispatch_run_notifications(
     finished_at,
     error_summary: SafeText | None,
     state,
+    record: Callable[[str, str], None] | None = None,
 ) -> list[dict]:
     """Best-effort post-run notification fan-out (N3).
 
@@ -181,7 +343,9 @@ def _dispatch_run_notifications(
     try:
         event = build_run_event(
             status=status,
-            config_path=None if disclosure is Disclosure.RESTRICTED else config_path,
+            config_path=None
+            if disclosure is Disclosure.RESTRICTED or config_path is None
+            else _sent_name(config_path),
             row_count=row_count,
             started_at=started_at,
             finished_at=finished_at,
@@ -197,23 +361,23 @@ def _dispatch_run_notifications(
             password=os.environ.get("DECOY_NOTIFY_SMTP_PASS") or None,
             from_addr=os.environ.get("DECOY_NOTIFY_SMTP_FROM") or None,
         )
-        results = dispatch(event, channels, webhook_secret=webhook_secret, smtp=smtp)
-        if state.mode is not OutputMode.quiet:
-            for r in results:
-                if not r.delivered:
-                    detail = f": {r.detail}" if r.detail else "."
-                    # The channel kind and the outcome only: the host is part of the target the
-                    # user typed, and this line shows in every mode but --quiet.
-                    state.err_console.print(
-                        warn("warning:"), f"notify {r.kind} did not deliver{detail}", markup=False
-                    )
-        if disclosure is Disclosure.RESTRICTED:
+        # The outcome is fixed: a stop from here does not change it, it only ends the send.
+        stop_signals.finish_command()
+        stop_signals.writing_report()
+        with stop_signals.interruptible():
+            results = dispatch(event, channels, webhook_secret=webhook_secret, smtp=smtp)
+        _record_reasons(results, record)
+        _warn_outcomes(results, state)
+        entries: list[dict] = []
+        for r in results:
+            entry = {"kind": r.kind, "delivered": r.delivered}
             # The target host is part of the URL or address the user typed.
-            return [{"kind": r.kind, "delivered": r.delivered} for r in results]
-        return [
-            {"kind": r.kind, "delivered": r.delivered, "target_host": r.target_host}
-            for r in results
-        ]
+            if disclosure is not Disclosure.RESTRICTED:
+                entry["target_host"] = r.target_host
+            if r.reason is not None:
+                entry["reason"] = r.reason
+            entries.append(entry)
+        return entries
     except SinkMissError:
         raise  # only under strict checks: a test must see the miss
     except Exception as exc:  # notify must never take the run down (D2)

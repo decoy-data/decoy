@@ -121,7 +121,7 @@ $ decoy run [OPTIONS] [CONFIG]
 * `--result PATH`: Write the run result document (JSON, the `result` member of --json) to this path: success, refusal, error or Ctrl-C; a run that runs out of memory may leave no file. It may not equal an output, the quarantine file, --evidence-out or --vault, nor sit under the project&#x27;s out/. An existing file is replaced, but a run refused before it starts replaces only an empty file or an earlier result. With --sample, an existing file is replaced only if it is an earlier result. A failed write only warns. Not with --all. A flag conflict on the command line (exit 2) writes none.
 * `--integrity-out PATH`: Write the post-scan integrity report (post_scan.integrity: true) to this path, replacing any file there. Default: &lt;first target&#x27;s folder&gt;/&lt;config stem&gt;.post-scan.json. Written for a blocked run too.
 * `--out-dir DIR`: Write relative output paths into DIR instead of a new run folder under out/&lt;pipeline&gt;/. DIR is relative to the current folder and is made owner-only if missing. No run id, LATEST or current link; files there are overwritten. Absolute output paths are unchanged.
-* `--notify TEXT`: Notify a channel after the run reaches its terminal state. Repeatable. Spec is &#x27;kind:target&#x27;: webhook:&lt;url&gt;, slack:&lt;url&gt;, email:&lt;address&gt;. Best-effort: a channel failure never changes the run&#x27;s exit code. Webhook signing key from DECOY_NOTIFY_WEBHOOK_SECRET (unsigned if unset); SMTP from DECOY_NOTIFY_SMTP_HOST/_PORT/_USER/_PASS/_FROM. Nothing is persisted to .decoy/workspace.json -- targets and secrets are flags/env only, never written to disk.
+* `--notify TEXT`: Notify a channel after the run reaches its terminal state. Repeatable. Spec is &#x27;kind:target&#x27;: webhook:&lt;url&gt;, slack:&lt;url&gt;, email:&lt;address&gt;. A failed delivery never changes the exit code. Settings come from DECOY_NOTIFY_WEBHOOK_SECRET (unsigned if unset) and DECOY_NOTIFY_SMTP_HOST/_PORT/_USER/_PASS/_FROM. A password is sent only over TLS, a URL may hold no user name or password, and a redirect is not followed. Targets and secrets are never written to disk.
 * `--notify-on [success|failure|always]`: Which terminal outcome(s) to notify on: success, failure, or always.  [default: always]
 * `--native`: Require that a compiled native kernel actually executed. Refuses up front (no run) on a generate/mixed config, or on an absent/broken decoy-engine-native companion. Refuses AFTER the run, before any output is written, if the job finished without positive compiled-kernel evidence (e.g. an FK table or a table masked only with passthrough/redact/truncate). It never falls back. A refusal from the native checks before or after the run exits 1, carries a native_require_* reason code in --json and writes no output. Codes: native_require_not_a_candidate, native_require_vault_active, native_require_absent (or another companion status), native_require_no_evidence. Mutually exclusive with --no-native and with --chunked (exit 2; --chunked gives native_require_not_a_candidate). See: decoy explain native.
 * `--no-native`: Run on the Python route. For source installs without the native companion. Internal: not covered by the stability promise. Mutually exclusive with --native (exit 2). See: decoy explain native.
@@ -186,6 +186,18 @@ Examples:
     changes the run's exit code. Webhook signing key from
     DECOY_NOTIFY_WEBHOOK_SECRET; SMTP from DECOY_NOTIFY_SMTP_HOST/_PORT/
     _USER/_PASS/_FROM. Nothing is persisted to .decoy/workspace.json.
+    With _USER and _PASS the mail server must offer TLS (STARTTLS, or port
+    465) with a certificate this computer trusts.
+    A message describes how the pipeline ended. If stdout cannot be written
+    afterwards, the process can still exit 3.
+    When Decoy itself refuses a delivery, stderr says why, and --json and
+    the run result hold one of these codes. Any other failed delivery has
+    no code.
+      notify_password_needs_encryption  no TLS offered; password not sent
+      notify_certificate_refused        the certificate could not be checked
+      notify_tls_failed                 setting up TLS failed
+      notify_redirect_not_followed      the server answered with a redirect
+      notify_interrupted                the run was stopped during the send
 
   decoy run pipeline.yaml --notify slack:https://hooks.slack.com/services/x --notify-on failure
     Only notify on a failed run.

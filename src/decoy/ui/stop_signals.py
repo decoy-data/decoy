@@ -53,6 +53,7 @@ _reports: list[Callable[[], object]] | None = None  # what `handled` writes at i
 _finishing = False  # a delivery has begun: a first stop is recorded and not raised
 _writing = False  # only the report is left: after a stop, a further signal ends the process
 _in_document = False  # the one document is on its way to stdout
+_sending = False  # a message is on its way out, and a first stop may end that
 _held_further = 0  # further signals while a delivery is held or a child is waited for
 # The child of `run --all` that was told to stop, and this process's end of its pipe.
 _waited_for: tuple[subprocess.Popen[str], int | None] | None = None
@@ -86,6 +87,19 @@ def writing_report() -> None:
     then ends a process that blocks on its output or on a notification."""
     global _writing
     _writing = True
+
+
+@contextlib.contextmanager
+def interruptible() -> Iterator[None]:
+    """Around a send, once the outcome of the run is fixed. A first stop is recorded as ever
+    and raised here to end the send, whatever the run holds. The caller catches it and goes on,
+    so the run reports as usual and still exits by the signal."""
+    global _sending
+    _sending = True
+    try:
+        yield
+    finally:
+        _sending = False
 
 
 def _say(line: bytes) -> None:
@@ -185,6 +199,8 @@ def _on_signal(signum: int, _frame: FrameType | None) -> None:
 def _first() -> None:
     """The first stop: raised as an interrupt, unless something has to finish before it."""
     global _held_back
+    if _sending:
+        raise KeyboardInterrupt
     if _in_document or _finishing:
         return
     if _deferring:

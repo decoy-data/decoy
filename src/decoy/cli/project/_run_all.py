@@ -140,19 +140,25 @@ def only_pipeline(state: OutputState, ctx: typer.Context) -> PipelineRef:
     _fail(state, text_of(failure), code=failure.code)
 
 
+def _settled(returncode: int | None, payload: object) -> int | None:
+    """The run code a child had reached before it was stopped: it exits by the signal and its
+    report says how the run ended. That report is its receipt."""
+    if returncode is None or not is_stop_exit(returncode) or not isinstance(payload, dict):
+        return None
+    result = payload.get("result")
+    code = result.get("exit_code") if isinstance(result, dict) else None
+    return code if code in _RUN_CODES else None
+
+
 def _effective(returncode: int | None, payload: object) -> int:
-    """The exit code to count for one child: its own when it is a run code and its JSON parsed.
-    A child stopped after it had delivered exits by the signal and reports how the run ended:
-    that report is its receipt."""
+    """The exit code to count for one child: its own when it is a run code and its JSON parsed,
+    else the code it had settled before a stop."""
     if not isinstance(payload, dict) or returncode is None:
         return EXIT_RUNTIME
     if returncode in _RUN_CODES:
         return returncode
-    result = payload.get("result")
-    settled = result.get("exit_code") if isinstance(result, dict) else None
-    if is_stop_exit(returncode) and settled in {EXIT_OK, EXIT_FINDINGS}:
-        return settled
-    return EXIT_RUNTIME
+    settled = _settled(returncode, payload)
+    return EXIT_RUNTIME if settled is None else settled
 
 
 def _parse(stdout: str | None) -> object:
@@ -165,10 +171,12 @@ def _parse(stdout: str | None) -> object:
 def _record(name: str, returncode: int | None, payload: object) -> tuple[int, dict]:
     """One child's exit code and record. `returncode` is None when it could not be started."""
     code = _effective(returncode, payload)
+    settled = _settled(returncode, payload)
     stopped = stop_signals.received() is not None and returncode is not None
-    if stopped and is_stop_exit(returncode) and code == EXIT_RUNTIME:
+    if stopped and is_stop_exit(returncode) and code == EXIT_RUNTIME and settled is None:
         code = returncode  # told to stop by this process: cancelled, not failed
-    if isinstance(payload, dict) and (code != EXIT_RUNTIME or code == returncode):
+    reported = code != EXIT_RUNTIME or code == returncode or settled is not None
+    if isinstance(payload, dict) and reported:
         return code, {**payload, "name": name, "exit_code": code}
     return code, {
         "command": "run",

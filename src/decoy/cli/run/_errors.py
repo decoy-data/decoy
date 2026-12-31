@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, NoReturn, cast
 
 import typer
@@ -11,7 +10,6 @@ from decoy import _mask_secret_guidance, _native_gate
 from decoy._safe_messages import (
     FallbackText,
     fallback_text,
-    label_of,
     message_of,
     store_text,
     token_text,
@@ -48,7 +46,7 @@ from decoy.cli.run._error_text import (
     safe_error_text,
     typed,
 )
-from decoy.cli.run._notify import _dispatch_run_notifications
+from decoy.cli.run._notify import notify_end, resolve_reason
 from decoy.cli.run._outputs import failure_output_members
 from decoy.cli.run._pre_scan import block_written, pre_scan_record
 from decoy.cli.run._value_free import is_out_of_memory, value_free_error
@@ -200,6 +198,9 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     verdict = _exit_codes.is_blocking_verdict(exc)
     # Chosen on error entry, before the blocked-report handling below and before any output.
     disclosure = select_disclosure(failed=True, blocking_failed=verdict)
+    # Sent before the document is built, so the document can say what was not delivered.
+    ended = _exit_codes.run_exit_code(category, blocking_failed=verdict)
+    ctx.notify_results = notify_end(ctx, ended, disclosure, error=engine_exc)
     document = _result.build(
         ctx,
         disclosure=disclosure,
@@ -236,25 +237,6 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         error_text = secret_refusal_text(
             exc, _mask_secret_guidance.RUN, getattr(ctx, "config_dict", None)
         )
-
-    # PII egress guard: the raw engine error
-    # can quote source-row cell values verbatim (see the comment above),
-    # so it MUST NOT ride into an outbound notification, which is POSTed
-    # to a third-party webhook / Slack / email. Only the exception TYPE
-    # name goes on the wire. Redaction by construction, mirroring the
-    # platform's facts-only alert rule (dispatcher.py:137-142).
-    ctx.notify_results = _dispatch_run_notifications(
-        ctx.notify_channels,
-        notify_on=ctx.notify_on.value,
-        status="failure",
-        disclosure=disclosure,
-        config_path=None,
-        row_count=None,
-        started_at=ctx._run_started_at,
-        finished_at=datetime.now(timezone.utc),
-        error_summary=label_of(exc),
-        state=ctx.state,
-    )
 
     # A preview shrinks the tables; a bound it can no longer meet is fixed by a larger --rows.
     raise_rows_hint = (
@@ -409,24 +391,41 @@ def refused(ctx: RunContext, refusal: RunRefusal) -> NoReturn:
     The exit is the document's: 1 for a usage refusal, 3 for the evidence write. A refusal
     names flags and codes only, so its text goes to the terminal and the envelope as is.
     """
+    disclosure = select_disclosure(failed=True, blocking_failed=False)
+    resolve_reason(ctx, refusal)  # the trace reads it, also for a refusal that notifies nobody
+    # A refusal of a run that had started (exit 3) is a failed run, and is notified as one.
+    notified = False
+    if refusal.category == "runtime":
+        ended = _exit_codes.run_exit_code(refusal.category)
+        ctx.notify_results = notify_end(ctx, ended, disclosure, error=refusal)
+        notified = bool(ctx.notify_channels)
     document = _result.build(
         ctx,
-        disclosure=select_disclosure(failed=True, blocking_failed=False),
+        disclosure=disclosure,
         category=refusal.category,
         error_class=type(refusal).__name__,
         early=_early(ctx),
     )
     if isinstance(refusal, (EvidenceWriteRefusal, IntegrityWriteRefusal)):
         # The outputs are already written, so the error shows in every mode, `--quiet` included.
+        context = _inside_run(ctx)
+        if notified:
+            context["notify"] = notify_member(ctx.notify_results)
         _result.finish_error(
             ctx,
             document,
             refusal.text,
             code=refusal.code,
-            context=_inside_run(ctx),
+            context=context,
             stderr_line=True,
         )
-    _result.finish_error(ctx, document, refusal.text, code=refusal.code)
+    _result.finish_error(
+        ctx,
+        document,
+        refusal.text,
+        code=refusal.code,
+        context=error_context(notify=notify_member(ctx.notify_results)) if notified else None,
+    )
     raise AssertionError("a refusal has a non-zero exit code")  # pragma: no cover
 
 
@@ -458,9 +457,13 @@ def interrupted(ctx: RunContext) -> None:
 
     record = failure_reason(KeyboardInterrupt(), KeyboardInterrupt()).record
     early = _early(ctx)
+    disclosure = select_disclosure(failed=True, blocking_failed=False)
+    # Sent before the document is built, as for a failed run.
+    stopped = _exit_codes.interrupted_exit()
+    ctx.notify_results = notify_end(ctx, stopped, disclosure, error=KeyboardInterrupt())
     document = _result.build(
         ctx,
-        disclosure=select_disclosure(failed=True, blocking_failed=False),
+        disclosure=disclosure,
         category="cancelled",
         reason=record,
         error_class="KeyboardInterrupt",
@@ -469,6 +472,8 @@ def interrupted(ctx: RunContext) -> None:
     context = error_context()
     if record is not None:
         context["reason"] = reason_member(record)
+    if getattr(ctx, "notify_channels", None):
+        context["notify"] = notify_member(ctx.notify_results)
     _result.report_error(
         ctx, document, typed(SafeText.const("interrupted")), context=context, human=False
     )

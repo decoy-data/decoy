@@ -169,8 +169,8 @@ def test_at42_the_writers_run_in_the_documented_order(tmp_path: Path, monkeypatc
         ),
         mock.patch.object(
             _flow,
-            "_dispatch_run_notifications",
-            record("notify", _flow._dispatch_run_notifications),
+            "notify_end",
+            record("notify", _flow.notify_end),
         ),
         mock.patch.object(_result, "build", record("document", _result.build)),
         mock.patch.object(_result, "write_file", record("result_file", _result.write_file)),

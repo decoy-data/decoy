@@ -82,7 +82,9 @@ if plan.get("extra_file"):
     (out / "other.csv").write_text("x")
 if plan.get("stray_folder"):
     (out.parent / "0-stray").mkdir()
-body = hashlib.sha256((key + source).encode()).hexdigest()
+body = "FIRST\\nx" + hashlib.sha256((key + source).encode()).hexdigest() + "\\n"
+if plan.get("echo"):
+    body = "FIRST\\n" + source + "\\n"
 if burst and plan.get("burst_differs"):
     body += "x"
 output = plan.get("output", "patients.csv")
@@ -122,17 +124,27 @@ if limit and "dies" in plan:
     os.kill(os.getpid(), plan["dies"]) if plan["dies"] < 128 else sys.exit(plan["dies"])
 rc = plan.get("rc", 0)
 delivery = {{"state": plan.get("state", "delivered"), "output": output}}
-tables = [] if plan.get("no_tables") else [{{"name": "patients", "delivery": delivery}}]
+rows_out = plan.get("burst_rows_out", 1) if burst else plan.get("rows_out", 1)
+row = {{"name": "patients", "delivery": delivery, "rows_out": rows_out, "row_errors": 0}}
+tables = [] if plan.get("no_tables") else [row]
 tables += plan.get("more_tables", [])
 result = {{"status": "succeeded" if rc == 0 else "failed",
            "exit_code": plan.get("exit_code", rc), "route": route,
            "tables": tables, "invocation_id": invocation}}
+summary = [{{"name": "patients", "rows": plan.get("summary_rows", 1)}}]
 doc = {{"output_dir": plan.get("output_dir", str(out)), "result": result, "note": plan.get("note")}}
+doc["tables"] = summary
 store.mkdir(parents=True, exist_ok=True)
 kinds = plan.get("records", ["evidence", "run-result"])
 for at, kind in enumerate(kinds):
     row = {{"kind": kind, "invocation_id": plan.get("recorded_as", invocation)}}
     row["id"], row["links"] = f"{{ident}}-{{kind}}", []
+    said = plan.get("records_say_source")
+    job = temp.parent.name
+    if said in (True, job) or (said == "burst" and burst):
+        row["note"] = source
+    if plan.get("records_say_key"):
+        row["note"] = key
     if kind == "run-result":
         row["links"] = [{{"rel": "evidence", "id": f"{{ident}}-evidence"}}]
     (store / f"{{ident}}-{{at}}.json").write_text(json.dumps(row))
@@ -221,7 +233,12 @@ def write_table(folder: Path, *rows: dict[str, Any]) -> Path:
         row.setdefault("pipeline", f"p{number}.yaml")
         if "/" not in row["pipeline"]:
             target = {"path": "./" + plan.get("output", "patients.csv")}
-            config = {"targets": {"patients": target}, **plan}
+            column = {"name": "FIRST", "strategy": "hash", "type": "faker"}
+            table = {"name": "patients", "columns": [column], "generate_columns": [column]}
+            table["row_count"] = 1
+            sources = {"patients": {"path": "./patients.csv"}}
+            config = {"targets": {"patients": target}, "tables": [table], "sources": sources}
+            config |= plan
             (folder / row["pipeline"]).write_text(json.dumps(config))
         lines += ["[[jobs]]", *(f"{k} = {json.dumps(v)}" for k, v in row.items() if v is not None)]
     path = folder / "jobs.toml"

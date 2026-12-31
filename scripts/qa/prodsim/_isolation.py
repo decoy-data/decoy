@@ -21,12 +21,13 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from scripts.qa.prodsim._judge import Job, Verdict, mapping
+from scripts.qa.prodsim._outputs import RECORD_SURFACES
 
 from decoy.cli.io import is_run_id
 
 # What the CLI itself keeps in a run folder, beside the run's data files.
 CONTROL_FILES = frozenset({"_decoy_publication.json", ".decoy-publication-stage"})
-RECORD_KINDS = ("evidence", "run-result")
+RECORD_KINDS = tuple(RECORD_SURFACES)
 
 
 @dataclass(frozen=True)
@@ -137,16 +138,28 @@ def _is_pair(rows: Sequence[Mapping[object, object]]) -> bool:
     return isinstance(ident, str) and result.get("links") == [{"rel": "evidence", "id": ident}]
 
 
+def by_invocation(stored: Sequence[object]) -> dict[str, list[Mapping[object, object]]]:
+    """The records of a library by the invocation that wrote each. The pair this check verifies
+    for a run is the one that is searched for values."""
+    found: dict[str, list[Mapping[object, object]]] = {}
+    for row in stored:
+        fields = row if isinstance(row, Mapping) else {}
+        found.setdefault(str(fields.get("invocation_id")), []).append(fields)
+    return found
+
+
+def own_records(project: Path, verdict: Verdict) -> list[Mapping[object, object]]:
+    """The records that one run of `project` stored; none when the library cannot be read."""
+    return by_invocation(stored_objects(project) or []).get(str(_invocation(verdict)), [])
+
+
 def _record_problems(verdicts: Mapping[str, Verdict], library: LibraryState) -> set[str]:
     """The clean jobs without their own linked pair of records; every job when a record is
     nobody's."""
     if library.stored is None:
         return set(verdicts)
     owners = {job: _invocation(verdict) for job, verdict in verdicts.items()}
-    stored: dict[str, list[Mapping[object, object]]] = {}
-    for row in library.stored:
-        fields = row if isinstance(row, Mapping) else {}
-        stored.setdefault(str(fields.get("invocation_id")), []).append(fields)
+    stored = by_invocation(library.stored)
     if set(stored) - set(owners.values()):
         return set(verdicts)
     return {

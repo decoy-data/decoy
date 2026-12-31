@@ -79,7 +79,7 @@ def test_a_pre_scan_block_names_no_operand(tmp_path: Path, monkeypatch) -> None:
     check = document["checks"][0]
     assert check["id"] == "pre_scan" and check["blocking"] is True
     assert [f["column"] for f in body["pre_scan"]["findings"]] == ["email", "ssn"]
-    assert sent[0]["status"] == "failure"
+    assert sent[0]["status"] == "findings"
 
 
 def test_a_post_scan_block_names_no_operand(tmp_path: Path, monkeypatch) -> None:

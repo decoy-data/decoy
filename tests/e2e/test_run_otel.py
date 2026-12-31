@@ -537,5 +537,5 @@ def test_end_trace_flushes_even_when_finish_raises(monkeypatch) -> None:
             raise RuntimeError("finish failed")
 
     monkeypatch.setattr(decoy.telemetry, "flush_bounded", lambda _otel: calls.append("flush"))
-    _end_trace(object(), Trace(), ok=True)
+    _end_trace(object(), Trace(), ctx=None, ended=None)
     assert calls == ["flush"]

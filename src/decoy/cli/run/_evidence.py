@@ -6,7 +6,6 @@ import contextlib
 import json as _json
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from rich.text import Text
 
@@ -33,9 +32,6 @@ from decoy.cli.run._context import (
 )
 from decoy.ui.output import OutputMode
 from decoy.ui.theme import warn
-
-if TYPE_CHECKING:
-    from decoy._safe_messages import SafeText
 
 
 def _marked_project_root(config: Path) -> Path | None:
@@ -113,10 +109,10 @@ def write_evidence(ctx: RunContext, disclosure: Disclosure) -> None:
         try:
             _put(ctx.evidence_out, _json.dumps(ctx._manifest, indent=2).encode("utf-8"))
         except AtomicWriteError as exc:
-            failed = atomic_write_text(exc.code, exc.errno)
+            failed = _refused_write(exc)
         if failed is not None:
             # Outside the block: the refusal has no context. `_errors.refused` prints and exits.
-            raise EvidenceWriteRefusal(failed)
+            raise failed
         _say_written(ctx, disclosure)
     _store_record(ctx, disclosure)
 
@@ -167,7 +163,7 @@ def write_attempts(ctx: RunContext, staged_file: Callable[[str], Path] | None) -
     # The publish after delivery cannot fail the run, so what it would refuse is refused now.
     failed = _blocked(ctx.evidence_out) if ctx.evidence_out is not None else None
     if failed is not None:
-        raise EvidenceWriteRefusal(failed)
+        raise failed
     if ctx.integrity_out is not None and ctx.integrity_out.is_dir():
         failed = write_run_report(ctx._post_scan, _integrity(ctx.integrity_out), ctx.config_sha256)
         if failed is not None:
@@ -184,10 +180,10 @@ def _write_evidence_attempt(ctx: RunContext) -> None:
         where = _where(ctx, ctx.evidence_out, "e")
         _put(where, _json.dumps(ctx._manifest, indent=2).encode("utf-8"))
     except AtomicWriteError as exc:
-        failed = atomic_write_text(exc.code, exc.errno)
+        failed = _refused_write(exc)
     if failed is not None:
         # Outside the block: the refusal has no context. `_errors.refused` prints and exits.
-        raise EvidenceWriteRefusal(failed)
+        raise failed
 
 
 def _write_integrity_attempt(ctx: RunContext) -> None:
@@ -285,14 +281,19 @@ def _put(path: Path, data: bytes) -> None:
     write_local_target(path, data, WriteMode.REPLACE)
 
 
-def _blocked(final: Path) -> SafeText | None:
-    """The writer's own refusal text when `final` is a folder, which a later replace would hit."""
+def _refused_write(exc: AtomicWriteError) -> EvidenceWriteRefusal:
+    """The refusal of an evidence write, with the writer's text and code."""
+    return EvidenceWriteRefusal(atomic_write_text(exc.code, exc.errno), code=exc.code)
+
+
+def _blocked(final: Path) -> EvidenceWriteRefusal | None:
+    """The writer's own refusal when `final` is a folder, which a later replace would hit."""
     if not final.is_dir():
         return None
     try:
         _put(final, b"")
     except AtomicWriteError as exc:
-        return atomic_write_text(exc.code, exc.errno)
+        return _refused_write(exc)
     return None
 
 
@@ -303,12 +304,12 @@ def _replace(ctx: RunContext, attempt: Path, final: Path) -> None:
     try:
         _put(final, attempt.read_bytes())
     except AtomicWriteError as exc:
-        failed = atomic_write_text(exc.code, exc.errno)
+        failed = _refused_write(exc)
     if failed is None:
         return
     if final == ctx.integrity_out:
-        raise IntegrityWriteRefusal(failed, code=INTEGRITY_WRITE_FAILED)
-    raise EvidenceWriteRefusal(failed)
+        raise IntegrityWriteRefusal(failed.text, code=INTEGRITY_WRITE_FAILED)
+    raise failed
 
 
 def discard_attempts(ctx: RunContext) -> None:

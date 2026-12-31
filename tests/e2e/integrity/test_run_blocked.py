@@ -87,8 +87,8 @@ def test_blocked_run_exits_4_writes_the_report_and_publishes_nothing(
     assert report["config_sha256"] == sha256(cfg.read_bytes())
     assert [f["severity"] for f in report["residual_pii"]] == ["fail"]
     assert len(sent) == 1
-    assert sent[0]["status"] == "failure"
-    assert sent[0]["detail"].endswith(" - PostScanBlockedError")
+    assert sent[0]["status"] == "findings"
+    assert sent[0]["detail"] == "decoy run findings - ner_blocked"
     assert CANARY not in json.dumps(sent)
 
 

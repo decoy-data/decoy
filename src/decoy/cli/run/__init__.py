@@ -101,6 +101,18 @@ Examples:
     changes the run's exit code. Webhook signing key from
     DECOY_NOTIFY_WEBHOOK_SECRET; SMTP from DECOY_NOTIFY_SMTP_HOST/_PORT/
     _USER/_PASS/_FROM. Nothing is persisted to .decoy/workspace.json.
+    With _USER and _PASS the mail server must offer TLS (STARTTLS, or port
+    465) with a certificate this computer trusts.
+    A message describes how the pipeline ended. If stdout cannot be written
+    afterwards, the process can still exit 3.
+    When Decoy itself refuses a delivery, stderr says why, and --json and
+    the run result hold one of these codes. Any other failed delivery has
+    no code.
+      notify_password_needs_encryption  no TLS offered; password not sent
+      notify_certificate_refused        the certificate could not be checked
+      notify_tls_failed                 setting up TLS failed
+      notify_redirect_not_followed      the server answered with a redirect
+      notify_interrupted                the run was stopped during the send
 
   decoy run pipeline.yaml --notify slack:https://hooks.slack.com/services/x --notify-on failure
     Only notify on a failed run.
@@ -310,12 +322,12 @@ def run(
         help=(
             "Notify a channel after the run reaches its terminal state. "
             "Repeatable. Spec is 'kind:target': webhook:<url>, slack:<url>, "
-            "email:<address>. Best-effort: a channel failure never changes "
-            "the run's exit code. Webhook signing key from "
-            "DECOY_NOTIFY_WEBHOOK_SECRET (unsigned if unset); SMTP from "
-            "DECOY_NOTIFY_SMTP_HOST/_PORT/_USER/_PASS/_FROM. Nothing is "
-            "persisted to .decoy/workspace.json -- targets and secrets are "
-            "flags/env only, never written to disk."
+            "email:<address>. A failed delivery never changes the exit code. "
+            "Settings come from DECOY_NOTIFY_WEBHOOK_SECRET (unsigned if unset) "
+            "and DECOY_NOTIFY_SMTP_HOST/_PORT/_USER/_PASS/_FROM. A password is "
+            "sent only over TLS, a URL may hold no user name or password, and a "
+            "redirect is not followed. Targets and secrets are never written "
+            "to disk."
         ),
     ),
     notify_on: NotifyOn = typer.Option(
