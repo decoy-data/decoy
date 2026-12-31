@@ -87,6 +87,7 @@ A text column that a date or number strategy reads says how, after the names:
 `dob as date("%m/%d/%Y") : date_shift(min_days: -30, max_days: 30) in dates`,
 `age as integer : top_code(upper: 89)`, `pay as decimal(precision: 12, scale: 2) : bucketize(width: 100)`.
 `as` goes on a rule's names only, not on a `let` or a `{...}` group.
+`units as text : passthrough` keeps `NA`, `null` and `None` as words; with no `as` they are read as empty.
 
 After a strategy, in this order: `in <namespace>` `deterministic` or `positional` (one of them), `vaulted`, `when <condition>`.
 A trailing `?` marks a rule nobody has checked; the file does not compile until it is removed.

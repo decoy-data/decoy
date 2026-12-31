@@ -9,6 +9,10 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ## [Unreleased]
 
+### Added
+
+- **`as text` in the `.decoy` language.** Write `units as text : passthrough` for a CSV column in which words such as `NA`, `null` and `None` are real values. Without it they are read as empty. It stands for `logical_type: string` with `parse_format: {id: string/exact/v1}`, and `decoy convert` writes it for a YAML column with that pair.
+
 ### Changed
 
 - **Engine repin to `decoy-engine==0.28.29` (`v0.28.29`).** The pin moves from 0.28.28. The mask secret and the pipeline stay as they are, and no masked value changes.
