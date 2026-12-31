@@ -44,6 +44,7 @@ from decoy.cli.run._deliver import open_sink
 from decoy.cli.run._outputs import rows_set_aside
 from decoy.cli.run._sink_policy import open_target_sink, record_rows, sink_unused_reason
 from decoy.cli.run._vault import _commit_vault
+from decoy.ui import stop_signals
 from decoy.ui.output import OutputMode
 from decoy.ui.theme import warn
 
@@ -430,6 +431,7 @@ def execute(ctx: RunContext) -> None:
             # means the engine got no sink, and the result must not say `used`.
             **({} if (target := open_target_sink(ctx)) is None else {"sink": target}),
             **pipeline_kwargs(ctx),
+            **stop_signals.before_call(),  # last: a stop may have been lost
         )
         ctx._set_aside = rows_set_aside(ctx.config_dict, result)  # before anything can fail
         # Before the vault, the quarantine file and the first table: a declared table neither
@@ -501,6 +503,7 @@ def execute_preview(ctx: RunContext) -> None:
         quarantine_path=None,
         tuning=RunTuning(**_native_gate.tuning_fields(ctx.gate_result)),
         **_resources.run_pipeline_kwargs(ctx._res),
+        **stop_signals.before_call(),
     )
     ctx._execution = result
     order = [name for name, _parents in generation_order(ctx.config_dict)]

@@ -378,8 +378,8 @@ def test_check_output_enforce_exits_findings_on_failure(leaky_config: Path, tmp_
         (True, True, False, "withheld"),
         (True, True, True, "withheld"),
         (True, False, False, "withheld"),
-        # A resident table of a host without the pointer is in place before the check settles.
-        (True, False, True, "written"),
+        # A resident table of a host without the pointer is staged, so it is withheld too.
+        (True, False, True, "withheld"),
     ],
     ids=["fixed-folder", "run-folder", "resident", "no-pointer", "no-pointer-resident"],
 )
