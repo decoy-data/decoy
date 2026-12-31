@@ -214,12 +214,14 @@ def test_a_second_file_is_named_as_not_used() -> None:
     [
         ["--preset", "minimal", "-o", "p.yaml"],
         ["member", "--preset", "minimal", "-o", "p.yaml"],
+        ["NOTICE", "--preset", "minimal", "-o", "p.yaml"],  # a name, though a file is there
         ["--preset", "generate-banking", "-o", "p.yaml"],
         ["--preset", "generate-banking", "--source", "c.csv", "-o", "p.yaml"],
     ],
 )
 def test_the_header_flag_where_no_file_is_read_is_a_usage_error(argv: list[str]) -> None:
     _csv("c.csv", "email", "qamark@example.invalid")
+    _csv("NOTICE", "email", "qamark@example.invalid")
     result = _invoke("init", *argv, "--has-header", "--json")
     assert result.exit_code == 2, result.output
     assert "usage.init_preset_scan_flag" in result.output
