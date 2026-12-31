@@ -6,13 +6,15 @@ Compiling a guide program proves the syntax only. The engine can still refuse a 
 `faker` rule with no mask secret, so each published command runs here against the program above it
 with synthetic input. The mask secret is unset unless the command's own block sets it.
 
-The README, `decoy explain generation`, the shape guides and the project layout page: the
+The README, `decoy explain generation` and `explain vault`, the shape guides, the project
+layout page and the vaulted columns of the language guides and the QA checklist: the
 commands of each example run in their order, in one folder, so a later command finds only the
 files that the earlier ones wrote.
 """
 
 from __future__ import annotations
 
+import csv
 import json
 import os
 import re
@@ -213,16 +215,17 @@ def _follow(lines: list[str], monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return ran
 
 
-def _customers(path: Path, rows: int = 500) -> None:
-    states = ("CA", "TX", "NY", "FL", "WA")
-    tiers = ("gold", "silver", "bronze")
-    lines = ["customer_id,full_name,email,state,tier,amount,signup_date,is_active"]
-    for i in range(rows):
-        lines.append(
-            f"{i + 1},Person {i % 80},person{i}@example.invalid,{states[i % 5]},{tiers[i % 3]},"
-            f"{(i * 7) % 900 + 10},20{20 + i % 5}-0{1 + i % 9}-1{i % 9},{str(i % 2 == 0).lower()}"
-        )
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+def _published_customers(folder: Path) -> None:
+    """`customers.csv` as a reader makes it: the script on the shape guides' first page."""
+    sample = _section(_SHAPE / "README.md", "## Sample data used on these pages")
+    script = folder / "make_customers.py"
+    script.write_text(_block(_fences(sample), "python", "import csv"), encoding="utf-8")
+    subprocess.run([sys.executable, str(script)], cwd=folder, check=True)
+    made = (folder / "customers.csv").read_text(encoding="utf-8").splitlines()
+    assert made[: len(_block(_fences(sample), "text", "customer_id,").splitlines())] == (
+        _block(_fences(sample), "text", "customer_id,").splitlines()
+    )
+    assert len(made) == 501
 
 
 @pytest.fixture
@@ -272,25 +275,92 @@ def test_the_shape_check_guide_runs_as_printed(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     blocks = _fences((_SHAPE / "02-check-shape-after-masking.md").read_text(encoding="utf-8"))
-    sample = _section(_SHAPE / "README.md", "## Sample data used on these pages")
-    (folder / "customers.csv").write_text(_block(_fences(sample), "text", "customer_id,"), "utf-8")
+    _published_customers(folder)
     (folder / "mask.yaml").write_text(_block(blocks, "yaml", "version: 2"), encoding="utf-8")
     (folder / "policy.yaml").write_text(_block(blocks, "yaml", "mode: fail"), encoding="utf-8")
     ran = _follow(_lines(blocks), monkeypatch)
     assert len([line for line in ran if line.startswith("decoy report fidelity")]) == 4
 
 
+def _page(name: str) -> list[tuple[str, str]]:
+    return _fences((_SHAPE / name).read_text(encoding="utf-8"))
+
+
 def test_the_fit_and_generate_guide_runs_as_printed(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    page = _SHAPE / "03-fit-and-generate.md"
-    fit, gen, check = (_fences(_section(page, f"## Step {n}: ")) for n in (1, 2, 3))
-    _customers(folder / "customers.csv")
-    (folder / "gen.yaml").write_text(_block(gen, "yaml", "version: 2"), encoding="utf-8")
-    # Step 1 also shows variants on other files and row limits; its first block is the example.
-    first = [b for b in fit if b[0] == "bash"][:1]
-    ran = _follow(_lines(first + gen + check), monkeypatch)
+    """Every command of the page, in its order: a later one reads what the earlier ones wrote."""
+    blocks = _page("03-fit-and-generate.md")
+    _published_customers(folder)
+    (folder / "visits.csv").write_text(_block(blocks, "csv", "end"), encoding="utf-8")
+    (folder / "gen.yaml").write_text(_block(blocks, "yaml", "version: 2"), encoding="utf-8")
+    ran = _follow(_lines(blocks), monkeypatch)
+    assert sum(line.startswith("decoy fit") for line in ran) == 4
     assert ran[-1].startswith("decoy report fidelity")
+    with (folder / "output" / "synthetic.csv").open(encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert len(rows) == 500
+    assert not [r for r in rows if r["state"] == "FL" and r["tier"] == "gold"]
+    amounts = [float(r["amount"]) for r in rows]
+    assert min(amounts) >= 0 and max(amounts) <= 500
+
+
+def test_the_fit_guide_says_what_a_plain_fit_withholds(folder: Path) -> None:
+    blocks = _page("03-fit-and-generate.md")
+    _published_customers(folder)
+    first = next(body for info, body in blocks if info == "bash")
+    said = CliRunner().invoke(app, shlex.split(first.strip())[1:]).output
+    printed = next(body for info, body in blocks if info == "text" and "withheld" in body)
+    named = re.search(r"withheld: ([^(]+)\(", " ".join(printed.split())).group(1)
+    assert f"withheld: {named.strip()} (" in " ".join(said.split())
+
+
+def _formula_rows() -> list[tuple[str, bool]]:
+    """(formula, accepted) of each cell of the page's "Before | After" table."""
+    text = (_SHAPE / "03-fit-and-generate.md").read_text(encoding="utf-8")
+    table = text.split("| Before | After |", 1)[1].split("\n\n", 1)[0]
+    rows = [line.strip("| ").split(" | ") for line in table.splitlines()[2:]]
+    return [
+        (formula, column == 1)
+        for cells in rows
+        for column, cell in enumerate(cells)
+        for formula in re.findall(r"`([^`]+)`", cell)
+    ]
+
+
+@pytest.mark.parametrize(("formula", "accepted"), _formula_rows(), ids=lambda x: str(x))
+def test_the_formula_table_is_what_validate_says(
+    formula: str, accepted: bool, folder: Path
+) -> None:
+    columns = [
+        {"name": "id", "type": "sequence", "start": 1, "step": 1},
+        {"name": "out", "type": "formula", "formula": formula, "references": ["id"]},
+    ]
+    config = {
+        "version": 2,
+        "global_settings": {"seed": 1},
+        "sources": {},
+        "tables": [{"name": "t", "row_count": 3, "generate_columns": columns}],
+        "targets": {"t": {"type": "file", "format": "csv", "path": "t.csv"}},
+    }
+    (folder / "f.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
+    result = CliRunner().invoke(app, ["validate", "f.yaml", "--json"])
+    assert (result.exit_code == 0) is accepted, result.output
+    assert accepted or "generate_formula_number_used_as_text" in result.output
+
+
+def test_the_differential_privacy_fit_refuses_as_the_page_says(folder: Path) -> None:
+    blocks = _page("04-differential-privacy.md")
+    _published_customers(folder)
+    refusal = next(body for info, body in blocks if info == "text" and "DP fit" in body)
+    [command] = [b for i, b in blocks if i == "bash" and b.startswith("decoy fit")]
+    argv = shlex.split(command.replace("\\\n", " "))[1:]
+    result = CliRunner().invoke(app, argv)
+    assert result.exit_code == 3, result.output
+    said = " ".join(result.stderr.split())
+    for line in refusal.strip().splitlines():
+        assert " ".join(line.split()) in said, line
+    assert not (folder / "customers.dp.json").exists()
 
 
 def test_the_project_layout_example_runs_as_printed(
@@ -321,3 +391,114 @@ def test_the_project_layout_generate_case_writes_yaml(
     made = Path("pipelines") / "members-gen"
     assert (made / "pipeline.yaml").is_file() and (made / "members.snapshot.json").is_file()
     assert not (made / "pipeline.decoy").exists()
+
+
+def _vault_pipeline(folder: Path, columns: list[dict]) -> None:
+    config = {
+        "version": 2,
+        "global_settings": {"seed": 1, "mask_secret_ref": "env:DECOY_MASK_SECRET"},
+        "sources": {
+            "customers": {
+                "type": "file",
+                "format": "csv",
+                "has_header": True,
+                "path": "customers.csv",
+            }
+        },
+        "tables": [{"name": "customers", "columns": columns}],
+        "targets": {"customers": {"type": "file", "format": "csv", "path": "masked.csv"}},
+    }
+    (folder / "pipeline.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
+    rows = "".join(f"{i},{100000000 + i},qamark{i}@example.invalid,n{i},{i}\n" for i in range(1, 9))
+    (folder / "customers.csv").write_text("id,code,contact,note,amount\n" + rows, "utf-8")
+
+
+def _rows(path: Path) -> list[list[str]]:
+    with path.open(encoding="utf-8", newline="") as handle:
+        return list(csv.reader(handle))
+
+
+def test_the_explain_vault_commands_run_as_printed(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DECOY_MASK_SECRET", uuid.uuid4().hex * 2)
+    columns = [{"name": "id", "strategy": "hash", "namespace": "ids", "vault": True}]
+    columns += [{"name": n, "strategy": "passthrough"} for n in ("code", "contact", "note")]
+    _vault_pipeline(folder, [*columns, {"name": "amount", "strategy": "passthrough"}])
+    said = CliRunner().invoke(app, ["explain", "vault", "--json"])
+    body = json.loads(said.stdout)["body"]
+    lines = [s for s in (line.strip() for line in body.splitlines()) if s.startswith("decoy ")]
+    before = body.split("  decoy ", 1)[0]
+    for assumed in ("one table", "masked.csv", "mask_secret_ref"):
+        assert assumed in before, assumed
+    ran = _follow(lines, monkeypatch)
+    assert [line.split()[1] for line in ran] == ["run", "unmask", "report"]
+    [recovered] = folder.rglob("*.unmasked.csv")
+    assert _rows(recovered) == _rows(folder / "customers.csv")
+
+
+def _vaulted_programs() -> list[tuple[str, str]]:
+    return [
+        (page.name, body)
+        for page in sorted(_GUIDES.glob("*.md"))
+        for info, body in _fences(page.read_text(encoding="utf-8"))
+        if info == "decoy" and " vaulted" in body
+    ]
+
+
+_CELLS = {
+    "dob": "1990-05-04",
+    "admitted": "2024-01-05",
+    "card_number": "4111111111111111",
+    "ssn": "123-45-6789",
+    "zip": "94110",
+    "age": "44",
+    "country": "US",
+    "email": "a@example.invalid",
+}
+
+
+@pytest.mark.parametrize(("page", "program"), _vaulted_programs(), ids=lambda x: str(x)[:20])
+def test_a_guide_program_with_a_vaulted_column_runs_with_a_vault(
+    page: str, program: str, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = compile_text(program).config
+    ref = config.get("global_settings", {}).get("mask_secret_ref")
+    named = ref.removeprefix("env:") if ref else "DECOY_MASK_SECRET"
+    monkeypatch.setenv(named, uuid.uuid4().hex * 2)
+    source = next(iter(config["sources"].values()))
+    columns = _input_columns(config)
+    row = [_CELLS.get(c, "text") for c in columns]
+    delimiter = source.get("delimiter", ",")
+    text = delimiter.join(columns) + "\n" + delimiter.join(row) + "\n"
+    (folder / source["path"]).write_text(text, encoding="utf-8")
+    (folder / "p.decoy").write_text(program, encoding="utf-8")
+    argv = ["run", "p.decoy", "--vault", "v.bin"]
+    argv += [] if ref else ["--mask-secret", f"env:{named}"]
+    result = CliRunner().invoke(app, argv)
+    assert result.exit_code == 0, f"{page}:\n{result.output}"
+
+
+def test_the_checklist_vault_fixture_runs_with_a_vault(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`mask-basic` as the checklist describes it, with `vault: true` where `mask-vault` says."""
+    monkeypatch.setenv("DECOY_MASK_SECRET", uuid.uuid4().hex * 2)
+    checklist = (_ROOT / "docs" / "qa" / "cli-v1-checklist.md").read_text(encoding="utf-8")
+    vaulted = re.findall(
+        r"^\| `mask-vault` \| `mask-basic` with `vault: true` on `(\w+)`", checklist, re.MULTILINE
+    )
+    assert len(vaulted) == 1
+    columns = [
+        {"name": "id", "strategy": "hash", "namespace": "ids"},
+        {"name": "code", "strategy": "fpe", "namespace": "codes"},
+        {"name": "contact", "strategy": "redact"},
+        {"name": "note", "strategy": "redact"},
+        {"name": "amount", "strategy": "passthrough"},
+    ]
+    for column in columns:
+        if column["name"] == vaulted[0]:
+            column["vault"] = True
+    _vault_pipeline(folder, columns)
+    result = CliRunner().invoke(app, ["run", "pipeline.yaml", "--vault", "v.bin"])
+    assert result.exit_code == 0, result.output

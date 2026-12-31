@@ -26,6 +26,7 @@ from decoy.cli.fit._args import (
     _parse_preserve_dates,
     _parse_rows,
 )
+from decoy.cli.fit._warnings import fit_warning_records
 from decoy.cli.gen import (
     FIT_SAMPLE_SEED,
     FitSourceError,
@@ -363,10 +364,6 @@ def fit(
         _emit_error(own_text(exc), err_code=exc.code)
         raise typer.Exit(code=EXIT_INPUT)
 
-    from decoy_engine import snapshot_joint_warnings
-
-    from decoy.ui.summary import warning_record
-
     def _refuse(error: FitSourceError) -> None:
         _emit_error(own_text(error), err_code=error.code)
         raise typer.Exit(code=exit_code_for(error))
@@ -472,10 +469,7 @@ def fit(
         if source_error is not None:  # raised outside the except block: no exception context
             _refuse(source_error)
         snapshot, rows_used, rows_total = fitted.snapshot, fitted.rows_used, fitted.rows_total
-        fit_warnings = [
-            warning_record(w.code, column=w.column, detail=w.detail)
-            for w in snapshot_joint_warnings(snapshot, contingency_top_k=cell_cap)
-        ]
+        fit_warnings = fit_warning_records(snapshot, cell_cap, joint_pairs, parse_dates)
     else:
         # DP mode ingests every cell as its literal CSV lexeme: no column-wide
         # type guess (so one row cannot change how another is boxed) and no NA

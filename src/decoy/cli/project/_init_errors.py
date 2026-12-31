@@ -13,12 +13,14 @@ from decoy._safe_messages import SafeMessageError
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
 
+EXTRA_SOURCE_IGNORED = "init.extra_source_ignored"
 HEADER_SUSPECT_CODE = "init.header_suspect"
 OUTPUT_EXISTS = "init.output_exists"
 OUTPUT_IS_INPUT = "init.output_is_input"
 OUTPUT_KIND = "init.output_kind"
 OUTPUT_KIND_CONFLICT = "init.output_kind_conflict"
 OUTPUT_SYMLINK = "init.output_symlink"
+PRESET_COLUMNS_KEPT = "init.preset_columns_kept"
 REMOTE_SOURCE = "init.remote_source"
 SCAN_FLAG_WITHOUT_SOURCE = "init.scan_flag_without_source"
 SOURCE_EMPTY = "init.source_empty"
