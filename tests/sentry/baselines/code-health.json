@@ -104,7 +104,7 @@
   },
   "src/decoy/cli/report/_integrity.py::_integrity::lines": {
    "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
-   "max": 194
+   "max": 181
   },
   "src/decoy/cli/report/_markdown.py::_markdown_document::lines": {
    "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
