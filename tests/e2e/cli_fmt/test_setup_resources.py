@@ -249,7 +249,7 @@ def test_a_missing_schema_version_is_refused_with_the_line_to_add(_home: Path) -
     assert result.exit_code == 1, result.output
     assert path.read_text() == body
     said = " ".join(result.stderr.split())
-    assert 'add this line after the opening brace: "schema_version": "1.0",' in said
+    assert 'with a comma when another key follows: "schema_version": "1.0"' in said
     path.write_text(body.replace("{\n", '{\n  "schema_version": "1.0",\n', 1))
     assert runner.invoke(app, ["setup", "--yes"]).exit_code == 0
     assert json.loads(path.read_text())["resources"] == {"threads": 3, "max_memory": "8GiB"}

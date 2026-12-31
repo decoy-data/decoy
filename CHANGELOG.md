@@ -52,8 +52,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 - **`decoy run` warns about keys of `settings.json` that Decoy does not read** (`settings_key_unknown`), such as a mistyped one. It says how many, in which known section, and which keys Decoy reads; it repeats nothing that you typed and changes no exit code.
 - **`decoy report integrity --config` no longer warns that the pipeline's own source does not match it,** when the pipeline names the source relative to its folder.
 - **`decoy fit` says what it reads.** An exact fit that succeeds on a file whose one column name holds a tab, `;` or `|` gives the warning `fit_header_separator`.
-- **`settings.json` without `schema_version` is refused with the line to add.**
-- **`decoy setup` keeps the values that are in `settings.json`.** It writes only a key that is missing or cannot be used, or a value that you type.
+- **`decoy setup` refuses a `settings.json` without `schema_version` with the line to add.**
+- **`decoy setup` keeps a usable `resources.max_memory` and `resources.threads` of `settings.json` as written.** It writes one of them only when it is missing, cannot be used, or you type another value.
 - **A script can rely on the status word, `code`, `--json`, `--result` and `--quiet`.**
   - **Breaking:** one word per outcome. A `decoy run` that ends with exit 4 says `findings`, on the card, under `--json` and in `--result`, also when a check before or after the run blocked it (it said `ok` or `error`). A stopped run says `cancelled`. Every other failure says `error`. `decoy run --all` says `findings` with exit 4 when no pipeline failed in another way, and a failed child or aggregate says `error`, not `failed`.
 

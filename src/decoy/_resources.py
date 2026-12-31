@@ -121,7 +121,8 @@ def _reasons() -> dict[str, SafeText]:
         "count": SafeText.const('must be a whole number from 1 to 65535, or "auto"'),
         "version": SafeText.const('must be a string like "1.0" with major version 1'),
         "no_version": SafeText.const(
-            'has no schema_version; add this line after the opening brace: "schema_version": "1.0",'
+            "has no schema_version; add this after the opening brace, with a comma when another "
+            'key follows: "schema_version": "1.0"'
         ),
         "table": SafeText.const("resources must be a table"),
         "fit_table": SafeText.const("fit must be a table"),
