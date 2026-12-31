@@ -11,6 +11,7 @@ import json
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -192,6 +193,11 @@ tables:
 targets:
   t: {type: file, format: csv, path: ./t.csv}
 """
+
+
+def test_the_diagnostic_of_a_failed_run_holds_nothing_the_run_printed():
+    done = SimpleNamespace(returncode=3, stdout=b"qa-sentinel", stderr=b"qa-sentinel")
+    assert diagnosis(done) == "the run exited 3"
 
 
 @pytest.fixture(scope="module")

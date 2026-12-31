@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 import yaml
+from scripts.qa.invariants import i1_leaks
 from scripts.qa.prodsim import _isolation, _outputs
 from scripts.qa.sweep import RefusalSet
 from tests.unit.qa.prodsim._stub import (
@@ -86,9 +87,11 @@ def _pipeline(root: Path, config: dict[str, Any]) -> Path:
     return pipeline
 
 
-def envelope(**rows: object) -> dict[str, Any]:
+def envelope(summary: dict[str, object] | None = None, **rows: object) -> dict[str, Any]:
+    """`summary` holds the counts of the top-level `tables`, `rows` those of the result."""
+    listed = [{"name": t, "rows": (summary or {}).get(t, 2)} for t in FILES]
     tables = [{"name": t, "rows_out": rows.get(t, 2), "row_errors": 0} for t in FILES]
-    return {"result": {"tables": tables}}
+    return {"tables": listed, "result": {"tables": tables}}
 
 
 def _found(checks: _outputs.Checks) -> dict[str, dict[str, int]]:
@@ -103,6 +106,7 @@ def judged(
     config: dict[str, Any] | None = None,
 ) -> dict[str, dict[str, int]]:
     """What each failing check found, after a mask run that wrote `output`."""
+    root.mkdir(exist_ok=True)
     for table, rows in {**SOURCE, **(source or {})}.items():
         _write(root / "tier" / f"{table}.csv", rows)
     for table, rows in {**MASKED, **(output or {})}.items():
@@ -231,13 +235,106 @@ def test_a_file_that_is_not_there_is_not_a_pass(tmp_path: Path) -> None:
     assert (_outputs.problems(checks), counted) == (["output-files"], {})
 
 
+# --- where a source value may stand -------------------------------------------------------------
+
+PEOPLE: dict[str, Any] = {
+    "sources": {"patients": {"path": "./patients.csv"}},
+    "tables": [
+        {
+            "name": "patients",
+            "columns": [
+                {"name": "FIRST", "strategy": "faker", "provider": "person_first_name"},
+                {"name": "LAST", "strategy": "faker", "provider": "person_last_name"},
+                {"name": "SSN", "strategy": "fpe"},
+                {
+                    "name": "BIRTHDATE",
+                    "strategy": "date_shift",
+                    "provider_config": {"min_days": 1, "max_days": 30},
+                },
+                {"name": "ADDRESS", "strategy": "passthrough"},
+                {"name": "CITY", "strategy": "passthrough"},
+            ],
+        }
+    ],
+}
+COLUMNS = ("FIRST", "LAST", "SSN", "BIRTHDATE", "ADDRESS", "CITY")
+BEFORE = [
+    ("Ann1", "Ash1", "999-11-1111", "2000-01-01", "1 Quarry Lane", "Lynn"),
+    ("Bea2", "Elm2", "999-22-2222", "2000-01-20", "2 Quarry Lane", "Ayer"),
+]
+AFTER = [
+    ("Cy", "Oak", "888-33-3333", "2000-01-09", "1 Quarry Lane", "Lynn"),
+    ("Di", "Fir", "888-44-4444", "2000-01-25", "2 Quarry Lane", "Ayer"),
+]
+
+
+def _people(root: Path, **first_row: str) -> dict[str, dict[str, int]]:
+    for folder, rows in (("tier", BEFORE), ("run", AFTER)):
+        table = [dict(zip(COLUMNS, row, strict=True)) for row in rows]
+        if folder == "run":
+            table[0] |= first_row
+        _write(root / folder / "patients.csv", table)
+    files = {"patients": "patients.csv"}
+    pipeline = _pipeline(root, PEOPLE)
+    checks, _ = _outputs.check(pipeline, "mask", files, root / "tier", root / "run", envelope())
+    return _found(checks)
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [("SSN", "Elm2"), ("FIRST", "2 Quarry Lane"), ("LAST", "999-22-2222")],
+    ids=["surname-in-ssn", "kept-address-in-first", "ssn-in-last"],
+)
+def test_a_value_in_a_column_that_may_not_hold_it_is_found(
+    tmp_path: Path, column: str, value: str
+) -> None:
+    assert _people(tmp_path, **{column: value}) == {"i1": {f"patients/{column}/original": 1}}
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [("SSN", "999-22-2222"), ("BIRTHDATE", "2000-01-20"), ("FIRST", "Ayer")],
+    ids=["fpe-of-its-kind", "date-of-its-kind", "a-name-that-is-a-town"],
+)
+def test_a_value_that_a_column_may_hold_is_not_found(
+    tmp_path: Path, column: str, value: str
+) -> None:
+    assert _people(tmp_path, **{column: value}) == {}
+
+
+def test_an_empty_text_where_the_source_is_empty_is_found_in_parquet(tmp_path: Path) -> None:
+    source = {"visits": [{"PATIENT": "p-one", "NOTE": ""}, {"PATIENT": "p-two", "NOTE": "b"}]}
+    kept = {"visits": [{"PATIENT": "m-one", "NOTE": None}, {"PATIENT": "m-two", "NOTE": "b"}]}
+    changed = {"visits": [{"PATIENT": "m-one", "NOTE": ""}, {"PATIENT": "m-two", "NOTE": "b"}]}
+    assert judged(tmp_path / "null", source=source, output=kept) == {}
+    found = judged(tmp_path / "text", source=source, output=changed)
+    assert found == {"i1": {"visits/NOTE/changed": 1}}
+
+
+def test_a_kept_column_that_is_gone_is_a_change_also_where_it_was_empty() -> None:
+    rules = {"note": i1_leaks.Rule("passthrough")}
+    assert i1_leaks.changed_cells("t", rules, [{"note": None}], [{}]) == ["t/note/0"]
+
+
 # --- the reported counts ----------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("rows", [0, 3, "2", None, True], ids=repr)
+COUNTED = {"patients": 2, "visits": 2}
+
+
+@pytest.mark.parametrize("rows", [0, 3, "2", True], ids=repr)
 def test_a_row_count_that_is_not_the_file_s_is_found(rows: object) -> None:
-    check = _outputs.reported_rows(envelope(visits=rows), {"patients": 2, "visits": 2})
-    assert check["found"] == {"visits/-/reported-rows": 1}
+    in_result = _outputs.reported_rows(envelope(visits=rows), COUNTED)
+    assert in_result["found"] == {"visits/-/reported-rows": 1}
+    in_summary = _outputs.reported_rows(envelope({"visits": rows}), COUNTED)
+    assert in_summary["found"] == {"visits/-/reported-summary": 1}
+
+
+@pytest.mark.parametrize(
+    "said", [envelope(visits=None), envelope({"visits": None})], ids=["result", "summary"]
+)
+def test_the_null_of_an_uncounted_stream_passes(said: dict[str, Any]) -> None:
+    assert _outputs.reported_rows(said, COUNTED)["found"] == {}
 
 
 def test_a_result_that_reports_no_count_is_not_a_pass() -> None:
@@ -391,6 +488,11 @@ def test_generated_tables_are_judged_against_the_pipeline(
     assert _generated(tmp_path, parents, rows) == expected
 
 
+def test_a_blank_generated_key_is_missing(tmp_path: Path) -> None:
+    found = _generated(tmp_path, ["   ", "m-two"], [("   ", ONE), ("m-two", TWO)])
+    assert found == {"i2": {"patients/Id/parent-key": 1, "visits/PATIENT/empty": 1}}
+
+
 # --- in the harness ---------------------------------------------------------------------------
 
 
@@ -412,8 +514,9 @@ def test_the_record_says_what_each_check_read(node: Path) -> None:
         ({"records_say_key": True}, {"output-i1-text", "output-i1-text-burst"}),
         ({"rows_out": 0}, {"output-i4-reported"}),
         ({"burst_rows_out": 0}, {"output-i4-reported-burst"}),
+        ({"summary_rows": 0}, {"output-i4-reported", "output-i4-reported-burst"}),
     ],
-    ids=["cells", "records", "burst-record", "key", "rows", "burst-rows"],
+    ids=["cells", "records", "burst-record", "key", "rows", "burst-rows", "summary-rows"],
 )
 def test_a_job_whose_output_is_wrong_fails(
     node: Path, plan: dict[str, Any], checks: set[str]

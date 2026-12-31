@@ -131,7 +131,9 @@ tables += plan.get("more_tables", [])
 result = {{"status": "succeeded" if rc == 0 else "failed",
            "exit_code": plan.get("exit_code", rc), "route": route,
            "tables": tables, "invocation_id": invocation}}
+summary = [{{"name": "patients", "rows": plan.get("summary_rows", 1)}}]
 doc = {{"output_dir": plan.get("output_dir", str(out)), "result": result, "note": plan.get("note")}}
+doc["tables"] = summary
 store.mkdir(parents=True, exist_ok=True)
 kinds = plan.get("records", ["evidence", "run-result"])
 for at, kind in enumerate(kinds):
