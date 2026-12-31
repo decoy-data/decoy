@@ -106,8 +106,10 @@ def test_csv_scaffold_writes_snapshot_and_config_that_run_from_the_parent(
     (table,) = cfg["tables"]
     assert table["row_count"] == 120
     assert [c["name"] for c in table["generate_columns"]] == ["age", "score"]
-    assert {c["type"] for c in table["generate_columns"]} == {"statistical"}
-    assert {c["snapshot_file"] for c in table["generate_columns"]} == {"people.snapshot.json"}
+    columns = {c["name"]: c for c in table["generate_columns"]}
+    assert columns["score"] == {"name": "score", "type": "constant", "value": "REDACTED"}
+    assert columns["age"]["type"] == "statistical"
+    assert columns["age"]["snapshot_file"] == "people.snapshot.json"
     (target,) = cfg["targets"].values()
     assert target["path"] == "people.synthetic.csv"
 
@@ -294,24 +296,23 @@ def test_yes_overwrites_both_files(tmp_path: Path) -> None:
     assert yaml.safe_load((tmp_path / "p.yaml").read_bytes())["tables"]
 
 
-def test_a_sensitive_categorical_column_fails_validation_and_writes_nothing(tmp_path: Path) -> None:
+def test_a_sensitive_categorical_column_is_written_as_a_placeholder(tmp_path: Path) -> None:
     pd.DataFrame(
         {
             "email": ["ann@example.com", "bo@example.com", "cy@example.com"] * 14,
             "age": list(range(42)),
         }
     ).to_csv(tmp_path / "people.csv", index=False)
-    before = _listing(tmp_path)
 
     res = _scaffold(tmp_path)
 
-    assert res.exit_code == EXIT_INPUT, res.output
-    text = _flat(res.output)
-    assert "does not validate" in text and "Statistical snapshot values redacted" in text
+    assert res.exit_code == 0, res.output
+    columns = yaml.safe_load((tmp_path / "p.yaml").read_bytes())["tables"][0]["generate_columns"]
+    assert columns[0] == {"name": "email", "type": "constant", "value": "REDACTED"}
     assert "ann@example.com" not in res.output
-    hint_text = text.split("hint:", 1)[1]  # the gate's own finding may name the flag
-    assert "generator type" in hint_text and "--include-values" not in hint_text
-    assert _listing(tmp_path) == before
+    assert "--include-values" not in res.output
+    for name in ("p.yaml", "people.snapshot.json"):
+        assert b"ann@example.com" not in (tmp_path / name).read_bytes()
 
 
 def test_a_sync_failure_is_reported_as_written_and_removes_nothing(

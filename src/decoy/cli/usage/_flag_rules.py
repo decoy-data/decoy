@@ -18,7 +18,7 @@ nothing the user typed. `code` is the reason code of the `--json` document.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol
@@ -212,10 +212,10 @@ FLAG_RULES: tuple[FlagRule, ...] = (
         ],
         INIT_PRESET_SCAN_FLAG,
     ),
-    # `--preset generate` fits a CSV, so it takes the header declaration.
-    *(
-        FlagRule("init", "exclusive", ("--preset", flag), INIT_PRESET_SCAN_FLAG, but="generate")
-        for flag in ("--has-header", "--no-header")
+    # A preset reads the column names of a CSV, so it takes `--has-header`; `generate` fits the
+    # file and refuses `--no-header` with its own text.
+    FlagRule(
+        "init", "exclusive", ("--preset", "--no-header"), INIT_PRESET_SCAN_FLAG, but="generate"
     ),
     *_exclusive("scan diff", "--latest", ["old", "new"], SCAN_DIFF_LATEST),
     FlagRule("show", "requires", ("--yaml", "kind=template"), SHOW_YAML_TEMPLATE),
@@ -306,6 +306,19 @@ class FlagRuleRefusal(TypedBadParameter):
             lambda: _templates()[rule.kind](first, second),
             ctx=ctx,
         )
+
+
+def check_preset_reads_header(
+    preset: str | None, masking: Collection[str], has_header: bool | None, names_a_file: bool
+) -> None:
+    """Refuse `--preset` with `--has-header` where no file's row 1 is read: a preset other than
+    `generate` and the `masking` ones, or one with no data file. The table cannot know that."""
+    if not has_header or preset in (None, "generate"):
+        return
+    if preset in masking and names_a_file:
+        return
+    rule = FlagRule("init", "exclusive", ("--preset", "--has-header"), INIT_PRESET_SCAN_FLAG)
+    raise FlagRuleRefusal(rule, tuple(operands.owned(flag) for flag in rule.flags))
 
 
 class NameOrFilesRefusal(TypedBadParameter):

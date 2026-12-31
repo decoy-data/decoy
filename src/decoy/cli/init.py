@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 import sys
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NoReturn
@@ -29,30 +29,33 @@ from decoy import _mask_secret_guidance, operands
 from decoy._atomic import ATOMIC_TARGET_EXISTS, AtomicWriteError
 from decoy._atomic_batch import LocalTarget
 from decoy._safe_messages import text_of
-from decoy.cli._sources import csv_file_source
 from decoy.cli.completers import init_presets
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
-from decoy.cli.io import explicit_project, run_reference, shown_path
+from decoy.cli.io import LayoutWarning, explicit_project, run_reference, shown_path
 from decoy.cli.lang import decoy_scaffold
 from decoy.cli.project import (
     OUTPUT_EXISTS,
-    SOURCE_SUFFIXES,
     Placement,
     PresetTemplateError,
-    ScaffoldError,
     ScaffoldKind,
     ScanOptions,
     UnsupportedSourceError,
     build_scaffold,
     check_destination,
+    check_header_flag,
     check_token_count,
     classify_tokens,
+    columns_from_file,
     confirm_overwrites,
+    extra_sources,
     file_to_fit,
     guard_init_outputs,
     init_text,
+    own_decoy,
+    own_yaml,
     placed_members,
     prepare,
+    print_warnings,
     protected_inputs,
     publish_init_files,
     refuse,
@@ -61,8 +64,10 @@ from decoy.cli.project import (
     report_scaffold,
     resolve_destination,
     scaffold_kind,
+    source_descriptor,
     source_text,
     target_text,
+    warning_records,
     yaml_quote,
 )
 from decoy.cli.scan import InputFormat
@@ -138,11 +143,12 @@ _PATHED_PRESETS: tuple[str, ...] = ("minimal", "hipaa", "pci", "gdpr")
 @dataclass(frozen=True)
 class _Rendered:
     """A preset ready to write: its YAML (for rule counts and input checks), the text to write
-    in the chosen kind, and whether its config is keyed."""
+    in the chosen kind, whether its config is keyed, and what to warn about."""
 
     yaml: str
     text: str
     keyed: bool
+    warnings: tuple[LayoutWarning, ...]
 
 
 def _render_preset(
@@ -152,6 +158,7 @@ def _render_preset(
     output_path: str | None,
     kind: ScaffoldKind,
     filename: str | None = None,
+    read: tuple[Path | None, bool | None, Sequence[Path]] = (None, None, ()),
 ) -> _Rendered:
     """The preset as `kind`, with the wizard's paths when it was given them.
 
@@ -167,52 +174,38 @@ def _render_preset(
     config = _print_keyed_hint(state, body, say=False)
     keyed = _mask_secret_guidance.config_is_keyed(config)
     name = filename or f"pipeline.{kind}"
+    source, has_header, sources = read  # the data file the columns come from
+    own, warnings = None, ()
+    if preset in _PATHED_PRESETS and source is not None:
+        own, warnings = columns_from_file(state, config, source, has_header)
+        warnings += extra_sources(sources)
+    if own is not None:
+        keyed = _mask_secret_guidance.config_is_keyed(own)
+        what = "with your file's paths" + ("" if warnings else " and columns")
+        body = own_yaml(state, preset, own, keyed, name, what)
+        text = (
+            body
+            if kind == "yaml"
+            else own_decoy(state, preset, own, keyed, name, what, decoy_scaffold)
+        )
+        return _Rendered(body, text, keyed, warnings)
     if kind == "yaml":
-        return _Rendered(body, _mask_secret_guidance.preset_with_filename(body, kind, name), keyed)
+        text = _mask_secret_guidance.preset_with_filename(body, kind, name)
+        return _Rendered(body, text, keyed, warnings)
     template = get_template(preset)
     assert template is not None  # `_render` raised for an unknown preset
-    if not _paths_changed(template.body, preset, input_path, output_path):
+    paths = None
+    if preset in _PATHED_PRESETS and input_path and output_path:
+        paths = (input_path, output_path)
+    if paths is None or paths == (
+        _template_path(template.body, "sources"),
+        _template_path(template.body, "targets"),
+    ):
         text = _mask_secret_guidance.preset_with_filename(template.decoy_body, kind, name)
-        return _Rendered(body, text, keyed)
-    return _Rendered(body, _decoy_from_mapping(state, preset, config, keyed, name), keyed)
-
-
-def _paths_changed(
-    template_body: str, preset: str, input_path: str | None, output_path: str | None
-) -> bool:
-    """True when `_render` put a path into the preset that the bundled template does not have.
-
-    Only the two paths are ever edited, so equal paths mean the same config, however they are
-    quoted in the YAML.
-    """
-    if preset not in _PATHED_PRESETS or not (input_path and output_path):
-        return False
-    return (input_path, output_path) != (
-        _template_path(template_body, "sources"),
-        _template_path(template_body, "targets"),
-    )
-
-
-def _decoy_from_mapping(
-    state: OutputState, preset: str, config: dict[str, Any], keyed: bool, filename: str
-) -> str:
-    """`.decoy` text for a path-adjusted preset, or a fixed-text exit 3 when it cannot be written."""
-    header = [
-        f"# Decoy pipeline from the {preset} preset, with the paths you gave.",
-        "# Written by `decoy init`. The preset's own comments are not kept here:",
-        f"# `{_mask_secret_guidance.show_template_command(preset)}` prints the full text.",
-    ]
-    if keyed:
-        header += ["#", *_mask_secret_guidance.decoy_comment(filename).splitlines()]
-    failed: ScaffoldError | None = None
-    text = ""
-    try:
-        text = decoy_scaffold(config, {}, header=header)
-    except ScaffoldError as exc:
-        failed = exc
-    if failed is not None:
-        refuse(state, text_of(failed), exit_code=EXIT_RUNTIME)
-    return text
+        return _Rendered(body, text, keyed, warnings)
+    what = "with the paths you gave"
+    text = own_decoy(state, preset, config, keyed, name, what, decoy_scaffold)
+    return _Rendered(body, text, keyed, warnings)
 
 
 def _render(preset: str, input_path: str | None, output_path: str | None) -> str:
@@ -317,21 +310,11 @@ def _prints_as_a_name(name: str) -> bool:
 
 
 def _scaffold_source(input_file: Path) -> dict[str, Any]:
-    """The source descriptor the scaffold declares for `input_file`, from its suffix.
-
-    The one suffix rule for the preset path: `.parquet` and `.pq` are
-    parquet, `.tsv` is csv with a tab delimiter, anything else is csv with the default dialect.
-    Raises ValueError for a suffix the scaffolder does not support.
-    """
-    suffix = input_file.suffix.lower()
-    path = str(input_file)
-    kind = SOURCE_SUFFIXES.get(suffix)
-    if kind is None:
+    """`source_descriptor`, raising ValueError for a suffix the scaffolder does not support."""
+    descriptor = source_descriptor(input_file)
+    if descriptor is None:
         raise UnsupportedSourceError(init_text.unsupported_extension())
-    file_format, delimiter = kind
-    if file_format == "parquet":
-        return {"type": "file", "format": "parquet", "path": path}
-    return csv_file_source(path, **({"delimiter": delimiter} if delimiter else {}))
+    return descriptor
 
 
 def _init(
@@ -371,11 +354,11 @@ def _init(
     preset: str = typer.Option(
         None,
         "--preset",
-        help="Skip the preset prompt and use this template directly. Not with a scan flag (exit 2); `generate` with one CSV file takes --has-header.",
+        help="Skip the preset prompt and use this template directly. A masking preset takes its columns from a Parquet file, or from a CSV or TSV with --has-header; else it writes its own. A fixed-width file goes through the scan instead: --layout and no --preset. No other scan flag (exit 2).",
         autocompletion=init_presets,
     ),
     has_header: bool | None = header_option(
-        "Required for every CSV: does row 1 hold the column names? (as `decoy scan`)"
+        "Does row 1 of a CSV hold the names? Scan and generate require it; masking presets use it."
     ),
     column_names: str | None = typer.Option(
         None,
@@ -429,12 +412,12 @@ def _init(
     options = ScanOptions(
         has_header, column_names, fmt.value if fmt else None, layout, rows, detectors, ner_model
     )
+    check_header_flag(preset, _PATHED_PRESETS, has_header, given, source)
     scanned = classify_tokens(state, given, source, preset, options)  # before placement
     check_token_count(given, source, preset)
     kind, kind_refusal = scaffold_kind(out, yaml_)  # decided once, before any read
     many = len(given) > 1 or scanned
-    # The classified source is admitted by `_source_check` inside placement; the explicit extra
-    # files are admitted here, before placement derives a name or path from any of them.
+    # `_source_check` admits the classified source; the extra files are admitted before placement.
     refuse_unusable_sources(state, [source, *(given[1:] if many else [])])
     # Placement is settled before anything is read, asked or written. Several files, an explicit
     # --format or a fixed-width suffix make the tokens inputs, never names; the name comes from file 1.
@@ -518,7 +501,8 @@ def _init(
         raise typer.Exit(code=EXIT_INPUT)
 
     if destination.is_stdout:
-        _template_to_stdout(state, preset, kind)
+        given = _preset_paths(state, input_file, destination)
+        _template_to_stdout(state, preset, kind, given, (input_file, has_header, sources))
         return
 
     replace = confirm_overwrites(
@@ -531,32 +515,33 @@ def _init(
     # A source named with a template: its paths go into the pathed presets.
     given_in, given_out = _preset_paths(state, input_file, destination)
 
-    if state.mode is OutputMode.json:
-        # Non-interactive: produce a scaffold with the chosen (or default) preset.
-        chosen = preset or "minimal"
-        rendered = _render_preset(state, chosen, given_in, given_out, kind, next_ref)
+    # --json, --quiet, or a preset with its file and --yes: nothing to ask.
+    if state.mode is not OutputMode.default or (yes and preset and input_file is not None):
+        chosen = preset or "minimal"  # `--json` with no preset takes the default one
+        read = (input_file, has_header, sources)
+        rendered = _render_preset(state, chosen, given_in, given_out, kind, next_ref, read)
         inputs = protected_inputs(out, sources, layout, _yaml_sources(rendered.yaml))
         prepare(state, destination)
         _write_yaml(state, out, rendered.text, inputs, replace=replace)
-        emit_json(
-            state,
-            {
-                "command": "init",
-                "status": "ok",
-                "out": str(out),
-                "preset": chosen,
-                "rule_count": _rule_count(rendered.yaml),
-                **placed_members(destination),
-            },
-        )
-        return
-
-    if state.mode is OutputMode.quiet:
-        chosen = preset or "minimal"
-        rendered = _render_preset(state, chosen, given_in, given_out, kind, next_ref)
-        inputs = protected_inputs(out, sources, layout, _yaml_sources(rendered.yaml))
-        prepare(state, destination)
-        _write_yaml(state, out, rendered.text, inputs, replace=replace)
+        if state.mode is OutputMode.json:
+            emit_json(
+                state,
+                {
+                    "command": "init",
+                    "status": "ok",
+                    "out": str(out),
+                    "preset": chosen,
+                    "rule_count": _rule_count(rendered.yaml),
+                    **(
+                        {"warnings": warning_records(warned)}
+                        if (warned := rendered.warnings)
+                        else {}
+                    ),
+                    **placed_members(destination),
+                },
+            )
+        elif state.mode is not OutputMode.quiet:
+            _say_written(state, chosen, shown, next_ref, rendered)
         return
 
     # Interactive Q&A.
@@ -603,7 +588,8 @@ def _init(
             # then reads it from its own folder, so that is the file to protect.
             kept = input_file is None and typed_in == template_in
             input_path = typed_in if kept else source_text(Path(typed_in), destination)
-            rendered = _render_preset(state, chosen, input_path, output_path, kind, next_ref)
+            read = (None if kept else Path(typed_in), has_header, sources)
+            rendered = _render_preset(state, chosen, input_path, output_path, kind, next_ref, read)
             typed = [] if kept else [Path(typed_in)]
             inputs = protected_inputs(out, [*sources, *typed], layout, _yaml_sources(rendered.yaml))
         else:
@@ -617,7 +603,14 @@ def _init(
     _write_yaml(state, out, rendered.text, inputs, replace=replace)
 
     state.console.print()
-    state.console.print(success("OK"), "wrote", code(shown), "(preset:", code(chosen) + ")")
+    _say_written(state, chosen, shown, next_ref, rendered)
+
+
+def _say_written(
+    state: OutputState, preset: str, shown: str, next_ref: str, rendered: _Rendered
+) -> None:
+    state.console.print(success("OK"), "wrote", code(shown), "(preset:", code(preset) + ")")
+    print_warnings(state, rendered.warnings)
     state.console.print(
         hint("Next:"), code(_mask_secret_guidance.validate_command(next_ref)), soft_wrap=True
     )
@@ -697,18 +690,25 @@ def _refuse_overwrite(state: OutputState) -> NoReturn:
     raise typer.Exit(code=EXIT_INPUT)
 
 
-def _template_to_stdout(state: OutputState, preset: str | None, kind: ScaffoldKind) -> None:
+def _template_to_stdout(
+    state: OutputState,
+    preset: str | None,
+    kind: ScaffoldKind,
+    paths: tuple[str | None, str | None],
+    read: tuple[Path | None, bool | None, Sequence[Path]],
+) -> None:
     """`-o -` with a template: the text alone on stdout, every other line on stderr.
 
     No wizard: its prompts would land on stdout beside the text. `--json` also wants stdout;
     the flag table refuses that pair from argv before this runs.
     """
     chosen = preset or "minimal"
-    rendered = _render_preset(state, chosen, None, None, kind)
+    rendered = _render_preset(state, chosen, *paths, kind, read=read)
     sys.stdout.write(rendered.text)
     sys.stdout.flush()
     if state.mode is not OutputMode.quiet:
         state.err_console.print(success("OK"), "printed preset", code(chosen))
+        print_warnings(state, rendered.warnings)
         _say_keyed(state, rendered.keyed, to_stderr=True)
 
 
