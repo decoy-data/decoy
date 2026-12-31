@@ -32,7 +32,7 @@ posix_only = pytest.mark.skipif(sys.platform == "win32", reason="symlinks need P
 SOURCE = "card,email\n4111111111111111,a@example.com\n4222222222222,b@example.com\n"
 
 
-def _pipeline(columns: list[dict], target: str, secret: str) -> str:
+def _pipeline(columns: list[dict], target: Path, secret: str) -> str:
     return yaml.safe_dump(
         {
             "version": 2,
@@ -41,7 +41,7 @@ def _pipeline(columns: list[dict], target: str, secret: str) -> str:
                 "a": {"type": "file", "path": "in.csv", "format": "csv", "has_header": True}
             },
             "tables": [{"name": "a", "columns": columns}],
-            "targets": {"a": {"type": "file", "format": "csv", "path": target}},
+            "targets": {"a": {"type": "file", "format": "csv", "path": str(target)}},
         }
     )
 
@@ -63,8 +63,8 @@ def _build(folder: Path, secret: str) -> None:
         {"name": "card", "strategy": "passthrough"},
         {"name": "email", "strategy": "tokenize", "namespace": "e"},
     ]
-    (folder / "p.yaml").write_text(_pipeline(mask, "masked.csv", secret), encoding="utf-8")
-    (folder / "t.yaml").write_text(_pipeline(token, "tok.csv", secret), encoding="utf-8")
+    (folder / "p.yaml").write_text(_pipeline(mask, folder / "masked.csv", secret), encoding="utf-8")
+    (folder / "t.yaml").write_text(_pipeline(token, folder / "tok.csv", secret), encoding="utf-8")
     (folder / "policy.yaml").write_text("mode: report\n", encoding="utf-8")
     (folder / "old.csv").write_text("kept\n", encoding="utf-8")
     _ok("run", "p.yaml", "--vault", "v.bin", "--evidence-out", "ev.json")
@@ -75,9 +75,13 @@ def _build(folder: Path, secret: str) -> None:
 
 
 @pytest.fixture(scope="module")
-def built(tmp_path_factory) -> Path:
-    """The runs of `_build`, done once. No test works in this folder: see `work`."""
-    folder = tmp_path_factory.mktemp("built")
+def built(tmp_path_factory) -> tuple[Path, Path]:
+    """The runs of `_build`, done once: (the folder tests work in, an untouched copy of it).
+
+    The evidence manifest and the library record name files by absolute path, so every test has to
+    work in the folder the runs ran in. `work` puts it back from the copy before each test.
+    """
+    folder, pristine = tmp_path_factory.mktemp("work"), tmp_path_factory.mktemp("pristine")
     with pytest.MonkeyPatch.context() as patch:
         # What `tests/conftest.py` does for each test, which a module fixture runs before.
         waive_companion_requirement(patch)
@@ -86,19 +90,20 @@ def built(tmp_path_factory) -> Path:
         patch.chdir(folder)
         patch.setenv(TEST_MASK_SECRET_ENV, TEST_MASK_SECRET)
         _build(folder, TEST_MASK_SECRET_REF)
-    # A copy that named the built folder would read and write there.
-    assert not [n for n, data in _tree(folder).items() if str(folder).encode() in data]
-    return folder
+    shutil.copytree(folder, pristine, dirs_exist_ok=True)
+    return folder, pristine
 
 
 @pytest.fixture
-def work(built: Path, tmp_path: Path, monkeypatch, mask_secret) -> Iterator[Path]:
-    """A test's own copy of the built folder, as the current folder."""
-    before = _tree(built)
-    shutil.copytree(built, tmp_path, dirs_exist_ok=True)
-    monkeypatch.chdir(tmp_path)
-    yield tmp_path
-    assert _tree(built) == before, "a test reached the shared folder"
+def work(built: tuple[Path, Path], monkeypatch, mask_secret) -> Iterator[Path]:
+    """The built folder, fresh for this test, as the current folder."""
+    folder, pristine = built
+    before = _tree(pristine)
+    shutil.rmtree(folder)
+    shutil.copytree(pristine, folder)
+    monkeypatch.chdir(folder)
+    yield folder
+    assert _tree(pristine) == before, "a test reached the untouched copy"
 
 
 def _tree(root: Path) -> dict[str, bytes]:
