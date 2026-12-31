@@ -46,9 +46,12 @@ def _plain_regular(info: os.stat_result) -> bool:
     return stat.S_ISREG(info.st_mode) and not reparse
 
 
-def _open_checked(path: Path) -> tuple[int, os.stat_result] | None:
-    """A descriptor of the plain regular file at `path` and what it reported; None when nothing
-    is there, `UnsafeFileError` for anything else."""
+def read_small_file(path: Path, max_bytes: int) -> SmallFile | None:
+    """The first `max_bytes` of the regular file at `path`; None when nothing is there.
+
+    Raises `UnsafeFileError` for a symlink, reparse point, FIFO, device, directory, a file that
+    changed between the check and the open, or one that cannot be read.
+    """
     try:
         before = os.lstat(path)
     except (FileNotFoundError, NotADirectoryError):
@@ -66,26 +69,13 @@ def _open_checked(path: Path) -> tuple[int, os.stat_result] | None:
     )
     try:
         fd = os.open(path, flags)
-        info = os.fstat(fd)
     except OSError as exc:
         raise UnsafeFileError from exc
-    if (info.st_dev, info.st_ino) != (before.st_dev, before.st_ino) or not _plain_regular(info):
-        os.close(fd)
-        raise UnsafeFileError
-    return fd, info
-
-
-def read_small_file(path: Path, max_bytes: int) -> SmallFile | None:
-    """The first `max_bytes` of the regular file at `path`; None when nothing is there.
-
-    Raises `UnsafeFileError` for a symlink, reparse point, FIFO, device, directory, a file that
-    changed between the check and the open, or one that cannot be read.
-    """
-    opened = _open_checked(path)
-    if opened is None:
-        return None
-    fd, info = opened
     try:
+        info = os.fstat(fd)
+        same = (info.st_dev, info.st_ino) == (before.st_dev, before.st_ino)
+        if not (same and _plain_regular(info)):
+            raise UnsafeFileError
         return SmallFile(os.read(fd, max_bytes), info.st_size, info.st_uid)
     except OSError as exc:
         raise UnsafeFileError from exc
@@ -108,15 +98,15 @@ def read_small_bytes(path: Path) -> bytes | None:
 
 def replaceable_export(path: Path) -> bool:
     """A regular file that is empty, or an export that reads back whole: what an export may
-    replace. A file that cannot be read is not."""
+    replace. A file that cannot be read is not. The writer holds an export in memory whole, so
+    the reader does too."""
     from decoy_engine import RecordError
 
     try:
-        opened = _open_checked(path)
-        if opened is None:
+        found = read_small_file(path, os.lstat(path).st_size + 1)
+        if found is None or len(found.data) != found.size:  # it changed while it was read
             return False
-        with os.fdopen(opened[0], "rb") as handle:
-            return opened[1].st_size == 0 or _whole_export(handle)
+        return not found.data or _whole_export(found.data.splitlines(keepends=True))
     except (OSError, UnsafeFileError, RecordError, RecursionError, ValueError):
         return False
 
