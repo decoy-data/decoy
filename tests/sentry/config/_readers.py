@@ -277,8 +277,10 @@ def _own(obj: object, module: str) -> _Seen:
 
 
 @functools.lru_cache(maxsize=None)
-def _defs_by_name(module: str) -> dict[str, tuple[ast.AST, ...]]:
-    """Every function or method defined in the engine, by name, minus the config package.
+def _defs_by_name(module: str) -> dict[str, tuple[frozenset[str], frozenset[str]]]:
+    """(keys and attributes mentioned, names called) of every function or method name defined in
+    the engine, minus the config package. Read from the source once, since every closure asks
+    for the same functions.
 
     The index is engine-wide because a public reader often calls a helper in a sibling package.
     A name defined more than ``MAX_SAME_NAME`` times (``get``, ``run``) is left out: following it
@@ -289,7 +291,11 @@ def _defs_by_name(module: str) -> dict[str, tuple[ast.AST, ...]]:
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 out.setdefault(node.name, []).append(node)
-    return {k: tuple(v) for k, v in out.items() if len(v) <= MAX_SAME_NAME}
+    return {
+        name: tuple(map(frozenset, _node_names(tuple(nodes))))
+        for name, nodes in out.items()
+        if len(nodes) <= MAX_SAME_NAME
+    }
 
 
 def _reach(obj: object, module: str) -> _Seen:
@@ -310,11 +316,10 @@ def _closure(mentions: set[str], calls: set[str], module: str) -> _Seen:
         if name in done or (name.startswith("__") and name.endswith("__")):
             continue  # a dunder name is shared by every class and would reach the whole package
         done.add(name)
-        for node in defs.get(name, ()):
-            mentions |= _mentions(node)
-            fresh = _calls(node)
-            calls |= fresh
-            queue.extend(sorted(fresh - done))
+        said, fresh = defs.get(name, (frozenset(), frozenset()))
+        mentions |= said
+        calls |= fresh
+        queue.extend(sorted(fresh - done))
     return _Seen(mentions, calls)
 
 

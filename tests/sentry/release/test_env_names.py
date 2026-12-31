@@ -34,6 +34,8 @@ import re
 from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[3]
 MAP = ROOT / "docs" / "release" / "frozen-surfaces.md"
 ROW_SURFACE = "Environment variables"
@@ -335,16 +337,22 @@ def names_in(source: str) -> set[str]:
 
 
 # The real tree.
-def test_the_scan_finds_the_known_names() -> None:
-    assert KNOWN <= source_names()
+@pytest.fixture(scope="module")
+def live_names() -> set[str]:
+    """What the real tree reads. Scanned once: it parses all of `src/decoy`."""
+    return source_names()
 
 
-def test_the_scan_finds_every_name() -> None:
-    assert len(source_names()) == EXPECTED_COUNT
+def test_the_scan_finds_the_known_names(live_names: set[str]) -> None:
+    assert KNOWN <= live_names
 
 
-def test_the_real_map_is_clean() -> None:
-    assert findings(MAP.read_text(encoding="utf-8")) == []
+def test_the_scan_finds_every_name(live_names: set[str]) -> None:
+    assert len(live_names) == EXPECTED_COUNT
+
+
+def test_the_real_map_is_clean(live_names: set[str]) -> None:
+    assert findings(MAP.read_text(encoding="utf-8"), live_names) == []
 
 
 def test_the_row_cites_versioning_item_six() -> None:
@@ -353,11 +361,11 @@ def test_the_row_cites_versioning_item_six() -> None:
     assert "versioning.md item 6" in env_row
 
 
-def test_a_dropped_span_is_found() -> None:
+def test_a_dropped_span_is_found(live_names: set[str]) -> None:
     text = MAP.read_text(encoding="utf-8")
-    for name in source_names():
+    for name in live_names:
         seeded = re.sub(rf"`{name}: [a-z]+`;? ?", "", text, count=1)
-        assert f"env name with no tier span: {name}" in findings(seeded), name
+        assert f"env name with no tier span: {name}" in findings(seeded, live_names), name
 
 
 # Seeded findings.

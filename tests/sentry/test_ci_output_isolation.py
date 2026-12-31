@@ -15,6 +15,8 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -178,13 +180,36 @@ def _walk_keys(node, found: set[str]) -> None:
             _walk_keys(v, found)
 
 
+@pytest.fixture(scope="module")
+def put_back(tmp_path_factory) -> Callable[[str], Case]:
+    """The repository of a scenario, as `build` leaves it. Each scenario is built once, and before
+    a test its folder is put back from an untouched copy. The folder stays at one path, because an
+    evidence manifest may name files by absolute path."""
+    built: dict[str, tuple[Path, Path]] = {}
+
+    def fresh(scenario: str) -> Case:
+        if scenario not in built:
+            folder = tmp_path_factory.mktemp(scenario)
+            build(folder, scenario)
+            pristine = tmp_path_factory.mktemp(f"{scenario}-pristine")
+            shutil.copytree(folder, pristine, symlinks=True, dirs_exist_ok=True)
+            built[scenario] = folder, pristine
+        folder, pristine = built[scenario]
+        shutil.rmtree(folder)
+        shutil.copytree(pristine, folder, symlinks=True)
+        assert _snapshot(folder) == _snapshot(pristine), "an earlier test's files are still there"
+        return Case(folder / ROOT_MARK)
+
+    return fresh
+
+
 @pytest.mark.parametrize("fmt", FORMATS)
 @pytest.mark.parametrize("scenario", SCENARIOS)
 @pytest.mark.parametrize("surface", ["stdout", "file", "verbose-stdout", "verbose-file"])
 def test_no_canary_or_identifying_substring_reaches_any_byte(
-    tmp_path: Path, scenario: str, fmt: str, surface: str
+    put_back: Callable[[str], Case], scenario: str, fmt: str, surface: str
 ) -> None:
-    case = build(tmp_path, scenario)
+    case = put_back(scenario)
     args = ["--format", fmt]
     if surface.startswith("verbose"):
         args.append("--verbose")
@@ -213,7 +238,7 @@ def test_no_canary_or_identifying_substring_reaches_any_byte(
         artifacts[f"file:{rel}"] = (case.repo / rel).read_bytes().decode("utf-8", "replace")
 
     for where, text in artifacts.items():
-        for needle in _needles(tmp_path):
+        for needle in _needles(case.repo.parent):  # the temp root the repository stands in
             assert needle not in text, (
                 f"{needle!r} leaked into {where} ({scenario}/{fmt}/{surface})"
             )
