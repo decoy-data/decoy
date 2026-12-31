@@ -99,8 +99,7 @@ per column, one column at a time:
 
 | Fault in the output | What the report shows |
 |---|---|
-| Dates moved to other months | Nothing, when dates are compared as text of equal length |
-| Names or notes replaced by other text of similar length, in a column with more than 30 distinct values | A high score |
+| Text replaced by other text of the same mean length, when both columns are free text | No change in the primary value score |
 | A link between two columns broken | Nothing, unless you name the pair with `--joint` |
 | A change in the share of blanks of 10 points or less | A slightly lower score and no warning |
 

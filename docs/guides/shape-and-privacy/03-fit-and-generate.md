@@ -68,7 +68,7 @@ flag you can still generate the columns that are not withheld.
 | `--joint a,b` | Also record how two columns go together. Repeatable. Needed for `condition_on`. |
 | `--joint-max-cells N` | Keep up to N combinations of each `--joint` pair (default 25, at most 1000). Needs `--joint`. Without `--include-values`, a cap above 25 works only when both columns are plain categories. See [Using `condition_on`](#using-condition_on). |
 | `--rows N` | Fit on at most N rows. See [Large files](#large-files-the-row-limit). Not allowed with `--epsilon`. |
-| `--numeric-bins N` | Bins for each number column, a whole number from 2 to 1000. Works for the plain fit and for `--epsilon`. A DP fit uses N as the bin count. A default plain fit can merge bins to meet the ten-row floor. A raw fit can retain bins with fewer than ten rows. A column that keeps stored values or a quantile grid gets one bin. |
+| `--numeric-bins N` | Bins for each number column, a whole number from 2 to 1000. Works for the plain fit and for `--epsilon`. A DP fit uses N as the bin count. |
 | `--include-values` | Keep the real values of columns the profiler flags as sensitive. The file then holds real data. Not allowed with `--epsilon`. |
 | `--preserve-date COL=YYYY-MM-DD` | Count one date of a date column exactly and keep it out of that column's range and year bins. Repeatable, also for several dates of one column. Needs `--include-values` and a column named in `--parse-dates`. Not allowed with `--epsilon`. See [Placeholder dates](#placeholder-dates). |
 
@@ -151,7 +151,12 @@ decoy fit customers.csv --has-header --rows 100000 -o sampled.snapshot.json
 
 Every column also records its null count, non-null count and distinct count. The `fit` summary adds `, N% null` after the kind of each column that has nulls, and `fit --json` carries a `null_rates` map (column to null share). Generation keeps the source null rate unless the column sets `null_probability`.
 
-**The snapshot can still be sensitive.** The values of a column that `fit` treats as sensitive are withheld: the snapshot carries `value_policy: flagged-redacted/v2` and lists those columns under `redacted_columns`, and `fit` prints their names, never their values. A column it does not treat as sensitive keeps the common part of its values. For a category column that looks like this:
+**The snapshot can still be sensitive.** A default fit withholds sensitive cell
+values: the snapshot carries `value_policy: flagged-redacted/v2` and lists those
+columns under `redacted_columns`, and `fit` prints their names, never their
+values. Other text categories retain only eligible labels, up to the cap. With
+`--include-values`, the snapshot has the raw value policy and can contain
+sensitive cell values. A category column looks like this:
 
 ```json
 "state": {
@@ -359,7 +364,7 @@ expected here: the pipeline does not generate `email` or `is_active`.
 ## Using `condition_on`
 
 `condition_on` makes one category column depend on another, so real
-combinations carry over and impossible ones do not appear.
+fitted combinations carry over.
 
 1. Fit the pair: `decoy fit customers.csv --has-header --joint state,tier`.
 2. Declare the parent column first, then put `condition_on: state` on the child.
@@ -408,25 +413,26 @@ Measured on made-up columns:
 | A number column with a few fixed values (prices, ratings) | The same values come out, in about the same shares. | Nothing. |
 | A number column whose values are nearly all different (amounts, ids) | Withheld: values spread evenly over a coarse range. | `--include-values` if the file may hold real data. Otherwise generate it another way. |
 | A column with blanks | The share of blanks is kept. | See [blanks](#blanks). |
-| A date column | Only the year mix is kept in the output. A column with 66% of its dates in January came out with 8%. A raw date summary stores date bounds and year counts, plus exact counts for declared placeholder dates. A default fit can merge sparse years into ranges. | Generate dates another way if month or weekday matters. |
-| Codes with leading zeros (zip, account numbers) | The generator can draw digits of the fitted length. A generated code can match a real ZIP or account number by chance. With `--include-values` and few different codes, the real codes come out, zeros and all. | Generate these with `faker` or a format rule when real codes may not leave. |
+| A date column | Ordinary dates are drawn from fitted year bins within the stored bounds. Declared placeholder dates can recur at their fitted rates. A column with 66% of its dates in January came out with 8%. | Generate dates another way if month or weekday matters. |
+| Codes with leading zeros (zip, account numbers) | The generator can draw digits of the fitted length. A generated code can match a real ZIP or account number by chance. | If no real code may appear, generate from a reserved test range disjoint from the real codes. |
 | A text category held by fewer than 10 rows | Without `--include-values`, folded into `other_count`, so it is not stored and not generated. | Use `--include-values` only if you must keep it. |
 | Short free text | Stored as length only. Generated text is filler. | Generate the column another way if you need real-looking text. |
 
 ## What this method cannot do
 
-- **Fine numeric detail.** A number is drawn between stored percentiles, not
-  copied from the source.
-- **Date patterns.** The year mix is kept. Month, weekday and time-of-day
-  patterns are not.
-- **Free text content.** Only length is kept.
+- **Fine numeric detail.** Generation can repeat stored numeric values,
+  interpolate between quantiles, or draw within histogram bins.
+- **Date patterns.** Ordinary dates are drawn from fitted year bins within the
+  stored bounds. Month, weekday and time-of-day patterns are not copied.
+- **Free text content.** A free-text column summary keeps length and format. A
+  raw joint key can contain the original text.
 - **Links between columns** unless you fit the pair with `--joint` and use
   `condition_on`.
 - **Rare text categories** beyond the top 20 are lumped into "other", as are those held by fewer than 10 rows without `--include-values`.
 - **Table relationships.** To reproduce the distribution of children per parent,
   fit the child-side key with `--fanout COLUMN`, then use `distribution: fitted` on
-  the generated reference column. The fit stores counts, without the original key
-  values.
+  the generated reference column. The fan-out summary stores counts. The
+  key column's ordinary statistics still follow the snapshot's value policy.
 - **Uniqueness.** A fitted column repeats values. A `statistical` column takes no
   `unique` option. For distinct values use `unique: true` on a `faker`, `categorical`,
   `reference` or `sequence` column, or `unique_together` for a junction table (see

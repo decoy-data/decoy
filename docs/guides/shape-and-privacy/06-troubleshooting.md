@@ -16,8 +16,8 @@ DP, run `decoy fit` without `--epsilon`.
 
 ### `dp_stack_uncertified` (exit 3)
 
-The platform is right, but the package set is not certified for DP fits. No
-package set is certified today, the signed bundle included: see "Current state" on
+The platform is right, but the package set is not certified for DP fits.
+This CLI build has no certified install for DP fitting, including its signed bundle. See
 [page 4](04-differential-privacy.md#before-you-start-the-certified-environment).
 You cannot fix it by a reinstall.
 
@@ -198,7 +198,7 @@ An unrecognized key is ignored silently. Check the key names on
 
 | Artifact | Sensitivity |
 |---|---|
-| Plain snapshot (`*.snapshot.json`) | Sensitive columns are withheld unless you passed `--include-values`, which makes the file as sensitive as the source. Other category columns hold real values and exact counts, and other number columns hold percentiles of real values. |
+| Plain snapshot (`*.snapshot.json`) | A default fit withholds sensitive cell values. It can still hold real labels and statistics of other columns. With `--include-values` it has the raw value policy: treat it as sensitive as the source. |
 | DP snapshot | Can contain actual category labels whose noisy counts cleared the release threshold, even rare ones. The privacy claim requires a genuine release from a trusted producer and applies to its stated row-level budget. Columns you omitted are not in it. |
 | Fidelity report JSON | Scores and counts only. No data values. |
 | Masked output | Protected by the strategies you chose. No formal guarantee. |

@@ -36,7 +36,7 @@ Two settings control it:
 | Each category column's value counts | `condition_on` and `--joint` |
 | True/false columns | Date columns |
 | The row count | Free-text columns |
-| Rows generated only from a verified DP snapshot | Masked output, plain snapshots |
+| Rows generated solely from a genuine DP release from a trusted producer | Masked output, plain snapshots |
 
 The budget does not protect relationships between columns, and none are kept.
 
@@ -45,8 +45,8 @@ The budget does not protect relationships between columns, and none are kept.
 A DP fit only runs on a software setup that the guarantee was tested against:
 Linux on x86-64, the CPython the signed bundle ships, and an exact set of
 package versions. You do not build this environment yourself, and a normal
-`pip install decoy-cli` is never certified. No install is certified today (see
-"Current state" below). On a setup that is not certified the fit refuses:
+`pip install decoy-cli` is never certified. This CLI build has no certified install for DP fitting, including its signed bundle.
+On a setup that is not certified the fit refuses:
 
 ```text
 error: DP fit is not available on this install: it runs only on a certified platform and package set.
@@ -62,11 +62,10 @@ engine's code (`dp_stack_uncertified` or `dp_platform_uncertified`) prints under
 
 That is exit code 3.
 
-Current state: the pinned engine has no certified row for this command-line
-build yet. Until the release stamps that row, `decoy fit --epsilon` refuses on every install, the signed bundle
-included: with `dp_stack_uncertified` on Linux x86-64 with glibc and CPython,
-and with `dp_platform_uncertified` on any other platform. The steps below show
-what a certified install will do.
+Current state: This CLI build has no certified install for DP fitting, including its signed bundle.
+`decoy fit --epsilon` refuses with `dp_stack_uncertified` on Linux x86-64 with
+glibc and CPython, and with `dp_platform_uncertified` on any other platform. The
+steps below show what a certified install will do.
 
 Rules for DP fits:
 
@@ -104,8 +103,8 @@ Rules:
 - **Choose the number range yourself**, from general knowledge of the field
   ("order amounts are between 0 and 500"). Do not read the minimum and maximum
   off the data. Values outside the range are clamped to it.
-- Columns you do not declare are an error, unless you pass `--dp-allow-omit`.
-  Then they are left out and listed.
+- Columns you do not declare are an error. With `--dp-allow-omit`, the CLI leaves
+  undeclared columns out and reports how many it omitted.
 - `--joint` and `--parse-dates` cannot be used with `--epsilon`.
 - `--numeric-bins N` sets the number of histogram buckets (default 10).
 
@@ -197,8 +196,8 @@ to its stated row-level budget. Neighbouring datasets differ by one added or
 removed row. Noise and per-column accounting come from OpenDP; the total is
 composed by Google's `dp_accounting`.
 
-The CLI reads CSV cells as text and converts each cell according to its declared
-DP type. The full statement and its limits are in `docs/what-we-cannot-prove.md`
+The CLI converts flag tokens, and the engine decodes number and text cells. The
+full statement and its limits are in `docs/what-we-cannot-prove.md`
 in the `decoy-engine` repo.
 
 The snapshot records how it was made: schema `dps-marginal/v3`, the epsilon

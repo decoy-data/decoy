@@ -92,9 +92,8 @@ on `state`. `amount` is skewed toward small values.
   a column whose values are nearly all different, such as order amounts. To copy
   the shape of such a column you pass `--include-values`, and the snapshot then
   holds real data. See [page 3](03-fit-and-generate.md#step-1-fit-a-snapshot).
-- A date column keeps its mix of years. Months and weekdays are not copied. A raw
-  date summary stores date bounds and year counts, plus exact counts for declared
-  placeholder dates. A default fit can merge sparse years into ranges.
+- Ordinary dates are drawn from fitted year bins within the stored bounds.
+  Declared placeholder dates can recur at their fitted rates.
 - The fidelity report compares one column at a time, and it can give a good
   score to output that is wrong. See
   [page 5](05-reading-fidelity-reports.md#what-the-report-misses).

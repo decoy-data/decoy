@@ -10,7 +10,7 @@ Status: current
 |---|---|---|---|
 | A safe copy of a real file, same rows and joins | Masking: `decoy run` with `columns:` strategies | Yes, it transforms it | Keyed transforms. No formal proof. |
 | Fake data from rules you write | Generation: `decoy run` with `generate_columns:` of type `faker`, `categorical`, `sequence`, and so on | No | Never reads real data. |
-| Fake data shaped like your real data | `decoy fit`, then `type: statistical` columns | Yes, at fit time | None by default. The snapshot withholds the values of columns `fit` treats as sensitive; every other category column keeps its real values. |
+| Fake data shaped like your real data | `decoy fit`, then `type: statistical` columns | Yes, at fit time | None by default. A default fit withholds sensitive cell values. |
 | Fake data shaped like your real data, with a privacy guarantee | `decoy fit --epsilon`, then `type: statistical` columns under `global_settings.dp` | Yes, at fit time | Differential privacy. This CLI has no certified install for DP fitting. |
 | A score for how much shape survived | `decoy report fidelity`, or `decoy run --fidelity` | Reads source and output | A measurement only. |
 
@@ -25,8 +25,7 @@ Status: current
    - If the shape must follow your real data, fit first. Go to
      [page 3](03-fit-and-generate.md).
 3. **Will the snapshot or the output leave a trusted environment**, and do you
-   need a guarantee you can state to an auditor? That is the DP fit. It does not
-   run on any CLI install yet: see "Current state" on
+   need a guarantee you can state to an auditor? That is the DP fit. This CLI build has no certified install for DP fitting, including its signed bundle. See
    [page 4](04-differential-privacy.md).
 
 ## Does masking use differential privacy?
@@ -49,15 +48,16 @@ different ways:
 | Joins between tables | Kept | Not from the fit (see page 3) | No |
 | Single-column shape | Depends on the strategy | Yes, approximately | Yes, with noise |
 | Links between columns | Kept unless a strategy breaks them | Only pairs you fit with `--joint` | No |
-| Dates | Depends on the strategy | Year mix only | Not supported |
+| Dates | Depends on the strategy | Year bins, plus declared placeholder dates | Not supported |
 | Free text | Depends on the strategy | Length only (lorem ipsum filler) | Not supported |
 | Formal privacy guarantee | No | No | Only a release from a certified install |
 
 ## Two things people get wrong
 
-- **A plain snapshot is sensitive.** For category columns that are not flagged
-  sensitive it stores the real values and their exact counts. Flagged columns
-  are withheld unless you pass `--include-values`. Treat it like the source file. See
+- **A plain snapshot is sensitive.** A default fit withholds sensitive cell
+  values. Other text categories retain only eligible labels, up to the cap. With
+  `--include-values`, the snapshot has the raw value policy and can contain
+  sensitive cell values. Treat it like the source file. See
   [page 3](03-fit-and-generate.md#what-is-in-a-snapshot).
 - **A high fidelity score is not a privacy score.** A perfect copy of the
   source scores 1.0 on every metric and protects nobody.
