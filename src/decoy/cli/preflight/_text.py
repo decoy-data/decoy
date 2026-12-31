@@ -127,13 +127,13 @@ def declared_columns_refused(code: str, source: str | None, summary: SafeText) -
 def source_file_refusal(exc: BaseException, source: str | None = None) -> SafeText | None:
     """The line for a read that refused a source file by a `source_file.*` code, else None.
 
-    One rule for `validate` and every scan. `source` names the file when the refusal carries no
-    table."""
+    One rule for `validate` and every scan. `source` is the declared source to name, None for a
+    scan: its table is named after the file that the user typed, which a refusal does not repeat."""
     from decoy_engine import PipelineValidationError
 
     if not isinstance(exc, PipelineValidationError) or not str(exc.code).startswith("source_file."):
         return None
-    return declared_columns_refused(str(exc.code), exc.table or source, failure_text(exc))
+    return declared_columns_refused(str(exc.code), source, failure_text(exc))
 
 
 def target_path_invalid(table: str) -> SafeText:

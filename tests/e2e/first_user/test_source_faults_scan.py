@@ -1,4 +1,4 @@
-"""A source file that cannot be read gets one code, one line and one exit in `run`, `validate`,
+"""A source file that cannot be read gets one code, one sentence and one exit in `validate`,
 `scan` and `init`."""
 
 from __future__ import annotations
@@ -48,8 +48,10 @@ def test_scan_and_init_refuse_a_source_as_validate_does(
     Path(name).write_bytes(data)
     Path("p.yaml").write_text(_PIPELINE.format(name=name))
     exit_code, document = _json("validate", "p.yaml")
-    line = next(m["message"] for m in document["messages"] if m["severity"] == "error")
-    assert (exit_code, line.partition(":")[0]) == (1, code)
+    said = next(m["message"] for m in document["messages"] if m["severity"] == "error")
+    assert (exit_code, said.partition(":")[0]) == (1, code)
+    # The same line without the source name: a scan's table is named after the typed file.
+    line = f"{code}: " + said.partition(" (")[2].removesuffix(")")
 
     exit_code, document = _json("scan", name, "--has-header")
     assert (exit_code, document["code"], document["error"]) == (1, code, line)
