@@ -16,8 +16,6 @@ from tests.e2e.stop_signals._harness import WRITTEN
 from tests.e2e.stop_signals.test_stop_delivery import RESIDENT, _vaulted
 from tests.e2e.stop_signals.test_stop_result import SWAPPED, _holding_import, _two_tables
 
-pytestmark = pytest.mark.serial  # waits on the clock and on other processes
-
 STAGING_EVIDENCE = {
     "target": "decoy.cli.io._delivery:PreVisible.write_attempts",
     "when": "before",
@@ -54,6 +52,7 @@ def test_a_withheld_run_is_findings_and_leaves_no_vault(project, cli, flags, hol
     assert again.wait() == 0, again.out + again.err
 
 
+@pytest.mark.serial  # it waits on the clock
 def test_a_second_signal_ends_a_run_that_only_notifies(project, cli) -> None:
     notifying = {
         "target": "decoy.cli.run._flow:_dispatch_run_notifications",
@@ -272,6 +271,7 @@ def _in_a_worker(
     return subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
 
 
+@pytest.mark.serial  # it waits on the clock
 def test_a_worker_started_with_its_wake_blocked_still_hears_its_parent() -> None:
     done = _in_a_worker(
         "with stop_signals.handled():\n"
@@ -284,6 +284,7 @@ def test_a_worker_started_with_its_wake_blocked_still_hears_its_parent() -> None
     assert (done.returncode, done.stdout) == (143, ""), done.stderr
 
 
+@pytest.mark.serial  # it waits on the clock
 def test_every_stop_queued_before_the_handler_is_read_in_order() -> None:
     done = _in_a_worker(
         "with stop_signals.handled():\n"
@@ -294,6 +295,7 @@ def test_every_stop_queued_before_the_handler_is_read_in_order() -> None:
     assert (done.returncode, done.stdout.split()) == (130, ["2", "0"]), done.stderr
 
 
+@pytest.mark.serial  # it waits on the clock
 def test_the_last_wait_for_a_killed_worker_has_an_end() -> None:
     """A grandchild that holds the worker's output open must not hold the parent."""
     worker = (
@@ -318,6 +320,7 @@ def test_the_last_wait_for_a_killed_worker_has_an_end() -> None:
     assert (done.returncode, done.stdout.strip()) == (143, '{"receipt": 1}'), done.stderr
 
 
+@pytest.mark.serial  # it waits on the clock
 def test_a_stop_during_the_last_pipeline_is_the_outcome_of_run_all(project, cli) -> None:
     running = cli(["run", "--all", "--json"], in_children=[SWAPPED])
     running.held("swapped")
@@ -332,6 +335,7 @@ def test_a_stop_during_the_last_pipeline_is_the_outcome_of_run_all(project, cli)
     assert [p["status"] for p in document["pipelines"]] == ["ok"]
 
 
+@pytest.mark.serial  # it waits on the clock
 def test_the_summary_of_a_stopped_run_all_names_what_was_not_run(project, cli) -> None:
     project.pipeline("q")
     running = cli(["run", "--all"], in_children=[SWAPPED])
@@ -361,6 +365,7 @@ def test_a_stop_while_the_summary_is_built_keeps_the_receipts(project, cli) -> N
     assert (document["status"], document["exit_code"]) == ("cancelled", 143), document
 
 
+@pytest.mark.serial  # it waits on the clock
 def test_a_worker_hears_one_stop_from_its_parent_alone(project, cli) -> None:
     running = cli(["run", "--all", "--json"], in_children=[SWAPPED])
     worker = running.held("swapped")
@@ -374,6 +379,7 @@ def test_a_worker_hears_one_stop_from_its_parent_alone(project, cli) -> None:
     assert "a delivery is being finished" not in running.err
 
 
+@pytest.mark.serial  # it waits on the clock
 @pytest.mark.parametrize("to_group", [False, True], ids=["parent-alone", "group"])
 def test_a_stop_before_the_workers_handler_ends_in_the_cancelled_document(
     project, cli, to_group
@@ -393,6 +399,7 @@ def test_a_stop_before_the_workers_handler_ends_in_the_cancelled_document(
     assert "Traceback" not in running.err
 
 
+@pytest.mark.serial  # it waits on the clock
 def test_a_stopped_and_resumed_batch_stops_and_resumes_its_worker(project, cli) -> None:
     running = cli(["run", "--all"], in_children=[WRITTEN])
     worker = running.held("written")
@@ -424,6 +431,7 @@ def _wait_for(true, message: str) -> None:
         time.sleep(0.1)
 
 
+@pytest.mark.serial  # it waits on the clock
 @pytest.mark.parametrize("when", ["start", "writing"])
 def test_a_parent_killed_hard_leaves_no_worker_and_no_output(project, cli, when) -> None:
     if when == "start":

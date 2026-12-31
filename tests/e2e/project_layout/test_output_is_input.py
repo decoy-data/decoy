@@ -9,8 +9,10 @@ where the disk folds.
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import pandas as pd
@@ -20,6 +22,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
+from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_ENV, TEST_MASK_SECRET_REF
 
 runner = CliRunner()
 CODE = "layout.output_path_is_source"
@@ -27,7 +30,7 @@ posix_only = pytest.mark.skipif(sys.platform == "win32", reason="symlinks need P
 SOURCE = "card,email\n4111111111111111,a@example.com\n4222222222222,b@example.com\n"
 
 
-def _pipeline(columns: list[dict], target: Path, secret: str) -> str:
+def _pipeline(columns: list[dict], target: str, secret: str) -> str:
     return yaml.safe_dump(
         {
             "version": 2,
@@ -36,7 +39,7 @@ def _pipeline(columns: list[dict], target: Path, secret: str) -> str:
                 "a": {"type": "file", "path": "in.csv", "format": "csv", "has_header": True}
             },
             "tables": [{"name": "a", "columns": columns}],
-            "targets": {"a": {"type": "file", "format": "csv", "path": str(target)}},
+            "targets": {"a": {"type": "file", "format": "csv", "path": target}},
         }
     )
 
@@ -46,11 +49,9 @@ def _ok(*args: str) -> None:
     assert result.exit_code == EXIT_OK, result.output
 
 
-@pytest.fixture
-def work(tmp_path: Path, monkeypatch, mask_secret) -> Path:
-    """A folder with a source, a masking and a tokenize pipeline, and what their runs write."""
-    monkeypatch.chdir(tmp_path)
-    (tmp_path / "in.csv").write_text(SOURCE, encoding="utf-8")
+def _build(folder: Path, secret: str) -> None:
+    """A source, a masking and a tokenize pipeline, and what their runs write, in `folder`."""
+    (folder / "in.csv").write_text(SOURCE, encoding="utf-8")
     fpe = {"charset": "digits"}
     mask = [
         {"name": "card", "strategy": "fpe", "namespace": "n", "provider_config": fpe},
@@ -60,20 +61,38 @@ def work(tmp_path: Path, monkeypatch, mask_secret) -> Path:
         {"name": "card", "strategy": "passthrough"},
         {"name": "email", "strategy": "tokenize", "namespace": "e"},
     ]
-    (tmp_path / "p.yaml").write_text(
-        _pipeline(mask, tmp_path / "masked.csv", mask_secret), encoding="utf-8"
-    )
-    (tmp_path / "t.yaml").write_text(
-        _pipeline(token, tmp_path / "tok.csv", mask_secret), encoding="utf-8"
-    )
-    (tmp_path / "policy.yaml").write_text("mode: report\n", encoding="utf-8")
-    (tmp_path / "old.csv").write_text("kept\n", encoding="utf-8")
+    (folder / "p.yaml").write_text(_pipeline(mask, "masked.csv", secret), encoding="utf-8")
+    (folder / "t.yaml").write_text(_pipeline(token, "tok.csv", secret), encoding="utf-8")
+    (folder / "policy.yaml").write_text("mode: report\n", encoding="utf-8")
+    (folder / "old.csv").write_text("kept\n", encoding="utf-8")
     _ok("run", "p.yaml", "--vault", "v.bin", "--evidence-out", "ev.json")
     _ok("tokenize", "t.yaml", "--vault", "tok.db")
-    (tmp_path / ".decoy-ci.yaml").write_text(
+    (folder / ".decoy-ci.yaml").write_text(
         "schema_version: decoy-ci/v1\npipelines: [{id: a, path: p.yaml}]\n", encoding="utf-8"
     )
-    return tmp_path
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory) -> Path:
+    """The runs of `_build`, done once. No test works in this folder: see `work`."""
+    folder = tmp_path_factory.mktemp("built")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.chdir(folder)
+        patch.setenv(TEST_MASK_SECRET_ENV, TEST_MASK_SECRET)
+        _build(folder, TEST_MASK_SECRET_REF)
+    # A copy that named the built folder would read and write there.
+    assert not [n for n, data in _tree(folder).items() if str(folder).encode() in data]
+    return folder
+
+
+@pytest.fixture
+def work(built: Path, tmp_path: Path, monkeypatch, mask_secret) -> Iterator[Path]:
+    """A test's own copy of the built folder, as the current folder."""
+    before = _tree(built)
+    shutil.copytree(built, tmp_path, dirs_exist_ok=True)
+    monkeypatch.chdir(tmp_path)
+    yield tmp_path
+    assert _tree(built) == before, "a test reached the shared folder"
 
 
 def _tree(root: Path) -> dict[str, bytes]:
