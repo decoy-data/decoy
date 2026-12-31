@@ -167,9 +167,9 @@ def _unwritable_evidence_after_outputs(
     ("make", "code", "traced"),
     [
         (_unreadable_journal, "publication_failed", "decoy.publication_failed"),
-        # A span holds codes of the engine's registry only, and the writer's are not in it.
-        (_unwritable_evidence, "atomic_write_failed", "decoy.unregistered_reason"),
-        (_unwritable_evidence_after_outputs, "atomic_write_failed", "decoy.unregistered_reason"),
+        # A span holds codes of the engine's registry only, which holds the writer's failed write.
+        (_unwritable_evidence, "atomic_write_failed", "decoy.atomic_write_failed"),
+        (_unwritable_evidence_after_outputs, "atomic_write_failed", "decoy.atomic_write_failed"),
     ],
 )
 def test_a_refusal_after_the_run_started_is_notified(
@@ -293,3 +293,15 @@ def test_a_plan_exports_a_finished_run(tmp_path: Path) -> None:
         collector.close()
     status, attributes = root_span(collector)
     assert status == 1 and attributes["decoy.outcome"] == "success", attributes
+
+
+@pytest.mark.parametrize("make", [_unwritable_evidence, _unwritable_evidence_after_outputs])
+def test_the_result_document_names_the_write_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make
+) -> None:
+    result = run(pipeline(tmp_path), *make(tmp_path, monkeypatch), "--json")
+
+    assert result.exit_code == 3, result.output
+    payload = json.loads(result.stdout)
+    reason = payload["result"]["failure"]["reason"]
+    assert (reason["namespace"], reason["code"]) == ("decoy", "atomic_write_failed")

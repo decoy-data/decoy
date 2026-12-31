@@ -377,6 +377,7 @@
       "/manifest/engine_version": "string",
       "/manifest/input_fingerprints/*/fingerprint": "string",
       "/manifest/input_fingerprints/*/fingerprint_method": "string",
+      "/manifest/input_fingerprints/*/format": "string",
       "/manifest/input_fingerprints/*/path": "string",
       "/manifest/input_fingerprints/*/size_bytes": "integer",
       "/manifest/key_label": "null",

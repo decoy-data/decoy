@@ -2,6 +2,10 @@
  "sentry_id": "engine-reason-code-copies",
  "created_in": "GEN-CLI-C2",
  "entries": {
+  "_atomic.py::atomic_write_failed": {
+   "reason": "The writer must load without the engine; test_atomic_reason_code.py keeps the two texts the same.",
+   "count": 1
+  },
   "_mask_secret.py::secret_file_permissions_unsafe": {
    "reason": "Legacy copy of an engine reason code; import the engine constant, then delete this entry.",
    "count": 1
