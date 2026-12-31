@@ -396,3 +396,113 @@ def test_same_run_needs_a_vault(project: Project) -> None:
         app, ["unmask", PIPELINE, str(folder / "people.masked.csv"), "--same-run"]
     )
     assert result.exit_code == 2, result.output
+
+
+def _second_pipeline(project: Project) -> Path:
+    """A second pipeline `q` of the project with the config of `p` and data of its own."""
+    folder = project.root / "pipelines" / "q"
+    folder.mkdir()
+    shutil.copy(project.root / PIPELINE, folder / "pipeline.yaml")
+    pd.DataFrame({"name": NAMES["b"][:1]}).to_csv(folder / "people.csv", index=False)
+    result = runner.invoke(app, ["run", "pipelines/q/pipeline.yaml", "--vault", "q.vault"])
+    assert result.exit_code == 0, result.output
+    out = project.root / "out" / "q"
+    return out / (out / "LATEST").read_text("utf-8").strip()
+
+
+@pytest.mark.parametrize("vault", ["a.vault", "q.vault"])
+@pytest.mark.parametrize("flag", [[], ["--same-run"]], ids=["plain", "same_run"])
+def test_a_file_of_another_pipeline_of_the_project_is_refused(
+    project: Project, vault: str, flag: list[str]
+) -> None:
+    _people(project)
+    folder = _one_run(project, "a")
+    _second_pipeline(project)
+    out = project.root / "recovered.csv"
+    result = runner.invoke(
+        app,
+        [
+            *("unmask", "pipelines/q/pipeline.yaml", str(folder / "people.masked.csv")),
+            *("--vault", vault, "-o", str(out), "--json", *flag),
+        ],
+    )
+    _refused(project, result, "vault_origin_mismatch")
+
+
+def test_a_moved_run_folder_still_refuses_another_vault(project: Project) -> None:
+    _people(project)
+    _one_run(project, "a")
+    moved = project.root / "moved"
+    _one_run(project, "b").rename(moved)
+    result = _unmask(project, moved / "people.masked.csv", "a.vault", "--json", "--same-run")
+    _refused(project, result, "vault_origin_mismatch")
+
+
+def test_a_linked_table_file_has_no_proof(project: Project) -> None:
+    folder = _two_tables(project)
+    people = folder / "people.masked.csv"
+    people.unlink()
+    people.symlink_to("staff.masked.csv")
+    result = _unmask(project, people, "a.vault", "--json", table="people")
+    _refused(project, result, "vault_origin_unproven")
+
+
+def test_a_pointer_that_moves_during_the_read_reads_one_run(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from decoy.cli import unmask as command
+
+    _people(project)
+    first = _one_run(project, "a")
+    project.data("people", name=NAMES["b"])
+    second = project.run("b.vault")
+    pointer = project.root / "out" / "p" / "here"
+    pointer.symlink_to(first.name)
+    read = command.read_file
+
+    def advance_then_read(*args: object, **kwargs: object) -> object:
+        pointer.unlink()
+        pointer.symlink_to(second.name)
+        return read(*args, **kwargs)
+
+    monkeypatch.setattr(command, "read_file", advance_then_read)
+    _proven(project, _unmask(project, pointer / "people.masked.csv", "a.vault", "--json"))
+    assert _recovered(project) == ["alice"]
+
+
+@pytest.mark.parametrize("changed", ["vault", "table"])
+@pytest.mark.parametrize("flag", [[], ["--same-run"]], ids=["plain", "same_run"])
+def test_a_file_that_changes_during_the_read_writes_nothing(
+    project: Project, monkeypatch: pytest.MonkeyPatch, changed: str, flag: list[str]
+) -> None:
+    import decoy_engine
+
+    _people(project)
+    _one_run(project, "b")
+    folder = _one_run(project, "a")
+    real = decoy_engine.unmask_pipeline
+
+    def change_then_unmask(*args: object, **kwargs: object) -> object:
+        if changed == "vault":
+            shutil.copy(project.root / "b.vault", project.root / "a.vault")
+        else:
+            (folder / "people.masked.csv").write_text("name\nother\n", "utf-8")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(decoy_engine, "unmask_pipeline", change_then_unmask)
+    result = _unmask(project, folder / "people.masked.csv", "a.vault", "--json", *flag)
+    _refused(project, result, "vault_origin_mismatch")
+
+
+@pytest.mark.parametrize("flags", [["--json"], ["--quiet"]], ids=["json", "quiet"])
+def test_same_run_changes_nothing_where_the_pair_is_proven(
+    project: Project, flags: list[str]
+) -> None:
+    _people(project)
+    folder = _one_run(project, "a")
+    result = _unmask(project, folder / "people.masked.csv", "a.vault", "--same-run", *flags)
+    assert result.exit_code == 0, result.output
+    assert NOT_VERIFIED not in result.output
+    if flags == ["--json"]:
+        _proven(project, result)
+    assert _recovered(project) == ["alice"]
