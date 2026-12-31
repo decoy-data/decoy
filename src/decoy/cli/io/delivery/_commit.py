@@ -10,7 +10,6 @@ from typing import Literal
 from decoy.cli.io._layout_errors import LayoutWarning
 from decoy.ui import stop_signals
 
-
 _KEPT = LayoutWarning(
     "delivery.vault_kept",
     "some outputs of this run may be in place, so its vault was kept: it reverses them. Give the "

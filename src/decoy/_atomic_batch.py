@@ -596,8 +596,7 @@ def _run(
                     _before_commit(journal.begin, planned)
                 outcome.in_place = True
                 for mode, entry, record in zip(modes, ledger, planned, strict=True):
-                    # Marked before the replace: an interrupt that lands just after it must
-                    # still find this target in the rollback.
+                    # Marked first: an interrupt just after the replace must still be rolled back.
                     entry.stage = _atomic._Stage.REPLACED
                     if not _atomic._publish(str(record.stage), entry.real, record.bits, mode):
                         entry.stage = _atomic._Stage.LINKED  # refused with nothing replaced
@@ -624,8 +623,7 @@ def _run(
                             with contextlib.suppress(OSError, AtomicWriteError):
                                 journal.retire()  # type: ignore[union-attr]
                 except BaseException as second:
-                    # A second interrupt: the first fault's text can name a path, so it is
-                    # not chained onto the one that propagates.
+                    # A second interrupt: the first fault can name a path, so it is not chained.
                     second.__context__ = None
                     raise
                 if stuck or left:
