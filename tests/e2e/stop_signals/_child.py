@@ -33,6 +33,16 @@ def _wait_for_release(spec: dict, label: str) -> None:
 def _replacement(original, point: dict):
     """A constant of the test's own (or a function that returns it), or the function itself
     leaving a file behind when it is called."""
+    if "fail_for" in point or "interrupt" in point:  # fail on one file's call, or interrupt it
+
+        def broken(*args, **kwargs):
+            if point.get("interrupt"):
+                raise KeyboardInterrupt
+            if Path(args[1]).name == point["fail_for"]:
+                raise OSError(5, "made to fail")
+            return original(*args, **kwargs)
+
+        return broken
     if "raises" in point:  # return the failure a write would have raised
         from decoy._atomic import ATOMIC_WRITE_FAILED, AtomicWriteError
 
@@ -49,14 +59,6 @@ def _replacement(original, point: dict):
     return marked
 
 
-def _break(point: dict, args: tuple) -> None:
-    """Fail the call that publishes the named file, or interrupt the call."""
-    if point.get("interrupt"):
-        raise KeyboardInterrupt
-    if len(args) > 1 and Path(args[1]).name == point["fail_for"]:
-        raise OSError(5, "made to fail")
-
-
 def _hold(spec: dict, point: dict) -> None:
     module_name, attribute = point["target"].split(":")
     module = importlib.import_module(module_name)
@@ -64,15 +66,12 @@ def _hold(spec: dict, point: dict) -> None:
         owner, attribute = attribute.split(".", 1)
         module = getattr(module, owner)
     original = getattr(module, attribute)
-    if {"value", "mark", "raises"} & point.keys():
+    if {"value", "mark", "raises", "fail_for", "interrupt"} & point.keys():
         setattr(module, attribute, _replacement(original, point))
         return
     state = {"done": False, "skip": point.get("skip", 0)}
 
     def held(*args, **kwargs):
-        if "fail_for" in point or point.get("interrupt"):
-            _break(point, args)
-            return original(*args, **kwargs)
         if state["done"] or state["skip"]:
             state["skip"] = max(0, state["skip"] - 1)
             return original(*args, **kwargs)

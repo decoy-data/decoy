@@ -26,12 +26,11 @@ import os
 import signal
 import subprocess
 import sys
-import tempfile
 import threading
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from functools import partial
 from types import FrameType
-from typing import NoReturn
+from typing import IO, NoReturn
 
 from decoy import _atomic
 
@@ -42,6 +41,7 @@ _package = sys.modules["decoy"]
 _FORCING = 2
 # How long the parent of `run --all` waits for a child it told to stop.
 _CHILD_WAIT_S = 60.0
+_DRAIN_S = 5.0  # for the last of an ended child's output
 _FINISHING = b"decoy: a delivery is being finished; one more signal ends it at once\n"
 _CUT = b"decoy: stopped again while writing; the output is not complete\n"
 
@@ -360,28 +360,35 @@ def run_child(cmd: Sequence[str], *, env: Mapping[str, str]) -> subprocess.Compl
     It stays in this process group, so the terminal suspends and resumes both, and it takes its
     stops from a pipe (`obey_parent`). `subprocess.run` would kill it outright on an interrupt,
     so it would clean nothing up. Here it is told to stop and waited for, and what it wrote comes
-    back: a stopped child may have delivered and says so. It writes to an unnamed file, so the
-    wait ends with the child, whatever else still holds that output. The stop stays recorded.
+    back: a stopped child may have delivered and says so. A thread collects the output, so the
+    wait ends with the child, whatever else still holds that pipe. The stop stays recorded.
     None starts once one has come."""
     raise_if_stopped()
     child: subprocess.Popen[str] | None = None
-    with tempfile.TemporaryFile("w+", encoding="utf-8") as capture, contextlib.ExitStack() as held:
-        with _channel(env) as (given, inherited, pipe):
-            try:
-                with deferred(), _group_signals_held():  # known, and deaf to its group, first
-                    child = held.enter_context(
-                        subprocess.Popen(
-                            list(cmd), stdout=capture, text=True, env=given, pass_fds=inherited
-                        )
-                    )
-                child.wait()
-            except KeyboardInterrupt:
-                if child is None:
-                    raise
-                _end_child(child, pipe)
-        capture.seek(0)
-        out = capture.read()
-    return subprocess.CompletedProcess(cmd, child.returncode, out)
+    lines: list[str] = []
+    reader: threading.Thread | None = None
+    with _channel(env) as (given, inherited, pipe):
+        try:
+            with deferred(), _group_signals_held():  # known, and deaf to its group, first
+                child = subprocess.Popen(
+                    list(cmd), stdout=subprocess.PIPE, text=True, env=given, pass_fds=inherited
+                )
+                reader = threading.Thread(target=_collect, args=(child.stdout, lines), daemon=True)
+                reader.start()
+            child.wait()
+        except KeyboardInterrupt:
+            if child is None:
+                raise
+            _end_child(child, pipe)
+    if reader is not None:
+        reader.join(_DRAIN_S)  # at once, unless something else still holds the pipe
+    return subprocess.CompletedProcess(cmd, child.returncode, "".join(lines))
+
+
+def _collect(stream: IO[str], into: list[str]) -> None:
+    with contextlib.suppress(OSError, ValueError):
+        for line in stream:
+            into.append(line)
 
 
 def _end_child(child: subprocess.Popen[str], pipe: int | None) -> None:

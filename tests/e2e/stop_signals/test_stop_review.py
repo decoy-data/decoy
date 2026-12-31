@@ -206,7 +206,7 @@ def test_the_last_wait_for_a_killed_worker_has_an_end() -> None:
     """A grandchild that holds the worker's output open must not hold the parent."""
     worker = (
         "import subprocess, sys, time\n"
-        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(25)'])\n"
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(25)'], stderr=subprocess.DEVNULL)\n"
         "print('{\\\"receipt\\\": 1}', flush=True)\n"
         "time.sleep(25)\n"
     )
