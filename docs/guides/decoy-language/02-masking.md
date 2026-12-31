@@ -61,8 +61,8 @@ question only for the unchanged output in its run folder, with the unchanged pip
 copy, an edited file or an `--out-dir` file, add `--same-run` if you know that the vault is its own;
 the values are marked "not verified". Without the flag only columns come back that a full-length
 `hash` wrote in every cell; a copy of such a column needs no flag. Without proof and without
-`--same-run`, unmask checks each value of a hash column against its hash; this takes longer for
-large files.
+`--same-run`, unmask restores a vault value only if it hashes to the masked cell; this takes longer
+for large files.
 Such a value can come back in another spelling of the same value. Where Decoy can check the pair itself, `--same-run` changes
 nothing.
 
