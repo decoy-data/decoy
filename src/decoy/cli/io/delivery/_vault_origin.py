@@ -43,7 +43,7 @@ class Pair:
     """A masked file and a vault, with the digests they had before being read.
 
     Links to folders (`current`) are resolved once. The masked file keeps the name it was given
-    by, so a link there stays visible and its suffix still picks the reader.
+    by, so a link there stays visible and its suffix can pick the reader.
     """
 
     masked: Path
