@@ -339,9 +339,9 @@ def run_all(
         _fail(state, message, hint=hint)
     records, rows = _fan_out(state, project.root, entries, flags, env)
     not_run = [entry.name for entry in entries[len(records) :]]
-    if _exit_summary(rows) == EXIT_OK and all(_delivered(record) for record in records):
-        stdout_guard.note_outputs_published()
     with stop_signals.writing_document():  # the receipts are not given up to a stop now
+        if all(code == EXIT_OK for _, code, _ in rows) and all(map(_delivered, records)):
+            stdout_guard.note_outputs_published()
         if state.mode is OutputMode.json:  # decided when the first byte is about to go out
             emit_json(state, functools.partial(_aggregate, records, rows, not_run, len(entries)))
         summary = _exit_summary(rows)
