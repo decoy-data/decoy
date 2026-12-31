@@ -142,6 +142,15 @@ def _notes(detail: str, warnings: tuple[str, ...]) -> str:
     return " ".join(s for s in sentences if not any(s in w for w in warnings))
 
 
+def _column_detail(r: UnmaskColumnReport) -> str:
+    """The engine's detail, without the vault's dropped-key total where it cannot be this column's.
+
+    The total counts keys of the whole vault. A column with nothing left masked lost none."""
+    if r.left_masked != 0:
+        return r.detail
+    return "; ".join(p for p in r.detail.split("; ") if not p.startswith("vault dropped "))
+
+
 def unmask(
     config: str = pipeline_argument(
         help=(
@@ -414,7 +423,7 @@ def _entry(r: UnmaskColumnReport) -> dict[str, Any]:
         "column": r.column,
         "strategy": r.strategy,
         "status": r.status,
-        "detail": r.detail,
+        "detail": _column_detail(r),
         "cause": r.cause,
     }
     if r.left_masked is not None:
