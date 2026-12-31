@@ -330,6 +330,67 @@ def test_an_empty_text_where_the_source_is_empty_is_found_in_parquet(tmp_path: P
     assert found == {"i1": {"visits/NOTE/changed": 1}}
 
 
+def _noted(
+    root: Path,
+    before: str,
+    after: str,
+    *,
+    column: dict[str, Any] | None = None,
+    source: str = "csv",
+) -> dict[str, Any]:
+    """The I1 cell check of a run whose second kept `NOTE` cell went from `before` to `after`."""
+    rows = [{"PATIENT": "p-one", "NOTE": "a"}, {"PATIENT": "p-two", "NOTE": before}]
+    columns = [VISIT_COLUMNS[0], column or VISIT_COLUMNS[1]]
+    config = {**MASK, "tables": [MASK["tables"][0], {"name": "visits", "columns": columns}]}
+    declared = {**MASK["sources"], "visits": {"path": f"./visits.{source}"}}
+    for table, held in {**SOURCE, "visits": rows}.items():
+        _write(root / "tier" / f"{table}.csv", held)
+    _write(root / "tier" / f"visits.{source}", rows)
+    out = [{"PATIENT": "m-one", "NOTE": "a"}, {"PATIENT": "m-two", "NOTE": after or None}]
+    for table, held in {**MASKED, "visits": out}.items():
+        _write(root / "run" / FILES[table], held)
+    pipeline = _pipeline(root, {**config, "sources": declared})
+    checks, _ = _outputs.check(pipeline, "mask", FILES, root / "tier", root / "run", envelope())
+    return checks["i1"]
+
+
+TYPED = {"name": "NOTE", "strategy": "passthrough", "logical_type": "string"}
+
+
+@pytest.mark.parametrize("word", ["null", "NA", "#N/A N/A"])
+def test_a_word_for_no_value_that_comes_out_empty_is_counted_not_failed(
+    tmp_path: Path, word: str
+) -> None:
+    check = _noted(tmp_path, word, "")
+    assert check["found"] == {}
+    assert check["emptied_words"] == {"visits/NOTE": 1}
+    assert _outputs.note({"i1": check}) == " (emptied_words visits/NOTE: 1)"
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "extra"),
+    [
+        ("null", "null", {}),
+        ("nil", "", {}),
+        ("Lyn", "", {}),
+        ("null", "nil", {}),
+        ("null", "", {"column": TYPED}),
+        ("null", "", {"source": "parquet"}),
+    ],
+    ids=["word-stays", "other-word", "real-value", "other-text", "typed", "parquet-source"],
+)
+def test_any_other_change_of_a_kept_cell_is_found(
+    tmp_path: Path, before: str, after: str, extra: dict[str, Any]
+) -> None:
+    check = _noted(tmp_path, before, after, **extra)
+    assert check["found"] == {"visits/NOTE/changed": 1}
+    assert check["emptied_words"] == {}
+
+
+def test_a_typed_column_that_keeps_its_word_is_clean(tmp_path: Path) -> None:
+    assert _noted(tmp_path, "null", "null", column=TYPED)["found"] == {}
+
+
 def test_a_kept_column_that_is_gone_is_a_change_also_where_it_was_empty() -> None:
     rules = {"note": i1_leaks.Rule("passthrough")}
     assert i1_leaks.changed_cells("t", rules, [{"note": None}], [{}]) == ["t/note/0"]
