@@ -23,7 +23,7 @@ from scripts.qa.invariants import (
     i4_rows,
     i5_schema,
 )
-from scripts.qa.invariants.i5_schema import kind_of
+from scripts.qa.prodsim._outputs import kind_of
 from scripts.qa.sweep import NothingRead
 
 from tests.e2e.synthea._support import (

@@ -121,7 +121,7 @@ def test_a_renamed_column_is_found(tmp_path: Path) -> None:
             {
                 "source": {
                     **SOURCE,
-                    "patients": [{"Id": ""}],
+                    "patients": [{"Id": "", "X": "a"}],
                     "visits": [{"PATIENT": "", "NOTE": "a"}],
                 }
             },
@@ -190,7 +190,7 @@ def test_the_record_says_what_each_check_read(node: Path) -> None:
     assert start(node, {}, {"mode": "generate"}) == 0
     mask, generate = results(node)["jobs"]
     assert set(mask["output_checks"]) == {"i1", "i1-text", "i4", "i5"}
-    assert set(generate["output_checks"]) == {"i2", "i4", "i5"}
+    assert set(generate["output_checks"]) == {"i4", "i5"}
     assert all(check["read"] for check in mask["output_checks"].values())
 
 
