@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from decoy import _mask_secret_guidance  # noqa: F401
-from decoy._atomic import AtomicWriteError
+from decoy._atomic import ATOMIC_WRITE_FAILED, AtomicWriteError
 from decoy._safe_messages import (
     FallbackText,
     atomic_write_text,
@@ -81,6 +81,16 @@ class Failure(NamedTuple):
     """`<code>: <registry summary>` when the engine registered the exception's own code."""
 
 
+def registered_refusal(exc: BaseException) -> object:
+    """The engine's record of the atomic writer's `atomic_write_failed`, the one code of the CLI's
+    own write refusals that its registry holds, else None."""
+    if getattr(exc, "code", None) != ATOMIC_WRITE_FAILED:
+        return None
+    from decoy_engine import ReasonRecord, reasons
+
+    return ReasonRecord.for_reason(reasons.decoy.ATOMIC_WRITE_FAILED)
+
+
 def failure_reason(exc: Exception, engine_exc: Exception) -> Failure:
     """The engine's `ReasonRecord` for the failure and what text `exc` may show.
 
@@ -92,8 +102,11 @@ def failure_reason(exc: Exception, engine_exc: Exception) -> Failure:
     fixed_text = False
     try:
         fixed_text = isinstance(exc, fixed_text_types())
-        if not engine_family(type(engine_exc)) and isinstance(exc, cli_refusal_types()):
-            return Failure(None, fixed_text, None)
+        if not engine_family(type(engine_exc)):
+            # The writer's code, raised bare or inside a CLI refusal, is one reason.
+            registered = registered_refusal(exc)
+            if registered is not None or isinstance(exc, cli_refusal_types()):
+                return Failure(registered, fixed_text, None)
         record = engine_record(engine_exc)
         summary = None
         if exc is engine_exc and getattr(exc, "code", None) == record.code:

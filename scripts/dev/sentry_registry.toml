@@ -114,6 +114,9 @@ kind = "from_file"
 [[sentry]]
 id = "engine-reason-code-copies"
 baseline = "tests/sentry/baselines/engine-reason-code-copies.json"
+approved_growth = [
+  { key = "_atomic.py::atomic_write_failed", decision = "decided 2026-12-31 the atomic writer loads without the engine, so it keeps its own copy of the code" },
+]
 kind = "json"
 consumer = "tests/sentry/test_engine_reason_code_copies.py"
 

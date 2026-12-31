@@ -43,6 +43,7 @@ from decoy.cli.run._deliver import shown_report
 from decoy.cli.run._error_members import notify_member, reason_member
 from decoy.cli.run._error_text import (
     failure_reason,
+    registered_refusal,
     safe_error_text,
     typed,
 )
@@ -403,6 +404,7 @@ def refused(ctx: RunContext, refusal: RunRefusal) -> NoReturn:
         ctx,
         disclosure=disclosure,
         category=refusal.category,
+        reason=registered_refusal(refusal),
         error_class=type(refusal).__name__,
         early=_early(ctx),
     )
