@@ -166,6 +166,21 @@ def test_export_replaces_only_a_whole_export(project: Path, change: str) -> None
     assert target.read_bytes() == before
 
 
+def test_an_export_larger_than_one_read_is_replaced(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One `read` of the system ends at about 2 GB; here it ends at 100 bytes."""
+    _run()
+    target = project / "e.jsonl"
+    assert _export(target).exit_code == 0
+    real = os.read
+    monkeypatch.setattr(os, "read", lambda fd, size: real(fd, min(size, 100)))
+
+    result = _export(target)
+
+    assert result.exit_code == 0, result.output
+
+
 def test_export_creates_a_new_file_once(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from decoy.cli.library import _fs
 
