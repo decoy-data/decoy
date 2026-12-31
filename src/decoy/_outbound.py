@@ -27,7 +27,7 @@ import ipaddress
 import re
 import ssl
 import urllib.request
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 from urllib.parse import urljoin, urlsplit
@@ -195,14 +195,14 @@ def tls_context(*, verify: bool) -> ssl.SSLContext:
 
 
 @contextlib.contextmanager
-def closed_when_interrupted(connection: Any) -> Iterator[None]:
-    """Close `connection` as it is when an interrupt cuts a command on it, and pass the interrupt
+def closed_when_interrupted(close: Callable[[], None]) -> Iterator[None]:
+    """Close a connection as it is when an interrupt cuts a command on it, and pass the interrupt
     on. A goodbye would read the answer to the cut command, take it for a bad one and replace
     the interrupt with that error."""
     try:
         yield
     except KeyboardInterrupt:
-        connection.close()
+        close()
         raise
 
 

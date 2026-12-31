@@ -83,7 +83,7 @@ def _failed(project) -> tuple[list[str], list[dict], int, str]:
 
 def _broken(project) -> tuple[list[str], list[dict], int, str]:
     """Fails in the engine, so the parent of `run --all` still starts the pipeline."""
-    return [], [{"target": "decoy_engine:run_pipeline", "fail": True, "label": "-"}], 1, "failed"
+    return [], [{"target": "decoy_engine:run_pipeline", "fail": True, "label": "-"}], 3, "failed"
 
 
 def _withheld(project) -> tuple[list[str], list[dict], int, str]:
@@ -181,9 +181,12 @@ def test_a_stop_while_a_mail_waits_for_its_answer_ends_the_sending(tmp_path, hoo
         notify.NotifyChannel("email", "ops@example.test"),
         notify.NotifyChannel("webhook", hook.url),
     ]
+    # A test runner started in the background has SIGINT ignored.
+    before = signal.signal(signal.SIGINT, signal.default_int_handler)
     try:
         results = notify.dispatch({"kind": "run_completed"}, channels, smtp=smtp)
     finally:
+        signal.signal(signal.SIGINT, before)
         server.close()
 
     assert [r.reason for r in results] == ["notify_interrupted", "notify_interrupted"]

@@ -485,7 +485,7 @@ def send_email(
             if implicit
             else smtplib.SMTP(smtp.host, smtp.port, timeout=10)
         )
-        with connection as server, _outbound.closed_when_interrupted(server):
+        with connection as server, _outbound.closed_when_interrupted(server.close):
             encrypted, refusal = (True, None) if implicit else _start_tls(server, context)
             if login and not encrypted:
                 refusal = refusal or _NEEDS_ENCRYPTION
