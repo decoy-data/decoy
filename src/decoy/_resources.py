@@ -123,9 +123,6 @@ def _reasons() -> dict[str, SafeText]:
         "no_version": SafeText.const(
             'has no schema_version; add this line after the opening brace: "schema_version": "1.0",'
         ),
-        "linked": SafeText.const(
-            "is a link, which decoy setup does not replace; edit the file that it points to"
-        ),
         "table": SafeText.const("resources must be a table"),
         "fit_table": SafeText.const("fit must be a table"),
         "rows": SafeText.const("must be a whole number of 1 or more"),

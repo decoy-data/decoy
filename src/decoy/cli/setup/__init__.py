@@ -98,10 +98,7 @@ def _version(existing: dict[str, Any] | None) -> str:
 
 
 def _read_document() -> tuple[dict[str, Any] | None, bool]:
-    """The settings document, and whether an unusable one is to be replaced. A link is refused:
-    the writer would put a plain file in its place."""
-    if host.settings_path().is_symlink():
-        raise host.ResourceError(host.SETTINGS_NAME, "linked")
+    """The settings document, and whether an unusable one is to be replaced."""
     try:
         return host.load_document(), False
     except host.ResourceError as exc:

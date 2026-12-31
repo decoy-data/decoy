@@ -53,7 +53,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 - **`decoy report integrity --config` no longer warns that the pipeline's own source does not match it,** when the pipeline names the source relative to its folder.
 - **`decoy fit` says what it reads.** An exact fit that succeeds on a file whose one column name holds a tab, `;` or `|` gives the warning `fit_header_separator`.
 - **`settings.json` without `schema_version` is refused with the line to add.**
-- **`decoy setup` keeps the values that are in `settings.json`.** It writes only a key that is missing or cannot be used, or a value that you type. It refuses a `settings.json` that is a link, and leaves the link and its file as they are.
+- **`decoy setup` keeps the values that are in `settings.json`.** It writes only a key that is missing or cannot be used, or a value that you type.
 - **A script can rely on the status word, `code`, `--json`, `--result` and `--quiet`.**
   - **Breaking:** one word per outcome. A `decoy run` that ends with exit 4 says `findings`, on the card, under `--json` and in `--result`, also when a check before or after the run blocked it (it said `ok` or `error`). A stopped run says `cancelled`. Every other failure says `error`. `decoy run --all` says `findings` with exit 4 when no pipeline failed in another way, and a failed child or aggregate says `error`, not `failed`.
 

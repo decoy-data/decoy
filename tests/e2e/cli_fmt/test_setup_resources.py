@@ -301,21 +301,3 @@ def test_a_typed_value_replaces_the_stored_one_and_enter_keeps_it(
     result = runner.invoke(app, ["setup", "--ner", "skip"], input="\n5\n")
     assert result.exit_code == 0, result.output
     assert json.loads(path.read_text())["resources"] == {"max_memory": "1024MiB", "threads": 5}
-
-
-@pytest.mark.parametrize("target_exists", [True, False], ids=["live", "dangling"])
-def test_a_linked_settings_file_is_refused_and_left_as_a_link(
-    _home: Path, tmp_path: Path, target_exists: bool
-) -> None:
-    _home.mkdir()
-    target = tmp_path / "shared.json"
-    body = '{"schema_version": "1.0"}'
-    if target_exists:
-        target.write_text(body)
-    path = _home / "settings.json"
-    path.symlink_to(target)
-    result = runner.invoke(app, ["setup", "--yes"])
-    assert result.exit_code == 1, result.output
-    assert "is a link" in " ".join(result.stderr.split())
-    assert path.is_symlink()
-    assert (target.read_text() if target.exists() else None) == (body if target_exists else None)

@@ -48,10 +48,6 @@ def settings_words() -> dict[str, SafeText]:
             "settings.json has no schema_version; add this line after the opening brace: "
             '"schema_version": "1.0",'
         ),
-        "linked": SafeText.const(
-            "settings.json is a link, which decoy setup does not replace; edit the file that "
-            "it points to"
-        ),
         "table": SafeText.const("settings.json: resources must be a table"),
         "fit_table": SafeText.const("settings.json: fit must be a table"),
         "rows": SafeText.const("settings.json: must be a whole number of 1 or more"),
