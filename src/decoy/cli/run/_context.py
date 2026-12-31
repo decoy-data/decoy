@@ -59,6 +59,7 @@ CLI_WARNING_CODES: frozenset[str] = frozenset(
         "post_scan_report_write_failed",
         "run_result_build_failed",
         "run_result_write_failed",
+        "settings_key_unknown",
     }
 )
 

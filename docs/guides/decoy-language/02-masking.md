@@ -15,9 +15,9 @@ pipeline {
 
   mask patients from csv("patients.csv", header: true) to parquet("out/patients.parquet") {
     patient_id            : hash in patient_identity
-    first_name, last_name : faker(person_name) in people deterministic
+    first_name, last_name : faker(person_name) in people deterministic vaulted
     dob, admitted         : shift
-    card_number           : fpe(charset: digits, validate_luhn: true) in pan_identity vaulted
+    card_number           : fpe(charset: digits, validate_luhn: true) in pan_identity
     ssn                   : redact when country == 'US'
     keep age, country
   }
@@ -33,7 +33,7 @@ They come in this order, each optional.
 | `in <namespace>` | Columns in the same namespace turn equal inputs into equal outputs. Use one name across tables for values that must still match. `hash`, `fpe`, `tokenize`, `date_shift` and `bucket_perturb` need one; the engine checks this when it plans the run. |
 | `deterministic` | For `categorical`, draw by source value. A plain `faker` rule already draws by value. For `shuffle`, repeat a namespace-scoped permutation. Equal inputs can still receive different outputs. |
 | `positional` | The word lowers to `deterministic: false`, which the engine refuses on every `faker` rule (`faker_requires_value_key`), inside a composite group too. Do not write it. A `faker` column draws by value. |
-| `vaulted` | Records the mapping in the token vault so it can be reversed later. |
+| `vaulted` | Records the mapping in the token vault so it can be reversed later. Not for `fpe`: `unmask` reverses it without a vault, and a run refuses the word there. |
 | `when <condition>` | Masks only the rows where the condition holds. |
 
 ## By value and by position

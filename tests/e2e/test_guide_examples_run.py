@@ -6,7 +6,8 @@ Compiling a guide program proves the syntax only. The engine can still refuse a 
 `faker` rule with no mask secret, so each published command runs here against the program above it
 with synthetic input. The mask secret is unset unless the command's own block sets it.
 
-The README, `decoy explain generation`, the shape guides and the project layout page: the
+The README, `decoy explain generation` and `explain vault`, the shape guides, the project
+layout page and the vaulted columns of the language guides and the QA checklist: the
 commands of each example run in their order, in one folder, so a later command finds only the
 files that the earlier ones wrote.
 """
@@ -391,3 +392,114 @@ def test_the_project_layout_generate_case_writes_yaml(
     made = Path("pipelines") / "members-gen"
     assert (made / "pipeline.yaml").is_file() and (made / "members.snapshot.json").is_file()
     assert not (made / "pipeline.decoy").exists()
+
+
+def _vault_pipeline(folder: Path, columns: list[dict]) -> None:
+    config = {
+        "version": 2,
+        "global_settings": {"seed": 1, "mask_secret_ref": "env:DECOY_MASK_SECRET"},
+        "sources": {
+            "customers": {
+                "type": "file",
+                "format": "csv",
+                "has_header": True,
+                "path": "customers.csv",
+            }
+        },
+        "tables": [{"name": "customers", "columns": columns}],
+        "targets": {"customers": {"type": "file", "format": "csv", "path": "masked.csv"}},
+    }
+    (folder / "pipeline.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
+    rows = "".join(f"{i},{100000000 + i},qamark{i}@example.invalid,n{i},{i}\n" for i in range(1, 9))
+    (folder / "customers.csv").write_text("id,code,contact,note,amount\n" + rows, "utf-8")
+
+
+def _rows(path: Path) -> list[list[str]]:
+    with path.open(encoding="utf-8", newline="") as handle:
+        return list(csv.reader(handle))
+
+
+def test_the_explain_vault_commands_run_as_printed(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DECOY_MASK_SECRET", uuid.uuid4().hex * 2)
+    columns = [{"name": "id", "strategy": "hash", "namespace": "ids", "vault": True}]
+    columns += [{"name": n, "strategy": "passthrough"} for n in ("code", "contact", "note")]
+    _vault_pipeline(folder, [*columns, {"name": "amount", "strategy": "passthrough"}])
+    said = CliRunner().invoke(app, ["explain", "vault", "--json"])
+    body = json.loads(said.stdout)["body"]
+    lines = [s for s in (line.strip() for line in body.splitlines()) if s.startswith("decoy ")]
+    before = body.split("  decoy ", 1)[0]
+    for assumed in ("one table", "masked.csv", "mask_secret_ref"):
+        assert assumed in before, assumed
+    ran = _follow(lines, monkeypatch)
+    assert [line.split()[1] for line in ran] == ["run", "unmask", "report"]
+    [recovered] = folder.rglob("*.unmasked.csv")
+    assert _rows(recovered) == _rows(folder / "customers.csv")
+
+
+def _vaulted_programs() -> list[tuple[str, str]]:
+    return [
+        (page.name, body)
+        for page in sorted(_GUIDES.glob("*.md"))
+        for info, body in _fences(page.read_text(encoding="utf-8"))
+        if info == "decoy" and " vaulted" in body
+    ]
+
+
+_CELLS = {
+    "dob": "1990-05-04",
+    "admitted": "2024-01-05",
+    "card_number": "4111111111111111",
+    "ssn": "123-45-6789",
+    "zip": "94110",
+    "age": "44",
+    "country": "US",
+    "email": "a@example.invalid",
+}
+
+
+@pytest.mark.parametrize(("page", "program"), _vaulted_programs(), ids=lambda x: str(x)[:20])
+def test_a_guide_program_with_a_vaulted_column_runs_with_a_vault(
+    page: str, program: str, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = compile_text(program).config
+    ref = config.get("global_settings", {}).get("mask_secret_ref")
+    named = ref.removeprefix("env:") if ref else "DECOY_MASK_SECRET"
+    monkeypatch.setenv(named, uuid.uuid4().hex * 2)
+    source = next(iter(config["sources"].values()))
+    columns = _input_columns(config)
+    row = [_CELLS.get(c, "text") for c in columns]
+    delimiter = source.get("delimiter", ",")
+    text = delimiter.join(columns) + "\n" + delimiter.join(row) + "\n"
+    (folder / source["path"]).write_text(text, encoding="utf-8")
+    (folder / "p.decoy").write_text(program, encoding="utf-8")
+    argv = ["run", "p.decoy", "--vault", "v.bin"]
+    argv += [] if ref else ["--mask-secret", f"env:{named}"]
+    result = CliRunner().invoke(app, argv)
+    assert result.exit_code == 0, f"{page}:\n{result.output}"
+
+
+def test_the_checklist_vault_fixture_runs_with_a_vault(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`mask-basic` as the checklist describes it, with `vault: true` where `mask-vault` says."""
+    monkeypatch.setenv("DECOY_MASK_SECRET", uuid.uuid4().hex * 2)
+    checklist = (_ROOT / "docs" / "qa" / "cli-v1-checklist.md").read_text(encoding="utf-8")
+    vaulted = re.findall(
+        r"^\| `mask-vault` \| `mask-basic` with `vault: true` on `(\w+)`", checklist, re.MULTILINE
+    )
+    assert len(vaulted) == 1
+    columns = [
+        {"name": "id", "strategy": "hash", "namespace": "ids"},
+        {"name": "code", "strategy": "fpe", "namespace": "codes"},
+        {"name": "contact", "strategy": "redact"},
+        {"name": "note", "strategy": "redact"},
+        {"name": "amount", "strategy": "passthrough"},
+    ]
+    for column in columns:
+        if column["name"] == vaulted[0]:
+            column["vault"] = True
+    _vault_pipeline(folder, columns)
+    result = CliRunner().invoke(app, ["run", "pipeline.yaml", "--vault", "v.bin"])
+    assert result.exit_code == 0, result.output
