@@ -125,12 +125,14 @@ def source_identity_findings(
     table: str,
     config: Mapping[str, Any],
     reported: Sequence[Mapping[str, Any]],
+    compared_columns: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Report entries (the engine's residual finding shape) for `table`.
 
     `source` and `masked` map each column of the two files to its cells, read as text. Only a
     registered strategy name reaches a finding. When the rows do not line up, which the policy
-    check reports, only an unconditional `redact` column is checked, by value."""
+    check reports, only an unconditional `redact` column is checked, by value. Each column
+    whose cells were really compared is added to `compared_columns`."""
     from decoy_engine.verification.postmask import ResidualPIIFinding
 
     findings: list[dict[str, Any]] = []
@@ -144,6 +146,8 @@ def source_identity_findings(
             compared, same = _surviving(source[name], masked[name], written)
         else:
             continue
+        if compared and compared_columns is not None:
+            compared_columns.add(name)
         if not same:
             continue
         severity: Literal["fail", "warning"] = "fail" if certain else "warning"

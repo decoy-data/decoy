@@ -15,9 +15,9 @@ pipeline {
 
   mask patients from csv("patients.csv", header: true) to parquet("out/patients.parquet") {
     patient_id            : hash in patient_identity
-    first_name, last_name : faker(person_name) in people deterministic
+    first_name, last_name : faker(person_name) in people deterministic vaulted
     dob, admitted         : shift
-    card_number           : fpe(charset: digits, validate_luhn: true) in pan_identity vaulted
+    card_number           : fpe(charset: digits, validate_luhn: true) in pan_identity
     ssn                   : redact when country == 'US'
     keep age, country
   }
@@ -33,7 +33,7 @@ They come in this order, each optional.
 | `in <namespace>` | Columns in the same namespace turn equal inputs into equal outputs. Use one name across tables for values that must still match. `hash`, `fpe`, `tokenize`, `date_shift` and `bucket_perturb` need one; the engine checks this when it plans the run. |
 | `deterministic` | For `categorical`, draw by source value. A plain `faker` rule already draws by value. For `shuffle`, repeat a namespace-scoped permutation. Equal inputs can still receive different outputs. |
 | `positional` | The word lowers to `deterministic: false`, which the engine refuses on every `faker` rule (`faker_requires_value_key`), inside a composite group too. Do not write it. A `faker` column draws by value. |
-| `vaulted` | Records the mapping in the token vault so it can be reversed later. |
+| `vaulted` | Records the mapping in the token vault so it can be reversed later. Not for `fpe`: `unmask` reverses it without a vault, and a run refuses the word there. |
 | `when <condition>` | Masks only the rows where the condition holds. |
 
 ## By value and by position
@@ -50,6 +50,11 @@ A plain `faker` rule draws by value. With no explicit namespace or binding, colu
 Every `faker` rule (including `unique`, `match_source_cardinality`, `scale_source_cardinality` and each composite group) and every `categorical` rule draws by value. The engine refuses `deterministic: false` on a `faker` rule; on `categorical` it accepts the flag and stamps it `true`. `code_set` in `gen` mode and a `formula` that calls `randint`, `choice`, `random` or `gauss` also draw by value. `code_set` in `mask` mode and a `formula` with no draw function have no draw, and the run card does not list them. A `shuffle` permutes the existing column values.
 
 `seed` is optional and defaults to 0. It drives the by-position draws only.
+
+## Getting values back
+
+`decoy detokenize` gives text back in one Unicode spelling (NFC). A CSV column with no declared type
+reads empty words such as `NA` and `null` as empty.
 
 ## Saying what a column holds
 

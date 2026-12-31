@@ -1,7 +1,7 @@
 """Thin adapters from Decoy's EXISTING check results to value-free `CheckOutcome`s.
 
 Nothing here re-implements a check. Each adapter calls the same seam the direct command
-uses (`validate.run_gate`, `scanning.diff_scan_sets`, `evidence.verify_manifest_issues`),
+uses (`validate.run_gate`, the engine's `diff_scan_documents`, `evidence.verify_manifest_issues`),
 keeps only codes, severities, counts and logical paths from the result, and discards the
 raw prose before the report boundary. Any exception becomes a `failed` check with a fixed
 reason; its text goes to the unsafe debug sink and nowhere else.
@@ -10,6 +10,7 @@ reason; its text goes to the unsafe debug sink and nowhere else.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from decoy._source_positions import Position
 from decoy.ci.contracts import (
@@ -18,6 +19,7 @@ from decoy.ci.contracts import (
     EvidenceCheck,
     PipelineRef,
     RegressionRef,
+    ReportNote,
     SafeFinding,
     SourceLocation,
 )
@@ -32,6 +34,9 @@ from decoy.cli.exit_codes import (
     EXIT_RUNTIME,
     EXIT_WARNINGS,
 )
+
+if TYPE_CHECKING:
+    from decoy_engine.profiling import TableDiff
 
 
 def _source_location(rel: str, position: Position | None) -> SourceLocation | None:
@@ -139,57 +144,83 @@ def validation_outcome(
 # ---------------------------------------------------------------------------
 
 
-def _load_scan(path: Path) -> dict:
-    # An absolute path always: the shared loader treats the literal "-" as stdin.
-    from decoy.cli.io import load_scan_set, select_table
+_DRIFT_RULES = (
+    ("drift.pii_bucket_increased", "ci.drift_pii_bucket_increased", "pii_increased"),
+    ("drift.new_high_pii_field", "ci.drift_new_high_pii_field", "new_high_pii"),
+    ("drift.new_quasi_identifier_group", "ci.drift_new_quasi_identifier_group", "qi_added"),
+)
+_RISK_ROSE_NOTE = "ci.drift_risk_score_rose"
 
-    return select_table(load_scan_set(str(path)), None)
 
+def _table_diffs(old: dict, new: dict) -> list[tuple[int | None, TableDiff]]:
+    """Each compared table as (its place in the current scan from 1, its diff).
 
-def drift_outcome(loaded: LoadedManifest, check: DriftCheck, sink: DebugSink) -> CheckOutcome:
-    check_id = f"drift.{check.id}"
-    try:
-        from decoy.cli.scanning import diff_scan_sets
+    The engine matches tables by name and refuses a repeated one. The CI rules are here: two
+    one-table scans compare whatever the tables are called, scans that share no table are not
+    compared, an added table is compared with an empty one, and a place is given only when the
+    current scan holds several tables.
+    """
+    from decoy_engine.profiling import diff_scan_documents, diff_scan_tables
 
-        baseline = loaded.resolve(check.baseline)
-        current = loaded.resolve(check.current)
-        if not baseline.is_file() or not current.is_file():
-            return refused(check_id, "drift", "ci.input_missing")
-        try:
-            diff = diff_scan_sets(_load_scan(baseline), _load_scan(current))
-        except (OSError, ValueError, AttributeError, TypeError, KeyError) as exc:
-            sink.add(check_id, f"unreadable scan: {exc!r}")
-            return refused(check_id, "drift", "ci.drift_unreadable")
-        rel = loaded.repo_relative(current)
-        from decoy.ci.contracts import SourceLocation
-
-        location = SourceLocation(uri=rel) if rel else None
-        level = "error" if check.blocking else "warning"
-        buckets = (
-            (
-                "drift.pii_bucket_increased",
-                "ci.drift_pii_bucket_increased",
-                len(diff.pii_increased),
-            ),
-            ("drift.new_high_pii_field", "ci.drift_new_high_pii_field", len(diff.new_high_pii)),
-            (
-                "drift.new_quasi_identifier_group",
-                "ci.drift_new_quasi_identifier_group",
-                len(diff.qi_added),
-            ),
+    if len(old["tables"]) == 1 and len(new["tables"]) == 1:
+        return [(None, diff_scan_tables(old["tables"][0], new["tables"][0]))]
+    matched = {diff.table: diff for diff in diff_scan_documents(old, new).tables}
+    if not matched:
+        raise ValueError("the two scans share no table")
+    several = len(new["tables"]) > 1
+    return [
+        (
+            place if several else None,
+            matched[table["name"]] if table["name"] in matched else diff_scan_tables({}, table),
         )
-        findings = [
+        for place, table in enumerate(new["tables"], start=1)
+    ]
+
+
+def _drift_results(
+    baseline: Path, current: Path, check_id: str, level: str, location: SourceLocation | None
+) -> tuple[list[SafeFinding], list[ReportNote]]:
+    """The findings and notes of two saved scans. A higher risk score alone is a note: the score
+    can vary between deliveries, so it never changes the exit code."""
+    # An absolute path always: the shared loader treats the literal "-" as stdin.
+    from decoy.cli.io import load_scan_set
+
+    findings: list[SafeFinding] = []
+    notes: list[ReportNote] = []
+    for place, diff in _table_diffs(load_scan_set(str(baseline)), load_scan_set(str(current))):
+        if diff.risk_delta is not None and diff.risk_delta > 0:
+            notes.append(ReportNote(_RISK_ROSE_NOTE, place, check_id))
+        findings += [
             SafeFinding.create(
                 rule_id=rule,
                 level=level,
                 safe_message_id=message,
                 check_id=check_id,
                 location=location,
-                occurrences=count,
+                occurrences=len(getattr(diff, bucket)),
+                table=place,
             )
-            for rule, message, count in buckets
-            if count
+            for rule, message, bucket in _DRIFT_RULES
+            if getattr(diff, bucket)
         ]
+    return findings, notes
+
+
+def drift_outcome(loaded: LoadedManifest, check: DriftCheck, sink: DebugSink) -> CheckOutcome:
+    check_id = f"drift.{check.id}"
+    try:
+        baseline = loaded.resolve(check.baseline)
+        current = loaded.resolve(check.current)
+        if not baseline.is_file() or not current.is_file():
+            return refused(check_id, "drift", "ci.input_missing")
+        rel = loaded.repo_relative(current)
+        location = SourceLocation(uri=rel) if rel else None
+        level = "error" if check.blocking else "warning"
+        try:
+            findings, notes = _drift_results(baseline, current, check_id, level, location)
+        except (OSError, ValueError, AttributeError, TypeError, KeyError) as exc:
+            sink.add(check_id, f"unreadable scan: {exc!r}")
+            return refused(check_id, "drift", "ci.drift_unreadable")
         if findings and check.blocking:
             return CheckOutcome.create(
                 id=check_id,
@@ -198,6 +229,7 @@ def drift_outcome(loaded: LoadedManifest, check: DriftCheck, sink: DebugSink) ->
                 reason_code=None,
                 findings=findings,
                 exit_code=EXIT_FINDINGS,
+                notes=notes,
             )
         return CheckOutcome.create(
             id=check_id,
@@ -206,6 +238,7 @@ def drift_outcome(loaded: LoadedManifest, check: DriftCheck, sink: DebugSink) ->
             reason_code=None,
             findings=findings,
             exit_code=EXIT_OK,
+            notes=notes,
         )
     except Exception:
         return failed(check_id, "drift", sink)

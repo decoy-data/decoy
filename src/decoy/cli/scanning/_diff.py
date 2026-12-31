@@ -1,7 +1,8 @@
 """The rules that compare two saved scans: `ScanDiff` and `diff_scan_sets`.
 
-Moved unchanged out of `decoy.cli.scan`. `decoy scan diff` and `decoy ci check` both call
-`diff_scan_sets`; import it from `decoy.cli.scanning`, never from this module. Pure: dicts in,
+Moved unchanged out of `decoy.cli.scan`. `decoy scan diff` and `decoy library diff` call
+`diff_scan_sets`; import it from `decoy.cli.scanning`, never from this module. `decoy ci check`
+uses the engine's copy of the same rules, and a test keeps its counts equal to `scan diff`. Pure: dicts in,
 a `ScanDiff` out, no I/O.
 """
 

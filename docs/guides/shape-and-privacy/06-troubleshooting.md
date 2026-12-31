@@ -9,14 +9,15 @@ Status: current
 ### `DP fit is not available on this install` (exit 3)
 
 The default text for `dp_stack_uncertified` and `dp_platform_uncertified`. The
-engine code, platform and fingerprint print under `--verbose` and in `--json`.
-No data row was read. To get a snapshot without DP, run `decoy fit` without
-`--epsilon`.
+engine code prints under `--verbose`, and `--json` carries it as `code`.
+The CLI requests the header and checks the request before fitting any rows. The
+CSV reader may buffer and check bytes beyond the header. To get a snapshot without
+DP, run `decoy fit` without `--epsilon`.
 
 ### `dp_stack_uncertified` (exit 3)
 
-The platform is right, but the package set is not certified for DP fits. No
-package set is certified today, the signed bundle included: see "Current state" on
+The platform is right, but the package set is not certified for DP fits.
+This CLI build has no certified install for DP fitting, including its signed bundle. See
 [page 4](04-differential-privacy.md#before-you-start-the-certified-environment).
 You cannot fix it by a reinstall.
 
@@ -38,7 +39,7 @@ the file has no header row, add one first: `--no-header` is refused. `decoy init
 
 ### A CSV that `fit` cannot read
 
-`could not read <file> as a CSV.` The text never repeats the parser's message,
+`could not read the source file as a CSV.` The text never repeats the parser's message,
 because that message can quote a cell. Check the file's encoding and quoting.
 
 `fit` reads the file by the rules of `decoy run`. For three of them the text also
@@ -54,7 +55,7 @@ as a quote that is never closed, has the general text and no code.
 ### `dp_columns_omitted`
 
 ```text
-error: dp_columns_omitted: 4 source column(s) not declared for the DP release.
+error: [dp_columns_omitted] 7 source column(s) not declared for the DP release.
 ```
 
 Declare each column with `--dp-number`, `--dp-text` or `--dp-flag`, or pass
@@ -69,28 +70,26 @@ remove the DP flags for a plain fit.
 
 `--epsilon` needs `--delta`. There is no default.
 
-### "budget ceiling is malformed ... delta='1e-6'"
-
-YAML read `1e-6` as text. Write `0.000001` or `1.0e-6`.
-
-### "compose to epsilon_total=... which exceeds the declared ceiling"
+### `dp_budget_exceeded`
 
 The snapshots this pipeline uses cost more privacy budget than
 `global_settings.dp` allows. Raise the ceiling, use fewer DP snapshots, or
 refit with a smaller epsilon (a new DP fit needs a certified install).
 
-### "references a snapshot with no 'dps-marginal/v3' `dp` block"
+### `dp_snapshot_not_dp_fit`
 
 The pipeline has a `dp:` block but a column points at a plain snapshot. Refit
 that snapshot with `--epsilon` on a certified install, or remove the `dp:` block.
 
-### "the snapshot's top_values contain REAL source values"
+### `statistical_real_categories_not_allowed`
 
 A category column is sampling from a plain snapshot. Either accept the
 disclosure with `allow_real_categories: true` on that column, or use a DP
 snapshot together with a `global_settings.dp` block.
 
-A DP snapshot used without a `dp:` block gives this same error.
+A DP snapshot used without a `dp:` block gives this same error. Under a `dp:`
+block, `allow_real_categories` itself is refused
+(`dp_generate_allow_real_categories_unsupported`).
 
 ### `statistical_snapshot_values_redacted`
 
@@ -98,10 +97,11 @@ A `statistical` category column, or a `condition_on` through it, points at a col
 
 ### `statistical_snapshot_unreadable`
 
-The `snapshot_file` path does not exist or is not valid JSON. Check the path
-and which folder you ran the command from.
+The `snapshot_file` path does not exist or is not valid JSON. A relative path
+is read from the folder of the pipeline file, not from the folder you ran the
+command in.
 
-### "Extra inputs are not permitted (tables.0.columns.5...)"
+### "The config has an error at this place. (tables[0].columns[5]...)"
 
 A strategy option is at the wrong level. Options such as `width`, `min_days`,
 `max_days` and `date_format` go under `provider_config:`.
@@ -124,9 +124,9 @@ Free text is compared by length only. It does not mean real names survived.
 
 ### A date column scores low after generation
 
-On engine 0.19.0, generated dates are full timestamps and the report compares
-dates as text. A snapshot with a recorded cell format generates dates only.
-See [page 3](03-fit-and-generate.md#step-3-check-the-result).
+The report compares dates as text, so output in another date format scores low.
+Fit with `--parse-dates` for that column: the generated dates then keep the
+source's resolution.
 
 ### `run --fidelity` and `report fidelity` give different grades
 
@@ -138,38 +138,16 @@ See [page 2](02-check-shape-after-masking.md#why-the-two-grades-differ).
 The inline check covers masked tables only. Use
 `decoy report fidelity SOURCE OUTPUT --generate`.
 
-### Generated numbers have too many decimals
+### Generated numbers look nothing like the source
 
-On engine 0.19.0, values are drawn uniformly inside histogram buckets with no
-rounding. Round them downstream. After 0.19.0 a snapshot with a recorded cell
-format rounds to the source's decimal places. Current `decoy fit` writes that
-block, so refit to get rounded values.
-
-### Generated columns are correlated when the source columns are not
-
-On engine 0.19.0, columns with identical settings share a seed. Set
-`source_column` on every statistical column. Fixed after 0.19.0 (engine #421).
-See [page 3](03-fit-and-generate.md#fixed-columns-move-together-when-they-should-not).
-
-### Two faker columns have identical values
-
-Same cause, same fix (engine #421, after 0.19.0). On 0.19.0, make the
-settings differ.
+The column was withheld as sensitive, so only a coarse range is stored. See
+[page 3](03-fit-and-generate.md#step-1-fit-a-snapshot).
 
 ### Blanks in the source do not appear in generated data
 
-A snapshot from an older CLI version carries no blank rate, so statistical
-columns come out with no blanks: refit, or set `null_probability` to the
-source's blank rate. A current `decoy fit` snapshot records the cell format and
-reproduces the rate itself; then leave `null_probability` unset, because it replaces the
-fitted rate rather than adding to it. See
-[page 3](03-fit-and-generate.md#blanks).
-
-### A generated number column looks nothing like the source
-
-Check the source for an extreme value or heavy skew. One outlier stretches the
-fit's ten buckets and ruins the column. See
-[page 3](03-fit-and-generate.md#check-your-source-before-you-fit).
+Check that the column does not set `null_probability`: it replaces the fitted
+rate. A snapshot made by an older version may carry no blank rate: fit again.
+See [page 3](03-fit-and-generate.md#blanks).
 
 ### A good grade on output that is clearly wrong
 
@@ -179,10 +157,10 @@ The report has blind spots. See
 ### `condition_on` produced a combination that is not in the source
 
 More than 25 distinct pairs were fitted and the rest were dropped, or the
-parent value was not in the fit. See
+parent value was not in the fit. `decoy run` warns with the number of rows. See
 [page 3](03-fit-and-generate.md#using-condition_on).
 
-### "no joint contingency for (...)" when the pair was fitted
+### `statistical_joint_missing` when the pair was fitted
 
 The parent column was renamed. `condition_on` needs the parent's generated
 `name` to match its snapshot name.
@@ -190,25 +168,25 @@ The parent column was renamed. `condition_on` needs the parent's generated
 ### `statistical_stats_degenerate` at run after validate passed
 
 A DP snapshot released no values for that column. See
-[page 4](04-differential-privacy.md#an-empty-release).
+[page 4](04-differential-privacy.md#expect-accuracy-to-depend-on-data-size).
 
-### The DP fit takes a long time
+### A DP fit does not start
 
-Expected. Time grows with the number of declared columns. See
-[page 4](04-differential-privacy.md#fit-time).
+On this CLI, a valid DP fit request exits 3 before fitting begins. See
+[page 4](04-differential-privacy.md#before-you-start-the-certified-environment).
 
 ### A fidelity warning was configured but nothing was printed
 
-On engine 0.19.0, `fidelity_warn_threshold` writes to `logs/decoy_engine.log`
-only. After 0.19.0 the engine writes no log file by default (engine #426), so
-the warning is not shown or saved anywhere unless your program turns on Python
-logging for `decoy_engine`. Roadmap row 24o tracks showing it on screen and in
-`--json`.
+`decoy run` prints a warning when a `statistical` column scores below
+`global_settings.fidelity_warn_threshold`. A column whose values were withheld
+is not scored, so a pipeline that holds only such columns warns about nothing.
 
 ### The DP output is missing categories
 
-Values with small counts are dropped on purpose. With little data, most
-values count as small. See
+A DP text release can contain actual category labels whose noisy counts cleared the
+release threshold. Even a rare label can survive. Validation checks the declared budget
+and snapshot metadata. The privacy claim requires a genuine release from a trusted
+producer and applies to its stated row-level budget. See
 [page 4](04-differential-privacy.md#expect-accuracy-to-depend-on-data-size).
 
 ### The policy file has no effect
@@ -220,8 +198,8 @@ An unrecognized key is ignored silently. Check the key names on
 
 | Artifact | Sensitivity |
 |---|---|
-| Plain snapshot (`*.snapshot.json`) | Columns the profiler flags are withheld unless you passed `--include-values`, which makes the file as sensitive as the source. Unflagged category columns hold real values and exact counts; unflagged number columns hold the exact largest and smallest value. |
-| DP snapshot | Safe to share within the stated (epsilon, delta). Columns you omitted are not in it. |
+| Plain snapshot (`*.snapshot.json`) | A default fit withholds sensitive cell values. It can still hold real labels and statistics of other columns. With `--include-values` it has the raw value policy: treat it as sensitive as the source. |
+| DP snapshot | Can contain actual category labels whose noisy counts cleared the release threshold, even rare ones. The privacy claim requires a genuine release from a trusted producer and applies to its stated row-level budget. Columns you omitted are not in it. |
 | Fidelity report JSON | Scores and counts only. No data values. |
 | Masked output | Protected by the strategies you chose. No formal guarantee. |
 | Mask secret | Keep it out of the pipeline file and out of version control. |
@@ -230,4 +208,3 @@ An unrecognized key is ignored silently. Check the key names on
 
 - `decoy fit --help`, `decoy report fidelity --help`
 - `decoy explain differential-privacy`, `decoy explain keys`, `decoy explain exit-codes`
-- Known issues from hands-on testing: [`docs/records/2026-11-10-cli-qa-generation-distribution-models.md`](../../records/2026-11-10-cli-qa-generation-distribution-models.md). Older QA notes are behind the history tag

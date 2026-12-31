@@ -33,6 +33,7 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from decoy.ci import CI_MANIFEST_VERSION, CI_REPORT_VERSION
+from decoy.ci.messages import NOTE_TEXTS, REASON_CODES, SAFE_MESSAGES
 from decoy.cli import exit_codes
 from decoy.cli.exit_codes import EXIT_OK
 
@@ -45,55 +46,17 @@ __all__ = [
     "CheckOutcome",
     "CheckResult",
     "CiManifest",
+    "ReportNote",
     "SafeCiReport",
     "SafeFinding",
     "SourceLocation",
     "UnsafeFindingError",
+    "place_label",
 ]
 
 # ---------------------------------------------------------------------------
-# Fixed authored registries (the ONLY prose a report can carry)
+# Closed registries. The prose and the reason codes are in `decoy.ci.messages`.
 # ---------------------------------------------------------------------------
-
-SAFE_MESSAGES: dict[str, str] = {
-    "ci.validation_failed": "Selected validation rule failed",
-    "ci.validation_warning": "Selected validation rule raised a warning",
-    "ci.drift_pii_bucket_increased": "A field's PII bucket increased against the saved baseline",
-    "ci.drift_new_high_pii_field": "A new high-PII field appeared against the saved baseline",
-    "ci.drift_new_quasi_identifier_group": (
-        "A new quasi-identifier group appeared against the saved baseline"
-    ),
-    "ci.evidence_mismatch": "Evidence manifest does not match the current files",
-    "ci.staged_pattern_match": "Configured sensitive pattern matched staged content",
-}
-
-NOTE_TEXTS: dict[str, str] = {
-    "ci.precommit_mode_narrowed": (
-        "Running in pre-commit mode; validation narrowed from 'full' to 'config' and only "
-        "validation plus the staged scan ran (no source or preflight reads)."
-    ),
-}
-
-REASON_CODES: frozenset[str] = frozenset(
-    {
-        "ci.manifest_unreadable",
-        "ci.manifest_invalid",
-        "ci.manifest_version_unsupported",
-        "ci.manifest_path_rejected",
-        "ci.input_missing",
-        "ci.evidence_unreadable",
-        "ci.drift_unreadable",
-        "ci.regression_runner_unavailable",
-        "ci.no_staged_files",
-        "ci.staged_scan_limit",
-        "ci.staged_unsupported_entry",
-        "ci.staged_unmerged",
-        "ci.git_failure",
-        "ci.check_runtime_failure",
-        "ci.capacity_refused",
-        "ci.precommit_not_applicable",
-    }
-)
 
 CHECK_KINDS: frozenset[str] = frozenset(
     {"validation", "drift", "evidence", "regression", "staged_scan", "manifest"}
@@ -131,6 +94,28 @@ def _pos_int(value: object, what: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         raise UnsafeFindingError(f"{what} must be a positive one-based integer")
     return value
+
+
+def place_label(table: int) -> str:
+    """How a report spells a table: its place in the current scan, never its name."""
+    return f"#{table}"
+
+
+@dataclass(frozen=True)
+class ReportNote:
+    """A registered note, the check that raised it, and the table when the scan holds several."""
+
+    note_id: str
+    table: int | None = None
+    check_id: str | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.note_id, str) or self.note_id not in NOTE_TEXTS:
+            raise UnsafeFindingError("notes must be registered note ids")
+        if self.table is not None:
+            _pos_int(self.table, "table")
+        if self.check_id is not None:
+            _token(self.check_id, "check id")
 
 
 # ---------------------------------------------------------------------------
@@ -222,6 +207,7 @@ class SafeFinding:
     location: SourceLocation | None
     fingerprint: str
     occurrences: int = 1
+    table: int | None = None  # the table's place in the current scan; a name is never kept
 
     def __post_init__(self) -> None:
         _token(self.rule_id, "rule id")
@@ -235,6 +221,8 @@ class SafeFinding:
         if not isinstance(self.fingerprint, str) or not _HEX64.match(self.fingerprint):
             raise UnsafeFindingError("fingerprint is not a sha256 hex digest")
         _pos_int(self.occurrences, "occurrences")
+        if self.table is not None:
+            _pos_int(self.table, "table")
 
     def validate(self) -> None:
         self.__post_init__()
@@ -251,6 +239,7 @@ class SafeFinding:
         logical_path: str | None = None,
         artifact_path: str | None = None,
         occurrences: int = 1,
+        table: int | None = None,
     ) -> SafeFinding:
         """The choke point. No message, detail, sample, or exception parameter exists."""
         _token(rule_id, "rule id")
@@ -261,8 +250,9 @@ class SafeFinding:
             safe_message_id=safe_message_id,
             check_id=check_id,
             location=location,
-            fingerprint=_fingerprint(rule_id, path, logical_path),
+            fingerprint=_fingerprint(rule_id, path, logical_path or (table and place_label(table))),
             occurrences=occurrences,
+            table=table,
         )
 
     @property
@@ -306,12 +296,14 @@ class CheckOutcome:
     result: CheckResult
     findings: tuple[SafeFinding, ...]
     exit_code: int
+    notes: tuple[ReportNote, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.result, CheckResult):
             raise UnsafeFindingError("result must be a CheckResult")
         self.result.validate()
         _validate_findings(self.findings)
+        _validate_notes(self.notes)
         if not _plain_int(self.exit_code) or self.exit_code not in EXIT_CODES:
             raise UnsafeFindingError("exit code is not in the public taxonomy")
         if self.result.finding_count != len(self.findings):
@@ -329,6 +321,7 @@ class CheckOutcome:
         reason_code: str | None,
         findings: Iterable[SafeFinding] = (),
         exit_code: int,
+        notes: Iterable[ReportNote] = (),
     ) -> CheckOutcome:
         _token(id, "check id")
         if kind not in CHECK_KINDS:
@@ -343,11 +336,19 @@ class CheckOutcome:
             raise ValueError("an incomplete check cannot exit 0")
         # Deduplicated and ordered here so finding_count always equals what is emitted.
         items = tuple(sorted(set(findings), key=SafeFinding.sort_key))
-        return cls(CheckResult(id, kind, status, reason_code, len(items)), items, exit_code)
+        result = CheckResult(id, kind, status, reason_code, len(items))
+        return cls(result, items, exit_code, tuple(notes))
 
 
 _COMPLETED = frozenset({"ok", "noop", "findings"})
 REPORT_STATUSES: frozenset[str] = CHECK_STATUSES - {"failed"}
+
+
+def _validate_notes(notes: object) -> None:
+    if not isinstance(notes, tuple) or any(not isinstance(n, ReportNote) for n in notes):
+        raise UnsafeFindingError("notes must be registered note ids")
+    for note in notes:
+        note.__post_init__()
 
 
 def _validate_findings(findings: object) -> None:
@@ -365,7 +366,7 @@ class SafeCiReport:
     status: str
     exit_code: int
     checks: tuple[CheckResult, ...]
-    notes: tuple[str, ...]
+    notes: tuple[ReportNote, ...]
     findings: tuple[SafeFinding, ...]
 
     def __post_init__(self) -> None:
@@ -383,10 +384,7 @@ class SafeCiReport:
             if not isinstance(check, CheckResult):
                 raise UnsafeFindingError("checks must be CheckResult values")
             check.validate()
-        if not isinstance(self.notes, tuple) or any(
-            not isinstance(n, str) or n not in NOTE_TEXTS for n in self.notes
-        ):
-            raise UnsafeFindingError("notes must be registered note ids")
+        _validate_notes(self.notes)
         _validate_findings(self.findings)
 
     def validate(self) -> None:
@@ -399,9 +397,8 @@ class SafeCiReport:
     ) -> SafeCiReport:
         if not outcomes:
             raise ValueError("a report needs at least one check")
-        note_ids = tuple(dict.fromkeys(notes))
-        if any(n not in NOTE_TEXTS for n in note_ids):
-            raise ValueError("unknown note id")
+        # The one place a report's notes are collected: the runner's ids, then each check's.
+        every = [*(ReportNote(n) for n in notes), *(n for o in outcomes for n in o.notes)]
         present = {o.exit_code for o in outcomes}
         exit_code = next(code for code in EXIT_PRECEDENCE if code in present)
         statuses = [o.result.status for o in outcomes]
@@ -427,7 +424,7 @@ class SafeCiReport:
             status,
             exit_code,
             tuple(o.result for o in outcomes),
-            note_ids,
+            tuple(dict.fromkeys(every)),
             tuple(unique),
         )
 

@@ -15,6 +15,7 @@ from decoy.cli._sources import (
     ReportSourceError,
     gate_report_source,
     read_report_source,
+    resolved_source_config,
 )
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.gate import config_failure_text
@@ -24,8 +25,10 @@ from decoy.cli.io import (
     refuse_output_on_input,
     report_dest,
     resolve_pipeline,
+    same_path,
 )
 from decoy.cli.report._identity import source_identity_findings
+from decoy.cli.report._rows import lost_rows_line, not_compared_columns, note_rows
 from decoy.cli.report._shared import _write_out
 from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text
 from decoy.ui.output import (
@@ -39,7 +42,7 @@ from decoy.ui.output import (
 from decoy.ui.summary import (
     render_residual_pii,
 )
-from decoy.ui.theme import hint, risk_high, success
+from decoy.ui.theme import hint, risk_high, success, warn
 
 _INTEGRITY_EPILOG = """\
 Examples:
@@ -61,8 +64,8 @@ Examples:
   decoy report integrity masked.csv --source source.csv --output report.json
     Write JSON to file + render a Rich summary on stdout.
 
-Exit codes: 0 clean (no fail/error findings); 4 EXIT_FINDINGS (one
-or more fail or error findings); 1 EXIT_INPUT for missing files;
+Exit codes: 0 clean (no fail/error findings); 4 EXIT_FINDINGS (one or
+more, an output with no rows included); 1 EXIT_INPUT for missing files;
 3 EXIT_RUNTIME for a config the schema refuses or an unexpected exception.
 
 See also: decoy report verify, decoy report fidelity, decoy explain exit-codes.
@@ -86,6 +89,29 @@ def source_mismatch_text(source: str, declared: str) -> SafeText:
             paths={"source": path_slot(source), "declared": path_slot(declared)},
         ),
     )
+
+
+def _warn_source_mismatch(
+    state: OutputState, config: dict, table: str, config_path: Path, source: Path
+) -> None:
+    """Say when `source` is not the file that the pipeline reads for `table`. A relative path
+    there is read from the pipeline's folder, as a run reads it."""
+    declared = ((config.get("sources") or {}).get(table) or {}).get("path")
+    if not declared:
+        return
+    # Only this table's path: another declaration cannot change or stop the report.
+    one = {"sources": {table: {"type": config["sources"][table].get("type"), "path": declared}}}
+    try:
+        read_from = resolved_source_config(one, config_path.parent)["sources"][table]["path"]
+        same = same_path(Path(read_from), source)
+    except (OSError, RuntimeError, ValueError):
+        same = False
+    if not same:
+        state.err_console.print(
+            hint("warning:"),
+            render(source_mismatch_text(str(source), str(declared))),
+            markup=False,
+        )
 
 
 def _take_value_checks(report: dict, typed: dict) -> None:
@@ -133,6 +159,7 @@ def _check_files(
     )
     report["config_sha256"] = config_sha
     if config_sha is None:
+        note_rows(report, table, len(before), len(after))
         return report
     # The value checks compare typed cells, so `01` and `1` are one value; only the
     # detectors need the text.
@@ -142,17 +169,29 @@ def _check_files(
         config=config,
     )
     _take_value_checks(report, typed)
+
+    # The columns some check compared with the source: the engine's detectors, then identity.
+    compared = {f["column"] for f in report.get("residual_pii") or [] if f.get("source_compared")}
     unmasked = source_identity_findings(
         {str(name): before[name].tolist() for name in before.columns},
         {str(name): after[name].tolist() for name in after.columns},
         table,
         config,
         report.get("residual_pii") or [],
+        compared,
     )
     report["residual_pii"] = [*(report.get("residual_pii") or []), *unmasked]
     for finding in unmasked:
         key = f"{finding['severity']}_count"
         report[key] = int(report.get(key) or 0) + 1
+    note_rows(
+        report,
+        table,
+        len(before),
+        len(after),
+        compared=compared,
+        subset_declared=bool(config.get("subset")),
+    )
     return report
 
 
@@ -221,11 +260,10 @@ def _integrity(
     source, row by row: an unchanged cell under redact fails, under another
     masking strategy it warns. Redact on a composite column, with a `when`
     condition or on a foreign key child only warns here. Empty cells are not
-    compared. If the row counts differ, only an unconditional redact column
-    is checked, for source values anywhere in it.
-
-    Distinct from `report verify` (manifest fingerprint-drift): integrity is
-    post-mask residual-PII / FK / policy on a masked file plus --source.
+    compared, nor is a passthrough column. If the row counts differ, only an
+    unconditional redact column is checked, for source values anywhere in it,
+    and the last line says both counts. An output with no rows fails when the
+    source has rows. `report verify` is another check: fingerprint drift.
 
     Exit codes: 0 clean; 4 EXIT_FINDINGS on any fail or error finding;
     1 EXIT_INPUT for missing files; 3 EXIT_RUNTIME for a config the schema
@@ -279,20 +317,8 @@ def _integrity(
             # One source/masked pair: anchor on the first declared table.
             tables = config_dict.get("tables") or []
             table_name = tables[0]["name"] if tables else masked.stem
-            declared_sources = config_dict.get("sources") or {}
-            declared_path = None
-            if table_name in declared_sources:
-                declared_path = declared_sources[table_name].get("path")
-            if (
-                declared_path
-                and not allow_source_mismatch
-                and Path(declared_path).resolve() != source.resolve()
-            ):
-                state.err_console.print(
-                    hint("warning:"),
-                    render(source_mismatch_text(source_str, str(declared_path))),
-                    markup=False,
-                )
+            if not allow_source_mismatch:
+                _warn_source_mismatch(state, config_dict, table_name, config_path, source)
         else:
             # No config: a minimal dict; the runner's branches degrade when it is bare.
             table_name, config_dict = masked.stem, bare_report_config()
@@ -381,10 +407,27 @@ def _render_summary(
         f"error={error_count}"
     )
     state.console.print(counters)
-    if exit_code == 0:
+    if skipped := not_compared_columns(report):
+        noun = "column" if skipped == 1 else "columns"
+        state.console.print(f"{skipped} passthrough {noun} not compared with the source.")
+    rows = report.get("row_counts")
+    if lost := lost_rows_line(report):
+        state.console.print(lost[0].upper() + lost[1:], soft_wrap=True)
+    differs = ""
+    if rows:
+        differs = f"source has {rows['source']} rows, output has {rows['output']}."
+    if exit_code == 0 and rows:
+        state.console.print(
+            warn("WARNING"),
+            f"no fail or error findings, but the row count differs: {differs}",
+            soft_wrap=True,
+        )
+    elif exit_code == 0:
         state.console.print(success("OK"), "no fail or error findings.")
     else:
         state.console.print(
             risk_high("FINDINGS"),
-            f"{fail_count + error_count} fail/error findings; review the report.",
+            f"{fail_count + error_count} fail/error findings; review the report."
+            + (f" The row count differs: {differs}" if rows else ""),
+            soft_wrap=True,
         )

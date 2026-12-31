@@ -118,7 +118,7 @@ $ decoy run [OPTIONS] [CONFIG]
 * `--key-label TEXT`: Stable namespace string for the --master-key generation key hierarchy (synthetic generation only, not masking). Required when --master-key is set. Pick something durable (e.g. &#x27;customers_q4&#x27;); changing it produces different generated output. CLI flag only -- PipelineConfig forbids unknown top-level keys, so there is no YAML equivalent.
 * `--evidence-out PATH`: Write a local evidence manifest (JSON) to this path after a successful run. The manifest records pipeline hash, input/output file fingerprints, run metadata, and row counts/timings/warnings where available (these are omitted for --chunked runs). It does NOT contain raw data values. Use `decoy report verify` to check the manifest against current files. See: decoy report show.
 * `--no-library`: Store no record of this run in the project&#x27;s record library (.decoy/library). By default a successful run stores its evidence record there; DECOY_LIBRARY=off does the same for every command.
-* `--result PATH`: Write the run result document (JSON, the `result` member of --json) to this path, whatever the outcome: success, refusal, error or Ctrl-C. The path follows the same rules as --evidence-out: it may not equal an output, the quarantine file, --evidence-out or --vault, and may not sit under the project&#x27;s out/ folder. An existing file is replaced. A failed write is a warning and does not change the exit code. Not accepted with --all. A flag conflict found from the command line alone (exit 2) writes no result: the run never started.
+* `--result PATH`: Write the run result document (JSON, the `result` member of --json) to this path: success, refusal, error or Ctrl-C; a run that runs out of memory may leave no file. It may not equal an output, the quarantine file, --evidence-out or --vault, nor sit under the project&#x27;s out/. An existing file is replaced, but a run refused before it starts replaces only an empty file or an earlier result. With --sample, an existing file is replaced only if it is an earlier result. A failed write only warns. Not with --all. A flag conflict on the command line (exit 2) writes none.
 * `--integrity-out PATH`: Write the post-scan integrity report (post_scan.integrity: true) to this path, replacing any file there. Default: &lt;first target&#x27;s folder&gt;/&lt;config stem&gt;.post-scan.json. Written for a blocked run too.
 * `--out-dir DIR`: Write relative output paths into DIR instead of a new run folder under out/&lt;pipeline&gt;/. DIR is relative to the current folder and is made owner-only if missing. No run id, LATEST or current link; files there are overwritten. Absolute output paths are unchanged.
 * `--notify TEXT`: Notify a channel after the run reaches its terminal state. Repeatable. Spec is &#x27;kind:target&#x27;: webhook:&lt;url&gt;, slack:&lt;url&gt;, email:&lt;address&gt;. A failed delivery never changes the exit code. Settings come from DECOY_NOTIFY_WEBHOOK_SECRET (unsigned if unset) and DECOY_NOTIFY_SMTP_HOST/_PORT/_USER/_PASS/_FROM. A password is sent only over TLS, a URL may hold no user name or password, and a redirect is not followed. Targets and secrets are never written to disk.
@@ -408,6 +408,9 @@ The recovered file is cleartext PII. On Linux and macOS it is written
 owner-only (0600), like the vault; on Windows it inherits its folder's permissions. Protect
 any copy you make.
 
+`detokenize` gives text back in one Unicode spelling (NFC). A CSV column with no
+declared type reads empty words such as NA and null as empty.
+
 See also: decoy tokenize, decoy explain tokenize.
 
 
@@ -542,8 +545,8 @@ $ decoy init [OPTIONS] [NAME|FILE...]
 * `--source TEXT`: The data to scaffold from, when NAME is given.
 * `-o, --output TEXT`: Write the pipeline here instead of pipelines/NAME/pipeline.decoy, in or outside a project. The name picks the kind: .decoy, .yaml or .yml. Use `-` to write to stdout (not with --json: exit 2).
 * `--yaml`: Write YAML instead of .decoy (a scan scaffold or a preset). Not with a .decoy -o name.
-* `--preset TEXT`: Skip the preset prompt and use this template directly. Not with a scan flag (exit 2); `generate` with one CSV file takes --has-header.
-* `--has-header / --no-header`: Required for every CSV: does row 1 hold the column names? (as `decoy scan`)
+* `--preset TEXT`: Skip the preset prompt and use this template directly. A masking preset takes its columns from a Parquet file, or from a CSV or TSV with --has-header; else it writes its own. A fixed-width file goes through the scan instead: --layout and no --preset. No other scan flag (exit 2).
+* `--has-header / --no-header`: Does row 1 of a CSV hold the names? Scan and generate require it; masking presets use it.
 * `--column-names TEXT`: Comma-separated names for one headerless CSV (needs --no-header: exit 2).
 * `--format [delimited|parquet|fixed-width]`: Input format: delimited, parquet or fixed-width (one file).
 * `--layout TEXT`: Layout spec (YAML or JSON) for fixed-width input.
@@ -1673,8 +1676,8 @@ Render the evidence report from an evidence manifest file.
 Loads the evidence manifest at the given path and renders the UNION card
 (the former `report summarize` + `evidence show`): run metadata +
 manifest_hash integrity status, input/output fingerprint tables, masking
-strategies, and row counts. With --format + --output it instead writes an
-HTML or Markdown report (like `decoy report render`).
+strategies, and row counts. With --output it instead writes an HTML or,
+with --format markdown, a Markdown report (like `decoy report render`).
 
 Reads only the file it is given; never connects to a server or catalog.
 
@@ -1690,8 +1693,8 @@ $ decoy report show [OPTIONS] EVIDENCE_FILE
 
 **Options**:
 
-* `--format TEXT`: Output format when --output is given: &#x27;html&#x27; or &#x27;markdown&#x27;. Without --output, prints a terminal summary.
-* `-o, --output PATH`: Write the report to this file path (requires --format).
+* `--format TEXT`: Format of the --output report: &#x27;html&#x27; (default) or &#x27;markdown&#x27;. Without --output it has no effect.
+* `-o, --output PATH`: Write the report to this file path: HTML, or what --format says.
 * `--json`: Emit the evidence manifest as JSON.
 * `-q, --quiet`: Suppress stdout. Errors still go to stderr.
 * `-v, --verbose`: Enable debug-level logs.
@@ -1888,7 +1891,7 @@ Examples:
     Pass the pipeline config so intentional loss (hash, bucketize, ...)
     is not flagged as accidental drift.
 
-  decoy report fidelity source.csv synthetic.csv --generate
+  decoy report fidelity source.csv out/pipeline/current/source.synthetic.csv --generate
     Row counts are expected to differ (synthetic generation, not masking).
 
   decoy report fidelity source.csv output.csv --mode fail --min-grade B
@@ -1924,11 +1927,10 @@ it also compares the masked columns of the config&#x27;s first table with the
 source, row by row: an unchanged cell under redact fails, under another
 masking strategy it warns. Redact on a composite column, with a `when`
 condition or on a foreign key child only warns here. Empty cells are not
-compared. If the row counts differ, only an unconditional redact column
-is checked, for source values anywhere in it.
-
-Distinct from `report verify` (manifest fingerprint-drift): integrity is
-post-mask residual-PII / FK / policy on a masked file plus --source.
+compared, nor is a passthrough column. If the row counts differ, only an
+unconditional redact column is checked, for source values anywhere in it,
+and the last line says both counts. An output with no rows fails when the
+source has rows. `report verify` is another check: fingerprint drift.
 
 Exit codes: 0 clean; 4 EXIT_FINDINGS on any fail or error finding;
 1 EXIT_INPUT for missing files; 3 EXIT_RUNTIME for a config the schema
@@ -1974,8 +1976,8 @@ Examples:
   decoy report integrity masked.csv --source source.csv --output report.json
     Write JSON to file + render a Rich summary on stdout.
 
-Exit codes: 0 clean (no fail/error findings); 4 EXIT_FINDINGS (one
-or more fail or error findings); 1 EXIT_INPUT for missing files;
+Exit codes: 0 clean (no fail/error findings); 4 EXIT_FINDINGS (one or
+more, an output with no rows included); 1 EXIT_INPUT for missing files;
 3 EXIT_RUNTIME for a config the schema refuses or an unexpected exception.
 
 See also: decoy report verify, decoy report fidelity, decoy explain exit-codes.

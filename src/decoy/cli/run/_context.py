@@ -58,6 +58,7 @@ CLI_WARNING_CODES: frozenset[str] = frozenset(NOTIFY_REASONS) | frozenset(
         "post_scan_report_write_failed",
         "run_result_build_failed",
         "run_result_write_failed",
+        "settings_key_unknown",
     }
 )
 
@@ -345,6 +346,7 @@ class RunContext:
     _ev_engine_warnings: tuple = field(init=False, default=())
     # The library's `StoreOutcome` for this run's evidence record; None until stored or skipped.
     library_outcome: Any = field(init=False, default=None)
+    _set_aside: dict[str, int] = field(init=False, default_factory=dict)  # per table
     _duckdb: tuple[Any, ...] = field(init=False, default=())  # parsed once: flag or refusal
     # The library root this run resolved, once (`library_choice`); None until first asked.
     _library: Any = field(init=False, default=None)

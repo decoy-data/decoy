@@ -153,19 +153,10 @@ def _header_is_data_text() -> SafeText:
 def _header_looks_like_data(source: Path) -> bool:
     """Whether `decoy scan` and `decoy init` would warn that row 1 of `source` is data. The column
     names become keys of the snapshot, so a value there would be published."""
-    from decoy_engine.reasons.warning import SCAN_HEADER_SUSPECT
+    from decoy.cli import scanning
+    from decoy.cli._sources import csv_file_source
 
-    from decoy.cli._sources import csv_file_source, scan_prepared_sources
-    from decoy.cli.scanning import scan_descriptors
-
-    declared = csv_file_source(source.absolute(), has_header=True)
-    prepared = scan_prepared_sources({"sources": {"data": declared}}, base_dir=Path.cwd())
-    scanned = scan_descriptors(prepared, rows=1, strategy="head", integrity=False).core
-    return any(
-        warning["code"] == str(SCAN_HEADER_SUSPECT)
-        for table in scanned["tables"]
-        for warning in table["warnings"]
-    )
+    return scanning.scan_first_row(csv_file_source(source.absolute()))[1]
 
 
 def _missing_columns_text(flag: str) -> SafeText:

@@ -53,7 +53,7 @@ A rule is `columns : strategy(...)` followed by optional words, in this order:
 | `in <namespace>` | Columns in one namespace mask equal inputs to equal outputs. `hash`, `fpe` and `tokenize` need one (the engine checks this when it plans the run). Output shows a namespace as `ns#` and 8 hex characters of its SHA-256, never as written. |
 | `deterministic` | For `categorical` and plain `faker`, equal inputs give equal outputs. Plain `faker` does this by default. For `shuffle`, repeat a namespace-scoped permutation. |
 | `positional` | Lowers to `deterministic: false`, which the engine refuses on `faker` (`faker_requires_value_key`). Do not write it. |
-| `vaulted` | Record the mapping in the token vault so it can be reversed. |
+| `vaulted` | Record the mapping in the token vault so it can be reversed. Not on `fpe`, which reverses without it. |
 | `when <condition>` | Mask only the rows where it holds: `when country == 'US' and age >= 18`. |
 
 A text column that a date or number strategy reads says how, after the names: `dob as date("%m/%d/%Y") : date_shift(...)`,
@@ -93,11 +93,11 @@ pipeline {
     drop internal_notes
 
     patient_id         : hash in patient_identity
-    first_name, last_name : faker(person_name) in people deterministic
+    first_name, last_name : faker(person_name) in people deterministic vaulted
     full_name          : faker(person_name)
     dob, admitted      : shift
     zip                : geo_generalize(type: zip, cascade: [zip3, state, suppress], k_threshold: 20000)
-    card_number        : fpe(charset: digits, validate_luhn: true) in pan_identity vaulted
+    card_number        : fpe(charset: digits, validate_luhn: true) in pan_identity
     ssn                : redact when country == 'US'
     age as integer     : passthrough
     keep status, country
