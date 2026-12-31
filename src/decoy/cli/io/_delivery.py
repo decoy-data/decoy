@@ -360,7 +360,7 @@ class DeliverySink:
     def attach_vault(self, writer: object, vault: Path, commit: Callable[[], None]) -> None:
         """Kind R hands the vault to the stage (rule V); kind A commits it before its tables."""
         if not isinstance(self._stage, _Strict):
-            self._commit.hold_vault(commit)
+            self._commit.hold_vault(commit, vault)
             return
         from decoy_engine.fileaccess import FileRequest, FileRole, current
         from decoy_engine.publication import VaultBinding
@@ -418,9 +418,14 @@ class DeliverySink:
         if not publish:
             self._step(self._placer.abort)
             return
-        self._commit.cross()
-        self.publish_tables(ledger, order)
-        self.publish_quarantine_after_tables()
+        try:
+            self._commit.cross()
+            self.publish_tables(ledger, order)
+            self.publish_quarantine_after_tables()
+        except BaseException:
+            if not ledger:  # nothing is in place, so nothing needs the vault
+                self._commit.take_back()
+            raise
 
     def publish_quarantine_after_tables(self) -> None:
         """Publish the staged quarantine rows after the last table (pass-through only; the
@@ -589,6 +594,8 @@ class DeliverySink:
             try:
                 receipt = self._stage.deliver(decision, self._before_visible, reconcile)
             except BaseException:
+                if not self.settled():
+                    self._commit.take_back()
                 if not self._bound() and not self.settled():
                     self._publish_side_report()  # a failure before the bind keeps the verdict
                 raise
@@ -599,6 +606,8 @@ class DeliverySink:
             self.state = "aborted" if receipt.state == "nothing" else "delivered"
         if not decision.deliver and receipt.state == "nothing":
             self._publish_side_report()
+        if decision.deliver and receipt.state == "nothing":
+            self._commit.take_back()
         return receipt
 
     def _before_visible(self) -> None:

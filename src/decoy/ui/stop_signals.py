@@ -26,6 +26,7 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from functools import partial
@@ -41,7 +42,6 @@ _package = sys.modules["decoy"]
 _FORCING = 2
 # How long the parent of `run --all` waits for a child it told to stop.
 _CHILD_WAIT_S = 60.0
-_NO_LIMIT_S = 1e6  # eleven days; a larger one overflows the system's poll
 _FINISHING = b"decoy: a delivery is being finished; one more signal ends it at once\n"
 _CUT = b"decoy: stopped again while writing; the output is not complete\n"
 
@@ -238,16 +238,13 @@ def handled() -> Iterator[None]:
     stopped run is never 0. The default actions come back first and the report is written after,
     so whoever flushes the streams outside this scope can be ended too."""
     global _received, _further_ctrl_c, _held_back, _reports, _finishing, _writing, _held_further
+    global _deferring
     if threading.current_thread() is not threading.main_thread():
         yield
         return
     _received, _further_ctrl_c, _held_back = None, 0, False
     _finishing = _writing = False
     _held_further = 0
-    if _obeying:
-        signal.signal(signal.SIGUSR1, _on_wake)
-        if _told:  # a stop from before this point: recorded, and raised before the engine runs
-            _received = _told.pop(0)
     reports = _reports = []
     replaced = {
         s: h for s, h in _package._stop_signals().items() if _is_default(signal.getsignal(s), h)
@@ -256,6 +253,12 @@ def handled() -> Iterator[None]:
         signal.signal(signum, _on_signal)
     hold, _atomic.uninterrupted = _atomic.uninterrupted, deferred
     try:
+        if _obeying:  # what came while this process got ready is recorded, not raised
+            _deferring += 1
+            signal.signal(signal.SIGUSR1, _on_wake)
+            signal.pthread_sigmask(signal.SIG_UNBLOCK, [signal.SIGUSR1])  # a launcher's mask
+            _on_wake(signal.SIGUSR1, None)
+            _deferring, _held_back = _deferring - 1, False
         yield
     except BaseException:
         if _received is None:
@@ -357,38 +360,42 @@ def run_child(cmd: Sequence[str], *, env: Mapping[str, str]) -> subprocess.Compl
     It stays in this process group, so the terminal suspends and resumes both, and it takes its
     stops from a pipe (`obey_parent`). `subprocess.run` would kill it outright on an interrupt,
     so it would clean nothing up. Here it is told to stop and waited for, and what it wrote comes
-    back: a stopped child may have delivered and says so. The stop stays recorded. None starts
-    once one has come."""
+    back: a stopped child may have delivered and says so. It writes to an unnamed file, so the
+    wait ends with the child, whatever else still holds that output. The stop stays recorded.
+    None starts once one has come."""
     raise_if_stopped()
     child: subprocess.Popen[str] | None = None
-    with contextlib.ExitStack() as held, _channel(env) as (given, inherited, pipe):
-        try:
-            with deferred(), _group_signals_held():  # known, and deaf to its group, first
-                child = held.enter_context(
-                    subprocess.Popen(
-                        list(cmd), stdout=subprocess.PIPE, text=True, env=given, pass_fds=inherited
+    with tempfile.TemporaryFile("w+", encoding="utf-8") as capture, contextlib.ExitStack() as held:
+        with _channel(env) as (given, inherited, pipe):
+            try:
+                with deferred(), _group_signals_held():  # known, and deaf to its group, first
+                    child = held.enter_context(
+                        subprocess.Popen(
+                            list(cmd), stdout=capture, text=True, env=given, pass_fds=inherited
+                        )
                     )
-                )
-            # With a timeout, `communicate` keeps what it had read when it is interrupted.
-            out, _ = child.communicate(timeout=_NO_LIMIT_S)
-        except KeyboardInterrupt:
-            if child is None:
-                raise
-            out = _end_child(child, pipe)
+                child.wait()
+            except KeyboardInterrupt:
+                if child is None:
+                    raise
+                _end_child(child, pipe)
+        capture.seek(0)
+        out = capture.read()
     return subprocess.CompletedProcess(cmd, child.returncode, out)
 
 
-def _end_child(child: subprocess.Popen[str], pipe: int | None) -> str:
+def _end_child(child: subprocess.Popen[str], pipe: int | None) -> None:
     global _waited_for
     if pipe is None:  # Windows
         child.kill()
-        return child.communicate()[0]
+        child.wait()
+        return
     _waited_for = child, pipe
     try:
         _tell(pipe, _received or signal.SIGINT)
-        return child.communicate(timeout=_CHILD_WAIT_S)[0]
+        child.wait(timeout=_CHILD_WAIT_S)
     except subprocess.TimeoutExpired:
         child.kill()
-        return child.communicate()[0]
+        child.wait()  # the direct child only: it is gone once it is killed
     finally:
         _waited_for = None

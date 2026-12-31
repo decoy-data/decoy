@@ -340,7 +340,8 @@ def run_all(
     records, rows = _fan_out(state, project.root, entries, flags, env)
     not_run = [entry.name for entry in entries[len(records) :]]
     with stop_signals.writing_document():  # the receipts are not given up to a stop now
-        if all(code == EXIT_OK for _, code, _ in rows) and all(map(_delivered, records)):
+        done = not not_run and all(code == EXIT_OK for _, code, _ in rows)
+        if done and all(map(_delivered, records)):  # every pipeline asked for, confirmed
             stdout_guard.note_outputs_published()
         if state.mode is OutputMode.json:  # decided when the first byte is about to go out
             emit_json(state, functools.partial(_aggregate, records, rows, not_run, len(entries)))

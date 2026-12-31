@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Callable
+from pathlib import Path
 from typing import Literal
 
 from decoy.ui import stop_signals
@@ -45,20 +47,31 @@ class CommitPoint:
     def __init__(self) -> None:
         self.probe: _VaultProbe | None = None  # the vault the engine's stage publishes
         self.fact: Literal["not_used", "committed", "failed"] = "not_used"
-        self._pending: Callable[[], None] | None = None
+        self._pending: tuple[Callable[[], None], Path] | None = None
+        self._made: Path | None = None  # the vault this run created and may take back
 
     def watch(self, writer: object) -> None:
         self.probe = _VaultProbe(writer)
 
-    def hold_vault(self, commit: Callable[[], None]) -> None:
+    def hold_vault(self, commit: Callable[[], None], vault: Path) -> None:
         """A vault the sink publishes itself: it waits for `cross`, so a run that is stopped,
         refused or withheld leaves no vault that would block the next one."""
-        self._pending = commit
+        self._pending = commit, vault
 
     def cross(self) -> None:
         """Hold a stop from here on, then publish the waiting vault, before any table."""
         stop_signals.finish_command()
-        commit, self._pending = self._pending, None
-        if commit is not None:
-            commit()
-            self.fact = "committed"
+        pending, self._pending = self._pending, None
+        if pending is not None:
+            commit, vault = pending
+            commit()  # refuses a vault that is already there, so this one is the run's own
+            self._made, self.fact = vault, "committed"
+
+    def take_back(self) -> None:
+        """The publication failed and no output is in place: remove the vault this run wrote,
+        so it does not refuse the next one. A vault that was there before is never one of these."""
+        made, self._made = self._made, None
+        if made is not None:
+            with contextlib.suppress(OSError):
+                made.unlink()
+                self.fact = "not_used"
