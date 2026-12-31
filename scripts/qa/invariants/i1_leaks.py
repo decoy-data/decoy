@@ -60,10 +60,11 @@ NAME_PROVIDERS = frozenset({"person_first_name", "person_last_name"})
 # What each column of the Synthea tables holds. A column that is not listed holds nothing that
 # identifies anyone, and no listed value may stand in it.
 DOMAINS = {
-    **dict.fromkeys(("Id", "PATIENT", "ENCOUNTER"), "id"),
+    **dict.fromkeys(("Id", "PATIENT", "ENCOUNTER", "ORGANIZATION", "PROVIDER", "PAYER"), "id"),
     **dict.fromkeys(("FIRST", "LAST", "MAIDEN"), "name"),
     **dict.fromkeys(("BIRTHDATE", "DEATHDATE", "START", "STOP", "DATE"), "date"),
-    **dict.fromkeys(("CITY", "COUNTY", "BIRTHPLACE"), "place"),
+    "CITY": "town",  # one town name
+    **dict.fromkeys(("COUNTY", "BIRTHPLACE"), "place"),  # a compound: town, state and country
     "SSN": "ssn",
     "DRIVERS": "license",
     "PASSPORT": "passport",
@@ -72,14 +73,14 @@ DOMAINS = {
 }
 # Who may appear where: the domains whose source values a replaced column of a domain can hold by
 # right. A shifted date and a permuted number can be another row's, a drawn town or ZIP can be a
-# real one, and many names are also towns.
+# real one, and many names are also towns. No column may hold a compound place.
 MAY_HOLD = {
     "date": frozenset({"date"}),
     "ssn": frozenset({"ssn"}),
     "license": frozenset({"license"}),
     "zip": frozenset({"zip"}),
-    "place": frozenset({"place", "name"}),
-    "name": frozenset({"place"}),
+    "town": frozenset({"town", "name"}),
+    "name": frozenset({"town"}),
 }
 # Registry exception id -> the strategy it exempts (or limits). Keep equal to surfaces.toml.
 EXCEPTION_RULES = {

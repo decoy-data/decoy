@@ -310,8 +310,9 @@ def check(
 
 def reported_rows(envelope: object, counted: Mapping[str, int]) -> dict[str, Any]:
     """The row counts a run published against the rows counted in its files: `tables[].rows` of the
-    summary and `result.tables[].rows_out`. Each is null for a stream that was not counted. A burst
-    run's files are those of the serial run byte for byte, so it is held against the same counts."""
+    summary and `result.tables[].rows_out`. Every job of this harness is counted, also a streamed
+    one, so a null is a finding here. A burst run's files are those of the serial run byte for
+    byte, so it is held against the same counts."""
     check = _Check()
     try:
         summary = {t["name"]: t for t in envelope["tables"]}  # type: ignore[index]
@@ -323,7 +324,7 @@ def reported_rows(envelope: object, counted: Mapping[str, int]) -> dict[str, Any
             )
             for kind, said in published:
                 check.read += 1
-                if said is not None and (type(said) is not int or said != rows):
+                if type(said) is not int or said != rows:
                     check.add(f"{table}/-/-", kind)
             errors = tables[table]["row_errors"]
             if errors is not None and (type(errors) is not int or errors != 0):
