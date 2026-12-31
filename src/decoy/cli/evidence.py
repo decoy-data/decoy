@@ -82,6 +82,7 @@ from decoy.cli.manifest import (
     ManifestError,
     malformed_error,
     outside_project_error,
+    shown_manifest,
     with_set_aside,
 )
 from decoy.cli.manifest import manifest_refusal as manifest_refusal
@@ -179,13 +180,11 @@ def compute_manifest_hash(manifest: dict[str, Any]) -> str:
 
 
 def _format_keys(fmt: object, layout: object) -> dict[str, Any]:
-    """The `format` and `layout` an entry records, with no password from a URL in a column name."""
+    """The `format`, and fixed-width `layout`, that an entry records."""
     if not is_target_format(fmt):
         return {}
-    if fmt != "fixed_width" or not isinstance(layout, Mapping):
-        return {"format": fmt}
-    columns = [{**c, "name": display_text(c["name"])} for c in layout.get("columns") or ()]
-    return {"format": fmt, "layout": {**layout, "columns": columns}}
+    layout = layout if fmt == "fixed_width" else None
+    return {"format": fmt} if layout is None else {"format": fmt, "layout": layout}
 
 
 def _target_format_keys(table: str, tgt: dict[str, Any]) -> dict[str, Any]:
@@ -343,7 +342,7 @@ def build_manifest(
             timings_out.append(
                 {
                     "strategy_type": t.strategy_type,
-                    "column": display_text(t.column),
+                    "column": t.column,
                     "elapsed_ms": t.elapsed_ms,
                     "peak_memory_delta_kb": t.peak_memory_delta_kb,
                 }
@@ -359,7 +358,7 @@ def build_manifest(
                 {
                     "code": w.code,
                     "provider": w.provider,
-                    "column": w.column and display_text(w.column),
+                    "column": w.column,
                     "detail": dict(w.detail) if w.detail else {},
                 }
             )
@@ -379,7 +378,7 @@ def build_manifest(
             strategies.append(
                 {
                     "table": tname,
-                    "column": display_text(col.get("name", "")),
+                    "column": col.get("name", ""),
                     "strategy": col.get("strategy", ""),
                 }
             )
@@ -389,7 +388,7 @@ def build_manifest(
             strategies.append(
                 {
                     "table": tname,
-                    "column": display_text(gen_col.get("name", "")),
+                    "column": gen_col.get("name", ""),
                     "strategy": "generate",
                 }
             )
@@ -417,6 +416,7 @@ def build_manifest(
         "strategies": strategies,
         "manifest_hash": "",  # placeholder; filled below
     }
+    manifest = shown_manifest(manifest)
     manifest["manifest_hash"] = compute_manifest_hash(manifest)
     return check_manifest(manifest)
 

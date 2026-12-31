@@ -11,9 +11,10 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.evidence import _shown_manifest, build_manifest, manifest_hash_ok
+from decoy.cli.evidence import build_manifest, manifest_hash_ok
 from decoy.cli.io import DECOY_DIR
 from decoy.cli.library import open_library
+from decoy.cli.manifest import shown_manifest
 from tests.e2e.delivery_sink._support import project, run
 
 runner = CliRunner()
@@ -104,7 +105,7 @@ def test_a_manifest_with_no_location_in_a_name_is_unchanged(tmp_path: Path) -> N
 
     written = out.read_bytes()
 
-    assert json.dumps(_shown_manifest(json.loads(written)), indent=2).encode() == written
+    assert json.dumps(shown_manifest(json.loads(written)), indent=2).encode() == written
 
 
 def test_a_recorded_path_is_not_rewritten(tmp_path: Path) -> None:
@@ -116,4 +117,4 @@ def test_a_recorded_path_is_not_rewritten(tmp_path: Path) -> None:
         "output_fingerprints": {"t": {"path": odd}},
     }
 
-    assert _shown_manifest(manifest) == manifest
+    assert shown_manifest(manifest) == manifest
