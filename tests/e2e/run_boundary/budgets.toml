@@ -271,3 +271,18 @@ must_differ = [
   "route_decline_shown:tree/'out/orders/20260101T000001000000Z-00000000/_decoy_publication.json'",
   "route_decline_shown:tree/'out/orders/20260101T000002000000Z-00000000/_decoy_publication.json'",
 ]
+
+["REL-0.28.30"]
+note = "engine 0.28.30 repin: each _decoy_publication.json digest moves because the publication descriptor carries engine_version. Each digest is named; no other leaf may change"
+must_differ = [
+  "chunked_fk_parent_child:tree/'out/orders/20260101T000001000000Z-00000000/_decoy_publication.json'",
+  "chunked_one_table_fails:tree/'out/orders/20260101T000001000000Z-00000000/_decoy_publication.json'",
+  "chunked_progress_events:tree/'out/orders/20260101T000001000000Z-00000000/_decoy_publication.json'",
+  "chunked_three_tables:tree/'out/orders/20260101T000001000000Z-00000000/_decoy_publication.json'",
+  "evidence_decoy:tree/'out/orders/20260101T000001000000Z-00000000/_decoy_publication.json'",
+  "evidence_yaml:tree/'out/orders/20260101T000001000000Z-00000000/_decoy_publication.json'",
+  "plain_one_table:tree/'out/orders/20260101T000001000000Z-00000000/_decoy_publication.json'",
+  "plain_three_tables:tree/'out/orders/20260101T000001000000Z-00000000/_decoy_publication.json'",
+  "route_decline_shown:tree/'out/orders/20260101T000001000000Z-00000000/_decoy_publication.json'",
+  "route_decline_shown:tree/'out/orders/20260101T000002000000Z-00000000/_decoy_publication.json'",
+]
