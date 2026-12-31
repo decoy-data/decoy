@@ -22,7 +22,7 @@ from decoy.cli.scanning._engine_call import (
     core_bytes,
     scan_descriptors,
 )
-from decoy.cli.scanning._header import header_option, require_header_row
+from decoy.cli.scanning._header import header_option, require_header_row, scan_first_row
 from decoy.cli.scanning._help import (
     DIFF_EPILOG,
     FIELDS_EPILOG,
@@ -98,6 +98,7 @@ __all__ = [
     "saved_field_facts",
     "scan_descriptors",
     "scan_failure",
+    "scan_first_row",
     "table_name_from_path",
     "warn_separators",
 ]

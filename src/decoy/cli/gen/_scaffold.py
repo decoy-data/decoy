@@ -22,6 +22,7 @@ from decoy import _atomic, _mask_secret_guidance
 from decoy._atomic_batch import LocalTarget
 from decoy._config_file import load_pipeline
 from decoy._resources import ResourceError, read_fit_max_rows
+from decoy._safe_messages import name_text, render
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.gen import _scaffold_text as _text
 from decoy.cli.gen._fit import FitSourceError, fit_exact_snapshot
@@ -32,7 +33,7 @@ from decoy.cli.project import (
     init_text,
     publish_init_files,
 )
-from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text
+from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text, owned
 from decoy.safe_url import path_arg
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
 from decoy.ui.theme import code, hint, success
@@ -71,10 +72,25 @@ def _quoted(columns: list[str]) -> str:
     return ", ".join(json.dumps(c) for c in columns)
 
 
+def _shown(columns: Sequence[str]) -> list[str]:
+    """Column names as a notice and `--json` carry them, through the display rule. The names are
+    the file's header, so one that the user also typed is not an operand."""
+    return [render(name_text(owned(column))) for column in columns]
+
+
+def placeholder_notice(columns: list[str]) -> str:
+    """The text for columns written as a fixed placeholder. Names only."""
+    return (
+        f"the snapshot withholds the values of column(s) {_quoted(_shown(columns))}: they are "
+        "written as `type: constant` with the text REDACTED. Choose another generator type where "
+        "you need other values (decoy explain generation)."
+    )
+
+
 def notice_for(columns: list[str], config: Path) -> str:
     """The text for the CLI output and the YAML header. Names only, never values."""
     return (
-        f"column(s) {_quoted(columns)} hold category values from the CSV. {config} is written, "
+        f"column(s) {_quoted(_shown(columns))} hold category values from the CSV. {config} is written, "
         "but `decoy run` refuses it until you add `allow_real_categories: true` to those "
         "columns (the output may then repeat CSV values) or change their type "
         "(decoy explain generation)."
@@ -113,15 +129,17 @@ def layout_for(csv: Path, out: Path) -> Layout:
 def build_config(
     layout: Layout, snapshot: dict[str, Any], rows: int, opt_in: list[str] | None = None
 ) -> str:
-    """The YAML text: one statistical column per fitted column, in file order."""
-    columns = []
+    """The YAML text: one column per fitted column, in file order. A column whose values the
+    snapshot withholds is a fixed placeholder, any other is statistical."""
+    withheld = list(snapshot.get("redacted_columns") or [])
+    columns: list[dict[str, Any]] = []
     for name in snapshot["columns"]:
-        column: dict[str, Any] = {
-            "name": name,
-            "type": "statistical",
-            "snapshot_file": layout.snapshot_name,
-        }
-        columns.append(column)
+        if name in withheld:
+            columns.append({"name": name, "type": "constant", "value": "REDACTED"})
+        else:
+            columns.append(
+                {"name": name, "type": "statistical", "snapshot_file": layout.snapshot_name}
+            )
     body = {
         "version": 2,
         "global_settings": {"seed": 42},
@@ -135,6 +153,7 @@ def build_config(
         f"# Fitted from {layout.source_name} by `decoy init`; the shape comes from the "
         "snapshot beside this file.\n"
         + (f"# NOTICE: {notice_for(opt_in, layout.config)}\n" if opt_in else "")
+        + (f"# NOTICE: {placeholder_notice(withheld)}\n" if withheld else "")
         + f"# Next: {_mask_secret_guidance.validate_command(str(layout.config))}\n"
         + f"# Then: decoy run {path_arg(str(layout.config))}  (add --rows 5 to preview first)\n\n"
     )
@@ -159,7 +178,8 @@ def _validate_pair(config_text: str, staged_snapshot: Path) -> list[str]:
     candidate = staged_snapshot.parent / "pipeline.yaml"
     raw = load_pipeline(candidate, text=config_text).config
     for column in raw["tables"][0]["generate_columns"]:
-        column["snapshot_file"] = str(staged_snapshot)
+        if column["type"] == "statistical":
+            column["snapshot_file"] = str(staged_snapshot)
     result = run_gate_on_config(raw, candidate, GateRoute.PLAIN)
     problems = [f for f in result.findings if f.severity == "error"]
     prefix = f"tables.{raw['tables'][0]['name']}.generate_columns."
@@ -290,7 +310,7 @@ def scaffold_generate(
     if failed or problem is not None:
         _fail(state, _text.not_written(problem))
 
-    _report(state, csv, layout, fitted.rows_total, len(fitted.snapshot["columns"]), opt_in)
+    _report(state, csv, layout, fitted.rows_total, fitted.snapshot, opt_in)
 
 
 def _publish_pair(
@@ -326,8 +346,14 @@ def _publish_pair(
 
 
 def _report(
-    state: OutputState, csv: Path, layout: Layout, rows: int, columns: int, opt_in: list[str]
+    state: OutputState,
+    csv: Path,
+    layout: Layout,
+    rows: int,
+    snapshot: dict[str, Any],
+    opt_in: list[str],
 ) -> None:
+    withheld = list(snapshot.get("redacted_columns") or [])
     if state.mode is OutputMode.json:
         emit_json(
             state,
@@ -339,12 +365,13 @@ def _report(
                 "source": str(csv),
                 "mode": "generate-scaffold",
                 "row_count": rows,
-                "column_count": columns,
+                "column_count": len(snapshot["columns"]),
                 **(
-                    {"opt_in_columns": opt_in, "notice": notice_for(opt_in, layout.config)}
+                    {"opt_in_columns": _shown(opt_in), "notice": notice_for(opt_in, layout.config)}
                     if opt_in
                     else {}
                 ),
+                **({"placeholder_columns": _shown(withheld)} if withheld else {}),
             },
         )
     elif state.mode is not OutputMode.quiet:
@@ -361,5 +388,7 @@ def _report(
             code(f"decoy run {path_arg(str(layout.config))}"),
             soft_wrap=True,
         )
+    if withheld and state.mode is not OutputMode.json:
+        state.err_console.print(hint("notice:"), placeholder_notice(withheld), markup=False)
     if opt_in and state.mode is not OutputMode.json:
         state.err_console.print(hint("notice:"), notice_for(opt_in, layout.config), markup=False)

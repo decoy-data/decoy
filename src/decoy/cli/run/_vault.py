@@ -132,7 +132,7 @@ def _build_resolver(master_key_hex: str | None, key_label: str | None, raw_cfg: 
     if not key_label:
         raise ParameterRefusal(
             lambda: safe_text_class().const(
-                "--master-key requires a --key-label. Pick a stable namespace "
+                "--master-key (or DECOY_MASTER_KEY) requires a --key-label. Pick a stable namespace "
                 "string like 'customers_q4'."
             ),
             param="key_label",

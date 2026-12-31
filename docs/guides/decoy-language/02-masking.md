@@ -51,6 +51,11 @@ Every `faker` rule (including `unique`, `match_source_cardinality`, `scale_sourc
 
 `seed` is optional and defaults to 0. It drives the by-position draws only.
 
+## Getting values back
+
+`decoy detokenize` gives text back in one Unicode spelling (NFC). A CSV column with no declared type
+reads empty words such as `NA` and `null` as empty.
+
 ## Saying what a column holds
 
 A text column (every CSV column) has no type, so a strategy that reads dates or numbers needs to

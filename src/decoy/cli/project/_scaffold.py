@@ -16,7 +16,7 @@ Nothing here reads or prints a row value.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, NoReturn
@@ -42,6 +42,7 @@ from decoy.cli.io import (
 )
 from decoy.cli.project import _init_text
 from decoy.cli.project._init_errors import OUTPUT_KIND, OUTPUT_KIND_CONFLICT
+from decoy.cli.usage import check_preset_reads_header
 from decoy.ui import prompt
 from decoy.ui.output import OutputMode, OutputState, emit_error
 
@@ -115,6 +116,26 @@ def split_argument(token: str | None, source: Path | None) -> Argument:
     if is_data:
         raise ScaffoldRefused(_init_text.source_missing())
     return Argument(token, source)
+
+
+def check_header_flag(
+    preset: str | None,
+    masking: Collection[str],
+    has_header: bool | None,
+    given: Sequence[str],
+    source: str | None,
+) -> None:
+    """`check_preset_reads_header`, with the data file that `split_argument` finds. Several tokens
+    are all data files, or `init` refuses them."""
+    try:
+        if len(given) > 1:
+            found = Path(given[0]).is_file()
+        else:
+            token = given[0] if given else None
+            found = split_argument(token, Path(source) if source else None).source is not None
+    except ScaffoldRefused:
+        found = False
+    check_preset_reads_header(preset, masking, has_header, found)
 
 
 def member_placement(root: Path, name: str, kind: ScaffoldKind = "yaml") -> Placement:
