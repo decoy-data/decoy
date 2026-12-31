@@ -232,7 +232,7 @@ def test_all_runs_each_pipeline_in_its_own_process_in_name_order(tmp_path, monke
     yamls = [Path(call[call.index("run") + 1]) for call in spy.calls]
     assert [y.parent.name for y in yamls] == ["alpha", "beta", "gamma"]
     for call in spy.calls:
-        assert call[0] == sys.executable and call[1] == "-c" and "decoy.__main__" in call[2]
+        assert call[0] == sys.executable and call[1] == "-c" and "_console_script" in call[2]
         assert "-m" not in call[:3]
         assert call[call.index("--project") + 1] == str(root)
         assert call.index("--project") < call.index("run")
@@ -615,6 +615,25 @@ def test_every_all_json_record_names_its_pipeline(tmp_path, monkeypatch, answer)
     _spy(monkeypatch, {"alpha": answer})
     records = json.loads(_run_all(root, "--json").stdout)["pipelines"]
     assert [r["name"] for r in records] == ["alpha"]
+
+
+def test_all_claims_nothing_complete_when_a_pipeline_was_not_run(tmp_path, monkeypatch) -> None:
+    from decoy.ui import stdout_guard, stop_signals
+
+    calls: list[None] = []
+    monkeypatch.setattr(stdout_guard, "note_outputs_published", lambda: calls.append(None))
+    root = _fake_project(tmp_path, ["alpha", "beta"])
+    payload = {"command": "run", "status": "ok", "tables": [{"name": "a", "path": "/x/a.csv"}]}
+
+    def stopped_after_the_first(cmd, *args, **kwargs):
+        monkeypatch.setattr(stop_signals, "_received", 15)
+        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(payload), stderr="")
+
+    monkeypatch.setattr(run_all_module, "run_child", stopped_after_the_first)
+    result = _run_all(root, "--json")
+
+    assert json.loads(result.stdout)["not_run"] == ["beta"], result.output
+    assert calls == []
 
 
 @pytest.mark.parametrize(

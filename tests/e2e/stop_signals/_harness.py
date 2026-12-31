@@ -110,6 +110,8 @@ class Cli:
         terminal: int | None = None,
         stdout: int | None = None,
         closed: int | None = None,
+        run_as: Sequence[str] | None = None,
+        env: dict[str, str] | None = None,
     ) -> None:
         channel = project.root / "home"
         self.ready, self.release = channel / "ready", channel / "release"
@@ -144,9 +146,9 @@ class Cli:
         if args[0] in ("run",):
             args = [*args, "--no-native"]  # the nodes carry no native companion
         self.proc = subprocess.Popen(
-            [sys.executable, str(CHILD), json.dumps(spec), *args],
+            [*(run_as or [sys.executable, str(CHILD), json.dumps(spec)]), *args],
             cwd=project.root,
-            env=project.env,
+            env=env or project.env,
             start_new_session=True,
             preexec_fn=set_signals,
             **streams,

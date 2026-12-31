@@ -43,10 +43,7 @@ class LayoutWarning:
 
 
 class LayoutError(Exception):
-    """A refusal with a registry code; the text is the descriptor's message, nothing else.
-
-    Callers exit 1 with it (the gate and every command body use the same code and text).
-    """
+    """A refusal with a registry code and the descriptor's text; callers exit 1 with it."""
 
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
@@ -59,13 +56,9 @@ _P = ParamSpec("_P")
 
 @dataclass(frozen=True)
 class Descriptor(Generic[_P]):
-    """One code with its fixed message, written once as typed text.
-
-    `typed` builds the sentence from a literal inside a function; each parameter is annotated
-    with what its slot takes (`Place`, a name as `str`, or a count as `int`), so a call that
-    passes the wrong kind of operand is a mypy error. The `str` view for warnings and other
-    callers comes from it.
-    """
+    """One code with its fixed message, written once as typed text. `typed` builds it from a
+    literal; each parameter is annotated with what its slot takes (`Place`, a `str` name or an
+    `int` count), so a wrong kind of operand is a mypy error."""
 
     code: str
     typed: Callable[_P, SafeText]
@@ -84,11 +77,8 @@ class Descriptor(Generic[_P]):
 
 
 class Phrase(Enum):
-    """The fixed words a refusal can name in place of a path: a folder, a flag, a file kind.
-
-    Each member is a closed sentence part; none holds user text. A flag is built from its
-    spelling, `Phrase("--result")`, and an unknown flag raises.
-    """
+    """The fixed words a refusal names in place of a path, none with user text. A flag is built
+    from its spelling, `Phrase("--result")`, and an unknown flag raises."""
 
     PROJECT_OUT = "project_out"
     URL = "url"
@@ -203,8 +193,7 @@ def _name(value: object) -> SafeText:
 
 
 def _declared(value: object) -> SafeText:
-    """A name the YAML declared, which may not be text: text goes through the name rule, any
-    other value shows only that it is not text, never its content."""
+    """A YAML-declared name: text takes the name rule; other values show only "not text"."""
     from decoy_engine.safe_output import SafeText
 
     if type(value) is str:
@@ -503,8 +492,7 @@ def _side_file_in_out(*, flag: Place, base: Place) -> SafeText:
 def _cloud_target_invalid(
     *, table: str, rule: str, field: str | None = None, other: str | None = None
 ) -> SafeText:
-    """`rule` is `key`, `reserved` or `shared`; `field` is the key location, `other` the table
-    that already uses the file name."""
+    """`rule`: `key`, `reserved`, `shared`. `field`: key location; `other`: table with the name."""
     from decoy_engine.safe_output import SafeText
 
     texts = {
@@ -606,6 +594,15 @@ def _folder_commit_uncertain() -> SafeText:
         SafeText.const(
             "The output folder could not be confirmed on disk; its files may not survive a crash."
         ),
+    )
+
+
+def _vault_kept() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return SafeText.const(
+        "The vault of this run was kept: files that this run masked may need it. Use another "
+        "--vault path for the next run."
     )
 
 
@@ -735,14 +732,14 @@ LATEST_COMMIT_UNCERTAIN = Descriptor(
 FOLDER_COMMIT_UNCERTAIN = Descriptor(
     "layout.folder_commit_uncertain", typed=_folder_commit_uncertain
 )
+VAULT_KEPT = Descriptor("layout.vault_kept", typed=_vault_kept)
 GITIGNORE_WRITE_FAILED = Descriptor("layout.gitignore_write_failed", typed=_gitignore_write_failed)
 REPORT_NOT_WRITTEN = Descriptor("layout.report_not_written", typed=_report_not_written)
 PROJECT_NESTED = Descriptor("layout.project_nested", typed=_project_nested)
 CONFIG_INSIDE_OUT = Descriptor("layout.config_inside_out", typed=_config_inside_out)
 REPORT_SOURCE_AMBIGUOUS = Descriptor("report.source_ambiguous", typed=_report_source_ambiguous)
 
-# `report.*` refusals of the `report` commands. They live here, in the one descriptor module, but
-# sit outside the `layout.` namespace because no layout rule produces them.
+# `report.*` refusals live here too, outside `layout.`: no layout rule produces them.
 REPORT_DESCRIPTORS: tuple[Descriptor, ...] = (REPORT_SOURCE_AMBIGUOUS,)
 
 # Codes a gate or command can refuse with (exit 1); the CI rule-code set is derived from them.
@@ -778,6 +775,7 @@ WARNING_DESCRIPTORS: tuple[Descriptor, ...] = (
     LATEST_WRITE_FAILED,
     LATEST_COMMIT_UNCERTAIN,
     FOLDER_COMMIT_UNCERTAIN,
+    VAULT_KEPT,
     GITIGNORE_WRITE_FAILED,
     REPORT_NOT_WRITTEN,
     PROJECT_NESTED,

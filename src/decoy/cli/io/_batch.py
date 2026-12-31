@@ -26,7 +26,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from decoy import _atomic, _atomic_batch, _private_file
-from decoy._atomic import ATOMIC_BATCH_INVALID, ATOMIC_SYNC_FAILED, AtomicWriteError, WriteMode
+from decoy._atomic import (
+    ATOMIC_BATCH_INVALID,
+    ATOMIC_ROLLBACK_INCOMPLETE,
+    ATOMIC_SYNC_FAILED,
+    AtomicWriteError,
+    WriteMode,
+)
 from decoy._atomic_batch import BatchEntry, BatchOutcome, FileId, StagedTarget, publish_staged
 from decoy.cli.io._layout import RunLayout
 from decoy.cli.io._small_file import UnsafeFileError, read_small_file
@@ -275,10 +281,15 @@ class _Slot:
     private: bool
 
 
-def publish_one(target: StagedTarget, outcome: BatchOutcome | None = None) -> None:
+def publish_one(
+    target: StagedTarget,
+    outcome: BatchOutcome | None = None,
+    *,
+    placing: Callable[[], None] = lambda: None,
+) -> None:
     """Publish one staged file by itself (the pass-through placer's quarantine rows), under the
     same claim folder as a batch."""
-    publish_staged([target], journal=None, claim_dir=claim_dir(), outcome=outcome)
+    publish_staged([target], journal=None, placing=placing, claim_dir=claim_dir(), outcome=outcome)
 
 
 class BatchStage:
@@ -289,6 +300,11 @@ class BatchStage:
     caught failure only, and `mode` says `in_place`. `cleanup_failed` is set when the batch
     committed but could not finish cleaning up after itself.
     """
+
+    # The sink's commit point, called with the folders locked and nothing replaced yet.
+    at_commit: Callable[[], None] = staticmethod(lambda: None)
+    placing: Callable[[], None] = staticmethod(lambda: None)  # right before a replacement
+    incomplete = False  # the folder can hold files of two runs: a roll-back is not whole
 
     def __init__(self, folder: Path) -> None:
         self.folder = folder
@@ -419,7 +435,10 @@ class BatchStage:
         failure = self._retry_recovery()
         before_visible()
         if failure is not None:
+            self.incomplete = True  # a leftover journal: the folder can hold files of two runs
             self.abort()  # every slot, including a side file reserved while `before_visible` ran
+        elif not self._slots:
+            self.at_commit()
         outcome = BatchOutcome()
         if self._slots and failure is None:
             targets = [
@@ -430,10 +449,16 @@ class BatchStage:
                 self._journal.also_sync(sorted(self._born))
             try:
                 publish_staged(
-                    targets, journal=self._journal, claim_dir=claim_dir(), outcome=outcome
+                    targets,
+                    journal=self._journal,
+                    placing=self.placing,
+                    claim_dir=claim_dir(),
+                    outcome=outcome,
+                    check=lambda _staged: self.at_commit(),  # locked, checked, nothing replaced
                 )
             except AtomicWriteError as exc:
                 failure = exc
+                self.incomplete = exc.code == ATOMIC_ROLLBACK_INCOMPLETE
             except BaseException:
                 # An interrupt after the commit: the new files are live, so the run's own
                 # files follow them before the interrupt goes on.

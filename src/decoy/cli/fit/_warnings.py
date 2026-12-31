@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from decoy._safe_messages import name_text, render
+from decoy.cli.scanning import separator_in
 from decoy.operands import owned
 
 
@@ -25,6 +26,14 @@ def fit_warning_records(
         for w in snapshot_joint_warnings(snapshot, contingency_top_k=cell_cap)
     ]
     columns = snapshot["columns"]
+    if len(columns) == 1 and (found := separator_in(next(iter(columns)))):
+        held, others, _ = found
+        message = (
+            f"the one column name holds {held}. If you expected several columns, the file may "
+            f"be separated by {others}: `decoy fit` reads a comma-separated file, so save it "
+            "with commas and fit again."
+        )
+        records.append(warning_record("fit_header_separator", message=message))
     for name in dict.fromkeys(name for pair in joint_pairs or () for name in pair):
         if name not in columns:
             shown = render(name_text(name))

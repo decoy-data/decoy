@@ -64,7 +64,7 @@ from decoy.cli.unmask import UNMASK_EPILOG
 from decoy.cli.unmask import unmask as unmask_command
 from decoy.cli.upgrade import UPGRADE_EPILOG
 from decoy.cli.upgrade import upgrade as upgrade_command
-from decoy.cli.usage import FitCommand, check_flag_rules
+from decoy.cli.usage import FitCommand, check_flag_rules, report_stop
 from decoy.cli.validate import validate_app
 from decoy.ui import help_layout, stdout_guard, stop_signals
 from decoy.ui.output import (
@@ -140,11 +140,8 @@ def _no_input_text() -> "SafeText":
 
 
 def _prompt_exit(exc: BaseException) -> int | None:
-    """The exit code for Ctrl-C or end of input at a prompt, else None.
-
-    Click's prompt raises `Abort` for both and keeps the real cause in `__context__`. A bare
-    `Abort` is a "no" answer and keeps Click's own exit. Never raises.
-    """
+    """The exit code for Ctrl-C or end of input at a prompt, else None. Click's prompt raises
+    `Abort` for both, with the cause in `__context__`; a bare `Abort` is a "no" answer."""
     if isinstance(exc, KeyboardInterrupt):
         return interrupted_exit()
     if not isinstance(exc, typer.Abort):
@@ -512,7 +509,7 @@ def _handle_unexpected(exc: Exception, ctx) -> int | None:
 
 
 def _prompt_refusal(exc: BaseException, ctx: typer.Context) -> int | None:
-    """Write the line for end of input at a prompt and return the exit, or None if not a prompt exit."""
+    """The exit of a prompt left by Ctrl-C or end of input, which gets its line; else None."""
     exit_code = _prompt_exit(exc)
     if exit_code == EXIT_INPUT:
         state = setup_output(json_=False, quiet=False, verbose=False)
@@ -571,6 +568,7 @@ class _GuardedGroup(TyperGroup):
             prompt_exit = _prompt_refusal(exc, ctx)
             if prompt_exit is None:
                 raise
+            report_stop(_command_name(ctx), json_=_parsed_json(ctx))
             exit_code = prompt_exit
         except _PASS_THROUGH:
             raise

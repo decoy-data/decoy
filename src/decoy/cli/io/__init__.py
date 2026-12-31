@@ -95,6 +95,7 @@ from decoy.cli.io._layout import project_out_folder as project_out_folder
 from decoy.cli.io._layout import (
     quarantine_enabled as quarantine_enabled,
 )
+from decoy.cli.io._layout import same_path as same_path
 from decoy.cli.io._layout_errors import (
     GATE_CODES,
     GATE_DESCRIPTORS,
@@ -109,6 +110,7 @@ from decoy.cli.io._layout_errors import (
     REPORT_DESCRIPTORS,
     REPORT_NOT_WRITTEN,
     REPORT_SOURCE_AMBIGUOUS,
+    VAULT_KEPT,
     WARNING_CODES,
     WARNING_DESCRIPTORS,
     Descriptor,
@@ -291,6 +293,7 @@ __all__ = [
     "RESULT_PREFIX",
     "STREAMING_UNSUPPORTED",
     "TARGET_SUFFIX",
+    "VAULT_KEPT",
     "WARNING_CODES",
     "WARNING_DESCRIPTORS",
     "DeliveryHooks",
