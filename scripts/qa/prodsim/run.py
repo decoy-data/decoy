@@ -11,7 +11,7 @@ run through the `decoy` of a venv that has the native companion, with this check
 2. Serial pass: each job once, alone. Burst pass: every job again, N at a time, in a shuffled order
    that starts with the jobs that share a project. A job whose row says so runs in the burst under
    a memory limit, set from the peak of its serial run (`_memory.py`).
-3. Judge each job (`_judge.py`), and whether the jobs of a pass kept out of each other's way
+3. Judge each job (`_judge.py`) and the files of its serial run (`_outputs.py`), and whether the jobs of a pass kept out of each other's way
    (`_isolation.py`). Write `results.json` to the work folder.
 4. Remove the data copies, homes and temp folders of every job that passed.
 
