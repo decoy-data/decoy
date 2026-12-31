@@ -273,8 +273,10 @@ must_differ = [
 ]
 
 ["REL-0.28.30"]
-note = "engine 0.28.30 repin: each _decoy_publication.json digest moves because the publication descriptor carries engine_version. Each digest is named; no other leaf may change"
+note = "engine 0.28.30 repin: each _decoy_publication.json digest moves because the publication descriptor carries engine_version, and an evidence file gains the format of each input. Each leaf is named; no other leaf may change"
 must_differ = [
+  "evidence_decoy:evidence/fields/input_fingerprints/t1/format",
+  "evidence_yaml:evidence/fields/input_fingerprints/t1/format",
   "chunked_fk_parent_child:tree/'out/orders/20260101T000001000000Z-00000000/_decoy_publication.json'",
   "chunked_one_table_fails:tree/'out/orders/20260101T000001000000Z-00000000/_decoy_publication.json'",
   "chunked_progress_events:tree/'out/orders/20260101T000001000000Z-00000000/_decoy_publication.json'",
