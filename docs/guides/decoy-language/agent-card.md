@@ -110,8 +110,8 @@ pipeline {
   has not been checked. The file does not compile until the `?` is removed.
 - Shaping runs before masking, in the order written: `where <condition>`, `name = <expression>`
   (a new column), `sort by a desc, b`, `limit N`, `dedupe` or `dedupe on a, b`, `drop a, b`.
-- A new column made from a masked or dropped column needs a rule of its own, or `keep`; without one
-  `validate` and `run` refuse. `sort by` orders the rows by the original values.
+- A new column that stays in the output, made from a masked or dropped column, needs a rule of its
+  own, or `keep`; without one `validate` and `run` refuse. `sort by` orders the rows by the original values.
 - Expressions in `where` and `name = ...` lines of a masked table: `+ - * / //`, comparisons,
   `and or not`, `in [...]`. Join text with `+`. Inside an expression true and false are `True` and
   `False`. `concat(a, b)`, `slice(s, 0, 3)`, `days_between(a, b)`, `if(cond, a, b)` and `case_when`

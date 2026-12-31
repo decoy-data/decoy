@@ -15,6 +15,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from decoy.cli.exit_codes import EXIT_WARNINGS
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
@@ -213,7 +214,7 @@ def test_a_new_column_that_needs_nothing_more_passes(
     assert REFUSED not in result.stdout and NOTICE not in result.stdout
 
 
-NEW_NAME = "use a new name for the new column"
+NEW_NAME = "use a new name for the new column and give it a rule or keep"
 
 
 @pytest.mark.parametrize("flags", [(), ("--json",)], ids=["human", "json"])
@@ -265,3 +266,136 @@ def test_a_name_the_engine_refuses_while_noting_is_a_config_refusal(
         ]
     else:
         assert "pipeline validation failed" in result.output
+
+
+def _named(folder: Path, table: str, columns: list, transforms: list, **extra: object) -> Path:
+    """The pipeline of `_yaml` with its one table named `table`."""
+    path = _yaml(folder, columns, transforms, **extra)
+    config = yaml.safe_load(path.read_text(encoding="utf-8"))
+    config["tables"][0]["name"] = table
+    config["sources"] = {table: config["sources"]["people"]}
+    config["targets"] = {table: config["targets"]["people"]}
+    path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    return path
+
+
+REMADE = [{"op": "drop_column", "columns": ["email"]}, _derive("email", "name")]
+
+
+@pytest.mark.parametrize("command", ["validate", "run"])
+@pytest.mark.parametrize("table", ["people", "people west"])
+def test_the_dropped_name_is_found_whatever_the_table_is_called(
+    tmp_path: Path, table: str, command: str
+) -> None:
+    columns = [KEEP, {"name": "name", "strategy": "redact"}]
+
+    result = _invoke(command, _named(tmp_path, table, columns, REMADE), "--json")
+
+    assert result.exit_code == 1, result.output
+    assert REFUSED in result.stdout and NEW_NAME in _flat(result.stdout)
+
+
+@pytest.mark.parametrize("command", ["validate", "run"])
+@pytest.mark.parametrize("table", ["people", "people west"])
+def test_the_config_repaired_as_the_hint_says_passes(
+    tmp_path: Path, table: str, command: str
+) -> None:
+    columns = [KEEP, {"name": "name", "strategy": "redact"}, _passthrough("contact")]
+    repaired = [REMADE[0], _derive("contact", "name")]
+
+    result = _invoke(command, _named(tmp_path, table, columns, repaired), "--json")
+
+    assert result.exit_code == 0, result.output
+    assert REFUSED not in result.stdout
+
+
+SPACED = "contact copy"
+WITHHELD = "<withheld>"
+
+
+def test_the_notice_shows_a_withheld_name_the_same_way_everywhere(tmp_path: Path) -> None:
+    (tmp_path / "decoy.yaml").write_text("kind: decoy-project/v1\n", encoding="utf-8")
+    columns = [*MASKED, _passthrough(SPACED)]
+    pipeline = _named(tmp_path, "people west", columns, [_derive(SPACED, "email")])
+    evidence, document = tmp_path / "evidence.json", tmp_path / "result.json"
+
+    checked = _invoke("validate", pipeline, "--json")
+    machine = _invoke(
+        "run", pipeline, "--json", "--evidence-out", str(evidence), "--result", str(document)
+    )
+    human = _invoke("run", pipeline)
+
+    assert (checked.exit_code, machine.exit_code, human.exit_code) == (0, 0, 0), machine.output
+    said = [m["message"] for m in json.loads(checked.stdout)["messages"] if m["code"] == NOTICE]
+    assert len(said) == 1 and f"table '{WITHHELD}', column '{WITHHELD}'" in said[0]
+    assert f"{NOTICE} (table {WITHHELD}, column {WITHHELD})" in human.output
+    for found in (
+        json.loads(machine.stdout)["warnings"],
+        json.loads(machine.stdout)["result"]["warnings"],
+        json.loads(evidence.read_text(encoding="utf-8"))["warnings"],
+        json.loads(document.read_text(encoding="utf-8"))["warnings"],
+    ):
+        notices = [w for w in found if w["code"] == NOTICE]
+        assert [w["column"] for w in notices] == [WITHHELD]
+        assert SPACED not in json.dumps(notices) and "people west" not in json.dumps(notices)
+
+
+LITERAL = "zq-literal-7731"
+
+
+def test_text_written_in_an_expression_is_shown_nowhere(tmp_path: Path) -> None:
+    (tmp_path / "decoy.yaml").write_text("kind: decoy-project/v1\n", encoding="utf-8")
+    ops = [_derive("contact", f"email + '{LITERAL}'")]
+    evidence, document = tmp_path / "evidence.json", tmp_path / "result.json"
+    record = ["--evidence-out", str(evidence), "--result", str(document)]
+
+    for columns, code in ((MASKED, 1), ([*MASKED, _passthrough("contact")], 0)):
+        pipeline = _yaml(tmp_path, columns, ops)
+        for command, flags in (("validate", []), ("run", record)):
+            for form in ([], ["--json"]):
+                result = _invoke(command, pipeline, *form, *flags)
+                assert result.exit_code == code, result.output
+                assert LITERAL not in result.output
+    assert LITERAL not in evidence.read_text(encoding="utf-8")
+    assert LITERAL not in document.read_text(encoding="utf-8")
+
+
+def test_another_pre_run_warning_keeps_its_count_and_its_exit(tmp_path: Path) -> None:
+    taken = tmp_path / "taken.csv"
+    taken.write_text("id\n", encoding="utf-8")
+    target = {"people": {"type": "file", "format": "csv", "path": str(taken)}}
+    columns = [*MASKED, _passthrough("contact")]
+    pipeline = _yaml(tmp_path, columns, [_derive("contact", "email")], targets=target)
+
+    checked = _invoke("validate", pipeline, "--json")
+    strict = _invoke("validate", pipeline, "--fail-on-warning")
+    ran = _invoke("run", pipeline)
+
+    codes = [m["code"] for m in json.loads(checked.stdout)["messages"]]
+    assert len(codes) == 2 and codes.count(NOTICE) == 1
+    assert (checked.exit_code, ran.exit_code) == (0, 0), ran.output
+    assert strict.exit_code == EXIT_WARNINGS, strict.output
+    assert "1 pre-run warning(s)" in _flat(ran.output)
+
+
+@pytest.mark.parametrize("flags", [(), ("--json",)], ids=["human", "json"])
+@pytest.mark.parametrize("command", ["validate", "run"])
+def test_a_refusal_with_no_problem_list_still_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str, flags: tuple[str, ...]
+) -> None:
+    layers = importlib.import_module("decoy.cli.gate._layers")
+    refusal = importlib.import_module("decoy_engine.config").PipelineConfigError
+
+    def refuse(raw: object) -> None:
+        raise refusal("A refusal that lists no problem.")
+
+    monkeypatch.setattr(layers, "validated_dump", refuse)
+
+    result = _invoke(command, _yaml(tmp_path, MASKED, []), *flags)
+
+    assert result.exit_code == 1, result.output
+    assert isinstance(result.exception, SystemExit), repr(result.exception)
+    assert "pipeline validation failed" in result.output
+    if flags:
+        assert "pipeline.validation_error" in result.stdout
+    assert not list(tmp_path.rglob("out.csv"))

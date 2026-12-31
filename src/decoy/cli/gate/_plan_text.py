@@ -28,7 +28,7 @@ def plan_error_text(exc: Exception, config: object) -> SafeText:
     place = config_place(getattr(exc, "path", None), config)
     fix = (
         _type_fix(getattr(exc, "problem", None))
-        or _entry_fix(exc, config, place.table)
+        or _entry_fix(exc, config)
         or _fix(getattr(exc, "code", None))
     )
     for part in (*_where(place, exc), fix):
@@ -69,7 +69,7 @@ def _type_fix(problem: str | None) -> SafeText | None:
     return cast("SafeText", SafeText.literal_template(" {fix}", texts=texts))
 
 
-def _entry_fix(exc: Exception, config: object, table: str | None) -> SafeText | None:
+def _entry_fix(exc: Exception, config: object) -> SafeText | None:
     """What to do about a new column with no entry. A dropped column may have no entry, so a new
     column that takes its name can only be renamed."""
     from decoy_engine import reasons
@@ -77,12 +77,12 @@ def _entry_fix(exc: Exception, config: object, table: str | None) -> SafeText | 
 
     if getattr(exc, "code", None) != reasons.plan.DERIVED_COLUMN_NEEDS_ENTRY:
         return None
-    if _is_dropped(config, table, getattr(exc, "reference", None)):
+    if _is_dropped(config, getattr(exc, "path", None), getattr(exc, "reference", None)):
         return cast(
             "SafeText",
             SafeText.const(
                 " It takes the name of a dropped column, which may have no entry: use a new name "
-                "for the new column."
+                "for the new column and give it a rule or keep (`passthrough` in YAML)."
             ),
         )
     return cast(
@@ -93,12 +93,14 @@ def _entry_fix(exc: Exception, config: object, table: str | None) -> SafeText | 
     )
 
 
-def _is_dropped(config: object, table: str | None, column: object) -> bool:
+def _is_dropped(config: object, path: object, column: object) -> bool:
+    """True when the table the refusal is about drops `column`. The table is matched on the
+    engine's whole path and the config's own names, before any name is hidden for display."""
     tables = config.get("tables") if isinstance(config, dict) else None
     return any(
         column in (op.get("columns") or ())
         for entry in tables or ()
-        if isinstance(entry, dict) and entry.get("name") == table
+        if isinstance(entry, dict) and path == f"tables.{entry.get('name')}.columns.{column}"
         for op in entry.get("transforms") or ()
         if isinstance(op, dict) and op.get("op") == "drop_column"
     )

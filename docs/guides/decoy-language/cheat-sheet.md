@@ -112,8 +112,9 @@ full_name : faker(person_name)
 age as integer : passthrough
 ```
 
-A new column made from a masked or dropped column needs a rule of its own, or `keep`. `sort by`
-runs before masking, so the row order follows the original values.
+A new column that stays in the output, made from a masked or dropped column, needs a rule of its
+own, or `keep`.
+`sort by` runs before masking, so the row order follows the original values.
 
 A CSV column is text for these steps. `age >= 18` needs `age as integer : passthrough` in place of
 `keep age`, or `as integer` on the rule that masks `age`.

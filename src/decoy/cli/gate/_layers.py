@@ -252,10 +252,16 @@ def schema_findings(refusal: PipelineConfigError, config: object) -> list[GateFi
     `early_schema_findings` both call it, so `decoy run` and `decoy validate` report a
     schema refusal in one shape.
     """
-    return [
+    found = [
         GateFinding("config", "error", p.code, problem_text(p), Loc.parse(p.location, config))
         for p in refusal.problems
     ]
+    if found:
+        return found
+    # A refusal with no problem list would give no finding, and the gate would pass.
+    from decoy.cli.gate._config_rules import refused_config_finding
+
+    return [refused_config_finding(refusal)]
 
 
 def _early_schema_codes() -> tuple[str, ...]:
@@ -323,24 +329,16 @@ def validated_or_findings(
     and the pre-admission check both go through it. Reads no file."""
     from decoy_engine import ConfigError, PipelineValidationError
     from decoy_engine.config import PipelineConfigError
-    from decoy_engine.safe_output import SafeText
+
+    from decoy.cli.gate._config_rules import refused_config_finding
 
     try:
         return validated_dump(raw), []
     except PipelineConfigError as exc:
         return None, schema_findings(exc, raw)
     except (PipelineValidationError, ConfigError) as exc:
-        return None, [
-            GateFinding(
-                "config",
-                "error",
-                "pipeline.validation_error",
-                _exception_finding_text(
-                    cast("SafeText", SafeText.const("pipeline validation failed")), exc
-                ),
-                location=config_place(getattr(exc, "path", None), raw).location,
-            )
-        ]
+        where = config_place(getattr(exc, "path", None), raw).location
+        return None, [refused_config_finding(exc, where)]
 
 
 def _run_config_base(

@@ -4,6 +4,7 @@ from decoy.cli.gate._config_rules import (
     composite_columns,
     fk_parents,
     registered_strategies,
+    shown_notice_names,
     unknown_strategy_findings,
 )
 from decoy.cli.gate._layers import (
@@ -72,6 +73,7 @@ __all__ = [
     "run_gate_on_config",
     "schema_findings",
     "schema_refusal_text",
+    "shown_notice_names",
     "source_file_refusal",
     "unknown_strategy_findings",
     "validated_dump",

@@ -286,13 +286,17 @@ empty. In a column with no declared type, words such as `NA` are still read as e
 `name = expression` adds a column. It takes an expression only; to fill a column with generated
 values, use a `generate` block ([page 4](04-generating.md)).
 
-A new column that is made from a masked or dropped column needs its own line: give it a rule, or
-`keep` it to keep the values as made. This also holds when it is made through another new column.
-Without the line, `validate` and `run` refuse the file and name the column. With `keep`, both say
-that the column is kept (`derived_passthrough_of_hidden`). In a YAML pipeline file the line is an
-entry under `columns`, with a rule or `strategy: passthrough`. A column counts as unchanged when it
-has no rule or is kept (a declared type is fine), is not dropped and is in no relationship. A
-dropped column can have no line, so give a new column a name of its own, not the dropped one.
+A new column that stays in the output, and is made from a masked or dropped column, needs its own
+line: give it a rule, or `keep` it to keep the values as made. This also holds when it is made
+through another new column. Without the line, `validate` and `run` refuse the file and name the
+column. With `keep`, both say that the column is kept (`derived_passthrough_of_hidden`). In a YAML
+pipeline file the line is an entry under `columns`, with a rule or `strategy: passthrough`.
+
+A column is unchanged when it has no rule or is only kept (a declared type is fine), no other rule
+writes to it, it is not dropped and it is in no relationship.
+
+A dropped column can have no line. So give a new column its own name, not the name of a dropped
+one.
 
 `sort by` runs before masking, so the row order follows the original values.
 
