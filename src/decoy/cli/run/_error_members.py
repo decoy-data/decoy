@@ -121,12 +121,12 @@ def _notify_entry(result: Mapping[str, Any]) -> ErrorContext:
     return error_context(kind=kind, delivered=delivered, reason=_word(result, "reason"))
 
 
-def with_notify_warnings(
-    results: Sequence[Mapping[str, Any]], context: ErrorContext
-) -> ErrorContext:
+def with_undelivered(ctx: object, context: ErrorContext) -> ErrorContext:
     """`context` with a `warnings` entry for each channel Decoy itself did not deliver to, as a
     success envelope lists it."""
     from decoy_engine.safe_output import SafeText
+
+    results = getattr(ctx, "notify_results", ())
 
     own = [
         error_context(

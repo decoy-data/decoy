@@ -36,7 +36,7 @@ from decoy.cli.run._context import (
     shown_published,
     with_cleanup,
 )
-from decoy.cli.run._error_members import with_notify_warnings
+from decoy.cli.run._error_members import with_undelivered
 from decoy.cli.run._outputs import (
     output_ref,
     output_withheld,
@@ -574,10 +574,7 @@ def report_error(
             text,
             code=code or document_code or _reason_code(document),
             hint=hint,
-            context=with_notify_warnings(
-                getattr(ctx, "notify_results", ()),
-                with_set_aside_counts(ctx, with_cleanup(ctx, context)),
-            ),
+            context=with_undelivered(ctx, with_set_aside_counts(ctx, with_cleanup(ctx, context))),
             result=error_members(document),
             status=exit_codes.outcome_word(document.exit_code),
         )
