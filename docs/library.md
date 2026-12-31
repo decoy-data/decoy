@@ -243,8 +243,8 @@ writes one self-verifying JSON Lines file (`decoy-library-export/v1`) that the p
 import. The file is 0600. `--ref R` exports R (a ref, an id or `KIND/latest`) and every record it
 links to; `--kind` and `--since` choose the records an export starts from and cannot be
 combined with `--ref`. **An export is always closed**: every record a chosen record links to,
-directly or through others, is exported too, whatever its kind or date. Nothing under `scratch/` is ever exported. The output is a new file, an empty file, or an export of this command that
-reads back whole (every line and the record count), which is replaced. Any other existing file, a file that cannot be read, a file inside `library/`
+directly or through others, is exported too, whatever its kind or date. Nothing under `scratch/` is ever exported. The output is a new file or an empty one. An existing file with content is
+replaced when Decoy's export reader accepts all of it (every line and the record count). Any other existing file, a file that cannot be read, a file inside `library/`
 or `scratch/` and a symlink are refused (`export_destination_unsafe`, exit 1). Like prune, export
 refuses with `library_unexplained_entries` while any ref or record file cannot be accounted for
 (for example a record written in a newer envelope format), or while a ref or a link names a
@@ -282,8 +282,8 @@ Keys you leave out keep their defaults. An unknown key, a kind Decoy does not kn
 written as text, or a count below 1 makes the file invalid (`library_policy_invalid`, naming the
 field, never its value). The file is read like the project marker: a regular file of at most
 64 KiB, owned by you; one another user owns is refused with `library_policy_untrusted`.
-`decoy library prune` with no options applies the record rules; log rotation and the scratch
-time limit arrive with job logs and `decoy run --sample`.
+`decoy library prune` with no options applies the record rules; log rotation arrives with job
+logs.
 
 ## Commands
 
@@ -297,7 +297,7 @@ degraded mode and why. It creates nothing.
   envelope and its payload; a record of a kind this Decoy does not know is checked by id only;
 - every ref points at a stored record; links to missing records are warnings;
 - the index matches the record files: it lists every record, with the kind, status, pipeline,
-  time, tables and links that the record's file has (the values are compared, not the file size);
+  time, tables and links that the record's file has (`fsck` compares these values, not the file size);
 - no temp file in `library/tmp/` is older than an hour;
 - on Linux and macOS, the index, `tmp/`, `scratch/` and `logs/` are private (a finding);
   records and refs that git checked out 0644 get a note only;
@@ -338,13 +338,15 @@ the protection cannot be applied, the command stops before it writes any row
 - Staging folders (`<owner>-<invocation id>-<random>`) are deleted when their command finishes,
   whether it succeeded or failed.
 - Sample output (`sample-<uuid>`) and scan detail (`scan-detail-<uuid>`) stay until their time
-  limit, fixed at 24 hours. Decoy has no background job: an expired folder is removed by a later
-  `decoy run --sample`, `decoy scan --output-detail`, `decoy scan --save` or `decoy run` that
-  records into this library, up to 32 removals each time one looks. A folder that cannot be
-  removed stays with a warning. On a system with advisory file locks, a folder that a running
-  command holds stays. If a folder's `expires-at` is missing, cannot be read or lies more than
-  24 hours ahead, the folder goes once nothing in it has changed for 24 hours; until then, or if
-  part of it cannot be read, it is kept, with a warning and a `scratch_kept` line in
+  limit, fixed at 24 hours. These names under `scratch/` are reserved for Decoy: a folder there
+  with such a name is removed. Decoy has no background job: an expired folder is removed by a
+  later `decoy run --sample`, `decoy scan --output-detail`, `decoy scan --save` or `decoy run`
+  that records into this library, up to 32 folders per sweep, so a folder can go at a later
+  command. A folder that cannot be removed stays with a warning. On a system with advisory file
+  locks, a folder that a running command holds stays. If a folder's `expires-at` is missing,
+  cannot be read or lies more than 24 hours ahead, its deadline is inferred: it goes once
+  nothing in it has changed for 24 hours. Until then, or if part of it cannot be read while the
+  deadline has to be inferred, it is kept, with a warning and a `scratch_kept` line in
   `library fsck`. A folder with an `expires-at` and any other name is never removed; `fsck` names
   it for `library clean`.
 - Deletes go file by file. A file another program has open (on Windows, a sample open in Excel)
