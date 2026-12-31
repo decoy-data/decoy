@@ -13,6 +13,7 @@ from decoy.cli.project import _init_text as init_text
 from decoy.cli.project._columns import (
     yaml_quote,
 )
+from decoy.cli.project._common import print_warnings, warning_records
 from decoy.cli.project._init_errors import (
     OUTPUT_EXISTS,
     PresetTemplateError,
@@ -27,11 +28,19 @@ from decoy.cli.project._init_writes import (
 )
 from decoy.cli.project._list import LIST_EPILOG, list_command
 from decoy.cli.project._new import NEW_EPILOG, create_project, new_command
+from decoy.cli.project._preset import (
+    columns_from_file,
+    extra_sources,
+    own_decoy,
+    own_yaml,
+    source_descriptor,
+)
 from decoy.cli.project._run_all import only_pipeline, run_all
 from decoy.cli.project._scaffold import (
     SOURCE_SUFFIXES,
     Placement,
     ScaffoldKind,
+    check_header_flag,
     placed_members,
     prepare,
     resolve_destination,
@@ -76,16 +85,22 @@ __all__ = [
     "UnsupportedSourceError",
     "build_scaffold",
     "check_destination",
+    "check_header_flag",
     "check_token_count",
     "classify_tokens",
+    "columns_from_file",
     "confirm_overwrites",
     "create_project",
+    "extra_sources",
     "file_to_fit",
     "guard_init_outputs",
     "init_text",
     "only_pipeline",
+    "own_decoy",
+    "own_yaml",
     "placed_members",
     "prepare",
+    "print_warnings",
     "project_app",
     "protected_inputs",
     "publish_init_files",
@@ -96,7 +111,9 @@ __all__ = [
     "resolve_destination",
     "run_all",
     "scaffold_kind",
+    "source_descriptor",
     "source_text",
     "target_text",
+    "warning_records",
     "yaml_quote",
 ]
