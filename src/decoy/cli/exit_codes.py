@@ -135,7 +135,7 @@ def interrupted_exit() -> int:
 
 
 # 128 plus SIGHUP, SIGINT or SIGTERM: how a stopped process ends.
-_STOP_EXITS = frozenset({129, 130, 143})
+_STOP_EXITS = frozenset({_EXIT_HANGUP, _EXIT_INTERRUPTED, _EXIT_TERMINATED})
 
 
 def is_stop_exit(exit_code: int) -> bool:

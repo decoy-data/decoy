@@ -22,6 +22,7 @@ module never imports the run package, which calls it.
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import sys
@@ -57,7 +58,7 @@ from decoy.cli.io import (
     member_ref,
 )
 from decoy.cli.project import _init_text
-from decoy.ui import stdout_guard, stop_signals
+from decoy.ui import stop_signals
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
 from decoy.ui.stop_signals import run_child
 from decoy.ui.usage_text import TypedBadParameter, safe_text_class
@@ -290,6 +291,36 @@ def _summary_text(rows: Sequence[tuple[str, int, str]], code: int) -> SafeText:
     return words(count, len(rows))
 
 
+def _failure_text(
+    rows: Sequence[tuple[str, int, str]], summary: int, not_run: Sequence[str], total: int
+) -> SafeText:
+    if is_stop_exit(summary):
+        return _init_text.pipelines_stopped(len(not_run), total)
+    return _summary_text(rows, summary)
+
+
+def _aggregate(
+    records: list[dict], rows: Sequence[tuple[str, int, str]], not_run: list[str], total: int
+) -> dict:
+    """The `--json` document of a fan-out as it stands now."""
+    summary = _exit_summary(rows)
+    body: dict = {
+        "command": "run",
+        "status": outcome_word(summary),
+        "pipelines": records,
+        "exit_code": summary,
+    }
+    if not_run:
+        body["not_run"] = not_run
+    if is_stop_exit(summary):
+        from decoy_engine import reasons  # loaded only for a stopped command
+
+        body["code"] = str(reasons.decoy.RUN_CANCELLED)
+    if summary != EXIT_OK:
+        body["error"] = render(_failure_text(rows, summary, not_run, total))
+    return body
+
+
 def run_all(
     state: OutputState,
     ctx: typer.Context,
@@ -309,32 +340,11 @@ def run_all(
     records, rows = _fan_out(state, project.root, entries, flags, env)
     not_run = [entry.name for entry in entries[len(records) :]]
     with stop_signals.writing_document():  # the receipts are not given up to a stop now
+        if state.mode is OutputMode.json:  # decided when the first byte is about to go out
+            emit_json(state, functools.partial(_aggregate, records, rows, not_run, len(entries)))
         summary = _exit_summary(rows)
-        if summary == EXIT_OK and all(_delivered(record) for record in records):
-            stdout_guard.note_outputs_published()
-        failure = None
-        if is_stop_exit(summary):
-            failure = _init_text.pipelines_stopped(len(not_run), len(entries))
-        elif summary != EXIT_OK:
-            failure = _summary_text(rows, summary)
-        if state.mode is OutputMode.json:
-            body: dict = {
-                "command": "run",
-                "status": outcome_word(summary),
-                "pipelines": records,
-                "exit_code": summary,
-            }
-            if not_run:
-                body["not_run"] = not_run
-            if is_stop_exit(summary):
-                from decoy_engine import reasons  # loaded only for a stopped command
-
-                body["code"] = str(reasons.decoy.RUN_CANCELLED)
-            if failure is not None:
-                body["error"] = render(failure)
-            emit_json(state, body)
-        elif state.mode is OutputMode.default:
+        if state.mode is OutputMode.default:
             _render(state, rows, summary, not_run)
-        elif failure is not None:
-            emit_error(state, "run", failure)
+        elif state.mode is OutputMode.quiet and summary != EXIT_OK:
+            emit_error(state, "run", _failure_text(rows, summary, not_run, len(entries)))
     raise typer.Exit(code=summary)

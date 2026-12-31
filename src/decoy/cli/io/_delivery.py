@@ -289,6 +289,8 @@ class DeliverySink:
         self.receipt: DeliveryReceipt | None = None
         self.decision: DeliveryDecision | None = None
         self._commit = CommitPoint()
+        if isinstance(stage, BatchStage):
+            stage.at_commit = self._commit.cross
         self.cleanup_failed = False
         self.report_failed = False  # the not-delivered report could not be written
         # The not-delivered report that went live, set only after its write returned.
@@ -587,7 +589,8 @@ class DeliverySink:
             def before_visible() -> None:  # the stage calls it under its lock
                 if self.mode == "strict":
                     self._pre.write_attempts()
-                self._commit.cross()  # what follows cannot be undone
+                if not isinstance(self._stage, BatchStage):  # which crosses under its locks
+                    self._commit.cross()  # what follows cannot be undone
 
             try:
                 receipt = self._stage.deliver(decision, before_visible, reconcile)

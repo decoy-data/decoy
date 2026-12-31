@@ -420,6 +420,8 @@ class BatchStage:
         before_visible()
         if failure is not None:
             self.abort()  # every slot, including a side file reserved while `before_visible` ran
+        elif not self._slots:
+            self.at_commit()
         outcome = BatchOutcome()
         if self._slots and failure is None:
             targets = [
@@ -430,7 +432,11 @@ class BatchStage:
                 self._journal.also_sync(sorted(self._born))
             try:
                 publish_staged(
-                    targets, journal=self._journal, claim_dir=claim_dir(), outcome=outcome
+                    targets,
+                    journal=self._journal,
+                    claim_dir=claim_dir(),
+                    outcome=outcome,
+                    check=lambda _staged: self.at_commit(),  # locked, checked, nothing replaced
                 )
             except AtomicWriteError as exc:
                 failure = exc

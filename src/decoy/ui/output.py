@@ -11,7 +11,7 @@ import logging
 import re
 import sys
 import warnings
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum
@@ -149,10 +149,8 @@ def _widest_frame_header(trace: Trace) -> int:
 
 
 def setup_output(json_: bool, quiet: bool, verbose: bool) -> OutputState:
-    """Build the OutputState for the flags a command parsed.
-
-    Call at the top of every command. `--quiet` with `--verbose` or `--json` never gets here: the
-    flag-rule table (`decoy.cli.usage`) refuses them at parse time with exit 2.
+    """Build the OutputState for the flags a command parsed, at the top of every command.
+    `--quiet` with `--verbose` or `--json` never gets here: the flag-rule table refuses them.
     """
     err_console = _make_console(stderr=True)
 
@@ -213,12 +211,18 @@ class _JsonOnly:
     mode: OutputMode = OutputMode.json
 
 
-def emit_json(state: _HasMode, payload: dict) -> None:
-    """Write the one JSON object of a `--json` run to stdout, unless stdout is already taken."""
+def emit_json(state: _HasMode, payload: dict | Callable[[], dict]) -> None:
+    """Write the one JSON object of a `--json` run, unless stdout is taken. A callable is built
+    again when a stop came before the first byte."""
     if state.mode is OutputMode.json and not stdout_written_by_name():
         global _stdout_claimed
         with stop_signals.writing_document():
-            text = _json.dumps(payload, default=json_cell) + "\n"  # raises before stdout is touched
+            while True:  # at most twice: a first stop arrives once
+                seen = stop_signals.received()
+                built = payload() if callable(payload) else payload
+                text = _json.dumps(built, default=json_cell) + "\n"  # raises before any byte
+                if stop_signals.received() == seen:
+                    break
             _stdout_claimed = True
             sys.stdout.write(text)
             sys.stdout.flush()
@@ -258,11 +262,10 @@ def emit_crash_text(
     hint: SafeText | FallbackText,
     traceback_note: SafeText | FallbackText | None = None,
 ) -> None:
-    """Write a crash's human lines to stderr as plain text, with no Rich.
-
-    Rich turns a closed stderr into `SystemExit(1)`, which would replace the crash exit code.
-    A write that fails raises `OSError`; the caller drops it. `traceback_note` is given only for
-    `--verbose`: the note, then the active exception's traceback (call from an `except` block).
+    """Write a crash's human lines to stderr as plain text, with no Rich: Rich turns a closed
+    stderr into `SystemExit(1)`, which would replace the crash exit code. A write that fails
+    raises `OSError`; the caller drops it. `traceback_note` is for `--verbose` only: the note,
+    then the active exception's traceback (call from an `except` block).
     """
     site = "ui.emit_crash_text"
     shown = render(checked_for_sink(message, site=site))
@@ -366,7 +369,6 @@ def _is_engine_run_result(document: object) -> bool:
 
 def verified_payload(document: object, payload: Mapping[str, Any]) -> VerifiedPayload:
     """Mint the inner payload of a run from the engine's run result and its guarded projection.
-
     `document` must be the engine model (a plain mapping is refused); `payload` is its
     projection after the CLI's own value-free guard. Only the run-result builder calls this."""
     if not _is_engine_run_result(document):
