@@ -70,7 +70,8 @@ tables:
       - {name: CODE, strategy: passthrough}
       - {name: DESCRIPTION, strategy: passthrough}
       - {name: VALUE, strategy: passthrough}
-      - {name: UNITS, strategy: passthrough}
+      # A unit can be a word such as `null`: declared text, so that the word is kept as it is.
+      - {name: UNITS, strategy: passthrough, logical_type: string, parse_format: {id: string/exact/v1}}
       - {name: TYPE, strategy: passthrough}
 targets:
   patients: {type: file, format: csv, path: ./patients.csv}

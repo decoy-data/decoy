@@ -16,7 +16,6 @@ from typing import Any
 
 import pytest
 from decoy_engine.io import PANDAS_DEFAULT_NA_VALUES
-from scripts.qa.invariants import i1_leaks, with_nulls
 from scripts.qa.matrix.checks import read_csv
 from scripts.qa.prodsim import _judge, _outputs, _watch
 from scripts.qa.sweep import RefusalSet
@@ -187,17 +186,19 @@ def test_an_original_id_in_another_case_is_found(linked, tmp_path):
 
 # The words that a CSV reader takes for an empty cell, but for the empty field itself.
 WORDS = tuple(word for word in PANDAS_DEFAULT_NA_VALUES if word)
-KEPT_WORDS = """version: 2
-global_settings: {seed: 7}
+TEXT_TYPE = ", logical_type: string, parse_format: {id: string/exact/v1}"
+PIPELINE = """version: 2
+global_settings: {{seed: 7}}
 sources:
-  t: {type: file, format: csv, has_header: true, path: ./t.csv}
+  t: {{type: file, format: csv, has_header: true, path: ./t.csv}}
 tables:
   - name: t
     columns:
-      - {name: id, strategy: hash, namespace: ids}
-      - {name: note, strategy: passthrough}
+      - {{name: id, strategy: hash, namespace: ids}}
+      - {{name: note, strategy: passthrough{kind}}}
+      - {{name: secret, strategy: redact{kind}}}
 targets:
-  t: {type: file, format: csv, path: ./t.csv}
+  t: {{type: file, format: csv, path: ./t.csv}}
 """
 
 
@@ -211,34 +212,27 @@ def test_the_diagnostic_of_a_failed_run_holds_nothing_the_run_printed():
     assert diagnosis(done) == "the run exited 3"
 
 
-@pytest.fixture(scope="module")
-def words(tmp_path_factory) -> tuple[list[dict], list[dict]]:
-    """The source and output rows of a run whose kept column, with no type, holds the words."""
-    root = tmp_path_factory.mktemp("words")
+def word_run(root: Path, kind: str) -> tuple[list[str], list[str]]:
+    """The `note` and `secret` cells of a run over the words and one empty field, with the columns
+    declared by `kind`."""
     project = new_project(root)
-    rows = "".join(f"k{i},{word}\n" for i, word in enumerate(WORDS))
-    (project / "t.csv").write_text("id,note\n" + rows, encoding="utf-8")
-    (project / "p.yaml").write_text(KEPT_WORDS, encoding="utf-8")
+    rows = "".join(f"k{i},{word},{word}\n" for i, word in enumerate((*WORDS, "")))
+    (project / "t.csv").write_text("id,note,secret\n" + rows, encoding="utf-8")
+    (project / "p.yaml").write_text(PIPELINE.format(kind=kind), encoding="utf-8")
     argv = ["run", "p.yaml", "--json", "--mask-secret", TEST_MASK_SECRET_REF, *NATIVE_ARGS]
     done = run_command(argv, root, {TEST_MASK_SECRET_ENV: TEST_MASK_SECRET})
-    if done.returncode != 0:  # not an assert: a run that fails must not read as the expected one
+    if done.returncode != 0:
         pytest.fail(diagnosis(done))
-    written = Path(json.loads(done.stdout)["output_dir"]) / "t.csv"
-    source, output = (
-        with_nulls(read_csv(path.read_bytes())) for path in (project / "t.csv", written)
-    )
-    if not len(source) == len(output) == len(WORDS):
-        pytest.fail(f"{len(source)} rows in, {len(output)} out, {len(WORDS)} words")
-    return source, output
+    written = read_csv((Path(json.loads(done.stdout)["output_dir"]) / "t.csv").read_bytes())
+    return [row["note"] for row in written], [row["secret"] for row in written]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="a CSV column with no declared type reads these words as empty "
-    "(docs/guides/decoy-language/02-masking.md); whether a kept column keeps them is not decided",
-)
-def test_a_kept_column_keeps_a_word_for_no_value(words):
-    rules = {"note": i1_leaks.Rule("passthrough")}
-    changed = i1_leaks.changed_cells("t", rules, *words)
-    assert changed == []
+def test_a_column_with_no_type_reads_a_word_as_an_empty_cell(tmp_path):
+    kept, masked = word_run(tmp_path, "")
+    assert kept == masked == [""] * (len(WORDS) + 1)
+
+
+def test_a_column_declared_text_keeps_a_word_and_masks_it(tmp_path):
+    kept, masked = word_run(tmp_path, TEXT_TYPE)
+    assert kept == [*WORDS, ""]
+    assert masked == ["REDACTED"] * len(WORDS) + [""]
