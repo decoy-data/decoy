@@ -8,6 +8,8 @@ Status: current
 
 `decoy run` ends with exit 1 when the input or the config is wrong, and it has delivered nothing.
 It ends with exit 3 when the run itself failed. `decoy explain exit-codes` lists the others.
+A broken CSV source is wrong input (exit 1). A damaged block of a Parquet file that is found
+during the run ends with exit 3, and nothing is delivered.
 
 ### `DP fit is not available on this install` (exit 3)
 

@@ -506,3 +506,19 @@ def test_same_run_changes_nothing_where_the_pair_is_proven(
     if flags == ["--json"]:
         _proven(project, result)
     assert _recovered(project) == ["alice"]
+
+
+def test_an_edited_vault_is_refused_as_a_mismatch_and_as_tampered_by_the_report(
+    project: Project,
+) -> None:
+    _people(project)
+    folder = _one_run(project, "a")
+    vault = project.root / "a.vault"
+    held = bytearray(vault.read_bytes())
+    held[-1] ^= 1
+    vault.write_bytes(held)
+    result = _unmask(project, folder / "people.masked.csv", "a.vault", "--json", "--same-run")
+    _refused(project, result, "vault_origin_mismatch")
+    report = runner.invoke(app, ["report", "vault", "a.vault", "--config", PIPELINE, "--json"])
+    assert report.exit_code == 3, report.output
+    assert json.loads(report.stdout)["code"] == "vault_tampered"

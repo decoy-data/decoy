@@ -149,6 +149,7 @@ class TestAt3DecoderFailureIsValueFree:
         assert "chunked_passthrough_value_unrepresentable" in result.output
         assert "unexpected_error" not in result.output
         assert "decompression" not in result.output.lower()
+        assert not (tmp_path / "out.csv").exists()
 
     @pytest.mark.parametrize("flag", ["--json", "--verbose"])
     def test_corrupt_xz_tail(self, tmp_path: Path, flag: str, route: str) -> None:

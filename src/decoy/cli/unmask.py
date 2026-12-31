@@ -31,7 +31,6 @@ from decoy._config_file import (
 )
 from decoy._safe_messages import coded_failure
 from decoy.cli._sources import read_file, refusal_message
-from decoy.cli._unmask_origin import judge_vault, refuse_changed
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.extras import refusal_text, secret_refusal_text
 from decoy.cli.gate import schema_refusal_text
@@ -48,7 +47,14 @@ from decoy.cli.io import (
     side_file_default,
     write_private_table,
 )
-from decoy.cli.reports import is_vault_code, vault_failure_text, vault_hint, vault_text
+from decoy.cli.reports import (
+    is_vault_code,
+    judge_vault,
+    refuse_changed,
+    vault_failure_text,
+    vault_hint,
+    vault_text,
+)
 from decoy.ui.output import (
     OutputMode,
     emit_error,
@@ -94,8 +100,9 @@ that proof only columns come back that a full-length `hash` made in every
 cell, marked "not verified"; anything else is refused. A copied, sorted or
 converted file, an edited file and an --out-dir file have no proof. If you
 know that file and vault belong together, add --same-run; the values are
-marked "not verified". A vault or a file that the record names as another
-is refused, with or without --same-run.
+marked "not verified". Where Decoy can check the pair itself, the flag changes
+nothing. A vault, a table or a pipeline that the record beside the file names
+as another is refused, with or without --same-run.
 
 With a vault, two Unicode spellings of one text, or two time zone offsets of
 one instant, share a masked value, so the other spelling can come back. --mask-secret (or the

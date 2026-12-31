@@ -10,7 +10,7 @@ import typer
 
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io import Pair, VaultOrigin, config_sha256, vault_origin
-from decoy.cli.reports import vault_text
+from decoy.cli.reports import _vault_text as vault_text
 from decoy.ui.output import OutputState, emit_error
 
 if TYPE_CHECKING:
