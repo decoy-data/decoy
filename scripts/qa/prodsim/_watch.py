@@ -14,7 +14,7 @@ import csv
 import json
 import os
 import stat
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -40,6 +40,23 @@ COUNT_PATHS = frozenset(
         ("result", "tables", "*", "row_errors"),
         ("result", "warnings", "*", "count"),
         *(("result", "checks", "*", "counts", n) for n in ("pass", "warning", "fail", "error")),
+    }
+)
+
+# The same for a library record: the counts and measures of the evidence and run-result payloads.
+# `*` stands for any table or file name too.
+RECORD_COUNT_PATHS = frozenset(
+    {
+        ("labels", "exit_code"),
+        ("payload", "row_counts", "*"),
+        ("payload", "tables", "*", "rows_out"),
+        ("payload", "tables", "*", "row_errors"),
+        ("payload", "warnings", "*", "count"),
+        *(("payload", "checks", "*", "counts", n) for n in ("pass", "warning", "fail", "error")),
+        ("payload", "input_fingerprints", "*", "size_bytes"),
+        ("payload", "output_fingerprints", "*", "size_bytes"),
+        ("payload", "timings", "*", "elapsed_ms"),
+        ("payload", "timings", "*", "peak_memory_delta_kb"),
     }
 )
 
@@ -135,39 +152,56 @@ def _document(text: str) -> object:
         return None
 
 
-def _scalars(value: object, path: tuple[str, ...] = ()) -> Iterator[str]:
+def _counted(at: tuple[str, ...], counts: Collection[tuple[str, ...]]) -> bool:
+    return any(
+        len(path) == len(at) and all(want in ("*", part) for want, part in zip(path, at))
+        for path in counts
+    )
+
+
+def _scalars(
+    value: object, counts: Collection[tuple[str, ...]], path: tuple[str, ...] = ()
+) -> Iterator[str]:
     """Every key, string and number of a JSON document, but for the counts. A number is given as
     it is spelled, and a float in its canonical form too: a source may hold either."""
     if isinstance(value, Mapping):
         for name, member in value.items():
             yield str(name)
             at = (*path, str(name))
-            if not (at in COUNT_PATHS and isinstance(member, _Int)):
-                yield from _scalars(member, at)
+            if not (isinstance(member, _Int) and _counted(at, counts)):
+                yield from _scalars(member, counts, at)
     elif isinstance(value, list):
         for member in value:
-            yield from _scalars(member, (*path, "*"))
+            yield from _scalars(member, counts, (*path, "*"))
     elif isinstance(value, str):
         yield str(value)
         if isinstance(value, _Float):
             yield canonical(float(value))
 
 
-def _readable(text: str) -> Iterator[str]:
+def _readable(text: str, counts: Collection[tuple[str, ...]]) -> Iterator[str]:
     """What a person reads in the text: the scalars of a JSON document or JSON line with their
     escapes undone, and every other line as it is. An escape hides an accented name, and glues
     itself to the word after it."""
     whole = _document(text)
     if whole is not None:
-        yield from _scalars(whole)
+        yield from _scalars(whole, counts)
         return
     for line in text.splitlines():
         found = _document(line)
-        yield from [line] if found is None else _scalars(found)
+        yield from [line] if found is None else _scalars(found, counts)
 
 
-def capture_state(surface: str, text: str, refusal: Sets, key: str, limit: int) -> str:
-    """What may be done with one stream (`stdout` or `stderr`): one of the four words above.
+def capture_state(
+    surface: str,
+    text: str,
+    refusal: Sets,
+    key: str,
+    limit: int,
+    counts: Collection[tuple[str, ...]] = COUNT_PATHS,
+) -> str:
+    """What may be done with one text of a run: one of the four words above. `surface` is `stdout`
+    or `stderr`, and `counts` says where a JSON document holds a count.
 
     The sweep skips a bare number in the raw text of stdout, which prints row counts. The readable
     text is swept by the stderr rule, which skips nothing: it holds every number but the counts."""
@@ -175,7 +209,7 @@ def capture_state(surface: str, text: str, refusal: Sets, key: str, limit: int) 
         return TOO_LARGE
     if not text:
         return KEPT
-    readable = "\n".join(_readable(text)).encode("utf-8", "replace")
+    readable = "\n".join(_readable(text, counts)).encode("utf-8", "replace")
     captures = {"raw": (surface, text.encode("utf-8")), "readable": ("stderr", readable)}
     leaks = sweep(captures, read_needles(key), load_registry(), refusal)
     if any(leak.coordinate.startswith("n") for leak in leaks):

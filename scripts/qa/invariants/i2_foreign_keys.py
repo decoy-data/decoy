@@ -17,11 +17,17 @@ from collections.abc import Sequence
 from scripts.qa.invariants import Rows, Violation
 
 POLICIES = ("fail", "remap", "preserve")
+_NO_PARENT = object()
 
 
 def _key(row: dict[str, object], columns: Sequence[str]) -> tuple[object, ...] | None:
     key = tuple(row.get(c) for c in columns)
     return None if any(v is None or v == "" for v in key) else key
+
+
+def blank(value: object) -> bool:
+    """A key that names nothing: no value, or text of spaces only."""
+    return value is None or not str(value).strip()
 
 
 def orphans(parents: Rows, children: Rows, parent_cols: Sequence[str], child_cols: Sequence[str]):
@@ -67,3 +73,53 @@ def check_fk(
         Violation("I2", "output-data-files", f"{table}/{'+'.join(child_cols)}/{i}", "orphan")
         for i in bad
     ]
+
+
+def wrong_parents(
+    source_parents: Rows,
+    out_parents: Rows,
+    source_children: Rows,
+    out_children: Rows,
+    parent_cols: Sequence[str],
+    child_cols: Sequence[str],
+) -> list[int]:
+    """Children whose key is not the masked key of their own parent, or not null when the source is.
+    A key that names another real parent still joins, so `check_fk` cannot see it. Rows are matched
+    by position. A child whose source key names no parent has none of its own, which is a finding
+    and never the same as a child with no key."""
+    masked = {
+        _key(before, parent_cols): _key(after, parent_cols)
+        for before, after in zip(source_parents, out_parents, strict=True)
+    }
+    masked[None] = None
+    children = zip(source_children, out_children, strict=True)
+    return [
+        i
+        for i, (before, after) in enumerate(children)
+        if _key(after, child_cols) != masked.get(_key(before, child_cols), _NO_PARENT)
+    ]
+
+
+def merged_parents(source: Rows, output: Rows, columns: Sequence[str]) -> list[int]:
+    """Parent rows whose masked key is null or belongs to another parent. Every child of such a row
+    still has the key that its parent has, so the other two checks cannot see it."""
+    owners: dict[object, object] = {}
+    found = []
+    for i, (before, after) in enumerate(zip(source, output, strict=True)):
+        masked, own = _key(after, columns), _key(before, columns)
+        if masked is None or owners.setdefault(masked, own) != own:
+            found.append(i)
+    return found
+
+
+def unkeyed(rows: Rows, columns: Sequence[str]) -> list[int]:
+    """Rows of a parent whose declared unique key is empty or held by an earlier row. Children
+    that name such a key still join, so `check_fk` cannot see it."""
+    seen: set[object] = set()
+    found = []
+    for i, row in enumerate(rows):
+        key = _key(row, columns)
+        if key is None or any(map(blank, key)) or key in seen:
+            found.append(i)
+        seen.add(key)
+    return found
