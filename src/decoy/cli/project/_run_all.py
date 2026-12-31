@@ -58,7 +58,7 @@ from decoy.cli.io import (
     member_ref,
 )
 from decoy.cli.project import _init_text
-from decoy.ui import stop_signals
+from decoy.ui import stdout_guard, stop_signals
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
 from decoy.ui.stop_signals import run_child
 from decoy.ui.usage_text import TypedBadParameter, safe_text_class
