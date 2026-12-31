@@ -162,6 +162,21 @@ def test_the_vault_stays_unless_the_roll_back_was_clean(project, cli, roll_back)
         assert ("delivery.vault_kept" in running.err) is kept, running.err
 
 
+def test_one_table_that_may_be_in_place_keeps_its_vault(project, cli) -> None:
+    """A table published by itself, whose roll-back could not remove it."""
+    _vaulted(project)
+    holds = [
+        *RESIDENT,
+        {"target": "decoy._atomic:_publish", "fail_for": "p.csv"},
+        {"target": "decoy._atomic:_rollback", "value": [[], ["p.csv"]]},
+    ]
+    running = cli(["run", "p", "--vault", "v.db"], holds)
+
+    assert running.wait() != 0, running.out
+    assert (project.root / "v.db").exists()
+    assert "delivery.vault_kept" in running.err, running.err
+
+
 def _in_a_worker(
     body: str, *, block_wake: bool = False, send: str = ""
 ) -> subprocess.CompletedProcess:
