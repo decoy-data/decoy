@@ -125,3 +125,18 @@ def test_a_stopped_run_that_the_filter_leaves_out_still_names_the_channels(
 
     assert running.wait() == 143, running.err
     assert json.loads(running.out)["notify"] == []
+
+
+def test_a_stop_after_the_send_keeps_the_outcome_that_was_sent(project, cli, hook) -> None:
+    (project.root / "data.csv").unlink()
+    building = {"target": "decoy.cli.run._result:build", "when": "before", "label": "building"}
+    running = cli(_args(hook, "--json"), [building])
+    running.held("building")
+
+    running.signal(signal.SIGTERM)
+    running.let_go()
+
+    assert running.wait() == 143, running.err
+    (body,) = hook.bodies
+    assert body["status"] == "failure", body
+    assert json.loads(running.out)["result"]["status"] == "failed"
