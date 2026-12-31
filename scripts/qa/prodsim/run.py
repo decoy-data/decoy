@@ -54,7 +54,7 @@ from scripts.qa.io import (
     private_scratch_dir,
     publish_private_once,
 )
-from scripts.qa.prodsim import _isolation, _judge, _memory, _watch
+from scripts.qa.prodsim import _isolation, _judge, _memory, _outputs, _watch
 from scripts.qa.sweep import RefusalSet, Sets
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -325,6 +325,35 @@ def drop_data(work: Path, keep: Collection[str] = ()) -> bool:
     return removed
 
 
+def _texts(work: Path, job: _judge.Job) -> dict[str, str]:
+    """What the run of `job` left as text: its kept streams and its project's library records."""
+    found = {}
+    for name in STREAMS:
+        path = work / job.id / name
+        found[name] = path.read_text(encoding="utf-8") if path.is_file() else ""
+    project = work / job.project_folder / "project"
+    for record in _isolation.stored_objects(project) or []:
+        if surface := _outputs.RECORD_SURFACES.get(
+            str(_judge.mapping({"r": record}, "r").get("kind"))
+        ):
+            found[surface] = found.get(surface, "") + json.dumps(record) + "\n"
+    return found
+
+
+def check_outputs(
+    job: _judge.Job, tier: Path, work: Path, verdict: _judge.Verdict
+) -> _outputs.Checks | None:
+    """Judge what a run's files hold. None when it delivered no files, which fails on its own."""
+    if verdict.folder is None or not verdict.files:
+        return None
+    texts = _texts(work, job)
+    checks = _outputs.check(
+        job.pipeline, job.mode, job.outputs, tier, verdict.folder, verdict.envelope, texts
+    )
+    print(f"{work.name} {job.id} output checked", flush=True)
+    return checks
+
+
 def run_jobs(
     jobs: Sequence[_judge.Job],
     tiers: Mapping[str, Path],
@@ -337,6 +366,10 @@ def run_jobs(
 ) -> list[dict[str, Any]]:
     key = secrets.token_hex(32)  # one key for both passes; it is never written down
     serial = run_pass(jobs, tiers, refusals, work / "serial", venv, key, 1, {})
+    # Read before the burst, and against the tier itself, which no job was given to write.
+    checked = {
+        job.id: check_outputs(job, tiers[job.tier], work / "serial", serial[job.id]) for job in jobs
+    }
     limits = {
         job.id: job.memory_limit_peaks * serial[job.id].peak_rss_bytes
         for job in jobs
@@ -344,7 +377,7 @@ def run_jobs(
     }
     order = _burst_order(jobs, seed)
     burst = run_pass(order, tiers, refusals, work / "burst", venv, key, concurrency, limits)
-    return [_judge.judge_job(job, serial[job.id], burst[job.id]) for job in jobs]
+    return [_judge.judge_job(job, serial[job.id], burst[job.id], checked[job.id]) for job in jobs]
 
 
 # --- command line -----------------------------------------------------------------------------

@@ -18,6 +18,7 @@ import pytest
 import yaml
 from scripts.qa.corpus.synthea import REGISTRY
 from scripts.qa.invariants import Violation, i2_foreign_keys, i3_repeat, i4_rows, i5_schema
+from scripts.qa.invariants.i5_schema import kind_of
 
 from tests.e2e.f31_canary._harness import run_command
 from tests.e2e.synthea._support import (
@@ -27,7 +28,6 @@ from tests.e2e.synthea._support import (
     TABLES,
     assert_succeeded,
     header,
-    kind_of,
     new_project,
     rows,
 )

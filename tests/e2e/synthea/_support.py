@@ -11,18 +11,18 @@ from __future__ import annotations
 import csv
 import json
 import os
-import re
 import shutil
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
 from typing import Any
 
 import yaml
 from scripts.qa.corpus.synthea import REGISTRY
-from scripts.qa.invariants import Rows, Violation, i1_leaks, i6_exit, i7_errors
+from scripts.qa.invariants import Rows, Violation, i1_leaks, i6_exit, i7_errors, with_nulls
 from scripts.qa.matrix.checks import read_csv
+from scripts.qa.prodsim._outputs import RECORD_SURFACES
 
 from tests.e2e.f31_canary._harness import make_root, run_command
 from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_ENV, TEST_MASK_SECRET_REF
@@ -33,19 +33,17 @@ SMALL = Path(__file__).resolve().parents[2] / "fixtures" / "synthea_small"
 TABLES = tuple(table.name for table in REGISTRY)
 MASK: dict[str, Any] = yaml.safe_load((SMALL / "mask.yaml").read_text(encoding="utf-8"))
 OTHER_SECRET = b"decoy-test-only-another-key-0032".hex()
-NAME_PROVIDERS = frozenset({"person_first_name", "person_last_name"})
 # On, the runs use the default native route and need the companion, as a user's install has. Off,
 # they pass `--no-native`, because CI and the ordinary node environments have no companion.
 NATIVE = os.environ.get(OPT_IN) == "1"
 NATIVE_ARGS = () if NATIVE else ("--no-native",)
-RECORD_SURFACES = {"evidence": "evidence-manifests", "run-result": "run-result-files"}
 
 Data = dict[str, Rows]
 
 
 def rows(blob: bytes) -> Rows:
     """The rows of one CSV file, with an empty cell read as null."""
-    return [{k: v or None for k, v in row.items()} for row in read_csv(blob)]
+    return with_nulls(read_csv(blob))
 
 
 def header(blob: bytes) -> list[str]:
@@ -53,16 +51,8 @@ def header(blob: bytes) -> list[str]:
     return next(csv.reader(blob.decode("utf-8").splitlines()))
 
 
-def _rule(column: Mapping[str, Any]) -> i1_leaks.Rule:
-    options = column.get("provider_config", {})
-    rule = i1_leaks.Rule(column["strategy"], marked=column.get("provider") in NAME_PROVIDERS)
-    if rule.strategy == "date_shift":
-        return replace(rule, least=options["min_days"], range=options["max_days"])
-    return rule
-
-
 # What the committed configuration promises for each column, whatever a test's own copy says.
-RULES = {t["name"]: {c["name"]: _rule(c) for c in t["columns"]} for t in MASK["tables"]}
+RULES = {t["name"]: {c["name"]: i1_leaks.rule_of(c) for c in t["columns"]} for t in MASK["tables"]}
 
 
 @dataclass(frozen=True)
@@ -155,12 +145,9 @@ def erased_cells(
 ) -> list[str]:
     """Replaced cells that had a value and came out null. I1 lets them pass: they leak nothing."""
     return [
-        f"{table}/{column}/{i}"
+        cell
         for table in TABLES
-        for column, rule in rules[table].items()
-        if rule.strategy != "passthrough"
-        for i, (before, after) in enumerate(zip(source[table], output[table], strict=True))
-        if before[column] is not None and after[column] is None
+        for cell in i1_leaks.erased_cells(table, rules[table], source[table], output[table])
     ]
 
 
@@ -178,16 +165,3 @@ def capture_leaks(run: MaskRun, values: set[object]) -> list[Violation]:
     texts = {"stdout": run.stdout, "stderr": run.stderr}
     texts |= {surface: run.records[kind] for kind, surface in RECORD_SURFACES.items()}
     return i7_errors.check_text(texts, [], None, values)
-
-
-def kind_of(values: list[object]) -> str:
-    """What the non-null cells of a text column all look like. A CSV file has no other type."""
-    shapes = {
-        "date": r"\d{4}-\d\d-\d\d",
-        "datetime": r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ",
-        "number": r"-?\d+(\.\d+)?",
-    }
-    cells = [str(v) for v in values if v is not None]
-    if not cells:
-        return "empty"
-    return next((k for k, p in shapes.items() if all(re.fullmatch(p, c) for c in cells)), "text")

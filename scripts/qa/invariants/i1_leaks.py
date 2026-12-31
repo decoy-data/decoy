@@ -34,7 +34,8 @@ from __future__ import annotations
 import datetime
 from collections import Counter
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from typing import Any
 
 from scripts.qa.invariants import Rows, Violation
 from scripts.qa.sweep import canonical, has_fragment
@@ -54,6 +55,8 @@ NULL_ROW = {
 SWAP_ROWS = 20
 SWAP_OVERLAP = 0.9  # a column this much made of its own input values has been shuffled
 MARKER = "qamark"
+# A Synthea name ends in a number, so no faker value can equal one by chance (`Rule.marked`).
+NAME_PROVIDERS = frozenset({"person_first_name", "person_last_name"})
 # Registry exception id -> the strategy it exempts (or limits). Keep equal to surfaces.toml.
 EXCEPTION_RULES = {
     "passthrough": "passthrough",
@@ -80,6 +83,27 @@ class Rule:
     least: int | None = None  # date_shift: the configured minimum shift, signed, when it matters
     pool: bool = False  # faker: the values come from a pool, so the swap check applies
     marked: bool = False  # faker: no input of the column can be a faker value by chance
+
+
+def rule_of(column: Mapping[str, Any]) -> Rule:
+    """The rule of one column of a mask pipeline over Synthea data."""
+    rule = Rule(column["strategy"], marked=column.get("provider") in NAME_PROVIDERS)
+    if rule.strategy == "date_shift":
+        options = column["provider_config"]
+        return replace(rule, least=options["min_days"], range=options["max_days"])
+    return rule
+
+
+def erased_cells(table: str, rules: Mapping[str, Rule], source: Rows, output: Rows) -> list[str]:
+    """Replaced cells that had a value and came out null, as `table/column/row`. `check_cells` lets
+    them pass: they leak nothing."""
+    return [
+        f"{table}/{column}/{i}"
+        for column, rule in rules.items()
+        if rule.strategy != "passthrough"
+        for i, (before, after) in enumerate(zip(source, output, strict=True))
+        if before[column] is not None and after[column] is None
+    ]
 
 
 def _needs(table: str, column: str, rule: Rule, source: Rows) -> None:

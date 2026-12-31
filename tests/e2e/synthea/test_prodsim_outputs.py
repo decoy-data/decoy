@@ -1,0 +1,134 @@
+"""The output checks of prod-sim over real runs of its own pipelines on the committed subset.
+
+A clean run has no finding, so the nightly does not fail on a right output, and each defect planted
+in a copy of that output is found.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import shutil
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import pytest
+from scripts.qa.prodsim import _judge, _outputs
+
+from tests.e2e.f31_canary._harness import run_command
+from tests.e2e.synthea._support import NATIVE_ARGS, SMALL, new_project
+from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_ENV, TEST_MASK_SECRET_REF
+
+JOBS = Path(__file__).resolve().parents[3] / "docs/qa/prodsim"
+MASK_PIPELINES = ("mask-table.yaml", "mask-linked.yaml", "mask-dates.yaml")
+
+
+@dataclass(frozen=True)
+class Run:
+    pipeline: Path
+    mode: str
+    folder: Path
+    envelope: dict[str, Any] = field(repr=False)
+    texts: dict[str, str] = field(repr=False)
+
+    def checks(self, folder: Path | None = None) -> _outputs.Checks:
+        files = _judge._target_files(self.pipeline)
+        return _outputs.check(
+            self.pipeline,
+            self.mode,
+            files,
+            SMALL,
+            folder or self.folder,
+            self.envelope,
+            self.texts,
+        )
+
+
+def run_pipeline(root: Path, name: str, mode: str) -> Run:
+    project = new_project(root, *(path.name for path in SMALL.glob("*.csv")))
+    shutil.copy(JOBS / name, project)
+    argv = ["run", name, "--json", "--mode", mode]
+    if mode == "mask":
+        argv += ["--mask-secret", TEST_MASK_SECRET_REF]
+    else:
+        argv += ["--master-key", "5a" * 32, "--key-label", "prodsim"]
+    done = run_command([*argv, *NATIVE_ARGS], root, {TEST_MASK_SECRET_ENV: TEST_MASK_SECRET})
+    assert done.returncode == 0
+    envelope = json.loads(done.stdout)
+    texts = {"stdout": done.stdout.decode(), "stderr": done.stderr.decode()}
+    for path in (project / ".decoy/library/objects").rglob("*.json"):
+        text = path.read_text(encoding="utf-8")
+        texts[_outputs.RECORD_SURFACES[json.loads(text)["kind"]]] = text
+    return Run(JOBS / name, mode, Path(envelope["output_dir"]), envelope, texts)
+
+
+@pytest.fixture(scope="module", params=MASK_PIPELINES)
+def masked(request, tmp_path_factory) -> Run:
+    return run_pipeline(tmp_path_factory.mktemp("mask"), request.param, "mask")
+
+
+def found(checks: _outputs.Checks) -> dict[str, Any]:
+    return {name: check["found"] for name, check in checks.items() if check["found"]}
+
+
+def test_a_mask_run_passes_every_check(masked):
+    checks = masked.checks()
+    assert found(checks) == {}
+    linked = masked.pipeline.name != "mask-table.yaml"
+    assert set(checks) == {"i1", "i1-text", "i4", "i5"} | ({"i2"} if linked else set())
+    assert all(check["read"] > 0 for check in checks.values())
+
+
+def test_a_generate_run_passes_every_check(tmp_path):
+    checks = run_pipeline(tmp_path, "generate-s.yaml", "generate").checks()
+    assert found(checks) == {}
+    assert set(checks) == {"i2", "i4", "i5"}
+
+
+@pytest.fixture(scope="module")
+def linked(tmp_path_factory) -> Run:
+    return run_pipeline(tmp_path_factory.mktemp("linked"), "mask-linked.yaml", "mask")
+
+
+def planted(linked: Run, tmp_path: Path, edit) -> dict[str, Any]:
+    """The findings after `edit` changed the lines of `observations.csv` in a copy of the output."""
+    folder = Path(shutil.copytree(linked.folder, tmp_path / "copy"))
+    path = folder / "observations.csv"
+    with path.open(encoding="utf-8", newline="") as lines:
+        rows = list(csv.reader(lines))
+    edit(rows)
+    with path.open("w", encoding="utf-8", newline="") as out:
+        csv.writer(out, lineterminator="\n").writerows(rows)
+    return found(linked.checks(folder))
+
+
+def test_a_leaked_cell_is_found(linked, tmp_path):
+    with (SMALL / "observations.csv").open(encoding="utf-8", newline="") as lines:
+        source = list(csv.reader(lines))
+
+    def leak(rows: list[list[str]]) -> None:
+        at = rows[0].index("PATIENT")
+        rows[1][at] = source[1][at]
+
+    assert planted(linked, tmp_path, leak)["i1"] == {"observations/PATIENT/same-row": 1}
+
+
+def test_a_swapped_key_is_found(linked, tmp_path):
+    def swap(rows: list[list[str]]) -> None:
+        at = rows[0].index("PATIENT")
+        other = next(row for row in rows[2:] if row[at] != rows[1][at])
+        rows[1][at], other[at] = other[at], rows[1][at]
+
+    assert planted(linked, tmp_path, swap)["i2"] == {"observations/PATIENT/wrong-parent": 2}
+
+
+def test_a_lost_row_is_found(linked, tmp_path):
+    assert "observations/-/row-loss" in planted(linked, tmp_path, lambda rows: rows.pop())["i4"]
+
+
+def test_a_renamed_column_is_found(linked, tmp_path):
+    def rename(rows: list[list[str]]) -> None:
+        rows[0][rows[0].index("CODE")] = "KODE"
+
+    assert planted(linked, tmp_path, rename)["i5"] == {"observations/-/names": 1}
