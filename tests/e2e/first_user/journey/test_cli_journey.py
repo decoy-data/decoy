@@ -545,6 +545,7 @@ def _build(root: Path, mode: Mode) -> Journey:
                 "jout/vault.bin",
                 "-o",
                 "jout/customers.unmasked.csv",
+                "--same-run",
                 "--json",
             ],
         ],

@@ -266,7 +266,10 @@ def test_an_unreadable_csv_names_an_ordinary_file_as_typed_and_never_a_cell(
         with pytest.raises(FitSourceError) as info:
             fit_exact_snapshot(path, row_limit=100)
     assert type(info.value.message) is SafeText
-    assert str(info.value.message) == f"could not read {path} as a CSV."
+    assert (
+        str(info.value.message)
+        == f"could not read {path} as a CSV. The source file has a quoted field with no closing quote. Add the quote, then run again."
+    )
     assert str(info.value) == str(info.value.message)
     assert CANARY not in str(info.value)
 
@@ -283,7 +286,10 @@ def test_an_unreadable_csv_with_a_refused_path_gets_the_fixed_line(
         with pytest.raises(FitSourceError) as info:
             fit_exact_snapshot(path, row_limit=100)
     assert type(info.value.message) is SafeText
-    assert str(info.value.message) == "could not read the source file as a CSV."
+    assert (
+        str(info.value.message)
+        == "could not read the source file as a CSV. The source file has a quoted field with no closing quote. Add the quote, then run again."
+    )
     assert CANARY not in str(info.value)
 
 

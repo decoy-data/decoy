@@ -172,10 +172,10 @@ def test_chunked_honours_dialect(tmp_path: Path, kind: str) -> None:
 _MISFITS = {
     "extra_field": (b"1,Alice,31,zz_marker_a\n2,Bob,4\n", "source_file.column_count_mismatch"),
     "short_row": (b"1,Alice\n", "source_file.column_count_mismatch"),
-    "no_rows": (b"\n   \n\n", "source_file.column_count_mismatch"),
+    "no_rows": (b"\n   \n\n", "source_file.empty"),
     "nul": (b"1,Alice,3\x001\n", "source_file.nul_byte"),
     "lone_cr": (b"1,Alice,31\r2,zz_marker_b,4\r", "source_file.lone_cr"),
-    "open_quote": (b'1,2,"3\n', "source_file.column_count_mismatch"),
+    "open_quote": (b'1,2,"3\n', "source_file.unterminated_quote"),
 }
 
 
@@ -222,7 +222,8 @@ def test_headerless_misfit_fails_closed(
     result = runner.invoke(app, args)
     assert result.exit_code == 1, result.output
     # The gate's refusal names the source; the engine's text is replaced by the registry summary.
-    shown = "Source file column count mismatch." if reaches_engine else "source people "
+    # A quote left open past the gate's window gives the summary of its code, with no source.
+    shown = "The source file has a quoted field" if reaches_engine else "source people "
     assert f"error: {code}: {shown}" in " ".join(result.output.split()), result.output
     assert not (tmp_path / "out.csv").exists()
     assert reached == ([1] if reaches_engine else [])

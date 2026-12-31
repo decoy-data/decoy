@@ -127,12 +127,13 @@ def test_the_message_and_the_span_give_one_reason(
         result = run(
             path, *flags, "--notify", f"webhook:{server.url}", "--otel-endpoint", collector.url
         )
-        assert result.exit_code == 3, result.output
+        assert result.exit_code == (3 if uncoded else 1), result.output
         assert collector.handled.wait(10)
     finally:
         collector.close()
 
-    code = "chunked_passthrough_value_unrepresentable"
+    uncoded_code = "chunked_passthrough_value_unrepresentable"
+    code = uncoded_code if uncoded else "source_file.damaged_compressed"
     assert server.bodies[0]["detail"] == f"decoy run failure - {code}"
     sent = b"".join(collector.requests)
     assert code.encode() in sent and b"unexpected_error" not in sent

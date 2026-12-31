@@ -6,6 +6,11 @@ Status: current
 
 ## Errors
 
+`decoy run` ends with exit 1 when the input or the config is wrong, and it has delivered nothing.
+It ends with exit 3 when the run itself failed. `decoy explain exit-codes` lists the others.
+A broken CSV source is wrong input (exit 1). A damaged block of a Parquet file that is found
+during the run ends with exit 3, and nothing is delivered.
+
 ### `DP fit is not available on this install` (exit 3)
 
 The default text for `dp_stack_uncertified` and `dp_platform_uncertified`. The
@@ -42,15 +47,20 @@ the file has no header row, add one first: `--no-header` is refused. `decoy init
 `could not read the source file as a CSV.` The text never repeats the parser's message,
 because that message can quote a cell. Check the file's encoding and quoting.
 
-`fit` reads the file by the rules of `decoy run`. For three of them the text also
-says which rule the file breaks, and `--json` gives its code. Any other cause, such
-as a quote that is never closed, has the general text and no code.
+`fit` reads the file by the rules of `decoy run`. For the causes below the text also
+says which rule the file breaks, and `--json` gives its code. Any other cause has
+the general text and no code. `decoy run` refuses the same causes and delivers no
+output.
 
 | Code | What to do |
 |---|---|
 | `source_file.column_count_mismatch` | A record has a nonempty field past the last header name. Put quotes around a value that holds a comma, or name every column in the header. |
+| `source_file.damaged_compressed` | A compressed file is damaged or cut short, or an archive holds more than one file. Make the file again. |
+| `source_file.empty` | The file holds no data. Give it a header row and rows. |
 | `source_file.lone_cr` | A carriage return stands alone in the file. Save the file with LF or CRLF line ends. |
+| `source_file.not_utf8` | The file is not UTF-8 text. Save it as UTF-8. |
 | `source_file.nul_byte` | The file holds a NUL byte. Export it again as text. |
+| `source_file.unterminated_quote` | A quoted field has no closing quote. Add the quote. |
 
 ### `dp_columns_omitted`
 

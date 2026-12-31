@@ -323,7 +323,7 @@ def _fidelity(
         _emit_error(SafeText.const("--mode must be one of report, warn, fail."))
         raise typer.Exit(code=EXIT_INPUT)
 
-    target = report_dest("fidelity", output, ref, report_out)  # a default path is checked too
+    target = report_dest("fidelity", output, report_out)  # a default path is checked too
     refuse_output_on_input(
         target.path,
         (Phrase.INPUT_FILE, source),

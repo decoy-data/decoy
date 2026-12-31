@@ -62,16 +62,8 @@ def _file_sources_missing_on_disk(raw: dict[str, Any], base_dir: Path) -> bool:
     return False
 
 
-def _empty_source(raw: dict[str, Any], base_dir: Path) -> str | None:
-    """The declared key of the first local file source that holds no bytes, or None."""
-    for key, path in _local_sources(raw, base_dir):
-        if path is not None and path.is_file() and path.stat().st_size == 0:
-            return str(key)
-    return None
-
-
 def _refused_source(raw: dict[str, Any]) -> str | None:
-    """The declared source key a `source_file.*` refusal belongs to, or None.
+    """The declared source key a `source_file.*` refusal without a table name belongs to, or None.
 
     The refusal comes from reading a local file, and the engine's text is never read here. With
     exactly one local file source the key is that source's; with several the refusal names none,
@@ -177,12 +169,9 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
             return
         if exc.code != "capacity_source_unprofilable":
             raise
-        empty = _empty_source(raw, config_path.parent)
         acc.add_fail(
             name="capacity.source_unreadable",
-            message=_text.capacity_source_unparsed(exc.__cause__, exc)
-            if empty is None
-            else _text.source_empty(empty),
+            message=_text.capacity_source_unparsed(exc.__cause__, exc),
             code=exc.code,
         )
         return
@@ -193,7 +182,7 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
         acc.add_fail(
             name="source.declared_columns",
             message=_text.declared_columns_refused(
-                str(exc.code), _refused_source(raw), failure_text(exc)
+                str(exc.code), exc.table or _refused_source(raw), failure_text(exc)
             ),
             location=config_place(exc.path, raw).location,
             code=exc.code,
