@@ -303,7 +303,9 @@ def unmask(
 
     # The declared format of the table's target when `masked` is that file, else the suffix rule.
     try:
-        in_format, in_layout = input_format(raw, target_table, masked, config_path.parent, pipeline)
+        in_format, in_layout = input_format(
+            raw, target_table, judged.source, config_path.parent, pipeline
+        )
     except TargetFormatError as exc:
         _emit_error(coded_failure(exc))
         raise typer.Exit(code=EXIT_INPUT)

@@ -19,6 +19,7 @@ from click.testing import Result
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from decoy.cli.io import Pair, VaultOrigin, vault_origin
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
@@ -602,3 +603,42 @@ def test_the_suffix_of_the_name_given_decides_the_format(project: Project) -> No
     link = project.root / "incoming.parquet"
     link.symlink_to(stored)
     _stated(project, _unmask(project, link, "a.vault", "--json", "--same-run"), origin="stated")
+
+
+def test_a_record_copied_below_the_run_folder_proves_nothing(project: Project) -> None:
+    _people(project)
+    folder = _one_run(project, "a")
+    below = folder / "below"
+    below.mkdir()
+    for name in ("people.masked.csv", "_decoy_publication.json"):
+        shutil.copy(folder / name, below / name)
+    _no_proof(project, below / "people.masked.csv", "a.vault")
+
+
+def test_a_linked_table_file_does_not_take_the_file_of_the_table_it_points_at(
+    project: Project,
+) -> None:
+    folder = _two_tables(project)
+    people = folder / "people.masked.csv"
+    people.unlink()
+    people.symlink_to("staff.masked.csv")
+    masked = folder / "staff.masked.csv"
+    _proven(project, _unmask(project, masked, "a.vault", "--json", table="staff"))
+
+
+def test_the_proof_needs_the_file_at_the_target_of_the_table(project: Project) -> None:
+    _people(project)
+    folder = _one_run(project, "a")
+    pair = Pair.of(folder / "people.masked.csv", project.root / "a.vault")
+
+    def judged(path: str) -> VaultOrigin:
+        return vault_origin(
+            pair,
+            pipeline_sha256=hashlib.sha256((project.root / PIPELINE).read_bytes()).hexdigest(),
+            targets={"people": _file_target("people") | {"path": path}},
+            table="people",
+            pipeline=(project.root, "p"),
+        )
+
+    assert judged("people.masked.csv") is VaultOrigin.PROVEN
+    assert judged("elsewhere.csv") is VaultOrigin.UNPROVEN
