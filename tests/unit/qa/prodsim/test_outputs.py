@@ -187,7 +187,7 @@ def test_a_lost_parent_row_is_found_by_the_checks_that_own_it(tmp_path: Path) ->
 
 def test_a_renamed_column_is_found(tmp_path: Path) -> None:
     found = judged(tmp_path, output=visits("m-one", "m-two", column="PERSON"))
-    assert found == {"files": {"KeyError": 1}} or found["i5"] == {"visits/-/names": 1}
+    assert found["i5"] == {"visits/-/file-names": 1, "visits/-/names": 1}
 
 
 def test_a_parquet_field_of_another_type_is_found(tmp_path: Path) -> None:
