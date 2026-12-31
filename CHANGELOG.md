@@ -68,5 +68,4 @@ config give the same output.
 - A run that is killed can leave a temporary folder that holds source data. `decoy doctor` counts
   such folders.
 
-The changes made before this release are in
-[changelog-before-0.1.0.md](docs/release/changelog-before-0.1.0.md).
+Changes of the development versions before 0.1.0 are in the Git history.

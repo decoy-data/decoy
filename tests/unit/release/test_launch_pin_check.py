@@ -1,4 +1,5 @@
-"""RG-F3: the launch pin check passes only on the D-4 tag, with agreeing pins and versions."""
+"""RG-F3: the launch pin check passes only on the D-4 tag, with agreeing pins and versions and a
+dated changelog section."""
 
 from __future__ import annotations
 
@@ -156,5 +157,6 @@ def test_bad_version_literal_fails_versions(tmp_path: Path, version_py: str | No
 def test_malformed_pyproject_fails_versions_without_raising(tmp_path: Path) -> None:
     root = _root(tmp_path, f'__version__ = "{_version()}"\n', pyproject="[project\nversion = ")
     results = lpc.check(TAG, FakeRunner(), root)
-    assert results[-1].step == "versions" and results[-1].code == "version_disagreement"
-    assert "version =" not in results[-1].line
+    (versions,) = [r for r in results if r.step == "versions"]
+    assert versions.code == "version_disagreement"
+    assert "version =" not in versions.line

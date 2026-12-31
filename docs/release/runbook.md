@@ -192,6 +192,9 @@ GH_TOKEN=$token gh pr create --repo decoy-data/decoy-web --base main --head rele
 
 The checks of [the release gates](gates.md) come first. Use `0.1.0` below as the example version.
 
+Before those checks, put the release date in the `## [0.1.0]` heading of `CHANGELOG.md`, in place of
+`YYYY-MM-DD`. `launch_pin_check.py` refuses at G3 while the date is missing.
+
 1. Ask the person who pushes tags to push `v0.1.0` at the frozen commit of `main`.
    You must see a new run in **Actions > release**.
 2. Before you approve anything, make sure that the tag is a commit that was the newest one of

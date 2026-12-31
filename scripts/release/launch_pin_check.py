@@ -87,17 +87,34 @@ def _versions(run: Runner, root: Path) -> Result:
     return Result(False, "versions", "version_disagreement", " ".join(found))
 
 
+def _changelog_date(root: Path) -> Result:
+    """The changelog section of the version being released carries its date. A missing section
+    or file fails too: neither can hold the date."""
+    try:
+        import tomllib
+
+        text = (root / "pyproject.toml").read_text(encoding="utf-8")
+        version = str(tomllib.loads(text)["project"]["version"])
+        changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+    except (OSError, KeyError, ModuleNotFoundError, ValueError):
+        return Result(False, "changelog_date", "changelog_date_missing", "source unreadable")
+    heading = rf"^## \[{re.escape(version)}\] - \d{{4}}-\d{{2}}-\d{{2}}$"
+    if re.search(heading, changelog, re.M):
+        return Result(True, "changelog_date")
+    return Result(False, "changelog_date", "changelog_date_missing", "CHANGELOG.md")
+
+
 def check(tag: str, run: Runner, root: Path = ROOT) -> list[Result]:
     tag_result = _engine_tag(tag, run, root)
-    return [tag_result, *_agreement(run, root), _versions(run, root)]
+    return [tag_result, *_agreement(run, root), _versions(run, root), _changelog_date(root)]
 
 
-def main(argv: Sequence[str], runner: Runner = run_subprocess) -> int:
+def main(argv: Sequence[str], runner: Runner = run_subprocess, root: Path = ROOT) -> int:
     args = list(argv)
     if len(args) != 2 or args[0] != "--engine-tag" or not _TAG.fullmatch(args[1]):
         print("usage: launch_pin_check.py --engine-tag vX.Y.Z", file=sys.stderr)
         return 2
-    results = check(args[1], runner)
+    results = check(args[1], runner, root)
     for result in results:
         print(result.line)
     return 0 if all(r.ok for r in results) else 1
