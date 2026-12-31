@@ -127,7 +127,6 @@ def with_undelivered(ctx: object, context: ErrorContext) -> ErrorContext:
     from decoy_engine.safe_output import SafeText
 
     results = getattr(ctx, "notify_results", ())
-
     own = [
         error_context(
             code=token_text(operands.owned(r["reason"])),

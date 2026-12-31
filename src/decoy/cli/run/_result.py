@@ -458,8 +458,7 @@ def build(
 
 
 def plan_document(ctx: RunContext) -> Document:
-    """The document of a `--explain-plan` run: a plan is not a run, so no run result is built
-    or stored. Exit 0."""
+    """The document of a `--explain-plan` run: a plan is not a run, so none is built. Exit 0."""
     del ctx  # the same signature as `build`'s callers use; a plan has no per-run facts
     return Document(None, _NOT_BUILT, 0)
 
