@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from decoy._atomic import AtomicWriteError
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
+from decoy.cli.gate import source_file_refusal
 from decoy.cli.scanning import _scan_text
 
 if TYPE_CHECKING:
@@ -20,7 +21,6 @@ def scan_failure(exc: Exception) -> tuple[SafeText, str | None, int]:
     the exception text, and exits 3."""
     from decoy_engine.profiling import ScanSourceError
 
-    from decoy.cli.preflight import source_file_refusal
 
     refused = source_file_refusal(exc)
     if refused is not None:

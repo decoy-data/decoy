@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from decoy._safe_messages import failure_text, label_of
+from decoy._safe_messages import label_of
 from decoy._safe_slots import count_slot, name_slot, path_slot, token_slot
 
 if TYPE_CHECKING:
@@ -101,39 +101,6 @@ def source_readable(path: str) -> SafeText:
             "Source file exists and is readable: {path}", paths={"path": path_slot(path)}
         )
     )
-
-
-def declared_columns_refused(code: str, source: str | None, summary: SafeText) -> SafeText:
-    """`<code>: source <name> (<summary>)`, the line `decoy run` has always given for a source
-    file the declared columns do not fit. The code is the engine's registry code, the name goes
-    through the display rule, and the summary is the catalog's fixed text."""
-    from decoy_engine.safe_output import SafeText
-
-    if source is None:
-        return _typed(
-            SafeText.literal_template(
-                "{code}: {summary}", names={"code": token_slot(code)}, texts={"summary": summary}
-            )
-        )
-    return _typed(
-        SafeText.literal_template(
-            "{code}: source {name} ({summary})",
-            names={"code": token_slot(code), "name": name_slot(source)},
-            texts={"summary": summary},
-        )
-    )
-
-
-def source_file_refusal(exc: BaseException, source: str | None = None) -> SafeText | None:
-    """The line for a read that refused a source file by a `source_file.*` code, else None.
-
-    One rule for `validate` and every scan. `source` is the declared source to name, None for a
-    scan: its table is named after the file that the user typed, which a refusal does not repeat."""
-    from decoy_engine import PipelineValidationError
-
-    if not isinstance(exc, PipelineValidationError) or not str(exc.code).startswith("source_file."):
-        return None
-    return declared_columns_refused(str(exc.code), source, failure_text(exc))
 
 
 def target_path_invalid(table: str) -> SafeText:

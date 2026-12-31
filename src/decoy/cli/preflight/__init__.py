@@ -70,7 +70,6 @@ from decoy.cli.preflight._render import _emit_preflight_result
 from decoy.cli.preflight._result import CAPACITY_CHECK as CAPACITY_CHECK
 from decoy.cli.preflight._result import PLAN_UNCOMPILABLE_CHECK as PLAN_UNCOMPILABLE_CHECK
 from decoy.cli.preflight._result import _PreflightAccumulator
-from decoy.cli.preflight._text import source_file_refusal as source_file_refusal
 from decoy.ui.output import OutputMode as OutputMode
 from decoy.ui.output import emit_json as emit_json
 from decoy.ui.output import setup_output
