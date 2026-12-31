@@ -800,8 +800,10 @@ class TestUnmaskSummaryIsCompleteCensus:
         vault, out = tmp_path / "v.bin", tmp_path / "recovered.csv"
         assert runner.invoke(app, ["run", str(cfg_path), "--vault", str(vault)]).exit_code == 0
         args = ["unmask", str(cfg_path), str(tmp_path / "masked.csv"), "-o", str(out)]
-        res = runner.invoke(app, [*args, "--vault", str(vault)])
+        # An absolute target is in no run folder, so nothing proves the vault is its own.
+        res = runner.invoke(app, [*args, "--vault", str(vault), "--same-run"])
         assert res.exit_code == 0, res.output
+        assert "not verified" in res.stderr
         source = pd.read_csv(tmp_path / "accounts.csv", dtype=str)
         assert pd.read_csv(out, dtype=str)["email"].tolist() == source["email"].tolist()
 

@@ -15,11 +15,14 @@ import hashlib
 from collections.abc import Mapping
 from enum import Enum
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
 
-from decoy.cli.io._layout import placed_path
+from decoy.cli.io._layout import RunFolder, placed_path
 from decoy.cli.io._placement import claimed_run
 from decoy.cli.io._small_file import UnsafeFileError, read_small_file
+
+if TYPE_CHECKING:
+    from decoy_engine.publication import Descriptor
 
 _CHUNK = 1 << 20
 
@@ -39,7 +42,7 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _record(folder: Path) -> Any:
+def _record(folder: Path) -> Descriptor | None:
     """The decoded publication record of a run folder, or None when there is no usable one."""
     from decoy_engine.publication import DESCRIPTOR_NAME, MAX_DESCRIPTOR_BYTES, decode_descriptor
 
@@ -50,7 +53,7 @@ def _record(folder: Path) -> Any:
         return None
 
 
-def _target_of(targets: object, run: Any, table: str) -> Path | None:
+def _target_of(targets: object, run: RunFolder, table: str) -> Path | None:
     """Where `table`'s declared file target lands inside `run`, or None when it does not."""
     entry = targets.get(table) if isinstance(targets, Mapping) else None
     raw = entry.get("path") if isinstance(entry, Mapping) else None

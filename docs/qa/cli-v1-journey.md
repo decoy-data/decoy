@@ -174,11 +174,11 @@ Each step is a level-3 heading `### CJ-NN: <title>` and exactly these labelled l
 
 **Stage:** vault
 
-**Command:** `decoy run vaulted --mask-secret env:JOURNEY_SECRET --vault jout/vault.bin --out-dir jout/vaulted --json`, then `decoy unmask pipelines/vaulted/pipeline.yaml jout/vaulted/customers.csv --mask-secret env:JOURNEY_SECRET --vault jout/vault.bin -o jout/customers.unmasked.csv --json`
+**Command:** `decoy run vaulted --mask-secret env:JOURNEY_SECRET --vault jout/vault.bin --out-dir jout/vaulted --json`, then `decoy unmask pipelines/vaulted/pipeline.yaml jout/vaulted/customers.csv --mask-secret env:JOURNEY_SECRET --vault jout/vault.bin -o jout/customers.unmasked.csv --same-run --json`
 
 **Exit:** 0, 0
 
-**Expected:** The recovered column equals the input. The test checks this and never prints it.
+**Expected:** The recovered column equals the input. The test checks this and never prints it. An `--out-dir` file is in no run folder, so `--same-run` states that the vault is its own, and the report says `not verified`.
 
 **Lands with:** main
 

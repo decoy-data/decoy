@@ -80,7 +80,7 @@ def _tree(root: Path) -> dict[str, bytes]:
     return {str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file()}
 
 
-UNMASK = ["unmask", "p.yaml", "masked.csv", "--vault", "v.bin"]
+UNMASK = ["unmask", "p.yaml", "masked.csv", "--vault", "v.bin", "--same-run"]
 DETOK = ["detokenize", "t.yaml", "tok.csv", "--vault", "tok.db"]
 INTEGRITY = ["report", "integrity", "masked.csv", "--source", "in.csv", "--config", "p.yaml"]
 FIDELITY = ["report", "fidelity", "in.csv", "masked.csv", "--config", "p.yaml"]

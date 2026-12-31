@@ -56,6 +56,12 @@ Every `faker` rule (including `unique`, `match_source_cardinality`, `scale_sourc
 `decoy detokenize` gives text back in one Unicode spelling (NFC). A CSV column with no declared type
 reads empty words such as `NA` and `null` as empty.
 
+A vault does not say which run wrote a file. `decoy unmask --vault` gives its values back without a
+question only for the unchanged output in its run folder, with the unchanged pipeline file. For a
+copy, an edited file or an `--out-dir` file, add `--same-run` if you know that the vault is its own;
+the values are marked "not verified". Without the flag only columns come back that a full-length
+`hash` wrote in every cell. Such a value can come back in another spelling of the same value.
+
 ## Saying what a column holds
 
 A text column (every CSV column) has no type, so a strategy that reads dates or numbers needs to

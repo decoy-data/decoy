@@ -15,6 +15,7 @@ from typing import Any
 import pandas as pd
 import pytest
 import yaml
+from click.testing import Result
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
@@ -31,11 +32,11 @@ def _file_target(name: str) -> dict[str, str]:
     return {"type": "file", "format": "csv", "path": f"{name}.masked.csv"}
 
 
-def _column(name: str, strategy: str, **more: Any) -> dict[str, Any]:
+def _column(name: str, strategy: str, **more: object) -> dict[str, Any]:
     return {"name": name, "strategy": strategy, "namespace": name, "vault": True, **more}
 
 
-def _config(tables: dict[str, list[dict[str, Any]]], **more: Any) -> dict[str, Any]:
+def _config(tables: dict[str, list[dict[str, Any]]], **more: object) -> dict[str, Any]:
     return {
         "version": 2,
         "global_settings": {"mask_secret_ref": "env:DECOY_MASK_SECRET"},
@@ -92,7 +93,7 @@ def _one_run(project: Project, run: str, *extra: str) -> Path:
 
 def _unmask(
     project: Project, masked: Path, vault: str, *flags: str, table: str | None = None
-) -> Any:
+) -> Result:
     out = project.root / "recovered.csv"
     chosen = [] if table is None else ["--table", table]
     return runner.invoke(
@@ -106,7 +107,7 @@ def _recovered(project: Project, column: str = "name") -> list[str]:
     return list(frame[column])
 
 
-def _refused(project: Project, result: Any, code: str) -> dict[str, Any]:
+def _refused(project: Project, result: Result, code: str) -> dict[str, Any]:
     assert result.exit_code == 1, result.output
     assert not (project.root / "recovered.csv").exists()
     for value in [*NAMES["a"], *NAMES["b"]]:
@@ -116,7 +117,7 @@ def _refused(project: Project, result: Any, code: str) -> dict[str, Any]:
     return document
 
 
-def _proven(project: Project, result: Any) -> dict[str, Any]:
+def _proven(project: Project, result: Result) -> dict[str, Any]:
     assert result.exit_code == 0, result.output
     assert NOT_VERIFIED not in result.output
     document = json.loads(result.stdout)
@@ -124,7 +125,7 @@ def _proven(project: Project, result: Any) -> dict[str, Any]:
     return document
 
 
-def _stated(project: Project, result: Any, origin: str = "stated") -> dict[str, Any]:
+def _stated(project: Project, result: Result, origin: str = "stated") -> dict[str, Any]:
     assert result.exit_code == 0, result.output
     assert NOT_VERIFIED in result.stderr
     document = json.loads(result.stdout)

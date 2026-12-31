@@ -61,6 +61,8 @@ from decoy.ui.output import (
 from decoy.ui.theme import code, success, warn
 
 if TYPE_CHECKING:
+    from decoy_engine import UnmaskColumnReport, UnmaskResult
+
     from decoy._safe_messages import FallbackText, SafeText
     from decoy.ui.output import OutputState
 
@@ -410,11 +412,28 @@ def unmask(
     )
 
 
-def _origin_word(state: OutputState, *, same_run: bool, **checked: Any) -> str | None:
+def _origin_word(
+    state: OutputState,
+    *,
+    masked: Path,
+    vault: Path,
+    pipeline_sha256: str,
+    targets: object,
+    table: str,
+    pipeline: tuple[Path, str] | None,
+    same_run: bool,
+) -> str | None:
     """What the engine is told about the vault: `proven`, `stated` or nothing. A contradiction
     in the run folder's record ends the command here."""
     try:
-        found = vault_origin(**checked)
+        found = vault_origin(
+            masked=masked,
+            vault=vault,
+            pipeline_sha256=pipeline_sha256,
+            targets=targets,
+            table=table,
+            pipeline=pipeline,
+        )
     except OSError as exc:
         emit_error(state, "unmask", vault_text.unmask_unreadable(exc))
         raise typer.Exit(code=EXIT_INPUT)
@@ -430,7 +449,7 @@ def _origin_word(state: OutputState, *, same_run: bool, **checked: Any) -> str |
     return "stated" if same_run else None
 
 
-def _entry(r: Any) -> dict[str, Any]:
+def _entry(r: UnmaskColumnReport) -> dict[str, Any]:
     entry = {
         "table": r.table,
         "column": r.column,
@@ -446,7 +465,7 @@ def _entry(r: Any) -> dict[str, Any]:
 
 def _show_result(
     state: OutputState,
-    result: Any,
+    result: UnmaskResult,
     *,
     config: str,
     masked: Path,
@@ -476,9 +495,14 @@ def _show_result(
             document["vault_origin"] = origin
         emit_json(state, document)
         return
-    if state.mode is OutputMode.quiet:
-        return
+    if state.mode is not OutputMode.quiet:
+        _print_report(state, entries, result.warnings, out_path)
 
+
+def _print_report(
+    state: OutputState, entries: list[dict[str, Any]], warnings: tuple[str, ...], out_path: Path
+) -> None:
+    """The terminal report: the summary line, the counts per vaulted column and the notes."""
     # `table_missing` is a pseudo-entry (column "*") for a CONFIGURED TABLE
     # absent from this single-file input (engine unmask.py ~L247), not a
     # column of the file we processed. Split it out so it is never counted
@@ -503,7 +527,7 @@ def _show_result(
             "vault_miss",
             "not_reversed_mixed",
             "table_missing",
-        ) and (note := _notes(e["detail"], result.warnings)):
+        ) and (note := _notes(e["detail"], warnings)):
             # An untouched column is noted only when it may hold a masked key.
             if e["status"] == "untouched" and _PARENT_VALUE not in note:
                 continue
@@ -512,7 +536,7 @@ def _show_result(
             label = e["column"] if e["column"] != "*" else e["table"]
             line = f"{label}: {note}"
             state.console.print(" ", warn("note:"), line, markup=False, highlight=False)
-    for line in result.warnings:
+    for line in warnings:
         # The engine's line quotes table and column names: print it as plain text.
         state.console.print(" ", warn("warning:"), line, markup=False, highlight=False)
 

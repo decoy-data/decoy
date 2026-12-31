@@ -240,6 +240,7 @@ $ decoy unmask [OPTIONS] CONFIG MASKED
 * `--table TEXT`: Which config table the masked file belongs to. Required when the config masks more than one table.
 * `-o, --output PATH`: Where to write the recovered CSV. Default: &lt;masked&gt;.unmasked.csv next to the input.
 * `--vault FILE`: Vault file the mask run wrote (decoy run --vault). Recovers one-way columns declared vault: true; decrypts under the mask secret (--mask-secret or global_settings.mask_secret_ref).
+* `--same-run`: You state that the vault and the masked file come from the same run, for a file Decoy cannot check. The values are marked not verified.
 * `--mask-secret TEXT`: Reference to the mask secret the run used: &#x27;env:NAME&#x27; or &#x27;file:/PATH&#x27; (a &gt;=32-byte secret; an owner-only file, never the raw value). Sets global_settings.mask_secret_ref for this command; an error if the YAML also sets it. See: decoy explain keys.
 * `--json`: Emit a structured JSON result on stdout. Errors still go to stderr.
 * `-q, --quiet`: Suppress stdout. Errors still go to stderr; exit code carries the result.
@@ -266,7 +267,20 @@ Examples:
 
 Only values made by `strategy: fpe` reverse from the config alone. Other
 values need the vault of the mask run. A column that is not reversed keeps
-its masked values, and the report says so. --mask-secret (or the
+its masked values, and the report says so.
+
+A vault does not say which run wrote a file. Decoy shows that they belong
+together when the file is the unchanged output in the run folder, the vault
+and the pipeline file are unchanged, and --table names its table. Without
+that proof only columns come back that a full-length `hash` made in every
+cell, marked "not verified"; anything else is refused. A copied, sorted or
+converted file, an edited file and an --out-dir file have no proof. If you
+know that file and vault belong together, add --same-run; the values are
+marked "not verified". A vault or a file that the record names as another
+is refused, with or without --same-run.
+
+With a vault, two Unicode spellings of one text, or two time zone offsets of
+one instant, share a masked value, so the other spelling can come back. --mask-secret (or the
 config's global_settings.mask_secret_ref) must name the secret the mask
 run used; the vault file is a re-identification map, store it separately from the
 masked output. Unmask an fpe column with the Decoy build that masked it.

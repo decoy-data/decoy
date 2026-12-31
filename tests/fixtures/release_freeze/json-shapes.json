@@ -702,6 +702,8 @@
       "/columns[]/cause": "string",
       "/columns[]/column": "string",
       "/columns[]/detail": "string",
+      "/columns[]/left_masked": "integer",
+      "/columns[]/restored": "integer",
       "/columns[]/status": "string",
       "/columns[]/strategy": "string",
       "/columns[]/table": "string",
@@ -711,6 +713,7 @@
       "/output": "string",
       "/status": "string",
       "/table": "string",
+      "/vault_origin": "string",
       "/warnings": "[]"
     }
   },
