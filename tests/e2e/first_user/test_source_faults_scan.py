@@ -56,6 +56,8 @@ def test_scan_and_init_refuse_a_source_as_validate_does(
     exit_code, document = _json("scan", name, "--has-header")
     assert (exit_code, document["code"], document["error"]) == (1, code, line)
 
+    if name.endswith(".gz"):
+        return  # `init` takes no `.gz` argument as a source
     exit_code, document = _json("init", name, "--has-header", "-o", "new.yaml")
     assert (exit_code, document["code"], document["error"]) == (1, code, line)
     assert not Path("new.yaml").exists()
