@@ -215,7 +215,7 @@ def check_cells(
             domain = {c for c in domain if has_fragment(c, MARKER)}
         allowed = {canonical(a) for a in rule.allowed}
         mapping: dict[str, str] = {}
-        banned = frozenset() if rule.pool else _banned(column, forbidden or {})
+        banned: frozenset[str] = frozenset() if rule.pool else _banned(column, forbidden or {})
         for i, (src, out) in enumerate(zip(before, after)):
             kind = _violation(rule, src, out, domain, allowed, mapping, i)
             if not kind and out is not None:
