@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import socket
 import socketserver
 import ssl
@@ -70,6 +71,9 @@ class _Smtp(socketserver.BaseRequestHandler):
                 sock.sendall(b"354 go\r\n")
                 body = iter(lines.readline, b".\r\n")
                 self.mail.messages.append("".join(line.decode() for line in body))
+                if self.mail.tls == "slow-ack":  # a stop while the client waits for the answer
+                    signal.pthread_kill(threading.main_thread().ident, signal.SIGINT)
+                    time.sleep(0.5)
             sock.sendall(self._reply(verb, secure))
             if verb == "QUIT":
                 return

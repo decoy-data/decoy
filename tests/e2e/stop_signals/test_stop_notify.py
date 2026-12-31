@@ -9,8 +9,10 @@ import signal
 from collections.abc import Iterator
 
 import pytest
+from packaging_tools._test_channel import loopback_identity
 
-from tests.e2e.notify._servers import Hooks
+from decoy import notify
+from tests.e2e.notify._servers import Hooks, Mail
 
 STOPS = [
     pytest.param(signal.SIGTERM, 143, id="sigterm"),
@@ -112,7 +114,10 @@ def test_a_stop_during_the_send_ends_only_the_send(project, cli, hook, end) -> N
         assert "notify_interrupted" in codes, document
     (entry,) = printed["notify"]
     assert {key: entry[key] for key in INTERRUPTED} == INTERRUPTED, entry
-    assert "stopped during the send" in " ".join(running.err.split())
+    said = " ".join(running.err.split())
+    assert "stopped during the send, so delivery is not confirmed" in said, said
+    # A receiver may hold the message already, so nothing says that it did not arrive.
+    assert "did not deliver" not in said + running.out, said
 
 
 def test_a_stopped_run_that_the_filter_leaves_out_still_names_the_channels(
@@ -140,3 +145,24 @@ def test_a_stop_after_the_send_keeps_the_outcome_that_was_sent(project, cli, hoo
     (body,) = hook.bodies
     assert body["status"] == "failure", body
     assert json.loads(running.out)["result"]["status"] == "failed"
+
+
+def test_a_stop_while_a_mail_waits_for_its_answer_ends_the_sending(tmp_path, hook) -> None:
+    """In-process: the mail server signals this thread, so only its default handler runs."""
+    cert, key = loopback_identity()
+    pem = tmp_path / "loopback.pem"
+    pem.write_bytes(cert + key)
+    server = Mail("slow-ack", pem)
+    smtp = notify.SmtpConfig(host="127.0.0.1", port=server.port, from_addr="d@example.test")
+    channels = [
+        notify.NotifyChannel("email", "ops@example.test"),
+        notify.NotifyChannel("webhook", hook.url),
+    ]
+    try:
+        results = notify.dispatch({"kind": "run_completed"}, channels, smtp=smtp)
+    finally:
+        server.close()
+
+    assert [r.reason for r in results] == ["notify_interrupted", "notify_interrupted"]
+    assert hook.paths == [], "no next channel is sent after a stop"
+    assert "QUIT" not in server.said, server.said
