@@ -37,7 +37,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Fixed
 
-- **`library export -o` replaces only an empty file or a file that Decoy's export reader accepts whole.** Any other existing file is refused with `export_destination_unsafe`.
+- **`library export -o` creates a new file, or replaces only an empty file or an earlier export.** **Breaking:** every other existing file is refused with `export_destination_unsafe` (decided 2026-12-30). An earlier export is a file that Decoy's export reader accepts whole. A script that writes over another file must use a new name, or remove the file first.
 - **Expired sample and scan detail folders are removed even when `expires-at` ends in a newline,** and a folder that a running command holds stays. Only folders under the names Decoy reserves in `scratch/` (`sample-<uuid>`, `scan-detail-<uuid>`) are removed, a sample's tables are owner-only, and `scan --output-detail` holds its folder until the file is written. A folder whose `expires-at` is missing or unreadable goes after 24 hours without a change; until then `library fsck` names it. The docs now say which commands remove them.
 - **`library fsck` reports an altered index, a `.decoy` that is a file and a folder where a ref belongs.** A `LAYOUT` with no version number is `layout_damaged`, not newer, and `fsck --repair` moves a deeply nested damaged record to quarantine instead of ending in `RecursionError`.
 - **A withheld run writes no table on a host without the `LATEST` swap either.** Tables returned whole were written before the check decided; they are now withheld like the rest.
