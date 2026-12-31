@@ -89,7 +89,7 @@ evaluation. VAULT-STREAM moved to 0.1.3 (decided 2026-12-31).
 | CLOUD-CHUNKED | [connect](../groups/connect.md) | chunked and out-of-core runs that write to S3 or GCS; no plan | not sized |
 | Azure Blob storage | no row yet | Azure Blob as a source and a target, like S3 and GCS, through the object-store seam of row 64. Add a row at the next triage | not sized |
 
-Moved on 2026-12-10: the old 0.1.4 theme (row 87 and AVRO-ORC) moved back to 1.8. The four items above
+Moved on 2026-12-10: the old 0.1.4 theme (row 87 and AVRO-ORC) moved back to 1.8. The other items above
 moved in from the pool. The pool had SRC-PREFIX and CLOUD-CHUNKED beside row 87; SRC-PREFIX moved out
 on 2026-12-11.
 
