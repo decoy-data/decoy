@@ -48,16 +48,16 @@ def test_a_fixed_width_input_says_its_layout(tmp_path: Path) -> None:
     assert entry["format"] == "fixed_width"
     (column,) = entry["layout"]["columns"]  # the config's layout, with its defaults
     assert (column["name"], column["start"], column["width"]) == ("code", 0, 4)
-    checked = run_verify(tmp_path / "evidence.json")
+    checked = run_verify(tmp_path / "evidence.json", root)
     assert checked.exit_code == 0, checked.output
 
 
-def run_verify(manifest: Path):
+def run_verify(manifest: Path, project_folder: Path):
     from typer.testing import CliRunner
 
     from decoy.__main__ import app
 
-    return CliRunner().invoke(app, ["report", "verify", str(manifest)])
+    return CliRunner().invoke(app, ["report", "verify", str(manifest), "--project", str(project_folder)])
 
 
 @pytest.mark.parametrize(
