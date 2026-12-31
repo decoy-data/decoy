@@ -618,8 +618,7 @@ class DeliverySink:
             self._hooks.show_warning(warning)
 
     @property
-    def vault_kept(self) -> bool:
-        """Whether this run's vault stayed behind a failed publication."""
+    def vault_kept(self) -> bool:  # it stayed behind a failed publication
         return self._commit.kept
 
     def _before_visible(self) -> None:

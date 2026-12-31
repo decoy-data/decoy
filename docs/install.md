@@ -465,9 +465,12 @@ pipeline starts.
 A stop that arrives once `decoy run` has begun to deliver lets the run finish: the summary, `--json`
 and `--result` say what was delivered, and the exit code still says that the run was stopped.
 Delivery begins at the first write that cannot be undone, the vault included. A stop before that
-leaves no vault and no output. If a delivery does not finish, send a second signal (Decoy says on
+leaves no vault and no output. A publication that fails after it began to replace files keeps the
+vault, since a replaced file can return after a crash; Decoy says so. Tables returned whole on a
+host without the `LATEST` swap are published one by one, so an earlier one stays when a later fails. If a delivery does not finish, send a second signal (Decoy says on
 standard error that it is finishing) and then a third, which ends the process at once. `run --all`
-passes each signal on to the pipeline it is running and waits at most 60 seconds for it. It starts
+passes each signal on to the pipeline it is running, gives it 60 seconds to end and then takes a few
+seconds to collect what it wrote. It starts
 no further pipeline; its `--json` document keeps what each started pipeline reported, has `status:
 cancelled` and lists the others under `not_run`. A stop while a command writes its `--json`
 document waits until the document is whole, and a second signal ends a command that nobody reads. While a run
