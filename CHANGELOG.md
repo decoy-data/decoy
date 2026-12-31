@@ -37,6 +37,18 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Fixed
 
+- **A withheld run writes no table on a host without the `LATEST` swap either.** Tables returned whole were written before the check decided; they are now withheld like the rest.
+- **A run stopped or refused before vault publication creates no vault.** A later publication failure can leave the vault in place. `run --vault` wrote the vault before the tables, so a stop while they were written could leave a vault that blocked the next run. The vault is now written once the tables are ready, just before they are published.
+- **A publication that fails can keep its vault.** For a fixed folder, the vault is removed only when nothing had been attempted. It stays in other cases, also when the old files were put back, and Decoy says so, also with `--quiet` and in `--json`: give the next run another `--vault` path. In a project folder, a failed run can also leave its vault, and the next run then says that the vault exists. Tables that are published one by one stay when a later one fails.
+- **A roll-back that could not put every file back says that the output may be incomplete,** not that nothing was delivered.
+- **A delivery that hangs can be ended.** After a stop, a second signal says that a delivery is being finished and a third ends the process. `run --all` passes signals on to the pipeline it is running, gives it 60 seconds to end, and then takes a few seconds to collect what it wrote.
+- **A withheld run is `findings` with exit 4 on every route,** also when a required report is missing for a fixed folder, and it leaves no vault. A stop while a run waits for another run's lock ends it at once.
+- **A stopped `run --all` keeps what its pipelines reported.** A pipeline that had delivered was recorded as a failed one. Its report stays, no further pipeline starts, and the document lists the rest under `not_run` with `status: cancelled`.
+- **A stop no longer leaves half a JSON document on stdout.** The write finishes; a second signal ends a command whose output nobody reads.
+- **A stopped run reports what it delivered.** A stop that arrived after delivery had begun could leave `status: cancelled` and `outcome: nothing` beside complete files and a moved `LATEST`. The run now finishes its report, and the exit code is still 130, 143 or 129.
+- **A stop while Decoy loads exits with 130, 143 or 129,** with no traceback.
+- **A stopped command other than `run` writes one object with `--json`,** with the code `run_cancelled`.
+- **`2>&1 | head` no longer ends with exit 120.** With both streams closed the exit code is 3, as for standard output alone.
 - **`decoy init --preset` writes the columns of your file.** A masking preset takes the columns of a Parquet file, or of a CSV or TSV when you pass `--has-header`, which `--preset` now takes. A column gets the preset's rule of the same name, and any other column is redacted. Without the flag, or for a Parquet file that cannot be read, `init` keeps the preset's columns and says so. A CSV named with `--has-header` that cannot be read is refused. With `--yes` and a data file it asks nothing, `-o -` prints what a file would get, and a warning names a second file, which is not used, by its name or its position.
 - **`decoy init --preset generate` writes a config for a file with a withheld column.** Every such column is written as `type: constant` with the text `REDACTED`, and `init` names it, or shows `<withheld>` for a name it may not show. A category column still needs your `allow_real_categories` decision.
 - **`decoy fit` says when it ignores an unknown column in `--joint`, or a `--parse-dates` column that it cannot read as dates.**
@@ -71,7 +83,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
   - `--json` answers with one document also when the flag stands after the word that Decoy does not know. `--json` given as the value of an option is not the flag. `schema -o FILE --json` answers on stdout, and `schema -o /dev/stdout` writes one document.
   - A command that runs out of memory ends with exit 5, not 3. With `DECOY_DEBUG=1` the error is raised as before.
 
-- **`--check-output-enforce` says what happened to the output.** In a project run folder the summary said `outputs were written` although the output was withheld. The summary, `--json` and `--result` now agree: `withheld` when no file of the output is on disk, else written. On Windows a table that the run holds in memory is written before the check ends, so it says `written`.
+- **`--check-output-enforce` says what happened to the output.** In a project run folder the summary said `outputs were written` although the output was withheld. The summary, `--json` and `--result` now agree: `withheld` when no file of the output is on disk, else written.
 - **The progress events and the run record name the `mask` phase for jobs that the compiled native package runs (engine 0.28.27).**
 - **The `Next:` lines of `decoy scan` say what to run and repeat nothing that you typed.** After a scan with no saved file: run the same command again with `--output scan.json`. Where a command needs a table, the line says `--table NAME`. On every command with a summary box, the `Next:` line now stands below the box, on one line.
 - **`--column-names` refuses a name that holds a URL with credentials,** in `scan`, `init` and `decoy.scan()`. The refusal does not print the name.

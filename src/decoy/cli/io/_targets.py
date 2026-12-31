@@ -653,21 +653,21 @@ def write_targets(
     outputs: Mapping[str, pa.Table],
     layout: RunLayout,
     published: Ledger | None = None,
+    *,
+    stage: Callable[[str, Path], Path] | None = None,
 ) -> dict[str, Path]:
-    """Write each declared file target from `outputs`, by its declared format.
-
-    Callers run `check_target_formats` first so a contradiction is refused before the first
-    table is written; `layout` places each entry as it iterates. Returns table name to path
-    for the files published. `published` is the caller's ledger, filled as each file lands, so
-    a later failure keeps the earlier entries.
+    """Write each declared file target from `outputs`, by its declared format; with `stage`, into
+    the file `stage(name, final)` names, for the caller to publish. Callers run
+    `check_target_formats` first. Returns table name to path for the files written; `published`
+    is filled as each file lands, so a later failure keeps the earlier entries.
     """
     published = Ledger() if published is None else published
     layout.declare_tables(config_dict.get("targets") or {})
     preflight_csv_targets(config_dict, outputs)
     for table_name, entry, raw_path, table in file_targets(config_dict, outputs):
-        write_target(
-            table_name, entry, table, layout.place_target(raw_path), published, layout=layout
-        )
+        final = layout.place_target(raw_path)
+        path = final if stage is None else stage(str(table_name), final)
+        write_target(table_name, entry, table, path, published, final, layout=layout)
     return {name: out.path for name, out in published.items()}
 
 
