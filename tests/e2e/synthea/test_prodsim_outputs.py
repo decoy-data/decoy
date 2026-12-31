@@ -187,7 +187,7 @@ sources:
 tables:
   - name: t
     columns:
-      - {name: id, strategy: hash}
+      - {name: id, strategy: hash, namespace: ids}
       - {name: note, strategy: passthrough}
 targets:
   t: {type: file, format: csv, path: ./t.csv}
@@ -204,12 +204,14 @@ def words(tmp_path_factory) -> tuple[list[dict], list[dict]]:
     (project / "p.yaml").write_text(KEPT_WORDS, encoding="utf-8")
     argv = ["run", "p.yaml", "--json", "--mask-secret", TEST_MASK_SECRET_REF, *NATIVE_ARGS]
     done = run_command(argv, root, {TEST_MASK_SECRET_ENV: TEST_MASK_SECRET})
-    assert done.returncode == 0
+    if done.returncode != 0:  # not an assert: a run that fails must not read as the expected one
+        pytest.fail(f"the run exited {done.returncode}: {done.stdout.decode()[:400]}")
     written = Path(json.loads(done.stdout)["output_dir"]) / "t.csv"
     source, output = (
         with_nulls(read_csv(path.read_bytes())) for path in (project / "t.csv", written)
     )
-    assert len(source) == len(output) == len(WORDS)
+    if not len(source) == len(output) == len(WORDS):
+        pytest.fail(f"{len(source)} rows in, {len(output)} out, {len(WORDS)} words")
     return source, output
 
 
