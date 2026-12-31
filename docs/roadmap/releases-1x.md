@@ -557,7 +557,7 @@ Dependencies across the sections:
 | a later 0.1.x release | Windows | 89 WIN-FEAS, 6 WIN-RUNNER (decided 2026-12-04) | see [release](groups/release.md) | only if a fix is in the engine |
 | fix releases | Fixes and small speed work | Maintenance rows, patch entries of the corrective backlog; TNR-TEST-SIZE, TNR-REL-FALLBACK, TNR-API-MANIFEST as fill | 1 to 4 each | only if a fix is in the engine |
 | fix releases and 0.1.1 | The speed program | the routing 1.x plan (in review) and the generate speed catalog (planned); CHUNK-PARALLEL, RUST-DATE-TEXT, FK-CHUNKED-HASH-CHILD | not sized; set by the two plans | yes |
-| 0.1.1 | Run in production pipelines | 64, 85, BEHAVIOR-VERSION, SEAM-REASONS, PIPE-PARAMS, MASK-KEEP.1 to .3, SRC-PREFIX, INIT-RULES, OUTPUT-CASE, CELL-SCAN; scope cut: 36, then 29, 32c (opt-in model), LANG-SIDECAR; fill 82-E3b, INTL-IDS.1, TARGET-DUP-REFUSE | about 29, plus INIT-RULES about 5, plus PIPE-PARAMS, SRC-PREFIX, OUTPUT-CASE and CELL-SCAN not sized | yes |
+| 0.1.1 | Run in production pipelines | memory work (DECIMAL-CHUNKED, CALC-CHUNKED, linked jobs on disk); 64, 85, BEHAVIOR-VERSION, SEAM-REASONS, PIPE-PARAMS, MASK-KEEP.1 to .3, SRC-PREFIX, INIT-RULES, OUTPUT-CASE, CELL-SCAN; scope cut: 36, then 29, 32c (opt-in model), LANG-SIDECAR; fill 82-E3b, INTL-IDS.1, TARGET-DUP-REFUSE | about 29, plus INIT-RULES about 5, plus PIPE-PARAMS, SRC-PREFIX, OUTPUT-CASE and CELL-SCAN not sized | yes |
 | end of Section 1 | Final benchmark sweep (step 6) | every mask strategy and generate provider on every route | n/a | no |
 
 Detail for each release: [section-1.md](releases-1x/section-1.md).
@@ -573,10 +573,10 @@ target of E1 (Section 4) and the platform restart date of E4 (Section 4).
 
 | Release | Theme | Headline rows and 1.x items | Size (slices) | Engine release |
 |---|---|---|---|---|
-| 0.1.2 | Secrets, keys and proof | 83, 79b, RUN-PARAMS, CLIENT-KEYS, TOKEN-VAULT-MAC, a crypto inventory; 72, 30, 32, DRIFT-LIGHT; plus placed backlog items ([placement table](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) | about 16, plus 10 rows not sized | yes |
-| 0.1.3 | Container image and support policy | 90a, 38, 42; candidate PY-VERSIONS; scope cut: 58b, 61b, 74b; plus placed backlog items ([placement table](releases-1x/section-5.md#corrective-themes-placed-elsewhere)); the support window (the certified row on a supported Python moved to 0.1.0 as PY-FLOOR, decided 2026-12-11) | about 11, plus placed backlog items not sized | yes |
-| 0.1.4 | Larger runs with vaults and buckets | VAULT-STREAM, TOKENIZE-CHUNKED, CLOUD-CHUNKED, Azure Blob storage | not sized; needs plans | yes |
-| 0.1.5 | Database and warehouse sources, read only | 64b, DB-NEXT (MySQL or SQL Server), SNOWFLAKE; WAREHOUSE.1, WAREHOUSE.3; digest pins for custom providers | not sized; needs plans | yes |
+| 0.1.2 | Secrets, keys and proof | WHOLE-COLUMN-PREPASS; 83, 79b, RUN-PARAMS, CLIENT-KEYS, TOKEN-VAULT-MAC, a crypto inventory; 72, 30, 32, DRIFT-LIGHT; plus placed backlog items ([placement table](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) | about 16, plus 10 rows not sized | yes |
+| 0.1.3 | Container image and support policy | CHECKS-CHUNKED, LINKED-CHECKS-BOUNDED, VAULT-STREAM; 90a, 38, 42; candidate PY-VERSIONS; scope cut: 58b, 61b, 74b; plus placed backlog items ([placement table](releases-1x/section-5.md#corrective-themes-placed-elsewhere)); the support window (the certified row on a supported Python moved to 0.1.0 as PY-FLOOR, decided 2026-12-11) | about 11, plus placed backlog items not sized | yes |
+| 0.1.4 | Larger runs with vaults and buckets | SORT-DEDUPE-DISK, GEN-CHUNKED, TOKENIZE-CHUNKED, CLOUD-CHUNKED, Azure Blob storage | not sized; needs plans | yes |
+| 0.1.5 | Database and warehouse sources, read only | GEN-UNIQUE-STREAM; 64b, DB-NEXT (MySQL or SQL Server), SNOWFLAKE; WAREHOUSE.1, WAREHOUSE.3; digest pins for custom providers | not sized; needs plans | yes |
 
 Detail for each release: [section-2.md](releases-1x/section-2.md).
 
