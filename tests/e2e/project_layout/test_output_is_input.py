@@ -9,8 +9,10 @@ where the disk folds.
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import pandas as pd
@@ -19,7 +21,10 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from decoy._safe_messages import STRICT_PLAIN_TEXT
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
+from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_ENV, TEST_MASK_SECRET_REF
+from tests.native_waiver import waive_companion_requirement
 
 runner = CliRunner()
 CODE = "layout.output_path_is_source"
@@ -46,11 +51,9 @@ def _ok(*args: str) -> None:
     assert result.exit_code == EXIT_OK, result.output
 
 
-@pytest.fixture
-def work(tmp_path: Path, monkeypatch, mask_secret) -> Path:
-    """A folder with a source, a masking and a tokenize pipeline, and what their runs write."""
-    monkeypatch.chdir(tmp_path)
-    (tmp_path / "in.csv").write_text(SOURCE, encoding="utf-8")
+def _build(folder: Path, secret: str) -> None:
+    """A source, a masking and a tokenize pipeline, and what their runs write, in `folder`."""
+    (folder / "in.csv").write_text(SOURCE, encoding="utf-8")
     fpe = {"charset": "digits"}
     mask = [
         {"name": "card", "strategy": "fpe", "namespace": "n", "provider_config": fpe},
@@ -60,20 +63,47 @@ def work(tmp_path: Path, monkeypatch, mask_secret) -> Path:
         {"name": "card", "strategy": "passthrough"},
         {"name": "email", "strategy": "tokenize", "namespace": "e"},
     ]
-    (tmp_path / "p.yaml").write_text(
-        _pipeline(mask, tmp_path / "masked.csv", mask_secret), encoding="utf-8"
-    )
-    (tmp_path / "t.yaml").write_text(
-        _pipeline(token, tmp_path / "tok.csv", mask_secret), encoding="utf-8"
-    )
-    (tmp_path / "policy.yaml").write_text("mode: report\n", encoding="utf-8")
-    (tmp_path / "old.csv").write_text("kept\n", encoding="utf-8")
+    (folder / "p.yaml").write_text(_pipeline(mask, folder / "masked.csv", secret), encoding="utf-8")
+    (folder / "t.yaml").write_text(_pipeline(token, folder / "tok.csv", secret), encoding="utf-8")
+    (folder / "policy.yaml").write_text("mode: report\n", encoding="utf-8")
+    (folder / "old.csv").write_text("kept\n", encoding="utf-8")
     _ok("run", "p.yaml", "--vault", "v.bin", "--evidence-out", "ev.json")
     _ok("tokenize", "t.yaml", "--vault", "tok.db")
-    (tmp_path / ".decoy-ci.yaml").write_text(
+    (folder / ".decoy-ci.yaml").write_text(
         "schema_version: decoy-ci/v1\npipelines: [{id: a, path: p.yaml}]\n", encoding="utf-8"
     )
-    return tmp_path
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory) -> tuple[Path, Path]:
+    """The runs of `_build`, done once: (the folder tests work in, an untouched copy of it).
+
+    The evidence manifest and the library record name files by absolute path, so every test has to
+    work in the folder the runs ran in. `work` puts it back from the copy before each test.
+    """
+    folder, pristine = tmp_path_factory.mktemp("work"), tmp_path_factory.mktemp("pristine")
+    with pytest.MonkeyPatch.context() as patch:
+        # What `tests/conftest.py` does for each test, which a module fixture runs before.
+        waive_companion_requirement(patch)
+        patch.setenv(STRICT_PLAIN_TEXT, "1")
+        patch.setenv("TMPDIR", str(tmp_path_factory.mktemp("scratch")))
+        patch.chdir(folder)
+        patch.setenv(TEST_MASK_SECRET_ENV, TEST_MASK_SECRET)
+        _build(folder, TEST_MASK_SECRET_REF)
+    shutil.copytree(folder, pristine, dirs_exist_ok=True)
+    return folder, pristine
+
+
+@pytest.fixture
+def work(built: tuple[Path, Path], monkeypatch, mask_secret) -> Iterator[Path]:
+    """The built folder, fresh for this test, as the current folder."""
+    folder, pristine = built
+    before = _tree(pristine)
+    shutil.rmtree(folder)
+    shutil.copytree(pristine, folder)
+    monkeypatch.chdir(folder)
+    yield folder
+    assert _tree(pristine) == before, "a test reached the untouched copy"
 
 
 def _tree(root: Path) -> dict[str, bytes]:
