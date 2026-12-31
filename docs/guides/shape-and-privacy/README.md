@@ -6,13 +6,7 @@ How to keep, copy, measure and protect the statistical shape of your data with
 the `decoy` CLI. "Shape" means things like how many customers are in each
 state, or how order amounts are spread out.
 
-Every command and output on these pages was run against decoy-cli 0.1.0 and
-decoy-engine 0.19.0 on a 500-row sample file. The CLI now pins engine 0.28.28.
-
-Several faults found in testing were fixed after engine 0.19.0. These pages mark
-them "fixed after engine 0.19.0" with the engine PR number. Engine 0.28.6
-includes those fixes, so most 0.19.0 workarounds on these pages are no longer
-needed. A few fixes also need a CLI change, and the page says so.
+The commands on these pages run on the sample file below. Outputs are shortened.
 
 ## Pick the page for your task
 
@@ -21,7 +15,7 @@ needed. A few fixes also need a CLI change, and the page says so.
 | Understand which tool fits my problem | [1. Choose your approach](01-choose-your-approach.md) |
 | Mask a real file and check what shape survived | [2. Check shape after masking](02-check-shape-after-masking.md) |
 | Make fake data that looks like my real data | [3. Fit and generate](03-fit-and-generate.md) |
-| Make fake data with a formal privacy guarantee | [4. Differential privacy](04-differential-privacy.md) |
+| Learn about differential privacy fits | [4. Differential privacy](04-differential-privacy.md) |
 | Understand a score, a grade or a verdict | [5. Reading fidelity reports](05-reading-fidelity-reports.md) |
 | Fix an error or a surprising result | [6. Troubleshooting](06-troubleshooting.md) |
 
@@ -36,41 +30,77 @@ needed. A few fixes also need a CLI change, and the page says so.
   is to the source's shape. It is a measurement. It is not a privacy property.
 
 Differential privacy (DP) is an optional mode of fitting. It adds calibrated
-noise to the summary so that no single person's row can be detected. It is the
-only part of Decoy that carries a mathematical privacy guarantee, and it covers
-single columns only.
+noise to the summary.
+
+For a certified release, epsilon and delta bound how much adding or removing one row
+can change the probabilities of released results. The budget covers the released
+single-column summaries together. A person can contribute more than one row.
+
+This CLI has no certified install for DP fitting.
 
 ## Sample data used on these pages
 
-`customers.csv`, 500 rows:
+Start in a new, empty directory. Save the script as `make_customers.py` and run
+`python make_customers.py`. It creates 500 made-up customer rows. Run the
+remaining commands from this directory.
+
+```python
+import csv
+import random
+
+rng = random.Random(7)
+states = ["CA"] * 216 + ["TX"] * 117 + ["NY"] * 99 + ["FL"] * 45 + ["WA"] * 23
+rng.shuffle(states)
+# weights for gold, silver, bronze: no Florida customer is gold
+tiers = {"CA": (5, 3, 2), "TX": (2, 5, 3), "NY": (3, 3, 4), "FL": (0, 4, 6), "WA": (4, 4, 2)}
+first = ["Ana", "Ben", "Cara", "Dan", "Eve", "Finn", "Gia", "Hal", "Ivy", "Jon"]
+last = ["Lee", "Diaz", "Khan", "Moss", "Nguyen", "Ortiz", "Park", "Reed"]
+
+with open("customers.csv", "x", newline="") as out:
+    rows = csv.writer(out)
+    rows.writerow(
+        ["customer_id", "full_name", "email", "state", "tier", "amount", "signup_date", "is_active"]
+    )
+    for number, state in enumerate(states, start=1):
+        a, b = rng.choice(first), rng.choice(last)
+        rows.writerow(
+            [
+                number,
+                f"{a} {b}",
+                f"{a}.{b}{number}@example.com".lower(),
+                state,
+                rng.choices(["gold", "silver", "bronze"], tiers[state])[0],
+                f"{min(5 + rng.expovariate(1 / 40), 500):.2f}",
+                f"{rng.choice([2021, 2022, 2023])}-{rng.randint(1, 12):02d}-{rng.randint(1, 28):02d}",
+                rng.random() < 0.8,
+            ]
+        )
+```
 
 ```text
 customer_id,full_name,email,state,tier,amount,signup_date,is_active
-1,Cara Nguyen,cara.nguyen1@example.com,TX,silver,18.06,2022-10-02,False
-2,Ana Lee,ana.lee2@example.com,CA,silver,47.97,2023-07-02,False
+1,Ivy Reed,ivy.reed1@example.com,CA,silver,8.75,2021-12-06,True
+2,Ben Nguyen,ben.nguyen2@example.com,TX,bronze,45.25,2022-02-20,False
 ```
 
 `state` has five values (CA 216, TX 117, NY 99, FL 45, WA 23). `tier` depends
 on `state`. `amount` is skewed toward small values.
 
-## Known issues
+## Limits to know before you start
 
-This guide describes the product as tested, including its faults. The full
-test results, with code locations and a re-test on current main, are in
-[`docs/records/2026-11-10-cli-qa-generation-distribution-models.md`](../../records/2026-11-10-cli-qa-generation-distribution-models.md).
-The ones to know before you start:
-
-- Fitted number columns break on outliers and heavy skew. Still open.
-- The fidelity report gives good grades to wrong number columns, because it
-  measures error against the source's full range. Still open. Blanks are
-  scored after engine 0.19.0 (engine #438).
-- A plain snapshot keeps no text label, joint cell or year held by fewer than 10
-  rows (a true/false column is kept as it is), no exact largest or smallest
-  number, and no short note word for word. The labels it keeps are still real
-  values.
-- On engine 0.19.0, generated columns with identical settings come out
-  identical unless each has its own `source_column`. Fixed after engine 0.19.0
-  (engine #421).
+- `decoy fit` keeps no values for a column it treats as sensitive. That includes
+  a column whose values are nearly all different, such as order amounts. To copy
+  the shape of such a column you pass `--include-values`, and the snapshot then
+  holds real data. See [page 3](03-fit-and-generate.md#step-1-fit-a-snapshot).
+- Ordinary dates are drawn from fitted year bins within the stored bounds.
+  Declared placeholder dates can recur at their fitted rates.
+- The fidelity report compares one column at a time, and it can give a good
+  score to output that is wrong. See
+  [page 5](05-reading-fidelity-reports.md#what-the-report-misses).
+- `condition_on` keeps the 25 most common pairs of values unless you raise the
+  cap.
+- This CLI has no certified install for DP fitting. See
+  [page 4](04-differential-privacy.md#before-you-start-the-certified-environment).
 
 ## Related reference
 
