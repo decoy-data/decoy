@@ -343,7 +343,7 @@ def build_manifest(
             timings_out.append(
                 {
                     "strategy_type": t.strategy_type,
-                    "column": t.column,
+                    "column": display_text(t.column),
                     "elapsed_ms": t.elapsed_ms,
                     "peak_memory_delta_kb": t.peak_memory_delta_kb,
                 }
@@ -359,7 +359,7 @@ def build_manifest(
                 {
                     "code": w.code,
                     "provider": w.provider,
-                    "column": w.column,
+                    "column": w.column and display_text(w.column),
                     "detail": dict(w.detail) if w.detail else {},
                 }
             )
@@ -379,7 +379,7 @@ def build_manifest(
             strategies.append(
                 {
                     "table": tname,
-                    "column": col.get("name", ""),
+                    "column": display_text(col.get("name", "")),
                     "strategy": col.get("strategy", ""),
                 }
             )
@@ -389,7 +389,7 @@ def build_manifest(
             strategies.append(
                 {
                     "table": tname,
-                    "column": gen_col.get("name", ""),
+                    "column": display_text(gen_col.get("name", "")),
                     "strategy": "generate",
                 }
             )
