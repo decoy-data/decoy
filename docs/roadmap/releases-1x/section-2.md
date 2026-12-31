@@ -12,6 +12,7 @@ Theme: a security review asks where the keys are, who can read them, and what pr
 | Row or item | Group | What is left | Slices |
 |---|---|---|---|
 | 83 F13 external adapters | [mask](../groups/mask.md) | NOT STARTED. The engine has the F13 preflight and a HashiCorp Vault KV v2 adapter. The CLI scheme allowlist must also admit `vault:`. Then AWS and GCP Secret Manager and Azure Key Vault | about 4 |
+| WHOLE-COLUMN-PREPASS | [run](../groups/run.md) | memory work: shuffled columns, sums, grouped values and ZIP groups without the whole table in memory (decided 2026-12-31) | about 4 |
 | 79b F09 rotation and remap | [mask](../groups/mask.md) | stays in 0.1.2; CLIENT-KEYS needs its `key_version` | about 4 |
 | RUN-PARAMS | [config](../groups/config.md) | dated input and output paths for scheduled jobs, on the `params` mechanism that PIPE-PARAMS builds in 0.1.1 (moved to 0.1.1, decided 2026-12-11); CLIENT-KEYS reads its secret name from a parameter | not sized |
 | CLIENT-KEYS | [mask](../groups/mask.md) | one mask key per client; no plan | not sized |
@@ -46,6 +47,8 @@ lanes, which exist once the Windows runner (row 6) is in place.
 | Row or item | Group | What is left | Slices |
 |---|---|---|---|
 | 90a REL-IMAGE | [release](../groups/release.md) | needs a plan | about 3 |
+| VAULT-STREAM | [mask](../groups/mask.md) (candidate) | a vault run on the chunked, out-of-core and sink routes, through a staged two-step publish; no plan | not sized |
+| CHECKS-CHUNKED, LINKED-CHECKS-BOUNDED | [run](../groups/run.md) | memory work: the output check and the fidelity report in chunks (decided 2026-12-31) | not sized |
 | PY-VERSIONS | [release](../groups/release.md) | add Python 3.13 | about 1 |
 | A certified row on a supported Python | [releases-1x.md](../releases-1x.md) | moved to 0.1.0 (decided 2026-12-11): PY-FLOOR adds the CPython 3.12 certified row and raises the Python minimum to 3.12 before the freeze, so 0.1.3 adds no interpreter row | none in 0.1.3 |
 | 38 L3b-cli, 42 L5b-cli | [library](../groups/library.md) | plans passed | 2 |
@@ -76,21 +79,21 @@ L3b and L5b depend on how the release gate settles the `decoy library` commands 
 
 ## 0.1.4: larger runs with vaults and buckets
 
-Theme: the largest tables, in the cloud, with a vault. Today each of these runs is refused, which is
-safe, but a refusal on the main table ends an evaluation.
+Theme: the largest tables, in the cloud, with a vault. A refusal on the main table ends an
+evaluation. VAULT-STREAM moved to 0.1.3 (decided 2026-12-31).
 
 | Row or item | Group | What is left | Slices |
 |---|---|---|---|
-| VAULT-STREAM | [mask](../groups/mask.md) (candidate) | a vault run on the chunked, out-of-core and sink routes, through a staged two-step publish; no plan | not sized |
 | TOKENIZE-CHUNKED | [mask](../groups/mask.md) (candidate) | `decoy tokenize` on the chunked and auto-chunk routes; TOKENIZE-BATCH (speed program) comes first; no plan | not sized |
+| SORT-DEDUPE-DISK, GEN-CHUNKED | [run](../groups/run.md), [generate](../groups/generate.md) | memory work: sort, remove duplicates and generate new rows in chunks or on disk (decided 2026-12-31) | not sized |
 | CLOUD-CHUNKED | [connect](../groups/connect.md) | chunked and out-of-core runs that write to S3 or GCS; no plan | not sized |
 | Azure Blob storage | no row yet | Azure Blob as a source and a target, like S3 and GCS, through the object-store seam of row 64. Add a row at the next triage | not sized |
 
-Moved on 2026-12-10: the old 0.1.4 theme (row 87 and AVRO-ORC) moved back to 1.8. The four items above
+Moved on 2026-12-10: the old 0.1.4 theme (row 87 and AVRO-ORC) moved back to 1.8. The other items above
 moved in from the pool. The pool had SRC-PREFIX and CLOUD-CHUNKED beside row 87; SRC-PREFIX moved out
 on 2026-12-11.
 
-Depends on: 0.1.1 (64 CLI-CLOUD).
+Depends on: 0.1.1 (64 CLI-CLOUD); 0.1.3 (VAULT-STREAM, for TOKENIZE-CHUNKED).
 
 ## 0.1.5: database and warehouse sources, read only
 
@@ -101,6 +104,7 @@ databases. It does not write to them (decided 2026-12-10).
 | Item | Group | What is left | Slices |
 |---|---|---|---|
 | 64b CLI-DB-SRC | [connect](../groups/connect.md) | not started; includes a Postgres CI lane (moved from 0.1.1, decided 2026-12-10) | about 5 |
+| GEN-UNIQUE-STREAM | [generate](../groups/generate.md) | memory work: unique generated values without holding them all (decided 2026-12-31) | not sized |
 | DB-NEXT | [connect](../groups/connect.md) (candidate X-06) | one more database as a source, MySQL or SQL Server; the choice is made at the plan | not sized |
 | SNOWFLAKE | [connect](../groups/connect.md) (candidate X-06) | Snowflake as a source | not sized |
 | WAREHOUSE.1 | [connect](../groups/connect.md) | fresh plan for DuckDB attach; the multi-part Parquet reader is SRC-PREFIX in 0.1.1 (decided 2026-12-14); it may be the route for DB-NEXT | not sized |

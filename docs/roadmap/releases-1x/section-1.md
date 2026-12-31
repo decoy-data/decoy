@@ -52,7 +52,7 @@ generate providers. Each table has one row per strategy or provider and one colu
 | RUST-DATE-TEXT ([mask](../groups/mask.md)) | not planned | Rust date parse and format, full-Unicode text paths, batch-level hash, index and group_key kernels. Moved from the old 0.1.2, so that all speed work comes before the benchmark sweep. About 3 slices |
 | Text splice kernel limits ([corrective/engine-native.md](../corrective/engine-native.md)) | no plan yet | corrective theme, placed here on 2026-12-11: the row bound and the offset limit move inside the splice helper, and the speed floor is measured again (order: see the [placement table](section-5.md#corrective-themes-placed-elsewhere)) |
 | FK-CHUNKED-HASH-CHILD ([run](../groups/run.md)) | not planned | the native hash child key on the chunked FK lane. FK-CHUNKED-NATIVE extends it, so it lands before or inside FK-CHUNKED-NATIVE in the routing program. It was "on demand" in the pool |
-| Run-path audit rows ([run](../groups/run.md), [generate](../groups/generate.md)) | not planned | ROUTING-END-STATE (plan `E:plan/routing-end-state`, in progress), RUN-EVENTS, POSTMASK-KEYCHECK, OOC-FROM-PARENT, FK-LINK-NO-LOOKUP, SEQ-RETIRE, DATE-SHIFT-GLUE, PARQUET-WRITE-TUNE, EVIDENCE-HASH-NATIVE, ROUTE-PROBE-WORKER, ROUTE-RECORD, OOC-COLUMN-FALLBACK, OOC-TRANSFORMS, LINKED-CHECKS-BOUNDED, ROUTE-SET, OOC-SELF-REF, BOUNDED-PRICE and GEN-FAKER-POOL. From the 2026-12-11 audit of the 10M standard run (decided 2026-12-11). They sit in step 5 (speed and code health, after V1) and before the final benchmark sweep |
+| Run-path audit rows ([run](../groups/run.md), [generate](../groups/generate.md)) | not planned | ROUTING-END-STATE (plan `E:plan/routing-end-state`, in progress), RUN-EVENTS, POSTMASK-KEYCHECK, OOC-FROM-PARENT, FK-LINK-NO-LOOKUP, SEQ-RETIRE, DATE-SHIFT-GLUE, PARQUET-WRITE-TUNE, EVIDENCE-HASH-NATIVE, ROUTE-PROBE-WORKER, ROUTE-RECORD, OOC-COLUMN-FALLBACK, OOC-TRANSFORMS, LINKED-CHECKS-BOUNDED, ROUTE-SET, OOC-SELF-REF, BOUNDED-PRICE and GEN-FAKER-POOL. From the 2026-12-11 audit of the 10M standard run (decided 2026-12-11). They sit in step 5 (speed and code health, after V1) and before the final benchmark sweep. OOC-FROM-PARENT, OOC-COLUMN-FALLBACK and OOC-SELF-REF have their release in the memory work of 0.1.1, and LINKED-CHECKS-BOUNDED in 0.1.3 (decided 2026-12-31) |
 
 The candidate rows for the two plans are the speed rows from the strategy and route matrix
 (2026-12-02) and the engine speed record (2026-11-19): FF-NATIVE-SEAM, OOC-NATIVE-GAPS,
@@ -60,9 +60,10 @@ MIXED-ARROW-ECHO, ROUTE-LABEL-TRUTH-HARDEN, OOC-QUARANTINE and OOC-DATE-BUCKET (
 KEYED-ID-NATIVE, WHOLE-COLUMN-KERNELS, TOKENIZE-BATCH,
 NESTED-JSON-NATIVE, LARGE-STRING-DISPATCH, ARROW-MOVE and EXPR-ENGINE ([mask](../groups/mask.md));
 GEN-VECTOR-DRAWS, GEN-EXPR-ENGINE and GEN-PER-COLUMN-REST ([generate](../groups/generate.md)). The plans
-decide which rows each takes. Until then these rows keep the release "1.x". WHOLE-COLUMN-PREPASS
-([run](../groups/run.md)) is also speed work, but it keeps its own slot: a fix release (decided
-2026-11-23).
+decide which rows each takes. Until then these rows keep the release "1.x".
+OOC-DATE-BUCKET and the row-error channel of OOC-QUARANTINE are fixed: 0.1.1 (decided 2026-12-31). WHOLE-COLUMN-PREPASS
+([run](../groups/run.md)) is also speed work, but it keeps its own slot: 0.1.2
+(decided 2026-12-31).
 
 The rule for every speed release (changed 2026-12-26): one release gives the same output for the same
 input, seed and secret, on every route. Until 1.0 a row may change the output bytes against the release
@@ -75,6 +76,8 @@ storage, and need a failed run to restart without redoing finished tables.
 
 | Row or item | Group | What is left | Slices |
 |---|---|---|---|
+| Memory work: DECIMAL-CHUNKED, CALC-CHUNKED | [run](../groups/run.md) | decimal, currency and calculated columns in chunks (decided 2026-12-31) | not sized |
+| Memory work: linked tables | [run](../groups/run.md) | the Parquet part of LINKED-CHUNKED; OOC-DATE-BUCKET, OOC-COLUMN-FALLBACK, OOC-SELF-REF, OOC-FROM-PARENT and the row-error channel of OOC-QUARANTINE, so linked jobs with shifted dates, `fpe` keys or a table that points to itself run on disk (decided 2026-12-31) | not sized |
 | 64 CLI-CLOUD | [connect](../groups/connect.md) | EC2b to EC5, REL-C, CC1 to CC5 | about 9 |
 | 85 F23 resume, CLI half | [run](../groups/run.md) | R2 to R5 (RE1 and R1 are merged) | 4 |
 | SEAM-REASONS | [run](../groups/run.md) | not planned; PER-COLUMN-ROUTING moved to 0.1.0 and the first decline reason ships inside 0.1.0 row ROUTE-LABEL-TRUTH (decided 2026-11-22) | about 2 |
