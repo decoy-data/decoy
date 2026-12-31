@@ -16,7 +16,8 @@ consumers = ["pytest", "ruff", "decoy", "scripts/build_docs.py", "actionlint", "
 #             locks are the release_* entries under [locks] (packaging_tools/locks/, written by lock.sh)
 route = [
   { workflow = "ci.yml", job = "ruff", gates = ["lock-env"] },
-  { workflow = "ci.yml", job = "pytest", gates = ["lock-env"] },
+  { workflow = "ci.yml", job = "pytest-part-1", gates = ["lock-env"] },
+  { workflow = "ci.yml", job = "pytest-part-2", gates = ["lock-env"] },
   { workflow = "ci.yml", job = "layers-gate", gates = ["lock-env"] },
   { workflow = "ci.yml", job = "fresh-install-smoke", gates = ["lock-env", "constrained-wheel"] },
   { workflow = "ci.yml", job = "ci-template-lint", gates = ["ci-tools", "tool-binary"] },

@@ -1,19 +1,23 @@
 # PR / push CI gate for the decoy CLI.
 #
-# Three jobs:
+# Jobs:
 #   ruff               -- lint check only (format --check excluded; see
 #                         pyproject.toml [tool.ruff] comment for rationale
 #                         -- 45 files would reformat on the first run; land
 #                         a formatting commit first).
-#   pytest             -- unit + sentry + e2e suites in the environment
+#   pytest-part-1, -2  -- unit + sentry + e2e suites in the environment
 #                         requirements-dev.lock pins (the lock-env action; the
 #                         engine is locked to the commit of its pinned tag), on
-#                         Python 3.12. The ruff job uses the same
-#                         environment, so its pin is the lock's.
+#                         Python 3.12. Each runs one part of the parallel pass
+#                         (`--part`, tests/ci_parts.py, split by test file); the
+#                         first also runs the serial pass. The ruff job uses the
+#                         same environment, so its pin is the lock's.
+#   pytest             -- the check that the merge step waits for: green only when
+#                         both parts succeeded.
 #   layers-gate        -- the import-layer contract (.importlinter, LAYOUT C3), run through
 #                         scripts/dev/gates.sh --steps layers, the same isolated
-#                         .venv-layers route as the local gate. The pytest job
-#                         ignores that one test file.
+#                         .venv-layers route as the local gate. The pytest part jobs
+#                         ignore that one test file.
 #   fresh-install-smoke -- S3 (OSS-launch sprint): builds the wheel via
 #                         hatchling and installs it NON-editable into a
 #                         clean venv (no source tree on PYTHONPATH), then
@@ -87,14 +91,10 @@ jobs:
   # ---------------------------------------------------------------------------
   # pytest: unit + sentry + e2e suites
   # ---------------------------------------------------------------------------
-  pytest:
-    name: pytest (py${{ matrix.python }})
+  pytest-part-1:
+    name: pytest part 1
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ['3.12']
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -102,19 +102,56 @@ jobs:
       - name: Lock environment
         uses: ./.github/actions/lock-env
         with:
-          python: ${{ matrix.python }}
+          python: '3.12'
 
       # The same two passes scripts/dev/gates.sh runs (CLI-PAR S1): a parallel pass of everything
       # not marked `serial`, then a plain pass of the `serial` tests, which need the host to
-      # themselves. tests/sentry/tooling/_ci_lanes.py rule M5 fails when this split and gates.sh
-      # drift apart. --ignore: the layers-gate job below owns the layer test.
-      - name: pytest (parallel pass)
-        run: pytest tests -m "not serial" -n 4 --dist loadfile --ignore=tests/sentry/layout/test_import_layers.py --tb=short
+      # themselves. The parallel pass is split over two jobs by test file; this one also runs the
+      # serial pass, whole. tests/sentry/tooling/_ci_split.py rule M5 fails when the split and
+      # gates.sh drift apart. --ignore: the layers-gate job below owns the layer test.
+      - name: pytest (parallel pass, part 1 of 2)
+        run: pytest tests -m "not serial" -n 4 --dist loadfile --part 1/2 --ignore=tests/sentry/layout/test_import_layers.py --tb=short
 
       # Runs even after a red parallel pass, so both reds show in one run.
       - name: pytest (serial pass)
         if: ${{ !cancelled() }}
         run: pytest tests -m serial --ignore=tests/sentry/layout/test_import_layers.py --tb=short
+
+  pytest-part-2:
+    name: pytest part 2
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Lock environment
+        uses: ./.github/actions/lock-env
+        with:
+          python: '3.12'
+
+      - name: pytest (parallel pass, part 2 of 2)
+        run: pytest tests -m "not serial" -n 4 --dist loadfile --part 2/2 --ignore=tests/sentry/layout/test_import_layers.py --tb=short
+
+  # A job that `needs` a failed job is skipped, and a skipped check counts as passed. So this one
+  # always runs, and fails unless each part succeeded. It carries the name of the check that the
+  # merge step waits for.
+  pytest:
+    name: pytest (py${{ matrix.python }})
+    needs: [pytest-part-1, pytest-part-2]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12']
+    steps:
+      - name: Part 1 succeeded
+        run: test "${{ needs.pytest-part-1.result }}" = success
+
+      - name: Part 2 succeeded
+        run: test "${{ needs.pytest-part-2.result }}" = success
 
   # ---------------------------------------------------------------------------
   # layers-gate: import-layer contract in its own venv (LAYOUT C3)

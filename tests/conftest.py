@@ -51,6 +51,9 @@ from decoy._safe_messages import STRICT_PLAIN_TEXT
 # abort a parallel run with an INTERNALERROR). Inert outside an xdist worker.
 from tests._xdist_safe_reports import pytest_report_to_serializable  # noqa: F401
 
+# `--part K/N`, the CI split of the suite by file.
+from tests.ci_parts import pytest_addoption, pytest_configure, pytest_ignore_collect  # noqa: F401
+
 # The shared keyed-strategy secret fixture (`mask_secret`); see tests/keyed_secret.py.
 from tests.keyed_secret import mask_secret  # noqa: F401
 from tests.native_waiver import waive_companion_requirement

@@ -109,14 +109,16 @@ def test_seeded_install_bypasses_are_found() -> None:
     for label, (steps, expected) in cases.items():
         assert _has(_scan("fresh-install-smoke", *steps), expected), label
     assert _scan("fresh-install-smoke", LE, WHEEL, ".smoke/bin/decoy --version") == []
-    assert _scan("pytest", LE, "uv run --frozen pytest") == []
+    assert _scan("pytest-part-1", LE, "uv run --frozen pytest") == []
 
 
 def test_consumer_in_a_quoted_shell_body_is_ordered_and_visible() -> None:
-    assert _has(_scan("pytest", 'bash -c "pytest tests"', LE), "before lock-env")
-    assert _has(_scan("pytest", LE, 'bash -c "pytest || true"'), "hide a consumer failure")
+    assert _has(_scan("pytest-part-1", 'bash -c "pytest tests"', LE), "before lock-env")
+    assert _has(_scan("pytest-part-1", LE, 'bash -c "pytest || true"'), "hide a consumer failure")
     job = {"continue-on-error": True, "steps": [LE, {"run": "pytest tests"}]}
-    assert _has(scan_workflow({"jobs": {"pytest": job}}, policy=POLICY, name="ci.yml"), "job-level")
+    assert _has(
+        scan_workflow({"jobs": {"pytest-part-1": job}}, policy=POLICY, name="ci.yml"), "job-level"
+    )
 
 
 def test_seeded_tool_option_and_index_bypasses_are_found() -> None:
@@ -245,13 +247,13 @@ def test_validators_are_anchored_with_fullmatch() -> None:
 
 def test_every_consumer_follows_its_jobs_route() -> None:
     for cmd in ("pytest tests", "ruff check src", "python scripts/build_docs.py"):
-        assert _has(_scan("pytest", cmd, LE), "before lock-env"), cmd
+        assert _has(_scan("pytest-part-1", cmd, LE), "before lock-env"), cmd
     for cmd in (".smoke/bin/decoy --version", "../.smoke/bin/decoy run x.yaml", "decoy demo"):
         found = _scan("fresh-install-smoke", LE, cmd, WHEEL)
         assert _has(found, "before constrained-wheel"), cmd
     assert _has(_scan("mystery", LE, "pytest"), "no install route")
     for text in ("pytest || true", "set +e\npytest", "pytest\nexit 0"):
-        assert _has(_scan("pytest", LE, text), "hide a consumer failure"), text
+        assert _has(_scan("pytest-part-1", LE, text), "hide a consumer failure"), text
     for text in ("grep x requirements-dev.lock", "LOCK=requirements-dev.lock"):
         assert _has(_scan("ruff", LE, text), "inline lock parsing"), text
 
@@ -545,7 +547,11 @@ def test_supported_minors_match_pyproject_and_the_matrices() -> None:
     assert Version("3.13.0") not in spec, "the minor above the supported set is excluded"
     ci = yaml.safe_load(_read(".github/workflows/ci.yml"))
     rs = yaml.safe_load(_read(".github/workflows/release-smoke.yml"))
-    assert ci["jobs"]["pytest"]["strategy"]["matrix"]["python"] == supported
+    for part in ("pytest-part-1", "pytest-part-2"):  # the jobs that install and run the tests
+        (env,) = [
+            s for s in ci["jobs"][part]["steps"] if s.get("uses") == "./.github/actions/lock-env"
+        ]
+        assert [env["with"]["python"]] == supported
     assert rs["jobs"]["fresh-install"]["strategy"]["matrix"]["python"] == supported
 
 

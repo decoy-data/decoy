@@ -53,7 +53,7 @@
 #                 SELECTION, not the full suite; the header says so. Use --full (or `tests`).
 set -uo pipefail
 
-# Repo config. Mirrors .github/workflows/ci.yml (ruff and pytest jobs).
+# Repo config. Mirrors .github/workflows/ci.yml (ruff and pytest part jobs).
 REPO_NAME=decoy
 RUFF_PATHS=(src tests)
 MYPY_ARGS=()           # ci.yml has no mypy gate; the step reports SKIP

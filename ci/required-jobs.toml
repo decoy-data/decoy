@@ -7,7 +7,7 @@ schema = 1
 
 [[merge]]
 workflow = "ci.yml"
-jobs = ["ruff", "pytest", "layers-gate", "fresh-install-smoke", "ci-template-lint", "shape-changelog"]
+jobs = ["ruff", "pytest-part-1", "pytest-part-2", "pytest", "layers-gate", "fresh-install-smoke", "ci-template-lint", "shape-changelog"]
 
 # The public docs hygiene check runs from its own workflow so it also runs on pushes to main.
 [[merge]]
