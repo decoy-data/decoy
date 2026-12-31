@@ -22,7 +22,7 @@ import yaml
 from scripts.qa.corpus.synthea import REGISTRY
 from scripts.qa.invariants import Rows, Violation, i1_leaks, i6_exit, i7_errors, with_nulls
 from scripts.qa.matrix.checks import read_csv
-from scripts.qa.prodsim._outputs import RECORD_SURFACES
+from scripts.qa.prodsim._outputs import READER_WORDS, RECORD_SURFACES
 
 from tests.e2e.f31_canary._harness import make_root, run_command
 from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_ENV, TEST_MASK_SECRET_REF
@@ -148,7 +148,9 @@ def cell_leaks(source: Data, output: Data) -> list[Violation]:
 def changed_cells(source: Data, output: Data) -> list[str]:
     """Kept cells that are not the source's, by the committed configuration."""
     return [
-        cell for t in TABLES for cell in i1_leaks.changed_cells(t, RULES[t], source[t], output[t])
+        cell
+        for t in TABLES
+        for cell in i1_leaks.changed_cells(t, RULES[t], source[t], output[t], READER_WORDS)
     ]
 
 

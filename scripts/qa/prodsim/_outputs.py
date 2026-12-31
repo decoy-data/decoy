@@ -24,6 +24,7 @@ from typing import Any
 
 import pyarrow.parquet as pq
 import yaml
+from decoy_engine.io import PANDAS_DEFAULT_NA_VALUES
 from scripts.qa.invariants import (
     Rows,
     i1_leaks,
@@ -40,6 +41,8 @@ from scripts.qa.sweep import RefusalSet
 # check pairs the same kinds (`_isolation.py`).
 RECORD_SURFACES = {"evidence": "evidence-manifests", "run-result": "run-result-files"}
 _NOTHING = "read-nothing"
+# The words that the CSV reader takes for an empty cell, the engine's own list.
+READER_WORDS = frozenset(PANDAS_DEFAULT_NA_VALUES) - {""}
 
 
 @dataclass(frozen=True)
@@ -102,6 +105,12 @@ def problems(checks: Checks) -> list[str]:
     return [f"output-{name}" for name, check in checks.items() if check["found"]]
 
 
+def note(checks: Checks | None) -> str:
+    """What the printed line of a job says beside its verdict."""
+    emptied = (checks or {}).get("i1", {}).get("emptied_words", {})
+    return "".join(f" (emptied_words {where}: {count})" for where, count in emptied.items())
+
+
 def _kinds(table: Table) -> list[tuple[str, str]]:
     return [(c, kind_of([row[c] for row in table.rows])) for c in table.columns]
 
@@ -132,7 +141,7 @@ def _cells(
     source: Mapping[str, Table],
     output: Mapping[str, Table],
 ) -> dict[str, Any]:
-    check, unread = _Check(), []
+    check, unread, emptied = _Check(), [], Counter()
     forbidden = i1_leaks.originals({name: table.rows for name, table in source.items()})
     for table, columns in rules.items():
         before, after = source[table].rows, output[table].rows
@@ -144,13 +153,15 @@ def _cells(
         for violation in i1_leaks.check_cells(table, columns, before, after, forbidden=forbidden):
             check.add(violation.coordinate, violation.kind)
         if len(before) == len(after):
-            for kind, cells_of in (
-                ("erased", i1_leaks.erased_cells),
-                ("changed", i1_leaks.changed_cells),
-            ):
-                for coordinate in cells_of(table, columns, before, after):
-                    check.add(coordinate, kind)
-    return {**check.record(), "unread": unread}
+            # A Parquet file has its own null, so no word of it reads as an empty cell.
+            words = READER_WORDS if source[table].types is None else frozenset()
+            for coordinate in i1_leaks.erased_cells(table, columns, before, after):
+                check.add(coordinate, "erased")
+            for coordinate in i1_leaks.changed_cells(table, columns, before, after, words):
+                check.add(coordinate, "changed")
+            found = i1_leaks.emptied_words(table, columns, before, after, words)
+            emptied.update(coordinate.rpartition("/")[0] for coordinate in found)
+    return {**check.record(), "unread": unread, "emptied_words": dict(sorted(emptied.items()))}
 
 
 def _mask_keys(

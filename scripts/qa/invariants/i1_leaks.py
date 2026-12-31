@@ -108,11 +108,16 @@ class Rule:
     least: int | None = None  # date_shift: the configured minimum shift, signed, when it matters
     pool: bool = False  # faker: the values come from a pool, so the swap check applies
     marked: bool = False  # faker: no input of the column can be a faker value by chance
+    typed: bool = False  # the column declares a type, so no word of it reads as an empty cell
 
 
 def rule_of(column: Mapping[str, Any]) -> Rule:
     """The rule of one column of a mask pipeline over Synthea data."""
-    rule = Rule(column["strategy"], marked=column.get("provider") in NAME_PROVIDERS)
+    rule = Rule(
+        column["strategy"],
+        marked=column.get("provider") in NAME_PROVIDERS,
+        typed=column.get("logical_type") is not None,
+    )
     if rule.strategy == "date_shift":
         options = column["provider_config"]
         return replace(rule, least=options["min_days"], range=options["max_days"])
@@ -131,15 +136,41 @@ def erased_cells(table: str, rules: Mapping[str, Rule], source: Rows, output: Ro
     ]
 
 
-def changed_cells(table: str, rules: Mapping[str, Rule], source: Rows, output: Rows) -> list[str]:
-    """Kept cells that are not what the source holds, as `table/column/row`. The type of a column
-    stays the same when one of its values is changed, so only the cells can show it."""
+def _as_read(rule: Rule, cell: object, words: frozenset[str]) -> object:
+    """What a kept cell is after the run reads it: in a column with no type, a word that the reader
+    takes for no value is an empty cell (`words`, none for a source with its own null)."""
+    return None if not rule.typed and cell in words else cell
+
+
+def changed_cells(
+    table: str,
+    rules: Mapping[str, Rule],
+    source: Rows,
+    output: Rows,
+    words: frozenset[str] = frozenset(),
+) -> list[str]:
+    """Kept cells that are not what the source holds as it is read, as `table/column/row`. The type
+    of a column stays the same when one of its values is changed, so only the cells can show it."""
     return [
         f"{table}/{column}/{i}"
         for column, rule in rules.items()
         if rule.strategy == "passthrough"
         for i, (before, after) in enumerate(zip(source, output, strict=True))
-        if column not in after or before[column] != after[column]
+        if column not in after or after[column] != _as_read(rule, before[column], words)
+    ]
+
+
+def emptied_words(
+    table: str, rules: Mapping[str, Rule], source: Rows, output: Rows, words: frozenset[str]
+) -> list[str]:
+    """Kept cells that held a word for no value and came out empty, as `table/column/row`. The
+    documented reading does that, and the loss is counted."""
+    return [
+        f"{table}/{column}/{i}"
+        for column, rule in rules.items()
+        if rule.strategy == "passthrough" and not rule.typed
+        for i, (before, after) in enumerate(zip(source, output, strict=True))
+        if before[column] in words and column in after and after[column] is None
     ]
 
 
