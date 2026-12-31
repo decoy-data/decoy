@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from decoy.cli._sources import source_format_keys
+from decoy.cli.evidence import _fingerprint
 from tests.e2e.delivery_sink._support import project, run
 
 LAYOUT = {"columns": [{"name": "code", "start": 0, "width": 4}]}
@@ -68,4 +68,4 @@ def run_verify(manifest: Path, project_folder: Path):
     ids=["not_a_file", "no_format", "unknown_format"],
 )
 def test_no_key_without_a_declared_file_format(source: dict) -> None:
-    assert source_format_keys(source) == {}
+    assert set(_fingerprint(None, source)) == {"fingerprint", "fingerprint_method", "size_bytes"}

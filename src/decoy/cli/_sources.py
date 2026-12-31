@@ -70,15 +70,6 @@ def resolved_source_config(config_dict: dict[str, Any], base_dir: Path) -> dict[
     return {**config_dict, "sources": resolved}
 
 
-def source_format_keys(source: Mapping[str, Any]) -> dict[str, Any]:
-    """The `format`, and a fixed-width `layout`, that a file source declares; else none."""
-    fmt = source.get("format")
-    if source.get("type", "file") != "file" or fmt not in ("csv", "parquet", "fixed_width"):
-        return {}
-    layout = source.get("layout") if fmt == "fixed_width" else None
-    return {"format": fmt} if layout is None else {"format": fmt, "layout": layout}
-
-
 def declared_sources(
     config_dict: Mapping[str, Any], sources: Mapping[str, Any] | None = None
 ) -> dict[str, Any]:

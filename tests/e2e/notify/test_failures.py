@@ -167,7 +167,7 @@ def _unwritable_evidence_after_outputs(
     ("make", "code", "traced"),
     [
         (_unreadable_journal, "publication_failed", "decoy.publication_failed"),
-        # A span holds codes of the engine's registry only, and the writer's are not in it.
+        # A span holds codes of the engine's registry only, which holds the writer's failed write.
         (_unwritable_evidence, "atomic_write_failed", "decoy.atomic_write_failed"),
         (_unwritable_evidence_after_outputs, "atomic_write_failed", "decoy.atomic_write_failed"),
     ],

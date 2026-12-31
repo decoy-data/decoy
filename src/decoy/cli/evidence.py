@@ -68,14 +68,15 @@ from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from decoy._safe_messages import coded_failure, message_of, render
-from decoy.cli._sources import resolved_source_config, source_format_keys
 from decoy.cli.io import (
     LayoutError,
     RunLayout,
     TargetFormatError,
     contained_path,
     find_project,
+    is_target_format,
     resolve_target_format,
+    resolved_source_config,
 )
 from decoy.cli.manifest import (
     ManifestError,
@@ -177,24 +178,24 @@ def compute_manifest_hash(manifest: dict[str, Any]) -> str:
     return f"sha256:{hashlib.sha256(canonical_bytes(body)).hexdigest()}"
 
 
-def _format_keys(table: str, tgt: dict[str, Any]) -> dict[str, Any]:
-    """The `format` (and fixed-width `layout`) keys of a file target; none for any other target.
+def _format_keys(fmt: object, layout: object) -> dict[str, Any]:
+    """The `format` and `layout` an entry records, with no password from a URL in a column name."""
+    if not is_target_format(fmt):
+        return {}
+    if fmt != "fixed_width" or not isinstance(layout, Mapping):
+        return {"format": fmt}
+    columns = [{**c, "name": display_text(c["name"])} for c in layout.get("columns") or ()]
+    return {"format": fmt, "layout": {**layout, "columns": columns}}
 
-    A target the writer would have refused (suffix contradiction) cannot reach here after a
-    successful run; if one does, the entry has no format (`report diff` refuses it) rather than
-    failing a finished run.
-    """
+
+def _target_format_keys(table: str, tgt: dict[str, Any]) -> dict[str, Any]:
+    """A file target's keys. A refused target has none, and `report diff` refuses its entry."""
     if tgt.get("type", "file") != "file":
         return {}
     try:
-        fmt = resolve_target_format(table, tgt)
+        return _format_keys(resolve_target_format(table, tgt), tgt.get("layout"))
     except TargetFormatError:
-        # Cannot fire after a run: the gate refuses these targets before any source is read.
         return {}
-    keys: dict[str, Any] = {"format": fmt}
-    if fmt == "fixed_width" and tgt.get("layout") is not None:
-        keys["layout"] = tgt["layout"]
-    return keys
 
 
 def _placed(place_target: Callable[[str], Path] | None, raw: str, base: Path) -> Path | None:
@@ -226,7 +227,8 @@ def _recorded(path: Path, root: Path | None) -> str:
 
 
 def _fingerprint(path: Path | None, source: Mapping[str, Any] | None = None) -> dict[str, Any]:
-    keys = source_format_keys(source or {})
+    found = source if source is not None and source.get("type", "file") == "file" else {}
+    keys = _format_keys(found.get("format"), found.get("layout"))
     if path is not None and path.exists():
         digest, size = hash_file(path), path.stat().st_size
         return {**keys, "fingerprint": digest, "fingerprint_method": "full", "size_bytes": size}
@@ -325,7 +327,7 @@ def build_manifest(
             else _recorded(tgt_path, project_root)
         )
         entry: dict[str, Any] = {"path": recorded}
-        entry.update(_format_keys(table_name, tgt))
+        entry.update(_target_format_keys(table_name, tgt))
         # Before delivery the bytes sit in a stage slot; the record still names the final path.
         read = tgt_path if read_target is None else read_target(str(tgt_path_str))
         entry.update(_fingerprint(read))
