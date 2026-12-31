@@ -233,7 +233,7 @@ def test_run_writes_the_vault_durably_before_any_output(
     vault = tmp_path / "vault.bin"
 
     def _publish(tmp, real, *a):
-        if str(real).endswith("out.csv"):
+        if Path(real).name == "out.csv":
             events.append("outputs")  # the step that makes an output visible
         return real_publish(tmp, real, *a)
 
