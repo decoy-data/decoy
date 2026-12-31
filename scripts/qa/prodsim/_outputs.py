@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -41,6 +42,19 @@ _NOTHING = "read-nothing"
 class Table:
     columns: list[str]
     rows: Rows
+
+
+def kind_of(values: Sequence[object]) -> str:
+    """What the non-null cells of a text column all look like. A CSV file has no other type."""
+    shapes = {
+        "date": r"\d{4}-\d\d-\d\d",
+        "datetime": r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ",
+        "number": r"-?\d+(\.\d+)?",
+    }
+    cells = [str(v) for v in values if v is not None]
+    if not cells:
+        return "empty"
+    return next((k for k, p in shapes.items() if all(re.fullmatch(p, c) for c in cells)), "text")
 
 
 def read_table(path: Path) -> Table:
@@ -78,7 +92,7 @@ def problems(checks: Checks) -> list[str]:
 
 
 def _kinds(table: Table) -> list[tuple[str, str]]:
-    return [(c, i5_schema.kind_of([row[c] for row in table.rows])) for c in table.columns]
+    return [(c, kind_of([row[c] for row in table.rows])) for c in table.columns]
 
 
 def _cells(
@@ -203,7 +217,10 @@ def _generated(config: Mapping[str, Any], output: Mapping[str, Table]) -> Checks
                 "remap", table, [], [], parents, have.rows, [key], [name]
             ):
                 keys.add(violation.coordinate, violation.kind)
-    return {"i2": keys.record(), "i4": rows.record(), "i5": schema.record()}
+    checks = {"i4": rows, "i5": schema}
+    if any(c["type"] == "reference" for t in config["tables"] for c in t["generate_columns"]):
+        checks = {"i2": keys} | checks
+    return {name: check.record() for name, check in checks.items()}
 
 
 def _read_all(folder: Path, files: Mapping[str, str], tables: Iterable[str]) -> dict[str, Table]:

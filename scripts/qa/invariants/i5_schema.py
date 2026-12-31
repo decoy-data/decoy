@@ -7,25 +7,11 @@ reader that sees `int64` and a docs table that says `integer` must agree on one 
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
 
 from scripts.qa.invariants import Violation
 
 Columns = Sequence[tuple[str, str]]
-
-
-def kind_of(values: Sequence[object]) -> str:
-    """What the non-null cells of a text column all look like. A CSV file has no other type."""
-    shapes = {
-        "date": r"\d{4}-\d\d-\d\d",
-        "datetime": r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ",
-        "number": r"-?\d+(\.\d+)?",
-    }
-    cells = [str(v) for v in values if v is not None]
-    if not cells:
-        return "empty"
-    return next((k for k, p in shapes.items() if all(re.fullmatch(p, c) for c in cells)), "text")
 
 
 def check_schema(table: str, expected: Columns, actual: Columns) -> list[Violation]:

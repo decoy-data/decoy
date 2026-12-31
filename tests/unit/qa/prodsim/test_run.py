@@ -328,7 +328,10 @@ def test_a_library_without_one_sound_record_pair_per_job_fails(
     node: Path, plan: dict[str, Any], word: str
 ) -> None:
     assert start(node, {"plan": plan}, {}) == 1
-    assert failed_jobs(node) == {"job-1": both(word), "job-2": set()}
+    # A record that is missing or cannot be read was not searched for source values either.
+    unread = plan in ({"records": ["evidence"]}, {"library": "torn.json"})
+    words = both(word) | ({"output-i1-text"} if unread else set())
+    assert failed_jobs(node) == {"job-1": words, "job-2": set()}
 
 
 def test_a_temp_file_left_behind_fails_and_names_its_job(node: Path) -> None:
