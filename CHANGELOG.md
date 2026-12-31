@@ -45,6 +45,11 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 - **`decoy ci check` notes a higher re-identification risk score.** A score that rose while the PII buckets and groups stayed the same was not reported. It is a note of the report now (`ci.drift_risk_score_rose`, with the id of its check), and it never changes the exit code.
 - **The printed examples run as written.** The `report fidelity` examples in the README, in `decoy explain generation` and in two guides named a file that the run does not write; they now use `--out-dir`. The example pipeline of the shape guide states `has_header` and the type of `amount`. The README and `decoy explain generation` show what to do when `init` names category columns. The project layout page shows the review of the `?` rules between `init` and `run`, names `pipeline.decoy` as the file that `init` writes, and names the `generate` preset as the case that writes `pipeline.yaml`.
 - **A wrong `schema_version` in `settings.json` is named once** in the message.
+- **The `unmask` command in `decoy explain vault` runs as printed.** It names the pipeline and the file that the printed `run` writes.
+- **`decoy report show --format` without `--output` says that it has no effect,** in one line on stderr (not with `--json`). The help says that `--output` writes HTML unless `--format` asks for Markdown.
+- **The language guides and the QA checklist no longer put `vaulted` on an `fpe` column,** which `decoy run --vault` refuses.
+- **The help of `decoy run --result` says when no result file is written.**
+- **`decoy run` warns about keys of `settings.json` that Decoy does not read** (`settings_key_unknown`), such as a mistyped one. It says how many, in which known section, and which keys Decoy reads; it repeats nothing that you typed and changes no exit code.
 - **A script can rely on the status word, `code`, `--json`, `--result` and `--quiet`.**
   - **Breaking:** one word per outcome. A `decoy run` that ends with exit 4 says `findings`, on the card, under `--json` and in `--result`, also when a check before or after the run blocked it (it said `ok` or `error`). A stopped run says `cancelled`. Every other failure says `error`. `decoy run --all` says `findings` with exit 4 when no pipeline failed in another way, and a failed child or aggregate says `error`, not `failed`.
 

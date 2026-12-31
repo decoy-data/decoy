@@ -121,7 +121,7 @@ No fixture YAML sets `global_settings.mask_secret_ref`. Every command that needs
 |---|---|---|
 | `mask-basic` | `data/t1.csv` with a header: `id` (hash, namespace `ids`), `code` (9 digits, `fpe`, namespace `codes`), `contact` (made-up addresses like `qamark0001@example.invalid`, `redact`), `note` (`redact`), `amount` (passthrough) | most groups |
 | `mask-abs` | `mask-basic` with its target set to an absolute path of a file that already exists | GATE-09, EXIT-02 |
-| `mask-vault` | `mask-basic` with `vault: true` on `code` | REV-03, REV-04, REV-09 |
+| `mask-vault` | `mask-basic` with `vault: true` on `id` | REV-03, REV-04, REV-09 |
 | `mask-fk` | `data/parent.csv` and `data/child.csv`; `child.parent_id` references `parent.id`, both `hash` in one namespace | RUN, DLV, REV-11 |
 | `mask-big` | `mask-basic` over a generated CSV larger than the memory budget given by `--max-memory` | RUN-07, RUN-08, RUN-18 |
 | `tok-basic` | `data/t1.csv` with `id` as `strategy: tokenize` | REV-06, REV-07, REV-09, REV-12 |
@@ -353,7 +353,7 @@ What it covers: `decoy unmask`, `decoy run --vault`, `decoy report vault`, `deco
 |---|---|---|---|---|---|
 | REV-01 | `decoy unmask pipelines/mask-basic/pipeline.yaml out/mask-basic/current/t1.masked.csv --mask-secret env:QA_SECRET` | 0 | Every `fpe` value recovered exactly; output `t1.masked.unmasked.csv` next to the input | 21 | |
 | REV-02 | `decoy unmask pipelines/mask-basic/pipeline.yaml out/mask-basic/current/t1.masked.csv --mask-secret env:QA_OTHER` (REV-01 with a different secret) | 0 | **Exploratory.** Record what happens. The engine checklist expects plausible wrong values with no error (VAULT-02) | 21 | |
-| REV-03 | `decoy run mask-vault --mask-secret env:QA_SECRET --vault v.bin`; `decoy unmask ... --vault v.bin`; `decoy report vault v.bin --config <pipeline> --mask-secret env:QA_SECRET` | 0, 0, 0 | `code` recovered; the vault report shows counts and no values | 21 | |
+| REV-03 | `decoy run mask-vault --mask-secret env:QA_SECRET --vault v.bin`; `decoy unmask ... --vault v.bin`; `decoy report vault v.bin --config <pipeline> --mask-secret env:QA_SECRET` | 0, 0, 0 | `id` (vault) and `code` (`fpe`) recovered; the vault report shows counts and no values | 21 | |
 | REV-04 | `decoy run mask-vault --mask-secret env:QA_SECRET --vault v.bin` again with the same vault | 1 | Refused (`vault_exists`): vaults are create-only | 21 | |
 | REV-05 | `decoy run mask-vault --mask-secret env:QA_SECRET --vault v.bin --chunked` | 2 | Usage error, code `usage.chunked_vault` | 21 | |
 | REV-06 | `decoy tokenize tok-basic --vault tokens.db` with no secret; then `decoy tokenize tok-basic --vault tokens.db --mask-secret env:QA_SECRET`; then `decoy detokenize tok-basic <tokenized file> --vault tokens.db` | 1, 0, 0 | Refused; tokens written; every value restored | 21, 24zh | |
