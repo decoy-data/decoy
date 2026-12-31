@@ -51,7 +51,7 @@ def test_scan_gate_refusal_shows_engine_text_not_the_exception_str(work: Path) -
 
 
 def test_scan_failure_shows_a_label_not_the_exception_text(work: Path) -> None:
-    """Mutation: render `str(exc)` in `_failure_message`."""
+    """Mutation: render `str(exc)` in `scan_failure`."""
     with mock.patch("decoy.cli.scanning._multi.scan_descriptors", side_effect=RuntimeError(CANARY)):
         as_json, human = _both(["scan", "people.csv", "--has-header"])
     assert as_json.exit_code == human.exit_code == 3

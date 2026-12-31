@@ -37,6 +37,7 @@ from decoy.cli.gate._run import (
     check_endpoints_before_admit,
     check_static_before_acquire,
 )
+from decoy.cli.gate._source_refusal import declared_columns_refused, source_file_refusal
 from decoy.cli.gate._validated import compile_plan, run_config_only_checks, validated_dump
 
 __all__ = [
@@ -55,6 +56,7 @@ __all__ = [
     "compile_warning_text",
     "composite_columns",
     "config_failure_text",
+    "declared_columns_refused",
     "early_schema_findings",
     "finding_message",
     "fk_parents",
@@ -70,6 +72,7 @@ __all__ = [
     "run_gate_on_config",
     "schema_findings",
     "schema_refusal_text",
+    "source_file_refusal",
     "unknown_strategy_findings",
     "validated_dump",
 ]

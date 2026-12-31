@@ -249,6 +249,9 @@ def scaffold_generate(
     except (FitSourceError, ResourceError) as exc:
         failure = exc
     if failure is not None:  # raised outside the except block: no exception context
+        if isinstance(failure, FitSourceError) and failure.read_line is not None:
+            emit_error(state, "init", failure.read_line, code=failure.code)
+            raise typer.Exit(code=EXIT_INPUT)
         # Both error types fall back to a `FallbackText` literal when the engine cannot load.
         _fail(state, cast("SafeText | FallbackText", failure.shown))
     snapshot_bytes = json.dumps(fitted.snapshot, indent=1).encode("utf-8")

@@ -269,7 +269,8 @@ def test_error_path_carries_no_cell_value(tmp_path: Path) -> None:
     src.write_text("1,ZQCANARYR1,ZQCANARYR2\n2,ZQCANARYR3\n", encoding="utf-8")
     for flags in (["--no-header", "--column-names", "a,b"],):
         result = runner.invoke(app, ["scan", str(src), *flags])
-        assert result.exit_code == 3, result.output
+        assert result.exit_code == 1, result.output
+        assert "source_file.column_count_mismatch" in result.output
         assert "ZQCANARY" not in result.output
 
 

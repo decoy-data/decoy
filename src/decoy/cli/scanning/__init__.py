@@ -22,6 +22,7 @@ from decoy.cli.scanning._engine_call import (
     core_bytes,
     scan_descriptors,
 )
+from decoy.cli.scanning._failure import scan_failure
 from decoy.cli.scanning._header import header_option, require_header_row, scan_first_row
 from decoy.cli.scanning._help import (
     DIFF_EPILOG,
@@ -40,7 +41,6 @@ from decoy.cli.scanning._multi import (
     resolve_sources,
     run_scan,
     saved_field_facts,
-    scan_failure,
     table_name_from_path,
 )
 from decoy.cli.scanning._save import (

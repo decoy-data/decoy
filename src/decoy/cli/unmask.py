@@ -142,6 +142,22 @@ def _notes(detail: str, warnings: tuple[str, ...]) -> str:
     return " ".join(s for s in sentences if not any(s in w for w in warnings))
 
 
+# The engine's dropped-key note, matched whole: it may follow other words with no separator.
+_DROPPED_KEYS = re.compile(
+    r"(?:; )?vault dropped \d+ ambiguous key\(s\) at write time "
+    r"\(more than one source for one masked value, or none\)"
+)
+
+
+def _column_detail(r: UnmaskColumnReport) -> str:
+    """The engine's detail, without the dropped-key note where nothing was left masked.
+
+    The count is of the whole vault. A column with nothing left masked lost none."""
+    if r.left_masked != 0:
+        return r.detail
+    return _DROPPED_KEYS.sub("", r.detail).strip()
+
+
 def unmask(
     config: str = pipeline_argument(
         help=(
@@ -414,7 +430,7 @@ def _entry(r: UnmaskColumnReport) -> dict[str, Any]:
         "column": r.column,
         "strategy": r.strategy,
         "status": r.status,
-        "detail": r.detail,
+        "detail": _column_detail(r),
         "cause": r.cause,
     }
     if r.left_masked is not None:
