@@ -1,0 +1,187 @@
+"""A new column made from a column that Decoy changes or removes needs its own entry.
+
+`validate` and `run` refuse it and name the table and the column. With `passthrough` the run
+keeps the values and both commands say so, once for each column.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+import yaml
+from typer.testing import CliRunner
+
+from decoy.__main__ import app
+from tests.csv_sources import csv_source
+
+runner = CliRunner()
+REFUSED = "derived_column_needs_entry"
+NOTICE = "derived_passthrough_of_hidden"
+ROWS = "id,email,name\n1,ada@example.org,Ada\n2,bo@example.org,Bo\n"
+KEEP = {"name": "id", "strategy": "passthrough"}
+MASKED = [KEEP, {"name": "email", "strategy": "redact"}, {"name": "name", "strategy": "redact"}]
+
+
+def _derive(column: str, expression: str) -> dict:
+    return {"op": "derive", "column": column, "expression": expression}
+
+
+def _passthrough(column: str, **more: str) -> dict:
+    return {"name": column, "strategy": "passthrough", **more}
+
+
+def _yaml(folder: Path, columns: list, transforms: list, **extra: object) -> Path:
+    (folder / "in.csv").write_text(ROWS, encoding="utf-8")
+    config = {
+        "version": 2,
+        "global_settings": {"seed": 3},
+        "sources": {"people": csv_source(folder / "in.csv")},
+        "tables": [{"name": "people", "columns": columns, "transforms": transforms}],
+        "targets": {"people": {"type": "file", "format": "csv", "path": "out.csv"}},
+        **extra,
+    }
+    path = folder / "p.yaml"
+    path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    return path
+
+
+def _language(folder: Path, kept: str) -> Path:
+    (folder / "in.csv").write_text(ROWS, encoding="utf-8")
+    path = folder / "p.decoy"
+    path.write_text(
+        "decoy 1\n\npipeline {\n  seed 3\n"
+        '  mask people from csv("in.csv", header: true) to csv("out.csv") {\n'
+        "    contact = email\n    email : redact\n    name  : redact\n"
+        f"    keep {kept}\n  }}\n}}\n",
+        encoding="utf-8",
+    )
+    return path
+
+
+def _refusing(folder: Path, case: str) -> tuple[Path, str]:
+    """A pipeline that must be refused, and the column it must name."""
+    if case == "direct":
+        return _yaml(folder, MASKED, [_derive("contact", "email")]), "contact"
+    if case == "chain":
+        ops = [_derive("b", "email"), _derive("c", "b"), {"op": "drop_column", "columns": ["b"]}]
+        return _yaml(folder, MASKED, ops), "c"
+    if case == "dropped_source":
+        ops = [_derive("copy", "email"), {"op": "drop_column", "columns": ["email"]}]
+        return _yaml(folder, [KEEP, {"name": "name", "strategy": "redact"}], ops), "copy"
+    if case == "linked_key":
+        (folder / "kids.csv").write_text("parent\n1\n2\n", encoding="utf-8")
+        path = _yaml(folder, MASKED, [_derive("copy", "id")])
+        config = yaml.safe_load(path.read_text(encoding="utf-8"))
+        config["sources"]["kids"] = csv_source(folder / "kids.csv")
+        config["tables"].append({"name": "kids", "columns": [_passthrough("parent")]})
+        config["targets"]["kids"] = {"type": "file", "format": "csv", "path": "kids.out.csv"}
+        config["relationships"] = [
+            {
+                "parent": {"table": "people", "columns": ["id"]},
+                "children": [{"table": "kids", "columns": ["parent"]}],
+            }
+        ]
+        path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+        return path, "copy"
+    return _language(folder, "id"), "contact"
+
+
+def _noticing(folder: Path, form: str) -> Path:
+    if form == "decoy":
+        return _language(folder, "id, contact")
+    columns = [*MASKED, _passthrough("contact"), _passthrough("who")]
+    return _yaml(folder, columns, [_derive("contact", "email"), _derive("who", "name")])
+
+
+def _invoke(command: str, pipeline: Path, *flags: str):
+    native = ["--no-native"] if command == "run" else []
+    return runner.invoke(app, [command, str(pipeline), *native, *flags])
+
+
+def _flat(text: str) -> str:
+    return " ".join(text.split())
+
+
+CASES = ["direct", "chain", "dropped_source", "linked_key", "language"]
+
+
+@pytest.mark.parametrize("flags", [(), ("--json",)], ids=["human", "json"])
+@pytest.mark.parametrize("command", ["validate", "run"])
+@pytest.mark.parametrize("case", CASES)
+def test_the_refusal_names_the_table_and_the_column(
+    tmp_path: Path, case: str, command: str, flags: tuple[str, ...]
+) -> None:
+    pipeline, column = _refusing(tmp_path, case)
+
+    result = _invoke(command, pipeline, *flags)
+
+    assert result.exit_code == 1, result.output
+    assert f"At table 'people', column '{column}'" in _flat(result.output)
+    if flags:
+        assert REFUSED in result.stdout
+    assert not list(tmp_path.rglob("out.csv"))
+    assert "ada@example.org" not in result.output
+
+
+@pytest.mark.parametrize("command", ["validate", "run"])
+def test_a_typed_passthrough_column_stays_free(tmp_path: Path, command: str) -> None:
+    columns = [
+        *MASKED[1:],
+        _passthrough(
+            "id",
+            logical_type="integer",
+            parse_format={"id": "integer/ascii/v1", "signed": True, "bit_width": 32},
+        ),
+    ]
+    pipeline = _yaml(tmp_path, columns, [_derive("twice", "id * 2")])
+
+    result = _invoke(command, pipeline, "--json")
+
+    assert result.exit_code == 0, result.output
+    assert REFUSED not in result.stdout and NOTICE not in result.stdout
+
+
+def _noticed_columns(form: str) -> list[str]:
+    return ["contact"] if form == "decoy" else ["contact", "who"]
+
+
+@pytest.mark.parametrize("form", ["yaml", "decoy"])
+def test_validate_says_the_notice_once_for_each_column(tmp_path: Path, form: str) -> None:
+    pipeline = _noticing(tmp_path, form)
+
+    machine = _invoke("validate", pipeline, "--json")
+    human = _invoke("validate", pipeline)
+
+    assert (machine.exit_code, human.exit_code) == (0, 0), machine.output + human.output
+    messages = [m for m in json.loads(machine.stdout)["messages"] if m["code"] == NOTICE]
+    assert [m["severity"] for m in messages] == ["warning"] * len(_noticed_columns(form))
+    for column in _noticed_columns(form):
+        place = f"At table 'people', column '{column}'"
+        assert sum(place in m["message"] for m in messages) == 1
+        assert _flat(human.output).count(place) == 1
+
+
+@pytest.mark.parametrize("form", ["yaml", "decoy"])
+def test_run_says_the_notice_once_for_each_column(tmp_path: Path, form: str) -> None:
+    (tmp_path / "decoy.yaml").write_text("kind: decoy-project/v1\n", encoding="utf-8")
+    pipeline = _noticing(tmp_path, form)
+    evidence, document = tmp_path / "evidence.json", tmp_path / "result.json"
+
+    machine = _invoke(
+        "run", pipeline, "--json", "--evidence-out", str(evidence), "--result", str(document)
+    )
+    human = _invoke("run", pipeline)
+
+    assert (machine.exit_code, human.exit_code) == (0, 0), machine.output + human.output
+    wanted = sorted(_noticed_columns(form))
+    for found in (
+        json.loads(machine.stdout)["warnings"],
+        json.loads(machine.stdout)["result"]["warnings"],
+        json.loads(evidence.read_text(encoding="utf-8"))["warnings"],
+        json.loads(document.read_text(encoding="utf-8"))["warnings"],
+    ):
+        assert sorted(w["column"] for w in found if w["code"] == NOTICE) == wanted
+    for column in wanted:
+        assert human.output.count(f"{NOTICE} (table people, column {column})") == 1
