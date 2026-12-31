@@ -53,6 +53,9 @@ The rules for `NAME` and the source:
 - An existing file as the first argument is the source, and the pipeline is named after its file
   stem: `decoy init data.csv --has-header` writes `pipelines/data/pipeline.decoy`. A CSV needs
   `--has-header` or `--no-header`.
+- Give each column of a CSV its own name. A blank header becomes `Unnamed: 0` (the number is the
+  column's position, from 0) and a repeated one `email.1`; the output has these names too. A DuckDB
+  source names such columns its own way, so write the pipeline from the source that you run.
 - The source path is written relative to the pipeline's folder when the file is inside the
   project (`../../data/members.csv`), and as an absolute path when it is not.
 - The target is the bare file name `<stem>.masked.<ext>`. `run` places it in the run folder, so
