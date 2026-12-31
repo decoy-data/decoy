@@ -101,14 +101,14 @@ def test_a_stop_while_a_sample_is_deleted_lets_the_delete_finish(tmp_path) -> No
     assert deleted and ctx._scratch is None
 
 
-def test_the_clean_up_warning_is_written_after_the_signals_are_back() -> None:
+def test_the_clean_up_warning_is_written_when_a_further_signal_ends_the_process() -> None:
     seen: list[object] = []
 
     def stopped(_ctx) -> None:
         signal.raise_signal(signal.SIGTERM)
 
     def warned(_ctx) -> None:
-        seen.append(signal.getsignal(signal.SIGTERM))
+        seen.append(stop_signals._writing)
 
     ctx = mock.MagicMock(all_=False)
     with (
@@ -118,7 +118,7 @@ def test_the_clean_up_warning_is_written_after_the_signals_are_back() -> None:
     ):
         assert _exit_of(lambda: _flow.execute(ctx)) == 143
 
-    assert seen == [signal.SIG_DFL]
+    assert seen == [True]
 
 
 @pytest.mark.parametrize("code", [errno.ENOLCK, errno.EOPNOTSUPP], ids=["nolck", "notsupp"])

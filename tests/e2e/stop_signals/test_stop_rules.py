@@ -157,8 +157,9 @@ def test_a_first_signal_during_the_clean_up_waits_for_it(project, cli, signum, c
     running.let_go()
 
     assert running.wait() == code, running.err
-    # The held signal is passed on: the run reports itself stopped, not finished or failed.
-    assert json.loads(running.out)["result"]["status"] == "cancelled", running.out
+    # A run that had delivered reports what it delivered; one that failed reports itself stopped.
+    status = "cancelled" if fails else "succeeded"
+    assert json.loads(running.out)["result"]["status"] == status, running.out
     assert project.scratch() == []
     assert not running.left_running()
 
@@ -245,7 +246,7 @@ def test_a_report_nobody_reads_can_still_be_ended(project, cli) -> None:
         running.signal(signal.SIGTERM)
         _signal_until_it_ends(project, running)
 
-    assert running.proc.returncode == -signal.SIGTERM
+    assert running.proc.returncode == 128 + signal.SIGTERM  # the first signal's status
     assert project.scratch() == []
 
 
@@ -266,7 +267,7 @@ def test_output_nobody_reads_can_still_be_ended(project, cli) -> None:
         time.sleep(1)
         _signal_until_it_ends(project, running)
 
-    assert running.proc.returncode == -signal.SIGTERM
+    assert running.proc.returncode == 128 + signal.SIGTERM  # the first signal's status
     assert project.scratch() == []
 
 

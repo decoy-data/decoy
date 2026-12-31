@@ -26,6 +26,7 @@ from decoy._safe_messages import (
 )
 from decoy.cli.gate import GateFinding
 from decoy.cli.io import (
+    VAULT_KEPT,
     DuckDBFlag,
     DuckDBSourceError,
     LayoutError,
@@ -60,6 +61,7 @@ CLI_WARNING_CODES: frozenset[str] = frozenset(
         "run_result_build_failed",
         "run_result_write_failed",
         "settings_key_unknown",
+        VAULT_KEPT.code,  # a publication warning, listed in the layout registry
     }
 )
 
@@ -455,10 +457,9 @@ def subset_request(ctx: RunContext) -> object:
 
 
 def delivery_withheld(ctx: RunContext) -> bool:
-    """Whether the sink withheld this delivery for the post-scan rule. The strict stage withholds;
-    a sample withholds on any route, because its blocked rows must not stay in scratch."""
-    sink = ctx._sink
-    return sink is not None and sink.withheld and (sink.mode == "strict" or ctx.sample is not None)
+    """Whether the gate withheld this delivery for the post-scan rule, on any route: nothing of
+    the run is published then."""
+    return ctx._sink is not None and ctx._sink.withheld
 
 
 def outputs_shown(ctx: RunContext) -> bool:

@@ -83,14 +83,26 @@ def _fail_vault_write(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _fail_directory_fsync(monkeypatch: pytest.MonkeyPatch) -> None:
-    real = os.fsync
+    """Only while the vault is written: its tables are staged before it, with their own syncs."""
+    from decoy_engine.vault import VaultWriter
+
+    real, real_write = os.fsync, VaultWriter.write
+    writing: list[bool] = []
 
     def _fsync(fd: int) -> None:
-        if stat.S_ISDIR(os.fstat(fd).st_mode):
+        if writing and stat.S_ISDIR(os.fstat(fd).st_mode):
             raise OSError(5, f"Input/output error: {CANARY}")
         real(fd)
 
+    def _write(self, path):
+        writing.append(True)
+        try:
+            return real_write(self, path)
+        finally:
+            writing.pop()
+
     monkeypatch.setattr(os, "fsync", _fsync)
+    monkeypatch.setattr(VaultWriter, "write", _write)
 
 
 def _assert_no_output(result, root: Path, vault: Path, text: str) -> None:
@@ -214,28 +226,22 @@ def test_run_writes_the_vault_durably_before_any_output(
     """The vault is published first, with owner-only mode and no stage left behind."""
     from decoy_engine.vault import VaultWriter
 
-    from decoy.cli.io import _batch, _delivery
+    from decoy import _atomic
 
     events: list[str] = []
-    real_outputs, real_write = _delivery.write_targets, VaultWriter.write
-    real_publish = _batch.publish_staged
+    real_publish, real_write = _atomic._publish, VaultWriter.write
     vault = tmp_path / "vault.bin"
 
-    def _outputs(*a, **k):
-        events.append("outputs")
-        return real_outputs(*a, **k)
-
-    def _publish(*a, **k):
-        events.append("outputs")  # a fixed folder fills staged names; this is its publication
-        return real_publish(*a, **k)
+    def _publish(tmp, real, *a):
+        if Path(real).name == "out.csv":
+            events.append("outputs")  # the step that makes an output visible
+        return real_publish(tmp, real, *a)
 
     def _write(self, path):
         events.append("vault_write")
         return real_write(self, path)
 
-    # The sink is the one writer of run outputs; its pass-through calls `write_targets`.
-    monkeypatch.setattr(_delivery, "write_targets", _outputs)
-    monkeypatch.setattr(_batch, "publish_staged", _publish)
+    monkeypatch.setattr(_atomic, "_publish", _publish)
     monkeypatch.setattr(VaultWriter, "write", _write)
     result = runner.invoke(app, ["run", str(_pipeline(tmp_path)), "--vault", str(vault)])
     assert result.exit_code == 0, result.output

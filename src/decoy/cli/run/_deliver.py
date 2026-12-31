@@ -13,8 +13,10 @@ from rich.text import Text
 
 from decoy._atomic import ATOMIC_WRITE_FAILED
 from decoy._safe_messages import atomic_write_text, token_text
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_OK, outcome_word
 from decoy.cli.io import (
     INTEGRITY_WRITE_FAILED,
+    VAULT_KEPT,
     DeliveryHooks,
     DeliverySink,
     LayoutWarning,
@@ -65,7 +67,10 @@ def show_layout_warning(ctx: RunContext, item: LayoutWarning) -> None:
     if item.code == DELIVERY_POINTER_MOVED:
         ctx.add_cli_warning(item.code, item.message)
         return
-    if ctx.state.mode is not OutputMode.quiet:
+    kept = item.code == VAULT_KEPT.code  # it needs an answer: said in every mode, and in --json
+    if kept:
+        ctx.add_cli_warning(item.code, item.message)
+    if kept or ctx.state.mode is not OutputMode.quiet:
         ctx.state.err_console.print(warn("warning:"), Text(f"{item.code}: {item.message}"))
 
 
@@ -128,6 +133,12 @@ def blocking_failed(ctx: RunContext) -> bool:
     """Whether the run exits 4: `--check-output-enforce` with failed checks, or a delivery the
     sink withheld for the post-scan rule. The one place the decision is made."""
     return _enforced(ctx) or _withheld(ctx)
+
+
+def completed_outcome(ctx: RunContext) -> str:
+    """The one word for a completed run, `ok` or `findings`: the card and the envelope say it,
+    and a notification is to be told it."""
+    return outcome_word(EXIT_FINDINGS if blocking_failed(ctx) else EXIT_OK)
 
 
 def completed_disclosure(ctx: RunContext) -> Disclosure:
@@ -261,6 +272,24 @@ def _stage_report(ctx: RunContext, sink: DeliverySink) -> None:
         raise IntegrityWriteRefusal(failed, code=INTEGRITY_WRITE_FAILED)
 
 
+def _not_delivered(sink: DeliverySink, cause: SafeText) -> SafeText:
+    """The refusal of a publication that failed. It does not say "nothing" beside a kept vault
+    or after a roll-back that is not whole."""
+    from decoy_engine.safe_output import SafeText
+
+    if sink.vault_kept:
+        return SafeText.literal_template(
+            "the output may be incomplete; the vault was kept ({cause}).", texts={"cause": cause}
+        )
+    if sink.incomplete:
+        return SafeText.literal_template(
+            "the output may be incomplete ({cause}).", texts={"cause": cause}
+        )
+    return SafeText.literal_template(
+        "nothing was delivered ({cause}); the previous run stays current.", texts={"cause": cause}
+    )
+
+
 def deliver(ctx: RunContext) -> None:
     """End of the plain branch: decide, deliver and project what the receipt says."""
     from decoy_engine.delivery import plan_delivery
@@ -329,9 +358,6 @@ def deliver(ctx: RunContext) -> None:
                 texts={"cause": shown},
             )
             if cause == DELIVERY_POINTER_MOVED
-            else SafeText.literal_template(
-                "nothing was delivered ({cause}); the previous run stays current.",
-                texts={"cause": shown},
-            ),
+            else _not_delivered(sink, shown),
             code=cause,
         )

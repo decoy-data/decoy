@@ -325,9 +325,8 @@ def _phases(ctx: RunContext) -> None:
     if sample_discarded(ctx):
         pass  # blocked: the folder is gone, so no report, evidence or pointer follows
     elif ctx._sink is None or ctx._sink.mode == "in_place":
-        # No strict stage (a fixed folder or a run folder on a host without the
-        # engine's lock): the report and evidence follow the outputs and `LATEST` moves last, as
-        # before the sink.
+        # No strict stage (a fixed folder, or a host without the engine's lock): the report and
+        # evidence follow the outputs and `LATEST` moves last, as before the sink.
         failed = write_run_report(ctx._post_scan, ctx._post_scan_file, ctx.config_sha256)
         if failed is not None:
             _sample.discard_scratch(ctx)  # the last write that can fail ends a sample
@@ -337,6 +336,7 @@ def _phases(ctx: RunContext) -> None:
         _evidence.write_evidence(ctx, disclosure)
         _render.commit_latest(ctx)
 
+    stop_signals.writing_report()  # the outputs and their records are in place
     ctx.notify_results = _dispatch_run_notifications(
         ctx.notify_channels,
         notify_on=ctx.notify_on.value,
