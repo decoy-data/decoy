@@ -118,7 +118,7 @@ replace a protected input. "The pipeline inputs" are:
   pipeline inputs. The default report path in a run folder is held to the same rule.
 - `validate compile --output`: the pipeline inputs and the `--profile` file.
 - `fit --output`: the source.
-- `library export --output`: every existing file except an empty one or an earlier export
+- `library export --output`: every existing file except an empty one or a whole export of this command
   (`export_destination_unsafe`).
 - `ci check --output` and `--unsafe-debug-log`: the manifest, the drift files, the evidence
   manifests and the files those record (not in `--context pre-commit`, which skips that check),
