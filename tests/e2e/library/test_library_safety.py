@@ -173,8 +173,12 @@ def test_an_export_larger_than_one_read_is_replaced(
     _run()
     target = project / "e.jsonl"
     assert _export(target).exit_code == 0
-    real = os.read
-    monkeypatch.setattr(os, "read", lambda fd, size: real(fd, min(size, 100)))
+    real, earlier = os.read, target.stat().st_ino
+
+    def short(fd: int, size: int) -> bytes:  # only the earlier export reads short
+        return real(fd, min(size, 100) if os.fstat(fd).st_ino == earlier else size)
+
+    monkeypatch.setattr(os, "read", short)
 
     result = _export(target)
 
