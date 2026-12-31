@@ -13,13 +13,12 @@ import pytest
 from tests.e2e.stop_signals._harness import WRITTEN
 from tests.e2e.stop_signals.test_stop_result import STOPS, SWAPPED
 
-pytestmark = pytest.mark.serial  # waits on the clock and on a pipe that fills
-
 
 def _outputs(project, name: str) -> list:
     return list((project.root / "out" / name).rglob("*.csv"))
 
 
+@pytest.mark.serial  # it waits on the clock
 @pytest.mark.parametrize(("signum", "code"), STOPS)
 def test_a_stopped_run_all_keeps_the_receipt_of_a_delivered_pipeline(
     project, cli, signum, code
@@ -112,6 +111,7 @@ DOCUMENTS = {
 }
 
 
+@pytest.mark.serial  # it waits on the clock
 @pytest.mark.skipif(sys.platform != "linux", reason="needs a pipe of a known size")
 @pytest.mark.parametrize("form", list(DOCUMENTS))
 def test_a_stop_while_a_document_is_written_leaves_it_whole(project, cli, form) -> None:
@@ -129,6 +129,7 @@ def test_a_stop_while_a_document_is_written_leaves_it_whole(project, cli, form) 
     json.loads(text)  # one whole object and nothing after it
 
 
+@pytest.mark.serial  # it waits on the clock
 @pytest.mark.skipif(sys.platform != "linux", reason="needs a pipe of a known size")
 @pytest.mark.parametrize("form", list(DOCUMENTS))
 def test_a_second_signal_ends_a_write_nobody_reads(project, cli, form) -> None:
