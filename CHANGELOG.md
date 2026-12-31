@@ -51,7 +51,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 - **The help of `decoy run --result` says when no result file is written.**
 - **`decoy run` warns about keys of `settings.json` that Decoy does not read** (`settings_key_unknown`), such as a mistyped one. It says how many, in which known section, and which keys Decoy reads; it repeats nothing that you typed and changes no exit code.
 - **`decoy report integrity --config` no longer warns that the pipeline's own source does not match it,** when the pipeline names the source relative to its folder.
-- **`decoy fit` says what it reads.** An exact fit that succeeds on a file whose one column name holds a tab, `;` or `|` gives the warning `fit_header_separator`. A file that it cannot read as CSV and that has Parquet metadata is called a Parquet file.
+- **`decoy fit` says what it reads.** An exact fit that succeeds on a file whose one column name holds a tab, `;` or `|` gives the warning `fit_header_separator`.
 - **`settings.json` without `schema_version` is refused with the line to add.**
 - **`decoy setup` keeps the values that are in `settings.json`.** It writes only a key that is missing or cannot be used, or a value that you type. It refuses a `settings.json` that is a link, and leaves the link and its file as they are.
 - **A script can rely on the status word, `code`, `--json`, `--result` and `--quiet`.**

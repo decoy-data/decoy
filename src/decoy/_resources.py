@@ -279,10 +279,10 @@ def load_document(path: Path | None = None) -> dict[str, Any] | None:
     if failure is None:
         version = data.get("schema_version")
         match = _VERSION.fullmatch(version) if isinstance(version, str) else None
-        if "schema_version" not in data:
-            failure = "no_version"
-        elif match is None or match[1] != "1":
-            failure, where = "version", f"{SETTINGS_NAME} schema_version"
+        if match is None or match[1] != "1":
+            present = "schema_version" in data
+            failure = "version" if present else "no_version"
+            where = f"{SETTINGS_NAME} schema_version" if present else SETTINGS_NAME
         elif not isinstance(data.get("resources", {}), dict):
             failure = "table"
         elif not isinstance(data.get("fit", {}), dict):

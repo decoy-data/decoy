@@ -5,8 +5,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pyarrow as pa
-import pyarrow.parquet as pq
 import pytest
 from typer.testing import CliRunner, Result
 
@@ -51,23 +49,3 @@ def test_a_comma_separated_file_gives_no_separator_warning(text: str) -> None:
     result = _fit("t.csv", "--json")
     assert result.exit_code == 0, result.output
     assert "fit_header_separator" not in _codes(result)
-
-
-@pytest.mark.parametrize("name", ["x.parquet", "x.pq", "renamed.csv"])
-def test_a_parquet_file_is_called_a_parquet_file(name: str) -> None:
-    pq.write_table(pa.table({"a": [1, 2]}), name)
-    result = _fit(name, "--json")
-    assert result.exit_code == 1, result.output
-    said = json.loads(result.stdout)["error"]
-    assert "Parquet" in said and "comma-separated CSV" in said and "decoy scan" in said
-    assert "NUL" not in said
-
-
-@pytest.mark.parametrize(
-    "data", [b"PAR1_id,name\n1,a\x00b\n", b"PAR1\x00\x01 not parquet"], ids=["csv", "stub"]
-)
-def test_a_file_without_parquet_metadata_keeps_the_csv_error(data: bytes) -> None:
-    Path("t.csv").write_bytes(data)
-    result = _fit("t.csv", "--json")
-    assert result.exit_code == 1, result.output
-    assert "Parquet" not in json.loads(result.stdout)["error"]

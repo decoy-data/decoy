@@ -162,10 +162,6 @@
    "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
    "max": 13
   },
-  "src/decoy/cli/setup/__init__.py::setup_command::lines": {
-   "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
-   "max": 105
-  },
   "src/decoy/cli/subset.py::subset::lines": {
    "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
    "max": 182
