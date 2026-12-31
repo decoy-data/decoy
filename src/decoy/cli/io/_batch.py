@@ -292,7 +292,7 @@ class BatchStage:
 
     # The sink's commit point, called with the folders locked and nothing replaced yet.
     at_commit: Callable[[], None] = staticmethod(lambda: None)
-    in_place = False  # whether a failed publication may have left a new file
+    began = False  # whether a publication got as far as its first replacement
 
     def __init__(self, folder: Path) -> None:
         self.folder = folder
@@ -445,14 +445,14 @@ class BatchStage:
             except AtomicWriteError as exc:
                 failure = exc
             except BaseException:
-                self.in_place = outcome.in_place
+                self.began = outcome.began
                 # An interrupt after the commit: the new files are live, so the run's own
                 # files follow them before the interrupt goes on.
                 if outcome.committed and reconcile is not None:
                     self.cleanup_failed = True
                     reconcile(DeliveryReceipt("delivered"))
                 raise
-        self.cleanup_failed, self.in_place = outcome.cleanup_failed, outcome.in_place
+        self.cleanup_failed, self.began = outcome.cleanup_failed, outcome.began
         receipt = DeliveryReceipt("delivered") if failure is None else receipt_for(failure)
         if reconcile is not None:
             reconcile(receipt)

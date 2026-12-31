@@ -138,12 +138,12 @@ class BatchEntry:
 @dataclass
 class BatchOutcome:
     """What a batch did, readable after any exit, an interrupt included: `committed` at the
-    commit point, `cleanup_failed` for a fault after it, `in_place` while a new file may be in
-    place (false again only after a roll-back with nothing stuck and nothing left)."""
+    commit point, `cleanup_failed` for a fault after it, `began` from the first replacement
+    on, whatever a roll-back did afterwards."""
 
     committed: bool = False
     cleanup_failed: bool = False
-    in_place: bool = False
+    began: bool = False
 
 
 class BatchJournal(Protocol):
@@ -594,7 +594,7 @@ def _run(
                 if journal is not None:
                     began = True  # set first: a begin that fails after its rename leaves a file
                     _before_commit(journal.begin, planned)
-                outcome.in_place = True
+                outcome.began = True
                 for mode, entry, record in zip(modes, ledger, planned, strict=True):
                     # Marked first: an interrupt just after the replace must still be rolled back.
                     entry.stage = _atomic._Stage.REPLACED
@@ -618,7 +618,6 @@ def _run(
                 try:
                     with _atomic.uninterrupted():
                         stuck, left = _atomic._rollback(ledger)
-                        outcome.in_place = bool(stuck or left)
                         if began and not (stuck or left):
                             with contextlib.suppress(OSError, AtomicWriteError):
                                 journal.retire()  # type: ignore[union-attr]

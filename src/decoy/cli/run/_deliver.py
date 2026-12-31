@@ -16,6 +16,7 @@ from decoy._safe_messages import atomic_write_text, token_text
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_OK, outcome_word
 from decoy.cli.io import (
     INTEGRITY_WRITE_FAILED,
+    VAULT_KEPT,
     DeliveryHooks,
     DeliverySink,
     LayoutWarning,
@@ -66,7 +67,10 @@ def show_layout_warning(ctx: RunContext, item: LayoutWarning) -> None:
     if item.code == DELIVERY_POINTER_MOVED:
         ctx.add_cli_warning(item.code, item.message)
         return
-    if ctx.state.mode is not OutputMode.quiet:
+    kept = item.code == VAULT_KEPT.code  # it needs an answer: said in every mode, and in --json
+    if kept:
+        ctx.add_cli_warning(item.code, item.message)
+    if kept or ctx.state.mode is not OutputMode.quiet:
         ctx.state.err_console.print(warn("warning:"), Text(f"{item.code}: {item.message}"))
 
 
@@ -337,7 +341,9 @@ def deliver(ctx: RunContext) -> None:
             )
             if cause == DELIVERY_POINTER_MOVED
             else SafeText.literal_template(
-                "nothing was delivered ({cause}); the previous run stays current.",
+                "the output may be incomplete; the vault was kept ({cause})."
+                if sink.vault_kept
+                else "nothing was delivered ({cause}); the previous run stays current.",
                 texts={"cause": shown},
             ),
             code=cause,

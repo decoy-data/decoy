@@ -43,10 +43,7 @@ class LayoutWarning:
 
 
 class LayoutError(Exception):
-    """A refusal with a registry code; the text is the descriptor's message, nothing else.
-
-    Callers exit 1 with it (the gate and every command body use the same code and text).
-    """
+    """A refusal with a registry code and the descriptor's text; callers exit 1 with it."""
 
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
@@ -59,13 +56,9 @@ _P = ParamSpec("_P")
 
 @dataclass(frozen=True)
 class Descriptor(Generic[_P]):
-    """One code with its fixed message, written once as typed text.
-
-    `typed` builds the sentence from a literal inside a function; each parameter is annotated
-    with what its slot takes (`Place`, a name as `str`, or a count as `int`), so a call that
-    passes the wrong kind of operand is a mypy error. The `str` view for warnings and other
-    callers comes from it.
-    """
+    """One code with its fixed message, written once as typed text. `typed` builds it from a
+    literal; each parameter is annotated with what its slot takes (`Place`, a `str` name or an
+    `int` count), so a wrong kind of operand is a mypy error."""
 
     code: str
     typed: Callable[_P, SafeText]
@@ -84,11 +77,8 @@ class Descriptor(Generic[_P]):
 
 
 class Phrase(Enum):
-    """The fixed words a refusal can name in place of a path: a folder, a flag, a file kind.
-
-    Each member is a closed sentence part; none holds user text. A flag is built from its
-    spelling, `Phrase("--result")`, and an unknown flag raises.
-    """
+    """The fixed words a refusal names in place of a path, none with user text. A flag is built
+    from its spelling, `Phrase("--result")`, and an unknown flag raises."""
 
     PROJECT_OUT = "project_out"
     URL = "url"
@@ -609,6 +599,15 @@ def _folder_commit_uncertain() -> SafeText:
     )
 
 
+def _vault_kept() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return SafeText.const(
+        "the vault of this run was kept, since outputs may be in place. The next run needs "
+        "another --vault path, or remove the vault and those files."
+    )
+
+
 def _gitignore_write_failed(*, path: Place) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
@@ -735,14 +734,14 @@ LATEST_COMMIT_UNCERTAIN = Descriptor(
 FOLDER_COMMIT_UNCERTAIN = Descriptor(
     "layout.folder_commit_uncertain", typed=_folder_commit_uncertain
 )
+VAULT_KEPT = Descriptor("layout.vault_kept", typed=_vault_kept)
 GITIGNORE_WRITE_FAILED = Descriptor("layout.gitignore_write_failed", typed=_gitignore_write_failed)
 REPORT_NOT_WRITTEN = Descriptor("layout.report_not_written", typed=_report_not_written)
 PROJECT_NESTED = Descriptor("layout.project_nested", typed=_project_nested)
 CONFIG_INSIDE_OUT = Descriptor("layout.config_inside_out", typed=_config_inside_out)
 REPORT_SOURCE_AMBIGUOUS = Descriptor("report.source_ambiguous", typed=_report_source_ambiguous)
 
-# `report.*` refusals of the `report` commands. They live here, in the one descriptor module, but
-# sit outside the `layout.` namespace because no layout rule produces them.
+# `report.*` refusals live here too, outside `layout.`: no layout rule produces them.
 REPORT_DESCRIPTORS: tuple[Descriptor, ...] = (REPORT_SOURCE_AMBIGUOUS,)
 
 # Codes a gate or command can refuse with (exit 1); the CI rule-code set is derived from them.
@@ -778,6 +777,7 @@ WARNING_DESCRIPTORS: tuple[Descriptor, ...] = (
     LATEST_WRITE_FAILED,
     LATEST_COMMIT_UNCERTAIN,
     FOLDER_COMMIT_UNCERTAIN,
+    VAULT_KEPT,
     GITIGNORE_WRITE_FAILED,
     REPORT_NOT_WRITTEN,
     PROJECT_NESTED,
