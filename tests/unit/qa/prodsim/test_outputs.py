@@ -35,6 +35,10 @@ SOURCE = {"patients": [{"Id": "p-one"}, {"Id": "p-two"}]}
 SOURCE["visits"] = [{"PATIENT": "p-one", "NOTE": "a"}, {"PATIENT": "p-two", "NOTE": "b"}]
 MASKED = {"patients": [{"Id": "m-one"}, {"Id": "m-two"}]}
 MASKED["visits"] = [{"PATIENT": "m-one", "NOTE": "a"}, {"PATIENT": "m-two", "NOTE": "b"}]
+EMPTY_KEYS = {
+    "patients": [{"Id": "", "X": "a"}, {"Id": "", "X": "b"}],
+    "visits": [{"PATIENT": "", "NOTE": "a"}, {"PATIENT": "", "NOTE": "b"}],
+}
 TEXTS = {surface: "done" for surface in _outputs.RECORD_SURFACES.values()}
 
 
@@ -107,6 +111,12 @@ def test_a_lost_row_is_found(tmp_path: Path) -> None:
     assert found["i4"] == {"visits/-/reported-count": 1, "visits/-/row-loss": 1}
 
 
+def test_a_lost_parent_row_is_found_by_the_checks_that_own_it(tmp_path: Path) -> None:
+    found = judged(tmp_path, output={"patients": [{"Id": "m-one"}]})
+    assert found["i4"] == {"patients/-/reported-count": 1, "patients/-/row-loss": 1}
+    assert found["i2"] == {"visits/PATIENT/orphan": 1}
+
+
 def test_a_renamed_column_is_found(tmp_path: Path) -> None:
     found = judged(tmp_path, output=visits("m-one", "m-two", column="PERSON"))
     assert found == {"files": {"KeyError": 1}} or found["i5"] == {"visits/-/names": 1}
@@ -116,16 +126,7 @@ def test_a_renamed_column_is_found(tmp_path: Path) -> None:
     ("check", "change"),
     [
         ("i1-text", {"texts": {}}),
-        (
-            "i1",
-            {
-                "source": {
-                    **SOURCE,
-                    "patients": [{"Id": "", "X": "a"}],
-                    "visits": [{"PATIENT": "", "NOTE": "a"}],
-                }
-            },
-        ),
+        ("i1", {"source": EMPTY_KEYS}),
     ],
 )
 def test_a_check_that_read_nothing_is_not_a_pass(

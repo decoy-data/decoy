@@ -146,8 +146,11 @@ def _mask_keys(
     for relationship in config.get("relationships", []):
         parent, key = relationship["parent"]["table"], relationship["parent"]["columns"]
         before, after = source[parent].rows, output[parent].rows
-        for i in i2_foreign_keys.merged_parents(before, after, key):
-            check.add(f"{parent}/{'+'.join(key)}/{i}", "merged")
+        # Rows are matched by position, so a table with another row count is left to I4.
+        aligned = len(before) == len(after)
+        if aligned:
+            for i in i2_foreign_keys.merged_parents(before, after, key):
+                check.add(f"{parent}/{'+'.join(key)}/{i}", "merged")
         for child in relationship["children"]:
             table, columns = child["table"], child["columns"]
             was, now = source[table].rows, output[table].rows
@@ -157,7 +160,7 @@ def _mask_keys(
                 policy, table, before, was, after, now, key, columns
             ):
                 check.add(violation.coordinate, violation.kind)
-            if len(was) == len(now):
+            if aligned and len(was) == len(now):
                 for i in i2_foreign_keys.wrong_parents(before, after, was, now, key, columns):
                     check.add(f"{table}/{'+'.join(columns)}/{i}", "wrong-parent")
     return check
