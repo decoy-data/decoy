@@ -760,8 +760,7 @@ def run_gate(config: Path, source_text: str | None = None) -> GateResult:
 
 
 def gate_exit_code(result: GateResult, fail_on_warning: bool) -> int:
-    """Exit-code precedence (highest first): capacity, any error, blocking warning, ok (the order
-    of `exit_codes.PRECEDENCE` for a gate). The memory line is advice and blocks nothing."""
+    """Highest first: capacity, any error, blocking warning, ok. The memory line is advice."""
     if result.capacity_insufficient:
         # A hard capacity FAIL always exits EXIT_CAPACITY, outranking a co-occurring
         # compile failure (both appear in the report).
