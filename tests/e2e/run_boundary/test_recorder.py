@@ -71,6 +71,19 @@ def test_the_machines_memory_is_a_token_and_the_jobs_need_is_kept(
     ]
 
 
+@pytest.mark.parametrize(
+    "line",
+    (
+        "Memory: this job may need about 0.2 GB and this computer has 43.1 GB. Then more.",
+        "Note: this computer has 43.1 GB.",
+    ),
+)
+def test_another_sentence_with_the_same_words_is_recorded_as_written(
+    line: str, tmp_path: Path
+) -> None:
+    assert h.human_text(line, tmp_path) == [line]
+
+
 def test_version_fields_are_tokens_at_any_depth() -> None:
     root = Path("/x")
     one = {"producer": {"engine_version": "1", "registry_version": "2", "cli_version": "3"}}
