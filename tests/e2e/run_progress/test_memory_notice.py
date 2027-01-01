@@ -10,13 +10,15 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_OK
 from tests.e2e.run_progress.test_run_progress_events import _csv, _write, csv_source
-from tests.keyed_secret import TEST_MASK_SECRET_REF
+from tests.keyed_secret import TEST_MASK_SECRET_REF, mask_secret  # noqa: F401
 
 runner = CliRunner()
 CODE = "memory_may_not_fit"
@@ -25,7 +27,7 @@ _LIMIT = "decoy_engine.execution.pipeline._memory_notice.memory_limit"
 
 
 @pytest.fixture(autouse=True)
-def _here(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def _here(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mask_secret: str) -> None:
     monkeypatch.chdir(tmp_path)
 
 
@@ -118,13 +120,18 @@ def test_validate_warns_with_the_same_sentence(tmp_path: Path, small: None) -> N
 def test_a_linked_job_over_the_limit_is_refused_with_its_own_text(
     tmp_path: Path, small: None
 ) -> None:
-    parent = _csv(tmp_path / "parent.csv", ["pid"], 400)
-    child = _csv(tmp_path / "child.csv", ["pid", "note"], 400)
+    # Parquet footers give the row counts, so the input alone is proven to be over the limit.
+    ids = [str(i) for i in range(400)]
+    pq.write_table(pa.table({"pid": ids}), tmp_path / "parent.parquet")
+    pq.write_table(pa.table({"pid": ids, "note": ids}), tmp_path / "child.parquet")
     key = {"name": "pid", "strategy": "hash", "namespace": "p", "deterministic": True}
     config = {
         "version": 2,
         "global_settings": {"seed": 1, "mask_secret_ref": TEST_MASK_SECRET_REF},
-        "sources": {"parent": csv_source(parent), "child": csv_source(child)},
+        "sources": {
+            name: {"type": "file", "format": "parquet", "path": str(tmp_path / f"{name}.parquet")}
+            for name in ("parent", "child")
+        },
         "tables": [
             {"name": "parent", "columns": [key]},
             {"name": "child", "columns": [key, {"name": "note", "strategy": "redact"}]},
@@ -134,6 +141,7 @@ def test_a_linked_job_over_the_limit_is_refused_with_its_own_text(
                 "parent": {"table": "parent", "columns": ["pid"]},
                 "children": [{"table": "child", "columns": ["pid"]}],
                 "namespace": "p",
+                "orphan_policy": "preserve",
             }
         ],
         "targets": {
