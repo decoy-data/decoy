@@ -35,6 +35,7 @@ def warning_entry(
     the CLI repeats."""
     from decoy_engine.reasons.decoy import DELIVERY_POINTER_MOVED, DELIVERY_ROLLED_BACK
     from decoy_engine.reasons.plan import NAMESPACE_KEY_TYPES_DIFFER
+    from decoy_engine.reasons.route import MEMORY_MAY_NOT_FIT
     from decoy_engine.reasons.warning import DRIFT_NOT_CHECKED
 
     engine_codes = (
@@ -42,6 +43,7 @@ def warning_entry(
         DELIVERY_ROLLED_BACK,
         DRIFT_NOT_CHECKED,
         NAMESPACE_KEY_TYPES_DIFFER,
+        MEMORY_MAY_NOT_FIT,
     )
     if code not in listed and code not in engine_codes:
         raise ValueError(f"unknown CLI warning code: {code!r}")

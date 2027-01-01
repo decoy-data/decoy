@@ -57,7 +57,7 @@ from decoy.cli.run._prepare import (
 from decoy.cli.run._vault import _build_resolver
 from decoy.ui import stdout_guard, stop_signals
 from decoy.ui.output import OutputMode, detector_log
-from decoy.ui.progress import memory_fit_notice, run_progress
+from decoy.ui.progress import run_progress
 from decoy.ui.theme import warn
 
 # How each `run` option reaches an `--all` child. Every parameter of `run()` is in exactly one of
@@ -260,7 +260,7 @@ def _phases(ctx: RunContext) -> None:
             stop_signals.cleanup_scopes() as _scopes,
         ):
             ctx.progress.add(display.on_event)
-            ctx.progress.add(memory_fit_notice(ctx.state))
+            ctx.progress.add(_execute.memory_notice(ctx))
             _scopes.enter_context(detector_log(ctx.state, ctx.verbose))
             if _trace is not None:
                 # `run_pipeline(progress=...)` binds its sink over any outer binding, so the

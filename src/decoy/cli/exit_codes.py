@@ -106,9 +106,13 @@ no foreign keys whose resident fit is over the memory ceiling. Give the job more
 smaller scope; `--max-memory` does not move that ceiling, so lowering or raising it does not help.
 
 `fk_sequential_capacity_exceeded` is the same refusal for a linked (foreign key) job on the
-sequential route, raised before any table is read. When the fit cannot be proven the engine
-sends the warning `fk_sequential_fit_unverified` instead and the run continues; `decoy run`
-prints that notice on stderr as it arrives (`decoy.ui.progress.memory_fit_notice`).
+sequential route, raised before any table is read. `fk_input_exceeds_memory` refuses a linked
+job whose input alone is over the memory limit; the engine files it as a routing refusal, so it
+exits 3.
+
+A job that holds its data and may need more memory than there is still runs. The engine sends the
+warning `memory_may_not_fit`, and `decoy run` prints one line on stderr as it arrives
+(`decoy.ui.progress.memory_fit_notice`), also kept in the run's warnings.
 
 The build-floor estimate of the out-of-core-FK gate is advisory: a job over it warns and
 does not exit 5. `out_of_core_insufficient_memory` stays in the set for engines that still

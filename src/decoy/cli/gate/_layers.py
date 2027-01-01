@@ -34,6 +34,7 @@ from decoy._safe_messages import (
 from decoy._safe_slots import name_slot
 from decoy._source_positions import Position
 from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_INPUT, EXIT_OK, EXIT_WARNINGS
+from decoy.cli.gate._messages import counted_warning
 from decoy.cli.gate._place import config_place
 from decoy.cli.gate._problem_text import compile_warning_text, problem_text
 from decoy.cli.gate._validated import compile_plan, run_config_only_checks, validated_dump
@@ -760,14 +761,13 @@ def run_gate(config: Path, source_text: str | None = None) -> GateResult:
 
 
 def gate_exit_code(result: GateResult, fail_on_warning: bool) -> int:
-    """Exit-code precedence (highest first): capacity, any error, blocking warning, ok (the
-    order of `exit_codes.PRECEDENCE` restricted to the codes a gate can return)."""
+    """Highest first: capacity, any error, blocking warning, ok. The memory line is advice."""
     if result.capacity_insufficient:
         # A hard capacity FAIL always exits EXIT_CAPACITY, outranking a co-occurring
         # compile failure (both appear in the report).
         return EXIT_CAPACITY
     if any(f.severity == "error" for f in result.findings):
         return EXIT_INPUT
-    if fail_on_warning and any(f.severity == "warning" for f in result.findings):
+    if fail_on_warning and any(map(counted_warning, result.findings)):
         return EXIT_WARNINGS
     return EXIT_OK
