@@ -263,7 +263,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     elif pre_run or keyed_refusal or verdict:
         hint = None  # the refusal or verdict says it all; a verdict is not a crash
     else:
-        hint = aggregate_fix(getattr(exc, "code", None)) or _VERBOSE_HINT
+        hint = aggregate_fix(exc, getattr(ctx, "config_dict", None)) or _VERBOSE_HINT
 
     # The one code of the envelope: the refusal's, the post-scan reason, the capacity code or
     # the native gate's. Only a valid reason code is promoted; `emit_error` would refuse the rest.
