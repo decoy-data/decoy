@@ -14,7 +14,7 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME
@@ -60,7 +60,7 @@ def _shuffle(tmp_path: Path) -> dict[str, Any]:
     }
 
 
-def _run(tmp_path: Path, command: list[str], *flags: str) -> Any:
+def _run(tmp_path: Path, command: list[str], *flags: str) -> Result:
     config = str(_write(tmp_path, _shuffle(tmp_path)))
     return runner.invoke(app, [*command, config, *flags])
 
@@ -128,7 +128,7 @@ def test_an_input_over_the_limit_is_refused_with_the_engines_text(
     from decoy_engine import reasons
     from decoy_engine.execution._errors import PricedCapacity, fk_capacity_refusal
 
-    def refuse(*_args: Any, **_kwargs: Any) -> None:
+    def refuse(*_args: object, **_kwargs: object) -> None:
         raise fk_capacity_refusal(
             PricedCapacity(9_000, 9_000, 1_000, 1_000, "floor"),
             sequential_reason=reasons.route.CROSS_TABLE_CYCLE,
@@ -152,7 +152,7 @@ def test_the_memory_warning_changes_no_exit_code(
     assert result.stdout.count(SAID) == 1, result.stdout
 
 
-def _hashed(tmp_path: Path, **extra: Any) -> str:
+def _hashed(tmp_path: Path, **extra: object) -> str:
     """A job a run writes chunk by chunk to its target, once it is large enough."""
     pq.write_table(pa.table({"pid": [str(i) for i in range(400)]}), tmp_path / "people.parquet")
     key = {"name": "pid", "strategy": "hash", "namespace": "p", "deterministic": True}
