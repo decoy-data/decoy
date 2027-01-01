@@ -16,6 +16,9 @@ CAPACITY_CHECK = "capacity.out_of_core_fk"
 # A plan the engine cannot compile, found while pricing capacity. Not CAPACITY_CHECK, so the
 # chunked-route downgrade leaves it a FAIL.
 PLAN_UNCOMPILABLE_CHECK = "capacity.plan_uncompilable"
+SOURCE_UNREADABLE_CHECK = "capacity.source_unreadable"
+DECLARED_COLUMNS_CHECK = "source.declared_columns"
+NATIVE_COMPANION_CHECK = "native.companion"
 
 
 def _checked(message: SafeText) -> SafeText:

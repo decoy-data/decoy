@@ -8,7 +8,7 @@ from typing import Any
 from decoy import operands
 from decoy._display import Loc
 from decoy.cli.preflight import _text
-from decoy.cli.preflight._result import _PreflightAccumulator
+from decoy.cli.preflight._result import NATIVE_COMPANION_CHECK, _PreflightAccumulator
 
 
 def _check_source_files(raw: dict[str, Any], base_dir: Path, acc: _PreflightAccumulator) -> None:
@@ -136,12 +136,12 @@ def _check_native(raw: dict[str, Any], acc: _PreflightAccumulator) -> None:
     status = decoy_engine.native_companion_status()
     if status.ok:
         acc.add_pass(
-            name="native.companion",
+            name=NATIVE_COMPANION_CHECK,
             message=_text.native_healthy(_native_gate.sanitize_abi(status.version)),
         )
     elif status.present:
         acc.add_warn(
-            name="native.companion",
+            name=NATIVE_COMPANION_CHECK,
             message=_text.native_unusable(
                 status.reason,
                 status.abi_expected,
@@ -151,6 +151,6 @@ def _check_native(raw: dict[str, Any], acc: _PreflightAccumulator) -> None:
         )
     else:
         acc.add_pass(
-            name="native.companion",
+            name=NATIVE_COMPANION_CHECK,
             message=_text.native_absent(),
         )

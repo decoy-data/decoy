@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from decoy._display import Loc
 from decoy._safe_messages import message_of, name_text, render, text_of
+from decoy.cli.gate._codes import PIPELINE_VALIDATION_ERROR, STATISTICAL_NUMERIC_RANGE_ONLY
 from decoy.cli.gate._layers import GateFinding, _exception_finding_text, schema_findings
 from decoy.cli.gate._place import ConfigPlace
 
@@ -121,7 +122,7 @@ def refused_config_finding(error: BaseException, location: Loc | None = None) ->
 
     what = cast("SafeText", SafeText.const("pipeline validation failed"))
     text = _exception_finding_text(what, error)
-    return GateFinding("config", "error", "pipeline.validation_error", text, location=location)
+    return GateFinding("config", "error", PIPELINE_VALIDATION_ERROR, text, location=location)
 
 
 def shown_notice_names(result: ExecutionResult) -> ExecutionResult:
@@ -235,7 +236,7 @@ def withheld_numeric_warnings(plan: Plan) -> list[GateFinding]:
             GateFinding(
                 "compile",
                 "warning",
-                "statistical_numeric_range_only",
+                STATISTICAL_NUMERIC_RANGE_ONLY,
                 cast(
                     "SafeText",
                     SafeText.const(

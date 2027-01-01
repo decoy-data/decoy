@@ -9,9 +9,10 @@ as an allow-list output encoding (OWASP ASVS V5.3: encode against a known-good s
 
 The engine half is derived from the pinned engine's reason registry on first use (never at
 module import, so `decoy ci` can import the engine with its logging silenced), plus the few
-literal codes it raises outside the registry; the pydantic-core `ErrorType`, CLI-gate and
-evidence-verifier sets are written out. `tests/unit/test_ci_rule_codes.py` re-derives every
-set from source and fails when upstream adds a code none of them holds.
+literal codes it raises outside the registry; the pydantic-core `ErrorType` and evidence-verifier
+sets are written out, and the CLI-gate set is the gate's own (`decoy.cli.gate.gate_finding_codes`).
+`tests/unit/test_ci_rule_codes.py` re-derives every set from source and fails when upstream adds
+a code none of them holds.
 """
 
 from __future__ import annotations
@@ -40,31 +41,6 @@ _TEMPLATED_CODES = frozenset(
         "target.would_overwrite",
         "target.path_invalid",
         "target.parent_unwritable",
-    }
-)
-
-_CLI_GATE_CODES: frozenset[str] = frozenset(
-    {
-        "capacity.out_of_core_fk",
-        "capacity.plan_uncompilable",
-        "capacity.source_unreadable",
-        "cloud_endpoint_unsupported",
-        "compile_error",
-        "compile.needs_profile",
-        "compile_warning",
-        "config.table_name_refused",
-        "config.variable_token",
-        "missing_extra",
-        "source.declared_columns",
-        "native.companion",
-        "pipeline.validation_error",
-        "target_format_suffix_mismatch",
-        "target_format_unknown",
-        "validation_error",
-        "yaml.empty",
-        "yaml.not_mapping",
-        "yaml.not_utf8",
-        "yaml.parse_error",
     }
 )
 
@@ -270,11 +246,12 @@ def validation_codes() -> frozenset[str]:
     """Every code a validation finding's rule_id may carry."""
     # Imported here, not at module load: the layout registry sits in a package that reaches the
     # engine, and `decoy ci` imports this module with the engine's logging still silenced.
+    from decoy.cli.gate import gate_finding_codes
     from decoy.cli.io import GATE_CODES as layout_gate_codes
     from decoy.lang import CODES as lang_codes
 
     return (
-        _CLI_GATE_CODES
+        gate_finding_codes()
         | layout_gate_codes
         | frozenset(lang_codes)
         | _PYDANTIC_ERROR_TYPES

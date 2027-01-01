@@ -1,5 +1,6 @@
 """The pre-run gate shared by `decoy validate`, `decoy ci check` and `decoy run`."""
 
+from decoy.cli.gate._codes import VALIDATION_ERROR, gate_finding_codes
 from decoy.cli.gate._config_rules import (
     composite_columns,
     fk_parents,
@@ -44,6 +45,7 @@ from decoy.cli.gate._validated import compile_plan, run_config_only_checks, vali
 
 __all__ = [
     "ERROR_TEXT_CAP",
+    "VALIDATION_ERROR",
     "GateFinding",
     "GateResult",
     "GateRoute",
@@ -64,6 +66,7 @@ __all__ = [
     "finding_message",
     "fk_parents",
     "gate_exit_code",
+    "gate_finding_codes",
     "layout_findings",
     "model_finding",
     "parse_pipeline_yaml",

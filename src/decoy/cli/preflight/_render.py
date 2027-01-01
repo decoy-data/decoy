@@ -6,7 +6,11 @@ from typing import Any
 
 from rich.text import Text
 
-from decoy.cli.preflight._result import CAPACITY_CHECK, _PreflightAccumulator
+from decoy.cli.preflight._result import (
+    CAPACITY_CHECK,
+    NATIVE_COMPANION_CHECK,
+    _PreflightAccumulator,
+)
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, is_reason_code
 from decoy.ui.theme import code, error, hint, success, warn
 
@@ -29,7 +33,7 @@ def _emit_preflight_result(
 ) -> None:
     """Render the accumulated preflight result."""
     capacity_checks = [c for c in acc.checks if c.name == CAPACITY_CHECK]
-    native_checks = [c for c in acc.checks if c.name in ("native.companion",)]
+    native_checks = [c for c in acc.checks if c.name == NATIVE_COMPANION_CHECK]
 
     if state.mode is OutputMode.json:
         status = "ok" if not acc.has_failures else "fail"
@@ -71,7 +75,7 @@ def _emit_preflight_result(
     # Human-readable: print warnings then failures, then overall result.
     # The print below reads `chk.text`, the message after the safe-text check.
     for chk in acc.checks:
-        if chk.name in (CAPACITY_CHECK, "native.companion"):
+        if chk.name in (CAPACITY_CHECK, NATIVE_COMPANION_CHECK):
             continue  # rendered separately below, at every status (not just warn/fail)
         # markup=False on every message print in this function: a check
         # message is not authored markup. It can carry an install hint like

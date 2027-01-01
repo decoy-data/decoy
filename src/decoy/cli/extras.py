@@ -168,6 +168,8 @@ CLOUD_ENDPOINT_TYPES: frozenset[str] = frozenset(_CLOUD_ENDPOINT_MODULE)
 
 # The finding code the gate gives this refusal.
 CLOUD_ENDPOINT_UNSUPPORTED = "cloud_endpoint_unsupported"
+# The code of a `decoy run` refusal for a model extra that is not installed.
+MISSING_EXTRA = "missing_extra"
 
 
 class UnsupportedCloudEndpointError(SafeMessageError):
@@ -337,7 +339,7 @@ def plan_compile_error_fields(exc: Exception, config: object) -> tuple[str, Safe
     from decoy.cli.gate._plan_text import plan_error_text
 
     if translate_ner_unavailable(exc) is not None:
-        return "missing_extra", ner_missing_text()
+        return MISSING_EXTRA, ner_missing_text()
     return exc.code, plan_error_text(exc, config)  # type: ignore[attr-defined]
 
 

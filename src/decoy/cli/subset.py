@@ -47,7 +47,7 @@ from decoy._safe_messages import (
 )
 from decoy.cli._sources import resolved_source_config
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
-from decoy.cli.gate import config_failure_text
+from decoy.cli.gate import VALIDATION_ERROR, config_failure_text
 from decoy.cli.io import pipeline_argument, prepared_sources, resolve_pipeline
 from decoy.ui.output import (
     OutputMode,
@@ -181,7 +181,7 @@ def subset(
         first = exc.problems[0] if exc.problems else None
         _fail_usage(
             state,
-            code_=first.code if first else "validation_error",
+            code_=first.code if first else VALIDATION_ERROR,
             message=config_failure_text(exc, raw) if first else failure_text(exc),
         )
         raise typer.Exit(code=EXIT_INPUT)
@@ -202,7 +202,7 @@ def subset(
     try:
         prepared_sources(config_dict, base_dir=config_path.parent)
     except PipelineValidationError as exc:
-        _fail_usage(state, code_=exc.code or "validation_error", message=failure_text(exc))
+        _fail_usage(state, code_=exc.code or VALIDATION_ERROR, message=failure_text(exc))
         raise typer.Exit(code=EXIT_INPUT)
 
     from decoy_engine.plan import PlanCompileError, job_seed_for_config

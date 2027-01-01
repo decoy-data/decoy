@@ -34,6 +34,7 @@ from decoy._safe_messages import (
 from decoy._safe_slots import name_slot
 from decoy._source_positions import Position
 from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_INPUT, EXIT_OK, EXIT_WARNINGS
+from decoy.cli.gate._codes import COMPILE_ERROR, COMPILE_NEEDS_PROFILE, COMPILE_WARNING
 from decoy.cli.gate._place import config_place
 from decoy.cli.gate._problem_text import compile_warning_text, problem_text
 from decoy.cli.gate._validated import compile_plan, run_config_only_checks, validated_dump
@@ -481,7 +482,7 @@ def _run_compile_layer(
             GateFinding(
                 "compile",
                 "warning",
-                "compile.needs_profile",
+                COMPILE_NEEDS_PROFILE,
                 cast(
                     "SafeText",
                     SafeText.literal_template(
@@ -536,7 +537,7 @@ def _run_compile_layer(
             GateFinding(
                 "compile",
                 "error",
-                "compile_error",
+                COMPILE_ERROR,
                 _exception_finding_text(
                     cast("SafeText", SafeText.const("compile failed")), unexpected
                 ),
@@ -550,7 +551,7 @@ def _run_compile_layer(
             GateFinding(
                 "compile",
                 "warning",
-                "compile_warning",
+                COMPILE_WARNING,
                 compile_warning_text(),
             )
         )
