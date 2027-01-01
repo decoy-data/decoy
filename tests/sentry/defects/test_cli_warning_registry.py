@@ -12,7 +12,10 @@ Named limit of a syntax walk: an alias such as `w = ctx._cli_warnings; w.append(
 from __future__ import annotations
 
 import ast
+import importlib
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 SRC = ROOT / "src" / "decoy"
@@ -67,3 +70,16 @@ def test_seeded_extend_and_augassign_are_caught() -> None:
 def test_the_owning_method_is_allowed() -> None:
     source = "class C:\n    def add_cli_warning(self, code, message):\n        self._cli_warnings.append({})\n"
     assert violations(source, "cli/run/_context.py") == []
+
+
+def test_the_emptied_cell_warnings_are_built_by_the_shared_entry_point(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    emptied = importlib.import_module("decoy.cli.run._emptied")
+    codes = importlib.import_module("decoy.cli.run._warning_codes")
+    assert {emptied.CELLS_EMPTIED, emptied.SENTINEL_CELLS_EMPTIED} <= codes.CLI_WARNING_CODES
+    entry = {"code": "not_listed", "table": "t", "column": "c", "count": 1}
+    monkeypatch.setattr(emptied, "_reportable", lambda ctx: [entry])
+
+    with pytest.raises(ValueError, match="unknown CLI warning code"):
+        emptied.emptied_warnings(object())
