@@ -9,6 +9,10 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ## [Unreleased]
 
+### Added
+
+- **`as text` in the `.decoy` language.** Write `units as text : passthrough` for a CSV column in which words such as `NA`, `null` and `None` are real values. Without it they are read as empty. It stands for `logical_type: string` with `parse_format: {id: string/exact/v1}`, and `decoy convert` writes it for a YAML column with that pair.
+
 ### Changed
 
 - **A new column made from a changed or removed column needs its own entry (engine 0.28.32).** **Breaking:** a new column that stays in the output, made by a `derive` step (`name = ...` in a `.decoy` file) from a column that Decoy masks or drops, also through another new column, or from a relationship key, needs a rule or `passthrough` (`keep`) of its own. Without it `decoy validate` and `decoy run` refuse the pipeline with `derived_column_needs_entry` and name the table and the column. With `passthrough` the values stay as made, and both commands warn once for each such column (`derived_passthrough_of_hidden`).

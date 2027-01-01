@@ -20,9 +20,9 @@ The converter checks its own work. It compiles the program it wrote and compares
 your YAML as the engine sees it. If they differ it refuses, naming the block that would change,
 rather than write something close.
 
-A `date_format` on a date strategy comes out as `as date("...")`, and a plain integer or decimal
-declaration (`logical_type` with its `parse_format`) as `as integer` or `as decimal(...)`. Any
-other setting stays an option on the strategy.
+A `date_format` on a date strategy comes out as `as date("...")`, and a plain integer, decimal or
+string declaration (`logical_type` with its `parse_format`) as `as integer`, `as decimal(...)` or
+`as text`. Any other setting stays an option on the strategy.
 
 ## Side by side
 
@@ -119,6 +119,17 @@ In the language, `sentinel_to_null` and `error_policy` are arguments of the stra
 age as integer : passthrough(sentinel_to_null: {id: "sentinel/exact/v1", values: ["NA", "n/a"]})
 score as integer : passthrough(error_policy: "null")
 ```
+
+To keep such words as they are, declare the column as text. In YAML:
+
+```yaml
+- name: units
+  strategy: passthrough
+  logical_type: string
+  parse_format: {id: string/exact/v1}
+```
+
+In the language: `units as text : passthrough`. `sentinel_to_null` works with it in the same way.
 
 A column with no `logical_type` reads such words as empty cells, as before. An `as date("...")` clause
 sets the date format and declares no `logical_type`.
