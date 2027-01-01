@@ -42,12 +42,18 @@ def small(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(_LIMIT, lambda: (1024, False))
 
 
-def _shuffle(tmp_path: Path) -> dict[str, Any]:
-    src = _csv(tmp_path / "people.csv", ["pid", "email"], 50)
+def _shuffle(tmp_path: Path, *, parquet: bool = False) -> dict[str, Any]:
+    if parquet:
+        path = tmp_path / "people.parquet"
+        ids = [str(i) for i in range(50)]
+        pq.write_table(pa.table({"pid": ids, "email": ids}), path)
+        source = {"type": "file", "format": "parquet", "path": str(path)}
+    else:
+        source = csv_source(_csv(tmp_path / "people.csv", ["pid", "email"], 50))
     return {
         "version": 2,
         "global_settings": {"seed": 1, "mask_secret_ref": TEST_MASK_SECRET_REF},
-        "sources": {"people": csv_source(src)},
+        "sources": {"people": source},
         "tables": [
             {
                 "name": "people",
@@ -62,7 +68,9 @@ def _shuffle(tmp_path: Path) -> dict[str, Any]:
 
 
 def _run(tmp_path: Path, command: list[str], *flags: str) -> Result:
-    config = str(_write(tmp_path, _shuffle(tmp_path)))
+    """`validate` advises on a Parquet source only, so its jobs get one."""
+    shuffled = _shuffle(tmp_path, parquet=command[0] == "validate")
+    config = str(_write(tmp_path, shuffled))
     return runner.invoke(app, [*command, config, *flags])
 
 
@@ -302,6 +310,58 @@ def test_validate_says_nothing_where_it_would_have_to_read_the_table(
     assert result.exit_code == EXIT_OK, result.output
     assert reads == []
     assert SAID not in result.stdout
+
+
+@pytest.fixture
+def passes(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Every pass that counts the rows of a text source."""
+    seen: list[str] = []
+    for name in (
+        "decoy_engine.profile._lazy_csv.CsvLazySource",
+        "decoy_engine.profile._lazy_fixed_width.FixedWidthLazySource",
+    ):
+        module, _, source = name.rpartition(".")
+        real = getattr(importlib.import_module(module), source)._measure
+
+        def recorded(self: object, real: Any = real, source: str = source) -> object:
+            seen.append(source)
+            return real(self)
+
+        monkeypatch.setattr(f"{name}._measure", recorded)
+    return seen
+
+
+def _text_source(kind: str, tmp_path: Path) -> str:
+    config = _shuffle(tmp_path)
+    if kind == "fixed-width":
+        path = tmp_path / "people.dat"
+        path.write_text("".join(f"{i:04d}a@b.c\n" for i in range(50)), encoding="utf-8")
+        columns = [
+            {"name": "pid", "start": 0, "width": 4},
+            {"name": "email", "start": 4, "width": 5},
+        ]
+        config["sources"]["people"] = {
+            "type": "file",
+            "format": "fixed_width",
+            "path": str(path),
+            "layout": {"columns": columns},
+        }
+    return str(_write(tmp_path, config))
+
+
+@pytest.mark.parametrize("kind", ["csv", "fixed-width"])
+@pytest.mark.parametrize("command", [["validate"], ["validate", "preflight"]])
+def test_validate_counts_no_rows_of_a_text_source(
+    tmp_path: Path, small: None, passes: list[str], kind: str, command: list[str]
+) -> None:
+    config = _text_source(kind, tmp_path)
+    result = runner.invoke(app, [*command, config, "--json"])
+    assert result.exit_code == EXIT_OK, result.output
+    assert passes == []
+    assert SAID not in result.stdout
+    # The plan still counts them, so the spy does see a pass where there is one.
+    assert runner.invoke(app, ["run", config, "--explain-plan"]).exit_code == EXIT_OK
+    assert passes != []
 
 
 # -- validate asks with the run's own options ------------------------------------------------------
