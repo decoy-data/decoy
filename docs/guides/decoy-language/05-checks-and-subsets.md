@@ -57,7 +57,7 @@ A quarantine file can hold original values from the rows that failed. Paths in t
 
 `scan after(regex, integrity: true)` scans the output of the run. A `keep` column that still matches a detector counts as a warning in the `Post-scan` line, and the report file says so. If you mean to keep that column, confirm it in the statement: `scan after(integrity: true, dismissed: [{table: people, column: ssn, detector_id: ssn, source: regex, strategy: passthrough}])`.
 
-A key check that runs out of memory blocks the run: nothing is published, and the run exits 4 with
+A key check that runs out of memory blocks the run: no masked output is published, and the run exits 4 with
 `check_out_of_memory`. With `integrity: true`, the file of set-aside rows is written after the check
 has passed.
 

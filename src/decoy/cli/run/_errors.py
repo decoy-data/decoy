@@ -22,7 +22,7 @@ from decoy.cli.extras import (
     translate_missing_extra,
     translate_ner_unavailable,
 )
-from decoy.cli.gate import PreRunCheckError, capacity_codes
+from decoy.cli.gate import PreRunCheckError, aggregate_fix, capacity_codes
 from decoy.cli.io import (
     OUTPUT_DIR_UNUSABLE,
     LayoutError,
@@ -90,26 +90,6 @@ def config_caused_generation_codes() -> frozenset[str]:
 _CAPACITY_HINT = fallback_text(
     "this job needs more memory than this host has; use a larger tier or reduce the job."
 )
-
-
-def _next_step(exc: BaseException) -> SafeText | None:
-    """The hint of a refusal the engine can only make once it has the values, else None.
-
-    An aggregate over a column it cannot calculate with is judged on the generated values, so
-    `validate` passes the pipeline and the run refuses it."""
-    from decoy_engine import reasons
-    from decoy_engine.safe_output import SafeText
-
-    code = getattr(exc, "code", None)
-    if code == reasons.plan.DERIVED_AGGREGATE_NEEDS_TYPE:
-        return SafeText.const(
-            "give the source column numbers: a number generator such as sequence, or "
-            "`output_type: int` or `decimal(n)`. `min` and `max` also take dates, and `count` "
-            "takes every column."
-        )
-    if code == reasons.plan.DERIVED_AGGREGATE_TOTAL_OUT_OF_RANGE:
-        return SafeText.const("a whole-number sum must fit 64 bits. Give it smaller values to add.")
-    return None
 
 
 _VERBOSE_HINT = fallback_text("rerun with --verbose for the full traceback.")
@@ -283,7 +263,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     elif pre_run or keyed_refusal or verdict:
         hint = None  # the refusal or verdict says it all; a verdict is not a crash
     else:
-        hint = _next_step(exc) or _VERBOSE_HINT
+        hint = aggregate_fix(getattr(exc, "code", None)) or _VERBOSE_HINT
 
     # The one code of the envelope: the refusal's, the post-scan reason, the capacity code or
     # the native gate's. Only a valid reason code is promoted; `emit_error` would refuse the rest.

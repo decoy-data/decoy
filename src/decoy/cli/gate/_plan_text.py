@@ -157,4 +157,29 @@ def _fix(code: object) -> SafeText | None:
                 "file resolve against the config file's folder, not the working directory."
             ),
         )
+    if (fix := aggregate_fix(code)) is not None:
+        return cast("SafeText", SafeText.literal_template(" {fix}", texts={"fix": fix}))
+    return None
+
+
+def aggregate_fix(code: object) -> SafeText | None:
+    """The next step for the two refusals of a `derived_aggregate`, else None. The one text for
+    both ways such a refusal arrives: a plan check in the gate, or the run once it has values."""
+    from decoy_engine import reasons
+    from decoy_engine.safe_output import SafeText
+
+    if code == reasons.plan.DERIVED_AGGREGATE_NEEDS_TYPE:
+        return cast(
+            "SafeText",
+            SafeText.const(
+                "For a masked column, declare it `as integer` or `as decimal` (`logical_type` in "
+                "YAML), for min and max also `as date`. For a generated column, set "
+                "`output_type: int` or `decimal(n)`. `count` takes every column."
+            ),
+        )
+    if code == reasons.plan.DERIVED_AGGREGATE_TOTAL_OUT_OF_RANGE:
+        return cast(
+            "SafeText",
+            SafeText.const("Declare the source column as a decimal, or add up fewer rows."),
+        )
     return None
