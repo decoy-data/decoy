@@ -3,6 +3,7 @@ whole-table run delivers; a job the engine does not admit keeps the whole table.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -50,7 +51,9 @@ def _table() -> pa.Table:
     )
 
 
-def _build(tmp: Path, ops: list[dict[str, Any]], fmt: str, quarantine: bool = False) -> Any:
+def _build(
+    tmp: Path, ops: list[dict[str, Any]], fmt: str, quarantine: bool = False
+) -> Callable[[Path], tuple[Path, list[Path]]]:
     data = tmp / f"in.{fmt}"
     if fmt == "csv":
         pacsv.write_csv(_table(), data)
@@ -96,7 +99,7 @@ def _lane_notes(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
     real = decoy_engine.run_pipeline
     notes: list[Any] = []
 
-    def run(config: Any, sources: Any, **kwargs: Any) -> Any:
+    def run(config: object, sources: object, **kwargs: object) -> object:
         result = real(config, sources, **kwargs)
         notes.append(result.quality_metrics.get("table_ops"))
         return result
@@ -160,7 +163,7 @@ def test_the_plan_says_that_the_run_decides_from_the_data(
 
     real = decoy_engine.explain_pipeline
 
-    def small(config: Any, sources: Any, **kwargs: Any) -> Any:
+    def small(config: object, sources: object, **kwargs: object) -> object:
         kwargs.update(chunk_size_rows=700, auto_chunk_threshold_rows=1)
         return real(config, sources, **kwargs)
 
