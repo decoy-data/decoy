@@ -16,7 +16,6 @@ from decoy.cli.extras import (
 from decoy.cli.gate import shown_notice_names
 from decoy.cli.io import (
     DuckDBSourceError,
-    TargetSink,
     check_target_formats,
     declared_file_path,
     declared_sources,
@@ -43,7 +42,7 @@ from decoy.cli.run._context import (
 from decoy.cli.run._deliver import deliver as _deliver
 from decoy.cli.run._deliver import open_sink
 from decoy.cli.run._outputs import rows_set_aside
-from decoy.cli.run._sink_policy import open_target_sink, record_rows, sink_unused_reason
+from decoy.cli.run._sink_policy import open_target_sink, planning_sink, record_rows
 from decoy.cli.run._vault import _commit_vault
 from decoy.ui import stop_signals
 from decoy.ui.output import OutputMode
@@ -392,7 +391,7 @@ def explain(ctx: RunContext) -> PlanView:
         resolved_source_config(ctx.config_dict, ctx.config.parent),
         ctx.sources,
         base_dir=ctx.config.parent,
-        **({} if sink_unused_reason(ctx) is not None else {"sink": TargetSink.for_planning()}),
+        **({} if (sink := planning_sink(ctx)) is None else {"sink": sink}),
         **pipeline_kwargs(ctx),
     )
 

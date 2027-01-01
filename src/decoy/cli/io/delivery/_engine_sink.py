@@ -77,13 +77,14 @@ class TargetSink:
         self.open_spill_scratch: Callable[[], ScratchArena] = functools.cache(self._open_scratch)
 
     @classmethod
-    def for_planning(cls) -> TargetSink:
+    def for_planning(cls, *, check_keys: bool = False) -> TargetSink:
         """The stand-in `--explain-plan` hands the planner, which reads only the sink's kind.
 
         It needs no delivery, layout, ledger or scratch. Every write and `commit` refuses with a
         fixed text before it looks at its arguments; `abort` does nothing."""
         sink = cls.__new__(cls)
         sink._state = "planning"
+        sink.gate_checks_written_keys = check_keys
         return sink
 
     def _open_scratch(self) -> ScratchArena:

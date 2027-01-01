@@ -19,8 +19,9 @@ import pyarrow.parquet as pq
 import pytest
 import yaml
 
+from decoy.__main__ import app
 from decoy.cli.io import _pointer
-from tests.e2e.delivery_sink._support import latest, run, run_flags, runs
+from tests.e2e.delivery_sink._support import document, latest, run, runner, runs
 from tests.e2e.run_stream._support import SinkSpy, spy_sink
 from tests.e2e.run_stream.test_sink_wiring import FORCE_OFF, posix
 from tests.e2e.synthea._support import NATIVE_ARGS, SMALL, new_project
@@ -74,8 +75,12 @@ def _capture_reports(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
     return found
 
 
+def _envelope(result: Any) -> dict[str, Any]:
+    return json.loads(result.output[result.output.index("{") :])
+
+
 def _folder(result: Any) -> Path:
-    return Path(json.loads(result.output[result.output.index("{") :])["output_dir"])
+    return Path(_envelope(result)["output_dir"])
 
 
 def _contents(folder: Path) -> dict[str, Any]:
@@ -289,16 +294,16 @@ def test_a_linked_run_that_checks_its_output_holds_its_tables(
     assert sorted(_live("strict", yml)) == ["a.csv", "b.csv"]
 
 
-def test_explain_plan_writes_nothing_and_plans_with_the_sink(
+def test_explain_and_validate_write_nothing_and_the_run_takes_the_explained_route(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import decoy_engine
 
-    passed: list[bool] = []
+    asks: list[object] = []
     real = decoy_engine.explain_pipeline
 
     def explain_pipeline(*args: Any, **kwargs: Any) -> Any:
-        passed.append("sink" in kwargs)
+        asks.append(getattr(kwargs.get("sink"), "gate_checks_written_keys", None))
         return real(*args, **kwargs)
 
     monkeypatch.setattr(decoy_engine, "explain_pipeline", explain_pipeline)
@@ -306,8 +311,84 @@ def test_explain_plan_writes_nothing_and_plans_with_the_sink(
     root = yml.parents[2]
     before = sorted(p.relative_to(root) for p in root.rglob("*"))
 
-    result = run_flags(yml, "--explain-plan")
+    explained = run(yml, "--explain-plan", *NATIVE_ARGS)
+
+    assert explained.exit_code == 0, explained.output
+    assert asks == [True], "the planning sink asks for what the run's sink asks for"
+    for command in (["validate", "config"], ["validate", "preflight"]):
+        validated = runner.invoke(app, [*command, str(yml), "--json"])
+        assert validated.exit_code == 0, validated.output
+    assert sorted(p.relative_to(root) for p in root.rglob("*")) == before
+
+    ran = run(yml, *NATIVE_ARGS)
+
+    assert ran.exit_code == 0, ran.output
+    planned = _envelope(explained)["execution_plan"]["route"]
+    assert planned == document(ran)["route"]["execution_mode"] == "out_of_core"
+
+
+# Admission decides the sink and the request together ----------------------------------------------
+
+
+def _wide_parquet(yml: Path) -> None:
+    """The same job over Parquet, its keys `large_string` in and Parquet out."""
+    project = yml.parents[2]
+    keys = pa.array([f"k{i}" for i in range(40)], pa.large_string())
+    pq.write_table(pa.table({"id": keys}), project / "a.parquet")
+    pq.write_table(pa.table({"a_id": keys}), project / "b.parquet")
+    cfg = yaml.safe_load(yml.read_text(encoding="utf-8"))
+    cfg["sources"] = {
+        n: {"type": "file", "format": "parquet", "path": f"../../{n}.parquet"} for n in ("a", "b")
+    }
+    cfg["targets"] = {
+        n: {"type": "file", "format": "parquet", "path": f"{n}.parquet"} for n in ("a", "b")
+    }
+    yml.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+
+
+def test_wide_text_keys_into_parquet_stream_and_deliver_what_the_held_run_does(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held_yml = _linked(tmp_path / "held")
+    _wide_parquet(held_yml)
+    held = _resident(held_yml)
+    assert held.exit_code == 0, held.output
+    yml = _linked(tmp_path / "sink")
+    _wide_parquet(yml)
+    spy = spy_sink(monkeypatch)
+
+    result = run(yml)
 
     assert result.exit_code == 0, result.output
-    assert passed == [True]
-    assert sorted(p.relative_to(root) for p in root.rglob("*")) == before
+    _assert_streamed(spy, yml)
+    written = _contents(_folder(result))
+    assert sorted(written) == ["a.parquet", "b.parquet"]
+    assert written == _contents(_folder(held))
+
+
+def test_a_sample_of_a_linked_job_gets_no_sink_and_the_run_gets_a_checking_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from decoy.cli.io import TargetSink
+
+    asked: list[object] = []
+    real = TargetSink.write_batches
+
+    def write_batches(self: TargetSink, *args: Any, **kwargs: Any) -> None:
+        asked.append(self.gate_checks_written_keys)
+        real(self, *args, **kwargs)
+
+    monkeypatch.setattr(TargetSink, "write_batches", write_batches)
+    yml = _linked(tmp_path)
+    spy = spy_sink(monkeypatch)
+
+    sample = run(yml, "--sample", "10")
+
+    assert sample.exit_code == 0, sample.output
+    assert spy.sink_passed == [False]
+
+    asked.clear()  # the sample's resident tables are staged through the same class
+    full = run(yml)
+
+    assert full.exit_code == 0, full.output
+    assert spy.sink_passed == [False, True] and asked and all(asked)

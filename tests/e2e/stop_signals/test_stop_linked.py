@@ -7,12 +7,14 @@ import signal
 import pytest
 
 # The second table to reach the target sink is the child.
-CHILD_WRITE = {
+BEFORE_CHILD = {
     "target": "decoy.cli.io.delivery._engine_sink:TargetSink.write_batches",
     "when": "before",
     "skip": 1,
     "label": "child",
 }
+# Each table of this job is one CSV chunk; the second one written is the child's, now staged.
+CHILD_STAGED = {"target": "decoy.cli.io._targets:_write_csv", "skip": 1, "label": "child"}
 
 PIPELINE = """version: 2
 global_settings: {mask_secret_ref: 'env:QA_SECRET'}
@@ -37,10 +39,13 @@ def _contents(project) -> dict[str, bytes]:
     return {name: (project.root / name).read_bytes() for name in project.files()}
 
 
+@pytest.mark.parametrize(
+    "point", [BEFORE_CHILD, CHILD_STAGED], ids=["before-child", "child-staged"]
+)
 @pytest.mark.parametrize(("signum", "code"), [(signal.SIGINT, 130), (signal.SIGTERM, 143)])
 @pytest.mark.parametrize("flags", [(), ("--out-dir", "od")], ids=["project", "out-dir"])
 def test_a_stop_at_the_child_write_leaves_the_earlier_output(
-    project, cli, flags, signum, code
+    project, cli, flags, signum, code, point
 ) -> None:
     folder = project.root / "pipelines" / "linked"
     folder.mkdir(parents=True)
@@ -50,7 +55,7 @@ def test_a_stop_at_the_child_write_leaves_the_earlier_output(
     assert first.wait() == 0, first.err
     before = _contents(project)
     (project.root / "data.csv").write_text("a\nchanged-one\n", encoding="utf-8")
-    running = cli(args, [CHILD_WRITE])
+    running = cli(args, [point])
     running.held("child")
 
     running.signal(signum)

@@ -28,6 +28,7 @@ def _ctx(config: dict, **over) -> SimpleNamespace:
     base = {
         "vault_writer": None,
         "chunked": False,
+        "sample": None,
         "post_validation": False,
         "fidelity": False,
         "config_dict": config,
@@ -112,8 +113,9 @@ def test_a_linked_job_the_engine_can_check_passes_the_sink_and_asks() -> None:
         _linked_ctx(pa.float64()),
         _linked_ctx(post_validation=True),
         _linked_ctx(fidelity=True),
+        _linked_ctx(sample=10),
     ],
-    ids=["float_keys", "check_output", "fidelity"],
+    ids=["float_keys", "check_output", "fidelity", "sample"],
 )
 def test_a_linked_job_outside_the_check_keeps_the_sink_out(ctx: SimpleNamespace) -> None:
     assert sink_unused_reason(ctx) == "run.sink_unused.post_scan"
