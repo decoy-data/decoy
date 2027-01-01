@@ -267,7 +267,8 @@ def _check_memory(raw: dict[str, Any], base_dir: Path, acc: _PreflightAccumulato
     from decoy.ui.progress import memory_text
 
     try:
-        if _needs_the_data(raw):
+        # A pipe can be read once, and an idle one never returns: the other checks report it.
+        if _needs_the_data(raw) or _file_sources_missing_on_disk(raw, base_dir):
             return
         lazy = lazy_sources(raw, base_dir)
         if not lazy or set(lazy) != set(declared_sources(raw)):
