@@ -12,6 +12,14 @@ from dataclasses import dataclass
 
 from decoy.cli import gen
 
+# Which declared column types `--chunked` takes, in `decoy explain chunked`.
+_TYPED = (
+    "A column declared as string, integer or date (`logical_type`) streams, also with\n"
+    "`error_policy` fail or null. A bad value late in the file stops the run and\n"
+    "nothing is written. A decimal or currency type, `error_policy: quarantine` and\n"
+    "`output_format` need the whole table: run those without --chunked.\n\n"
+)
+
 
 @dataclass(frozen=True)
 class Topic:
@@ -315,8 +323,7 @@ def build_topics(transforms_body: Callable[[], str]) -> dict[str, Topic]:
                 "differ with --chunk-size.\n"
                 "--chunked can run compiled kernels when the decoy-engine-native companion is\n"
                 "installed, on the thread count --threads or the resource settings give. The Route line says `chunked (native)`,\n"
-                "`chunked (python)` or `chunked (mixed)`; see decoy explain\n"
-                "native.\n\n"
+                "`chunked (python)` or `chunked (mixed)`; see decoy explain\nnative.\n\n"
                 "Strategies that qualify are ones whose output does not depend on the rest of\n"
                 "the column, for example hash, fpe, redact, truncate, text_redact, date_shift\n"
                 "and bucketize. Deterministic faker columns qualify and need no pool_size.\n"
@@ -329,11 +336,8 @@ def build_topics(transforms_body: Callable[[], str]) -> dict[str, Topic]:
                 "form, and the columns its predicate reads must hold text or null in\n"
                 "every chunk. Anything that needs\n"
                 "the whole column (e.g. shuffle) is rejected with a usage error.\n\n"
-                "A column declared as string, integer or date (`logical_type`) streams, also with\n"
-                "`error_policy` fail or null. A bad value late in the file stops the run and\n"
-                "nothing is written. A decimal or currency type, `error_policy: quarantine` and\n"
-                "`output_format` need the whole table: run those without --chunked.\n\n"
-                "If the engine cannot stream a config, the run exits 1 and says why. --explain-plan\n"
+                + _TYPED
+                + "If the engine cannot stream a config, the run exits 1 and says why. --explain-plan\n"
                 "with --chunked prints the plan and stops. Sources and targets use their declared\n"
                 "format, each on its own: csv, parquet and fixed_width sources stream. Targets\n"
                 "are csv or parquet: a fixed_width target, and a CSV target inside a zip or tar archive, are\n"
