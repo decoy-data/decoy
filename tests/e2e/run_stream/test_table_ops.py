@@ -4,7 +4,6 @@ whole-table run delivers; a job the engine does not admit keeps the whole table.
 from __future__ import annotations
 
 import json
-import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -218,7 +217,7 @@ def test_a_source_cut_short_after_the_first_read_leaves_the_target_as_it_was(
         made = real(*args, **kwargs)
         other = tmp_path / "cut.parquet"
         other.write_bytes(source.read_bytes()[: source.stat().st_size // 2])
-        os.replace(other, source)
+        other.replace(source)
         return made
 
     monkeypatch.setattr(_table_ops_route, "prepass_table_ops", then_cut)
