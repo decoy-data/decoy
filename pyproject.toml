@@ -159,12 +159,12 @@ dependencies = [
     # profile has 71 pins. The engine certifies that set as fingerprint e5f853ce.
     #
     # 0.28.22 changes no locked version. It raises the engine's DuckDB floor to 1.5.0,
-    # which the duckdb range below repeats. 0.28.24 to 0.28.33 change no dependency.
+    # which the duckdb range below repeats. 0.28.24 to 0.28.35 change no dependency.
     #
     # Hard-pinned to one engine release. The platform is parked and stays on
     # 0.18.0, so the two pins differ for now. The engine is not on PyPI, so CI
-    # and the smoke docs install the `v0.28.33` git tag.
-    "decoy-engine==0.28.33",
+    # and the smoke docs install the `v0.28.35` git tag.
+    "decoy-engine==0.28.35",
     # Pin the typer minor: `typer utils docs` metavar rendering differs across
     # typer minors (0.26.x emits `TEXT`/`FILE`; 0.27.x emits `<str>`/`<file>`),
     # and docs/cli-reference.md is committed and checked by the test_cli_surface
