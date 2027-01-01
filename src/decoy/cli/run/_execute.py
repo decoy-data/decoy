@@ -51,6 +51,8 @@ from decoy.ui.progress import memory_sentence
 from decoy.ui.theme import warn
 
 if TYPE_CHECKING:
+    from decoy_engine import ExecutionResult
+
     from decoy.cli.io import PreparedDeclaredSources
 
 
@@ -486,7 +488,7 @@ def execute(ctx: RunContext) -> None:
     _deliver(ctx)
 
 
-def _keep_warnings(ctx: RunContext, result: Any) -> Any:
+def _keep_warnings(ctx: RunContext, result: "ExecutionResult") -> "tuple[Any, ...]":
     """The engine's warnings of `result`. A run that sent the memory notice also records it as a
     warning of the run, so `--json`, the run result and the run card carry it once."""
     memory = result.quality_metrics.get("memory_notice")

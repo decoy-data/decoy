@@ -60,6 +60,7 @@ from decoy.cli.gate import (
 )
 from decoy.cli.io import pipeline_argument, resolve_pipeline
 from decoy.cli.lang import dismissal_text
+from decoy.cli.preflight._capacity import with_memory_finding
 from decoy.ui.output import (
     OutputMode,
     OutputState,
@@ -364,7 +365,7 @@ def _gate(
     config_str = str(config)
 
     try:
-        result = run_gate(config_path)
+        result = with_memory_finding(run_gate(config_path), config_path)
     except OSError as exc:
         emit_error(state, "validate", **config_refusal(exc))
         raise typer.Exit(code=exit_code_for(exc))
