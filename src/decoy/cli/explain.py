@@ -19,7 +19,7 @@ from rich.panel import Panel
 from rich.text import Text
 
 from decoy import operands
-from decoy._safe_messages import name_text
+from decoy._safe_messages import name_text, render
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.topics import Topic as _Topic
 from decoy.cli.topics import build_topics
@@ -98,8 +98,50 @@ def _find_topic(topic: str) -> _Topic | None:
         return _TOPICS[topic]
     # Imported here: the engine stays unloaded until a command needs it.
     from decoy_engine.reasons.decoy import DELIVERY_POINTER_MOVED
+    from decoy_engine.reasons.route import PROTECTED_QUARANTINE_UNAVAILABLE
 
-    return _TOPICS["overlapping-runs"] if topic == DELIVERY_POINTER_MOVED else None
+    if topic == DELIVERY_POINTER_MOVED:
+        return _TOPICS["overlapping-runs"]
+    if topic == PROTECTED_QUARANTINE_UNAVAILABLE:
+        return _no_row_store_topic(topic)
+    return _code_topic(topic)
+
+
+def _no_row_store_topic(code: str) -> _Topic:
+    return _Topic(
+        name=code,
+        summary="Rows whose value does not fit a declared type cannot be set aside yet.",
+        body=(
+            "A column with a `logical_type` says what to do with a value that does not fit it:\n\n"
+            "  error_policy: fail     stops the run and writes nothing (the default)\n"
+            '  error_policy: "null"   writes an empty cell in its place, and the run says how many\n\n'
+            "`error_policy: quarantine`, which would set the row aside, is not available yet.\n\n"
+            "The `quarantine:` block of a pipeline is something else, and it works: it sets aside\n"
+            "rows that fail a check or a masking rule."
+        ),
+    )
+
+
+def _code_topic(code: str) -> _Topic | None:
+    """The engine's one-line summary of a registered code, as a topic. One line for each namespace
+    that registers the code. The name and the text come from the registry, never from the input."""
+    from decoy_engine import reasons
+    from decoy_engine.safe_output import safe_reason_summary
+
+    from decoy.cli.run._next_steps import step_for
+
+    specs = reasons.lookup(code)
+    lines = [
+        render(summary)
+        for spec in specs
+        if (summary := safe_reason_summary(spec.namespace, spec.code)) is not None
+    ]
+    if not lines:
+        return None
+    name = str(specs[0].code)
+    step = step_for(name)
+    body = "\n".join(lines) if step is None else "\n".join([*lines, "", render(step)])
+    return _Topic(name=name, summary=lines[0], body=body)
 
 
 def topic_names() -> list[str]:

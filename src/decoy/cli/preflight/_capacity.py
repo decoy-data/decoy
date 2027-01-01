@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 
 from decoy._safe_messages import SafeMessageError
-from decoy.cli.gate import GateFinding, GateResult, capacity_codes, source_file_refusal
+from decoy.cli.gate import GateFinding, GateResult, capacity_codes, source_line
 from decoy.cli.gate._place import config_place
 from decoy.cli.preflight import _text
 from decoy.cli.preflight._result import (
@@ -190,7 +190,7 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
         return
     except PipelineValidationError as exc:
         # The engine's one declared-column check, with the code `decoy run` gives.
-        line = source_file_refusal(exc, exc.table or _refused_source(raw))
+        line = source_line(exc, raw, config_path.parent, _refused_source(raw))
         if line is None:
             raise
         acc.add_fail(

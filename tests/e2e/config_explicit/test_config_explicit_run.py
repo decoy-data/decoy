@@ -215,6 +215,8 @@ def test_undeclared_fails_before_any_row_read_cli(
     result = runner.invoke(app, args)
     assert result.exit_code == 1
     _assert_refused(result.output, code, tmp_path, spies)
+    # For a column with no rule `decoy run` also says what to do.
+    assert case != "column" or "column 3 of 3 in the source file has no rule" in result.output
 
 
 @pytest.mark.parametrize("case", sorted(CASES))
@@ -359,6 +361,7 @@ def test_unparseable_config_keeps_the_gate_error_on_duckdb(
     result = runner.invoke(app, ["run", str(config), "--duckdb-source", f"people={db}", "--json"])
     assert result.exit_code == 1
     assert "undeclared_column" not in result.output
+    assert "has no rule" not in result.output
     # Config validity first (r12.1): no describe, no acquisition, no temp dir for it.
     assert spies.untouched()
     envelope = _envelope(result.output)
@@ -386,6 +389,7 @@ def test_a_compile_invalid_config_refuses_before_any_duckdb_access(
         for m in envelope["messages"]
     )
     assert "undeclared_column" not in result.output
+    assert "has no rule" not in result.output
 
 
 def test_the_static_gate_does_no_source_io_on_placeholder_sources(
@@ -530,6 +534,7 @@ def test_headerless_file_declared_headered_refuses_without_echoing_a_value(
         result = runner.invoke(app, args)
         assert result.exit_code == 1
         assert "source_file.undeclared_column" in result.output
+        assert "column 1 of 3 in the source file has no rule" in result.output
         assert not any(n in result.output for n in names)
     assert not (tmp_path / "out.csv").exists()
 

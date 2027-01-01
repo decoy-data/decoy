@@ -224,7 +224,14 @@ def test_headerless_misfit_fails_closed(
     # The gate's refusal names the source; the engine's text is replaced by the registry summary.
     # A quote left open past the gate's window gives the summary of its code, with no source.
     shown = "The source file has a quoted field" if reaches_engine else "source people "
-    assert f"error: {code}: {shown}" in " ".join(result.output.split()), result.output
+    expected = f"error: {code}: {shown}"
+    if code == "source_file.column_count_mismatch":
+        expected = (
+            "error: Table 'people': a row in the source file has a different number of cells "
+            "than the file has columns. Look for a missing delimiter, or for a delimiter inside "
+            f"a value that has no quotes around it. [{code}]"
+        )
+    assert expected in " ".join(result.output.split()), result.output
     assert not (tmp_path / "out.csv").exists()
     assert reached == ([1] if reaches_engine else [])
     for leaked in ("zz_marker_a", "zz_marker_b", "Alice", "secret_name_file", str(tmp_path)):

@@ -86,7 +86,8 @@ ROWS = [
     Row(
         "run-missing-column",
         lambda p: _missing_column(p, "run", "--no-native"),
-        "undeclared column",
+        "has no rule, and the job names 'ghost', which the file does not have. Check the "
+        "spelling of 'ghost'. [source_file.undeclared_column]",
     ),
     # Today's text is the code and the exception class only; the row pins the code.
     Row("subset-missing-column", _subset_ghost, "subset_unexpected_failure"),

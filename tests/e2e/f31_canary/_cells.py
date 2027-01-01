@@ -98,7 +98,8 @@ CAST_CODE = "RowErrorsFailedError"  # the run error text names the exception typ
 # A run's cast refusal. The JSON `reason.code` is the registry code; the human line carries only
 # the registry summary of that code (typed text since F31 AC1b), so each mode pins its own.
 RUN_CAST_CODE = "row_errors_failed"
-RUN_CAST_HUMAN = "Row-level strategy errors failed the run."
+# The human line names the column and the strategy; "holds" and "hold" share this end.
+RUN_CAST_HUMAN = "a value that `date_shift` cannot use."
 
 
 def _cast(p: Path, *flags: str, exit: int = 3) -> Scenario:

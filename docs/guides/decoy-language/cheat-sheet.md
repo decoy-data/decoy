@@ -185,9 +185,6 @@ quarantine("out/quarantine.jsonl", triggers: [validation_fail])
 baseline("scans/baseline.json", on_drift: warn)
 delivery(strict)
 namespace customer_ids for customers.customer_id, orders.customer_id
-options {
-  protected_quarantine: {schema_version: 1, access_policy: "ops", retention_seconds: 3600, max_rows: 1000, max_bytes: 1000000, required_protection: encrypted}
-}
 mask customers from csv("c.csv", header: true) to csv("out/c.csv") { customer_id : hash in customer_ids keep email }
 mask orders from csv("o.csv", header: true) to csv("out/o.csv") { customer_id <- customers.customer_id orphans preserve keep total, status, closed_at }
 mask vips from csv("v.csv", header: true) to csv("out/v.csv") { customer_id : hash in customer_ids }

@@ -229,10 +229,6 @@ pipeline {
     customer_id <- customers.customer_id orphans preserve
     keep total, status, closed_at
   }
-
-  options {
-    protected_quarantine: {schema_version: 1, access_policy: "ops", retention_seconds: 3600, max_rows: 1000, max_bytes: 1000000, required_protection: encrypted}
-  }
 }
 ```
 

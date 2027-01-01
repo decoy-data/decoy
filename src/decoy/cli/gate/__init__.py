@@ -7,11 +7,15 @@ from decoy.cli.gate._config_rules import (
     shown_notice_names,
     unknown_strategy_findings,
 )
+from decoy.cli.gate._early_schema import (
+    early_schema_findings,
+    quarantine_findings,
+    refuse_unavailable_settings,
+)
 from decoy.cli.gate._layers import (
     GateFinding,
     GateResult,
     GateRoute,
-    early_schema_findings,
     gate_exit_code,
     layout_findings,
     parse_pipeline_yaml,
@@ -40,6 +44,7 @@ from decoy.cli.gate._run import (
     check_static_before_acquire,
 )
 from decoy.cli.gate._source_refusal import declared_columns_refused, source_file_refusal
+from decoy.cli.gate._source_text import source_line
 from decoy.cli.gate._validated import compile_plan, run_config_only_checks, validated_dump
 
 __all__ = [
@@ -70,6 +75,8 @@ __all__ = [
     "model_finding",
     "parse_pipeline_yaml",
     "problem_text",
+    "quarantine_findings",
+    "refuse_unavailable_settings",
     "registered_strategies",
     "run_config_gate",
     "run_config_only_checks",
@@ -79,6 +86,7 @@ __all__ = [
     "schema_refusal_text",
     "shown_notice_names",
     "source_file_refusal",
+    "source_line",
     "unknown_strategy_findings",
     "validated_dump",
 ]
