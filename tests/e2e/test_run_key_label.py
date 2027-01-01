@@ -100,7 +100,8 @@ class TestTopLevelYamlKeyLabelIsRejected:
         # for the refusal and the place, never the engine's prose (it can quote a value).
         assert result.exit_code != 0
         assert "key_label" in result.output
-        assert "the config has an error at this place" in result.output.lower()
+        assert "[extra_forbidden]" in result.output
+        assert "Unknown key `key_label` at the top level." in result.output
         assert not (tmp_path / "employees.csv").exists()
 
     def test_top_level_key_label_error_does_not_claim_yaml_support(self, tmp_path: Path) -> None:

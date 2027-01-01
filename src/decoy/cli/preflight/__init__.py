@@ -65,7 +65,12 @@ from decoy.cli.gate import capacity_codes as capacity_codes
 from decoy.cli.io import pipeline_argument, resolve_pipeline
 from decoy.cli.preflight import _text
 from decoy.cli.preflight._capacity import _check_capacity, _check_memory
-from decoy.cli.preflight._checks import _check_native, _check_source_files, _check_target_overwrite
+from decoy.cli.preflight._checks import (
+    _check_native,
+    _check_source_files,
+    _check_target_overwrite,
+    _refused_by_policy,
+)
 from decoy.cli.preflight._render import _emit_preflight_result
 from decoy.cli.preflight._result import CAPACITY_CHECK as CAPACITY_CHECK
 from decoy.cli.preflight._result import PLAN_UNCOMPILABLE_CHECK as PLAN_UNCOMPILABLE_CHECK
@@ -205,6 +210,10 @@ def preflight(
 
     acc.add_pass(name="yaml.syntax", message=_text.yaml_valid())
 
+    if _refused_by_policy(raw, acc):
+        _emit_preflight_result(state, acc, config_str, fail_on_warning)
+        raise typer.Exit(code=EXIT_INPUT)
+
     # -- Step 2: Schema validation --------------------------------------------
     try:
         validated = validated_dump(raw)
@@ -233,9 +242,7 @@ def preflight(
         run_config_only_checks(raw, base_dir=config_path.parent, validated=validated)
         acc.add_pass(name="config.plan_checks", message=_text.plan_checks_passed())
     except PlanCompileError as exc:
-        # Rewrite ner_spacy_not_installed to decoy-cli's own [ner] extra;
-        # see plan_compile_error_fields's docstring for why every
-        # PlanCompileError display site goes through it.
+        # `ner_spacy_not_installed` names decoy-cli's own extra.
         from decoy.cli.extras import plan_compile_error_fields
 
         code, message = plan_compile_error_fields(exc, raw)
@@ -267,10 +274,7 @@ def preflight(
     # -- Emit and exit --------------------------------------------------------
     _emit_preflight_result(state, acc, config_str, fail_on_warning)
 
-    # T7: INSUFFICIENT capacity exits EXIT_CAPACITY, checked BEFORE the
-    # generic has_failures path so it is never masked as a plain EXIT_INPUT
-    # config problem -- a distinct, machine-detectable "needs more memory"
-    # result up front, before a run starts.
+    # An INSUFFICIENT capacity verdict keeps its own exit, ahead of the generic failures.
     if acc.capacity_insufficient:
         raise typer.Exit(code=EXIT_CAPACITY)
     if acc.has_failures:

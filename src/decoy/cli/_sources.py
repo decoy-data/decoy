@@ -42,7 +42,12 @@ def resolve_path(raw_path: str, base_dir: Path) -> Path:
     from decoy_engine.fileaccess import config_relative
 
     joined = config_relative(raw_path, base_dir)
-    return Path(joined) if Path(raw_path).is_absolute() else Path(joined).resolve()
+    if Path(raw_path).is_absolute():
+        return Path(joined)
+    try:
+        return Path(joined).resolve()
+    except RuntimeError:  # a link that points to itself: it names no file, and the check says so
+        return Path(joined)
 
 
 def resolved_source_config(config_dict: dict[str, Any], base_dir: Path) -> dict[str, Any]:

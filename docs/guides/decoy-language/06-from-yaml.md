@@ -102,9 +102,10 @@ pipeline {
 
 In a CSV column with a `logical_type`, only an empty field is empty. A word such as `NA`, `n/a` or
 `null` is text. A text column keeps or masks it. A number, date or currency column follows
-`error_policy`: `fail` (the default) stops the run, `null` empties the cell and counts it,
-`quarantine` stores the row. The run says how many cells `null` emptied in each column, as the
-warning `cells_emptied`. To read some words as empty cells, list them:
+`error_policy`: `fail` (the default) stops the run, and `null` empties the cell and counts it.
+Setting such rows aside (`error_policy: quarantine`) is not available yet. The run says how many
+cells `null` emptied in each column, as the warning `cells_emptied`. To read some words as empty
+cells, list them:
 
 ```yaml
 - name: age
@@ -148,7 +149,7 @@ run has the same values and row counts as without `--chunked`.
 - With `fail`, a bad value stops the run and nothing is written, also when it is late in the file.
 - With `null`, the cell becomes empty, is counted, and the run goes on.
 
-A `decimal` or `currency` type, `error_policy: quarantine` and `output_format` need the whole
+A `decimal` or `currency` type and `output_format` need the whole
 table. `--chunked` refuses them with `streaming_unavailable`, so run such a file without it.
 
 ## Options of a column group
