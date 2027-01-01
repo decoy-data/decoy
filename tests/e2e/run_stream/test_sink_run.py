@@ -27,7 +27,6 @@ from tests.e2e.run_stream.test_sink_wiring import (
     _fixture_run,
     _invoke,
     _project,
-    _visible,
     posix,
 )
 from tests.keyed_secret import secret_env
@@ -41,7 +40,7 @@ def _secret(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv(var, value)
 
 
-# AT-S1e: a relationship job keeps the sink off, and the arm is what keeps it clean -------------
+# The linked job of the delivery suites -------------------------------------------------------
 
 
 def _fk_project(tmp_path: Path, *, text_keys: bool) -> Path:
@@ -59,67 +58,6 @@ def _fk_project(tmp_path: Path, *, text_keys: bool) -> Path:
     yml = root / "pipelines" / "orders" / "pipeline.yaml"
     yml.write_text(yaml.safe_dump(cfg), encoding="utf-8")
     return yml
-
-
-def test_at_s1e_a_relationship_run_passes_no_sink_and_delivers(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    yml = _fk_project(tmp_path, text_keys=True)
-    spy = spy_sink(monkeypatch)
-    result = run(yml)
-    assert result.exit_code == 0, result.output
-    assert spy.sink_passed == [False], "the gate applies, so run_pipeline got no sink"
-    root = yml.parents[2]
-    (folder,) = runs(root)
-    assert sorted(p.name for p in folder.glob("*.csv")) == ["a.csv", "b.csv"]
-    assert latest(root) == folder.name
-
-
-def test_at_s1e_the_sink_on_the_same_job_is_withheld_by_the_post_scan_gate(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Cell (2) is the arm's mutation: with the sink forced on, no report comes back."""
-    yml = _fk_project(tmp_path, text_keys=True)
-    root = yml.parents[2]
-    assert run(yml).exit_code == 0
-    before = (runs(root), latest(root), _visible("strict", yml))
-    spy = spy_sink(monkeypatch)
-    with mock.patch(FORCE_OFF, return_value=None):
-        result = run(yml)
-    assert sorted(spy.streamed) == ["a", "b"] and spy.outputs == [[]]
-    assert result.exit_code == 4, result.output
-    assert latest(root) == before[1] and _visible("strict", yml) == before[2]
-
-
-def test_at_s1e_an_orphan_in_the_masked_output_is_withheld(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    import pyarrow as pa
-    from decoy_engine.execution.pipeline.post_scan import _gate
-
-    yml = _fk_project(tmp_path, text_keys=False)
-    root = yml.parents[2]
-    assert run(yml).exit_code == 0
-    before = (runs(root), latest(root))
-    real = _gate.PostScanGate.run_resident
-    fired: list[int] = []
-
-    def break_child_keys(
-        self: _gate.PostScanGate, outputs: dict, *args: object, **kwargs: object
-    ) -> None:
-        child = outputs["b"]
-        at = child.schema.get_field_index("a_id")
-        field = child.schema.field("a_id")
-        broken = child.set_column(at, field, pa.array(["no-parent"] * child.num_rows, field.type))
-        fired.append(1)
-        real(self, {**outputs, "b": broken}, *args, **kwargs)
-
-    monkeypatch.setattr(_gate.PostScanGate, "run_resident", break_child_keys)
-    spy = spy_sink(monkeypatch)
-    result = run(yml)
-    assert fired and spy.sink_passed == [False]
-    assert result.exit_code == 4, result.output
-    assert (runs(root), latest(root)) == before
 
 
 # AT-S1h: an empty CSV source -------------------------------------------------------------------

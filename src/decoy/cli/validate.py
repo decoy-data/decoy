@@ -53,13 +53,16 @@ from decoy.cli.exit_codes import EXIT_OK, exit_code_for
 from decoy.cli.gate import (
     GateFinding,
     GateResult,
+    counted_warning,
     finding_message,
     gate_exit_code,
+    is_advice,
     run_config_gate,
     run_gate,
 )
 from decoy.cli.io import pipeline_argument, resolve_pipeline
 from decoy.cli.lang import dismissal_text
+from decoy.cli.preflight._capacity import with_memory_finding
 from decoy.ui.output import (
     OutputMode,
     OutputState,
@@ -214,7 +217,7 @@ def validation_body(
     """
     if any(f.severity == "error" for f in findings):
         status = "error"
-    elif fail_on_warning and any(f.severity == "warning" for f in findings):
+    elif fail_on_warning and any(map(counted_warning, findings)):
         status = "warn"
     else:
         status = "ok"
@@ -234,7 +237,7 @@ def _quiet_refusal(
     refusing = ("error", "warning") if fail_on_warning else ("error",)
     for severity in refusing:
         for found in findings:
-            if found.severity == severity:
+            if found.severity == severity and not is_advice(found.code):
                 code = found.code if is_reason_code(found.code) else None
                 emit_error(state, command, found.message, code=code)
                 return
@@ -364,7 +367,7 @@ def _gate(
     config_str = str(config)
 
     try:
-        result = run_gate(config_path)
+        result = with_memory_finding(run_gate(config_path), config_path)
     except OSError as exc:
         emit_error(state, "validate", **config_refusal(exc))
         raise typer.Exit(code=exit_code_for(exc))
@@ -420,7 +423,7 @@ def _emit_gate(
     capacity/native_companion blocks, just the flat `messages` list.
     """
     has_error = any(f.severity == "error" for f in findings)
-    has_warning = any(f.severity == "warning" for f in findings)
+    has_warning = any(map(counted_warning, findings))
 
     if state.mode is OutputMode.json:
         member: dict[str, Any] = {}

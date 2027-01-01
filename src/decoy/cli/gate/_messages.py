@@ -54,3 +54,18 @@ def finding_entry(
 def finding_message(f: GateFinding, *, config_only: bool = False) -> dict[str, Any]:
     """One `messages[]` entry of a `validate --json` document: `finding_entry` as written."""
     return rendered_context(finding_entry(f, config_only=config_only))
+
+
+# The memory line of `validate` is advice.
+ADVICE_CODE = "capacity.memory"
+
+
+def is_advice(code: str) -> bool:
+    """Whether a warning under this code is advice only: listed, and counted by nothing that
+    can refuse a job (exit code, status, summary, the `--quiet` line)."""
+    return code == ADVICE_CODE
+
+
+def counted_warning(finding: "GateFinding") -> bool:
+    """Whether a gate finding is a warning that `--fail-on-warning` and the summary count."""
+    return finding.severity == "warning" and not is_advice(finding.code)

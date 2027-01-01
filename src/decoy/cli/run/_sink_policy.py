@@ -45,16 +45,20 @@ def sink_unused_reason(ctx: RunContext) -> str | None:
     from decoy_engine.config import post_scan_gate_applies
 
     config = ctx.config_dict
+    checked = _keys_checked(ctx)
     if ctx.vault_writer is not None:
         return VAULT
-    # With a sink the engine writes no post-scan report, so the gate would withhold a clean run.
-    if post_scan_gate_applies(config) and not ctx.chunked:
+    # With a sink the engine reads nothing back, so the post-scan gate would withhold a clean
+    # run, except for a linked job whose keys it can check as they are written.
+    if post_scan_gate_applies(config) and not ctx.chunked and not checked:
         return POST_SCAN
     if any(i.code == _STREAMING_UNSUPPORTED for i in target_format_issues(config, chunked=True)):
         return TARGET_FORMAT
     # `--chunked` writes each chunk's own type, as it always did, so the large-text rule (which
     # keeps a plain sink run's schema equal to its no-sink twin) has nothing to protect there.
-    if not ctx.chunked and _large_text_parquet(ctx):
+    # Nor has it for a checked linked job: its only `large_string` columns are hashed ones, which
+    # are written as `string` either way.
+    if not ctx.chunked and not checked and _large_text_parquet(ctx):
         return LARGE_TEXT
     targets = config.get("targets")
     if isinstance(targets, dict) and any(
@@ -62,6 +66,31 @@ def sink_unused_reason(ctx: RunContext) -> str | None:
     ):
         return CLOUD
     return None
+
+
+def _keys_checked(ctx: RunContext) -> bool:
+    """Whether this run writes linked tables to the sink and has their keys checked there.
+
+    The one admission: the sink decision, the run's request and the plan's request all read it.
+    `--chunked` streams linked tables unchecked, and a `--sample` preview holds its tables."""
+    if ctx.chunked or ctx.sample is not None:
+        return False
+    from decoy_engine.config import written_keys_admitted
+
+    return written_keys_admitted(
+        ctx.config_dict,
+        ctx.sources,
+        post_validation=ctx.post_validation,
+        fidelity_report=ctx.fidelity,
+    )
+
+
+def planning_sink(ctx: RunContext) -> TargetSink | None:
+    """The stand-in a planner gets exactly when the run would pass its sink, asking for the same
+    key check the run's sink would."""
+    if sink_unused_reason(ctx) is not None:
+        return None
+    return TargetSink.for_planning(check_keys=_keys_checked(ctx))
 
 
 def _large_text_parquet(ctx: RunContext) -> bool:
@@ -103,7 +132,13 @@ def open_target_sink(ctx: RunContext) -> TargetSink | None:
         note_cleanup(ctx)  # the spill arena could not be removed: the one cleanup warning
 
     ctx._target_sink = TargetSink(
-        ctx._sink, ctx.config_dict, ctx.layout, ctx._published, retained, chunked=ctx.chunked
+        ctx._sink,
+        ctx.config_dict,
+        ctx.layout,
+        ctx._published,
+        retained,
+        chunked=ctx.chunked,
+        check_keys=_keys_checked(ctx),
     )
     return ctx._target_sink
 

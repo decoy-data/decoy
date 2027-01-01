@@ -45,8 +45,12 @@ _STDERR_LINE = re.compile(
 )
 _HEX12 = re.compile(r"\b[0-9a-f]{12}\b")
 _BOX = re.compile(r"[\u2500-\u257f]")
-# The machine's own memory in the memory line. The job's need beside it stays as recorded.
-_HOST_MEMORY = re.compile(r"(this computer has|this container allows) \d+\.\d GB")
+# The machine's own memory in the memory line. The job's need beside it stays as recorded. Only the
+# whole assessment line matches, so another sentence with the same words is recorded as written.
+_MEMORY_LINE = re.compile(
+    r"(Memory: this job may need about \d+\.\d GB and this (?:computer has|container allows)) "
+    r"\d+\.\d( GB\.)"
+)
 _VERSION_TEXT = re.compile(
     r"(\b(?:engine|cli|registry|producer)_version\b['\"]?:?\s*['\"]?)[\w.+\-]+"
 )
@@ -169,7 +173,6 @@ def _scrub_text(text: str, root: Path) -> str:
         text = text.replace(spelling, T_ROOT)
     text = _UUID.sub(T_ID, text)
     text = _ISO.sub(T_TIME, text)
-    text = _HOST_MEMORY.sub(r"\1 <ram> GB", text)
     return _SECONDS.sub(T_SECONDS, text)
 
 
@@ -224,6 +227,8 @@ def human_text(text: str, root: Path) -> list[str]:
     lines = []
     for raw in _scrub_text(text, root).splitlines():
         line = " ".join(_BOX.sub(" ", raw).split())
+        if found := _MEMORY_LINE.fullmatch(line):
+            line = f"{found[1]} <ram>{found[2]}"
         if line:
             lines.append(_HEX12.sub(T_ID, line))
     return lines
