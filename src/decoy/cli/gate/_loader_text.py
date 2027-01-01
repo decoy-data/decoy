@@ -8,18 +8,17 @@ prints it, and only at a place whose keys the schema lists.
 
 from __future__ import annotations
 
-import re
 from difflib import get_close_matches
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, cast
 
-from decoy._display import is_plain
+from decoy._display import Loc, is_plain
 from decoy._safe_slots import count_slot, name_refused, name_slot, token_slot
+from decoy.cli.gate._place import config_place
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
 
-_PART = re.compile(r"\[(\d+)\]|([^.\[\]]+)")
 _KINDS = ("array", "object", "string", "integer", "number", "boolean")
 
 
@@ -28,9 +27,8 @@ def loader_text(code: str, location: str, config: object) -> "SafeText | None":
     from decoy_engine import reasons
     from decoy_engine.safe_output import SafeText
 
-    parts: list[str | int] = [
-        int(index) if index else word for index, word in _PART.findall(location)
-    ]
+    place = Loc.parse(location, config)
+    parts = list(place.raw) if place is not None else []
     if code == str(reasons.plan.DECLARED_CAST_CONTRACT_INVALID):
         return _declared_type(parts, config)
     if not parts:
@@ -177,7 +175,8 @@ def _typed(text: object) -> "SafeText":
 
 def column_place(parts: list[str | int], config: object) -> "SafeText":
     """ " in table 't', column 'email'", " in relationship 1" or " at the top level", with the
-    leading space. Empty for any other place: the finding's own location says it."""
+    leading space. Empty for any other place: the finding's own location says it. The names are
+    those `config_place` accepts; an entry without one is given by its position."""
     from decoy_engine.safe_output import SafeText
 
     if not parts:
@@ -190,38 +189,28 @@ def column_place(parts: list[str | int], config: object) -> "SafeText":
         return _typed(SafeText.literal_template(" in relationship {n}", counts=counts))
     if parts[0] != "tables":
         return _typed(SafeText.const(""))
-    table = _table(parts[:2], config)
+    place = config_place(Loc.of(*parts).lookup_text, config)
+    table = _table(place.table, index)
     if len(parts) > 3 and parts[2] == "columns" and isinstance(parts[3], int):
-        texts = {"table": table, "column": _column(parts[:4], config)}
+        texts = {"table": table, "column": _column(place.column, parts[3])}
         return _typed(SafeText.literal_template("{table}{column}", texts=texts))
     return table
 
 
-def _declared_name(parts: list[str | int], config: object) -> str | None:
-    """The name of the entry at `parts` when the display rule prints it."""
-    entry = _value_at(config, parts)
-    name = entry.get("name") if isinstance(entry, dict) else None
-    if isinstance(name, str) and is_plain(name) and not name_refused(name):
-        return name
-    return None
-
-
-def _table(parts: list[str | int], config: object) -> "SafeText":
+def _table(name: str | None, index: int) -> "SafeText":
     from decoy_engine.safe_output import SafeText
 
-    name = _declared_name(parts, config)
-    if name is None:
-        counts = {"n": count_slot(cast("int", parts[-1]) + 1)}
+    if name is None or name_refused(name):
+        counts = {"n": count_slot(index + 1)}
         return _typed(SafeText.literal_template(" in table {n}", counts=counts))
     return _typed(SafeText.literal_template(" in table '{n}'", names={"n": name_slot(name)}))
 
 
-def _column(parts: list[str | int], config: object) -> "SafeText":
+def _column(name: str | None, index: int) -> "SafeText":
     from decoy_engine.safe_output import SafeText
 
-    name = _declared_name(parts, config)
-    if name is None:
-        counts = {"n": count_slot(cast("int", parts[-1]) + 1)}
+    if name is None or name_refused(name):
+        counts = {"n": count_slot(index + 1)}
         return _typed(SafeText.literal_template(", column {n}", counts=counts))
     return _typed(SafeText.literal_template(", column '{n}'", names={"n": name_slot(name)}))
 
