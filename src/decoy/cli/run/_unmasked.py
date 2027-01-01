@@ -20,8 +20,6 @@ if TYPE_CHECKING:
 
     from decoy.cli.run._context import RunContext
 
-# Rows turned into Python text at a time, so memory does not grow with the table.
-_BATCH_ROWS = 50_000
 _INCOMPLETE = "The check of passed-through columns did not finish."
 
 
@@ -32,6 +30,7 @@ class UnmaskedCounter:
         self._config = config
         self.rows: dict[tuple[str, int, str, str], int] = {}
         self.failed = False
+        self._asked: dict[tuple[str, tuple[str, ...]], list[tuple[int, str]]] = {}
 
     def observe(self, table: str, data: pa.Table | pa.RecordBatch) -> None:
         """Count the rows of `data`, written for `table`. A failure ends the count for the run."""
@@ -45,35 +44,22 @@ class UnmaskedCounter:
             self.failed = True
 
     def _count(self, table: str, data: pa.Table | pa.RecordBatch) -> None:
-        import pyarrow as pa
-        from decoy_engine.detection import contains_email, contains_iban
+        from decoy_engine.detection import count_holding_rows
+
+        for position, name in self._left(table, data.schema.names):
+            for kind, rows in count_holding_rows(data.column(position)).items():
+                key = (table, position, name, kind)
+                self.rows[key] = self.rows.get(key, 0) + rows
+
+    def _left(self, table: str, names: list[str]) -> list[tuple[int, str]]:
+        """The written columns that pass through, asked of the engine once per table and shape."""
         from decoy_engine.verification import passthrough_columns
 
-        left = passthrough_columns(self._config, table, data.schema.names)
-        text = [
-            (position, field.name)
-            for position, field in enumerate(data.schema)
-            if field.name in left and _is_text(field.type)
-        ]
-        if not text:
-            return
-        rows = pa.Table.from_batches([data]) if isinstance(data, pa.RecordBatch) else data
-        for batch in rows.to_batches(max_chunksize=_BATCH_ROWS):
-            for position, name in text:
-                cells = batch.column(position).to_pylist()
-                for kind, holds in (("email", contains_email), ("iban", contains_iban)):
-                    hits = sum(1 for cell in cells if cell is not None and holds(cell))
-                    if hits:
-                        key = (table, position, name, kind)
-                        self.rows[key] = self.rows.get(key, 0) + hits
-
-
-def _is_text(arrow_type: pa.DataType) -> bool:
-    import pyarrow as pa
-
-    if pa.types.is_dictionary(arrow_type):
-        arrow_type = arrow_type.value_type
-    return pa.types.is_string(arrow_type) or pa.types.is_large_string(arrow_type)
+        shape = (table, tuple(names))
+        if shape not in self._asked:
+            left = passthrough_columns(self._config, table, names)
+            self._asked[shape] = [(at, name) for at, name in enumerate(names) if name in left]
+        return self._asked[shape]
 
 
 def unmasked_counter(ctx: RunContext) -> UnmaskedCounter:
