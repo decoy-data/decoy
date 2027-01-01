@@ -66,6 +66,6 @@ def is_advice(code: str) -> bool:
     return code == ADVICE_CODE
 
 
-def counted_warning(finding: Any) -> bool:
+def counted_warning(finding: "GateFinding") -> bool:
     """Whether a gate finding is a warning that `--fail-on-warning` and the summary count."""
     return finding.severity == "warning" and not is_advice(finding.code)
