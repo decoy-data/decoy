@@ -89,9 +89,10 @@ These jobs hold a whole table, or their output, in memory:
 
 - linked tables with date shifting, an `fpe` key, `when` or a table that refers to itself, one
   whole table at a time
-- linked tables whose keys the run cannot check as it writes them, all at once: keys that are
-  neither text nor whole numbers under `hash`, `--sample`, a declared column type, and the
-  integrity checks of `scan after(...)`. Other linked tables are written piece by piece
+- linked tables whose keys the run cannot check as it writes them, all at once. Examples: a table
+  with a filter or another transform, a declared column type, a `redact` value that is not text,
+  long unhashed text, keys that are neither text nor whole numbers under `hash`, `--sample` and
+  the integrity checks of `scan after(...)`. Many other linked jobs are written piece by piece
 - `sort` and removing duplicates across all columns
 - calculated columns: formula, derived and nested JSON
 - shuffle, sums, grouped values and ZIP groups
@@ -114,5 +115,6 @@ reading the data. It gives none for a table with `filter`, added or dropped colu
 
 Some data is read before the line. A pre-scan (`scan before(...)`) reads a sample of rows. A
 `--duckdb-source` query is copied, in pieces, to a temporary snapshot. A Parquet source that a
-generate table declares is read whole.
+generate table declares is read whole. A job with a filter or other transform can read the source
+once before it can tell how much memory it needs.
 
