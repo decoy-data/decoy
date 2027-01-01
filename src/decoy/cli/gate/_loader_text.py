@@ -246,11 +246,15 @@ def _keys_at(parts: list[str | int]) -> set[str]:
 
 
 def _kinds_at(parts: list[str | int]) -> list[str]:
-    found = [_KINDS.get(node.get("type", "")) for node in _nodes_at(parts)]
-    if any(node.get("type") != "null" and "enum" in node for node in _nodes_at(parts)):
-        return []
-    if any(
-        kind is None and node.get("type") != "null" for kind, node in zip(found, _nodes_at(parts))
-    ):
-        return []
-    return list(dict.fromkeys(kind for kind in found if kind))
+    """The schema types a value at this place can have, or none when the schema does not give at
+    most two of them from `_KINDS`."""
+    types: list[str] = []
+    for node in _nodes_at(parts):
+        kind = node.get("type")
+        if kind == "null":
+            continue
+        if kind not in _KINDS or "enum" in node:
+            return []
+        types.append(cast("str", kind))
+    found = list(dict.fromkeys(types))
+    return found if len(found) <= 2 else []
