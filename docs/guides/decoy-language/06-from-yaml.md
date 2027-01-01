@@ -102,8 +102,9 @@ pipeline {
 
 In a CSV column with a `logical_type`, only an empty field is empty. A word such as `NA`, `n/a` or
 `null` is text. A text column keeps or masks it. A number, date or currency column follows
-`error_policy`: `fail` (the default) stops the run, `null` empties the cell and counts it,
-`quarantine` stores the row. To read some words as empty cells, list them:
+`error_policy`: `fail` (the default) stops the run, with `null` the cell becomes empty and the run
+goes on, and `quarantine` stores the row. Decoy does not report how many cells `null` emptied. To
+read some words as empty cells, list them:
 
 ```yaml
 - name: age
@@ -138,7 +139,7 @@ sets the date format and declares no `logical_type`.
 
 `decoy run --chunked` takes a column whose `logical_type` is `string`, `integer` or `date`
 (`as text` and `as integer` in a `.decoy` file), with `error_policy` `fail` or `null`. A finished
-run has the same values and counts as without `--chunked`.
+run has the same values and row counts as without `--chunked`.
 
 - With `fail`, a bad value stops the run and nothing is written, also when it is late in the file.
 - With `null`, the cell becomes empty and is counted, and the run goes on.

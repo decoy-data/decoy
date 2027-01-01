@@ -16,9 +16,9 @@ from decoy.cli import gen
 _TYPED = (
     "A column declared as string, integer or date (`logical_type`) streams, also with\n"
     "`error_policy` fail or null. With fail, a bad value stops the run and nothing is\n"
-    "written. With null, the cell becomes empty and is counted, and the run goes on.\n"
-    "A decimal or currency type, `error_policy: quarantine` and `output_format` need\n"
-    "the whole table: run those without --chunked.\n\n"
+    "written. With null, the cell becomes empty and the run goes on; Decoy does not\n"
+    "report how many. A decimal or currency type, `error_policy: quarantine` and\n"
+    "`output_format` need the whole table: run those without --chunked.\n\n"
 )
 
 
