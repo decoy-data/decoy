@@ -123,7 +123,7 @@ POSITIONAL_AFTER_OPTION = Code(
 SHAPE_UNKNOWN = Code(
     "lang.shape_unknown",
     lambda t, s: t.const(
-        '`as` takes `date("...")`, `integer` or `decimal(precision: p, scale: s)`'
+        '`as` takes `date("...")`, `integer`, `decimal(precision: p, scale: s)` or `text`'
     ),
 )
 SHAPE_ARGUMENTS = Code(
@@ -132,7 +132,7 @@ SHAPE_ARGUMENTS = Code(
 SHAPE_NOT_READ = Code(
     "lang.shape_not_read",
     lambda t, s: t.literal_template(
-        "`{strategy}` does not read the value, so it takes no `as`", texts=s
+        "`{strategy}` reads no date or number, so the only `as` it takes is `text`", texts=s
     ),
 )
 SHAPE_WRONG_FAMILY = Code(

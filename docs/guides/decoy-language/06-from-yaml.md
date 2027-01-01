@@ -20,9 +20,9 @@ The converter checks its own work. It compiles the program it wrote and compares
 your YAML as the engine sees it. If they differ it refuses, naming the block that would change,
 rather than write something close.
 
-A `date_format` on a date strategy comes out as `as date("...")`, and a plain integer or decimal
-declaration (`logical_type` with its `parse_format`) as `as integer` or `as decimal(...)`. Any
-other setting stays an option on the strategy.
+A `date_format` on a date strategy comes out as `as date("...")`, and a plain integer, decimal or
+string declaration (`logical_type` with its `parse_format`) as `as integer`, `as decimal(...)` or
+`as text`. Any other setting stays an option on the strategy.
 
 ## Side by side
 
@@ -102,8 +102,9 @@ pipeline {
 
 In a CSV column with a `logical_type`, only an empty field is empty. A word such as `NA`, `n/a` or
 `null` is text. A text column keeps or masks it. A number, date or currency column follows
-`error_policy`: `fail` (the default) stops the run, `null` empties the cell and counts it,
-`quarantine` stores the row. To read some words as empty cells, list them:
+`error_policy`: `fail` (the default) stops the run, with `null` the cell becomes empty and the run
+goes on, and `quarantine` stores the row. Decoy does not report how many cells `null` emptied. To
+read some words as empty cells, list them:
 
 ```yaml
 - name: age
@@ -120,8 +121,31 @@ age as integer : passthrough(sentinel_to_null: {id: "sentinel/exact/v1", values:
 score as integer : passthrough(error_policy: "null")
 ```
 
+To keep such words as they are, declare the column as text. In YAML:
+
+```yaml
+- name: units
+  strategy: passthrough
+  logical_type: string
+  parse_format: {id: string/exact/v1}
+```
+
+In the language: `units as text : passthrough`. `sentinel_to_null` works with it in the same way.
+
 A column with no `logical_type` reads such words as empty cells, as before. An `as date("...")` clause
 sets the date format and declares no `logical_type`.
+
+## Typed columns with --chunked
+
+`decoy run --chunked` takes a column whose `logical_type` is `string`, `integer` or `date`
+(`as text` and `as integer` in a `.decoy` file), with `error_policy` `fail` or `null`. A finished
+run has the same values and row counts as without `--chunked`.
+
+- With `fail`, a bad value stops the run and nothing is written, also when it is late in the file.
+- With `null`, the cell becomes empty and the run goes on. Decoy does not report how many.
+
+A `decimal` or `currency` type, `error_policy: quarantine` and `output_format` need the whole
+table. `--chunked` refuses them with `streaming_unavailable`, so run such a file without it.
 
 ## Options of a column group
 
