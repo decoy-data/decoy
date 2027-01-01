@@ -319,9 +319,8 @@ def _planning_options(config: dict[str, Any], lazy: dict[str, Any]) -> dict[str,
     from decoy_engine import __version__
 
     from decoy import _native_gate, _resources
-    from decoy.cli.io import TargetSink
     from decoy.cli.run._execute import pipeline_kwargs
-    from decoy.cli.run._sink_policy import sink_unused_reason
+    from decoy.cli.run._sink_policy import planning_sink
 
     job: Any = SimpleNamespace(
         config_dict=config,
@@ -344,6 +343,6 @@ def _planning_options(config: dict[str, Any], lazy: dict[str, Any]) -> dict[str,
     )
     options = pipeline_kwargs(job)
     options["tuning"] = dataclasses.replace(options["tuning"], resident_fallback=False)
-    if sink_unused_reason(job) is None:
-        options["sink"] = TargetSink.for_planning()
+    if (sink := planning_sink(job)) is not None:
+        options["sink"] = sink
     return options

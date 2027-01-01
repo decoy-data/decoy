@@ -217,6 +217,77 @@ def test_the_same_job_gets_one_where_the_run_cannot_stream(
     assert (plan["memory_notice_due"], plan["memory_notice_provisional"]) == (True, False), plan
 
 
+def _linked(tmp_path: Path, **extra: object) -> str:
+    """Parent and child Parquet tables, keys hashed: a run writes each as it goes and checks the
+    keys before it publishes."""
+    keys = [str(i) for i in range(400)]
+    tables, sources, targets = [], {}, {}
+    for name, column in (("parent", "id"), ("child", "parent_id")):
+        pq.write_table(pa.table({column: keys}), tmp_path / f"{name}.parquet")
+        sources[name] = {"type": "file", "format": "parquet", "path": f"{name}.parquet"}
+        targets[name] = {"type": "file", "format": "parquet", "path": f"{name}_out.parquet"}
+        key = {"name": column, "strategy": "hash", "namespace": "k"}
+        tables.append({"name": name, "columns": [key]})
+    config = {
+        "version": 2,
+        "global_settings": {"seed": 1, "mask_secret_ref": TEST_MASK_SECRET_REF},
+        "sources": sources,
+        "tables": tables,
+        "relationships": [
+            {
+                "parent": {"table": "parent", "columns": ["id"]},
+                "children": [{"table": "child", "columns": ["parent_id"]}],
+                "orphan_policy": "fail",
+                "namespace": "k",
+            }
+        ],
+        "targets": targets,
+        **extra,
+    }
+    return str(_write(tmp_path, config))
+
+
+def test_a_linked_job_that_runs_in_chunks_gets_no_warning(tmp_path: Path, small: None) -> None:
+    config = _linked(tmp_path)
+    before = sorted(p.name for p in tmp_path.iterdir())
+    result = runner.invoke(app, ["validate", config, "--json"])
+    assert result.exit_code == EXIT_OK, result.output
+    assert SAID not in result.stdout, result.stdout
+    assert sorted(p.name for p in tmp_path.iterdir()) == before
+    explained = runner.invoke(app, ["run", config, "--explain-plan", "--json"])
+    plan = json.loads(explained.stdout)["execution_plan"]
+    assert (plan["route"], plan["memory_notice_due"]) == ("out_of_core", False), plan
+
+
+def test_a_linked_job_that_cannot_run_in_chunks_gets_one(tmp_path: Path, small: None) -> None:
+    config = _linked(tmp_path, post_scan={"integrity": True})
+    result = runner.invoke(app, ["validate", config, "--json"])
+    assert result.exit_code == EXIT_OK, result.output
+    assert result.stdout.count(SAID) == 1, result.stdout
+    explained = runner.invoke(app, ["run", config, "--explain-plan", "--json"])
+    plan = json.loads(explained.stdout)["execution_plan"]
+    assert (plan["memory_notice_due"], plan["memory_notice_provisional"]) == (True, False), plan
+
+
+def test_validate_and_the_plan_hand_the_engine_a_sink_that_asks_for_the_key_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import decoy_engine
+
+    asks: list[object] = []
+    real = decoy_engine.explain_pipeline
+
+    def record(*args: object, **kwargs: object) -> object:
+        asks.append(getattr(kwargs.get("sink"), "gate_checks_written_keys", None))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr("decoy_engine.explain_pipeline", record)
+    config = _linked(tmp_path)
+    assert runner.invoke(app, ["run", config, "--explain-plan"]).exit_code == EXIT_OK
+    assert runner.invoke(app, ["validate", config]).exit_code == EXIT_OK
+    assert asks == [True, True]
+
+
 # -- advice changes nothing of validate ------------------------------------------------------------
 
 

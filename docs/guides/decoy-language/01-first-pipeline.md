@@ -82,7 +82,11 @@ rules and `when` over CSV, gzipped CSV, Parquet, fixed-width and DuckDB sources.
 
 These jobs hold a whole table, or their output, in memory:
 
-- linked tables
+- linked tables with date shifting, an `fpe` key, `when` or a table that refers to itself, one
+  whole table at a time
+- linked tables whose keys the run cannot check as it writes them, all at once: keys that are
+  neither text nor whole numbers under `hash`, `--sample`, a declared column type, and the
+  integrity checks of `scan after(...)`. Other linked tables are written piece by piece
 - `filter`, added or dropped columns, `sort` and removing duplicates
 - calculated columns: formula, derived and nested JSON
 - shuffle, sums, grouped values and ZIP groups
