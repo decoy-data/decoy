@@ -13,6 +13,7 @@ if TYPE_CHECKING:
 
 # The capacity check's name; `decoy.cli.gate` keys its chunked-route rule on it.
 CAPACITY_CHECK = "capacity.out_of_core_fk"
+MEMORY_CHECK = "capacity.memory"
 # A plan the engine cannot compile, found while pricing capacity. Not CAPACITY_CHECK, so the
 # chunked-route downgrade leaves it a FAIL.
 PLAN_UNCOMPILABLE_CHECK = "capacity.plan_uncompilable"

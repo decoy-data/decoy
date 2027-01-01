@@ -47,6 +47,7 @@ from decoy.cli.run._sink_policy import open_target_sink, record_rows, sink_unuse
 from decoy.cli.run._vault import _commit_vault
 from decoy.ui import stop_signals
 from decoy.ui.output import OutputMode
+from decoy.ui.progress import memory_sentence
 from decoy.ui.theme import warn
 
 if TYPE_CHECKING:
@@ -481,8 +482,19 @@ def execute(ctx: RunContext) -> None:
     if ctx._report_flags:
         ctx._report_quality_metrics = dict(result.quality_metrics)
     ctx._ev_timings = result.timings
-    ctx._ev_engine_warnings = result.warnings
+    ctx._ev_engine_warnings = _keep_warnings(ctx, result)
     _deliver(ctx)
+
+
+def _keep_warnings(ctx: RunContext, result: Any) -> Any:
+    """The engine's warnings of `result`. A run that sent the memory notice also records it as a
+    warning of the run, so `--json`, the run result and the run card carry it once."""
+    memory = result.quality_metrics.get("memory_notice")
+    if memory is not None:
+        from decoy_engine.reasons.route import MEMORY_MAY_NOT_FIT
+
+        ctx.add_cli_warning(MEMORY_MAY_NOT_FIT, memory_sentence(memory, due=True))
+    return result.warnings
 
 
 def execute_preview(ctx: RunContext) -> None:

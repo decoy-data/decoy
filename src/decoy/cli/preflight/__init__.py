@@ -64,8 +64,8 @@ from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_INPUT, EXIT_WARNINGS, exit_
 from decoy.cli.gate import capacity_codes as capacity_codes
 from decoy.cli.io import pipeline_argument, resolve_pipeline
 from decoy.cli.preflight import _text
-from decoy.cli.preflight._capacity import _check_capacity
 from decoy.cli.preflight._checks import _check_native, _check_source_files, _check_target_overwrite
+from decoy.cli.preflight._memory import _check_capacity_and_memory as _check_capacity
 from decoy.cli.preflight._render import _emit_preflight_result
 from decoy.cli.preflight._result import CAPACITY_CHECK as CAPACITY_CHECK
 from decoy.cli.preflight._result import PLAN_UNCOMPILABLE_CHECK as PLAN_UNCOMPILABLE_CHECK

@@ -421,10 +421,10 @@ class RunContext:
         return list(self._duckdb)
 
     def add_cli_warning(self, code: str, message: str, **at: str) -> None:
-        """Record a CLI warning for the run summary, the only place it is printed. `at` is the
-        `table` and `column` it is about, if any."""
+        """Record a CLI warning for the run summary. `at` is its `table` and `column`, if any."""
         from decoy_engine.reasons.decoy import DELIVERY_POINTER_MOVED, DELIVERY_ROLLED_BACK
         from decoy_engine.reasons.plan import NAMESPACE_KEY_TYPES_DIFFER
+        from decoy_engine.reasons.route import MEMORY_MAY_NOT_FIT
         from decoy_engine.reasons.warning import DRIFT_NOT_CHECKED
 
         engine_codes = (
@@ -432,6 +432,7 @@ class RunContext:
             DELIVERY_ROLLED_BACK,
             DRIFT_NOT_CHECKED,
             NAMESPACE_KEY_TYPES_DIFFER,
+            MEMORY_MAY_NOT_FIT,
         )
         if code not in CLI_WARNING_CODES and code not in engine_codes:
             raise ValueError(f"unknown CLI warning code: {code!r}")

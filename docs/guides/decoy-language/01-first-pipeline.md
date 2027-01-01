@@ -73,3 +73,30 @@ columns.
 
 A table or column name that is a word of the language, or has a space in it, goes in single
 quotes: `'First Name' : redact`.
+
+## Memory
+
+`decoy run` reads, masks and writes most single-table jobs piece by piece, so the memory they need
+stays about level as the file grows. That covers redact, hash, fpe, faker, date shifting, free-text
+rules and `when` over CSV, gzipped CSV, Parquet, fixed-width and DuckDB sources.
+
+These jobs hold a whole table, or their output, in memory:
+
+- linked tables
+- `filter`, added or dropped columns, `sort` and removing duplicates
+- calculated columns: formula, derived and nested JSON
+- shuffle, sums, grouped values and ZIP groups
+- generated tables
+- decimal and currency columns
+- setting bad rows aside, a token vault, `--check-output` and `--fidelity`
+
+When such a job may need more memory than the computer or container has, `decoy run` says so early
+in the run:
+
+```text
+Memory: this job may need about 4.6 GB and this computer has 8.0 GB. It may be stopped before it ends.
+```
+
+The figure is an estimate, and the job still runs. The line is also among the warnings of `--json`,
+the run result and the run card. `decoy run --explain-plan` and `decoy validate` show it without
+running the job. A linked job whose input alone is larger than the memory is refused.

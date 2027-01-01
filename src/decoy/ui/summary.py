@@ -19,6 +19,7 @@ from rich.markup import escape
 
 from decoy._display import shown, shown_namespace
 from decoy.ui.output import OutputMode, OutputState, emit_error
+from decoy.ui.progress import memory_sentence
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, info, success, warn
 
@@ -416,6 +417,9 @@ def render_execution_route(state, execution_plan: dict | None) -> None:
         for lane, why in rejections.items():
             tbl.add_row(str(lane), str(why))
         state.console.print(tbl)
+    if memory := execution_plan.get("memory"):
+        said = memory_sentence(memory, due=execution_plan.get("memory_notice_due", False))
+        state.console.print(f"  {said}", markup=False, highlight=False, soft_wrap=True)
     if execution_plan.get("probe_required"):
         state.console.print(
             "  Provisional: a run measures memory first and may pick another route."

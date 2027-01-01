@@ -391,6 +391,8 @@ def plan_fields(plan: PlanView) -> dict[str, Any]:
         "chunk_class_reason": plan.chunk_class_reason,
         "rejections": dict(plan.rejections),
         "probe_required": plan.probe_required,
+        "memory": None if (memory := getattr(plan, "memory", None)) is None else dict(memory),
+        "memory_notice_due": bool(getattr(plan, "memory_notice_due", False)),
     }
 
 

@@ -8,9 +8,9 @@ a TTY. Commands receive an `OutputState` and pass `state.err_console` (or
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import contextmanager
-from typing import Iterator
+from typing import TYPE_CHECKING, Iterator
 
 from rich.progress import (
     BarColumn,
@@ -24,8 +24,11 @@ from rich.progress import (
 
 from decoy._env_flags import run_all_quiet
 from decoy._safe_messages import checked, render
-from decoy._safe_slots import memory_fit_slots
+from decoy._safe_slots import count_slot, memory_fit_slots
 from decoy.ui.output import OutputMode, OutputState
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
 
 
 def _disabled(state: OutputState) -> bool:
@@ -219,38 +222,74 @@ def run_progress(state: OutputState, message: str) -> Iterator[RunProgressHandle
         yield RunProgressHandle(progress, task_id, message)
 
 
-def memory_fit_notice(state: OutputState) -> Callable[[object], None]:
-    """A progress consumer that prints the memory-fit notice on stderr the moment it arrives.
+_GIB = 2**30
 
-    The run can be killed for memory right after the engine sends it, so the line cannot wait for
-    the run card. It prints when stderr is not a terminal too (the spinner is off there, this
-    line is not). The engine reads the three byte counts out of the event's reason record and
-    mints them as slots; the line names no table and no value (F31). It prints in default and `--json`
-    mode (stderr only, so stdout stays one document); only `--quiet` silences it, and an `--all`
-    child hears that through the environment (`run_all_quiet`).
+
+def _gigabytes(size: int) -> tuple[object, object]:
+    """`size` bytes as the whole and tenth of a figure in GB, each a count slot."""
+    whole, tenth = divmod((size * 10 + _GIB // 2) // _GIB, 10)
+    return count_slot(whole), count_slot(tenth)
+
+
+def memory_text(need: int, limit: int, *, container: bool, due: bool) -> SafeText:
+    """The one memory sentence of a run, its result, a plan and `validate`. Sizes only. `due`
+    is the engine's decision that the job may not fit; no way out is named."""
+    from decoy_engine.safe_output import SafeText
+
+    (need_gb, need_tenth), (limit_gb, limit_tenth) = _gigabytes(need), _gigabytes(limit)
+    counts = {"n": need_gb, "nt": need_tenth, "l": limit_gb, "lt": limit_tenth}
+    if container:
+        text = SafeText.literal_template(
+            "Memory: this job may need about {n}.{nt} GB and this container allows {l}.{lt} GB.",
+            counts=counts,
+        )
+    else:
+        text = SafeText.literal_template(
+            "Memory: this job may need about {n}.{nt} GB and this computer has {l}.{lt} GB.",
+            counts=counts,
+        )
+    if not due:
+        return text
+    return SafeText.literal_template(
+        "{said} It may be stopped before it ends.", texts={"said": text}
+    )
+
+
+def memory_sentence(memory: Mapping[str, int], *, due: bool) -> str:
+    """`memory_text` for the engine's `need_bytes`, `limit_bytes` and `limit_is_container`, as
+    text for the terminal and the documents."""
+    text = memory_text(
+        memory["need_bytes"],
+        memory["limit_bytes"],
+        container=bool(memory["limit_is_container"]),
+        due=due,
+    )
+    return render(checked(text, site="ui.progress.memory_text"))
+
+
+def memory_fit_notice(state: OutputState) -> Callable[[object], None]:
+    """A progress consumer that prints the memory notice on stderr the moment it arrives.
+
+    The system can stop the job after the engine sends it, so the line cannot wait for the run
+    card. It prints when stderr is not a terminal too (the spinner is off there, this line is
+    not), and in default and `--json` mode (stderr only, so stdout stays one document); only
+    `--quiet` silences it, and an `--all` child hears that through the environment
+    (`run_all_quiet`). The sizes come from the event's reason record, which the engine checks.
     """
     from decoy_engine.reasons import route
 
-    code = str(route.FK_SEQUENTIAL_FIT_UNVERIFIED)
+    code = str(route.MEMORY_MAY_NOT_FIT)
 
     def on_event(event: object) -> None:
         if state.mode is OutputMode.quiet or run_all_quiet():
             return
         if getattr(event, "kind", None) != "warning" or getattr(event, "code", None) != code:
             return
-        slots = memory_fit_slots(getattr(event, "reason", None))
-        if slots is None:
+        record = getattr(event, "reason", None)
+        if memory_fit_slots(record) is None:
             return
-        lower, budget, host = slots
-        from decoy_engine.safe_output import SafeText
-
-        text = SafeText.literal_template(
-            "Memory fit not proven: lower bound {lower} bytes, budget {budget} bytes, "
-            "host limit {host} bytes. The run continues.",
-            counts={"lower": lower, "budget": budget, "host": host},
-        )
         state.err_console.print(
-            render(checked(text, site="ui.progress.memory_fit_notice")),
+            memory_sentence(dict(record.context.counts), due=True),
             markup=False,
             highlight=False,
             soft_wrap=True,

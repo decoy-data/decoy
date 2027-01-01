@@ -95,7 +95,8 @@ Which refusals count is the engine's call: `decoy_engine.errors.CAPACITY_REASON_
 Today that set holds `out_of_core_fanin_exceeds_budget`, `out_of_core_insufficient_memory`,
 `out_of_core_faker_pool_budget_exceeded`, `out_of_core_reorder_budget_too_small`,
 `pool_exceeds_cache_budget`, `generation_budget_exceeded`, `nonfk_full_frame_capacity_exceeded`,
-`isolated_readback_capacity_exceeded`, `fk_sequential_capacity_exceeded`, `process_out_of_memory`
+`isolated_readback_capacity_exceeded`, `fk_sequential_capacity_exceeded`,
+`fk_input_exceeds_memory`, `process_out_of_memory`
 and `isolated_worker_out_of_memory`; a bare `MemoryError`, an `OSError` with `ENOMEM` or
 DuckDB's own out-of-memory error also exits 5. The engine lists every other budget or capacity
 code with the reason it is not capacity (a rejected setting, disk or quota, a routing refusal, a
@@ -106,9 +107,12 @@ no foreign keys whose resident fit is over the memory ceiling. Give the job more
 smaller scope; `--max-memory` does not move that ceiling, so lowering or raising it does not help.
 
 `fk_sequential_capacity_exceeded` is the same refusal for a linked (foreign key) job on the
-sequential route, raised before any table is read. When the fit cannot be proven the engine
-sends the warning `fk_sequential_fit_unverified` instead and the run continues; `decoy run`
-prints that notice on stderr as it arrives (`decoy.ui.progress.memory_fit_notice`).
+sequential route, raised before any table is read. `fk_input_exceeds_memory` refuses a linked
+job whose input alone is over the memory limit.
+
+A job that holds its data and may need more memory than there is still runs. The engine sends the
+warning `memory_may_not_fit`, and `decoy run` prints one line on stderr as it arrives
+(`decoy.ui.progress.memory_fit_notice`), also kept in the run's warnings.
 
 The build-floor estimate of the out-of-core-FK gate is advisory: a job over it warns and
 does not exit 5. `out_of_core_insufficient_memory` stays in the set for engines that still
