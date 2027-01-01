@@ -503,8 +503,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         drop_data(work)
         raise
     for job in judged:
-        said = _outputs.note(job["output_checks"])
-        print(f"{job['id']}: {', '.join(job['failed']) or 'passed'}{said}")
+        print(f"{job['id']}: {', '.join(job['failed']) or 'passed'}")
     return 0 if document["passed"] else 1
 
 

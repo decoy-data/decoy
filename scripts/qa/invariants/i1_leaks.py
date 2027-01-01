@@ -160,20 +160,6 @@ def changed_cells(
     ]
 
 
-def emptied_words(
-    table: str, rules: Mapping[str, Rule], source: Rows, output: Rows, words: frozenset[str]
-) -> list[str]:
-    """Kept cells that held a word for no value and came out empty, as `table/column/row`. The
-    documented reading does that, and the loss is counted."""
-    return [
-        f"{table}/{column}/{i}"
-        for column, rule in rules.items()
-        if rule.strategy == "passthrough" and not rule.typed
-        for i, (before, after) in enumerate(zip(source, output, strict=True))
-        if before[column] in words and column in after and after[column] is None
-    ]
-
-
 def originals(source: Mapping[str, Rows]) -> dict[str, frozenset[str]]:
     """The source values of each domain over the tables of a run, without case."""
     found: dict[str, set[str]] = {}

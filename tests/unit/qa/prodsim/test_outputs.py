@@ -358,13 +358,8 @@ TYPED = {"name": "NOTE", "strategy": "passthrough", "logical_type": "string"}
 
 
 @pytest.mark.parametrize("word", ["null", "NA", "#N/A N/A"])
-def test_a_word_for_no_value_that_comes_out_empty_is_counted_not_failed(
-    tmp_path: Path, word: str
-) -> None:
-    check = _noted(tmp_path, word, "")
-    assert check["found"] == {}
-    assert check["emptied_words"] == {"visits/NOTE": 1}
-    assert _outputs.note({"i1": check}) == " (emptied_words visits/NOTE: 1)"
+def test_a_word_for_no_value_that_comes_out_empty_is_found(tmp_path: Path, word: str) -> None:
+    assert _noted(tmp_path, word, "")["found"] == {"visits/NOTE/changed": 1}
 
 
 @pytest.mark.parametrize(
@@ -382,9 +377,7 @@ def test_a_word_for_no_value_that_comes_out_empty_is_counted_not_failed(
 def test_any_other_change_of_a_kept_cell_is_found(
     tmp_path: Path, before: str, after: str, extra: dict[str, Any]
 ) -> None:
-    check = _noted(tmp_path, before, after, **extra)
-    assert check["found"] == {"visits/NOTE/changed": 1}
-    assert check["emptied_words"] == {}
+    assert _noted(tmp_path, before, after, **extra)["found"] == {"visits/NOTE/changed": 1}
 
 
 def test_a_typed_column_that_keeps_its_word_is_clean(tmp_path: Path) -> None:
