@@ -44,10 +44,9 @@ from decoy.cli.run._error_members import notify_member, reason_member
 from decoy.cli.run._error_text import (
     failure_reason,
     registered_refusal,
-    safe_error_text,
     typed,
 )
-from decoy.cli.run._next_steps import next_step
+from decoy.cli.run._next_steps import error_and_hint
 from decoy.cli.run._notify import notify_end, resolve_reason
 from decoy.cli.run._outputs import failure_output_members
 from decoy.cli.run._pre_scan import block_written, pre_scan_record
@@ -215,13 +214,8 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         vault_failed=isinstance(exc, _VaultWriteError),
         blocked=exc if isinstance(exc, PostScanBlockedError) and block_written(ctx) else None,
     )
-    # CLI QA fix (2026-06-02, F8): engine exceptions can quote source-row content verbatim
-    # (pandas / pyarrow). Only text the producer or the CLI fixes is kept.
-    step = next_step(engine_exc, getattr(ctx, "config_dict", None))
-    error_text = (
-        step[0]
-        if step
-        else safe_error_text(exc, failure, capacity_code=capacity_code, out_of_memory=out_of_memory)
+    error_text, next_hint = error_and_hint(
+        ctx, exc, engine_exc, failure, capacity_code, out_of_memory
     )
     blocked_code: str | None = None
     blocked_scan: ErrorContext | None = None
@@ -264,8 +258,8 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         hint = VAULT_COMMIT_FAILED_HINT
     elif capacity_code is not None or out_of_memory:
         hint = _CAPACITY_HINT
-    elif step:
-        hint = step[1]
+    elif next_hint:
+        hint = next_hint
     elif pre_run or keyed_refusal or verdict:
         hint = None  # the refusal or verdict says it all; a verdict is not a crash
     else:

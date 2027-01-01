@@ -12,12 +12,23 @@ from typing import TYPE_CHECKING, Any, cast
 
 from decoy._safe_slots import count_slot, name_slot
 from decoy.cli.gate._place import config_place
+from decoy.cli.gate._source_refusal import source_file_refusal
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
 
 # The two figures of the engine's own detail for an undeclared column. Only the digits are taken.
 _POSITION = re.compile(r" column (\d+) of (\d+) \(\d+ undeclared\)")
+
+
+def source_line(
+    exc: Exception, raw: dict[str, Any], base_dir: Path, fallback: str | None
+) -> "SafeText | None":
+    """The text of a source refusal: what to do, where the job file can answer, else the line
+    every command shows for a refused source (which names `exc.table`, else `fallback`)."""
+    return source_file_text(exc, raw, base_dir) or source_file_refusal(
+        exc, getattr(exc, "table", None) or fallback
+    )
 
 
 def source_file_text(exc: Exception, raw: dict[str, Any], base_dir: Path) -> "SafeText | None":

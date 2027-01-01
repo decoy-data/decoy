@@ -39,7 +39,7 @@ def loader_text(code: str, location: str, config: object) -> SafeText | None:
             SafeText.literal_template(
                 "Missing key `{key}`{place}.",
                 names={"key": token_slot(parts[-1])},
-                texts={"place": _place(parts[:-1], config)},
+                texts={"place": column_place(parts[:-1], config)},
             )
         )
     if code == "model_type" or code.endswith(("_type", "_parsing")):
@@ -55,9 +55,9 @@ def _unknown_key(parts: list[str | int], config: object) -> SafeText | None:
     # The engine cuts a key it will not repeat, so the location then ends at the parent.
     cut = not isinstance(key, str) or key in allowed
     if cut or not is_plain(cast("str", key)) or name_refused(cast("str", key)):
-        where = _place(parts if cut else parts[:-1], config)
+        where = column_place(parts if cut else parts[:-1], config)
         return _typed(SafeText.literal_template("Unknown key{place}.", texts={"place": where}))
-    where = _place(parts[:-1], config)
+    where = column_place(parts[:-1], config)
     slot = name_slot(cast("str", key))
     near = get_close_matches(cast("str", key), sorted(allowed), n=1, cutoff=0.6)
     if not near:
@@ -81,7 +81,7 @@ def _wrong_kind(parts: list[str | int], config: object) -> SafeText | None:
     if not named or not isinstance(named[-1], str):
         return None
     slots = {"key": token_slot(named[-1])}
-    where = {"place": _place(named[:-1], config)}
+    where = {"place": column_place(named[:-1], config)}
     head = (
         SafeText.literal_template(
             "Wrong kind of value for one entry of `{key}`{place}.", names=slots, texts=where
@@ -124,7 +124,7 @@ def _declared_type(parts: list[str | int], config: object) -> SafeText | None:
     column = _value_at(config, parts)
     if not isinstance(column, dict):
         return None
-    where = {"place": _place(parts, config)}
+    where = {"place": column_place(parts, config)}
     logical = column.get("logical_type")
     if logical is None or column.get("parse_format") is not None:
         return _typed(
@@ -164,7 +164,7 @@ def _typed(text: object) -> SafeText:
     return cast("SafeText", text)
 
 
-def _place(parts: list[str | int], config: object) -> SafeText:
+def column_place(parts: list[str | int], config: object) -> SafeText:
     """ " in table 't', column 'email'", " in relationship 1" or " at the top level", with the
     leading space. Empty for any other place: the finding's own location says it."""
     if not parts:

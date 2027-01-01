@@ -10,11 +10,33 @@ from typing import TYPE_CHECKING, Any, cast
 
 from decoy._safe_messages import joined
 from decoy._safe_slots import count_slot, name_slot
+from decoy.cli.run._error_text import safe_error_text
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
 
+    from decoy._safe_messages import FallbackText
+    from decoy.cli.run._error_text import Failure
+
 Step = tuple["SafeText", "SafeText"]
+
+
+def error_and_hint(
+    ctx: object,
+    exc: BaseException,
+    engine_exc: BaseException,
+    failure: "Failure",
+    capacity_code: str | None,
+    out_of_memory: bool,
+) -> "tuple[SafeText | FallbackText, SafeText | None]":
+    """The run's error text, and the next step where the CLI has one. Engine exceptions can quote
+    source rows (pandas, pyarrow), so only text the producer or the CLI fixes is kept."""
+    step = next_step(engine_exc, getattr(ctx, "config_dict", None))
+    if step:
+        return step
+    return safe_error_text(
+        exc, failure, capacity_code=capacity_code, out_of_memory=out_of_memory
+    ), None
 
 
 def next_step(exc: BaseException, config: dict[str, Any] | None) -> "Step | None":
