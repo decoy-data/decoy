@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from decoy.cli.run._context import CLI_WARNING_CODES, RunContext
+from decoy.cli.run._context import RunContext
+from decoy.cli.run._warning_codes import CLI_WARNING_CODES
 
 
 def _ctx() -> RunContext:
