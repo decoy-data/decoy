@@ -39,7 +39,8 @@ def warning_entry(
     from decoy_engine.reasons.warning import (
         DRIFT_NOT_CHECKED,
         UNMASKED_CHECK_INCOMPLETE,
-        UNMASKED_VALUE_FOUND,
+        UNMASKED_EMAIL_FOUND,
+        UNMASKED_IBAN_FOUND,
     )
 
     engine_codes = (
@@ -49,7 +50,8 @@ def warning_entry(
         NAMESPACE_KEY_TYPES_DIFFER,
         MEMORY_MAY_NOT_FIT,
         UNMASKED_CHECK_INCOMPLETE,
-        UNMASKED_VALUE_FOUND,
+        UNMASKED_EMAIL_FOUND,
+        UNMASKED_IBAN_FOUND,
     )
     if code not in listed and code not in engine_codes:
         raise ValueError(f"unknown CLI warning code: {code!r}")

@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from decoy._safe_messages import name_text, render
+from decoy._safe_slots import name_refused
 from decoy.cli.io import deliverable
 from decoy.cli.run._context import delivery_withheld, sample_discarded
 from decoy.cli.run._warning_codes import warning_entry
@@ -38,9 +39,7 @@ class UnmaskedCounter:
             return
         try:
             self._count(table, data)
-        except MemoryError:
-            raise
-        except Exception:  # the count is advice: the write it watches goes on
+        except Exception:  # the count is advice: the write it watches goes on, a MemoryError too
             self.failed = True
 
     def _count(self, table: str, data: pa.Table | pa.RecordBatch) -> None:
@@ -72,27 +71,36 @@ def unmasked_counter(ctx: RunContext) -> UnmaskedCounter:
 def unmasked_warnings(ctx: RunContext) -> list[dict]:
     """The counts as warnings of the run, for the tables it wrote. Every surface takes them from
     here. A column is named as the pipeline declares it, else by its position."""
-    from decoy_engine.reasons.warning import UNMASKED_CHECK_INCOMPLETE, UNMASKED_VALUE_FOUND
+    from decoy_engine.reasons.warning import (
+        UNMASKED_CHECK_INCOMPLETE,
+        UNMASKED_EMAIL_FOUND,
+        UNMASKED_IBAN_FOUND,
+    )
 
     counter = ctx._unmasked
     if counter is None or delivery_withheld(ctx) or sample_discarded(ctx):
         return []
     written = deliverable(ctx.config_dict)
+    tables = [t.get("name") for t in ctx.config_dict.get("tables") or ()]
     # Names the pipeline states itself: its column entries and the columns its `derive`s make.
     declared = {
         t.get("name"): {c.get("name") for c in t.get("columns") or ()}
         | {op.get("column") for op in t.get("transforms") or () if op.get("op") == "derive"}
         for t in ctx.config_dict.get("tables") or ()
     }
+    codes = {"email": UNMASKED_EMAIL_FOUND, "iban": UNMASKED_IBAN_FOUND}
     found = []
     for (table, position, name, kind), rows in counter.rows.items():
         if table not in written or counter.failed:
             continue
-        shown = render(name_text(table))
-        column = render(name_text(name)) if name in declared.get(table, ()) else f"#{position + 1}"
+        # A name the display rule refuses would read `<withheld>` and merge with its neighbours:
+        # it is shown by its position, as a name the pipeline does not declare is.
+        shown = f"#{tables.index(table) + 1}" if name_refused(table) else render(name_text(table))
+        named = name in declared.get(table, ()) and not name_refused(name)
+        column = render(name_text(name)) if named else f"#{position + 1}"
         found.append(
             warning_entry(
-                UNMASKED_VALUE_FOUND,
+                codes[kind],
                 unmasked_value_sentence(shown, column, kind, rows),
                 table=shown,
                 column=column,
