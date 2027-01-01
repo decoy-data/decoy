@@ -376,7 +376,8 @@ def run(
             "outputs are published. This is the route decision, NOT the per-column "
             "masking rationale -- for that, use `decoy validate compile --explain`. "
             "Refused with --evidence-out, --integrity-out, --notify, --vault, --result, "
-            "--sample and --all."
+            "--sample and --all. With --json, execution_plan also holds memory (need_bytes, "
+            "limit_bytes, limit_is_container), memory_notice_due and memory_notice_provisional."
         ),
     ),
     fidelity: bool = typer.Option(

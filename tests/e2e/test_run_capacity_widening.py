@@ -17,6 +17,7 @@ from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_RUNTIME
 from tests.capacity_errors import capacity_error
 from tests.csv_sources import csv_source
+from tests.keyed_secret import TEST_MASK_SECRET_REF, secret_env
 
 runner = CliRunner()
 
@@ -125,16 +126,50 @@ def _cyclic_fk_config(tmp_path: Path) -> Path:
     return p
 
 
-def test_fk_oom_refusal_from_the_engine_keeps_its_exit(tmp_path: Path) -> None:
+def _keyed_cyclic_config(tmp_path: Path, *, vault: bool) -> Path:
+    """The cyclic job with keys that stay unique once masked."""
+    path = _cyclic_fk_config(tmp_path)
+    cfg = yaml.safe_load(path.read_text(encoding="utf-8"))
+    cfg["global_settings"]["mask_secret_ref"] = TEST_MASK_SECRET_REF
+    for table in cfg["tables"]:
+        for column in table["columns"]:
+            parent = table["name"] if column["name"] == "id" else column["name"][0]
+            column.update(strategy="hash", namespace=f"ns_{parent}")
+    if vault:
+        cfg["tables"][0]["columns"][0]["vault"] = True
+    path.write_text(yaml.dump(cfg), encoding="utf-8")
+    return path
+
+
+def test_a_cyclic_fk_job_over_the_budget_runs_and_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The engine admits a job that has to hold its tables, with the memory notice."""
+    for name, value in secret_env().items():
+        monkeypatch.setenv(name, value)
+    config = _keyed_cyclic_config(tmp_path, vault=False)
+    result = runner.invoke(app, ["run", str(config), "--max-memory", "1MB", "--json"])
+    assert result.exit_code == 0, result.output
+    codes = [w["code"] for w in json.loads(result.output)["warnings"]]
+    assert "memory_may_not_fit" in codes
+
+
+def test_fk_oom_refusal_from_the_engine_keeps_its_exit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The engine seals `fk_full_frame_oom_risk_rejected`, so the CLI test reaches it through
-    the public runner: a cyclic FK job under a budget too small to admit full-frame."""
+    the public runner: a cyclic FK job with a token vault keeps the refusal."""
     from decoy_engine.errors import CAPACITY_EXCLUSIONS, CAPACITY_REASON_CODES
 
     code = "fk_full_frame_oom_risk_rejected"
     assert code in CAPACITY_EXCLUSIONS
     assert code not in CAPACITY_REASON_CODES
+    for name, value in secret_env().items():
+        monkeypatch.setenv(name, value)
+    config = _keyed_cyclic_config(tmp_path, vault=True)
+    vault = str(tmp_path / "tokens.vault")
     result = runner.invoke(
-        app, ["run", str(_cyclic_fk_config(tmp_path)), "--max-memory", "1MB", "--json"]
+        app, ["run", str(config), "--max-memory", "1MB", "--vault", vault, "--json"]
     )
     assert result.exit_code == EXIT_RUNTIME, result.output
     payload = json.loads(result.output)

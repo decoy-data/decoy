@@ -35,6 +35,8 @@ SAMPLES = {
     "prodsim-linked": JOBS / "mask-linked.yaml",
     "prodsim-dates": JOBS / "mask-dates.yaml",
 }
+# These declare `observations.units` as text. A declared column type keeps a linked job held.
+DECLARED_TYPE = ("prodsim-linked", "prodsim-dates")
 
 
 @pytest.fixture(autouse=True)
@@ -117,7 +119,10 @@ def test_a_sample_job_streams_and_delivers_what_it_did_held(
     result = run(yml, *_args())
 
     assert result.exit_code == 0, result.output
-    _assert_streamed(spy, yml)
+    if name in DECLARED_TYPE:
+        assert spy.sink_passed[-1] is False
+    else:
+        _assert_streamed(spy, yml)
     assert _contents(_folder(result)) == _contents(_folder(held))
     assert len(reports) == 2 and reports[0] == reports[1]
 
