@@ -26,3 +26,12 @@ def test_known_code_is_recorded() -> None:
     code = next(iter(CLI_WARNING_CODES))
     ctx.add_cli_warning(code, "message")
     assert ctx._cli_warnings == [{"code": code, "message": "message"}]
+
+
+def test_every_registered_code_builds_through_the_one_builder() -> None:
+    from decoy.cli.run._warning_codes import CLI_WARNING_CODES as registered
+    from decoy.cli.run._warning_codes import warning_entry
+
+    assert "delivery_cleanup_incomplete" in registered
+    for code in sorted(registered):
+        assert warning_entry(code, "message")["code"] == code
