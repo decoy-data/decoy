@@ -30,6 +30,7 @@ def plan_error_text(exc: Exception, config: object) -> SafeText:
         _type_fix(getattr(exc, "problem", None))
         or _entry_fix(exc, config)
         or _fix(getattr(exc, "code", None))
+        or _spaced(aggregate_fix(exc, config))
     )
     for part in (*_where(place, exc), fix):
         if part is not None:
@@ -106,6 +107,15 @@ def _is_dropped(config: object, path: object, column: object) -> bool:
     )
 
 
+def _spaced(fix: SafeText | None) -> SafeText | None:
+    """`fix` as a further sentence of a refusal."""
+    from decoy_engine.safe_output import SafeText
+
+    if fix is None:
+        return None
+    return cast("SafeText", SafeText.literal_template(" {fix}", texts={"fix": fix}))
+
+
 def _fix(code: object) -> SafeText | None:
     """The CLI's own next step for the codes whose engine message used to carry it."""
     from decoy_engine import reasons
@@ -158,3 +168,97 @@ def _fix(code: object) -> SafeText | None:
             ),
         )
     return None
+
+
+def aggregate_fix(exc: Exception, config: object) -> SafeText | None:
+    """The next step for the two refusals of a `derived_aggregate`, else None. The one text for
+    both ways such a refusal arrives: a plan check in the gate, or the run once it has values.
+
+    Every backticked piece is a complete example a person can copy, chosen by the kind of the
+    column that is summed; `tests/e2e/integrity/test_aggregate_types.py` applies each one."""
+    from decoy_engine import reasons
+    from decoy_engine.safe_output import SafeText
+
+    code = getattr(exc, "code", None)
+    overflow = code == reasons.plan.DERIVED_AGGREGATE_TOTAL_OUT_OF_RANGE
+    if not overflow and code != reasons.plan.DERIVED_AGGREGATE_NEEDS_TYPE:
+        return None
+    kinds, ops = _summed(config, exc)
+    if len(kinds) == 1:
+        (generated,) = kinds
+        return _generated_fix(overflow) if generated else _masked_fix(overflow, ops)
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "For a masked column: {masked} For a generated column: {generated}",
+            texts={
+                "masked": _masked_fix(overflow, ops),
+                "generated": _generated_fix(overflow),
+            },
+        ),
+    )
+
+
+def _generated_fix(overflow: bool) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    if overflow:
+        return cast("SafeText", SafeText.const("Add up fewer rows, or smaller numbers."))
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "Make the source column with a generator of numbers, such as `sequence(1)` (YAML: "
+            "`type: sequence` and `start: 1`). For text that holds numbers, set "
+            '`output_type: int` for whole numbers, or `output_type: "decimal(2)"`, and choose as '
+            "many places as your numbers have."
+        ),
+    )
+
+
+def _masked_fix(overflow: bool, ops: set[object]) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    if overflow:
+        return cast(
+            "SafeText",
+            SafeText.const(
+                "Add up fewer rows, or declare the source column as a decimal: in a .decoy file "
+                "`as decimal(precision: 38, scale: 0)`, in YAML `logical_type: decimal` and "
+                "`parse_format: {id: decimal/plain/v1, precision: 38, scale: 0}`."
+            ),
+        )
+    text = SafeText.const(
+        "Declare the source column: in a .decoy file `as integer` or "
+        "`as decimal(precision: 38, scale: 0)`; in YAML `logical_type: integer` and "
+        "`parse_format: {id: integer/ascii/v1}`."
+    )
+    if not ops & {"min", "max"}:
+        return cast("SafeText", text)
+    dates = SafeText.const(
+        " For dates, in YAML: `logical_type: date` and `parse_format: {id: date/iso8601/v1}`."
+    )
+    return cast(
+        "SafeText",
+        SafeText.literal_template("{text}{dates}", texts={"text": text, "dates": dates}),
+    )
+
+
+def _summed(config: object, exc: Exception) -> tuple[set[bool], set[object]]:
+    """The kinds (True for generated) and operations of the aggregates a refusal can be about.
+
+    The refusal's path names one when the plan check refused it. A refusal made on the values
+    names only the source column, or nothing, so every aggregate it could be is taken."""
+    tables = config.get("tables") if isinstance(config, dict) else None
+    found: list[tuple[str, bool, object, object]] = []
+    for table in tables or ():
+        for key, generated in (("columns", False), ("generate_columns", True)):
+            for entry in table.get(key) or ():
+                kind = entry.get("type" if generated else "strategy")
+                if kind != "derived_aggregate":
+                    continue
+                options = entry.get("provider_config") or (entry if generated else {})
+                at = f"tables.{table.get('name')}.{key}.{entry.get('name')}.provider_config.column"
+                found.append((at, generated, options.get("column"), options.get("op")))
+    path, source = getattr(exc, "path", None), getattr(exc, "reference", None)
+    about = [f for f in found if f[0] == path] or [f for f in found if f[2] == source] or found
+    return {f[1] for f in about}, {f[3] for f in about}
