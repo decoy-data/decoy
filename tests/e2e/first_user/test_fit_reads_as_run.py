@@ -178,7 +178,7 @@ def test_the_typed_frame_is_that_of_the_pandas_options(
 
 
 def test_the_exact_text_is_that_of_the_file(tmp_path: Path) -> None:
-    text = 'a,b\nNA,\n"", x \nnull,"1,\n2"\nshort\n007,1e5\n'
+    text = 'a,b\nNA,\n"", x \nnull,"1,\n2"\nshort,\n007,1e5\n'
     plain, packed = tmp_path / "a.csv", tmp_path / "a.csv.gz"
     plain.write_text(text)
     packed.write_bytes(gzip.compress(text.encode()))

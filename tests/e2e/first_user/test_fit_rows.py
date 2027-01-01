@@ -510,9 +510,9 @@ def test_quoted_newlines_in_column_zero_with_blank_lines(tmp_path: Path) -> None
     assert out.read_bytes() == _twin_fit_bytes(tmp_path, "col0.csv", header, records, kept)
 
 
-def test_a_bom_with_blank_lines_and_short_rows(tmp_path: Path) -> None:
+def test_a_bom_with_blank_lines_and_an_empty_last_cell(tmp_path: Path) -> None:
     header, records = _record_lines()
-    records[2] = "2,n2"  # a short row: the missing cell is null
+    records[2] = "2,n2,"  # the empty cell is null
     src = tmp_path / "bom.csv"
     src.write_bytes(
         _with_blanks(header, records, interior={0: "", 3: "  "}, trailing="\n").encode("utf-8-sig")
