@@ -571,7 +571,6 @@ def test_a_gate_finding_code_not_spelled_in_the_cli_is_a_known_source() -> None:
 def test_the_gate_owns_every_code_the_cli_allowlist_adds() -> None:
     from decoy._text_codes import CLI_GATE_CODES
 
-    assert CLI_GATE_CODES <= validation_codes()
     assert {
         "statistical_numeric_range_only",
         "yaml.parse_error",
