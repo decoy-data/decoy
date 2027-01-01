@@ -21,8 +21,6 @@ def _check_memory(raw: dict[str, Any], base_dir: Path, acc: _PreflightAccumulato
     be read piece by piece, so this check reads no table whole. A job that cannot be planned here
     is not assessed: the other checks report why."""
     from decoy_engine import DecoyError, RunTuning, __version__, explain_pipeline
-    from decoy_engine.safe_output import SafeText
-
     from decoy.cli._sources import declared_sources, resolved_source_config
     from decoy.cli.io import lazy_sources
     from decoy.ui.progress import memory_text
@@ -51,8 +49,23 @@ def _check_memory(raw: dict[str, Any], base_dir: Path, acc: _PreflightAccumulato
         container=bool(memory["limit_is_container"]),
         due=True,
     )
-    if plan.probe_required:
-        said = SafeText.literal_template(
-            "{said} A run measures memory first.", texts={"said": said}
-        )
     acc.add_warn(name=MEMORY_CHECK, message=said)
+
+
+def _planned_sink(raw: dict[str, Any], lazy: dict[str, Any]) -> dict[str, Any]:
+    """The sink argument a plain `decoy run` of this job would pass, as a stand-in that opens and
+    writes nothing. The run's own rule decides, asked for a run with no flags."""
+    from types import SimpleNamespace
+
+    from decoy.cli.io import TargetSink
+    from decoy.cli.run._sink_policy import sink_unused_reason
+
+    job: Any = SimpleNamespace(
+        config_dict=raw,
+        sources=lazy,
+        vault_writer=None,
+        chunked=False,
+        post_validation=False,
+        fidelity=False,
+    )
+    return {} if sink_unused_reason(job) is not None else {"sink": TargetSink.for_planning()}

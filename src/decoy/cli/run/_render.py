@@ -394,6 +394,7 @@ def plan_fields(plan: PlanView) -> dict[str, Any]:
         "probe_required": plan.probe_required,
         "memory": None if (memory := getattr(plan, "memory", None)) is None else dict(memory),
         "memory_notice_due": bool(getattr(plan, "memory_notice_due", False)),
+        "memory_notice_provisional": bool(getattr(plan, "memory_notice_provisional", False)),
     }
 
 
@@ -415,6 +416,8 @@ def finish_plan(ctx: RunContext, plan: PlanView) -> None:
         render_execution_route(ctx.state, fields)
         if memory := fields["memory"]:
             said = memory_sentence(memory, due=fields["memory_notice_due"])
+            if fields["memory_notice_provisional"]:
+                said = f"{said} This is provisional."
             ctx.state.console.print(f"  {said}", markup=False, highlight=False, soft_wrap=True)
     _result.finish(ctx, document)
 
