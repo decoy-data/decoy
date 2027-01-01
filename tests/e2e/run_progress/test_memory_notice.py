@@ -15,8 +15,8 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_OK
-from tests._mask_secret import TEST_MASK_SECRET_REF
 from tests.e2e.run_progress.test_run_progress_events import _csv, _write, csv_source
+from tests.keyed_secret import TEST_MASK_SECRET_REF
 
 runner = CliRunner()
 CODE = "memory_may_not_fit"
