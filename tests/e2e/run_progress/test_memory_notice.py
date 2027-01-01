@@ -152,49 +152,40 @@ def test_the_memory_warning_changes_no_exit_code(
     assert result.stdout.count(SAID) == 1, result.stdout
 
 
-def _linked(tmp_path: Path, **extra: Any) -> str:
-    ids = [str(i) for i in range(400)]
-    pq.write_table(pa.table({"pid": ids}), tmp_path / "parent.parquet")
-    pq.write_table(pa.table({"pid": ids}), tmp_path / "child.parquet")
+def _hashed(tmp_path: Path, **extra: Any) -> str:
+    """A job a run writes chunk by chunk to its target, once it is large enough."""
+    pq.write_table(pa.table({"pid": [str(i) for i in range(400)]}), tmp_path / "people.parquet")
     key = {"name": "pid", "strategy": "hash", "namespace": "p", "deterministic": True}
-    names = ("parent", "child")
     config = {
         "version": 2,
         "global_settings": {"seed": 1, "mask_secret_ref": TEST_MASK_SECRET_REF},
         "sources": {
-            n: {"type": "file", "format": "parquet", "path": str(tmp_path / f"{n}.parquet")}
-            for n in names
-        },
-        "tables": [{"name": n, "columns": [key]} for n in names],
-        "relationships": [
-            {
-                "parent": {"table": "parent", "columns": ["pid"]},
-                "children": [{"table": "child", "columns": ["pid"]}],
-                "namespace": "p",
-                "orphan_policy": "preserve",
+            "people": {
+                "type": "file",
+                "format": "parquet",
+                "path": str(tmp_path / "people.parquet"),
             }
-        ],
-        "targets": {
-            n: {"type": "file", "format": "parquet", "path": f"{n}_out.parquet"} for n in names
         },
+        "tables": [{"name": "people", "columns": [key]}],
+        "targets": {"people": {"type": "file", "format": "parquet", "path": "people_out.parquet"}},
         **extra,
     }
     return str(_write(tmp_path, config))
 
 
 @pytest.fixture
-def disk_route(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Send a small linked job to the disk route, as a large one goes there."""
+def chunked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Plan a small job as a large one: over the engine's row count for writing in chunks."""
     import decoy_engine
 
-    plan = functools.partial(decoy_engine.explain_pipeline, out_of_core_threshold_rows=1)
+    plan = functools.partial(decoy_engine.explain_pipeline, auto_chunk_threshold_rows=100)
     monkeypatch.setattr("decoy_engine.explain_pipeline", plan)
 
 
-def test_a_linked_job_that_streams_to_its_targets_gets_no_warning(
-    tmp_path: Path, small: None, disk_route: None
+def test_a_job_that_streams_to_its_target_gets_no_warning(
+    tmp_path: Path, small: None, chunked: None
 ) -> None:
-    config = _linked(tmp_path)
+    config = _hashed(tmp_path)
     before = sorted(p.name for p in tmp_path.iterdir())
     result = runner.invoke(app, ["validate", config, "--json"])
     assert result.exit_code == EXIT_OK, result.output
@@ -202,13 +193,13 @@ def test_a_linked_job_that_streams_to_its_targets_gets_no_warning(
     assert sorted(p.name for p in tmp_path.iterdir()) == before
     explained = runner.invoke(app, ["run", config, "--explain-plan", "--json"])
     plan = json.loads(explained.stdout)["execution_plan"]
-    assert (plan["route"], plan["memory_notice_due"]) == ("out_of_core", False), plan
+    assert (plan["lane"], plan["memory_notice_due"]) == ("chunked", False), plan
 
 
 def test_the_same_job_gets_one_where_the_run_cannot_stream(
-    tmp_path: Path, small: None, disk_route: None
+    tmp_path: Path, small: None, chunked: None
 ) -> None:
-    config = _linked(tmp_path, post_scan={"integrity": True})
+    config = _hashed(tmp_path, post_scan={"integrity": True})
     result = runner.invoke(app, ["validate", config, "--json"])
     assert result.exit_code == EXIT_OK, result.output
     assert result.stdout.count(SAID) == 1, result.stdout
