@@ -300,6 +300,10 @@ def validated_or_findings(
     from decoy_engine.config import PipelineConfigError
 
     from decoy.cli.gate._config_rules import refused_config_finding
+    from decoy.cli.gate._early_schema import quarantine_findings
+
+    if refused := quarantine_findings(raw):
+        return None, refused
     try:
         return validated_dump(raw), []
     except PipelineConfigError as exc:

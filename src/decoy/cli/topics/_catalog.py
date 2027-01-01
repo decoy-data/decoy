@@ -17,8 +17,8 @@ _TYPED = (
     "A column declared as string, integer or date (`logical_type`) streams, also with\n"
     "`error_policy` fail or null. With fail, a bad value stops the run and nothing is\n"
     "written. With null, the cell becomes empty and the run goes on; it says how many\n"
-    "per column. A decimal or currency type, `error_policy: quarantine` and\n"
-    "`output_format` need the whole table: run those without --chunked.\n\n"
+    "per column. A decimal or currency type and `output_format` need the\n"
+    "whole table: run those without --chunked.\n\n"
 )
 
 

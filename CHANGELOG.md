@@ -16,6 +16,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **`error_policy: quarantine` is refused before the run.** `decoy validate` and `decoy run` name the table and column and say what to use instead: `error_policy: fail` or `null`. Both exit 1 with `protected_quarantine_unavailable`. The separate `quarantine:` block works as before.
 - **A mistake in the job file says what is wrong.** In place of `The config has an error at this place.`, `decoy validate` and `decoy run` name the unknown or missing key, the wrong kind of value or the declared-type fault, with the table and column. A value from the job file is never shown.
 - **An aggregate needs a column it can calculate with (engine 0.28.35).** **Breaking:** a `derived_aggregate` `sum`, `mean`, `min` or `max` over a column it cannot calculate with, text among them, is refused with `derived_aggregate_needs_type`, and a whole-number `sum` past the 64-bit range with `derived_aggregate_total_out_of_range`. Declare a masked source column (`as integer` or `as decimal(precision: 38, scale: 0)`), or make a generated one with a generator of numbers; `min` and `max` also take dates. For a same-table `sum` over generated text, `validate` passes and `run` refuses when it reads the values.
 - **A key check that runs out of memory blocks the run (engine 0.28.35).** In every post-scan mode no masked output is published, and the run exits 4 with `check_out_of_memory`. With post-scan integrity on, the file of set-aside rows is written after the check has passed.

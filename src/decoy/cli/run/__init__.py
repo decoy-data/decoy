@@ -238,8 +238,8 @@ def run(
             "bytes can differ with --chunk-size. Sources are read in their declared format (csv, "
             "parquet or fixed_width) and targets are written as csv or parquet; a fixed_width "
             "target and a CSV target in a zip or tar archive are refused with --chunked. A "
-            "column declared as string, integer or date streams. A decimal or currency type, "
-            "error_policy quarantine and output_format are refused. "
+            "column declared as string, integer or date streams. A decimal or currency type "
+            "and output_format are refused. "
             "See: decoy explain chunked."
         ),
     ),
