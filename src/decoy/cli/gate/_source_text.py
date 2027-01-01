@@ -17,9 +17,6 @@ if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
 
 
-_CALCULATED = ("derived", "derived_aggregate", "formula")
-
-
 def source_line(
     exc: Exception, raw: dict[str, Any], base_dir: Path, fallback: str | None
 ) -> "SafeText | None":
@@ -150,13 +147,13 @@ def _header(raw: dict[str, Any], base_dir: Path, table: str) -> list[str]:
 
 def _names_the_file_lacks(raw: dict[str, Any], table: str, header: list[str]) -> list[str]:
     """The job's columns of `table` that the file does not have, less those a transform makes."""
+    from decoy_engine.plan.column_access import creates_own_target
+
     entry = _table(raw, table)
     columns = [c for c in entry.get("columns") or [] if isinstance(c, dict)]
     steps = [s for s in entry.get("transforms") or [] if isinstance(s, dict)]
     # A calculated column is rightly absent from the file, and only the engine knows which are.
-    if any(s.get("op") == "derive" for s in steps) or any(
-        c.get("strategy") in _CALCULATED for c in columns
-    ):
+    if any(s.get("op") == "derive" for s in steps) or any(map(creates_own_target, columns)):
         return []
     named = [c.get("name") for c in columns]
     return [n for n in named if isinstance(n, str) and n not in header]

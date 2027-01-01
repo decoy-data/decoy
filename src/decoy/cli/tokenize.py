@@ -42,6 +42,7 @@ from decoy.cli.extras import refusal_text, secret_refusal_text, secret_slot_prob
 from decoy.cli.gate import (
     PreRunCheckError,
     layout_findings,
+    quarantine_findings,
     schema_refusal_text,
 )
 from decoy.cli.io import (
@@ -212,6 +213,9 @@ def tokenize(
     from decoy_engine.execution import ExecutionError
     from decoy_engine.plan import PlanCompileError
 
+    for finding in quarantine_findings(raw)[:1]:
+        _emit_error(finding.message, code=finding.code)
+        raise typer.Exit(code=EXIT_INPUT)
     try:
         config_dict = parse_pipeline_config(raw).model_dump()
     except PipelineConfigError as exc:

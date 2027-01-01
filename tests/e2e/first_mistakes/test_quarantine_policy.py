@@ -19,7 +19,7 @@ CODE = "protected_quarantine_unavailable"
 MESSAGE = (
     "`error_policy: quarantine` in table 't', column 'age': setting rows aside for values that "
     "do not fit the declared type is not available yet. Use `error_policy: fail` to stop the run "
-    "at such a value and write nothing, or `error_policy: null` to write an empty cell in its "
+    'at such a value and write nothing, or `error_policy: "null"` to write an empty cell in its '
     "place."
 )
 BLOCK = {
@@ -76,7 +76,7 @@ def test_nothing_is_read_before_the_refusal(
 
 @pytest.mark.parametrize(
     ("shown", "exit_code", "ages"),
-    (("error_policy: fail", "3", None), ("error_policy: null", "0", ["41", ""])),
+    (("error_policy: fail", "3", None), ('error_policy: "null"', "0", ["41", ""])),
 )
 def test_each_replacement_the_message_shows_does_what_it_says(
     shown: str,
@@ -87,7 +87,7 @@ def test_each_replacement_the_message_shows_does_what_it_says(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     assert f"`{shown}`" in MESSAGE
-    policy = shown.split(": ")[1]
+    policy = shown.split(": ")[1].strip('"')
     found = both(tmp_path, monkeypatch, caplog, _job(policy), data=DATA)
     assert found["run exit"] == exit_code, found["run text"]
     outputs = list(tmp_path.glob("**/out.csv"))
@@ -123,7 +123,7 @@ def test_explain_has_a_topic_for_the_code() -> None:
     result = runner.invoke(app, ["explain", CODE, "--json"])
     assert result.exit_code == 0, result.output
     body = json.loads(result.stdout)["body"]
-    for shown in ("error_policy: fail", "error_policy: null", "`quarantine:` block"):
+    for shown in ("error_policy: fail", 'error_policy: "null"', "`quarantine:` block"):
         assert shown in body
 
 

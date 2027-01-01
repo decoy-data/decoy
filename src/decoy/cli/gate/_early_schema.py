@@ -3,6 +3,7 @@ config findings, and by `decoy run` first."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from typing import cast
 
 from decoy._display import Loc
@@ -55,14 +56,21 @@ def quarantine_findings(raw: object) -> list[GateFinding]:
     """One error for each column that asks to set aside the rows whose value does not fit its
     declared type (`error_policy: quarantine`). The CLI has no store for those rows yet. The
     separate `quarantine:` block is another feature and is not refused."""
-    tables = raw.get("tables") if isinstance(raw, dict) else None
     found: list[GateFinding] = []
-    for t, table in enumerate(tables if isinstance(tables, list) else ()):
-        columns = table.get("columns") if isinstance(table, dict) else None
-        for c, column in enumerate(columns if isinstance(columns, list) else ()):
-            if isinstance(column, dict) and column.get("error_policy") == "quarantine":
+    for t, table in enumerate(_entries(raw, "tables")):
+        for c, column in enumerate(_entries(table, "columns")):
+            if isinstance(column, Mapping) and column.get("error_policy") == "quarantine":
                 found.append(_refused(raw, t, c))
     return found
+
+
+def _entries(node: object, key: str) -> Sequence[object]:
+    """The list under `key`, as any sequence: `decoy.mask` takes a Python mapping, which may hold
+    tuples."""
+    entries = node.get(key) if isinstance(node, Mapping) else None
+    if isinstance(entries, Sequence) and not isinstance(entries, str | bytes):
+        return entries
+    return ()
 
 
 def _refused(raw: object, table: int, column: int) -> GateFinding:
