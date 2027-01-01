@@ -14,7 +14,7 @@ import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_OK
+from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME
 from tests.e2e.run_progress.test_run_progress_events import _csv, _write, csv_source
 from tests.keyed_secret import TEST_MASK_SECRET_REF, mask_secret  # noqa: F401
 
@@ -119,7 +119,7 @@ def test_validate_warns_with_the_same_sentence(tmp_path: Path, small: None) -> N
     assert result.stdout.count(SAID) == 1, result.stdout
 
 
-def test_an_input_over_the_limit_is_refused_as_capacity_with_its_text(
+def test_an_input_over_the_limit_is_refused_with_the_engines_text(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from decoy_engine import reasons
@@ -134,7 +134,8 @@ def test_an_input_over_the_limit_is_refused_as_capacity_with_its_text(
 
     monkeypatch.setattr("decoy_engine.run_pipeline", refuse)
     result = _run(tmp_path, ["run"])
-    assert result.exit_code == EXIT_CAPACITY, result.output
+    # The engine files this one as a routing refusal, not as a capacity one.
+    assert result.exit_code == EXIT_RUNTIME, result.output
     assert "input of this linked job alone is larger than the memory" in result.output
 
 
