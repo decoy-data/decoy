@@ -33,6 +33,7 @@ from decoy.ui import checks as check_results
 from decoy.ui import records
 from decoy.ui.card import render_card, render_table_lines
 from decoy.ui.output import OutputMode
+from decoy.ui.progress import memory_sentence
 from decoy.ui.summary import (
     draw_fact,
     draw_members,
@@ -412,6 +413,9 @@ def finish_plan(ctx: RunContext, plan: PlanView) -> None:
         return
     if ctx.state.mode is not OutputMode.quiet:
         render_execution_route(ctx.state, fields)
+        if memory := fields["memory"]:
+            said = memory_sentence(memory, due=fields["memory_notice_due"])
+            ctx.state.console.print(f"  {said}", markup=False, highlight=False, soft_wrap=True)
     _result.finish(ctx, document)
 
 

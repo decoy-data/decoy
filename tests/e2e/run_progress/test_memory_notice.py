@@ -25,7 +25,11 @@ _LIMIT = "decoy_engine.execution.pipeline._memory_notice.memory_limit"
 
 
 @pytest.fixture(autouse=True)
-def _here(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mask_secret: str) -> None:
+def _here(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mask_secret: str,  # noqa: F811
+) -> None:
     monkeypatch.chdir(tmp_path)
 
 
