@@ -24,15 +24,19 @@ if TYPE_CHECKING:
 
 
 def _local_sources(raw: dict[str, Any], base_dir: Path) -> Iterator[tuple[object, Path | None]]:
-    """Each declared FILE-type source: its key and its path (None when it names none), resolved
-    against the pipeline's folder as `decoy run` resolves it."""
+    """Each declared FILE-type source: its key and its path (None when it names none), as the
+    reader resolves it, so a check looks at the file that is opened."""
+    from decoy.cli._sources import resolved_source_config
+
     sources = raw.get("sources")
     if not isinstance(sources, dict):
         return
-    for key, src in sources.items():
-        if isinstance(src, dict) and (src.get("type") or "file") == "file":
+    typed = {k: v for k, v in sources.items() if isinstance(v, dict)}
+    typed = {k: {"type": "file", **v} for k, v in typed.items()}
+    for key, src in resolved_source_config({"sources": typed}, base_dir)["sources"].items():
+        if src["type"] == "file":
             text = src.get("path")
-            yield key, base_dir / str(text) if text else None
+            yield key, Path(str(text)) if text else None
 
 
 def _file_sources_missing_on_disk(raw: dict[str, Any], base_dir: Path) -> bool:

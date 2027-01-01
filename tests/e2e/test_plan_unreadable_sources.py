@@ -5,6 +5,7 @@ Each command runs in its own process with a time limit, since a read of an idle 
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -31,17 +32,33 @@ def _job(tmp_path: Path, source: str) -> Path:
     return path
 
 
-@pytest.mark.parametrize("command", (["validate"], ["run", "--explain-plan"]))
-@pytest.mark.parametrize("kind", ("fifo", "stdin"))
+@pytest.mark.parametrize("command", (["validate"], ["run", "--explain-plan", "--no-native"]))
+@pytest.mark.parametrize("kind", ("fifo", "stdin", "link"))
 def test_the_command_ends_without_reading_the_pipe(
     kind: str, command: list[str], tmp_path: Path
 ) -> None:
     source = "/dev/stdin"
+    if kind == "link":
+        # `link/..` is collapsed before the link is followed, so the file read is the pipe
+        # beside the job, not the regular file the link's parent holds.
+        (tmp_path / "other" / "nested").mkdir(parents=True)
+        (tmp_path / "other" / "input.parquet").write_bytes(b"x")
+        (tmp_path / "link").symlink_to(tmp_path / "other" / "nested")
+        os.mkfifo(tmp_path / "input.parquet")
+        source = "link/../input.parquet"
     if kind == "fifo":
         source = str(tmp_path / "t.parquet")
         os.mkfifo(source)
     with subprocess.Popen(
-        [sys.executable, "-m", "decoy", command[0], str(_job(tmp_path, source)), *command[1:]],
+        [
+            sys.executable,
+            "-m",
+            "decoy",
+            command[0],
+            str(_job(tmp_path, source)),
+            *command[1:],
+            "--json",
+        ],
         cwd=tmp_path,
         env={**os.environ, **secret_env()},
         stdin=subprocess.PIPE,  # open and never written
@@ -49,8 +66,9 @@ def test_the_command_ends_without_reading_the_pipe(
         stderr=subprocess.PIPE,
     ) as process:
         try:
-            process.wait(timeout=60)
+            out, _ = process.communicate(timeout=60)
         finally:
             process.kill()
-        assert process.stderr is not None and b"Traceback" not in process.stderr.read()
-    assert process.returncode != 0
+    document = json.loads(out)
+    assert process.returncode == 1, document
+    assert [m["code"] for m in document["messages"]] == ["source.t.is_file"]

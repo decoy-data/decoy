@@ -22,6 +22,8 @@ def _check_source_files(raw: dict[str, Any], base_dir: Path, acc: _PreflightAccu
     way `decoy run` and `estimate_job_capacity` do. Resolving against CWD let a same-named file
     in the working directory mask a source missing where the runner looks.
     """
+    from decoy.cli._sources import resolved_source_config
+
     sources = raw.get("sources") or {}
     if not isinstance(sources, dict):
         return
@@ -51,9 +53,9 @@ def _check_source_files(raw: dict[str, Any], base_dir: Path, acc: _PreflightAccu
             )
             continue
 
-        src_path = Path(src_path_str)
-        if not src_path.is_absolute():
-            src_path = base_dir / src_path
+        # The reader's own resolution, so the check looks at the file that is opened.
+        one = resolved_source_config({"sources": {key: {**src, "type": "file"}}}, base_dir)
+        src_path = Path(str(one["sources"][key]["path"]))
         if not src_path.exists():
             acc.add_fail(
                 name=Loc.of("source", key, "exists"),

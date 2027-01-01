@@ -398,7 +398,11 @@
       "/manifest/strategies[]/strategy": "string",
       "/manifest/strategies[]/table": "string",
       "/manifest/timings": "[]",
-      "/manifest/warnings": "[]",
+      "/manifest/warnings[]/code": "string",
+      "/manifest/warnings[]/column": "null",
+      "/manifest/warnings[]/detail/message": "string",
+      "/manifest/warnings[]/detail/no_sink": "boolean",
+      "/manifest/warnings[]/provider": "string",
       "/status": "string"
     }
   },
