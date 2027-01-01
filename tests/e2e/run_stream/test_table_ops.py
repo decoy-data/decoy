@@ -32,6 +32,8 @@ OPS: dict[str, list[dict[str, Any]]] = {
     "limit": [{"op": "limit", "n": 1_200}],
 }
 OPS["all_four"] = [op for ops in list(OPS.values()) for op in ops]
+# Dedupe on named columns keeps the first row of each pair of values.
+OPS["dedupe_named"] = [{"op": "dedupe", "columns": ["first", "age"]}]
 
 
 @pytest.fixture(autouse=True)
@@ -60,7 +62,8 @@ def _build(
         pacsv.write_csv(_table(), data)
     else:
         pq.write_table(_table(), data, row_group_size=500)
-    names = {name for op in ops for name in op.get("columns", [])}
+    dropped = [op for op in ops if op["op"] == "drop_column"]
+    names = {name for op in dropped for name in op["columns"]}
     columns = [
         {"name": "id", "strategy": "passthrough"},
         {"name": "age", "strategy": "passthrough"},

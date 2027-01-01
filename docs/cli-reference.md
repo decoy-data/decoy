@@ -167,7 +167,7 @@ Examples:
     (See: decoy explain chunked.)
 
   decoy run pipeline.yaml
-    A large table with filter, derive, drop_column or limit can run in chunks,
+    A large table with filter, derive, drop_column, limit or dedupe on columns can run in chunks,
     with the same output. A filter that keeps no row runs as a whole table.
 
   decoy run pipeline.yaml --vault vault.bin

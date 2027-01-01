@@ -80,6 +80,11 @@ quotes: `'First Name' : redact`.
 stays about level as the file grows. That covers redact, hash, fpe, faker, date shifting, free-text
 rules and `when` over CSV, gzipped CSV, Parquet, fixed-width and DuckDB sources.
 
+A single table with `filter`, added or dropped columns, `limit` or `dedupe on` named columns can
+run that way too. The columns
+those lines name are read whole and held, so the memory of such a job grows with them. A filter that
+keeps no row holds the whole table.
+
 These jobs hold a whole table, or their output, in memory:
 
 - linked tables with date shifting, an `fpe` key, `when` or a table that refers to itself, one
@@ -87,7 +92,7 @@ These jobs hold a whole table, or their output, in memory:
 - linked tables whose keys the run cannot check as it writes them, all at once: keys that are
   neither text nor whole numbers under `hash`, `--sample`, a declared column type, and the
   integrity checks of `scan after(...)`. Other linked tables are written piece by piece
-- `filter`, added or dropped columns, `sort` and removing duplicates
+- `sort` and removing duplicates across all columns
 - calculated columns: formula, derived and nested JSON
 - shuffle, sums, grouped values and ZIP groups
 - generated tables
@@ -104,7 +109,8 @@ Memory: this job may need about 4.6 GB and this computer has 8.0 GB. The run goe
 The figure is an estimate, and the job still runs. The line is also among the warnings of `--json`,
 the run result and the run card. `decoy run --explain-plan` shows it without running the job.
 `decoy validate` gives memory advice for Parquet sources, whose row counts it can take without
-reading the data.
+reading the data. It gives none for a table with `filter`, added or dropped columns, `sort`,
+`limit` or removing duplicates.
 
 Some data is read before the line. A pre-scan (`scan before(...)`) reads a sample of rows. A
 `--duckdb-source` query is copied, in pieces, to a temporary snapshot. A Parquet source that a
