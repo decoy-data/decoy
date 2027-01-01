@@ -1,9 +1,10 @@
 """How `decoy run` executes: the one `run_pipeline` call (plain, or `--chunked` as strict stream),
 and the source and target I/O."""
 
+from collections.abc import Mapping, Sequence
 from contextlib import ExitStack
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from decoy import _native_gate, _resources
 from decoy._safe_messages import FixedMessageError, fallback_text, name_text
@@ -51,8 +52,6 @@ from decoy.ui.progress import memory_sentence
 from decoy.ui.theme import warn
 
 if TYPE_CHECKING:
-    from decoy_engine import ExecutionResult
-
     from decoy.cli.io import PreparedDeclaredSources
 
 
@@ -484,19 +483,22 @@ def execute(ctx: RunContext) -> None:
     if ctx._report_flags:
         ctx._report_quality_metrics = dict(result.quality_metrics)
     ctx._ev_timings = result.timings
-    ctx._ev_engine_warnings = _keep_warnings(ctx, result)
+    ctx._ev_engine_warnings = _keep_warnings(ctx, result.quality_metrics, result.warnings)
     _deliver(ctx)
 
 
-def _keep_warnings(ctx: RunContext, result: "ExecutionResult") -> "tuple[Any, ...]":
-    """The engine's warnings of `result`. A run that sent the memory notice also records it as a
-    warning of the run, so `--json`, the run result and the run card carry it once."""
-    memory = result.quality_metrics.get("memory_notice")
+def _keep_warnings(
+    ctx: RunContext, metrics: Mapping[str, object], warnings: Sequence[object]
+) -> Sequence[object]:
+    """The engine's `warnings`. A run that sent the memory notice also records it as a warning of
+    the run, so `--json`, the run result and the run card carry it once."""
+    memory = metrics.get("memory_notice")
     if memory is not None:
         from decoy_engine.reasons.route import MEMORY_MAY_NOT_FIT
 
-        ctx.add_cli_warning(MEMORY_MAY_NOT_FIT, memory_sentence(memory, due=True))
-    return result.warnings
+        said = memory_sentence(cast("Mapping[str, int]", memory), due=True)
+        ctx.add_cli_warning(MEMORY_MAY_NOT_FIT, said)
+    return warnings
 
 
 def execute_preview(ctx: RunContext) -> None:
